@@ -1158,6 +1158,7 @@ module.exports = {
         '../modules/zotero/frontend/js/components/tpr-file-view-not-original-importer'
       ),
     ],
+<<<<<<< HEAD
     contactUsModal: [
       Path.resolve(
         __dirname,
@@ -1176,6 +1177,13 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/paste-image/frontend/js/extensions/paste-image.ts'
+=======
+    contactUsModal: [],
+    sourceEditorExtensions: [
+      Path.resolve(
+        __dirname,
+        '../modules/bib-editor/frontend/js/extensions/bib-editor-extension.ts'
+>>>>>>> ca8fd03a2e (Bib Editor: the initial commit)
       ),
     ],
     sourceEditorVisualExtensions: [],
@@ -1282,6 +1290,7 @@ module.exports = {
       ),
     ],
     sourceEditorToolbarComponents: [],
+<<<<<<< HEAD
     sourceEditorToolbarEndButtons: [
       Path.resolve(
         __dirname,
@@ -1292,6 +1301,13 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/editor-waiting-room/frontend/js/components/editor-place-keeper.tsx'
+=======
+    sourceEditorToolbarEndButtons: [],
+    rootContextProviders: [
+      Path.resolve(
+        __dirname,
+        '../modules/bib-editor/frontend/js/context/bib-editor-provider.tsx'
+>>>>>>> ca8fd03a2e (Bib Editor: the initial commit)
       ),
     ],
     mainEditorLayoutModals: [
@@ -1414,7 +1430,12 @@ module.exports = {
     domainVerificationToken: [],
     v1ImportDataScreen: [],
     snapshotUtils: [],
-    visualEditorProviders: [],
+    visualEditorProviders: [
+      Path.resolve(
+        __dirname,
+        '../modules/bib-editor/frontend/js/bib-editor-visual-provider.ts'
+      ),
+    ],
     usGovBanner: [],
     rollingBuildsUpdatedAlert: [],
     offlineModeToolbarButtons: [],
@@ -1544,6 +1565,7 @@ module.exports = {
     'git-bridge',
     'github-sync',
     'zotero',
+<<<<<<< HEAD
     'editor-waiting-room',
     'storage-quota',
     'source-code',
@@ -1556,6 +1578,9 @@ module.exports = {
     'conversion-pilot', // off unless CONVERSION_PILOT_ENABLED=true or PDF_TO_WORD_ENABLED=true
     'word-import', // off unless ENABLE_WORD_IMPORT=true and SANDBOXED_COMPILES=true
     'project-inspection',
+=======
+    'bib-editor',
+>>>>>>> ca8fd03a2e (Bib Editor: the initial commit)
   ],
   viewIncludes: {},
 
