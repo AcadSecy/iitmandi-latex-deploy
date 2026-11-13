@@ -10,6 +10,21 @@ export default {
       ZoteroController.getGroups
     )
 
+<<<<<<< HEAD
+=======
+    webRouter.get(
+      '/user/zotero/collections',
+      AuthenticationController.requireLogin(),
+      ZoteroController.getCollections
+    )
+
+    webRouter.get(
+      '/user/zotero/export',
+      AuthenticationController.requireLogin(),
+      ZoteroController.exportReferences
+    )
+
+>>>>>>> 566c41c7c9 (Bib editor: add import from Zotero; improve UI)
     // Unlink Zotero account
     webRouter.delete(
       '/user/zotero',

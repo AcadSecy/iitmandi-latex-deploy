@@ -445,6 +445,7 @@
   "import_failed": "Ошибка импорта",
   "import_from_github": "Импорт с GitHub",
   "import_from_orcid_org": "Импортировать из ORCID.org",
+  "import_from_provider": "Импортировать из __provider__",
   "import_to_sharelatex": "Импортировать в __appName__",
   "imported_from_zotero_at_date": "Импортировано из Zotero в __formattedDate__ __relativeDate__",
   "imported_from_zotero_at_date_by": "Импортировано из Zotero в __formattedDate__ __relativeDate__ пользователем __importedByName__",
