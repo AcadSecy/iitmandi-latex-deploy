@@ -34,4 +34,21 @@ describe('<ThinFooter />', function () {
 
         cy.get('footer.site-footer a[href="/foo"] img[alt="Logo"]').should('exist')
     })
+
+    it('links to the license and source page, even without the app name', function () {
+        cy.mount(
+            <ThinFooter
+                showPoweredBy={false}
+                subdomainLang={{}}
+                translatedLanguages={{}}
+                leftItems={[]}
+                rightItems={[]}
+            />
+        )
+
+        cy.get('footer.site-footer a[href="/license"]').should(
+            'have.text',
+            'License and source code'
+        )
+    })
 })
