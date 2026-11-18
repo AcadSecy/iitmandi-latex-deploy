@@ -10,11 +10,13 @@ export default function LoggedOutItems({
 }) {
   const { t } = useTranslation()
   const sendMB = useSendProjectListMB()
-  const { templatesEnabled } = getMeta('ol-ExposedSettings')
+  const { templatesEnabled, allowPublicAccess } = getMeta('ol-ExposedSettings')
 
   return (
     <>
-      {templatesEnabled && (
+      {/* On a private site /templates needs a login, so the link would only
+          lead back to the login page */}
+      {templatesEnabled && allowPublicAccess && (
         <NavLinkItem href="/templates" className="nav-item-templates">
           {t('templates')}
         </NavLinkItem>

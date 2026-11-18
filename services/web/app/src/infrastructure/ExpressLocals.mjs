@@ -428,6 +428,7 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
       wikiEnabled: Settings.overleaf != null || Settings.proxyLearn,
       templatesEnabled:
         Settings.overleaf != null || Boolean(Settings.templates),
+      allowPublicAccess: Boolean(Settings.allowPublicAccess),
       cioWriteKey: Settings.analytics?.cio?.writeKey,
       cioSiteId: Settings.analytics?.cio?.siteId,
       linkedInInsightsPartnerId: Settings.analytics?.linkedIn?.partnerId,
