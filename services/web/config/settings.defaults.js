@@ -1510,6 +1510,12 @@ module.exports = {
         '../modules/project-health/frontend/js/project-health-rail-entry.tsx'
       ),
     ],
+    railEntries: [
+      Path.resolve(
+        __dirname,
+        '../modules/project-inspection/frontend/js/project-inspection-rail-entry.tsx'
+      ),
+    ],
     railPopovers: [],
     railActions: [],
     railModals: [],
@@ -1551,6 +1557,8 @@ module.exports = {
     'support',
     'conversion-pilot', // off unless CONVERSION_PILOT_ENABLED=true or PDF_TO_WORD_ENABLED=true
     'word-import', // off unless ENABLE_WORD_IMPORT=true and SANDBOXED_COMPILES=true
+    'project-inspection',
+    'bib-editor',
   ],
   viewIncludes: {},
 
