@@ -440,6 +440,7 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
       conversionPilot: Settings.conversionPilot,
       wordImport: Boolean(Settings.enableWordImport),
       inviteEmailDomains: exposedInviteEmailDomains(),
+      enableProjectInspection: !!Settings.projectInspection?.enable,
       mixpanelLabsToken:
         Settings.labs?.enable && Settings.analytics?.mixpanel?.labsToken,
     }
