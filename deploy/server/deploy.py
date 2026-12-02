@@ -41,16 +41,28 @@ def compose(*args):
 
 
 def wait_ready(image):
+    inspection_format = "{{.Config.Image}} {{.State.Running}} {{json .NetworkSettings.Ports}}"
     deadline = time.monotonic() + 900
     while time.monotonic() < deadline:
         try:
-            actual = run("docker", "inspect", "-f", "{{.Config.Image}} {{.State.Running}}",
-                         "iitmandi-latex", capture=True).strip()
-            with urllib.request.urlopen("http://127.0.0.1:8080/status", timeout=5) as response:
-                if actual == image + " true" and response.status == 200:
-                    return
+            result = run("docker", "inspect", "-f", inspection_format,
+                         "iitmandi-latex", capture=True)
         except (OSError, subprocess.CalledProcessError):
             pass
+        else:
+            actual, running, published = result.strip().split(" ", 2)
+            if actual == image and running == "true":
+                ports = set()
+                for target, bindings in (json.loads(published) or {}).items():
+                    if target.endswith("/tcp"):
+                        ports.update(binding["HostPort"] for binding in bindings or [])
+                for port in sorted(ports):
+                    try:
+                        with urllib.request.urlopen(f"http://127.0.0.1:{port}/status", timeout=5) as response:
+                            if response.status == 200:
+                                return
+                    except OSError:
+                        continue
         time.sleep(5)
     raise RuntimeError("app did not become ready within 15 minutes")
 
