@@ -102,36 +102,49 @@ def deploy(commit=None):
             compile_name = env(source / "server.env")["TEX_LIVE_DOCKER_IMAGE"]
             previous_base = subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}}", compile_name],
                                            text=True, capture_output=True).stdout.strip()
-            backup = STATE / ("before-" + time.strftime("%Y%m%d-%H%M%S"))
+            backup = Path(tempfile.mkdtemp(prefix="before-", dir=STATE)) / "compose"
             shutil.copytree(COMPOSE, backup)
-            os.chmod(backup, 0o700)
             old_image = current.get("LATEX_IMAGE")
             if old_image and subprocess.run(
                 ["docker", "image", "inspect", old_image], stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             ).returncode:
                 old_image = None
+            managed_files = ("docker-compose.yml", "server.env", "mongodb-init-replica-set.js")
+            tagged = False
+            activation_attempted = False
             try:
-                for name in ("docker-compose.yml", "server.env", "mongodb-init-replica-set.js"):
+                for name in managed_files:
                     shutil.copy2(source / name, COMPOSE / name)
                 current["LATEX_IMAGE"] = image
                 (COMPOSE / ".env").write_text("".join(f"{k}={v}\n" for k, v in current.items()))
                 run("docker", "tag", base, compile_name)
+                tagged = True
                 compose("config", "--quiet")
+                activation_attempted = True
                 compose("up", "-d", "--remove-orphans")
                 wait_ready(image)
             except Exception:
                 print("deployment failed; restoring previous configuration and image", flush=True)
-                for saved in backup.iterdir():
-                    if saved.is_file():
-                        shutil.copy2(saved, COMPOSE / saved.name)
-                if previous_base:
-                    run("docker", "tag", previous_base, compile_name)
+                try:
+                    if not old_image and activation_attempted:
+                        compose("stop", "sharelatex")
+                finally:
+                    for name in (*managed_files, ".env"):
+                        saved = backup / name
+                        destination = COMPOSE / name
+                        if saved.is_file():
+                            shutil.copy2(saved, destination)
+                        else:
+                            destination.unlink(missing_ok=True)
+                    if tagged:
+                        if previous_base:
+                            run("docker", "tag", previous_base, compile_name)
+                        else:
+                            run("docker", "image", "rm", compile_name)
                 if old_image:
                     compose("up", "-d", "--remove-orphans")
                     wait_ready(old_image)
-                else:
-                    compose("stop", "sharelatex")
                 raise
             # Keep the deployed script in step with its source revision.
             shutil.copy2(source / "deploy.py", ROOT / "deploy.py")
