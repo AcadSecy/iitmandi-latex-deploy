@@ -393,6 +393,7 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
       askAiName: Settings.askAi?.name,
       askAiManaged: ['local', 'api'].includes(Settings.askAi?.managed?.mode),
       storageQuotaEnabled: Settings.storageQuota?.defaultMB > 0,
+      handwritingEnabled: Boolean(Settings.handwriting?.enabled),
       shareLinksCanEdit: Settings.shareLinksCanEdit !== false,
       methodOverride: Settings.methodOverride === true,
       trashRetentionDays: Settings.retention?.trashDays || 0,
