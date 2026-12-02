@@ -200,7 +200,7 @@ function HandwritingController() {
     status === 'idle' ? t('handwriting_pause_hint') : t(`handwriting_${status}`)
 
   return (
-    <OLModal show onHide={() => setShow(false)} size="lg">
+    <OLModal show onHide={() => setShow(false)} size="lg" themed>
       <OLModalHeader>
         <OLModalTitle>{t('handwriting_to_latex')}</OLModalTitle>
       </OLModalHeader>
