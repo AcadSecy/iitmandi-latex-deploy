@@ -1,0 +1,85 @@
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
+import * as path from 'node:path'
+import MockRequest from '../../../../../test/unit/src/helpers/MockRequest.mjs'
+import MockResponse from '../../../../../test/unit/src/helpers/MockResponse.mjs'
+
+const modulePath = path.join(
+  import.meta.dirname,
+  '../../../app/src/HandwritingController.mjs'
+)
+
+const STROKES = [
+  [
+    { x: 1, y: 2 },
+    { x: 3, y: 4 },
+  ],
+]
+
+describe('HandwritingController', function () {
+  beforeEach(async function (ctx) {
+    ctx.Settings = { handwriting: { recognizerUrl: 'http://recognizer/api' } }
+    vi.doMock('@overleaf/settings', () => ({ default: ctx.Settings }))
+    ctx.fetch = vi.fn()
+    vi.stubGlobal('fetch', ctx.fetch)
+    ctx.Controller = (await import(modulePath)).default
+    ctx.req = new MockRequest(vi)
+    ctx.req.body = { strokes: STROKES }
+    ctx.res = new MockResponse(vi)
+  })
+
+  afterEach(function () {
+    vi.unstubAllGlobals()
+  })
+
+  it('returns 503 when no recognizer is configured', async function (ctx) {
+    ctx.Settings.handwriting.recognizerUrl = ''
+    await ctx.Controller.recognize(ctx.req, ctx.res)
+    expect(ctx.res.statusCode).to.equal(503)
+    expect(ctx.fetch).not.toHaveBeenCalled()
+  })
+
+  it('refuses too many strokes before calling the recognizer', async function (ctx) {
+    ctx.req.body = { strokes: Array.from({ length: 201 }, () => STROKES[0]) }
+    await ctx.Controller.recognize(ctx.req, ctx.res)
+    expect(ctx.res.statusCode).to.equal(400)
+    expect(ctx.fetch).not.toHaveBeenCalled()
+  })
+
+  it('refuses points that are not numbers', async function (ctx) {
+    ctx.req.body = { strokes: [[{ x: 'a', y: 1 }]] }
+    await ctx.Controller.recognize(ctx.req, ctx.res)
+    expect(ctx.res.statusCode).to.equal(400)
+  })
+
+  it('passes only coordinates and returns the LaTeX', async function (ctx) {
+    ctx.req.body = { strokes: [[{ x: 1, y: 2, extra: 'drop me' }]] }
+    ctx.fetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({ latex: '\\frac{a}{b}', confidence: 0.8 }),
+    })
+    await ctx.Controller.recognize(ctx.req, ctx.res)
+    const [url, options] = ctx.fetch.mock.calls[0]
+    expect(url).to.equal('http://recognizer/api')
+    expect(JSON.parse(options.body)).to.deep.equal({
+      strokes: [[{ x: 1, y: 2 }]],
+    })
+    expect(JSON.parse(ctx.res.body)).to.deep.equal({
+      latex: '\\frac{a}{b}',
+      confidence: 0.8,
+    })
+  })
+
+  it('returns 504 when the recognizer times out', async function (ctx) {
+    const err = new Error('timed out')
+    err.name = 'TimeoutError'
+    ctx.fetch.mockRejectedValue(err)
+    await ctx.Controller.recognize(ctx.req, ctx.res)
+    expect(ctx.res.statusCode).to.equal(504)
+  })
+
+  it('returns 502 when the recognizer answers without LaTeX', async function (ctx) {
+    ctx.fetch.mockResolvedValue({ ok: true, json: async () => ({}) })
+    await ctx.Controller.recognize(ctx.req, ctx.res)
+    expect(ctx.res.statusCode).to.equal(502)
+  })
+})
