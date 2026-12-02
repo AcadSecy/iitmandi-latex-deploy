@@ -64,6 +64,37 @@ class DeploymentSafety(unittest.TestCase):
         self.assertEqual(m.env(self.compose/'.env')['LATEX_IMAGE'], 'old-image')
         self.assertIn(('docker','tag','sha256:oldbase','iitmandi/texlive-pi:2026.1'), self.calls)
         self.assertFalse((m.STATE/'deployed-commit').exists())
+
+    def test_failed_first_deploy_cleans_up_and_can_retry_immediately(self):
+        (self.compose / '.env').unlink()
+        original_config = (self.compose / 'docker-compose.yml').read_text()
+        image = f'{m.IMAGE}:{SHA}'
+
+        def compose_call(*args):
+            if args == ('stop', 'sharelatex'):
+                self.assertEqual(m.env(self.compose / '.env')['LATEX_IMAGE'], image)
+
+        def docker_call(args, **_kwargs):
+            if args[:3] == ['docker', 'image', 'inspect']:
+                return types.SimpleNamespace(returncode=1, stdout='')
+            return types.SimpleNamespace(returncode=0, stdout='')
+
+        with patch.object(m.subprocess, 'run', side_effect=docker_call), \
+                patch.object(m, 'compose', side_effect=compose_call) as activation, \
+                patch.object(m, 'wait_ready', side_effect=[RuntimeError('failed readiness'), None]):
+            with self.assertRaisesRegex(RuntimeError, 'failed readiness'):
+                m.deploy(SHA)
+            activation.assert_called_with('stop', 'sharelatex')
+            self.assertFalse((self.compose / '.env').exists())
+            self.assertFalse((self.compose / 'server.env').exists())
+            self.assertFalse((self.compose / 'mongodb-init-replica-set.js').exists())
+            self.assertEqual((self.compose / 'docker-compose.yml').read_text(), original_config)
+            self.assertIn(('docker', 'image', 'rm', 'iitmandi/texlive-pi:2026.1'), self.calls)
+            self.assertFalse((m.STATE / 'deployed-commit').exists())
+            m.deploy(SHA)
+
+        self.assertEqual(m.env(self.compose / '.env')['LATEX_IMAGE'], image)
+        self.assertEqual((m.STATE / 'deployed-commit').read_text().strip(), SHA)
     def test_success_keeps_secrets_and_records_exact_commit(self):
         with patch.object(m, 'compose'), patch.object(m, 'wait_ready') as ready:
             m.deploy(SHA)
