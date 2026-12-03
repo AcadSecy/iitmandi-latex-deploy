@@ -206,6 +206,7 @@ function HandwritingPreview({
     <div
       ref={ref}
       className="handwriting-preview my-2"
+      role="group"
       aria-label={t('preview')}
       style={{ minHeight: 32, overflowX: 'auto' }}
     />
@@ -259,21 +260,25 @@ function HandwritingController() {
     scheduler.inkChanged(next)
   }
 
+  const opener = useRef<HTMLElement | null>(null)
   const onOpen = useCallback(() => {
-    if (enabled && write) setShow(true)
+    if (!enabled || !write) return
+    opener.current = document.activeElement as HTMLElement | null
+    setShow(true)
   }, [enabled, write])
   useEventListener(OPEN_HANDWRITING_EVENT, onOpen)
 
-  // Return focus to the button that opened the panel, or to the editor
+  // Return focus to the control that opened the panel, or to the editor if
+  // it has gone (the overflow menu closes)
   const close = () => {
     setShow(false)
-    const button = document.getElementById('toolbar-handwriting')
-    if (button?.offsetParent) button.focus()
+    if (opener.current?.offsetParent) opener.current.focus()
     else view.focus()
   }
 
   const insert = () => {
     insertLatex(view, latex)
+    updateStrokes([])
     setShow(false)
     view.focus()
   }
@@ -343,13 +348,16 @@ function HandwritingController() {
         <OLButton variant="secondary" onClick={close}>
           {t('close')}
         </OLButton>
-        <OLButton
-          variant="secondary"
-          disabled={!latex.trim()}
-          onClick={copy}
-        >
-          {t('copy')}
-        </OLButton>
+        {/* the clipboard API only exists on https and localhost */}
+        {navigator.clipboard && (
+          <OLButton
+            variant="secondary"
+            disabled={!latex.trim()}
+            onClick={copy}
+          >
+            {t('copy')}
+          </OLButton>
+        )}
         <OLButton
           variant="primary"
           disabled={!latex.trim() || !valid}
