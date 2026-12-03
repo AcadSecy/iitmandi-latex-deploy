@@ -328,7 +328,10 @@ function HandwritingController() {
         <p role="status" aria-live="polite" className="mb-2">
           {message}
         </p>
-        <OLFormLabel htmlFor="handwriting-latex">
+        <OLFormLabel
+          htmlFor="handwriting-latex"
+          style={{ color: 'var(--content-secondary-themed)' }}
+        >
           {t('handwriting_latex_label')}
         </OLFormLabel>
         <OLFormControl
