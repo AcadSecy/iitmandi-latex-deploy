@@ -15,6 +15,10 @@ import { useProjectContext } from '@/shared/context/project-context'
 import useEventListener from '@/shared/hooks/use-event-listener'
 import { FetchError, postJSON } from '@/infrastructure/fetch-json'
 import getMeta from '@/utils/meta'
+import { isolateHistory } from '@codemirror/commands'
+import { EditorView } from '@codemirror/view'
+import { useCodeMirrorViewContext } from '@/features/source-editor/components/codemirror-context'
+import { loadMathJax } from '@/features/mathjax/load-mathjax'
 import {
   createRecognitionScheduler,
   Outcome,
@@ -148,6 +152,66 @@ function HandwritingCanvas({
   )
 }
 
+// One transaction, isolated in history, so a single Undo removes it
+export function insertLatex(view: EditorView, latex: string) {
+  view.dispatch({
+    ...view.state.replaceSelection(latex),
+    annotations: isolateHistory.of('full'),
+    scrollIntoView: true,
+    userEvent: 'input',
+  })
+}
+
+// Typesets the LaTeX field; reports whether MathJax could parse it
+function HandwritingPreview({
+  latex,
+  onValidChange,
+}: {
+  latex: string
+  onValidChange: (valid: boolean) => void
+}) {
+  const { t } = useTranslation()
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const element = ref.current
+    if (!element) return
+    if (!latex.trim()) {
+      element.textContent = ''
+      onValidChange(true)
+      return
+    }
+    let cancelled = false
+    loadMathJax()
+      .then(async MathJax => {
+        MathJax.texReset([0])
+        const math = await MathJax.tex2svgPromise(latex, {
+          ...MathJax.getMetricsFor(element, true),
+          display: true,
+        })
+        if (cancelled) return
+        element.textContent = ''
+        element.append(math)
+        onValidChange(!math.querySelector('[data-mml-node="merror"]'))
+      })
+      .catch(() => {
+        if (!cancelled) onValidChange(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [latex, onValidChange])
+
+  return (
+    <div
+      ref={ref}
+      className="handwriting-preview my-2"
+      aria-label={t('preview')}
+      style={{ minHeight: 32, overflowX: 'auto' }}
+    />
+  )
+}
+
 // Rendered inside the editor. The toolbar button opens a panel where a
 // formula is written with a pen, finger or mouse; after a pause the visible
 // strokes are recognized into editable LaTeX.
@@ -159,6 +223,9 @@ function HandwritingController() {
   const [strokes, setStrokes] = useState<Stroke[]>([])
   const [latex, setLatex] = useState('')
   const [status, setStatus] = useState<Status>('idle')
+  const [valid, setValid] = useState(true)
+  const [copied, setCopied] = useState(false)
+  const view = useCodeMirrorViewContext()
   const enabled = Boolean(getMeta('ol-ExposedSettings').handwritingEnabled)
 
   const scheduler = useMemo(
@@ -173,7 +240,10 @@ function HandwritingController() {
         },
         outcome => {
           setStatus(statusOf(outcome))
-          if (outcome.status === 'result') setLatex(outcome.result.latex)
+          if (outcome.status === 'result') {
+            setLatex(outcome.result.latex)
+            setCopied(false)
+          }
         }
       ),
     [projectId]
@@ -194,13 +264,35 @@ function HandwritingController() {
   }, [enabled, write])
   useEventListener(OPEN_HANDWRITING_EVENT, onOpen)
 
+  // Return focus to the button that opened the panel, or to the editor
+  const close = () => {
+    setShow(false)
+    const button = document.getElementById('toolbar-handwriting')
+    if (button?.offsetParent) button.focus()
+    else view.focus()
+  }
+
+  const insert = () => {
+    insertLatex(view, latex)
+    setShow(false)
+    view.focus()
+  }
+
+  const copy = () =>
+    navigator.clipboard.writeText(latex).then(() => setCopied(true))
+
   if (!show) return null
 
-  const message =
-    status === 'idle' ? t('handwriting_pause_hint') : t(`handwriting_${status}`)
+  const message = copied
+    ? t('copied')
+    : !valid && latex.trim()
+      ? t('handwriting_invalid')
+      : status === 'idle'
+        ? t('handwriting_pause_hint')
+        : t(`handwriting_${status}`)
 
   return (
-    <OLModal show onHide={() => setShow(false)} size="lg" themed>
+    <OLModal show onHide={close} size="lg" themed>
       <OLModalHeader>
         <OLModalTitle>{t('handwriting_to_latex')}</OLModalTitle>
       </OLModalHeader>
@@ -242,12 +334,28 @@ function HandwritingController() {
             setLatex(event.target.value)
             scheduler.userEdited()
             setStatus('idle')
+            setCopied(false)
           }}
         />
+        <HandwritingPreview latex={latex} onValidChange={setValid} />
       </OLModalBody>
       <OLModalFooter>
-        <OLButton variant="secondary" onClick={() => setShow(false)}>
+        <OLButton variant="secondary" onClick={close}>
           {t('close')}
+        </OLButton>
+        <OLButton
+          variant="secondary"
+          disabled={!latex.trim()}
+          onClick={copy}
+        >
+          {t('copy')}
+        </OLButton>
+        <OLButton
+          variant="primary"
+          disabled={!latex.trim() || !valid}
+          onClick={insert}
+        >
+          {t('insert')}
         </OLButton>
       </OLModalFooter>
     </OLModal>

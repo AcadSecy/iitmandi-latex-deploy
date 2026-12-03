@@ -1273,6 +1273,7 @@
   "group_subscription": "Group Subscription",
   "groups": "Groups",
   "handwriting_area": "Handwriting area. Write one formula with a pen, finger or mouse.",
+  "handwriting_invalid": "Check the LaTeX: the preview cannot show it.",
   "handwriting_latex_label": "LaTeX (you can edit it)",
   "handwriting_low_confidence": "Not sure about this result. Check the LaTeX before using it.",
   "handwriting_no_match": "No formula recognized. Try writing it again more clearly.",

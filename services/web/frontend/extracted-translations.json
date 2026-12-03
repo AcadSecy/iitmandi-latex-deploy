@@ -1006,6 +1006,7 @@
   "group_subscription": "",
   "groups": "",
   "handwriting_area": "",
+  "handwriting_invalid": "",
   "handwriting_latex_label": "",
   "handwriting_low_confidence": "",
   "handwriting_no_match": "",
