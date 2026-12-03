@@ -162,13 +162,14 @@ export function insertLatex(view: EditorView, latex: string) {
   })
 }
 
-// Typesets the LaTeX field; reports whether MathJax could parse it
+// Typesets the LaTeX field; reports which text MathJax checked and whether
+// it parsed, so a result for older text never enables Insert
 function HandwritingPreview({
   latex,
-  onValidChange,
+  onChecked,
 }: {
   latex: string
-  onValidChange: (valid: boolean) => void
+  onChecked: (latex: string, ok: boolean) => void
 }) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDivElement>(null)
@@ -178,7 +179,7 @@ function HandwritingPreview({
     if (!element) return
     if (!latex.trim()) {
       element.textContent = ''
-      onValidChange(true)
+      onChecked(latex, true)
       return
     }
     let cancelled = false
@@ -192,15 +193,15 @@ function HandwritingPreview({
         if (cancelled) return
         element.textContent = ''
         element.append(math)
-        onValidChange(!math.querySelector('[data-mml-node="merror"]'))
+        onChecked(latex, !math.querySelector('[data-mml-node="merror"]'))
       })
       .catch(() => {
-        if (!cancelled) onValidChange(false)
+        if (!cancelled) onChecked(latex, false)
       })
     return () => {
       cancelled = true
     }
-  }, [latex, onValidChange])
+  }, [latex, onChecked])
 
   return (
     <div
@@ -224,7 +225,7 @@ function HandwritingController() {
   const [strokes, setStrokes] = useState<Stroke[]>([])
   const [latex, setLatex] = useState('')
   const [status, setStatus] = useState<Status>('idle')
-  const [valid, setValid] = useState(true)
+  const [checked, setChecked] = useState({ latex: '', ok: true })
   const [copied, setCopied] = useState(false)
   const view = useCodeMirrorViewContext()
   const enabled = Boolean(getMeta('ol-ExposedSettings').handwritingEnabled)
@@ -260,20 +261,20 @@ function HandwritingController() {
     scheduler.inkChanged(next)
   }
 
-  const opener = useRef<HTMLElement | null>(null)
+  const onChecked = useCallback(
+    (latex: string, ok: boolean) => setChecked({ latex, ok }),
+    []
+  )
+
   const onOpen = useCallback(() => {
-    if (!enabled || !write) return
-    opener.current = document.activeElement as HTMLElement | null
-    setShow(true)
+    if (enabled && write) setShow(true)
   }, [enabled, write])
   useEventListener(OPEN_HANDWRITING_EVENT, onOpen)
 
-  // Return focus to the control that opened the panel, or to the editor if
-  // it has gone (the overflow menu closes)
+  // Back to the editor, like every editor toolbar command
   const close = () => {
     setShow(false)
-    if (opener.current?.offsetParent) opener.current.focus()
-    else view.focus()
+    view.focus()
   }
 
   const insert = () => {
@@ -288,9 +289,11 @@ function HandwritingController() {
 
   if (!show) return null
 
+  const invalid = checked.latex === latex && !checked.ok
+
   const message = copied
     ? t('copied')
-    : !valid && latex.trim()
+    : invalid
       ? t('handwriting_invalid')
       : status === 'idle'
         ? t('handwriting_pause_hint')
@@ -342,7 +345,7 @@ function HandwritingController() {
             setCopied(false)
           }}
         />
-        <HandwritingPreview latex={latex} onValidChange={setValid} />
+        <HandwritingPreview latex={latex} onChecked={onChecked} />
       </OLModalBody>
       <OLModalFooter>
         <OLButton variant="secondary" onClick={close}>
@@ -360,7 +363,7 @@ function HandwritingController() {
         )}
         <OLButton
           variant="primary"
-          disabled={!latex.trim() || !valid}
+          disabled={!latex.trim() || checked.latex !== latex || invalid}
           onClick={insert}
         >
           {t('insert')}
