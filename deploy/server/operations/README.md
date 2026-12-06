@@ -57,6 +57,36 @@ compile-image alias; verify login, existing documents, compilation and downloads
 before reopening access. Review host paths and credentials on a replacement
 host. Never run live restore automatically as a scheduled check.
 
+`compare-profile.py` compares the running server with its versioned Compose
+inputs and changes nothing. It reads `/srv/iitmandi-latex/compose`, `docker
+inspect` of the project's containers and the `deploy/server` folder it is run
+from, then lists by key: where each setting comes from, whether it differs from
+the versioned files, whether the running container still matches its inputs,
+and what the next `deploy.py` run does to it. That last column is a dry run:
+`deploy.py` replaces only `docker-compose.yml`, `server.env` and the
+replica-set script, rewrites `LATEX_IMAGE` in `.env` and keeps everything else,
+including this override. Environment values and private file contents are
+compared in memory and never printed; ports, mounts and CPU/memory limits are
+shown. Flags mark keys that change capacity, proxy ports, the login profile or
+hold secrets. The report ends with the persisted local overrides a deployment
+must keep, then anything that needs attention: a replaced file edited in
+place, a container that no longer matches its inputs, an installed override
+that lags `capacity.override.yml`, or a private file readable by others.
+
+```
+work=$(mktemp -d)
+git -C "$work" init -q
+git -C "$work" fetch -q --depth 1 https://github.com/AcadSecy/iitmandi-latex-deploy.git \
+  "$(cat /srv/iitmandi-latex/deploy/deployed-commit)"
+git -C "$work" checkout -q FETCH_HEAD
+python3 "$work/deploy/server/operations/compare-profile.py"                  # changed keys only
+python3 "$work/deploy/server/operations/compare-profile.py" --all            # every key
+python3 "$work/deploy/server/operations/compare-profile.py" --json --strict  # exit 1 on attention
+```
+
+Fetch a candidate commit instead of the deployed one to preview what its
+deployment would change. The script needs `python3-yaml` and Docker access.
+
 `load-check.py` runs eight disposable no-network / 1 CPU / 1.5 GiB / 256 PID
 sandboxes, compiling a 36-page XeLaTeX document in each. No real project is
 modified. This does not measure authenticated HTTP, browser sessions, or the
