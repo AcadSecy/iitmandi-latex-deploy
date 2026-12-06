@@ -1,0 +1,434 @@
+import http.server
+import importlib.util
+import io
+import json
+from contextlib import redirect_stdout
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import types
+import unittest
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location('monitor', Path(__file__).with_name('monitor.py'))
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+
+HOUR = 3600
+START = 1796600000.0  # 2026-12-06 23:33 UTC
+CONTAINERS = ['iitmandi-latex', 'iitmandi-latex-mongo', 'iitmandi-latex-redis', 'iitmandi-latex-ldap']
+IMAGE = 'ghcr.io/acadsecy/iitmandi-latex-server:013c3b7d01d6b4353c2b1f3ac967c5a3564f3003'
+
+
+class Host:
+    """Controlled HTTP, Docker, disk, memory and job files for monitor runs."""
+
+    def __init__(self, root):
+        self.root = root
+        self.now = START
+        self.http = 200
+        self.stopped = set()
+        self.missing = set()
+        self.docker_down = False
+        (root / 'operations').mkdir(mode=0o700)
+        (root / 'backups/scheduled').mkdir(parents=True)
+        self.backup_age(2)
+        self.write('operations/last-restore-test.json', {'at': self.now - 3 * 86400, 'ok': True})
+
+    def write(self, name, value):
+        (self.root / name).write_text(json.dumps(value))
+
+    def backup_age(self, hours):
+        self.write('backups/scheduled/last-success.json', {'created_at': self.now - hours * HOUR})
+
+    def status(self):
+        if self.http is None:
+            raise OSError('<urlopen error [Errno 111] Connection refused>')
+        return self.http
+
+    def inspect(self):
+        if self.docker_down:
+            raise RuntimeError('Cannot connect to the Docker daemon')
+        return [{'Name': '/' + n, 'Config': {'Image': IMAGE},
+                 'State': {'Running': n not in self.stopped,
+                           'Status': 'exited' if n in self.stopped else 'running'}}
+                for n in CONTAINERS if n not in self.missing]
+
+    def check(self, minutes=5, argv=()):
+        self.now += minutes * 60
+        out = io.StringIO()
+        with patch.object(m.time, 'time', return_value=self.now), redirect_stdout(out):
+            healthy = m.run(argv)
+        return healthy, out.getvalue()
+
+    def health(self):
+        return json.loads((self.root / 'operations/health.json').read_text())
+
+    def state(self):
+        return json.loads((self.root / 'operations/alert-state.json').read_text())
+
+    def events(self):
+        path = self.root / 'operations/alert-events.jsonl'
+        if not path.exists():
+            return []
+        return [json.loads(line) for line in path.read_text().splitlines()]
+
+    def notices(self):
+        return [e for e in self.events() if 'kind' in e and 'delivery' not in e]
+
+    def configure(self, text):
+        path = self.root / 'operations/alert.env'
+        path.write_text(text)
+        path.chmod(0o600)
+
+
+class MonitorCase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.host = Host(Path(self.tmp.name))
+        self.patches = [
+            patch.object(m, 'ROOT', self.host.root),
+            patch.object(m, 'CONTAINERS', CONTAINERS),
+            patch.object(m, 'fetch_status', side_effect=self.host.status),
+            patch.object(m, 'inspect_containers', side_effect=self.host.inspect),
+            patch.object(m.shutil, 'disk_usage', return_value=types.SimpleNamespace(
+                total=1000 * 1024**3, used=400 * 1024**3, free=600 * 1024**3)),
+            patch.object(m, 'read_meminfo', return_value={'MemTotal': 100, 'MemAvailable': 60}),
+            patch.object(m.socket, 'gethostname', return_value='test-host'),
+        ]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in reversed(self.patches):
+            p.stop()
+        self.tmp.cleanup()
+
+
+class StaleBackup(MonitorCase):
+    """#162: an old but valid snapshot is reported apart from app liveness."""
+
+    def test_backup_age_crosses_threshold_and_recovers(self):
+        healthy, _ = self.host.check()
+        self.assertTrue(healthy)
+        reading = self.host.health()
+        self.assertEqual(reading['alerts'], [])
+        self.assertLess(reading['backup_age_hours'], 3)
+
+        self.host.backup_age(31)
+        healthy, _ = self.host.check()
+        self.assertFalse(healthy)
+        reading = self.host.health()
+        self.assertEqual(reading['alerts'], ['backup older than 30 hours'])
+        self.assertEqual(reading['http_status'], 200)
+        self.assertEqual(set(reading['containers'].values()), {'running'})
+        self.assertGreater(reading['backup_age_hours'], 30)
+
+        self.host.backup_age(1)
+        healthy, _ = self.host.check()
+        self.assertTrue(healthy)
+        self.assertEqual(self.host.health()['alerts'], [])
+
+    def test_alert_separates_backup_age_from_app_status(self):
+        self.host.backup_age(31)
+        self.host.check()
+        self.host.check()
+        [alert] = self.host.notices()
+        self.assertEqual(alert['kind'], 'alert')
+        self.assertIn('ALERT: backup older than 30 hours', alert['subject'])
+        self.assertIn('app HTTP status: 200', alert['text'])
+        self.assertIn('last successful backup: 31.2 h ago', alert['text'])
+        self.assertNotIn('HTTP status unavailable', alert['text'])
+
+    def test_missing_backup_record_is_not_confused_with_age(self):
+        (self.host.root / 'backups/scheduled/last-success.json').unlink()
+        healthy, _ = self.host.check()
+        self.assertFalse(healthy)
+        self.assertEqual(self.host.health()['alerts'], ['no successful scheduled backup recorded'])
+
+
+class Deduplication(MonitorCase):
+    def test_repeated_failure_alerts_once_then_recovers_once(self):
+        self.host.check()
+        self.host.http = None
+        self.host.stopped.add('iitmandi-latex')
+        results = [self.host.check() for _ in range(6)]
+        self.assertTrue(all(not healthy for healthy, _ in results))
+        [alert] = self.host.notices()
+        self.assertEqual(alert['kind'], 'alert')
+        self.assertEqual(sorted(alert['new']), ['container:iitmandi-latex', 'http'])
+        self.assertIn('[IIT Mandi LaTeX on test-host] ALERT:', alert['subject'])
+        self.assertIn('iitmandi-latex is not healthy (exited)', alert['text'])
+        self.assertIn('build: ' + IMAGE, alert['text'])
+        self.assertEqual(self.host.state()['problems']['http']['failures'], 6)
+
+        self.host.http = 200
+        self.host.stopped.clear()
+        healthy, _ = self.host.check()
+        self.assertTrue(healthy)
+        self.assertEqual(len(self.host.notices()), 1, 'one passing check does not clear yet')
+        self.host.check()
+        for _ in range(5):
+            self.host.check()
+        kinds = [e['kind'] for e in self.host.notices()]
+        self.assertEqual(kinds, ['alert', 'recovery'])
+        recovery = self.host.notices()[1]
+        self.assertIn('RECOVERED', recovery['subject'])
+        self.assertIn('HTTP status unavailable', recovery['text'])
+        self.assertIn('failing for 25 min', recovery['text'])
+        self.assertIn('6 failing checks', recovery['text'])
+        self.assertEqual(self.host.state()['problems'], {})
+
+    def test_changing_error_detail_keeps_one_alert(self):
+        messages = iter(['timed out', 'Connection refused', 'Connection reset by peer', 'timed out'])
+
+        def status():
+            raise OSError(next(messages))
+        with patch.object(m, 'fetch_status', side_effect=status):
+            for _ in range(4):
+                self.host.check()
+        [alert] = self.host.notices()
+        self.assertEqual(alert['new'], ['http'])
+        self.assertIn('Connection refused', alert['subject'])
+
+    def test_single_blip_never_alerts(self):
+        self.host.http = 502
+        healthy, out = self.host.check()
+        self.assertFalse(healthy)
+        self.host.http = 200
+        self.host.check()
+        _, out = self.host.check()
+        self.assertIn('Cleared before alerting: HTTP status unhealthy', out)
+        self.assertEqual(self.host.notices(), [])
+        self.assertEqual(self.host.state()['problems'], {})
+
+    def test_flapping_dependency_alerts_once_and_recovers_once(self):
+        for http in (None, 200, None, 200, None, 200, None, 200, 200, 200):
+            self.host.http = http
+            self.host.check()
+        self.assertEqual([e['kind'] for e in self.host.notices()], ['alert', 'recovery'])
+
+    def test_second_problem_during_incident_is_announced_alone(self):
+        self.host.http = None
+        self.host.check()
+        self.host.check()
+        self.host.missing.add('iitmandi-latex-redis')
+        self.host.check()
+        self.host.check()
+        self.host.check()
+        alerts = self.host.notices()
+        self.assertEqual([e['kind'] for e in alerts], ['alert', 'alert'])
+        self.assertEqual(alerts[1]['new'], ['container:iitmandi-latex-redis'])
+        self.assertIn('iitmandi-latex-redis is missing', alerts[1]['subject'])
+        self.assertNotIn('HTTP', alerts[1]['subject'])
+        self.assertIn('Still failing:\n- HTTP status unavailable', alerts[1]['text'])
+
+        self.host.http = 200
+        self.host.check()
+        self.host.check()
+        partial = self.host.notices()[-1]
+        self.assertEqual(partial['kind'], 'partial-recovery')
+        self.assertEqual(partial['resolved'], ['http'])
+        self.assertEqual(partial['open'], ['container:iitmandi-latex-redis'])
+        self.host.missing.clear()
+        self.host.check()
+        self.host.check()
+        self.assertEqual(self.host.notices()[-1]['kind'], 'recovery')
+
+    def test_failed_backup_job_alerts_until_the_next_success(self):
+        self.host.write('operations/backup-attempt.json', {'at': self.host.now, 'state': 'failed', 'exit_code': 1})
+        for _ in range(3):
+            self.host.check()
+        self.host.write('operations/backup-attempt.json', {'at': self.host.now, 'state': 'success', 'exit_code': 0})
+        for _ in range(3):
+            self.host.check()
+        alert, recovery = self.host.notices()
+        self.assertIn('ALERT: backup job failed; inspect journal logs', alert['subject'])
+        self.assertEqual(recovery['resolved'], ['backup-job'])
+
+    def test_reminder_while_problem_lasts(self):
+        self.host.docker_down = True
+        for _ in range(2 + 12 * 12):
+            self.host.check()
+        kinds = [e['kind'] for e in self.host.notices()]
+        self.assertEqual(kinds, ['alert', 'reminder'])
+        self.assertIn('STILL FAILING: container inspection failed', self.host.notices()[1]['subject'])
+
+    def test_thresholds_and_reminders_are_configurable(self):
+        self.host.configure('ALERT_AFTER_CHECKS=1\nCLEAR_AFTER_CHECKS=3\nALERT_REPEAT_HOURS=0\n')
+        self.host.http = None
+        for _ in range(200):
+            self.host.check()
+        self.assertEqual([e['kind'] for e in self.host.notices()], ['alert'])
+        self.host.http = 200
+        self.host.check()
+        self.host.check()
+        self.assertEqual(len(self.host.notices()), 1)
+        self.host.check()
+        self.assertEqual([e['kind'] for e in self.host.notices()], ['alert', 'recovery'])
+
+    def test_unreadable_state_starts_again(self):
+        (self.host.root / 'operations/alert-state.json').write_text('{not json')
+        healthy, out = self.host.check()
+        self.assertTrue(healthy)
+        self.assertIn('starting again', out)
+        self.assertEqual(self.host.state()['problems'], {})
+
+    def test_journal_says_when_no_destination_is_configured(self):
+        self.host.http = None
+        self.host.check()
+        _, out = self.host.check()
+        self.assertIn('NOTICE [IIT Mandi LaTeX on test-host] ALERT: HTTP status unavailable', out)
+        self.assertIn('No alert destination is configured', out)
+        self.assertEqual(self.host.state()['outbox'], [])
+
+
+class Capture(http.server.BaseHTTPRequestHandler):
+    received = []
+    fail = 0
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers['Content-Length']))
+        if Capture.fail:
+            Capture.fail -= 1
+            self.send_response(503)
+            self.end_headers()
+            return
+        Capture.received.append((self.headers.get('Content-Type'), self.headers.get('Title'), body))
+        self.send_response(200)
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+class Delivery(MonitorCase):
+    def setUp(self):
+        super().setUp()
+        Capture.received = []
+        Capture.fail = 0
+        self.server = http.server.HTTPServer(('127.0.0.1', 0), Capture)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = 'http://127.0.0.1:%d/hook/private-token' % self.server.server_port
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        super().tearDown()
+
+    def outage(self, failing=3, passing=3):
+        self.host.http = None
+        for _ in range(failing):
+            self.host.check()
+        self.host.http = 200
+        for _ in range(passing):
+            self.host.check()
+
+    def test_webhook_json_receives_alert_and_recovery_once(self):
+        self.host.configure('ALERT_ENVIRONMENT="Institute staging"\nALERT_WEBHOOK_URL=%s\n' % self.url)
+        self.outage()
+        self.assertEqual(len(Capture.received), 2)
+        texts = [json.loads(body)['text'] for _, _, body in Capture.received]
+        self.assertTrue(texts[0].startswith('[Institute staging] ALERT: HTTP status unavailable'))
+        self.assertTrue(texts[1].startswith('[Institute staging] RECOVERED'))
+        self.assertEqual({ctype for ctype, _, _ in Capture.received}, {'application/json'})
+        self.assertEqual(self.host.state()['outbox'], [])
+
+    def test_webhook_text_format_sets_title(self):
+        self.host.configure('ALERT_WEBHOOK_URL=%s\nALERT_WEBHOOK_FORMAT=text\n' % self.url)
+        self.outage(failing=2, passing=0)
+        [(ctype, title, body)] = Capture.received
+        self.assertTrue(ctype.startswith('text/plain'))
+        self.assertIn('ALERT: HTTP status unavailable', title)
+        self.assertIn('app HTTP status: no response', body.decode())
+
+    def test_failed_delivery_is_retried_in_order_without_leaking_url(self):
+        self.host.configure('ALERT_WEBHOOK_URL=%s\n' % self.url)
+        Capture.fail = 3
+        self.host.http = None
+        self.host.check()
+        _, out = self.host.check()
+        self.assertIn('Alert delivery via webhook failed, retrying next check: HTTP Error 503', out)
+        self.assertNotIn('private-token', out)
+        self.assertEqual(len(self.host.state()['outbox']), 1)
+        self.host.http = 200
+        self.host.check()
+        self.host.check()
+        # The recovery waits behind the undelivered alert.
+        self.assertEqual(len(self.host.state()['outbox']), 2)
+        self.assertEqual(Capture.received, [])
+        self.host.check()
+        texts = [json.loads(body)['text'] for _, _, body in Capture.received]
+        self.assertEqual([t.split(': ', 1)[0].split('] ')[1] for t in texts], ['ALERT', 'RECOVERED'])
+        self.assertEqual(self.host.state()['outbox'], [])
+        failures = [e for e in self.host.events() if e.get('delivery') and not e['ok']]
+        self.assertEqual(len(failures), 3)
+        self.assertNotIn('private-token', json.dumps(self.host.events()))
+
+    def test_command_receives_message_and_subject(self):
+        out = self.host.root / 'command-output.txt'
+        script = ('import os,sys; open(sys.argv[1],"a").write('
+                  'os.environ["ALERT_KIND"]+"|"+os.environ["ALERT_SUBJECT"]+"|"+sys.stdin.read())')
+        self.host.configure("ALERT_COMMAND=%s -c '%s' %s\n" % (sys.executable, script, out))
+        self.outage()
+        text = out.read_text()
+        self.assertIn('alert|[IIT Mandi LaTeX on test-host] ALERT: HTTP status unavailable', text)
+        self.assertIn('recovery|[IIT Mandi LaTeX on test-host] RECOVERED', text)
+        self.assertIn('Reading at ', text)
+
+    def test_one_failing_destination_does_not_resend_to_the_other(self):
+        out = self.host.root / 'command-output.txt'
+        self.host.configure('ALERT_WEBHOOK_URL=%s\nALERT_COMMAND=%s -c "import sys; open(%r, \'a\').write(sys.stdin.read()[:5])"\n'
+                            % (self.url, sys.executable, str(out)))
+        Capture.fail = 1
+        self.host.http = None
+        self.host.check()
+        self.host.check()
+        self.host.check()
+        self.assertEqual(len(Capture.received), 1)
+        self.assertEqual(out.read_text().count('New p'), 1)
+
+    def test_test_alert_reports_each_destination(self):
+        self.host.configure('ALERT_WEBHOOK_URL=%s\n' % self.url)
+        ok, out = self.host.check(argv=['--test-alert'])
+        self.assertTrue(ok)
+        self.assertIn('Test alert delivered via webhook', out)
+        [(_, _, body)] = Capture.received
+        self.assertIn('TEST: alert delivery check', json.loads(body)['text'])
+        self.assertFalse((self.host.root / 'operations/alert-state.json').exists())
+
+        self.host.configure('ALERT_WEBHOOK_URL=http://127.0.0.1:9/closed/secret\n')
+        ok, out = self.host.check(argv=['--test-alert'])
+        self.assertFalse(ok)
+        self.assertIn('Test alert via webhook failed', out)
+        self.assertNotIn('secret', out)
+
+        (self.host.root / 'operations/alert.env').unlink()
+        ok, out = self.host.check(argv=['--test-alert'])
+        self.assertFalse(ok)
+        self.assertIn('No alert destination is configured', out)
+
+    def test_misconfigured_command_does_not_stop_other_destinations(self):
+        self.host.configure('ALERT_WEBHOOK_URL=%s\nALERT_COMMAND=notify "unterminated\n' % self.url)
+        self.host.http = None
+        self.host.check()
+        healthy, out = self.host.check()
+        self.assertFalse(healthy)
+        self.assertIn('Alert destination command is misconfigured', out)
+        self.assertEqual(len(Capture.received), 1)
+
+    def test_config_problems_are_reported_without_values(self):
+        self.host.configure('# comment\nALERT_WEBHOOK=https://example.invalid/secret\n'
+                            'ALERT_AFTER_CHECKS=zero\nALERT_WEBHOOK_FORMAT=xml\n')
+        (self.host.root / 'operations/alert.env').chmod(0o644)
+        _, out = self.host.check()
+        self.assertIn('line 2 ignored: not a known setting', out)
+        self.assertIn('ALERT_AFTER_CHECKS must be a number', out)
+        self.assertIn('ALERT_WEBHOOK_FORMAT must be json or text', out)
+        self.assertIn('readable by other users', out)
+        self.assertNotIn('secret', out)
+
+
+if __name__ == '__main__':
+    unittest.main()
