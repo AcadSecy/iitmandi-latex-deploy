@@ -22,7 +22,8 @@ UTC. It preserves unrelated crontab entries. Jobs survive logout and reboot:
 
 - Daily 03:15 Asia/Kolkata: local backup, retaining fourteen successful snapshots.
 - Sunday 03:45 Asia/Kolkata: isolated restore verification.
-- Every five minutes: local HTTP/container/disk/memory/backup health checks.
+- Every five minutes: local HTTP/container/disk/memory/backup health checks,
+  with deduplicated alerts and recovery notices ([Health alerts](#health-alerts)).
 
 Backups pause app writes while capturing MongoDB with oplog, a Redis RDB with
 recent edits, all persistent app data except disposable cache/output/tmp, and
@@ -36,7 +37,7 @@ snapshots or a different consistency strategy to avoid long pauses. Failed
 
 Snapshot files and directories are private but **not encrypted at rest by these
 scripts**. This is same-host recovery only. Do not publish data/config backups
-to GitHub. Off-host encrypted backups and external uptime/push alerts remain
+to GitHub. Off-host encrypted backups and an external uptime check remain
 unconfigured. `health.json` and `*-attempt.json` expose local state; failures and
 changes are logged with `logger` under `iitmandi-latex-*` in the system journal.
 
@@ -61,3 +62,46 @@ host. Never run live restore automatically as a scheduled check.
 sandboxes, compiling a 36-page XeLaTeX document in each. No real project is
 modified. This does not measure authenticated HTTP, browser sessions, or the
 application queue under 200 users.
+
+## Health alerts
+
+`monitor.py` writes each reading to `health.json` and exits 1 while anything is
+unhealthy. Notices are deduplicated per problem in `alert-state.json`: a
+problem is raised once it has failed two checks (about ten minutes), reminded
+every twelve hours while it lasts, and cleared with one recovery notice after
+two passing checks in a row. A single failed check, such as a restart during a
+deployment, does not alert. A dependency that flaps is reported once and
+recovers once. A second problem during an open incident is announced on its
+own, with the first listed as still failing.
+
+Each notice names the new, still-failing and recovered problems with their
+first and last failing times and number of failing checks, then the current app
+HTTP status, containers, disk, memory, backup age and app image. A stale backup
+with a running app therefore reads as `app HTTP status: 200` and
+`last successful backup: 31.2 h ago`, not as an outage.
+
+Notices always go to the journal (`journalctl -t iitmandi-latex-monitor`) and
+to `alert-events.jsonl`, which also records every delivery attempt. To reach a
+person, copy `alert.env.example` to `/srv/iitmandi-latex/operations/alert.env`
+(mode 0600) and set one or both destinations:
+
+- `ALERT_WEBHOOK_URL`. With `ALERT_WEBHOOK_FORMAT=json` it posts
+  `{"text": ...}` (Slack, Mattermost or Google Chat incoming webhooks); with
+  `text` it posts the plain message with a `Title` header (ntfy).
+- `ALERT_COMMAND`, which runs with the message on standard input and
+  `ALERT_SUBJECT` and `ALERT_KIND` in its environment, for example a mail
+  script.
+
+A notice that cannot be delivered stays queued in `alert-state.json` and is
+retried at the next check, oldest first, so a recovery never arrives before its
+alert. At most twenty undelivered notices are kept. Delivery errors never print
+the webhook URL or command. After any change run
+`python3 monitor.py --test-alert`: it reports each destination and exits 1 if
+one failed or none is configured. It does not change the alert state. Other
+destinations can be added as a sender factory in `SINKS`. No destination is
+configured on the Institute server yet; until one is, alerts reach only the
+journal.
+
+To exercise the monitor without the live service, point it at a disposable
+directory and stack with `LATEX_ROOT`, `MONITOR_STATUS_URL` and
+`MONITOR_CONTAINERS` (comma-separated, app container first).
