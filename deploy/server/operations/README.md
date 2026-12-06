@@ -61,3 +61,21 @@ host. Never run live restore automatically as a scheduled check.
 sandboxes, compiling a 36-page XeLaTeX document in each. No real project is
 modified. This does not measure authenticated HTTP, browser sessions, or the
 application queue under 200 users.
+
+## Mail relay check
+
+`smtp-check.mjs` tests the approved relay with the same `OVERLEAF_EMAIL_*`
+settings, settings file and mail library as the web app, from a throwaway
+container of the deployed image. It never runs inside the live container. Put
+the settings in a private file (`chmod 600`, one `KEY=value` per line, no
+quotes). Run it without a flag first: it connects, starts TLS and logs in, but
+sends nothing. Then run it once with `--send` and `SMTP_CHECK_TO` set: it sends
+one plain-text message and prints the relay host, sender, site URL, the relay's
+reply and the message id. It never prints the recipient, SMTP user or password.
+The full command is at the top of the script.
+
+Outbound port 25 is blocked from this host; use 587 (STARTTLS,
+`OVERLEAF_EMAIL_SMTP_SECURE=false`) or 465 (`OVERLEAF_EMAIL_SMTP_SECURE=true`).
+Set `OVERLEAF_EMAIL_SMTP_NAME=latex.iitmandi.ac.in` so the relay is not greeted
+with a container id. For the live app, keep these keys in `compose/secrets.env`,
+which deployments do not replace.
