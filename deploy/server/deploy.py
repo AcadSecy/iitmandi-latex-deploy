@@ -3,6 +3,8 @@
 
 Only the public staging branch is followed automatically. A candidate can be
 installed explicitly with --commit after its GitHub Actions checks pass.
+--hold stops the timer from following staging until --resume; explicit
+--commit deployments, such as a rollback, still run during the hold.
 """
 import argparse
 import fcntl
@@ -36,6 +38,29 @@ def env(path):
                 if line and not line.startswith("#") and "=" in line)
 
 
+def held(commit):
+    """Report a hold and return True when a staging poll must change nothing."""
+    if commit:
+        return False
+    try:
+        reason = (STATE / "hold").read_text().strip()
+    except FileNotFoundError:
+        return False
+    print("held, staging is not followed: " + reason, flush=True)
+    return True
+
+
+def hold(reason):
+    STATE.mkdir(parents=True, exist_ok=True)
+    (STATE / "hold").write_text(time.strftime("%Y-%m-%dT%H:%M:%S%z ") + reason + "\n")
+    print("held until --resume; --commit still deploys", flush=True)
+
+
+def resume():
+    (STATE / "hold").unlink(missing_ok=True)
+    print("resumed; the next timer run follows staging", flush=True)
+
+
 def compose(*args):
     run("docker", "compose", *args, cwd=COMPOSE)
 
@@ -61,7 +86,12 @@ def deploy(commit=None):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            print("another deployment is running", flush=True)
+            if not commit:
+                print("another deployment is running", flush=True)
+                return
+            print("waiting for the running deployment to finish", flush=True)
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        if held(commit):
             return
         sha = commit or run("git", "ls-remote", REPO, "refs/heads/staging", capture=True).split()[0]
         if not re.fullmatch(r"[0-9a-f]{40}", sha):
@@ -91,6 +121,8 @@ def deploy(commit=None):
                 or base.startswith("ghcr.io/acadsecy/iitmandi-latex-server-base@sha256:")):
             raise RuntimeError("unexpected compile image")
         run("docker", "pull", base)
+        if held(commit):  # placed while the images were pulled
+            return
         with tempfile.TemporaryDirectory(dir=STATE) as work:
             checkout = Path(work) / "source"
             run("git", "init", "-q", str(checkout))
@@ -145,6 +177,14 @@ def deploy(commit=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--commit", help="explicitly deploy a tested full commit SHA")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--commit", help="explicitly deploy a tested full commit SHA")
+    action.add_argument("--hold", metavar="REASON", help="stop following staging until --resume")
+    action.add_argument("--resume", action="store_true", help="follow staging again")
     args = parser.parse_args()
-    deploy(args.commit)
+    if args.hold is not None:
+        hold(args.hold)
+    elif args.resume:
+        resume()
+    else:
+        deploy(args.commit)

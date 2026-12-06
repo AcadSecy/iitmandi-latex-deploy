@@ -71,9 +71,28 @@ journalctl -u iitmandi-latex-deploy.service --no-pager -n 100
 cat /srv/iitmandi-latex/deploy/last-success.json
 ```
 
-For a manual rollback, stop the deployment timer, restore the recorded
-configuration backup and previous compile-image alias, then run
-`docker compose up -d`. Resume the timer after fixing `staging`; otherwise
-it will install the branch head again. Local migration backups are not
+For a manual rollback, place a hold first, then install the previous
+commit, the tag of `previous_image` in `last-success.json`:
+
+```
+python3 /srv/iitmandi-latex/deploy.py --hold "reason and who to ask"
+python3 /srv/iitmandi-latex/deploy.py --commit <previous 40-character sha>
+```
+
+The hold is the file `/srv/iitmandi-latex/deploy/hold`, which records when
+and why it was placed. While it exists, the service's `ConditionPathExists`
+skips every timer run (`systemctl status iitmandi-latex-deploy.service`
+shows the unmet condition), and `deploy.py` without `--commit` does not
+follow `staging`. A reboot, re-enabling the timer or a rollback to a commit
+whose `deploy.py` predates `--hold` does not lift it. `--commit` still
+deploys during a hold and, if a timer run is deploying, waits for it to
+finish. A revert made by hand in `compose/` is protected in the same way.
+
+After `staging` is fixed, run `deploy.py --resume`, or delete the hold file
+if the installed `deploy.py` predates `--resume`. The next timer run, within
+two minutes, installs the `staging` head. If the timer was also disabled,
+enable it again; its first run is two to three minutes later. The hold
+condition is in the service file and that first run in the timer file, so
+after updating either repeat step 9 of the installation. Local migration backups are not
 off-host disaster recovery: configure the institute's backup destination
 before treating this service as production.
