@@ -87,3 +87,9 @@ node doc/testing/fixtures/reconnect-51-matrix.mjs
 ```
 
 Set `LATEX_PREVIEW_ONLY` to a comma-separated list of case prefixes, such as `S8,S10b`, to run part of the matrix. Results go to `results.json` in the output folder.
+
+## Still open on #51
+
+- The editor has no saved state. It shows saving after 15 seconds, waiting to sync while disconnected, and the lock once unsaved changes stall, and shows nothing once the server acknowledges. It never claims Saved early, but there is no positive saved signal yet.
+- The matrix ran on a frontend rebuilt from this branch over the `ef2bb8a264` CI image, not on an image published by CI for this branch.
+- Overlapping replacements that meet on reconnect without a reload were not run. The two-account case uses inserts at the same position, and the forced reload case uses replacements.
