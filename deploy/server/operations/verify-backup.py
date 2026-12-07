@@ -2,16 +2,39 @@
 """Restore snapshot into isolated temporary containers, never the live database.
 Verify all archive hashes, file readability, MongoDB oplog replay, Redis RDB,
 and read restored document content. Delete only this test's containers afterward.
+Compare owners and modes of the saved Compose configuration with what the
+deploy unit and the containers need, so a restore starts under systemd.
+
+    verify-backup.py                 scheduled check of the last successful snapshot
+    verify-backup.py --config PATH   only the configuration check, for a restored
+                                     compose directory or a compose.tar.gz
 """
+import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
+import pwd
+import stat
 import subprocess as sp
+import sys
 import tarfile
 import time
 
 ROOT = Path(os.environ.get('LATEX_ROOT', '/srv/iitmandi-latex'))
+DEPLOY_UNIT = Path(os.environ.get('LATEX_DEPLOY_UNIT', '/etc/systemd/system/iitmandi-latex-deploy.service'))
+# Compose cannot start the stack without these; ldap.env and site-url.env are optional.
+REQUIRED_CONFIG = ('.env', 'docker-compose.yml', 'server.env', 'secrets.env', 'ldap.cfg',
+                   'mongodb-init-replica-set.js')
+# deploy.py rewrites these on every deployment, after copying the whole directory
+# to deploy/before-*: it must be able to write these and read everything else.
+REWRITTEN = ('.env', 'docker-compose.yml', 'server.env', 'mongodb-init-replica-set.js')
+# Credentials stay readable by the deploy user only, as the unit's UMask=0077 creates them.
+CREDENTIALS = ('secrets.env', 'ldap.env', 'ldap.cfg')
+# Bind-mounted files that a container reads as a user other than root. The mongo
+# image runs first-start scripts as mongodb (999:999); without them the replica
+# set is never initiated and the app never starts. glauth and nginx read as root.
+CONTAINER_READERS = {'mongodb-init-replica-set.js': (999, 999)}
 
 def run(*args, **kw):
     return sp.run(args, check=True, timeout=kw.pop('timeout',120), **kw)
@@ -24,6 +47,124 @@ def sha256_file(path):
             digest.update(block)
     return digest.hexdigest()
 
+
+def deploy_service(unit=None):
+    """The account the deploy unit runs as (User=, drop-ins included), resolved on this host."""
+    unit = Path(unit or DEPLOY_UNIT)
+    if not unit.is_file():
+        raise RuntimeError(f'deploy unit not found: {unit}')
+    settings = {}
+    for path in [unit, *sorted(Path(str(unit) + '.d').glob('*.conf'))]:
+        section = None
+        for line in path.read_text().splitlines():
+            line = line.strip()
+            if line.startswith('['):
+                section = line
+            elif section == '[Service]' and '=' in line and not line.startswith(('#', ';')):
+                key, value = line.split('=', 1)
+                settings[key.strip()] = value.strip()
+    name = settings.get('User') or 'root'
+    try:
+        account = pwd.getpwnam(name)
+    except KeyError:
+        raise RuntimeError(f'deploy unit user {name} does not exist on this host') from None
+    return {'user': name, 'uid': account.pw_uid, 'gid': account.pw_gid, 'umask': settings.get('UMask')}
+
+def _kind(mode):
+    return 'dir' if stat.S_ISDIR(mode) else 'file' if stat.S_ISREG(mode) else 'link' if stat.S_ISLNK(mode) else 'other'
+
+def archive_entries(path):
+    """Owners and modes recorded in compose.tar.gz, as a restore would apply them.
+
+    tar run as root restores owners by name when the name exists, so the
+    recorded user name counts as well as the uid (see the README).
+    """
+    with tarfile.open(path) as archive:
+        for member in archive:
+            name = member.name.split('/', 1)[1] if '/' in member.name else '.'
+            kind = ('dir' if member.isdir() else 'file' if member.isfile()
+                    else 'link' if member.issym() or member.islnk() else 'other')
+            yield {'path': name, 'type': kind, 'mode': stat.S_IMODE(member.mode),
+                   'uid': member.uid, 'gid': member.gid, 'user': member.uname or None}
+
+def directory_entries(root):
+    """Owners and modes of a restored compose directory."""
+    root = Path(root)
+    for path in [root, *sorted(root.rglob('*'))]:
+        info = path.lstat()
+        yield {'path': str(path.relative_to(root)), 'type': _kind(info.st_mode),
+               'mode': stat.S_IMODE(info.st_mode), 'uid': info.st_uid, 'gid': info.st_gid}
+
+def _readable(entry, uid, gid):
+    mode = entry['mode']
+    return bool((entry['uid'] == uid and mode & 0o400) or (entry['gid'] == gid and mode & 0o040)
+                or mode & 0o004)
+
+def config_problems(entries, service):
+    """Compare restored configuration with the deploy unit and the containers.
+
+    deploy.py runs as the unit's User=, copies the directory and rewrites .env
+    and the compose files, so that user must own everything. Nobody else may
+    change what it starts. Problems name the file and the rule, never its contents.
+    """
+    problems = []
+    entries = list(entries)
+    present = {entry['path'] for entry in entries}
+    for name in REQUIRED_CONFIG:
+        if name not in present:
+            problems.append(f'compose/{name}: missing; the stack needs it to start')
+    for entry in entries:
+        rel, mode, kind = entry['path'], entry['mode'], entry['type']
+        shown = 'compose' if rel == '.' else 'compose/' + rel
+        if kind not in ('dir', 'file'):
+            problems.append(f'{shown}: {kind}, expected a regular file or directory')
+            continue
+        if entry['uid'] != service['uid'] and entry.get('user') != service['user']:
+            owner = f"{entry['user']} (uid {entry['uid']})" if entry.get('user') else f"uid {entry['uid']}"
+            problems.append(f"{shown}: owner {owner}, but the deploy unit runs as "
+                            f"{service['user']} (uid {service['uid']})")
+        if kind == 'dir':
+            needed = 0o700 if rel == '.' else 0o500
+        else:
+            needed = 0o600 if rel in REWRITTEN else 0o400
+        if mode & needed != needed:
+            problems.append(f'{shown}: mode {mode:04o}, the owner needs {needed:04o} for deploy.py')
+        if mode & 0o002 or (mode & 0o020 and entry['gid'] != service['gid']):
+            problems.append(f'{shown}: mode {mode:04o} lets other users change what the deploy unit starts')
+        if rel == '.' and mode & 0o077:
+            problems.append(f'{shown}: mode {mode:04o}, it holds credentials, expected 0700')
+        if (rel in CREDENTIALS or rel.endswith('.key')) and mode & 0o077:
+            problems.append(f'{shown}: mode {mode:04o}, credentials must be 0600')
+        reader = CONTAINER_READERS.get(rel)
+        if reader and not _readable(entry, *reader):
+            problems.append(f'{shown}: mode {mode:04o}, the container reads it as uid {reader[0]}; '
+                            'expected 0644')
+    return problems
+
+def config_report(entries, service):
+    """Redacted inventory: names, types, modes and owners only."""
+    entries = list(entries)
+    problems = config_problems(entries, service)
+    inventory = [{'path': e['path'], 'type': e['type'], 'mode': f"{e['mode']:04o}",
+                  'owner': f"{e['uid']}:{e['gid']}" + (f" ({e['user']})" if e.get('user') else '')}
+                 for e in entries]
+    return {'ok': not problems, 'service_user': service['user'], 'service_uid': service['uid'],
+            'service_umask': service['umask'], 'files': inventory, 'problems': problems}
+
+def check_config(path, unit=None):
+    """Print the inventory and problems for a restored directory or a compose.tar.gz."""
+    path = Path(path)
+    entries = directory_entries(path) if path.is_dir() else archive_entries(path)
+    report = config_report(entries, deploy_service(unit))
+    print(f"deploy unit user: {report['service_user']} (uid {report['service_uid']}), "
+          f"UMask={report['service_umask']}")
+    for item in report['files']:
+        print(f"{item['mode']}  {item['type']:<4}  {item['path']:<32}  {item['owner']}")
+    for problem in report['problems']:
+        print('PROBLEM: ' + problem)
+    print('configuration matches the deploy unit' if report['ok'] else
+          f"{len(report['problems'])} problem(s); fix them before starting the restored copy")
+    return report['ok']
 
 def main():
     os.umask(0o077)
@@ -39,6 +180,10 @@ def main():
                     with t.extractfile(m) as f:
                         while f.read(1024*1024):
                             pass
+    try:
+        config=config_report(archive_entries(snap/'compose.tar.gz'),deploy_service())
+    except RuntimeError as error:
+        config={'ok':False,'service_user':None,'problems':[str(error)]}
     suffix=str(os.getpid())
     mongo='latex-restore-check-'+suffix
     redis='latex-redis-check-'+suffix
@@ -74,12 +219,25 @@ def main():
         else:
             raise RuntimeError('isolated Redis did not load backup')
         redis_keys=int(sp.check_output(['docker','exec',redis,'redis-cli','DBSIZE'],text=True))
-        result={'ok':True,'at':time.time(),'snapshot':str(snap),'restored_counts':restored_counts,'redis_keys':redis_keys}
+        result={'ok':config['ok'],'at':time.time(),'snapshot':str(snap),'restored_counts':restored_counts,
+                'redis_keys':redis_keys,'config':{k:config[k] for k in ('service_user','problems')}}
         (ROOT/'operations/last-restore-test.json').write_text(json.dumps(result,indent=2)+'\n')
         print(json.dumps(result))
+        if not config['ok']:
+            raise RuntimeError('saved configuration would not start under the deploy unit: '
+                               + '; '.join(config['problems']))
     finally:
         for container in [mongo,redis]:
             sp.run(['docker','rm','-f',container],stdout=sp.DEVNULL,stderr=sp.DEVNULL)
 
 if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--config',metavar='PATH',help='check a restored compose directory or a compose.tar.gz only')
+    parser.add_argument('--unit',metavar='FILE',help='deploy unit to compare with (default: the installed one)')
+    args=parser.parse_args()
+    if args.config:
+        try:
+            sys.exit(0 if check_config(args.config,args.unit) else 1)
+        except (RuntimeError,OSError,tarfile.TarError) as error:
+            sys.exit(f'PROBLEM: {error}')
     main()

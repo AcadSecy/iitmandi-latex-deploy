@@ -3,7 +3,8 @@
 Redis is included because it holds recent edits not yet flushed to MongoDB.
 No raw Mongo database directory is copied. A separate watchdog unpauses the app
 within five minutes even if this process is killed. Failed snapshots are never
-published or counted as successful. Local snapshots are NOT off-host recovery.
+published or counted as successful: they stay as STAMP.partial with failure.json
+for review. Local snapshots are NOT off-host recovery.
 """
 import datetime as dt
 import fcntl
@@ -11,6 +12,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess as sp
 import tarfile
@@ -21,6 +23,10 @@ STORE = ROOT / 'backups' / 'scheduled'
 APP = 'iitmandi-latex'
 MONGO = APP + '-mongo'
 REDIS = APP + '-redis'
+KEEP = 14
+# Only directories this script created count as snapshots; anything else in the
+# store (copies made by hand, .partial attempts) is never rotated or deleted.
+STAMP = re.compile(r'\d{8}T\d{6}Z')
 
 def run(*args, **kw):
     return sp.run(args, check=True, timeout=kw.pop('timeout', 180), **kw)
@@ -38,6 +44,35 @@ def capture(path, *cmd):
         run(*cmd, stdout=out)
     if not path.stat().st_size:
         raise RuntimeError(f'empty backup: {path.name}')
+
+def write_json(path, data):
+    """Replace a state file atomically, so a crash never leaves it half-written."""
+    tmp = path.with_name(path.name + '.tmp')
+    tmp.write_text(json.dumps(data, indent=2) + '\n')
+    tmp.replace(path)
+
+def record_failure(work, error):
+    """Leave a diagnostic next to what a failed attempt captured. No file contents."""
+    try:
+        files = {p.name: p.stat().st_size for p in sorted(work.iterdir()) if p.is_file()}
+        write_json(work/'failure.json', {'at': time.time(), 'error': f'{type(error).__name__}: {error}',
+                                         'files': files})
+    except OSError:
+        pass  # the original error is what gets reported
+
+def rotate(store, newest, keep=KEEP):
+    """Keep the newest completed snapshots and always the one just published.
+
+    Ordering is by name (UTC stamp). If the clock was ever ahead, older-looking
+    names can be newer; the snapshot last-success.json points to is still kept.
+    """
+    snapshots = sorted(p for p in store.iterdir()
+                       if p != newest and p.is_dir() and STAMP.fullmatch(p.name)
+                       and (p/'manifest.json').is_file())
+    expired = snapshots[:max(len(snapshots) - (keep - 1), 0)]
+    for old in expired:
+        shutil.rmtree(old)
+    return [p.name for p in expired]
 
 def main():
     os.umask(0o077)
@@ -57,62 +92,70 @@ def main():
         stamp = dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
         work = STORE / (stamp + '.partial')
         work.mkdir(mode=0o700)
-        image = sp.check_output(['docker', 'inspect', '-f', '{{.Config.Image}}', APP], text=True).strip()
-        pause_attempted = False
-        watchdog = None
-        start = time.time()
         try:
-            # Watchdog is independent of this process, including on SIGKILL.
-            watchdog = sp.Popen(['sh', '-c', 'sleep 300; docker unpause iitmandi-latex >/dev/null 2>&1'],
-                                start_new_session=True, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            # A timed-out pause call may still have paused the container.
-            # Always attempt the matching unpause, even if pause raised.
-            pause_attempted = True
-            run('docker', 'pause', APP)
-            capture(work/'counts.json', 'docker', 'exec', MONGO, 'mongosh', '--quiet', 'sharelatex',
-                    '--eval', 'print(JSON.stringify({users:db.users.countDocuments({}),projects:db.projects.countDocuments({}),docs:db.docs.countDocuments({})}))')
-            capture(work/'mongo.archive.gz', 'docker', 'exec', MONGO,
-                    'mongodump', '--quiet', '--oplog', '--gzip', '--archive')
-            run('docker', 'exec', REDIS, 'redis-cli', 'SAVE', stdout=sp.DEVNULL)
-            capture(work/'redis.rdb', 'docker', 'exec', REDIS, 'cat', '/data/dump.rdb')
-            capture(work/'app.tar.gz', 'docker', 'run', '--rm', '--network', 'none', '--read-only',
-                    '--user', '33:33', '--volumes-from', APP + ':ro', '--entrypoint', 'tar', image,
-                    '-czf', '-', '--exclude=./data/compiles', '--exclude=./data/output',
-                    '--exclude=./data/cache', '--exclude=./tmp', '-C', '/var/lib/overleaf', '.')
-            with tarfile.open(work/'compose.tar.gz', 'w:gz') as archive:
-                archive.add(ROOT/'compose', arcname='compose')
-            if watchdog.poll() is not None or time.time()-start >= 290:
-                raise RuntimeError('snapshot exceeded safe freeze window')
-        finally:
-            # Do not disarm the independent watchdog until Docker has actually
-            # confirmed the app is unpaused. If this call fails (for example,
-            # because the daemon briefly stops responding), the detached
-            # watchdog must remain alive as a second chance to unpause.
-            if pause_attempted:
-                run('docker', 'unpause', APP, timeout=30)
-            if watchdog is not None:
-                # Unpause was confirmed, or no pause was attempted.
-                # Terminate the whole process group, including sleep.
-                import signal
-                try:
-                    os.killpg(watchdog.pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-        files = {}
-        for path in work.iterdir():
-            if path.is_file():
-                files[path.name] = sha256_file(path)
-        manifest = {'created_at': time.time(), 'freeze_seconds': round(time.time()-start, 2),
-                    'image': image, 'sha256': files, 'off_host': False}
-        (work/'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
-        final = STORE/stamp
-        work.rename(final)
-        (STORE/'last-success.json').write_text(json.dumps(manifest | {'snapshot':str(final)}, indent=2)+'\n')
+            final = snapshot(work, stamp)
+        except Exception as error:
+            record_failure(work, error)
+            raise
+        manifest = json.loads((final/'manifest.json').read_text()) | {'snapshot': str(final)}
+        write_json(STORE/'last-success.json', manifest)
         # Retain fourteen completed snapshots; never delete partials silently.
-        snapshots = sorted(p for p in STORE.iterdir() if p.is_dir() and (p/'manifest.json').exists())
-        for old in snapshots[:-14]:
-            shutil.rmtree(old)
-        print(json.dumps(manifest | {'snapshot':str(final)}))
+        deleted = rotate(STORE, final)
+        print(json.dumps(manifest | {'deleted': deleted}))
+
+def snapshot(work, stamp):
+    """Capture into work (STAMP.partial), then publish it as STAMP. Raises on any failure."""
+    image = sp.check_output(['docker', 'inspect', '-f', '{{.Config.Image}}', APP], text=True).strip()
+    pause_attempted = False
+    watchdog = None
+    start = time.time()
+    try:
+        # Watchdog is independent of this process, including on SIGKILL.
+        watchdog = sp.Popen(['sh', '-c', 'sleep 300; docker unpause iitmandi-latex >/dev/null 2>&1'],
+                            start_new_session=True, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+        # A timed-out pause call may still have paused the container.
+        # Always attempt the matching unpause, even if pause raised.
+        pause_attempted = True
+        run('docker', 'pause', APP)
+        capture(work/'counts.json', 'docker', 'exec', MONGO, 'mongosh', '--quiet', 'sharelatex',
+                '--eval', 'print(JSON.stringify({users:db.users.countDocuments({}),projects:db.projects.countDocuments({}),docs:db.docs.countDocuments({})}))')
+        capture(work/'mongo.archive.gz', 'docker', 'exec', MONGO,
+                'mongodump', '--quiet', '--oplog', '--gzip', '--archive')
+        run('docker', 'exec', REDIS, 'redis-cli', 'SAVE', stdout=sp.DEVNULL)
+        capture(work/'redis.rdb', 'docker', 'exec', REDIS, 'cat', '/data/dump.rdb')
+        capture(work/'app.tar.gz', 'docker', 'run', '--rm', '--network', 'none', '--read-only',
+                '--user', '33:33', '--volumes-from', APP + ':ro', '--entrypoint', 'tar', image,
+                '-czf', '-', '--exclude=./data/compiles', '--exclude=./data/output',
+                '--exclude=./data/cache', '--exclude=./tmp', '-C', '/var/lib/overleaf', '.')
+        with tarfile.open(work/'compose.tar.gz', 'w:gz') as archive:
+            archive.add(ROOT/'compose', arcname='compose')
+        if watchdog.poll() is not None or time.time()-start >= 290:
+            raise RuntimeError('snapshot exceeded safe freeze window')
+    finally:
+        # Do not disarm the independent watchdog until Docker has actually
+        # confirmed the app is unpaused. If this call fails (for example,
+        # because the daemon briefly stops responding), the detached
+        # watchdog must remain alive as a second chance to unpause.
+        if pause_attempted:
+            run('docker', 'unpause', APP, timeout=30)
+        if watchdog is not None:
+            # Unpause was confirmed, or no pause was attempted.
+            # Terminate the whole process group, including sleep.
+            import signal
+            try:
+                os.killpg(watchdog.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+    files = {}
+    for path in work.iterdir():
+        if path.is_file():
+            files[path.name] = sha256_file(path)
+    manifest = {'created_at': time.time(), 'freeze_seconds': round(time.time()-start, 2),
+                'image': image, 'sha256': files, 'off_host': False}
+    (work/'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
+    final = work.with_name(stamp)
+    work.rename(final)
+    return final
 
 if __name__ == '__main__':
     main()

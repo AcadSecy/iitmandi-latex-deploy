@@ -114,6 +114,10 @@ def deploy(commit=None):
             try:
                 for name in ("docker-compose.yml", "server.env", "mongodb-init-replica-set.js"):
                     shutil.copy2(source / name, COMPOSE / name)
+                # MongoDB runs this as its own user (999) when it starts on an empty
+                # data directory, as after a restore onto a new host. The checkout is
+                # 0600 under the unit's UMask=0077, which stops that first start.
+                os.chmod(COMPOSE / "mongodb-init-replica-set.js", 0o644)
                 current["LATEX_IMAGE"] = image
                 (COMPOSE / ".env").write_text("".join(f"{k}={v}\n" for k, v in current.items()))
                 run("docker", "tag", base, compile_name)
