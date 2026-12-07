@@ -13,12 +13,15 @@ external uptime monitor is still required to detect total host failure.
 
   monitor.py               run one check
   monitor.py --test-alert  send a test notice to the configured destinations
+
+Run it as the owner of operations/ (the deploy user, whose crontab runs it).
 """
 import datetime
 import fcntl
 import json
 import os
 from pathlib import Path
+import pwd
 import shlex
 import shutil
 import socket
@@ -37,6 +40,7 @@ CONTAINERS = [name.strip() for name in os.environ.get(
 MEMINFO = Path('/proc/meminfo')
 JOURNAL_TAG = 'iitmandi-latex-monitor'
 OUTBOX_LIMIT = 20
+COMMAND_TIMEOUT = 30
 EVENTS_LIMIT_BYTES = 512 * 1024
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30), 'IST')
 
@@ -53,8 +57,13 @@ SETTINGS = {
 
 
 def fetch_status():
-    with urllib.request.urlopen(STATUS_URL, timeout=10) as r:
-        return r.status
+    try:
+        with urllib.request.urlopen(STATUS_URL, timeout=10) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        # urlopen raises for every status other than 2xx; the app answered.
+        e.close()
+        return e.code
 
 
 def inspect_containers():
@@ -80,14 +89,14 @@ def write_json(path, value):
     tmp.replace(path)
 
 
-def collect(now):
+def collect(now, problems=None):
     """Take one reading. Returns (reading, {stable problem key: message})."""
-    problems = {}
+    problems = dict(problems or {})
     data = {'at': now, 'off_host_backup': False}
     try:
         data['http_status'] = fetch_status()
         if data['http_status'] != 200:
-            problems['http'] = 'HTTP status unhealthy'
+            problems['http'] = 'HTTP status unhealthy (%s)' % data['http_status']
     except Exception as e:
         data['http_status'] = None
         problems['http'] = 'HTTP status unavailable: ' + str(e)
@@ -154,10 +163,23 @@ def collect(now):
 
 
 def load_config(path):
+    """Read operations/alert.env. Returns (settings, problem message or None).
+
+    A file that exists but cannot be read leaves the defaults in place and is
+    reported as a problem, so the checks still run. Its contents are never
+    printed.
+    """
     config = dict(SETTINGS)
+    problem = None
     try:
-        text = path.read_text()
+        text = path.read_text(encoding='utf-8')
     except FileNotFoundError:
+        text = ''
+    except (OSError, UnicodeDecodeError) as e:
+        reason = 'not UTF-8 text' if isinstance(e, UnicodeDecodeError) else e.strerror or type(e).__name__
+        print('%s could not be read (%s); using the default settings and no alert destination'
+              % (path, reason))
+        problem = 'alert settings unreadable: %s (%s)' % (path.name, reason)
         text = ''
     else:
         if path.stat().st_mode & 0o077:
@@ -186,7 +208,7 @@ def load_config(path):
     if config['ALERT_WEBHOOK_FORMAT'] not in ('json', 'text'):
         print('%s: ALERT_WEBHOOK_FORMAT must be json or text; using json' % path)
         config['ALERT_WEBHOOK_FORMAT'] = 'json'
-    return config
+    return config, problem
 
 
 # Delivery destinations. Each factory returns a sender for the configuration,
@@ -234,8 +256,15 @@ def command_sink(config):
 
     def send(event):
         env = dict(os.environ, ALERT_SUBJECT=event['subject'], ALERT_KIND=event['kind'])
-        r = subprocess.run(argv, input=event['text'], text=True, env=env,
-                           capture_output=True, timeout=30)
+        # The texts of TimeoutExpired and OSError name the command and its
+        # arguments, so they are replaced with ones that do not.
+        try:
+            r = subprocess.run(argv, input=event['text'], text=True, errors='replace', env=env,
+                               capture_output=True, timeout=COMMAND_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError('timed out after %g s' % COMMAND_TIMEOUT) from None
+        except OSError as e:
+            raise RuntimeError('could not start: ' + (e.strerror or type(e).__name__)) from None
         if r.returncode:
             raise RuntimeError('exit status %d %s' % (r.returncode, r.stderr.strip()[-200:]))
     return send
@@ -276,30 +305,37 @@ def duration(seconds):
     return '%d d %d h' % (minutes // 1440, minutes % 1440 // 60)
 
 
+def unchecked(key, problems):
+    """True when the check that owns this key could not run this time.
+
+    While Docker cannot be asked, a stopped container is neither failing nor
+    passing, so it must not count towards its recovery.
+    """
+    return key.startswith('container:') and 'containers' in problems
+
+
 def track(state, problems, now, config):
     """Advance per-problem counters. Returns (new, reminders, resolved).
 
     A problem is raised once it has failed ALERT_AFTER_CHECKS checks and is
     cleared after CLEAR_AFTER_CHECKS passing checks in a row, so a one-off
     blip never alerts and a flapping dependency neither stays silent nor
-    sends an alert and a recovery on every check.
+    sends an alert and a recovery on every check. Open problems share one
+    reminder clock: any notice that lists them restarts it, so an incident is
+    reminded once every ALERT_REPEAT_HOURS however many problems it has.
     """
     repeat = config['ALERT_REPEAT_HOURS'] * 3600
     tracked = state.setdefault('problems', {})
-    new, reminders, resolved = [], [], []
+    new, resolved = [], []
     for key, message in problems.items():
         p = tracked.setdefault(key, {'since': now, 'failures': 0, 'alerted_at': None})
         p.update(message=message, last_failed=now, passes=0)
         p['failures'] += 1
-        if p['alerted_at'] is None:
-            if p['failures'] >= config['ALERT_AFTER_CHECKS']:
-                p['alerted_at'] = p['reminded_at'] = now
-                new.append(key)
-        elif repeat and now - p['reminded_at'] >= repeat:
-            p['reminded_at'] = now
-            reminders.append(key)
+        if p['alerted_at'] is None and p['failures'] >= config['ALERT_AFTER_CHECKS']:
+            p['alerted_at'] = p['reminded_at'] = now
+            new.append(key)
     for key, p in list(tracked.items()):
-        if key in problems:
+        if key in problems or unchecked(key, problems):
             continue
         p['passes'] = p.get('passes', 0) + 1
         if p['passes'] >= config['CLEAR_AFTER_CHECKS']:
@@ -308,6 +344,12 @@ def track(state, problems, now, config):
                 print('Cleared before alerting: ' + p['message'])
             else:
                 resolved.append(dict(p, key=key))
+    open_keys = [k for k, p in tracked.items() if p['alerted_at'] is not None]
+    reminders = [k for k in open_keys if repeat and not tracked[k].get('passes')
+                 and now - tracked[k]['reminded_at'] >= repeat]
+    if new or resolved or reminders:
+        for k in open_keys:
+            tracked[k]['reminded_at'] = now
     return new, reminders, resolved
 
 
@@ -408,7 +450,14 @@ def deliver(state, state_dir, event, config, now):
             print('No alert destination is configured in %s; this notice is only in the '
                   'journal and alert-events.jsonl' % (state_dir / 'alert.env'))
     while len(outbox) > OUTBOX_LIMIT:
-        dropped = outbox.pop(0)
+        # Drop reminders first, and never the oldest alert: after a long
+        # outage of the destination the person still learns what happened.
+        kinds = [queued['kind'] for queued in outbox]
+        if 'reminder' in kinds:
+            index = kinds.index('reminder')
+        else:
+            index = 1 if kinds[0] == 'alert' else 0
+        dropped = outbox.pop(index)
         print('Dropped undelivered notice from %s: %s' % (stamp(dropped['at']), dropped['subject']))
     failed = set()
     for queued in list(outbox):
@@ -473,14 +522,28 @@ def load_state(path):
     return {}
 
 
+def user_name(uid):
+    try:
+        return pwd.getpwuid(uid).pw_name
+    except KeyError:
+        return 'uid %d' % uid
+
+
 def run(argv=()):
     now = time.time()
     state_dir = ROOT / 'operations'
     state_dir.mkdir(mode=0o700, exist_ok=True)
+    owner = state_dir.stat().st_uid
+    if owner != os.geteuid():
+        # Files created as another user (often root) would stop the cron run,
+        # which runs as the owner of the operations directory.
+        print('Run monitor.py as %s, the owner of %s, not as %s'
+              % (user_name(owner), state_dir, user_name(os.geteuid())))
+        return False
     with open(state_dir / 'monitor.lock', 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        config = load_config(state_dir / 'alert.env')
-        data, problems = collect(now)
+        config, config_problem = load_config(state_dir / 'alert.env')
+        data, problems = collect(now, {'config': config_problem} if config_problem else None)
         if '--test-alert' in argv:
             return send_test(state_dir, config, data, now)
         health = state_dir / 'health.json'
