@@ -4,3 +4,7 @@ block content
 	main#main-content.content.content-alt
 		.container
 			include _capacity-content
+
+block append foot-scripts
+	each file in entrypointScripts('modules/admin-tools/pages/capacity')
+		script(type='text/javascript' nonce=scriptNonce src=file defer=deferScripts)
