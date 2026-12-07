@@ -52,8 +52,19 @@ configuration changes. A watchdog unpauses after five minutes if the backup
 process dies. Timeout or capture failure never publishes a successful snapshot.
 Current small dataset capture took about two seconds; freeze duration grows
 with data. Before larger rollout, use host-managed coordinated filesystem
-snapshots or a different consistency strategy to avoid long pauses. Failed
-`.partial` directories are retained for diagnosis and need manual review.
+snapshots or a different consistency strategy to avoid long pauses.
+
+Retention counts only completed snapshots named by their UTC time
+(`YYYYMMDDTHHMMSSZ` with a `manifest.json`): it keeps the one just published
+and the thirteen named before it, so `last-success.json` never points at a
+deleted snapshot. Snapshots named after the one just published (taken while
+the clock was ahead, or copied in by hand) are not counted and never deleted.
+A failed attempt publishes nothing, deletes nothing and stays as
+`STAMP.partial` with a `failure.json` (error and the size of each file
+captured so far). The health monitor reports failed attempts and snapshots
+dated in the future until someone reviews and removes them, and also reports
+a `last-success.json` whose snapshot is gone. Other directories in
+`backups/scheduled` are never rotated.
 
 Snapshot files and directories are private but **not encrypted at rest by these
 scripts**. This is same-host recovery only. Do not publish data/config backups
@@ -68,12 +79,52 @@ isolated Redis instance from it. It never restores over production. The test
 uses bounded scratch memory; expand its 2 GiB tmpfs for larger databases.
 This is data restore verification, not a complete replacement-host login test.
 
+It also compares the owners and modes saved in `compose.tar.gz` with what the
+services need, and fails if a restore would not start:
+
+- everything is owned by the `User=` of `iitmandi-latex-deploy.service` on this
+  host (in the archive, by uid or by user name, since tar restores by name),
+  because `deploy.py` runs as that user: it copies the whole directory to
+  `deploy/before-*` (owner read on every file) and rewrites `.env`,
+  `docker-compose.yml`, `server.env` and `mongodb-init-replica-set.js` (owner
+  read/write on those, and 0700 on `compose`);
+- nothing is writable by other users (group-writable only for that user's own
+  group, in the archive by gid or by group name), and `compose` itself is 0700
+  because it holds credentials;
+- `secrets.env`, `ldap.env`, `ldap.cfg` and `*.key` files give no access to
+  group or others (0600 as the unit's `UMask=0077` makes them, or 0400);
+- the six files the stack needs are present (`.env`, `docker-compose.yml`,
+  `server.env`, `secrets.env`, `ldap.cfg`, `mongodb-init-replica-set.js`);
+- `mongodb-init-replica-set.js` is readable by uid 999. The mongo image runs it
+  as that user when it starts on an empty data directory; if it cannot, mongo
+  exits, the replica set is never created and the app never starts. `deploy.py`
+  installs it 0644 for this reason. glauth and the app's nginx read their files
+  as root.
+
+`python3 verify-backup.py --config PATH` runs only this check, on a restored
+`compose` directory or on a `compose.tar.gz`, and prints an inventory of
+names, modes and owners (never contents). `--unit FILE` compares with a unit
+file other than `/etc/systemd/system/iitmandi-latex-deploy.service`; the
+`LATEX_DEPLOY_UNIT` environment variable does the same for both this and the
+weekly check (`--unit` wins when both are set).
+
 For real disaster recovery, first preserve the broken deployment, stop app
 writes and Redis, restore `app.tar.gz` with numeric ownership to the configured
-app data directory, compare the saved Compose config, restore MongoDB with
-`mongorestore --drop --oplogReplay --gzip --archive`, and restore Redis into a
-fresh Redis data directory from `redis.rdb` (do not leave an old AOF that would
-supersede the RDB). Start Redis and app with the snapshot's tested image and
+app data directory, and restore the saved Compose config as root with
+`tar -xpzf SNAPSHOT/compose.tar.gz -C /srv/iitmandi-latex` (without
+`--numeric-owner`, so files go to the deploy account by name even if its uid
+differs on a new host). Run `python3 operations/verify-backup.py --config
+/srv/iitmandi-latex/compose` and fix what it reports before starting anything,
+for example `chown -R latexiitm_user: compose` or `chmod 644
+compose/mongodb-init-replica-set.js`. Then restore MongoDB with
+`mongorestore --drop --oplogReplay --gzip --archive`. Restore Redis into a
+fresh, empty data directory: the service runs with `--appendonly yes`, which
+ignores a lone `dump.rdb` and starts empty. Copy `redis.rdb` there as
+`dump.rdb` (owner 999), start `redis:7.4-alpine` on that directory once with
+`redis-server --appendonly no`, check `redis-cli DBSIZE`, run `redis-cli CONFIG
+SET appendonly yes`, wait until `redis-cli INFO persistence` shows
+`aof_rewrite_in_progress:0`, then `redis-cli SHUTDOWN`; the normal service then
+starts with the same keys. Start the app with the snapshot's tested image and
 compile-image alias; verify login, existing documents, compilation and downloads
 before reopening access. Review host paths and credentials on a replacement
 host. Never run live restore automatically as a scheduled check.

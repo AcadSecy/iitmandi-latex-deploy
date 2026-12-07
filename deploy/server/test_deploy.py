@@ -89,6 +89,8 @@ class DeploymentSafety(unittest.TestCase):
         if args[:2] == ('git', 'init'):
             checkout = Path(args[-1]); checkout.mkdir()
             shutil.copytree(SCRIPT.parent, checkout/'deploy/server', ignore=shutil.ignore_patterns('__pycache__'))
+            # As git checks it out under the deploy unit's UMask=0077.
+            (checkout/'deploy/server/mongodb-init-replica-set.js').chmod(0o600)
         return ''
     def test_wrong_revision_does_not_touch_config_or_start_containers(self):
         self.revision = 'b'*40
@@ -227,6 +229,12 @@ class DeploymentSafety(unittest.TestCase):
         self.assertEqual((self.compose/'secrets.env').read_text(), 'invitation-secret-that-must-survive\n')
         self.assertEqual((m.STATE/'deployed-commit').read_text().strip(), SHA)
         self.assertEqual(m.env(self.compose/'.env')['LATEX_IMAGE'], m.IMAGE+':'+SHA)
+    def test_mongo_init_script_is_readable_by_the_mongo_container(self):
+        # The mongo image runs it as uid 999 on an empty data directory.
+        with patch.object(m, 'compose'), patch.object(m, 'wait_ready'):
+            m.deploy(SHA)
+        self.assertEqual((self.compose/'mongodb-init-replica-set.js').stat().st_mode & 0o777, 0o644)
+        self.assertEqual((self.compose/'secrets.env').read_text(), 'invitation-secret-that-must-survive\n')
 
     # The deployment paths below run the real readiness check against the fake host.
     def test_new_deployment_is_checked_on_its_published_port(self):
