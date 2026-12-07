@@ -327,7 +327,7 @@ jobs:
           test/unit/src/Compile/CompileController.test.mjs
           -t "chapter"
 
-      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem)
+      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, upload errors)
         working-directory: services/web
         env:
           NODE_ENV: test
@@ -349,6 +349,7 @@ jobs:
           test/frontend/ide/human-readable-logs/human-readable-logs.test.js
           modules/slash-insert/test/frontend/slash-insert.test.ts
           modules/support/test/frontend/report-problem-modal.test.tsx
+          test/frontend/shared/utils/upload-refusal.test.ts
 
   clsi:
     name: Compile service

@@ -7,6 +7,8 @@ import { FileTreeProvider } from '../../helpers/file-tree-provider'
 import getMeta from '@/utils/meta'
 import CommandPaletteBody from '@/features/command-palette/components/command-palette-body'
 import { useCommandProvider } from '@/features/ide-react/hooks/use-command-provider'
+import { location } from '@/shared/components/location'
+import { PROJECT_ID } from '../../../../helpers/editor-providers'
 
 describe('<FileTreeModalCreateFile/>', function () {
   it('handles invalid file names', function () {
@@ -816,7 +818,116 @@ describe('<FileTreeModalCreateFile/>', function () {
       `Upload failed: check that the file name doesn’t contain special characters, trailing/leading whitespace or more than 150 characters`
     )
   })
+
+  describe('uploads refused before or by the app', function () {
+    beforeEach(function () {
+      window.metaAttributesCache.set('ol-ExposedSettings', {
+        ...window.metaAttributesCache.get('ol-ExposedSettings'),
+        maxUploadSize: 12 * 1024 * 1024,
+      })
+      cy.stub(location, 'assign').as('assignLocation')
+      // only the redirect countdown runs on an interval
+      cy.clock(Date.now(), ['setInterval', 'clearInterval'])
+    })
+
+    function pasteImage() {
+      cy.mount(
+        <EditorProviders>
+          <FileTreeProvider>
+            <OpenWithMode mode="upload" />
+          </FileTreeProvider>
+        </EditorProviders>
+      )
+
+      cy.wrap(null).then(() => {
+        const clipboardData = new DataTransfer()
+        clipboardData.items.add(
+          new File(['test'], 'figure.png', { type: 'image/png' })
+        )
+        cy.findByLabelText('Uppy Dashboard').trigger('paste', {
+          clipboardData,
+        })
+      })
+    }
+
+    it('explains a 403 page from a network filter and stays in the editor', function () {
+      cy.intercept('post', '/project/*/upload?folder_id=root-folder-id', {
+        statusCode: 403,
+        headers: { 'content-type': 'text/html; charset=iso-8859-1' },
+        body: APACHE_403_PAGE,
+      }).as('uploadFile')
+
+      pasteImage()
+
+      cy.wait('@uploadFile')
+        .its('request.headers.accept')
+        .should('equal', 'application/json')
+      cy.findByText(
+        /^The network’s security filter refused this upload before it reached Overleaf\. You are still logged in\./
+      )
+      cy.findByText(/Session Expired/).should('not.exist')
+      cy.tick(15000)
+      cy.get('@assignLocation').should('not.have.been.called')
+    })
+
+    it('still sends an expired session to the login page', function () {
+      // what the app answers when the session or its CSRF token is gone
+      cy.intercept('post', '/project/*/upload?folder_id=root-folder-id', {
+        statusCode: 403,
+        headers: { 'content-type': 'text/plain; charset=utf-8' },
+        body: 'Forbidden',
+      }).as('uploadFile')
+
+      pasteImage()
+
+      cy.wait('@uploadFile')
+      cy.findByText('Session Expired. Redirecting to login page in 10 seconds')
+      cy.findByText(/security filter/).should('not.exist')
+      cy.tick(11000)
+      cy.get('@assignLocation').should(
+        'have.been.calledOnceWith',
+        `/login?redir=/project/${PROJECT_ID}`
+      )
+    })
+
+    it('says that a file refused with 413 is too large, with the limit', function () {
+      cy.intercept('post', '/project/*/upload?folder_id=root-folder-id', {
+        statusCode: 413,
+        headers: { 'content-type': 'text/html; charset=iso-8859-1' },
+        body: APACHE_413_PAGE,
+      }).as('uploadFile')
+
+      pasteImage()
+
+      cy.wait('@uploadFile')
+      cy.findByText(
+        'This file is too large to upload. The maximum size is 12 MB.'
+      )
+      cy.findByText(/Session Expired/).should('not.exist')
+      cy.tick(15000)
+      cy.get('@assignLocation').should('not.have.been.called')
+    })
+  })
 })
+
+// Error pages as the Institute's Apache proxy sends them
+const APACHE_403_PAGE = `<!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">
+<html><head>
+<title>403 Forbidden</title>
+</head><body>
+<h1>Forbidden</h1>
+<p>You don't have permission to access this resource.</p>
+</body></html>
+`
+
+const APACHE_413_PAGE = `<!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">
+<html><head>
+<title>413 Request Entity Too Large</title>
+</head><body>
+<h1>Request Entity Too Large</h1>
+The requested resource does not allow request data with POST requests, or the amount of data provided in the request exceeds the capacity limit.
+</body></html>
+`
 
 function OpenWithMode({ mode }: { mode: string }) {
   const { newFileCreateMode, startCreatingFile } = useFileTreeActionable()
