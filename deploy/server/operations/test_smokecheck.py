@@ -389,6 +389,10 @@ class SmokeTest(unittest.TestCase):
         self.assertIn('failed: editor (exit 4)', text)
         self.assertEqual(text.count('\n| '), len(result['rows']) + 2)  # header, separator, rows
         self.assertIn('IST', text)
+        # a second run started in the same second does not overwrite the first
+        again = s.write(result, Path(self.tmp.name) / 'records')
+        self.assertEqual([p.name for p in again], [paths[0].stem + '-2.json', paths[0].stem + '-2.md'])
+        self.assertTrue(all(p.exists() for p in paths + again))
 
     def test_usage_errors_exit_64(self):
         for argv, env in ((['--origin', 'ftp://x'], {}), (['--owner', 'nobody=x'], {}),

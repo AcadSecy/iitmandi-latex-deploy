@@ -85,8 +85,8 @@ python3 /srv/iitmandi-latex/operations/smoke-check.py \
 | support | the Report a problem page and its mail link; a mailbox on a reserved domain such as `.test` fails, because reports to it are never delivered |
 | release | the running image, its repository digest and commit, the compile image alias, the deployer's record and the version the public site reports |
 
-It writes `smoke-<UTC time>.json` and `.md` to `--out` and prints the
-markdown table. The exit code adds the bits of the failed layers: origin 1,
+It writes `smoke-<UTC time>.json` and `.md` to `--out` (a second run in the
+same second adds `-2`) and prints the markdown table. The exit code adds the bits of the failed layers: origin 1,
 public 2, editor 4, release 8, support 16 (so 4 means only the editor path
 failed); 64 is a usage error and 70 an error in the script. Skipped rows do
 not count. `--owner public="DCS network team"` names who answers for a layer.

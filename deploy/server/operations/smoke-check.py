@@ -806,7 +806,12 @@ def smoke(args, client=None, environ=os.environ):
 def write(result, out):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    stem = 'smoke-' + result['started_at'].replace('-', '').replace(':', '')
+    first = stem = 'smoke-' + result['started_at'].replace('-', '').replace(':', '')
+    # two runs started in the same second keep both records
+    n = 1
+    while (out / (stem + '.json')).exists() or (out / (stem + '.md')).exists():
+        n += 1
+        stem = f'{first}-{n}'
     paths = []
     for suffix, text in (('.json', json.dumps(result, indent=2) + '\n'), ('.md', markdown(result))):
         path = out / (stem + suffix)
