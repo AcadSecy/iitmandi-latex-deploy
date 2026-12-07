@@ -57,6 +57,16 @@ compile-image alias; verify login, existing documents, compilation and downloads
 before reopening access. Review host paths and credentials on a replacement
 host. Never run live restore automatically as a scheduled check.
 
+To restart Redis, run `docker compose restart redis` in
+`/srv/iitmandi-latex/compose` at a quiet time and let Docker finish, however
+long it takes. It stops Redis cleanly; sessions, acknowledged edits and editor
+places are kept, and the compile queue is unaffected. In the drill, lines typed
+while Redis was away were saved after outages of up to 30 seconds; after 60
+seconds the editor showed Out of sync and they were kept only in that dialog,
+not on the server. Never `docker kill`
+Redis or remove its data. Results and how to repeat the drill:
+[Redis restart and recovery](../../../doc/testing/redis-restart-159.md).
+
 `load-check.py` runs eight disposable no-network / 1 CPU / 1.5 GiB / 256 PID
 sandboxes, compiling a 36-page XeLaTeX document in each. No real project is
 modified. This does not measure authenticated HTTP, browser sessions, or the
