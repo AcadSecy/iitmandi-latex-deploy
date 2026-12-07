@@ -79,7 +79,8 @@ through the proxy with its form fields (under 1 KiB). At 20, files between
 12.5 and 20 MiB passed the browser check and then failed at the proxy with no
 reason given. `test_uploadlimit.py` fails if the two drift apart. The same
 setting caps files copied with a project and files linked from another
-project's output; no stored file was over 12 MiB when it was lowered.
+project's output, and a ZIP's unpacked size at six times the limit (72 MiB).
+No stored file was over 12 MiB when it was lowered.
 
 The proxy also refuses, with 403, any upload that contains a line starting
 with `--` at least as long as the browser's form boundary (ModSecurity rule
