@@ -3,6 +3,9 @@ Description=Check for a tested LaTeX release every minute
 
 [Timer]
 OnBootSec=120
+# After a disable and enable the service has no last run to count from,
+# so also count from the timer's own start.
+OnActiveSec=120
 OnUnitInactiveSec=60
 Persistent=true
 
