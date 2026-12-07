@@ -60,6 +60,36 @@ compiles. Redis retains AOF persistence and has no eviction or memory cap.
 MongoDB, Redis and LDAP publish no host ports. Each compile has no network
 and sees only its project's files.
 
+## Rollback limits
+
+Measured in a rehearsal on a disposable copy of this configuration
+([record](../../docs/rollback-rehearsal.md)):
+
+- An image rollback leaves the database as the newer release left it. Before
+  relying on one, check that both commits ship the same migrations and
+  MongoDB image. This must print nothing:
+
+  ```
+  git diff --name-only <previous> <candidate> -- tools/migrations deploy/server/docker-compose.yml
+  ```
+
+  Otherwise restore the backup taken before the deployment, which loses the
+  writes made since.
+- `deploy.py --commit` needs ghcr.io and GitHub even when the image is still
+  on the host. Without them it stops with "candidate image has not been
+  published" and changes nothing.
+- Without that access, copy back from the recorded backup only the files
+  `deploy.py` replaced: `docker-compose.yml`, `server.env`,
+  `mongodb-init-replica-set.js`, and the image line of `.env`. Copying the
+  whole backup also reverts anything edited in `compose/` after that
+  deployment, such as `docker-compose.override.yml`. `last-success.json`
+  does not record the compile image; tag the one named by the previous
+  image's `org.iitmandi.compile-image` label.
+- `/status` answers before the compile service listens. The compile service
+  answered 4 to 42 seconds later; compiles in that window fail ("failed to
+  make request to CLSI" in the web log). Wait for a successful compile
+  before announcing that the site is back.
+
 ## Operations
 
 ```
