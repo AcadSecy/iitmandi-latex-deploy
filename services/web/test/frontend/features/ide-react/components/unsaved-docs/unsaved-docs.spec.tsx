@@ -14,9 +14,25 @@ const defaultUnsavedDocsContextValue = {
   isSavingStalled: false,
 }
 
-const mockSocket = {
-  socket: { transport: { name: 'websocket' } },
-} as any
+const createMockSocket = () => {
+  const listeners = new Map<string, Set<(...args: any[]) => void>>()
+  return {
+    socket: { transport: { name: 'websocket' } },
+    on(event: string, listener: (...args: any[]) => void) {
+      if (!listeners.has(event)) listeners.set(event, new Set())
+      listeners.get(event)!.add(listener)
+    },
+    removeListener(event: string, listener: (...args: any[]) => void) {
+      listeners.get(event)?.delete(listener)
+    },
+    // deliver a server event to the registered listeners
+    receive(event: string, ...args: any[]) {
+      listeners.get(event)?.forEach(listener => listener(...args))
+    },
+  }
+}
+
+const mockSocket = createMockSocket() as any
 
 const mockConnectionContextValue = {
   socket: mockSocket,
@@ -52,18 +68,27 @@ const mount = ({
   reportError = cy.stub(),
   isConnected = true,
   getUnsavedSnapshot = () => undefined,
+  socket = mockSocket,
+  connectionState = mockConnectionContextValue.connectionState,
 }: {
   unsavedDocsContextValue?: typeof defaultUnsavedDocsContextValue
   reportError?: any
   isConnected?: boolean
   getUnsavedSnapshot?: (docId: string) => string | undefined
+  socket?: ReturnType<typeof createMockSocket>
+  connectionState?: Record<string, unknown>
 } = {}) => {
   const ideReactContextValue = { reportError } as any
   cy.mount(
     <SplitTestProvider>
       <GlobalAlertsProvider>
         <ConnectionContext.Provider
-          value={{ ...mockConnectionContextValue, isConnected }}
+          value={{
+            ...mockConnectionContextValue,
+            isConnected,
+            socket,
+            connectionState,
+          }}
         >
           <IdeReactContext.Provider value={ideReactContextValue}>
             <EditorManagerContext.Provider
@@ -122,11 +147,16 @@ describe('<UnsavedDocs />', function () {
       },
     })
     cy.window().then(win => {
-      cy.stub(win.URL, 'createObjectURL').returns('blob:local').as('createObjectURL')
+      cy.stub(win.URL, 'createObjectURL')
+        .as('createObjectURL')
+        .returns('blob:local')
       cy.stub(win.URL, 'revokeObjectURL')
       cy.stub(win.HTMLAnchorElement.prototype, 'click').as('downloadFile')
     })
-    cy.findByRole('alert').should('contain.text', 'Changes to main.tex are waiting to sync.')
+    cy.findByRole('alert').should(
+      'contain.text',
+      'Changes to main.tex are waiting to sync.'
+    )
     cy.findByRole('button', { name: 'Download local copy of main.tex' }).focus()
     cy.screenshot('unsaved-source-phone', { capture: 'viewport' })
     cy.findByRole('button', { name: 'Download local copy of main.tex' }).click()
@@ -149,7 +179,9 @@ describe('<UnsavedDocs />', function () {
   it('does not offer a download for a document with no buffered source', function () {
     mount({ isConnected: false })
     cy.findByRole('alert').should('exist')
-    cy.findByRole('button', { name: /download local copy/i }).should('not.exist')
+    cy.findByRole('button', { name: /download local copy/i }).should(
+      'not.exist'
+    )
   })
 
   it('offers recovery when the enhanced connection mode stalls', function () {
@@ -162,7 +194,69 @@ describe('<UnsavedDocs />', function () {
         isSavingStalled: true,
       },
     })
-    cy.findByRole('button', { name: 'Download local copy of main.tex' }).should('be.visible')
+    cy.findByRole('button', { name: 'Download local copy of main.tex' }).should(
+      'be.visible'
+    )
+  })
+
+  describe('after the server turns the session away', function () {
+    const disconnectedUnsavedDocs = {
+      ...defaultUnsavedDocsContextValue,
+      unsavedDocs: new Map([['doc1', 1]]),
+    }
+    const forceDisconnected = (error: string) => ({
+      readyState: WebSocket.CLOSED,
+      forceDisconnected: true,
+      forcedDisconnectDelay: 0,
+      error,
+    })
+
+    for (const error of ['not-logged-in', 'project-deleted']) {
+      it(`does not offer a local copy once the connection is rejected (${error})`, function () {
+        mount({
+          isConnected: false,
+          connectionState: forceDisconnected(error),
+          getUnsavedSnapshot: () => 'waiting to sync',
+          unsavedDocsContextValue: disconnectedUnsavedDocs,
+        })
+        cy.findByRole('alert').should(
+          'contain.text',
+          'Changes to main.tex are waiting to sync.'
+        )
+        cy.findByRole('button', { name: /download local copy/i }).should(
+          'not.exist'
+        )
+      })
+    }
+
+    it('withdraws the local copy when access to the project is revoked', function () {
+      const socket = createMockSocket()
+      mount({
+        isConnected: false,
+        socket,
+        getUnsavedSnapshot: () => 'waiting to sync',
+        unsavedDocsContextValue: disconnectedUnsavedDocs,
+      })
+      cy.findByRole('button', { name: 'Download local copy of main.tex' })
+        .should('be.visible')
+        .then(() => socket.receive('project:access:revoked'))
+      cy.findByRole('button', { name: /download local copy/i }).should(
+        'not.exist'
+      )
+      cy.findByRole('alert').should('exist')
+    })
+
+    it('keeps the local copy when the server restarts for maintenance', function () {
+      mount({
+        isConnected: false,
+        connectionState: forceDisconnected('maintenance'),
+        getUnsavedSnapshot: () => 'waiting to sync',
+        unsavedDocsContextValue: disconnectedUnsavedDocs,
+      })
+      cy.findByRole('button', {
+        name: 'Download local copy of main.tex',
+      }).should('be.visible')
+    })
   })
 
   describe('when locked', function () {

@@ -10,26 +10,33 @@ import { downloadFileContent } from '@/utils/download-file'
 
 const MAX_UNSAVED_ALERT_SECONDS = 15
 
-export const UnsavedDocsAlert: FC<{ unsavedDocs: Map<string, number> }> = ({
-  unsavedDocs,
-}) => {
+export const UnsavedDocsAlert: FC<{
+  unsavedDocs: Map<string, number>
+  allowDownload: boolean
+}> = ({ unsavedDocs, allowDownload }) => {
   const { isConnected } = useConnectionContext()
   return (
     <>
       {[...unsavedDocs.entries()].map(
         ([docId, seconds]) =>
           (!isConnected || seconds >= MAX_UNSAVED_ALERT_SECONDS) && (
-            <UnsavedDocAlert key={docId} docId={docId} seconds={seconds} />
+            <UnsavedDocAlert
+              key={docId}
+              docId={docId}
+              seconds={seconds}
+              allowDownload={allowDownload}
+            />
           )
       )}
     </>
   )
 }
 
-const UnsavedDocAlert: FC<{ docId: string; seconds: number }> = ({
-  docId,
-  seconds,
-}) => {
+const UnsavedDocAlert: FC<{
+  docId: string
+  seconds: number
+  allowDownload: boolean
+}> = ({ docId, seconds, allowDownload }) => {
   const { pathInFolder, findEntityByPath } = useFileTreePathContext()
   const { socket, isConnected } = useConnectionContext()
   const { openDocs } = useEditorManagerContext()
@@ -75,7 +82,7 @@ const UnsavedDocAlert: FC<{ docId: string; seconds: number }> = ({
             : t('disconnected_unsaved_document', { docname: filename })
         }
         action={
-          openDocs.getUnsavedSnapshot(docId) != null ? (
+          allowDownload && openDocs.getUnsavedSnapshot(docId) != null ? (
             <OLButton
               aria-label={t('download_local_copy_of_document', {
                 docname: filename,
