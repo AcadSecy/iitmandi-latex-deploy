@@ -18,19 +18,22 @@ Layers, each checked on its own so that one failing does not hide another:
            still answers. With SMOKE_EMAIL and SMOKE_PASSWORD set, also a
            test-account session: sign in, join the project, open its main
            document, make an edit and undo it, each acknowledged by the server
+  compile  with the test account, compile the same project and download the PDF
   support  the Report a problem page and its mail link, logged out
   release  the running container's image, repository digest and commit
            (--container, needs Docker), the deployer's record (--state) and the
            version the public site reports
 
 The exit code adds the bits of the layers that failed: origin 1, public 2,
-editor 4, release 8, support 16. 0 means every row that ran passed; skipped
-rows do not count. 64 is a usage error, 70 an error in this script itself.
+editor 4, release 8, support 16, compile 32. 0 means every row that ran
+passed; skipped rows do not count. 64 is a usage error, 70 an error in this
+script itself.
 
 The record goes to smoke-<UTC time>.json and .md in --out, and the markdown is
 printed. Nothing on the server changes, except that a test-account session
-makes an edit and undoes it in that account's "Smoke check" project (created
-on first use; --project-id picks another, --no-edit only opens it). Use a test
+makes an edit and undoes it in that account's "Smoke check" project and
+compiles it (the project is created on first use; --project-id picks another,
+--no-edit only opens it, --no-compile leaves out the compile). Use a test
 account, never a person's: the credentials come only from the environment and
 are never written to the record. Standard library only.
 """
@@ -54,13 +57,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-LAYERS = {'origin': 1, 'public': 2, 'editor': 4, 'release': 8, 'support': 16}
+LAYERS = {'origin': 1, 'public': 2, 'editor': 4, 'compile': 32, 'release': 8, 'support': 16}
 EXIT_USAGE = 64
 EXIT_SOFTWARE = 70
 OWNERS = {
     'origin': 'platform operators (app host)',
     'public': 'Institute network (proxy, DNS, certificate)',
     'editor': 'platform operators (real-time service)',
+    'compile': 'platform operators (compile service)',
     'release': 'platform operators (deployer)',
     'support': 'platform operators (support mailbox)',
 }
@@ -142,9 +146,10 @@ def elapsed(started):
     return int((time.monotonic() - started) * 1000)
 
 
-def post_json(client, url, body, csrf):
+def post_json(client, url, body, csrf, timeout=None):
     return client.request('POST', url, json.dumps({**body, '_csrf': csrf}).encode(), {
-        'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Csrf-Token': csrf})
+        'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Csrf-Token': csrf},
+        timeout=timeout)
 
 
 def certificate_expiry(url, timeout=10):
@@ -478,52 +483,81 @@ def root_document(project):
     return None
 
 
-def check_editor_session(client, base, email, password, project_id=None, edit=True, timeout=60):
-    """Sign in with a test account and use the editor the way a browser does."""
-    data, steps = {}, []
-    started = time.monotonic()
-    deadline = started + timeout
+class Account:
+    """A test account signed in once and shared by the editor and compile rows."""
 
-    def step(name, since):
-        data[name + '_ms'] = elapsed(since)
-        return time.monotonic()
+    def __init__(self, client, base, email, password, project_id=None):
+        self.client, self.base, self.project_id = client, base, project_id
+        self.email, self.password = email, password
+        self.signed_in, self.csrf, self.problem, self.data = False, None, None, {}
 
-    r = client.request('GET', base + '/login')
-    match = CSRF.search(r.text) if r.status == 200 else None
-    if not match:
-        return 'fail', 'login page: ' + r.describe(), data
-    t = time.monotonic()
-    r = post_json(client, base + '/login', {'email': email, 'password': password}, match.group(1))
-    if r.status != 200 or b'redir' not in r.body:
-        # the answer is not recorded: it can repeat what was submitted
-        return 'fail', 'sign-in refused: ' + r.describe(), data
-    t = step('sign_in', t)
-    steps.append('signed in')
-    r = client.request('GET', base + '/project')
-    match = CSRF.search(r.text) if r.status == 200 else None
-    if not match:
-        return 'fail', 'project list after sign-in: ' + r.describe(), data
-    csrf = match.group(1)
-    rt = None
-    try:
-        if not project_id:
-            r = client.request('GET', base + '/user/projects', headers={'Accept': 'application/json'})
+    def sign_in(self):
+        if not (self.signed_in or self.problem):
+            try:
+                self._sign_in()
+            except SessionFailure as e:
+                self.problem = str(e)
+        return not self.problem
+
+    def _sign_in(self):
+        r = self.client.request('GET', self.base + '/login')
+        match = CSRF.search(r.text) if r.status == 200 else None
+        if not match:
+            raise SessionFailure('login page: ' + r.describe())
+        started = time.monotonic()
+        r = post_json(self.client, self.base + '/login',
+                      {'email': self.email, 'password': self.password}, match.group(1))
+        if r.status != 200 or b'redir' not in r.body:
+            # the answer is not recorded: it can repeat what was submitted
+            raise SessionFailure('sign-in refused: ' + r.describe())
+        self.signed_in, self.data['sign_in_ms'] = True, elapsed(started)
+        r = self.client.request('GET', self.base + '/project')
+        match = CSRF.search(r.text) if r.status == 200 else None
+        if not match:
+            raise SessionFailure('project list after sign-in: ' + r.describe())
+        self.csrf = match.group(1)
+        if not self.project_id:
+            r = self.client.request('GET', self.base + '/user/projects',
+                                    headers={'Accept': 'application/json'})
             if r.status != 200:
                 raise SessionFailure('listing projects: ' + r.describe())
             owned = [p['_id'] for p in r.json().get('projects', [])
                      if p.get('name') == PROJECT_NAME and p.get('accessLevel') == 'owner']
             if owned:
-                project_id, data['project'] = owned[0], 'existing'
+                self.project_id, self.data['project'] = owned[0], 'existing'
             else:
-                r = post_json(client, base + '/project/new',
-                              {'projectName': PROJECT_NAME, 'template': 'example'}, csrf)
+                r = post_json(self.client, self.base + '/project/new',
+                              {'projectName': PROJECT_NAME, 'template': 'example'}, self.csrf)
                 if r.status != 200:
                     raise SessionFailure('creating the smoke check project: ' + r.describe())
-                project_id, data['project'] = r.json().get('project_id'), 'created'
-        if not OBJECT_ID.match(str(project_id)):
+                self.project_id, self.data['project'] = r.json().get('project_id'), 'created'
+        if not OBJECT_ID.match(str(self.project_id)):
             raise SessionFailure('no valid project id')
+
+    def sign_out(self):
+        if self.csrf:
+            self.client.request('POST', self.base + '/logout', json.dumps({'_csrf': self.csrf}).encode(),
+                                {'Content-Type': 'application/json', 'X-Csrf-Token': self.csrf})
+
+
+def check_editor_session(account, edit=True, timeout=60):
+    """Use the editor the way a browser does: join the project, open its main
+    document, and make an edit and its undo."""
+    started = time.monotonic()
+    deadline = started + timeout
+    ok = account.sign_in()
+    data, steps = dict(account.data), ['signed in'] if account.signed_in else []
+    if not ok:
+        return 'fail', '; '.join(steps + [account.problem]), data
+
+    def step(name, since):
+        data[name + '_ms'] = elapsed(since)
+        return time.monotonic()
+
+    client, base, doc_id = account.client, account.base, None
+    rt = RealTime(client, base, account.project_id, deadline)
+    try:
         t = time.monotonic()
-        rt = RealTime(client, base, project_id, deadline)
         rt.connect()
         joined = rt.wait('event', 'joinProjectResponse', 'the project to open')
         t = step('join_project', t)
@@ -559,11 +593,43 @@ def check_editor_session(client, base, email, password, project_id=None, edit=Tr
     except SessionFailure as e:
         return 'fail', '; '.join(steps + [str(e)]), data
     finally:
-        if rt:
-            rt.disconnect()
-        client.request('POST', base + '/logout', json.dumps({'_csrf': csrf}).encode(), {
-            'Content-Type': 'application/json', 'X-Csrf-Token': csrf})
+        rt.disconnect()
     return 'pass', '; '.join(steps) + f'; {elapsed(started)} ms in all', data
+
+
+def check_compile(account, timeout=300):
+    """Compile the project as the Recompile button does, then download the PDF."""
+    if not account.sign_in():
+        return 'skip', f'not run: {account.problem} (see the editor row)', {}
+    client, base = account.client, account.base
+    started = time.monotonic()
+    r = post_json(client, f'{base}/project/{account.project_id}/compile?auto_compile=false',
+                  {'check': 'silent', 'draft': False, 'incrementalCompilesEnabled': True,
+                   'stopOnFirstError': False}, account.csrf, timeout=timeout)
+    data = {'http_status': r.status, 'compile_ms': elapsed(started)}
+    if r.status != 200:
+        return 'fail', f'compile request: {r.describe()} after {data["compile_ms"]} ms', data
+    try:
+        result = r.json()
+    except ValueError:
+        return 'fail', 'compile request: HTTP 200 but not a compile result', data
+    data['compile_status'] = result.get('status')
+    outputs = {f.get('path'): f for f in result.get('outputFiles') or [] if isinstance(f, dict)}
+    if result.get('status') != 'success' or 'output.pdf' not in outputs:
+        return 'fail', (f'compile answered "{result.get("status")}" in {data["compile_ms"]} ms'
+                        + ('' if 'output.pdf' in outputs else ', no PDF')), data
+    url = str(outputs['output.pdf'].get('url') or '')
+    if url.startswith('/'):
+        url = (result.get('pdfDownloadDomain') or base).rstrip('/') + url
+    started = time.monotonic()
+    pdf = client.request('GET', url, timeout=timeout)
+    data.update(download_status=pdf.status, download_ms=elapsed(started), pdf_bytes=len(pdf.body))
+    evidence = f'compiled in {data["compile_ms"]} ms'
+    if pdf.status != 200 or not pdf.body.startswith(b'%PDF'):
+        return 'fail', evidence + f'; PDF download answered {pdf.describe()}' + (
+            ', not a PDF' if pdf.status == 200 else ''), data
+    return 'pass', evidence + (f'; PDF of {max(1, len(pdf.body) // 1024)} KB downloaded '
+                               f'in {data["download_ms"]} ms'), data
 
 
 # --- support -----------------------------------------------------------------
@@ -777,13 +843,21 @@ def smoke(args, client=None, environ=os.environ):
         record.run('editor', 'real-time handshake and WebSocket at the origin, as the proxy sends them',
                    origin + '/socket.io/1/',
                    lambda: check_connection(client, origin, headers, public, args.timeout))
+    compile_check, compile_endpoint = 'test-account compile and PDF download', public + '/project/ID/compile'
     if email and password:
+        account = Account(client, public, email, password, args.project_id)
         record.run('editor', 'test-account session: join, open, edit and undo', public + '/socket.io/1/',
-                   lambda: check_editor_session(client, public, email, password,
-                                                args.project_id, not args.no_edit))
+                   lambda: check_editor_session(account, not args.no_edit))
+        if args.no_compile:
+            record.skip('compile', compile_check, compile_endpoint, 'not run: --no-compile')
+        else:
+            record.run('compile', compile_check, compile_endpoint,
+                       lambda: check_compile(account, args.compile_timeout))
+        account.sign_out()
     else:
         record.skip('editor', 'test-account session', public + '/socket.io/1/',
                     'not run: no test account given')
+        record.skip('compile', compile_check, compile_endpoint, 'not run: no test account given')
     record.run('support', 'Report a problem page and mail link', public + '/report-problem',
                lambda: check_support(client, public, record.facts))
     record.run('release', 'running image, digest and commit',
@@ -842,6 +916,9 @@ def parse(argv):
     parser.add_argument('--expect-digest', help='repository digest the release should be running (sha256:...)')
     parser.add_argument('--project-id', help='project for the test-account session (default: "Smoke check")')
     parser.add_argument('--no-edit', action='store_true', help='test-account session opens the document only')
+    parser.add_argument('--no-compile', action='store_true', help='test-account session does not compile')
+    parser.add_argument('--compile-timeout', type=float, default=300,
+                        help='seconds for the compile and the PDF download (default %(default)s)')
     parser.add_argument('--label', default='', help='what this check is, e.g. "second check after rollout"')
     parser.add_argument('--owner', action='append', metavar='LAYER=NAME',
                         help='who answers for a layer, e.g. public="DCS network team"')

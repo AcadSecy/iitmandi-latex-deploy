@@ -174,7 +174,7 @@ class SmokeTest(unittest.TestCase):
         statuses = [(r['layer'], r['status']) for r in result['rows']]
         self.assertEqual(statuses, [
             ('origin', 'pass'), ('public', 'pass'), ('editor', 'pass'), ('editor', 'pass'),
-            ('editor', 'skip'), ('support', 'pass'), ('release', 'pass')])
+            ('editor', 'skip'), ('compile', 'skip'), ('support', 'pass'), ('release', 'pass')])
         self.assertEqual(result['exit_code'], 0)
         self.assertEqual(result['failed_layers'], [])
         release = result['rows'][-1]
@@ -410,11 +410,13 @@ class SmokeTest(unittest.TestCase):
 class FakeEditor:
     """The web and real-time answers a browser gets while it opens and edits a document."""
 
-    def __init__(self, reject=None, projects=(), drop=False):
+    PDF_URL = f'/project/{PROJECT}/user/{"a" * 24}/build/19a1-2b3c/output/output.pdf'
+
+    def __init__(self, reject=None, projects=(), drop=False, compiled='success', pdf=b'%PDF-1.5\n' + b'x' * 4096):
         self.version, self.queue, self.reject, self.drop = 7, [], reject, drop
         self.projects, self.created, self.applied = list(projects), 0, []
-        self.handshakes, self.connected, self.disconnected, self.logged_out = [], False, False, False
-        self.posted_logins = []
+        self.handshakes, self.connected, self.disconnected, self.logged_out = [], False, False, 0
+        self.posted_logins, self.compiles, self.compiled, self.pdf = [], [], compiled, pdf
 
     def client(self):
         return FakeHttp([
@@ -424,6 +426,8 @@ class FakeEditor:
             ('GET', PUBLIC + '/user/projects', lambda *a: s.Response(200, json.dumps(
                 {'projects': self.projects}).encode())),
             ('POST', PUBLIC + '/project/new', self.new_project),
+            ('POST', PUBLIC + f'/project/{PROJECT}/compile', self.compile),
+            ('GET', PUBLIC + self.PDF_URL, lambda *a: s.Response(200, self.pdf)),
             ('GET', PUBLIC + '/project', s.Response(200, b'<meta name="ol-csrfToken" content="token-2">')),
             ('GET', PUBLIC + '/socket.io/1/xhr-polling/', self.poll),
             ('POST', PUBLIC + '/socket.io/1/xhr-polling/', self.post),
@@ -438,8 +442,15 @@ class FakeEditor:
         return s.Response(200, b'{"redir":"/project"}')
 
     def logout(self, url, data, headers):
-        self.logged_out = True
+        self.logged_out += 1
         return s.Response(302, b'')
+
+    def compile(self, url, data, headers):
+        self.compiles.append((url, json.loads(data), headers))
+        outputs = [{'path': 'output.log', 'url': self.PDF_URL.replace('.pdf', '.log'), 'type': 'log'}]
+        if self.compiled == 'success':
+            outputs.append({'path': 'output.pdf', 'url': self.PDF_URL, 'type': 'pdf'})
+        return s.Response(200, json.dumps({'status': self.compiled, 'outputFiles': outputs}).encode())
 
     def new_project(self, url, data, headers):
         self.created += 1
@@ -512,6 +523,9 @@ class EditorSessionTest(unittest.TestCase):
     def session_row(self, result):
         return next(r for r in result['rows'] if r['check'].startswith('test-account session'))
 
+    def compile_row(self, result):
+        return next(r for r in result['rows'] if r['layer'] == 'compile')
+
     def test_sign_in_open_edit_and_undo(self):
         editor = FakeEditor()
         result = self.run_session(editor)
@@ -530,11 +544,46 @@ class EditorSessionTest(unittest.TestCase):
         self.assertEqual(row['data']['permissions'], 'owner')
         self.assertIn('edit and undo applied', row['evidence'])
         self.assertTrue(editor.disconnected)
-        self.assertTrue(editor.logged_out)
         self.assertEqual(editor.posted_logins[0]['_csrf'], 'token-1')
+        # one sign-in and one sign-out serve both rows
+        self.assertEqual(len(editor.posted_logins), 1)
+        self.assertEqual(editor.logged_out, 1)
+        compiled = self.compile_row(result)
+        self.assertEqual(compiled['status'], 'pass', compiled['evidence'])
+        self.assertRegex(compiled['evidence'], r'^compiled in \d+ ms; PDF of 4 KB downloaded in \d+ ms$')
+        self.assertEqual(compiled['data']['compile_status'], 'success')
+        self.assertEqual(compiled['data']['pdf_bytes'], len(editor.pdf))
+        url, body, headers = editor.compiles[0]
+        self.assertTrue(url.endswith(f'/project/{PROJECT}/compile?auto_compile=false'))
+        self.assertEqual((body['_csrf'], headers['X-Csrf-Token']), ('token-2', 'token-2'))
+        self.assertFalse(body['draft'])
         recorded = json.dumps(result) + s.markdown(result)
         self.assertNotIn('generated-secret', recorded)
         self.assertNotIn('smoke@', recorded)
+
+    def test_compile_failure_is_its_own_layer(self):
+        editor = FakeEditor(compiled='failure')
+        result = self.run_session(editor)
+        self.assertEqual(self.session_row(result)['status'], 'pass')
+        self.assertEqual(result['failed_layers'], ['compile'])
+        self.assertEqual(result['exit_code'], 32)
+        self.assertIn('compile answered "failure"', self.compile_row(result)['evidence'])
+        self.assertIn('no PDF', self.compile_row(result)['evidence'])
+
+    def test_a_download_that_is_not_a_pdf_fails(self):
+        editor = FakeEditor(pdf=b'<html>Please log in</html>')
+        result = self.run_session(editor)
+        row = self.compile_row(result)
+        self.assertEqual(row['status'], 'fail')
+        self.assertIn('PDF download answered HTTP 200, not a PDF', row['evidence'])
+        self.assertEqual(result['exit_code'], 32)
+
+    def test_compile_can_be_left_out(self):
+        editor = FakeEditor()
+        result = self.run_session(editor, '--no-compile')
+        self.assertEqual(self.compile_row(result)['status'], 'skip')
+        self.assertEqual(editor.compiles, [])
+        self.assertEqual(result['exit_code'], 0)
 
     def test_reuses_the_smoke_check_project_and_can_skip_the_edit(self):
         editor = FakeEditor(projects=[{'_id': 'a' * 24, 'name': 'Thesis', 'accessLevel': 'owner'},
@@ -554,6 +603,7 @@ class EditorSessionTest(unittest.TestCase):
         self.assertIn('invalid session', row['evidence'])
         self.assertEqual(result['exit_code'], 4)
         self.assertTrue(editor.logged_out)
+        self.assertEqual(self.compile_row(result)['status'], 'pass')
 
     def test_connection_dropped_while_shutting_down(self):
         # over polling the refusal is lost with the connection: the next poll
@@ -566,6 +616,8 @@ class EditorSessionTest(unittest.TestCase):
                                           '(socket.io error: client not handshaken (reconnect))')
         self.assertEqual(result['exit_code'], 4)
         self.assertTrue(editor.logged_out)
+        # compiling does not go through the real-time service
+        self.assertEqual(self.compile_row(result)['status'], 'pass')
 
     def test_refused_sign_in_records_only_the_status(self):
         editor = FakeEditor()
@@ -577,6 +629,11 @@ class EditorSessionTest(unittest.TestCase):
         row = self.session_row(result)
         self.assertEqual(row['evidence'], 'sign-in refused: HTTP 401')
         self.assertNotIn('smoke@', json.dumps(result))
+        compiled = self.compile_row(result)
+        self.assertEqual(compiled['status'], 'skip')
+        self.assertEqual(compiled['evidence'], 'not run: sign-in refused: HTTP 401 (see the editor row)')
+        self.assertEqual(result['failed_layers'], ['editor'])
+        self.assertEqual(result['exit_code'], 4)
 
 
 def server_frame(opcode, payload, fin=True):
