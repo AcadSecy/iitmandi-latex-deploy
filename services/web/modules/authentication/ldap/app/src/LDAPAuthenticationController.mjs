@@ -6,11 +6,16 @@ import { handleAuthenticateErrors } from '../../../../../app/src/Features/Authen
 import AuthenticationController from '../../../../../app/src/Features/Authentication/AuthenticationController.mjs'
 import LDAPAuthenticationManager from './LDAPAuthenticationManager.mjs'
 
+// Every refused campus sign-in gets the same answer, so it does not tell
+// anyone whether an account or directory entry exists. A parallel first
+// sign-in (429) is asked to try again instead.
 function campusLoginFailure(req, res, status = 401) {
   return res.status(status).json({
     message: {
       type: 'error',
-      text: req.i18n.translate('email_or_password_wrong_try_again'),
+      text: req.i18n.translate(
+        status === 429 ? 'too_many_requests' : 'email_or_password_wrong_try_again'
+      ),
     },
   })
 }
@@ -53,6 +58,18 @@ const LDAPAuthenticationController = {
           info ??= {}
           if (!campus && status != 401) {
             logger.warn(status, 'LDAP: ' + info.message)
+          }
+          // With handleErrorsAsFailures, a connection, TLS or directory
+          // failure arrives here as info with status 500. Log what kind of
+          // failure it was, but not its message or DN. ldapauth-fork reports
+          // some failures as text that ends with the username, so only the
+          // text before it is kept. (`name` is the logger's own field.)
+          if (campus && status && status !== 401) {
+            const failure =
+              typeof info === 'string'
+                ? { errorName: info.split(/[("]/)[0].trim() }
+                : { errorName: info.name, errorCode: info.code }
+            logger.warn({ status, ...failure }, 'Campus LDAP sign-in failed')
           }
           if (!campus && EmailHelper.parseEmail(req.body.email)) return next()
           if (campus) {

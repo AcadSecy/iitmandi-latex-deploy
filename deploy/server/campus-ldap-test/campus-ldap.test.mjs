@@ -179,6 +179,25 @@ async function snapshot(query) {
 }
 const countUsers = query => users.countDocuments(query)
 
+// The app's own web log, which the runner reads through the logs volume
+const WEB_LOG = '/app-logs/web.log'
+function webLogOffset() {
+  return fs.existsSync(WEB_LOG) ? fs.statSync(WEB_LOG).size : 0
+}
+// The campus failure lines the app wrote after offset, each checked for
+// credentials and directory names
+function campusFailureLog(offset) {
+  const text = fs.readFileSync(WEB_LOG).subarray(offset).toString('utf8')
+  return text
+    .split('\n')
+    .filter(line => line.includes('Campus LDAP sign-in failed'))
+    .map(line => {
+      assertNoSecrets(line, 'the web log')
+      assert.ok(!/dc=|uid=|ou=/i.test(line), 'no directory name in the web log')
+      return JSON.parse(line)
+    })
+}
+
 // Login rate limits are per address and per email; this suite signs in more
 // often than they allow, so it clears them before each sign-in.
 function redis(...args) {
@@ -474,11 +493,16 @@ describe('campus LDAP on', { skip: PHASE !== 'on' }, () => {
       ['wronghost', 'test-CA certificate for another host'],
       ['bind-error', 'search account refused'],
     ]
+    // The directory answers these two with invalid credentials, as for a
+    // wrong user password, so nothing is logged. The others are failures
+    // passport-ldapauth reports with status 500, and each is logged.
+    const notLogged = ['up', 'bind-error']
     for (const [mode, what] of attempts) {
       test(`${mode}: ${what}`, async () => {
         const staff = await snapshot({ email: LOCAL_STAFF })
         const visitor = await snapshot({ email: VISITOR })
         const stats = await directory('GET', '/stats')
+        const logStart = webLogOffset()
         await setMode(mode)
         try {
           const res = await signIn(LOCAL_STAFF, localPasswords[LOCAL_STAFF], 'campus')
@@ -492,6 +516,17 @@ describe('campus LDAP on', { skip: PHASE !== 'on' }, () => {
         }
         assert.equal(await snapshot({ email: LOCAL_STAFF }), staff)
         assert.equal(await snapshot({ email: VISITOR }), visitor)
+        const logged = campusFailureLog(logStart)
+        record(`web log for mode ${mode} (status errorName errorCode)`, [
+          ...new Set(logged.map(e => `${e.status} ${e.errorName} ${e.errorCode}`)),
+        ])
+        assert.ok(logged.every(e => e.name === 'web'), `${mode}: the logger's own name is kept`)
+        if (notLogged.includes(mode)) {
+          assert.equal(logged.length, 0, `${mode}: not logged`)
+        } else {
+          assert.ok(logged.length > 0, `${mode}: logged as a campus sign-in failure`)
+          assert.ok(logged.every(e => e.status === 500 && e.errorName), `${mode}: logged with status 500 and an error name`)
+        }
         if (mode === 'untrusted' || mode === 'wronghost') {
           const after = await directory('GET', '/stats')
           assert.equal(after[mode].serviceBinds, stats[mode].serviceBinds, `${mode}: the app sent no credentials`)
@@ -602,8 +637,15 @@ describe('campus LDAP on', { skip: PHASE !== 'on' }, () => {
       const count = await countUsers({})
       await campusEntry('m-dup1', { mail: testEmail('m-dup'), entryUUID: crypto.randomUUID() })
       await campusEntry('m-dup2', { mail: testEmail('m-dup'), entryUUID: crypto.randomUUID() })
+      const logStart = webLogOffset()
       assertCampusRefused(await signIn(testEmail('m-dup'), campusPassword('m-dup1'), 'campus'), 'ambiguous email')
       assert.equal(await countUsers({}), count)
+      // ldapauth-fork reports this as text that names the username
+      const logged = campusFailureLog(logStart)
+      record('web log for two entries with the same mail', logged.map(e => `${e.status} ${e.errorName}`))
+      assert.equal(logged.length, 1)
+      assert.equal(logged[0].errorName, 'unexpected number of matches')
+      assert.ok(!JSON.stringify(logged[0]).includes('m-dup'), 'the username is not logged')
     })
 
     test('two directory entries with the same entryUUID: one account', async () => {
@@ -639,6 +681,16 @@ describe('campus LDAP on', { skip: PHASE !== 'on' }, () => {
   })
 
   describe('parallel sign-ins and unique email', () => {
+    // A parallel sign-in is asked to try again, not told its password is wrong
+    function assertTryAgain(results) {
+      for (const res of results.filter(r => r.status === 429)) {
+        const text = JSON.parse(res.text).message?.text
+        assert.ok(text, 'HTTP 429 has a message')
+        assert.notEqual(text, campusFailureText, 'HTTP 429 is not the wrong password message')
+        record('parallel sign-in message (HTTP 429)', text)
+      }
+    }
+
     test('MongoDB holds the unique email indexes the app relies on', async () => {
       const indexes = await users.indexes()
       const unique = indexes.filter(i => i.unique).map(i => i.name)
@@ -646,7 +698,17 @@ describe('campus LDAP on', { skip: PHASE !== 'on' }, () => {
         assert.ok(unique.includes(name), `unique index ${name}`)
       }
       record('unique users indexes', unique.sort())
-      record('index on campusLdapId', indexes.some(i => 'campusLdapId' in i.key))
+      // Made by the web migration when the app starts
+      const campusIndex = indexes.find(i => i.name === 'campusLdapId_1')
+      assert.ok(campusIndex, 'the campusLdapId_1 index')
+      assert.deepEqual(campusIndex.key, { campusLdapId: 1 })
+      assert.equal(campusIndex.unique, true)
+      assert.deepEqual(campusIndex.partialFilterExpression, { campusLdapId: { $type: 'string' } })
+      record('index on campusLdapId', {
+        name: campusIndex.name,
+        unique: campusIndex.unique,
+        partialFilterExpression: campusIndex.partialFilterExpression,
+      })
     })
 
     test('eight parallel first sign-ins make one account', async () => {
@@ -665,6 +727,7 @@ describe('campus LDAP on', { skip: PHASE !== 'on' }, () => {
       record('parallel first sign-ins (HTTP statuses)', statuses)
       assert.ok(statuses.includes(200), 'at least one signs in')
       assert.ok(statuses.every(s => s === 200 || s === 429), 'the others are asked to try again')
+      assertTryAgain(results)
       assert.equal(await countUsers({ campusLdapId: id }), 1)
       assert.equal(await countUsers({ 'emails.email': testEmail('c1005') }), 1)
       const account = String((await users.findOne({ campusLdapId: id }))._id)
@@ -690,6 +753,7 @@ describe('campus LDAP on', { skip: PHASE !== 'on' }, () => {
       const statuses = results.map(r => r.status)
       record('parallel sign-ins to one campus account (HTTP statuses)', statuses)
       assert.ok(statuses.every(s => s === 200 || s === 429))
+      assertTryAgain(results)
       assert.equal(await countUsers({}), count)
     })
 
@@ -698,6 +762,14 @@ describe('campus LDAP on', { skip: PHASE !== 'on' }, () => {
         .insertOne({ email: testEmail('C1005').toUpperCase(), emails: [] })
         .then(() => null, e => e)
       assert.equal(error?.code, 11000)
+    })
+
+    test('the database refuses a second account with the same campusLdapId', async () => {
+      const error = await users
+        .insertOne({ email: testEmail('c1001.copy'), emails: [], campusLdapId: state.ids.c1001 })
+        .then(() => null, e => e)
+      assert.equal(error?.code, 11000)
+      assert.equal(await countUsers({ campusLdapId: state.ids.c1001 }), 1)
     })
   })
 

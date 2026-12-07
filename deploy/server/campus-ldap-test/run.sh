@@ -12,21 +12,29 @@
 # logs for any password or credential the run used. Removes the stack on exit.
 #
 # Every password and credential is made for the run and kept in a private
-# working directory (CAMPUS_TEST_WORK, default a new temporary one). None is
-# printed.
+# working directory (CAMPUS_TEST_WORK, default a new temporary one that is
+# removed on exit). None is printed.
 #
 # Optional settings:
 #   CAMPUS_TEST_PROJECT           compose project name (campus-ldap-test)
 #   CAMPUS_TEST_CPUS              CPUs per container (2)
 #   CAMPUS_TEST_COMPOSE_OVERRIDE  an extra compose file, for example one that
 #                                 mounts changed source files into an older image
-#   CAMPUS_TEST_KEEP=1            leave the stack running
+#   CAMPUS_TEST_WORK              working directory to use and keep
+#   CAMPUS_TEST_KEEP=1            leave the stack and the working directory
 set -euo pipefail
 
 IMAGE=${1:?usage: run.sh IMAGE}
 HERE=$(cd "$(dirname "$0")" && pwd)
 export CAMPUS_TEST_IMAGE=$IMAGE
-export CAMPUS_TEST_WORK=${CAMPUS_TEST_WORK:-$(mktemp -d)}
+# A working directory this script makes is removed on exit; one the caller
+# names is kept.
+own_work=0
+if [ -z "${CAMPUS_TEST_WORK:-}" ]; then
+  CAMPUS_TEST_WORK=$(mktemp -d)
+  own_work=1
+fi
+export CAMPUS_TEST_WORK
 export CAMPUS_TEST_UID=${CAMPUS_TEST_UID:-$(id -u)}
 export CAMPUS_TEST_GID=${CAMPUS_TEST_GID:-$(id -g)}
 WORK=$CAMPUS_TEST_WORK
@@ -39,6 +47,8 @@ fi
 cleanup() {
   if [ "${CAMPUS_TEST_KEEP:-}" != 1 ]; then
     "${compose[@]}" --profile test down -v --remove-orphans > /dev/null 2>&1 || true
+    # It holds the test CA key, the run's passwords, state.json and the logs
+    if [ "$own_work" = 1 ]; then rm -rf "$WORK"; fi
   fi
 }
 trap cleanup EXIT
@@ -165,6 +175,8 @@ done < "$WORK/secret-values"
 rm -f "$WORK/needle"
 log_lines=$(cat "$WORK"/logs/*.log | wc -l)
 echo "== logs: $checked passwords and credentials checked in $log_lines log lines; found: $leaked"
+failures_logged=$(grep -c 'Campus LDAP sign-in failed' "$WORK/logs/app.log" || true)
+echo "== web log: $failures_logged campus sign-in failures logged"
 [ "$leaked" = 0 ] || failed=1
 
 if [ "$failed" = 0 ]; then echo "== campus LDAP integration: passed"; else echo "== campus LDAP integration: FAILED"; fi

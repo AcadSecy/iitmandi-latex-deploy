@@ -94,6 +94,8 @@ services:
     volumes:
       - .:/overleaf/services/web/campus-ldap-test:ro
       - ${CAMPUS_TEST_WORK}:/work
+      # The app's logs, to check what a campus failure writes
+      - logs:/app-logs:ro
     mem_limit: 1g
 
 volumes:
