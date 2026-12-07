@@ -197,8 +197,8 @@ must pass every layer, so the smallest limit wins. Measured on 7 December
 | Layer | Limit | Over the limit |
 | --- | --- | --- |
 | Upload dialogs in the browser | `MAX_UPLOAD_SIZE` MiB per file | Nothing is sent. The dialog says "*name* exceeds maximum allowed size of 12 MB". |
-| Institute proxy | 13,107,200 bytes per request (12.5 MiB) | Apache's 413 page. The project dialog shows only "Upload failed", the editor's "Sorry, something went wrong". |
-| App's nginx | `MAX_UPLOAD_SIZE` MiB per request | nginx's 413 page. |
+| Institute proxy | 13,107,200 bytes per request (12.5 MiB) | Apache's 413 page. The dialogs say "This file is too large to upload. The maximum size is 12 MB." |
+| App's nginx | `MAX_UPLOAD_SIZE` MiB per request | nginx's 413 page, with the same message in the dialogs. |
 | App | `MAX_UPLOAD_SIZE` MiB per file | "File too large" (nginx refuses first). |
 
 `MAX_UPLOAD_SIZE` is 12, so the largest file the dialogs accept still fits
@@ -214,9 +214,12 @@ with `--` at least as long as the browser's form boundary (ModSecurity rule
 200004, "possible unmatched boundary"). Compressed images, PDFs, fonts and
 ZIPs contain such a line by chance, whatever their size: 407 of the 4,421
 fonts, images and documents (20 KB to 12 MiB) in the app image do, mostly
-fonts. The project dialog then shows "Upload failed". The editor's upload
-dialog shows "Session Expired. Redirecting to login page", reloads the
-project, and the file is not added. Request bodies that are not file uploads
+fonts. Apache's 403 is an HTML page, while the app's own 403 (an expired
+session) is plain text, so both upload dialogs tell the two apart: after
+Apache's they say that the network's security filter refused the upload and
+that the user is still logged in, and the file is not added. Before that
+change the editor's dialog showed "Session Expired. Redirecting to login
+page" and reloaded the project. Request bodies that are not file uploads
 are refused (413) from 131,072 bytes. Only the proxy's administrators (DCS)
 can change these.
 
