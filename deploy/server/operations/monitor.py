@@ -115,10 +115,13 @@ def collect(now):
             problems['disk'] = 'disk storage threshold exceeded'
     except OSError as e:
         problems['disk'] = 'disk usage unavailable: ' + str(e)
-    memory = read_meminfo()
-    data['memory_available_percent'] = round(100 * memory['MemAvailable'] / memory['MemTotal'], 2)
-    if data['memory_available_percent'] < 15:
-        problems['memory'] = 'less than 15% host memory available'
+    try:
+        memory = read_meminfo()
+        data['memory_available_percent'] = round(100 * memory['MemAvailable'] / memory['MemTotal'], 2)
+        if data['memory_available_percent'] < 15:
+            problems['memory'] = 'less than 15% host memory available'
+    except (OSError, ValueError, KeyError, ZeroDivisionError) as e:
+        problems['memory'] = 'memory reading unavailable: ' + str(e)
     try:
         backup = read_json(ROOT / 'backups/scheduled/last-success.json')
         data['backup_age_hours'] = round((now - backup['created_at']) / 3600, 2)
@@ -137,12 +140,13 @@ def collect(now):
         if attempt.exists():
             try:
                 status = read_json(attempt)
-            except (OSError, ValueError):
+                state, started = status['state'], float(status['at'])
+            except (OSError, ValueError, KeyError, TypeError):
                 problems[job + '-job'] = job + ' job status unreadable'
                 continue
-            if status['state'] == 'failed':
+            if state == 'failed':
                 problems[job + '-job'] = job + ' job failed; inspect journal logs'
-            elif status['state'] == 'running' and now - status['at'] > 1200:
+            elif state == 'running' and now - started > 1200:
                 problems[job + '-job'] = job + ' job stalled'
     data['alerts'] = list(problems.values())
     data['healthy'] = not problems
@@ -368,8 +372,16 @@ def make_event(kind, now, data, tracked, new, resolved, config):
 def record(state_dir, entry):
     events = state_dir / 'alert-events.jsonl'
     if events.exists() and events.stat().st_size > EVENTS_LIMIT_BYTES:
-        kept = events.read_text().splitlines()[-1000:]
-        events.write_text('\n'.join(kept) + '\n')
+        # Keep the newest lines that fit in half the limit.
+        kept, size = [], 0
+        for line in reversed(events.read_text().splitlines()):
+            size += len(line) + 1
+            if size > EVENTS_LIMIT_BYTES // 2:
+                break
+            kept.append(line)
+        tmp = events.with_name(events.name + '.tmp')
+        tmp.write_text(''.join(line + '\n' for line in reversed(kept)))
+        tmp.replace(events)
     with events.open('a') as f:
         f.write(json.dumps(entry) + '\n')
 

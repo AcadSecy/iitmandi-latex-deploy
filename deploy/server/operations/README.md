@@ -90,7 +90,7 @@ person, copy `alert.env.example` to `/srv/iitmandi-latex/operations/alert.env`
   `text` it posts the plain message with a `Title` header (ntfy).
 - `ALERT_COMMAND`, which runs with the message on standard input and
   `ALERT_SUBJECT` and `ALERT_KIND` in its environment, for example a mail
-  script.
+  script. Give the program's absolute path: cron's `PATH` is minimal.
 
 A notice that cannot be delivered stays queued in `alert-state.json` and is
 retried at the next check, oldest first, so a recovery never arrives before its

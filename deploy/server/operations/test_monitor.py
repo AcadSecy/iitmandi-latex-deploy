@@ -247,6 +247,34 @@ class Deduplication(MonitorCase):
         self.assertIn('ALERT: backup job failed; inspect journal logs', alert['subject'])
         self.assertEqual(recovery['resolved'], ['backup-job'])
 
+    def test_incomplete_job_status_is_reported_not_raised(self):
+        self.host.write('operations/backup-attempt.json', {'state': 'running'})
+        self.host.write('operations/restore-attempt.json', ['not', 'a', 'record'])
+        healthy, _ = self.host.check()
+        self.assertFalse(healthy)
+        self.assertEqual(self.host.health()['alerts'],
+                         ['backup job status unreadable', 'restore job status unreadable'])
+
+    def test_unreadable_memory_is_a_problem_not_a_crash(self):
+        with patch.object(m, 'read_meminfo', side_effect=OSError('no /proc')):
+            healthy, _ = self.host.check()
+        self.assertFalse(healthy)
+        self.assertEqual(self.host.health()['alerts'], ['memory reading unavailable: no /proc'])
+
+    def test_event_log_keeps_newest_lines_within_limit(self):
+        events = self.host.root / 'operations/alert-events.jsonl'
+        events.write_text(''.join(json.dumps({'filler': i, 'pad': 'x' * 80}) + '\n' for i in range(100)))
+        self.host.http = None
+        with patch.object(m, 'EVENTS_LIMIT_BYTES', 4000):
+            self.host.check()
+            self.host.check()
+        self.assertLess(events.stat().st_size, 4000)
+        lines = [json.loads(line) for line in events.read_text().splitlines()]
+        self.assertEqual(lines[-1]['kind'], 'alert')
+        fillers = [line['filler'] for line in lines if 'filler' in line]
+        self.assertEqual(fillers, list(range(fillers[0], 100)))
+        self.assertGreater(fillers[0], 50)
+
     def test_reminder_while_problem_lasts(self):
         self.host.docker_down = True
         for _ in range(2 + 12 * 12):
