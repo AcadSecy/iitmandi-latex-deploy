@@ -37,7 +37,37 @@ def env(path):
 
 
 def compose(*args):
-    run("docker", "compose", *args, cwd=COMPOSE)
+    try:
+        run("docker", "compose", *args, cwd=COMPOSE)
+    except subprocess.CalledProcessError:
+        # The app waits for MongoDB's health check; say why it never passed.
+        problem = database_problem() if args[0] == "up" else None
+        if problem:
+            raise RuntimeError(problem) from None
+        raise
+
+
+def database_problem():
+    """Return why MongoDB kept the app from starting, or None if it did not."""
+    try:
+        container = run("docker", "compose", "ps", "--all", "--quiet", "mongo",
+                        cwd=COMPOSE, capture=True).strip()
+        if not container:
+            return None
+        state = json.loads(run("docker", "inspect", "-f", "{{json .State}}", container, capture=True))
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        return None
+    status = state.get("Status")
+    if status in ("exited", "dead", "restarting"):
+        what = "keeps restarting" if status == "restarting" else "stopped"
+        return (f"MongoDB {what} (exit code {state.get('ExitCode')}), so the app was not started; "
+                f"see docker compose logs mongo in {COMPOSE}")
+    health = state.get("Health") or {}
+    if status != "running" or health.get("Status") != "unhealthy":
+        return None
+    output = ((health.get("Log") or [{}])[-1].get("Output") or "").strip().splitlines()
+    return ("MongoDB is unhealthy, so the app was not started: "
+            + (output[-1][:500] if output else "its health check printed nothing"))
 
 
 def wait_ready(image):
