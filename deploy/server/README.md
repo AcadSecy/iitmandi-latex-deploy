@@ -84,14 +84,33 @@ test account to verify campus login and the existing synthetic or pilot
 account to verify test login. Run the local config and identity policy checks
 with `node --test deploy/server/test-campus-ldap.mjs`.
 
+`bash deploy/server/campus-ldap-test/run.sh IMAGE` checks sign-in end to end
+in a disposable stack with no published ports and no outside network: the
+image with `server.env`, a test directory made by `ldap-users.sh`, and a
+synthetic campus directory that serves LDAPS with a test CA. It runs the same
+database with campus LDAP off, on, and removed again, then searches every log
+for the run's passwords and credentials. CI runs it on each built image. It
+covers first sign-in and sign-in again by `entryUUID`, refused addresses held
+by other accounts, directory outages and certificate failures without local
+fallback, no admin rights from the campus directory, malformed entries and
+parallel first sign-ins.
+
 An existing account with the same email keeps its current credentials and
 projects. The campus provider refuses it until account ownership has been
 verified and the directory identity linked through a reviewed migration.
 New campus accounts require a single verified institute directory email and
-its immutable `entryUUID`. If the Institute changes an email or reassigns an
-address, reconcile the account and directory identity before reusing that
-address. Keep the existing test directory's allowlist as-is during the pilot.
-For rollback, disable the campus profile in `campus-ldap.env` and keep an
+its immutable `entryUUID`. A campus account is found by `entryUUID`, so it
+still signs in after the directory changes its email; it keeps its stored
+address. If the Institute reassigns an address, the new holder is refused
+until the account and directory identity are reconciled. An address held by
+another account in a different letter case is refused the same way.
+Parallel first sign-ins make one account: the unique email indexes refuse
+the others, which are asked to try again. There is no index on
+`campusLdapId` yet, so each campus sign-in reads the users collection
+without one, and one account per `entryUUID` rests on those email indexes.
+Before campus sign-in is enabled, add a unique index on `campusLdapId` for
+campus accounts. Keep the existing test directory's allowlist as-is during
+the pilot. For rollback, disable the campus profile in `campus-ldap.env` and keep an
 application image with the account separation checks after any campus
 accounts have been created.
 

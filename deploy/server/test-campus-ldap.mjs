@@ -63,6 +63,12 @@ test("existing and campus accounts do not share credentials", () => {
   const campusUser = { ...existing, campusLdapId: id };
 
   assert.equal(mayUseLDAPAccount(existing, null), true);
+  // An explicit null is the same as no campus identity
+  assert.equal(mayUseLDAPAccount({ ...existing, campusLdapId: null }, null), true);
+  assert.equal(
+    mayUseLDAPAccount({ ...existing, campusLdapId: null }, identity),
+    false,
+  );
   assert.equal(mayUseLDAPAccount(existing, identity), false);
   assert.equal(mayUseLDAPAccount(campusUser, null), false);
   assert.equal(

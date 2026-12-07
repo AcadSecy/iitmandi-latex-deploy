@@ -29,29 +29,57 @@ const LDAPAuthenticationManager = {
     if ((!attFirstName || !attLastName) && attName) {
       nameParts = splitFullName(profile[attName] || "")
     }
-    const firstName = profile[campus ? 'givenName' : attFirstName] || nameParts[0]
-    let lastName = profile[campus ? 'sn' : attLastName] || nameParts[1]
+    // A directory may hold several values for a name; use the first.
+    const nameValue = value => (Array.isArray(value) ? value[0] : value) || ''
+    const firstName = nameValue(profile[campus ? 'givenName' : attFirstName]) || nameParts[0]
+    let lastName = nameValue(profile[campus ? 'sn' : attLastName]) || nameParts[1]
     if (!firstName && !lastName) lastName = email
     let isAdmin = false
     if( !campus && attAdmin && valAdmin ) {
       isAdmin = Array.isArray(profile[attAdmin]) ? profile[attAdmin].includes(valAdmin) :
                                                    profile[attAdmin] === valAdmin
     }
-    let user = await User.findOne(campus ? { 'emails.email': email } : { email }).exec()
+    // A campus account is found by its directory entryUUID, so a changed
+    // directory email still reaches the same account.
+    let user = await User.findOne(
+      campusIdentity ? { campusLdapId: campusIdentity.id } : { email }
+    ).exec()
     if (user && !mayUseLDAPAccount(user, campusIdentity)) return null
+    // An address held by any other account, as primary or secondary email,
+    // is refused until that account is reconciled with the directory.
+    if (
+      !user &&
+      campusIdentity &&
+      (await User.exists({ $or: [{ email }, { 'emails.email': email }] }))
+    ) {
+      return null
+    }
 
     if (!user) {
-      user = await UserCreator.promises.createNewUser(
-        {
-          email: email,
-          first_name: firstName,
-          last_name: lastName,
-          isAdmin: isAdmin,
-          holdingAccount: false,
-          analyticsId: crypto.randomUUID(),
-          ...(campusIdentity && { campusLdapId: campusIdentity.id }),
+      try {
+        user = await UserCreator.promises.createNewUser(
+          {
+            email: email,
+            first_name: firstName,
+            last_name: lastName,
+            isAdmin: isAdmin,
+            holdingAccount: false,
+            analyticsId: crypto.randomUUID(),
+            ...(campusIdentity && { campusLdapId: campusIdentity.id }),
+          }
+        )
+      } catch (error) {
+        // The unique email indexes refuse a second account for an address.
+        // Either a parallel first login made this campus account, or the
+        // address belongs to another account under a different letter case.
+        if (campusIdentity && error.code === 11000) {
+          if (await User.exists({ campusLdapId: campusIdentity.id })) {
+            throw new ParallelLoginError()
+          }
+          return null
         }
-      )
+        throw error
+      }
       await User.updateOne(
         { _id: user._id },
         { $set : { 'emails.0.confirmedAt' : Date.now() } }
@@ -66,7 +94,8 @@ const LDAPAuthenticationManager = {
       {
         _id: user._id,
         loginEpoch: user.loginEpoch,
-        campusLdapId: campusIdentity?.id ?? { $exists: false },
+        // null matches a missing or null field, as mayUseLDAPAccount does
+        campusLdapId: campusIdentity?.id ?? null,
       },
       {
         $inc: { loginEpoch: 1 },
