@@ -333,6 +333,13 @@ jobs:
           modules/chapter-compile
           modules/support
 
+      - name: Unit tests (admin capacity readings, ages and stale states)
+        working-directory: services/web
+        run: >
+          yarn vitest run --project=Parallel
+          modules/admin-tools/test/unit/src
+          test/unit/src/Compile/CompileTelemetry.test.mjs
+
       - name: Unit tests (chapter option in the compile controller)
         working-directory: services/web
         run: >
@@ -340,7 +347,7 @@ jobs:
           test/unit/src/Compile/CompileController.test.mjs
           -t "chapter"
 
-      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem)
+      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages)
         working-directory: services/web
         env:
           NODE_ENV: test
@@ -362,6 +369,7 @@ jobs:
           test/frontend/ide/human-readable-logs/human-readable-logs.test.js
           modules/slash-insert/test/frontend/slash-insert.test.ts
           modules/support/test/frontend/report-problem-modal.test.tsx
+          modules/admin-tools/test/frontend/capacity-freshness.test.ts
 
   clsi:
     name: Compile service

@@ -8,6 +8,27 @@ from measured capacity. No additional monitoring port or Docker access is
 required. [Sources, limits and verification](../../../doc/testing/capacity-dashboard-52.md)
 explain the single-process counters and storage coverage.
 
+Each source shows its reading age and a Fresh, Stale or Unavailable badge.
+A reading is stale when it is older than 30 seconds, or its latest refresh
+failed or took longer than 1.5 seconds; its figures are then the last
+successful reading, not current load, and their column is headed
+**Count (stale)** or **Amount (stale)**. Unavailable means no reading has
+succeeded since the web process started, and no figures are shown. A page
+left open marks its readings stale once they pass 30 seconds; select
+**Refresh readings**. Each failed or slow refresh is logged in
+`/var/log/overleaf/web.log` as `capacity reading was not refreshed`, with the
+source and reason. When a source stays stale after a refresh, do not plan
+capacity on its figures; check what it reads:
+
+- **Editor places**: Redis (`iitmandi-latex-redis`); editor admission uses the
+  same store, so check it first.
+- **Compile queue**: the web process itself; check the web log.
+- **Storage and headroom**: the data mount (`STORAGE_DISK_PATH`, by default
+  `/var/lib/overleaf/data`); compare with `df -h` on the host.
+
+[Stale and unavailable readings](../../../doc/testing/capacity-stale-readings-137.md)
+has the checks and screenshots.
+
 The local capacity override survives deployments because the deployer replaces
 only docker-compose.yml, server.env and the replica-set init script. Install
 capacity.override.yml as `/srv/iitmandi-latex/compose/docker-compose.override.yml`.

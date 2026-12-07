@@ -84,12 +84,20 @@ export function createCapacityCollector({
   clock = Date.now,
   cacheMs = 15000,
   timeoutMs = 1500,
+  staleAfterMs = cacheMs * 2,
+  onFailure = () => {},
 }) {
   const sources = { editors, compiles, storage }
   const states = Object.fromEntries(
     Object.keys(sources).map(name => [
       name,
-      { attemptedAt: -Infinity, sample: null, failed: false, pending: null },
+      {
+        attemptedAt: -Infinity,
+        sample: null,
+        failure: null,
+        pending: null,
+        timedOut: null,
+      },
     ])
   )
   async function read(name) {
@@ -105,22 +113,29 @@ export function createCapacityCollector({
             measuredAt: clock(),
             durationMs: performance.now() - started,
           }
-          state.failed = false
+          state.failure = null
         })
-        .catch(() => {
-          state.failed = true
+        .catch(err => {
+          state.failure = 'failed'
+          onFailure(name, 'failed', err)
         })
         .finally(() => {
           state.pending = null
         })
     }
-    if (state.pending) {
+    const pending = state.pending
+    if (pending) {
       let timer
       await Promise.race([
-        state.pending,
+        pending,
         new Promise(resolve => {
           timer = setTimeout(() => {
-            state.failed = true
+            state.failure = 'timeout'
+            // Report a hanging refresh once, not once per waiting request.
+            if (state.timedOut !== pending) {
+              state.timedOut = pending
+              onFailure(name, 'timeout')
+            }
             resolve()
           }, timeoutMs)
         }),
@@ -128,13 +143,22 @@ export function createCapacityCollector({
       clearTimeout(timer)
     }
     const sample = state.sample
+    const ageMs = sample ? Math.max(0, clock() - sample.measuredAt) : null
+    const status = !sample
+      ? 'unavailable'
+      : state.failure || ageMs > staleAfterMs
+        ? 'stale'
+        : 'fresh'
+    // A fixed reason word (failed, timeout or expired) explains a reading that
+    // is not fresh. The error itself goes only to onFailure (server logs).
     return {
-      state: !sample
-        ? 'unavailable'
-        : state.failed || clock() - sample.measuredAt > cacheMs * 2
-          ? 'stale'
-          : 'fresh',
+      state: status,
+      reason:
+        status === 'fresh'
+          ? null
+          : (state.failure ?? (sample ? 'expired' : 'failed')),
       measuredAt: sample?.measuredAt ?? null,
+      ageSeconds: ageMs === null ? null : Math.floor(ageMs / 1000),
       durationMs: sample?.durationMs ?? null,
       data: sample?.data ?? null,
     }
@@ -148,6 +172,8 @@ export function createCapacityCollector({
       return {
         sampledAt: clock(),
         cacheSeconds: cacheMs / 1000,
+        staleAfterSeconds: staleAfterMs / 1000,
+        timeoutSeconds: timeoutMs / 1000,
         collectionMs: performance.now() - started,
         editors,
         compiles,
