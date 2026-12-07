@@ -161,6 +161,9 @@ jobs:
           docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:build-cache"
           docker push -q "$IMAGE:build-cache"
 
+      - name: Strict-Transport-Security only for HTTPS through a trusted proxy
+        run: sh server-ce/nginx/check-hsts.sh "$IMAGE:$GITHUB_SHA"
+
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -210,6 +213,19 @@ jobs:
           grep -q 'IIT Mandi LaTeX' "$RUNNER_TEMP/login.html"
           grep -q 'href="https://dcs.iitmandi.ac.in/ldap/"' "$RUNNER_TEMP/login.html"
           grep -q 'href="/user/password/reset"' "$RUNNER_TEMP/login.html"
+          # The app's own pages carry the header only when the proxy received HTTPS
+          hsts() {
+            local headers
+            headers=$(curl -fsS -o /dev/null -D - "$@" http://127.0.0.1:8080/login) || return 1
+            printf '%s\n' "$headers" | tr -d '\r' | sed -n 's/^strict-transport-security: //Ip'
+          }
+          hsts_https=$(hsts -H 'X-Forwarded-Proto: https')
+          hsts_http=$(hsts -H 'X-Forwarded-Proto: http')
+          hsts_none=$(hsts)
+          echo "Strict-Transport-Security: https [$hsts_https], http [$hsts_http], none [$hsts_none]"
+          [ "$hsts_https" = max-age=31536000 ]
+          [ -z "$hsts_http" ]
+          [ -z "$hsts_none" ]
           code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/register)
           echo "sign-up page: HTTP $code"
           [ "$code" != 200 ]

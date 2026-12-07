@@ -28,6 +28,12 @@ if [ -f "${nginx_template_file}" ]; then
   export GIT_BRIDGE_HOST="${GIT_BRIDGE_HOST:-git-bridge}"
   export GIT_BRIDGE_PORT="${GIT_BRIDGE_PORT:-8000}"
   export GIT_BRIDGE_REPOSTORE_MAX_FILE_SIZE="${GIT_BRIDGE_REPOSTORE_MAX_FILE_SIZE:-52428800}"
+
+  # Trust X-Forwarded-Proto (for Strict-Transport-Security) only behind a proxy
+  case "${OVERLEAF_BEHIND_PROXY:-}" in
+    [Tt][Rr][Uu][Ee]) export NGINX_BEHIND_PROXY=true ;;
+    *) export NGINX_BEHIND_PROXY=false ;;
+  esac
   echo "Nginx: generating config file from template"
 
   # Note the single-quotes, they are important.
@@ -43,11 +49,12 @@ if [ -f "${nginx_template_file}" ]; then
     < "${nginx_template_file}" \
     > "${nginx_config_file}"
 
-  # Config git-bridge in nginx
+  # Config git-bridge and Strict-Transport-Security in nginx
   envsubst '
     ${GIT_BRIDGE_HOST}
     ${GIT_BRIDGE_PORT}
     ${GIT_BRIDGE_REPOSTORE_MAX_FILE_SIZE}
+    ${NGINX_BEHIND_PROXY}
   ' \
     < "${overleaf_template_file}" \
     > "${overleaf_config_file}"
