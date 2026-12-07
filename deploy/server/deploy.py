@@ -40,17 +40,48 @@ def compose(*args):
     run("docker", "compose", *args, cwd=COMPOSE)
 
 
+def status_urls(published):
+    """Return a /status URL for each TCP port Docker publishes for the app.
+
+    LATEX_PORT may be a bare port or ADDRESS:PORT, so a binding to every
+    address is probed on loopback and a binding to one address on that address.
+    """
+    urls = set()
+    for target, bindings in (published or {}).items():
+        if not target.endswith("/tcp"):
+            continue
+        for binding in bindings or []:
+            port = binding.get("HostPort")
+            if not port:
+                continue
+            host = binding.get("HostIp") or "0.0.0.0"
+            if host in ("0.0.0.0", "::"):
+                host = "127.0.0.1"
+            elif ":" in host:
+                host = f"[{host}]"
+            urls.add(f"http://{host}:{port}/status")
+    return sorted(urls)
+
+
 def wait_ready(image):
+    inspection_format = "{{.Config.Image}} {{.State.Running}} {{json .NetworkSettings.Ports}}"
     deadline = time.monotonic() + 900
     while time.monotonic() < deadline:
         try:
-            actual = run("docker", "inspect", "-f", "{{.Config.Image}} {{.State.Running}}",
-                         "iitmandi-latex", capture=True).strip()
-            with urllib.request.urlopen("http://127.0.0.1:8080/status", timeout=5) as response:
-                if actual == image + " true" and response.status == 200:
-                    return
+            result = run("docker", "inspect", "-f", inspection_format,
+                         "iitmandi-latex", capture=True)
         except (OSError, subprocess.CalledProcessError):
             pass
+        else:
+            actual, running, published = result.strip().split(" ", 2)
+            if actual == image and running == "true":
+                for url in status_urls(json.loads(published)):
+                    try:
+                        with urllib.request.urlopen(url, timeout=5) as response:
+                            if response.status == 200:
+                                return
+                    except OSError:
+                        continue
         time.sleep(5)
     raise RuntimeError("app did not become ready within 15 minutes")
 
