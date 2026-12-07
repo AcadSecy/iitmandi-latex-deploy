@@ -102,10 +102,15 @@ def deploy(commit=None):
             compile_name = env(source / "server.env")["TEX_LIVE_DOCKER_IMAGE"]
             previous_base = subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}}", compile_name],
                                            text=True, capture_output=True).stdout.strip()
-            backup = Path(tempfile.mkdtemp(prefix="before-", dir=STATE)) / "compose"
+            backup = Path(tempfile.mkdtemp(prefix=time.strftime("before-%Y%m%d-%H%M%S-"),
+                                           dir=STATE)) / "compose"
             shutil.copytree(COMPOSE, backup)
             old_image = current.get("LATEX_IMAGE")
-            if old_image and subprocess.run(
+            if old_image == image:
+                # A first install names the candidate in .env so that mongo, redis and
+                # ldap can start; there is no earlier image to fall back to.
+                old_image = None
+            elif old_image and subprocess.run(
                 ["docker", "image", "inspect", old_image], stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             ).returncode:
