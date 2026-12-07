@@ -61,3 +61,49 @@ host. Never run live restore automatically as a scheduled check.
 sandboxes, compiling a 36-page XeLaTeX document in each. No real project is
 modified. This does not measure authenticated HTTP, browser sessions, or the
 application queue under 200 users.
+
+## Post-deployment smoke record
+
+`smoke-check.py` records one timestamped row per check, with the endpoint, the
+layer's owner and the evidence, so that a broken layer cannot hide behind a
+working one. Run it on the host after a rollout, then again after the first
+monitored period:
+
+```
+python3 /srv/iitmandi-latex/operations/smoke-check.py \
+    --public https://latex.iitmandi.ac.in --origin http://127.0.0.1:8080 \
+    --container iitmandi-latex --state /srv/iitmandi-latex/deploy \
+    --expect-commit <released commit> --expect-digest <released sha256 digest> \
+    --out /srv/iitmandi-latex/operations/smoke --label "first check after the rollout"
+```
+
+| Layer | What it checks |
+| --- | --- |
+| origin | `/status` of the app on the host, without the Institute proxy |
+| public | `/status` through the proxy, and the certificate's expiry (fails under 7 days) |
+| editor | the editor's real-time handshake and WebSocket, logged out, through the public address and at the origin with the proxy's headers; with a test account, a session that joins the project, opens its main document and makes an edit and its undo |
+| support | the Report a problem page and its mail link; a mailbox on a reserved domain such as `.test` fails, because reports to it are never delivered |
+| release | the running image, its repository digest and commit, the compile image alias, the deployer's record and the version the public site reports |
+
+It writes `smoke-<UTC time>.json` and `.md` to `--out` and prints the
+markdown table. The exit code adds the bits of the failed layers: origin 1,
+public 2, editor 4, release 8, support 16 (so 4 means only the editor path
+failed); 64 is a usage error and 70 an error in the script. Skipped rows do
+not count. `--owner public="DCS network team"` names who answers for a layer.
+
+The logged-out checks change nothing. For the test-account session, set
+`SMOKE_EMAIL` and `SMOKE_PASSWORD` in the environment (never on the command
+line) for a test account, never a person's. The session edits and restores
+that account's "Smoke check" project, created on first use. The record holds
+neither the credentials nor the support mailbox's name, only its domain.
+
+Logged out, the real-time service must accept the WebSocket and then refuse
+the missing session. After a stop signal it drains: for as long as an editor
+stays connected (up to about 80 seconds) the handshake still answers 200 but
+every new connection is refused with "retry", so a handshake alone would pass.
+Once it has exited, `/socket.io` answers 502. Both fail the editor rows while
+the origin and public `/status` rows still pass.
+
+`monitor.py` checks only `/status` and the container states. The real-time
+service runs inside the app container, so the monitor stays healthy when only
+the editor path is down. Run `smoke-check.py` to detect that case.
