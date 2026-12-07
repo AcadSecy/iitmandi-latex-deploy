@@ -85,6 +85,25 @@ journalctl -u iitmandi-latex-deploy.service --no-pager -n 100
 cat /srv/iitmandi-latex/deploy/last-success.json
 ```
 
+The app needs MongoDB as the writable primary of its replica set. `docker
+compose up` starts the app only after MongoDB's health check passes, and waits
+about two minutes (a 30-second start period, then 10 failed checks 10 seconds
+apart). If MongoDB never gets there, `deploy.py` fails with the check's
+reason, for example that the replica set was never initiated and the command
+that initiates it. To see the reason directly:
+
+```
+docker inspect -f '{{range .State.Health.Log}}{{.Output}}{{end}}' iitmandi-latex-mongo
+```
+
+After fixing it, wait until `docker compose ps mongo` shows `healthy` (the
+next check, within 10 seconds) before deploying again; the timer retries a
+failed deployment every minute.
+
+After a reboot Docker starts the containers without that ordering. The app's
+own start-up check then fails until MongoDB has a primary, and Docker restarts
+the app until it passes.
+
 For a manual rollback, place a hold first, then install the previous
 commit, the tag of `previous_image` in `last-success.json`:
 
