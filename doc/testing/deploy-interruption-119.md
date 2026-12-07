@@ -12,13 +12,15 @@ the deployment, was in the ZIP exactly once afterwards and in MongoDB. The
 interruption is real and visible: the site is closed about 4 to 9 seconds after
 the stop signal, open editors are sent to the Maintenance page after 13 to 16
 seconds, and pages fail (502) from about 21 seconds until the new container
-answers. On the Institute server's own recorded replacements that was about
-40 seconds in total; on the drill stack, sharing the server with other test
-work, 46 to 79 seconds with users connected and up to 143 seconds under heavy
-load. A compile running at the stop is lost and has to be started again, and
-compiles can fail with **Server Error** for up to 29 seconds after pages work
-again. Neither the Maintenance page nor the proxy's error page reloads by
-itself. Deployments therefore need a window; a proposal is at the end.
+answers. On the live service's own records that was about 40 seconds on a
+quiet server (26 November), but 3 minutes 13 seconds for the timer's
+deployment at 15:46 IST on 7 December, while the server was busy with test
+stacks; on the drill stack, sharing the server with that test work, 46 to 79
+seconds with users connected and up to 143 seconds under heavy load. A
+compile running at the stop is lost and has to be started again, and compiles
+can fail with **Server Error** for up to 29 seconds after pages work again.
+Neither the Maintenance page nor the proxy's error page reloads by itself.
+Deployments therefore need a window; a proposal is at the end.
 
 ## Environment
 
@@ -234,10 +236,17 @@ Read only, from the Institute server:
   started at 05:55:46.8 (old container stopped in about 22 seconds); its first
   log line came 1.2 seconds after the start and runit booted 8.6 seconds after
   the start.
+- The deployment of `df164f6` by the timer on 7 December, while this drill
+  was being written up: "Recreate" at 10:16:55 UTC (15:46 IST), "Recreated"
+  at 10:18:37, "Started" at 10:18:43, `live:` at 10:20:08, so 3 minutes 13
+  seconds in all. The new container's first log line came 31 seconds after its
+  start and runit booted 76 seconds after it. The server was loaded by test
+  stacks at the time (load average 15 to 17), so the live service slows down
+  the same way as the drill stack when the server is busy.
 - The deployment timer runs `deploy.py` a minute after each check finishes and
-  installs any new staging image as soon as it is published, at any hour. On
-  7 December between 09:29 and 09:50 UTC (15:00 to 15:20 IST) it was waiting
-  for the images of that afternoon's merges.
+  installs any new staging image as soon as it is published, at any hour: the
+  deployment above began in the middle of a working afternoon, 17 minutes
+  after its pull request (#208) was merged at 09:59 UTC.
 - The live admin email setting is a `.test` address, so the Maintenance
   page currently gives users an address that does not receive mail.
 - Activity by hour, last 60 days (aggregate counts only, pre-launch testing
@@ -247,13 +256,15 @@ Read only, from the Institute server:
 
 ## Proposed launch deploy window
 
-An interruption is certain: about 40 seconds on the live service, possibly
-30 seconds more before compiles work, and longer if the server is busy. Text is safe, but
-compiles in progress are lost and users must reload by hand. Proposal:
+An interruption is certain: about 40 seconds on a quiet server, over 3
+minutes on a busy one, and possibly 30 seconds more before compiles work. Text
+is safe, but compiles in progress are lost and users must reload by hand.
+Proposal:
 
 - **Deploy on weekdays between 07:00 and 09:00 IST**, when the recorded
   activity was zero and an operator can watch the deployment and roll back
-  within the morning. Not in the week of a known submission deadline or exam.
+  within the morning. Not in the week of a known submission deadline or exam,
+  and not while builds or test stacks are running on the same server.
 - **Outside the window, only urgent fixes** (security, data loss, sign-in),
   installed by a maintainer with `deploy.py --commit` and announced first.
 - **Enforce it in the timer** rather than by merge timing. For example, in

@@ -30,7 +30,8 @@ schema upgrades.
 Each deployment interrupts everyone signed in. The old container closes the
 site, sends open editors to the Maintenance page after about 15 seconds,
 writes their edits to MongoDB and stops; pages then fail until the new
-container answers, about 40 seconds after the stop on this server. Text is
+container answers, about 40 seconds after the stop on a quiet server and over
+3 minutes when the server is busy. Text is
 kept, but a compile in progress is lost, compiles can fail for up to half a
 minute more, and users have to reload the page themselves.
 [`doc/testing/deploy-interruption-119.md`](../../doc/testing/deploy-interruption-119.md)
