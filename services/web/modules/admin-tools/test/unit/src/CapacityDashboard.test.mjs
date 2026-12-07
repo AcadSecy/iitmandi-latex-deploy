@@ -163,6 +163,161 @@ describe('capacity reading collector', () => {
   })
 })
 
+describe('reading age and stale states', () => {
+  const editorsReading = {
+    enabled: true,
+    holding: 3,
+    waiting: 2,
+    limit: 50,
+    baseLimit: 50,
+    maxLimit: 200,
+  }
+  let now, editors, onFailure, collector
+  function create(options = {}) {
+    return createCapacityCollector({
+      editors,
+      compiles: () => ({
+        enabled: true,
+        slots: 8,
+        running: 0,
+        queued: 0,
+        paused: 0,
+      }),
+      storage: () => ({
+        totalBytes: 1000,
+        usedBytes: 600,
+        availableBytes: 350,
+        reserveBytes: 100,
+        headroomBytes: 250,
+        quotaBaseMB: 500,
+        quotaMaxMB: 5000,
+      }),
+      trends: () => ({ totals: {} }),
+      clock: () => now,
+      timeoutMs: 10,
+      onFailure,
+      ...options,
+    })
+  }
+  beforeEach(() => {
+    now = 1000000
+    editors = vi.fn().mockResolvedValue(editorsReading)
+    onFailure = vi.fn()
+    collector = create()
+  })
+
+  it('reports each reading age and the stale limit', async () => {
+    const first = await collector.snapshot()
+    expect(first).toMatchObject({
+      cacheSeconds: 15,
+      staleAfterSeconds: 30,
+      timeoutSeconds: 0.01,
+    })
+    expect(first.editors).toMatchObject({
+      state: 'fresh',
+      reason: null,
+      ageSeconds: 0,
+    })
+    now += 14999
+    const cached = await collector.snapshot()
+    expect(cached.editors).toMatchObject({
+      state: 'fresh',
+      reason: null,
+      ageSeconds: 14,
+      measuredAt: 1000000,
+    })
+    expect(editors).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows a failed refresh as stale, with its growing age, and logs why', async () => {
+    await collector.snapshot()
+    const error = new Error('connection refused')
+    editors.mockRejectedValue(error)
+    now += 16000
+    const stale = await collector.snapshot()
+    expect(stale.editors).toMatchObject({
+      state: 'stale',
+      reason: 'failed',
+      ageSeconds: 16,
+      measuredAt: 1000000,
+      data: { holding: 3 },
+    })
+    expect(stale.compiles).toMatchObject({ state: 'fresh', reason: null })
+    expect(onFailure).toHaveBeenCalledWith('editors', 'failed', error)
+    expect(JSON.stringify(stale)).not.toContain('connection refused')
+    now += 120000
+    const older = await collector.snapshot()
+    expect(older.editors).toMatchObject({
+      state: 'stale',
+      reason: 'failed',
+      ageSeconds: 136,
+    })
+  })
+
+  it('shows a hanging refresh as stale and reports it once', async () => {
+    await collector.snapshot()
+    editors.mockReturnValue(new Promise(() => {}))
+    now += 16000
+    const [first, second] = await Promise.all([
+      collector.snapshot(),
+      collector.snapshot(),
+    ])
+    for (const snapshot of [first, second])
+      expect(snapshot.editors).toMatchObject({
+        state: 'stale',
+        reason: 'timeout',
+        ageSeconds: 16,
+      })
+    now += 1000
+    expect((await collector.snapshot()).editors.reason).toEqual('timeout')
+    expect(onFailure).toHaveBeenCalledTimes(1)
+    expect(onFailure).toHaveBeenCalledWith('editors', 'timeout')
+  })
+
+  it('returns to fresh when the source answers again', async () => {
+    await collector.snapshot()
+    editors.mockRejectedValueOnce(new Error('offline'))
+    now += 16000
+    expect((await collector.snapshot()).editors.state).toEqual('stale')
+    now += 16000
+    expect((await collector.snapshot()).editors).toMatchObject({
+      state: 'fresh',
+      reason: null,
+      ageSeconds: 0,
+      measuredAt: now,
+    })
+  })
+
+  it('gives the reason for an unavailable source without inventing an age', async () => {
+    editors.mockRejectedValue(new Error('offline'))
+    expect((await collector.snapshot()).editors).toMatchObject({
+      state: 'unavailable',
+      reason: 'failed',
+      ageSeconds: null,
+      data: null,
+    })
+    editors.mockReturnValue(new Promise(() => {}))
+    const hanging = create()
+    expect((await hanging.snapshot()).editors).toMatchObject({
+      state: 'unavailable',
+      reason: 'timeout',
+      ageSeconds: null,
+    })
+  })
+
+  it('marks a cached reading older than the stale limit as expired', async () => {
+    collector = create({ staleAfterMs: 10000 })
+    await collector.snapshot()
+    now += 12000
+    expect((await collector.snapshot()).editors).toMatchObject({
+      state: 'stale',
+      reason: 'expired',
+      ageSeconds: 12,
+    })
+    expect(editors).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('capacity HTML and JSON authorization', () => {
   let handlers, req, res, isAdmin, getSnapshot
   beforeEach(() => {

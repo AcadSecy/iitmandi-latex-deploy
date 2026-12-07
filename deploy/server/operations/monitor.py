@@ -6,12 +6,46 @@ so an external uptime monitor is still required to detect total host failure.
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import time
 import urllib.request
 
 ROOT = Path(os.environ.get('LATEX_ROOT', '/srv/iitmandi-latex'))
+
+def backup_issues(store, data):
+    """Last success must be recent and still on disk; failed attempts and
+    snapshots dated in the future need review."""
+    issues = []
+    try:
+        backup = json.loads((store/'last-success.json').read_text())
+        data['backup_age_hours'] = round((time.time()-backup['created_at'])/3600,2)
+        if data['backup_age_hours'] > 30:
+            issues.append('backup older than 30 hours')
+        if not (Path(backup['snapshot'])/'manifest.json').is_file():
+            issues.append('last successful backup snapshot is missing')
+    except (OSError, ValueError, KeyError, TypeError):
+        issues.append('no successful scheduled backup recorded')
+    try:
+        failed = sorted(p.name for p in store.glob('*.partial') if p.is_dir())
+    except OSError:
+        failed = []
+    data['failed_backup_attempts'] = failed
+    if failed:
+        issues.append(f'{len(failed)} failed backup attempt(s) kept in {store} for review')
+    # Named while the clock was ahead: rotation never deletes these, so they need review.
+    now = time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())
+    try:
+        future = sorted(p.name for p in store.iterdir()
+                        if p.is_dir() and re.fullmatch(r'\d{8}T\d{6}Z', p.name) and p.name > now)
+    except OSError:
+        future = []
+    data['future_backup_snapshots'] = future
+    if future:
+        issues.append(f'{len(future)} backup snapshot(s) in {store} are dated in the future; '
+                      'rotation keeps them until they are reviewed')
+    return issues
 
 def check():
     issues = []
@@ -42,13 +76,7 @@ def check():
     data['memory_available_percent'] = round(100*memory['MemAvailable']/memory['MemTotal'],2)
     if data['memory_available_percent'] < 15:
         issues.append('less than 15% host memory available')
-    try:
-        backup = json.loads((ROOT/'backups/scheduled/last-success.json').read_text())
-        data['backup_age_hours'] = round((time.time()-backup['created_at'])/3600,2)
-        if data['backup_age_hours'] > 30:
-            issues.append('backup older than 30 hours')
-    except (OSError, ValueError):
-        issues.append('no successful scheduled backup recorded')
+    issues += backup_issues(ROOT/'backups/scheduled', data)
     try:
         restore = json.loads((ROOT/'operations/last-restore-test.json').read_text())
         if time.time()-restore['at'] > 8*86400 or not restore['ok']:

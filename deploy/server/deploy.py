@@ -65,17 +65,48 @@ def compose(*args):
     run("docker", "compose", *args, cwd=COMPOSE)
 
 
+def status_urls(published):
+    """Return a /status URL for each TCP port Docker publishes for the app.
+
+    LATEX_PORT may be a bare port or ADDRESS:PORT, so a binding to every
+    address is probed on loopback and a binding to one address on that address.
+    """
+    urls = set()
+    for target, bindings in (published or {}).items():
+        if not target.endswith("/tcp"):
+            continue
+        for binding in bindings or []:
+            port = binding.get("HostPort")
+            if not port:
+                continue
+            host = binding.get("HostIp") or "0.0.0.0"
+            if host in ("0.0.0.0", "::"):
+                host = "127.0.0.1"
+            elif ":" in host:
+                host = f"[{host}]"
+            urls.add(f"http://{host}:{port}/status")
+    return sorted(urls)
+
+
 def wait_ready(image):
+    inspection_format = "{{.Config.Image}} {{.State.Running}} {{json .NetworkSettings.Ports}}"
     deadline = time.monotonic() + 900
     while time.monotonic() < deadline:
         try:
-            actual = run("docker", "inspect", "-f", "{{.Config.Image}} {{.State.Running}}",
-                         "iitmandi-latex", capture=True).strip()
-            with urllib.request.urlopen("http://127.0.0.1:8080/status", timeout=5) as response:
-                if actual == image + " true" and response.status == 200:
-                    return
+            result = run("docker", "inspect", "-f", inspection_format,
+                         "iitmandi-latex", capture=True)
         except (OSError, subprocess.CalledProcessError):
             pass
+        else:
+            actual, running, published = result.strip().split(" ", 2)
+            if actual == image and running == "true":
+                for url in status_urls(json.loads(published)):
+                    try:
+                        with urllib.request.urlopen(url, timeout=5) as response:
+                            if response.status == 200:
+                                return
+                    except OSError:
+                        continue
         time.sleep(5)
     raise RuntimeError("app did not become ready within 15 minutes")
 
@@ -134,36 +165,58 @@ def deploy(commit=None):
             compile_name = env(source / "server.env")["TEX_LIVE_DOCKER_IMAGE"]
             previous_base = subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}}", compile_name],
                                            text=True, capture_output=True).stdout.strip()
-            backup = STATE / ("before-" + time.strftime("%Y%m%d-%H%M%S"))
+            backup = Path(tempfile.mkdtemp(prefix=time.strftime("before-%Y%m%d-%H%M%S-"),
+                                           dir=STATE)) / "compose"
             shutil.copytree(COMPOSE, backup)
-            os.chmod(backup, 0o700)
             old_image = current.get("LATEX_IMAGE")
-            if old_image and subprocess.run(
+            if old_image == image:
+                # A first install names the candidate in .env so that mongo, redis and
+                # ldap can start; there is no earlier image to fall back to.
+                old_image = None
+            elif old_image and subprocess.run(
                 ["docker", "image", "inspect", old_image], stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             ).returncode:
                 old_image = None
+            managed_files = ("docker-compose.yml", "server.env", "mongodb-init-replica-set.js")
+            tagged = False
+            activation_attempted = False
             try:
-                for name in ("docker-compose.yml", "server.env", "mongodb-init-replica-set.js"):
+                for name in managed_files:
                     shutil.copy2(source / name, COMPOSE / name)
+                # MongoDB runs this as its own user (999) when it starts on an empty
+                # data directory, as after a restore onto a new host. The checkout is
+                # 0600 under the unit's UMask=0077, which stops that first start.
+                os.chmod(COMPOSE / "mongodb-init-replica-set.js", 0o644)
                 current["LATEX_IMAGE"] = image
                 (COMPOSE / ".env").write_text("".join(f"{k}={v}\n" for k, v in current.items()))
                 run("docker", "tag", base, compile_name)
+                tagged = True
                 compose("config", "--quiet")
+                activation_attempted = True
                 compose("up", "-d", "--remove-orphans")
                 wait_ready(image)
             except Exception:
                 print("deployment failed; restoring previous configuration and image", flush=True)
-                for saved in backup.iterdir():
-                    if saved.is_file():
-                        shutil.copy2(saved, COMPOSE / saved.name)
-                if previous_base:
-                    run("docker", "tag", previous_base, compile_name)
+                try:
+                    if not old_image and activation_attempted:
+                        compose("stop", "sharelatex")
+                finally:
+                    for name in (*managed_files, ".env"):
+                        saved = backup / name
+                        destination = COMPOSE / name
+                        if saved.is_file():
+                            shutil.copy2(saved, destination)
+                        else:
+                            destination.unlink(missing_ok=True)
+                    if tagged:
+                        if previous_base:
+                            run("docker", "tag", previous_base, compile_name)
+                        else:
+                            run("docker", "image", "rm", compile_name)
                 if old_image:
                     compose("up", "-d", "--remove-orphans")
                     wait_ready(old_image)
-                else:
-                    compose("stop", "sharelatex")
                 raise
             # Keep the deployed script in step with its source revision.
             shutil.copy2(source / "deploy.py", ROOT / "deploy.py")
