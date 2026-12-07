@@ -6,6 +6,7 @@ so an external uptime monitor is still required to detect total host failure.
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import time
@@ -14,7 +15,8 @@ import urllib.request
 ROOT = Path(os.environ.get('LATEX_ROOT', '/srv/iitmandi-latex'))
 
 def backup_issues(store, data):
-    """Last success must be recent and still on disk; failed attempts need review."""
+    """Last success must be recent and still on disk; failed attempts and
+    snapshots dated in the future need review."""
     issues = []
     try:
         backup = json.loads((store/'last-success.json').read_text())
@@ -32,6 +34,17 @@ def backup_issues(store, data):
     data['failed_backup_attempts'] = failed
     if failed:
         issues.append(f'{len(failed)} failed backup attempt(s) kept in {store} for review')
+    # Named while the clock was ahead: rotation never deletes these, so they need review.
+    now = time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())
+    try:
+        future = sorted(p.name for p in store.iterdir()
+                        if p.is_dir() and re.fullmatch(r'\d{8}T\d{6}Z', p.name) and p.name > now)
+    except OSError:
+        future = []
+    data['future_backup_snapshots'] = future
+    if future:
+        issues.append(f'{len(future)} backup snapshot(s) in {store} are dated in the future; '
+                      'rotation keeps them until they are reviewed')
     return issues
 
 def check():

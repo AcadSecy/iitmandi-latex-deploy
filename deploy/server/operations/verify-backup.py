@@ -10,6 +10,7 @@ deploy unit and the containers need, so a restore starts under systemd.
                                      compose directory or a compose.tar.gz
 """
 import argparse
+import grp
 import hashlib
 import json
 import os
@@ -68,7 +69,12 @@ def deploy_service(unit=None):
         account = pwd.getpwnam(name)
     except KeyError:
         raise RuntimeError(f'deploy unit user {name} does not exist on this host') from None
-    return {'user': name, 'uid': account.pw_uid, 'gid': account.pw_gid, 'umask': settings.get('UMask')}
+    try:
+        group = grp.getgrgid(account.pw_gid).gr_name
+    except KeyError:
+        group = None
+    return {'user': name, 'uid': account.pw_uid, 'gid': account.pw_gid, 'group': group,
+            'umask': settings.get('UMask')}
 
 def _kind(mode):
     return 'dir' if stat.S_ISDIR(mode) else 'file' if stat.S_ISREG(mode) else 'link' if stat.S_ISLNK(mode) else 'other'
@@ -76,8 +82,8 @@ def _kind(mode):
 def archive_entries(path):
     """Owners and modes recorded in compose.tar.gz, as a restore would apply them.
 
-    tar run as root restores owners by name when the name exists, so the
-    recorded user name counts as well as the uid (see the README).
+    tar run as root restores owners and groups by name when the name exists,
+    so the recorded user and group names count as well as the ids (see the README).
     """
     with tarfile.open(path) as archive:
         for member in archive:
@@ -85,7 +91,8 @@ def archive_entries(path):
             kind = ('dir' if member.isdir() else 'file' if member.isfile()
                     else 'link' if member.issym() or member.islnk() else 'other')
             yield {'path': name, 'type': kind, 'mode': stat.S_IMODE(member.mode),
-                   'uid': member.uid, 'gid': member.gid, 'user': member.uname or None}
+                   'uid': member.uid, 'gid': member.gid, 'user': member.uname or None,
+                   'group': member.gname or None}
 
 def directory_entries(root):
     """Owners and modes of a restored compose directory."""
@@ -129,12 +136,14 @@ def config_problems(entries, service):
             needed = 0o600 if rel in REWRITTEN else 0o400
         if mode & needed != needed:
             problems.append(f'{shown}: mode {mode:04o}, the owner needs {needed:04o} for deploy.py')
-        if mode & 0o002 or (mode & 0o020 and entry['gid'] != service['gid']):
+        deploy_group = (entry['gid'] == service['gid']
+                        or (entry.get('group') is not None and entry.get('group') == service.get('group')))
+        if mode & 0o002 or (mode & 0o020 and not deploy_group):
             problems.append(f'{shown}: mode {mode:04o} lets other users change what the deploy unit starts')
         if rel == '.' and mode & 0o077:
             problems.append(f'{shown}: mode {mode:04o}, it holds credentials, expected 0700')
         if (rel in CREDENTIALS or rel.endswith('.key')) and mode & 0o077:
-            problems.append(f'{shown}: mode {mode:04o}, credentials must be 0600')
+            problems.append(f'{shown}: mode {mode:04o}, credentials must be 0600 (or 0400)')
         reader = CONTAINER_READERS.get(rel)
         if reader and not _readable(entry, *reader):
             problems.append(f'{shown}: mode {mode:04o}, the container reads it as uid {reader[0]}; '
@@ -145,8 +154,10 @@ def config_report(entries, service):
     """Redacted inventory: names, types, modes and owners only."""
     entries = list(entries)
     problems = config_problems(entries, service)
-    inventory = [{'path': e['path'], 'type': e['type'], 'mode': f"{e['mode']:04o}",
-                  'owner': f"{e['uid']}:{e['gid']}" + (f" ({e['user']})" if e.get('user') else '')}
+    def owner(e):
+        names = f" ({e['user']}:{e.get('group') or e['gid']})" if e.get('user') else ''
+        return f"{e['uid']}:{e['gid']}" + names
+    inventory = [{'path': e['path'], 'type': e['type'], 'mode': f"{e['mode']:04o}", 'owner': owner(e)}
                  for e in entries]
     return {'ok': not problems, 'service_user': service['user'], 'service_uid': service['uid'],
             'service_umask': service['umask'], 'files': inventory, 'problems': problems}

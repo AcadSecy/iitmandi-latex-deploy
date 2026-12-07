@@ -167,15 +167,38 @@ class SnapshotSafety(unittest.TestCase):
         self.assertTrue(partial.is_dir(), 'failed attempts stay for review')
         self.assertFalse((b.STORE/'last-success.json.tmp').exists())
 
-    def test_rotation_never_deletes_the_snapshot_it_just_published(self):
-        # Clock was ahead for two weeks: those names sort after today's.
-        future = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=400)
-        seeded = self.seed(range(15, 0, -1), prefix_time=future)
-        with patch.object(b, 'capture', side_effect=self.fake_capture), patch('builtins.print'):
-            b.main()
-        published = self.assert_last_success_readable()
-        self.assertTrue((published/'manifest.json').is_file())
-        self.assertEqual(sorted(self.snapshots()), sorted(seeded[-(b.KEEP - 1):] + [published.name]))
+    def clock(self, when):
+        """backup.py's UTC clock reads `when`."""
+        class Clock(dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return when
+        return patch.object(b, 'dt', types.SimpleNamespace(datetime=Clock, timezone=dt.timezone))
+
+    def test_snapshots_named_in_the_future_do_not_crowd_out_real_ones(self):
+        # Sixteen real nightly snapshots, then thirteen taken while the clock was
+        # 400 days ahead, then a week of nightly runs with the clock right again.
+        today = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+        first_night = today - dt.timedelta(days=7)
+        real = self.seed(range(16, 0, -1), prefix_time=first_night)
+        future = self.seed(range(13, 0, -1), prefix_time=today + dt.timedelta(days=400))
+        untouched = {name: (b.STORE/name/'manifest.json').read_text() for name in future}
+        for night in range(7):
+            when = first_night + dt.timedelta(days=night)
+            with self.clock(when), patch.object(b, 'capture', side_effect=self.fake_capture), \
+                 patch('builtins.print'):
+                b.main()
+            real.append(when.strftime('%Y%m%dT%H%M%SZ'))
+            published = self.assert_last_success_readable()
+            self.assertEqual(published.name, real[-1])
+            kept = [name for name in self.snapshots() if name not in untouched]
+            self.assertEqual(kept, real[-b.KEEP:], f'night {night + 1}')
+            self.assertEqual({name: (b.STORE/name/'manifest.json').read_text() for name in future}, untouched)
+        data = {}
+        issues = monitor.backup_issues(b.STORE, data)
+        self.assertIn(f'13 backup snapshot(s) in {b.STORE} are dated in the future; '
+                      'rotation keeps them until they are reviewed', issues)
+        self.assertEqual(data['future_backup_snapshots'], future)
 
     def test_rotation_leaves_directories_it_did_not_create(self):
         self.seed(range(20, 0, -1))
@@ -226,7 +249,7 @@ class RestoredConfigPermissions(unittest.TestCase):
         self.tmp.cleanup()
 
     def archive(self, **owner):
-        """compose.tar.gz as backup.py writes it; owner= overrides the recorded uid/uname."""
+        """compose.tar.gz as backup.py writes it; owner= overrides the recorded uid/gid/uname/gname."""
         def recorded(member):
             for key, value in owner.items():
                 setattr(member, key, value)
@@ -274,6 +297,14 @@ class RestoredConfigPermissions(unittest.TestCase):
         problems = restore.config_problems(restore.archive_entries(stranger), self.service)
         self.assertTrue(problems)
         self.assertTrue(all(f'owner someone-else (uid {other})' in p for p in problems))
+        # The group of the group-writable override goes by name the same way.
+        other_gid = self.service['gid'] + 1
+        moved = self.archive(uid=other, gid=other_gid, uname=self.service['user'], gname=self.service['group'])
+        self.assertEqual(restore.config_problems(restore.archive_entries(moved), self.service), [])
+        stranger = self.archive(uid=other, gid=other_gid, uname=self.service['user'], gname='someone-else')
+        self.assertEqual(restore.config_problems(restore.archive_entries(stranger), self.service),
+                         ['compose/docker-compose.override.yml: mode 0664 lets other users change '
+                          'what the deploy unit starts'])
 
     def test_owner_needs_write_only_on_files_deploy_rewrites(self):
         (self.compose/'ldap.cfg').chmod(0o400)

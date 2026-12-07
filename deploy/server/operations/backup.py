@@ -61,13 +61,15 @@ def record_failure(work, error):
         pass  # the original error is what gets reported
 
 def rotate(store, newest, keep=KEEP):
-    """Keep the newest completed snapshots and always the one just published.
+    """Keep the one just published and the keep-1 completed snapshots named before it.
 
-    Ordering is by name (UTC stamp). If the clock was ever ahead, older-looking
-    names can be newer; the snapshot last-success.json points to is still kept.
+    Ordering is by name (UTC stamp). Snapshots named after the one just published
+    were taken while the clock was ahead (or copied in by hand): they are never
+    deleted here, so they cannot crowd real snapshots out of the retention set.
+    The health monitor reports them for review.
     """
     snapshots = sorted(p for p in store.iterdir()
-                       if p != newest and p.is_dir() and STAMP.fullmatch(p.name)
+                       if p.name < newest.name and p.is_dir() and STAMP.fullmatch(p.name)
                        and (p/'manifest.json').is_file())
     expired = snapshots[:max(len(snapshots) - (keep - 1), 0)]
     for old in expired:
