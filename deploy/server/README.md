@@ -100,13 +100,24 @@ shows the unmet condition), and `deploy.py` without `--commit` does not
 follow `staging`. A reboot, re-enabling the timer or a rollback to a commit
 whose `deploy.py` predates `--hold` does not lift it. `--commit` still
 deploys during a hold and, if a timer run is deploying, waits for it to
-finish. A revert made by hand in `compose/` is protected in the same way.
+finish.
+
+`--commit` needs ghcr.io, GitHub and 15 GiB free; without them it stops
+before it changes `compose/`. Then roll back by hand while the hold is in
+place, if the previous app and compile images are still on the host: copy
+`docker-compose.yml`, `server.env` and `mongodb-init-replica-set.js` back
+from the `config_backup` in `last-success.json`, set `LATEX_IMAGE` in
+`compose/.env` to `previous_image`, tag the image in the previous image's
+`org.iitmandi.compile-image` label as the `TEX_LIVE_DOCKER_IMAGE` of
+`server.env`, and run `docker compose up -d` in `compose/`.
 
 After `staging` is fixed, run `deploy.py --resume`, or delete the hold file
 if the installed `deploy.py` predates `--resume`. The next timer run, within
 two minutes, installs the `staging` head. If the timer was also disabled,
-enable it again; its first run is two to three minutes later. The hold
-condition is in the service file and that first run in the timer file, so
-after updating either repeat step 9 of the installation. Local migration backups are not
-off-host disaster recovery: configure the institute's backup destination
-before treating this service as production.
+run `systemctl enable --now iitmandi-latex-deploy.timer`; its first run is
+two to three minutes later. The hold condition is in the service file and
+that first run in the timer file, so after updating either repeat step 9 of
+the installation.
+
+Local migration backups are not off-host disaster recovery: configure the
+institute's backup destination before treating this service as production.

@@ -152,13 +152,13 @@ def deploy(commit=None):
                 or base.startswith("ghcr.io/acadsecy/iitmandi-latex-server-base@sha256:")):
             raise RuntimeError("unexpected compile image")
         run("docker", "pull", base)
-        if held(commit):  # placed while the images were pulled
-            return
         with tempfile.TemporaryDirectory(dir=STATE) as work:
             checkout = Path(work) / "source"
             run("git", "init", "-q", str(checkout))
             run("git", "-C", str(checkout), "fetch", "--depth=1", REPO, sha)
             run("git", "-C", str(checkout), "checkout", "--detach", "FETCH_HEAD")
+            if held(commit):  # placed while the images or the source were fetched
+                return
             source = checkout / "deploy/server"
             if not (source / "docker-compose.yml").is_file():
                 raise RuntimeError("commit has no server deployment configuration")

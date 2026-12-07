@@ -116,18 +116,26 @@ class DeploymentSafety(unittest.TestCase):
             m.deploy()
         self.assertFalse((m.STATE/'hold').exists())
         self.assertEqual((m.STATE/'deployed-commit').read_text().strip(), self.staging)
-    def test_hold_placed_during_image_pull_stops_the_poll_before_any_change(self):
+    def test_hold_placed_during_a_pull_or_fetch_stops_the_poll_before_any_change(self):
         self.staging = self.revision = 'b'*40
-        def pull_then_hold(*args, **kwargs):
-            if args == ('docker', 'pull', m.IMAGE+':'+self.staging):
-                m.hold('placed while the poll was pulling')
-            return self.fake_run(*args, **kwargs)
-        with patch.object(m, 'run', side_effect=pull_then_hold), patch.object(m, 'compose') as activation:
-            m.deploy()
-            activation.assert_not_called()
-        self.assertEqual((self.compose/'.env').read_text(), 'LATEX_IMAGE=old-image\nLATEX_PORT=8080\n')
-        self.assertFalse(any(call[:2] == ('docker', 'tag') for call in self.calls))
-        self.assertFalse((m.STATE/'deployed-commit').exists())
+        fetches = {'image pull': lambda args: args == ('docker', 'pull', m.IMAGE+':'+self.staging),
+                   'compile image pull': lambda args: args == ('docker', 'pull', BASE),
+                   'source fetch': lambda args: args[:2] == ('git', '-C') and args[3] == 'fetch'}
+        for name, during in fetches.items():
+            with self.subTest(name):
+                self.start_over('8080', self.status_url)
+                def fetch_then_hold(*args, **kwargs):
+                    if during(args):
+                        m.hold('placed during the ' + name)
+                    return self.fake_run(*args, **kwargs)
+                with patch.object(m, 'run', side_effect=fetch_then_hold), patch.object(m, 'compose') as activation:
+                    m.deploy()
+                    activation.assert_not_called()
+                self.assertTrue(any(during(args) for args in self.calls))
+                self.assertEqual((self.compose/'.env').read_text(), 'LATEX_IMAGE=old-image\nLATEX_PORT=8080\n')
+                self.assertFalse(any(args[:2] == ('docker', 'tag') for args in self.calls))
+                self.assertEqual(list(m.STATE.glob('before-*')), [])
+                self.assertFalse((m.STATE/'deployed-commit').exists())
     def test_explicit_rollback_waits_for_a_running_deployment(self):
         m.STATE.mkdir()
         with (m.STATE/'lock').open('w') as running, patch.object(m, 'compose'), patch.object(m, 'wait_ready'):
