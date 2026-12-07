@@ -138,18 +138,20 @@ and what the next `deploy.py` run does to it. That last column is a dry run:
 `deploy.py` replaces only `docker-compose.yml`, `server.env` and the
 replica-set script, rewrites `.env` with `LATEX_IMAGE` set (other keys are
 kept, comments and blank lines are not) and keeps everything else, including
-this override. The dry run covers environment keys and the app's published
-ports, mounts, memory and CPU limits, and names any env file the next
-`docker-compose.yml` requires that the Compose directory lacks. Environment
-values and private file contents are compared in memory and never printed;
-ports, mounts and CPU/memory limits are shown. Flags mark keys that change
-capacity, proxy ports, the login profile or hold secrets. The report ends with
-the persisted local overrides a deployment must keep, then anything that needs
-attention: a replaced file edited in place, a container that is missing,
-stopped or no longer matches its inputs, a change the next deployment makes to
-the app, an installed override that lags `capacity.override.yml`, a private
-file (or an override holding a secret) that group or others can access, or a
-file the script could not read.
+`docker-compose.override.yml`. The dry run covers environment keys (including
+keys only the next `docker-compose.yml` reads, such as those in a newly listed
+env file) and the app's published ports, mounts, memory and CPU limits, and
+names any env file the next `docker-compose.yml` requires that the Compose
+directory lacks. Environment values and private file contents are compared in
+memory and never printed; ports, mounts and CPU/memory limits are shown. Flags
+mark keys that change capacity, proxy ports, the login profile or hold secrets.
+The report ends with the persisted local overrides a deployment must keep, then
+anything that needs attention: a replaced file edited in place, a container
+that is missing, stopped or no longer matches its inputs, a change the next
+deployment makes to the app, an installed override that lags
+`capacity.override.yml`, an installed `deploy.py` that differs from the
+deployed commit's copy, a private file (or an override holding a secret) that
+group or others can access, or a file the script could not read.
 
 Run it as the owner of the Compose directory, the `User=` of
 `iitmandi-latex-deploy.service`. The directory is mode 0700, so no other user
@@ -168,7 +170,12 @@ rm -rf "$work"
 ```
 
 Fetch a candidate commit instead of the deployed one to preview what its
-deployment would change. The script needs `python3-yaml` and Docker access.
+deployment would change. A candidate's `deploy.py` is then listed as replaced
+by the next deployment, in the notes rather than under attention, because
+`deploy.py` installs its own commit's copy after a successful deployment. The
+script reads the checkout's commit with `git`, so run it from a git checkout as
+above; from a plain copy the commit is unknown and a differing `deploy.py`
+stays an attention item. The script needs `python3-yaml` and Docker access.
 
 `load-check.py` runs eight disposable no-network / 1 CPU / 1.5 GiB / 256 PID
 sandboxes, compiling a 36-page XeLaTeX document in each. No real project is

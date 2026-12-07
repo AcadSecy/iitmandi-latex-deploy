@@ -205,6 +205,14 @@ def service(doc, name):
     return ((doc or {}).get('services') or {}).get(name) or {}
 
 
+def compose_env_files(compose, override):
+    """(service, env file, required) for each env file of every service once the override is merged."""
+    for name, svc in sorted(((compose or {}).get('services') or {}).items()):
+        entries = env_file_entries((svc or {}).get('env_file'), service(override, name).get('env_file'))
+        for env_file, required in entries.items():
+            yield name, env_file, required
+
+
 def merged_list(base, over):
     tag, over = peel(over)
     if tag == '!reset':
@@ -282,7 +290,6 @@ def profile(base, over, env_path, variables, compose_dir, unreadable, override_n
         return interpolate(scalar(peel(over.get(key, base.get(key)))[1]), variables)
     return {
         'env': env,
-        'env_files': names,
         'ports': ports(merged_list(base.get('ports'), over.get('ports')), variables),
         'mounts': volumes,
         'memory': mem_bytes(pick('mem_limit')),
@@ -335,11 +342,12 @@ def compare_override(live, versioned):
 def compare_env(live, versioned, nxt, container, image_env):
     """Environment keys by source. `container` is None when the app container does not exist."""
     rows = []
-    for key in sorted(set(live) | set(versioned) | set(container or {})):
-        if key not in live and key not in versioned and image_env.get(key) == container.get(key):
+    for key in sorted(set(live) | set(versioned) | set(nxt) | set(container or {})):
+        if not (key in live or key in versioned or key in nxt) and image_env.get(key) == container.get(key):
             continue  # image default
         value, source = live.get(key, (None, None))
         v_value, v_source = versioned.get(key, (None, None))
+        n_value, n_source = nxt.get(key, (None, None))
         if key not in live:
             versus = 'not set locally'
         elif key not in versioned:
@@ -357,13 +365,13 @@ def compare_env(live, versioned, nxt, container, image_env):
         if key not in live:
             after = 'added' if key in nxt else '-'
         else:
-            after = 'kept' if nxt.get(key, (None,))[0] == value else 'removed' if key not in nxt else 'changes'
+            after = 'kept' if n_value == value else 'removed' if key not in nxt else 'changes'
         flags = key_flags(key)
-        if source and 'secret' in source and 'secret' not in flags:
+        if 'secret' in (source or n_source or '') and 'secret' not in flags:
             flags.append('secret')
         rows.append({'key': key, 'source': source or '-', 'versioned_source': v_source or '-',
-                     'versioned': versus, 'running': running, 'next_deploy': after, 'flags': flags,
-                     'local': bool(source) and source not in REPLACED})
+                     'next_source': n_source or '-', 'versioned': versus, 'running': running,
+                     'next_deploy': after, 'flags': flags, 'local': bool(source) and source not in REPLACED})
     return rows
 
 
@@ -431,7 +439,8 @@ class Findings:
 def compare_files(ctx, found):
     """Each file in the live Compose directory, its counterpart and deployment fate."""
     compose_dir, variables = ctx['compose_dir'], ctx['variables']
-    referenced = {str(compose_dir / n) for n in ctx['live']['env_files'] + ['.env', 'docker-compose.yml', OVERRIDE]}
+    referenced = {str(compose_dir / n) for n in ('.env', 'docker-compose.yml', OVERRIDE)}
+    referenced.update(str(compose_dir / n) for _, n, _ in compose_env_files(ctx['l_compose'], ctx['l_override']))
     for doc in (ctx['l_compose'], ctx['l_override']):
         for svc in (doc.get('services') or {}).values():
             referenced.update(mounts(peel((svc or {}).get('volumes'))[1] or [], variables, compose_dir).values())
@@ -440,6 +449,11 @@ def compare_files(ctx, found):
         for mount in info.get('Mounts') or []:
             users[mount.get('Source', '')] = (name, mount.get('Destination', ''))
     referenced |= set(users)
+    # Local files that only the next docker-compose.yml (with the installed override) reads.
+    upcoming = {str(compose_dir / n) for _, n, _ in compose_env_files(ctx['v_compose'], ctx['l_override'])}
+    for svc in (ctx['v_compose'].get('services') or {}).values():
+        upcoming.update(mounts(peel((svc or {}).get('volumes'))[1] or [], variables, compose_dir).values())
+    upcoming -= referenced
     if not compose_dir.is_dir():
         found.attention.append(f'{compose_dir} does not exist')
         return []
@@ -479,7 +493,8 @@ def compare_files(ctx, found):
             'next_deploy': ('replaced from the commit' if name in REPLACED else
                             'rewritten: LATEX_IMAGE set, other keys kept' if name == '.env' else 'kept'),
             'mode': oct(mode)[2:].rjust(4, '0'),
-            'used': 'mounted by ' + user[0] if user else 'yes' if used else 'not referenced',
+            'used': ('mounted by ' + user[0] if user else 'yes' if used else
+                     'by the next deployment' if str(path) in upcoming else 'not referenced'),
             'flags': sorted(flags)})
         if name in REPLACED and status not in ('same', 'could not be read'):
             found.attention.append(f'{name} differs from the versioned file; the next deployment replaces it')
@@ -491,7 +506,7 @@ def compare_files(ctx, found):
             found.notes.append(f'{name} is group-writable (mode {oct(mode)[2:]})')
         if info.st_uid != owner:
             found.attention.append(f'{name} is not owned by the owner of the Compose directory')
-        if not used:
+        if not used and str(path) not in upcoming:
             found.notes.append(f'{name} is not referenced by the Compose files or running containers')
     return files
 
@@ -614,18 +629,20 @@ def compare_runtime(ctx, found):
 
 def compare_next_env_files(ctx, found):
     """Env files the next docker-compose.yml requires but the Compose directory lacks."""
-    for name, svc in sorted((ctx['v_compose'].get('services') or {}).items()):
-        entries = env_file_entries((svc or {}).get('env_file'), service(ctx['l_override'], name).get('env_file'))
-        for env_file, required in entries.items():
-            source = (ctx['versioned_dir'] if env_file in REPLACED else ctx['compose_dir']) / env_file
-            if required and not source.is_file():
-                found.attention.append(f'the next docker-compose.yml requires {env_file} for {name}, which is '
-                                       'missing from the Compose directory; deploy.py would fail and roll back')
+    for name, env_file, required in compose_env_files(ctx['v_compose'], ctx['l_override']):
+        source = (ctx['versioned_dir'] if env_file in REPLACED else ctx['compose_dir']) / env_file
+        if required and not source.is_file():
+            found.attention.append(f'the next docker-compose.yml requires {env_file} for {name}, which is '
+                                   'missing from the Compose directory; deploy.py would fail and roll back')
 
 
 def compare_tooling(ctx, found):
     """Deployment scripts installed outside the Compose directory."""
     root, versioned_dir = ctx['root'], ctx['versioned_dir']
+    # deploy.py installs its own commit's copy after a successful deployment, so
+    # a candidate checkout's deploy.py is expected to differ from the installed one.
+    commit, deployed = ctx['versioned_commit'], ctx['deployed_commit']
+    candidate = bool(commit and deployed) and commit != deployed
     pairs = [(root / 'deploy.py', versioned_dir / 'deploy.py')]
     pairs += [(ctx['units'] / n, versioned_dir / n) for n in
               ('iitmandi-latex-deploy.service', 'iitmandi-latex-deploy.timer')]
@@ -637,8 +654,13 @@ def compare_tooling(ctx, found):
         data = read_bytes(installed, ctx['unreadable'])
         status = ('could not be read' if str(installed) in ctx['unreadable'] else 'not installed' if data is None
                   else 'same' if data == read_bytes(source, ctx['unreadable']) else 'differs')
-        rows.append({'name': str(installed), 'status': status})
-        if installed.name == 'deploy.py' and status in ('not installed', 'differs'):
+        rows.append({'name': str(installed), 'status': status,
+                     'next_deploy': 'replaced from the commit' if installed.name == 'deploy.py' else 'kept'})
+        if installed.name == 'deploy.py' and status == 'differs' and candidate:
+            found.notes.append(f'{installed} differs from the deploy.py of {commit[:10]}, which a deployment of '
+                               f'that commit installs after it succeeds; run this script from the deployed commit '
+                               f'{deployed[:10]} to check the installed copy for hand edits')
+        elif installed.name == 'deploy.py' and status in ('not installed', 'differs'):
             found.attention.append(f'{installed}: {status} against the versioned deploy.py')
         elif status == 'differs':
             found.notes.append(f'{installed} differs from the versioned {source.name}; deploy.py does not install it')
@@ -688,6 +710,7 @@ def compare(versioned_dir, root, containers, image_env, units_dir=UNITS):
         'variables': variables, 'v_compose': v_compose, 'l_compose': l_compose, 'l_override': l_override,
         'containers': by_name, 'app': by_name.get(APP), 'unreadable': unreadable,
         'deployed_commit': deployed.decode().strip() if deployed else None,
+        'versioned_commit': git_head(versioned_dir),
         # A fresh install from the repository, without private env files.
         'vers': profile(service(v_compose, SERVICE), service(v_override, SERVICE), lambda n: versioned_dir / n,
                         variables, compose_dir, unreadable, VERSIONED_OVERRIDE),
@@ -717,7 +740,8 @@ def compare(versioned_dir, root, containers, image_env, units_dir=UNITS):
             found.attention.append(f'{row["key"]}: the running container is {row["running"]} '
                                    'against the current inputs')
         if row['next_deploy'] in verbs:
-            found.attention.append(f'{row["key"]}: the next deployment {verbs[row["next_deploy"]]} it')
+            found.attention.append(f'{row["key"]}: the next deployment {verbs[row["next_deploy"]]} it'
+                                   + (f' from {row["next_source"]}' if row['next_deploy'] == 'added' else ''))
     runtime = compare_runtime(ctx, found)
     compare_next_env_files(ctx, found)
     tooling = compare_tooling(ctx, found)
@@ -725,7 +749,7 @@ def compare(versioned_dir, root, containers, image_env, units_dir=UNITS):
         inside = path.startswith(str(compose_dir) + os.sep)
         found.attention.append(f'{os.path.relpath(path, compose_dir) if inside else path} could not be read')
     return {
-        'versioned': str(versioned_dir), 'versioned_commit': git_head(versioned_dir),
+        'versioned': str(versioned_dir), 'versioned_commit': ctx['versioned_commit'],
         'compose_dir': str(compose_dir), 'deployed_commit': ctx['deployed_commit'],
         'files': files, 'dotenv': dotenv, 'override': override, 'environment': env,
         'runtime': runtime, 'tooling': tooling, 'preserve': persisted(env, override, dotenv, files),
@@ -775,7 +799,8 @@ def render(report, show_all=False):
                                       ('versioned_value', 'versioned value'), ('next_value', 'next value'),
                                       ('local', 'local additions'), ('flags', 'flags')]), '',
             'Installed deployment scripts',
-            table(report['tooling'], [('name', 'path'), ('status', 'vs versioned')]), '',
+            table(report['tooling'], [('name', 'path'), ('status', 'vs versioned'),
+                                      ('next_deploy', 'next deployment')]), '',
             'Persisted local overrides an automated deployment must keep']
     out += [f'  {p["source"]}: {fmt(p["keys"]) if p["keys"] else "whole file"}'
             + (f' [{", ".join(p["flags"])}]' if p['flags'] else '') for p in report['preserve']] or ['  none']

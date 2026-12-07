@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location('compare_profile', HERE / 'compare-profile.py')
@@ -332,12 +333,37 @@ class ProfileComparison(unittest.TestCase):
         shutil.copy2(HERE / 'monitor.py', self.root / 'operations/monitor.py')
         (self.root / 'operations/backup.py').write_text('# older copy\n')
         (self.root / 'deploy.py').write_text('# edited by hand\n')
-        _, report = self.report()
-        tooling = {Path(t['name']).name: t['status'] for t in report['tooling']}
-        self.assertEqual((tooling['monitor.py'], tooling['backup.py']), ('same', 'differs'))
+        # Run from a checkout of the deployed commit.
+        with mock.patch.object(cp, 'git_head', return_value='a' * 40):
+            _, report = self.report()
+        tooling = {Path(t['name']).name: t for t in report['tooling']}
+        self.assertEqual((tooling['monitor.py']['status'], tooling['backup.py']['status']), ('same', 'differs'))
+        self.assertEqual((tooling['deploy.py']['next_deploy'], tooling['backup.py']['next_deploy']),
+                         ('replaced from the commit', 'kept'))
         self.assertIn(f'{self.root}/deploy.py: differs against the versioned deploy.py', report['attention'])
         self.assertIn(f'{self.root}/operations/backup.py differs from the versioned backup.py; '
                       'deploy.py does not install it', report['notes'])
+
+    def test_candidate_deploy_py_is_installed_by_the_next_deployment(self):
+        deploy = self.versioned / 'deploy.py'
+        deploy.write_text(deploy.read_text() + '# a later revision\n')
+        with mock.patch.object(cp, 'git_head', return_value='b' * 40):
+            code, report = self.report()
+            self.assertEqual(self.run_main('--strict')[0], 0)
+        tooling = {Path(t['name']).name: t for t in report['tooling']}
+        self.assertEqual((tooling['deploy.py']['status'], tooling['deploy.py']['next_deploy']),
+                         ('differs', 'replaced from the commit'))
+        self.assertEqual(report['attention'], [])
+        self.assertEqual(report['versioned_commit'], 'b' * 40)
+        self.assertIn(f'{self.root}/deploy.py differs from the deploy.py of bbbbbbbbbb, which a deployment of that '
+                      'commit installs after it succeeds; run this script from the deployed commit aaaaaaaaaa to '
+                      'check the installed copy for hand edits', report['notes'])
+        # Without the checkout's commit, or without a recorded deployed commit, it may be a hand edit.
+        with mock.patch.object(cp, 'git_head', return_value=None):
+            self.assertIn(f'{self.root}/deploy.py: differs against the versioned deploy.py', self.report()[1]['attention'])
+        (self.root / 'deploy/deployed-commit').unlink()
+        with mock.patch.object(cp, 'git_head', return_value='b' * 40):
+            self.assertIn(f'{self.root}/deploy.py: differs against the versioned deploy.py', self.report()[1]['attention'])
 
     def test_private_files_must_not_be_readable_by_others(self):
         os.chmod(self.compose / 'secrets.env', 0o644)
@@ -382,18 +408,38 @@ class ProfileComparison(unittest.TestCase):
         self.assertEqual(self.run_main('--strict')[0], 1)
 
         # Without a ports override the candidate's port is published by the next deployment.
+        # smtp.env is created first, as the missing-file item asks; its keys are added.
         shutil.copy2(self.versioned / 'operations/capacity.override.yml', self.compose / cp.OVERRIDE)
         self.app['HostConfig']['PortBindings'] = {'80/tcp': [{'HostIp': '', 'HostPort': '8080'}]}
         self.app['Mounts'] = self.app['Mounts'][:2]
-        self.write('smtp.env', '')
+        self.write('smtp.env', 'OVERLEAF_EMAIL_SMTP_HOST=smtp.private-host-3e7b.test\n'
+                               'OVERLEAF_EMAIL_SMTP_PASS=smtp-pass-90c4d1\n')
         _, report = self.report()
         ports = {r['item']: r for r in report['runtime']}['published ports']
         self.assertEqual((ports['running'], ports['versioned'], ports['next_deploy'], ports['next_value']),
                          ('in sync', 'differs', 'changes', ['127.0.0.1:8443->443/tcp', '8080->80/tcp']))
         self.assertIn('iitmandi-latex: the next deployment changes the published ports', report['attention'])
-        self.assertFalse([a for a in report['attention'] if 'smtp.env' in a])
+        self.assertFalse([a for a in report['attention'] if 'requires smtp.env' in a])
+        env = {r['key']: r for r in report['environment']}
+        for key in ('OVERLEAF_EMAIL_SMTP_HOST', 'OVERLEAF_EMAIL_SMTP_PASS'):
+            self.assertEqual((env[key]['source'], env[key]['next_source'], env[key]['running'],
+                              env[key]['next_deploy']), ('-', 'smtp.env', 'absent', 'added'))
+            self.assertIn(f'{key}: the next deployment adds it from smtp.env', report['attention'])
+        self.assertIn('secret', env['OVERLEAF_EMAIL_SMTP_PASS']['flags'])
+        smtp = {f['name']: f for f in report['files']}['smtp.env']
+        self.assertEqual(smtp['used'], 'by the next deployment')
+        self.assertFalse([n for n in report['notes'] if n.startswith('smtp.env')])
         _, text = self.run_main()
         self.assertRegex(text, r'\n  published ports +in sync +differs +changes +8080->80/tcp ')
+        self.assertRegex(text, r'\n  OVERLEAF_EMAIL_SMTP_PASS +- +not set locally +- +absent +added ')
+        for output in (text, self.run_main('--json', '--all')[1]):
+            self.assertNotIn('smtp-pass-90c4d1', output)
+            self.assertNotIn('smtp.private-host-3e7b.test', output)
+        # Without a container the added keys are still listed.
+        self.app = None
+        _, report = self.report()
+        row = {r['key']: r for r in report['environment']}['OVERLEAF_EMAIL_SMTP_HOST']
+        self.assertEqual((row['running'], row['next_deploy']), ('no container', 'added'))
 
     def test_stopped_app_container_needs_attention(self):
         self.app['State'] = {'Running': False, 'Status': 'exited'}
