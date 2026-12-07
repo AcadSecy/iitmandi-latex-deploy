@@ -4,15 +4,20 @@ import path from 'path'
 import BibLogParser from '@/ide/log-parser/bib-log-parser'
 import {
   analyseCompileLog,
+  compileWroteLog,
   MAX_LOG_SIZE,
   problemCount,
+  projectPathCandidates,
 } from '../../frontend/js/project-health'
 
 // Logs of doc/testing/fixtures/project-health-49, compiled with the
 // platform's TeX Live 2026 image and latexmk options (LatexRunner.js):
 // bibtex.* is main.tex (natbib and BibTeX, 130 pages), biber.* is
 // main-biblatex.tex (biblatex and Biber), chapter-only.log is main.tex
-// compiled with "Compile one chapter" for chapters/introduction.
+// compiled with "Compile one chapter" for chapters/introduction after a full
+// compile, chapter-first-compile.log the same on a project never compiled
+// before. subfolder-main.log is thesis/main.tex, which inputs
+// chapters/one.tex and ../shared/defs.tex, each referring to a missing label.
 const fixture = (name: string) =>
   fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8')
 
@@ -271,6 +276,65 @@ describe('analyseCompileLog', function () {
         },
       ])
     })
+
+    it('resolves a path that steps out of the main document folder', function () {
+      const files = new Set([
+        'thesis/main.tex',
+        'thesis/chapters/one.tex',
+        'shared/defs.tex',
+      ])
+      const health = analyseCompileLog({
+        rawLog: fixture('subfolder-main.log'),
+        resolveFile: file =>
+          projectPathCandidates('thesis', file).find(path => files.has(path)) ??
+          null,
+      })
+      expect(health.references).to.deep.equal([
+        {
+          key: 'sec:one',
+          occurrences: [
+            {
+              file: 'chapters/one.tex',
+              line: 2,
+              projectPath: 'thesis/chapters/one.tex',
+            },
+          ],
+        },
+        {
+          key: 'tab:shared',
+          occurrences: [
+            {
+              file: '../shared/defs.tex',
+              line: 2,
+              projectPath: 'shared/defs.tex',
+            },
+          ],
+        },
+      ])
+    })
+
+    it('lists the project paths a log path may be', function () {
+      expect(projectPathCandidates('', 'chapters/one.tex')).to.deep.equal([
+        'chapters/one.tex',
+      ])
+      expect(projectPathCandidates('thesis', 'chapters/one.tex')).to.deep.equal(
+        ['thesis/chapters/one.tex', 'chapters/one.tex']
+      )
+      expect(
+        projectPathCandidates('thesis', '../shared/defs.tex')
+      ).to.deep.equal(['shared/defs.tex'])
+      expect(projectPathCandidates('a/b', './../c/../d.tex')).to.deep.equal([
+        'a/d.tex',
+      ])
+      // outside the project, or not a project path at all
+      expect(projectPathCandidates('', '../defs.tex')).to.deep.equal([])
+      expect(
+        projectPathCandidates(
+          'thesis',
+          '/usr/local/texlive/2026/texmf-dist/tex/latex/base/report.cls'
+        )
+      ).to.deep.equal([])
+    })
   })
 
   describe('what the log does not cover', function () {
@@ -311,6 +375,40 @@ describe('analyseCompileLog', function () {
       ])
     })
 
+    it('finds parts left out before they were ever compiled', function () {
+      // LaTeX logs "No file chapters/methods.aux." for these
+      for (const includeOnly of [undefined, 'chapters/introduction']) {
+        const health = analyseCompileLog({
+          rawLog: fixture('chapter-first-compile.log'),
+          includeOnly,
+          resolveFile,
+        })
+        expect(health.limits).to.deep.equal([
+          {
+            type: 'not-typeset',
+            files: ['chapters/methods.tex', 'chapters/results.tex'],
+            chapter: includeOnly ?? null,
+          },
+        ])
+      }
+    })
+
+    it('lists each left-out part once when the main document is in a folder', function () {
+      // the log reads each .aux file twice
+      const health = analyseCompileLog({
+        rawLog: fixture('chapter-only.log'),
+        resolveFile: file =>
+          PROJECT_FILES.has(file) ? `thesis/${file}` : null,
+      })
+      expect(health.limits).to.deep.equal([
+        {
+          type: 'not-typeset',
+          files: ['thesis/chapters/methods.tex', 'thesis/chapters/results.tex'],
+          chapter: null,
+        },
+      ])
+    })
+
     it('does not certify a project when there is no log', function () {
       for (const rawLog of ['', null]) {
         const health = analyseCompileLog({ rawLog, resolveFile })
@@ -343,6 +441,16 @@ describe('analyseCompileLog', function () {
       expect(limitFor('too-recently-compiled')).to.deep.equal([
         { type: 'no-new-log', error: 'too-recently-compiled' },
       ])
+    })
+
+    it('knows which compile errors come with a log', function () {
+      for (const error of [undefined, 'timedout', 'terminated', 'failure']) {
+        expect(compileWroteLog(error), String(error)).to.equal(true)
+      }
+      // the request failed before the server answered, or was refused
+      for (const error of ['error', 'rate-limited', 'too-recently-compiled']) {
+        expect(compileWroteLog(error), error).to.equal(false)
+      }
     })
 
     it('marks a log whose last pass asked for another run', function () {

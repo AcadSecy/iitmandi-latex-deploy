@@ -40,6 +40,9 @@ const BIB_NOT_FOUND = /^I didn't find a database entry for ["'](.+?)["']/
 const BIBTEX_REPEATED = /^Repeated entry\n\s*:\s*@\w+\s*[{(]\s*([^,\s]+)/
 // Biber: Duplicate entry key: 'key' in file 'refs.bib', skipping ...
 const BIBER_DUPLICATE = /^Duplicate entry key:? '(.+?)' in file '(.+?)'/
+// LaTeX reads the .aux file of every \include'd part, also the parts left
+// out of a compile; for a part that has never been compiled it logs this
+const NO_AUX_FILE = /^No file (.+\.aux)\.$/gm
 
 // output-files.ts reads at most this much of the log
 export const MAX_LOG_SIZE = 1024 * 1024
@@ -120,6 +123,39 @@ export type HealthInput = {
 const STOPPED_ERRORS = new Set(['timedout', 'terminated'])
 const FAILED_ERRORS = new Set(['failure', 'exited'])
 
+// Whether a compile with this error wrote a log. Any other error means the
+// request failed before the server answered ('error' or 'rate-limited' from
+// compiler.ts) or the server refused it, so no new log is coming.
+export function compileWroteLog(error?: string) {
+  return !error || STOPPED_ERRORS.has(error) || FAILED_ERRORS.has(error)
+}
+
+// The project files a path from the log may be, most likely first: relative
+// to the main document's folder (latexmk -cd), then to the project's root.
+// '..' steps up a folder, as in \input{../shared/defs} from a main document
+// in a subfolder; a path that leaves the project is not a project file.
+export function projectPathCandidates(rootFolder: string, path: string) {
+  if (path.startsWith('/')) return []
+  const candidates: string[] = []
+  for (const joined of rootFolder ? [`${rootFolder}/${path}`, path] : [path]) {
+    const parts: string[] = []
+    let outside = false
+    for (const part of joined.split('/')) {
+      if (part === '..') {
+        outside = parts.pop() === undefined
+        if (outside) break
+      } else if (part !== '' && part !== '.') {
+        parts.push(part)
+      }
+    }
+    const candidate = parts.join('/')
+    if (!outside && candidate && !candidates.includes(candidate)) {
+      candidates.push(candidate)
+    }
+  }
+  return candidates
+}
+
 function logPath(path: string) {
   return normalizeFilePath(path).replace(/^\.\//, '')
 }
@@ -165,21 +201,24 @@ function flattenFiles(files: { path: string; files: any[] }[]): string[] {
   return paths
 }
 
-// Parts \include'd but left out of this compile: LaTeX reads their .aux
-// file (left by an earlier compile) without typesetting their .tex file
+// Parts \include'd but left out of this compile, by Compile one chapter or
+// \includeonly. LaTeX reads their .aux file without typesetting their .tex
+// file: the .aux an earlier compile left, or, for a part never compiled,
+// "No file part.aux." in the log.
 function notTypeset(
   files: string[],
+  missingAux: string[],
   resolveFile: HealthInput['resolveFile']
 ): string[] {
   const opened = new Set(files)
   const result: string[] = []
-  for (const path of files) {
+  for (const path of [...files, ...missingAux]) {
     if (!path.endsWith('.aux') || /(^|\/)output\.aux$/.test(path)) continue
     const tex = path.replace(/\.aux$/, '.tex')
-    if (opened.has(tex) || result.includes(tex)) continue
+    if (opened.has(tex)) continue
     // only a project file proves it is an \include'd part
     const projectPath = resolveFile?.(tex)
-    if (projectPath) result.push(projectPath)
+    if (projectPath && !result.includes(projectPath)) result.push(projectPath)
   }
   return result
 }
@@ -219,6 +258,7 @@ export function analyseCompileLog({
   let multiplyDefinedSummary = false
   let rerunRequested = false
   let files: string[] = []
+  let missingAux: string[] = []
 
   try {
     // no log, or it could not be fetched: nothing can be said
@@ -226,6 +266,9 @@ export function analyseCompileLog({
     // every warning, not only the first of a kind as the logs pane shows
     const parsed = new LatexParser(rawLog, { ignoreDuplicates: false }).parse()
     files = flattenFiles(parsed.files)
+    missingAux = Array.from(rawLog.matchAll(NO_AUX_FILE), match =>
+      logPath(match[1])
+    )
 
     for (const entry of parsed.all) {
       const message = entry.message
@@ -305,7 +348,7 @@ export function analyseCompileLog({
   if (rerunRequested) {
     limits.push({ type: 'rerun-requested' })
   }
-  const skipped = notTypeset(files, resolveFile)
+  const skipped = notTypeset(files, missingAux, resolveFile)
   if (skipped.length > 0 || includeOnly) {
     limits.push({
       type: 'not-typeset',

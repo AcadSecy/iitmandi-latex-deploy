@@ -12,9 +12,11 @@ import withErrorBoundary from '@/infrastructure/error-boundary'
 import { ErrorBoundaryFallback } from '@/shared/components/error-boundary-fallback'
 import {
   analyseCompileLog,
+  compileWroteLog,
   HealthLimit,
   Occurrence,
   problemCount,
+  projectPathCandidates,
   ProjectHealth,
 } from '../project-health'
 import '../../stylesheets/project-health.scss'
@@ -65,14 +67,10 @@ function ProjectHealthPanel() {
     ? rootResourcePath.slice(0, rootResourcePath.lastIndexOf('/'))
     : ''
   const resolveFile = useCallback(
-    (path: string) => {
-      const candidates = rootFolder ? [`${rootFolder}/${path}`, path] : [path]
-      return (
-        candidates.find(
-          candidate => findEntityByPath(candidate)?.type === 'doc'
-        ) ?? null
-      )
-    },
+    (path: string) =>
+      projectPathCandidates(rootFolder, path).find(
+        candidate => findEntityByPath(candidate)?.type === 'doc'
+      ) ?? null,
     [findEntityByPath, rootFolder]
   )
 
@@ -123,6 +121,12 @@ function ProjectHealthPanel() {
     startCompile()
   }, [startCompile])
 
+  // A new log is being read only after a compile that wrote one. A compile
+  // request that failed before the server answered clears the log entries
+  // but keeps the last output files (cleanupCompileResult), so the file list
+  // alone does not mean a log is coming.
+  const readingLog = Boolean(fileList) && compileWroteLog(error)
+
   return (
     <div className="project-health-panel">
       <RailPanelHeader title={t('project_health')} />
@@ -135,7 +139,8 @@ function ProjectHealthPanel() {
           <Status
             health={health}
             compiling={compiling}
-            readingLog={Boolean(fileList)}
+            readingLog={readingLog}
+            unavailable={Boolean(error)}
             uncompiled={uncompiled}
             onRecompile={recompile}
           />
@@ -156,9 +161,17 @@ const Status: FC<{
   health: ProjectHealth | null
   compiling: boolean
   readingLog: boolean
+  unavailable: boolean
   uncompiled: boolean
   onRecompile: () => void
-}> = ({ health, compiling, readingLog, uncompiled, onRecompile }) => {
+}> = ({
+  health,
+  compiling,
+  readingLog,
+  unavailable,
+  uncompiled,
+  onRecompile,
+}) => {
   const { t } = useTranslation()
 
   const recompileButton = (
@@ -183,6 +196,13 @@ const Status: FC<{
     return (
       <StatusLine icon="sync" state="unknown">
         {t('project_health_reading_log')}
+      </StatusLine>
+    )
+  }
+  if (!health && unavailable) {
+    return (
+      <StatusLine icon="error" state="unknown" action={recompileButton}>
+        {t('project_health_unavailable')}
       </StatusLine>
     )
   }

@@ -1736,6 +1736,7 @@
   "project_health_scope": "",
   "project_health_search_project": "",
   "project_health_stale": "",
+  "project_health_unavailable": "",
   "project_health_whole_log_read": "",
   "project_history_labels": "",
   "project_last_published_at": "",

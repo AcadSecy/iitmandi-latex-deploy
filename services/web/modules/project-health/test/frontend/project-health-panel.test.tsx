@@ -47,7 +47,7 @@ function bibLogEntries(blg: string) {
   }))
 }
 
-function renderPanel(compile: Record<string, any>) {
+function renderPanel(compile: Record<string, any>, tree = rootFolder) {
   const syncToEntry = sinon.stub()
   const startCompile = sinon.stub().resolves()
   const value = {
@@ -83,7 +83,7 @@ function renderPanel(compile: Record<string, any>) {
       <SelectedRailTab />
     </>,
     {
-      rootFolder,
+      rootFolder: tree,
       providers: {
         DetachCompileProvider: CompileProvider,
         LocalCompileProvider: NoLocalCompile,
@@ -142,7 +142,7 @@ describe('<ProjectHealthPanel/>', function () {
       name: 'Search the project for sec:overview',
     })
 
-    const bibKeys = section('BibTeX keys defined more than once')
+    const bibKeys = section('Bibliography keys defined more than once')
     within(bibKeys).getByText('shared2019')
     within(bibKeys).getByRole('button', {
       name: 'Open refs/secondary.bib, line 9',
@@ -228,6 +228,30 @@ describe('<ProjectHealthPanel/>', function () {
     expect(screen.queryByText('Undefined citations')).to.equal(null)
   })
 
+  // Compiler.compile() clears the log entries but keeps the file list when
+  // the request fails before the server answers (compiler.ts)
+  for (const error of ['error', 'rate-limited']) {
+    it(`says there is no log to check after a compile request ends in '${error}'`, async function () {
+      const { startCompile } = renderPanel({
+        error,
+        logEntries: undefined,
+        fileList: {},
+      })
+      await screen.findByText(
+        'The last compile did not finish, so there is no log to check.'
+      )
+      expect(screen.queryByText('Reading the compile log.')).to.equal(null)
+      fireEvent.click(screen.getByRole('button', { name: 'Recompile' }))
+      expect(startCompile).to.have.been.calledOnce
+    })
+  }
+
+  it('waits for the log of a compile that failed with errors', async function () {
+    renderPanel({ error: 'failure', logEntries: undefined, fileList: {} })
+    await screen.findByText('Reading the compile log.')
+    expect(screen.queryByRole('button', { name: 'Recompile' })).to.equal(null)
+  })
+
   it('waits while a compile runs', async function () {
     renderPanel({ compiling: true })
     await screen.findByText(/Compiling\. This list updates/)
@@ -284,6 +308,43 @@ describe('<ProjectHealthPanel/>', function () {
     ).to.equal(null)
   })
 
+  it('opens a file the log names from outside the main document folder', async function () {
+    const { syncToEntry } = renderPanel(
+      {
+        rawLog: fixture('subfolder-main.log'),
+        logEntries: { all: [], errors: [], warnings: [], typesetting: [] },
+        lastCompileOptions: { rootResourcePath: 'thesis/main.tex' },
+      },
+      [
+        folder(
+          'rootFolder',
+          [],
+          [
+            folder('thesis', ['main.tex'], [folder('chapters', ['one.tex'])]),
+            folder('shared', ['defs.tex']),
+          ]
+        ),
+      ]
+    )
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Open ../shared/defs.tex, line 2',
+      })
+    )
+    expect(syncToEntry).to.have.been.calledOnceWith({
+      file: 'shared/defs.tex',
+      line: 2,
+    })
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Open chapters/one.tex, line 2' })
+    )
+    expect(syncToEntry).to.have.been.calledWith({
+      file: 'thesis/chapters/one.tex',
+      line: 2,
+    })
+  })
+
   it('says so when the last compile reported nothing', async function () {
     renderPanel({
       rawLog:
@@ -291,7 +352,7 @@ describe('<ProjectHealthPanel/>', function () {
       logEntries: { all: [], errors: [], warnings: [], typesetting: [] },
     })
     await screen.findByText(
-      'The last compile reported no undefined citations or references, and no label or BibTeX key defined more than once.'
+      'The last compile reported no undefined citations or references, and no label or bibliography key defined more than once.'
     )
   })
 })
