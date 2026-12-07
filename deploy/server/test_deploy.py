@@ -24,18 +24,59 @@ class DeploymentSafety(unittest.TestCase):
         (self.compose / 'secrets.env').write_text('invitation-secret-that-must-survive\n')
         (self.compose / 'docker-compose.yml').write_text('old configuration\n')
         self.calls = []
+        self.probes = []
+        self.container = ('old-image', self.published('8080'))  # image and port bindings of the app
+        self.status_url = 'http://127.0.0.1:8080/status'  # the only URL on which the fake app answers
         self.arch = 'amd64'
         self.revision = SHA
         self.patches = [patch.object(m, 'ROOT', self.root), patch.object(m, 'COMPOSE', self.compose),
                         patch.object(m, 'STATE', self.root/'deploy'), patch.object(m, 'run', self.fake_run),
                         patch.object(m.subprocess, 'run', return_value=types.SimpleNamespace(returncode=0, stdout='sha256:oldbase\n')),
-                        patch.object(m.shutil, 'disk_usage', return_value=types.SimpleNamespace(free=100*1024**3))]
+                        patch.object(m.shutil, 'disk_usage', return_value=types.SimpleNamespace(free=100*1024**3)),
+                        patch.object(m.urllib.request, 'urlopen', self.fake_urlopen),
+                        patch.object(m.time, 'sleep', side_effect=AssertionError('readiness looped'))]
         for p in self.patches: p.start()
     def tearDown(self):
         for p in reversed(self.patches): p.stop()
         self.tmp.cleanup()
+    # LATEX_PORT in compose/.env (None leaves it unset) and the URL the app answers on.
+    ports = [(None, 'http://127.0.0.1:8080/status'), ('8080', 'http://127.0.0.1:8080/status'),
+             ('8087', 'http://127.0.0.1:8087/status'), ('192.0.2.10:8087', 'http://192.0.2.10:8087/status')]
+    @staticmethod
+    def published(latex_port):
+        """Docker's port bindings for the compose mapping ${LATEX_PORT:-8080}:80."""
+        host, _, port = (latex_port or '8080').rpartition(':')
+        hosts = [host.strip('[]')] if host else ['0.0.0.0', '::']
+        return {'80/tcp': [{'HostIp': h, 'HostPort': port} for h in hosts]}
+    def start_over(self, latex_port, status_url, image='old-image'):
+        """Reset the fake host: image runs as compose publishes it for LATEX_PORT."""
+        shutil.rmtree(m.STATE, ignore_errors=True)
+        (self.compose/'.env').write_text(f'LATEX_IMAGE={image}\n' + (f'LATEX_PORT={latex_port}\n' if latex_port else ''))
+        (self.compose/'docker-compose.yml').write_text('old configuration\n')
+        self.container = (image, self.published(latex_port))
+        self.status_url = status_url
+        self.calls.clear(); self.probes.clear()
+    def fake_compose(self, *args):
+        if args[0] == 'up':
+            settings = m.env(self.compose/'.env')
+            self.container = (settings['LATEX_IMAGE'], self.published(settings.get('LATEX_PORT')))
+        elif args[0] == 'stop':
+            self.container = None
+    def fake_urlopen(self, url, timeout):
+        self.probes.append(url)
+        if self.container is None or url != self.status_url:
+            raise ConnectionRefusedError(111, 'Connection refused')
+        response = MagicMock()
+        response.__enter__.return_value.status = 200
+        return response
     def fake_run(self, *args, **kwargs):
         self.calls.append(args)
+        if args[:2] == ('docker', 'inspect'):
+            if self.container is None:
+                raise m.subprocess.CalledProcessError(1, args)
+            image, ports = self.container
+            return (args[3].replace('{{.Config.Image}}', image).replace('{{.State.Running}}', 'true')
+                    .replace('{{json .NetworkSettings.Ports}}', json.dumps(ports)) + '\n')
         if args[:3] == ('docker', 'image', 'inspect'):
             return json.dumps([{'Architecture':self.arch, 'Config':{'Labels':{
                 'com.overleaf.ce.revision':self.revision, 'org.iitmandi.compile-image':BASE}}}])
@@ -51,7 +92,6 @@ class DeploymentSafety(unittest.TestCase):
             activation.assert_not_called()
         self.assertEqual((self.compose/'.env').read_text(), 'LATEX_IMAGE=old-image\nLATEX_PORT=8080\n')
     def test_failed_start_restores_config_compile_alias_and_keeps_secrets(self):
-        (self.compose / '.env').write_text('LATEX_IMAGE=old-image\nLATEX_PORT=8087\n')
         calls=[]
         def activate(*args):
             calls.append(args)
@@ -63,11 +103,9 @@ class DeploymentSafety(unittest.TestCase):
         self.assertEqual((self.compose/'docker-compose.yml').read_text(), 'old configuration\n')
         self.assertEqual((self.compose/'secrets.env').read_text(), 'invitation-secret-that-must-survive\n')
         self.assertEqual(m.env(self.compose/'.env')['LATEX_IMAGE'], 'old-image')
-        self.assertEqual(m.env(self.compose/'.env')['LATEX_PORT'], '8087')
         self.assertIn(('docker','tag','sha256:oldbase','iitmandi/texlive-pi:2026.1'), self.calls)
         self.assertFalse((m.STATE/'deployed-commit').exists())
     def test_success_keeps_secrets_and_records_exact_commit(self):
-        (self.compose / '.env').write_text('LATEX_IMAGE=old-image\n')
         with patch.object(m, 'compose'), patch.object(m, 'wait_ready') as ready:
             m.deploy(SHA)
             ready.assert_called_once_with(m.IMAGE+':'+SHA)
@@ -75,22 +113,83 @@ class DeploymentSafety(unittest.TestCase):
         self.assertEqual((m.STATE/'deployed-commit').read_text().strip(), SHA)
         self.assertEqual(m.env(self.compose/'.env')['LATEX_IMAGE'], m.IMAGE+':'+SHA)
 
+    # The deployment paths below run the real readiness check against the fake host.
+    def test_new_deployment_is_checked_on_its_published_port(self):
+        image = m.IMAGE+':'+SHA
+        for latex_port, url in self.ports:
+            with self.subTest(LATEX_PORT=latex_port):
+                self.start_over(latex_port, url)
+                with patch.object(m, 'compose', side_effect=self.fake_compose):
+                    m.deploy(SHA)
+                self.assertEqual(self.container, (image, self.published(latex_port)))
+                self.assertEqual(self.probes, [url])
+                self.assertEqual(m.env(self.compose/'.env').get('LATEX_PORT'), latex_port)
+                self.assertEqual((m.STATE/'deployed-commit').read_text().strip(), SHA)
+    def test_already_running_commit_is_checked_without_restarting(self):
+        image = m.IMAGE+':'+SHA
+        for latex_port, url in self.ports:
+            with self.subTest(LATEX_PORT=latex_port):
+                self.start_over(latex_port, url, image)
+                m.STATE.mkdir()
+                (m.STATE/'deployed-commit').write_text(SHA+'\n')
+                with patch.object(m, 'compose') as activation:
+                    m.deploy(SHA)
+                    activation.assert_not_called()
+                self.assertEqual(self.probes, [url])
+                self.assertNotIn(('docker', 'pull', image), self.calls)
+    def test_rollback_checks_the_restored_image_on_its_published_port(self):
+        for latex_port, url in self.ports:
+            with self.subTest(LATEX_PORT=latex_port):
+                self.start_over(latex_port, url)
+                old_env = (self.compose/'.env').read_text()
+                activations = []
+                def activate(*args):
+                    activations.append(args)
+                    if args[0] == 'up' and m.env(self.compose/'.env')['LATEX_IMAGE'] != 'old-image':
+                        self.container = None  # the new image did not start
+                        raise RuntimeError('simulated failed app start')
+                    self.fake_compose(*args)
+                with patch.object(m, 'compose', side_effect=activate):
+                    with self.assertRaisesRegex(RuntimeError, 'simulated failed'):
+                        m.deploy(SHA)
+                self.assertEqual(activations[-1], ('up', '-d', '--remove-orphans'))
+                self.assertEqual((self.compose/'.env').read_text(), old_env)
+                self.assertEqual(self.container, ('old-image', self.published(latex_port)))
+                self.assertEqual(self.probes, [url])
+                self.assertFalse((m.STATE/'deployed-commit').exists())
+
+class Readiness(unittest.TestCase):
     def test_readiness_probes_the_published_http_port(self):
         image = f'{m.IMAGE}:{SHA}'
-        for target, port in [('80/tcp', '8080'), ('8081/tcp', '8087')]:
-            with self.subTest(target=target, port=port):
-                bindings = {'80/tcp': None, '53/udp': [{'HostPort': '53'}]}
-                bindings[target] = [
-                    {'HostIp': '0.0.0.0', 'HostPort': port},
-                    {'HostIp': '::', 'HostPort': port},
-                ]
-                inspection = f'{image} true {json.dumps(bindings)}'
+        both = ['0.0.0.0', '::']
+        for target, hosts, port, url in [
+            ('80/tcp', both, '8080', 'http://127.0.0.1:8080/status'),
+            ('80/tcp', both, '8087', 'http://127.0.0.1:8087/status'),
+            ('8081/tcp', both, '8087', 'http://127.0.0.1:8087/status'),
+            ('80/tcp', [''], '8087', 'http://127.0.0.1:8087/status'),
+            ('80/tcp', ['192.0.2.10'], '8087', 'http://192.0.2.10:8087/status'),
+            ('80/tcp', ['::1'], '8087', 'http://[::1]:8087/status'),
+        ]:
+            with self.subTest(target=target, hosts=hosts, port=port):
+                bindings = {'80/tcp': None, '53/udp': [{'HostIp': '0.0.0.0', 'HostPort': '53'}]}
+                bindings[target] = [{'HostIp': host, 'HostPort': port} for host in hosts]
+                inspection = f'{image} true {json.dumps(bindings)}\n'
                 response = MagicMock()
                 response.__enter__.return_value.status = 200
                 with patch.object(m, 'run', return_value=inspection), \
-                        patch.object(m.urllib.request, 'urlopen', return_value=response) as request:
+                        patch.object(m.urllib.request, 'urlopen', return_value=response) as request, \
+                        patch.object(m.time, 'sleep', side_effect=AssertionError('readiness looped')):
                     m.wait_ready(image)
-                request.assert_called_once_with(f'http://127.0.0.1:{port}/status', timeout=5)
+                request.assert_called_once_with(url, timeout=5)
+    def test_app_without_a_published_tcp_port_is_not_ready(self):
+        image = f'{m.IMAGE}:{SHA}'
+        bindings = {'80/tcp': None, '53/udp': [{'HostIp': '0.0.0.0', 'HostPort': '53'}]}
+        with patch.object(m, 'run', return_value=f'{image} true {json.dumps(bindings)}\n'), \
+                patch.object(m.urllib.request, 'urlopen') as request, \
+                patch.object(m.time, 'sleep', side_effect=AssertionError('readiness looped')):
+            with self.assertRaisesRegex(AssertionError, 'readiness looped'):
+                m.wait_ready(image)
+        request.assert_not_called()
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

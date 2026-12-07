@@ -37,6 +37,9 @@ install its tested commit with `python3 /srv/iitmandi-latex/deploy.py --commit
 4. In `compose/.env`, set `LATEX_DATA=/srv/iitmandi-latex/data`,
    `LATEX_PORT=8080` and the tested `LATEX_IMAGE`. Leave the Docker socket at
    `/var/run/docker.sock`. Do not copy the Pi's private Docker socket setting.
+   `LATEX_PORT` can be another port or `ADDRESS:PORT`. `deploy.py` asks Docker
+   which TCP ports the app publishes and checks `/status` on each one: on
+   127.0.0.1 for a port open on every address, otherwise on the bound address.
 5. Stop writes on the old LaTeX instance. Back up MongoDB with `mongodump
    --oplog --archive --gzip`, the app data, Redis data and all private config.
    Exclude only disposable app `data/compiles`, `data/output`, `data/cache`
