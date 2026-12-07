@@ -18,8 +18,19 @@ After checks and review, a merge publishes
 polls `staging` every minute. It verifies the image's architecture and source
 revision, saves the current configuration, installs that commit's compose
 files, and waits for `/status`. A failed start restores the previous image,
-compile-image alias and configuration. Database migrations are not undone by
-an image rollback; take a full backup before schema upgrades.
+compile-image alias and configuration. When there is no earlier image to
+return to, as on the first install where `compose/.env` already names the
+candidate, a failed start stops the app container and leaves MongoDB, Redis
+and LDAP running. Compose files and `.env` go back to their earlier contents,
+files the attempt created are removed, and a compile-image alias that did not
+exist before is removed, so the same command can be run again. Database
+migrations are not undone by an image rollback; take a full backup before
+schema upgrades.
+
+Before it changes `compose/`, each deployment attempt copies it to
+`/srv/iitmandi-latex/deploy/before-<date>-<time>-<suffix>/compose`. These
+copies are not pruned automatically. `last-success.json` records, as
+`config_backup`, the copy taken before the current image went live.
 
 A maintainer can dispatch the workflow on a candidate branch and explicitly
 install its tested commit with `python3 /srv/iitmandi-latex/deploy.py --commit
