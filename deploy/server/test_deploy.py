@@ -1,8 +1,13 @@
+import fcntl
 import importlib.util
 import json
 from pathlib import Path
+import re
 import shutil
+import subprocess
 import tempfile
+import textwrap
+import threading
 import types
 import unittest
 from unittest.mock import MagicMock, patch
@@ -20,6 +25,35 @@ CONFIG = call('config', '--quiet')
 UP = call('up', '-d', '--remove-orphans')
 STOP = call('stop', 'sharelatex')
 
+NEVER_INITIATED = ('the replica set was never initiated; the init script runs only on an empty data directory, so run it once: '
+                   'docker compose exec mongo mongosh /docker-entrypoint-initdb.d/mongodb-init-replica-set.js')
+
+@unittest.skipUnless(shutil.which('node'), 'node runs the health check script')
+class MongoHealthCheck(unittest.TestCase):
+    """The app starts only when MongoDB's Compose health check passes."""
+    config = SCRIPT.with_name('docker-compose.yml').read_text()
+    script = textwrap.dedent(re.search(r'- --eval\n +- \|\n((?: {10}.*\n)+)', config).group(1))
+    def check(self, hello, replica_set_config=None):
+        stub = ('const [hello, config] = JSON.parse(process.argv[1]);\n'
+                'const db = {hello: () => hello, getSiblingDB: () => ({getCollection: () => ({findOne: () => config})})};\n'
+                'const print = console.log, quit = process.exit;\n')
+        result = subprocess.run(['node', '-e', stub + self.script, json.dumps([hello, replica_set_config])],
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.stderr, '')
+        return result.returncode, result.stdout.strip()
+    def test_the_app_depends_on_the_check_and_the_init_script_it_names_is_mounted(self):
+        self.assertRegex(self.config, r'depends_on:\n +mongo:\n +condition: service_healthy')
+        self.assertIn('./mongodb-init-replica-set.js:/docker-entrypoint-initdb.d/mongodb-init-replica-set.js:ro', self.config)
+    def test_only_a_writable_replica_set_primary_passes(self):
+        self.assertEqual(self.check({'setName': 'overleaf', 'isWritablePrimary': True}), (0, ''))
+        self.assertEqual(self.check({'setName': 'overleaf', 'isWritablePrimary': False, 'me': 'mongo:27017'}),
+                         (1, 'replica set overleaf has no writable primary yet (this member: mongo:27017, primary: none)'))
+        uninitiated = {'isWritablePrimary': False, 'isreplicaset': True, 'info': 'Does not have a valid replica set config'}
+        self.assertEqual(self.check(uninitiated), (1, NEVER_INITIATED))
+        self.assertEqual(self.check(uninitiated, {'_id': 'overleaf', 'members': [{'host': 'mongo:27017'}]}),
+                         (1, 'this member is not in replica set overleaf (members: mongo:27017); the name mongo must resolve to this container'))
+        self.assertEqual(self.check({'isWritablePrimary': True}), (1, 'mongod was started without --replSet, so it has no replica set'))
+
 class DeploymentSafety(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -35,6 +69,7 @@ class DeploymentSafety(unittest.TestCase):
         self.status_url = 'http://127.0.0.1:8080/status'  # the only URL on which the fake app answers
         self.arch = 'amd64'
         self.revision = SHA
+        self.staging = SHA
         self.patches = [patch.object(m, 'ROOT', self.root), patch.object(m, 'COMPOSE', self.compose),
                         patch.object(m, 'STATE', self.root/'deploy'), patch.object(m, 'run', self.fake_run),
                         patch.object(m.subprocess, 'run', return_value=types.SimpleNamespace(returncode=0, stdout='sha256:oldbase\n')),
@@ -91,7 +126,121 @@ class DeploymentSafety(unittest.TestCase):
             shutil.copytree(SCRIPT.parent, checkout/'deploy/server', ignore=shutil.ignore_patterns('__pycache__'))
             # As git checks it out under the deploy unit's UMask=0077.
             (checkout/'deploy/server/mongodb-init-replica-set.js').chmod(0o600)
+        if args[:2] == ('git', 'ls-remote'):
+            return self.staging + '\trefs/heads/staging\n'
         return ''
+    def test_hold_keeps_the_poller_off_a_rollback_until_resume(self):
+        self.staging = 'b'*40
+        m.hold('b breaks compiles; rolled back to a')
+        stamps = iter(range(100))  # one configuration backup per deployment
+        with patch.object(m, 'compose') as activation, patch.object(m, 'wait_ready'), \
+                patch.object(m.time, 'strftime', side_effect=lambda _: str(next(stamps))):
+            m.deploy(SHA)
+            self.assertEqual((m.STATE/'deployed-commit').read_text().strip(), SHA)
+            activation.reset_mock(); self.calls.clear()
+            for _ in range(3):
+                m.deploy()
+            activation.assert_not_called()
+            self.assertEqual(self.calls, [])
+            self.assertEqual(m.env(self.compose/'.env')['LATEX_IMAGE'], m.IMAGE+':'+SHA)
+            m.resume()
+            self.revision = self.staging
+            m.deploy()
+        self.assertFalse((m.STATE/'hold').exists())
+        self.assertEqual((m.STATE/'deployed-commit').read_text().strip(), self.staging)
+    def test_hold_placed_during_a_pull_or_fetch_stops_the_poll_before_any_change(self):
+        self.staging = self.revision = 'b'*40
+        fetches = {'image pull': lambda args: args == ('docker', 'pull', m.IMAGE+':'+self.staging),
+                   'compile image pull': lambda args: args == ('docker', 'pull', BASE),
+                   'source fetch': lambda args: args[:2] == ('git', '-C') and args[3] == 'fetch'}
+        for name, during in fetches.items():
+            with self.subTest(name):
+                self.start_over('8080', self.status_url)
+                def fetch_then_hold(*args, **kwargs):
+                    if during(args):
+                        m.hold('placed during the ' + name)
+                    return self.fake_run(*args, **kwargs)
+                with patch.object(m, 'run', side_effect=fetch_then_hold), patch.object(m, 'compose') as activation:
+                    m.deploy()
+                    activation.assert_not_called()
+                self.assertTrue(any(during(args) for args in self.calls))
+                self.assertEqual((self.compose/'.env').read_text(), 'LATEX_IMAGE=old-image\nLATEX_PORT=8080\n')
+                self.assertFalse(any(args[:2] == ('docker', 'tag') for args in self.calls))
+                self.assertEqual(list(m.STATE.glob('before-*')), [])
+                self.assertFalse((m.STATE/'deployed-commit').exists())
+    def test_explicit_rollback_waits_for_a_running_deployment(self):
+        m.STATE.mkdir()
+        with (m.STATE/'lock').open('w') as running, patch.object(m, 'compose'), patch.object(m, 'wait_ready'):
+            fcntl.flock(running, fcntl.LOCK_EX)
+            m.deploy()
+            self.assertEqual(self.calls, [])
+            rollback = threading.Thread(target=m.deploy, args=(SHA,))
+            rollback.start()
+            rollback.join(0.5)
+            self.assertTrue(rollback.is_alive())
+            self.assertEqual(self.calls, [])
+            fcntl.flock(running, fcntl.LOCK_UN)
+            rollback.join(30)
+            self.assertFalse(rollback.is_alive())
+        self.assertEqual((m.STATE/'deployed-commit').read_text().strip(), SHA)
+    def test_service_skips_timer_runs_while_held(self):
+        unit = SCRIPT.with_name('iitmandi-latex-deploy.service').read_text()
+        self.assertIn('ConditionPathExists=!/srv/iitmandi-latex/deploy/hold\n', unit)
+        self.assertIn('ExecStart=/usr/bin/python3 /srv/iitmandi-latex/deploy.py\n', unit)
+    def test_timer_schedules_a_run_after_it_is_enabled_again(self):
+        timer = SCRIPT.with_name('iitmandi-latex-deploy.timer').read_text()
+        self.assertIn('OnActiveSec=120\n', timer)
+        self.assertIn('OnUnitInactiveSec=60\n', timer)
+    def fake_docker(self, mongo_state):
+        """Docker in which `docker compose up` fails and MongoDB is in mongo_state."""
+        def docker(*args, **kwargs):
+            if args[:3] == ('docker', 'compose', 'up'):
+                self.calls.append(args)
+                raise subprocess.CalledProcessError(1, args)
+            if args[:3] == ('docker', 'compose', 'ps'):
+                return 'mongo-container\n'
+            if args[:2] == ('docker', 'inspect'):
+                return json.dumps(mongo_state)
+            return self.fake_run(*args, **kwargs)
+        return docker
+    def test_unready_database_is_reported_instead_of_the_compose_exit_status(self):
+        mongo = {'Status': 'running', 'Running': True, 'Health': {'Status': 'unhealthy', 'Log': [
+            {'ExitCode': 1, 'Output': 'MongoNetworkError: connect ECONNREFUSED 127.0.0.1:27017\n'},
+            {'ExitCode': 1, 'Output': NEVER_INITIATED + '\n'}]}}
+        with patch.object(m, 'run', side_effect=self.fake_docker(mongo)):
+            with self.assertRaises(RuntimeError) as failure:
+                m.compose('up', '-d', '--remove-orphans')
+        self.assertEqual(str(failure.exception), 'MongoDB is unhealthy, so the app was not started: ' + NEVER_INITIATED)
+        self.assertTrue(failure.exception.__suppress_context__)
+        for status, words in (('exited', 'stopped'), ('restarting', 'keeps restarting')):
+            mongo = {'Status': status, 'Running': status == 'restarting', 'ExitCode': 14,
+                     'Health': {'Status': 'starting', 'Log': []}}
+            with self.subTest(status=status), patch.object(m, 'run', side_effect=self.fake_docker(mongo)):
+                with self.assertRaisesRegex(RuntimeError, re.escape(f'MongoDB {words} (exit code 14), so the app was not started')):
+                    m.compose('up', '-d', '--remove-orphans')
+    def test_other_compose_failures_keep_their_own_error(self):
+        for mongo in ({'Status': 'running', 'Running': True, 'Health': {'Status': 'healthy'}},
+                      {'Status': 'running', 'Running': True, 'Health': {'Status': 'starting'}},
+                      {'Status': 'created', 'Running': False, 'ExitCode': 0}):
+            with self.subTest(mongo=mongo), patch.object(m, 'run', side_effect=self.fake_docker(mongo)):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    m.compose('up', '-d', '--remove-orphans')
+        with patch.object(m, 'run', side_effect=subprocess.CalledProcessError(1, 'stop')) as docker:
+            with self.assertRaises(subprocess.CalledProcessError):
+                m.compose('stop', 'sharelatex')
+            docker.assert_called_once()
+    def test_deployment_waiting_on_a_database_that_never_becomes_ready_fails_with_its_reason(self):
+        reason = 'replica set overleaf has no writable primary yet (this member: mongo:27017, primary: none)'
+        mongo = {'Status': 'running', 'Running': True,
+                 'Health': {'Status': 'unhealthy', 'Log': [{'ExitCode': 1, 'Output': reason}]}}
+        with patch.object(m, 'run', side_effect=self.fake_docker(mongo)), patch.object(m, 'wait_ready') as ready:
+            with self.assertRaisesRegex(RuntimeError, re.escape('MongoDB is unhealthy, so the app was not started: ' + reason)):
+                m.deploy(SHA)
+            ready.assert_not_called()
+        self.assertEqual(sum(call[:3] == ('docker', 'compose', 'up') for call in self.calls), 2)
+        self.assertEqual((self.compose/'docker-compose.yml').read_text(), 'old configuration\n')
+        self.assertEqual(m.env(self.compose/'.env')['LATEX_IMAGE'], 'old-image')
+        self.assertFalse((m.STATE/'deployed-commit').exists())
     def test_wrong_revision_does_not_touch_config_or_start_containers(self):
         self.revision = 'b'*40
         with patch.object(m, 'compose') as activation:

@@ -2,6 +2,8 @@
 Description=Deploy checked IIT Mandi LaTeX images from staging
 After=network-online.target docker.service
 Wants=network-online.target
+# A hold must survive a rollback to a deploy.py that predates --hold.
+ConditionPathExists=!/srv/iitmandi-latex/deploy/hold
 
 [Service]
 Type=oneshot
