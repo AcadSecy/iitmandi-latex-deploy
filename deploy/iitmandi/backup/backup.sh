@@ -78,6 +78,9 @@ in_app 'cd /overleaf/services/project-history && /sbin/setuser www-data node scr
   || log "WARNING: project history flush failed; the latest history entries may be missing"
 
 dump="$STAGING_DIR/mongo.archive"
+# The dump is an unencrypted copy of the database: remove it however the run
+# ends, also when the upload or the check fails.
+trap 'rm -f "$dump"' EXIT
 rm -f "$dump"
 log "dumping MongoDB"
 if ! docker exec "$MONGO_CONTAINER" mongodump --quiet --oplog --archive >"$dump"; then
@@ -109,8 +112,6 @@ if [[ $(date +%u) == 7 ]]; then
   log "checking 5% of the repository data"
   restic check --read-data-subset=5%
 fi
-
-rm -f "$dump"
 
 if [[ -n ${HEALTHCHECK_URL:-} ]]; then
   curl -fsS -m 10 --retry 3 "$HEALTHCHECK_URL" >/dev/null || log "WARNING: health check ping failed"

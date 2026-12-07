@@ -8,6 +8,27 @@ from measured capacity. No additional monitoring port or Docker access is
 required. [Sources, limits and verification](../../../doc/testing/capacity-dashboard-52.md)
 explain the single-process counters and storage coverage.
 
+Each source shows its reading age and a Fresh, Stale or Unavailable badge.
+A reading is stale when it is older than 30 seconds, or its latest refresh
+failed or took longer than 1.5 seconds; its figures are then the last
+successful reading, not current load, and their column is headed
+**Count (stale)** or **Amount (stale)**. Unavailable means no reading has
+succeeded since the web process started, and no figures are shown. A page
+left open marks its readings stale once they pass 30 seconds; select
+**Refresh readings**. Each failed or slow refresh is logged in
+`/var/log/overleaf/web.log` as `capacity reading was not refreshed`, with the
+source and reason. When a source stays stale after a refresh, do not plan
+capacity on its figures; check what it reads:
+
+- **Editor places**: Redis (`iitmandi-latex-redis`); editor admission uses the
+  same store, so check it first.
+- **Compile queue**: the web process itself; check the web log.
+- **Storage and headroom**: the data mount (`STORAGE_DISK_PATH`, by default
+  `/var/lib/overleaf/data`); compare with `df -h` on the host.
+
+[Stale and unavailable readings](../../../doc/testing/capacity-stale-readings-137.md)
+has the checks and screenshots.
+
 The local capacity override survives deployments because the deployer replaces
 only docker-compose.yml, server.env and the replica-set init script. Install
 capacity.override.yml as `/srv/iitmandi-latex/compose/docker-compose.override.yml`.
@@ -31,8 +52,19 @@ configuration changes. A watchdog unpauses after five minutes if the backup
 process dies. Timeout or capture failure never publishes a successful snapshot.
 Current small dataset capture took about two seconds; freeze duration grows
 with data. Before larger rollout, use host-managed coordinated filesystem
-snapshots or a different consistency strategy to avoid long pauses. Failed
-`.partial` directories are retained for diagnosis and need manual review.
+snapshots or a different consistency strategy to avoid long pauses.
+
+Retention counts only completed snapshots named by their UTC time
+(`YYYYMMDDTHHMMSSZ` with a `manifest.json`): it keeps the one just published
+and the thirteen named before it, so `last-success.json` never points at a
+deleted snapshot. Snapshots named after the one just published (taken while
+the clock was ahead, or copied in by hand) are not counted and never deleted.
+A failed attempt publishes nothing, deletes nothing and stays as
+`STAMP.partial` with a `failure.json` (error and the size of each file
+captured so far). The health monitor reports failed attempts and snapshots
+dated in the future until someone reviews and removes them, and also reports
+a `last-success.json` whose snapshot is gone. Other directories in
+`backups/scheduled` are never rotated.
 
 Snapshot files and directories are private but **not encrypted at rest by these
 scripts**. This is same-host recovery only. Do not publish data/config backups
@@ -47,12 +79,52 @@ isolated Redis instance from it. It never restores over production. The test
 uses bounded scratch memory; expand its 2 GiB tmpfs for larger databases.
 This is data restore verification, not a complete replacement-host login test.
 
+It also compares the owners and modes saved in `compose.tar.gz` with what the
+services need, and fails if a restore would not start:
+
+- everything is owned by the `User=` of `iitmandi-latex-deploy.service` on this
+  host (in the archive, by uid or by user name, since tar restores by name),
+  because `deploy.py` runs as that user: it copies the whole directory to
+  `deploy/before-*` (owner read on every file) and rewrites `.env`,
+  `docker-compose.yml`, `server.env` and `mongodb-init-replica-set.js` (owner
+  read/write on those, and 0700 on `compose`);
+- nothing is writable by other users (group-writable only for that user's own
+  group, in the archive by gid or by group name), and `compose` itself is 0700
+  because it holds credentials;
+- `secrets.env`, `ldap.env`, `ldap.cfg` and `*.key` files give no access to
+  group or others (0600 as the unit's `UMask=0077` makes them, or 0400);
+- the six files the stack needs are present (`.env`, `docker-compose.yml`,
+  `server.env`, `secrets.env`, `ldap.cfg`, `mongodb-init-replica-set.js`);
+- `mongodb-init-replica-set.js` is readable by uid 999. The mongo image runs it
+  as that user when it starts on an empty data directory; if it cannot, mongo
+  exits, the replica set is never created and the app never starts. `deploy.py`
+  installs it 0644 for this reason. glauth and the app's nginx read their files
+  as root.
+
+`python3 verify-backup.py --config PATH` runs only this check, on a restored
+`compose` directory or on a `compose.tar.gz`, and prints an inventory of
+names, modes and owners (never contents). `--unit FILE` compares with a unit
+file other than `/etc/systemd/system/iitmandi-latex-deploy.service`; the
+`LATEX_DEPLOY_UNIT` environment variable does the same for both this and the
+weekly check (`--unit` wins when both are set).
+
 For real disaster recovery, first preserve the broken deployment, stop app
 writes and Redis, restore `app.tar.gz` with numeric ownership to the configured
-app data directory, compare the saved Compose config, restore MongoDB with
-`mongorestore --drop --oplogReplay --gzip --archive`, and restore Redis into a
-fresh Redis data directory from `redis.rdb` (do not leave an old AOF that would
-supersede the RDB). Start Redis and app with the snapshot's tested image and
+app data directory, and restore the saved Compose config as root with
+`tar -xpzf SNAPSHOT/compose.tar.gz -C /srv/iitmandi-latex` (without
+`--numeric-owner`, so files go to the deploy account by name even if its uid
+differs on a new host). Run `python3 operations/verify-backup.py --config
+/srv/iitmandi-latex/compose` and fix what it reports before starting anything,
+for example `chown -R latexiitm_user: compose` or `chmod 644
+compose/mongodb-init-replica-set.js`. Then restore MongoDB with
+`mongorestore --drop --oplogReplay --gzip --archive`. Restore Redis into a
+fresh, empty data directory: the service runs with `--appendonly yes`, which
+ignores a lone `dump.rdb` and starts empty. Copy `redis.rdb` there as
+`dump.rdb` (owner 999), start `redis:7.4-alpine` on that directory once with
+`redis-server --appendonly no`, check `redis-cli DBSIZE`, run `redis-cli CONFIG
+SET appendonly yes`, wait until `redis-cli INFO persistence` shows
+`aof_rewrite_in_progress:0`, then `redis-cli SHUTDOWN`; the normal service then
+starts with the same keys. Start the app with the snapshot's tested image and
 compile-image alias; verify login, existing documents, compilation and downloads
 before reopening access. Review host paths and credentials on a replacement
 host. Never run live restore automatically as a scheduled check.
@@ -102,3 +174,51 @@ deployment would change. The script needs `python3-yaml` and Docker access.
 sandboxes, compiling a 36-page XeLaTeX document in each. No real project is
 modified. This does not measure authenticated HTTP, browser sessions, or the
 application queue under 200 users.
+
+## Post-deployment smoke record
+
+`smoke-check.py` records one timestamped row per check, with the endpoint, the
+layer's owner and the evidence, so that a broken layer cannot hide behind a
+working one. Run it on the host after a rollout, then again after the first
+monitored period:
+
+```
+python3 /srv/iitmandi-latex/operations/smoke-check.py \
+    --public https://latex.iitmandi.ac.in --origin http://127.0.0.1:8080 \
+    --container iitmandi-latex --state /srv/iitmandi-latex/deploy \
+    --expect-commit <released commit> --expect-digest <released sha256 digest> \
+    --out /srv/iitmandi-latex/operations/smoke --label "first check after the rollout"
+```
+
+| Layer | What it checks |
+| --- | --- |
+| origin | `/status` of the app on the host, without the Institute proxy |
+| public | `/status` through the proxy, and the certificate's expiry (fails under 7 days) |
+| editor | the editor's real-time handshake and WebSocket, logged out, through the public address and at the origin with the proxy's headers; with a test account, a session that joins the project, opens its main document and makes an edit and its undo |
+| compile | with the test account, a compile of the same project and the PDF download |
+| support | the Report a problem page and its mail link; a mailbox on a reserved domain such as `.test` fails, because reports to it are never delivered |
+| release | the running image, its repository digest and commit, the compile image alias, the deployer's record and the version the public site reports |
+
+It writes `smoke-<UTC time>.json` and `.md` to `--out` (a second run in the
+same second adds `-2`) and prints the markdown table. The exit code adds the bits of the failed layers: origin 1,
+public 2, editor 4, release 8, support 16, compile 32 (so 4 means only the
+editor path failed); 64 is a usage error and 70 an error in the script. Skipped rows do
+not count. `--owner public="DCS network team"` names who answers for a layer.
+
+The logged-out checks change nothing. For the test-account session, set
+`SMOKE_EMAIL` and `SMOKE_PASSWORD` in the environment (never on the command
+line) for a test account, never a person's. The session edits and restores
+that account's "Smoke check" project, created on first use, then compiles it
+(`--no-compile` leaves that out). The record holds neither the credentials nor
+the support mailbox's name, only its domain.
+
+Logged out, the real-time service must accept the WebSocket and then refuse
+the missing session. After a stop signal it drains: for as long as an editor
+stays connected (up to about 80 seconds) the handshake still answers 200 but
+every new connection is refused with "retry", so a handshake alone would pass.
+Once it has exited, `/socket.io` answers 502. Both fail the editor rows while
+the origin and public `/status` rows still pass.
+
+`monitor.py` checks only `/status` and the container states. The real-time
+service runs inside the app container, so the monitor stays healthy when only
+the editor path is down. Run `smoke-check.py` to detect that case.

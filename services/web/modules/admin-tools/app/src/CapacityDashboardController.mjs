@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import Settings from '@overleaf/settings'
+import logger from '@overleaf/logger'
 import { expressify } from '@overleaf/promise-utils'
 import EditorPlaces from '../../../editor-waiting-room/app/src/EditorPlaces.mjs'
 import CompileManager from '../../../../app/src/Features/Compile/CompileManager.mjs'
@@ -21,6 +22,10 @@ const collector = createCapacityCollector({
     statfs: fs.statfs,
   }),
   trends: minutes => CompileTelemetry.snapshot(minutes),
+  // The page shows the source as stale or unavailable; the log tells the
+  // operator why.
+  onFailure: (source, reason, err) =>
+    logger.warn({ source, reason, err }, 'capacity reading was not refreshed'),
 })
 
 const handlers = createCapacityHandlers({

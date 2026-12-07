@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       cypress_only:
-        description: "Run only PR #54 mobile Cypress component tests"
+        description: "Run only the Cypress component tests (mobile layout and PDF preview)"
         type: boolean
         default: false
       zip_only:
@@ -296,6 +296,19 @@ jobs:
           test/unit/src/User/UserEmailsController.test.mjs
           test/unit/src/TokenAccess/TokenAccessController.test.mjs
 
+      - name: Frontend tests (compile errors, stale PDF banner)
+        working-directory: services/web
+        env:
+          NODE_ENV: test
+          TZ: GMT
+        run: >
+          yarn mocha --timeout 5000 --exit
+          --extension js,jsx,mjs,ts,tsx
+          --require test/frontend/bootstrap.js
+          test/frontend/ide/human-readable-logs/human-readable-logs.test.js
+          test/frontend/ide/log-parser/logParserTests.js
+          test/frontend/components/pdf-preview/pdf-failed-compile-banner.test.tsx
+
       # Only the handlers the compile queue changes. Six upstream tests for the
       # SyncTeX request validation (proxySyncCode/proxySyncPdf) fail in this
       # environment; they cover code this branch does not change.
@@ -320,6 +333,13 @@ jobs:
           modules/chapter-compile
           modules/support
 
+      - name: Unit tests (admin capacity readings, ages and stale states)
+        working-directory: services/web
+        run: >
+          yarn vitest run --project=Parallel
+          modules/admin-tools/test/unit/src
+          test/unit/src/Compile/CompileTelemetry.test.mjs
+
       - name: Unit tests (chapter option in the compile controller)
         working-directory: services/web
         run: >
@@ -327,7 +347,7 @@ jobs:
           test/unit/src/Compile/CompileController.test.mjs
           -t "chapter"
 
-      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem)
+      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages)
         working-directory: services/web
         env:
           NODE_ENV: test
@@ -349,6 +369,7 @@ jobs:
           test/frontend/ide/human-readable-logs/human-readable-logs.test.js
           modules/slash-insert/test/frontend/slash-insert.test.ts
           modules/support/test/frontend/report-problem-modal.test.tsx
+          modules/admin-tools/test/frontend/capacity-freshness.test.ts
 
   clsi:
     name: Compile service
@@ -477,8 +498,8 @@ jobs:
         run: docker rm -f git-bridge || true
 
   mobile-cypress:
-    if: github.event_name == 'workflow_dispatch' && inputs.cypress_only && github.ref == 'refs/heads/m/mobile-history'
-    name: Mobile Cypress (PR 54)
+    if: github.event_name == 'workflow_dispatch' && inputs.cypress_only
+    name: Cypress component tests
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -522,7 +543,7 @@ jobs:
           path: |
             .yarn/cache
             ~/.cache/Cypress
-          key: pr54-mobile-ct-${{ runner.os }}-x64-${{ hashFiles('yarn.lock', '.yarnrc.yml') }}
+          key: cypress-ct-${{ runner.os }}-x64-${{ hashFiles('yarn.lock', '.yarnrc.yml') }}
 
       - name: Install browser prerequisites
         run: |
@@ -552,7 +573,7 @@ jobs:
           yarn --version >> artifacts/versions.txt
           yarn exec cypress version >> artifacts/versions.txt
 
-      - name: Run the 16 mobile component tests
+      - name: Run the mobile layout and PDF preview component tests
         working-directory: services/web
         env:
           CYPRESS_RESULTS: cypress/results
@@ -563,7 +584,7 @@ jobs:
             yarn run cypress:run-ct \
               --browser electron \
               --reporter spec \
-              --spec test/frontend/features/ide-react/components/layout/mobile-history-layout.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pdf-state.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pane-switcher.spec.tsx \
+              --spec test/frontend/features/ide-react/components/layout/mobile-history-layout.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pdf-state.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pane-switcher.spec.tsx,test/frontend/components/pdf-preview/pdf-preview.spec.tsx,test/frontend/components/pdf-preview/pdf-preview-hybrid-toolbar.spec.tsx \
               --config retries=0 \
               2>&1 | tee artifacts/cypress.log
           status=${PIPESTATUS[0]}
@@ -574,7 +595,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pr54-mobile-cypress-${{ github.sha }}-${{ github.run_attempt }}
+          name: cypress-component-tests-${{ github.sha }}-${{ github.run_attempt }}
           retention-days: 7
           if-no-files-found: warn
           path: |
