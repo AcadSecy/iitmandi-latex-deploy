@@ -64,14 +64,24 @@ from, then lists by key: where each setting comes from, whether it differs from
 the versioned files, whether the running container still matches its inputs,
 and what the next `deploy.py` run does to it. That last column is a dry run:
 `deploy.py` replaces only `docker-compose.yml`, `server.env` and the
-replica-set script, rewrites `LATEX_IMAGE` in `.env` and keeps everything else,
-including this override. Environment values and private file contents are
-compared in memory and never printed; ports, mounts and CPU/memory limits are
-shown. Flags mark keys that change capacity, proxy ports, the login profile or
-hold secrets. The report ends with the persisted local overrides a deployment
-must keep, then anything that needs attention: a replaced file edited in
-place, a container that no longer matches its inputs, an installed override
-that lags `capacity.override.yml`, or a private file readable by others.
+replica-set script, rewrites `.env` with `LATEX_IMAGE` set (other keys are
+kept, comments and blank lines are not) and keeps everything else, including
+this override. The dry run covers environment keys and the app's published
+ports, mounts, memory and CPU limits, and names any env file the next
+`docker-compose.yml` requires that the Compose directory lacks. Environment
+values and private file contents are compared in memory and never printed;
+ports, mounts and CPU/memory limits are shown. Flags mark keys that change
+capacity, proxy ports, the login profile or hold secrets. The report ends with
+the persisted local overrides a deployment must keep, then anything that needs
+attention: a replaced file edited in place, a container that is missing,
+stopped or no longer matches its inputs, a change the next deployment makes to
+the app, an installed override that lags `capacity.override.yml`, a private
+file (or an override holding a secret) that group or others can access, or a
+file the script could not read.
+
+Run it as the owner of the Compose directory, the `User=` of
+`iitmandi-latex-deploy.service`. The directory is mode 0700, so no other user
+can read it.
 
 ```
 work=$(mktemp -d)
@@ -82,6 +92,7 @@ git -C "$work" checkout -q FETCH_HEAD
 python3 "$work/deploy/server/operations/compare-profile.py"                  # changed keys only
 python3 "$work/deploy/server/operations/compare-profile.py" --all            # every key
 python3 "$work/deploy/server/operations/compare-profile.py" --json --strict  # exit 1 on attention
+rm -rf "$work"
 ```
 
 Fetch a candidate commit instead of the deployed one to preview what its
