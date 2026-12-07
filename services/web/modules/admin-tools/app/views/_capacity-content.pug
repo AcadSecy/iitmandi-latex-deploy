@@ -53,6 +53,13 @@ mixin status(name)
 			+notification({ type: 'error', title: 'Measurement unavailable' })
 				p.mb-0 #{reasons[source.reason]} No figures are shown for this source.
 
+//- The figures column of a stale source is headed "Count (stale)" or "Amount
+//- (stale)", so the old figures do not read as current even when the notice
+//- above is scrolled away. The page script does the same when a fresh reading
+//- ages past the limit while the page is open.
+mixin valueHeading(name, label)
+	th(scope='col' data-capacity-value-heading=label)= snapshot[name].state === 'stale' ? label + ' (stale)' : label
+
 mixin row(label, value)
 	tr
 		th(scope='row')= label
@@ -93,12 +100,12 @@ div(hidden data-capacity-expired)
 			if !editors.enabled
 				p The editor place limit is disabled. Occupancy is not measured by this source.
 			.table-responsive
-				table.table(class=snapshot.editors.state === 'stale' ? 'text-muted' : undefined)
+				table.table
 					caption.visually-hidden Editor occupancy and configured limits#{snapshot.editors.state === 'stale' ? ', last successful reading (stale)' : ''}
 					thead
 						tr
 							th(scope='col') Reading
-							th(scope='col') Count
+							+valueHeading('editors', 'Count')
 					tbody
 						+row('Held places', number(editors.holding))
 						+row('Waiting for a place', number(editors.waiting))
@@ -114,12 +121,12 @@ div(hidden data-capacity-expired)
 			if !compiles.enabled
 				p Queue limits are disabled. Active compiles are not measured by this source.
 			.table-responsive
-				table.table(class=snapshot.compiles.state === 'stale' ? 'text-muted' : undefined)
+				table.table
 					caption.visually-hidden Compile occupancy and configured slots#{snapshot.compiles.state === 'stale' ? ', last successful reading (stale)' : ''}
 					thead
 						tr
 							th(scope='col') Reading
-							th(scope='col') Count
+							+valueHeading('compiles', 'Count')
 					tbody
 						+row('Active', number(compiles.running))
 						+row('Queued, not yet running', number(compiles.queued))
@@ -132,12 +139,12 @@ section.mb-4(aria-labelledby='capacity-storage')
 	if snapshot.storage.data
 		- const storage = snapshot.storage.data
 		.table-responsive
-			table.table(class=snapshot.storage.state === 'stale' ? 'text-muted' : undefined)
+			table.table
 				caption.visually-hidden Project storage filesystem and configured per-account quotas#{snapshot.storage.state === 'stale' ? ', last successful reading (stale)' : ''}
 				thead
 					tr
 						th(scope='col') Reading
-						th(scope='col') Amount
+						+valueHeading('storage', 'Amount')
 				tbody
 					+row('Filesystem used', size(storage.usedBytes))
 					+row('Filesystem total', size(storage.totalBytes))

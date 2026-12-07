@@ -37,7 +37,9 @@ it('precompiles admin entrypoints with unique app metadata and excludes content 
 
 describe('stale and unavailable readings on the page', () => {
   // Relative to services/web, like the entrypoint list above
-  const view = path.resolve('modules/admin-tools/app/views/_capacity-content.pug')
+  const view = path.resolve(
+    'modules/admin-tools/app/views/_capacity-content.pug'
+  )
   const measuredAt = Date.UTC(2026, 11, 7, 8, 0, 0)
   const reading = (state, ageSeconds, data, reason = null) => ({
     state,
@@ -55,7 +57,13 @@ describe('stale and unavailable readings on the page', () => {
     baseLimit: 50,
     maxLimit: 200,
   }
-  const compiles = { enabled: true, slots: 8, running: 2, queued: 1, paused: 0 }
+  const compiles = {
+    enabled: true,
+    slots: 8,
+    running: 2,
+    queued: 1,
+    paused: 0,
+  }
   const storage = {
     totalBytes: 1000,
     usedBytes: 600,
@@ -81,7 +89,13 @@ describe('stale and unavailable readings on the page', () => {
           start: measuredAt,
           end: measuredAt + 60000,
           recordedSince: measuredAt,
-          totals: { success: 0, failure: 0, timeout: 0, stopped: 0, other: 0 },
+          totals: {
+            success: 0,
+            failure: 0,
+            timeout: 0,
+            stopped: 0,
+            other: 0,
+          },
           buckets: [],
         },
         ...sources,
@@ -92,6 +106,19 @@ describe('stale and unavailable readings on the page', () => {
   const source = (document, name) =>
     document.querySelector(`[data-capacity-source="${name}"]`)
   const text = element => element.textContent.replace(/\s+/g, ' ').trim()
+  // The figures column heading of a source's table
+  const heading = (document, name) =>
+    text(
+      document.querySelector(
+        `[aria-labelledby="capacity-${name}"] [data-capacity-value-heading]`
+      )
+    )
+  // Title and message of each notification inside an element
+  const notices = element =>
+    [...element.querySelectorAll('.notification-content')].map(notice => ({
+      title: text(notice.querySelector('b')),
+      message: [...notice.querySelectorAll('p.mb-0, li')].map(text),
+    }))
 
   it('shows every reading age and no warning when all are fresh', () => {
     const document = render()
@@ -103,6 +130,8 @@ describe('stale and unavailable readings on the page', () => {
       ageSeconds: '25',
     })
     expect(text(document.body)).not.toContain('not current')
+    expect(heading(document, 'editors')).toEqual('Count')
+    expect(heading(document, 'storage')).toEqual('Amount')
     expect(document.querySelectorAll('.notification')).toHaveLength(1)
     expect(document.querySelector('[data-capacity-expired]').hidden).toBe(true)
   })
@@ -116,44 +145,65 @@ describe('stale and unavailable readings on the page', () => {
     expect(text(editorsSource)).toContain(
       'Stale Reading age 2 minutes 5 seconds (measured 7 Dec 2026, 13:30:00 IST).'
     )
-    expect(text(editorsSource)).toContain(
-      'Stale reading The latest refresh did not finish within 1.5 seconds. The figures below are the last successful reading, not current values.'
-    )
+    expect(notices(editorsSource)).toEqual([
+      {
+        title: 'Stale reading',
+        message: [
+          'The latest refresh did not finish within 1.5 seconds. The figures below are the last successful reading, not current values.',
+        ],
+      },
+    ])
     const table = document.querySelector(
       '[aria-labelledby="capacity-editors"] table'
     )
-    expect(table.classList.contains('text-muted')).toBe(true)
+    expect(heading(document, 'editors')).toEqual('Count (stale)')
     expect(text(table.querySelector('caption'))).toContain(
       'last successful reading (stale)'
     )
-    expect(text(document.body)).toContain(
-      '1 of 3 readings not current Editor places: stale, last successful reading 2 minutes 5 seconds old.'
-    )
-    expect(text(source(document, 'compiles'))).toContain('Fresh')
+    expect(notices(document.body)[0]).toEqual({
+      title: '1 of 3 readings not current',
+      message: [
+        'Editor places: stale, last successful reading 2 minutes 5 seconds old.',
+      ],
+    })
+    expect(text(source(document, 'compiles'))).toContain('Fresh Reading age')
+    expect(notices(source(document, 'compiles'))).toEqual([])
+    expect(heading(document, 'compiles')).toEqual('Count')
   })
 
   it('shows no figures for an unavailable source', () => {
     const document = render({
       storage: reading('unavailable', null, null, 'failed'),
     })
-    expect(text(source(document, 'storage'))).toContain(
-      'Unavailable No reading has succeeded since this web process started. Measurement unavailable The latest refresh failed. No figures are shown for this source.'
+    expect(text(source(document, 'storage').querySelector('p'))).toEqual(
+      'Unavailable No reading has succeeded since this web process started.'
     )
+    expect(notices(source(document, 'storage'))).toEqual([
+      {
+        title: 'Measurement unavailable',
+        message: [
+          'The latest refresh failed. No figures are shown for this source.',
+        ],
+      },
+    ])
     expect(source(document, 'storage').dataset.ageSeconds).toBeUndefined()
     expect(
       document.querySelector('[aria-labelledby="capacity-storage"] table')
     ).toBeNull()
-    expect(text(document.body)).toContain(
-      '1 of 3 readings not current Storage and headroom: unavailable.'
-    )
+    expect(notices(document.body)[0]).toEqual({
+      title: '1 of 3 readings not current',
+      message: ['Storage and headroom: unavailable.'],
+    })
   })
 
   it('uses the same age wording as the page script', () => {
     for (const ageSeconds of [0, 1, 59, 60, 125, 3600, 3661, 90061]) {
-      const document = render({ editors: reading('fresh', ageSeconds, editors) })
-      expect(
-        document.querySelector('[data-capacity-age]').textContent
-      ).toEqual(formatAge(ageSeconds))
+      const document = render({
+        editors: reading('fresh', ageSeconds, editors),
+      })
+      expect(document.querySelector('[data-capacity-age]').textContent).toEqual(
+        formatAge(ageSeconds)
+      )
     }
   })
 
@@ -173,10 +223,13 @@ describe('stale and unavailable readings on the page', () => {
     expect(text(source(document, 'compiles'))).toContain(
       'Stale Reading age 31 seconds'
     )
+    expect(heading(document, 'compiles')).toEqual('Count (stale)')
     expect(source(document, 'editors').dataset.state).toEqual('fresh')
+    expect(heading(document, 'editors')).toEqual('Count')
     expect(text(source(document, 'storage'))).toContain(
       'Reading age 2 minutes 11 seconds'
     )
+    expect(heading(document, 'storage')).toEqual('Amount (stale)')
     expect(document.querySelector('[data-capacity-expired]').hidden).toBe(false)
   })
 })

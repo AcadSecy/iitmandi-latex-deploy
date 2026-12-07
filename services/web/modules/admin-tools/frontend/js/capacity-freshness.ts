@@ -63,6 +63,13 @@ export function updateReadingAges(
       const label = badge.querySelector('.badge-content') ?? badge
       label.textContent = 'Stale'
     }
+    // The figures column of the same section, as the page renders a stale
+    // source: "Count (stale)"
+    const heading = reading
+      .closest('section')
+      ?.querySelector<HTMLElement>('[data-capacity-value-heading]')
+    if (heading)
+      heading.textContent = `${heading.dataset.capacityValueHeading} (stale)`
   }
   const notice = root.querySelector<HTMLElement>('[data-capacity-expired]')
   if (notice) notice.hidden = expired === 0

@@ -6,18 +6,28 @@ import {
   watchReadingAges,
 } from '../../frontend/js/capacity-freshness'
 
-// The attributes _capacity-content.pug renders for each source
+// The attributes _capacity-content.pug renders for each source and its table
 function reading(name: string, state: string, ageSeconds?: number) {
   const age = ageSeconds === undefined ? '' : `data-age-seconds="${ageSeconds}"`
   return `
-    <div data-capacity-source="${name}" data-state="${state}" data-loaded-state="${state}" ${age}>
-      <p>
-        <span class="badge ${state === 'fresh' ? 'bg-success' : 'bg-warning-light-bg text-warning'}" data-capacity-badge>
-          <span class="badge-content">${state === 'fresh' ? 'Fresh' : 'Stale'}</span>
-        </span>
-        Reading age <strong data-capacity-age>${ageSeconds}</strong>
-      </p>
-    </div>`
+    <section>
+      <div data-capacity-source="${name}" data-state="${state}" data-loaded-state="${state}" ${age}>
+        <p>
+          <span class="badge ${state === 'fresh' ? 'bg-success' : 'bg-warning-light-bg text-warning'}" data-capacity-badge>
+            <span class="badge-content">${state === 'fresh' ? 'Fresh' : 'Stale'}</span>
+          </span>
+          Reading age <strong data-capacity-age>${ageSeconds}</strong>
+        </p>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Reading</th>
+            <th data-capacity-value-heading="Count">${state === 'stale' ? 'Count (stale)' : 'Count'}</th>
+          </tr>
+        </thead>
+      </table>
+    </section>`
 }
 
 describe('capacity reading ages', function () {
@@ -30,7 +40,9 @@ describe('capacity reading ages', function () {
         ${reading('editors', 'fresh', 10)}
         ${reading('compiles', 'fresh', 25)}
         ${reading('storage', 'stale', 125)}
-        <div data-capacity-source="other" data-state="unavailable" data-loaded-state="unavailable"></div>
+        <section>
+          <div data-capacity-source="other" data-state="unavailable" data-loaded-state="unavailable"></div>
+        </section>
       </main>`
     root = document.querySelector('main')!
   })
@@ -47,6 +59,10 @@ describe('capacity reading ages', function () {
     source(name).querySelector<HTMLElement>('[data-capacity-badge]')!
   const notice = () =>
     root.querySelector<HTMLElement>('[data-capacity-expired]')!
+  const heading = (name: string) =>
+    source(name)
+      .closest('section')!
+      .querySelector('[data-capacity-value-heading]')!.textContent
 
   it('words ages with the largest unit and the next one when not zero', function () {
     expect(formatAge(0)).to.equal('0 seconds')
@@ -67,6 +83,7 @@ describe('capacity reading ages', function () {
     expect(age('compiles')).to.equal('30 seconds')
     expect(source('compiles').dataset.state).to.equal('fresh')
     expect(badge('compiles').textContent!.trim()).to.equal('Fresh')
+    expect(heading('compiles')).to.equal('Count')
     expect(notice().hidden).to.equal(true)
   })
 
@@ -78,11 +95,15 @@ describe('capacity reading ages', function () {
     expect(badge('compiles').classList.contains('bg-warning-light-bg')).to.equal(
       true
     )
+    expect(heading('compiles')).to.equal('Count (stale)')
     expect(source('editors').dataset.state).to.equal('fresh')
+    expect(heading('editors')).to.equal('Count')
     expect(notice().hidden).to.equal(false)
 
     expect(updateReadingAges(root, 30, 21)).to.equal(2)
     expect(source('editors').dataset.state).to.equal('stale')
+    expect(heading('editors')).to.equal('Count (stale)')
+    expect(heading('compiles')).to.equal('Count (stale)')
     expect(age('editors')).to.equal('31 seconds')
   })
 
@@ -90,6 +111,7 @@ describe('capacity reading ages', function () {
     expect(updateReadingAges(root, 30, 60)).to.equal(2)
     expect(age('storage')).to.equal('3 minutes 5 seconds')
     expect(source('storage').dataset.state).to.equal('stale')
+    expect(heading('storage')).to.equal('Count (stale)')
   })
 
   it('leaves an unavailable source without an age', function () {
