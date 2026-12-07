@@ -1,0 +1,23 @@
+% Synthetic project for the project health panel (#49): nested inputs, three
+% \include'd chapters and two .bib files, about 130 pages.
+%
+% Genuine problems: missing2020 is in neither .bib file and is cited in two
+% files; sec:nowhere and tab:summary are never defined; sec:overview is
+% defined in two files; shared2019 is in both .bib files.
+% Valid: citations from both .bib files, and fig:pipeline, made by the
+% custom \figlabel macro.
+\documentclass[11pt]{report}
+\usepackage[T1]{fontenc}
+\usepackage{lipsum}
+\usepackage[numbers]{natbib}
+\usepackage{hyperref}
+\newcommand{\figlabel}[1]{\label{fig:#1}}
+\newcommand{\filler}{\lipsum[1-115]}
+\begin{document}
+\tableofcontents
+\include{chapters/introduction}
+\include{chapters/methods}
+\include{chapters/results}
+\bibliographystyle{plainnat}
+\bibliography{refs/primary,refs/secondary}
+\end{document}

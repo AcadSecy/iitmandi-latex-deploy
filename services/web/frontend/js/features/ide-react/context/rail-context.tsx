@@ -25,6 +25,7 @@ export type RailTabKey =
   | 'full-project-search'
   | 'dimensions'
   | 'workbench'
+  | 'project-health'
 
 export type RailModalKey =
   | 'keyboard-shortcuts'

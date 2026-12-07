@@ -1,0 +1,18 @@
+% The project in main.tex with biblatex and Biber instead of natbib and
+% BibTeX. Biber reports the key in both .bib files with the file but no line.
+\documentclass[11pt]{report}
+\usepackage[T1]{fontenc}
+\usepackage{lipsum}
+\usepackage[backend=biber,natbib=true]{biblatex}
+\addbibresource{refs/primary.bib}
+\addbibresource{refs/secondary.bib}
+\usepackage{hyperref}
+\newcommand{\figlabel}[1]{\label{fig:#1}}
+\newcommand{\filler}{\lipsum[1-115]}
+\begin{document}
+\tableofcontents
+\include{chapters/introduction}
+\include{chapters/methods}
+\include{chapters/results}
+\printbibliography
+\end{document}

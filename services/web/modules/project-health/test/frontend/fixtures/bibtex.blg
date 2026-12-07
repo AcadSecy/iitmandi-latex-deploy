@@ -1,0 +1,56 @@
+This is BibTeX, Version 0.99e (TeX Live 2026)
+Capacity: max_strings=200000, hash_size=200000, hash_prime=170003
+The top-level auxiliary file: output.aux
+A level-1 auxiliary file: chapters/introduction.aux
+A level-1 auxiliary file: chapters/methods.aux
+A level-1 auxiliary file: chapters/results.aux
+The style file: plainnat.bst
+Database file #1: refs/primary.bib
+Database file #2: refs/secondary.bib
+Repeated entry---line 9 of file refs/secondary.bib
+ : @article{shared2019
+ :                    ,
+I'm skipping whatever remains of this entry
+Warning--I didn't find a database entry for "missing2020"
+You've used 3 entries,
+            2773 wiz_defined-function locations,
+            610 strings with 5108 characters,
+and the built_in function-call counts, 923 in all, are:
+= -- 72
+> -- 30
+< -- 3
++ -- 12
+- -- 9
+* -- 49
+:= -- 156
+add.period$ -- 9
+call.type$ -- 3
+change.case$ -- 11
+chr.to.int$ -- 3
+cite$ -- 6
+duplicate$ -- 59
+empty$ -- 95
+format.name$ -- 12
+if$ -- 187
+int.to.chr$ -- 1
+int.to.str$ -- 1
+missing$ -- 5
+newline$ -- 23
+num.names$ -- 12
+pop$ -- 32
+preamble$ -- 1
+purify$ -- 9
+quote$ -- 0
+skip$ -- 38
+stack$ -- 0
+substring$ -- 6
+swap$ -- 3
+text.length$ -- 0
+text.prefix$ -- 0
+top$ -- 0
+type$ -- 23
+warning$ -- 0
+while$ -- 9
+width$ -- 0
+write$ -- 44
+(There was 1 error message)
