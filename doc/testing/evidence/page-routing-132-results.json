@@ -1,0 +1,674 @@
+{
+  "poppler": "24.02.0",
+  "fixtures": [
+    {
+      "file": "two-column.pdf",
+      "routes": {
+        "text": [
+          1
+        ],
+        "mixed": [],
+        "ocr": [],
+        "blank": []
+      },
+      "pages": [
+        {
+          "page": 1,
+          "route": "text",
+          "textLayer": "full",
+          "quality": {
+            "words": 389,
+            "characters": 1543,
+            "unmappedCharacters": 3,
+            "images": 0,
+            "imageShare": 0.0,
+            "scanPpi": null,
+            "inkOutsideText": 0.051,
+            "columns": 2,
+            "mathFonts": [
+              "LMMathExtension10-Regular",
+              "LMMathItalic10-Regular",
+              "LMMathItalic7-Regular",
+              "LMMathSymbols10-Regular",
+              "LMMathSymbols7-Regular"
+            ]
+          },
+          "warnings": [
+            "columns",
+            "math-as-text",
+            "side-by-side",
+            "unmapped-characters",
+            "left-out"
+          ],
+          "ocrRegions": [],
+          "regions": [
+            {
+              "id": "running-left",
+              "kind": "furniture",
+              "expected": "left-out",
+              "routed": "left-out"
+            },
+            {
+              "id": "running-right",
+              "kind": "furniture",
+              "expected": "left-out",
+              "routed": "left-out"
+            },
+            {
+              "id": "title",
+              "kind": "heading",
+              "expected": "text",
+              "routed": "text",
+              "position": 0,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "byline",
+              "kind": "paragraph",
+              "expected": "text",
+              "routed": "text",
+              "position": 6,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "abstract",
+              "kind": "paragraph",
+              "expected": "text",
+              "routed": "text",
+              "position": 12,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "h1",
+              "kind": "heading",
+              "expected": "text",
+              "routed": "text",
+              "position": 64,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "p1",
+              "kind": "paragraph",
+              "expected": "text",
+              "routed": "text",
+              "position": 66,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "p2",
+              "kind": "paragraph",
+              "expected": "text",
+              "routed": "text",
+              "position": 108,
+              "cer": 0.03,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "e1",
+              "kind": "equation",
+              "expected": "text",
+              "routed": "text",
+              "position": 119
+            },
+            {
+              "id": "e1-number",
+              "kind": "equation-number",
+              "expected": "text",
+              "routed": "text"
+            },
+            {
+              "id": "p3",
+              "kind": "paragraph",
+              "expected": "text",
+              "routed": "text",
+              "position": 136,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "e2",
+              "kind": "equation",
+              "expected": "text",
+              "routed": "text",
+              "position": 149
+            },
+            {
+              "id": "e2-number",
+              "kind": "equation-number",
+              "expected": "text",
+              "routed": "text"
+            },
+            {
+              "id": "h2",
+              "kind": "heading",
+              "expected": "text",
+              "routed": "text",
+              "position": 170,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "p4",
+              "kind": "paragraph",
+              "expected": "text",
+              "routed": "text",
+              "position": 172,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "e3",
+              "kind": "equation",
+              "expected": "text",
+              "routed": "text",
+              "position": 185
+            },
+            {
+              "id": "e3-number",
+              "kind": "equation-number",
+              "expected": "text",
+              "routed": "text"
+            },
+            {
+              "id": "p5",
+              "kind": "paragraph",
+              "expected": "text",
+              "routed": "text",
+              "position": 219,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "p6",
+              "kind": "paragraph",
+              "expected": "text",
+              "routed": "text",
+              "position": 240,
+              "cer": 0.015,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "caption1",
+              "kind": "caption",
+              "expected": "text",
+              "routed": "text",
+              "position": 281,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "table1",
+              "kind": "table",
+              "expected": "text",
+              "routed": "text",
+              "position": 288,
+              "cer": 0.203,
+              "cerIgnoringSpaces": 0.173
+            },
+            {
+              "id": "h3",
+              "kind": "heading",
+              "expected": "text",
+              "routed": "text",
+              "position": 319,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "p7",
+              "kind": "paragraph",
+              "expected": "text",
+              "routed": "text",
+              "position": 321,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "p8",
+              "kind": "paragraph",
+              "expected": "text",
+              "routed": "text",
+              "position": 355,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "page-number",
+              "kind": "furniture",
+              "expected": "left-out",
+              "routed": "left-out"
+            }
+          ],
+          "readingOrder": {
+            "expected": [
+              "title",
+              "byline",
+              "abstract",
+              "h1",
+              "p1",
+              "p2",
+              "e1",
+              "p3",
+              "e2",
+              "h2",
+              "p4",
+              "e3",
+              "p5",
+              "p6",
+              "caption1",
+              "table1",
+              "h3",
+              "p7",
+              "p8"
+            ],
+            "routed": [
+              "title",
+              "byline",
+              "abstract",
+              "h1",
+              "p1",
+              "p2",
+              "e1",
+              "p3",
+              "e2",
+              "h2",
+              "p4",
+              "e3",
+              "p5",
+              "p6",
+              "caption1",
+              "table1",
+              "h3",
+              "p7",
+              "p8"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "file": "mixed-scan.pdf",
+      "routes": {
+        "text": [
+          1
+        ],
+        "mixed": [
+          3
+        ],
+        "ocr": [
+          2
+        ],
+        "blank": []
+      },
+      "pages": [
+        {
+          "page": 1,
+          "route": "text",
+          "textLayer": "full",
+          "quality": {
+            "words": 78,
+            "characters": 292,
+            "unmappedCharacters": 0,
+            "images": 0,
+            "imageShare": 0.0,
+            "scanPpi": null,
+            "inkOutsideText": 0.004,
+            "columns": 1,
+            "mathFonts": [
+              "LMMathExtension10-Regular",
+              "LMMathItalic10-Regular",
+              "LMMathItalic8-Regular",
+              "LMMathSymbols10-Regular",
+              "LMMathSymbols8-Regular"
+            ]
+          },
+          "warnings": [
+            "math-as-text",
+            "side-by-side",
+            "left-out"
+          ],
+          "ocrRegions": [],
+          "regions": [
+            {
+              "id": "title",
+              "kind": "heading",
+              "expected": "text",
+              "routed": "text",
+              "position": 0,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "intro",
+              "kind": "paragraph",
+              "expected": "text",
+              "routed": "text",
+              "position": 5,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "q1",
+              "kind": "heading",
+              "expected": "text",
+              "routed": "text",
+              "position": 26,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "q1-text",
+              "kind": "paragraph",
+              "expected": "text",
+              "routed": "text",
+              "position": 28,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "q1-eq",
+              "kind": "equation",
+              "expected": "text",
+              "routed": "text",
+              "position": 42
+            },
+            {
+              "id": "q2",
+              "kind": "heading",
+              "expected": "text",
+              "routed": "text",
+              "position": 52,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "q2-text",
+              "kind": "paragraph",
+              "expected": "text",
+              "routed": "text",
+              "position": 54,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "q2-eq",
+              "kind": "equation",
+              "expected": "text",
+              "routed": "text",
+              "position": 64
+            },
+            {
+              "id": "page-1",
+              "kind": "furniture",
+              "expected": "left-out",
+              "routed": "left-out"
+            }
+          ],
+          "readingOrder": {
+            "expected": [
+              "title",
+              "intro",
+              "q1",
+              "q1-text",
+              "q1-eq",
+              "q2",
+              "q2-text",
+              "q2-eq"
+            ],
+            "routed": [
+              "title",
+              "intro",
+              "q1",
+              "q1-text",
+              "q1-eq",
+              "q2",
+              "q2-text",
+              "q2-eq"
+            ]
+          }
+        },
+        {
+          "page": 2,
+          "route": "ocr",
+          "textLayer": "none",
+          "quality": {
+            "words": 0,
+            "characters": 0,
+            "unmappedCharacters": 0,
+            "images": 1,
+            "imageShare": 1.0,
+            "scanPpi": 150,
+            "skewDegrees": 1.05
+          },
+          "warnings": [
+            "no-text-layer",
+            "low-resolution",
+            "skewed"
+          ],
+          "ocrRegions": [
+            [
+              0.0,
+              0.0,
+              595.28,
+              841.89
+            ]
+          ],
+          "regions": [
+            {
+              "id": "q3",
+              "kind": "heading",
+              "expected": "ocr",
+              "routed": "ocr",
+              "position": 0
+            },
+            {
+              "id": "q3-text",
+              "kind": "paragraph",
+              "expected": "ocr",
+              "routed": "ocr",
+              "position": 0
+            },
+            {
+              "id": "q3-caption",
+              "kind": "caption",
+              "expected": "ocr",
+              "routed": "ocr",
+              "position": 0
+            },
+            {
+              "id": "q3-table",
+              "kind": "table",
+              "expected": "ocr",
+              "routed": "ocr",
+              "position": 0
+            },
+            {
+              "id": "q3-text2",
+              "kind": "paragraph",
+              "expected": "ocr",
+              "routed": "ocr",
+              "position": 0
+            },
+            {
+              "id": "q3-eq",
+              "kind": "equation",
+              "expected": "ocr",
+              "routed": "ocr",
+              "position": 0
+            },
+            {
+              "id": "q4",
+              "kind": "heading",
+              "expected": "ocr",
+              "routed": "ocr",
+              "position": 0
+            },
+            {
+              "id": "q4-text",
+              "kind": "paragraph",
+              "expected": "ocr",
+              "routed": "ocr",
+              "position": 0
+            },
+            {
+              "id": "q4-eq",
+              "kind": "equation",
+              "expected": "ocr",
+              "routed": "ocr",
+              "position": 0
+            },
+            {
+              "id": "page-2",
+              "kind": "furniture",
+              "expected": "ocr",
+              "routed": "ocr"
+            }
+          ],
+          "readingOrder": {
+            "expected": [
+              "q3",
+              "q3-text",
+              "q3-caption",
+              "q3-table",
+              "q3-text2",
+              "q3-eq",
+              "q4",
+              "q4-text",
+              "q4-eq"
+            ],
+            "routed": [
+              "q3",
+              "q3-text",
+              "q3-caption",
+              "q3-table",
+              "q3-text2",
+              "q3-eq",
+              "q4",
+              "q4-text",
+              "q4-eq"
+            ]
+          }
+        },
+        {
+          "page": 3,
+          "route": "mixed",
+          "textLayer": "partial",
+          "quality": {
+            "words": 28,
+            "characters": 106,
+            "unmappedCharacters": 0,
+            "images": 1,
+            "imageShare": 0.058,
+            "scanPpi": 150,
+            "inkOutsideText": 0.242,
+            "columns": 1,
+            "mathFonts": [
+              "LMMathExtension10-Regular",
+              "LMMathItalic10-Regular",
+              "LMMathItalic8-Regular"
+            ]
+          },
+          "warnings": [
+            "partial-text-layer",
+            "low-resolution",
+            "math-as-text",
+            "left-out"
+          ],
+          "ocrRegions": [
+            [
+              72.0,
+              113.0,
+              208.0,
+              122.4
+            ],
+            [
+              245.5,
+              132.4,
+              349.1,
+              162.0
+            ]
+          ],
+          "regions": [
+            {
+              "id": "q5",
+              "kind": "heading",
+              "expected": "text",
+              "routed": "text",
+              "position": 0,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "q5-text",
+              "kind": "paragraph",
+              "expected": "text",
+              "routed": "text",
+              "position": 2,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "q5-pasted-text",
+              "kind": "paragraph",
+              "expected": "ocr",
+              "routed": "ocr",
+              "position": 11
+            },
+            {
+              "id": "q5-pasted-eq",
+              "kind": "equation",
+              "expected": "ocr",
+              "routed": "ocr",
+              "position": 12
+            },
+            {
+              "id": "q5-text2",
+              "kind": "paragraph",
+              "expected": "text",
+              "routed": "text",
+              "position": 13,
+              "cer": 0.0,
+              "cerIgnoringSpaces": 0.0
+            },
+            {
+              "id": "q5-eq",
+              "kind": "equation",
+              "expected": "text",
+              "routed": "text",
+              "position": 22
+            },
+            {
+              "id": "page-3",
+              "kind": "furniture",
+              "expected": "left-out",
+              "routed": "left-out"
+            }
+          ],
+          "readingOrder": {
+            "expected": [
+              "q5",
+              "q5-text",
+              "q5-pasted-text",
+              "q5-pasted-eq",
+              "q5-text2",
+              "q5-eq"
+            ],
+            "routed": [
+              "q5",
+              "q5-text",
+              "q5-pasted-text",
+              "q5-pasted-eq",
+              "q5-text2",
+              "q5-eq"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
