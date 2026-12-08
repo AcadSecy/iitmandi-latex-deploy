@@ -162,7 +162,9 @@ function getOAuth2Url() {
 function exchangeCodeForToken(code) {
   return fetchGitHubJson(`${GITHUB_URL}/login/oauth/access_token`, {
     method: 'POST',
-    headers: buildHeaders(),
+    // github.com replies form-encoded here unless Accept is application/json;
+    // the REST media type from buildHeaders gets text, which fetchJson cannot parse.
+    headers: { ...buildHeaders(), Accept: 'application/json' },
     json: {
       code,
       client_id: Settings.githubSync.clientID,
