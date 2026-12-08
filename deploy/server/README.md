@@ -40,6 +40,16 @@ exist before is removed, so the same command can be run again. Database
 migrations are not undone by an image rollback; take a full backup before
 schema upgrades.
 
+Each deployment interrupts everyone signed in. The old container closes the
+site, sends open editors to the Maintenance page after about 15 seconds,
+writes their edits to MongoDB and stops; pages then fail until the new
+container answers, about 40 seconds after the stop on a quiet server and over
+3 minutes when the server is busy. Text is
+kept, but a compile in progress is lost, compiles can fail for up to half a
+minute more, and users have to reload the page themselves.
+[`doc/testing/deploy-interruption-119.md`](../../doc/testing/deploy-interruption-119.md)
+has the measurements and a proposed deployment window.
+
 Before it changes `compose/`, each deployment attempt copies it to
 `/srv/iitmandi-latex/deploy/before-<date>-<time>-<suffix>/compose`. These
 copies are not pruned automatically. `last-success.json` records, as
