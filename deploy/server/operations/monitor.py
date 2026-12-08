@@ -1,107 +1,609 @@
 #!/usr/bin/env python3
-"""Local health alerts in operations/health.json and the system journal.
-No outbound notification destination is configured. Monitor itself is local,
-so an external uptime monitor is still required to detect total host failure.
+"""Server health checks with deduplicated alerts and recovery notices.
+
+Cron runs this every five minutes. Each run writes the current reading to
+operations/health.json, logs readings that changed and exits 1 while anything
+is unhealthy. Problems are tracked by a stable key in
+operations/alert-state.json, so a failure that lasts many check intervals
+produces one alert, a reminder every ALERT_REPEAT_HOURS and one recovery
+notice. Notices go to standard output (the system journal under cron), to
+operations/alert-events.jsonl and to the destinations set in
+operations/alert.env (see README.md). The monitor runs on the same host, so an
+external uptime monitor is still required to detect total host failure.
+
+  monitor.py               run one check
+  monitor.py --test-alert  send a test notice to the configured destinations
+
+Run it as the owner of operations/ (the deploy user, whose crontab runs it).
 """
+import datetime
+import fcntl
 import json
 import os
 from pathlib import Path
+import pwd
 import re
+import shlex
 import shutil
+import socket
 import subprocess
+import sys
 import time
+import urllib.error
 import urllib.request
 
 ROOT = Path(os.environ.get('LATEX_ROOT', '/srv/iitmandi-latex'))
+STATUS_URL = os.environ.get('MONITOR_STATUS_URL', 'http://127.0.0.1:8080/status')
+CONTAINERS = [name.strip() for name in os.environ.get(
+    'MONITOR_CONTAINERS',
+    'iitmandi-latex,iitmandi-latex-mongo,iitmandi-latex-redis,iitmandi-latex-ldap',
+).split(',') if name.strip()]
+MEMINFO = Path('/proc/meminfo')
+JOURNAL_TAG = 'iitmandi-latex-monitor'
+OUTBOX_LIMIT = 20
+COMMAND_TIMEOUT = 30
+EVENTS_LIMIT_BYTES = 512 * 1024
+IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30), 'IST')
 
-def backup_issues(store, data):
-    """Last success must be recent and still on disk; failed attempts and
-    snapshots dated in the future need review."""
-    issues = []
+# Settings read from operations/alert.env, with their defaults.
+SETTINGS = {
+    'ALERT_ENVIRONMENT': '',
+    'ALERT_AFTER_CHECKS': '2',
+    'CLEAR_AFTER_CHECKS': '2',
+    'ALERT_REPEAT_HOURS': '12',
+    'ALERT_WEBHOOK_URL': '',
+    'ALERT_WEBHOOK_FORMAT': 'json',
+    'ALERT_COMMAND': '',
+}
+
+
+def fetch_status():
     try:
-        backup = json.loads((store/'last-success.json').read_text())
-        data['backup_age_hours'] = round((time.time()-backup['created_at'])/3600,2)
+        with urllib.request.urlopen(STATUS_URL, timeout=10) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        # urlopen raises for every status other than 2xx; the app answered.
+        e.close()
+        return e.code
+
+
+def inspect_containers():
+    r = subprocess.run(['docker', 'inspect', *CONTAINERS], capture_output=True, text=True, timeout=15)
+    found = json.loads(r.stdout) if r.stdout.strip() else []
+    if r.returncode and not found:
+        raise RuntimeError((r.stderr.strip() or 'docker inspect exit status %d' % r.returncode)[-300:])
+    return found
+
+
+def read_meminfo():
+    return dict((k, int(v.split()[0])) for k, v in
+                (line.split(':', 1) for line in MEMINFO.read_text().splitlines()))
+
+
+def read_json(path):
+    return json.loads(path.read_text())
+
+
+def write_json(path, value):
+    tmp = path.with_name(path.name + '.tmp')
+    tmp.write_text(json.dumps(value, indent=2) + '\n')
+    tmp.replace(path)
+
+
+def backup_problems(store, data, now):
+    """Last success must be recent and still on disk; failed attempts and
+    snapshots dated in the future need review. Returns {problem key: message}."""
+    problems = {}
+    try:
+        backup = read_json(store / 'last-success.json')
+        data['backup_age_hours'] = round((now - backup['created_at']) / 3600, 2)
         if data['backup_age_hours'] > 30:
-            issues.append('backup older than 30 hours')
-        if not (Path(backup['snapshot'])/'manifest.json').is_file():
-            issues.append('last successful backup snapshot is missing')
+            problems['backup'] = 'backup older than 30 hours'
+        if not (Path(backup['snapshot']) / 'manifest.json').is_file():
+            problems['backup-snapshot'] = 'last successful backup snapshot is missing'
     except (OSError, ValueError, KeyError, TypeError):
-        issues.append('no successful scheduled backup recorded')
+        problems['backup'] = 'no successful scheduled backup recorded'
     try:
         failed = sorted(p.name for p in store.glob('*.partial') if p.is_dir())
     except OSError:
         failed = []
     data['failed_backup_attempts'] = failed
     if failed:
-        issues.append(f'{len(failed)} failed backup attempt(s) kept in {store} for review')
+        problems['backup-partial'] = '%d failed backup attempt(s) kept in %s for review' % (len(failed), store)
     # Named while the clock was ahead: rotation never deletes these, so they need review.
-    now = time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())
+    stamp = time.strftime('%Y%m%dT%H%M%SZ', time.gmtime(now))
     try:
         future = sorted(p.name for p in store.iterdir()
-                        if p.is_dir() and re.fullmatch(r'\d{8}T\d{6}Z', p.name) and p.name > now)
+                        if p.is_dir() and re.fullmatch(r'\d{8}T\d{6}Z', p.name) and p.name > stamp)
     except OSError:
         future = []
     data['future_backup_snapshots'] = future
     if future:
-        issues.append(f'{len(future)} backup snapshot(s) in {store} are dated in the future; '
-                      'rotation keeps them until they are reviewed')
-    return issues
+        problems['backup-future'] = ('%d backup snapshot(s) in %s are dated in the future; '
+                                     'rotation keeps them until they are reviewed' % (len(future), store))
+    return problems
 
-def check():
-    issues = []
-    data = {'at':time.time(), 'off_host_backup':False}
+
+def collect(now, problems=None):
+    """Take one reading. Returns (reading, {stable problem key: message})."""
+    problems = dict(problems or {})
+    data = {'at': now, 'off_host_backup': False}
     try:
-        with urllib.request.urlopen('http://127.0.0.1:8080/status', timeout=10) as r:
-            if r.status != 200:
-                issues.append('HTTP status unhealthy')
+        data['http_status'] = fetch_status()
+        if data['http_status'] != 200:
+            problems['http'] = 'HTTP status unhealthy (%s)' % data['http_status']
     except Exception as e:
-        issues.append('HTTP status unavailable: '+str(e))
+        data['http_status'] = None
+        problems['http'] = 'HTTP status unavailable: ' + str(e)
     try:
-        result = subprocess.check_output(['docker','inspect', 'iitmandi-latex',
-            'iitmandi-latex-mongo','iitmandi-latex-redis','iitmandi-latex-ldap'],timeout=15)
-        containers = json.loads(result)
-        data['containers'] = {c['Name'].lstrip('/'):c['State']['Status'] for c in containers}
+        containers = inspect_containers()
+        data['containers'] = {c['Name'].lstrip('/'): c['State']['Status'] for c in containers}
         for c in containers:
-            if not c['State']['Running'] or c['State'].get('Health',{}).get('Status','healthy') == 'unhealthy':
-                issues.append(c['Name']+' is not healthy')
+            name = c['Name'].lstrip('/')
+            if name == CONTAINERS[0]:
+                data['app_image'] = c.get('Config', {}).get('Image')
+            health = c['State'].get('Health', {}).get('Status', 'healthy')
+            if not c['State']['Running'] or health == 'unhealthy':
+                shown = health if c['State']['Running'] else c['State']['Status']
+                problems['container:' + name] = '%s is not healthy (%s)' % (name, shown)
+        for name in CONTAINERS:
+            if name not in data['containers']:
+                problems['container:' + name] = name + ' is missing'
     except Exception as e:
-        issues.append('container inspection failed: '+str(e))
-    usage = shutil.disk_usage(ROOT)
-    data['disk_used_percent'] = round(100 * usage.used/usage.total,2)
-    data['disk_free_gib'] = round(usage.free/1024**3,2)
-    if usage.used/usage.total >= .80 or usage.free < 20*1024**3:
-        issues.append('disk storage threshold exceeded')
-    memory = dict((k,int(v.split()[0])) for k,v in
-                  (line.split(':',1) for line in Path('/proc/meminfo').read_text().splitlines()))
-    data['memory_available_percent'] = round(100*memory['MemAvailable']/memory['MemTotal'],2)
-    if data['memory_available_percent'] < 15:
-        issues.append('less than 15% host memory available')
-    issues += backup_issues(ROOT/'backups/scheduled', data)
+        problems['containers'] = 'container inspection failed: ' + str(e)
     try:
-        restore = json.loads((ROOT/'operations/last-restore-test.json').read_text())
-        if time.time()-restore['at'] > 8*86400 or not restore['ok']:
-            issues.append('restore verification overdue or failed')
-    except (OSError,ValueError):
-        issues.append('no successful restore verification recorded')
-    for job in ('backup','restore'):
-        attempt=ROOT/'operations'/(job+'-attempt.json')
+        usage = shutil.disk_usage(ROOT)
+        data['disk_used_percent'] = round(100 * usage.used / usage.total, 2)
+        data['disk_free_gib'] = round(usage.free / 1024**3, 2)
+        if usage.used / usage.total >= .80 or usage.free < 20 * 1024**3:
+            problems['disk'] = 'disk storage threshold exceeded'
+    except OSError as e:
+        problems['disk'] = 'disk usage unavailable: ' + str(e)
+    try:
+        memory = read_meminfo()
+        data['memory_available_percent'] = round(100 * memory['MemAvailable'] / memory['MemTotal'], 2)
+        if data['memory_available_percent'] < 15:
+            problems['memory'] = 'less than 15% host memory available'
+    except (OSError, ValueError, KeyError, ZeroDivisionError) as e:
+        problems['memory'] = 'memory reading unavailable: ' + str(e)
+    problems.update(backup_problems(ROOT / 'backups/scheduled', data, now))
+    try:
+        restore = read_json(ROOT / 'operations/last-restore-test.json')
+        if now - restore['at'] > 8 * 86400 or not restore['ok']:
+            problems['restore'] = 'restore verification overdue or failed'
+    except (OSError, ValueError, KeyError, TypeError):
+        problems['restore'] = 'no successful restore verification recorded'
+    for job in ('backup', 'restore'):
+        attempt = ROOT / 'operations' / (job + '-attempt.json')
         if attempt.exists():
-            status=json.loads(attempt.read_text())
-            if status['state']=='failed':
-                issues.append(job+' job failed; inspect journal logs')
-            elif status['state']=='running' and time.time()-status['at']>1200:
-                issues.append(job+' job stalled')
-    data['alerts'] = issues
-    data['healthy'] = not issues
-    state = ROOT/'operations'
-    state.mkdir(mode=0o700, exist_ok=True)
-    previous = json.loads((state/'health.json').read_text()) if (state/'health.json').exists() else {}
-    tmp = state/'health.json.tmp'
-    tmp.write_text(json.dumps(data,indent=2)+'\n')
-    tmp.replace(state/'health.json')
-    if issues != previous.get('alerts'):
-        print(json.dumps(data))
-    return not issues
+            try:
+                status = read_json(attempt)
+                state, started = status['state'], float(status['at'])
+            except (OSError, ValueError, KeyError, TypeError):
+                problems[job + '-job'] = job + ' job status unreadable'
+                continue
+            if state == 'failed':
+                problems[job + '-job'] = job + ' job failed; inspect journal logs'
+            elif state == 'running' and now - started > 1200:
+                problems[job + '-job'] = job + ' job stalled'
+    data['alerts'] = list(problems.values())
+    data['healthy'] = not problems
+    return data, problems
+
+
+def load_config(path):
+    """Read operations/alert.env. Returns (settings, problem message or None).
+
+    A file that exists but cannot be read leaves the defaults in place and is
+    reported as a problem, so the checks still run. Its contents are never
+    printed.
+    """
+    config = dict(SETTINGS)
+    problem = None
+    try:
+        text = path.read_text(encoding='utf-8')
+    except FileNotFoundError:
+        text = ''
+    except (OSError, UnicodeDecodeError) as e:
+        reason = 'not UTF-8 text' if isinstance(e, UnicodeDecodeError) else e.strerror or type(e).__name__
+        print('%s could not be read (%s); using the default settings and no alert destination'
+              % (path, reason))
+        problem = 'alert settings unreadable: %s (%s)' % (path.name, reason)
+        text = ''
+    else:
+        if path.stat().st_mode & 0o077:
+            print(str(path) + ' is readable by other users; restrict it with chmod 600')
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith('#'):
+            continue
+        key, sep, value = line.partition('=')
+        key, value = key.strip(), value.strip()
+        if not sep or key not in SETTINGS:
+            print('%s line %d ignored: not a known setting' % (path, number))
+            continue
+        if len(value) > 1 and value[0] == value[-1] and value[0] in '"\'':
+            value = value[1:-1]
+        config[key] = value
+    for key, low, kind in (('ALERT_AFTER_CHECKS', 1, int), ('CLEAR_AFTER_CHECKS', 1, int),
+                           ('ALERT_REPEAT_HOURS', 0, float)):
+        try:
+            config[key] = kind(config[key])
+            if config[key] < low:
+                raise ValueError
+        except ValueError:
+            print('%s: %s must be a number of at least %d; using %s' % (path, key, low, SETTINGS[key]))
+            config[key] = kind(SETTINGS[key])
+    if config['ALERT_WEBHOOK_FORMAT'] not in ('json', 'text'):
+        print('%s: ALERT_WEBHOOK_FORMAT must be json or text; using json' % path)
+        config['ALERT_WEBHOOK_FORMAT'] = 'json'
+    return config, problem
+
+
+# Delivery destinations. Each factory returns a sender for the configuration,
+# or None when it is not configured. A sender raises if delivery failed.
+SINKS = {}
+
+
+def sink(name):
+    def register(factory):
+        SINKS[name] = factory
+        return factory
+    return register
+
+
+@sink('webhook')
+def webhook_sink(config):
+    url = config['ALERT_WEBHOOK_URL']
+    if not url:
+        return None
+
+    def send(event):
+        if config['ALERT_WEBHOOK_FORMAT'] == 'text':
+            body = event['text'].encode()
+            headers = {'Content-Type': 'text/plain; charset=utf-8',
+                       'Title': event['subject'].encode('ascii', 'replace').decode()}
+        else:
+            body = json.dumps({'text': event['subject'] + '\n\n' + event['text']}).encode()
+            headers = {'Content-Type': 'application/json'}
+        request = urllib.request.Request(url, data=body, headers=headers, method='POST')
+        try:
+            with urllib.request.urlopen(request, timeout=10) as r:
+                if not 200 <= r.status < 300:
+                    raise RuntimeError('HTTP %d' % r.status)
+        except urllib.error.HTTPError as e:
+            e.close()
+            raise RuntimeError('HTTP Error %d: %s' % (e.code, e.reason)) from None
+    return send
+
+
+@sink('command')
+def command_sink(config):
+    if not config['ALERT_COMMAND']:
+        return None
+    argv = shlex.split(config['ALERT_COMMAND'])
+
+    def send(event):
+        env = dict(os.environ, ALERT_SUBJECT=event['subject'], ALERT_KIND=event['kind'])
+        # The texts of TimeoutExpired and OSError name the command and its
+        # arguments, so they are replaced with ones that do not.
+        try:
+            r = subprocess.run(argv, input=event['text'], text=True, errors='replace', env=env,
+                               capture_output=True, timeout=COMMAND_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError('timed out after %g s' % COMMAND_TIMEOUT) from None
+        except OSError as e:
+            raise RuntimeError('could not start: ' + (e.strerror or type(e).__name__)) from None
+        if r.returncode:
+            raise RuntimeError('exit status %d %s' % (r.returncode, r.stderr.strip()[-200:]))
+    return send
+
+
+def configured_sinks(config):
+    senders = {}
+    for name, factory in SINKS.items():
+        try:
+            send = factory(config)
+        except Exception as e:
+            print('Alert destination %s is misconfigured: %s' % (name, redact(e, config)))
+            continue
+        if send is not None:
+            senders[name] = send
+    return senders
+
+
+def redact(error, config):
+    text = str(error)
+    for key in ('ALERT_WEBHOOK_URL', 'ALERT_COMMAND'):
+        if config[key]:
+            text = text.replace(config[key], '<' + key + '>')
+    return text
+
+
+def stamp(t):
+    utc = datetime.datetime.fromtimestamp(t, datetime.timezone.utc)
+    return utc.strftime('%Y-%m-%d %H:%M UTC') + utc.astimezone(IST).strftime(' (%H:%M IST)')
+
+
+def duration(seconds):
+    minutes = int(seconds // 60)
+    if minutes < 60:
+        return '%d min' % minutes
+    if minutes < 48 * 60:
+        return '%d h %d min' % (minutes // 60, minutes % 60)
+    return '%d d %d h' % (minutes // 1440, minutes % 1440 // 60)
+
+
+def unchecked(key, problems):
+    """True when the check that owns this key could not run this time.
+
+    While Docker cannot be asked, a stopped container is neither failing nor
+    passing, so it must not count towards its recovery.
+    """
+    return key.startswith('container:') and 'containers' in problems
+
+
+def track(state, problems, now, config):
+    """Advance per-problem counters. Returns (new, reminders, resolved).
+
+    A problem is raised once it has failed ALERT_AFTER_CHECKS checks and is
+    cleared after CLEAR_AFTER_CHECKS passing checks in a row, so a one-off
+    blip never alerts and a flapping dependency neither stays silent nor
+    sends an alert and a recovery on every check. Open problems share one
+    reminder clock: any notice that lists them restarts it, so an incident is
+    reminded once every ALERT_REPEAT_HOURS however many problems it has.
+    """
+    repeat = config['ALERT_REPEAT_HOURS'] * 3600
+    tracked = state.setdefault('problems', {})
+    new, resolved = [], []
+    for key, message in problems.items():
+        p = tracked.setdefault(key, {'since': now, 'failures': 0, 'alerted_at': None})
+        p.update(message=message, last_failed=now, passes=0)
+        p['failures'] += 1
+        if p['alerted_at'] is None and p['failures'] >= config['ALERT_AFTER_CHECKS']:
+            p['alerted_at'] = p['reminded_at'] = now
+            new.append(key)
+    for key, p in list(tracked.items()):
+        if key in problems or unchecked(key, problems):
+            continue
+        p['passes'] = p.get('passes', 0) + 1
+        if p['passes'] >= config['CLEAR_AFTER_CHECKS']:
+            del tracked[key]
+            if p['alerted_at'] is None:
+                print('Cleared before alerting: ' + p['message'])
+            else:
+                resolved.append(dict(p, key=key))
+    open_keys = [k for k, p in tracked.items() if p['alerted_at'] is not None]
+    reminders = [k for k in open_keys if repeat and not tracked[k].get('passes')
+                 and now - tracked[k]['reminded_at'] >= repeat]
+    if new or resolved or reminders:
+        for k in open_keys:
+            tracked[k]['reminded_at'] = now
+    return new, reminders, resolved
+
+
+def reading_lines(data):
+    status = data.get('http_status')
+    containers = data.get('containers')
+    backup = data.get('backup_age_hours')
+    lines = [
+        '  app HTTP status: ' + (str(status) if status is not None else 'no response'),
+        '  containers: ' + (', '.join(n + ' ' + s for n, s in containers.items())
+                            if containers else 'not inspected'),
+        '  disk: %s%% used, %s GiB free' % (data.get('disk_used_percent', '?'),
+                                            data.get('disk_free_gib', '?')),
+        '  memory: %s%% available' % data.get('memory_available_percent', '?'),
+        '  last successful backup: ' + ('%.1f h ago' % backup if backup is not None
+                                        else 'none recorded'),
+    ]
+    if data.get('app_image'):
+        lines.append('  build: ' + data['app_image'])
+    return lines
+
+
+def make_event(kind, now, data, tracked, new, resolved, config):
+    open_keys = [k for k, p in tracked.items() if p['alerted_at'] is not None]
+    unconfirmed = [k for k, p in tracked.items() if p['alerted_at'] is None and not p['passes']]
+    heads = {
+        'alert': 'ALERT: ' + '; '.join(tracked[k]['message'] for k in new),
+        'reminder': 'STILL FAILING: ' + '; '.join(tracked[k]['message'] for k in open_keys),
+        'partial-recovery': 'PARTLY RECOVERED: %d problem(s) still open' % len(open_keys),
+        'recovery': 'RECOVERED: alerted problems have cleared',
+        'test': 'TEST: alert delivery check',
+    }
+    environment = config['ALERT_ENVIRONMENT'] or 'IIT Mandi LaTeX on ' + socket.gethostname()
+    subject = '[%s] %s' % (environment, heads[kind])
+    if len(subject) > 200:
+        subject = subject[:197] + '...'
+
+    def item(p):
+        return '- %s (since %s, %d failing checks)' % (p['message'], stamp(p['since']), p['failures'])
+    lines = []
+    if kind == 'test':
+        lines.append('Test notice sent with monitor.py --test-alert. No action is needed.')
+    if new:
+        lines += ['New problems:'] + [item(tracked[k]) for k in new]
+    still = [k for k in open_keys if k not in new]
+    if still:
+        lines += ['Still failing:'] + [item(tracked[k]) for k in still]
+    if resolved:
+        lines.append('Recovered:')
+        for p in resolved:
+            lines.append('- %s (failing for %s, %s to %s, %d failing checks)' % (
+                p['message'], duration(p['last_failed'] - p['since']), stamp(p['since']),
+                stamp(p['last_failed']), p['failures']))
+    if unconfirmed:
+        lines += ['Not yet confirmed:'] + ['- ' + tracked[k]['message'] for k in unconfirmed]
+    lines += ['', 'Reading at ' + stamp(now) + ':'] + reading_lines(data)
+    lines += ['', 'Details: %s and journalctl -t %s' % (ROOT / 'operations/health.json', JOURNAL_TAG)]
+    return {'at': now, 'kind': kind, 'subject': subject, 'text': '\n'.join(lines) + '\n',
+            'new': new, 'open': open_keys, 'resolved': [p['key'] for p in resolved]}
+
+
+def record(state_dir, entry):
+    events = state_dir / 'alert-events.jsonl'
+    if events.exists() and events.stat().st_size > EVENTS_LIMIT_BYTES:
+        # Keep the newest lines that fit in half the limit.
+        kept, size = [], 0
+        for line in reversed(events.read_text().splitlines()):
+            size += len(line) + 1
+            if size > EVENTS_LIMIT_BYTES // 2:
+                break
+            kept.append(line)
+        tmp = events.with_name(events.name + '.tmp')
+        tmp.write_text(''.join(line + '\n' for line in reversed(kept)))
+        tmp.replace(events)
+    with events.open('a') as f:
+        f.write(json.dumps(entry) + '\n')
+
+
+def announce(event):
+    print('NOTICE ' + event['subject'])
+    for line in event['text'].splitlines():
+        if line:
+            print('  ' + line)
+
+
+def deliver(state, state_dir, event, config, now):
+    """Queue the event for each destination and send everything pending.
+
+    Undelivered notices stay in the state file and are retried on the next
+    check, oldest first, so a recovery never arrives before its alert.
+    """
+    senders = configured_sinks(config)
+    outbox = state.setdefault('outbox', [])
+    if event is not None:
+        if senders:
+            outbox.append(dict(event, pending=sorted(senders)))
+        else:
+            print('No alert destination is configured in %s; this notice is only in the '
+                  'journal and alert-events.jsonl' % (state_dir / 'alert.env'))
+    while len(outbox) > OUTBOX_LIMIT:
+        # Drop reminders first, and never the oldest alert: after a long
+        # outage of the destination the person still learns what happened.
+        kinds = [queued['kind'] for queued in outbox]
+        if 'reminder' in kinds:
+            index = kinds.index('reminder')
+        else:
+            index = 1 if kinds[0] == 'alert' else 0
+        dropped = outbox.pop(index)
+        print('Dropped undelivered notice from %s: %s' % (stamp(dropped['at']), dropped['subject']))
+    failed = set()
+    for queued in list(outbox):
+        for name in list(queued['pending']):
+            if name not in senders:
+                print('Destination %s is no longer configured; not resending %s' % (name, queued['subject']))
+                queued['pending'].remove(name)
+                continue
+            if name in failed:
+                continue
+            try:
+                senders[name](queued)
+            except Exception as e:
+                failed.add(name)
+                error = redact(e, config)
+                print('Alert delivery via %s failed, retrying next check: %s' % (name, error))
+                record(state_dir, {'at': now, 'delivery': name, 'event_at': queued['at'],
+                                   'kind': queued['kind'], 'ok': False, 'error': error})
+                continue
+            queued['pending'].remove(name)
+            print('Alert delivered via %s: %s' % (name, queued['subject']))
+            record(state_dir, {'at': now, 'delivery': name, 'event_at': queued['at'],
+                               'kind': queued['kind'], 'ok': True})
+        if not queued['pending']:
+            outbox.remove(queued)
+
+
+def send_test(state_dir, config, data, now):
+    event = make_event('test', now, data, {}, [], [], config)
+    announce(event)
+    record(state_dir, event)
+    senders = configured_sinks(config)
+    if not senders:
+        print('No alert destination is configured in ' + str(state_dir / 'alert.env'))
+        return False
+    ok = True
+    for name, send in sorted(senders.items()):
+        try:
+            send(event)
+        except Exception as e:
+            ok = False
+            error = redact(e, config)
+            print('Test alert via %s failed: %s' % (name, error))
+            record(state_dir, {'at': now, 'delivery': name, 'event_at': now, 'kind': 'test',
+                               'ok': False, 'error': error})
+            continue
+        print('Test alert delivered via ' + name)
+        record(state_dir, {'at': now, 'delivery': name, 'event_at': now, 'kind': 'test', 'ok': True})
+    return ok
+
+
+def load_state(path):
+    try:
+        state = read_json(path)
+        if isinstance(state, dict):
+            return state
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        pass
+    print('Alert state %s was unreadable; starting again' % path)
+    return {}
+
+
+def user_name(uid):
+    try:
+        return pwd.getpwuid(uid).pw_name
+    except KeyError:
+        return 'uid %d' % uid
+
+
+def run(argv=()):
+    now = time.time()
+    state_dir = ROOT / 'operations'
+    state_dir.mkdir(mode=0o700, exist_ok=True)
+    owner = state_dir.stat().st_uid
+    if owner != os.geteuid():
+        # Files created as another user (often root) would stop the cron run,
+        # which runs as the owner of the operations directory.
+        print('Run monitor.py as %s, the owner of %s, not as %s'
+              % (user_name(owner), state_dir, user_name(os.geteuid())))
+        return False
+    with open(state_dir / 'monitor.lock', 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        config, config_problem = load_config(state_dir / 'alert.env')
+        data, problems = collect(now, {'config': config_problem} if config_problem else None)
+        if '--test-alert' in argv:
+            return send_test(state_dir, config, data, now)
+        health = state_dir / 'health.json'
+        try:
+            previous = read_json(health)
+        except (OSError, ValueError):
+            previous = {}
+        write_json(health, data)
+        if data['alerts'] != previous.get('alerts'):
+            print(json.dumps(data))
+        state = load_state(state_dir / 'alert-state.json')
+        new, reminders, resolved = track(state, problems, now, config)
+        tracked = state['problems']
+        still_open = any(p['alerted_at'] is not None for p in tracked.values())
+        if new:
+            kind = 'alert'
+        elif resolved:
+            kind = 'partial-recovery' if still_open else 'recovery'
+        elif reminders:
+            kind = 'reminder'
+        else:
+            kind = None
+        event = make_event(kind, now, data, tracked, new, resolved, config) if kind else None
+        if event is not None:
+            announce(event)
+            record(state_dir, event)
+        deliver(state, state_dir, event, config, now)
+        state['last_check'] = now
+        write_json(state_dir / 'alert-state.json', state)
+        return data['healthy']
+
 
 if __name__ == '__main__':
-    raise SystemExit(0 if check() else 1)
+    raise SystemExit(0 if run(sys.argv[1:]) else 1)
