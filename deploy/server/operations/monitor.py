@@ -124,6 +124,11 @@ def backup_problems(store, data, now):
     return problems
 
 
+def backup_issues(store, data):
+    """The messages of backup_problems, at the current time."""
+    return list(backup_problems(store, data, time.time()).values())
+
+
 def collect(now, problems=None):
     """Take one reading. Returns (reading, {stable problem key: message})."""
     problems = dict(problems or {})
