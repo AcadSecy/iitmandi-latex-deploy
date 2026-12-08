@@ -1,0 +1,152 @@
+{"t": 1796612278.16, "event": "logged-in", "users": 16}
+{"t": 1796612278.16, "event": "settle-start", "label": "baseline", "seconds": 30}
+{"t": 1796612308.16, "event": "settle-end", "label": "baseline"}
+{"t": 1796612308.94, "event": "project", "user": 1, "project": "6b1620d4447a784d3b78a182", "kind": "article36", "zip_bytes": 291}
+{"t": 1796612310.0, "event": "project", "user": 2, "project": "6b1620d4447a784d3b78a193", "kind": "report", "zip_bytes": 1480}
+{"t": 1796612311.77, "event": "project", "user": 3, "project": "6b1620d6447a784d3b78a1a6", "kind": "figures", "zip_bytes": 9608011}
+{"t": 1796612312.16, "event": "settings", "user": 4, "project": "6b1620d7447a784d3b78a1c1", "compiler": "lualatex", "code": 204}
+{"t": 1796612312.16, "event": "project", "user": 4, "project": "6b1620d7447a784d3b78a1c1", "kind": "lua", "zip_bytes": 408}
+{"t": 1796612312.39, "event": "project", "user": 5, "project": "6b1620d8447a784d3b78a1d3", "kind": "article36", "zip_bytes": 291}
+{"t": 1796612312.66, "event": "project", "user": 6, "project": "6b1620d8447a784d3b78a1e4", "kind": "report", "zip_bytes": 1480}
+{"t": 1796612315.24, "event": "project", "user": 7, "project": "6b1620d9447a784d3b78a1f7", "kind": "figures", "zip_bytes": 9608011}
+{"t": 1796612315.96, "event": "settings", "user": 8, "project": "6b1620db447a784d3b78a213", "compiler": "lualatex", "code": 204}
+{"t": 1796612315.96, "event": "project", "user": 8, "project": "6b1620db447a784d3b78a213", "kind": "lua", "zip_bytes": 408}
+{"t": 1796612315.96, "event": "phase", "name": "completion-8"}
+{"t": 1796612315.96, "event": "compile-start", "user": 1, "project": "6b1620d4447a784d3b78a182", "kind": "article36", "phase": "completion-8"}
+{"t": 1796612315.96, "event": "compile-start", "user": 2, "project": "6b1620d4447a784d3b78a193", "kind": "report", "phase": "completion-8"}
+{"t": 1796612315.96, "event": "compile-start", "user": 3, "project": "6b1620d6447a784d3b78a1a6", "kind": "figures", "phase": "completion-8"}
+{"t": 1796612315.96, "event": "compile-start", "user": 4, "project": "6b1620d7447a784d3b78a1c1", "kind": "lua", "phase": "completion-8"}
+{"t": 1796612315.96, "event": "compile-start", "user": 5, "project": "6b1620d8447a784d3b78a1d3", "kind": "article36", "phase": "completion-8"}
+{"t": 1796612315.97, "event": "compile-start", "user": 6, "project": "6b1620d8447a784d3b78a1e4", "kind": "report", "phase": "completion-8"}
+{"t": 1796612315.97, "event": "compile-start", "user": 8, "project": "6b1620db447a784d3b78a213", "kind": "lua", "phase": "completion-8"}
+{"t": 1796612315.97, "event": "compile-start", "user": 7, "project": "6b1620d9447a784d3b78a1f7", "kind": "figures", "phase": "completion-8"}
+{"t": 1796612371.64, "event": "compile-end", "user": 7, "project": "6b1620d9447a784d3b78a1f7", "kind": "figures", "phase": "completion-8", "http": 200, "status": "success", "seconds": 55.59, "output_files": 7, "engine_switch": null, "has_pdf": true, "pdf_bytes": 9649262}
+{"t": 1796612371.65, "event": "compile-end", "user": 3, "project": "6b1620d6447a784d3b78a1a6", "kind": "figures", "phase": "completion-8", "http": 200, "status": "success", "seconds": 55.6, "output_files": 7, "engine_switch": null, "has_pdf": true, "pdf_bytes": 9649262}
+{"t": 1796612398.63, "event": "compile-end", "user": 2, "project": "6b1620d4447a784d3b78a193", "kind": "report", "phase": "completion-8", "http": 200, "status": "success", "seconds": 82.66, "output_files": 13, "engine_switch": null, "has_pdf": true, "pdf_bytes": 467275}
+{"t": 1796612398.63, "event": "compile-end", "user": 6, "project": "6b1620d8447a784d3b78a1e4", "kind": "report", "phase": "completion-8", "http": 200, "status": "success", "seconds": 82.66, "output_files": 13, "engine_switch": null, "has_pdf": true, "pdf_bytes": 467275}
+{"t": 1796612398.69, "event": "compile-end", "user": 1, "project": "6b1620d4447a784d3b78a182", "kind": "article36", "phase": "completion-8", "http": 200, "status": "success", "seconds": 82.73, "output_files": 10, "engine_switch": "xelatex", "has_pdf": true, "pdf_bytes": 27792}
+{"t": 1796612398.77, "event": "compile-end", "user": 5, "project": "6b1620d8447a784d3b78a1d3", "kind": "article36", "phase": "completion-8", "http": 200, "status": "success", "seconds": 82.8, "output_files": 10, "engine_switch": "xelatex", "has_pdf": true, "pdf_bytes": 27792}
+{"t": 1796612446.43, "event": "compile-end", "user": 4, "project": "6b1620d7447a784d3b78a1c1", "kind": "lua", "phase": "completion-8", "http": 200, "status": "success", "seconds": 130.46, "output_files": 8, "engine_switch": null, "has_pdf": true, "pdf_bytes": 115812}
+{"t": 1796612446.43, "event": "compile-end", "user": 8, "project": "6b1620db447a784d3b78a213", "kind": "lua", "phase": "completion-8", "http": 200, "status": "success", "seconds": 130.46, "output_files": 8, "engine_switch": null, "has_pdf": true, "pdf_bytes": 115812}
+{"t": 1796612446.43, "event": "settle-start", "label": "after-completion", "seconds": 30}
+{"t": 1796612476.43, "event": "settle-end", "label": "after-completion"}
+{"t": 1796612476.43, "event": "phase", "name": "repeat-1"}
+{"t": 1796612476.43, "event": "compile-start", "user": 1, "project": "6b1620d4447a784d3b78a182", "kind": "article36", "phase": "repeat-1"}
+{"t": 1796612476.43, "event": "compile-start", "user": 2, "project": "6b1620d4447a784d3b78a193", "kind": "report", "phase": "repeat-1"}
+{"t": 1796612476.43, "event": "compile-start", "user": 3, "project": "6b1620d6447a784d3b78a1a6", "kind": "figures", "phase": "repeat-1"}
+{"t": 1796612476.43, "event": "compile-start", "user": 4, "project": "6b1620d7447a784d3b78a1c1", "kind": "lua", "phase": "repeat-1"}
+{"t": 1796612476.43, "event": "compile-start", "user": 5, "project": "6b1620d8447a784d3b78a1d3", "kind": "article36", "phase": "repeat-1"}
+{"t": 1796612476.43, "event": "compile-start", "user": 6, "project": "6b1620d8447a784d3b78a1e4", "kind": "report", "phase": "repeat-1"}
+{"t": 1796612476.43, "event": "compile-start", "user": 7, "project": "6b1620d9447a784d3b78a1f7", "kind": "figures", "phase": "repeat-1"}
+{"t": 1796612476.43, "event": "compile-start", "user": 8, "project": "6b1620db447a784d3b78a213", "kind": "lua", "phase": "repeat-1"}
+{"t": 1796612497.48, "event": "compile-end", "user": 5, "project": "6b1620d8447a784d3b78a1d3", "kind": "article36", "phase": "repeat-1", "http": 200, "status": "success", "seconds": 21.04, "output_files": 10, "engine_switch": null, "has_pdf": true, "pdf_bytes": 27792}
+{"t": 1796612497.48, "event": "compile-end", "user": 8, "project": "6b1620db447a784d3b78a213", "kind": "lua", "phase": "repeat-1", "http": 200, "status": "success", "seconds": 21.05, "output_files": 8, "engine_switch": null, "has_pdf": true, "pdf_bytes": 115812}
+{"t": 1796612497.48, "event": "compile-end", "user": 4, "project": "6b1620d7447a784d3b78a1c1", "kind": "lua", "phase": "repeat-1", "http": 200, "status": "success", "seconds": 21.05, "output_files": 8, "engine_switch": null, "has_pdf": true, "pdf_bytes": 115812}
+{"t": 1796612497.5, "event": "compile-end", "user": 1, "project": "6b1620d4447a784d3b78a182", "kind": "article36", "phase": "repeat-1", "http": 200, "status": "success", "seconds": 21.07, "output_files": 10, "engine_switch": null, "has_pdf": true, "pdf_bytes": 27792}
+{"t": 1796612497.5, "event": "compile-end", "user": 2, "project": "6b1620d4447a784d3b78a193", "kind": "report", "phase": "repeat-1", "http": 200, "status": "success", "seconds": 21.07, "output_files": 13, "engine_switch": null, "has_pdf": true, "pdf_bytes": 467275}
+{"t": 1796612497.5, "event": "compile-end", "user": 6, "project": "6b1620d8447a784d3b78a1e4", "kind": "report", "phase": "repeat-1", "http": 200, "status": "success", "seconds": 21.06, "output_files": 13, "engine_switch": null, "has_pdf": true, "pdf_bytes": 467275}
+{"t": 1796612497.53, "event": "compile-end", "user": 7, "project": "6b1620d9447a784d3b78a1f7", "kind": "figures", "phase": "repeat-1", "http": 200, "status": "success", "seconds": 21.04, "output_files": 7, "engine_switch": null, "has_pdf": true, "pdf_bytes": 9649262}
+{"t": 1796612497.55, "event": "compile-end", "user": 3, "project": "6b1620d6447a784d3b78a1a6", "kind": "figures", "phase": "repeat-1", "http": 200, "status": "success", "seconds": 21.04, "output_files": 7, "engine_switch": null, "has_pdf": true, "pdf_bytes": 9649262}
+{"t": 1796612497.55, "event": "settle-start", "label": "after-repeat-1", "seconds": 20}
+{"t": 1796612517.55, "event": "settle-end", "label": "after-repeat-1"}
+{"t": 1796612517.55, "event": "phase", "name": "repeat-2"}
+{"t": 1796612517.55, "event": "compile-start", "user": 1, "project": "6b1620d4447a784d3b78a182", "kind": "article36", "phase": "repeat-2"}
+{"t": 1796612517.55, "event": "compile-start", "user": 2, "project": "6b1620d4447a784d3b78a193", "kind": "report", "phase": "repeat-2"}
+{"t": 1796612517.56, "event": "compile-start", "user": 3, "project": "6b1620d6447a784d3b78a1a6", "kind": "figures", "phase": "repeat-2"}
+{"t": 1796612517.56, "event": "compile-start", "user": 4, "project": "6b1620d7447a784d3b78a1c1", "kind": "lua", "phase": "repeat-2"}
+{"t": 1796612517.56, "event": "compile-start", "user": 5, "project": "6b1620d8447a784d3b78a1d3", "kind": "article36", "phase": "repeat-2"}
+{"t": 1796612517.56, "event": "compile-start", "user": 6, "project": "6b1620d8447a784d3b78a1e4", "kind": "report", "phase": "repeat-2"}
+{"t": 1796612517.56, "event": "compile-start", "user": 7, "project": "6b1620d9447a784d3b78a1f7", "kind": "figures", "phase": "repeat-2"}
+{"t": 1796612517.56, "event": "compile-start", "user": 8, "project": "6b1620db447a784d3b78a213", "kind": "lua", "phase": "repeat-2"}
+{"t": 1796612551.06, "event": "compile-end", "user": 8, "project": "6b1620db447a784d3b78a213", "kind": "lua", "phase": "repeat-2", "http": 200, "status": "success", "seconds": 33.49, "output_files": 8, "engine_switch": null, "has_pdf": true, "pdf_bytes": 115812}
+{"t": 1796612551.1, "event": "compile-end", "user": 3, "project": "6b1620d6447a784d3b78a1a6", "kind": "figures", "phase": "repeat-2", "http": 200, "status": "success", "seconds": 33.49, "output_files": 7, "engine_switch": null, "has_pdf": true, "pdf_bytes": 9649262}
+{"t": 1796612551.1, "event": "compile-end", "user": 7, "project": "6b1620d9447a784d3b78a1f7", "kind": "figures", "phase": "repeat-2", "http": 200, "status": "success", "seconds": 33.49, "output_files": 7, "engine_switch": null, "has_pdf": true, "pdf_bytes": 9649262}
+{"t": 1796612628.19, "event": "compile-end", "user": 4, "project": "6b1620d7447a784d3b78a1c1", "kind": "lua", "phase": "repeat-2", "http": 200, "status": "success", "seconds": 110.63, "output_files": 8, "engine_switch": null, "has_pdf": true, "pdf_bytes": 115812}
+{"t": 1796612628.19, "event": "compile-end", "user": 5, "project": "6b1620d8447a784d3b78a1d3", "kind": "article36", "phase": "repeat-2", "http": 200, "status": "success", "seconds": 110.63, "output_files": 10, "engine_switch": null, "has_pdf": true, "pdf_bytes": 27792}
+{"t": 1796612628.2, "event": "compile-end", "user": 2, "project": "6b1620d4447a784d3b78a193", "kind": "report", "phase": "repeat-2", "http": 200, "status": "success", "seconds": 110.63, "output_files": 13, "engine_switch": null, "has_pdf": true, "pdf_bytes": 467275}
+{"t": 1796612628.2, "event": "compile-end", "user": 6, "project": "6b1620d8447a784d3b78a1e4", "kind": "report", "phase": "repeat-2", "http": 200, "status": "success", "seconds": 110.63, "output_files": 13, "engine_switch": null, "has_pdf": true, "pdf_bytes": 467275}
+{"t": 1796612628.2, "event": "compile-end", "user": 1, "project": "6b1620d4447a784d3b78a182", "kind": "article36", "phase": "repeat-2", "http": 200, "status": "success", "seconds": 110.63, "output_files": 10, "engine_switch": null, "has_pdf": true, "pdf_bytes": 27792}
+{"t": 1796612628.2, "event": "settle-start", "label": "after-repeat-2", "seconds": 20}
+{"t": 1796612648.2, "event": "settle-end", "label": "after-repeat-2"}
+{"t": 1796612649.79, "event": "project", "user": 9, "project": "6b162228447a784d3b78a236", "kind": "article36", "zip_bytes": 291}
+{"t": 1796612651.21, "event": "project", "user": 10, "project": "6b162229447a784d3b78a247", "kind": "report", "zip_bytes": 1480}
+{"t": 1796612654.55, "event": "project", "user": 11, "project": "6b16222b447a784d3b78a25a", "kind": "figures", "zip_bytes": 9608011}
+{"t": 1796612655.82, "event": "settings", "user": 12, "project": "6b16222e447a784d3b78a275", "compiler": "lualatex", "code": 204}
+{"t": 1796612655.82, "event": "project", "user": 12, "project": "6b16222e447a784d3b78a275", "kind": "lua", "zip_bytes": 408}
+{"t": 1796612656.85, "event": "project", "user": 13, "project": "6b16222f447a784d3b78a287", "kind": "article36", "zip_bytes": 291}
+{"t": 1796612657.79, "event": "project", "user": 14, "project": "6b162230447a784d3b78a299", "kind": "report", "zip_bytes": 1480}
+{"t": 1796612661.4, "event": "project", "user": 15, "project": "6b162232447a784d3b78a2ac", "kind": "figures", "zip_bytes": 9608011}
+{"t": 1796612662.84, "event": "settings", "user": 16, "project": "6b162235447a784d3b78a2c7", "compiler": "lualatex", "code": 204}
+{"t": 1796612662.84, "event": "project", "user": 16, "project": "6b162235447a784d3b78a2c7", "kind": "lua", "zip_bytes": 408}
+{"t": 1796612662.84, "event": "phase", "name": "overflow-16"}
+{"t": 1796612662.84, "event": "compile-start", "user": 1, "project": "6b1620d4447a784d3b78a182", "kind": "article36", "phase": "overflow-16"}
+{"t": 1796612662.84, "event": "compile-start", "user": 2, "project": "6b1620d4447a784d3b78a193", "kind": "report", "phase": "overflow-16"}
+{"t": 1796612662.84, "event": "compile-start", "user": 3, "project": "6b1620d6447a784d3b78a1a6", "kind": "figures", "phase": "overflow-16"}
+{"t": 1796612662.84, "event": "compile-start", "user": 4, "project": "6b1620d7447a784d3b78a1c1", "kind": "lua", "phase": "overflow-16"}
+{"t": 1796612662.84, "event": "compile-start", "user": 5, "project": "6b1620d8447a784d3b78a1d3", "kind": "article36", "phase": "overflow-16"}
+{"t": 1796612662.84, "event": "compile-start", "user": 6, "project": "6b1620d8447a784d3b78a1e4", "kind": "report", "phase": "overflow-16"}
+{"t": 1796612662.85, "event": "compile-start", "user": 8, "project": "6b1620db447a784d3b78a213", "kind": "lua", "phase": "overflow-16"}
+{"t": 1796612662.84, "event": "compile-start", "user": 7, "project": "6b1620d9447a784d3b78a1f7", "kind": "figures", "phase": "overflow-16"}
+{"t": 1796612662.85, "event": "compile-start", "user": 9, "project": "6b162228447a784d3b78a236", "kind": "article36", "phase": "overflow-16"}
+{"t": 1796612662.85, "event": "compile-start", "user": 10, "project": "6b162229447a784d3b78a247", "kind": "report", "phase": "overflow-16"}
+{"t": 1796612662.85, "event": "compile-start", "user": 11, "project": "6b16222b447a784d3b78a25a", "kind": "figures", "phase": "overflow-16"}
+{"t": 1796612662.85, "event": "compile-start", "user": 12, "project": "6b16222e447a784d3b78a275", "kind": "lua", "phase": "overflow-16"}
+{"t": 1796612662.85, "event": "compile-start", "user": 14, "project": "6b162230447a784d3b78a299", "kind": "report", "phase": "overflow-16"}
+{"t": 1796612662.85, "event": "compile-start", "user": 13, "project": "6b16222f447a784d3b78a287", "kind": "article36", "phase": "overflow-16"}
+{"t": 1796612662.85, "event": "compile-start", "user": 15, "project": "6b162232447a784d3b78a2ac", "kind": "figures", "phase": "overflow-16"}
+{"t": 1796612662.85, "event": "compile-start", "user": 16, "project": "6b162235447a784d3b78a2c7", "kind": "lua", "phase": "overflow-16"}
+{"t": 1796612763.6, "event": "compile-end", "user": 5, "project": "6b1620d8447a784d3b78a1d3", "kind": "article36", "phase": "overflow-16", "http": 200, "status": "success", "seconds": 100.75, "output_files": 10, "engine_switch": null, "has_pdf": true, "pdf_bytes": 27792}
+{"t": 1796612763.61, "event": "compile-end", "user": 1, "project": "6b1620d4447a784d3b78a182", "kind": "article36", "phase": "overflow-16", "http": 200, "status": "success", "seconds": 100.76, "output_files": 10, "engine_switch": null, "has_pdf": true, "pdf_bytes": 27792}
+{"t": 1796612763.65, "event": "compile-end", "user": 3, "project": "6b1620d6447a784d3b78a1a6", "kind": "figures", "phase": "overflow-16", "http": 200, "status": "success", "seconds": 100.74, "output_files": 7, "engine_switch": null, "has_pdf": true, "pdf_bytes": 9649262}
+{"t": 1796612801.35, "event": "compile-end", "user": 2, "project": "6b1620d4447a784d3b78a193", "kind": "report", "phase": "overflow-16", "http": 200, "status": "success", "seconds": 138.5, "output_files": 13, "engine_switch": null, "has_pdf": true, "pdf_bytes": 467275}
+{"t": 1796612819.77, "event": "compile-end", "user": 8, "project": "6b1620db447a784d3b78a213", "kind": "lua", "phase": "overflow-16", "http": 200, "status": "success", "seconds": 156.91, "output_files": 8, "engine_switch": null, "has_pdf": true, "pdf_bytes": 115812}
+{"t": 1796612819.78, "event": "compile-end", "user": 4, "project": "6b1620d7447a784d3b78a1c1", "kind": "lua", "phase": "overflow-16", "http": 200, "status": "success", "seconds": 156.91, "output_files": 8, "engine_switch": null, "has_pdf": true, "pdf_bytes": 115812}
+{"t": 1796612819.79, "event": "compile-end", "user": 6, "project": "6b1620d8447a784d3b78a1e4", "kind": "report", "phase": "overflow-16", "http": 200, "status": "success", "seconds": 156.91, "output_files": 13, "engine_switch": null, "has_pdf": true, "pdf_bytes": 467275}
+{"t": 1796612819.85, "event": "compile-end", "user": 7, "project": "6b1620d9447a784d3b78a1f7", "kind": "figures", "phase": "overflow-16", "http": 200, "status": "success", "seconds": 156.88, "output_files": 7, "engine_switch": null, "has_pdf": true, "pdf_bytes": 9649262}
+{"t": 1796612957.03, "event": "compile-end", "user": 10, "project": "6b162229447a784d3b78a247", "kind": "report", "phase": "overflow-16", "http": 200, "status": "success", "seconds": 294.17, "output_files": 13, "engine_switch": null, "has_pdf": true, "pdf_bytes": 467275}
+{"t": 1796612957.04, "event": "compile-end", "user": 12, "project": "6b16222e447a784d3b78a275", "kind": "lua", "phase": "overflow-16", "http": 200, "status": "success", "seconds": 294.17, "output_files": 8, "engine_switch": null, "has_pdf": true, "pdf_bytes": 115812}
+{"t": 1796612957.49, "event": "compile-end", "user": 9, "project": "6b162228447a784d3b78a236", "kind": "article36", "phase": "overflow-16", "http": 200, "status": "success", "seconds": 294.64, "output_files": 10, "engine_switch": "xelatex", "has_pdf": true, "pdf_bytes": 27792}
+{"t": 1796613127.84, "event": "compile-end", "user": 16, "project": "6b162235447a784d3b78a2c7", "kind": "lua", "phase": "overflow-16", "http": 200, "status": "timedout", "seconds": 464.98, "output_files": 6, "engine_switch": null, "has_pdf": true, "pdf_bytes": 115812}
+{"t": 1796613127.86, "event": "compile-end", "user": 14, "project": "6b162230447a784d3b78a299", "kind": "report", "phase": "overflow-16", "http": 200, "status": "timedout", "seconds": 465.0, "output_files": 11, "engine_switch": null, "has_pdf": true, "pdf_bytes": 467275}
+{"t": 1796613127.91, "event": "compile-end", "user": 15, "project": "6b162232447a784d3b78a2ac", "kind": "figures", "phase": "overflow-16", "http": 200, "status": "timedout", "seconds": 465.0, "output_files": 6, "engine_switch": null, "has_pdf": true, "pdf_bytes": 9649262}
+{"t": 1796613127.93, "event": "compile-end", "user": 11, "project": "6b16222b447a784d3b78a25a", "kind": "figures", "phase": "overflow-16", "http": 200, "status": "timedout", "seconds": 465.0, "output_files": 6, "engine_switch": null, "has_pdf": true, "pdf_bytes": 9649262}
+{"t": 1796613128.25, "event": "compile-end", "user": 13, "project": "6b16222f447a784d3b78a287", "kind": "article36", "phase": "overflow-16", "http": 200, "status": "timedout", "seconds": 465.39, "output_files": 8, "engine_switch": "xelatex", "has_pdf": true, "pdf_bytes": 27792}
+{"t": 1796613128.25, "event": "settle-start", "label": "after-overflow", "seconds": 30}
+{"t": 1796613158.25, "event": "settle-end", "label": "after-overflow"}
+{"t": 1796613166.24, "event": "project", "user": 1, "project": "6b162426447a784d3b78a2f2", "kind": "long", "zip_bytes": 303}
+{"t": 1796613167.09, "event": "project", "user": 2, "project": "6b16242e447a784d3b78a303", "kind": "long", "zip_bytes": 303}
+{"t": 1796613167.89, "event": "project", "user": 3, "project": "6b16242f447a784d3b78a314", "kind": "long", "zip_bytes": 303}
+{"t": 1796613167.89, "event": "phase", "name": "cancellation"}
+{"t": 1796613167.89, "event": "compile-start", "user": 1, "project": "6b162426447a784d3b78a2f2", "kind": "long", "phase": "cancel"}
+{"t": 1796613167.89, "event": "compile-start", "user": 2, "project": "6b16242e447a784d3b78a303", "kind": "long", "phase": "cancel"}
+{"t": 1796613167.89, "event": "compile-start", "user": 3, "project": "6b16242f447a784d3b78a314", "kind": "long", "phase": "timeout"}
+{"t": 1796613203.71, "event": "stop", "user": 1, "project": "6b162426447a784d3b78a2f2", "code": 200}
+{"t": 1796613203.72, "event": "compile-end", "user": 1, "project": "6b162426447a784d3b78a2f2", "kind": "long", "phase": "cancel", "http": 200, "status": "terminated", "seconds": 35.82, "output_files": 6, "engine_switch": null, "has_pdf": true, "pdf_bytes": 480792}
+{"t": 1796613210.77, "event": "stop", "user": 2, "project": "6b16242e447a784d3b78a303", "code": 200}
+{"t": 1796613210.78, "event": "compile-end", "user": 2, "project": "6b16242e447a784d3b78a303", "kind": "long", "phase": "cancel", "http": 200, "status": "terminated", "seconds": 42.88, "output_files": 6, "engine_switch": null, "has_pdf": true, "pdf_bytes": 1399261}
+{"t": 1796613304.49, "event": "compile-end", "user": 3, "project": "6b16242f447a784d3b78a314", "kind": "long", "phase": "timeout", "http": 200, "status": "timedout", "seconds": 136.58, "output_files": 6, "engine_switch": null, "has_pdf": true, "pdf_bytes": 6668785}
+{"t": 1796613304.49, "event": "settle-start", "label": "after-cancellation", "seconds": 30}
+{"t": 1796613334.49, "event": "settle-end", "label": "after-cancellation"}
+{"t": 1796613334.49, "event": "phase", "name": "cleanup"}
+{"t": 1796613334.54, "event": "clear-cache", "user": 1, "project": "6b1620d4447a784d3b78a182", "kind": "article36", "code": 200}
+{"t": 1796613334.57, "event": "clear-cache", "user": 2, "project": "6b1620d4447a784d3b78a193", "kind": "report", "code": 200}
+{"t": 1796613334.59, "event": "clear-cache", "user": 3, "project": "6b1620d6447a784d3b78a1a6", "kind": "figures", "code": 200}
+{"t": 1796613334.62, "event": "clear-cache", "user": 4, "project": "6b1620d7447a784d3b78a1c1", "kind": "lua", "code": 200}
+{"t": 1796613334.64, "event": "clear-cache", "user": 5, "project": "6b1620d8447a784d3b78a1d3", "kind": "article36", "code": 200}
+{"t": 1796613334.66, "event": "clear-cache", "user": 6, "project": "6b1620d8447a784d3b78a1e4", "kind": "report", "code": 200}
+{"t": 1796613334.69, "event": "clear-cache", "user": 7, "project": "6b1620d9447a784d3b78a1f7", "kind": "figures", "code": 200}
+{"t": 1796613334.71, "event": "clear-cache", "user": 8, "project": "6b1620db447a784d3b78a213", "kind": "lua", "code": 200}
+{"t": 1796613334.73, "event": "clear-cache", "user": 9, "project": "6b162228447a784d3b78a236", "kind": "article36", "code": 200}
+{"t": 1796613334.75, "event": "clear-cache", "user": 10, "project": "6b162229447a784d3b78a247", "kind": "report", "code": 200}
+{"t": 1796613334.77, "event": "clear-cache", "user": 11, "project": "6b16222b447a784d3b78a25a", "kind": "figures", "code": 200}
+{"t": 1796613334.78, "event": "clear-cache", "user": 12, "project": "6b16222e447a784d3b78a275", "kind": "lua", "code": 200}
+{"t": 1796613334.8, "event": "clear-cache", "user": 13, "project": "6b16222f447a784d3b78a287", "kind": "article36", "code": 200}
+{"t": 1796613334.81, "event": "clear-cache", "user": 14, "project": "6b162230447a784d3b78a299", "kind": "report", "code": 200}
+{"t": 1796613334.83, "event": "clear-cache", "user": 15, "project": "6b162232447a784d3b78a2ac", "kind": "figures", "code": 200}
+{"t": 1796613334.85, "event": "clear-cache", "user": 16, "project": "6b162235447a784d3b78a2c7", "kind": "lua", "code": 200}
+{"t": 1796613334.86, "event": "clear-cache", "user": 1, "project": "6b162426447a784d3b78a2f2", "kind": "long", "code": 200}
+{"t": 1796613334.88, "event": "clear-cache", "user": 2, "project": "6b16242e447a784d3b78a303", "kind": "long", "code": 200}
+{"t": 1796613334.89, "event": "clear-cache", "user": 3, "project": "6b16242f447a784d3b78a314", "kind": "long", "code": 200}
+{"t": 1796613334.9, "event": "settle-start", "label": "after-cleanup", "seconds": 60}
+{"t": 1796613394.9, "event": "settle-end", "label": "after-cleanup"}
+{"t": 1796613394.9, "event": "done"}
