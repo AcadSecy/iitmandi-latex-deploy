@@ -52,6 +52,11 @@ const LDAPAuthenticationManager = {
       campusIdentity &&
       (await User.exists({ $or: [{ email }, { 'emails.email': email }] }))
     ) {
+      // A parallel first sign-in may have made this campus account after the
+      // lookup above: that one is asked to try again, not refused.
+      if (await User.exists({ campusLdapId: campusIdentity.id })) {
+        throw new ParallelLoginError()
+      }
       return null
     }
 
