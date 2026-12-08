@@ -8,6 +8,7 @@ import {
 } from '../../errors'
 import DangerMessage from './danger-message'
 import getMeta from '@/utils/meta'
+import { maxUploadSizeInMB } from '@/shared/utils/upload-refusal'
 
 // TODO: Update the error type when we properly type FileTreeActionableContext
 export default function ErrorMessage({
@@ -16,7 +17,8 @@ export default function ErrorMessage({
   error: string | Record<string, any>
 }) {
   const { t } = useTranslation()
-  const { isOverleaf, maxEntitiesPerProject } = getMeta('ol-ExposedSettings')
+  const { isOverleaf, maxEntitiesPerProject, maxUploadSize } =
+    getMeta('ol-ExposedSettings')
   const fileNameLimit = 150
 
   // the error is a string
@@ -91,6 +93,20 @@ export default function ErrorMessage({
         return (
           <DangerMessage>
             <RedirectToLogin />
+          </DangerMessage>
+        )
+
+      case 'upload-blocked-by-network':
+        return (
+          <DangerMessage>{t('upload_blocked_by_network_filter')}</DangerMessage>
+        )
+
+      case 'upload-too-large':
+        return (
+          <DangerMessage>
+            {t('upload_too_large_max_size', {
+              size: maxUploadSizeInMB(maxUploadSize),
+            })}
           </DangerMessage>
         )
 

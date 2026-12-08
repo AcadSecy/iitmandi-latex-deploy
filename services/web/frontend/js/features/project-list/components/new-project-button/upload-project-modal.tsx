@@ -13,6 +13,12 @@ import {
 import OLButton from '@/shared/components/ol/ol-button'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
 import { useActiveOverallTheme } from '@/shared/hooks/use-active-overall-theme'
+import {
+  getUploadRefusal,
+  getUploadRequest,
+  maxUploadSizeInMB,
+} from '@/shared/utils/upload-refusal'
+import getMeta from '@/utils/meta'
 
 import '@uppy/core/dist/style.css'
 import '@uppy/dashboard/dist/style.css'
@@ -29,14 +35,34 @@ function UploadProjectModal({
   const uppyTheme = useActiveOverallTheme('themed-modals')
 
   // The server explains a refused upload (for example, a full storage quota)
-  // in the error field, already translated
+  // in the error field, already translated. A proxy in front of it refuses
+  // with an HTML page instead: 413 when the file is too large, 403 when its
+  // security filter matched the file.
   const [error, setError] = useState<string | null>(null)
 
   const uppy = useProjectUploader({
     endpoint: '/project/new/upload',
     allowedFileTypes: ['.zip'],
     onSuccess: openProject,
-    onError: response => {
+    onError: (response, uploadError) => {
+      const refusal = getUploadRefusal(
+        response?.status,
+        getUploadRequest(uploadError)
+      )
+      switch (refusal) {
+        case 'upload-blocked-by-network':
+          setError(t('upload_blocked_by_network_filter'))
+          return
+        case 'upload-too-large':
+          setError(
+            t('upload_too_large_max_size', {
+              size: maxUploadSizeInMB(
+                getMeta('ol-ExposedSettings').maxUploadSize
+              ),
+            })
+          )
+          return
+      }
       const message = response?.body?.error
       setError(typeof message === 'string' ? message : null)
     },
