@@ -4,6 +4,19 @@ Only IIT Mandi LaTeX moves here. The Pi's other apps and deployment branches
 are unchanged. The campus address is http://172.19.17.79:8080; SSH uses port
 2200 and user `latexiitm_user`. This instance is amd64.
 
+## HTTPS
+
+The Institute proxy, run by DCS, terminates TLS and forwards plain HTTP with
+`X-Forwarded-Proto`. While `OVERLEAF_BEHIND_PROXY=true`, the image's nginx adds
+`Strict-Transport-Security: max-age=31536000` to responses for requests
+forwarded with `X-Forwarded-Proto: https`. It has no `includeSubDomains` or
+`preload`, because other hosts share the parent domain. Plain HTTP requests,
+such as the deployer's `/status` checks, get no header. The host's
+`compose/origin-http.conf` passes the proxy's `X-Forwarded-Proto` on to that
+nginx, so it needs no change. Browsers that have seen the header refuse plain
+HTTP to this host name for a year. Removing the header does not undo that:
+send `max-age=0` over HTTPS instead.
+
 ## Pull requests and deployments
 
 Contributions still use pull requests into `staging` in
