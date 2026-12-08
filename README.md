@@ -81,6 +81,18 @@ The image is configured with environment variables, using the upstream names (`O
 
 `OVERLEAF_SITE_URL`, `OVERLEAF_ADMIN_EMAIL`, the email (SMTP) settings and the rest are described in [`server-ce/config/settings.js`](server-ce/config/settings.js).
 
+For SMTP, set `OVERLEAF_EMAIL_FROM_ADDRESS` to the approved sender and configure
+`OVERLEAF_EMAIL_SMTP_*` for the mail server. `OVERLEAF_EMAIL_REPLY_TO` supplies
+the default Reply-To address for ordinary messages; an explicit message address,
+such as the project owner's address on a collaborator invitation, takes precedence.
+Leaving the global address unset omits Reply-To unless a message supplies one.
+`OVERLEAF_APP_NAME` defaults to `IIT Mandi LaTeX` in the CE image and root Compose
+example; it remains configurable. Store SMTP credentials in private deployment
+configuration and keep SMTP transport debugging disabled during normal operation.
+
+Local Mailpit coverage, sender/header checks, screenshots and pending institute
+SMTP acceptance are documented in [email verification](doc/testing/email-functionality-20.md).
+
 ## Branding
 
 Colours follow the IIT Mandi website: navy `#00237d` for the navbar and a blue accent scale built on it, with orange `#ff652f` in the logo. Success states stay green. See [tools/branding](tools/branding/README.md) for the palette, the logo generator and how to change the name.

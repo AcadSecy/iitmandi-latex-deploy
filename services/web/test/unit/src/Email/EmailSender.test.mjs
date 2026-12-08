@@ -101,6 +101,39 @@ describe('EmailSender', function () {
       })
     })
 
+    it('leaves Reply-To unset when neither message nor global setting exists', async function (ctx) {
+      delete ctx.Settings.email.replyToAddress
+      await ctx.EmailSender.promises.sendEmail(ctx.opts)
+      expect(ctx.sesClient.sendMail.firstCall.args[0].replyTo).to.equal(
+        undefined
+      )
+    })
+
+    it('preserves an invitation owner Reply-To over the configured global address', async function (ctx) {
+      ctx.opts.replyTo = 'owner@iitmandi-latex.test'
+      await ctx.EmailSender.promises.sendEmail(ctx.opts, 'projectInvite')
+      expect(ctx.sesClient.sendMail.firstCall.args[0].replyTo).to.equal(
+        'owner@iitmandi-latex.test'
+      )
+    })
+
+    it('does not log SMTP credentials during dispatch', async function (ctx) {
+      const credential = 'synthetic-smtp-credential-for-regression'
+      ctx.Settings.email.parameters = {
+        host: 'mailpit',
+        auth: { user: 'synthetic-user', pass: credential },
+      }
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+      try {
+        await ctx.EmailSender.promises.sendEmail(ctx.opts)
+        expect(JSON.stringify(log.mock.calls)).not.to.contain(credential)
+        expect(log.mock.calls.flat()).not.to.include(ctx.Settings.email)
+        expect(ctx.sesClient.sendMail).to.have.been.calledOnce
+      } finally {
+        log.mockRestore()
+      }
+    })
+
     it('should use opts.from as override for settings fromAddress when provided', async function (ctx) {
       ctx.opts.from = 'no-reply@example.com'
       await ctx.EmailSender.promises.sendEmail(ctx.opts)
