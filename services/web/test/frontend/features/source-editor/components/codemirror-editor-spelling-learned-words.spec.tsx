@@ -28,11 +28,16 @@ const content = `
 describe('Spell check: learned words and the keyboard shortcut', function () {
   // Misspelled in en_US, as in codemirror-editor-spellchecker-client.spec.tsx
   const misspelled = 'theatr'
-  // Learned in an earlier session, so it reaches the worker at start-up
-  const learned = 'hyperplasmotron'
+  // Learned in an earlier session, so it reaches the worker at start-up. Each
+  // test learns its own word: every editor on the page shares one word cache,
+  // so a word removed in one test is still cached as misspelled in the next.
+  const learnedPerTest = ['hyperplasmotron', 'quarvelintosk', 'zentrabulomix']
+  let testIndex = 0
+  let learned: string
   let originalLearnedWords: Set<string>
 
   beforeEach(function () {
+    learned = learnedPerTest[testIndex++ % learnedPerTest.length]
     cy.then(() => {
       originalLearnedWords = learnedWords.global
       learnedWords.global = new Set([learned])
