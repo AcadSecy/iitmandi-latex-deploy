@@ -21,7 +21,18 @@ The Institute amd64 test stack ran the cached `0cf789ca` server with synthetic a
 
 ## Shortcut and dictionary removal
 
-**Shortcut.** Ctrl+Space and Alt+Space open the spelling menu when the cursor is inside an underlined word or at either end of it, in the visible part of the document (`context-menu.tsx`, bound at the highest precedence). Anywhere else the same keys open autocomplete. Right-click opens the menu on the word under the pointer, and Shift+right-click leaves it to the browser. On macOS, Ctrl+Space may be taken by the system's input-source shortcut before the editor sees it. No test covered the two shortcuts; `codemirror-editor-spelling-learned-words.spec.tsx` now opens the menu with each of them with the cursor at the end of a flagged word.
+**Shortcut.** Ctrl+Space and Alt+Space are meant to open the spelling menu when the cursor is inside an underlined word or at either end of it, in the visible part of the document (`context-menu.tsx`). Anywhere else the same keys open autocomplete. Right-click opens the menu on the word under the pointer, and Shift+right-click leaves it to the browser. On macOS, Ctrl+Space may be taken by the system's input-source shortcut before the editor sees it.
+
+They never opened the menu, as the headless run above found. The spelling keymap was bound at the highest precedence, but so is the reference picker's (`reference-picker-keybinding.ts`, loaded for every editor through `autoCompleteExtensions`). CodeMirror runs all keymaps inside one keydown handler, in precedence order and then in the order they were added. The reference picker is added first, through the autocomplete extensions, and its Ctrl-Space and Alt-Space always open autocomplete and report the key handled. The spelling shortcut is now a keydown handler of its own at the highest precedence. It runs before every keymap and returns false outside a flagged word, so the reference picker and autocomplete keep the keys everywhere else.
+
+Checked in Chromium (Playwright) with the pinned `@codemirror/view` 6.38.6, an earlier highest-precedence keymap in the reference picker's place, and the cursor in a flagged word and elsewhere:
+
+| Spelling shortcut as | Ctrl+Space in the word | Alt+Space in the word | Either key elsewhere |
+| --- | --- | --- | --- |
+| keymap (before) | autocomplete | autocomplete | autocomplete |
+| keydown handler (now) | spelling menu | spelling menu | autocomplete |
+
+`codemirror-editor-spelling-learned-words.spec.tsx` opens the menu with each key with the cursor at the end of a flagged word. Its first CI run failed for that reason, so the test catches the bug.
 
 **Removing a learned word.** Removing a word in the dictionary modal posts `/spelling/unlearn`, then the editor tells the Hunspell worker to remove the word and rechecks the visible lines with an empty cache. The recheck ran, but the worker still accepted the word. Words learned in an earlier session reached the worker in `extra.dic`, which `Hunspell_add_dic` loads as a second dictionary. `Hunspell_remove` changes only the main dictionary: it returns success and the word stays accepted until the project is reopened. Words learned in the same session go in through `Hunspell_add` and were removed at once. That matches the run above, where the word had been learned and the page reloaded before it was removed.
 
