@@ -17,7 +17,24 @@ The Institute amd64 test stack ran the cached `0cf789ca` server with synthetic a
 - A project using `en_US` loaded the Hunspell worker, WASM and dictionary assets. The editor listed 72 dictionaries. Right-clicking `adress` offered `address` on the light and dark themes.
 - Learning `hyperplasmotron` applied immediately, survived reload and carried over to a second project owned by the same account. A separate account still flagged it. Removing the entry through the editor dictionary took effect after reopening the project. The open editor did not re-underline the word in this run.
 - On a 2,416-line source fixture, three edits inside the visible document body took 1,297 ms, 1,295 ms and 1,291 ms from insertion to underline. These samples include the editor's one-second check delay.
-- The headless run opened the suggestions by right-click and dismissed them with Escape. Neither Ctrl+Space nor Alt+Space opened the menu in this run. Recheck the shortcuts and immediate rechecking after dictionary removal before promoting the draft.
+- The headless run opened the suggestions by right-click and dismissed them with Escape. Neither Ctrl+Space nor Alt+Space opened the menu in this run. The expected behaviour and the cause of the late re-underline are below.
+
+## Shortcut and dictionary removal
+
+**Shortcut.** Ctrl+Space and Alt+Space open the spelling menu when the cursor is inside an underlined word or at either end of it, in the visible part of the document (`context-menu.tsx`, bound at the highest precedence). Anywhere else the same keys open autocomplete. Right-click opens the menu on the word under the pointer, and Shift+right-click leaves it to the browser. On macOS, Ctrl+Space may be taken by the system's input-source shortcut before the editor sees it. No test covered the two shortcuts; `codemirror-editor-spelling-learned-words.spec.tsx` now opens the menu with each of them with the cursor at the end of a flagged word.
+
+**Removing a learned word.** Removing a word in the dictionary modal posts `/spelling/unlearn`, then the editor tells the Hunspell worker to remove the word and rechecks the visible lines with an empty cache. The recheck ran, but the worker still accepted the word. Words learned in an earlier session reached the worker in `extra.dic`, which `Hunspell_add_dic` loads as a second dictionary. `Hunspell_remove` changes only the main dictionary: it returns success and the word stays accepted until the project is reopened. Words learned in the same session go in through `Hunspell_add` and were removed at once. That matches the run above, where the word had been learned and the page reloaded before it was removed.
+
+Checked against the committed `hunspell.wasm` in Node, with a three-word main dictionary:
+
+| Learned word added through | Accepted before removal | Accepted after `Hunspell_remove` |
+| --- | --- | --- |
+| `extra.dic` (`Hunspell_add_dic`) | yes | yes |
+| `Hunspell_add` | yes | no |
+
+The worker now loads learned words with `Hunspell_add` one at a time and keeps `extra.dic` for the built-in word list only. Both ways accepted and refused the same forms in the same check (lower case, capitalised, all capitals, `LaTeXify` but not `latexify`, and accented `naïveté`), so only removal changes. The component test learns a word before the editor starts, removes it with the event the modal sends, and expects it underlined again without a reload.
+
+**Still to check on a running editor.** The Cypress test runs in CI with `cypress_only`. The published candidate image is still unchecked: pull requests build the image without publishing it, so it needs a manual Server image run on this branch, then the shortcut and removal checks above on the Institute test stack.
 
 ## Local grammar option
 
