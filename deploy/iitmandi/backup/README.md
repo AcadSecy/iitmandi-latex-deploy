@@ -82,4 +82,5 @@ Restore the latest snapshot on a separate test VM at least once a month, and bef
 ## Monitoring
 
 - `journalctl -u iitmandi-latex-backup.service` shows each run. A failed run marks the service as failed (`systemctl --failed`).
+- The MongoDB dump in `STAGING_DIR` is an unencrypted copy of the database. Every run deletes it when it ends, also when the upload or the check fails, so only `.lock` stays there between runs.
 - Set `HEALTHCHECK_URL` to have each successful run ping a monitoring check, which alerts when pings stop.

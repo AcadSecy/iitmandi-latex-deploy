@@ -1,0 +1,12 @@
+1 Results
+Table 1 lists the masses and Equation (1) gives the energy.
+Item Note Mass
+a&&b%%c firstx 1 kg
+&%boldR 2
+gamma x&y%z&w 3
+Table 1: Masses
+E=mc 2 (1)
+x&y Two
+a&c%b right
+Table 2: Second
+1
