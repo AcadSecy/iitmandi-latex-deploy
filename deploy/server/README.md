@@ -136,6 +136,32 @@ done
 Before the change this prints `413 Apache` and `403 Apache`. After it,
 neither answer comes from Apache.
 
+## Rollback limits
+
+Measured in a rehearsal on a disposable copy of this configuration
+([record](../../docs/rollback-rehearsal.md)):
+
+- An image rollback leaves the database as the newer release left it. Before
+  relying on one, check that both commits ship the same migrations and
+  MongoDB image. This must print nothing:
+
+  ```
+  git diff --name-only <previous> <candidate> -- tools/migrations deploy/server/docker-compose.yml
+  ```
+
+  Otherwise restore the backup taken before the deployment, which loses the
+  writes made since.
+- `deploy.py --commit` needs ghcr.io and GitHub even when the image is still
+  on the host. Without them it stops with "candidate image has not been
+  published" and changes nothing. Then roll back by hand as described under
+  Operations, copying back only the files listed there: copying the whole
+  recorded backup also reverts anything edited in `compose/` after that
+  deployment, such as `docker-compose.override.yml`.
+- `/status` answers before the compile service listens. The compile service
+  answered 4 to 42 seconds later; compiles in that window fail ("failed to
+  make request to CLSI" in the web log). Wait for a successful compile
+  before announcing that the site is back.
+
 ## Operations
 
 ```
