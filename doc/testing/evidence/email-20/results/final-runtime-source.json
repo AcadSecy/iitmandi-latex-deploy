@@ -1,0 +1,2257 @@
+{
+  "numTotalTestSuites": 105,
+  "numPassedTestSuites": 105,
+  "numFailedTestSuites": 0,
+  "numPendingTestSuites": 0,
+  "numTotalTests": 158,
+  "numPassedTests": 158,
+  "numFailedTests": 0,
+  "numPendingTests": 0,
+  "numTodoTests": 0,
+  "snapshot": {
+    "added": 0,
+    "failure": false,
+    "filesAdded": 0,
+    "filesRemoved": 0,
+    "filesRemovedList": [],
+    "filesUnmatched": 0,
+    "filesUpdated": 0,
+    "matched": 0,
+    "total": 0,
+    "unchecked": 0,
+    "uncheckedKeysByFile": [],
+    "unmatched": 0,
+    "updated": 0,
+    "didUpdate": false
+  },
+  "startTime": 1796592784265,
+  "success": true,
+  "testResults": [
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": ["BaseEmailLayout branding", "on SaaS"],
+          "fullName": "BaseEmailLayout branding on SaaS should show the logo image",
+          "status": "passed",
+          "title": "should show the logo image",
+          "duration": 5.131104999999934,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["BaseEmailLayout branding", "on SaaS"],
+          "fullName": "BaseEmailLayout branding on SaaS should show the tagline image",
+          "status": "passed",
+          "title": "should show the tagline image",
+          "duration": 1.766363000000183,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["BaseEmailLayout branding", "on server-ce"],
+          "fullName": "BaseEmailLayout branding on server-ce should show the app name as text instead of logo",
+          "status": "passed",
+          "title": "should show the app name as text instead of logo",
+          "duration": 2.084614000000329,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["BaseEmailLayout branding", "on server-ce"],
+          "fullName": "BaseEmailLayout branding on server-ce should not show the tagline image",
+          "status": "passed",
+          "title": "should not show the tagline image",
+          "duration": 1.5005630000000565,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["BaseEmailLayout branding", "on server-pro"],
+          "fullName": "BaseEmailLayout branding on server-pro should show the app name as text instead of logo",
+          "status": "passed",
+          "title": "should show the app name as text instead of logo",
+          "duration": 1.9220040000000154,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["BaseEmailLayout branding", "on server-pro"],
+          "fullName": "BaseEmailLayout branding on server-pro should not show the tagline image",
+          "status": "passed",
+          "title": "should not show the tagline image",
+          "duration": 1.4781259999999747,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        }
+      ],
+      "startTime": 1796592787261,
+      "endTime": 1796592787275.478,
+      "status": "passed",
+      "message": "",
+      "name": "/home/ayush-pandey/iitmandi-latex-issue16/services/web/test/unit/src/Email/BaseEmailLayout.test.mjs"
+    },
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": ["CE email configuration"],
+          "fullName": "CE email configuration maps the SMTP Reply-To environment variable to the sender setting",
+          "status": "passed",
+          "title": "maps the SMTP Reply-To environment variable to the sender setting",
+          "duration": 5.060463000000254,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["CE email configuration"],
+          "fullName": "CE email configuration leaves the global Reply-To empty when none was configured",
+          "status": "passed",
+          "title": "leaves the global Reply-To empty when none was configured",
+          "duration": 0.889948000000004,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["CE email configuration"],
+          "fullName": "CE email configuration uses the institutional application name by default",
+          "status": "passed",
+          "title": "uses the institutional application name by default",
+          "duration": 0.726165999999921,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["CE email configuration"],
+          "fullName": "CE email configuration preserves an explicit application-name override",
+          "status": "passed",
+          "title": "preserves an explicit application-name override",
+          "duration": 0.6688549999998941,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["CE email configuration"],
+          "fullName": "CE email configuration ships an institutional Docker image default",
+          "status": "passed",
+          "title": "ships an institutional Docker image default",
+          "duration": 0.2745709999999235,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["CE email configuration"],
+          "fullName": "CE email configuration ships institutional branding in the root Compose example",
+          "status": "passed",
+          "title": "ships institutional branding in the root Compose example",
+          "duration": 0.20527799999990748,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        }
+      ],
+      "startTime": 1796592787284,
+      "endTime": 1796592787292.2053,
+      "status": "passed",
+      "message": "",
+      "name": "/home/ayush-pandey/iitmandi-latex-issue16/services/web/test/unit/src/Email/CEEmailConfiguration.test.mjs"
+    },
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "projectInvite",
+            "when sending a normal email"
+          ],
+          "fullName": "EmailBuilder projectInvite when sending a normal email should have html and text properties",
+          "status": "passed",
+          "title": "should have html and text properties",
+          "duration": 300.95659,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "projectInvite",
+            "when sending a normal email"
+          ],
+          "fullName": "EmailBuilder projectInvite when sending a normal email should not have undefined in it",
+          "status": "passed",
+          "title": "should not have undefined in it",
+          "duration": 10.012829999999894,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "projectInvite",
+            "when dealing with escaping"
+          ],
+          "fullName": "EmailBuilder projectInvite when dealing with escaping should not show possessive 's as &#39;",
+          "status": "passed",
+          "title": "should not show possessive 's as &#39;",
+          "duration": 8.907848999999942,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "projectInvite",
+            "when dealing with escaping"
+          ],
+          "fullName": "EmailBuilder projectInvite when dealing with escaping should not show an ampersand as &amp;",
+          "status": "passed",
+          "title": "should not show an ampersand as &amp;",
+          "duration": 88.050027,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "projectInvite",
+            "when dealing with escaping"
+          ],
+          "fullName": "EmailBuilder projectInvite when dealing with escaping should prevent dangerous characters as project names",
+          "status": "passed",
+          "title": "should prevent dangerous characters as project names",
+          "duration": 7.979597999999896,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "projectInvite",
+            "when someone is up to no good"
+          ],
+          "fullName": "EmailBuilder projectInvite when someone is up to no good should not contain the project name at all if unsafe",
+          "status": "passed",
+          "title": "should not contain the project name at all if unsafe",
+          "duration": 4.520889000000125,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "projectInvite",
+            "when someone is up to no good"
+          ],
+          "fullName": "EmailBuilder projectInvite when someone is up to no good should not contain the inviter email at all if unsafe",
+          "status": "passed",
+          "title": "should not contain the inviter email at all if unsafe",
+          "duration": 4.134533000000147,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "projectInvite",
+            "when someone is up to no good"
+          ],
+          "fullName": "EmailBuilder projectInvite when someone is up to no good should handle both email and title being unsafe",
+          "status": "passed",
+          "title": "should handle both email and title being unsafe",
+          "duration": 4.210536999999931,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailBuilder", "SpamSafe"],
+          "fullName": "EmailBuilder SpamSafe should replace spammy project name",
+          "status": "passed",
+          "title": "should replace spammy project name",
+          "duration": 3.757800999999972,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailBuilder", "gitTokenExpiringSoon"],
+          "fullName": "EmailBuilder gitTokenExpiringSoon should render html, text, and subject without undefined",
+          "status": "passed",
+          "title": "should render html, text, and subject without undefined",
+          "duration": 4.095164000000068,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailBuilder", "gitTokenExpiringSoon"],
+          "fullName": "EmailBuilder gitTokenExpiringSoon should link the CTA to user settings",
+          "status": "passed",
+          "title": "should link the CTA to user settings",
+          "duration": 3.7128490000000056,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailBuilder", "gitTokenExpired"],
+          "fullName": "EmailBuilder gitTokenExpired should render html, text, and subject without undefined",
+          "status": "passed",
+          "title": "should render html, text, and subject without undefined",
+          "duration": 4.634716000000026,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailBuilder", "gitTokenExpired"],
+          "fullName": "EmailBuilder gitTokenExpired should link the CTA to user settings",
+          "status": "passed",
+          "title": "should link the CTA to user settings",
+          "duration": 3.9434069999999792,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "ctaTemplate",
+            "missing required content"
+          ],
+          "fullName": "EmailBuilder ctaTemplate missing required content should throw an error when missing title",
+          "status": "passed",
+          "title": "should throw an error when missing title",
+          "duration": 3.980845000000045,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "ctaTemplate",
+            "missing required content"
+          ],
+          "fullName": "EmailBuilder ctaTemplate missing required content should throw an error when missing message",
+          "status": "passed",
+          "title": "should throw an error when missing message",
+          "duration": 3.5575659999999516,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "ctaTemplate",
+            "missing required content"
+          ],
+          "fullName": "EmailBuilder ctaTemplate missing required content should throw an error when missing ctaText",
+          "status": "passed",
+          "title": "should throw an error when missing ctaText",
+          "duration": 3.4610889999999017,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "ctaTemplate",
+            "missing required content"
+          ],
+          "fullName": "EmailBuilder ctaTemplate missing required content should throw an error when missing ctaURL",
+          "status": "passed",
+          "title": "should throw an error when missing ctaURL",
+          "duration": 33.88199499999996,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailBuilder", "ctaTemplate", "footerMessage"],
+          "fullName": "EmailBuilder ctaTemplate footerMessage should default footerMessage to undefined when not provided",
+          "status": "passed",
+          "title": "should default footerMessage to undefined when not provided",
+          "duration": 3.7169870000000174,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailBuilder", "ctaTemplate", "footerMessage"],
+          "fullName": "EmailBuilder ctaTemplate footerMessage should use the provided footerMessage callback",
+          "status": "passed",
+          "title": "should use the provided footerMessage callback",
+          "duration": 3.6923850000000584,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailBuilder", "ctaTemplate", "footerMessage"],
+          "fullName": "EmailBuilder ctaTemplate footerMessage should include footerMessage in plain text output when provided",
+          "status": "passed",
+          "title": "should include footerMessage in plain text output when provided",
+          "duration": 6.087342000000035,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "canceledSubscription"
+          ],
+          "fullName": "EmailBuilder templates CTA canceledSubscription should build the email",
+          "status": "passed",
+          "title": "should build the email",
+          "duration": 3.8966350000000602,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "canceledSubscription",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates CTA canceledSubscription HTML email should include a CTA button and a fallback CTA link",
+          "status": "passed",
+          "title": "should include a CTA button and a fallback CTA link",
+          "duration": 10.99122699999998,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "canceledSubscription",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates CTA canceledSubscription plain text email should contain the CTA link",
+          "status": "passed",
+          "title": "should contain the CTA link",
+          "duration": 3.9066790000001674,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "canceledSubscriptionOrAddOn"
+          ],
+          "fullName": "EmailBuilder templates CTA canceledSubscriptionOrAddOn should build the email",
+          "status": "passed",
+          "title": "should build the email",
+          "duration": 3.658787000000075,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "canceledSubscriptionOrAddOn",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates CTA canceledSubscriptionOrAddOn HTML email should include a CTA button and a fallback CTA link",
+          "status": "passed",
+          "title": "should include a CTA button and a fallback CTA link",
+          "duration": 5.523732999999993,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "canceledSubscriptionOrAddOn",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates CTA canceledSubscriptionOrAddOn plain text email should contain the CTA link",
+          "status": "passed",
+          "title": "should contain the CTA link",
+          "duration": 4.192357000000129,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "ownershipTransferConfirmationNewOwner"
+          ],
+          "fullName": "EmailBuilder templates CTA ownershipTransferConfirmationNewOwner should build the email",
+          "status": "passed",
+          "title": "should build the email",
+          "duration": 4.108451999999943,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "ownershipTransferConfirmationNewOwner",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates CTA ownershipTransferConfirmationNewOwner HTML email should include a CTA button and a fallback CTA link",
+          "status": "passed",
+          "title": "should include a CTA button and a fallback CTA link",
+          "duration": 5.525577000000112,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "ownershipTransferConfirmationNewOwner",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates CTA ownershipTransferConfirmationNewOwner plain text email should contain the CTA link",
+          "status": "passed",
+          "title": "should contain the CTA link",
+          "duration": 5.099507000000131,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "passwordResetRequested"
+          ],
+          "fullName": "EmailBuilder templates CTA passwordResetRequested should build the email",
+          "status": "passed",
+          "title": "should build the email",
+          "duration": 4.038966999999957,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "passwordResetRequested",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates CTA passwordResetRequested HTML email should include a CTA button and a fallback CTA link",
+          "status": "passed",
+          "title": "should include a CTA button and a fallback CTA link",
+          "duration": 5.290573999999879,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "passwordResetRequested",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates CTA passwordResetRequested plain text email should contain the CTA link",
+          "status": "passed",
+          "title": "should contain the CTA link",
+          "duration": 31.95863099999997,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "verifyEmailToJoinTeam"
+          ],
+          "fullName": "EmailBuilder templates CTA verifyEmailToJoinTeam should build the email",
+          "status": "passed",
+          "title": "should build the email",
+          "duration": 8.447152000000187,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "verifyEmailToJoinTeam",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates CTA verifyEmailToJoinTeam HTML email should include a CTA button and a fallback CTA link",
+          "status": "passed",
+          "title": "should include a CTA button and a fallback CTA link",
+          "duration": 6.074021999999786,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "verifyEmailToJoinTeam",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates CTA verifyEmailToJoinTeam plain text email should contain the CTA link",
+          "status": "passed",
+          "title": "should contain the CTA link",
+          "duration": 4.262042999999721,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "reactivatedSubscription"
+          ],
+          "fullName": "EmailBuilder templates CTA reactivatedSubscription should build the email",
+          "status": "passed",
+          "title": "should build the email",
+          "duration": 3.99698699999999,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "reactivatedSubscription",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates CTA reactivatedSubscription HTML email should include a CTA button and a fallback CTA link",
+          "status": "passed",
+          "title": "should include a CTA button and a fallback CTA link",
+          "duration": 5.194421000000148,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "reactivatedSubscription",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates CTA reactivatedSubscription plain text email should contain the CTA link",
+          "status": "passed",
+          "title": "should contain the CTA link",
+          "duration": 3.53550099999984,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailBuilder", "templates", "CTA", "testEmail"],
+          "fullName": "EmailBuilder templates CTA testEmail should build the email",
+          "status": "passed",
+          "title": "should build the email",
+          "duration": 3.2413620000002084,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "testEmail",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates CTA testEmail HTML email should include a CTA button and a fallback CTA link",
+          "status": "passed",
+          "title": "should include a CTA button and a fallback CTA link",
+          "duration": 4.108921000000009,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "testEmail",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates CTA testEmail plain text email should contain the CTA link",
+          "status": "passed",
+          "title": "should contain the CTA link",
+          "duration": 3.8086670000002414,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailBuilder", "templates", "CTA", "registered"],
+          "fullName": "EmailBuilder templates CTA registered should build the email",
+          "status": "passed",
+          "title": "should build the email",
+          "duration": 3.5248349999997117,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "registered",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates CTA registered HTML email should include a CTA button and a fallback CTA link",
+          "status": "passed",
+          "title": "should include a CTA button and a fallback CTA link",
+          "duration": 5.492240000000038,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "registered",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates CTA registered plain text email should contain the CTA link",
+          "status": "passed",
+          "title": "should contain the CTA link",
+          "duration": 3.79600500000015,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "projectInvite"
+          ],
+          "fullName": "EmailBuilder templates CTA projectInvite should build the email",
+          "status": "passed",
+          "title": "should build the email",
+          "duration": 3.820140000000265,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "projectInvite",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates CTA projectInvite HTML email should include a CTA button and a fallback CTA link",
+          "status": "passed",
+          "title": "should include a CTA button and a fallback CTA link",
+          "duration": 7.257458000000042,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "projectInvite",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates CTA projectInvite plain text email should contain the CTA link",
+          "status": "passed",
+          "title": "should contain the CTA link",
+          "duration": 36.658586000000014,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "groupSSODisabled"
+          ],
+          "fullName": "EmailBuilder templates CTA groupSSODisabled should build the email for non managed and linked users",
+          "status": "passed",
+          "title": "should build the email for non managed and linked users",
+          "duration": 9.959739999999783,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "CTA",
+            "groupSSODisabled"
+          ],
+          "fullName": "EmailBuilder templates CTA groupSSODisabled should build the email for managed and linked users",
+          "status": "passed",
+          "title": "should build the email for managed and linked users",
+          "duration": 5.546323000000029,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "securityAlert"
+          ],
+          "fullName": "EmailBuilder templates no CTA securityAlert should build the email",
+          "status": "passed",
+          "title": "should build the email",
+          "duration": 6.010559000000285,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "securityAlert",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates no CTA securityAlert HTML email should clean HTML in opts.actionDescribed",
+          "status": "passed",
+          "title": "should clean HTML in opts.actionDescribed",
+          "duration": 4.316544000000249,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "securityAlert",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates no CTA securityAlert HTML email should clean HTML in opts.message",
+          "status": "passed",
+          "title": "should clean HTML in opts.message",
+          "duration": 4.720248000000083,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "securityAlert",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates no CTA securityAlert plain text email should remove all HTML in opts.actionDescribed",
+          "status": "passed",
+          "title": "should remove all HTML in opts.actionDescribed",
+          "duration": 4.341723999999886,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "securityAlert",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates no CTA securityAlert plain text email should remove all HTML in opts.message",
+          "status": "passed",
+          "title": "should remove all HTML in opts.message",
+          "duration": 4.295536000000084,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "welcomeWithoutCTA"
+          ],
+          "fullName": "EmailBuilder templates no CTA welcomeWithoutCTA should build the email",
+          "status": "passed",
+          "title": "should build the email",
+          "duration": 4.803785000000062,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "welcomeWithoutCTA",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates no CTA welcomeWithoutCTA HTML email should include help links",
+          "status": "passed",
+          "title": "should include help links",
+          "duration": 4.525036999999884,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "welcomeWithoutCTA",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates no CTA welcomeWithoutCTA plain text email should include help URL",
+          "status": "passed",
+          "title": "should include help URL",
+          "duration": 4.976884000000155,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "welcomeWithoutCTA",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates no CTA welcomeWithoutCTA plain text email should contain HTML links",
+          "status": "passed",
+          "title": "should contain HTML links",
+          "duration": 5.828119999999672,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "removeGroupMember"
+          ],
+          "fullName": "EmailBuilder templates no CTA removeGroupMember should build the email",
+          "status": "passed",
+          "title": "should build the email",
+          "duration": 32.81619499999988,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "removeGroupMember",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates no CTA removeGroupMember HTML email should include links",
+          "status": "passed",
+          "title": "should include links",
+          "duration": 5.323538000000099,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "removeGroupMember",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates no CTA removeGroupMember plain text email should include URLs",
+          "status": "passed",
+          "title": "should include URLs",
+          "duration": 4.107434000000012,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "taxExemptCertificateRequired"
+          ],
+          "fullName": "EmailBuilder templates no CTA taxExemptCertificateRequired should build the email",
+          "status": "passed",
+          "title": "should build the email",
+          "duration": 4.3577839999998105,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "taxExemptCertificateRequired",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates no CTA taxExemptCertificateRequired HTML email should include the EIN",
+          "status": "passed",
+          "title": "should include the EIN",
+          "duration": 4.6350790000001325,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "taxExemptCertificateRequired",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates no CTA taxExemptCertificateRequired HTML email should include the Stripe customer ID",
+          "status": "passed",
+          "title": "should include the Stripe customer ID",
+          "duration": 4.923318000000108,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "taxExemptCertificateRequired",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates no CTA taxExemptCertificateRequired HTML email should include tax exemption verification text",
+          "status": "passed",
+          "title": "should include tax exemption verification text",
+          "duration": 4.290230000000065,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "taxExemptCertificateRequired",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates no CTA taxExemptCertificateRequired plain text email should include the EIN",
+          "status": "passed",
+          "title": "should include the EIN",
+          "duration": 4.212272999999641,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "taxExemptCertificateRequired",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates no CTA taxExemptCertificateRequired plain text email should include the Stripe customer ID",
+          "status": "passed",
+          "title": "should include the Stripe customer ID",
+          "duration": 6.305303999999978,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "taxExemptCertificateRequired",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates no CTA taxExemptCertificateRequired plain text email should include tax exemption verification text",
+          "status": "passed",
+          "title": "should include tax exemption verification text",
+          "duration": 6.152062999999998,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "taxIdInvalidVat"
+          ],
+          "fullName": "EmailBuilder templates no CTA taxIdInvalidVat should build the email",
+          "status": "passed",
+          "title": "should build the email",
+          "duration": 5.440475999999762,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "taxIdInvalidVat",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates no CTA taxIdInvalidVat HTML email should include the Stripe customer ID",
+          "status": "passed",
+          "title": "should include the Stripe customer ID",
+          "duration": 5.5288650000002235,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "taxIdInvalidVat",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates no CTA taxIdInvalidVat HTML email should refer to the VAT number",
+          "status": "passed",
+          "title": "should refer to the VAT number",
+          "duration": 4.622835000000123,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "taxIdInvalidVat",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates no CTA taxIdInvalidVat HTML email should link to the subscription page",
+          "status": "passed",
+          "title": "should link to the subscription page",
+          "duration": 4.61849600000005,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "taxIdInvalidVat",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates no CTA taxIdInvalidVat plain text email should include the Stripe customer ID",
+          "status": "passed",
+          "title": "should include the Stripe customer ID",
+          "duration": 40.0425409999998,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "taxIdInvalidVat",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates no CTA taxIdInvalidVat plain text email should refer to the VAT number",
+          "status": "passed",
+          "title": "should refer to the VAT number",
+          "duration": 8.881013000000166,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "taxIdInvalidNonVat"
+          ],
+          "fullName": "EmailBuilder templates no CTA taxIdInvalidNonVat should build the email",
+          "status": "passed",
+          "title": "should build the email",
+          "duration": 7.900513000000046,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "taxIdInvalidNonVat",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates no CTA taxIdInvalidNonVat HTML email should include the Stripe customer ID",
+          "status": "passed",
+          "title": "should include the Stripe customer ID",
+          "duration": 9.711076999999932,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "taxIdInvalidNonVat",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates no CTA taxIdInvalidNonVat HTML email should refer to the tax ID",
+          "status": "passed",
+          "title": "should refer to the tax ID",
+          "duration": 5.393666000000394,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "taxIdInvalidNonVat",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates no CTA taxIdInvalidNonVat HTML email should link to the subscription page",
+          "status": "passed",
+          "title": "should link to the subscription page",
+          "duration": 5.7815160000000105,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "taxIdInvalidNonVat",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates no CTA taxIdInvalidNonVat plain text email should include the Stripe customer ID",
+          "status": "passed",
+          "title": "should include the Stripe customer ID",
+          "duration": 3.9629949999998644,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "taxIdInvalidNonVat",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates no CTA taxIdInvalidNonVat plain text email should refer to the tax ID",
+          "status": "passed",
+          "title": "should refer to the tax ID",
+          "duration": 5.645093000000088,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupMemberLimitWarning"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupMemberLimitWarning should build the email",
+          "status": "passed",
+          "title": "should build the email",
+          "duration": 3.856209999999919,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupMemberLimitWarning",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupMemberLimitWarning HTML email should include a CTA button and a fallback CTA link",
+          "status": "passed",
+          "title": "should include a CTA button and a fallback CTA link",
+          "duration": 5.16858000000002,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupMemberLimitWarning",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupMemberLimitWarning plain text email should contain the CTA link",
+          "status": "passed",
+          "title": "should contain the CTA link",
+          "duration": 3.6144070000000283,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupMemberLimitWarning",
+            "without flexible licensing"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupMemberLimitWarning without flexible licensing should point the CTA at support instead of add-users",
+          "status": "passed",
+          "title": "should point the CTA at support instead of add-users",
+          "duration": 37.82119199999988,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupMemberLimitReached"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupMemberLimitReached should build the email",
+          "status": "passed",
+          "title": "should build the email",
+          "duration": 9.184142999999949,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupMemberLimitReached"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupMemberLimitReached should describe the at-capacity state and CTA",
+          "status": "passed",
+          "title": "should describe the at-capacity state and CTA",
+          "duration": 5.85731399999986,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupMemberLimitReached",
+            "without flexible licensing"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupMemberLimitReached without flexible licensing should point the CTA at support instead of add-users",
+          "status": "passed",
+          "title": "should point the CTA at support instead of add-users",
+          "duration": 4.210779000000002,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupSharedWorkspaceDisabledForOwner"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupSharedWorkspaceDisabledForOwner should build the email",
+          "status": "passed",
+          "title": "should build the email",
+          "duration": 3.753827000000001,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupSharedWorkspaceDisabledForOwner",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupSharedWorkspaceDisabledForOwner HTML email should include a CTA button and a fallback CTA link",
+          "status": "passed",
+          "title": "should include a CTA button and a fallback CTA link",
+          "duration": 6.373258000000078,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupSharedWorkspaceDisabledForOwner",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupSharedWorkspaceDisabledForOwner plain text email should contain the CTA link",
+          "status": "passed",
+          "title": "should contain the CTA link",
+          "duration": 4.2510990000000675,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupSharedWorkspaceDisabledForOwner"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupSharedWorkspaceDisabledForOwner escapes the group name in the HTML email",
+          "status": "passed",
+          "title": "escapes the group name in the HTML email",
+          "duration": 4.557522000000063,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupSharedWorkspaceDisabledForMember"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupSharedWorkspaceDisabledForMember should build the email",
+          "status": "passed",
+          "title": "should build the email",
+          "duration": 6.522759999999835,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupSharedWorkspaceDisabledForMember",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupSharedWorkspaceDisabledForMember HTML email should include a CTA button and a fallback CTA link",
+          "status": "passed",
+          "title": "should include a CTA button and a fallback CTA link",
+          "duration": 11.059721999999965,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupSharedWorkspaceDisabledForMember",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupSharedWorkspaceDisabledForMember plain text email should contain the CTA link",
+          "status": "passed",
+          "title": "should contain the CTA link",
+          "duration": 7.876111999999921,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupSharedWorkspaceDisabledForMember"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupSharedWorkspaceDisabledForMember escapes the group name in the HTML email",
+          "status": "passed",
+          "title": "escapes the group name in the HTML email",
+          "duration": 5.952884000000267,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupSharedWorkspaceDisabledForAdmin"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupSharedWorkspaceDisabledForAdmin should build the email",
+          "status": "passed",
+          "title": "should build the email",
+          "duration": 3.933614000000034,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupSharedWorkspaceDisabledForAdmin",
+            "HTML email"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupSharedWorkspaceDisabledForAdmin HTML email should include a CTA button and a fallback CTA link",
+          "status": "passed",
+          "title": "should include a CTA button and a fallback CTA link",
+          "duration": 4.248569999999745,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupSharedWorkspaceDisabledForAdmin",
+            "plain text email"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupSharedWorkspaceDisabledForAdmin plain text email should contain the CTA link",
+          "status": "passed",
+          "title": "should contain the CTA link",
+          "duration": 18.551257000000078,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupSharedWorkspaceDisabledForAdmin"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupSharedWorkspaceDisabledForAdmin escapes the group name in the HTML email",
+          "status": "passed",
+          "title": "escapes the group name in the HTML email",
+          "duration": 4.79621700000007,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupDomainCapturedByGroupChanged"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupDomainCapturedByGroupChanged should build active-domain-capture email",
+          "status": "passed",
+          "title": "should build active-domain-capture email",
+          "duration": 3.761438999999882,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupDomainCapturedByGroupChanged"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupDomainCapturedByGroupChanged should build inactive-domain-capture email including support contact",
+          "status": "passed",
+          "title": "should build inactive-domain-capture email including support contact",
+          "duration": 3.4851870000002236,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "groupDomainCapturedByGroupChanged"
+          ],
+          "fullName": "EmailBuilder templates no CTA groupDomainCapturedByGroupChanged should use firstName in greeting when provided",
+          "status": "passed",
+          "title": "should use firstName in greeting when provided",
+          "duration": 7.402533999999832,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "domainVerifiedForGroup"
+          ],
+          "fullName": "EmailBuilder templates no CTA domainVerifiedForGroup should build captured-by-group variant",
+          "status": "passed",
+          "title": "should build captured-by-group variant",
+          "duration": 6.381634000000304,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "domainVerifiedForGroup"
+          ],
+          "fullName": "EmailBuilder templates no CTA domainVerifiedForGroup should build not-captured variant with support instructions",
+          "status": "passed",
+          "title": "should build not-captured variant with support instructions",
+          "duration": 91.9635400000002,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "domainVerifiedForGroup"
+          ],
+          "fullName": "EmailBuilder templates no CTA domainVerifiedForGroup should use firstName in greeting when provided",
+          "status": "passed",
+          "title": "should use firstName in greeting when provided",
+          "duration": 13.069574000000102,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "domainReverificationFailed",
+            "when the domain is captured by the group"
+          ],
+          "fullName": "EmailBuilder templates no CTA domainReverificationFailed when the domain is captured by the group builds html and text without undefined",
+          "status": "passed",
+          "title": "builds html and text without undefined",
+          "duration": 10.139492999999675,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "domainReverificationFailed",
+            "when the domain is captured by the group"
+          ],
+          "fullName": "EmailBuilder templates no CTA domainReverificationFailed when the domain is captured by the group leads with action needed and the domain in the subject",
+          "status": "passed",
+          "title": "leads with action needed and the domain in the subject",
+          "duration": 4.742467000000033,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "domainReverificationFailed",
+            "when the domain is captured by the group"
+          ],
+          "fullName": "EmailBuilder templates no CTA domainReverificationFailed when the domain is captured by the group includes the grace period deadline",
+          "status": "passed",
+          "title": "includes the grace period deadline",
+          "duration": 3.952477999999701,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "domainReverificationFailed",
+            "when the domain is captured by the group"
+          ],
+          "fullName": "EmailBuilder templates no CTA domainReverificationFailed when the domain is captured by the group links to the domain settings page",
+          "status": "passed",
+          "title": "links to the domain settings page",
+          "duration": 51.92745500000001,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "domainReverificationFailed",
+            "when the domain is captured by the group"
+          ],
+          "fullName": "EmailBuilder templates no CTA domainReverificationFailed when the domain is captured by the group uses the default greeting when firstName is not provided",
+          "status": "passed",
+          "title": "uses the default greeting when firstName is not provided",
+          "duration": 3.786001999999826,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "domainReverificationFailed",
+            "when the domain is captured by the group"
+          ],
+          "fullName": "EmailBuilder templates no CTA domainReverificationFailed when the domain is captured by the group uses firstName in the greeting when provided",
+          "status": "passed",
+          "title": "uses firstName in the greeting when provided",
+          "duration": 3.7876499999997577,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "domainReverificationFailed",
+            "when the domain is not captured by the group"
+          ],
+          "fullName": "EmailBuilder templates no CTA domainReverificationFailed when the domain is not captured by the group uses the lower-stakes subject",
+          "status": "passed",
+          "title": "uses the lower-stakes subject",
+          "duration": 3.866012999999839,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "domainReverificationFailed",
+            "when the domain is not captured by the group"
+          ],
+          "fullName": "EmailBuilder templates no CTA domainReverificationFailed when the domain is not captured by the group does not mention a deadline or capture",
+          "status": "passed",
+          "title": "does not mention a deadline or capture",
+          "duration": 3.702976000000035,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "domainReverificationFailed",
+            "when the domain is not captured by the group"
+          ],
+          "fullName": "EmailBuilder templates no CTA domainReverificationFailed when the domain is not captured by the group still links to the domain settings page",
+          "status": "passed",
+          "title": "still links to the domain settings page",
+          "duration": 4.887283000000025,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailBuilder",
+            "templates",
+            "no CTA",
+            "domainReverificationFailed"
+          ],
+          "fullName": "EmailBuilder templates no CTA domainReverificationFailed escapes the domain exactly once in the title and body",
+          "status": "passed",
+          "title": "escapes the domain exactly once in the title and body",
+          "duration": 4.246152000000166,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailBuilder", "accessRequest"],
+          "fullName": "EmailBuilder accessRequest names the requester and project in the subject",
+          "status": "passed",
+          "title": "names the requester and project in the subject",
+          "duration": 4.124590999999782,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailBuilder", "accessRequest"],
+          "fullName": "EmailBuilder accessRequest says \"reviewer\" in the subject when the review level was requested",
+          "status": "passed",
+          "title": "says \"reviewer\" in the subject when the review level was requested",
+          "duration": 3.842515999999705,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailBuilder", "accessRequest"],
+          "fullName": "EmailBuilder accessRequest deep-links the CTA back to the share modal via ?share=1",
+          "status": "passed",
+          "title": "deep-links the CTA back to the share modal via ?share=1",
+          "duration": 3.6071090000000368,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailBuilder", "accessRequest"],
+          "fullName": "EmailBuilder accessRequest does not leave any \"undefined\" placeholders",
+          "status": "passed",
+          "title": "does not leave any \"undefined\" placeholders",
+          "duration": 4.909906999999748,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailBuilder", "accessRequestGranted"],
+          "fullName": "EmailBuilder accessRequestGranted mentions the granted role in the message",
+          "status": "passed",
+          "title": "mentions the granted role in the message",
+          "duration": 4.21760600000016,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailBuilder", "accessRequestGranted"],
+          "fullName": "EmailBuilder accessRequestGranted switches to reviewer wording when the granted level was review",
+          "status": "passed",
+          "title": "switches to reviewer wording when the granted level was review",
+          "duration": 5.5636130000002595,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailBuilder", "accessRequestGranted"],
+          "fullName": "EmailBuilder accessRequestGranted points the CTA at the project (no ?share=1, owner does not need it)",
+          "status": "passed",
+          "title": "points the CTA at the project (no ?share=1, owner does not need it)",
+          "duration": 3.810631999999714,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailBuilder", "accessRequestDeclined"],
+          "fullName": "EmailBuilder accessRequestDeclined is a NoCTA email mentioning the project name",
+          "status": "passed",
+          "title": "is a NoCTA email mentioning the project name",
+          "duration": 4.147667000000183,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        }
+      ],
+      "startTime": 1796592785738,
+      "endTime": 1796592787091.1477,
+      "status": "passed",
+      "message": "",
+      "name": "/home/ayush-pandey/iitmandi-latex-issue16/services/web/test/unit/src/Email/EmailBuilder.test.mjs"
+    },
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": ["EmailHandler", "send email"],
+          "fullName": "EmailHandler send email should use the correct options",
+          "status": "passed",
+          "title": "should use the correct options",
+          "duration": 6.283736000000317,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailHandler", "send email"],
+          "fullName": "EmailHandler send email should return the error",
+          "status": "passed",
+          "title": "should return the error",
+          "duration": 2.3249909999999545,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailHandler", "send email"],
+          "fullName": "EmailHandler send email should not send an email if lifecycle is not enabled",
+          "status": "passed",
+          "title": "should not send an email if lifecycle is not enabled",
+          "duration": 1.7407560000001467,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailHandler", "send email"],
+          "fullName": "EmailHandler send email should send an email if lifecycle is not enabled but the type is notification",
+          "status": "passed",
+          "title": "should send an email if lifecycle is not enabled but the type is notification",
+          "duration": 1.6918799999998555,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailHandler", "send email"],
+          "fullName": "EmailHandler send email should send lifecycle email if it is enabled",
+          "status": "passed",
+          "title": "should send lifecycle email if it is enabled",
+          "duration": 2.0371039999999994,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailHandler",
+            "send email",
+            "with plain-text email content"
+          ],
+          "fullName": "EmailHandler send email with plain-text email content should pass along the text field",
+          "status": "passed",
+          "title": "should pass along the text field",
+          "duration": 2.3240860000000794,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailHandler", "send deferred email"],
+          "fullName": "EmailHandler send deferred email should add a email job to the queue",
+          "status": "passed",
+          "title": "should add a email job to the queue",
+          "duration": 2.1498899999996866,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        }
+      ],
+      "startTime": 1796592787132,
+      "endTime": 1796592787150.15,
+      "status": "passed",
+      "message": "",
+      "name": "/home/ayush-pandey/iitmandi-latex-issue16/services/web/test/unit/src/Email/EmailHandler.test.mjs"
+    },
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": ["EmailMessageHelper", "cleanHTML"],
+          "fullName": "EmailMessageHelper cleanHTML should remove HTML for plainText version",
+          "status": "passed",
+          "title": "should remove HTML for plainText version",
+          "duration": 1.6060139999999592,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailMessageHelper", "cleanHTML"],
+          "fullName": "EmailMessageHelper cleanHTML should keep HTML for HTML version but remove tags not allowed",
+          "status": "passed",
+          "title": "should keep HTML for HTML version but remove tags not allowed",
+          "duration": 1.1513490000002093,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        }
+      ],
+      "startTime": 1796592787332,
+      "endTime": 1796592787334.1514,
+      "status": "passed",
+      "message": "",
+      "name": "/home/ayush-pandey/iitmandi-latex-issue16/services/web/test/unit/src/Email/EmailMessageHelper.test.mjs"
+    },
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": ["EmailSender", "sendEmail"],
+          "fullName": "EmailSender sendEmail should set the properties on the email to send",
+          "status": "passed",
+          "title": "should set the properties on the email to send",
+          "duration": 14.354523999999856,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailSender", "sendEmail"],
+          "fullName": "EmailSender sendEmail should return a non-specific error",
+          "status": "passed",
+          "title": "should return a non-specific error",
+          "duration": 3.0117850000001454,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailSender", "sendEmail"],
+          "fullName": "EmailSender sendEmail should use the from address from settings",
+          "status": "passed",
+          "title": "should use the from address from settings",
+          "duration": 2.232202000000143,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailSender", "sendEmail"],
+          "fullName": "EmailSender sendEmail should use the reply to address from settings",
+          "status": "passed",
+          "title": "should use the reply to address from settings",
+          "duration": 2.0573629999998957,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailSender", "sendEmail"],
+          "fullName": "EmailSender sendEmail should use the reply to address in options as an override",
+          "status": "passed",
+          "title": "should use the reply to address in options as an override",
+          "duration": 2.0590409999999792,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailSender", "sendEmail"],
+          "fullName": "EmailSender sendEmail leaves Reply-To unset when neither message nor global setting exists",
+          "status": "passed",
+          "title": "leaves Reply-To unset when neither message nor global setting exists",
+          "duration": 2.215635999999904,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailSender", "sendEmail"],
+          "fullName": "EmailSender sendEmail preserves an invitation owner Reply-To over the configured global address",
+          "status": "passed",
+          "title": "preserves an invitation owner Reply-To over the configured global address",
+          "duration": 39.01427700000022,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailSender", "sendEmail"],
+          "fullName": "EmailSender sendEmail does not log SMTP credentials during dispatch",
+          "status": "passed",
+          "title": "does not log SMTP credentials during dispatch",
+          "duration": 4.31328399999984,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailSender", "sendEmail"],
+          "fullName": "EmailSender sendEmail should use opts.from as override for settings fromAddress when provided",
+          "status": "passed",
+          "title": "should use opts.from as override for settings fromAddress when provided",
+          "duration": 2.6486959999997453,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailSender", "sendEmail"],
+          "fullName": "EmailSender sendEmail should not send an email when the rate limiter says no",
+          "status": "passed",
+          "title": "should not send an email when the rate limiter says no",
+          "duration": 3.505858999999873,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailSender", "sendEmail"],
+          "fullName": "EmailSender sendEmail should send the email when the rate limtier says continue",
+          "status": "passed",
+          "title": "should send the email when the rate limtier says continue",
+          "duration": 3.344340000000102,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": ["EmailSender", "sendEmail"],
+          "fullName": "EmailSender sendEmail should not check the rate limiter when there is no sendingUser_id",
+          "status": "passed",
+          "title": "should not check the rate limiter when there is no sendingUser_id",
+          "duration": 2.0644940000001952,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        },
+        {
+          "ancestorTitles": [
+            "EmailSender",
+            "sendEmail",
+            "with plain-text email content"
+          ],
+          "fullName": "EmailSender sendEmail with plain-text email content should set the text property on the email to send",
+          "status": "passed",
+          "title": "should set the text property on the email to send",
+          "duration": 2.1193600000001425,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        }
+      ],
+      "startTime": 1796592787165,
+      "endTime": 1796592787248.1194,
+      "status": "passed",
+      "message": "",
+      "name": "/home/ayush-pandey/iitmandi-latex-issue16/services/web/test/unit/src/Email/EmailSender.test.mjs"
+    },
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": ["SpamSafe"],
+          "fullName": "SpamSafe should reject spammy names",
+          "status": "passed",
+          "title": "should reject spammy names",
+          "duration": 1.2467110000002322,
+          "failureMessages": [],
+          "meta": {},
+          "tags": []
+        }
+      ],
+      "startTime": 1796592787345,
+      "endTime": 1796592787346.2468,
+      "status": "passed",
+      "message": "",
+      "name": "/home/ayush-pandey/iitmandi-latex-issue16/services/web/test/unit/src/Email/SpamSafe.test.mjs"
+    }
+  ]
+}

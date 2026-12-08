@@ -1,0 +1,67 @@
+[
+  {
+    "flow": "testEmail",
+    "http": 200,
+    "messageIds": ["PhxBQ5GV8Z7RxthxctHQQJ"]
+  },
+  {
+    "flow": "passwordResetRequested",
+    "http": 200,
+    "messageIds": ["GsuRTqzid7ucvzAJQ5gQWL"]
+  },
+  {
+    "flow": "registered",
+    "http": 200,
+    "messageIds": ["ZbdMHZ6MugqmC3LxVccxva"]
+  },
+  {
+    "flow": "createProject",
+    "http": 200,
+    "messageIds": []
+  },
+  {
+    "flow": "projectInvite",
+    "http": 200,
+    "messageIds": ["2x3eXv78pXJhYSdmhseQaZ"]
+  },
+  {
+    "flow": "accessRequest",
+    "http": 204,
+    "messageIds": ["FVtAjLExFZcXF9RGX9F8Ut"]
+  },
+  {
+    "flow": "accessRequestDeclined",
+    "http": 204,
+    "messageIds": ["A5jt4xuKhuSbcfwcxckCyd"]
+  },
+  {
+    "flow": "accessRequest retry",
+    "http": 204,
+    "messageIds": ["BXMvEmqBnnmQVHSDnWAjqJ"]
+  },
+  {
+    "flow": "accessRequestGranted",
+    "http": 204,
+    "messageIds": ["PraCdPY3tdnjrNVq3NZTgd"]
+  },
+  {
+    "flow": "transferOwnership",
+    "http": 204,
+    "messageIds": ["2wDkqcnGSg3Ykt7ahFbtcv", "9qFuP8F8VFnr2WceDe3WoR"]
+  },
+  {
+    "flow": "confirmCode",
+    "http": 204,
+    "messageIds": ["fzyHRohUNr5Kohfw6gPgmm"]
+  },
+  {
+    "flow": "password changed",
+    "http": 200,
+    "messageIds": ["kkFPPnBDJqoaQQ7tcgzGqU"]
+  },
+  {
+    "flow": "sessions cleared",
+    "http": 201,
+    "messageIds": ["UTsL2QD38bN9SGzqTvxfL2"]
+  }
+]

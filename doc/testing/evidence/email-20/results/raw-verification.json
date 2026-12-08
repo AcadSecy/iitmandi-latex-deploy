@@ -1,0 +1,97 @@
+{
+  "count": 13,
+  "passed": 13,
+  "results": [
+    {
+      "scenario": "testEmail",
+      "messageId": "nkkhvMQKtzmWFLWr3PwJMP",
+      "passed": true,
+      "errors": [],
+      "scope": "raw captured-message audit"
+    },
+    {
+      "scenario": "passwordResetRequested",
+      "messageId": "jryx4scwBh2BRuatunR26i",
+      "passed": true,
+      "errors": [],
+      "scope": "raw captured-message audit"
+    },
+    {
+      "scenario": "registered",
+      "messageId": "5Sj4ETGwVBUDF9yHRcEaDL",
+      "passed": true,
+      "errors": [],
+      "scope": "raw captured-message audit"
+    },
+    {
+      "scenario": "projectInvite",
+      "messageId": "dD2tDNnp5a6g9cMk9xrmjZ",
+      "passed": true,
+      "errors": [],
+      "scope": "raw captured-message audit"
+    },
+    {
+      "scenario": "accessRequest",
+      "messageId": "Wv7buWS2UJHb6mDH9ys8Gc",
+      "passed": true,
+      "errors": [],
+      "scope": "raw captured-message audit"
+    },
+    {
+      "scenario": "accessRequestDeclined",
+      "messageId": "LUd6uU5qsUfAEfgZXVZqZr",
+      "passed": true,
+      "errors": [],
+      "scope": "raw captured-message audit"
+    },
+    {
+      "scenario": "accessRequest",
+      "messageId": "cJzofZe6FSovWpyu3KM7qZ",
+      "passed": true,
+      "errors": [],
+      "scope": "raw captured-message audit"
+    },
+    {
+      "scenario": "accessRequestGranted",
+      "messageId": "NMkgGhQWByhSiRAZQTzNoN",
+      "passed": true,
+      "errors": [],
+      "scope": "raw captured-message audit"
+    },
+    {
+      "scenario": "ownershipNew",
+      "messageId": "PemBh3sRHdeyLKUrN4ECwq",
+      "passed": true,
+      "errors": [],
+      "scope": "raw captured-message audit"
+    },
+    {
+      "scenario": "ownershipPrevious",
+      "messageId": "RKRy4kd6Cuuu9rWK32QGnP",
+      "passed": true,
+      "errors": [],
+      "scope": "raw captured-message audit"
+    },
+    {
+      "scenario": "confirmCode",
+      "messageId": "cdS2GQLBN2MD66D3PsowaS",
+      "passed": true,
+      "errors": [],
+      "scope": "raw captured-message audit"
+    },
+    {
+      "scenario": "passwordChanged",
+      "messageId": "6TfffHcqWF4sYcu3otyk5S",
+      "passed": true,
+      "errors": [],
+      "scope": "raw captured-message audit"
+    },
+    {
+      "scenario": "sessionsCleared",
+      "messageId": "D9FWxYUrEYxvf2uZ4BLjv7",
+      "passed": true,
+      "errors": [],
+      "scope": "raw captured-message audit"
+    }
+  ]
+}

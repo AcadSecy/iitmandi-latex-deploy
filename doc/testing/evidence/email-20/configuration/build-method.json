@@ -1,0 +1,6 @@
+{
+  "method": "new image with complete services/libraries source overlay on cached runtime/dependencies/frontend assets",
+  "baseImageId": "sha256:1da644c1e422aa79190c514e525e2dfc51d1693153ce404080dd768b85a35554",
+  "limitations": "cached precompiled frontend assets retained; SMTP backend source is corrected staging snapshot",
+  "sourceRevision": "013c3b7d01d6b4353c2b1f3ac967c5a3564f3003"
+}

@@ -1,0 +1,4 @@
+Checking formatting...
+[warn] server-ce/config/settings.js
+[warn] docker-compose.yml
+[warn] Code style issues found in 2 files. Run Prettier with --write to fix.

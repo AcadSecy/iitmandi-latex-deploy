@@ -1,0 +1,10 @@
+{
+  "syntheticAuthDeliverySucceeded": true,
+  "noGlobalReplyToVerified": true,
+  "settingsDumpMarkerFound": false,
+  "syntheticSmtpSentinelFound": false,
+  "controlledErrorHttp": 500,
+  "controlledErrorCapturedMessages": 0,
+  "errorSendingMessageLogged": true,
+  "productionCredentialsUsed": false
+}

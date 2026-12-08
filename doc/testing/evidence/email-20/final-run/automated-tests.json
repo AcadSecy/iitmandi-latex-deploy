@@ -1,0 +1,315 @@
+{
+  "base": "f69f7283a014b9efc10eea4f638d37a6e9aef419",
+  "applicationCommit": "29ccd0b24c8ae3791340fea3e10f4970cd3ddb24",
+  "suites": [
+    {
+      "suite": "final-email",
+      "command": "isolated run-tests.sh final-email test/unit/src/Email",
+      "collected": 158,
+      "passed": 158,
+      "failed": 0,
+      "skipped": 0,
+      "executionErrors": 0,
+      "rawJsonSha256": "c19fa90dd7a9840bac5277ccaa63abcae24ab69c374b01c6f00080733b7abb03",
+      "files": [
+        {
+          "file": "services/web/test/unit/src/Email/BaseEmailLayout.test.mjs",
+          "collected": 6,
+          "passed": 6,
+          "failed": []
+        },
+        {
+          "file": "services/web/test/unit/src/Email/CEEmailConfiguration.test.mjs",
+          "collected": 6,
+          "passed": 6,
+          "failed": []
+        },
+        {
+          "file": "services/web/test/unit/src/Email/EmailBuilder.test.mjs",
+          "collected": 123,
+          "passed": 123,
+          "failed": []
+        },
+        {
+          "file": "services/web/test/unit/src/Email/EmailHandler.test.mjs",
+          "collected": 7,
+          "passed": 7,
+          "failed": []
+        },
+        {
+          "file": "services/web/test/unit/src/Email/EmailMessageHelper.test.mjs",
+          "collected": 2,
+          "passed": 2,
+          "failed": []
+        },
+        {
+          "file": "services/web/test/unit/src/Email/EmailSender.test.mjs",
+          "collected": 13,
+          "passed": 13,
+          "failed": []
+        },
+        {
+          "file": "services/web/test/unit/src/Email/SpamSafe.test.mjs",
+          "collected": 1,
+          "passed": 1,
+          "failed": []
+        }
+      ]
+    },
+    {
+      "suite": "final-related",
+      "command": "isolated run-tests.sh final-related test/unit/src/PasswordReset test/unit/src/Collaborators",
+      "collected": 428,
+      "passed": 420,
+      "failed": 8,
+      "skipped": 0,
+      "executionErrors": 0,
+      "rawJsonSha256": "86fcfe3a55eeffd10172660d169ec2604ae7e88b7dd01660293757296ae3758e",
+      "files": [
+        {
+          "file": "services/web/test/unit/src/Collaborators/CollaboratorsController.test.mjs",
+          "collected": 60,
+          "passed": 53,
+          "failed": [
+            {
+              "name": "CollaboratorsController removeUserFromProject with a malformed project id rejects the request instead of removing anyone",
+              "message": "AssertionError: expected promise to be rejected with 'InvalidParamsError' but it was fulfilled with undefined"
+            },
+            {
+              "name": "CollaboratorsController removeSelfFromProject with a malformed project id rejects the request instead of removing anyone",
+              "message": "AssertionError: expected promise to be rejected with 'InvalidParamsError' but it was fulfilled with undefined"
+            },
+            {
+              "name": "CollaboratorsController getAllMembers with a malformed project id rejects the request instead of listing members",
+              "message": "AssertionError: expected promise to be rejected with 'InvalidParamsError' but it was fulfilled with undefined"
+            },
+            {
+              "name": "CollaboratorsController getAccessRequests with a malformed project id rejects the request instead of listing access requests",
+              "message": "AssertionError: expected promise to be rejected with 'InvalidParamsError' but it was fulfilled with undefined"
+            },
+            {
+              "name": "CollaboratorsController setCollaboratorInfo rejects an unrecognized field in the body instead of falling back",
+              "message": "Error: STACK_TRACE_ERROR\n    at task (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1784:27)\n    at Object.<anonymous> (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1817:16)\n    at Object.<anonymous> (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1563:28)\n    at chain (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:599:14)\n    at /home/ayush-pandey/iitmandi-latex-issue16/services/web/test/unit/src/Collaborators/CollaboratorsController.test.mjs:572:7\n    at file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1889:40\n    at runWithSuite (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:2258:8)\n    at Object.collect (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1889:10)\n    at Object.collect (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1893:54)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)"
+            },
+            {
+              "name": "CollaboratorsController transferOwnership rejects an unrecognized field in the body instead of falling back",
+              "message": "AssertionError: expected promise to be rejected with 'InvalidRequestError' but it was fulfilled with undefined"
+            },
+            {
+              "name": "CollaboratorsController getShareTokens rejects a malformed project id before checking anything else",
+              "message": "AssertionError: expected promise to be rejected with 'InvalidParamsError' but it was rejected with 'BSONError: input must be a 24 character hex string, 12 byte Uint8Array, or an integer'"
+            }
+          ]
+        },
+        {
+          "file": "services/web/test/unit/src/Collaborators/CollaboratorsGetter.test.mjs",
+          "collected": 36,
+          "passed": 36,
+          "failed": []
+        },
+        {
+          "file": "services/web/test/unit/src/Collaborators/CollaboratorsHandler.test.mjs",
+          "collected": 31,
+          "passed": 31,
+          "failed": []
+        },
+        {
+          "file": "services/web/test/unit/src/Collaborators/CollaboratorsInviteController.test.mjs",
+          "collected": 150,
+          "passed": 149,
+          "failed": [
+            {
+              "name": "CollaboratorsInviteController viewInvite when not logged in should redirect to the register page",
+              "message": "AssertionError: expected \"vi.fn()\" to be called with arguments: [ '/register' ]"
+            }
+          ]
+        },
+        {
+          "file": "services/web/test/unit/src/Collaborators/CollaboratorsInviteGetter.test.mjs",
+          "collected": 15,
+          "passed": 15,
+          "failed": []
+        },
+        {
+          "file": "services/web/test/unit/src/Collaborators/CollaboratorsInviteHandler.test.mjs",
+          "collected": 53,
+          "passed": 53,
+          "failed": []
+        },
+        {
+          "file": "services/web/test/unit/src/Collaborators/CollaboratorsInviteHelper.test.mjs",
+          "collected": 1,
+          "passed": 1,
+          "failed": []
+        },
+        {
+          "file": "services/web/test/unit/src/Collaborators/OwnershipTransferHandler.test.mjs",
+          "collected": 30,
+          "passed": 30,
+          "failed": []
+        },
+        {
+          "file": "services/web/test/unit/src/PasswordReset/PasswordResetController.test.mjs",
+          "collected": 26,
+          "passed": 26,
+          "failed": []
+        },
+        {
+          "file": "services/web/test/unit/src/PasswordReset/PasswordResetHandler.test.mjs",
+          "collected": 26,
+          "passed": 26,
+          "failed": []
+        }
+      ]
+    },
+    {
+      "suite": "baseline-related",
+      "command": "isolated run-tests.sh baseline-related test/unit/src/PasswordReset test/unit/src/Collaborators",
+      "collected": 428,
+      "passed": 420,
+      "failed": 8,
+      "skipped": 0,
+      "executionErrors": 0,
+      "rawJsonSha256": "08ec770c876e34b2083edc5a236da799900675399b04f137870be3b27e33b837",
+      "files": [
+        {
+          "file": "services/web/test/unit/src/Collaborators/CollaboratorsController.test.mjs",
+          "collected": 60,
+          "passed": 53,
+          "failed": [
+            {
+              "name": "CollaboratorsController removeUserFromProject with a malformed project id rejects the request instead of removing anyone",
+              "message": "AssertionError: expected promise to be rejected with 'InvalidParamsError' but it was fulfilled with undefined"
+            },
+            {
+              "name": "CollaboratorsController removeSelfFromProject with a malformed project id rejects the request instead of removing anyone",
+              "message": "AssertionError: expected promise to be rejected with 'InvalidParamsError' but it was fulfilled with undefined"
+            },
+            {
+              "name": "CollaboratorsController getAllMembers with a malformed project id rejects the request instead of listing members",
+              "message": "AssertionError: expected promise to be rejected with 'InvalidParamsError' but it was fulfilled with undefined"
+            },
+            {
+              "name": "CollaboratorsController getAccessRequests with a malformed project id rejects the request instead of listing access requests",
+              "message": "AssertionError: expected promise to be rejected with 'InvalidParamsError' but it was fulfilled with undefined"
+            },
+            {
+              "name": "CollaboratorsController setCollaboratorInfo rejects an unrecognized field in the body instead of falling back",
+              "message": "Error: STACK_TRACE_ERROR\n    at task (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1784:27)\n    at Object.<anonymous> (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1817:16)\n    at Object.<anonymous> (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1563:28)\n    at chain (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:599:14)\n    at /home/ayush-pandey/iitmandi-latex-issue16/services/web/test/unit/src/Collaborators/CollaboratorsController.test.mjs:572:7\n    at file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1889:40\n    at runWithSuite (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:2258:8)\n    at Object.collect (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1889:10)\n    at Object.collect (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1893:54)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)"
+            },
+            {
+              "name": "CollaboratorsController transferOwnership rejects an unrecognized field in the body instead of falling back",
+              "message": "AssertionError: expected promise to be rejected with 'InvalidRequestError' but it was fulfilled with undefined"
+            },
+            {
+              "name": "CollaboratorsController getShareTokens rejects a malformed project id before checking anything else",
+              "message": "AssertionError: expected promise to be rejected with 'InvalidParamsError' but it was rejected with 'BSONError: input must be a 24 character hex string, 12 byte Uint8Array, or an integer'"
+            }
+          ]
+        },
+        {
+          "file": "services/web/test/unit/src/Collaborators/CollaboratorsGetter.test.mjs",
+          "collected": 36,
+          "passed": 36,
+          "failed": []
+        },
+        {
+          "file": "services/web/test/unit/src/Collaborators/CollaboratorsHandler.test.mjs",
+          "collected": 31,
+          "passed": 31,
+          "failed": []
+        },
+        {
+          "file": "services/web/test/unit/src/Collaborators/CollaboratorsInviteController.test.mjs",
+          "collected": 150,
+          "passed": 149,
+          "failed": [
+            {
+              "name": "CollaboratorsInviteController viewInvite when not logged in should redirect to the register page",
+              "message": "AssertionError: expected \"vi.fn()\" to be called with arguments: [ '/register' ]"
+            }
+          ]
+        },
+        {
+          "file": "services/web/test/unit/src/Collaborators/CollaboratorsInviteGetter.test.mjs",
+          "collected": 15,
+          "passed": 15,
+          "failed": []
+        },
+        {
+          "file": "services/web/test/unit/src/Collaborators/CollaboratorsInviteHandler.test.mjs",
+          "collected": 53,
+          "passed": 53,
+          "failed": []
+        },
+        {
+          "file": "services/web/test/unit/src/Collaborators/CollaboratorsInviteHelper.test.mjs",
+          "collected": 1,
+          "passed": 1,
+          "failed": []
+        },
+        {
+          "file": "services/web/test/unit/src/Collaborators/OwnershipTransferHandler.test.mjs",
+          "collected": 30,
+          "passed": 30,
+          "failed": []
+        },
+        {
+          "file": "services/web/test/unit/src/PasswordReset/PasswordResetController.test.mjs",
+          "collected": 26,
+          "passed": 26,
+          "failed": []
+        },
+        {
+          "file": "services/web/test/unit/src/PasswordReset/PasswordResetHandler.test.mjs",
+          "collected": 26,
+          "passed": 26,
+          "failed": []
+        }
+      ]
+    }
+  ],
+  "finalTotal": {
+    "collected": 586,
+    "passed": 578,
+    "failed": 8,
+    "skipped": 0
+  },
+  "baselineFailureNamesIdentical": true,
+  "introducedRegressionsFound": 0,
+  "emailVerifier": {
+    "historicalCapturedMessages": {
+      "passed": 14,
+      "total": 14
+    },
+    "freshImageCapturedMessages": {
+      "passed": 13,
+      "total": 13
+    },
+    "utilityTests": {
+      "passed": 19,
+      "total": 19
+    }
+  },
+  "brandingChecks": [
+    {
+      "command": "node tools/branding/rebrand-locales.mjs --check",
+      "exit": 0
+    },
+    {
+      "command": "node tools/branding/rewrite-help-links.mjs --check",
+      "exit": 0
+    }
+  ],
+  "formatting": {
+    "formatter": "Prettier3.7.4 with repository patch",
+    "options": ["--no-semi", "--single-quote", "--trailing-comma", "es5"],
+    "emailSourceAndBothTestFiles": "PASS",
+    "settingsAndRootCompose": "same baseline formatting warnings; preserved unrelated formatting"
+  },
+  "eslint": {
+    "version": "10.4.0",
+    "status": "BLOCKED",
+    "reason": "No eslint.config.js/mjs/cjs exists in current staging or integrated checkout"
+  }
+}

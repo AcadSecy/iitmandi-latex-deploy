@@ -1,0 +1,18 @@
+{
+  "imageId": "sha256:7d187b175fd68e1f1d393dd3fbadf2efb5d65fae9fa750718b35da5f3f1656d8",
+  "sourceCommit": "29ccd0b24c8ae3791340fea3e10f4970cd3ddb24",
+  "base": "f69f7283a014b9efc10eea4f638d37a6e9aef419",
+  "freshApplicationBuild": true,
+  "cachedFrontendReused": false,
+  "baseImage": "iitmandi-latex-base:local",
+  "dockerfile": "server-ce/Dockerfile",
+  "sourceHashesMatch": {
+    "server-ce/config/settings.js": true,
+    "services/web/app/src/Features/Email/EmailSender.mjs": true
+  },
+  "appNameDefault": ["OVERLEAF_APP_NAME=IIT Mandi LaTeX"],
+  "webpackWarnings": ["asset size limit", "entrypoint size limit"],
+  "buildLogSha256": "cfedd17c56faea5cadf7f33e6049a8eebdcab6bed3669da66f185986c1d04893",
+  "publishedBuildLogSha256": "03cac99af0dcf8b752098f38f55049fc4a7ea0807716d3835955e7f8bfb80022",
+  "publishedLogNormalization": "trailing whitespace and final blank lines removed; raw original retained privately under buildLogSha256"
+}

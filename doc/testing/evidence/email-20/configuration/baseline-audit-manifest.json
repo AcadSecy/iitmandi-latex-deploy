@@ -1,0 +1,357 @@
+{
+  "classification": "PRE-FIX baseline; global Reply-To intentionally expected to fail",
+  "messages": [
+    {
+      "scenario": "ownershipNew",
+      "messageId": "CQaJsfv49f5ugLuBd3Asca",
+      "file": "../baseline-messages/01-ownershipNew.json",
+      "sanitized": true,
+      "origin": "http://localhost:18080",
+      "from": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "to": [
+        {
+          "Name": "",
+          "Address": "viewer@iitmandi-latex.test"
+        }
+      ],
+      "replyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "action": {
+        "pathPattern": "/project/6b15bec2c2f959934545aacd",
+        "query": {}
+      },
+      "requiredText": ["has made you the owner"]
+    },
+    {
+      "scenario": "ownershipPrevious",
+      "messageId": "JN3cW5PzWCMzRNSB8WriE6",
+      "file": "../baseline-messages/02-ownershipPrevious.json",
+      "sanitized": true,
+      "origin": "http://localhost:18080",
+      "from": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "to": [
+        {
+          "Name": "",
+          "Address": "owner@iitmandi-latex.test"
+        }
+      ],
+      "replyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "requiredText": ["As per your request"]
+    },
+    {
+      "scenario": "accessRequestGranted",
+      "messageId": "8xKmMwiJJx4f9jsVcUSDQr",
+      "file": "../baseline-messages/03-accessRequestGranted.json",
+      "sanitized": true,
+      "origin": "http://localhost:18080",
+      "from": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "to": [
+        {
+          "Name": "",
+          "Address": "viewer@iitmandi-latex.test"
+        }
+      ],
+      "replyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "action": {
+        "pathPattern": "/project/6b15bec2c2f959934545aacd",
+        "query": {}
+      }
+    },
+    {
+      "scenario": "accessRequest",
+      "messageId": "3couPt623rFvnhhYgXizKG",
+      "file": "../baseline-messages/04-accessRequest.json",
+      "sanitized": true,
+      "origin": "http://localhost:18080",
+      "from": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "to": [
+        {
+          "Name": "",
+          "Address": "owner@iitmandi-latex.test"
+        }
+      ],
+      "replyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "action": {
+        "pathPattern": "/project/6b15bec2c2f959934545aacd",
+        "query": {
+          "share": "1"
+        }
+      }
+    },
+    {
+      "scenario": "accessRequestDeclined",
+      "messageId": "EcAd6uezdgubLrW79MBoqU",
+      "file": "../baseline-messages/05-accessRequestDeclined.json",
+      "sanitized": true,
+      "origin": "http://localhost:18080",
+      "from": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "to": [
+        {
+          "Name": "",
+          "Address": "viewer@iitmandi-latex.test"
+        }
+      ],
+      "replyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ]
+    },
+    {
+      "scenario": "accessRequest",
+      "messageId": "GDjFCRVGUHC4Ps8TuPEhEC",
+      "file": "../baseline-messages/06-accessRequest.json",
+      "sanitized": true,
+      "origin": "http://localhost:18080",
+      "from": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "to": [
+        {
+          "Name": "",
+          "Address": "owner@iitmandi-latex.test"
+        }
+      ],
+      "replyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "action": {
+        "pathPattern": "/project/6b15bec2c2f959934545aacd",
+        "query": {
+          "share": "1"
+        }
+      }
+    },
+    {
+      "scenario": "sessionsCleared",
+      "messageId": "WnfPKxxyobD8NbZUsocG7U",
+      "file": "../baseline-messages/07-sessionsCleared.json",
+      "sanitized": true,
+      "origin": "http://localhost:18080",
+      "from": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "to": [
+        {
+          "Name": "",
+          "Address": "owner@iitmandi-latex.test"
+        }
+      ],
+      "replyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "action": {
+        "pathPattern": "/learn/how-to/Keeping_your_account_secure",
+        "query": {}
+      }
+    },
+    {
+      "scenario": "passwordChanged",
+      "messageId": "RxLGuXMup3SsZbHU3VUVUZ",
+      "file": "../baseline-messages/08-passwordChanged.json",
+      "sanitized": true,
+      "origin": "http://localhost:18080",
+      "from": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "to": [
+        {
+          "Name": "",
+          "Address": "owner@iitmandi-latex.test"
+        }
+      ],
+      "replyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "action": {
+        "pathPattern": "/learn/how-to/Keeping_your_account_secure",
+        "query": {}
+      }
+    },
+    {
+      "scenario": "confirmCode",
+      "messageId": "Ju3wrsqyKsUL3WdKxTohgx",
+      "file": "../baseline-messages/09-confirmCode.json",
+      "sanitized": true,
+      "origin": "http://localhost:18080",
+      "from": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "to": [
+        {
+          "Name": "",
+          "Address": "owner@iitmandi-latex.test"
+        }
+      ],
+      "replyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ]
+    },
+    {
+      "scenario": "projectInvite",
+      "messageId": "VsWKVF3kDvgKg76yNZtFJ3",
+      "file": "../baseline-messages/10-projectInvite.json",
+      "sanitized": true,
+      "origin": "http://localhost:18080",
+      "from": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "to": [
+        {
+          "Name": "",
+          "Address": "viewer@iitmandi-latex.test"
+        }
+      ],
+      "replyTo": [
+        {
+          "Name": "",
+          "Address": "owner@iitmandi-latex.test"
+        }
+      ],
+      "action": {
+        "pathPattern": "/project/6b15bec2c2f959934545aacd/invite/token/(?:[A-Za-z0-9_-]{16,}|REDACTED)",
+        "query": {}
+      },
+      "subjectPattern": "\"Issue20 Synthetic Project\" \u2014 shared by owner@iitmandi-latex\\.test"
+    },
+    {
+      "scenario": "registered",
+      "messageId": "aUNcWyfkBubWzHZEiKrtgM",
+      "file": "../baseline-messages/11-registered.json",
+      "sanitized": true,
+      "origin": "http://localhost:18080",
+      "from": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "to": [
+        {
+          "Name": "",
+          "Address": "activation@iitmandi-latex.test"
+        }
+      ],
+      "replyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "action": {
+        "pathPattern": "/user/activate",
+        "query": {
+          "token": "(?:[A-Za-z0-9_-]{16,}|REDACTED)",
+          "user_id": "6b15bec2c2f959934545aac2"
+        }
+      }
+    },
+    {
+      "scenario": "passwordResetRequested",
+      "messageId": "4ZQbp6jSAJcciSUojtZaj3",
+      "file": "../baseline-messages/12-passwordResetRequested.json",
+      "sanitized": true,
+      "origin": "http://localhost:18080",
+      "from": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "to": [
+        {
+          "Name": "",
+          "Address": "owner@iitmandi-latex.test"
+        }
+      ],
+      "replyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "action": {
+        "pathPattern": "/user/password/set",
+        "query": {
+          "passwordResetToken": "(?:[A-Za-z0-9_-]{16,}|REDACTED)",
+          "email": "owner@iitmandi-latex\\.test"
+        }
+      }
+    },
+    {
+      "scenario": "testEmail",
+      "messageId": "VjW8CeL6NBwSTPQBGZzvyu",
+      "file": "../baseline-messages/13-testEmail.json",
+      "sanitized": true,
+      "origin": "http://localhost:18080",
+      "from": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "to": [
+        {
+          "Name": "",
+          "Address": "capture@iitmandi-latex.test"
+        }
+      ],
+      "replyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "action": {
+        "pathPattern": "/?",
+        "query": {}
+      }
+    }
+  ]
+}

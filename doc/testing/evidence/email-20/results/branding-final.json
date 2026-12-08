@@ -1,0 +1,12 @@
+[
+  {
+    "check": "rebrand-locales.mjs",
+    "exit": 0,
+    "output": "Locale strings are rebranded.\n"
+  },
+  {
+    "check": "rewrite-help-links.mjs",
+    "exit": 0,
+    "output": ""
+  }
+]

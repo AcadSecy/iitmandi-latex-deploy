@@ -1,0 +1,38 @@
+{
+  "ID": "Wv7buWS2UJHb6mDH9ys8Gc",
+  "MessageID": "26d2edce-ccd6-8c5f-ebfd-b997087c1af4@iitmandi-latex.test",
+  "From": {
+    "Name": "IIT Mandi LaTeX",
+    "Address": "noreply@iitmandi-latex.test"
+  },
+  "To": [
+    {
+      "Name": "",
+      "Address": "owner@iitmandi-latex.test"
+    }
+  ],
+  "Cc": [],
+  "Bcc": [],
+  "ReplyTo": [
+    {
+      "Name": "",
+      "Address": "support@iitmandi-latex.test"
+    }
+  ],
+  "ReturnPath": "noreply@iitmandi-latex.test",
+  "Subject": "viewer@iitmandi-latex.test requested editor access to Issue20 Synthetic Project - IIT Mandi LaTeX",
+  "ListUnsubscribe": {
+    "Header": "",
+    "Links": [],
+    "Errors": "",
+    "HeaderPost": ""
+  },
+  "Date": "2026-12-06T21:30:01Z",
+  "Tags": [],
+  "Username": "",
+  "Text": "Hi,\r\n\r\nviewer@iitmandi-latex.test has requested editor access to Issue20 Synthetic Project.\r\n\r\nOpen the share settings to grant access, or dismiss the request if you don\u2019t want to share.\r\n\r\nManage sharing: http://localhost:18080/project/6b15d3d6dceddf8cc1fce1bf?share=1\r\n\r\nRegards,\r\nThe IIT Mandi LaTeX Team - http://localhost:18080",
+  "HTML": "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">\r\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\r\n<head>\r\n  <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\r\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\r\n  <meta name=\"x-apple-disable-message-reformatting\">\r\n  <!--[if mso]>\r\n  <style type=\"text/css\">\r\n    body, table, td, p, a, li { font-family: Arial, Helvetica, sans-serif !important; }\r\n  </style>\r\n  <![endif]-->\r\n  <style>\r\n    body { margin: 0; padding: 0; background-color: #f4f5f6; }\r\n    img { border: 0; display: block; outline: none; text-decoration: none; }\r\n    .email-layout-table { border-collapse: collapse !important; }\r\n    a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }\r\n\r\n    .force-overleaf-style a,\r\n    .force-overleaf-style a[href] {\r\n      color: #1b48aa !important;\r\n      text-decoration: underline !important;\r\n      -moz-hyphens: none;\r\n      -ms-hyphens: none;\r\n      -webkit-hyphens: none;\r\n      hyphens: none;\r\n    }\r\n    .force-overleaf-style a:visited,\r\n    .force-overleaf-style a[href]:visited { color: #1b48aa; }\r\n    .force-overleaf-style a:hover,\r\n    .force-overleaf-style a[href]:hover { color: #REDACTED-CODE; }\r\n\r\n    @media only screen and (min-width: 621px) {\r\n      .email-card-inner { padding: 56px !important; }\r\n    }\r\n    @media only screen and (max-width: 620px) {\r\n      .email-container { width: 100% !important; max-width: 100% !important; }\r\n      .email-outer-cell { padding: 0 10px !important; }\r\n      .email-header-cell { padding: 16px 0 !important; }\r\n    }\r\n  </style>\r\n</head>\r\n<body bgcolor=\"#f4f5f6\" style=\"margin: 0; padding: 0; background-color: #f4f5f6; font-family: Arial, Helvetica, sans-serif;\">\r\n\r\n  <!-- Prevent Gmail iOS font size manipulation -->\r\n  <div style=\"display: none; white-space: nowrap; font: 15px courier; line-height: 0;\">\r\n    &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;\r\n    &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;\r\n  </div>\r\n\r\n  <table class=\"email-layout-table\" role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\" bgcolor=\"#f4f5f6\" style=\"background-color: #f4f5f6; min-width: 100%;\">\r\n    <tr>\r\n      <td class=\"email-outer-cell\" align=\"center\" valign=\"top\" style=\"padding: 40px 10px;\">\r\n\r\n        <!--[if mso]>\r\n        <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"600\" align=\"center\"><tr><td>\r\n        <![endif]-->\r\n        <table class=\"email-container email-layout-table\" role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\" style=\"max-width: 600px;\">\r\n\r\n          <!-- Logo header -->\r\n          <tr>\r\n            <td class=\"email-header-cell\" style=\"padding: 0 0 24px 0;\">\r\n              <span style=\"font-family: Arial, Helvetica, sans-serif; font-size: 30px; font-weight: bold; color: #00237d;\">IIT Mandi LaTeX</span>\r\n            </td>\r\n          </tr>\r\n\r\n          <!-- White content card -->\r\n          <tr>\r\n            <td bgcolor=\"#ffffff\" style=\"background-color: #ffffff; border-radius: 8px; overflow: hidden;\">\r\n              <table class=\"email-layout-table\" role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\">\r\n                <tr>\r\n                  <td\r\n                    class=\"email-card-inner\"\r\n                    style=\"padding: 32px 24px; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.5; color: #1b222c;\"\r\n                  >\r\n                    \r\n<h2 style=\"margin: 0 0 16px 0; font-family: Arial, Helvetica, sans-serif; font-size: 30px; font-weight: 600; color: #1b222c; line-height: 40px;\">\r\n  Issue20 Synthetic Project - Access request\r\n</h2>\r\n\r\n\r\n\r\n<p style=\"margin: 0 0 16px 0;\">\r\n  Hi,\r\n</p>\r\n\r\n\r\n\r\n<p class=\"force-overleaf-style\" style=\"margin: 0 0 16px 0;\">\r\n  viewer@iitmandi-latex.test has requested editor access to <b>Issue20 Synthetic Project</b>.\r\n</p>\r\n\r\n<p class=\"force-overleaf-style\" style=\"margin: 0 0 16px 0;\">\r\n  Open the share settings to grant access, or dismiss the request if you don\u2019t want to share.\r\n</p>\r\n\r\n\r\n<table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin: 32px 0;\">\r\n  <tr>\r\n    <td bgcolor=\"#2b5cc7\" style=\"background-color: #2b5cc7; border-radius: 9999px; padding: 6px 16px; text-align: center;\">\r\n      <a href=\"http://localhost:18080/project/6b15d3d6dceddf8cc1fce1bf?share=1\" style=\"color: #ffffff; display: block; font-family: Arial, Helvetica, sans-serif; font-size: 16px; font-weight: 600; line-height: 24px; text-align: center; text-decoration: none; -webkit-hyphens: none; -ms-hyphens: none; hyphens: none;\">\r\n        Manage sharing\r\n      </a>\r\n    </td>\r\n  </tr>\r\n</table>\r\n\r\n\r\n\r\n<p style=\"margin: 0 0 4px 0; font-size: 14px; line-height: 20px; color: #REDACTED-CODE;\">\r\n  If the button above does not appear, please copy and paste this link into your browser's address bar:\r\n</p>\r\n<p style=\"margin: 0; font-size: 14px; line-height: 20px; word-break: break-all;\">\r\n  <a href=\"http://localhost:18080/project/6b15d3d6dceddf8cc1fce1bf?share=1\" style=\"color: #1b48aa; text-decoration: none;\">http://localhost:18080/project/6b15d3d6dceddf8cc1fce1bf?share=1</a>\r\n</p>\r\n\r\n\r\n                  </td>\r\n                </tr>\r\n              </table>\r\n            </td>\r\n          </tr>\r\n\r\n          <!-- Footer spacer -->\r\n          <tr>\r\n            <td style=\"height: 24px; font-size: 24px; line-height: 24px; mso-line-height-rule: exactly;\">&nbsp;</td>\r\n          </tr>\r\n\r\n          <!-- Footer tagline -->\r\n          <tr>\r\n            <td align=\"center\" style=\"padding: 0 0 48px 0;\">\r\n              \r\n            </td>\r\n          </tr>\r\n\r\n          <!-- Footer site info -->\r\n          \r\n\r\n          \r\n\r\n        </table>\r\n        <!--[if mso]>\r\n        </td></tr></table>\r\n        <![endif]-->\r\n\r\n      </td>\r\n    </tr>\r\n  </table>\r\n\r\n</body>\r\n</html>",
+  "Size": 7760,
+  "Inline": [],
+  "Attachments": []
+}

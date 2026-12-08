@@ -1,0 +1,7 @@
+{
+  "phase": "global Reply-To",
+  "settingsDumpMarkerFound": false,
+  "smtpAuthConfigDumpFound": false,
+  "runtimeMessagesVerified": 13,
+  "credentialMode": "no SMTP auth configured; synthetic accounts only"
+}

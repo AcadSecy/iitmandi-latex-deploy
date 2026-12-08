@@ -1,0 +1,7 @@
+{
+  "scenario": "testEmail",
+  "messageId": "VeFiw8vFpoXUZ7QriTidpr",
+  "passed": true,
+  "errors": [],
+  "scope": "raw captured-message audit"
+}

@@ -1,0 +1,1541 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 5.29kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker-image://docker.io/docker/dockerfile:1-labs
+#2 DONE 4.1s
+
+#3 docker-image://docker.io/docker/dockerfile:1-labs@sha256:36366b12c1dffb228bb25e9feffb73707b93388f084f4927d2b7686dba29e76a
+#3 resolve docker.io/docker/dockerfile:1-labs@sha256:36366b12c1dffb228bb25e9feffb73707b93388f084f4927d2b7686dba29e76a 0.0s done
+#3 sha256:6a1365aeaffb370d26b93dbb4aa6fdefaecbb70e08daaf23dca06d572eb95d22 0B / 15.19MB 0.2s
+#3 sha256:6a1365aeaffb370d26b93dbb4aa6fdefaecbb70e08daaf23dca06d572eb95d22 1.05MB / 15.19MB 1.2s
+#3 sha256:6a1365aeaffb370d26b93dbb4aa6fdefaecbb70e08daaf23dca06d572eb95d22 2.10MB / 15.19MB 1.7s
+#3 sha256:6a1365aeaffb370d26b93dbb4aa6fdefaecbb70e08daaf23dca06d572eb95d22 3.15MB / 15.19MB 1.8s
+#3 sha256:6a1365aeaffb370d26b93dbb4aa6fdefaecbb70e08daaf23dca06d572eb95d22 4.19MB / 15.19MB 2.0s
+#3 sha256:6a1365aeaffb370d26b93dbb4aa6fdefaecbb70e08daaf23dca06d572eb95d22 6.29MB / 15.19MB 2.1s
+#3 sha256:6a1365aeaffb370d26b93dbb4aa6fdefaecbb70e08daaf23dca06d572eb95d22 8.39MB / 15.19MB 2.3s
+#3 sha256:6a1365aeaffb370d26b93dbb4aa6fdefaecbb70e08daaf23dca06d572eb95d22 11.53MB / 15.19MB 2.4s
+#3 sha256:6a1365aeaffb370d26b93dbb4aa6fdefaecbb70e08daaf23dca06d572eb95d22 13.63MB / 15.19MB 2.6s
+#3 sha256:6a1365aeaffb370d26b93dbb4aa6fdefaecbb70e08daaf23dca06d572eb95d22 15.19MB / 15.19MB 2.6s done
+#3 extracting sha256:6a1365aeaffb370d26b93dbb4aa6fdefaecbb70e08daaf23dca06d572eb95d22 0.1s done
+#3 DONE 2.8s
+
+#4 [internal] load metadata for docker.io/library/iitmandi-latex-base:local
+#4 DONE 2.7s
+
+#5 [internal] load .dockerignore
+#5 transferring context: 247B 0.0s done
+#5 DONE 0.0s
+
+#6 [stage-0  1/34] FROM docker.io/library/iitmandi-latex-base:local@sha256:e722f982c8df0a533f6e4e62f2d2dcc2ce67e80c785fae107bbe2e82c7ae46ca
+#6 resolve docker.io/library/iitmandi-latex-base:local@sha256:e722f982c8df0a533f6e4e62f2d2dcc2ce67e80c785fae107bbe2e82c7ae46ca 0.1s done
+#6 DONE 0.1s
+
+#7 [stage-0  2/34] WORKDIR /overleaf
+#7 CACHED
+
+#8 [internal] load build context
+#8 transferring context: 125.92MB 0.8s done
+#8 DONE 0.9s
+
+#9 [stage-0  3/34] COPY --parents libraries/*/package.json .yarn/patches/ services/*/package.json tools/migrations/ package.json yarn.lock .yarnrc.yml .pnp.register.mjs /overleaf/
+#9 DONE 0.5s
+
+#10 [stage-0  4/34] COPY server-ce/genScript.js server-ce/services.js /overleaf/
+#10 DONE 0.1s
+
+#11 [stage-0  5/34] RUN corepack enable && corepack install -g yarn@4.18.0
+#11 0.575 Installing yarn@4.18.0...
+#11 DONE 4.3s
+
+#12 [stage-0  6/34] RUN --mount=type=cache,target=/root/.cache     --mount=type=cache,target=/root/.yarn/berry/cache,id=server-ce-yarn-cache     --mount=type=cache,target=/usr/local/share/.cache/yarn,id=server-ce-yarn-fallback-cache     --mount=type=tmpfs,target=/tmp node genScript install | bash
+#12 0.269 + yarn workspaces focus --all --production
+#12 0.678 ➤ YN0000: · Yarn 4.18.0
+#12 0.683 ➤ YN0000: ┌ Resolution step
+#12 3.207 ➤ YN0085: │ + als-normalize-urlpath@npm:2.3.0, ipaddr.js@npm:2.5.0, ldapjs@npm:2.3.3, oauth-1.0a@npm:2.2.6, passport-ldapauth@npm:3.0.1, and 12 more.
+#12 3.207 ➤ YN0085: │ - @acemir/cssom@npm:0.9.31, @adobe/css-tools@npm:4.4.4, @ai-sdk/react@npm:3.0.172, @algolia/cache-browser-local-storage@npm:4.19.1, and 2047 more.
+#12 3.230 ➤ YN0000: └ Completed in 2s 547ms
+#12 3.231 ➤ YN0000: ┌ Post-resolution validation
+#12 3.231 ➤ YN0060: │ @aws-sdk/client-s3 is listed by your project with version 3.994.0 (p327593), which doesn't satisfy what @aws-sdk/lib-storage requests (^3.1031.0).
+#12 3.231 ➤ YN0002: │ @overleaf/chat@workspace:services/chat doesn't provide aws4 (pa4b6cd), requested by mongodb.
+#12 3.231 ➤ YN0002: │ @overleaf/clsi@workspace:services/clsi doesn't provide source-map-support (pfc7872), requested by bunyan.
+#12 3.231 ➤ YN0002: │ @overleaf/cypress-pnp-reporter@workspace:libraries/cypress-pnp-reporter doesn't provide mocha (p772dd4), requested by cypress-multi-reporters.
+#12 3.231 ➤ YN0002: │ @overleaf/docstore@workspace:services/docstore doesn't provide aws4 (p3c9288), requested by mongodb.
+#12 3.231 ➤ YN0002: │ @overleaf/docstore@workspace:services/docstore doesn't provide source-map-support (p810623), requested by bunyan.
+#12 3.231 ➤ YN0002: │ @overleaf/document-updater@workspace:services/document-updater doesn't provide aws4 (pab0743), requested by mongodb.
+#12 3.231 ➤ YN0002: │ @overleaf/document-updater@workspace:services/document-updater doesn't provide source-map-support (p285642), requested by bunyan.
+#12 3.231 ➤ YN0002: │ @overleaf/filestore@workspace:services/filestore doesn't provide source-map-support (pbb8ae0), requested by bunyan.
+#12 3.231 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [039ae] doesn't provide source-map-support (pb372c6), requested by bunyan.
+#12 3.231 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [0776d] doesn't provide source-map-support (p376837), requested by bunyan.
+#12 3.231 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [1b2eb] doesn't provide source-map-support (p45c34f), requested by bunyan.
+#12 3.231 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [33e25] doesn't provide source-map-support (pf27b11), requested by bunyan.
+#12 3.231 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [3d8c7] doesn't provide source-map-support (p7df7fe), requested by bunyan.
+#12 3.231 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [42fef] doesn't provide source-map-support (pb22f9a), requested by bunyan.
+#12 3.231 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [64809] doesn't provide source-map-support (pd584e7), requested by bunyan.
+#12 3.231 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [86ffb] doesn't provide source-map-support (p0cf0c0), requested by bunyan.
+#12 3.231 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [91d2c] doesn't provide source-map-support (p0d5e58), requested by bunyan.
+#12 3.231 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [9ede5] doesn't provide source-map-support (pd74948), requested by bunyan.
+#12 3.231 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [cb303] doesn't provide source-map-support (p99e136), requested by bunyan.
+#12 3.231 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [fa507] doesn't provide source-map-support (p8de454), requested by bunyan.
+#12 3.231 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [fe2ca] doesn't provide source-map-support (p710e60), requested by bunyan.
+#12 3.231 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger doesn't provide source-map-support (p9a4848), requested by bunyan.
+#12 3.231 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [039ae] doesn't provide @opentelemetry/core (pe176ba), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#12 3.231 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [039ae] doesn't provide @opentelemetry/sdk-trace-base (p012d2a), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#12 3.231 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [0776d] doesn't provide @opentelemetry/core (p9a45b5), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#12 3.231 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [0776d] doesn't provide @opentelemetry/sdk-trace-base (p1668e3), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#12 3.231 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [1b2eb] doesn't provide @opentelemetry/core (pdcd953), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#12 3.231 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [1b2eb] doesn't provide @opentelemetry/sdk-trace-base (p4797e3), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#12 3.231 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [3d8c7] doesn't provide @opentelemetry/core (p40e812), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#12 3.232 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [3d8c7] doesn't provide @opentelemetry/sdk-trace-base (p950109), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#12 3.232 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [42fef] doesn't provide @opentelemetry/core (pd394a6), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#12 3.232 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [42fef] doesn't provide @opentelemetry/sdk-trace-base (p4b103f), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#12 3.232 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [64809] doesn't provide @opentelemetry/core (p367bda), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#12 3.232 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [64809] doesn't provide @opentelemetry/sdk-trace-base (p0e69a2), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#12 3.232 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [86ffb] doesn't provide @opentelemetry/core (p4160e6), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#12 3.232 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [86ffb] doesn't provide @opentelemetry/sdk-trace-base (pb9b47a), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#12 3.232 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [91d2c] doesn't provide @opentelemetry/core (pf42df9), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#12 3.232 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [91d2c] doesn't provide @opentelemetry/sdk-trace-base (pb88be8), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#12 3.232 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [9ede5] doesn't provide @opentelemetry/core (pebca9c), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#12 3.232 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [9ede5] doesn't provide @opentelemetry/sdk-trace-base (p70c3b6), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#12 3.232 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [cb303] doesn't provide @opentelemetry/core (pe85e77), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#12 3.232 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [cb303] doesn't provide @opentelemetry/sdk-trace-base (p6877c9), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#12 3.232 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [fa507] doesn't provide @opentelemetry/core (pf4d70a), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#12 3.232 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [fa507] doesn't provide @opentelemetry/sdk-trace-base (p53c650), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#12 3.232 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [fe2ca] doesn't provide @opentelemetry/core (p103727), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#12 3.232 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [fe2ca] doesn't provide @opentelemetry/sdk-trace-base (p6d855b), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#12 3.232 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics doesn't provide @opentelemetry/core (pc81be4), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#12 3.232 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics doesn't provide @opentelemetry/sdk-trace-base (pcd3570), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#12 3.232 ➤ YN0002: │ @overleaf/migrations@workspace:tools/migrations doesn't provide @overleaf/metrics (p1eab30), requested by @overleaf/logger.
+#12 3.232 ➤ YN0002: │ @overleaf/migrations@workspace:tools/migrations doesn't provide aws4 (pd8ef52), requested by mongodb.
+#12 3.232 ➤ YN0002: │ @overleaf/mongo-utils@workspace:libraries/mongo-utils doesn't provide aws4 (p902d5c), requested by mongodb.
+#12 3.232 ➤ YN0002: │ @overleaf/notifications@workspace:services/notifications doesn't provide aws4 (p6ccebe), requested by mongodb.
+#12 3.232 ➤ YN0002: │ @overleaf/notifications@workspace:services/notifications doesn't provide source-map-support (p4c7773), requested by bunyan.
+#12 3.232 ➤ YN0002: │ @overleaf/project-history@workspace:services/project-history doesn't provide aws4 (p95a248), requested by mongodb.
+#12 3.232 ➤ YN0002: │ @overleaf/project-history@workspace:services/project-history doesn't provide source-map-support (pc8f77e), requested by bunyan.
+#12 3.232 ➤ YN0002: │ @overleaf/real-time@workspace:services/real-time doesn't provide source-map-support (p2f6d8f), requested by bunyan.
+#12 3.232 ➤ YN0002: │ @overleaf/validation-tools@workspace:libraries/validation-tools doesn't provide aws4 (pf0734c), requested by mongodb.
+#12 3.232 ➤ YN0002: │ @overleaf/web@workspace:services/web doesn't provide @types/react (p7019f2), requested by @phosphor-icons/react and other dependencies.
+#12 3.232 ➤ YN0002: │ @overleaf/web@workspace:services/web doesn't provide @types/react-dom (p085b43), requested by @phosphor-icons/react and other dependencies.
+#12 3.232 ➤ YN0002: │ @overleaf/web@workspace:services/web doesn't provide aws4 (p6e3eb5), requested by mongodb.
+#12 3.232 ➤ YN0002: │ @overleaf/web@workspace:services/web doesn't provide react (pddf779), requested by @phosphor-icons/react and other dependencies.
+#12 3.232 ➤ YN0002: │ @overleaf/web@workspace:services/web doesn't provide react-dom (pf7fd8d), requested by @phosphor-icons/react and other dependencies.
+#12 3.232 ➤ YN0002: │ @overleaf/web@workspace:services/web doesn't provide source-map-support (p87d15b), requested by bunyan.
+#12 3.232 ➤ YN0002: │ overleaf-editor@workspace:services/history-v1 doesn't provide aws4 (p0f1897), requested by mongodb.
+#12 3.232 ➤ YN0002: │ overleaf-editor@workspace:services/history-v1 doesn't provide source-map-support (pfa6830), requested by bunyan.
+#12 3.232 ➤ YN0086: │ Some peer dependencies are incorrectly met by your project; run yarn explain peer-requirements <hash> for details, where <hash> is the six-letter p-prefixed code.
+#12 3.232 ➤ YN0086: │ Some peer dependencies are incorrectly met by dependencies; run yarn explain peer-requirements for details.
+#12 3.232 ➤ YN0069: │ debug ➤ peerDependenciesMeta ➤ supports-color ➤ optional: This rule seems redundant when applied on the original package; the extension may have been applied upstream.
+#12 3.232 ➤ YN0068: │ bootstrap ➤ dependencies ➤ @popperjs/core: No matching package in the dependency tree; you may not need this rule anymore.
+#12 3.232 ➤ YN0068: │ bootstrap ➤ dependencies ➤ jquery: No matching package in the dependency tree; you may not need this rule anymore.
+#12 3.232 ➤ YN0068: │ mocha-multi-reporters ➤ peerDependencies ➤ mocha-junit-reporter: No matching package in the dependency tree; you may not need this rule anymore.
+#12 3.232 ➤ YN0069: │ zod-validation-error ➤ peerDependencies ➤ zod: This rule seems redundant when applied on the original package; the extension may have been applied upstream.
+#12 3.232 ➤ YN0068: │ @vitejs/plugin-react ➤ peerDependencies ➤ vite: No matching package in the dependency tree; you may not need this rule anymore.
+#12 3.232 ➤ YN0068: │ @babel/preset-env ➤ peerDependencies ➤ core-js: No matching package in the dependency tree; you may not need this rule anymore.
+#12 3.232 ➤ YN0068: │ @prettier/plugin-pug ➤ dependencies ➤ pug: No matching package in the dependency tree; you may not need this rule anymore.
+#12 3.232 ➤ YN0068: │ @prettier/plugin-pug ➤ dependencies ➤ pug-filters: No matching package in the dependency tree; you may not need this rule anymore.
+#12 3.232 ➤ YN0068: │ @prettier/plugin-pug ➤ dependencies ➤ pug-lexer: No matching package in the dependency tree; you may not need this rule anymore.
+#12 3.232 ➤ YN0068: │ @prettier/plugin-pug ➤ dependencies ➤ pug-linker: No matching package in the dependency tree; you may not need this rule anymore.
+#12 3.232 ➤ YN0068: │ @prettier/plugin-pug ➤ dependencies ➤ pug-load: No matching package in the dependency tree; you may not need this rule anymore.
+#12 3.232 ➤ YN0068: │ @prettier/plugin-pug ➤ dependencies ➤ pug-parser: No matching package in the dependency tree; you may not need this rule anymore.
+#12 3.232 ➤ YN0068: │ @prettier/plugin-pug ➤ dependencies ➤ pug-runtime: No matching package in the dependency tree; you may not need this rule anymore.
+#12 3.232 ➤ YN0068: │ @prettier/plugin-pug ➤ dependencies ➤ pug-strip-comments: No matching package in the dependency tree; you may not need this rule anymore.
+#12 3.232 ➤ YN0068: │ @prettier/plugin-pug ➤ dependencies ➤ pug-walk: No matching package in the dependency tree; you may not need this rule anymore.
+#12 3.232 ➤ YN0068: │ postcss-loader ➤ peerDependencies ➤ autoprefixer: No matching package in the dependency tree; you may not need this rule anymore.
+#12 3.232 ➤ YN0068: │ postcss-loader ➤ peerDependencies ➤ tailwindcss: No matching package in the dependency tree; you may not need this rule anymore.
+#12 3.232 ➤ YN0069: │ @ai-sdk/gateway ➤ peerDependencies ➤ zod: This rule seems redundant when applied on the original package; the extension may have been applied upstream.
+#12 3.232 ➤ YN0069: │ @ai-sdk/provider-utils ➤ peerDependencies ➤ zod: This rule seems redundant when applied on the original package; the extension may have been applied upstream.
+#12 3.232 ➤ YN0069: │ ai ➤ peerDependencies ➤ zod: This rule seems redundant when applied on the original package; the extension may have been applied upstream.
+#12 3.232 ➤ YN0068: │ @uppy/react ➤ peerDependencies ➤ @uppy/status-bar: No matching package in the dependency tree; you may not need this rule anymore.
+#12 3.232 ➤ YN0068: │ inversify ➤ dependencies ➤ reflect-metadata: No matching package in the dependency tree; you may not need this rule anymore.
+#12 3.232 ➤ YN0068: │ sinon-mongoose ➤ dependencies ➤ mongoose: No matching package in the dependency tree; you may not need this rule anymore.
+#12 3.232 ➤ YN0068: │ react-linkify ➤ peerDependencies ➤ react: No matching package in the dependency tree; you may not need this rule anymore.
+#12 3.232 ➤ YN0000: └ Completed
+#12 3.232 ➤ YN0000: ┌ Fetch step
+#12 33.86 ➤ YN0013: │ 1191 packages were added to the project (+ 323.89 MiB).
+#12 33.86 ➤ YN0000: └ Completed in 30s 625ms
+#12 33.86 ➤ YN0000: ┌ Link step
+#12 34.92 ➤ YN0092: │ ESM support for PnP uses the experimental loader API and is therefore experimental
+#12 35.01 ➤ YN0007: │ protobufjs@npm:7.6.5 must be built because it never has been before or the last one failed
+#12 35.01 ➤ YN0007: │ dtrace-provider@npm:0.8.8 must be built because it never has been before or the last one failed
+#12 35.01 ➤ YN0007: │ utf-8-validate@npm:5.0.8 must be built because it never has been before or the last one failed
+#12 35.01 ➤ YN0007: │ cpu-features@npm:0.0.10 must be built because it never has been before or the last one failed
+#12 35.01 ➤ YN0007: │ msgpackr-extract@npm:3.0.3 must be built because it never has been before or the last one failed
+#12 35.01 ➤ YN0007: │ bcrypt@npm:6.0.0 must be built because it never has been before or the last one failed
+#12 35.01 ➤ YN0007: │ es5-ext@npm:0.10.64 must be built because it never has been before or the last one failed
+#12 35.01 ➤ YN0007: │ mmmagic@npm:0.5.3 must be built because it never has been before or the last one failed
+#12 35.01 ➤ YN0007: │ core-js-pure@npm:3.49.0 must be built because it never has been before or the last one failed
+#12 40.05 ➤ YN0007: │ pprof@npm:5.0.0 must be built because it never has been before or the last one failed
+#12 40.05 ➤ YN0007: │ ssh2@npm:1.17.0 must be built because it never has been before or the last one failed
+#12 41.75 ➤ YN0000: └ Completed in 7s 888ms
+#12 41.84 ➤ YN0000: · Done with warnings in 41s 160ms
+#12 DONE 42.3s
+
+#13 [stage-0  7/34] COPY --parents libraries/ services/ tools/migrations/ /overleaf/
+#13 DONE 1.1s
+
+#14 [stage-0  8/34] RUN --mount=type=cache,target=/root/.cache     --mount=type=cache,target=/root/.yarn/berry/cache,id=server-ce-yarn-cache     --mount=type=cache,target=/usr/local/share/.cache/yarn,id=server-ce-yarn-fallback-cache     --mount=type=cache,target=/overleaf/services/web/.cache,id=server-ce-webpack-cache     --mount=type=tmpfs,target=/tmp     node genScript compile | bash
+#14 0.284 + pushd services/web
+#14 0.284 /overleaf/services/web /overleaf
+#14 0.285 + pug_precompile=15
+#14 0.285 + export CYPRESS_INSTALL_BINARY=0
+#14 0.285 + yarn run precompile-pug
+#14 0.285 + CYPRESS_INSTALL_BINARY=0
+#14 0.285 + yarn install
+#14 0.729 ➤ YN0000: · Yarn 4.18.0
+#14 0.735 ➤ YN0000: ┌ Resolution step
+#14 1.404 Using default settings from /overleaf/services/web/config/settings.defaults.js
+#14 1.939 ➤ YN0085: │ + als-normalize-urlpath@npm:2.3.0, ipaddr.js@npm:2.5.0, ldapjs@npm:2.3.3, oauth-1.0a@npm:2.2.6, passport-ldapauth@npm:3.0.1, and 12 more.
+#14 1.939 ➤ YN0085: │ - @algolia/cache-browser-local-storage@npm:4.19.1, @algolia/cache-common@npm:4.19.1, @algolia/cache-in-memory@npm:4.19.1, and 337 more.
+#14 2.034 ➤ YN0000: └ Completed in 1s 298ms
+#14 2.036 ➤ YN0000: ┌ Post-resolution validation
+#14 2.036 ➤ YN0060: │ @aws-sdk/client-s3 is listed by your project with version 3.994.0 (p327593), which doesn't satisfy what @aws-sdk/lib-storage requests (^3.1031.0).
+#14 2.036 ➤ YN0060: │ @vitest/coverage-istanbul is listed by your project with version 4.1.6 (p27b4bf), which doesn't satisfy what vitest requests (4.1.5).
+#14 2.037 ➤ YN0060: │ eslint is listed by your project with version 10.4.0 (p3d70e2), which doesn't satisfy what eslint-plugin-import and other dependencies request (but they have non-overlapping ranges!).
+#14 2.037 ➤ YN0060: │ eslint is listed by your project with version 10.4.0 (pf31f68), which doesn't satisfy what eslint-plugin-import and other dependencies request (but they have non-overlapping ranges!).
+#14 2.037 ➤ YN0060: │ vitest is listed by your project with version 4.1.5 (p4ed36d), which doesn't satisfy what @vitest/coverage-istanbul and other dependencies request (4.1.6).
+#14 2.037 ➤ YN0002: │ @overleaf/chat@workspace:services/chat doesn't provide aws4 (pa4b6cd), requested by mongodb.
+#14 2.037 ➤ YN0002: │ @overleaf/clsi@workspace:services/clsi doesn't provide source-map-support (pfc7872), requested by bunyan.
+#14 2.037 ➤ YN0002: │ @overleaf/docstore@workspace:services/docstore doesn't provide aws4 (p3c9288), requested by mongodb.
+#14 2.037 ➤ YN0002: │ @overleaf/docstore@workspace:services/docstore doesn't provide source-map-support (p810623), requested by bunyan.
+#14 2.037 ➤ YN0002: │ @overleaf/document-updater@workspace:services/document-updater doesn't provide aws4 (pab0743), requested by mongodb.
+#14 2.037 ➤ YN0002: │ @overleaf/document-updater@workspace:services/document-updater doesn't provide source-map-support (p285642), requested by bunyan.
+#14 2.037 ➤ YN0002: │ @overleaf/filestore@workspace:services/filestore doesn't provide aws4 (p869c47), requested by mongodb.
+#14 2.037 ➤ YN0002: │ @overleaf/filestore@workspace:services/filestore doesn't provide source-map-support (pbb8ae0), requested by bunyan.
+#14 2.037 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [039ae] doesn't provide source-map-support (pb372c6), requested by bunyan.
+#14 2.037 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [0776d] doesn't provide source-map-support (p376837), requested by bunyan.
+#14 2.037 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [1b2eb] doesn't provide source-map-support (p45c34f), requested by bunyan.
+#14 2.037 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [3d8c7] doesn't provide source-map-support (p7df7fe), requested by bunyan.
+#14 2.037 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [42fef] doesn't provide source-map-support (pb22f9a), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [64809] doesn't provide source-map-support (pd584e7), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [85cf2] doesn't provide source-map-support (pc59c5f), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [86ffb] doesn't provide source-map-support (p0cf0c0), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [91d2c] doesn't provide source-map-support (p0d5e58), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [9ede5] doesn't provide source-map-support (pd74948), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [aeabf] doesn't provide source-map-support (p7efd0f), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [cb303] doesn't provide source-map-support (p99e136), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [fa507] doesn't provide source-map-support (p8de454), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [fe2ca] doesn't provide source-map-support (p710e60), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger doesn't provide source-map-support (p9a4848), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [039ae] doesn't provide @opentelemetry/core (pe176ba), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [039ae] doesn't provide @opentelemetry/sdk-trace-base (p012d2a), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [039ae] doesn't provide source-map-support (p0e5ab4), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [0776d] doesn't provide @opentelemetry/core (p9a45b5), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [0776d] doesn't provide @opentelemetry/sdk-trace-base (p1668e3), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [0776d] doesn't provide source-map-support (p25fa57), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [1b2eb] doesn't provide @opentelemetry/core (pdcd953), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [1b2eb] doesn't provide @opentelemetry/sdk-trace-base (p4797e3), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [1b2eb] doesn't provide source-map-support (p6be3d7), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [3d8c7] doesn't provide @opentelemetry/core (p40e812), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [3d8c7] doesn't provide @opentelemetry/sdk-trace-base (p950109), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [3d8c7] doesn't provide source-map-support (p210bc2), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [42fef] doesn't provide @opentelemetry/core (pd394a6), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [42fef] doesn't provide @opentelemetry/sdk-trace-base (p4b103f), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [42fef] doesn't provide source-map-support (p1994f1), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [64809] doesn't provide @opentelemetry/core (p367bda), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [64809] doesn't provide @opentelemetry/sdk-trace-base (p0e69a2), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [64809] doesn't provide source-map-support (pf6f142), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [86ffb] doesn't provide @opentelemetry/core (p4160e6), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [86ffb] doesn't provide @opentelemetry/sdk-trace-base (pb9b47a), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [86ffb] doesn't provide source-map-support (pb7a03f), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [91d2c] doesn't provide @opentelemetry/core (pf42df9), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [91d2c] doesn't provide @opentelemetry/sdk-trace-base (pb88be8), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [91d2c] doesn't provide source-map-support (p3f54d6), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [9ede5] doesn't provide @opentelemetry/core (pebca9c), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [9ede5] doesn't provide @opentelemetry/sdk-trace-base (p70c3b6), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [9ede5] doesn't provide source-map-support (p8a85c9), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [cb303] doesn't provide @opentelemetry/core (pe85e77), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [cb303] doesn't provide @opentelemetry/sdk-trace-base (p6877c9), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [cb303] doesn't provide source-map-support (pc2383f), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [fa507] doesn't provide @opentelemetry/core (pf4d70a), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [fa507] doesn't provide @opentelemetry/sdk-trace-base (p53c650), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [fa507] doesn't provide source-map-support (pba15c7), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [fe2ca] doesn't provide @opentelemetry/core (p103727), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [fe2ca] doesn't provide @opentelemetry/sdk-trace-base (p6d855b), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [fe2ca] doesn't provide source-map-support (pa12bdd), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics doesn't provide @opentelemetry/core (pc81be4), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics doesn't provide @opentelemetry/sdk-trace-base (pcd3570), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 2.038 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics doesn't provide source-map-support (pa53f10), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/migrations@workspace:tools/migrations doesn't provide @overleaf/metrics (p1eab30), requested by @overleaf/logger.
+#14 2.038 ➤ YN0002: │ @overleaf/migrations@workspace:tools/migrations doesn't provide aws4 (pd8ef52), requested by mongodb.
+#14 2.038 ➤ YN0002: │ @overleaf/mongo-utils@workspace:libraries/mongo-utils doesn't provide aws4 (p902d5c), requested by mongodb.
+#14 2.038 ➤ YN0002: │ @overleaf/notifications@workspace:services/notifications doesn't provide aws4 (p6ccebe), requested by mongodb.
+#14 2.038 ➤ YN0002: │ @overleaf/notifications@workspace:services/notifications doesn't provide source-map-support (p4c7773), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/object-persistor@workspace:libraries/object-persistor doesn't provide aws4 (p0fdab7), requested by mongodb.
+#14 2.038 ➤ YN0002: │ @overleaf/project-history@workspace:services/project-history doesn't provide aws4 (p95a248), requested by mongodb.
+#14 2.038 ➤ YN0002: │ @overleaf/project-history@workspace:services/project-history doesn't provide source-map-support (pc8f77e), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/real-time@workspace:services/real-time doesn't provide source-map-support (p2f6d8f), requested by bunyan.
+#14 2.038 ➤ YN0002: │ @overleaf/redis-wrapper@workspace:libraries/redis-wrapper doesn't provide @overleaf/metrics (p04c970), requested by @overleaf/logger.
+#14 2.038 ➤ YN0002: │ @overleaf/validation-tools@workspace:libraries/validation-tools doesn't provide @overleaf/metrics (p1650fd), requested by @overleaf/logger.
+#14 2.038 ➤ YN0002: │ @overleaf/validation-tools@workspace:libraries/validation-tools doesn't provide aws4 (pf0734c), requested by mongodb.
+#14 2.038 ➤ YN0002: │ @overleaf/web@workspace:services/web doesn't provide aws4 (p6e3eb5), requested by mongodb.
+#14 2.038 ➤ YN0002: │ @overleaf/web@workspace:services/web doesn't provide source-map-support (p87d15b), requested by bunyan.
+#14 2.038 ➤ YN0002: │ overleaf-editor@workspace:services/history-v1 doesn't provide aws4 (p0f1897), requested by mongodb.
+#14 2.038 ➤ YN0002: │ overleaf-editor@workspace:services/history-v1 doesn't provide source-map-support (pfa6830), requested by bunyan.
+#14 2.039 ➤ YN0086: │ Some peer dependencies are incorrectly met by your project; run yarn explain peer-requirements <hash> for details, where <hash> is the six-letter p-prefixed code.
+#14 2.039 ➤ YN0086: │ Some peer dependencies are incorrectly met by dependencies; run yarn explain peer-requirements for details.
+#14 2.039 ➤ YN0069: │ debug ➤ peerDependenciesMeta ➤ supports-color ➤ optional: This rule seems redundant when applied on the original package; the extension may have been applied upstream.
+#14 2.039 ➤ YN0069: │ zod-validation-error ➤ peerDependencies ➤ zod: This rule seems redundant when applied on the original package; the extension may have been applied upstream.
+#14 2.039 ➤ YN0068: │ @vitejs/plugin-react ➤ peerDependencies ➤ vite: No matching package in the dependency tree; you may not need this rule anymore.
+#14 2.039 ➤ YN0069: │ @prettier/plugin-pug ➤ dependencies ➤ pug-lexer: This rule seems redundant when applied on the original package; the extension may have been applied upstream.
+#14 2.039 ➤ YN0069: │ @ai-sdk/gateway ➤ peerDependencies ➤ zod: This rule seems redundant when applied on the original package; the extension may have been applied upstream.
+#14 2.039 ➤ YN0069: │ @ai-sdk/provider-utils ➤ peerDependencies ➤ zod: This rule seems redundant when applied on the original package; the extension may have been applied upstream.
+#14 2.039 ➤ YN0069: │ ai ➤ peerDependencies ➤ zod: This rule seems redundant when applied on the original package; the extension may have been applied upstream.
+#14 2.039 ➤ YN0069: │ @uppy/react ➤ peerDependencies ➤ @uppy/status-bar: This rule seems redundant when applied on the original package; the extension may have been applied upstream.
+#14 2.039 ➤ YN0000: └ Completed
+#14 2.039 ➤ YN0000: ┌ Fetch step
+#14 6.371 {"name":"default","hostname":"buildkitsandbox","pid":39,"level":30,"timeTaken":4965,"success":74,"precompiled":0,"msg":"compiled pug templates","time":"2026-12-08T13:00:36.747Z","v":0}
+#14 50.03 ➤ YN0013: │ 1662 packages were added to the project (+ 1.18 GiB).
+#14 50.03 ➤ YN0000: └ Completed in 47s 992ms
+#14 50.12 ➤ YN0000: ┌ Link step
+#14 52.78 ➤ YN0092: │ ESM support for PnP uses the experimental loader API and is therefore experimental
+#14 53.00 ➤ YN0007: │ esbuild@npm:0.27.7 must be built because it never has been before or the last one failed
+#14 53.00 ➤ YN0008: │ dtrace-provider@npm:0.8.8 must be rebuilt because its dependency tree changed
+#14 53.00 ➤ YN0008: │ pprof@npm:5.0.0 must be rebuilt because its dependency tree changed
+#14 53.00 ➤ YN0008: │ utf-8-validate@npm:5.0.8 must be rebuilt because its dependency tree changed
+#14 53.00 ➤ YN0007: │ core-js@npm:3.46.0 must be built because it never has been before or the last one failed
+#14 53.00 ➤ YN0008: │ bcrypt@npm:6.0.0 must be rebuilt because its dependency tree changed
+#14 53.00 ➤ YN0008: │ cpu-features@npm:0.0.10 must be rebuilt because its dependency tree changed
+#14 53.00 ➤ YN0008: │ msgpackr-extract@npm:3.0.3 must be rebuilt because its dependency tree changed
+#14 53.00 ➤ YN0007: │ cypress@npm:15.20.1 must be built because it never has been before or the last one failed
+#14 53.00 ➤ YN0008: │ mmmagic@npm:0.5.3 must be rebuilt because its dependency tree changed
+#14 58.62 ➤ YN0008: │ ssh2@npm:1.17.0 must be rebuilt because its dependency tree changed
+#14 59.50 ➤ YN0000: └ Completed in 9s 385ms
+#14 59.72 ➤ YN0000: · Done with warnings in 58s 990ms
+#14 59.98 + yarn run webpack:production
+#14 60.71 Using default settings from /overleaf/services/web/config/settings.defaults.js
+#14 60.71 Detected change in overleafModuleImports, purging babel cache!
+#14 61.11 Browserslist: browsers data (caniuse-lite) is 8 months old. Please run:
+#14 61.11   npx update-browserslist-db@latest
+#14 61.11   Why you should do it regularly: https://github.com/browserslist/update-db#readme
+#14 61.17 Parser does not exist, compiling
+#14 61.17 Compiling /overleaf/services/web/frontend/js/features/source-editor/lezer-latex/latex.grammar
+#14 61.17 Loaded grammar from /overleaf/services/web/frontend/js/features/source-editor/lezer-latex/latex.grammar
+#14 61.18 Rule SectioningCommand is generating a lot (256) of choices.
+#14 61.18   Consider splitting it up or reducing the amount of ? or | operator uses. (/overleaf/services/web/frontend/js/features/source-editor/lezer-latex/latex.grammar 493:0)
+#14 65.87 Built parser
+#14 65.87 Wrote parser to /overleaf/services/web/frontend/js/features/source-editor/lezer-latex/latex.mjs
+#14 65.87 Wrote terms to /overleaf/services/web/frontend/js/features/source-editor/lezer-latex/latex.terms.mjs
+#14 65.87 Done!
+#14 65.87 Parser does not exist, compiling
+#14 65.87 Compiling /overleaf/services/web/frontend/js/features/source-editor/lezer-bibtex/bibtex.grammar
+#14 65.87 Loaded grammar from /overleaf/services/web/frontend/js/features/source-editor/lezer-bibtex/bibtex.grammar
+#14 65.88 Built parser
+#14 65.88 Wrote parser to /overleaf/services/web/frontend/js/features/source-editor/lezer-bibtex/bibtex.mjs
+#14 65.88 Wrote terms to /overleaf/services/web/frontend/js/features/source-editor/lezer-bibtex/bibtex.terms.mjs
+#14 65.88 Done!
+#14 106.6 Browserslist: browsers data (caniuse-lite) is 8 months old. Please run:
+#14 106.6   npx update-browserslist-db@latest
+#14 106.6   Why you should do it regularly: https://github.com/browserslist/update-db#readme
+#14 106.6 Browserslist: browsers data (caniuse-lite) is 8 months old. Please run:
+#14 106.6   npx update-browserslist-db@latest
+#14 106.6   Why you should do it regularly: https://github.com/browserslist/update-db#readme
+#14 106.6 Browserslist: browsers data (caniuse-lite) is 8 months old. Please run:
+#14 106.6   npx update-browserslist-db@latest
+#14 106.6   Why you should do it regularly: https://github.com/browserslist/update-db#readme
+#14 106.6 Browserslist: browsers data (caniuse-lite) is 8 months old. Please run:
+#14 106.6   npx update-browserslist-db@latest
+#14 106.6   Why you should do it regularly: https://github.com/browserslist/update-db#readme
+#14 106.7 Browserslist: browsers data (caniuse-lite) is 8 months old. Please run:
+#14 106.7   npx update-browserslist-db@latest
+#14 106.7   Why you should do it regularly: https://github.com/browserslist/update-db#readme
+#14 106.7 Browserslist: browsers data (caniuse-lite) is 8 months old. Please run:
+#14 106.7   npx update-browserslist-db@latest
+#14 106.7   Why you should do it regularly: https://github.com/browserslist/update-db#readme
+#14 106.7 Browserslist: browsers data (caniuse-lite) is 8 months old. Please run:
+#14 106.7   npx update-browserslist-db@latest
+#14 106.7   Why you should do it regularly: https://github.com/browserslist/update-db#readme
+#14 106.7 Browserslist: browsers data (caniuse-lite) is 8 months old. Please run:
+#14 106.7   npx update-browserslist-db@latest
+#14 106.7   Why you should do it regularly: https://github.com/browserslist/update-db#readme
+#14 109.3 assets by path js/ 304 MiB 657 assets
+#14 109.3 assets by path images/ 1.87 MiB
+#14 109.3   assets by info 1.84 MiB [immutable] 48 assets
+#14 109.3   assets by path images/pdfjs-dist/ 38.1 KiB 28 assets
+#14 109.3 assets by path fonts/ 4.52 MiB
+#14 109.3   assets by info 3.77 MiB [immutable]
+#14 109.3     assets by status 3.07 MiB [big] 10 assets
+#14 109.3     + 13 assets
+#14 109.3   assets by path fonts/pdfjs-dist/ 762 KiB 16 assets
+#14 109.3 assets by path stylesheets/ 1.12 MiB
+#14 109.3   assets by chunk 181 KiB (id hint: vendors)
+#14 109.3     asset stylesheets/4097-e05fa961771476e560ac.css 112 KiB [emitted] [immutable] [minimized] (id hint: vendors) 1 related asset
+#14 109.3     asset stylesheets/2408-e5650244376e954cbfc8.css 69 KiB [emitted] [immutable] [minimized] (id hint: vendors) 1 related asset
+#14 109.3   + 5 assets
+#14 109.3 asset manifest.json 120 KiB [emitted]
+#14 109.3 orphan modules 16 MiB (javascript) 3.93 MiB (asset) 8.47 KiB (runtime) [orphan] 6746 modules
+#14 109.3 runtime modules 36.2 KiB 79 modules
+#14 109.3 built modules 18.9 MiB (javascript) 1.18 MiB (css/mini-extract) 2.53 MiB (asset) [built]
+#14 109.3   modules by path ../../ 10.2 MiB (javascript) 219 KiB (css/mini-extract)
+#14 109.3     modules by path ../../.yarn/ 9.97 MiB (javascript) 219 KiB (css/mini-extract) 859 modules
+#14 109.3     modules by path ../../libraries/ 270 KiB
+#14 109.3       modules by path ../../libraries/overleaf-editor-core/lib/ 232 KiB 59 modules
+#14 109.3       + 3 modules
+#14 109.3   modules by path ./ 8.67 MiB (javascript) 986 KiB (css/mini-extract) 2.53 MiB (asset) 555 modules
+#14 109.3   path (ignored) 15 bytes [built] [code generated]
+#14 109.3   source-map-js (ignored) 15 bytes [built] [code generated]
+#14 109.3   url (ignored) 15 bytes [built] [code generated]
+#14 109.3   fs (ignored) 15 bytes [built] [code generated]
+#14 109.3   os (ignored) 15 bytes [built] [code generated]
+#14 109.3
+#14 109.3 WARNING in asset size limit: The following asset(s) exceed the recommended size limit (244 KiB).
+#14 109.3 This can impact web performance.
+#14 109.3 Assets:
+#14 109.3   fonts/MaterialSymbolsRoundedSlice-45c06e76d556ef6c554f.woff2 (370 KiB)
+#14 109.3   fonts/NotoSerif[wght]-0da1b61f4b5ef6579617.woff2 (279 KiB)
+#14 109.3   fonts/NotoSerif-Italic[wght]-3aa9bb732412e4227b0f.woff2 (306 KiB)
+#14 109.3   fonts/STIXTwoMath-Regular-dc21e83218f3a20e3563.woff2 (539 KiB)
+#14 109.3   fonts/NotoSans-Medium-183dc1733c6e701e0811.woff2 (275 KiB)
+#14 109.3   fonts/NotoSans-MediumItalic-db04d509e0ec6c3891dc.woff2 (279 KiB)
+#14 109.3   fonts/NotoSans-Regular-47b1593ad8faa986dd1c.woff2 (267 KiB)
+#14 109.3   fonts/NotoSans-Italic-dec2eaedf02cc2ff3d58.woff2 (272 KiB)
+#14 109.3   fonts/NotoSans-SemiBold-a38658cc126f57ba4818.woff2 (277 KiB)
+#14 109.3   fonts/NotoSans-SemiBoldItalic-991a5a8997d29d4d3e94.woff2 (281 KiB)
+#14 109.3   images/teaser-track-changes-a8525c218d21fb73affc.gif (762 KiB)
+#14 109.3   images/teaser-track-changes-02be42eaf3016b9301cc.mp4 (623 KiB)
+#14 109.3   js/hunspell-01232f95be0f9038c86b.wasm (864 KiB)
+#14 109.3   js/libs/mathjax-4.1.2/tex-svg.js (1.75 MiB)
+#14 109.3   js/libs/mathjax-4.1.2/sre/speech-worker.js (405 KiB)
+#14 109.3   js/libs/mathjax-4.1.2/sre/mathmaps/af.json (261 KiB)
+#14 109.3   js/libs/mathjax-4.1.2/sre/mathmaps/de.json (277 KiB)
+#14 109.3   js/libs/mathjax-4.1.2/sre/mathmaps/en.json (356 KiB)
+#14 109.3   js/libs/mathjax-4.1.2/sre/mathmaps/es.json (245 KiB)
+#14 109.3   js/libs/mathjax-4.1.2/sre/mathmaps/fr.json (270 KiB)
+#14 109.3   js/libs/mathjax-4.1.2/sre/mathmaps/hi.json (385 KiB)
+#14 109.3   js/libs/mathjax-4.1.2/sre/mathmaps/it.json (275 KiB)
+#14 109.3   js/libs/mathjax-4.1.2/sre/mathmaps/ko.json (383 KiB)
+#14 109.3   js/libs/mathjax-4.1.2/sre/mathmaps/nb.json (255 KiB)
+#14 109.3   js/libs/mathjax-4.1.2/sre/mathmaps/nn.json (256 KiB)
+#14 109.3   js/libs/mathjax-4.1.2/sre/mathmaps/sv.json (266 KiB)
+#14 109.3   js/dictionaries/0.0.3/af_ZA.dic (1.16 MiB)
+#14 109.3   js/dictionaries/0.0.3/ar.aff (838 KiB)
+#14 109.3   js/dictionaries/0.0.3/ar.dic (2.88 MiB)
+#14 109.3   js/dictionaries/0.0.3/be_BY.dic (1.67 MiB)
+#14 109.3   js/dictionaries/0.0.3/bg_BG.dic (1.49 MiB)
+#14 109.3   js/dictionaries/0.0.3/bn_BD.dic (2.48 MiB)
+#14 109.3   js/dictionaries/0.0.3/br_FR.dic (5.37 MiB)
+#14 109.3   js/dictionaries/0.0.3/bs_BA.dic (342 KiB)
+#14 109.3   js/dictionaries/0.0.3/ca.dic (2.94 MiB)
+#14 109.3   js/dictionaries/0.0.3/cs_CZ.dic (3.49 MiB)
+#14 109.3   js/dictionaries/0.0.3/da_DK.dic (3.54 MiB)
+#14 109.3   js/dictionaries/0.0.3/de_AT.dic (4.22 MiB)
+#14 109.3   js/dictionaries/0.0.3/de_CH.dic (4.21 MiB)
+#14 109.3   js/dictionaries/0.0.3/de_DE.dic (4.22 MiB)
+#14 109.3   js/dictionaries/0.0.3/el_GR.dic (18.5 MiB)
+#14 109.3   js/dictionaries/0.0.3/en_AU.dic (844 KiB)
+#14 109.3   js/dictionaries/0.0.3/en_CA.dic (841 KiB)
+#14 109.3   js/dictionaries/0.0.3/en_GB.dic (1.17 MiB)
+#14 109.3   js/dictionaries/0.0.3/en_US.dic (840 KiB)
+#14 109.3   js/dictionaries/0.0.3/en_ZA.dic (582 KiB)
+#14 109.3   js/dictionaries/0.0.3/eo.dic (369 KiB)
+#14 109.3   js/dictionaries/0.0.3/es_ES.dic (687 KiB)
+#14 109.3   js/dictionaries/0.0.3/et_EE.dic (4.25 MiB)
+#14 109.3   js/dictionaries/0.0.3/eu.aff (2.6 MiB)
+#14 109.3   js/dictionaries/0.0.3/eu.dic (2.24 MiB)
+#14 109.3   js/dictionaries/0.0.3/fa_IR.dic (6.72 MiB)
+#14 109.3   js/dictionaries/0.0.3/fo.dic (4.87 MiB)
+#14 109.3   js/dictionaries/0.0.3/fr.aff (285 KiB)
+#14 109.3   js/dictionaries/0.0.3/fr.dic (2.47 MiB)
+#14 109.3   js/dictionaries/0.0.3/ga_IE.dic (854 KiB)
+#14 109.3   js/dictionaries/0.0.3/gd_GB.dic (4.58 MiB)
+#14 109.3   js/dictionaries/0.0.3/gl_ES.aff (1.11 MiB)
+#14 109.3   js/dictionaries/0.0.3/gl_ES.dic (7.94 MiB)
+#14 109.3   js/dictionaries/0.0.3/gu_IN.dic (3.62 MiB)
+#14 109.3   js/dictionaries/0.0.3/he_IL.dic (7.44 MiB)
+#14 109.3   js/dictionaries/0.0.3/hi_IN.dic (297 KiB)
+#14 109.3   js/dictionaries/0.0.3/hr_HR.dic (715 KiB)
+#14 109.3   js/dictionaries/0.0.3/hu_HU.aff (2.15 MiB)
+#14 109.3   js/dictionaries/0.0.3/hu_HU.dic (1.68 MiB)
+#14 109.3   js/dictionaries/0.0.3/id_ID.dic (443 KiB)
+#14 109.3   js/dictionaries/0.0.3/is_IS.aff (302 KiB)
+#14 109.3   js/dictionaries/0.0.3/is_IS.dic (2.34 MiB)
+#14 109.3   js/dictionaries/0.0.3/it_IT.dic (1.24 MiB)
+#14 109.3   js/dictionaries/0.0.3/kk_KZ.dic (2.03 MiB)
+#14 109.3   js/dictionaries/0.0.3/ko.aff (10.6 MiB)
+#14 109.3   js/dictionaries/0.0.3/ko.dic (2.73 MiB)
+#14 109.3   js/dictionaries/0.0.3/lo_LA.dic (656 KiB)
+#14 109.3   js/dictionaries/0.0.3/lt_LT.dic (1.09 MiB)
+#14 109.3   js/dictionaries/0.0.3/lv_LV.dic (1.76 MiB)
+#14 109.3   js/dictionaries/0.0.3/ml_IN.dic (5.15 MiB)
+#14 109.3   js/dictionaries/0.0.3/mn_MN.aff (450 KiB)
+#14 109.3   js/dictionaries/0.0.3/mn_MN.dic (16.4 MiB)
+#14 109.3   js/dictionaries/0.0.3/nb_NO.dic (5.1 MiB)
+#14 109.3   js/dictionaries/0.0.3/ne_NP.dic (854 KiB)
+#14 109.3   js/dictionaries/0.0.3/nl.dic (2.37 MiB)
+#14 109.3   js/dictionaries/0.0.3/nn_NO.dic (3.18 MiB)
+#14 109.3   js/dictionaries/0.0.3/oc_FR.dic (2.64 MiB)
+#14 109.3   js/dictionaries/0.0.3/pl_PL.aff (264 KiB)
+#14 109.3   js/dictionaries/0.0.3/pl_PL.dic (4.49 MiB)
+#14 109.3   js/dictionaries/0.0.3/pt_BR.aff (957 KiB)
+#14 109.3   js/dictionaries/0.0.3/pt_BR.dic (4.27 MiB)
+#14 109.3   js/dictionaries/0.0.3/pt_PT.dic (1.41 MiB)
+#14 109.3   js/dictionaries/0.0.3/ro_RO.dic (2.09 MiB)
+#14 109.3   js/dictionaries/0.0.3/ru_RU.dic (3.31 MiB)
+#14 109.3   js/dictionaries/0.0.3/si_LK.dic (831 KiB)
+#14 109.3   js/dictionaries/0.0.3/sk_SK.dic (3.21 MiB)
+#14 109.3   js/dictionaries/0.0.3/sl_SI.dic (2.94 MiB)
+#14 109.3   js/dictionaries/0.0.3/sr_RS.aff (880 KiB)
+#14 109.3   js/dictionaries/0.0.3/sr_RS.dic (5.61 MiB)
+#14 109.3   js/dictionaries/0.0.3/sv_SE.dic (2.21 MiB)
+#14 109.3   js/dictionaries/0.0.3/sw_TZ.dic (616 KiB)
+#14 109.3   js/dictionaries/0.0.3/te_IN.dic (3.24 MiB)
+#14 109.3   js/dictionaries/0.0.3/th_TH.dic (1.19 MiB)
+#14 109.3   js/dictionaries/0.0.3/tr_TR.aff (2.18 MiB)
+#14 109.3   js/dictionaries/0.0.3/tr_TR.dic (34.5 MiB)
+#14 109.3   js/dictionaries/0.0.3/uk_UA.dic (8.1 MiB)
+#14 109.3   js/dictionaries/0.0.3/uz_UZ.dic (2.14 MiB)
+#14 109.3   js/libs/pyodide/pyodide.asm.js (882 KiB)
+#14 109.3   js/libs/pyodide/pyodide.asm.wasm (8.25 MiB)
+#14 109.3   js/libs/pyodide/python_stdlib.zip (2.31 MiB)
+#14 109.3   js/pdfjs-dist/wasm/openjpeg.wasm (251 KiB)
+#14 109.3   js/pdfjs-dist/wasm/openjpeg_nowasm_fallback.js (404 KiB)
+#14 109.3   stylesheets/main-style-4b340c20c52f0b3e8603.css (941 KiB)
+#14 109.3   js/pages/ide-293c971840922d3f898c.js (339 KiB)
+#14 109.3   js/pdf-worker-f1fc94dc1ee369652b30.js (977 KiB)
+#14 109.3   js/4794-d9b320e0f7773060345c.js (359 KiB)
+#14 109.3   js/2313-2a2dc97da9540afe75b5.js (440 KiB)
+#14 109.3   js/7838-e5c77738201b7bf72ea6.js (672 KiB)
+#14 109.3   js/6467-54c261dc3355b8b50b30.js (256 KiB)
+#14 109.3
+#14 109.3 WARNING in entrypoint size limit: The following entrypoint(s) combined asset size exceeds the recommended limit (244 KiB). This can impact web performance.
+#14 109.3 Entrypoints:
+#14 109.3   ide-detached (1.89 MiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8402-69a74b7bd63ff20a1b3a.js
+#14 109.3       js/2313-2a2dc97da9540afe75b5.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7838-e5c77738201b7bf72ea6.js
+#14 109.3       stylesheets/ide-detached-276494fc50ebfc7a2147.css
+#14 109.3       js/ide-detached-f47ffadc6674d69df127.js
+#14 109.3   marketing (532 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/1522-34c486508bfb87c06cfe.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/1750-9a659d604e969142a782.js
+#14 109.3       js/marketing-af939d11dfcce32a8344.js
+#14 109.3   main-style (950 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       stylesheets/main-style-4b340c20c52f0b3e8603.css
+#14 109.3       js/main-style-f479a097a8ba69974101.js
+#14 109.3   modules/user-activate/pages/user-activate-page (965 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/1522-34c486508bfb87c06cfe.js
+#14 109.3       js/3538-daf9740bab4edf6dfcaf.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/1750-9a659d604e969142a782.js
+#14 109.3       js/modules/user-activate/pages/user-activate-page-952be34c0300ba67bd13.js
+#14 109.3   modules/template-gallery/pages/template (1.01 MiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/490-b4ddd8517840493b60f0.js
+#14 109.3       js/8957-35968ca5529352b21671.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/modules/template-gallery/pages/template-2122c42fc0092049f3d4.js
+#14 109.3   modules/template-gallery/pages/template-gallery (973 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/8957-35968ca5529352b21671.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/modules/template-gallery/pages/template-gallery-17aa809e2c5cecb3e3ec.js
+#14 109.3   modules/launchpad/pages/launchpad (533 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/1522-34c486508bfb87c06cfe.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/1750-9a659d604e969142a782.js
+#14 109.3       js/modules/launchpad/pages/launchpad-31a39ff3d4b3a1215467.js
+#14 109.3   modules/editor-waiting-room/pages/waiting-room (563 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/modules/editor-waiting-room/pages/waiting-room-75eab43224c54596052f.js
+#14 109.3   modules/admin-tools/pages/manage-users (1000 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/490-b4ddd8517840493b60f0.js
+#14 109.3       js/8402-69a74b7bd63ff20a1b3a.js
+#14 109.3       js/83-d59d25dc6ed155155081.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3074-e15aae09390e1c849fe9.js
+#14 109.3       js/8290-5b119af90a21c525938f.js
+#14 109.3       js/modules/admin-tools/pages/manage-users-a0cc76146b6552d48c36.js
+#14 109.3   modules/admin-tools/pages/manage-projects (958 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/490-b4ddd8517840493b60f0.js
+#14 109.3       js/8402-69a74b7bd63ff20a1b3a.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3074-e15aae09390e1c849fe9.js
+#14 109.3       js/8290-5b119af90a21c525938f.js
+#14 109.3       js/modules/admin-tools/pages/manage-projects-90aebea76b5797709b61.js
+#14 109.3   pages/token-access (565 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/pages/token-access-465f92f1d05f8fdf3979.js
+#14 109.3   pages/socket-diagnostics (970 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/1522-34c486508bfb87c06cfe.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/1750-9a659d604e969142a782.js
+#14 109.3       js/pages/socket-diagnostics-02c5f4c2c81fa803b84e.js
+#14 109.3   pages/sharing-updates (800 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/pages/sharing-updates-474c44fdbe624b015686.js
+#14 109.3   pages/project-list (1.24 MiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/490-b4ddd8517840493b60f0.js
+#14 109.3       js/1984-4fc443f4b790486836c3.js
+#14 109.3       js/1427-de9375102bae0aad9fd6.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/3074-e15aae09390e1c849fe9.js
+#14 109.3       js/1496-3349dc2f2b4760bde325.js
+#14 109.3       js/9510-98bfa8246ce2faaa8ef7.js
+#14 109.3       js/pages/project-list-d662d62c64f39f349837.js
+#14 109.3   pages/project-invite (558 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/pages/project-invite-d5f9b81eb771a0278ca4.js
+#14 109.3   pages/project-invite-not-valid (551 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/pages/project-invite-not-valid-83ada75c17a3119284f0.js
+#14 109.3   pages/ide (2.4 MiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/490-b4ddd8517840493b60f0.js
+#14 109.3       js/8402-69a74b7bd63ff20a1b3a.js
+#14 109.3       js/2313-2a2dc97da9540afe75b5.js
+#14 109.3       js/7258-76c500ff2bd9f7c2e69c.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/3074-e15aae09390e1c849fe9.js
+#14 109.3       js/7838-e5c77738201b7bf72ea6.js
+#14 109.3       js/9510-98bfa8246ce2faaa8ef7.js
+#14 109.3       stylesheets/pages/ide-091af622b3494ad4c431.css
+#14 109.3       js/pages/ide-293c971840922d3f898c.js
+#14 109.3   pages/compromised-password (950 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/1522-34c486508bfb87c06cfe.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/1750-9a659d604e969142a782.js
+#14 109.3       js/pages/compromised-password-ce6363952569683fe3e1.js
+#14 109.3   pages/user/settings (1.18 MiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/490-b4ddd8517840493b60f0.js
+#14 109.3       js/1522-34c486508bfb87c06cfe.js
+#14 109.3       js/8402-69a74b7bd63ff20a1b3a.js
+#14 109.3       js/1984-4fc443f4b790486836c3.js
+#14 109.3       js/2015-cf8ad947c92dffc06773.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/1750-9a659d604e969142a782.js
+#14 109.3       js/1496-3349dc2f2b4760bde325.js
+#14 109.3       js/pages/user/settings-a707da38008ba781008c.js
+#14 109.3   pages/user/email-preferences (956 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/1522-34c486508bfb87c06cfe.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/1750-9a659d604e969142a782.js
+#14 109.3       js/pages/user/email-preferences-eb3ea55c3b00df9c4074.js
+#14 109.3   pages/user/confirm-secondary-email (977 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/1522-34c486508bfb87c06cfe.js
+#14 109.3       js/6168-ea5b05a13da42eccc80b.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/1750-9a659d604e969142a782.js
+#14 109.3       js/pages/user/confirm-secondary-email-dd48a47df75a67d2fc59.js
+#14 109.3   pages/user/add-secondary-email (974 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/1522-34c486508bfb87c06cfe.js
+#14 109.3       js/2015-cf8ad947c92dffc06773.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/1750-9a659d604e969142a782.js
+#14 109.3       js/pages/user/add-secondary-email-c127ff731b164c127b36.js
+#14 109.3   pages/user/subscription/successful-subscription (907 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/490-b4ddd8517840493b60f0.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/312-9a305ad2f05dae744aab.js
+#14 109.3       js/pages/user/subscription/successful-subscription-a5bf64ebcc9e0babd606.js
+#14 109.3   pages/user/subscription/preview-change (1 MiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/490-b4ddd8517840493b60f0.js
+#14 109.3       js/1522-34c486508bfb87c06cfe.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/1750-9a659d604e969142a782.js
+#14 109.3       js/pages/user/subscription/preview-change-0c2943a5e4fedfe1b7e6.js
+#14 109.3   pages/user/subscription/invite (840 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/pages/user/subscription/invite-b7bdcc71ac3c6eb21882.js
+#14 109.3   pages/user/subscription/invite-managed (831 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/pages/user/subscription/invite-managed-4da5e5bfd0b72d7eb5e9.js
+#14 109.3   pages/user/subscription/group-invites (836 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/pages/user/subscription/group-invites-3700132c23d53365862d.js
+#14 109.3   pages/user/subscription/dashboard (1020 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/490-b4ddd8517840493b60f0.js
+#14 109.3       js/8402-69a74b7bd63ff20a1b3a.js
+#14 109.3       js/8873-1e892d741525a6e4db2d.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/312-9a305ad2f05dae744aab.js
+#14 109.3       js/pages/user/subscription/dashboard-f9118741808ec5753020.js
+#14 109.3   pages/user/subscription/canceled-subscription (836 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/pages/user/subscription/canceled-subscription-d7d39eaada0420f5d76c.js
+#14 109.3   pages/user/subscription/base (830 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/pages/user/subscription/base-41af36d800ac292065d1.js
+#14 109.3   pages/user/subscription/group-management/upgrade-group-subscription (907 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/490-b4ddd8517840493b60f0.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/pages/user/subscription/group-management/upgrade-group-subscription-1bd7735a36f002194434.js
+#14 109.3   pages/user/subscription/group-management/subtotal-limit-exceeded (837 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/pages/user/subscription/group-management/subtotal-limit-exceeded-d2f870d141d9776a6a88.js
+#14 109.3   pages/user/subscription/group-management/publisher-managers (911 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/490-b4ddd8517840493b60f0.js
+#14 109.3       js/4871-313dfc3baa4272326dfe.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/9052-1c6868d5c971a4d5321f.js
+#14 109.3       js/pages/user/subscription/group-management/publisher-managers-a0e2e68f70a26cf57b5c.js
+#14 109.3   pages/user/subscription/group-management/missing-billing-information (837 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/pages/user/subscription/group-management/missing-billing-information-62905e1d5ba6b56a4e1c.js
+#14 109.3   pages/user/subscription/group-management/manually-collected-subscription (837 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/pages/user/subscription/group-management/manually-collected-subscription-37891a1c4f30d99ab9ba.js
+#14 109.3   pages/user/subscription/group-management/institution-managers (911 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/490-b4ddd8517840493b60f0.js
+#14 109.3       js/4871-313dfc3baa4272326dfe.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/9052-1c6868d5c971a4d5321f.js
+#14 109.3       js/pages/user/subscription/group-management/institution-managers-1066c68b4cff2237f042.js
+#14 109.3   pages/user/subscription/group-management/group-users (929 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/490-b4ddd8517840493b60f0.js
+#14 109.3       js/4871-313dfc3baa4272326dfe.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/4988-0636736fdfe83c8be0af.js
+#14 109.3       js/pages/user/subscription/group-management/group-users-119261b029dc13227e2e.js
+#14 109.3   pages/user/subscription/group-management/group-members (939 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/490-b4ddd8517840493b60f0.js
+#14 109.3       js/4871-313dfc3baa4272326dfe.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/4988-0636736fdfe83c8be0af.js
+#14 109.3       js/pages/user/subscription/group-management/group-members-76a9cb6faf1ed418a045.js
+#14 109.3   pages/user/subscription/group-management/group-managers (911 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/490-b4ddd8517840493b60f0.js
+#14 109.3       js/4871-313dfc3baa4272326dfe.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/9052-1c6868d5c971a4d5321f.js
+#14 109.3       js/pages/user/subscription/group-management/group-managers-b51f209be6552eaeac0b.js
+#14 109.3   pages/user/subscription/group-management/add-seats (974 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/1111-0b756069be68c0cc1cc0.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/3069-56d15ec5c4359d975bf2.js
+#14 109.3       js/8821-e7140f5a3d2e394f29fc.js
+#14 109.3       js/2778-0ef2305837cad4059323.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/490-b4ddd8517840493b60f0.js
+#14 109.3       js/1984-4fc443f4b790486836c3.js
+#14 109.3       js/9977-aa6ab94f10b711070f62.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/4009-e2cda34ca54eda744852.js
+#14 109.3       js/4689-b260c33c980e9697cc3d.js
+#14 109.3       js/7434-682f46f72469ef854d86.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/pages/user/subscription/group-management/add-seats-75faa487e3ea2af91b72.js
+#14 109.3   pages/marketing/homepage (533 KiB)
+#14 109.3       js/runtime-7c21026daf6ad1abd405.js
+#14 109.3       js/1772-297c3206f5cc21a3d38c.js
+#14 109.3       js/7189-83cdb945648180d12ce9.js
+#14 109.3       js/6467-54c261dc3355b8b50b30.js
+#14 109.3       js/6603-88c5084f7b5614f1a26e.js
+#14 109.3       js/3381-75052f1d74fc0b2a92ce.js
+#14 109.3       js/2849-6d93633770c30d9862cf.js
+#14 109.3       js/8497-a2d78c4209843137bfec.js
+#14 109.3       js/1522-34c486508bfb87c06cfe.js
+#14 109.3       js/7876-d23004496237ebf68c1b.js
+#14 109.3       js/3924-53efa3e675f6180813e0.js
+#14 109.3       js/1750-9a659d604e969142a782.js
+#14 109.3       js/pages/marketing/homepage-5f6501bdc299902af743.js
+#14 109.3
+#14 109.3 webpack 5.106.2 compiled with 2 warnings in 47626 ms
+#14 109.7 + yarn run pyodide:fetch
+#14 110.3 Downloading https://github.com/pyodide/pyodide/releases/download/0.29.3/pyodide-0.29.3.tar.bz2
+#14 150.0 Extracting pyodide-0.29.3.tar.bz2
+#14 172.4 Pyodide 0.29.3 ready at /overleaf/services/web/public/js/libs/pyodide/0.29.3
+#14 172.4 + yarn workspaces focus --all --production
+#14 172.9 ➤ YN0000: · Yarn 4.18.0
+#14 172.9 ➤ YN0000: ┌ Resolution step
+#14 173.0 ➤ YN0085: │ - @acemir/cssom@npm:0.9.31, @adobe/css-tools@npm:4.4.4, @ai-sdk/react@npm:3.0.172, @alloc/quick-lru@npm:5.2.0, @arrows/array@npm:1.4.1, and 1706 more.
+#14 173.0 ➤ YN0000: └ Completed
+#14 173.0 ➤ YN0000: ┌ Post-resolution validation
+#14 173.0 ➤ YN0060: │ @aws-sdk/client-s3 is listed by your project with version 3.994.0 (p327593), which doesn't satisfy what @aws-sdk/lib-storage requests (^3.1031.0).
+#14 173.0 ➤ YN0002: │ @overleaf/chat@workspace:services/chat doesn't provide aws4 (pa4b6cd), requested by mongodb.
+#14 173.0 ➤ YN0002: │ @overleaf/clsi@workspace:services/clsi doesn't provide source-map-support (pfc7872), requested by bunyan.
+#14 173.0 ➤ YN0002: │ @overleaf/cypress-pnp-reporter@workspace:libraries/cypress-pnp-reporter doesn't provide mocha (p772dd4), requested by cypress-multi-reporters.
+#14 173.0 ➤ YN0002: │ @overleaf/docstore@workspace:services/docstore doesn't provide aws4 (p3c9288), requested by mongodb.
+#14 173.0 ➤ YN0002: │ @overleaf/docstore@workspace:services/docstore doesn't provide source-map-support (p810623), requested by bunyan.
+#14 173.0 ➤ YN0002: │ @overleaf/document-updater@workspace:services/document-updater doesn't provide aws4 (pab0743), requested by mongodb.
+#14 173.0 ➤ YN0002: │ @overleaf/document-updater@workspace:services/document-updater doesn't provide source-map-support (p285642), requested by bunyan.
+#14 173.0 ➤ YN0002: │ @overleaf/filestore@workspace:services/filestore doesn't provide source-map-support (pbb8ae0), requested by bunyan.
+#14 173.0 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [039ae] doesn't provide source-map-support (pb372c6), requested by bunyan.
+#14 173.0 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [0776d] doesn't provide source-map-support (p376837), requested by bunyan.
+#14 173.0 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [1b2eb] doesn't provide source-map-support (p45c34f), requested by bunyan.
+#14 173.0 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [33e25] doesn't provide source-map-support (pf27b11), requested by bunyan.
+#14 173.0 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [3d8c7] doesn't provide source-map-support (p7df7fe), requested by bunyan.
+#14 173.0 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [42fef] doesn't provide source-map-support (pb22f9a), requested by bunyan.
+#14 173.0 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [64809] doesn't provide source-map-support (pd584e7), requested by bunyan.
+#14 173.0 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [86ffb] doesn't provide source-map-support (p0cf0c0), requested by bunyan.
+#14 173.0 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [91d2c] doesn't provide source-map-support (p0d5e58), requested by bunyan.
+#14 173.0 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [9ede5] doesn't provide source-map-support (pd74948), requested by bunyan.
+#14 173.0 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [cb303] doesn't provide source-map-support (p99e136), requested by bunyan.
+#14 173.0 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [fa507] doesn't provide source-map-support (p8de454), requested by bunyan.
+#14 173.0 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger [fe2ca] doesn't provide source-map-support (p710e60), requested by bunyan.
+#14 173.0 ➤ YN0002: │ @overleaf/logger@workspace:libraries/logger doesn't provide source-map-support (p9a4848), requested by bunyan.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [039ae] doesn't provide @opentelemetry/core (pe176ba), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [039ae] doesn't provide @opentelemetry/sdk-trace-base (p012d2a), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [0776d] doesn't provide @opentelemetry/core (p9a45b5), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [0776d] doesn't provide @opentelemetry/sdk-trace-base (p1668e3), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [1b2eb] doesn't provide @opentelemetry/core (pdcd953), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [1b2eb] doesn't provide @opentelemetry/sdk-trace-base (p4797e3), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [3d8c7] doesn't provide @opentelemetry/core (p40e812), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [3d8c7] doesn't provide @opentelemetry/sdk-trace-base (p950109), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [42fef] doesn't provide @opentelemetry/core (pd394a6), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [42fef] doesn't provide @opentelemetry/sdk-trace-base (p4b103f), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [64809] doesn't provide @opentelemetry/core (p367bda), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [64809] doesn't provide @opentelemetry/sdk-trace-base (p0e69a2), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [86ffb] doesn't provide @opentelemetry/core (p4160e6), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [86ffb] doesn't provide @opentelemetry/sdk-trace-base (pb9b47a), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [91d2c] doesn't provide @opentelemetry/core (pf42df9), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [91d2c] doesn't provide @opentelemetry/sdk-trace-base (pb88be8), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [9ede5] doesn't provide @opentelemetry/core (pebca9c), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [9ede5] doesn't provide @opentelemetry/sdk-trace-base (p70c3b6), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [cb303] doesn't provide @opentelemetry/core (pe85e77), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [cb303] doesn't provide @opentelemetry/sdk-trace-base (p6877c9), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [fa507] doesn't provide @opentelemetry/core (pf4d70a), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [fa507] doesn't provide @opentelemetry/sdk-trace-base (p53c650), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [fe2ca] doesn't provide @opentelemetry/core (p103727), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics [fe2ca] doesn't provide @opentelemetry/sdk-trace-base (p6d855b), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics doesn't provide @opentelemetry/core (pc81be4), requested by @google-cloud/opentelemetry-cloud-trace-exporter and other dependencies.
+#14 173.0 ➤ YN0002: │ @overleaf/metrics@workspace:libraries/metrics doesn't provide @opentelemetry/sdk-trace-base (pcd3570), requested by @google-cloud/opentelemetry-cloud-trace-exporter.
+#14 173.0 ➤ YN0002: │ @overleaf/migrations@workspace:tools/migrations doesn't provide @overleaf/metrics (p1eab30), requested by @overleaf/logger.
+#14 173.0 ➤ YN0002: │ @overleaf/migrations@workspace:tools/migrations doesn't provide aws4 (pd8ef52), requested by mongodb.
+#14 173.0 ➤ YN0002: │ @overleaf/mongo-utils@workspace:libraries/mongo-utils doesn't provide aws4 (p902d5c), requested by mongodb.
+#14 173.0 ➤ YN0002: │ @overleaf/notifications@workspace:services/notifications doesn't provide aws4 (p6ccebe), requested by mongodb.
+#14 173.0 ➤ YN0002: │ @overleaf/notifications@workspace:services/notifications doesn't provide source-map-support (p4c7773), requested by bunyan.
+#14 173.0 ➤ YN0002: │ @overleaf/project-history@workspace:services/project-history doesn't provide aws4 (p95a248), requested by mongodb.
+#14 173.0 ➤ YN0002: │ @overleaf/project-history@workspace:services/project-history doesn't provide source-map-support (pc8f77e), requested by bunyan.
+#14 173.0 ➤ YN0002: │ @overleaf/real-time@workspace:services/real-time doesn't provide source-map-support (p2f6d8f), requested by bunyan.
+#14 173.0 ➤ YN0002: │ @overleaf/validation-tools@workspace:libraries/validation-tools doesn't provide aws4 (pf0734c), requested by mongodb.
+#14 173.0 ➤ YN0002: │ @overleaf/web@workspace:services/web doesn't provide @types/react (p7019f2), requested by @phosphor-icons/react and other dependencies.
+#14 173.0 ➤ YN0002: │ @overleaf/web@workspace:services/web doesn't provide @types/react-dom (p085b43), requested by @phosphor-icons/react and other dependencies.
+#14 173.0 ➤ YN0002: │ @overleaf/web@workspace:services/web doesn't provide aws4 (p6e3eb5), requested by mongodb.
+#14 173.0 ➤ YN0002: │ @overleaf/web@workspace:services/web doesn't provide react (pddf779), requested by @phosphor-icons/react and other dependencies.
+#14 173.0 ➤ YN0002: │ @overleaf/web@workspace:services/web doesn't provide react-dom (pf7fd8d), requested by @phosphor-icons/react and other dependencies.
+#14 173.0 ➤ YN0002: │ @overleaf/web@workspace:services/web doesn't provide source-map-support (p87d15b), requested by bunyan.
+#14 173.0 ➤ YN0002: │ overleaf-editor@workspace:services/history-v1 doesn't provide aws4 (p0f1897), requested by mongodb.
+#14 173.0 ➤ YN0002: │ overleaf-editor@workspace:services/history-v1 doesn't provide source-map-support (pfa6830), requested by bunyan.
+#14 173.0 ➤ YN0086: │ Some peer dependencies are incorrectly met by your project; run yarn explain peer-requirements <hash> for details, where <hash> is the six-letter p-prefixed code.
+#14 173.0 ➤ YN0086: │ Some peer dependencies are incorrectly met by dependencies; run yarn explain peer-requirements for details.
+#14 173.0 ➤ YN0069: │ debug ➤ peerDependenciesMeta ➤ supports-color ➤ optional: This rule seems redundant when applied on the original package; the extension may have been applied upstream.
+#14 173.0 ➤ YN0068: │ bootstrap ➤ dependencies ➤ @popperjs/core: No matching package in the dependency tree; you may not need this rule anymore.
+#14 173.0 ➤ YN0068: │ bootstrap ➤ dependencies ➤ jquery: No matching package in the dependency tree; you may not need this rule anymore.
+#14 173.0 ➤ YN0068: │ mocha-multi-reporters ➤ peerDependencies ➤ mocha-junit-reporter: No matching package in the dependency tree; you may not need this rule anymore.
+#14 173.0 ➤ YN0069: │ zod-validation-error ➤ peerDependencies ➤ zod: This rule seems redundant when applied on the original package; the extension may have been applied upstream.
+#14 173.0 ➤ YN0068: │ @vitejs/plugin-react ➤ peerDependencies ➤ vite: No matching package in the dependency tree; you may not need this rule anymore.
+#14 173.0 ➤ YN0068: │ @babel/preset-env ➤ peerDependencies ➤ core-js: No matching package in the dependency tree; you may not need this rule anymore.
+#14 173.0 ➤ YN0068: │ @prettier/plugin-pug ➤ dependencies ➤ pug: No matching package in the dependency tree; you may not need this rule anymore.
+#14 173.0 ➤ YN0068: │ @prettier/plugin-pug ➤ dependencies ➤ pug-filters: No matching package in the dependency tree; you may not need this rule anymore.
+#14 173.0 ➤ YN0068: │ @prettier/plugin-pug ➤ dependencies ➤ pug-lexer: No matching package in the dependency tree; you may not need this rule anymore.
+#14 173.0 ➤ YN0068: │ @prettier/plugin-pug ➤ dependencies ➤ pug-linker: No matching package in the dependency tree; you may not need this rule anymore.
+#14 173.0 ➤ YN0068: │ @prettier/plugin-pug ➤ dependencies ➤ pug-load: No matching package in the dependency tree; you may not need this rule anymore.
+#14 173.0 ➤ YN0068: │ @prettier/plugin-pug ➤ dependencies ➤ pug-parser: No matching package in the dependency tree; you may not need this rule anymore.
+#14 173.0 ➤ YN0068: │ @prettier/plugin-pug ➤ dependencies ➤ pug-runtime: No matching package in the dependency tree; you may not need this rule anymore.
+#14 173.0 ➤ YN0068: │ @prettier/plugin-pug ➤ dependencies ➤ pug-strip-comments: No matching package in the dependency tree; you may not need this rule anymore.
+#14 173.0 ➤ YN0068: │ @prettier/plugin-pug ➤ dependencies ➤ pug-walk: No matching package in the dependency tree; you may not need this rule anymore.
+#14 173.0 ➤ YN0068: │ postcss-loader ➤ peerDependencies ➤ autoprefixer: No matching package in the dependency tree; you may not need this rule anymore.
+#14 173.0 ➤ YN0068: │ postcss-loader ➤ peerDependencies ➤ tailwindcss: No matching package in the dependency tree; you may not need this rule anymore.
+#14 173.0 ➤ YN0069: │ @ai-sdk/gateway ➤ peerDependencies ➤ zod: This rule seems redundant when applied on the original package; the extension may have been applied upstream.
+#14 173.0 ➤ YN0069: │ @ai-sdk/provider-utils ➤ peerDependencies ➤ zod: This rule seems redundant when applied on the original package; the extension may have been applied upstream.
+#14 173.0 ➤ YN0069: │ ai ➤ peerDependencies ➤ zod: This rule seems redundant when applied on the original package; the extension may have been applied upstream.
+#14 173.0 ➤ YN0068: │ @uppy/react ➤ peerDependencies ➤ @uppy/status-bar: No matching package in the dependency tree; you may not need this rule anymore.
+#14 173.0 ➤ YN0068: │ inversify ➤ dependencies ➤ reflect-metadata: No matching package in the dependency tree; you may not need this rule anymore.
+#14 173.0 ➤ YN0068: │ sinon-mongoose ➤ dependencies ➤ mongoose: No matching package in the dependency tree; you may not need this rule anymore.
+#14 173.0 ➤ YN0068: │ react-linkify ➤ peerDependencies ➤ react: No matching package in the dependency tree; you may not need this rule anymore.
+#14 173.0 ➤ YN0000: └ Completed
+#14 173.0 ➤ YN0000: ┌ Fetch step
+#14 173.6 ➤ YN0000: └ Completed in 0s 548ms
+#14 173.6 ➤ YN0000: ┌ Link step
+#14 173.6 ➤ YN0092: │ ESM support for PnP uses the experimental loader API and is therefore experimental
+#14 173.8 ➤ YN0008: │ dtrace-provider@npm:0.8.8 must be rebuilt because its dependency tree changed
+#14 173.8 ➤ YN0008: │ pprof@npm:5.0.0 must be rebuilt because its dependency tree changed
+#14 173.8 ➤ YN0008: │ utf-8-validate@npm:5.0.8 must be rebuilt because its dependency tree changed
+#14 173.8 ➤ YN0008: │ cpu-features@npm:0.0.10 must be rebuilt because its dependency tree changed
+#14 173.8 ➤ YN0008: │ msgpackr-extract@npm:3.0.3 must be rebuilt because its dependency tree changed
+#14 173.8 ➤ YN0008: │ bcrypt@npm:6.0.0 must be rebuilt because its dependency tree changed
+#14 173.8 ➤ YN0008: │ mmmagic@npm:0.5.3 must be rebuilt because its dependency tree changed
+#14 178.6 ➤ YN0008: │ ssh2@npm:1.17.0 must be rebuilt because its dependency tree changed
+#14 179.2 ➤ YN0000: └ Completed in 5s 637ms
+#14 179.3 ➤ YN0000: · Done with warnings in 6s 443ms
+#14 179.3 + wait 15
+#14 179.3 + popd
+#14 179.3 /overleaf
+#14 179.3 /overleaf/services/real-time /overleaf
+#14 179.3 + pushd services/real-time
+#14 179.3 real-time does not require a compilation
+#14 179.3 /overleaf
+#14 179.3 + echo real-time does not require a compilation
+#14 179.3 + popd
+#14 179.3 + pushd services/document-updater
+#14 179.3 + echo document-updater does not require a compilation
+#14 179.3 + popd
+#14 179.3 + pushd services/clsi
+#14 179.3 + echo clsi does not require a compilation
+#14 179.3 /overleaf/services/document-updater /overleaf
+#14 179.3 document-updater does not require a compilation
+#14 179.3 + popd
+#14 179.3 /overleaf
+#14 179.3 /overleaf/services/clsi /overleaf
+#14 179.3 clsi does not require a compilation
+#14 179.3 /overleaf
+#14 179.3 + pushd services/filestore
+#14 179.3 /overleaf/services/filestore /overleaf
+#14 179.3 filestore does not require a compilation
+#14 179.3 /overleaf
+#14 179.3 + echo filestore does not require a compilation
+#14 179.3 + popd
+#14 179.3 + pushd services/docstore
+#14 179.3 /overleaf/services/docstore /overleaf
+#14 179.3 + echo docstore does not require a compilation
+#14 179.3 + popd
+#14 179.3 docstore does not require a compilation
+#14 179.3 /overleaf
+#14 179.3 + pushd services/chat
+#14 179.3 /overleaf/services/chat /overleaf
+#14 179.3 chat does not require a compilation
+#14 179.3 /overleaf
+#14 179.3 /overleaf/services/notifications /overleaf
+#14 179.3 notifications does not require a compilation
+#14 179.3 /overleaf
+#14 179.3 /overleaf/services/project-history /overleaf
+#14 179.3 project-history does not require a compilation
+#14 179.3 /overleaf
+#14 179.3 /overleaf/services/history-v1 /overleaf
+#14 179.3 history-v1 does not require a compilation
+#14 179.3 /overleaf
+#14 179.3 /overleaf/services/linked-url-proxy /overleaf
+#14 179.3 linked-url-proxy does not require a compilation
+#14 179.3 /overleaf
+#14 179.3 + echo chat does not require a compilation
+#14 179.3 + popd
+#14 179.3 + pushd services/notifications
+#14 179.3 + echo notifications does not require a compilation
+#14 179.3 + popd
+#14 179.3 + pushd services/project-history
+#14 179.3 + echo project-history does not require a compilation
+#14 179.3 + popd
+#14 179.3 + pushd services/history-v1
+#14 179.3 + echo history-v1 does not require a compilation
+#14 179.3 + popd
+#14 179.3 + pushd services/linked-url-proxy
+#14 179.3 + echo linked-url-proxy does not require a compilation
+#14 179.3 + popd
+#14 DONE 179.9s
+
+#15 [stage-0  9/34] ADD server-ce/runit /etc/service
+#15 DONE 0.1s
+
+#16 [stage-0 10/34] ADD server-ce/config/env.sh /etc/overleaf/env.sh
+#16 DONE 0.0s
+
+#17 [stage-0 11/34] ADD server-ce/nginx/nginx.conf.template /etc/nginx/templates/nginx.conf.template
+#17 DONE 0.0s
+
+#18 [stage-0 12/34] ADD server-ce/nginx/overleaf.conf.template /etc/nginx/templates/overleaf.conf.template
+#18 DONE 0.0s
+
+#19 [stage-0 13/34] ADD server-ce/nginx/clsi-nginx.conf /etc/nginx/sites-enabled/clsi-nginx.conf
+#19 DONE 0.0s
+
+#20 [stage-0 14/34] ADD server-ce/logrotate/overleaf /etc/logrotate.d/overleaf
+#20 DONE 0.0s
+
+#21 [stage-0 15/34] RUN chmod 644 /etc/logrotate.d/overleaf
+#21 DONE 0.4s
+
+#22 [stage-0 16/34] ADD server-ce/cron /overleaf/cron
+#22 DONE 0.2s
+
+#23 [stage-0 17/34] ADD server-ce/config/crontab-history /etc/cron.d/crontab-history
+#23 DONE 0.0s
+
+#24 [stage-0 18/34] RUN chmod 600 /etc/cron.d/crontab-history
+#24 DONE 0.2s
+
+#25 [stage-0 19/34] ADD server-ce/config/crontab-deletion /etc/cron.d/crontab-deletion
+#25 DONE 0.0s
+
+#26 [stage-0 20/34] RUN chmod 600 /etc/cron.d/crontab-deletion
+#26 DONE 0.2s
+
+#27 [stage-0 21/34] COPY server-ce/init_scripts/ /etc/my_init.d/
+#27 DONE 0.1s
+
+#28 [stage-0 22/34] COPY server-ce/init_preshutdown_scripts/ /etc/my_init.pre_shutdown.d/
+#28 DONE 0.0s
+
+#29 [stage-0 23/34] COPY server-ce/config/settings.js /etc/overleaf/settings.js
+#29 DONE 0.0s
+
+#30 [stage-0 24/34] COPY server-ce/config/production.json /overleaf/services/history-v1/config/production.json
+#30 DONE 0.0s
+
+#31 [stage-0 25/34] COPY server-ce/config/custom-environment-variables.json /overleaf/services/history-v1/config/custom-environment-variables.json
+#31 DONE 0.0s
+
+#32 [stage-0 26/34] ADD server-ce/bin/grunt /usr/local/bin/grunt
+#32 DONE 0.1s
+
+#33 [stage-0 27/34] RUN chmod +x /usr/local/bin/grunt
+#33 DONE 0.2s
+
+#34 [stage-0 28/34] ADD server-ce/bin/flush-history-queues /overleaf/bin/flush-history-queues
+#34 DONE 0.1s
+
+#35 [stage-0 29/34] RUN chmod +x /overleaf/bin/flush-history-queues
+#35 DONE 0.2s
+
+#36 [stage-0 30/34] ADD server-ce/bin/force-history-resyncs /overleaf/bin/force-history-resyncs
+#36 DONE 0.1s
+
+#37 [stage-0 31/34] RUN chmod +x /overleaf/bin/force-history-resyncs
+#37 DONE 0.2s
+
+#38 [stage-0 32/34] COPY server-ce/config/latexmkrc /usr/local/share/latexmk/LatexMk
+#38 DONE 0.0s
+
+#39 [stage-0 33/34] COPY server-ce/source-archive/ /overleaf/source/
+#39 DONE 0.1s
+
+#40 [stage-0 34/34] RUN touch /etc/overleaf/site_status
+#40 DONE 0.2s
+
+#41 exporting to image
+#41 exporting layers
+#41 exporting layers 65.0s done
+#41 exporting manifest sha256:9f6163a05d01137761167ce612762044a26d4a3cb85783336b28520ffc47b74f 0.0s done
+#41 exporting config sha256:8f626d74d45b403853a52cf442fa8edefc2edf73e9eb0d9db3f7d0af13b966ba 0.0s done
+#41 exporting attestation manifest sha256:61626f0c5ec826ca4c627395d30d2a01bec4935422991e012627408b2b425c15 0.0s done
+#41 exporting manifest list sha256:7d187b175fd68e1f1d393dd3fbadf2efb5d65fae9fa750718b35da5f3f1656d8 0.0s done
+#41 naming to docker.io/library/issue20-final:fresh done
+#41 unpacking to docker.io/library/issue20-final:fresh
+#41 unpacking to docker.io/library/issue20-final:fresh 9.8s done
+#41 DONE 74.9s
