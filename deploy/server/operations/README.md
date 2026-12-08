@@ -335,3 +335,42 @@ on the server. After merging, a server administrator, as the deploy user:
    two five-minute runs for errors.
 4. Once #23 chooses a destination, creates `alert.env` and runs
    `python3 monitor.py --test-alert`.
+
+## Restoring onto a replacement host
+
+Tested end to end in [the restore drill](../../../docs/restore-drill.md): a
+snapshot from one host, an empty second host, login and an existing project
+open afterwards, including an edit that was only in Redis at capture time.
+As root, with the snapshot copied to `SNAP` on the new host:
+
+1. Check the files: each sha256 in `SNAP/manifest.json` must match.
+2. Get the images while the next steps run; none is in the snapshot. `docker
+   pull` the app image named in `manifest.json`, then `docker pull` the
+   compile image named in its `org.iitmandi.compile-image` label and `docker
+   tag` it as `TEX_LIVE_DOCKER_IMAGE` from `server.env`, as `deploy.py` does.
+   Pull mongo:8.0, redis:7.4-alpine and glauth/glauth:v2.5.4. This took 525 s
+   in the drill, longer than the data steps.
+3. `tar -xpzf SNAP/compose.tar.gz -C /srv/iitmandi-latex`, then `chmod 644
+   compose/mongodb-init-replica-set.js` (mongo reads it as uid 999 on an empty
+   data directory) and write the new host's address into
+   `compose/site-url.env`. Snapshots taken so far carry the old address and
+   the script as 0600.
+4. `mkdir -p data/app && tar -xpzf SNAP/app.tar.gz --numeric-owner -C data/app`.
+5. Redis: copy `SNAP/redis.rdb` to `data/redis/dump.rdb` in an empty
+   directory and start `redis:7.4-alpine` on it once with `redis-server
+   --appendonly no`. Check `redis-cli DBSIZE`, run `redis-cli CONFIG SET
+   appendonly yes`, wait until `redis-cli INFO persistence` shows
+   `aof_rewrite_in_progress:0`, then `redis-cli SHUTDOWN`. Do not start the
+   service straight on `dump.rdb`: with `--appendonly yes` it starts empty
+   (0 keys in the drill) and recent edits are lost.
+6. In `compose`, `docker compose up -d mongo` and wait for it to be healthy,
+   then `docker exec -i iitmandi-latex-mongo mongorestore --drop --oplogReplay
+   --gzip --archive < SNAP/mongo.archive.gz`. Compare the counts with
+   `SNAP/counts.json`.
+7. `docker compose up -d` and wait for `/status`. Log in, open an existing
+   project, compile it and download it before giving out the address.
+
+Sessions come back with Redis and `secrets.env`, so people stay logged in.
+After a security incident, change `OVERLEAF_SESSION_SECRET` before step 7.
+In the drill, steps 3 to 7 took 230 s for a 280 KB snapshot on a busy shared
+machine; MongoDB restore time grows with the data.

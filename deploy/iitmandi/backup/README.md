@@ -1,5 +1,7 @@
 # Backups
 
+These scripts are for a Toolkit install: they read the Toolkit's `config/overleaf.rc`. The Institute server runs `deploy/server` with Docker Compose instead, and is backed up by `deploy/server/operations/backup.py` to snapshots on the same machine. Nothing copies those off the server yet. The restore drill for the server is in `docs/restore-drill.md`.
+
 Nightly, off-host, encrypted backups of IIT Mandi LaTeX with 7 days of retention, as required by the implementation plan. They run on the host that runs the Toolkit, without stopping the platform.
 
 ## What is backed up
