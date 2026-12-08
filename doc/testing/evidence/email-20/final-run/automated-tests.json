@@ -89,7 +89,7 @@
             },
             {
               "name": "CollaboratorsController setCollaboratorInfo rejects an unrecognized field in the body instead of falling back",
-              "message": "Error: STACK_TRACE_ERROR\n    at task (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1784:27)\n    at Object.<anonymous> (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1817:16)\n    at Object.<anonymous> (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1563:28)\n    at chain (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:599:14)\n    at /home/ayush-pandey/iitmandi-latex-issue16/services/web/test/unit/src/Collaborators/CollaboratorsController.test.mjs:572:7\n    at file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1889:40\n    at runWithSuite (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:2258:8)\n    at Object.collect (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1889:10)\n    at Object.collect (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1893:54)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)"
+              "message": "Error: STACK_TRACE_ERROR\n    at task (<dependency-cache>/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1784:27)\n    at Object.<anonymous> (<dependency-cache>/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1817:16)\n    at Object.<anonymous> (<dependency-cache>/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1563:28)\n    at chain (<dependency-cache>/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:599:14)\n    at <source-root>/services/web/test/unit/src/Collaborators/CollaboratorsController.test.mjs:572:7\n    at <dependency-cache>/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1889:40\n    at runWithSuite (<dependency-cache>/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:2258:8)\n    at Object.collect (<dependency-cache>/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1889:10)\n    at Object.collect (<dependency-cache>/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1893:54)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)"
             },
             {
               "name": "CollaboratorsController transferOwnership rejects an unrecognized field in the body instead of falling back",
@@ -195,7 +195,7 @@
             },
             {
               "name": "CollaboratorsController setCollaboratorInfo rejects an unrecognized field in the body instead of falling back",
-              "message": "Error: STACK_TRACE_ERROR\n    at task (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1784:27)\n    at Object.<anonymous> (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1817:16)\n    at Object.<anonymous> (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1563:28)\n    at chain (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:599:14)\n    at /home/ayush-pandey/iitmandi-latex-issue16/services/web/test/unit/src/Collaborators/CollaboratorsController.test.mjs:572:7\n    at file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1889:40\n    at runWithSuite (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:2258:8)\n    at Object.collect (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1889:10)\n    at Object.collect (file:///home/ayush-pandey/.cache/issue16/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1893:54)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)"
+              "message": "Error: STACK_TRACE_ERROR\n    at task (<dependency-cache>/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1784:27)\n    at Object.<anonymous> (<dependency-cache>/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1817:16)\n    at Object.<anonymous> (<dependency-cache>/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1563:28)\n    at chain (<dependency-cache>/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:599:14)\n    at <source-root>/services/web/test/unit/src/Collaborators/CollaboratorsController.test.mjs:572:7\n    at <dependency-cache>/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1889:40\n    at runWithSuite (<dependency-cache>/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:2258:8)\n    at Object.collect (<dependency-cache>/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1889:10)\n    at Object.collect (<dependency-cache>/yarn/@vitest-runner-npm-4.1.5-c0d9cf3987-6a03b313a1.zip/node_modules/@vitest/runner/dist/chunk-artifact.js:1893:54)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)"
             },
             {
               "name": "CollaboratorsController transferOwnership rejects an unrecognized field in the body instead of falling back",
@@ -294,11 +294,13 @@
   "brandingChecks": [
     {
       "command": "node tools/branding/rebrand-locales.mjs --check",
-      "exit": 0
+      "exit": 0,
+      "publishedConsoleOutput": "Locale strings are rebranded.\n"
     },
     {
       "command": "node tools/branding/rewrite-help-links.mjs --check",
-      "exit": 0
+      "exit": 0,
+      "publishedConsoleOutput": "\n"
     }
   ],
   "formatting": {
@@ -311,5 +313,84 @@
     "version": "10.4.0",
     "status": "BLOCKED",
     "reason": "No eslint.config.js/mjs/cjs exists in current staging or integrated checkout"
+  },
+  "pathNormalization": {
+    "scope": "machine-local prefixes in failure stack text only",
+    "dependencyCache": "<dependency-cache>/",
+    "sourceRoot": "<source-root>/",
+    "originalRawReportHashesPreserved": true,
+    "countsAndFailedTestNamesUnchanged": true
+  },
+  "historicalCorrectedSource": {
+    "phase": "original corrected snapshot before final branch integration",
+    "sourceBase": "013c3b7d01d6b4353c2b1f3ac967c5a3564f3003",
+    "patchSha256": "3074f449696eda37728b43f0be706162866fc9bde9469267bc0b4520a3a38b1a",
+    "originalPublishedArtifactSha256": "3f8dd3f0b925fcc575a3d7e7c16b69b0d9383d6c906ff80b3a642ead0a3e30f6",
+    "originalPublishedArtifactUrl": "https://github.com/AcadSecy/iitmandi-latex-deploy/blob/bb858c120075afa595df5a0436cb506bffd2e664/doc/testing/evidence/email-20/results/final-runtime-source.json",
+    "collected": 158,
+    "passed": 158,
+    "failed": 0,
+    "skipped": 0,
+    "success": true,
+    "files": [
+      {
+        "file": "services/web/test/unit/src/Email/BaseEmailLayout.test.mjs",
+        "collected": 6,
+        "passed": 6,
+        "failed": 0
+      },
+      {
+        "file": "services/web/test/unit/src/Email/CEEmailConfiguration.test.mjs",
+        "collected": 6,
+        "passed": 6,
+        "failed": 0
+      },
+      {
+        "file": "services/web/test/unit/src/Email/EmailBuilder.test.mjs",
+        "collected": 123,
+        "passed": 123,
+        "failed": 0
+      },
+      {
+        "file": "services/web/test/unit/src/Email/EmailHandler.test.mjs",
+        "collected": 7,
+        "passed": 7,
+        "failed": 0
+      },
+      {
+        "file": "services/web/test/unit/src/Email/EmailMessageHelper.test.mjs",
+        "collected": 2,
+        "passed": 2,
+        "failed": 0
+      },
+      {
+        "file": "services/web/test/unit/src/Email/EmailSender.test.mjs",
+        "collected": 13,
+        "passed": 13,
+        "failed": 0
+      },
+      {
+        "file": "services/web/test/unit/src/Email/SpamSafe.test.mjs",
+        "collected": 1,
+        "passed": 1,
+        "failed": 0
+      }
+    ]
+  },
+  "historicalBrandingChecks": {
+    "phase": "historical corrected-source branding checks",
+    "checks": [
+      {
+        "check": "rebrand-locales.mjs",
+        "exit": 0,
+        "output": "Locale strings are rebranded.\n"
+      },
+      {
+        "check": "rewrite-help-links.mjs",
+        "exit": 0,
+        "output": ""
+      }
+    ],
+    "originalPublishedArtifactSha256": "a7acde6cd09b00e4a6c568fdad4f72ee023fd9be5e9fd47b1488f907873201ea"
   }
 }

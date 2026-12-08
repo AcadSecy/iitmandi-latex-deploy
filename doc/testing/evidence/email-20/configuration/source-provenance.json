@@ -1,6 +1,5 @@
 {
   "baseRevision": "013c3b7d01d6b4353c2b1f3ac967c5a3564f3003",
-  "patch": "/home/ayush-pandey/issue20-experimental-fixes/issue20-validated.patch",
   "patchSha256": "3074f449696eda37728b43f0be706162866fc9bde9469267bc0b4520a3a38b1a",
   "fileSha256": {
     "docker-compose.yml": "33e3d26f4e8a1a25ba2f88ae09fb6b9444bccde44054fe5a13e705bebdc25d01",
@@ -12,5 +11,7 @@
   },
   "postfixImage": "sha256:8e940e6cef2430e0ed6cc64c10137009cad278fc7c80679c2da4feb0d697a3c7",
   "buildStatus": "SUCCESS: corrected backend runtime overlay; see results/image-provenance.json",
-  "imageConfigurationDigest": "sha256:44cb9e59cc7a4c7a6a8317e4daa61453b213f377fa161d6a2b2ac72cfbcf5bac"
+  "imageConfigurationDigest": "sha256:44cb9e59cc7a4c7a6a8317e4daa61453b213f377fa161d6a2b2ac72cfbcf5bac",
+  "patchArtifact": "issue20-validated.patch (historical artifact identified by patchSha256; not a repository path)",
+  "scope": "historical corrected snapshot; final image/source are recorded separately in final-run/fresh-image-provenance.json"
 }

@@ -49,7 +49,7 @@ export ISSUE20_POSTFIX_IMAGE='issue20-postfix:013c3b7d'
 export ISSUE20_INVITE_SECRET="$(openssl rand -hex 32)"
 export ISSUE20_SESSION_SECRET="$(openssl rand -hex 32)"
 # LAB_COMPOSE is a private copy of the publication Compose candidate.
-export LAB_COMPOSE='/absolute/path/to/new-private-lab/compose.json'
+export LAB_COMPOSE="$PWD/compose.json" # private lab copy of the configuration candidate
 docker compose -p issue20-new-review -f "$LAB_COMPOSE" config --quiet
 docker compose -p issue20-new-review -f "$LAB_COMPOSE" up -d
 
@@ -90,7 +90,7 @@ The invitation's Reply-To must be `owner@iitmandi-latex.test`. Every ordinary me
 
 ## Capture, sanitization and automated verification
 
-The run retrieved each actual Mailpit message's JSON, headers and raw MIME before changing the lab configuration. Raw files are retained privately with restricted permissions, outside this publication candidate. Published JSON and screenshots replace action tokens and confirmation codes with redaction markers. Browser response interception redacted the actual Mailpit UI for screenshots; it did not edit received messages. All 14 screenshots were individually inspected during evidence preparation.
+The run retrieved each actual Mailpit message's JSON, headers and raw MIME before changing the lab configuration. Raw files are retained privately with restricted permissions, outside the published evidence directory. Published JSON and screenshots replace action tokens and confirmation codes with redaction markers. Browser response interception redacted the actual Mailpit UI for screenshots; it did not edit received messages. All 14 screenshots were individually inspected during evidence preparation.
 
 The verifier checks exact sender/recipients/Reply-To, message and scenario association, visible branding and placeholders, HTML and plain-text content, and action URLs including scheme, host, port, route and query parameters. It does not open every destination or prove a code/token can complete its action. Hidden href values are checked from message data, not inferred from pixels.
 
@@ -108,7 +108,7 @@ Expected and recorded preparation result: 14/14 sanitized messages pass, and all
 
 ### Previously executed corrected-source checks
 
-The historical command was `tools/run-source-tests.sh final-runtime-source` in the post-fix evidence workspace. It ran a network-disabled capped container with the corrected source mounted at its required PnP path, using cached native dependencies; it wrote `results/final-runtime-source.json`. No existing repository worktree supplied writable source to that test run.
+The historical command was `tools/run-source-tests.sh final-runtime-source` in the post-fix evidence workspace. It ran a network-disabled capped container with the corrected source mounted at its required PnP path, using cached native dependencies; its original full export is retained at the immutable revision linked by `historicalCorrectedSource` in [the consolidated test summary](evidence/email-20/final-run/automated-tests.json). That entry preserves the historical totals, seven file results and original artifact hash. No existing repository worktree supplied writable source to that test run.
 
 The two historical branding checks ran `node tools/branding/rebrand-locales.mjs --check` and `node tools/branding/rewrite-help-links.mjs --check` against the corrected source, both exit 0.
 
@@ -151,7 +151,7 @@ The six-file patch fixes the sender-facing key (`email.replyToAddress`) in CE en
 
 ## Screenshots
 
-The [publication manifest](evidence/email-20/screenshots-manifest.json) maps each screenshot to its actual message ID, expected sender/recipient/Reply-To, workflow, action route and SHA-256. It records full-resolution visual inspection and redaction status. See also the [readable manifest](evidence/email-20/screenshot-manifest.md). No remote attachment URLs exist yet; attach approved files through the eventual PR's normal attachment flow or use reviewed repository evidence paths. The UI's HTML Check percentages are Mailpit diagnostics, not these verification counts.
+The [publication manifest](evidence/email-20/screenshots-manifest.json) maps each screenshot to its actual message ID, expected sender/recipient/Reply-To, workflow, action route and SHA-256. It records full-resolution visual inspection and redaction status. See also the [readable manifest](evidence/email-20/screenshot-manifest.md). All 14 Mailpit screenshots are published at the relative repository paths in these manifests and are linked from Draft PR #228. The UI's HTML Check percentages are Mailpit diagnostics, not these verification counts.
 
 ## Known limitations and acceptance gaps
 

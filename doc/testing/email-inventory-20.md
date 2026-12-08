@@ -2,7 +2,7 @@
 
 Source baseline: `013c3b7d01d6b4353c2b1f3ac967c5a3564f3003`; historical corrected snapshot; the corresponding email source at final integration base `f69f7283a014b9efc10eea4f638d37a6e9aef419` is unchanged. Source paths and line numbers below refer to that tree, including its experimental corrections. This is a read-only reconciliation, not an assertion that every retained upstream template is active in CE.
 
-Evidence authority: `evidence/email-20/results/all-runtime-manifest.json`, its sanitized messages and 14 screenshots. The earlier `/home/ayush-pandey/issue20-evidence/README.md` and `test-results/source-findings.json` describe the original defect and older image; they do not establish corrected runtime behavior.
+Evidence authority: `evidence/email-20/results/all-runtime-manifest.json`, its sanitized messages and 14 screenshots. The original pre-fix messages and expectations are retained in `evidence/email-20/baseline-messages/` and `configuration/baseline-audit-manifest.json` under that evidence directory. They demonstrate the original defect; final-image behavior is recorded separately in [final integration verification](email-final-integration-20.md).
 
 ## Coverage and classification
 
