@@ -33,7 +33,9 @@ import urllib.error
 import urllib.request
 
 ROOT = Path(os.environ.get('LATEX_ROOT', '/srv/iitmandi-latex'))
-STATUS_URL = os.environ.get('MONITOR_STATUS_URL', 'http://127.0.0.1:8080/status')
+# Unset: the app's /status on the port Docker publishes it on (LATEX_PORT).
+STATUS_URL = os.environ.get('MONITOR_STATUS_URL')
+DEFAULT_STATUS_URL = 'http://127.0.0.1:8080/status'
 CONTAINERS = [name.strip() for name in os.environ.get(
     'MONITOR_CONTAINERS',
     'iitmandi-latex,iitmandi-latex-mongo,iitmandi-latex-redis,iitmandi-latex-ldap',
@@ -57,14 +59,61 @@ SETTINGS = {
 }
 
 
-def fetch_status():
-    try:
-        with urllib.request.urlopen(STATUS_URL, timeout=10) as r:
-            return r.status
-    except urllib.error.HTTPError as e:
-        # urlopen raises for every status other than 2xx; the app answered.
-        e.close()
-        return e.code
+def status_urls(published):
+    """Return a /status URL for each TCP port Docker publishes for the app.
+
+    The same rule as deploy.py: LATEX_PORT may be a bare port or ADDRESS:PORT,
+    so a binding to every address is probed on loopback and a binding to one
+    address on that address.
+    """
+    urls = set()
+    for target, bindings in (published or {}).items():
+        if not target.endswith('/tcp'):
+            continue
+        for binding in bindings or []:
+            port = binding.get('HostPort')
+            if not port:
+                continue
+            host = binding.get('HostIp') or '0.0.0.0'
+            if host in ('0.0.0.0', '::'):
+                host = '127.0.0.1'
+            elif ':' in host:
+                host = '[%s]' % host
+            urls.add('http://%s:%s/status' % (host, port))
+    return sorted(urls)
+
+
+def app_status_urls(containers):
+    """Where to ask the app for /status: MONITOR_STATUS_URL, else its published ports."""
+    if STATUS_URL:
+        return [STATUS_URL]
+    for c in containers or []:
+        if c['Name'].lstrip('/') == CONTAINERS[0]:
+            urls = status_urls((c.get('NetworkSettings') or {}).get('Ports'))
+            if urls:
+                return urls
+    return [DEFAULT_STATUS_URL]
+
+
+def fetch_status(urls):
+    """Return 200 if any URL answers 200, else the last status or error seen."""
+    answer, error = None, None
+    for url in urls:
+        try:
+            with urllib.request.urlopen(url, timeout=10) as r:
+                answer = r.status
+        except urllib.error.HTTPError as e:
+            # urlopen raises for every status other than 2xx; the app answered.
+            e.close()
+            answer = e.code
+        except OSError as e:
+            error = e
+            continue
+        if answer == 200:
+            return answer
+    if answer is None:
+        raise error
+    return answer
 
 
 def inspect_containers():
@@ -134,14 +183,20 @@ def collect(now, problems=None):
     problems = dict(problems or {})
     data = {'at': now, 'off_host_backup': False}
     try:
-        data['http_status'] = fetch_status()
+        containers = inspect_containers()
+    except Exception as e:
+        containers, inspection_error = None, e
+    try:
+        data['status_urls'] = app_status_urls(containers)
+        data['http_status'] = fetch_status(data['status_urls'])
         if data['http_status'] != 200:
             problems['http'] = 'HTTP status unhealthy (%s)' % data['http_status']
     except Exception as e:
         data['http_status'] = None
         problems['http'] = 'HTTP status unavailable: ' + str(e)
     try:
-        containers = inspect_containers()
+        if containers is None:
+            raise inspection_error
         data['containers'] = {c['Name'].lstrip('/'): c['State']['Status'] for c in containers}
         for c in containers:
             name = c['Name'].lstrip('/')

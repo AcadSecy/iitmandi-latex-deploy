@@ -35,6 +35,10 @@ class Host:
         self.stopped = set()
         self.missing = set()
         self.docker_down = False
+        # Docker's bindings for the Compose mapping ${LATEX_PORT:-8080}:80.
+        self.published = {'80/tcp': [{'HostIp': '0.0.0.0', 'HostPort': '8080'},
+                                     {'HostIp': '::', 'HostPort': '8080'}]}
+        self.asked = []
         (root / 'operations').mkdir(mode=0o700)
         (root / 'backups/scheduled').mkdir(parents=True)
         self.backup_age(2)
@@ -51,7 +55,8 @@ class Host:
         self.write('backups/scheduled/last-success.json',
                    {'created_at': self.now - hours * HOUR, 'snapshot': str(snapshot)})
 
-    def status(self):
+    def status(self, urls):
+        self.asked.append(urls)
         if self.http is None:
             raise OSError('<urlopen error [Errno 111] Connection refused>')
         return self.http
@@ -60,6 +65,7 @@ class Host:
         if self.docker_down:
             raise RuntimeError('Cannot connect to the Docker daemon')
         return [{'Name': '/' + n, 'Config': {'Image': IMAGE},
+                 'NetworkSettings': {'Ports': self.published if n == CONTAINERS[0] else {}},
                  'State': {'Running': n not in self.stopped,
                            'Status': 'exited' if n in self.stopped else 'running'}}
                 for n in CONTAINERS if n not in self.missing]
@@ -226,7 +232,7 @@ class Deduplication(MonitorCase):
     def test_changing_error_detail_keeps_one_alert(self):
         messages = iter(['timed out', 'Connection refused', 'Connection reset by peer', 'timed out'])
 
-        def status():
+        def status(urls):
             raise OSError(next(messages))
         with patch.object(m, 'fetch_status', side_effect=status):
             for _ in range(4):
@@ -470,6 +476,73 @@ class Settings(MonitorCase):
         self.assertEqual(self.host.health()['alerts'],
                          ['alert settings unreadable: alert.env (not UTF-8 text)'])
         self.assertNotIn('private-token', out)
+
+
+class StatusPort(MonitorCase):
+    """The app is checked on the port Docker publishes it on (LATEX_PORT)."""
+
+    def test_default_port_is_checked_on_loopback(self):
+        self.host.check()
+        self.assertEqual(self.host.asked, [['http://127.0.0.1:8080/status']])
+        self.assertEqual(self.host.health()['status_urls'], ['http://127.0.0.1:8080/status'])
+
+    def test_another_latex_port_is_followed(self):
+        for latex_port, published, urls in [
+            ('9090', [('0.0.0.0', '9090'), ('::', '9090')], ['http://127.0.0.1:9090/status']),
+            ('127.0.0.1:8095', [('127.0.0.1', '8095')], ['http://127.0.0.1:8095/status']),
+            ('[::1]:8095', [('::1', '8095')], ['http://[::1]:8095/status']),
+        ]:
+            with self.subTest(LATEX_PORT=latex_port):
+                self.host.asked = []
+                self.host.published = {'80/tcp': [{'HostIp': h, 'HostPort': p} for h, p in published]}
+                healthy, _ = self.host.check()
+                self.assertTrue(healthy)
+                self.assertEqual(self.host.asked, [urls])
+
+    def test_unpublished_or_missing_app_falls_back_to_the_default_url(self):
+        self.host.published = {}
+        self.host.check()
+        self.host.missing.add(CONTAINERS[0])
+        self.host.check()
+        self.host.missing.clear()
+        self.host.docker_down = True
+        self.host.check()
+        self.assertEqual(self.host.asked, [['http://127.0.0.1:8080/status']] * 3)
+
+    def test_monitor_status_url_overrides_the_published_port(self):
+        self.host.published = {'80/tcp': [{'HostIp': '', 'HostPort': '9090'}]}
+        with patch.object(m, 'STATUS_URL', 'http://127.0.0.1:18149/status'):
+            self.host.check()
+        self.assertEqual(self.host.asked, [['http://127.0.0.1:18149/status']])
+
+    def test_app_on_a_non_default_port_is_healthy_end_to_end(self):
+        server = http.server.HTTPServer(('127.0.0.1', 0), Capture)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        Capture.status = 200
+        self.host.published = {'80/tcp': [{'HostIp': '0.0.0.0', 'HostPort': str(server.server_port)}]}
+        with patch.object(m, 'fetch_status', REAL_FETCH_STATUS):
+            healthy, _ = self.host.check()
+            self.assertTrue(healthy)
+            self.assertEqual(self.host.health()['http_status'], 200)
+            # The previous fixed URL finds nothing on 8080 here.
+            self.host.published = {}
+            with patch.object(m, 'DEFAULT_STATUS_URL', 'http://127.0.0.1:1/status'):
+                self.host.check()
+            self.assertIsNone(self.host.health()['http_status'])
+            self.assertIn('HTTP status unavailable', self.host.health()['alerts'][0])
+
+    def test_any_published_address_answering_200_is_healthy(self):
+        server = http.server.HTTPServer(('127.0.0.1', 0), Capture)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        Capture.status = 200
+        good = 'http://127.0.0.1:%d/status' % server.server_port
+        self.assertEqual(REAL_FETCH_STATUS(['http://127.0.0.1:1/status', good]), 200)
+        with self.assertRaises(OSError):
+            REAL_FETCH_STATUS(['http://127.0.0.1:1/status'])
 
 
 class Capture(http.server.BaseHTTPRequestHandler):

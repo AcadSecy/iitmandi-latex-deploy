@@ -316,9 +316,17 @@ and whose crontab runs the monitor. Files created as root would stop the cron
 run, so the monitor refuses to run as any user other than the owner of that
 directory.
 
+The monitor asks the app for `/status` on the port Docker publishes the app
+container on, with the same rule as `deploy.py`: a binding to every address is
+checked on loopback and a binding to one address on that address. A
+`LATEX_PORT` other than 8080 therefore needs no extra setting. If the container
+is missing or publishes nothing, it falls back to `http://127.0.0.1:8080/status`.
+Each reading in `health.json` lists the URLs it checked under `status_urls`.
+
 To exercise the monitor without the live service, point it at a disposable
-directory and stack with `LATEX_ROOT`, `MONITOR_STATUS_URL` and
-`MONITOR_CONTAINERS` (comma-separated, app container first).
+directory and stack with `LATEX_ROOT`, `MONITOR_STATUS_URL` (used instead of
+the published port) and `MONITOR_CONTAINERS` (comma-separated, app container
+first).
 
 ### Rollout
 
