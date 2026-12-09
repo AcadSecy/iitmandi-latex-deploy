@@ -44,8 +44,9 @@ Do not infer a nonmember state from cleared cookies.
 
 ### Active manual scenario matrix
 
-Statuses below are copied from the current evidence index, not inferred from unit
-results. **21 PASS, 1 INCONCLUSIVE, 2 BLOCKED**. PASS is limited to the recorded UI
+Statuses below reflect the historical evidence index plus the tester-reported
+SL-21 update on December 9, 2026; they are not inferred from unit results.
+**22 PASS, 0 INCONCLUSIVE, 2 BLOCKED**. PASS is limited to the recorded UI
 or tester-reported scope; hidden controls do not establish backend write denial.
 Copy/download PASS observations retain unresolved product-policy qualifications.
 
@@ -71,13 +72,20 @@ Copy/download PASS observations retain unresolved product-policy qualifications.
 | SL-18 | PASS | retained link worked after re-enable; editing denied |
 | SL-19 | PASS | explicit Editor invitation with sharing off; edits persisted |
 | SL-20 | PASS | named Editor retained editing through viewer link and disable |
-| SL-21 | INCONCLUSIVE | Reviewer subcase confirmed; explicit Viewer incomplete |
+| SL-21 | PASS | Manual UI verification (tester-reported); explicit Viewer verified December 9, 2026; earlier Reviewer results preserved |
 | SL-22 | PASS | earlier live Editor-to-Viewer downgrade; editing lost and remained lost |
 | SL-23 | BLOCKED | role-change HTTP403; pending-invite UI failure; removal unverified |
 | SL-24 | BLOCKED | no authorized genuine historical edit-token fixture |
 
-SL-21 remains INCONCLUSIVE: C retained Reviewer functionality without Editor
-rights, but the explicitly assigned Viewer subcase was not conclusively verified.
+SL-21 is **PASS — Manual UI verification (tester-reported)**. On December 9,
+2026, the Owner explicitly invited a collaborator as Viewer. The Viewer opened
+through the invitation, could read the document and received Owner updates in
+real time, but could not directly edit, create files, rename/delete existing files
+or modify project settings through the normal UI. No screenshots or recordings
+were captured, and no independent direct HTTP mutation test was performed;
+server-side authorization was not independently verified. The earlier Reviewer
+subcase is preserved: C could not directly edit and retained Reviewer functionality
+without gaining Editor permissions after opening the legacy Viewer share link.
 SL-22 remains an earlier tester-reported PASS; subsequent role-management errors
 are separate observations and do not retroactively replace it. SL-24 remains
 BLOCKED without a genuine authorized historical fixture; no constructed or
@@ -87,8 +95,9 @@ enumerated tokens were used. SL-18 does not establish token rotation or membersh
 
 Artifact namespace `E17` means the private external package
 `/home/ayush-pandey/issue17-evidence`, outside Git. Paths here are artifact
-identifiers, not repository-relative download links. The index is the current
-manual execution record; README includes historical preparation text.
+identifiers, not repository-relative download links. The index contains the historical
+manual execution record and the December 9 SL-21 update; the current external
+index and READMEs are synchronized, with the previous SL-21 record preserved separately.
 
 | Artifact identifier | Referenced case | Audit |
 | --- | --- | --- |
@@ -97,25 +106,24 @@ manual execution record; README includes historical preparation text.
 | `E17/screenshots/SL-13-B-sharing-restricted.png` | SL-13 | Exists; 77,439 bytes; not opened during this audit |
 | `E17/recordings/SL-16-AB-sharing-disabled.webm` | SL-16 | Exists; 761,162 bytes; not opened during this audit |
 
-Only these four referenced media files are present: two screenshots and two recordings.
-SL-12 is tester-reported with a referenced screenshot; its contents have not been
-independently reviewed for publication. SL-13 is a previously screenshot-supported
-observation; its media has not been cleared for publication. SL-07 and SL-16 have
-tester-reported recordings whose contents have not been independently reviewed.
-Media existence does not establish independent content verification, and no full
-screenshot coverage is claimed. `E17/logs/` and `E17/test-results/` contain no files;
-automated evidence is instead under `E17/runtime/node24-unit/results/`.
-Other manual records have empty evidence fields. No sanitized SL-23 HTTP artifact
-is recorded. SL-02 references a screenshot reviewed previously but has no retained
-file reference; do not invent one.
+The table above inventories private original captures, not published derivatives.
+Those original files remain private. Separately sanitized versions were reviewed,
+approved by the user and uploaded to Draft PR #203:
 
-The SL-13 original is explicitly marked token-bearing and unsuitable for public
-sharing. SL-02's original was also reported token-bearing. SL-12 and both recordings
-require privacy review; recording content was not independently reviewed. Existence
-and size are not content verification. No media was opened, decoded, sanitized or
-added to Git during consolidation. Review/crop/redact identity and full share/invite
-URLs before publication; exclude cookies, session data, CSRF/authorization headers,
-private project IDs and account emails. Preserve private originals and provenance.
+- [SL-07 sanitized visual](https://github.com/user-attachments/assets/44c3fee2-539a-46e6-addb-ce0b24b3d03d)
+- [SL-16 sanitized visual](https://github.com/user-attachments/assets/71fab62c-fe6d-4e39-87c6-4bca76c6eb84)
+- [SL-12 sanitized visual](https://github.com/user-attachments/assets/7b2355b0-4837-4024-9684-6c51de5ef924)
+- [SL-13 sanitized visual](https://github.com/user-attachments/assets/ee194b62-f0a3-4ad1-b202-958204bb1194)
+
+The candidate manifest maps original hashes to sanitized output hashes. Only those
+four visual derivatives were published; raw logs, JSON results and all other
+candidates remain unpublished. No complete screenshot coverage is claimed.
+SL-21's December 9 update is tester-reported with no new capture and no independent
+direct HTTP authorization test. The evidence index now records PASS; its previous
+INCONCLUSIVE record is retained in `E17/test-results/SL-21-history-before-2026-12-09.json`.
+No sanitized SL-23 HTTP capture is recorded. SL-02's previously reviewed screenshot
+has no retained file reference; none is invented. Token-bearing originals must not
+be published. No media was modified or newly uploaded during this synchronization.
 
 README still contains setup-time NOT RUN/empty-directory/UNKNOWN statements;
 later sections explain historical scope but do not fully update those statements.
@@ -334,6 +342,26 @@ PUT**; UI displayed "Something went wrong" and restarting the browser did not he
 Invitation revocation's precise HTTP response was not independently established.
 Accepted-member removal and successful access revocation remain unverified.
 
+On December 9, 2026, the Owner reproduced the collaborator role-change failure on
+`latex.iitmandi.ac.in`: the actual PUT returned **403 Forbidden**, with response
+`Server: Apache`, content type `text/html`, and an HTML Forbidden page containing
+"You don't have permission to access this resource." These tester-reported
+observations support an upstream Apache proxy/security-configuration rejection
+hypothesis, but do not establish the rejection stage or a confirmed proxy bug.
+No raw request headers, credentials or private project identifiers are reproduced.
+
+The maintainer requested comparison against `http://172.19.17.79:8080`.
+That comparison has **not been completed**: the laptop's Docker network
+`issue20-postfix-review_default` owns `172.19.0.0/16` through bridge
+`br-66485de9b14e`. The destination `172.19.17.79` falls within that subnet,
+and Linux selects the local Docker bridge route. Browser and curl connections
+failed; no successful direct-server connection has been established. This confirms
+a local routing overlap, not that the institute server is down or its network
+blocks access. No networking changes were made during the read-only investigation.
+SL-23 remains **BLOCKED**, pending the authorized direct-server comparison and
+maintainer investigation. SL-24 remains BLOCKED for lack of an authorized genuine
+historical edit-token fixture.
+
 Relevant source routes are PUT/DELETE `/project/:Project_id/users/:user_id` and
 DELETE `/project/:Project_id/invite/:invite_id` in `CollaboratorsRouter.mjs`.
 They include login/project-admin middleware, but the selected controller tests call
@@ -402,7 +430,7 @@ not modified. Coordinate this reconciliation with maintainers before final revie
 
 Observed UI restrictions and targeted backend units support the view-only objective
 for their recorded scope. **Overall acceptance remains incomplete:** 131 automated
-failures, two manual blockers, an incomplete Viewer subcase, unknown effective
+failures, two manual blockers, unknown effective
 deployment configuration and missing authorization-to-persistence integration.
 Resolve or explicitly disposition fixture failures; complete missing policy/coverage
 and private SL-23 investigation before describing a final PR as fully verified.
