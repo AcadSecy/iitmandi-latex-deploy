@@ -295,6 +295,7 @@ jobs:
           test/unit/src/User/UserDeleter.test.mjs
           test/unit/src/User/UserEmailsController.test.mjs
           test/unit/src/TokenAccess/TokenAccessController.test.mjs
+          test/unit/src/infrastructure/MethodOverride.test.mjs
 
       - name: Frontend tests (compile errors, stale PDF banner)
         working-directory: services/web
@@ -347,7 +348,7 @@ jobs:
           test/unit/src/Compile/CompileController.test.mjs
           -t "chapter"
 
-      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors)
+      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PUT and DELETE as POST)
         working-directory: services/web
         env:
           NODE_ENV: test
@@ -373,6 +374,7 @@ jobs:
           modules/project-health/test/frontend/project-health.test.ts
           modules/project-health/test/frontend/project-health-panel.test.tsx
           test/frontend/shared/utils/upload-refusal.test.ts
+          test/frontend/infrastructure/fetch-json.test.js
 
   clsi:
     name: Compile service

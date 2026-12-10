@@ -34,6 +34,7 @@ export type ExposedSettings = {
   askAiManaged?: boolean
   storageQuotaEnabled?: boolean
   shareLinksCanEdit?: boolean
+  methodOverride?: boolean
   trashRetentionDays?: number
   recaptchaDisabled: {
     invite: boolean
