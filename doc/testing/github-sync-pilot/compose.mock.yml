@@ -1,0 +1,33 @@
+# Overlay for runs without GitHub: github.com and api.github.com resolve to
+# mock-github.py inside the stack network, and the web container trusts the
+# throwaway CA made by run-mock-checks.sh. Credentials here are synthetic.
+services:
+  ghmock:
+    image: python:3.12-bookworm
+    command: python3 -u /mock/mock-github.py
+    environment:
+      MOCK_CLIENT_ID: Iv23mockpilotclient
+      MOCK_CLIENT_SECRET: mock-client-secret-not-real-0000000000
+    volumes:
+      - ./mock-github.py:/mock/mock-github.py:ro
+      - ./certs:/certs:ro
+    tmpfs:
+      - /data
+    networks:
+      default:
+        aliases:
+          - github.com
+          - api.github.com
+    mem_limit: 512m
+    cpus: 1
+
+  web:
+    depends_on:
+      ghmock:
+        condition: service_started
+    environment:
+      GITHUB_SYNC_CLIENT_ID: Iv23mockpilotclient
+      GITHUB_SYNC_CLIENT_SECRET: mock-client-secret-not-real-0000000000
+      NODE_EXTRA_CA_CERTS: /mock-ca/ca.pem
+    volumes:
+      - ./certs/ca.pem:/mock-ca/ca.pem:ro

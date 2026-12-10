@@ -1,8 +1,21 @@
+# Strict-Transport-Security for requests that reached the TLS proxy over
+# HTTPS. This vhost only serves plain HTTP, so the proxy's X-Forwarded-Proto is
+# trusted only when OVERLEAF_BEHIND_PROXY=true (see 200_nginx_config_template.sh).
+# No includeSubDomains or preload: other hosts share the parent domain. An
+# empty value sends no header.
+map "${NGINX_BEHIND_PROXY}:$http_x_forwarded_proto" $overleaf_hsts {
+	default "";
+	"true:https" "max-age=31536000";
+}
+
 server {
 	listen         80;
 	server_name    _; # Catch all, see http://nginx.org/en/docs/http/server_names.html
 
 	root /overleaf/services/web/public/;
+
+	# Inherited by every location below while none sets add_header itself
+	add_header Strict-Transport-Security $overleaf_hsts always;
 
 	# block external access to prometheus /metrics
 	location /metrics {

@@ -1,0 +1,134 @@
+# Disposable stack for the deploy interruption drill (issue 119). Never point
+# it at the live data directory.
+#
+# Mirrors deploy/server/docker-compose.yml: same app image switch through
+# LATEX_IMAGE, stop grace period, restart policy, tmpfs, memory limit and
+# sibling-container compiles. Differences: wf- names, no fixed addresses, a
+# loopback-only front proxy standing in for the Institute proxy, 6 CPUs, and a
+# private Docker daemon (dind) for compiles so the compile service never sees
+# the host's compile containers. .env sets LATEX_IMAGE, DRILL_NAME (starting
+# with wf-) and DRILL_ROOT (the absolute path of the folder holding this file).
+name: ${DRILL_NAME:?set DRILL_NAME in .env}
+
+x-logging: &logging
+  driver: local
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  sharelatex:
+    image: ${LATEX_IMAGE:?LATEX_IMAGE is set in .env by the drill deployer}
+    container_name: ${DRILL_NAME}-app
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      dind:
+        condition: service_healthy
+    networks: [drill]
+    stop_grace_period: 60s
+    env_file:
+      - path: server.env
+      - path: drill.env
+      - path: secrets.env
+    environment:
+      OVERLEAF_MONGO_URL: mongodb://mongo/sharelatex
+      OVERLEAF_REDIS_HOST: redis
+      REDIS_HOST: redis
+      SANDBOXED_COMPILES: "true"
+      SANDBOXED_COMPILES_SIBLING_CONTAINERS: "true"
+      SANDBOXED_COMPILES_HOST_DIR_COMPILES: ${DRILL_ROOT:?set DRILL_ROOT in .env}/data/app/data/compiles
+      SANDBOXED_COMPILES_HOST_DIR_OUTPUT: ${DRILL_ROOT}/data/app/data/output
+    volumes:
+      - ${DRILL_ROOT}/data/app:/var/lib/overleaf
+      - ${DRILL_ROOT}/sock/docker.sock:/var/run/docker.sock
+    tmpfs:
+      - /var/lib/overleaf/data/cache:size=256m,uid=33,gid=33,mode=0755
+    mem_limit: 8g
+    cpus: 6
+    logging: *logging
+
+  front:
+    image: nginx:1.27-alpine
+    container_name: ${DRILL_NAME}-front
+    restart: unless-stopped
+    networks: [drill]
+    ports:
+      - 127.0.0.1:18119:80
+    volumes:
+      - ./front.conf:/etc/nginx/conf.d/default.conf:ro
+    cpus: 1
+    mem_limit: 256m
+    logging: *logging
+
+  dind:
+    image: docker:27-dind
+    container_name: ${DRILL_NAME}-dind
+    privileged: true
+    restart: unless-stopped
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    command: ["dockerd", "--host=unix:///sock/docker.sock"]
+    networks: [drill]
+    volumes:
+      - dind:/var/lib/docker
+      - ${DRILL_ROOT}/sock:/sock
+      - ${DRILL_ROOT}/data/app:${DRILL_ROOT}/data/app
+    healthcheck:
+      test: ["CMD", "docker", "-H", "unix:///sock/docker.sock", "info"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    cpus: 6
+    mem_limit: 12g
+    logging: *logging
+
+  mongo:
+    image: mongo:8.0
+    container_name: ${DRILL_NAME}-mongo
+    restart: unless-stopped
+    command: --replSet overleaf --wiredTigerCacheSizeGB 1
+    environment:
+      MONGO_INITDB_DATABASE: sharelatex
+    networks: [drill]
+    extra_hosts:
+      - mongo:127.0.0.1
+    volumes:
+      - mongo:/data/db
+      - ./mongodb-init-replica-set.js:/docker-entrypoint-initdb.d/mongodb-init-replica-set.js:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.hello().isWritablePrimary ? 0 : 1)"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    cpus: 2
+    mem_limit: 2g
+    logging: *logging
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: ${DRILL_NAME}-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --appendfsync everysec
+    networks: [drill]
+    volumes:
+      - redis:/data
+    cpus: 1
+    mem_limit: 1g
+    logging: *logging
+
+networks:
+  drill:
+    name: ${DRILL_NAME}
+
+volumes:
+  dind:
+    name: ${DRILL_NAME}-dind
+  mongo:
+    name: ${DRILL_NAME}-mongo
+  redis:
+    name: ${DRILL_NAME}-redis

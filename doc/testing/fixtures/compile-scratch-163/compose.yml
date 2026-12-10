@@ -1,0 +1,101 @@
+# Disposable stack for compile scratch measurement (#118, #163).
+# Compiles run in a private Docker daemon (dind) so the CLSI container
+# monitor never sees the live service's compile containers.
+name: scratch-163
+
+services:
+  dind:
+    image: docker:27-dind
+    container_name: scratch-163-dind
+    privileged: true
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    command: ["dockerd", "--host=unix:///sock/docker.sock"]
+    networks: [scratch-163]
+    volumes:
+      - scratch-163-dind:/var/lib/docker
+      - ${SCRATCHDIR}/sock:/sock
+      - ${SCRATCHDIR}/app:${SCRATCHDIR}/app
+      - ${SCRATCHDIR}/results:/results
+      - ./:/scripts:ro
+    healthcheck:
+      test: ["CMD", "docker", "-H", "unix:///sock/docker.sock", "info"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    cpus: 6
+    mem_limit: 16g
+
+  mongo:
+    image: mongo:8.0
+    container_name: scratch-163-mongo
+    command: --replSet overleaf --wiredTigerCacheSizeGB 1
+    networks: [scratch-163]
+    extra_hosts:
+      - mongo:127.0.0.1
+    volumes:
+      - scratch-163-mongo:/data/db
+      - ../../../../deploy/server/mongodb-init-replica-set.js:/docker-entrypoint-initdb.d/mongodb-init-replica-set.js:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.hello().isWritablePrimary ? 0 : 1)"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    cpus: 2
+    mem_limit: 2g
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: scratch-163-redis
+    command: redis-server --appendonly yes --appendfsync everysec
+    networks: [scratch-163]
+    volumes:
+      - scratch-163-redis:/data
+    cpus: 1
+    mem_limit: 1g
+
+  sharelatex:
+    image: ghcr.io/acadsecy/iitmandi-latex-server:013c3b7d01d6b4353c2b1f3ac967c5a3564f3003
+    container_name: scratch-163-app
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      dind:
+        condition: service_healthy
+    networks: [scratch-163]
+    ports:
+      - 127.0.0.1:18163:80
+    env_file:
+      - ../../../../deploy/server/server.env
+      - overrides.env
+      - secrets.env
+    environment:
+      OVERLEAF_MONGO_URL: mongodb://mongo/sharelatex
+      OVERLEAF_REDIS_HOST: redis
+      REDIS_HOST: redis
+      SANDBOXED_COMPILES: "true"
+      SANDBOXED_COMPILES_SIBLING_CONTAINERS: "true"
+      SANDBOXED_COMPILES_HOST_DIR_COMPILES: ${SCRATCHDIR}/app/data/compiles
+      SANDBOXED_COMPILES_HOST_DIR_OUTPUT: ${SCRATCHDIR}/app/data/output
+    volumes:
+      - ${SCRATCHDIR}/app:/var/lib/overleaf
+      - ${SCRATCHDIR}/sock/docker.sock:/var/run/docker.sock
+    tmpfs:
+      - /var/lib/overleaf/data/cache:size=256m,uid=33,gid=33,mode=0755
+    cpus: 6
+    mem_limit: 8g
+
+networks:
+  scratch-163:
+    name: scratch-163
+
+volumes:
+  scratch-163-dind:
+    name: scratch-163-dind
+  scratch-163-mongo:
+    name: scratch-163-mongo
+  scratch-163-redis:
+    name: scratch-163-redis

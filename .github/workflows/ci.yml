@@ -46,6 +46,7 @@ jobs:
       clsi: ${{ steps.areas.outputs.clsi }}
       git_bridge: ${{ steps.areas.outputs.git_bridge }}
       zip_portability: ${{ steps.areas.outputs.zip_portability }}
+      load_test: ${{ steps.areas.outputs.load_test }}
       base: ${{ steps.areas.outputs.base }}
     steps:
       - id: areas
@@ -55,7 +56,7 @@ jobs:
           ALL: ${{ inputs.all }}
           ZIP_ONLY: ${{ inputs.zip_only }}
         run: |
-          AREAS="branding templates web clsi git_bridge zip_portability"
+          AREAS="branding templates web clsi git_bridge zip_portability load_test"
           if [ "$ZIP_ONLY" = true ]; then
             for area in $AREAS; do
               if [ "$area" = zip_portability ]; then value=true; else value=false; fi
@@ -95,6 +96,7 @@ jobs:
           area clsi "^(services/clsi/|server-ce/|deploy/iitmandi/texlive/|$deps)"
           area git_bridge '^services/git-bridge/'
           area zip_portability '^doc/testing/'
+          area load_test '^tools/load-test/'
 
   zip-portability:
     name: ZIP portability verification
@@ -106,6 +108,21 @@ jobs:
       - uses: actions/checkout@v5
       - name: ZIP verification regression tests
         run: python3 -m unittest discover -s doc/testing -p 'test_zip_verification.py' -v
+
+  load-test:
+    name: Load test tool
+    needs: changes
+    if: needs.changes.outputs.load_test == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Unit tests (socket.io packets, sessions, waiting room, login pace, report)
+        run: node --test 'tools/load-test/test/*.test.mjs'
 
   branding:
     name: Branding and stylesheets
@@ -295,6 +312,7 @@ jobs:
           test/unit/src/User/UserDeleter.test.mjs
           test/unit/src/User/UserEmailsController.test.mjs
           test/unit/src/TokenAccess/TokenAccessController.test.mjs
+          test/unit/src/infrastructure/MethodOverride.test.mjs
 
       - name: Frontend tests (compile errors, stale PDF banner)
         working-directory: services/web
@@ -347,7 +365,7 @@ jobs:
           test/unit/src/Compile/CompileController.test.mjs
           -t "chapter"
 
-      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages)
+      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PUT and DELETE as POST)
         working-directory: services/web
         env:
           NODE_ENV: test
@@ -370,6 +388,10 @@ jobs:
           modules/slash-insert/test/frontend/slash-insert.test.ts
           modules/support/test/frontend/report-problem-modal.test.tsx
           modules/admin-tools/test/frontend/capacity-freshness.test.ts
+          modules/project-health/test/frontend/project-health.test.ts
+          modules/project-health/test/frontend/project-health-panel.test.tsx
+          test/frontend/shared/utils/upload-refusal.test.ts
+          test/frontend/infrastructure/fetch-json.test.js
 
   clsi:
     name: Compile service

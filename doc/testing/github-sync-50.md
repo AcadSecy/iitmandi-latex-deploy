@@ -26,8 +26,29 @@ The current OAuth App requests `read:org`, `repo`, and `workflow`. Keep it disab
 
 Before enabling provider traffic, review error logging in the remaining data routes. Log only operation, status class and a support request ID. Keep raw provider errors and repository identifiers out of telemetry and browser responses where the user lacks access. Verify credentials are absent from project ZIPs and browser metadata. Treat HTTP 429, quota exhaustion and non-fast-forward rejection as explicit retryable states. Honor the provider's rate-limit headers and avoid automatic retries of uncertain mutations. [GitHub API rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
 
+## Pilot preparation
+
+[`github-sync-pilot/`](github-sync-pilot/README.md) holds everything for the live acceptance except the GitHub App itself, which only a person may register. It contains the app manifest (private app, Contents write and Metadata read, installed on one selected repository, no webhook), a helper that validates the manifest against the stack, writes the registration page and keeps only the client ID and secret, a disposable stack on `127.0.0.1:18050`, a GitHub mock, and the browser test plan with step IDs. The disposable app requests Contents write because the acceptance covers push and conflicts. The read-only first step above still applies to any app used with real student repositories.
+
+Token exchange: github.com replies form-encoded to the code exchange unless the request accepts `application/json`. The module sent GitHub's REST media type, so linking a real account failed with "Failed to obtain access token". The exchange now asks for JSON. [Token exchange](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps).
+
+Mocked browser checks ran on the Institute host on 7 December 2026, on a disposable stack (`wf-p50`, port 18050 on `127.0.0.1`) built from the live image `013c3b7d01` with the GitHub mock:
+
+- Published image: linking fails. The exchange sends the REST media type, gets a form-encoded reply, and the callback returns HTTP 400 with no stored credential. No token appeared in the 453 service log lines or the browser traffic.
+- Same image with this branch's module sources: 27 pass, 0 fail, 1 finding. The checks cover link, import, pull, push, merge on GitHub, conflict and manual merge, force-pushed history, the owner, editor, reader and outsider matrix, unlink and provider revocation, export, the project ZIP and browser traffic. No token or client secret appeared in the 509 service log lines or in any browser response.
+
+The services write their logs to `/var/log/overleaf/*.log` inside the container, so `docker compose logs` alone misses the app's log lines. The kit and browser step S1 scan those files.
+
+Findings for the maintainer:
+
+1. **Force-pushed branch with a conflicting edit (D2).** Before the user resolves anything, the app adds two commits to the default branch: "restore last sync" and "replay repo changes". The files stay identical to the force-pushed commit and no update is forced, but history changes without the user's confirmation. Decide this before activation.
+2. **Conflict branch names have minute resolution** (`overleaf-YYYY-MM-DD-HHMM`). In one mocked run the D2 conflict reused C1's branch name within the same minute; it worked only because that branch had been deleted. If the branch still existed, GitHub would refuse the new one and the sync would stop with an error. In the force-pushed case the two commits from item 1 would already be on the default branch (from reading the code; not run).
+3. **Import of a repository the user cannot read (A5)** returns HTTP 500 with "Not found" instead of 404. No project is created and nothing leaks.
+4. **Scope parameter.** The module still sends `read:org,repo,workflow`. GitHub Apps support only `offline_access`, and the app's permissions apply either way. Browser step L1 records GitHub's response.
+5. **Export** needs Administration and Repository creation write. The pilot app requests neither, so export is refused with a permission message (E0).
+
 ## Remaining acceptance
 
-Use a disposable repository and synthetic LaTeX after a maintainer approves the app and repository. Verify import and project ZIP round-trip, pull and push with a reviewable diff, concurrent branch advancement and a divergent edit. Check that owner, editor, reader, unrelated account and revoked GitHub access receive only the intended results. Confirm disconnect in the app and verify revocation in GitHub settings; if GitHub was unavailable during disconnect, revoke the app there directly before reconnecting.
+Use a disposable repository and synthetic LaTeX after a maintainer approves the app and repository. The [browser test plan](github-sync-pilot/README.md#browser-test-plan-for-the-real-app) lists each step with its expected result. Verify import and project ZIP round-trip, pull and push with a reviewable diff, concurrent branch advancement and a divergent edit. Check that owner, editor, reader, unrelated account and revoked GitHub access receive only the intended results. Confirm disconnect in the app and verify revocation in GitHub settings; if GitHub was unavailable during disconnect, revoke the app there directly before reconnecting.
 
 The student guide and screenshots follow the approved pilot. Until then students can transfer source with the project ZIP or use the separately approved Git bridge. Assign the service owner responsibility for app credentials, callback configuration, quota, support and disconnect incidents before the pilot. Budget two to three engineering days for sync preview and partial-failure recovery and one day for the disposable-repository run and guide after access is available. Keep #50 open until the live matrix and deployment decision are recorded.

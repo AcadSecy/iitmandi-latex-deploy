@@ -1,0 +1,112 @@
+# Disposable stack for the Redis restart drill (issue 159). Never point it at
+# the live data directory.
+#
+# Same app image, server.env and Redis persistence settings as the live
+# service (deploy/server/docker-compose.yml). Compiles run in a private Docker
+# daemon (dind) so the compile service never sees the host's compile
+# containers. Only 127.0.0.1:18159 is published. DRILL_ROOT (in .env) is the
+# absolute path of the directory holding this file.
+name: wf-redis-drill
+
+services:
+  dind:
+    image: docker:27-dind
+    container_name: wf-redis-drill-dind
+    privileged: true
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    command: ["dockerd", "--host=unix:///sock/docker.sock"]
+    volumes:
+      - wf-redis-drill-dind:/var/lib/docker
+      - ${DRILL_ROOT:?set DRILL_ROOT in .env}/sock:/sock
+      - ${DRILL_ROOT}/app:${DRILL_ROOT}/app
+    healthcheck:
+      test: ["CMD", "docker", "-H", "unix:///sock/docker.sock", "info"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    cpus: 6
+    mem_limit: 8g
+
+  mongo:
+    image: mongo:8.0
+    container_name: wf-redis-drill-mongo
+    command: --replSet overleaf --wiredTigerCacheSizeGB 1
+    environment:
+      MONGO_INITDB_DATABASE: sharelatex
+    extra_hosts:
+      - mongo:127.0.0.1
+    volumes:
+      - wf-redis-drill-mongo:/data/db
+      - ./mongodb-init-replica-set.js:/docker-entrypoint-initdb.d/mongodb-init-replica-set.js:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.hello().isWritablePrimary ? 0 : 1)"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    cpus: 2
+    mem_limit: 2g
+
+  # As live: same image, append-only file, fsync every second, data on a
+  # volume. redis-server runs under a small loop so the drill can crash it and
+  # bring it back without waiting for Docker; while /data/drill-hold exists it
+  # stays down. SIGTERM (docker stop or restart) still shuts it down cleanly.
+  redis:
+    image: redis:7.4-alpine
+    container_name: wf-redis-drill-redis
+    user: "999:1000"
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        trap 'redis-cli shutdown; exit 0' TERM INT
+        while :; do
+          if [ -f /data/drill-hold ]; then sleep 0.1; continue; fi
+          redis-server --appendonly yes --appendfsync everysec &
+          wait $$!
+        done
+    volumes:
+      - wf-redis-drill-redis:/data
+    cpus: 1
+    mem_limit: 1g
+
+  sharelatex:
+    image: ${LATEX_IMAGE:?set LATEX_IMAGE in .env to the image under test}
+    container_name: wf-redis-drill-app
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      dind:
+        condition: service_healthy
+    ports:
+      - 127.0.0.1:18159:80
+    stop_grace_period: 60s
+    env_file:
+      - server.env
+      - drill.env
+      - secrets.env
+    environment:
+      OVERLEAF_MONGO_URL: mongodb://mongo/sharelatex
+      OVERLEAF_REDIS_HOST: redis
+      REDIS_HOST: redis
+      SANDBOXED_COMPILES: "true"
+      SANDBOXED_COMPILES_SIBLING_CONTAINERS: "true"
+      SANDBOXED_COMPILES_HOST_DIR_COMPILES: ${DRILL_ROOT}/app/data/compiles
+      SANDBOXED_COMPILES_HOST_DIR_OUTPUT: ${DRILL_ROOT}/app/data/output
+    volumes:
+      - ${DRILL_ROOT}/app:/var/lib/overleaf
+      - ${DRILL_ROOT}/sock/docker.sock:/var/run/docker.sock
+    tmpfs:
+      - /var/lib/overleaf/data/cache:size=256m,uid=33,gid=33,mode=0755
+    cpus: 6
+    mem_limit: 8g
+
+volumes:
+  wf-redis-drill-dind:
+    name: wf-redis-drill-dind
+  wf-redis-drill-mongo:
+    name: wf-redis-drill-mongo
+  wf-redis-drill-redis:
+    name: wf-redis-drill-redis

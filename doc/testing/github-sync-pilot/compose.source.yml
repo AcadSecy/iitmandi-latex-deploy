@@ -1,0 +1,6 @@
+# Optional overlay: run the published image with the github-sync backend
+# sources from a checkout, e.g. to try a fix before an image is built.
+services:
+  web:
+    volumes:
+      - ${GITHUB_SYNC_SRC:?set GITHUB_SYNC_SRC to .../modules/github-sync/app/src}:/overleaf/services/web/modules/github-sync/app/src:ro
