@@ -1,0 +1,108 @@
+# The disposable stack run.sh starts. The app container is wired as in
+# ../docker-compose.yml, with the server's settings (../server.env), a test
+# directory made by ../../pi/ldap-users.sh, and the campus profile that run.sh
+# switches between phases. No port is published; the network is internal.
+name: campus-ldap-test
+
+x-app-image: &app-image
+  image: ${CAMPUS_TEST_IMAGE:?run.sh sets the image under test}
+  cpus: ${CAMPUS_TEST_CPUS:-2}
+
+services:
+  sharelatex:
+    <<: *app-image
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      ldap:
+        condition: service_started
+      campus-directory:
+        condition: service_started
+    env_file:
+      - path: ../server.env
+      - path: ${CAMPUS_TEST_WORK}/secrets.env
+      - path: ${CAMPUS_TEST_WORK}/ldap.env
+      - path: ${CAMPUS_TEST_WORK}/test.env
+      - path: ${CAMPUS_TEST_WORK}/campus.env
+    environment:
+      OVERLEAF_MONGO_URL: mongodb://mongo/sharelatex
+      OVERLEAF_REDIS_HOST: redis
+      REDIS_HOST: redis
+      OVERLEAF_SITE_URL: http://sharelatex
+    volumes:
+      - data:/var/lib/overleaf
+      - logs:/var/log/overleaf
+      - ${CAMPUS_TEST_WORK}/certs/ca.pem:/etc/campus-ldap/ca.pem:ro
+      - .:/overleaf/services/web/campus-ldap-test:ro
+    mem_limit: 4g
+
+  # Answers LDAPS on 636 as campus-directory, with test-CA certificates
+  campus-directory:
+    <<: *app-image
+    entrypoint: [node, /overleaf/services/web/campus-ldap-test/directory.mjs]
+    env_file:
+      - path: ${CAMPUS_TEST_WORK}/directory.env
+    volumes:
+      - .:/overleaf/services/web/campus-ldap-test:ro
+      - ${CAMPUS_TEST_WORK}/certs:/certs:ro
+    mem_limit: 512m
+
+  ldap:
+    image: glauth/glauth:v2.5.4
+    volumes:
+      - ${CAMPUS_TEST_WORK}/ldap.cfg:/app/config/config.cfg:ro
+    mem_limit: 64m
+
+  mongo:
+    image: mongo:8.0
+    command: --replSet overleaf --wiredTigerCacheSizeGB 0.5
+    environment:
+      MONGO_INITDB_DATABASE: sharelatex
+    # The replica set's member name must reach this node during first start
+    extra_hosts:
+      - mongo:127.0.0.1
+    volumes:
+      - mongo:/data/db
+      - ../mongodb-init-replica-set.js:/docker-entrypoint-initdb.d/mongodb-init-replica-set.js:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.hello().isWritablePrimary ? 0 : 1)"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+    cpus: ${CAMPUS_TEST_CPUS:-2}
+    mem_limit: 2g
+
+  redis:
+    image: redis:7.4-alpine
+    mem_limit: 256m
+
+  # The tests: run.sh starts one per phase
+  runner:
+    <<: *app-image
+    profiles: [test]
+    user: "${CAMPUS_TEST_UID:-0}:${CAMPUS_TEST_GID:-0}"
+    working_dir: /overleaf/services/web
+    entrypoint:
+      - node
+      - --test
+      - --test-reporter=spec
+      - --test-concurrency=1
+      - /overleaf/services/web/campus-ldap-test/campus-ldap.test.mjs
+    volumes:
+      - .:/overleaf/services/web/campus-ldap-test:ro
+      - ${CAMPUS_TEST_WORK}:/work
+      # The app's logs, to check what a campus failure writes
+      - logs:/app-logs:ro
+    mem_limit: 1g
+
+volumes:
+  data:
+  logs:
+  mongo:
+
+networks:
+  default:
+    internal: true

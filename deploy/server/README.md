@@ -97,6 +97,85 @@ compiles. Redis retains AOF persistence and has no eviction or memory cap.
 MongoDB, Redis and LDAP publish no host ports. Each compile has no network
 and sees only its project's files.
 
+## Campus LDAP alongside test login
+
+The optional campus LDAP profile adds an **IIT Mandi account** choice to the
+existing login form. The **Existing test or local account** choice continues
+to use the local test directory and app passwords. Leave the current
+`compose/ldap.env` in place.
+
+Ask DCS for an LDAPS or StartTLS endpoint reachable from the app container,
+its CA if needed, and the search access to read `entryUUID`, `mail`,
+`givenName` and `sn` in the eligible directory branches. The campus strategy
+verifies the server certificate and hostname. The host at
+`users.iitmandi.ac.in` accepted TCP on 389 on 2026-11-25, but rejected StartTLS
+and timed out on 636 from the production container.
+
+Once DCS supplies these settings, install a private copy of
+[`campus-ldap.env.example`](campus-ldap.env.example) as
+`compose/campus-ldap.env`. If DCS uses a private CA, use a read-only mount for
+the CA certificate and set the corresponding container path in the profile.
+After the application version with this provider is deployed, recreate only
+the `sharelatex` container under the deployment lock. An invalid profile does
+not stop the app: campus sign-in stays off, the login form shows no account
+type choice, and the web log has the line `error setting up passport in
+modules`. Check for it after each change to the profile:
+
+```
+docker compose exec sharelatex grep -c 'error setting up passport in modules' /var/log/overleaf/web.log
+```
+
+Use a DCS-approved test account to verify campus login and the existing
+synthetic or pilot account to verify test login. Run the local config and
+identity policy checks with `node --test deploy/server/test-campus-ldap.mjs`.
+
+A campus sign-in that fails because the directory cannot be reached, closes
+the connection, does not answer within 5 seconds, presents a certificate
+that fails verification or holds more than one entry for the name is logged
+in the web log as `Campus LDAP sign-in failed`, with only the status and the
+error's name and code (`errorName`, `errorCode`). The user sees the same
+message as for a wrong password. A refused search account comes back
+from the directory as invalid credentials, exactly like a wrong user
+password, so it is not logged: if every campus sign-in is refused, check the
+search account with DCS.
+
+`bash deploy/server/campus-ldap-test/run.sh IMAGE` checks sign-in end to end
+in a disposable stack with no published ports and no outside network: the
+image with `server.env`, a test directory made by `ldap-users.sh`, and a
+synthetic campus directory that serves LDAPS with a test CA. It runs the same
+database with campus LDAP off, on, and removed again, then searches every log
+for the run's passwords and credentials. CI runs it on each built image. It
+covers first sign-in and sign-in again by `entryUUID`, refused addresses held
+by other accounts, directory outages and certificate failures without local
+fallback, no admin rights from the campus directory, malformed entries and
+parallel first sign-ins.
+
+An existing account with the same email keeps its current credentials and
+projects. The campus provider refuses it until account ownership has been
+verified and the directory identity linked through a reviewed migration.
+New campus accounts require a single verified institute directory email and
+its immutable `entryUUID`. A campus account is found by `entryUUID`, so it
+still signs in after the directory changes its email; it keeps its stored
+address. If the Institute reassigns an address, the new holder is refused
+until the account and directory identity are reconciled. An address held by
+another account in a different letter case is refused the same way.
+Parallel first sign-ins make one account: the unique email indexes and the
+unique `campusLdapId_1` index refuse the others, which are asked to try
+again. The web migration `20261207120000_create-users-campus-ldap-id-index`
+creates `campusLdapId_1` when the app starts. It covers only accounts whose
+`campusLdapId` is a string, so other accounts are not affected. Keep the
+existing test directory's allowlist as-is during the pilot.
+
+For rollback, remove `compose/campus-ldap.env` (or comment out
+`OVERLEAF_CAMPUS_LDAP_URL` in it), then recreate only the `sharelatex`
+container under the deployment lock. Campus sign-in is on whenever
+`OVERLEAF_CAMPUS_LDAP_URL` is set; there is no separate switch. After the
+login form no longer offers the account type choice, campus accounts cannot
+sign in another way. Once any campus account exists, keep an application
+image with the account separation checks: an older image does not keep
+them apart from the test directory and local passwords. The
+`campusLdapId_1` index can stay.
+
 ## Upload limits
 
 `https://latex.iitmandi.ac.in` goes through the Institute's Apache proxy. It
