@@ -5,6 +5,26 @@
   @media (min-width: 992px) {
     max-width: min(1200px, calc(100vw - 2 * var(--spacing-08)));
   }
+
+  // The whole screen on a phone
+  @media (max-width: 767.98px) {
+    max-width: none;
+    margin: 0;
+
+    .modal-content {
+      min-height: 100vh;
+      border: 0;
+      border-radius: 0;
+    }
+  }
+
+  // Cancel, Copy and Accept stay in view while a long review scrolls
+  .modal-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background-color: var(--bs-modal-bg);
+  }
 }
 
 .conversion-pilot-review {
@@ -42,7 +62,8 @@
   list-style: none;
   margin: 0;
   padding: 0 var(--spacing-02) 0 0;
-  max-height: 70vh;
+  // the dialog, footer included, fits the window
+  max-height: max(20rem, calc(100vh - 22rem));
   overflow-y: auto;
 
   @media (max-width: 767.98px) {
@@ -89,7 +110,7 @@
 
 .conversion-pilot-draft textarea {
   flex: 1;
-  min-height: 70vh;
+  min-height: max(20rem, calc(100vh - 22rem));
   font-family: var(--bs-font-monospace, monospace);
   font-size: var(--font-size-02);
   line-height: var(--line-height-02);

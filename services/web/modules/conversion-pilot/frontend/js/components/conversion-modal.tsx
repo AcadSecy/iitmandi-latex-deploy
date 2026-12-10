@@ -149,7 +149,6 @@ export default function ConversionModal({
       themed={themed}
       size={reviewing ? 'lg' : undefined}
       dialogClassName={reviewing ? 'conversion-pilot-dialog' : undefined}
-      fullscreen={reviewing ? 'md-down' : undefined}
     >
       <OLModalHeader>
         <OLModalTitle as="h3">{t('conversion_pilot_title')}</OLModalTitle>
