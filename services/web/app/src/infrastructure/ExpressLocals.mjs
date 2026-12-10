@@ -432,6 +432,7 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
       githubSyncEnabled: Features.hasFeature('github-sync'),
       zoteroEnabled: !!Settings.zotero?.clientKey && !!Settings.zotero?.clientSecret,
       enablePandocConversions: Settings.enablePandocConversions,
+      conversionPilot: Settings.conversionPilot,
       mixpanelLabsToken:
         Settings.labs?.enable && Settings.analytics?.mixpanel?.labsToken,
     }

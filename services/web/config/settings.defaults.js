@@ -1400,6 +1400,7 @@ module.exports = {
     'chapter-compile',
     'ask-ai',
     'support',
+    'conversion-pilot', // off unless CONVERSION_PILOT_ENABLED=true
   ],
   viewIncludes: {},
 

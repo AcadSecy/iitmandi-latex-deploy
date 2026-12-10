@@ -347,6 +347,24 @@ jobs:
           test/unit/src/Compile/CompileController.test.mjs
           -t "chapter"
 
+      # The conversion pilot's worker runs Poppler's command-line tools, which
+      # the server image installs (server-ce/Dockerfile-base)
+      - name: Install Poppler for the conversion pilot
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends poppler-utils
+
+      - name: Conversion pilot worker tests (page routing, limits, isolation, recognizer protocol)
+        run: |
+          python3 services/web/modules/conversion-pilot/worker/test_convert.py
+          python3 doc/testing/fixtures/page-routing-132-test.py
+
+      - name: Unit tests (conversion pilot settings, draft, jobs and routes)
+        working-directory: services/web
+        run: >
+          yarn vitest run --project=Parallel
+          modules/conversion-pilot
+
       - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors)
         working-directory: services/web
         env:
