@@ -365,7 +365,7 @@ jobs:
           yarn vitest run --project=Parallel
           modules/conversion-pilot
 
-      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors)
+      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PDF to LaTeX review)
         working-directory: services/web
         env:
           NODE_ENV: test
@@ -391,6 +391,8 @@ jobs:
           modules/project-health/test/frontend/project-health.test.ts
           modules/project-health/test/frontend/project-health-panel.test.tsx
           test/frontend/shared/utils/upload-refusal.test.ts
+          modules/conversion-pilot/test/frontend/conversion-review.test.tsx
+          modules/conversion-pilot/test/frontend/conversion-menu.test.tsx
 
   clsi:
     name: Compile service
