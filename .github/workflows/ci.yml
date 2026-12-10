@@ -340,13 +340,6 @@ jobs:
           modules/admin-tools/test/unit/src
           test/unit/src/Compile/CompileTelemetry.test.mjs
 
-      - name: Unit tests (chapter option in the compile controller)
-        working-directory: services/web
-        run: >
-          yarn vitest run --project=Parallel
-          test/unit/src/Compile/CompileController.test.mjs
-          -t "chapter"
-
       # The conversion pilot's worker runs Poppler's command-line tools, which
       # the server image installs (server-ce/Dockerfile-base)
       - name: Install Poppler for the conversion pilot
@@ -365,7 +358,26 @@ jobs:
           yarn vitest run --project=Parallel
           modules/conversion-pilot
 
-      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PDF to LaTeX review)
+      - name: Frontend tests (PDF to LaTeX review)
+        working-directory: services/web
+        env:
+          NODE_ENV: test
+          TZ: GMT
+        run: >
+          yarn mocha --timeout 5000 --exit
+          --extension js,jsx,mjs,ts,tsx
+          --require test/frontend/bootstrap.js
+          modules/conversion-pilot/test/frontend/conversion-review.test.tsx
+          modules/conversion-pilot/test/frontend/conversion-menu.test.tsx
+
+      - name: Unit tests (chapter option in the compile controller)
+        working-directory: services/web
+        run: >
+          yarn vitest run --project=Parallel
+          test/unit/src/Compile/CompileController.test.mjs
+          -t "chapter"
+
+      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors)
         working-directory: services/web
         env:
           NODE_ENV: test
@@ -391,8 +403,6 @@ jobs:
           modules/project-health/test/frontend/project-health.test.ts
           modules/project-health/test/frontend/project-health-panel.test.tsx
           test/frontend/shared/utils/upload-refusal.test.ts
-          modules/conversion-pilot/test/frontend/conversion-review.test.tsx
-          modules/conversion-pilot/test/frontend/conversion-menu.test.tsx
 
   clsi:
     name: Compile service
