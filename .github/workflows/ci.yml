@@ -297,7 +297,7 @@ jobs:
           test/unit/src/User/UserEmailsController.test.mjs
           test/unit/src/TokenAccess/TokenAccessController.test.mjs
 
-      - name: Frontend tests (compile errors, stale PDF banner)
+      - name: Frontend tests (compile errors, stale PDF banner, spelling)
         working-directory: services/web
         env:
           NODE_ENV: test
@@ -309,6 +309,7 @@ jobs:
           test/frontend/ide/human-readable-logs/human-readable-logs.test.js
           test/frontend/ide/log-parser/logParserTests.js
           test/frontend/components/pdf-preview/pdf-failed-compile-banner.test.tsx
+          test/frontend/features/source-editor/extensions/spelling
 
       # Only the handlers the compile queue changes. Six upstream tests for the
       # SyncTeX request validation (proxySyncCode/proxySyncPdf) fail in this
