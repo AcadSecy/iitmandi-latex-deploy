@@ -297,7 +297,7 @@ jobs:
           test/unit/src/User/UserEmailsController.test.mjs
           test/unit/src/TokenAccess/TokenAccessController.test.mjs
 
-      - name: Frontend tests (compile errors, stale PDF banner, spelling)
+      - name: Frontend tests (compile errors, stale PDF banner, spelling, unsaved changes)
         working-directory: services/web
         env:
           NODE_ENV: test
@@ -310,6 +310,8 @@ jobs:
           test/frontend/ide/log-parser/logParserTests.js
           test/frontend/components/pdf-preview/pdf-failed-compile-banner.test.tsx
           test/frontend/features/source-editor/extensions/spelling
+          test/frontend/features/ide-react/unit/editor/unsaved-snapshot.test.ts
+          test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs-recovery.test.tsx
 
       # Only the handlers the compile queue changes. Six upstream tests for the
       # SyncTeX request validation (proxySyncCode/proxySyncPdf) fail in this
@@ -349,7 +351,7 @@ jobs:
           test/unit/src/Compile/CompileController.test.mjs
           -t "chapter"
 
-      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, unsaved changes)
+      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors)
         working-directory: services/web
         env:
           NODE_ENV: test
@@ -375,8 +377,6 @@ jobs:
           modules/project-health/test/frontend/project-health.test.ts
           modules/project-health/test/frontend/project-health-panel.test.tsx
           test/frontend/shared/utils/upload-refusal.test.ts
-          test/frontend/features/ide-react/unit/editor/unsaved-snapshot.test.ts
-          test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs-recovery.test.tsx
 
   clsi:
     name: Compile service
