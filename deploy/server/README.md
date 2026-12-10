@@ -159,6 +159,40 @@ done
 Before the change this prints `413 Apache` and `403 Apache`. After it,
 neither answer comes from Apache.
 
+## Request methods
+
+The Institute proxy answers every PUT and DELETE request with Apache's own 403
+page ("You don't have permission to access this resource"), whatever the path,
+so they never reach the app. Checked on 10 December 2026, logged out, through
+the public address: PUT and DELETE to `/img/method-check` and to a made-up
+project's `/users/` route got `403 Apache`, a GET and a POST got answers from
+the app's nginx. DCS cannot change this rule.
+
+The app uses PUT or DELETE to change a collaborator's role, remove a
+collaborator, revoke an invitation, delete a file or folder, delete a comment,
+restore from the trash, unarchive, delete a project, tag or notification, and
+clear cached PDF files. With `METHOD_OVERRIDE=true` in `server.env` the browser
+sends these as POST with the method in a query parameter, for example
+`POST /project/ID/users/ID?_method=DELETE`, and the proxy lets them through.
+`MethodOverride.mjs` in the web service restores the method before routing, so
+the CSRF check, login and permission checks are the same as for the PUT or
+DELETE. It rewrites only POST, and only to PUT or DELETE.
+
+To check the proxy from any machine (logged out, nothing is stored):
+
+```
+u=https://latex.iitmandi.ac.in/img/method-check
+for m in PUT DELETE; do
+  curl -sS -o /dev/null -w "$m %{http_code} %header{server}\n" -X $m "$u"
+  curl -sS -o /dev/null -w "POST _method=$m %{http_code} %header{server}\n" \
+    -X POST "$u?_method=$m"
+done
+```
+
+Today the plain PUT and DELETE print `403 Apache` and the POST lines
+`404 nginx/...`. If the proxy ever allows PUT and DELETE, `METHOD_OVERRIDE`
+can be removed; the server still accepts both forms.
+
 ## Rollback limits
 
 Measured in a rehearsal on a disposable copy of this configuration
