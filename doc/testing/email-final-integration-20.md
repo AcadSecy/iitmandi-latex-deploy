@@ -2,7 +2,32 @@
 
 Verified on 8 December 2026 (Asia/Kolkata), on branch `c/email-branding-tests-20`, based on staging `f69f7283a014b9efc10eea4f638d37a6e9aef419`. Application changes and the nine regression tests are in `29ccd0b24c8ae3791340fea3e10f4970cd3ddb24`; subsequent documentation commits do not change the tested application source. **Refs #20**: local verification does not complete institute SMTP or deployed acceptance.
 
-## Implementation
+## Review synchronization after #229 — 10 December 2026
+
+Current staging base: `aa8c2a555a830a1d9c8b56a28309f8246bd816c3`. It includes merged PR #229 (`21a315cc0c6f1569b36e85f1ae8700c288f99bfe`). A normal merge into the Issue #20 branch produced `78259de297631115b570e2d308d7ee671bd5d2b5`; README and EmailSender tests merged automatically with no manual conflict resolution or history rewrite.
+
+The current Issue #20-only application changes are the global Reply-To mapping and institutional Docker/root-Compose defaults. SMTP-settings log removal is inherited from #229, whose regression test checks all five console methods. The overlapping `does not log SMTP credentials during dispatch` test from #228 was removed; the inherited test is unchanged. Both Reply-To tests and all six CE configuration tests remain: eight Issue #20-specific regression tests in total.
+
+The synchronized source was tested again using the isolated Node 24.22.1/Vitest driver selecting the complete `test/unit/src/Email` directory. These are new unit-test results, not reused capture-era results:
+
+| File                 | Collected |  Passed | Failed | Skipped |
+| -------------------- | --------: | ------: | -----: | ------: |
+| BaseEmailLayout      |         6 |       6 |      0 |       0 |
+| CEEmailConfiguration |         6 |       6 |      0 |       0 |
+| EmailBuilder         |       123 |     123 |      0 |       0 |
+| EmailHandler         |         7 |       7 |      0 |       0 |
+| EmailMessageHelper   |         2 |       2 |      0 |       0 |
+| EmailSender          |        13 |      13 |      0 |       0 |
+| SpamSafe             |         1 |       1 |      0 |       0 |
+| **Total**            |   **158** | **158** |  **0** |   **0** |
+
+The total is still 158 because staging added one logging test and the redundant #228 test was removed. Portable checks passed again: historical messages 14/14, fresh-image messages 13/13, verifier tests 19/19; both branding scripts passed. The [CI Web job](../../.github/workflows/ci.yml) includes the entire email directory, including CEEmailConfiguration; this workflow requires manual dispatch. The automatically triggered Server image workflow is a separate check.
+
+All historical message bodies, screenshots, raw-check summaries, fixtures and source/image provenance remain byte-identical to the reviewed collection. Their recorded revisions still apply. No application image was built and no SMTP messages were recaptured on the synchronized source. The older related-suite baseline failures below are historical; that broader selection was not rerun for this synchronization.
+
+Institute SMTP relay setup and real-relay verification are tracked in [#99](https://github.com/AcadSecy/iitmandi-latex-deploy/issues/99). Keep `Refs #20` for this contribution. Local capture evidence is not proof of institute relay delivery or complete browser execution of every emailed action. The original implementation and test records below describe the pre-synchronization source; they are preserved rather than relabeled as new results.
+
+## Historical implementation
 
 The CE environment mapper now writes `email.replyToAddress`, matching `EmailSender`. Explicit per-message Reply-To retains precedence, followed by the configured global address, then omission. The unconditional complete SMTP-settings log was removed while existing error reporting remains. CE Docker and root Compose defaults now use `IIT Mandi LaTeX`; custom environment overrides remain supported. Source changes are minimal; no dependency version or lockfile changed.
 

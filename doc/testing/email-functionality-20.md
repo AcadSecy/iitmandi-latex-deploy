@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-Document the Community Edition email flows, reproduce isolated local SMTP checks, and record the evidence supporting the Reply-To, logging and deployment-branding fixes. The tested base is `013c3b7d01d6b4353c2b1f3ac967c5a3564f3003` plus `issue20-validated.patch` (SHA-256 `3074f449696eda37728b43f0be706162866fc9bde9469267bc0b4520a3a38b1a`). This local result does not close Issue #20: institute SMTP and server acceptance remain outstanding.
+Document the Community Edition email flows, reproduce isolated local SMTP checks, and record the evidence supporting the Reply-To, logging and deployment-branding fixes. The tested base is `013c3b7d01d6b4353c2b1f3ac967c5a3564f3003` plus `issue20-validated.patch` (SHA-256 `3074f449696eda37728b43f0be706162866fc9bde9469267bc0b4520a3a38b1a`). The current review synchronization and its new unit-test results are recorded in [final integration verification](email-final-integration-20.md). Institute SMTP relay setup and verification are tracked separately in [#99](https://github.com/AcadSecy/iitmandi-latex-deploy/issues/99); local captures do not establish real-relay delivery.
 
 This report and its companion [email inventory](email-inventory-20.md) follow the repository testing-note convention. Evidence and a portable verifier are under `evidence/email-20/`. Historical SMTP captures identify the earlier corrected source snapshot; final-branch checks are recorded separately below.
 
@@ -157,11 +157,11 @@ The [publication manifest](evidence/email-20/screenshots-manifest.json) maps eac
 
 No institute SMTP, TLS negotiation, production authentication, inbox delivery or deliverability was tested. The original 14-capture run did not perform a fresh release/frontend build, full application suite, compile/PDF smoke test, or institute-server deployment. Final-branch checks are recorded separately in the integration report. The logging probe establishes the observed default dispatch path, not a universal guarantee about all operator-enabled transport debugging. An invitation was not repeated in the unset runtime, though override behavior was tested with the global set and in regression tests. Completing each emailed action in a browser remains untested. Security help links have the expected configured origin/route, but destination-page availability and content were not checked. Feature-gated and subscription scenarios remain separately classified rather than silently counted as covered.
 
-## Future institute SMTP verification requirements
+## Institute SMTP relay follow-up — #99
 
 After maintainer implementation agreement and an approved institutional test window, obtain the SMTP host/port, required STARTTLS or implicit TLS mode, approved From/Reply-To identities, recipient policy and a credential owner through the normal private channel. Configure secrets only in approved private deployment storage. Confirm the final image/revision, enable only the approved SMTP configuration, and repeat the applicable CE workflows to consenting test inboxes. Record both received HTML/plain-text/MIME headers and timestamps without publishing credentials or action tokens. Check From/Reply-To, institutional site HTTPS origin, action destinations, authentication/TLS results, spam/junk placement and delivery failures. Validate SPF/DKIM/DMARC alignment with the institute mail administrator where applicable.
 
-Run student/admin login, open an existing project, compile and verify PDF behavior on the final build. After the reviewed merge is deployed through the normal staging pipeline, check the feature on the institute test server and attach a sanitized screenshot on Issue #20. Keep `Refs #20` until these required acceptance checks are satisfied; the issue remains open.
+Run student/admin login, open an existing project, compile and verify PDF behavior on the final build. After the reviewed merge is deployed through the normal staging pipeline, check the feature on the institute test server and attach a sanitized screenshot on Issue #20. Keep `Refs #20` for this contribution. Track relay setup and real-relay delivery acceptance in #99; do not claim relay verification from these local captures.
 
 ## Cleanup and reproduction record
 
