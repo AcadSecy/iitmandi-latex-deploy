@@ -97,4 +97,66 @@ describe('<UploadProjectModal />', function () {
     cy.findByText('Upload failed')
     cy.get('@openProject').should('not.have.been.called')
   })
+
+  function dropZip() {
+    cy.findByRole('button', {
+      name: 'Select a .zip file',
+    }).trigger('drop', {
+      dataTransfer: {
+        files: [new File(['test'], 'project.zip', { type: 'application/zip' })],
+      },
+    })
+  }
+
+  it('explains a 403 page from a network filter', function () {
+    cy.intercept('post', '/project/new/upload', {
+      statusCode: 403,
+      headers: { 'content-type': 'text/html; charset=iso-8859-1' },
+      body: '<!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">\n<html><head>\n<title>403 Forbidden</title>\n</head><body>\n<h1>Forbidden</h1>\n</body></html>\n',
+    }).as('uploadProject')
+
+    mountModal()
+    dropZip()
+
+    cy.wait('@uploadProject')
+      .its('request.headers.accept')
+      .should('equal', 'application/json')
+    cy.findByText(
+      /^The network’s security filter refused this upload before it reached Overleaf\. You are still logged in\./
+    )
+    cy.get('@openProject').should('not.have.been.called')
+  })
+
+  it('says that a ZIP refused with 413 is too large, with the limit', function () {
+    cy.intercept('post', '/project/new/upload', {
+      statusCode: 413,
+      headers: { 'content-type': 'text/html; charset=iso-8859-1' },
+      body: '<!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">\n<html><head>\n<title>413 Request Entity Too Large</title>\n</head></html>\n',
+    }).as('uploadProject')
+
+    mountModal()
+    dropZip()
+
+    cy.wait('@uploadProject')
+    cy.findByText(
+      'This file is too large to upload. The maximum size is 10 MB.'
+    )
+    cy.get('@openProject').should('not.have.been.called')
+  })
+
+  it("does not blame the network for the app's own 403", function () {
+    cy.intercept('post', '/project/new/upload', {
+      statusCode: 403,
+      headers: { 'content-type': 'text/plain; charset=utf-8' },
+      body: 'Forbidden',
+    }).as('uploadProject')
+
+    mountModal()
+    dropZip()
+
+    cy.wait('@uploadProject')
+    cy.findByText('Upload failed')
+    cy.findByText(/security filter/).should('not.exist')
+    cy.get('@openProject').should('not.have.been.called')
+  })
 })

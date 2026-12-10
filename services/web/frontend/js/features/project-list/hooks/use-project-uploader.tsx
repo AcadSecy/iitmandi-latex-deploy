@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import Uppy, { ErrorResponse } from '@uppy/core'
 import XHRUpload from '@uppy/xhr-upload'
 import getMeta from '@/utils/meta'
+import { uploadRequestHeaders } from '@/shared/utils/upload-refusal'
 
 type UploaderConfig = {
   endpoint: string
   allowedFileTypes: string[]
   onSuccess: (projectId: string) => void
-  onError?: (response: ErrorResponse | undefined) => void
+  onError?: (response: ErrorResponse | undefined, error: unknown) => void
   onFileAdded?: () => void
   onFileRemoved?: () => void
 }
@@ -38,9 +39,7 @@ export function useProjectUploader({
     })
       .use(XHRUpload, {
         endpoint,
-        headers: {
-          'X-CSRF-TOKEN': getMeta('ol-csrfToken'),
-        },
+        headers: uploadRequestHeaders(),
         limit: 1,
         fieldName: 'qqfile',
         timeout: projectUploadTimeout,
@@ -53,10 +52,10 @@ export function useProjectUploader({
         // the rest of the files will appear on the 'restriction-failed' event callback
         setAbleToUpload(true)
       })
-      .on('upload-error', (_file, _err, response) => {
+      .on('upload-error', (_file, error, response) => {
         // refresh state so they can try uploading a new file
         setAbleToUpload(false)
-        onError?.(response)
+        onError?.(response, error)
       })
       .on('upload-success', (_file, response) => {
         const { project_id: projectId }: ImportResponse = response.body

@@ -1,0 +1,33 @@
+# One disposable "host" for the restore drill: a Docker-in-Docker daemon with
+# its own image store, volumes and network. The server stack runs inside it
+# unchanged, so its fixed container names, addresses and bridge name, and
+# backup.py's `docker pause iitmandi-latex`, reach only this daemon.
+#   STACK=wf-d114-a PORT=18114 docker compose -p wf-d114-a -f dind-compose.yml up -d
+name: ${STACK:?}
+services:
+  dind:
+    image: docker:27-dind
+    container_name: ${STACK}-dind
+    privileged: true
+    cpus: 6
+    mem_limit: 16g
+    ports:
+      - 127.0.0.1:${PORT:?}:8080
+    volumes:
+      - docker:/var/lib/docker
+      - srv:/srv
+      - ${WORK:?}:/work
+    networks: [net]
+    healthcheck:
+      test: ["CMD", "docker", "info"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+volumes:
+  docker:
+    name: ${STACK}-docker
+  srv:
+    name: ${STACK}-srv
+networks:
+  net:
+    name: ${STACK}-net

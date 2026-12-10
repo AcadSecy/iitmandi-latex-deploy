@@ -68,8 +68,24 @@ services:
     volumes:
       - ${LATEX_DATA:-/srv/iitmandi-latex/data}/mongo:/data/db
       - ./mongodb-init-replica-set.js:/docker-entrypoint-initdb.d/mongodb-init-replica-set.js:ro
+    # The app is started only once this member is the writable primary of
+    # its replica set (the app needs transactions). Until then the check
+    # prints why, and deploy.py reports that line if a start fails.
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.hello().isWritablePrimary ? 0 : 1)"]
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - |
+          const h = db.hello();
+          if (h.setName && h.isWritablePrimary) quit(0);
+          const set = h.isreplicaset && db.getSiblingDB('local').getCollection('system.replset').findOne();
+          print(h.setName ? 'replica set ' + h.setName + ' has no writable primary yet (this member: ' + h.me + ', primary: ' + (h.primary || 'none') + ')'
+            : set ? 'this member is not in replica set ' + set._id + ' (members: ' + set.members.map(m => m.host).join(', ') + '); the name mongo must resolve to this container'
+            : h.isreplicaset ? 'the replica set was never initiated; the init script runs only on an empty data directory, so run it once: docker compose exec mongo mongosh /docker-entrypoint-initdb.d/mongodb-init-replica-set.js'
+            : 'mongod was started without --replSet, so it has no replica set');
+          quit(1)
       interval: 10s
       timeout: 10s
       retries: 10

@@ -1124,6 +1124,30 @@ describe('DockerRunner', () => {
       })
     })
 
+    describe('when Docker 29 says the container is not running', () => {
+      beforeEach(ctx => {
+        ctx.fakeError = new Error(
+          '(HTTP code 409) unexpected - cannot kill container: some_id: container 0123abcd is not running '
+        )
+        ctx.fakeError.statusCode = 409
+        ctx.fakeContainer = {
+          kill: sinon.stub().callsArgWith(0, ctx.fakeError),
+        }
+        ctx.Docker.prototype.getContainer = sinon
+          .stub()
+          .returns(ctx.fakeContainer)
+      })
+
+      it('should not produce an error', async ctx => {
+        await new Promise((resolve, reject) => {
+          ctx.DockerRunner.kill(ctx.containerId, err => {
+            expect(err).to.equal(undefined)
+            resolve()
+          })
+        })
+      })
+    })
+
     describe('when container.kill produces a legitimate error', () => {
       beforeEach(ctx => {
         ctx.fakeError = new Error('woops')
@@ -1233,6 +1257,147 @@ describe('DockerRunner', () => {
         await ctx.DockerRunner.promises.kill('another-container')
         expect(ctx.container.exec).not.to.have.been.called
         expect(ctx.container.kill).to.have.been.calledOnce
+      })
+    })
+
+    // The daemon answers the wait request long after the container has exited.
+    // Asked to run the stop script in it or to kill it, it says that the
+    // container is not running (messages as from Docker 29.10).
+    describe('when the docker daemon is slow to answer the wait request', () => {
+      beforeEach(ctx => {
+        ctx.Settings.clsi.docker.exitCheckInterval = 0
+        ctx.waitDelay = 200
+        // the container's state as the daemon reports it
+        ctx.state = { Running: true, Paused: false, Status: 'running' }
+        ctx.exits = exitCode => {
+          ctx.state = {
+            Running: false,
+            Paused: false,
+            Status: 'exited',
+            ExitCode: exitCode,
+          }
+        }
+        const notRunning = message => {
+          const error = new Error(`(HTTP code 409) ${message} `)
+          error.statusCode = 409
+          return error
+        }
+        ctx.container.inspect = sinon
+          .stub()
+          .callsFake(callback => callback(null, { State: { ...ctx.state } }))
+        ctx.container.exec = sinon.stub().callsFake((options, callback) => {
+          if (ctx.state.Running) {
+            callback(null, ctx.exec)
+          } else {
+            callback(
+              notRunning(
+                'container stopped/paused - container 0123abcd is not running'
+              )
+            )
+          }
+        })
+        ctx.container.kill = sinon.stub().callsFake(callback => {
+          if (ctx.state.Running) {
+            ctx.exits(137)
+            callback()
+          } else {
+            callback(
+              notRunning(
+                'unexpected - cannot kill container: container-id: container 0123abcd is not running'
+              )
+            )
+          }
+        })
+        ctx.container.wait = callback => {
+          setTimeout(
+            () => callback(null, { StatusCode: ctx.state.ExitCode }),
+            ctx.waitDelay
+          )
+        }
+        ctx.calls = []
+        ctx.waitForContainer = timeout =>
+          new Promise(resolve => {
+            ctx.DockerRunner.waitForContainer(
+              ctx.containerId,
+              timeout,
+              {},
+              (...args) => {
+                ctx.calls.push(args)
+                resolve(args)
+              }
+            )
+          })
+      })
+
+      it('reports a compile that ended before its time ran out as finished', async ctx => {
+        ctx.exits(0)
+        const [error, exitCode] = await ctx.waitForContainer(5)
+        expect(error).not.to.exist
+        expect(exitCode).to.equal(0)
+        expect(ctx.container.exec).not.to.have.been.called
+        expect(ctx.container.kill).not.to.have.been.called
+
+        // the late answer to the wait request changes nothing
+        await new Promise(resolve => setTimeout(resolve, ctx.waitDelay + 50))
+        expect(ctx.calls).to.have.length(1)
+      })
+
+      it('keeps the exit code of a failed compile', async ctx => {
+        ctx.exits(12)
+        const [error, exitCode] = await ctx.waitForContainer(5)
+        expect(error).not.to.exist
+        expect(exitCode).to.equal(12)
+      })
+
+      it('looks again when the stop script and the kill find it not running', async ctx => {
+        // the daemon records the exit just after it is first asked
+        ctx.container.inspect.onFirstCall().callsFake(callback => {
+          const info = { State: { ...ctx.state } }
+          ctx.exits(0)
+          callback(null, info)
+        })
+        const [error, exitCode] = await ctx.waitForContainer(5)
+        expect(error).not.to.exist
+        expect(exitCode).to.equal(0)
+        expect(ctx.container.exec).to.have.been.calledOnce
+        expect(ctx.container.kill).to.have.been.calledOnce
+        expect(ctx.container.inspect).to.have.been.calledTwice
+        expect(ctx.calls).to.have.length(1)
+      })
+
+      it('still times out a compile that the stop reached', async ctx => {
+        ctx.Settings.clsi.docker.exitCheckInterval = 10
+        const [error] = await ctx.waitForContainer(5)
+        expect(ctx.container.exec).to.have.been.calledOnce
+        expect(ctx.container.kill).to.have.been.calledOnce
+        expect(error.timedout).to.equal(true)
+        expect(error.stoppedCleanly).to.equal(true)
+      })
+
+      it('reports the exit without waiting for the time to run out', async ctx => {
+        ctx.Settings.clsi.docker.exitCheckInterval = 10
+        ctx.container.wait = () => {} // never answered
+        const waiting = ctx.waitForContainer(60_000)
+        await new Promise(resolve => setTimeout(resolve, 30))
+        ctx.exits(0)
+        const result = await Promise.race([
+          waiting,
+          new Promise(resolve => setTimeout(resolve, 1000, 'still waiting')),
+        ])
+        expect(result).to.deep.equal([null, 0, { stoppedCleanly: false }])
+        expect(ctx.container.exec).not.to.have.been.called
+        expect(ctx.container.kill).not.to.have.been.called
+      })
+
+      it('does not stop a compile that ended before the user stopped it', async ctx => {
+        const waiting = ctx.waitForContainer(60_000)
+        ctx.exits(0)
+        await ctx.DockerRunner.promises.kill(ctx.containerId)
+        const [error, exitCode] = await waiting
+        expect(error).not.to.exist
+        expect(exitCode).to.equal(0)
+        expect(ctx.container.exec).not.to.have.been.called
+        expect(ctx.container.kill).not.to.have.been.called
       })
     })
 

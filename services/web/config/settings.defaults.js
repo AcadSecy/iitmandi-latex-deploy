@@ -453,6 +453,9 @@ module.exports = {
   // false: share links only let people view, and the owner gives edit access
   // to people by name. An edit link already sent then gives view access.
   shareLinksCanEdit: process.env.SHARE_LINKS_CAN_EDIT !== 'false',
+  // true: the browser sends PUT and DELETE as POST with `_method`, for a proxy
+  // that refuses those methods (the Institute proxy, see deploy/server/README.md)
+  methodOverride: process.env.METHOD_OVERRIDE === 'true',
   safeCompilers,
   defaultLatexCompiler: safeCompilers.includes(
     process.env.DEFAULT_LATEX_COMPILER
@@ -1363,7 +1366,12 @@ module.exports = {
         '../modules/reference-picker/frontend/reference-index/advanced-reference-index.ts'
       ),
     ],
-    railEntries: [],
+    railEntries: [
+      Path.resolve(
+        __dirname,
+        '../modules/project-health/frontend/js/project-health-rail-entry.tsx'
+      ),
+    ],
     railPopovers: [],
     railActions: [],
     railModals: [],

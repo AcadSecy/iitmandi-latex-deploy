@@ -58,7 +58,7 @@ function LargestProjects() {
           ))}
         </tbody>
       </table>
-      <p className="small text-muted">{t('storage_free_space_how')}</p>
+      <p className="small">{t('storage_free_space_how')}</p>
     </>
   )
 }
@@ -117,7 +117,7 @@ function StorageSection() {
             })}
           />
         )}
-        <p className="small text-muted mt-2">
+        <p className="small mt-2">
           {t('storage_quota_explanation')}{' '}
           <a href="/learn#storage">{t('learn_more')}</a>
         </p>

@@ -43,7 +43,8 @@ UTC. It preserves unrelated crontab entries. Jobs survive logout and reboot:
 
 - Daily 03:15 Asia/Kolkata: local backup, retaining fourteen successful snapshots.
 - Sunday 03:45 Asia/Kolkata: isolated restore verification.
-- Every five minutes: local HTTP/container/disk/memory/backup health checks.
+- Every five minutes: local HTTP/container/disk/memory/backup health checks,
+  with deduplicated alerts and recovery notices ([Health alerts](#health-alerts)).
 
 Backups pause app writes while capturing MongoDB with oplog, a Redis RDB with
 recent edits, all persistent app data except disposable cache/output/tmp, and
@@ -52,13 +53,25 @@ configuration changes. A watchdog unpauses after five minutes if the backup
 process dies. Timeout or capture failure never publishes a successful snapshot.
 Current small dataset capture took about two seconds; freeze duration grows
 with data. Before larger rollout, use host-managed coordinated filesystem
-snapshots or a different consistency strategy to avoid long pauses. Failed
-`.partial` directories are retained for diagnosis and need manual review.
+snapshots or a different consistency strategy to avoid long pauses.
+
+Retention counts only completed snapshots named by their UTC time
+(`YYYYMMDDTHHMMSSZ` with a `manifest.json`): it keeps the one just published
+and the thirteen named before it, so `last-success.json` never points at a
+deleted snapshot. Snapshots named after the one just published (taken while
+the clock was ahead, or copied in by hand) are not counted and never deleted.
+A failed attempt publishes nothing, deletes nothing and stays as
+`STAMP.partial` with a `failure.json` (error and the size of each file
+captured so far). The health monitor reports failed attempts and snapshots
+dated in the future until someone reviews and removes them, and also reports
+a `last-success.json` whose snapshot is gone. Other directories in
+`backups/scheduled` are never rotated.
 
 Snapshot files and directories are private but **not encrypted at rest by these
 scripts**. This is same-host recovery only. Do not publish data/config backups
-to GitHub. Off-host encrypted backups and external uptime/push alerts remain
-unconfigured. `health.json` and `*-attempt.json` expose local state; failures and
+to GitHub. Off-host encrypted backups, an external uptime check and push alerts
+remain unconfigured: `monitor.py` can deliver alerts, but no destination is set
+until #23 chooses one ([Health alerts](#health-alerts)). `health.json` and `*-attempt.json` expose local state; failures and
 changes are logged with `logger` under `iitmandi-latex-*` in the system journal.
 
 `verify-backup.py` hashes every backup file, reads every archive member, restores
@@ -68,15 +81,113 @@ isolated Redis instance from it. It never restores over production. The test
 uses bounded scratch memory; expand its 2 GiB tmpfs for larger databases.
 This is data restore verification, not a complete replacement-host login test.
 
+It also compares the owners and modes saved in `compose.tar.gz` with what the
+services need, and fails if a restore would not start:
+
+- everything is owned by the `User=` of `iitmandi-latex-deploy.service` on this
+  host (in the archive, by uid or by user name, since tar restores by name),
+  because `deploy.py` runs as that user: it copies the whole directory to
+  `deploy/before-*` (owner read on every file) and rewrites `.env`,
+  `docker-compose.yml`, `server.env` and `mongodb-init-replica-set.js` (owner
+  read/write on those, and 0700 on `compose`);
+- nothing is writable by other users (group-writable only for that user's own
+  group, in the archive by gid or by group name), and `compose` itself is 0700
+  because it holds credentials;
+- `secrets.env`, `ldap.env`, `ldap.cfg` and `*.key` files give no access to
+  group or others (0600 as the unit's `UMask=0077` makes them, or 0400);
+- the six files the stack needs are present (`.env`, `docker-compose.yml`,
+  `server.env`, `secrets.env`, `ldap.cfg`, `mongodb-init-replica-set.js`);
+- `mongodb-init-replica-set.js` is readable by uid 999. The mongo image runs it
+  as that user when it starts on an empty data directory; if it cannot, mongo
+  exits, the replica set is never created and the app never starts. `deploy.py`
+  installs it 0644 for this reason. glauth and the app's nginx read their files
+  as root.
+
+`python3 verify-backup.py --config PATH` runs only this check, on a restored
+`compose` directory or on a `compose.tar.gz`, and prints an inventory of
+names, modes and owners (never contents). `--unit FILE` compares with a unit
+file other than `/etc/systemd/system/iitmandi-latex-deploy.service`; the
+`LATEX_DEPLOY_UNIT` environment variable does the same for both this and the
+weekly check (`--unit` wins when both are set).
+
 For real disaster recovery, first preserve the broken deployment, stop app
 writes and Redis, restore `app.tar.gz` with numeric ownership to the configured
-app data directory, compare the saved Compose config, restore MongoDB with
-`mongorestore --drop --oplogReplay --gzip --archive`, and restore Redis into a
-fresh Redis data directory from `redis.rdb` (do not leave an old AOF that would
-supersede the RDB). Start Redis and app with the snapshot's tested image and
+app data directory, and restore the saved Compose config as root with
+`tar -xpzf SNAPSHOT/compose.tar.gz -C /srv/iitmandi-latex` (without
+`--numeric-owner`, so files go to the deploy account by name even if its uid
+differs on a new host). Run `python3 operations/verify-backup.py --config
+/srv/iitmandi-latex/compose` and fix what it reports before starting anything,
+for example `chown -R latexiitm_user: compose` or `chmod 644
+compose/mongodb-init-replica-set.js`. Then restore MongoDB with
+`mongorestore --drop --oplogReplay --gzip --archive`. Restore Redis into a
+fresh, empty data directory: the service runs with `--appendonly yes`, which
+ignores a lone `dump.rdb` and starts empty. Copy `redis.rdb` there as
+`dump.rdb` (owner 999), start `redis:7.4-alpine` on that directory once with
+`redis-server --appendonly no`, check `redis-cli DBSIZE`, run `redis-cli CONFIG
+SET appendonly yes`, wait until `redis-cli INFO persistence` shows
+`aof_rewrite_in_progress:0`, then `redis-cli SHUTDOWN`; the normal service then
+starts with the same keys. Start the app with the snapshot's tested image and
 compile-image alias; verify login, existing documents, compilation and downloads
 before reopening access. Review host paths and credentials on a replacement
 host. Never run live restore automatically as a scheduled check.
+
+`compare-profile.py` compares the running server with its versioned Compose
+inputs and changes nothing. It reads `/srv/iitmandi-latex/compose`, `docker
+inspect` of the project's containers and the `deploy/server` folder it is run
+from, then lists by key: where each setting comes from, whether it differs from
+the versioned files, whether the running container still matches its inputs,
+and what the next `deploy.py` run does to it. That last column is a dry run:
+`deploy.py` replaces only `docker-compose.yml`, `server.env` and the
+replica-set script, rewrites `.env` with `LATEX_IMAGE` set (other keys are
+kept, comments and blank lines are not) and keeps everything else, including
+`docker-compose.override.yml`. The dry run covers environment keys (including
+keys only the next `docker-compose.yml` reads, such as those in a newly listed
+env file) and the app's published ports, mounts, memory and CPU limits, and
+names any env file the next `docker-compose.yml` requires that the Compose
+directory lacks. Environment values and private file contents are compared in
+memory and never printed; ports, mounts and CPU/memory limits are shown. Flags
+mark keys that change capacity, proxy ports, the login profile or hold secrets.
+The report ends with the persisted local overrides a deployment must keep, then
+anything that needs attention: a replaced file edited in place, a container
+that is missing, stopped or no longer matches its inputs, a change the next
+deployment makes to the app, an installed override that lags
+`capacity.override.yml`, an installed `deploy.py` that differs from the
+deployed commit's copy, a private file (or an override holding a secret) that
+group or others can access, or a file the script could not read.
+
+Run it as the owner of the Compose directory, the `User=` of
+`iitmandi-latex-deploy.service`. The directory is mode 0700, so no other user
+can read it.
+
+```
+work=$(mktemp -d)
+git -C "$work" init -q
+git -C "$work" fetch -q --depth 1 https://github.com/AcadSecy/iitmandi-latex-deploy.git \
+  "$(cat /srv/iitmandi-latex/deploy/deployed-commit)"
+git -C "$work" checkout -q FETCH_HEAD
+python3 "$work/deploy/server/operations/compare-profile.py"                  # changed keys only
+python3 "$work/deploy/server/operations/compare-profile.py" --all            # every key
+python3 "$work/deploy/server/operations/compare-profile.py" --json --strict  # exit 1 on attention
+rm -rf "$work"
+```
+
+Fetch a candidate commit instead of the deployed one to preview what its
+deployment would change. A candidate's `deploy.py` is then listed as replaced
+by the next deployment, in the notes rather than under attention, because
+`deploy.py` installs its own commit's copy after a successful deployment. The
+script reads the checkout's commit with `git`, so run it from a git checkout as
+above; from a plain copy the commit is unknown and a differing `deploy.py`
+stays an attention item. The script needs `python3-yaml` and Docker access.
+
+To restart Redis, run `docker compose restart redis` in
+`/srv/iitmandi-latex/compose` at a quiet time and let Docker finish, however
+long it takes. It stops Redis cleanly; sessions, acknowledged edits and editor
+places are kept, and the compile queue is unaffected. In the drill, lines typed
+while Redis was away were saved after outages of up to 30 seconds; after 60
+seconds the editor showed Out of sync and they were kept only in that dialog,
+not on the server. Never `docker kill`
+Redis or remove its data. Results and how to repeat the drill:
+[Redis restart and recovery](../../../doc/testing/redis-restart-159.md).
 
 `load-check.py` runs eight disposable no-network / 1 CPU / 1.5 GiB / 256 PID
 sandboxes, compiling a 36-page XeLaTeX document in each. No real project is
@@ -130,3 +241,136 @@ the origin and public `/status` rows still pass.
 `monitor.py` checks only `/status` and the container states. The real-time
 service runs inside the app container, so the monitor stays healthy when only
 the editor path is down. Run `smoke-check.py` to detect that case.
+
+## Mail relay check
+
+`smtp-check.mjs` tests the approved relay with the same `OVERLEAF_EMAIL_*`
+settings, settings file and mail library as the web app, from a throwaway
+container of the deployed image. It never runs inside the live container. Put
+the settings in a private file (`chmod 600`, one `KEY=value` per line, no
+quotes). Run it without a flag first: it connects, starts TLS and logs in, but
+sends nothing. Then run it once with `--send` and `SMTP_CHECK_TO` set: it sends
+one plain-text message and prints the relay host, sender, site URL, the relay's
+reply and the message id. It never prints the recipient, SMTP user or password.
+The full command is at the top of the script.
+
+Outbound port 25 is blocked from this host; use 587 (STARTTLS,
+`OVERLEAF_EMAIL_SMTP_SECURE=false`) or 465 (`OVERLEAF_EMAIL_SMTP_SECURE=true`).
+Set `OVERLEAF_EMAIL_SMTP_NAME=latex.iitmandi.ac.in` so the relay is not greeted
+with a container id. For the live app, keep these keys in `compose/secrets.env`,
+which deployments do not replace.
+
+## Health alerts
+
+`monitor.py` writes each reading to `health.json` and exits 1 while anything is
+unhealthy. Notices are deduplicated per problem in `alert-state.json`: a
+problem is raised once it has failed two checks (about ten minutes) and cleared
+with one recovery notice after two passing checks in a row. A single failed
+check, such as a restart during a deployment, does not alert. A dependency that
+flaps is reported once and recovers once. A second problem during an open
+incident is announced on its own, with the first listed as still failing. An
+open incident is reminded every twelve hours, once for all its problems.
+
+Each notice names the new, still-failing and recovered problems with their
+first and last failing times and number of failing checks, then the current app
+HTTP status, containers, disk, memory, backup age and app image. A stale backup
+with a running app therefore reads as `app HTTP status: 200` and
+`last successful backup: 31.2 h ago`, not as an outage. An app that answers
+with an error reads as, for example, `app HTTP status: 503`; `no response`
+means it did not answer at all. While Docker cannot be inspected, a container
+that was already failing stays open: it is not counted as recovered until
+Docker answers and the container is running again.
+
+Notices always go to the journal (`journalctl -t iitmandi-latex-monitor`) and
+to `alert-events.jsonl`, which also records every delivery attempt. To reach a
+person, copy `alert.env.example` to `/srv/iitmandi-latex/operations/alert.env`
+as the deploy user (mode 0600) and set one or both destinations:
+
+- `ALERT_WEBHOOK_URL`. With `ALERT_WEBHOOK_FORMAT=json` it posts
+  `{"text": ...}` (Slack, Mattermost or Google Chat incoming webhooks); with
+  `text` it posts the plain message with a `Title` header (ntfy).
+- `ALERT_COMMAND`, which runs with the message on standard input and
+  `ALERT_SUBJECT` and `ALERT_KIND` in its environment, for example a mail
+  script. Give the program's absolute path: cron's `PATH` is minimal. It is
+  stopped after 30 seconds.
+
+If `alert.env` exists but cannot be read (for example a copy owned by root) or
+is not UTF-8 text, the checks still run with the default settings and no
+destination, and `alert settings unreadable` is reported as a problem. Its
+contents are never printed.
+
+A notice that cannot be delivered stays queued in `alert-state.json` and is
+retried at the next check, oldest first, so a recovery never arrives before its
+alert. At most twenty undelivered notices are kept; when there are more,
+reminders are dropped first and the oldest alert is always kept. Delivery
+errors never print the webhook URL or the command and its arguments. After any
+change run `python3 monitor.py --test-alert`: it reports each destination and
+exits 1 if one failed or none is configured. It does not change the alert
+state. Other destinations can be added as a sender factory in `SINKS`. No
+destination is configured on the Institute server yet; until one is, alerts
+reach only the journal.
+
+Run `monitor.py` and `--test-alert` only as the deploy user (the `User=` of
+`iitmandi-latex-deploy.service`), who owns `/srv/iitmandi-latex/operations`
+and whose crontab runs the monitor. Files created as root would stop the cron
+run, so the monitor refuses to run as any user other than the owner of that
+directory.
+
+To exercise the monitor without the live service, point it at a disposable
+directory and stack with `LATEX_ROOT`, `MONITOR_STATUS_URL` and
+`MONITOR_CONTAINERS` (comma-separated, app container first).
+
+### Rollout
+
+`deploy.py` does not install the operations scripts, so merging changes nothing
+on the server. After merging, a server administrator, as the deploy user:
+
+1. Copies `monitor.py` and `alert.env.example` from the merged branch into
+   `/srv/iitmandi-latex/operations`, keeping the deploy user as owner. The cron
+   line does not change, so `install-cron.py` need not be run again.
+2. Runs `python3 /srv/iitmandi-latex/operations/monitor.py` once and checks
+   that it prints no Python error and writes `operations/health.json` and
+   `operations/alert-state.json`. It exits 1 while any problem is open.
+3. Checks `journalctl -t iitmandi-latex-monitor --since -15min` after the next
+   two five-minute runs for errors.
+4. Once #23 chooses a destination, creates `alert.env` and runs
+   `python3 monitor.py --test-alert`.
+
+## Restoring onto a replacement host
+
+Tested end to end in [the restore drill](../../../docs/restore-drill.md): a
+snapshot from one host, an empty second host, login and an existing project
+open afterwards, including an edit that was only in Redis at capture time.
+As root, with the snapshot copied to `SNAP` on the new host:
+
+1. Check the files: each sha256 in `SNAP/manifest.json` must match.
+2. Get the images while the next steps run; none is in the snapshot. `docker
+   pull` the app image named in `manifest.json`, then `docker pull` the
+   compile image named in its `org.iitmandi.compile-image` label and `docker
+   tag` it as `TEX_LIVE_DOCKER_IMAGE` from `server.env`, as `deploy.py` does.
+   Pull mongo:8.0, redis:7.4-alpine and glauth/glauth:v2.5.4. This took 525 s
+   in the drill, longer than the data steps.
+3. `tar -xpzf SNAP/compose.tar.gz -C /srv/iitmandi-latex`, then `chmod 644
+   compose/mongodb-init-replica-set.js` (mongo reads it as uid 999 on an empty
+   data directory) and write the new host's address into
+   `compose/site-url.env`. Snapshots taken so far carry the old address and
+   the script as 0600.
+4. `mkdir -p data/app && tar -xpzf SNAP/app.tar.gz --numeric-owner -C data/app`.
+5. Redis: copy `SNAP/redis.rdb` to `data/redis/dump.rdb` in an empty
+   directory and start `redis:7.4-alpine` on it once with `redis-server
+   --appendonly no`. Check `redis-cli DBSIZE`, run `redis-cli CONFIG SET
+   appendonly yes`, wait until `redis-cli INFO persistence` shows
+   `aof_rewrite_in_progress:0`, then `redis-cli SHUTDOWN`. Do not start the
+   service straight on `dump.rdb`: with `--appendonly yes` it starts empty
+   (0 keys in the drill) and recent edits are lost.
+6. In `compose`, `docker compose up -d mongo` and wait for it to be healthy,
+   then `docker exec -i iitmandi-latex-mongo mongorestore --drop --oplogReplay
+   --gzip --archive < SNAP/mongo.archive.gz`. Compare the counts with
+   `SNAP/counts.json`.
+7. `docker compose up -d` and wait for `/status`. Log in, open an existing
+   project, compile it and download it before giving out the address.
+
+Sessions come back with Redis and `secrets.env`, so people stay logged in.
+After a security incident, change `OVERLEAF_SESSION_SECRET` before step 7.
+In the drill, steps 3 to 7 took 230 s for a 280 KB snapshot on a busy shared
+machine; MongoDB restore time grows with the data.

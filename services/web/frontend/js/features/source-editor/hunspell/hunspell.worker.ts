@@ -85,11 +85,20 @@ const createSpellChecker = async ({
 
   FS.writeFile(
     '/dictionaries/extra.dic',
-    await buildAdditionalDictionary(lang, learnedWords)
+    await buildAdditionalDictionary(lang, [])
   )
   const extraDicPtr = stringToNewUTF8('/dictionaries/extra.dic')
   addDic(spellPtr, extraDicPtr)
   _free(extraDicPtr)
+
+  // Learned words are added one by one, not through extra.dic: Hunspell_remove
+  // forgets only words added this way, so a word removed from the dictionary
+  // is flagged again in the open editor instead of after a reload.
+  for (const word of learnedWords) {
+    const wordPtr = stringToNewUTF8(word)
+    addWord(spellPtr, wordPtr)
+    _free(wordPtr)
+  }
 
   const spellChecker: SpellChecker = {
     spell(words) {

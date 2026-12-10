@@ -1,0 +1,55 @@
+\documentclass{article}
+\usepackage[paperwidth=148mm,paperheight=210mm,left=24mm,right=10mm,top=20mm,bottom=8mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{eulervm}
+\usepackage{graphicx,xcolor,tikz,eso-pic}
+\usepackage[normalem]{ulem}
+\pagestyle{empty}
+\definecolor{paper}{RGB}{250,246,232}
+\definecolor{rule}{RGB}{160,188,224}
+\definecolor{margin}{RGB}{222,126,126}
+\definecolor{ink}{RGB}{22,38,116}
+\AddToShipoutPictureBG{\AtPageLowerLeft{\begin{tikzpicture}[x=1mm,y=1mm]
+  \fill[paper] (0,0) rectangle (148,210);
+  \foreach \y in {10,17.5,...,190} \draw[rule,line width=0.4pt] (0,\y) -- (148,\y);
+  \draw[margin,line width=0.6pt] (20,0) -- (20,210);
+\end{tikzpicture}}}
+\newcommand\jw[3]{\raisebox{#2pt}{\rotatebox{#1}{#3}}}
+\pdftrailerid{}
+\pdfsuppresswarningpagegroup=1
+\makeatletter
+\newwrite\gtout
+\immediate\openout\gtout=\jobname.regions
+\AtBeginDocument{\immediate\write\gtout{paper \number\paperwidth\space\number\paperheight}}
+\newsavebox\gtbox
+\providecommand\gtblank{}
+\newcommand\gtrecord[1]{%
+  \edef\gt@write{\noexpand\write\gtout{#1 \noexpand\thepage\space
+    \noexpand\number\noexpand\pdflastxpos\space\noexpand\number\noexpand\pdflastypos\space
+    \number\wd\gtbox\space\number\ht\gtbox\space\number\dp\gtbox}}%
+  \pdfsavepos\gt@write
+  \@expandtwoargs\in@{,#1,}{,\gtblank,}%
+  \ifin@\hbox to \wd\gtbox{\vrule width 0pt height \ht\gtbox depth \dp\gtbox\hss}\else\usebox\gtbox\fi}
+\makeatother
+\newcommand\gtblock[3][\linewidth]{\par\noindent\sbox\gtbox{\parbox[b]{#1}{#3}}\gtrecord{#2}\par}
+\newcommand\gtcentred[3][\linewidth]{\par\noindent\sbox\gtbox{#3}\makebox[#1]{\gtrecord{#2}}\par}
+\newcommand\gtinline[2]{\sbox\gtbox{#2}\gtrecord{#1}}
+\newcommand\gtequation[2]{\par\vspace{3pt}\noindent\refstepcounter{equation}\sbox\gtbox{$\displaystyle #2$}%
+  \makebox[\linewidth]{\hfil\gtrecord{#1}\hfil\llap{\gtinline{#1-number}{(\theequation)}}}\par\vspace{3pt}}
+\begin{document}
+\color{ink}\usefont{T1}{augie}{m}{n}\fontsize{14.4}{21.3}\selectfont
+\setlength\parskip{2.5mm}
+\gtblock{h1}{\hspace*{2mm}\rotatebox{0.20}{\fontsize{20}{24}\selectfont Heat equation on a rod}}
+\gtblock{p1}{\raggedright \jw{-0.66}{0.52}{Take} \jw{1.99}{-0.34}{a} \jw{1.18}{-0.30}{rod} \jw{-1.48}{-0.27}{of} \jw{1.11}{-0.63}{length} \jw{0.70}{-0.27}{$L$} \jw{-1.46}{-0.13}{with} \jw{-0.50}{-0.07}{both} \jw{1.68}{0.76}{ends} \jw{-1.20}{0.88}{held} \jw{0.49}{0.83}{at} \jw{1.39}{0.05}{zero} \jw{-1.10}{0.77}{temperature.} \jw{2.20}{0.22}{The} \jw{-1.69}{0.58}{temperature} \jw{1.17}{0.68}{$u(x,t)$} \jw{2.10}{0.86}{satisfies}}
+\par\noindent\hspace*{10.9mm}\gtinline{e1}{\scalebox{1.08}{\rotatebox{-0.34}{$\displaystyle \frac{\partial u}{\partial t} = \alpha \frac{\partial^2 u}{\partial x^2}, \quad 0 < x < L$}}}\par
+\gtblock{p2}{\raggedright \jw{0.14}{0.01}{with} \jw{1.15}{0.23}{$u(0,t) = u(L,t) = 0$.} \jw{1.43}{0.03}{Separating} \jw{0.40}{0.83}{variables} \jw{1.28}{0.78}{gives}}
+\par\noindent\hspace*{10.6mm}\gtinline{e2}{\scalebox{1.08}{\rotatebox{-1.20}{$\displaystyle u(x,t) = \sum_{n=1}^{\infty} b_n \sin\left(\frac{n \pi x}{L}\right) e^{-\alpha (n \pi / L)^2 t}$}}}\par
+\gtblock{s1}{\hspace*{5mm}\rotatebox{-0.13}{\sout{try a cosine series first}}}
+\gtblock{p3}{\raggedright \jw{-0.92}{-0.43}{The} \jw{-1.64}{-0.70}{coefficients} \jw{-0.08}{0.51}{come} \jw{1.62}{0.84}{from} \jw{0.36}{-0.87}{the} \jw{-1.36}{-0.80}{initial} \jw{1.62}{-0.32}{profile} \jw{0.98}{-0.09}{$f(x)$:}}
+\par\noindent\hspace*{9.7mm}\gtinline{e3}{\scalebox{1.08}{\rotatebox{1.13}{$\displaystyle b_n = \frac{2}{L} \int_0^L f(x) \sin\left(\frac{n \pi x}{L}\right) \, dx$}}}\par
+\gtblock{p4}{\raggedright \jw{0.69}{-0.77}{Two} \jw{0.59}{-0.26}{interior} \jw{2.10}{-0.42}{grid} \jw{-1.14}{0.76}{points} \jw{-0.38}{-0.75}{give} \jw{1.30}{0.75}{the} \jw{-0.03}{-0.60}{matrix}}
+\par\noindent\hspace*{11.9mm}\gtinline{e4}{\scalebox{1.08}{\rotatebox{-0.51}{$\displaystyle A = \begin{pmatrix} 2 & -1 \\ -1 & 2 \end{pmatrix}, \quad \det A = 3$}}}\par
+\gtblock{p5}{\raggedright \jw{-1.12}{-0.82}{Its} \jw{1.68}{-0.48}{eigenvalues} \jw{-1.67}{-0.25}{are} \jw{0.88}{0.89}{1} \jw{-1.27}{0.21}{and} \jw{-1.01}{0.65}{3,} \jw{-0.06}{0.33}{and} \jw{1.49}{0.06}{the} \jw{-0.13}{-0.88}{explicit} \jw{-1.47}{0.35}{scheme} \jw{1.15}{0.14}{stays} \jw{-1.98}{0.44}{stable} \jw{1.54}{0.64}{while}}
+\par\noindent\hspace*{11.0mm}\gtinline{e5}{\scalebox{1.08}{\rotatebox{0.52}{$\displaystyle \frac{\alpha \, \Delta t}{(\Delta x)^2} \le \frac{1}{2}$}}}\par
+\end{document}

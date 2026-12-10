@@ -1,0 +1,43 @@
+\documentclass{article}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{siunitx}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\keep}[1]{\textbf{#1}}
+\begin{document}
+\section{Results}
+
+Table~\ref{tab:mass} lists the masses and Equation~\eqref{eq:energy} gives the energy.
+
+\begin{table}[h]
+  \centering
+  \begin{tabular}{@{}lp{3cm}r@{}}
+    \toprule
+    Item & Note & Mass \\
+    \midrule
+    alpha & first $x_1$ & \unit{kg} \\ % keep this comment
+    beta & \keep{bold} & $\R^2$ \\
+    gamma & plain & 3 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Masses}
+  \label{tab:mass}
+\end{table}
+
+\begin{equation}
+  E = mc^2 \label{eq:energy}
+\end{equation}
+
+\begin{table}[h]
+  \centering
+  \begin{tabular}{|c|c|}
+    \hline
+    One & Two \\
+    \hline
+    left & right \\
+    \hline
+  \end{tabular}
+  \caption{Second}
+  \label{tab:second}
+\end{table}
+\end{document}
