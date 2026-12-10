@@ -1,0 +1,14 @@
+{
+  "name": "iitmandi-latex-load-test",
+  "private": true,
+  "description": "Simulates people editing and compiling at once (issue #22). Not part of the Yarn workspaces; needs no packages.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node load-test.mjs",
+    "accounts": "node create-accounts.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}
