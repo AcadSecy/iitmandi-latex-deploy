@@ -343,5 +343,23 @@ describe('ConversionJobManager', function () {
       expect(left).to.deep.equal([])
       expect(scratchEntries()).to.deep.equal([])
     }, 30_000)
+
+    it('cancels the real worker while a Poppler tool runs, leaving no processes or scratch', async function () {
+      await makeManager('real')
+      const path = upload()
+      fs.copyFileSync(Path.join(FIXTURES, 'mixed-scan.pdf'), path)
+      const job = await start('user-a', path)
+      const dir = job.dir
+      const processes = () =>
+        execFileSync('ps', ['-eo', 'args='], { encoding: 'utf8' })
+          .split('\n')
+          .filter(line => line.includes(dir))
+      // Poppler's tools run in process groups of their own, under the worker
+      await waitFor(() => processes().some(line => /^pdf\w+ /.test(line)))
+      expect(await manager.cancel('user-a', job.id)).to.equal(true)
+      expect(manager.get('user-a', job.id)).to.equal(null)
+      expect(processes()).to.deep.equal([])
+      expect(scratchEntries()).to.deep.equal([])
+    }, 30_000)
   })
 })
