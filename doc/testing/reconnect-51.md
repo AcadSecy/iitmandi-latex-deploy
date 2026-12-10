@@ -1,0 +1,95 @@
+# Reconnect and unsaved-change baseline
+
+The editor retains pending and in-flight operations in the browser. `UnsavedDocsProvider` checks pending state, warns on unload and locks the editor after a configured stall. The default threshold in the code depends on the connection rollout and account tier. The existing `intermittent-connection-improvements` rollout can store the original document and queued operations in tab-scoped session storage. It keys the records by account, project and document, clears them when acknowledged, and clears the active tab's records on sign-out. The test below uses a disposable document and two signed-in accounts to establish what survives a temporary transport interruption.
+
+## Observed behavior
+
+The fixture ran against a loopback-only test deployment on the Institute amd64 server at image revision `0cf789ca2328f64addc3b15266b062c5fe661e2b`. The spelling and reference changes were outside the test. The inspected connection manager, unsaved-context and editor transport files matched `staging` at `ef2bb8a264`.
+
+1. The owner typed a marker and the document service acknowledged content containing it.
+2. The owner's browser lost its socket and HTTP connectivity. It accepted another text edit in memory, while the server ZIP lacked that marker. The unsaved `beforeunload` handler cancelled a synthetic unload event.
+3. The second account inserted a different comment at the same document position while still connected. The server recorded that edit.
+4. When the first browser reconnected, both new markers appeared exactly once in the server copy. The owner downloaded the source ZIP and reloaded the editor, with both markers still present.
+
+[Headless recording](evidence/issue51-reconnect.webm) · [Repeatable browser fixture](fixtures/reconnect-51.mjs).
+
+Earlier test iterations hit the download rate limit while polling the ZIP endpoint. The fixture now polls the test stack's document service and downloads the ZIP at the proof points.
+
+## Running editor with local download
+
+A headless, two-account run on the Institute amd64 test stack used the cached `0cf789ca` server and a locally built frontend containing draft commits `2e63539d` and `def0f85f`. The published candidate images still need separate validation.
+
+- During a short interruption, the warning identified changes in `main.tex` waiting to sync. The server ZIP lacked the pending edit, and the editor offered a UTF-8 `unsaved-main.tex` containing it. The warning cleared after both users' inserts reached the server once and survived reload.
+- During a second interruption longer than 33 seconds, both users replaced the same line. The editor locked and the local download still contained the disconnected user's replacement. The unload warning fired. A forced reload after the outage kept the other user's replacement on the server. The local replacement was available in the download.
+- An earlier run verified the local download and timed out waiting for the first edit to sync after a synthetic unload event during the short outage. The revised fixture checks unload during the long-outage case and exercises the existing retry action when shown.
+
+## Reproduce
+
+Start an isolated test stack with its own MongoDB, Redis and synthetic LDAP accounts. Bind it to loopback and use a container name such as `latex51-candidate`. If the test stack is remote, open a loopback SSH tunnel. The fixture requires two generated `username password` lines in a private file. The second listed account becomes project owner, and the first becomes the invited editor. Use an address from the disposable LDAP domain. The fixture grants the invited editor membership to the newly created synthetic project. It requires Playwright, headless Chrome, Python 3 and Docker access to the isolated container.
+
+```bash
+LATEX_PREVIEW_URL=http://127.0.0.1:18082 \
+LATEX_PREVIEW_CONTAINER=latex51-candidate \
+LATEX_PREVIEW_ACCOUNTS=/path/to/disposable-ldap-accounts.txt \
+LATEX_PREVIEW_COLLABORATOR_EMAIL=b00001@students.iitmandi.ac.in \
+LATEX_PREVIEW_VIDEO_DIR=/tmp/latex51-recordings \
+CHROME_BIN="$(command -v google-chrome)" \
+node doc/testing/fixtures/reconnect-51.mjs
+```
+
+Set `PLAYWRIGHT_MODULE` to the installed Playwright package path if it is outside this repository. Set `LATEX_PREVIEW_SSH` to the test host's SSH alias if Docker runs remotely. Only the synthetic test container should match `LATEX_PREVIEW_CONTAINER`.
+
+## Acceptance matrix with access changes
+
+[`fixtures/reconnect-51-matrix.mjs`](fixtures/reconnect-51-matrix.mjs) runs the remaining cases in one headless Chrome session against a loopback-only test stack on the Institute amd64 host. The server image is the CI image for `ef2bb8a264` with this branch's frontend rebuilt from source. Three generated local accounts take part: the project owner, a collaborator who joins through the normal invite and dashboard accept, and an unrelated account. Read-only and removal go through the owner's member routes, so permissions are exercised as in production. Network loss is Playwright's offline mode plus closing the editor socket. An in-flight edit is one whose update left the browser and was held back at the socket, so it is never acknowledged.
+
+The run on 7 December 2026, with the frontend at `6c10f3c4`, passed 84 checks with none failing. It also recorded 13 observations, such as which dialog appeared. The same access cases on `3d6e397e`, before the change below, failed 4 checks. Each failure was a download still offered after removal or after the session changed.
+
+![Removed while offline, before and after](evidence/issue51-removed-before-after.png)
+
+| Case | Result |
+| --- | --- |
+| Short outage | Warning names `main.tex`. The download is `unsaved-main.tex`, byte-identical to the editor buffer and to the server copy after reconnect, UTF-8 without a byte-order mark, with Hindi and accented text intact. The editor replaces emoji with U+FFFD before the text reaches the buffer, so the download holds U+FFFD too. Leaving the page raises the browser's leave-page dialog. The edit is saved once, then the warning and download clear. |
+| No buffer | 17 seconds offline with no edits: no warning, no download, no leave-page warning. |
+| In flight only | While still connected, the saving warning appears after 15 seconds with the download. The download matches the buffer; the edit is saved once after release. |
+| Two accounts | The offline download holds only the local edit. After reconnect both edits are on the server once, the ZIP's `main.tex` matches the server, both editors converge and reload keeps both. |
+| Different document | Each document gets its own warning and its own `unsaved-` file with only its text. Selecting `sample.bib` while `main.tex` is pending offline shows the loading panel until the connection returns, and the `main.tex` copy stays available. |
+| Longer outage | The editor locks after about 32 seconds. The download is still byte-identical at 75 seconds, and the edit is saved once after reconnect. |
+| In flight past the 45 second timeout | The download is offered at first. After the timeout the editor shows its out-of-sync dialog instead, which lists the local text under Show Local File Contents. Reopening loads the server copy without that edit. It is never applied twice. |
+| Forced reload | Both accounts replace the same line while one is offline. The download holds the local replacement. After a forced reload the server text wins and the local replacement is gone, so the downloaded file is the only copy. Nothing is kept in local storage, session storage, IndexedDB or the cache. |
+| Read-only | After the owner makes the collaborator read-only during the outage, the edit is not applied, the out-of-sync dialog appears, no download is offered and the editor stays read-only after reload. |
+| Removed while connected | The removal notice appears and the download is withdrawn. The held edit never reaches the server. |
+| Removed while offline | On reconnect the server turns the session away. The edit is not applied, no download is offered and the project returns 403. |
+| Session ends or another account signs in | While edits are pending offline, another tab signs out, or signs out and signs in as the unrelated account. On reconnect the download is withdrawn and the edit is not applied under either account. |
+| Different account | The unrelated account in the same browser sees no warning, no download and no earlier text in browser storage, and cannot open the first project. |
+
+The first matrix run, on `3d6e397e`, found that a collaborator removed while offline still had the download after reconnecting. The real-time service rejects that session as not authorized, the same as a signed-out session or one that now belongs to another account. The download is now withdrawn when the connection is rejected that way, when the project is deleted and when the removal event arrives. A maintenance restart keeps it.
+
+Eleven component tests pass in headless Electron. Four of them cover the withdrawal, and three of those four fail without the change.
+
+## Limits
+
+- This is not offline-first reconciliation. When overlapping edits meet a forced reload, the server's text wins and the local text survives only in the downloaded file.
+- Once the server turns the session away, the user's own unsynced text is no longer offered as a file, including when their session simply expired. It stays visible in the open tab until the page is left.
+- An edit in flight past the 45 second timeout is recoverable only from the out-of-sync dialog.
+- Nothing is stored in the browser by default. The upstream `intermittent-connection-improvements` rollout is off here, since the settings carry no override for it. Its tab-storage policy needs a review of expiry, size, shared devices and recovery eligibility before it is enabled. Its toolbar download during a stalled connection does not check access, so that needs the same rule before it is enabled.
+
+## Reproduce the matrix
+
+Start a disposable stack bound to loopback, register three local accounts in it, and list them as `email password` lines in a private file: owner, collaborator, unrelated account.
+
+```bash
+LATEX_PREVIEW_URL=http://127.0.0.1:18077 \
+LATEX_PREVIEW_ACCOUNTS=/path/to/three-accounts.txt \
+LATEX_PREVIEW_OUT=/tmp/reconnect-51-matrix \
+LATEX_PREVIEW_VIDEO_DIR=/tmp/reconnect-51-matrix/video \
+node doc/testing/fixtures/reconnect-51-matrix.mjs
+```
+
+Set `LATEX_PREVIEW_ONLY` to a comma-separated list of case prefixes, such as `S8,S10b`, to run part of the matrix. Results go to `results.json` in the output folder.
+
+## Still open on #51
+
+- The editor has no saved state. It shows saving after 15 seconds, waiting to sync while disconnected, and the lock once unsaved changes stall, and shows nothing once the server acknowledges. It never claims Saved early, but there is no positive saved signal yet.
+- The matrix ran on a frontend rebuilt from this branch over the `ef2bb8a264` CI image, not on an image published by CI for this branch.
+- Overlapping replacements that meet on reconnect without a reload were not run. The two-account case uses inserts at the same position, and the forced reload case uses replacements.
