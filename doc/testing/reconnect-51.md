@@ -88,6 +88,8 @@ node doc/testing/fixtures/reconnect-51-matrix.mjs
 
 Set `LATEX_PREVIEW_ONLY` to a comma-separated list of case prefixes, such as `S8,S10b`, to run part of the matrix. Results go to `results.json` in the output folder.
 
+The fixture changes and removes the collaborator's access with plain PUT and DELETE requests to the member routes. That works on a loopback stack. The Institute proxy refuses both methods (#231), so the matrix cannot run against the public address as written. The local copy itself sends no request: the browser builds the file from the text it holds.
+
 ## Checks for the 23 November list
 
 The review on #51 listed what had to pass before this left draft. The browser matrix above is the evidence from the running platform. The frontend tests below repeat each check that does not need a server, so they run on every pull request without one:
