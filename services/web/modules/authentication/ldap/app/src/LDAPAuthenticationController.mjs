@@ -83,6 +83,16 @@ const LDAPAuthenticationController = {
           }
           if (info.redir != null) {
             return res.json({ redir: info.redir })
+          } else if (status >= 500) {
+            // The directory could not be reached, timed out or failed TLS, so
+            // the password was never checked. Saying it was wrong would send
+            // people to reset a password that works.
+            return res.status(503).json({
+              message: {
+                type: 'error',
+                text: req.i18n.translate('ldap_directory_unavailable'),
+              },
+            })
           } else {
             res.status(status || info.status || 401)
             delete info.status

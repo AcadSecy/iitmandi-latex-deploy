@@ -1612,6 +1612,7 @@
   "layout_options": "Layout options",
   "ldap": "LDAP",
   "ldap_create_admin_instructions": "Choose an email address for the first __appName__ admin account. This should correspond to an account in the LDAP system. You will then be asked to log in with this account.",
+  "ldap_directory_unavailable": "Sign-in is unavailable because the login directory is not answering. Your password has not changed. Please try again in a few minutes.",
   "learn": "Learn",
   "learn_latex": "Learn LaTeX",
   "learn_more": "Learn more",
