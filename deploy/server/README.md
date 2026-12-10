@@ -51,9 +51,16 @@ minute more, and users have to reload the page themselves.
 has the measurements and a proposed deployment window.
 
 Before it changes `compose/`, each deployment attempt copies it to
-`/srv/iitmandi-latex/deploy/before-<date>-<time>-<suffix>/compose`. These
-copies are not pruned automatically. `last-success.json` records, as
-`config_backup`, the copy taken before the current image went live.
+`/srv/iitmandi-latex/deploy/before-<date>-<time>-<suffix>/compose`. Each copy
+holds `secrets.env` and `ldap.env` too, so after making one the deployment
+deletes all but the newest 14. `last-success.json` records, as
+`config_backup`, the copy taken before the current image went live; that copy
+is kept however old it is.
+
+A candidate whose app keeps restarting (at least 3 restarts) fails after 3
+minutes, with the app's last log lines, instead of after the full 15-minute
+wait for `/status`. After a reboot the app also restarts a few times until
+MongoDB has a primary; that normally ends well within those 3 minutes.
 
 A maintainer can dispatch the workflow on a candidate branch and explicitly
 install its tested commit with `python3 /srv/iitmandi-latex/deploy.py --commit
