@@ -58,7 +58,8 @@ function NewProjectButton({
   align = 'start',
 }: NewProjectButtonProps) {
   const { t } = useTranslation()
-  const { templateLinks, githubSyncEnabled } = getMeta('ol-ExposedSettings')
+  const { templateLinks, githubSyncEnabled, conversionPilot } =
+    getMeta('ol-ExposedSettings')
   const [modal, setModal] =
     useState<Nullable<NewProjectButtonModalVariant>>(null)
   const portalTemplates = getMeta('ol-portalTemplates') || []
@@ -172,6 +173,14 @@ function NewProjectButton({
     onClick: (e: React.MouseEvent) => void
   }> = importProjectFromGithubMenu?.import.default
 
+  // PDF to LaTeX (#144), only when the conversion pilot is enabled
+  const [newProjectConversionMenu] = !conversionPilot
+    ? []
+    : importOverleafModules('newProjectConversionMenu')
+  const ConversionMenu: JSXElementConstructor<{
+    onClick: (e: React.MouseEvent) => void
+  }> = newProjectConversionMenu?.import.default
+
   return (
     <>
       <OLDropdown
@@ -254,6 +263,18 @@ function NewProjectButton({
                     handleModalMenuClick(e, {
                       modalVariant: 'import_from_github',
                       dropdownMenuEvent: 'import-from-github',
+                    })
+                  }
+                />
+              </li>
+            )}
+            {ConversionMenu && (
+              <li role="none">
+                <ConversionMenu
+                  onClick={e =>
+                    handleModalMenuClick(e, {
+                      modalVariant: 'conversion_pilot',
+                      dropdownMenuEvent: 'conversion-pilot',
                     })
                   }
                 />

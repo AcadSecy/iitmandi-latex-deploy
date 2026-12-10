@@ -5,7 +5,7 @@ import {
   Prec,
   EditorSelection,
 } from '@codemirror/state'
-import { EditorView, showTooltip, Tooltip, keymap } from '@codemirror/view'
+import { EditorView, showTooltip, Tooltip } from '@codemirror/view'
 import { Word, Mark, getMarkAtPosition } from './spellchecker'
 import { debugConsole } from '@/utils/debugging'
 import {
@@ -88,6 +88,15 @@ const handleContextMenuEvent = (event: MouseEvent, view: EditorView) => {
   })
 }
 
+// Ctrl+Space or Alt+Space, with exactly one of the two and no other modifier.
+// The physical key is checked too: Alt+Space types a no-break space on macOS.
+const isSpellingShortcut = (event: KeyboardEvent) =>
+  (event.key === ' ' || event.code === 'Space') &&
+  event.ctrlKey !== event.altKey &&
+  !event.shiftKey &&
+  !event.metaKey &&
+  !event.isComposing
+
 const handleShortcutEvent = (view: EditorView) => {
   const targetMark = getMarkAtPosition(view, view.state.selection.main.from)
 
@@ -151,11 +160,16 @@ export const spellingMenuField = StateField.define<Tooltip | null>({
         contextmenu: handleContextMenuEvent,
         click: handleClickEvent,
       }),
+      // A keydown handler, not a keymap: CodeMirror runs every keymap inside
+      // one default-precedence keydown handler, where the reference picker's
+      // Ctrl-Space and Alt-Space (also highest, but registered earlier) would
+      // always open autocomplete first. Outside a flagged word this returns
+      // false, so those bindings still get the keys.
       Prec.highest(
-        keymap.of([
-          { key: 'Ctrl-Space', run: handleShortcutEvent },
-          { key: 'Alt-Space', run: handleShortcutEvent },
-        ])
+        EditorView.domEventHandlers({
+          keydown: (event, view) =>
+            isSpellingShortcut(event) && handleShortcutEvent(view),
+        })
       ),
     ]
   },

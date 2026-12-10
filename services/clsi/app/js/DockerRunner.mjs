@@ -32,6 +32,21 @@ function maxPausedMs() {
   return Settings.clsi?.docker?.maxPausedTime ?? 10 * 60 * 1000
 }
 
+// A slow Docker daemon can answer the wait request for a container long after
+// the container has exited, so the state of a container we are waiting for is
+// also checked this often. 0 turns the check off.
+function exitCheckIntervalMs() {
+  return Settings.clsi?.docker?.exitCheckInterval ?? 5000
+}
+
+// Docker answers that the container "is not running" (HTTP 409) when asked to
+// run a command in, or kill, a container that has exited. Docker 29 says
+// "cannot kill container: <name>: container <id> is not running"; older
+// versions said "Cannot kill container <id> is not running".
+function isNotRunningError(error) {
+  return /is not running/.test(error?.message ?? '')
+}
+
 // Calls a callback-style dockerode method and returns a promise.
 function dockerCall(object, method, ...args) {
   return new Promise((resolve, reject) => {
@@ -155,29 +170,28 @@ const DockerRunner = {
       DockerRunner._stop(containerId).then(() => callback(), callback)
       return
     }
-    DockerRunner._kill(containerId, callback)
+    DockerRunner._kill(containerId, error =>
+      error != null ? callback(error) : callback()
+    )
   },
 
+  // Calls back with whether the container was running when it was killed.
   _kill(containerId, callback) {
     logger.debug({ containerId }, 'sending kill signal to container')
     const container = dockerode.getContainer(containerId)
     container.kill(error => {
-      if (
-        error != null &&
-        error.message != null &&
-        error.message.match(/Cannot kill container .* is not running/)
-      ) {
+      if (isNotRunningError(error)) {
         logger.warn(
           { err: error, containerId },
           'container not running, continuing'
         )
-        error = null
+        return callback(null, false)
       }
       if (error != null) {
         logger.error({ err: error, containerId }, 'error killing container')
         callback(error)
       } else {
-        callback()
+        callback(null, true)
       }
     })
   },
@@ -493,10 +507,14 @@ const DockerRunner = {
       paused: false,
       stopping: null,
       stoppedCleanly: false,
+      // whether a stop reached the running container (see _stop)
+      interrupted: false,
+      finished: false,
       remainingMs: timeout,
       runningSince: Date.now(),
       timeoutId: null,
       pausedTimeoutId: null,
+      exitCheckTimeoutId: null,
     }
     entry.startTimer = () => {
       entry.runningSince = Date.now()
@@ -514,15 +532,58 @@ const DockerRunner = {
     entry.startTimer()
 
     const finish = (...args) => {
+      entry.finished = true
       entry.clearTimers()
+      clearTimeout(entry.exitCheckTimeoutId)
       if (runningContainers.get(containerId) === entry) {
         runningContainers.delete(containerId)
       }
       callback(...args)
     }
 
+    // Reports the exit of the container, as learnt from the wait request, its
+    // state or the stop, whichever comes first. A compile counts as timed out
+    // only if the stop reached the running container: one that exited on its
+    // own keeps its exit code, even if the daemon was too slow to say so
+    // before the time ran out.
+    entry.exited = exitCode => {
+      if (entry.finished) {
+        return
+      }
+      if (entry.timedOut && entry.interrupted) {
+        logger.debug({ containerId }, 'docker container timed out')
+        const error = new Error('container timed out')
+        error.timedout = true
+        error.stoppedCleanly = entry.stoppedCleanly
+        return finish(error)
+      }
+      logger.debug({ containerId, exitCode }, 'docker container returned')
+      finish(null, exitCode, { stoppedCleanly: entry.stoppedCleanly })
+    }
+
+    const scheduleExitCheck = () => {
+      const intervalMs = exitCheckIntervalMs()
+      if (!(intervalMs > 0)) {
+        return
+      }
+      entry.exitCheckTimeoutId = setTimeout(async () => {
+        await DockerRunner._reportIfExited(containerId, container, entry)
+        if (!entry.finished) {
+          scheduleExitCheck()
+        }
+      }, intervalMs)
+    }
+    scheduleExitCheck()
+
     logger.debug({ containerId }, 'waiting for docker container')
     container.wait((error, res) => {
+      if (entry.finished) {
+        logger.debug(
+          { containerId, err: error },
+          'wait request answered after the exit was reported'
+        )
+        return
+      }
       if (error?.statusCode === 404 && options.HostConfig.AutoRemove) {
         logger.debug(
           { containerId },
@@ -534,26 +595,54 @@ const DockerRunner = {
         logger.warn({ err: error, containerId }, 'error waiting for container')
         return finish(error)
       }
-      if (entry.timedOut) {
-        logger.debug({ containerId }, 'docker container timed out')
-        error = new Error('container timed out')
-        error.timedout = true
-        error.stoppedCleanly = entry.stoppedCleanly
-        finish(error)
-      } else {
-        logger.debug(
-          { containerId, exitCode: res.StatusCode },
-          'docker container returned'
-        )
-        finish(null, res.StatusCode, { stoppedCleanly: entry.stoppedCleanly })
-      }
+      entry.exited(res.StatusCode)
     })
+  },
+
+  // Resolves with the exit code of a container that has exited, or with null
+  // while it runs or when the daemon cannot say.
+  async _exitCodeIfExited(containerId, container) {
+    let info
+    try {
+      info = await dockerCall(container, 'inspect')
+    } catch (err) {
+      logger.debug({ err, containerId }, 'could not inspect container')
+      return null
+    }
+    const state = info?.State
+    if (state?.Running === false && state.Status === 'exited') {
+      return state.ExitCode
+    }
+    return null
+  },
+
+  // Reports the exit of a container we are waiting for if it has exited, for
+  // when the daemon has not answered the wait request yet. Resolves with
+  // whether it had exited.
+  async _reportIfExited(containerId, container, entry) {
+    const exitCode = await DockerRunner._exitCodeIfExited(
+      containerId,
+      container
+    )
+    if (exitCode == null) {
+      return false
+    }
+    if (!entry.finished) {
+      logger.warn(
+        { containerId, exitCode },
+        'container has exited, but the docker daemon has not answered the wait request'
+      )
+      entry.exited(exitCode)
+    }
+    return true
   },
 
   // Stops a container we are waiting for: the TeX engines finish the PDF with
   // the pages typeset so far (GracefulStop.js), then the container is killed.
   // Records in the entry whether the files in the compile directory are
-  // complete. Repeated calls share the first stop.
+  // complete, and whether the stop reached the running container: a slow
+  // daemon can leave the container we are waiting for exited long before it
+  // answers the wait request. Repeated calls share the first stop.
   _stop(containerId) {
     const entry = runningContainers.get(containerId)
     if (!entry) {
@@ -563,6 +652,14 @@ const DockerRunner = {
       entry.stopping = (async () => {
         entry.clearTimers()
         const container = dockerode.getContainer(containerId)
+        if (await DockerRunner._reportIfExited(containerId, container, entry)) {
+          return
+        }
+        // The compile counts as stopped from here on, unless Docker says
+        // that the container was no longer running for both the stop script
+        // and the kill.
+        entry.interrupted = true
+        let scriptReachedIt = true
         try {
           if (entry.paused) {
             // a paused container can neither run a command nor be killed
@@ -574,10 +671,23 @@ const DockerRunner = {
         } catch (err) {
           logger.warn({ err, containerId }, 'graceful stop failed')
           entry.stoppedCleanly = false
+          scriptReachedIt = !isNotRunningError(err)
         }
-        await dockerCall(DockerRunner, '_kill', containerId).catch(err => {
+        const killReachedIt = await dockerCall(
+          DockerRunner,
+          '_kill',
+          containerId
+        ).catch(err => {
           logger.warn({ err, containerId }, 'failed to kill container')
+          // it may have
+          return true
         })
+        if (!scriptReachedIt && !killReachedIt) {
+          // it exited on its own: report its own exit code without waiting
+          // any longer for the daemon to answer the wait request
+          entry.interrupted = false
+          await DockerRunner._reportIfExited(containerId, container, entry)
+        }
       })()
     }
     return entry.stopping

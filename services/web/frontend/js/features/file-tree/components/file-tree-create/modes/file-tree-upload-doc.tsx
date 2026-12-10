@@ -23,6 +23,11 @@ import {
   FolderUploadConflicts,
 } from '@/features/file-tree/components/file-tree-create/file-tree-upload-conflicts'
 import getMeta from '@/utils/meta'
+import {
+  getUploadRefusal,
+  getUploadRequest,
+  uploadRequestHeaders,
+} from '@/shared/utils/upload-refusal'
 import { useActiveOverallTheme } from '@/shared/hooks/use-active-overall-theme'
 
 export default function FileTreeUploadDoc() {
@@ -168,9 +173,7 @@ export default function FileTreeUploadDoc() {
         // use the basic XHR uploader
         .use(XHRUpload, {
           endpoint,
-          headers: {
-            'X-CSRF-TOKEN': getMeta('ol-csrfToken'),
-          },
+          headers: uploadRequestHeaders(),
           // limit: maxConnections || 1,
           limit: 1,
           fieldName: 'qqfile', // "qqfile" field inherited from FineUploader
@@ -198,19 +201,18 @@ export default function FileTreeUploadDoc() {
         })
         // handle upload errors
         .on('upload-error', (file, error, response) => {
-          switch (response?.status) {
-            case 429:
-              setError('rate-limit-hit')
-              break
-
-            case 403:
-              setError('not-logged-in')
-              break
-
-            default:
-              debugConsole.error(error)
-              setError(response?.body?.error || 'generic_something_went_wrong')
-              break
+          // a 403 that is not the app's own (an HTML page from a proxy's
+          // security filter) and a 413 from any layer are explained, and do
+          // not send the user to the login page
+          const refusal = getUploadRefusal(
+            response?.status,
+            getUploadRequest(error)
+          )
+          if (refusal) {
+            setError(refusal)
+          } else {
+            debugConsole.error(error)
+            setError(response?.body?.error || 'generic_something_went_wrong')
           }
         })
     )

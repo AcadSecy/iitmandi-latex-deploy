@@ -394,6 +394,7 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
       askAiManaged: ['local', 'api'].includes(Settings.askAi?.managed?.mode),
       storageQuotaEnabled: Settings.storageQuota?.defaultMB > 0,
       shareLinksCanEdit: Settings.shareLinksCanEdit !== false,
+      methodOverride: Settings.methodOverride === true,
       trashRetentionDays: Settings.retention?.trashDays || 0,
       projectUploadTimeout: Settings.projectUploadTimeout,
       recaptchaSiteKey: Settings.recaptcha?.siteKey,
@@ -432,6 +433,7 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
       githubSyncEnabled: Features.hasFeature('github-sync'),
       zoteroEnabled: !!Settings.zotero?.clientKey && !!Settings.zotero?.clientSecret,
       enablePandocConversions: Settings.enablePandocConversions,
+      conversionPilot: Settings.conversionPilot,
       mixpanelLabsToken:
         Settings.labs?.enable && Settings.analytics?.mixpanel?.labsToken,
     }

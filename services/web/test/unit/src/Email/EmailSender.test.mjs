@@ -155,6 +155,26 @@ describe('EmailSender', function () {
       expect(ctx.sesClient.sendMail).to.have.been.called
     })
 
+    it('should not write the mail settings or SMTP password to the console', async function (ctx) {
+      ctx.Settings.email.parameters.auth = {
+        user: 'mailer@example.com',
+        pass: 'smtp-password-never-logged',
+      }
+      const methods = ['log', 'info', 'warn', 'error', 'debug']
+      const spies = methods.map(method =>
+        vi.spyOn(console, method).mockImplementation(() => {})
+      )
+      let printed
+      try {
+        await ctx.EmailSender.promises.sendEmail(ctx.opts)
+        printed = spies.flatMap(spy => spy.mock.calls)
+      } finally {
+        spies.forEach(spy => spy.mockRestore())
+      }
+      expect(ctx.sesClient.sendMail).to.have.been.called
+      expect(printed).to.deep.equal([])
+    })
+
     it('should not check the rate limiter when there is no sendingUser_id', async function (ctx) {
       ctx.EmailSender.sendEmail(ctx.opts, () => {
         expect(ctx.sesClient.sendMail).to.have.been.called

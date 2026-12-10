@@ -118,9 +118,54 @@ def status_urls(published):
     return sorted(urls)
 
 
+# Each deployment attempt copies compose/ to a before-* directory first. Keep
+# the newest ones, and always the copy last-success.json names for a rollback.
+KEEP_CONFIG_COPIES = 14
+# A candidate that keeps crashing at start is reported after this many seconds
+# instead of after 15 minutes. It must also have restarted this many times. A
+# few restarts early on are normal: after a reboot the app restarts until
+# MongoDB has a primary.
+CRASH_LOOP_AFTER = 180
+CRASH_LOOP_RESTARTS = 3
+
+
+def prune_config_copies():
+    """Delete before-* copies beyond the newest KEEP_CONFIG_COPIES.
+
+    The copy that last-success.json records as config_backup is kept however
+    old it is, since a manual rollback restores from it.
+    """
+    try:
+        named = Path(json.loads((STATE / "last-success.json").read_text())["config_backup"]).parent
+    except (OSError, ValueError, KeyError, TypeError):
+        named = None
+    copies = sorted((path for path in STATE.glob("before-*")
+                     if path.is_dir() and not path.is_symlink()), key=lambda path: path.name)
+    for old in copies[:-KEEP_CONFIG_COPIES]:
+        if old != named:
+            try:
+                shutil.rmtree(old)
+            except OSError as error:
+                print(f"could not delete old configuration copy {old.name}: {error}", flush=True)
+
+
+def app_log_tail(lines=15):
+    """Return the app container's last log lines, each cut to 300 characters."""
+    try:
+        output = subprocess.run(["docker", "logs", "--tail", str(lines), "iitmandi-latex"],
+                                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                timeout=30).stdout or ""
+    except (OSError, subprocess.SubprocessError):
+        return "(the app's log could not be read)"
+    return "\n".join("    " + line[:300] for line in output.splitlines()[-lines:])
+
+
 def wait_ready(image):
-    inspection_format = "{{.Config.Image}} {{.State.Running}} {{json .NetworkSettings.Ports}}"
-    deadline = time.monotonic() + 900
+    inspection_format = ("{{.RestartCount}} {{.Config.Image}} {{.State.Running}} "
+                         "{{json .NetworkSettings.Ports}}")
+    started = time.monotonic()
+    deadline = started + 900
+    first_restarts = None
     while time.monotonic() < deadline:
         try:
             result = run("docker", "inspect", "-f", inspection_format,
@@ -128,7 +173,7 @@ def wait_ready(image):
         except (OSError, subprocess.CalledProcessError):
             pass
         else:
-            actual, running, published = result.strip().split(" ", 2)
+            restarts, actual, running, published = result.strip().split(" ", 3)
             if actual == image and running == "true":
                 for url in status_urls(json.loads(published)):
                     try:
@@ -137,6 +182,17 @@ def wait_ready(image):
                                 return
                     except OSError:
                         continue
+            if actual == image:
+                restarts = int(restarts)
+                if first_restarts is None or restarts < first_restarts:
+                    first_restarts = restarts  # first look, or a new container
+                elapsed = time.monotonic() - started
+                if (restarts - first_restarts >= CRASH_LOOP_RESTARTS
+                        and elapsed >= CRASH_LOOP_AFTER):
+                    raise RuntimeError(
+                        f"app keeps restarting ({restarts - first_restarts} restarts in "
+                        f"{elapsed:.0f} s) and never answered /status; its last log lines:\n"
+                        + app_log_tail())
         time.sleep(5)
     raise RuntimeError("app did not become ready within 15 minutes")
 
@@ -198,6 +254,7 @@ def deploy(commit=None):
             backup = Path(tempfile.mkdtemp(prefix=time.strftime("before-%Y%m%d-%H%M%S-"),
                                            dir=STATE)) / "compose"
             shutil.copytree(COMPOSE, backup)
+            prune_config_copies()
             old_image = current.get("LATEX_IMAGE")
             if old_image == image:
                 # A first install names the candidate in .env so that mongo, redis and

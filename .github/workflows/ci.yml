@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       cypress_only:
-        description: "Run only the Cypress component tests (mobile layout and PDF preview)"
+        description: "Run only the Cypress component tests (mobile layout, PDF preview, unsaved changes and spelling)"
         type: boolean
         default: false
       zip_only:
@@ -46,6 +46,7 @@ jobs:
       clsi: ${{ steps.areas.outputs.clsi }}
       git_bridge: ${{ steps.areas.outputs.git_bridge }}
       zip_portability: ${{ steps.areas.outputs.zip_portability }}
+      load_test: ${{ steps.areas.outputs.load_test }}
       base: ${{ steps.areas.outputs.base }}
     steps:
       - id: areas
@@ -55,7 +56,7 @@ jobs:
           ALL: ${{ inputs.all }}
           ZIP_ONLY: ${{ inputs.zip_only }}
         run: |
-          AREAS="branding templates web clsi git_bridge zip_portability"
+          AREAS="branding templates web clsi git_bridge zip_portability load_test"
           if [ "$ZIP_ONLY" = true ]; then
             for area in $AREAS; do
               if [ "$area" = zip_portability ]; then value=true; else value=false; fi
@@ -95,6 +96,7 @@ jobs:
           area clsi "^(services/clsi/|server-ce/|deploy/iitmandi/texlive/|$deps)"
           area git_bridge '^services/git-bridge/'
           area zip_portability '^doc/testing/'
+          area load_test '^tools/load-test/'
 
   zip-portability:
     name: ZIP portability verification
@@ -106,6 +108,21 @@ jobs:
       - uses: actions/checkout@v5
       - name: ZIP verification regression tests
         run: python3 -m unittest discover -s doc/testing -p 'test_zip_verification.py' -v
+
+  load-test:
+    name: Load test tool
+    needs: changes
+    if: needs.changes.outputs.load_test == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Unit tests (socket.io packets, sessions, waiting room, login pace, report)
+        run: node --test 'tools/load-test/test/*.test.mjs'
 
   branding:
     name: Branding and stylesheets
@@ -282,7 +299,7 @@ jobs:
       # The upstream repository does not publish its ESLint, Stylelint or
       # Prettier configuration, so linting is not part of CI yet.
 
-      - name: Unit tests (rebranded backend code and compile queue)
+      - name: Unit tests (rebranded backend code, compile queue and personal dictionary)
         working-directory: services/web
         run: >
           yarn vitest run --project=Parallel
@@ -291,12 +308,14 @@ jobs:
           modules/iitmandi-templates/test/unit/src
           modules/github-sync/test/unit
           test/unit/src/Email
+          test/unit/src/Spelling
           test/unit/src/Downloads/ProjectDownloadsController.test.mjs
           test/unit/src/User/UserDeleter.test.mjs
           test/unit/src/User/UserEmailsController.test.mjs
           test/unit/src/TokenAccess/TokenAccessController.test.mjs
+          test/unit/src/infrastructure/MethodOverride.test.mjs
 
-      - name: Frontend tests (compile errors, stale PDF banner)
+      - name: Frontend tests (compile errors, stale PDF banner, spelling, unsaved changes)
         working-directory: services/web
         env:
           NODE_ENV: test
@@ -308,6 +327,9 @@ jobs:
           test/frontend/ide/human-readable-logs/human-readable-logs.test.js
           test/frontend/ide/log-parser/logParserTests.js
           test/frontend/components/pdf-preview/pdf-failed-compile-banner.test.tsx
+          test/frontend/features/source-editor/extensions/spelling
+          test/frontend/features/ide-react/unit/editor/unsaved-snapshot.test.ts
+          test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs-recovery.test.tsx
 
       # Only the handlers the compile queue changes. Six upstream tests for the
       # SyncTeX request validation (proxySyncCode/proxySyncPdf) fail in this
@@ -340,6 +362,36 @@ jobs:
           modules/admin-tools/test/unit/src
           test/unit/src/Compile/CompileTelemetry.test.mjs
 
+      # The conversion pilot's worker runs Poppler's command-line tools, which
+      # the server image installs (server-ce/Dockerfile-base)
+      - name: Install Poppler for the conversion pilot
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends poppler-utils
+
+      - name: Conversion pilot worker tests (page routing, limits, isolation, recognizer protocol)
+        run: |
+          python3 services/web/modules/conversion-pilot/worker/test_convert.py
+          python3 doc/testing/fixtures/page-routing-132-test.py
+
+      - name: Unit tests (conversion pilot settings, draft, jobs and routes)
+        working-directory: services/web
+        run: >
+          yarn vitest run --project=Parallel
+          modules/conversion-pilot
+
+      - name: Frontend tests (PDF to LaTeX review)
+        working-directory: services/web
+        env:
+          NODE_ENV: test
+          TZ: GMT
+        run: >
+          yarn mocha --timeout 5000 --exit
+          --extension js,jsx,mjs,ts,tsx
+          --require test/frontend/bootstrap.js
+          modules/conversion-pilot/test/frontend/conversion-review.test.tsx
+          modules/conversion-pilot/test/frontend/conversion-menu.test.tsx
+
       - name: Unit tests (chapter option in the compile controller)
         working-directory: services/web
         run: >
@@ -347,7 +399,7 @@ jobs:
           test/unit/src/Compile/CompileController.test.mjs
           -t "chapter"
 
-      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages)
+      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PUT and DELETE as POST)
         working-directory: services/web
         env:
           NODE_ENV: test
@@ -370,6 +422,10 @@ jobs:
           modules/slash-insert/test/frontend/slash-insert.test.ts
           modules/support/test/frontend/report-problem-modal.test.tsx
           modules/admin-tools/test/frontend/capacity-freshness.test.ts
+          modules/project-health/test/frontend/project-health.test.ts
+          modules/project-health/test/frontend/project-health-panel.test.tsx
+          test/frontend/shared/utils/upload-refusal.test.ts
+          test/frontend/infrastructure/fetch-json.test.js
 
   clsi:
     name: Compile service
@@ -584,7 +640,7 @@ jobs:
             yarn run cypress:run-ct \
               --browser electron \
               --reporter spec \
-              --spec test/frontend/features/ide-react/components/layout/mobile-history-layout.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pdf-state.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pane-switcher.spec.tsx,test/frontend/components/pdf-preview/pdf-preview.spec.tsx,test/frontend/components/pdf-preview/pdf-preview-hybrid-toolbar.spec.tsx \
+              --spec test/frontend/features/ide-react/components/layout/mobile-history-layout.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pdf-state.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pane-switcher.spec.tsx,test/frontend/components/pdf-preview/pdf-preview.spec.tsx,test/frontend/components/pdf-preview/pdf-preview-hybrid-toolbar.spec.tsx,test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs.spec.tsx,test/frontend/features/source-editor/components/codemirror-editor-spelling-learned-words.spec.tsx \
               --config retries=0 \
               2>&1 | tee artifacts/cypress.log
           status=${PIPESTATUS[0]}

@@ -116,7 +116,8 @@ class DeploymentSafety(unittest.TestCase):
             if self.container is None:
                 raise m.subprocess.CalledProcessError(1, args)
             image, ports = self.container
-            return (args[3].replace('{{.Config.Image}}', image).replace('{{.State.Running}}', 'true')
+            return (args[3].replace('{{.RestartCount}}', '0')
+                    .replace('{{.Config.Image}}', image).replace('{{.State.Running}}', 'true')
                     .replace('{{json .NetworkSettings.Ports}}', json.dumps(ports)) + '\n')
         if args[:3] == ('docker', 'image', 'inspect'):
             return json.dumps([{'Architecture':self.arch, 'Config':{'Labels':{
@@ -371,6 +372,22 @@ class DeploymentSafety(unittest.TestCase):
         self.assertEqual(backup.parent.stat().st_mode & 0o777, 0o700)
         self.assertEqual((backup / 'docker-compose.yml').read_text(), 'old configuration\n')
 
+    def test_old_configuration_copies_are_pruned_but_the_rollback_copy_is_kept(self):
+        m.STATE.mkdir()
+        old = [m.STATE / f'before-202611{day:02d}-120000-x' for day in range(1, 21)]
+        for path in old:
+            (path / 'compose').mkdir(parents=True)
+        # The copy a manual rollback restores from is the oldest one here.
+        (m.STATE / 'last-success.json').write_text(json.dumps({'config_backup': str(old[0] / 'compose')}))
+        (m.STATE / 'before-not-a-directory').write_text('not a copy\n')
+        with patch.object(m, 'compose'), patch.object(m, 'wait_ready'):
+            m.deploy(SHA)
+        new = Path(json.loads((m.STATE / 'last-success.json').read_text())['config_backup']).parent.name
+        left = sorted(path.name for path in m.STATE.glob('before-*') if path.is_dir())
+        self.assertEqual(left, sorted([old[0].name] + [path.name for path in old[7:]] + [new]))
+        self.assertEqual(len(left), m.KEEP_CONFIG_COPIES + 1)
+        self.assertTrue((m.STATE / 'before-not-a-directory').is_file())
+
     def test_success_keeps_secrets_and_records_exact_commit(self):
         with patch.object(m, 'compose'), patch.object(m, 'wait_ready') as ready:
             m.deploy(SHA)
@@ -445,7 +462,7 @@ class Readiness(unittest.TestCase):
             with self.subTest(target=target, hosts=hosts, port=port):
                 bindings = {'80/tcp': None, '53/udp': [{'HostIp': '0.0.0.0', 'HostPort': '53'}]}
                 bindings[target] = [{'HostIp': host, 'HostPort': port} for host in hosts]
-                inspection = f'{image} true {json.dumps(bindings)}\n'
+                inspection = f'0 {image} true {json.dumps(bindings)}\n'
                 response = MagicMock()
                 response.__enter__.return_value.status = 200
                 with patch.object(m, 'run', return_value=inspection), \
@@ -456,12 +473,64 @@ class Readiness(unittest.TestCase):
     def test_app_without_a_published_tcp_port_is_not_ready(self):
         image = f'{m.IMAGE}:{SHA}'
         bindings = {'80/tcp': None, '53/udp': [{'HostIp': '0.0.0.0', 'HostPort': '53'}]}
-        with patch.object(m, 'run', return_value=f'{image} true {json.dumps(bindings)}\n'), \
+        with patch.object(m, 'run', return_value=f'0 {image} true {json.dumps(bindings)}\n'), \
                 patch.object(m.urllib.request, 'urlopen') as request, \
                 patch.object(m.time, 'sleep', side_effect=AssertionError('readiness looped')):
             with self.assertRaisesRegex(AssertionError, 'readiness looped'):
                 m.wait_ready(image)
         request.assert_not_called()
+
+class CrashLoop(unittest.TestCase):
+    """A candidate that keeps crashing is reported after minutes, not 15 minutes."""
+    image = f'{m.IMAGE}:{SHA}'
+    bindings = json.dumps({'80/tcp': [{'HostIp': '0.0.0.0', 'HostPort': '8080'}]})
+    def wait(self, restarts_at, ready_at=None):
+        """Run wait_ready on a fake clock; return the time it ended and its error."""
+        clock = [0.0]
+        def urlopen(url, timeout):
+            if ready_at is not None and clock[0] >= ready_at:
+                response = MagicMock()
+                response.__enter__.return_value.status = 200
+                return response
+            raise ConnectionRefusedError(111, 'Connection refused')
+        def sleep(seconds):
+            clock[0] += seconds
+        logs = types.SimpleNamespace(stdout='*** Running /etc/my_init.d/500_check_db_access.sh...\n'
+                                            'node: --bad is not allowed in NODE_OPTIONS\n')
+        with patch.object(m, 'run', side_effect=lambda *a, **k: f'{restarts_at(clock[0])} {self.image} true {self.bindings}\n'), \
+                patch.object(m.urllib.request, 'urlopen', side_effect=urlopen), \
+                patch.object(m.time, 'monotonic', side_effect=lambda: clock[0]), \
+                patch.object(m.time, 'sleep', side_effect=sleep), \
+                patch.object(m.subprocess, 'run', return_value=logs) as docker:
+            try:
+                m.wait_ready(self.image)
+            except RuntimeError as error:
+                return clock[0], str(error), docker
+            return clock[0], None, docker
+    def test_crash_loop_fails_after_three_minutes_with_the_app_log(self):
+        # As measured on the server image: 3 restarts within 5 s, 9 within a minute.
+        ended, error, docker = self.wait(lambda t: 3 + int(t // 20))
+        self.assertEqual(ended, m.CRASH_LOOP_AFTER)
+        self.assertTrue(error.startswith('app keeps restarting (9 restarts in 180 s) and never answered /status'), error)
+        self.assertIn('    node: --bad is not allowed in NODE_OPTIONS', error)
+        docker.assert_called_once()
+        self.assertEqual(docker.call_args.args[0], ['docker', 'logs', '--tail', '15', 'iitmandi-latex'])
+    def test_restarts_until_the_database_is_up_are_not_a_failure(self):
+        # After a reboot the app restarts until MongoDB has a primary, then answers.
+        ended, error, docker = self.wait(lambda t: min(int(t // 10), 12), ready_at=150)
+        self.assertEqual((ended, error), (150, None))
+        docker.assert_not_called()
+    def test_an_app_that_does_not_restart_still_gets_15_minutes(self):
+        for restarts in (lambda t: 0, lambda t: min(int(t // 10), 2)):
+            with self.subTest():
+                ended, error, docker = self.wait(restarts)
+                self.assertEqual(error, 'app did not become ready within 15 minutes')
+                self.assertGreaterEqual(ended, 900)
+                docker.assert_not_called()
+    def test_a_new_container_starts_the_count_again(self):
+        # Restarts counted on a replaced container do not carry over.
+        ended, error, _ = self.wait(lambda t: 40 if t < 100 else 1, ready_at=400)
+        self.assertEqual((ended, error), (400, None))
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

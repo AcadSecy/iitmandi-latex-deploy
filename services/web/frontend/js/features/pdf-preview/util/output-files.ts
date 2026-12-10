@@ -267,7 +267,8 @@ function buildURL(file: PDFFile, pdfDownloadDomain?: string): string {
   return `${window.origin}${file.url}`
 }
 
-function normalizeFilePath(
+// Also used by the project health panel (modules/project-health)
+export function normalizeFilePath(
   path: string,
   rootDocDirname?: string | null
 ): string {

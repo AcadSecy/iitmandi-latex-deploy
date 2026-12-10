@@ -181,6 +181,60 @@ describe('fetchJSON', function () {
     return expect(deleteJSON('/test')).to.eventually.deep.equal({})
   })
 
+  describe('when the server asks for PUT and DELETE as POST', function () {
+    let exposedSettings
+
+    beforeEach(function () {
+      exposedSettings = window.metaAttributesCache.get('ol-ExposedSettings')
+      window.metaAttributesCache.set('ol-ExposedSettings', {
+        ...exposedSettings,
+        methodOverride: true,
+      })
+    })
+
+    afterEach(function () {
+      window.metaAttributesCache.set('ol-ExposedSettings', exposedSettings)
+    })
+
+    it('sends PUT as POST with _method=PUT and the same body', async function () {
+      const body = { example: 'value' }
+      fetchMock.once(
+        {
+          method: 'POST',
+          url: '/test?_method=PUT',
+          headers,
+          body,
+        },
+        { status: 200, body: { result: 'success' } }
+      )
+
+      await expect(putJSON('/test', { body })).to.eventually.deep.equal({
+        result: 'success',
+      })
+    })
+
+    it('sends DELETE as POST, keeping an existing query', async function () {
+      fetchMock.once(
+        { method: 'POST', url: '/test?a=1&_method=DELETE', headers },
+        { status: 204 }
+      )
+
+      await expect(deleteJSON('/test?a=1')).to.eventually.deep.equal({})
+    })
+
+    it('leaves GET and POST unchanged', async function () {
+      fetchMock.once({ method: 'GET', url: '/test' }, { status: 200, body: {} })
+      fetchMock.once(
+        { method: 'POST', url: '/test' },
+        { status: 200, body: {} }
+      )
+
+      // fetch-mock rejects a request that matches no route
+      await expect(getJSON('/test')).to.eventually.deep.equal({})
+      await expect(postJSON('/test')).to.eventually.deep.equal({})
+    })
+  })
+
   describe('getUserFacingMessage()', function () {
     it('returns the error facing message for FetchError instances', function () {
       const error = new FetchError(
