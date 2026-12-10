@@ -17,6 +17,7 @@ export type NewProjectButtonModalVariant =
   | 'import_from_github'
   | 'import_docx'
   | 'import_markdown'
+  | 'conversion_pilot'
 
 type NewProjectButtonModalProps = {
   modal: Nullable<NewProjectButtonModalVariant>
@@ -35,6 +36,14 @@ function NewProjectButtonModal({
   const ImportProjectFromGithubModalWrapper: JSXElementConstructor<{
     onHide: () => void
   }> = importProjectFromGithubModalWrapper?.import.default
+
+  const [newProjectConversionModal] = importOverleafModules(
+    'newProjectConversionModal'
+  )
+  const ConversionModal: JSXElementConstructor<{
+    onHide: () => void
+    openProject: (projectId: string) => void
+  }> = newProjectConversionModal?.import.default
 
   const location = useLocation()
 
@@ -82,6 +91,10 @@ function NewProjectButtonModal({
       )
     case 'import_from_github':
       return <ImportProjectFromGithubModalWrapper onHide={onHide} />
+    case 'conversion_pilot':
+      return ConversionModal ? (
+        <ConversionModal onHide={onHide} openProject={openProject} />
+      ) : null
     default:
       return null
   }

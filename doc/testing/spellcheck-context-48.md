@@ -47,8 +47,62 @@ The worker now loads learned words with `Hunspell_add` one at a time and keeps `
 
 **Still to check on a running editor.** The Cypress test runs in CI with `cypress_only`. The published candidate image is still unchecked: pull requests build the image without publishing it, so it needs a manual Server image run on this branch, then the shortcut and removal checks above on the Institute test stack.
 
+## Checks for the remaining review list
+
+The review asked for language switching, the personal dictionary, the suggestion menu and responsiveness on a long document. Two new mocha test files cover the editor side, a backend test covers whose dictionary changes, and a benchmark covers long source. The tests run in the frontend and backend lists on every pull request.
+
+- `test/frontend/features/source-editor/extensions/spelling/latex-contexts.test.ts` checks the words sent to the dictionary for 30 lines of LaTeX, with the word pattern and with `Intl.Segmenter`. It checks each word's offset against the source, and that a pasted line of 1,000 links keeps the 1,000 words between them.
+- `test/frontend/features/source-editor/extensions/spelling/spelling-extension.test.tsx` runs the spelling extension in an editor with a stand-in for the Hunspell worker.
+- `test/unit/src/Spelling/SpellingController.test.mjs` checks the learn and unlearn routes.
+
+| Review item | Checked by | Result |
+| --- | --- | --- |
+| Language switching | Extension test | The old language's marks go at once and an open menu closes. The text is checked again with the new language's dictionary, and nothing comes from the old language's cache. Turning spelling off removes the checker, so an edit afterwards sends nothing. |
+| Add a word | Extension test | "Add to dictionary" posts `/spelling/learn`. The marks for the word and its capitalised form go at once, the worker is told, and the visible text is checked again. |
+| Remove a word | Extension test | The dictionary dialog posts `/spelling/unlearn`, and the open editor marks the word again without a reload. |
+| Reload and other projects | Code and the running-editor run above | The editor page loads learned words for the session's user (`ProjectController`, `getUserDictionary(userId)`). An anonymous visitor gets none. The run above saw a learned word survive a reload and carry over to the same account's second project. |
+| Right user | Controller test | Both routes change the signed-in user's dictionary. A body that names another user is refused when request validation is enforced, and ignored while it only logs. |
+| Keyboard | Extension test | Ctrl+Space and Alt+Space open the menu on a flagged word and leave the keys to other bindings elsewhere. Focus moves to the menu once the suggestions are in. The arrow keys and Enter pick a suggestion or "Add to dictionary". Escape and Tab close the menu and return focus to the editor. |
+| Light and dark themes | Running-editor run above | Suggestions showed on both themes in that run. Not checked again here. The menu uses the shared dropdown styles. The underline colour is upstream's fixed `red`, which this work does not change. |
+| 120+ pages, URL-heavy lines | Benchmark below | About 1 ms of word extraction per visible screen, at the start, the middle and among links. |
+
+Both dictionary routes are POST, and the tests check the method, so the Institute proxy's refusal of PUT and DELETE (#231) does not affect them.
+
+Each of eight deliberate breaks made at least one of the two frontend files fail: re-enabling `\texttt`, dropping the URL filter, a shortcut that does nothing, keeping marks on a language change, ignoring a removal from the dialog, Tab not closing the menu, the menu not taking focus, and no recheck after a dictionary change.
+
+## Long document benchmark
+
+`scripts/spelling/benchmark.js` generates a fixed LaTeX source. It is 2,034 lines and 522 KiB, which pdflatex sets as 181 pages: 145 of prose with citations, references, math, `\texttt`, a line of links every page or so and some verbatim, then 36 pages of link lines and one pasted line of 300 links. The script times the steps the editor takes for a check, with Node 24.22.3 on a shared 4-CPU Xeon at 2.30 GHz. Each figure is the median of five runs, with the slowest in brackets.
+
+```sh
+cd services/web
+yarn node scripts/spelling/benchmark.js --tex /tmp/long.tex  # then pdflatex /tmp/long.tex
+```
+
+| Step | Word pattern | `Intl.Segmenter` |
+| --- | --- | --- |
+| Parse the whole source, once | 76 ms | |
+| Words of a 50-line screen at the start | 1.42 ms (1.46) | 1.13 ms (1.33) |
+| Words of a 50-line screen in the middle | 1.08 ms (1.37) | 1.22 ms (1.32) |
+| Words of a 50-line screen of links | 0.66 ms (44) | 0.76 ms (0.95) |
+| Words of the pasted line of 300 links | | 0.78 ms (0.93), 300 words; 0.48 ms and 1,752 words without the URL filter |
+| Words of the whole document | 44 ms (61); 24 ms without the URL filter | 47 ms (82); 40 ms without the URL filter |
+
+With the committed Hunspell WebAssembly build and the `en_US` dictionary, loading took 320 ms, once a session. Checking the 167 distinct words of the whole document took 0.39 ms and flagged only the planted misspellings: five words, each in lower case and capitalised. On the screen of links, the 76 distinct words left by the URL filter took 0.05 ms and none was flagged. Without the filter, 189 distinct words gave 96 flags, all of them pieces of links.
+
+The editor checks only the visible lines, one second after typing stops, and skips words it has already checked, so a check on this document costs around a millisecond plus the dictionary lookups for new words. The URL filter about doubles the cost of extracting every line of the document, which the editor never does in one go. An earlier run on the same machine was up to about a third faster, so treat the figures as an order of magnitude. Node is not a browser: the running-editor run above measured 1.29 to 1.30 s from an edit to its underline on a 2,416-line source, almost all of it the one-second wait.
+
+## Noise still to fix
+
+Found while writing the context tests. Left for a follow-up, because each needs its own decision on what counts as prose:
+
+- Email addresses are checked: the word pattern splits `someone@example.org` into words, and `Intl.Segmenter` keeps the domain as one word.
+- The label in `\hyperref[sec:label]{link text}` is checked along with the link text. Only the text should be.
+- The arguments of `\path{}` and `\nolinkurl{}` are checked.
+- File names in prose, such as `main.tex`, are checked.
+- Units and lengths are checked. With `Intl.Segmenter`, `\hspace{2cm}` gives `2cm`, which Hunspell flags. The units in `\si{kg.m.s^{-2}}` are sent too, although `cm` and `kg` on their own are accepted.
+- With `Intl.Segmenter`, numbers in optional arguments, such as the `4` in `\cite[p.~4]{key}`, are sent to the dictionary. Hunspell accepts plain numbers, so these cost a lookup but show no mark.
+
 ## Local grammar option
 
-LanguageTool's open-source distribution provides a locally hosted HTTP grammar server. Its repository uses LGPL-2.1; review bundled dictionaries, rule assets and distribution notices separately. A server adds a JVM, language data and a per-request parsing cost, while the current Hunspell checks run in each browser and do not require server-side text processing. Local grammar would still need parser-selected prose with a reliable offset map and a strict size and concurrency cap. The browser and server performance, supported languages on the installed rule set and false positives on technical prose are unmeasured. [Project and license](https://github.com/languagetool-org/languagetool) · [Local HTTP server](https://dev.languagetool.org/http-server).
-
-**Decision:** Keep grammar disabled for the first release. Estimate one to two engineering days for an isolated English-only grammar spike on synthetic text. Measure startup RAM, per-request CPU, p95 latency and parser-offset accuracy before choosing capacity or proposing an editor preview. Keep processing on Institute infrastructure if a pilot is approved. The existing spelling and local compile diagnostics remain available independently.
+Grammar stays off for the first release, and no text goes to an outside service. [grammar-feasibility-48.md](grammar-feasibility-48.md) measures two local options on the same LaTeX: LanguageTool as a server next to the app, and Harper in the browser. It covers licence, accuracy, resources, the go/no-go (no grammar in this release; a LanguageTool pilot after launch, off by default) and the follow-up estimate.

@@ -88,6 +88,33 @@ node doc/testing/fixtures/reconnect-51-matrix.mjs
 
 Set `LATEX_PREVIEW_ONLY` to a comma-separated list of case prefixes, such as `S8,S10b`, to run part of the matrix. Results go to `results.json` in the output folder.
 
+The fixture changes and removes the collaborator's access with plain PUT and DELETE requests to the member routes. That works on a loopback stack. The Institute proxy refuses both methods (#231), so the matrix cannot run against the public address as written. The local copy itself sends no request: the browser builds the file from the text it holds.
+
+## Checks for the 23 November list
+
+The review on #51 listed what had to pass before this left draft. The browser matrix above is the evidence from the running platform. The frontend tests below repeat each check that does not need a server, so they run on every pull request without one:
+
+- `test/frontend/features/ide-react/unit/editor/unsaved-snapshot.test.ts` drives the real `OpenDocuments`, `DocumentContainer` and `ShareJsDoc` through a disconnect, a rejoin and the server's acknowledgement, with a fake socket in place of the real-time service.
+- `test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs-recovery.test.tsx` renders the real `UnsavedDocsProvider` with the alerts, clicks the download and reads the bytes the browser would save.
+
+| Check | Running platform (matrix, 7 December) | Frontend test |
+| --- | --- | --- |
+| Byte-identical `unsaved-` download during network loss | Short outage, two accounts | The file is `unsaved-main.tex` and its bytes equal the UTF-8 encoding of the buffer |
+| No download without buffered or unacknowledged edits | No buffer | Nothing offered for a clean document, an unknown one, or once the server has acknowledged the edit; offered for a pending edit and for one sent but not acknowledged |
+| UTF-8, multi-byte and combining characters | Hindi and accented text | Devanagari, `e` plus a combining acute next to a precomposed `é`, CJK and a character outside the BMP come out byte for byte, with no byte-order mark and no normalisation |
+| Leave-page warning with pending edits | Short outage, longer outage | The `beforeunload` event is cancelled while an edit is pending and not once it is acknowledged |
+| Read-only once saving stalls | Longer outage | Read-only after 31 seconds unsaved, not at 30; the download is still byte-identical at 75 seconds; the permission comes back once the edit is saved |
+| Different document | Different document | Each document's file holds only its own text; an open document without edits offers nothing |
+| Different account | Session ends or another account signs in, different account | The download is withdrawn when the real-time service turns the session away (`not-logged-in`) |
+| Forced reload and nothing stored by default | Forced reload | With the default settings nothing is written to local or session storage while editing offline, and the download writes nothing either |
+| Never silently replace server text | Two accounts, forced reload | On rejoin after a collaborator's insert, the client sends only its own insert, moved past the other one, and the document holds both |
+
+The tests were also run with the code deliberately broken, one change at a time: the snapshot offered without buffered edits, a byte-order mark added, the text normalised to NFC, the download kept after the session is refused, and the leave warning switched off. Each change made at least one of the tests fail.
+
+Two checks cannot be made without the running platform and two browsers: reconnecting after a real outage, and comparing the project ZIP with the server after a two-account conflict. They rest on the matrix run above, which used a frontend rebuilt from this branch rather than an image CI published for it. A switch to another account that is also a member of the project was not run in the matrix. From reading the code, the real-time service would accept that session on reconnect, so the pending edit would be sent as the other account; that needs its own run on the platform.
+
+The local copy is the only way back to text that a forced reload drops. It is not a substitute for the server copy: it contains the user's own view of the document, without a collaborator's later changes.
+
 ## Still open on #51
 
 - The editor has no saved state. It shows saving after 15 seconds, waiting to sync while disconnected, and the lock once unsaved changes stall, and shows nothing once the server acknowledges. It never claims Saved early, but there is no positive saved signal yet.

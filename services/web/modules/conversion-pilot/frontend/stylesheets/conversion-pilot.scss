@@ -1,0 +1,134 @@
+// The conversion pilot's dialog: the original beside the editable draft on a
+// wide screen, one above the other on a phone.
+
+.conversion-pilot-dialog {
+  @media (min-width: 992px) {
+    max-width: min(1200px, calc(100vw - 2 * var(--spacing-08)));
+  }
+
+  // The whole screen on a phone
+  @media (max-width: 767.98px) {
+    max-width: none;
+    margin: 0;
+
+    .modal-content {
+      min-height: 100vh;
+      border: 0;
+      border-radius: 0;
+    }
+  }
+
+  // Cancel, Copy and Accept stay in view while a long review scrolls
+  .modal-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background-color: var(--bs-modal-bg);
+  }
+}
+
+.conversion-pilot-review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-04);
+}
+
+.conversion-pilot-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--spacing-06);
+
+  @media (max-width: 767.98px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  h4 {
+    font-size: var(--font-size-03);
+    margin-bottom: var(--spacing-03);
+  }
+}
+
+.conversion-pilot-original,
+.conversion-pilot-draft {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.conversion-pilot-pages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-06);
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--spacing-02) 0 0;
+  // the dialog, footer included, fits the window
+  max-height: max(20rem, calc(100vh - 22rem));
+  overflow-y: auto;
+
+  @media (max-width: 767.98px) {
+    max-height: none;
+    overflow-y: visible;
+  }
+}
+
+.conversion-pilot-page {
+  h5 {
+    font-size: var(--font-size-02);
+    color: var(--content-secondary-themed);
+    margin-bottom: var(--spacing-02);
+  }
+
+  img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-base);
+  }
+}
+
+.conversion-pilot-notices {
+  list-style: none;
+  margin: var(--spacing-03) 0 0;
+  padding: 0;
+  font-size: var(--font-size-02);
+  line-height: var(--line-height-02);
+
+  > li {
+    border-left: 2px solid var(--content-warning-themed);
+    padding: var(--spacing-02) 0 var(--spacing-02) var(--spacing-04);
+    margin-bottom: var(--spacing-02);
+    overflow-wrap: anywhere;
+  }
+}
+
+.conversion-pilot-quiet {
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-02);
+}
+
+.conversion-pilot-draft textarea {
+  flex: 1;
+  min-height: max(20rem, calc(100vh - 22rem));
+  font-family: var(--bs-font-monospace, monospace);
+  font-size: var(--font-size-02);
+  line-height: var(--line-height-02);
+  resize: vertical;
+
+  @media (max-width: 767.98px) {
+    min-height: 50vh;
+  }
+}
+
+.conversion-pilot-status {
+  margin-right: auto;
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-02);
+}
+
+.conversion-pilot-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-04);
+}

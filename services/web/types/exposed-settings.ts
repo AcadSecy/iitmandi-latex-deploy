@@ -64,4 +64,10 @@ export type ExposedSettings = {
   githubSyncEnabled: boolean
   zoteroEnabled: boolean
   enablePandocConversions: boolean
+  // set only when the conversion pilot is enabled (CONVERSION_PILOT_ENABLED)
+  conversionPilot?: {
+    maxBytes: number
+    maxPages: number
+    recognition: boolean
+  }
 }

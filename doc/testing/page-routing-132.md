@@ -2,7 +2,7 @@
 
 The conversion pilot needs to know, page by page, whether a PDF's text can be read from its text layer or has to be recognised from the image. [`fixtures/page-routing-132.py`](fixtures/page-routing-132.py) decides this for every page. It finds image areas without text on otherwise digital pages and places them in reading order between the text. It also passes along the source page number, quality measures and review warnings. It builds on #71, which read text layers with Poppler and scans with Tesseract, and it is checked against the #105 fixtures.
 
-No recognizer runs here. Areas that need recognition come out as page areas, and as greyscale PNGs on request, for the worker in #143. Nothing in the application imports or calls the script, so the pilot stays off until #143 runs it behind the pilot setting.
+No recognizer runs here. Areas that need recognition come out as page areas, and as greyscale PNGs on request, for the worker in #143. The script now lives in the conversion pilot's worker, as [`services/web/modules/conversion-pilot/worker/page_routing.py`](../../services/web/modules/conversion-pilot/worker/page_routing.py), and `fixtures/page-routing-132.py` is a link to it, so the commands below still work. The worker of #143 runs it only when `CONVERSION_PILOT_ENABLED=true`; see [conversion-pilot-143-144.md](conversion-pilot-143-144.md).
 
 ![Routing drawn over the #105 fixtures](evidence/page-routing-132.jpg)
 

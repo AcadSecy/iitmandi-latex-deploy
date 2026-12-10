@@ -1251,6 +1251,18 @@ module.exports = {
         '../modules/github-sync/frontend/js/components/import-from-github-menu.tsx'
       ),
     ],
+    newProjectConversionMenu: [
+      Path.resolve(
+        __dirname,
+        '../modules/conversion-pilot/frontend/js/components/conversion-menu-item.tsx'
+      ),
+    ],
+    newProjectConversionModal: [
+      Path.resolve(
+        __dirname,
+        '../modules/conversion-pilot/frontend/js/components/conversion-modal.tsx'
+      ),
+    ],
     editorLeftMenuSync: [],
     editorLeftMenuManageTemplate: [],
     menubarExtraComponents: [
@@ -1403,6 +1415,7 @@ module.exports = {
     'chapter-compile',
     'ask-ai',
     'support',
+    'conversion-pilot', // off unless CONVERSION_PILOT_ENABLED=true
   ],
   viewIncludes: {},
 
