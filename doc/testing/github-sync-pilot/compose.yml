@@ -1,0 +1,70 @@
+# Disposable stack for the GitHub sync pilot (#50). Not for the Institute
+# deployment: it has its own database and listens on 127.0.0.1 only.
+# Open it from a laptop through an SSH tunnel:
+#   ssh -N -L 18050:127.0.0.1:18050 iitmandi-latex-server
+# stack-secrets.env holds random session and invite secrets (make it with
+# ./make-stack-secrets.sh). For the real app, "github-app-pilot.py convert"
+# writes the app's client ID and secret to github-app.env (see README.md).
+# Mock run: add -f compose.mock.yml instead.
+name: wf-p50
+
+services:
+  mongo:
+    image: mongo:8.0
+    command: --replSet overleaf --wiredTigerCacheSizeGB 0.5
+    healthcheck:
+      test: >-
+        mongosh --quiet --eval
+        "try { rs.status() } catch (e) {
+        rs.initiate({ _id: 'overleaf', members: [{ _id: 0, host: 'mongo:27017' }] }) }
+        quit(db.hello().isWritablePrimary ? 0 : 1)"
+      interval: 5s
+      timeout: 10s
+      retries: 30
+    volumes:
+      - mongo:/data/db
+    mem_limit: 2g
+    cpus: 2
+
+  redis:
+    image: redis:7.4-alpine
+    mem_limit: 256m
+    cpus: 1
+
+  web:
+    image: ${LATEX_IMAGE:-ghcr.io/acadsecy/iitmandi-latex-server:013c3b7d01d6b4353c2b1f3ac967c5a3564f3003}
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    ports:
+      - 127.0.0.1:${PILOT_PORT:-18050}:80
+    env_file:
+      - path: stack-secrets.env
+      - path: github-app.env
+        required: false
+    environment:
+      OVERLEAF_SITE_URL: http://127.0.0.1:${PILOT_PORT:-18050}
+      OVERLEAF_APP_NAME: IIT Mandi LaTeX pilot
+      OVERLEAF_NAV_TITLE: GitHub sync pilot
+      OVERLEAF_ADMIN_EMAIL: pilot-admin@example.test
+      OVERLEAF_MONGO_URL: mongodb://mongo/sharelatex
+      OVERLEAF_REDIS_HOST: redis
+      REDIS_HOST: redis
+      SANDBOXED_COMPILES: "false"
+      GITHUB_SYNC_ENABLED: "true"
+    volumes:
+      - data:/var/lib/overleaf
+    mem_limit: 6g
+    cpus: 6
+
+volumes:
+  mongo:
+    name: wf-p50-mongo
+  data:
+    name: wf-p50-data
+
+networks:
+  default:
+    name: wf-p50-net

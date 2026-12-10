@@ -1,0 +1,227 @@
+[
+ {
+  "check": "LDAP login reaches project list",
+  "ok": true,
+  "detail": "/project"
+ },
+ {
+  "check": "fixture project uploaded",
+  "ok": true,
+  "detail": "project 6b165c28ef042b8835a510c6"
+ },
+ {
+  "check": "uploaded source equals fixture byte for byte",
+  "ok": true,
+  "detail": "871 bytes"
+ },
+ {
+  "check": "main.tex doc id",
+  "ok": null,
+  "detail": "6b165c28ef042b8835a510ca"
+ },
+ {
+  "check": "editor opened in mode",
+  "ok": null,
+  "detail": "code"
+ },
+ {
+  "check": "page theme",
+  "ok": null,
+  "detail": " thin-footer application-page"
+ },
+ {
+  "check": "Visual mode renders both tables as editable grids",
+  "ok": true,
+  "detail": "grids=2 notices=0"
+ },
+ {
+  "check": "Code -> Visual -> Code leaves server source byte-identical",
+  "ok": true,
+  "detail": "871 bytes"
+ },
+ {
+  "check": "Code -> Visual -> Code: project zip main.tex byte-identical to fixture",
+  "ok": true,
+  "detail": "871 bytes"
+ },
+ {
+  "check": "Ctrl+V fired a trusted paste event with the clipboard text",
+  "ok": true,
+  "detail": "[{\"trusted\": true, \"text\": \"a&&b%%c\"}]"
+ },
+ {
+  "check": "open box paste a&&b%%c shows a\\&\\&b\\%\\%c with caret at the end",
+  "ok": true,
+  "detail": "{\"value\": \"a\\\\&\\\\&b\\\\%\\\\%c\", \"start\": 11, \"end\": 11, \"focused\": true}"
+ },
+ {
+  "check": "open box paste saved exactly once-escaped (only that cell changed)",
+  "ok": true,
+  "detail": "saved after 3.1s"
+ },
+ {
+  "check": "selected-cell paste x&y%z\\&w saved as x\\&y\\%z\\&w (already-escaped kept once)",
+  "ok": true,
+  "detail": "saved after 0.0s"
+ },
+ {
+  "check": "table stays an editable grid after selected-cell paste",
+  "ok": true,
+  "detail": "grids=2 notices=0"
+ },
+ {
+  "check": "open box paste x\\\\&y drops the row separator and shows x\\&y, caret 4",
+  "ok": true,
+  "detail": "{\"value\": \"x\\\\&y\", \"start\": 4, \"end\": 4, \"focused\": true}"
+ },
+ {
+  "check": "row-separator paste saved as x\\&y",
+  "ok": true,
+  "detail": "saved after 1.6s"
+ },
+ {
+  "check": "first keystrokes & then % on a selected cell show \\&\\%, caret 4",
+  "ok": true,
+  "detail": "{\"value\": \"\\\\&\\\\%\", \"start\": 4, \"end\": 4, \"focused\": true}"
+ },
+ {
+  "check": "first-keystroke edit saved as \\&\\%",
+  "ok": true,
+  "detail": "saved after 1.6s"
+ },
+ {
+  "check": "typing & mid-text keeps the caret where typed (a\\&cb, caret 4)",
+  "ok": true,
+  "detail": "{\"value\": \"a\\\\&cb\", \"start\": 4, \"end\": 4, \"focused\": true}"
+ },
+ {
+  "check": "typing % next keeps the caret before b (a\\&c\\%b, caret 6)",
+  "ok": true,
+  "detail": "{\"value\": \"a\\\\&c\\\\%b\", \"start\": 6, \"end\": 6, \"focused\": true}"
+ },
+ {
+  "check": "caret edit saved as a\\&c\\%b",
+  "ok": true,
+  "detail": "saved after 3.1s"
+ },
+ {
+  "check": "Ctrl+Z undoes the caret edit in the saved source",
+  "ok": true,
+  "detail": "saved after 1.6s"
+ },
+ {
+  "check": "grid shows left again after undo",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "check": "Ctrl+Y redoes it in the saved source",
+  "ok": true,
+  "detail": "saved after 1.6s"
+ },
+ {
+  "check": "Ctrl+Z then Ctrl+Shift+Z also round-trips",
+  "ok": true,
+  "detail": "undo=True redo=True"
+ },
+ {
+  "check": "Visual -> Code after edits leaves saved source unchanged",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "check": "reload reopens in Visual mode",
+  "ok": true,
+  "detail": "visual"
+ },
+ {
+  "check": "reloaded grids show all five edited cells",
+  "ok": true,
+  "detail": "[1, 1, 1, 1, 1]"
+ },
+ {
+  "check": "server source after reload equals expected byte for byte",
+  "ok": true,
+  "detail": "881 bytes"
+ },
+ {
+  "check": "project zip main.tex after reload equals expected byte for byte",
+  "ok": true,
+  "detail": "881 bytes"
+ },
+ {
+  "check": "compile queue idle before compile",
+  "ok": null,
+  "detail": "True after 27.4s"
+ },
+ {
+  "check": "compile triggered by",
+  "ok": null,
+  "detail": "Recompile button"
+ },
+ {
+  "check": "compile status success",
+  "ok": true,
+  "detail": "success"
+ },
+ {
+  "check": "PDF text contains a&&b%%c",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "check": "PDF text contains x&y%z&w",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "check": "PDF text contains a&c%b",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "check": "PDF text contains x&yTwo",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "check": "PDF text contains &%bold",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "check": "PDF text contains kg",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "check": "PDF text contains Equation(1)",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "check": "PDF text contains Table1",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "check": "PDF text contains E=mc",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "check": "PDF has no unresolved ?? references",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "check": "compile log has no errors or undefined references",
+  "ok": true,
+  "detail": "[]"
+ },
+ {
+  "check": "console errors",
+  "ok": null,
+  "detail": "[\"FetchError: There was an error fetching the JSON\\n    at http://127.0.0.1:18044/js/7876-d23004496237ebf68c1b.js:1:5845\"]"
+ }
+]

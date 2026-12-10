@@ -31,8 +31,10 @@ export type ExposedSettings = {
   maxUploadSize: number
   askAiUrl?: string
   askAiName?: string
+  askAiManaged?: boolean
   storageQuotaEnabled?: boolean
   shareLinksCanEdit?: boolean
+  methodOverride?: boolean
   trashRetentionDays?: number
   recaptchaDisabled: {
     invite: boolean
@@ -62,4 +64,10 @@ export type ExposedSettings = {
   githubSyncEnabled: boolean
   zoteroEnabled: boolean
   enablePandocConversions: boolean
+  // set only when the conversion pilot is enabled (CONVERSION_PILOT_ENABLED)
+  conversionPilot?: {
+    maxBytes: number
+    maxPages: number
+    recognition: boolean
+  }
 }

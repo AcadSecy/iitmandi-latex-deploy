@@ -453,6 +453,9 @@ module.exports = {
   // false: share links only let people view, and the owner gives edit access
   // to people by name. An edit link already sent then gives view access.
   shareLinksCanEdit: process.env.SHARE_LINKS_CAN_EDIT !== 'false',
+  // true: the browser sends PUT and DELETE as POST with `_method`, for a proxy
+  // that refuses those methods (the Institute proxy, see deploy/server/README.md)
+  methodOverride: process.env.METHOD_OVERRIDE === 'true',
   safeCompilers,
   defaultLatexCompiler: safeCompilers.includes(
     process.env.DEFAULT_LATEX_COMPILER
@@ -933,6 +936,27 @@ module.exports = {
   askAi: {
     url: process.env.ASK_AI_URL || '',
     name: process.env.ASK_AI_NAME || 'ChatGPT',
+    managed: {
+      mode: process.env.ASK_AI_MANAGED_MODE || 'off',
+      endpoint: process.env.ASK_AI_ENDPOINT || '',
+      model: process.env.ASK_AI_MODEL || '',
+      apiKey: process.env.ASK_AI_API_KEY || '',
+      policySummary: process.env.ASK_AI_POLICY_SUMMARY || '',
+      budgetEpoch: process.env.ASK_AI_BUDGET_EPOCH || '',
+      inputNanodollarsPerToken: Number(
+        process.env.ASK_AI_INPUT_NANODOLLARS_PER_TOKEN || 0
+      ),
+      outputNanodollarsPerToken: Number(
+        process.env.ASK_AI_OUTPUT_NANODOLLARS_PER_TOKEN || 0
+      ),
+      userDailyNanodollars: Number(
+        process.env.ASK_AI_USER_DAILY_NANODOLLARS || 0
+      ),
+      globalDailyNanodollars: Number(
+        process.env.ASK_AI_GLOBAL_DAILY_NANODOLLARS || 0
+      ),
+      priceValidUntil: process.env.ASK_AI_PRICE_VALID_UNTIL || '',
+    },
   },
 
   analytics: {
@@ -1109,7 +1133,12 @@ module.exports = {
         '../modules/zotero/frontend/js/components/tpr-file-view-not-original-importer'
       ),
     ],
-    contactUsModal: [],
+    contactUsModal: [
+      Path.resolve(
+        __dirname,
+        '../modules/support/frontend/js/components/report-problem-modal.tsx'
+      ),
+    ],
     sourceEditorExtensions: [],
     sourceEditorVisualExtensions: [],
     sourceEditorComponents: [
@@ -1143,7 +1172,12 @@ module.exports = {
       ),
     ],
     diagnosticActions: [],
-    sourceEditorCompletionSources: [],
+    sourceEditorCompletionSources: [
+      Path.resolve(
+        __dirname,
+        '../modules/slash-insert/frontend/completions/slash-insert.ts'
+      ),
+    ],
     sourceEditorSymbolPalette: [
       Path.resolve(
         __dirname,
@@ -1215,6 +1249,18 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/github-sync/frontend/js/components/import-from-github-menu.tsx'
+      ),
+    ],
+    newProjectConversionMenu: [
+      Path.resolve(
+        __dirname,
+        '../modules/conversion-pilot/frontend/js/components/conversion-menu-item.tsx'
+      ),
+    ],
+    newProjectConversionModal: [
+      Path.resolve(
+        __dirname,
+        '../modules/conversion-pilot/frontend/js/components/conversion-modal.tsx'
       ),
     ],
     editorLeftMenuSync: [],
@@ -1332,7 +1378,12 @@ module.exports = {
         '../modules/reference-picker/frontend/reference-index/advanced-reference-index.ts'
       ),
     ],
-    railEntries: [],
+    railEntries: [
+      Path.resolve(
+        __dirname,
+        '../modules/project-health/frontend/js/project-health-rail-entry.tsx'
+      ),
+    ],
     railPopovers: [],
     railActions: [],
     railModals: [],
@@ -1345,6 +1396,7 @@ module.exports = {
     'sandboxed-compiles',
     'symbol-palette',
     'reference-picker',
+    'slash-insert',
     'track-changes',
     'authentication/ldap',
     'authentication/saml',
@@ -1361,6 +1413,9 @@ module.exports = {
     'iitmandi-logo',
     'retention',
     'chapter-compile',
+    'ask-ai',
+    'support',
+    'conversion-pilot', // off unless CONVERSION_PILOT_ENABLED=true
   ],
   viewIncludes: {},
 

@@ -1,0 +1,69 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=25mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,fancyhdr}
+\input{glyphtounicode}\pdfgentounicode=1
+\hyphenpenalty=10000 \exhyphenpenalty=10000 \sloppy
+\setlength\parskip{6pt}
+\pagestyle{fancy}\fancyhf{}\renewcommand\headrulewidth{0pt}
+\fancyfoot[C]{\gtinline{page-\thepage}{\thepage}}
+\pdftrailerid{}
+\pdfsuppresswarningpagegroup=1
+\makeatletter
+\newwrite\gtout
+\immediate\openout\gtout=\jobname.regions
+\AtBeginDocument{\immediate\write\gtout{paper \number\paperwidth\space\number\paperheight}}
+\newsavebox\gtbox
+\providecommand\gtblank{}
+\newcommand\gtrecord[1]{%
+  \edef\gt@write{\noexpand\write\gtout{#1 \noexpand\thepage\space
+    \noexpand\number\noexpand\pdflastxpos\space\noexpand\number\noexpand\pdflastypos\space
+    \number\wd\gtbox\space\number\ht\gtbox\space\number\dp\gtbox}}%
+  \pdfsavepos\gt@write
+  \@expandtwoargs\in@{,#1,}{,\gtblank,}%
+  \ifin@\hbox to \wd\gtbox{\vrule width 0pt height \ht\gtbox depth \dp\gtbox\hss}\else\usebox\gtbox\fi}
+\makeatother
+\newcommand\gtblock[3][\linewidth]{\par\noindent\sbox\gtbox{\parbox[b]{#1}{#3}}\gtrecord{#2}\par}
+\newcommand\gtcentred[3][\linewidth]{\par\noindent\sbox\gtbox{#3}\makebox[#1]{\gtrecord{#2}}\par}
+\newcommand\gtinline[2]{\sbox\gtbox{#2}\gtrecord{#1}}
+\newcommand\gtequation[2]{\par\vspace{3pt}\noindent\refstepcounter{equation}\sbox\gtbox{$\displaystyle #2$}%
+  \makebox[\linewidth]{\hfil\gtrecord{#1}\hfil\llap{\gtinline{#1-number}{(\theequation)}}}\par\vspace{3pt}}
+\begin{document}
+\gtcentred{title}{\Large\bfseries Worksheet 4: series and integrals}
+\gtblock{intro}{Answer every question on this sheet. The sheet is synthetic and exists only to test page recognition; it is not coursework.}
+\gtblock{q1}{\large\bfseries Question 1}
+\gtblock{q1-text}{Show that the geometric series converges when $|r| < 1$ and find its sum.}
+\vspace{2pt}
+\gtcentred{q1-eq}{$\displaystyle \sum_{k=0}^{\infty} r^k = \frac{1}{1 - r}$}
+\vspace{2pt}
+\gtblock{q2}{\large\bfseries Question 2}
+\gtblock{q2-text}{Evaluate the integral below and state the substitution you used.}
+\vspace{2pt}
+\gtcentred{q2-eq}{$\displaystyle \int_0^1 x \, e^{x^2} \, dx = \frac{e - 1}{2}$}
+\vspace{2pt}
+\newpage
+\gtblock{q3}{\large\bfseries Question 3}
+\gtblock{q3-text}{The partial sums $S_n$ in Table 1 add the first $n$ terms of $1/k^2$.}
+\gtcentred{q3-caption}{Table 1: Partial sums of $1/k^2$.}
+\gtcentred{q3-table}{\begin{tabular}{rcc} \toprule $n$ & $S_n$ & $\pi^2/6 - S_n$ \\ \midrule 1 & 1.0000 & 0.6449 \\ 2 & 1.2500 & 0.3949 \\ 5 & 1.4636 & 0.1813 \\ 10 & 1.5498 & 0.0952 \\ 100 & 1.6350 & 0.0100 \\ \bottomrule \end{tabular}}
+\gtblock{q3-text2}{Compare the last row with the limit}
+\vspace{2pt}
+\gtcentred{q3-eq}{$\displaystyle \sum_{k=1}^{\infty} \frac{1}{k^2} = \frac{\pi^2}{6} \approx 1.6449.$}
+\vspace{2pt}
+\gtblock{q4}{\large\bfseries Question 4}
+\gtblock{q4-text}{Find the eigenvalues of the matrix below. Both are whole numbers.}
+\vspace{2pt}
+\gtcentred{q4-eq}{$\displaystyle B = \begin{bmatrix} 4 & 1 \\ 2 & 3 \end{bmatrix}$}
+\vspace{2pt}
+\newpage
+\gtblock{q5}{\large\bfseries Question 5}
+\gtblock{q5-text}{Use the identity proved in the handout extract below.}
+\gtblock{q5-pasted-text}{Prove by induction on $n$ that}
+\vspace{2pt}
+\gtcentred{q5-pasted-eq}{$\displaystyle \sum_{k=1}^{n} k^3 = \left( \frac{n(n+1)}{2} \right)^2$}
+\vspace{2pt}
+\gtblock{q5-text2}{Then evaluate the sum of the first ten cubes:}
+\vspace{2pt}
+\gtcentred{q5-eq}{$\displaystyle \sum_{k=1}^{10} k^3 = 3025$}
+\vspace{2pt}
+\end{document}

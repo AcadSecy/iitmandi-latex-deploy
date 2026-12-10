@@ -17,9 +17,9 @@ function StorageMeter() {
       className="d-block px-3 py-2 text-reset text-decoration-none small"
       aria-label={t('storage')}
     >
-      <div className="d-flex justify-content-between mb-1">
+      <div className="d-flex justify-content-between gap-2 mb-1">
         <span>{t('storage')}</span>
-        <span>
+        <span className="text-end">
           {status.limitBytes == null
             ? formatSize(status.usedBytes)
             : t('storage_meter_used_of', {

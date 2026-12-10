@@ -161,10 +161,21 @@ jobs:
           docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:build-cache"
           docker push -q "$IMAGE:build-cache"
 
+      - name: Strict-Transport-Security only for HTTPS through a trusted proxy
+        run: sh server-ce/nginx/check-hsts.sh "$IMAGE:$GITHUB_SHA"
+
       - uses: actions/setup-node@v5
         with:
           node-version: 24
           package-manager-cache: false
+
+      - name: Check campus LDAP configuration and account isolation
+        run: node --test deploy/server/test-campus-ldap.mjs
+
+      # Sign-in through the built image with a synthetic LDAPS campus directory
+      # and the test directory: campus LDAP off, on, and removed again.
+      - name: Campus LDAP sign-in and account isolation in the built image
+        run: bash deploy/server/campus-ldap-test/run.sh "$IMAGE:$GITHUB_SHA"
 
       # Compile every template in the same sandbox image the server uses.
       - name: Every template compiles in the compile image
@@ -173,6 +184,12 @@ jobs:
           node services/web/modules/iitmandi-templates/scripts/assemble.mjs "$dir" > "$RUNNER_TEMP/templates.txt"
           node services/web/modules/page-setup/scripts/page-setup-variants.mjs \
             "$dir" < "$RUNNER_TEMP/templates.txt" >> "$RUNNER_TEMP/templates.txt"
+          for compiler in pdflatex xelatex lualatex; do
+            id="table-cell-44-$compiler"
+            mkdir -p "$dir/$id"
+            cp doc/testing/fixtures/table-cell-output-44.tex "$dir/$id/main.tex"
+            printf '%s %s main.tex\n' "$id" "$compiler" >> "$RUNNER_TEMP/templates.txt"
+          done
           cp "$RUNNER_TEMP/templates.txt" "$dir/list.txt"
           docker run --rm --entrypoint bash -v "$dir:/var/lib/overleaf/data/compiles" \
             -v "$PWD/deploy/pi/check-tex.sh:/check-tex.sh:ro" "$BASE" \
@@ -200,7 +217,23 @@ jobs:
             sleep 5
           done
           curl -fsS http://127.0.0.1:8080/status
-          curl -fsS http://127.0.0.1:8080/login | grep -q 'IIT Mandi LaTeX'
+          curl -fsS http://127.0.0.1:8080/login > "$RUNNER_TEMP/login.html"
+          grep -q 'IIT Mandi LaTeX' "$RUNNER_TEMP/login.html"
+          grep -q 'href="https://dcs.iitmandi.ac.in/ldap/"' "$RUNNER_TEMP/login.html"
+          grep -q 'href="/user/password/reset"' "$RUNNER_TEMP/login.html"
+          # The app's own pages carry the header only when the proxy received HTTPS
+          hsts() {
+            local headers
+            headers=$(curl -fsS -o /dev/null -D - "$@" http://127.0.0.1:8080/login) || return 1
+            printf '%s\n' "$headers" | tr -d '\r' | sed -n 's/^strict-transport-security: //Ip'
+          }
+          hsts_https=$(hsts -H 'X-Forwarded-Proto: https')
+          hsts_http=$(hsts -H 'X-Forwarded-Proto: http')
+          hsts_none=$(hsts)
+          echo "Strict-Transport-Security: https [$hsts_https], http [$hsts_http], none [$hsts_none]"
+          [ "$hsts_https" = max-age=31536000 ]
+          [ -z "$hsts_http" ]
+          [ -z "$hsts_none" ]
           code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/register)
           echo "sign-up page: HTTP $code"
           [ "$code" != 200 ]

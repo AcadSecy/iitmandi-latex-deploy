@@ -1,0 +1,11 @@
+# Generated per run; some of these hold secrets. Never commit them.
+stack-secrets.env
+github-app.env
+github-app.json
+register-app.html
+.register-state
+certs/
+e2e/
+out/
+*.log
+__pycache__/

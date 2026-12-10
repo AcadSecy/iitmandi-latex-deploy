@@ -1,7 +1,14 @@
+import datetime as dt
 import importlib.util
 import hashlib
+import io
+import json
+import os
 from pathlib import Path
+import pwd
+import tarfile
 import tempfile
+import time
 import types
 import unittest
 from unittest.mock import patch
@@ -15,6 +22,10 @@ restore_spec = importlib.util.spec_from_file_location(
 )
 restore = importlib.util.module_from_spec(restore_spec)
 restore_spec.loader.exec_module(restore)
+
+monitor_spec = importlib.util.spec_from_file_location('monitor', Path(__file__).with_name('monitor.py'))
+monitor = importlib.util.module_from_spec(monitor_spec)
+monitor_spec.loader.exec_module(monitor)
 
 class SnapshotSafety(unittest.TestCase):
     def setUp(self):
@@ -94,5 +105,265 @@ class SnapshotSafety(unittest.TestCase):
         dump=next(cmd for cmd in commands if 'mongodump' in cmd)
         self.assertIn('--oplog',dump)
         self.assertIn(('docker','unpause',b.APP),self.calls)
+
+    def fake_capture(self, path, *cmd):
+        path.write_bytes(b'backup-bytes')
+
+    def seed(self, days, prefix_time=None):
+        """Completed snapshots as earlier runs left them, `days` ago."""
+        names = []
+        for age in days:
+            when = (prefix_time or dt.datetime.now(dt.timezone.utc)) - dt.timedelta(days=age)
+            snap = b.STORE/when.strftime('%Y%m%dT%H%M%SZ')
+            snap.mkdir(parents=True)
+            (snap/'mongo.archive.gz').write_bytes(b'old-dump')
+            digest = hashlib.sha256(b'old-dump').hexdigest()
+            (snap/'manifest.json').write_text(json.dumps({'created_at': when.timestamp(),
+                                                         'sha256': {'mongo.archive.gz': digest}}))
+            names.append(snap.name)
+        newest = b.STORE/max(names)
+        b.write_json(b.STORE/'last-success.json',
+                     json.loads((newest/'manifest.json').read_text()) | {'snapshot': str(newest)})
+        return sorted(names)
+
+    def snapshots(self):
+        return sorted(p.name for p in b.STORE.iterdir() if b.STAMP.fullmatch(p.name))
+
+    def assert_last_success_readable(self):
+        info = json.loads((b.STORE/'last-success.json').read_text())
+        snap = Path(info['snapshot'])
+        for name, digest in info['sha256'].items():
+            self.assertEqual(b.sha256_file(snap/name), digest)
+        return snap
+
+    def test_failed_attempt_keeps_last_success_and_the_retention_set(self):
+        seeded = self.seed(range(16, 0, -1))
+        before = (b.STORE/'last-success.json').read_text()
+        def dump_fails(path, *cmd):
+            if 'mongodump' in cmd:
+                raise RuntimeError('simulated dump failure')
+            self.fake_capture(path, *cmd)
+        with patch.object(b, 'capture', side_effect=dump_fails):
+            with self.assertRaisesRegex(RuntimeError, 'simulated'):
+                b.main()
+        # Nothing is published or rotated by a failed attempt.
+        self.assertEqual((b.STORE/'last-success.json').read_text(), before)
+        self.assertEqual(self.snapshots(), seeded)
+        self.assertEqual(self.assert_last_success_readable().name, seeded[-1])
+        partial, = b.STORE.glob('*.partial')
+        failure = json.loads((partial/'failure.json').read_text())
+        self.assertIn('simulated dump failure', failure['error'])
+        self.assertEqual(failure['files'], {'counts.json': len(b'backup-bytes')})
+        self.assertFalse((partial/'manifest.json').exists())
+        # The retry is the next night's run.
+        partial = partial.rename(b.STORE/'20000101T000000Z.partial')
+
+        with patch.object(b, 'capture', side_effect=self.fake_capture), patch('builtins.print'):
+            b.main()
+        kept = self.snapshots()
+        self.assertEqual(len(kept), b.KEEP)
+        self.assertEqual(kept[:-1], seeded[-(b.KEEP - 1):])
+        self.assertEqual(self.assert_last_success_readable().name, kept[-1])
+        self.assertTrue(partial.is_dir(), 'failed attempts stay for review')
+        self.assertFalse((b.STORE/'last-success.json.tmp').exists())
+
+    def clock(self, when):
+        """backup.py's UTC clock reads `when`."""
+        class Clock(dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return when
+        return patch.object(b, 'dt', types.SimpleNamespace(datetime=Clock, timezone=dt.timezone))
+
+    def test_snapshots_named_in_the_future_do_not_crowd_out_real_ones(self):
+        # Sixteen real nightly snapshots, then thirteen taken while the clock was
+        # 400 days ahead, then a week of nightly runs with the clock right again.
+        today = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+        first_night = today - dt.timedelta(days=7)
+        real = self.seed(range(16, 0, -1), prefix_time=first_night)
+        future = self.seed(range(13, 0, -1), prefix_time=today + dt.timedelta(days=400))
+        untouched = {name: (b.STORE/name/'manifest.json').read_text() for name in future}
+        for night in range(7):
+            when = first_night + dt.timedelta(days=night)
+            with self.clock(when), patch.object(b, 'capture', side_effect=self.fake_capture), \
+                 patch('builtins.print'):
+                b.main()
+            real.append(when.strftime('%Y%m%dT%H%M%SZ'))
+            published = self.assert_last_success_readable()
+            self.assertEqual(published.name, real[-1])
+            kept = [name for name in self.snapshots() if name not in untouched]
+            self.assertEqual(kept, real[-b.KEEP:], f'night {night + 1}')
+            self.assertEqual({name: (b.STORE/name/'manifest.json').read_text() for name in future}, untouched)
+        data = {}
+        issues = monitor.backup_issues(b.STORE, data)
+        self.assertIn(f'13 backup snapshot(s) in {b.STORE} are dated in the future; '
+                      'rotation keeps them until they are reviewed', issues)
+        self.assertEqual(data['future_backup_snapshots'], future)
+
+    def test_rotation_leaves_directories_it_did_not_create(self):
+        self.seed(range(20, 0, -1))
+        for name in ('before-upgrade', '20261101T000000Z.partial'):
+            (b.STORE/name).mkdir()
+            (b.STORE/name/'manifest.json').write_text('{}')
+        with patch.object(b, 'capture', side_effect=self.fake_capture), patch('builtins.print'):
+            b.main()
+        self.assertEqual(len(self.snapshots()), b.KEEP)
+        self.assertTrue((b.STORE/'before-upgrade/manifest.json').exists())
+        self.assertTrue((b.STORE/'20261101T000000Z.partial/manifest.json').exists())
+
+    def test_monitor_flags_missing_snapshot_and_failed_attempts(self):
+        store = b.STORE
+        store.mkdir(parents=True)
+        snap = store/'20261206T214501Z'
+        snap.mkdir()
+        (snap/'manifest.json').write_text('{}')
+        (store/'last-success.json').write_text(json.dumps({'created_at': time.time(), 'snapshot': str(snap)}))
+        data = {}
+        self.assertEqual(monitor.backup_issues(store, data), [])
+        (store/'20261207T214501Z.partial').mkdir()
+        (snap/'manifest.json').unlink()
+        issues = monitor.backup_issues(store, data)
+        self.assertIn('last successful backup snapshot is missing', issues)
+        self.assertTrue(any('1 failed backup attempt' in issue for issue in issues))
+        self.assertEqual(data['failed_backup_attempts'], ['20261207T214501Z.partial'])
+
+
+class RestoredConfigPermissions(unittest.TestCase):
+    """Saved Compose configuration against the deploy unit's User= and the containers."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        me = pwd.getpwuid(os.getuid())
+        self.unit = self.root/'iitmandi-latex-deploy.service'
+        self.unit.write_text(f'[Unit]\nDescription=test\n\n[Service]\nUser={me.pw_name}\nUMask=0077\n')
+        self.service = restore.deploy_service(self.unit)
+        self.compose = self.root/'compose'
+        self.compose.mkdir(mode=0o700)
+        self.compose.chmod(0o700)
+        for name, mode in [('.env', 0o600), ('docker-compose.yml', 0o600), ('server.env', 0o600),
+                           ('secrets.env', 0o600), ('ldap.env', 0o600), ('ldap.cfg', 0o600),
+                           ('mongodb-init-replica-set.js', 0o644), ('docker-compose.override.yml', 0o664)]:
+            (self.compose/name).write_text('SECRET_VALUE_MUST_NOT_APPEAR=1\n')
+            (self.compose/name).chmod(mode)
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def archive(self, **owner):
+        """compose.tar.gz as backup.py writes it; owner= overrides the recorded uid/gid/uname/gname."""
+        def recorded(member):
+            for key, value in owner.items():
+                setattr(member, key, value)
+            return member
+        path = self.root/'compose.tar.gz'
+        with tarfile.open(path, 'w:gz') as archive:
+            archive.add(self.compose, arcname='compose', filter=recorded)
+        return path
+
+    def test_layout_like_the_institute_server_passes(self):
+        self.assertEqual(restore.config_problems(restore.directory_entries(self.compose), self.service), [])
+        self.assertEqual(restore.config_problems(restore.archive_entries(self.archive()), self.service), [])
+        self.assertEqual(self.service['umask'], '0077')
+
+    def test_report_names_each_mismatch_without_values(self):
+        (self.compose/'mongodb-init-replica-set.js').chmod(0o600)
+        (self.compose/'secrets.env').chmod(0o644)
+        (self.compose/'server.env').chmod(0o666)
+        (self.compose/'ldap.cfg').unlink()
+        self.compose.chmod(0o755)
+        report = restore.config_report(restore.archive_entries(self.archive()), self.service)
+        problems = '\n'.join(report['problems'])
+        self.assertFalse(report['ok'])
+        self.assertIn('compose/mongodb-init-replica-set.js: mode 0600, the container reads it as uid 999', problems)
+        self.assertIn('compose/secrets.env: mode 0644, credentials must be 0600', problems)
+        self.assertIn('compose/server.env: mode 0666 lets other users change', problems)
+        self.assertIn('compose/ldap.cfg: missing', problems)
+        self.assertIn('compose: mode 0755, it holds credentials', problems)
+        self.assertNotIn('SECRET_VALUE', json.dumps(report))
+
+    def test_owner_must_be_the_deploy_unit_user_on_this_host(self):
+        # A replacement host where the deploy account got a different uid.
+        entries = [e | {'uid': self.service['uid'] + 1} for e in restore.directory_entries(self.compose)]
+        problems = restore.config_problems(entries, self.service)
+        self.assertEqual(len(problems), len(entries))
+        self.assertTrue(all(f"runs as {self.service['user']}" in p for p in problems))
+
+    def test_archive_owner_counts_by_name_as_tar_restores_it(self):
+        # Saved on a host where the deploy account was another uid: tar run as
+        # root gives the files to the account of the same name here.
+        other = self.service['uid'] + 1
+        moved = self.archive(uid=other, uname=self.service['user'])
+        self.assertEqual(restore.config_problems(restore.archive_entries(moved), self.service), [])
+        stranger = self.archive(uid=other, uname='someone-else')
+        problems = restore.config_problems(restore.archive_entries(stranger), self.service)
+        self.assertTrue(problems)
+        self.assertTrue(all(f'owner someone-else (uid {other})' in p for p in problems))
+        # The group of the group-writable override goes by name the same way.
+        other_gid = self.service['gid'] + 1
+        moved = self.archive(uid=other, gid=other_gid, uname=self.service['user'], gname=self.service['group'])
+        self.assertEqual(restore.config_problems(restore.archive_entries(moved), self.service), [])
+        stranger = self.archive(uid=other, gid=other_gid, uname=self.service['user'], gname='someone-else')
+        self.assertEqual(restore.config_problems(restore.archive_entries(stranger), self.service),
+                         ['compose/docker-compose.override.yml: mode 0664 lets other users change '
+                          'what the deploy unit starts'])
+
+    def test_owner_needs_write_only_on_files_deploy_rewrites(self):
+        (self.compose/'ldap.cfg').chmod(0o400)
+        (self.compose/'secrets.env').chmod(0o400)
+        self.assertEqual(restore.config_problems(restore.directory_entries(self.compose), self.service), [])
+        (self.compose/'.env').chmod(0o400)
+        problems = restore.config_problems(restore.directory_entries(self.compose), self.service)
+        self.assertEqual(problems, ['compose/.env: mode 0400, the owner needs 0600 for deploy.py'])
+
+    def test_drop_in_user_wins_and_unknown_user_is_reported(self):
+        dropins = Path(str(self.unit) + '.d')
+        dropins.mkdir()
+        (dropins/'override.conf').write_text('[Service]\nUser=no-such-deploy-user\n')
+        with self.assertRaisesRegex(RuntimeError, 'no-such-deploy-user does not exist'):
+            restore.deploy_service(self.unit)
+        with self.assertRaisesRegex(RuntimeError, 'deploy unit not found'):
+            restore.deploy_service(self.root/'missing.service')
+
+    def test_command_line_check_exit_status(self):
+        out = io.StringIO()
+        with patch('sys.stdout', out):
+            self.assertTrue(restore.check_config(self.compose, self.unit))
+            (self.compose/'ldap.env').chmod(0o640)
+            self.assertFalse(restore.check_config(self.archive(), self.unit))
+        self.assertIn('PROBLEM: compose/ldap.env: mode 0640', out.getvalue())
+        self.assertNotIn('SECRET_VALUE', out.getvalue())
+
+    def test_scheduled_verification_fails_on_configuration_problems(self):
+        (self.compose/'mongodb-init-replica-set.js').chmod(0o600)
+        snap = self.root/'backups/scheduled/20261206T214501Z'
+        snap.mkdir(parents=True)
+        self.archive().rename(snap/'compose.tar.gz')
+        counts = {'users': 1, 'projects': 2, 'docs': 3}
+        (snap/'counts.json').write_text(json.dumps(counts))
+        for name in ('mongo.archive.gz', 'redis.rdb'):
+            (snap/name).write_bytes(b'data')
+        with tarfile.open(snap/'app.tar.gz', 'w:gz'):
+            pass
+        sums = {p.name: restore.sha256_file(p) for p in snap.iterdir()}
+        (snap.parent/'last-success.json').write_text(json.dumps({'snapshot': str(snap), 'sha256': sums}))
+        (self.root/'operations').mkdir()
+        def output(args, **kwargs):
+            return json.dumps(counts) if 'mongosh' in args else '7\n'
+        with patch.object(restore, 'ROOT', self.root), patch.object(restore, 'DEPLOY_UNIT', self.unit), \
+             patch.object(restore, 'run'), patch.object(restore.time, 'sleep'), \
+             patch.object(restore.sp, 'run', return_value=types.SimpleNamespace(returncode=0)), \
+             patch.object(restore.sp, 'check_output', side_effect=output), patch('builtins.print'):
+            with self.assertRaisesRegex(RuntimeError, 'would not start under the deploy unit'):
+                restore.main()
+            result = json.loads((self.root/'operations/last-restore-test.json').read_text())
+            self.assertFalse(result['ok'])
+            self.assertEqual(result['restored_counts'], counts)
+            self.assertIn('uid 999', result['config']['problems'][0])
+            # Same snapshot once the script is readable: passes.
+            (self.compose/'mongodb-init-replica-set.js').chmod(0o644)
+            self.archive().replace(snap/'compose.tar.gz')
+            sums['compose.tar.gz'] = restore.sha256_file(snap/'compose.tar.gz')
+            (snap.parent/'last-success.json').write_text(json.dumps({'snapshot': str(snap), 'sha256': sums}))
+            restore.main()
+            self.assertTrue(json.loads((self.root/'operations/last-restore-test.json').read_text())['ok'])
 
 if __name__=='__main__':unittest.main()

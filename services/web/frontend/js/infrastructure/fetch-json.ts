@@ -23,11 +23,24 @@ export function postJSON<T = any>(path: FetchPath, options?: FetchConfig) {
 }
 
 export function putJSON<T = any>(path: FetchPath, options?: FetchConfig) {
-  return fetchJSON<T>(path, { ...options, method: 'PUT' })
+  const request = sendAs(path, 'PUT')
+  return fetchJSON<T>(request.path, { ...options, method: request.method })
 }
 
 export function deleteJSON<T = any>(path: FetchPath, options?: FetchConfig) {
-  return fetchJSON<T>(path, { ...options, method: 'DELETE' })
+  const request = sendAs(path, 'DELETE')
+  return fetchJSON<T>(request.path, { ...options, method: request.method })
+}
+
+// Where the server sets METHOD_OVERRIDE=true (a proxy in front of it refuses
+// PUT and DELETE), send them as POST with the method in `_method`. The server's
+// MethodOverride middleware restores it before routing and the CSRF check.
+function sendAs(path: FetchPath, method: 'PUT' | 'DELETE') {
+  if (!getMeta('ol-ExposedSettings')?.methodOverride) {
+    return { path, method }
+  }
+  const separator = path.includes('?') ? '&' : '?'
+  return { path: `${path}${separator}_method=${method}`, method: 'POST' }
 }
 
 export class FetchError extends OError {

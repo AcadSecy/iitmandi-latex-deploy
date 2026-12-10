@@ -1,0 +1,74 @@
+\documentclass[11pt]{article}
+\usepackage{graphicx,booktabs,listings,hyperref}
+% Grammar fixture for #48. Fifteen seeded errors, one per phrase listed in
+% expected-48.json. Everything else is meant to be correct; the code
+% listing repeats "the the" on purpose, and must not be flagged.
+\title{Thermal Behaviour of a Copper Rod}
+\author{Lab Group 4}
+\begin{document}
+\maketitle
+
+\section{Introduction}
+The results shows that heat flows faster in copper than in steel.
+We performed a experiment with two rods of equal length, following the
+method of Holman~\cite{holman2010heat}. The setup is drawn in
+Figure~\ref{fig:setup}, and the readings are listed in Table~\ref{tab:readings}.
+
+\section{Method}
+Each rod was heated at one end, and the temperature $T(x,t)$ was recorded at
+five points along it. Its important to wait until the readings settle.
+We used less samples than the manual suggests because the sensors were slow.
+The heater was set to \SI{40}{\watt}; see the \texttt{heater.cfg} file and
+\url{https://example.org/lab/manual.pdf} for the settings.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.5\textwidth]{setup}
+  \caption{The rod, the heater and the five sensors.}
+  \label{fig:setup}
+\end{figure}
+
+\section{Analysis}
+In this section we discuss about the steady state. The temperature obeys
+\begin{equation}
+  \frac{\partial T}{\partial t} = \alpha \frac{\partial^2 T}{\partial x^2},
+  \label{eq:heat}
+\end{equation}
+where $\alpha$ is the thermal diffusivity. The manual gives more informations
+on how to estimate $\alpha$ from Equation~\eqref{eq:heat}. Each of the students
+have repeated the measurement twice. The second run was more better than the
+first, since the room was cooler.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Temperatures after ten minutes.}
+  \label{tab:readings}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    Sensor & Copper (\si{\celsius}) & Steel (\si{\celsius}) \\
+    \midrule
+    1 & 38.2 & 36.9 \\
+    5 & 31.4 & 24.0 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The fit is computed by the script below:
+\begin{lstlisting}[language=Python]
+alpha = fit(readings, model="heat")  # the the fit
+print(alpha)
+\end{lstlisting}
+
+\section{Discussion}
+The steel rod could of been longer, which would explain the gap. The groups
+compared there results at the end of the session. In this report we presents
+only the copper data. Copper is an unique case because its conductivity is so
+high. One of the main reason for the error was heat loss to the air. Several
+researches have reported the the same effect~\cite{incropera2007,cengel2015}.
+
+\begin{itemize}
+  \item Calibrate the sensors before each run.
+  \item Insulate the rods to reduce heat loss.
+\end{itemize}
+
+\end{document}
