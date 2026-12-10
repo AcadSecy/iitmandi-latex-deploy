@@ -279,6 +279,23 @@ Today the plain PUT and DELETE print `403 Apache` and the POST lines
 `404 nginx/...`. If the proxy ever allows PUT and DELETE, `METHOD_OVERRIDE`
 can be removed; the server still accepts both forms.
 
+To check the signed-in requests after a deployment, run
+[`operations/check-method-override.mjs`](operations/check-method-override.mjs)
+from any machine with Node and Playwright, with two test accounts:
+
+```
+OWNER_LOGIN=... OWNER_PASSWORD=... COLLAB_LOGIN=... COLLAB_PASSWORD=... \
+  node deploy/server/operations/check-method-override.mjs
+```
+
+It makes a throwaway project and, through the proxy, deletes a file, invites
+the second account and changes its role, removes it, revokes an invite, and
+trashes and restores the project. Each request goes as the app sends it:
+POST with `_method`, the CSRF header and a JSON body. It also sends one raw
+DELETE, which the proxy should still refuse with `403 Apache`. It deletes the
+project at the end and writes `summary.md` and two screenshots to a new
+`method-check-231-*` folder. The second account gets two invite emails.
+
 ## Rollback limits
 
 Measured in a rehearsal on a disposable copy of this configuration
