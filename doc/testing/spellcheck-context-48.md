@@ -105,4 +105,4 @@ Found while writing the context tests. Left for a follow-up, because each needs 
 
 ## Local grammar option
 
-Grammar stays off for the first release, and no text goes to an outside service. [grammar-feasibility-48.md](grammar-feasibility-48.md) covers LanguageTool as a local server: licence, resources, isolation, a two-day spike with go criteria, and an estimate for enabling it.
+Grammar stays off for the first release, and no text goes to an outside service. [grammar-feasibility-48.md](grammar-feasibility-48.md) measures two local options on the same LaTeX: LanguageTool as a server next to the app, and Harper in the browser. It covers licence, accuracy, resources, the go/no-go (no grammar in this release; a LanguageTool pilot after launch, off by default) and the follow-up estimate.
