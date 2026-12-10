@@ -148,8 +148,11 @@ def collect(now, problems=None):
             if name == CONTAINERS[0]:
                 data['app_image'] = c.get('Config', {}).get('Image')
             health = c['State'].get('Health', {}).get('Status', 'healthy')
-            if not c['State']['Running'] or health == 'unhealthy':
-                shown = health if c['State']['Running'] else c['State']['Status']
+            # Docker keeps Running true while a container is paused; a paused
+            # app or database answers nothing, so it counts as not running.
+            running = c['State']['Running'] and not c['State'].get('Paused')
+            if not running or health == 'unhealthy':
+                shown = health if running else c['State']['Status']
                 problems['container:' + name] = '%s is not healthy (%s)' % (name, shown)
         for name in CONTAINERS:
             if name not in data['containers']:
