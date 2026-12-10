@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       cypress_only:
-        description: "Run only the Cypress component tests (mobile layout and PDF preview)"
+        description: "Run only the Cypress component tests (mobile layout, PDF preview and unsaved changes)"
         type: boolean
         default: false
       zip_only:
@@ -347,7 +347,7 @@ jobs:
           test/unit/src/Compile/CompileController.test.mjs
           -t "chapter"
 
-      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors)
+      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, unsaved changes)
         working-directory: services/web
         env:
           NODE_ENV: test
@@ -373,6 +373,8 @@ jobs:
           modules/project-health/test/frontend/project-health.test.ts
           modules/project-health/test/frontend/project-health-panel.test.tsx
           test/frontend/shared/utils/upload-refusal.test.ts
+          test/frontend/features/ide-react/unit/editor/unsaved-snapshot.test.ts
+          test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs-recovery.test.tsx
 
   clsi:
     name: Compile service
@@ -587,7 +589,7 @@ jobs:
             yarn run cypress:run-ct \
               --browser electron \
               --reporter spec \
-              --spec test/frontend/features/ide-react/components/layout/mobile-history-layout.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pdf-state.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pane-switcher.spec.tsx,test/frontend/components/pdf-preview/pdf-preview.spec.tsx,test/frontend/components/pdf-preview/pdf-preview-hybrid-toolbar.spec.tsx \
+              --spec test/frontend/features/ide-react/components/layout/mobile-history-layout.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pdf-state.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pane-switcher.spec.tsx,test/frontend/components/pdf-preview/pdf-preview.spec.tsx,test/frontend/components/pdf-preview/pdf-preview-hybrid-toolbar.spec.tsx,test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs.spec.tsx \
               --config retries=0 \
               2>&1 | tee artifacts/cypress.log
           status=${PIPESTATUS[0]}
