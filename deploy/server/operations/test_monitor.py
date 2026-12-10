@@ -157,6 +157,44 @@ class StaleBackup(MonitorCase):
         self.assertEqual(self.host.health()['alerts'], ['no successful scheduled backup recorded'])
 
 
+class PausedContainer(MonitorCase):
+    """docker pause leaves State.Running true; backup.py pauses the app on purpose."""
+
+    def pause(self, name):
+        def inspect():
+            found = self.host.inspect()
+            for c in found:
+                if c['Name'] == '/' + name:
+                    c['State'].update(Paused=True, Status='paused')
+            return found
+        return patch.object(m, 'inspect_containers', side_effect=inspect)
+
+    def test_paused_container_alerts_and_recovers(self):
+        self.host.check()
+        with self.pause('iitmandi-latex-redis'):
+            first, _ = self.host.check()
+            second, _ = self.host.check()
+            reading = self.host.health()
+        self.assertFalse(first)
+        self.assertFalse(second)
+        self.assertEqual(reading['containers']['iitmandi-latex-redis'], 'paused')
+        [alert] = self.host.notices()
+        self.assertEqual(alert['new'], ['container:iitmandi-latex-redis'])
+        self.assertIn('iitmandi-latex-redis is not healthy (paused)', alert['subject'])
+        self.host.check()
+        self.host.check()
+        self.assertEqual([e['kind'] for e in self.host.notices()], ['alert', 'recovery'])
+
+    def test_backup_pause_seen_by_one_check_does_not_alert(self):
+        with self.pause('iitmandi-latex'):
+            healthy, _ = self.host.check()
+        self.assertFalse(healthy)
+        self.host.check()
+        _, out = self.host.check()
+        self.assertIn('Cleared before alerting: iitmandi-latex is not healthy (paused)', out)
+        self.assertEqual(self.host.notices(), [])
+
+
 class BackupStore(MonitorCase):
     """#160: the published snapshot, kept failed attempts and future-dated snapshots."""
 

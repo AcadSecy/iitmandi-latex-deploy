@@ -266,10 +266,14 @@ which deployments do not replace.
 unhealthy. Notices are deduplicated per problem in `alert-state.json`: a
 problem is raised once it has failed two checks (about ten minutes) and cleared
 with one recovery notice after two passing checks in a row. A single failed
-check, such as a restart during a deployment, does not alert. A dependency that
-flaps is reported once and recovers once. A second problem during an open
-incident is announced on its own, with the first listed as still failing. An
-open incident is reminded every twelve hours, once for all its problems.
+check, such as a restart during a deployment, does not alert. A paused
+container counts as down, although Docker still reports it as running: the
+backup's pause of a few seconds is seen by at most one check, while an app
+still paused five minutes later, after its watchdog failed, alerts. A
+dependency that flaps is reported once and recovers once. A second problem
+during an open incident is announced on its own, with the first listed as still
+failing. An open incident is reminded every twelve hours, once for all its
+problems.
 
 Each notice names the new, still-failing and recovered problems with their
 first and last failing times and number of failing checks, then the current app
