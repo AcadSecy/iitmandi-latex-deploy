@@ -169,6 +169,14 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
+      - name: Check campus LDAP configuration and account isolation
+        run: node --test deploy/server/test-campus-ldap.mjs
+
+      # Sign-in through the built image with a synthetic LDAPS campus directory
+      # and the test directory: campus LDAP off, on, and removed again.
+      - name: Campus LDAP sign-in and account isolation in the built image
+        run: bash deploy/server/campus-ldap-test/run.sh "$IMAGE:$GITHUB_SHA"
+
       # Compile every template in the same sandbox image the server uses.
       - name: Every template compiles in the compile image
         run: |
