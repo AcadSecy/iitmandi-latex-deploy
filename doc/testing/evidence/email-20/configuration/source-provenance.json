@@ -1,0 +1,17 @@
+{
+  "baseRevision": "013c3b7d01d6b4353c2b1f3ac967c5a3564f3003",
+  "patchSha256": "3074f449696eda37728b43f0be706162866fc9bde9469267bc0b4520a3a38b1a",
+  "fileSha256": {
+    "docker-compose.yml": "33e3d26f4e8a1a25ba2f88ae09fb6b9444bccde44054fe5a13e705bebdc25d01",
+    "server-ce/Dockerfile": "5f8887ef33f86fc19d37702a6f9c6097aa205a10f636b7783c98971de26ff011",
+    "server-ce/config/settings.js": "10b3423bf26ac09524c83399bdd2aca241835d4d6960483516a3188bf772b63b",
+    "services/web/app/src/Features/Email/EmailSender.mjs": "6f8e760595f162ad4c1cc2bf45334b602a6da0b0b1fd93d0b4f5f79f9c1328a9",
+    "services/web/test/unit/src/Email/CEEmailConfiguration.test.mjs": "88958f40e2ddd3d456d555ff11d3792596aeea95c1423eb6f4ce2553b8967d66",
+    "services/web/test/unit/src/Email/EmailSender.test.mjs": "45a98d43be718fc00f5dcc614680885c5c445b30c55ffd23dfaa355a3b616ce6"
+  },
+  "postfixImage": "sha256:8e940e6cef2430e0ed6cc64c10137009cad278fc7c80679c2da4feb0d697a3c7",
+  "buildStatus": "SUCCESS: corrected backend runtime overlay; see results/image-provenance.json",
+  "imageConfigurationDigest": "sha256:44cb9e59cc7a4c7a6a8317e4daa61453b213f377fa161d6a2b2ac72cfbcf5bac",
+  "patchArtifact": "issue20-validated.patch (historical artifact identified by patchSha256; not a repository path)",
+  "scope": "historical corrected snapshot; final image/source are recorded separately in final-run/fresh-image-provenance.json"
+}

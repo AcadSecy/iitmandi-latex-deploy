@@ -1,0 +1,43 @@
+{
+  "imageId": "sha256:7d187b175fd68e1f1d393dd3fbadf2efb5d65fae9fa750718b35da5f3f1656d8",
+  "sourceCommit": "29ccd0b24c8ae3791340fea3e10f4970cd3ddb24",
+  "base": "f69f7283a014b9efc10eea4f638d37a6e9aef419",
+  "freshApplicationBuild": true,
+  "cachedFrontendReused": false,
+  "baseImage": "iitmandi-latex-base:local",
+  "dockerfile": "server-ce/Dockerfile",
+  "sourceHashesMatch": {
+    "server-ce/config/settings.js": true,
+    "services/web/app/src/Features/Email/EmailSender.mjs": true
+  },
+  "appNameDefault": ["OVERLEAF_APP_NAME=IIT Mandi LaTeX"],
+  "webpackWarnings": ["asset size limit", "entrypoint size limit"],
+  "buildLogSha256": "cfedd17c56faea5cadf7f33e6049a8eebdcab6bed3669da66f185986c1d04893",
+  "publishedBuildLogSha256": "27d1a81e089f11e079c6ab26dc6009f29f30a557c4594ab8c67b85c87198e07e",
+  "publishedLogNormalization": "Exact original lines selected in order after the original trailing-whitespace normalization; four explanatory comment lines added.",
+  "originalPublishedBuildLogSha256": "03cac99af0dcf8b752098f38f55049fc4a7ea0807716d3835955e7f8bfb80022",
+  "fullPublishedBuildLogUrl": "https://github.com/AcadSecy/iitmandi-latex-deploy/blob/bb858c120075afa595df5a0436cb506bffd2e664/doc/testing/evidence/email-20/final-run/fresh-build.log",
+  "publishedLogExcerpt": {
+    "originalLineCount": 1541,
+    "originalLineRanges": [
+      [1, 11],
+      [25, 55],
+      [127, 128],
+      [172, 185],
+      [276, 277],
+      [288, 288],
+      [305, 306],
+      [382, 382],
+      [501, 501],
+      [1269, 1275],
+      [1346, 1347],
+      [1386, 1389],
+      [1495, 1503],
+      [1522, 1541]
+    ],
+    "retainedOriginalLines": 107,
+    "headerLines": 4,
+    "omitted": "repetitive asset/entrypoint inventories, transfer progress and detailed peer-dependency repeats",
+    "testOrBuildReexecution": false
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "name": "issue20-postfix-review",
+  "services": {
+    "sharelatex": {
+      "image": "${ISSUE20_POSTFIX_IMAGE:?set a verified corrected image}",
+      "environment": {
+        "OVERLEAF_APP_NAME": "IIT Mandi LaTeX",
+        "OVERLEAF_SITE_URL": "http://localhost:18080",
+        "OVERLEAF_ADMIN_EMAIL": "support@iitmandi-latex.test",
+        "OVERLEAF_EMAIL_FROM_ADDRESS": "IIT Mandi LaTeX <noreply@iitmandi-latex.test>",
+        "OVERLEAF_EMAIL_REPLY_TO": "support@iitmandi-latex.test",
+        "OVERLEAF_EMAIL_SMTP_HOST": "mailpit",
+        "OVERLEAF_EMAIL_SMTP_PORT": "1025",
+        "OVERLEAF_EMAIL_SMTP_SECURE": "false",
+        "OVERLEAF_EMAIL_SMTP_IGNORE_TLS": "true",
+        "OVERLEAF_EMAIL_SMTP_LOGGER": "false",
+        "OVERLEAF_MONGO_URL": "mongodb://mongo/sharelatex",
+        "OVERLEAF_REDIS_HOST": "redis",
+        "REDIS_HOST": "redis",
+        "OVERLEAF_INVITE_TOKEN_SECRET": "${ISSUE20_INVITE_SECRET:?set a fresh lab secret}",
+        "OVERLEAF_SESSION_SECRET": "${ISSUE20_SESSION_SECRET:?set a fresh lab secret}",
+        "EMAIL_CONFIRMATION_DISABLED": "true",
+        "EXTERNAL_AUTH": "none",
+        "OVERLEAF_ENABLE_REGISTRATION_PAGE": "false",
+        "SANDBOXED_COMPILES": "false",
+        "OVERLEAF_ALLOW_PUBLIC_ACCESS": "true"
+      },
+      "volumes": ["app:/var/lib/overleaf"],
+      "depends_on": ["mongo", "redis", "mailpit"],
+      "ports": ["127.0.0.1:18080:80"],
+      "mem_limit": "2g",
+      "cpus": 1
+    },
+    "mongo": {
+      "image": "mongo:8.0",
+      "command": [
+        "--replSet",
+        "overleaf",
+        "--bind_ip_all",
+        "--wiredTigerCacheSizeGB",
+        "0.25"
+      ],
+      "volumes": ["mongo:/data/db"],
+      "mem_limit": "768m"
+    },
+    "redis": {
+      "image": "redis:7.4-alpine",
+      "volumes": ["redis:/data"],
+      "mem_limit": "128m"
+    },
+    "mailpit": {
+      "image": "axllent/mailpit@sha256:df6c2541907e1be6fac21f509927cf6ed771617a1f4b361ef66d97bd05593d2d",
+      "ports": ["127.0.0.1:18025:8025"],
+      "mem_limit": "128m"
+    }
+  },
+  "volumes": {
+    "app": {},
+    "mongo": {},
+    "redis": {}
+  },
+  "networks": {
+    "default": {
+      "internal": true
+    }
+  }
+}

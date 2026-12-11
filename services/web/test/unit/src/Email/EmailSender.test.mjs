@@ -101,6 +101,22 @@ describe('EmailSender', function () {
       })
     })
 
+    it('leaves Reply-To unset when neither message nor global setting exists', async function (ctx) {
+      delete ctx.Settings.email.replyToAddress
+      await ctx.EmailSender.promises.sendEmail(ctx.opts)
+      expect(ctx.sesClient.sendMail.firstCall.args[0].replyTo).to.equal(
+        undefined
+      )
+    })
+
+    it('preserves an invitation owner Reply-To over the configured global address', async function (ctx) {
+      ctx.opts.replyTo = 'owner@iitmandi-latex.test'
+      await ctx.EmailSender.promises.sendEmail(ctx.opts, 'projectInvite')
+      expect(ctx.sesClient.sendMail.firstCall.args[0].replyTo).to.equal(
+        'owner@iitmandi-latex.test'
+      )
+    })
+
     it('should use opts.from as override for settings fromAddress when provided', async function (ctx) {
       ctx.opts.from = 'no-reply@example.com'
       await ctx.EmailSender.promises.sendEmail(ctx.opts)
