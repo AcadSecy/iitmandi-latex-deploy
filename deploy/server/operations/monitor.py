@@ -41,6 +41,7 @@ CONTAINERS = [name.strip() for name in os.environ.get(
     'iitmandi-latex,iitmandi-latex-mongo,iitmandi-latex-redis,iitmandi-latex-ldap',
 ).split(',') if name.strip()]
 MEMINFO = Path('/proc/meminfo')
+APP_PROBE_TIMEOUT = 30
 JOURNAL_TAG = 'iitmandi-latex-monitor'
 OUTBOX_LIMIT = 20
 COMMAND_TIMEOUT = 30
@@ -122,6 +123,162 @@ def inspect_containers():
     if r.returncode and not found:
         raise RuntimeError((r.stderr.strip() or 'docker inspect exit status %d' % r.returncode)[-300:])
     return found
+
+
+# Runs inside the app container (docker exec ... python3 -), so it takes the
+# same path as sign-in: the container's directory settings, names and network.
+# It sends an anonymous LDAP bind to each directory the app is configured with
+# and reads the web process's count of rejected compiles. Any answer to the
+# bind, a refusal included, means the directory is answering; silence for
+# 5 seconds, a refused connection or a failed TLS check means it is not. It
+# prints one JSON line naming only each directory's host and port.
+APP_PROBE = r'''
+import json, os, re, socket, ssl, time, urllib.parse, urllib.request
+
+TIMEOUT = float(os.environ.get('MONITOR_PROBE_TIMEOUT') or 5)
+METRICS_URL = os.environ.get('MONITOR_PROBE_METRICS_URL') or 'http://127.0.0.1:4000/metrics'
+# LDAPMessage: messageID 1, BindRequest version 3, empty name, empty simple password
+BIND = bytes.fromhex('300c020101600702010304008000')
+
+
+def length(data, i):
+    n = data[i]
+    if n < 0x80:
+        return n, i + 1
+    return int.from_bytes(data[i + 1:i + 1 + (n & 0x7f)], 'big'), i + 1 + (n & 0x7f)
+
+
+def bind_result(data):
+    """The result code of a complete BindResponse to message 1, else None."""
+    try:
+        if data[0] != 0x30:
+            raise ValueError('not an LDAP message')
+        size, i = length(data, 1)
+        if len(data) < i + size:
+            return None  # the rest of the message is still on its way
+        if data[i:i + 3] != b'\x02\x01\x01' or data[i + 3] != 0x61:
+            raise ValueError('not an LDAP bind response')
+        _, j = length(data, i + 4)
+        if data[j:j + 2] != b'\x0a\x01':
+            raise ValueError('not an LDAP bind response')
+        return data[j + 2]
+    except IndexError:
+        return None
+
+
+def cafiles(value):
+    if not value:
+        return []
+    try:
+        names = json.loads(value)
+    except ValueError:
+        return [value]
+    return names if isinstance(names, list) else [value]
+
+
+def directory(name, url, cas, verify):
+    parsed = urllib.parse.urlparse(url.split()[0])
+    tls = parsed.scheme == 'ldaps'
+    port = parsed.port or (636 if tls else 389)
+    out = {'name': name, 'address': '%s:%d' % (parsed.hostname, port), 'ok': False}
+    start = time.monotonic()
+    try:
+        with socket.create_connection((parsed.hostname, port), timeout=TIMEOUT) as conn:
+            if tls:
+                context = ssl.create_default_context(cafile=cas[0] if cas else None)
+                for extra in cas[1:]:
+                    context.load_verify_locations(cafile=extra)
+                if not verify:
+                    context.check_hostname = False
+                    context.verify_mode = ssl.CERT_NONE
+                conn = context.wrap_socket(conn, server_hostname=parsed.hostname)
+            conn.sendall(BIND)
+            data = b''
+            while True:
+                code = bind_result(data) if data else None
+                if code is not None:
+                    break
+                remaining = start + TIMEOUT - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError('no answer within %g s' % TIMEOUT)
+                conn.settimeout(remaining)
+                chunk = conn.recv(4096)
+                if not chunk:
+                    raise ConnectionError('closed the connection without answering')
+                data += chunk
+                if len(data) > 65536:
+                    raise ValueError('not an LDAP bind response')
+        out.update(ok=True, result_code=code)
+    except Exception as e:
+        out['error'] = (type(e).__name__ + ': ' + str(e))[:200]
+    out['seconds'] = round(time.monotonic() - start, 2)
+    return out
+
+
+def rejected_compiles():
+    try:
+        with urllib.request.urlopen(METRICS_URL, timeout=TIMEOUT) as r:
+            text = r.read().decode('utf-8', 'replace')
+    except Exception as e:
+        return None, (type(e).__name__ + ': ' + str(e))[:200]
+    total = 0.0
+    for line in text.splitlines():
+        found = re.match(r'compile_queue_rejected(?:_total)?(?:\{[^}]*\})?\s+(\S+)', line)
+        if found:
+            total += float(found.group(1))
+    return int(total), None
+
+
+env = os.environ
+directories = []
+if env.get('OVERLEAF_LDAP_URL'):
+    directories.append(directory(
+        'test directory', env['OVERLEAF_LDAP_URL'],
+        cafiles(env.get('OVERLEAF_LDAP_TLS_OPTS_CA_PATH')),
+        (env.get('OVERLEAF_LDAP_TLS_OPTS_REJECT_UNAUTH') or '').lower() != 'false'))
+if env.get('OVERLEAF_CAMPUS_LDAP_URL'):
+    directories.append(directory(
+        'campus directory', env['OVERLEAF_CAMPUS_LDAP_URL'],
+        cafiles(env.get('OVERLEAF_CAMPUS_LDAP_CA_PATH')), True))
+rejected, metrics_error = rejected_compiles()
+print(json.dumps({'directories': directories, 'compile_queue_rejected': rejected,
+                  'metrics_error': metrics_error}))
+'''
+
+
+def probe_app(container):
+    """Run APP_PROBE in the app container as the app's own user."""
+    r = subprocess.run(['docker', 'exec', '-i', '--user', 'www-data', container, 'python3', '-'],
+                       input=APP_PROBE, capture_output=True, text=True, timeout=APP_PROBE_TIMEOUT)
+    if r.returncode:
+        raise RuntimeError((r.stderr.strip() or 'docker exec exit status %d' % r.returncode)[-300:])
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+def probe_problems(probe, data, previous_total):
+    """Turn APP_PROBE's answer into readings and problems."""
+    problems = {}
+    data['directories'] = {}
+    for d in probe.get('directories', []):
+        if d['ok']:
+            data['directories'][d['name']] = 'answering (%.1f s)' % d['seconds']
+        else:
+            data['directories'][d['name']] = 'not answering'
+            problems['directory:' + d['name']] = 'the %s at %s is not answering sign-in requests (%s)' % (
+                d['name'], d['address'], d.get('error', 'no answer'))
+    total = probe.get('compile_queue_rejected')
+    if total is None:
+        return problems
+    data['compile_queue_rejected_total'] = total
+    if previous_total is not None:
+        # The counter starts again from 0 when the app restarts.
+        new = total - previous_total if total >= previous_total else total
+        data['compile_queue_rejected_since_last_check'] = new
+        if new:
+            problems['compile-queue'] = (
+                '%d compile%s rejected since the last check: every compile slot stayed '
+                'busy past the longest wait' % (new, '' if new == 1 else 's'))
+    return problems
 
 
 def read_meminfo():
@@ -214,6 +371,18 @@ def collect(now, problems=None):
                 problems['container:' + name] = name + ' is missing'
     except Exception as e:
         problems['containers'] = 'container inspection failed: ' + str(e)
+    # The login directory and the compile queue, seen from inside the app.
+    # Skipped while the app container is down: that is already a problem.
+    app = next((c for c in containers or [] if c['Name'].lstrip('/') == CONTAINERS[0]), None)
+    if app and app['State']['Running'] and not app['State'].get('Paused'):
+        try:
+            previous_total = read_json(ROOT / 'operations/health.json').get('compile_queue_rejected_total')
+        except (OSError, ValueError, AttributeError):
+            previous_total = None
+        try:
+            problems.update(probe_problems(probe_app(CONTAINERS[0]), data, previous_total))
+        except Exception as e:
+            problems['app-probe'] = 'checks inside the app container failed: ' + str(e)
     try:
         usage = shutil.disk_usage(ROOT)
         data['disk_used_percent'] = round(100 * usage.used / usage.total, 2)
@@ -459,6 +628,11 @@ def reading_lines(data):
         '  last successful backup: ' + ('%.1f h ago' % backup if backup is not None
                                         else 'none recorded'),
     ]
+    for name, state in (data.get('directories') or {}).items():
+        lines.append('  %s: %s' % (name, state))
+    if data.get('compile_queue_rejected_since_last_check') is not None:
+        lines.append('  compiles rejected since the last check: %d'
+                     % data['compile_queue_rejected_since_last_check'])
     if data.get('app_image'):
         lines.append('  build: ' + data['app_image'])
     return lines

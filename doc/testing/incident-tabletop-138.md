@@ -317,7 +317,7 @@ Proposed starting points, to accept or change on the day:
 | G2 | A hung directory leaves every login hanging, local accounts too, with no limit (A2). | Set `OVERLEAF_LDAP_TIMEOUT=10000` and `OVERLEAF_LDAP_CONNECT_TIMEOUT=5000` in `server.env`. | Aditya |
 | G3 | The 20-per-minute login limit is shared by everyone behind the proxy (A3). | Confirm on the host, get the proxy's address from DCS, then set `OVERLEAF_TRUSTED_PROXY_IPS`. | Aditya with DCS |
 | G4 | Alerts reach only the journal. | Choose a destination and responder (#23). | Aditya |
-| G5 | The monitor misses a hung directory, the editor path and the compile queue. | Add a directory bind check and a queue-length reading to `monitor.py`, or run `smoke-check.py` on a schedule. | Aditya |
+| G5 | The monitor misses a hung directory, the editor path and the compile queue. | Add a directory bind check and a queue-length reading to `monitor.py`, or run `smoke-check.py` on a schedule. Paused containers alert since #232. `monitor.py` now binds to each login directory and counts rejected compiles (see `deploy/server/operations/README.md`, "Health alerts"); the editor path still needs `smoke-check.py`. | Aditya |
 | G6 | Only one person can hold, revert or restart. | Give a second owner SSH access, or a documented handover. | Aditya |
 | G7 | The site banner cannot reach people who are signed out. | Choose the outside channel in the tabletop. | All three |
 

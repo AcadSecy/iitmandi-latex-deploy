@@ -238,9 +238,11 @@ every new connection is refused with "retry", so a handshake alone would pass.
 Once it has exited, `/socket.io` answers 502. Both fail the editor rows while
 the origin and public `/status` rows still pass.
 
-`monitor.py` checks only `/status` and the container states. The real-time
-service runs inside the app container, so the monitor stays healthy when only
-the editor path is down. Run `smoke-check.py` to detect that case.
+`monitor.py` checks `/status`, the container states, the login directories
+and rejected compiles (see [Health alerts](#health-alerts)), but not the
+real-time service. That runs inside the app container, so the monitor stays
+healthy when only the editor path is down. Run `smoke-check.py` to detect that
+case.
 
 ## Mail relay check
 
@@ -274,6 +276,33 @@ dependency that flaps is reported once and recovers once. A second problem
 during an open incident is announced on its own, with the first listed as still
 failing. An open incident is reminded every twelve hours, once for all its
 problems.
+
+Two readings come from inside the app container, through `docker exec` as
+the app's user (`www-data`), so they take the app's own path (#138, G5):
+
+- **Login directories.** It sends an anonymous LDAP bind to the test
+  directory (`OVERLEAF_LDAP_URL`) and, once it is set, the campus directory
+  (`OVERLEAF_CAMPUS_LDAP_URL`), with the app's certificate settings. Any
+  answer, a refusal included, counts as answering. No answer within 5 seconds,
+  a refused connection or a failed certificate check raises
+  `the test directory at ldap:389 is not answering sign-in requests`. A
+  container that is running but hung is caught this way: while it lasts,
+  every sign-in waits for the directory timeout (`OVERLEAF_LDAP_TIMEOUT`,
+  10 s) and fails. `health.json` records each directory under `directories`.
+- **Rejected compiles.** It reads the web process's `compile_queue_rejected`
+  counter from its internal `/metrics` (the public `/metrics` is blocked by
+  the app's nginx). Compiles that waited the longest wait (300 s) without a
+  slot and were refused since the previous check raise
+  `N compiles rejected since the last check`. Like every problem, it alerts
+  only when it lasts two checks, so one busy moment does not page anyone. The
+  first reading after the monitor starts is a baseline, and a counter that
+  starts again after an app restart is counted from zero. `health.json` keeps
+  `compile_queue_rejected_total` and `compile_queue_rejected_since_last_check`.
+
+If the probe itself cannot run (for example `docker exec` fails), that is a
+problem of its own: `checks inside the app container failed`. While the app
+container is down the probe is skipped; the container problem already covers
+it.
 
 Each notice names the new, still-failing and recovered problems with their
 first and last failing times and number of failing checks, then the current app

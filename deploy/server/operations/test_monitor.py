@@ -5,10 +5,12 @@ import json
 import os
 from contextlib import redirect_stdout
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import types
 import unittest
 from unittest.mock import patch
@@ -18,6 +20,7 @@ m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 REAL_FETCH_STATUS = m.fetch_status
 REAL_INSPECT_CONTAINERS = m.inspect_containers
+REAL_PROBE_APP = m.probe_app
 
 HOUR = 3600
 START = 1796600000.0  # 2026-12-06 23:33 UTC
@@ -39,6 +42,11 @@ class Host:
         self.published = {'80/tcp': [{'HostIp': '0.0.0.0', 'HostPort': '8080'},
                                      {'HostIp': '::', 'HostPort': '8080'}]}
         self.asked = []
+        # What APP_PROBE reports from inside the app container.
+        self.directories = {'test directory': True}
+        self.rejected = 0
+        self.probe_error = None
+        self.probed = 0
         (root / 'operations').mkdir(mode=0o700)
         (root / 'backups/scheduled').mkdir(parents=True)
         self.backup_age(2)
@@ -60,6 +68,16 @@ class Host:
         if self.http is None:
             raise OSError('<urlopen error [Errno 111] Connection refused>')
         return self.http
+
+    def probe(self, container):
+        self.probed += 1
+        if self.probe_error:
+            raise RuntimeError(self.probe_error)
+        return {'directories': [
+            {'name': name, 'address': 'ldap:389', 'ok': ok, 'seconds': 0.01 if ok else 5.0,
+             **({} if ok else {'error': 'TimeoutError: no answer within 5 s'})}
+            for name, ok in self.directories.items()],
+            'compile_queue_rejected': self.rejected, 'metrics_error': None}
 
     def inspect(self):
         if self.docker_down:
@@ -107,6 +125,7 @@ class MonitorCase(unittest.TestCase):
             patch.object(m, 'CONTAINERS', CONTAINERS),
             patch.object(m, 'fetch_status', side_effect=self.host.status),
             patch.object(m, 'inspect_containers', side_effect=self.host.inspect),
+            patch.object(m, 'probe_app', side_effect=self.host.probe),
             patch.object(m.shutil, 'disk_usage', return_value=types.SimpleNamespace(
                 total=1000 * 1024**3, used=400 * 1024**3, free=600 * 1024**3)),
             patch.object(m, 'read_meminfo', return_value={'MemTotal': 100, 'MemAvailable': 60}),
@@ -791,6 +810,287 @@ class Delivery(MonitorCase):
         self.assertIn('ALERT_WEBHOOK_FORMAT must be json or text', out)
         self.assertIn('readable by other users', out)
         self.assertNotIn('secret', out)
+
+
+class DirectoryAndCompileQueue(MonitorCase):
+    """#138 G5: a hung login directory and a full compile queue alert."""
+
+    def test_directory_not_answering_alerts_and_recovers(self):
+        self.host.check()
+        self.assertEqual(self.host.health()['directories'], {'test directory': 'answering (0.0 s)'})
+        self.host.directories['test directory'] = False
+        self.host.check()
+        healthy, _ = self.host.check()
+        self.assertFalse(healthy)
+        reading = self.host.health()
+        self.assertEqual(reading['directories'], {'test directory': 'not answering'})
+        self.assertEqual(reading['http_status'], 200)
+        [alert] = self.host.notices()
+        self.assertEqual(alert['new'], ['directory:test directory'])
+        self.assertIn('the test directory at ldap:389 is not answering sign-in requests', alert['text'])
+        self.assertIn('  test directory: not answering', alert['text'])
+        self.host.directories['test directory'] = True
+        self.host.check()
+        self.host.check()
+        self.assertEqual([e['kind'] for e in self.host.notices()], ['alert', 'recovery'])
+
+    def test_campus_directory_is_its_own_problem(self):
+        self.host.directories['campus directory'] = False
+        self.host.check()
+        self.host.check()
+        [alert] = self.host.notices()
+        self.assertEqual(alert['new'], ['directory:campus directory'])
+        self.assertEqual(self.host.health()['directories'],
+                         {'test directory': 'answering (0.0 s)', 'campus directory': 'not answering'})
+
+    def test_rejected_compiles_alert_and_recover(self):
+        self.host.rejected = 4
+        self.host.check()
+        # The first reading is a baseline, whatever the counter says.
+        self.assertNotIn('compile_queue_rejected_since_last_check', self.host.health())
+        self.assertTrue(self.host.health()['healthy'])
+        self.host.rejected = 5
+        self.host.check()
+        self.host.rejected = 9
+        healthy, _ = self.host.check()
+        self.assertFalse(healthy)
+        reading = self.host.health()
+        self.assertEqual(reading['compile_queue_rejected_since_last_check'], 4)
+        self.assertEqual(reading['alerts'], [
+            '4 compiles rejected since the last check: every compile slot stayed busy past the longest wait'])
+        [alert] = self.host.notices()
+        self.assertEqual(alert['new'], ['compile-queue'])
+        self.assertIn('  compiles rejected since the last check: 4', alert['text'])
+        self.host.check()
+        self.host.check()
+        self.assertEqual(self.host.health()['compile_queue_rejected_since_last_check'], 0)
+        self.assertEqual([e['kind'] for e in self.host.notices()], ['alert', 'recovery'])
+
+    def test_one_rejection_in_one_check_does_not_alert(self):
+        self.host.check()
+        self.host.rejected = 1
+        healthy, _ = self.host.check()
+        self.assertFalse(healthy)
+        self.assertEqual(self.host.health()['alerts'],
+                         ['1 compile rejected since the last check: every compile slot stayed busy '
+                          'past the longest wait'])
+        self.host.check()
+        self.host.check()
+        self.assertEqual(self.host.notices(), [])
+
+    def test_counter_starting_again_after_an_app_restart(self):
+        self.host.rejected = 10
+        self.host.check()
+        self.host.rejected = 2
+        self.host.check()
+        self.assertEqual(self.host.health()['compile_queue_rejected_since_last_check'], 2)
+        self.host.check()
+        self.assertEqual(self.host.health()['compile_queue_rejected_since_last_check'], 0)
+
+    def test_probe_skipped_while_the_app_is_down(self):
+        self.host.stopped.add('iitmandi-latex')
+        self.host.check()
+        self.assertEqual(self.host.probed, 0)
+        self.assertEqual(self.host.health()['alerts'], ['iitmandi-latex is not healthy (exited)'])
+        self.host.stopped.clear()
+        self.host.check()
+        self.assertEqual(self.host.probed, 1)
+
+    def test_probe_failure_is_a_problem(self):
+        self.host.probe_error = 'OCI runtime exec failed: exec: "python3": executable file not found'
+        self.host.check()
+        self.host.check()
+        [alert] = self.host.notices()
+        self.assertEqual(alert['new'], ['app-probe'])
+        self.assertIn('checks inside the app container failed: OCI runtime exec failed', alert['text'])
+
+    def test_probe_runs_in_the_app_container_as_the_app_user(self):
+        answer = subprocess.CompletedProcess(['docker'], 0, stdout=json.dumps(
+            {'directories': [], 'compile_queue_rejected': 0, 'metrics_error': None}) + '\n', stderr='')
+        with patch.object(m.subprocess, 'run', return_value=answer) as run:
+            self.assertEqual(REAL_PROBE_APP('iitmandi-latex')['compile_queue_rejected'], 0)
+        self.assertEqual(run.call_args[0][0],
+                         ['docker', 'exec', '-i', '--user', 'www-data', 'iitmandi-latex', 'python3', '-'])
+        self.assertEqual(run.call_args[1]['input'], m.APP_PROBE)
+        failed = subprocess.CompletedProcess(['docker'], 1, stdout='', stderr='Error: No such container\n')
+        with patch.object(m.subprocess, 'run', return_value=failed):
+            with self.assertRaisesRegex(RuntimeError, 'No such container'):
+                REAL_PROBE_APP('iitmandi-latex')
+
+
+def bind_response(code):
+    """An LDAP BindResponse to message 1 with the given result code."""
+    result = bytes([0x0a, 0x01, code, 0x04, 0x00, 0x04, 0x00])
+    message = bytes([0x02, 0x01, 0x01, 0x61, len(result)]) + result
+    return bytes([0x30, len(message)]) + message
+
+
+class FakeDirectory:
+    """A TCP server that answers, hangs or talks nonsense, optionally over TLS."""
+
+    def __init__(self, mode, context=None):
+        import socket as socketlib
+        self.mode, self.context, self.received = mode, context, b''
+        self.server = socketlib.socket()
+        self.server.bind(('127.0.0.1', 0))
+        self.server.listen(1)
+        self.port = self.server.getsockname()[1]
+        self.done = threading.Event()
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        try:
+            conn, _ = self.server.accept()
+        except OSError:
+            return
+        try:
+            if self.context:
+                conn = self.context.wrap_socket(conn, server_side=True)
+            conn.settimeout(5)
+            self.received = conn.recv(64)
+            if self.mode == 'answer':
+                reply = bind_response(0x35)  # unwillingToPerform: an anonymous bind refused
+                conn.sendall(reply[:3])  # in two parts, as a slow network might
+                time.sleep(0.2)
+                conn.sendall(reply[3:])
+            elif self.mode == 'long-length':
+                reply = bind_response(0x00)
+                conn.sendall(bytes([0x30, 0x81]) + reply[1:])
+            elif self.mode == 'nonsense':
+                conn.sendall(b'HTTP/1.1 400 Bad Request\r\n\r\n')
+            elif self.mode == 'hang':
+                self.done.wait(10)
+        except OSError:
+            pass
+        finally:
+            conn.close()
+
+    def close(self):
+        self.done.set()
+        self.server.close()
+
+
+class AppProbeScript(unittest.TestCase):
+    """The script monitor.py runs inside the app container, run here directly."""
+
+    def probe(self, **env):
+        clean = {k: v for k, v in os.environ.items() if not k.startswith(('OVERLEAF_', 'MONITOR_'))}
+        clean.update({'MONITOR_PROBE_TIMEOUT': '1', 'MONITOR_PROBE_METRICS_URL': 'http://127.0.0.1:1/metrics'})
+        clean.update(env)
+        r = subprocess.run([sys.executable, '-'], input=m.APP_PROBE, capture_output=True,
+                           text=True, env=clean, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def directory(self, mode, **env):
+        fake = FakeDirectory(mode)
+        self.addCleanup(fake.close)
+        result = self.probe(OVERLEAF_LDAP_URL='ldap://127.0.0.1:%d' % fake.port, **env)
+        [found] = result['directories']
+        return found, fake
+
+    def test_a_directory_that_refuses_the_bind_is_answering(self):
+        found, fake = self.directory('answer')
+        self.assertEqual(fake.received, bytes.fromhex('300c020101600702010304008000'))
+        self.assertTrue(found['ok'])
+        self.assertEqual(found['result_code'], 0x35)
+        self.assertEqual(found['name'], 'test directory')
+        self.assertEqual(found['address'], '127.0.0.1:%d' % fake.port)
+
+    def test_long_form_length(self):
+        found, _ = self.directory('long-length')
+        self.assertTrue(found['ok'])
+        self.assertEqual(found['result_code'], 0)
+
+    def test_a_hung_directory_is_not_answering(self):
+        found, _ = self.directory('hang')
+        self.assertFalse(found['ok'])
+        self.assertIn('TimeoutError', found['error'])
+        self.assertLess(found['seconds'], 3)
+
+    def test_something_else_on_the_port_is_not_a_directory(self):
+        found, _ = self.directory('nonsense')
+        self.assertFalse(found['ok'])
+        self.assertIn('not an LDAP message', found['error'])
+
+    def test_a_closed_port_is_not_answering(self):
+        import socket as socketlib
+        with socketlib.socket() as unused:
+            unused.bind(('127.0.0.1', 0))
+            port = unused.getsockname()[1]
+        result = self.probe(OVERLEAF_LDAP_URL='ldap://127.0.0.1:%d' % port)
+        [found] = result['directories']
+        self.assertFalse(found['ok'])
+        self.assertIn('ConnectionRefusedError', found['error'])
+
+    def test_no_directory_configured(self):
+        self.assertEqual(self.probe()['directories'], [])
+
+    def test_the_campus_directory_is_checked_too(self):
+        test_dir, campus = FakeDirectory('answer'), FakeDirectory('hang')
+        self.addCleanup(test_dir.close)
+        self.addCleanup(campus.close)
+        result = self.probe(OVERLEAF_LDAP_URL='ldap://127.0.0.1:%d' % test_dir.port,
+                            OVERLEAF_CAMPUS_LDAP_URL='ldap://127.0.0.1:%d' % campus.port)
+        self.assertEqual([(d['name'], d['ok']) for d in result['directories']],
+                         [('test directory', True), ('campus directory', False)])
+
+    @unittest.skipUnless(shutil.which('openssl'), 'needs openssl to make a certificate')
+    def test_ldaps_follows_the_app_certificate_settings(self):
+        import ssl
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+                        '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost',
+                        '-keyout', str(tmp / 'key.pem'), '-out', str(tmp / 'cert.pem')],
+                       check=True, capture_output=True)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(tmp / 'cert.pem', tmp / 'key.pem')
+
+        def run(**env):
+            fake = FakeDirectory('answer', context)
+            self.addCleanup(fake.close)
+            return self.probe(OVERLEAF_LDAP_URL='ldaps://localhost:%d' % fake.port, **env)['directories'][0]
+
+        untrusted = run()
+        self.assertFalse(untrusted['ok'])
+        self.assertIn('CERTIFICATE_VERIFY_FAILED', untrusted['error'])
+        self.assertTrue(run(OVERLEAF_LDAP_TLS_OPTS_CA_PATH=str(tmp / 'cert.pem'))['ok'])
+        self.assertTrue(run(OVERLEAF_LDAP_TLS_OPTS_CA_PATH=json.dumps([str(tmp / 'cert.pem')]))['ok'])
+        self.assertTrue(run(OVERLEAF_LDAP_TLS_OPTS_REJECT_UNAUTH='false')['ok'])
+
+    def test_rejected_compiles_are_read_from_the_metrics(self):
+        text = '\n'.join([
+            '# HELP compile_queue_rejected compile_queue_rejected',
+            '# TYPE compile_queue_rejected counter',
+            'compile_queue_rejected{app="web",host="h",reason="timeout"} 3',
+            'compile_queue_rejected{app="web",host="h",reason="full"} 2',
+            'compile_queue_rejected_seconds 99',
+            'capacity_compile_outcome{outcome="ok"} 40',
+        ]) + '\n'
+
+        class Metrics(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = text.encode()
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(('127.0.0.1', 0), Metrics)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        result = self.probe(MONITOR_PROBE_METRICS_URL='http://127.0.0.1:%d/metrics' % server.server_port)
+        self.assertEqual(result['compile_queue_rejected'], 5)
+        self.assertIsNone(result['metrics_error'])
+
+    def test_unreachable_metrics_give_no_count(self):
+        result = self.probe()
+        self.assertIsNone(result['compile_queue_rejected'])
+        self.assertIn('URLError', result['metrics_error'])
 
 
 if __name__ == '__main__':
