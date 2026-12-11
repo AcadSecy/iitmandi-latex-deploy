@@ -136,6 +136,11 @@ describe('full project replace', function () {
       )
     })
 
+    it('reads one digit after $, as the editor search does', function () {
+      const match = /(a)/.exec('a')!
+      expect(expandReplacement('$10', match)).to.equal('a0')
+    })
+
     it('unquotes \\n, \\t and \\\\', function () {
       expect(unquoteReplacement('a\\nb\\tc\\\\d')).to.equal('a\nb\tc\\d')
     })

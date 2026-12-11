@@ -18,12 +18,12 @@ export const unquoteReplacement = (text: string) =>
   )
 
 /**
- * $& is the whole match, $1 to $99 a group and $$ a dollar sign, as in the
- * editor's own search panel. A reference to a group that does not exist is
- * kept as it is.
+ * $& is the whole match, $1 to $9 a group and $$ a dollar sign, as in the
+ * editor's own search panel, which reads one digit only ($10 is group 1 and
+ * a 0). A reference to a group that does not exist is kept as it is.
  */
 export const expandReplacement = (replace: string, match: RegExpExecArray) =>
-  replace.replace(/\$([$&]|\d+)/g, (whole, ref: string) => {
+  replace.replace(/\$([$&]|\d)/g, (whole, ref: string) => {
     if (ref === '$') {
       return '$'
     }
@@ -107,6 +107,13 @@ export const toShareJsOps = (
   }
   return ops
 }
+
+/** The length of the content once the replacements are made */
+export const lengthAfter = (content: string, replacements: Replacement[]) =>
+  replacements.reduce(
+    (length, { from, to, insert }) => length - (to - from) + insert.length,
+    content.length
+  )
 
 /** Apply replacements to a string, for checking an operation's result. */
 export const applyReplacements = (

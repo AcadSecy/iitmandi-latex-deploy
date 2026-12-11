@@ -3,6 +3,12 @@ import { useTranslation } from 'react-i18next'
 import { SearchQuery } from '@codemirror/search'
 import OLButton from '@/shared/components/ol/ol-button'
 import Notification from '@/shared/components/notification'
+import {
+  OLModal,
+  OLModalBody,
+  OLModalHeader,
+  OLModalTitle,
+} from '@/shared/components/ol/ol-modal'
 import { MatchedFile } from '../util/search-snapshot'
 import { ReplaceAllResult } from '../util/replace-all'
 
@@ -38,13 +44,30 @@ export const FullProjectReplace: FC<{
   const { t } = useTranslation()
 
   if (progress) {
+    // A modal keeps files from being opened while they are being changed in
+    // the background: the editor and Replace all must not hold two copies of
+    // the same document at once.
     return (
-      <div className="full-project-replace-status" role="status">
-        {t('project_replace_all_progress', {
-          done: progress.done,
-          total: progress.total,
-        })}
-      </div>
+      <OLModal
+        show
+        backdrop="static"
+        keyboard={false}
+        centered
+        className="full-project-replace-modal"
+        onHide={() => {}}
+      >
+        <OLModalHeader closeButton={false}>
+          <OLModalTitle>{t('search_replace_all')}</OLModalTitle>
+        </OLModalHeader>
+        <OLModalBody>
+          <p className="full-project-replace-status" role="status">
+            {t('project_replace_all_progress', {
+              done: progress.done,
+              total: progress.total,
+            })}
+          </p>
+        </OLModalBody>
+      </OLModal>
     )
   }
 

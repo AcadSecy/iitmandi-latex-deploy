@@ -1,5 +1,10 @@
 import { SearchQuery } from '@codemirror/search'
-import { findReplacements, ShareJsTextOp, toShareJsOps } from './replace'
+import {
+  findReplacements,
+  lengthAfter,
+  ShareJsTextOp,
+  toShareJsOps,
+} from './replace'
 
 export const REPLACE_IN_DOCUMENT_EVENT = 'editor:replace-in-document'
 
@@ -48,14 +53,23 @@ export type ReplaceAllOptions = {
   targets: ReplaceTarget[]
   query: SearchQuery
   replace: string
-  /** The document open in the editor, changed through the editor */
-  currentDocId: string | null
+  /**
+   * The document open in the editor, read again for every file: that one is
+   * changed through the editor
+   */
+  getCurrentDocId: () => string | null
   replaceInCurrentDoc: (
     docId: string,
     query: SearchQuery,
     replace: string
   ) => number | null
+  /** Whether an instance of the document is open already */
+  isDocOpen: (docId: string) => boolean
   getDocument: (docId: string) => ReplaceableDoc | undefined
+  /** Whether getDocument has not handed the document to anyone else since */
+  isCurrentInstance: (docId: string, doc: ReplaceableDoc) => boolean
+  /** The longest document the server accepts, in characters */
+  maxDocLength?: number
   /** Set for a reviewer, or when track changes is on for this user */
   trackChangesUserId: string | null
   timeoutMs?: number
@@ -112,10 +126,18 @@ const untilSaved = (doc: ReplaceableDoc, pollMs: number) =>
  * it, then leave. Returns the number of replacements made.
  */
 const replaceInClosedDoc = async (
+  docId: string,
   doc: ReplaceableDoc,
   options: ReplaceAllOptions
 ) => {
   const { query, replace, trackChangesUserId } = options
+  // The editor may open the same file while this runs. Two instances of one
+  // document on the socket would each take the other's acknowledgements, so
+  // only send while this instance is the registered one and the editor is not
+  // showing the file; once ops are buffered, getDocument hands this instance
+  // to the editor instead of making another.
+  const stillOurs = () =>
+    options.isCurrentInstance(docId, doc) && options.getCurrentDocId() !== docId
   const timeoutMs = options.timeoutMs ?? 30_000
   const pollMs = options.pollMs ?? 100
 
@@ -139,7 +161,17 @@ const replaceInClosedDoc = async (
     }
 
     const replacements = findReplacements(content, query, replace)
+    if (
+      options.maxDocLength &&
+      lengthAfter(content, replacements) > options.maxDocLength
+    ) {
+      // the server would refuse the update and disconnect the editor
+      throw new ReplaceError('document would be too long')
+    }
     if (replacements.length > 0) {
+      if (!stillOurs()) {
+        throw new ReplaceError('opened in the editor meanwhile')
+      }
       doc.setTrackChangesUserId(trackChangesUserId)
       doc.submitOp(...toShareJsOps(content, replacements))
       doc.flush()
@@ -153,9 +185,9 @@ const replaceInClosedDoc = async (
     return replacements.length
   } finally {
     doc.off('error', onError)
-    // Leave unless the user opened this file in the editor meanwhile, in
-    // which case the editor now owns this instance.
-    if (!doc.cm6) {
+    // Leave unless the editor has taken this instance over meanwhile. An
+    // instance that getDocument replaced is already cleaned up.
+    if (stillOurs() && !doc.cm6) {
       doc.leaveAndCleanUpPromise().catch(() => {})
     }
   }
@@ -180,16 +212,19 @@ export const replaceAll = async (
   for (const { path, docId } of options.targets) {
     let replaced: number | null = null
     try {
-      if (docId === options.currentDocId) {
+      if (docId === options.getCurrentDocId()) {
         replaced = options.replaceInCurrentDoc(
           docId,
           options.query,
           options.replace
         )
-      } else {
+      } else if (!options.isDocOpen(docId)) {
+        // An instance that is open already belongs to the editor (being
+        // opened or left): getDocument would clean it up under it, so the
+        // file is reported as not changed instead.
         const doc = options.getDocument(docId)
         if (doc) {
-          replaced = await replaceInClosedDoc(doc, options)
+          replaced = await replaceInClosedDoc(docId, doc, options)
         }
       }
     } catch {

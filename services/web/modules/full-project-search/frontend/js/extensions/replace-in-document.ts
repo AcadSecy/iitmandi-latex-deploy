@@ -1,5 +1,6 @@
 import { ViewPlugin } from '@codemirror/view'
-import { findReplacements } from '../util/replace'
+import getMeta from '@/utils/meta'
+import { findReplacements, lengthAfter } from '../util/replace'
 import {
   REPLACE_IN_DOCUMENT_EVENT,
   ReplaceInDocumentRequest,
@@ -22,11 +23,13 @@ const replaceInDocument = (docId: string | undefined) =>
         return
       }
 
-      const changes = findReplacements(
-        view.state.doc.toString(),
-        request.query,
-        request.replace
-      )
+      const content = view.state.doc.toString()
+      const changes = findReplacements(content, request.query, request.replace)
+      const maxDocLength = getMeta('ol-maxDocLength')
+      if (maxDocLength && lengthAfter(content, changes) > maxDocLength) {
+        // leave `replaced` unset: the file is reported as not changed
+        return
+      }
       request.replaced = changes.length
       if (changes.length > 0) {
         view.dispatch({ changes, userEvent: 'input.replace.all' })

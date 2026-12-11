@@ -40,3 +40,18 @@ export function filterFolder(folder: Folder, filter: string): Folder | null {
 
   return { ...folder, folders, docs, fileRefs }
 }
+
+/** The ids of every doc, file and folder in a folder, the folder included */
+export function entityIds(folder: Folder, ids = new Set<string>()) {
+  ids.add(folder._id)
+  for (const doc of folder.docs) {
+    ids.add(doc._id)
+  }
+  for (const file of folder.fileRefs) {
+    ids.add(file._id)
+  }
+  for (const child of folder.folders) {
+    entityIds(child, ids)
+  }
+  return ids
+}

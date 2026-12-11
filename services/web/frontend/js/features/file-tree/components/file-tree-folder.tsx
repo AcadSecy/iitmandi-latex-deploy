@@ -53,8 +53,12 @@ function FileTreeFolder({
   }, [id, selectedEntityParentIds, setExpanded])
 
   const handleExpandCollapseClick = useCallback(() => {
+    // while filtering every folder is shown open; leave the saved state alone
+    if (normalizedFilter) {
+      return
+    }
     setExpanded(expanded => !expanded)
-  }, [setExpanded])
+  }, [normalizedFilter, setExpanded])
 
   const onClick = useCallback(() => {
     handleExpandCollapseClick()

@@ -25,7 +25,8 @@ import {
   useFileTreeFilter,
 } from '../contexts/file-tree-filter'
 import FileTreeFilterInput from './file-tree-filter-input'
-import { filterFolder } from '../util/filter-tree'
+import { entityIds, filterFolder } from '../util/filter-tree'
+import { useFileTreeSelectable } from '../contexts/file-tree-selectable'
 import { useTranslation } from 'react-i18next'
 
 const FileTreeRoot = React.memo<{
@@ -143,6 +144,20 @@ function FileTreeRootFolder({
     () => filterFolder(fileTreeData, normalizedFilter),
     [fileTreeData, normalizedFilter]
   )
+
+  // Keep only visible files selected while filtering, so that delete, move
+  // and drag never act on files the user cannot see
+  const { selectedEntityIds, select } = useFileTreeSelectable()
+  useEffect(() => {
+    if (!normalizedFilter || !visibleTree) {
+      return
+    }
+    const visibleIds = entityIds(visibleTree)
+    const kept = [...selectedEntityIds].filter(id => visibleIds.has(id))
+    if (kept.length !== selectedEntityIds.size) {
+      select(kept)
+    }
+  }, [normalizedFilter, visibleTree, selectedEntityIds, select])
 
   const { isOver, dropRef } = useDroppable(fileTreeData._id)
 

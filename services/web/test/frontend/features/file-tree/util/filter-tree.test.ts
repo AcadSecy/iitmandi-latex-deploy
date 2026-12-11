@@ -1,5 +1,6 @@
 import { expect } from 'chai'
 import {
+  entityIds,
   filterFolder,
   normalizeFilter,
 } from '@/features/file-tree/util/filter-tree'
@@ -49,7 +50,9 @@ describe('filterFolder', function () {
       name: 'root',
       docs: [],
       files: ['logo.png'],
-      folders: [{ name: 'figures', docs: [], files: ['setup.png'], folders: [] }],
+      folders: [
+        { name: 'figures', docs: [], files: ['setup.png'], folders: [] },
+      ],
     })
   })
 
@@ -79,5 +82,15 @@ describe('filterFolder', function () {
 
   it('returns null when nothing matches', function () {
     expect(filterFolder(tree, 'thesis')).to.equal(null)
+  })
+})
+
+describe('entityIds', function () {
+  it('lists every folder, doc and file id', function () {
+    const ids = entityIds(tree)
+    expect(ids.has('folder-root')).to.equal(true)
+    expect(ids.has('doc-proofs.tex')).to.equal(true)
+    expect(ids.has('file-setup.png')).to.equal(true)
+    expect(ids.size).to.equal(12)
   })
 })

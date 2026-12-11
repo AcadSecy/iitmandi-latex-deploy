@@ -108,7 +108,9 @@ describe('replaceAll', function () {
       ],
       query,
       replace: 'color',
-      currentDocId: 'doc-a',
+      getCurrentDocId: () => 'doc-a',
+      isDocOpen: () => false,
+      isCurrentInstance: () => true,
       replaceInCurrentDoc: docId => {
         editorCalls.push(docId)
         return 4
@@ -140,7 +142,9 @@ describe('replaceAll', function () {
       targets: [{ path: 'a.tex', docId: 'doc-a' }],
       query,
       replace: 'color',
-      currentDocId: null,
+      getCurrentDocId: () => null,
+      isDocOpen: () => false,
+      isCurrentInstance: () => true,
       replaceInCurrentDoc: () => null,
       getDocument: () => doc,
       trackChangesUserId: 'user-1',
@@ -175,7 +179,9 @@ describe('replaceAll', function () {
       ],
       query,
       replace: 'color',
-      currentDocId: 'open',
+      getCurrentDocId: () => 'open',
+      isDocOpen: () => false,
+      isCurrentInstance: () => true,
       // the editor did not answer
       replaceInCurrentDoc: () => null,
       getDocument: docId => docs[docId],
@@ -203,7 +209,9 @@ describe('replaceAll', function () {
       targets: [{ path: 'a.tex', docId: 'doc-a' }],
       query,
       replace: 'color',
-      currentDocId: null,
+      getCurrentDocId: () => null,
+      isDocOpen: () => false,
+      isCurrentInstance: () => true,
       replaceInCurrentDoc: () => null,
       getDocument: () => doc,
       trackChangesUserId: null,
@@ -213,6 +221,126 @@ describe('replaceAll', function () {
     expect(doc.left).to.equal(false)
   })
 
+  it('skips a file the editor has open already, without touching it', async function () {
+    const doc = new FakeDoc('colour')
+    let fetched = false
+    const result = await replaceAll({
+      targets: [{ path: 'a.tex', docId: 'doc-a' }],
+      query,
+      replace: 'color',
+      getCurrentDocId: () => null,
+      isDocOpen: () => true,
+      isCurrentInstance: () => true,
+      replaceInCurrentDoc: () => null,
+      getDocument: () => {
+        fetched = true
+        return doc
+      },
+      trackChangesUserId: null,
+      pollMs: 1,
+    })
+    expect(fetched).to.equal(false)
+    expect(result.failedPaths).to.deep.equal(['a.tex'])
+  })
+
+  it('sends nothing when the editor takes the file over during the join', async function () {
+    const doc = new FakeDoc('colour')
+    let current: string | null = null
+    doc.join = callback => {
+      setTimeout(() => {
+        // the user opens the file while it is being joined
+        current = 'doc-a'
+        callback()
+      })
+    }
+    const result = await replaceAll({
+      targets: [{ path: 'a.tex', docId: 'doc-a' }],
+      query,
+      replace: 'color',
+      getCurrentDocId: () => current,
+      isDocOpen: () => false,
+      isCurrentInstance: () => true,
+      replaceInCurrentDoc: () => null,
+      getDocument: () => doc,
+      trackChangesUserId: null,
+      pollMs: 1,
+    })
+    expect(doc.submitted).to.have.length(0)
+    expect(doc.left).to.equal(false)
+    expect(result.failedPaths).to.deep.equal(['a.tex'])
+  })
+
+  it('reads the open file afresh for each file', async function () {
+    const docs: Record<string, FakeDoc> = { 'doc-b': new FakeDoc('colour') }
+    let current = 'doc-a'
+    const editorCalls: string[] = []
+    await replaceAll({
+      targets: [
+        { path: 'a.tex', docId: 'doc-a' },
+        { path: 'b.tex', docId: 'doc-b' },
+      ],
+      query,
+      replace: 'color',
+      getCurrentDocId: () => current,
+      isDocOpen: () => false,
+      isCurrentInstance: () => true,
+      replaceInCurrentDoc: docId => {
+        editorCalls.push(docId)
+        current = 'doc-b'
+        return 1
+      },
+      getDocument: docId => docs[docId],
+      trackChangesUserId: null,
+      pollMs: 1,
+    })
+    // b.tex became the open file, so it went through the editor too
+    expect(editorCalls).to.deep.equal(['doc-a', 'doc-b'])
+    expect(docs['doc-b'].submitted).to.have.length(0)
+  })
+
+  it('does not leave an instance that was handed to someone else', async function () {
+    const doc = new FakeDoc('colour')
+    let ours = true
+    const flush = doc.flush.bind(doc)
+    doc.flush = () => {
+      ours = false
+      flush()
+    }
+    await replaceAll({
+      targets: [{ path: 'a.tex', docId: 'doc-a' }],
+      query,
+      replace: 'color',
+      getCurrentDocId: () => null,
+      isDocOpen: () => false,
+      isCurrentInstance: () => ours,
+      replaceInCurrentDoc: () => null,
+      getDocument: () => doc,
+      trackChangesUserId: null,
+      pollMs: 1,
+    })
+    expect(doc.content).to.equal('color')
+    expect(doc.left).to.equal(false)
+  })
+
+  it('refuses a replacement that makes a file too long for the server', async function () {
+    const doc = new FakeDoc('colour')
+    const result = await replaceAll({
+      targets: [{ path: 'a.tex', docId: 'doc-a' }],
+      query,
+      replace: 'a much longer colour',
+      getCurrentDocId: () => null,
+      isDocOpen: () => false,
+      isCurrentInstance: () => true,
+      replaceInCurrentDoc: () => null,
+      getDocument: () => doc,
+      trackChangesUserId: null,
+      pollMs: 1,
+      maxDocLength: 10,
+    })
+    expect(doc.submitted).to.have.length(0)
+    expect(result.failedPaths).to.deep.equal(['a.tex'])
+  })
+
   it('gives up on a file whose changes are never acknowledged', async function () {
     const doc = new FakeDoc('colour')
     doc.flush = () => {}
@@ -220,7 +348,9 @@ describe('replaceAll', function () {
       targets: [{ path: 'a.tex', docId: 'doc-a' }],
       query,
       replace: 'color',
-      currentDocId: null,
+      getCurrentDocId: () => null,
+      isDocOpen: () => false,
+      isCurrentInstance: () => true,
       replaceInCurrentDoc: () => null,
       getDocument: () => doc,
       trackChangesUserId: null,

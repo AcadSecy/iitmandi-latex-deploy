@@ -40,6 +40,7 @@ import { usePermissionsContext } from '@/features/ide-react/context/permissions-
 import { useEditorPropertiesContext } from '@/features/ide-react/context/editor-properties-context'
 import { useUserContext } from '@/shared/context/user-context'
 import { DocumentContainer } from '@/features/ide-react/editor/document-container'
+import getMeta from '@/utils/meta'
 import {
   replaceAll,
   ReplaceAllResult,
@@ -101,6 +102,12 @@ const FullProjectSearchUI: FC = () => {
       debugConsole.error(error)
     })
   }, [projectSnapshot])
+
+  // the file open in the editor, read afresh for each file Replace all changes
+  const currentDocIdRef = useRef<string | null>(null)
+  useEffect(() => {
+    currentDocIdRef.current = currentDoc?.doc_id ?? null
+  }, [currentDoc])
 
   const currentDocPath = useMemo(() => {
     return currentDoc && pathInFolder(currentDoc.doc_id)
@@ -216,10 +223,14 @@ const FullProjectSearchUI: FC = () => {
         targets,
         query,
         replace,
-        currentDocId: currentDoc?.doc_id ?? null,
+        getCurrentDocId: () => currentDocIdRef.current,
         replaceInCurrentDoc: replaceInOpenEditor,
+        isDocOpen: docId => openDocs.has(docId),
         getDocument: docId =>
           openDocs.getDocument(docId) as DocumentContainer | undefined,
+        isCurrentInstance: (docId, doc) =>
+          openDocs.isCurrentInstance(docId, doc as DocumentContainer),
+        maxDocLength: getMeta('ol-maxDocLength'),
         trackChangesUserId: trackReplacements ? (user.id ?? 'anonymous') : null,
         onProgress: (done, total) => setReplaceProgress({ done, total }),
       })
@@ -234,7 +245,6 @@ const FullProjectSearchUI: FC = () => {
     // show what is left to match after replacing
     await runSearch(query)
   }, [
-    currentDoc,
     findEntityByPath,
     openDocs,
     pendingReplace,
