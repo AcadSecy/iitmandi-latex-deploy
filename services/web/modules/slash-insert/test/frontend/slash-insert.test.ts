@@ -5,6 +5,7 @@ import {
   CompletionContext,
   completionStatus,
   currentCompletions,
+  nextSnippetField,
   snippet,
   startCompletion,
 } from '@codemirror/autocomplete'
@@ -12,6 +13,7 @@ import {
   EditorState,
   EditorSelection,
   Extension,
+  StateEffect,
   Transaction,
 } from '@codemirror/state'
 import { history, redo, undo, undoDepth } from '@codemirror/commands'
@@ -71,6 +73,18 @@ import {
   figureModal,
 } from '@/features/source-editor/extensions/figure-modal'
 import slashInsert from '../../frontend/completions/slash-insert'
+import {
+  blockTemplates,
+  insertFootnote,
+  insertSnippet,
+} from '../../frontend/completions/blocks'
+import { labelKind, labelSections } from '../../frontend/completions/references'
+import {
+  Metadata,
+  metadataState,
+} from '@/features/source-editor/extensions/language'
+import { refArgumentCompletionSource } from '@/features/source-editor/languages/latex/complete'
+import i18n from 'i18next'
 import { keymaps } from '@/features/source-editor/extensions/keymaps'
 import { shortcuts } from '@/features/source-editor/extensions/shortcuts'
 
@@ -91,6 +105,24 @@ function cursorState(
   ensureSyntaxTree(state, doc.length, 1000)
   return state
 }
+
+// New option names come from translation keys; compare through i18n so the
+// assertions hold whether or not en.json already has the English text.
+const t = (key: string) => i18n.t(key)
+const mainLabels = () => [
+  'Display math',
+  'Table',
+  'Figure',
+  'Citation',
+  t('section'),
+  t('subsection'),
+  'Bullet list',
+  'Numbered list',
+  t('numbered_equation'),
+  t('footnote'),
+  t('code_listing'),
+  'Reference',
+]
 
 function complete(state: EditorState) {
   return slashInsert(
@@ -370,21 +402,18 @@ describe('slash insert completions', function () {
     }
   })
 
-  it('offers four options after a slash on an otherwise blank line', function () {
+  it('offers block and reference options after a slash on an otherwise blank line', function () {
     const result = complete(cursorState('hello\n/\nworld', 7))
     expect(result?.from).to.equal(7)
-    expect(result?.options.map(option => option.label)).to.deep.equal([
-      'Display math',
-      'Table',
-      'Figure',
-      'Citation',
-    ])
+    expect(result?.options.map(option => option.label)).to.deep.equal(
+      mainLabels()
+    )
   })
 
   it('accepts optional letters after the slash', function () {
     const result = complete(cursorState('/Eq'))
     expect(result?.from).to.equal(1)
-    expect(result?.options).to.have.length(4)
+    expect(result?.options).to.have.length(mainLabels().length)
   })
 
   for (const doc of ['', 'hello /', ' /', '/ text', '/eq1', '/eq more']) {
@@ -405,7 +434,9 @@ describe('slash insert completions', function () {
   })
 
   it('accepts letters outside ASCII after the slash', function () {
-    expect(complete(cursorState('/表'))?.options).to.have.length(4)
+    expect(complete(cursorState('/表'))?.options).to.have.length(
+      mainLabels().length
+    )
   })
 
   it('returns null with more than one cursor', function () {
@@ -496,13 +527,21 @@ describe('slash insertion transactions', function () {
     sinon.restore()
   })
 
-  const commands = [
-    ['Display math', wrapInDisplayMath],
-    ['Table', (view: EditorView) => insertTable(view, 3, 3)],
-    ['Citation', insertCite],
-  ] as const
-  for (const [label, command] of commands) {
-    it(`replaces a query with ${label} in one transaction and restores it with one undo`, function () {
+  const commands: [string, (view: EditorView) => unknown][] = [
+    ['display_math', wrapInDisplayMath],
+    ['table', (view: EditorView) => insertTable(view, 3, 3)],
+    ['citation', insertCite],
+    ['section', insertSnippet(blockTemplates.section)],
+    ['subsection', insertSnippet(blockTemplates.subsection)],
+    ['bullet_list', insertSnippet(blockTemplates.itemize)],
+    ['numbered_list', insertSnippet(blockTemplates.enumerate)],
+    ['numbered_equation', insertSnippet(blockTemplates.equation)],
+    ['footnote', insertFootnote],
+    ['code_listing', insertSnippet(blockTemplates.verbatim)],
+  ]
+  for (const [key, command] of commands) {
+    it(`replaces a query with ${key} in one transaction and restores it with one undo`, function () {
+      const label = t(key)
       const original = 'before\n/query\nafter'
       const cursor = original.indexOf('\nafter')
       let changes = 0
@@ -940,6 +979,36 @@ describe('slash popup transitions', function () {
     })
   }
 
+  it('accepts a typed Section with Enter and moves past it with Tab', async function () {
+    view = new EditorView({
+      state: cursorState('', 0, [
+        history(),
+        autoComplete({ enabled: true }),
+        LaTeXLanguage.data.of({ autocomplete: slashInsert }),
+      ]),
+    })
+    for (const letter of '/section') {
+      const at = view.state.selection.main.head
+      view.dispatch({
+        changes: { from: at, insert: letter },
+        selection: { anchor: at + 1 },
+        userEvent: 'input.type',
+      })
+    }
+    await waitFor(() =>
+      expect(currentCompletions(view.state)[0]?.label).to.equal(t('section'))
+    )
+    for (const key of ['Enter', 'Tab']) {
+      view.contentDOM.dispatchEvent(
+        new window.KeyboardEvent('keydown', { key, bubbles: true })
+      )
+      expect(view.state.doc.toString()).to.equal('\\section{}')
+      expect(view.state.selection.main.head).to.equal(key === 'Enter' ? 9 : 10)
+    }
+    undo(view)
+    expect(view.state.doc.toString()).to.equal('/section')
+  })
+
   it('Escape dismisses the real popup without changing any source byte or selection', async function () {
     createPopup()
     await open()
@@ -971,7 +1040,7 @@ describe('slash popup transitions', function () {
     await waitFor(() => expect(completionStatus(view.state)).to.equal('active'))
     expect(
       currentCompletions(view.state).map(option => option.label)
-    ).to.have.members(['Display math', 'Table', 'Figure', 'Citation'])
+    ).to.have.members(mainLabels())
     closeCompletion(view)
     expect(view.state.doc.toString()).to.equal('/')
   })
@@ -1045,4 +1114,335 @@ describe('slash popup transitions', function () {
       expect(view.state.selection.main.head).to.equal(6)
     })
   }
+})
+
+describe('slash block snippets', function () {
+  let view: EditorView
+  afterEach(function () {
+    view?.destroy()
+  })
+
+  // Each stop is the text before the cursor in the block and the selected text.
+  const blocks: [string, string, [string, string][]][] = [
+    ['section', '\\section{}', [['\\section{', '']]],
+    ['subsection', '\\subsection{}', [['\\subsection{', '']]],
+    [
+      'bullet_list',
+      '\\begin{itemize}\n    \\item \n\\end{itemize}',
+      [['\\begin{itemize}\n    \\item ', '']],
+    ],
+    [
+      'numbered_list',
+      '\\begin{enumerate}\n    \\item \n\\end{enumerate}',
+      [['\\begin{enumerate}\n    \\item ', '']],
+    ],
+    [
+      'numbered_equation',
+      '\\begin{equation}\n    \n    \\label{eq:placeholder}\n\\end{equation}',
+      [
+        ['\\begin{equation}\n    ', ''],
+        ['\\begin{equation}\n    \n    \\label{', 'eq:placeholder'],
+      ],
+    ],
+    [
+      'code_listing',
+      '\\begin{verbatim}\n\n\\end{verbatim}',
+      [['\\begin{verbatim}\n', '']],
+    ],
+  ]
+  for (const [key, block, stops] of blocks) {
+    it(`inserts ${key} with Tab stops ending after the block`, function () {
+      const before = 'Intro.\n\n'
+      const original = `${before}/q\n\nNext.`
+      view = new EditorView({
+        state: cursorState(original, before.length + 2, history()),
+      })
+      applyOption(view, t(key))
+      expect(view.state.doc.toString()).to.equal(`${before}${block}\n\nNext.`)
+      for (const [index, [prefix, selected]] of [
+        ...stops,
+        [block, ''] as [string, string],
+      ].entries()) {
+        if (index > 0) expect(nextSnippetField(view)).to.be.true
+        const { from, to } = view.state.selection.main
+        expect(from).to.equal(before.length + prefix.length)
+        expect(view.state.sliceDoc(from, to)).to.equal(selected)
+      }
+      undo(view)
+      expect(view.state.doc.toString()).to.equal(original)
+    })
+  }
+
+  for (const [name, before, after] of [
+    ['a text line', 'Some text.  \n', 'Some text.'],
+    ['an escaped percent sign', 'Half \\% done\n', 'Half \\% done'],
+  ]) {
+    it(`attaches a footnote to ${name}`, function () {
+      const original = `${before}/footnote\nNext.`
+      view = new EditorView({
+        state: cursorState(original, before.length + 9, history()),
+      })
+      applyOption(view, t('footnote'))
+      expect(view.state.doc.toString()).to.equal(`${after}\\footnote{}\nNext.`)
+      expect(view.state.selection.main.head).to.equal(after.length + 10)
+      expect(nextSnippetField(view)).to.be.true
+      expect(view.state.selection.main.head).to.equal(after.length + 11)
+      undo(view)
+      expect(view.state.doc.toString()).to.equal(original)
+    })
+  }
+
+  for (const [name, before] of [
+    ['at the start of the document', ''],
+    ['after a blank line', 'Para.\n\n'],
+    ['after a comment', 'Text % note\n'],
+    ['after a line break and comment', 'Text \\\\% note\n'],
+  ]) {
+    it(`keeps a footnote on its own line ${name}`, function () {
+      const original = `${before}/footnote`
+      view = new EditorView({ state: cursorState(original) })
+      applyOption(view, t('footnote'))
+      expect(view.state.doc.toString()).to.equal(`${before}\\footnote{}`)
+      expect(view.state.selection.main.head).to.equal(before.length + 10)
+    })
+  }
+})
+
+function metadata(labels: string[], packageNames: string[] = []) {
+  return metadataState.init(
+    () =>
+      ({
+        labels: new Set(labels),
+        packageNames: new Set(packageNames),
+      }) as Metadata
+  )
+}
+
+describe('slash references', function () {
+  let view: EditorView
+  afterEach(function () {
+    view?.destroy()
+  })
+
+  const labels = [
+    'sec:intro',
+    'fig:plot',
+    'notes',
+    'eq:energy',
+    'tab:data',
+    'chap:start',
+    'fig:arch',
+  ]
+
+  it('classifies labels by their conventional prefix', function () {
+    expect(
+      [
+        'fig:a',
+        'FIG:b',
+        'tab:c',
+        'eq:d',
+        'sec:e',
+        'subsec:f',
+        'chap:g',
+        'ch:h',
+        'figure',
+        'thm:i',
+        ':j',
+      ].map(labelKind)
+    ).to.deep.equal([0, 0, 1, 2, 3, 3, 4, 4, 5, 5, 5])
+    expect(labelSections('ref').map(section => section.name)).to.deep.equal([
+      'Figure',
+      'Table',
+      t('equation'),
+      t('section'),
+      t('chapter'),
+      'Other',
+    ])
+    expect(labelSections('ref').map(section => section.rank)).to.deep.equal([
+      0, 1, 2, 3, 4, 5,
+    ])
+    expect(labelSections('eqref')[2].rank).to.be.below(0)
+  })
+
+  it('lists the project labels, grouped by kind, after /ref', function () {
+    const result = complete(cursorState('/ref', 4, metadata(labels)))!
+    expect(result.from).to.equal(4)
+    const sections = labelSections('ref')
+    expect(
+      result.options.map(option => [option.label, option.section, option.type])
+    ).to.deep.equal(
+      labels.map(label => [label, sections[labelKind(label)], 'label'])
+    )
+  })
+
+  it('lists the same labels as \\ref{} argument completion', async function () {
+    const argument = cursorState('\\ref{}', 5, metadata(labels))
+    const core = await refArgumentCompletionSource(
+      new CompletionContext(argument, 5, true)
+    )
+    const result = complete(cursorState('/ref', 4, metadata(labels)))!
+    expect(result.options.map(option => option.label)).to.have.members(
+      core!.options.map(option => option.label)
+    )
+  })
+
+  for (const [query, from] of [
+    ['/ref', 4],
+    ['/Ref', 4],
+    ['/refe', 5],
+    ['/reference', 10],
+    ['/refplot', 4],
+  ] as const) {
+    it(`filters labels by the letters after ${query}`, function () {
+      const result = complete(
+        cursorState(query, query.length, metadata(labels))
+      )
+      expect(result?.from).to.equal(from)
+      expect(result?.options.map(option => option.label)).to.include('fig:plot')
+    })
+  }
+
+  it('inserts \\ref{label} on the query line and restores the query with one undo', function () {
+    const original = 'See\n/ref\nafter'
+    view = new EditorView({
+      state: cursorState(original, 8, [
+        history({ newGroupDelay: 250 }),
+        metadata(labels),
+      ]),
+    })
+    applyOption(view, 'fig:plot')
+    expect(view.state.doc.toString()).to.equal('See\n\\ref{fig:plot}\nafter')
+    expect(view.state.selection.main.head).to.equal(18)
+    expect(undoDepth(view.state)).to.equal(1)
+    undo(view)
+    expect(view.state.doc.toString()).to.equal(original)
+    expect(view.state.selection.main.head).to.equal(8)
+  })
+
+  for (const pkg of ['amsmath', 'mathtools']) {
+    it(`offers /eqref with ${pkg}, listing equations first`, function () {
+      const extensions = [history(), metadata(labels, [pkg])]
+      expect(
+        complete(cursorState('/', 1, extensions))?.options.map(
+          option => option.label
+        )
+      ).to.deep.equal([...mainLabels(), t('equation_reference')])
+      view = new EditorView({ state: cursorState('/eqref', 6, extensions) })
+      const result = complete(view.state)!
+      expect(result.from).to.equal(6)
+      const energy = result.options.find(option => option.label === 'eq:energy')
+      expect(energy?.section).to.deep.equal({ name: t('equation'), rank: -1 })
+      applyOption(view, 'eq:energy')
+      expect(view.state.doc.toString()).to.equal('\\eqref{eq:energy}')
+      undo(view)
+      expect(view.state.doc.toString()).to.equal('/eqref')
+    })
+  }
+
+  it('does not offer \\eqref without amsmath', function () {
+    const state = cursorState('/eqref', 6, metadata(labels, ['graphicx']))
+    expect(complete(state)?.from).to.equal(1)
+    expect(
+      complete(cursorState('/', 1, metadata(labels)))?.options.map(
+        option => option.label
+      )
+    ).to.deep.equal(mainLabels())
+  })
+
+  it('completes the Reference option to /ref to list the labels', function () {
+    view = new EditorView({
+      state: cursorState('/re', 3, [history(), metadata(labels)]),
+    })
+    let userEvent: string | undefined
+    view.dispatch({
+      effects: StateEffect.appendConfig.of(
+        EditorView.updateListener.of(update => {
+          for (const tr of update.transactions) {
+            if (tr.docChanged) userEvent = tr.annotation(Transaction.userEvent)
+          }
+        })
+      ),
+    })
+    applyOption(view, 'Reference')
+    expect(view.state.doc.toString()).to.equal('/ref')
+    expect(view.state.selection.main.head).to.equal(4)
+    expect(userEvent).to.equal('input.type')
+    expect(complete(view.state)?.options).to.have.length(labels.length)
+  })
+
+  for (const command of ['ref', 'eqref']) {
+    it(`inserts an empty \\${command}{} when the project has no labels`, function () {
+      const original = '/re'
+      view = new EditorView({
+        state: cursorState(original, 3, [
+          history(),
+          metadata([], command === 'eqref' ? ['amsmath'] : []),
+        ]),
+      })
+      applyOption(
+        view,
+        command === 'ref' ? 'Reference' : t('equation_reference')
+      )
+      expect(view.state.doc.toString()).to.equal(`\\${command}{}`)
+      expect(view.state.selection.main.head).to.equal(command.length + 2)
+      undo(view)
+      expect(view.state.doc.toString()).to.equal(original)
+    })
+  }
+
+  it('rejects a label option after the query changes', function () {
+    view = new EditorView({ state: cursorState('/ref', 4, metadata(labels)) })
+    const result = complete(view.state)!
+    const option = result.options.find(option => option.label === 'fig:plot')!
+    view.dispatch({ changes: { from: 3, to: 4 } })
+    if (typeof option.apply !== 'function')
+      throw new Error('Expected a command')
+    option.apply(view, option, result.from, 4)
+    expect(view.state.doc.toString()).to.equal('/re')
+  })
+
+  it('picks a label from the real popup after choosing Reference', async function () {
+    view = new EditorView({
+      state: cursorState('', 0, [
+        history({ newGroupDelay: 250 }),
+        metadata(labels),
+        autoComplete({ enabled: true }),
+        LaTeXLanguage.data.of({ autocomplete: slashInsert }),
+      ]),
+    })
+    for (const letter of '/Re') {
+      const at = view.state.selection.main.head
+      view.dispatch({
+        changes: { from: at, insert: letter },
+        selection: { anchor: at + 1 },
+        userEvent: 'input.type',
+      })
+    }
+    await waitFor(() =>
+      expect(currentCompletions(view.state)[0]?.label).to.equal('Reference')
+    )
+    const enter = () =>
+      view.contentDOM.dispatchEvent(
+        new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+      )
+    enter()
+    expect(view.state.doc.toString()).to.equal('/ref')
+    await waitFor(() =>
+      expect(
+        currentCompletions(view.state).map(option => option.label)
+      ).to.deep.equal([
+        'fig:arch',
+        'fig:plot',
+        'tab:data',
+        'eq:energy',
+        'sec:intro',
+        'chap:start',
+        'notes',
+      ])
+    )
+    enter()
+    expect(view.state.doc.toString()).to.equal('\\ref{fig:arch}')
+    undo(view)
+    expect(view.state.doc.toString()).to.equal('/ref')
+  })
 })

@@ -18,6 +18,19 @@ import {
 } from '@/features/source-editor/extensions/toolbar/commands'
 import { isVisual } from '@/features/source-editor/extensions/visual/visual'
 import { ancestorNodeOfType } from '@/features/source-editor/utils/tree-operations/ancestors'
+import {
+  blockTemplates,
+  insertFootnote,
+  insertSnippet,
+  insertText,
+} from './blocks'
+import {
+  eqrefAvailable,
+  labelKind,
+  labelSections,
+  projectLabels,
+  ReferenceCommand,
+} from './references'
 import { modalInsertion, replaceQuery } from './transactions'
 
 const excludedNodeTypes = [
@@ -71,6 +84,59 @@ const popupGuard = ViewPlugin.define(
   }
 )
 
+type Placement = {
+  context: CompletionContext
+  slash: number
+  from: number
+  to: number
+}
+
+// Every option revalidates before it edits, so a retained result cannot
+// apply after permissions, mode, syntax or the query itself have changed.
+function slashOption(
+  completion: Omit<Completion, 'apply'>,
+  fromPopup: boolean,
+  run: (view: EditorView, completion: Completion, at: Placement) => void
+) {
+  const option: Completion = {
+    ...completion,
+    apply(view, completion, from, to) {
+      // Recheck a retained result against current permissions, mode, syntax
+      // and selection, including results invalidated by settings changes.
+      const context = new CompletionContext(
+        view.state,
+        view.state.selection.main.head,
+        false,
+        view
+      )
+      const current = slashInsert(context)
+      if (
+        !current ||
+        current.from !== from ||
+        view.state.selection.main.head !== to ||
+        (fromPopup && !currentCompletions(view.state).includes(completion))
+      ) {
+        closeCompletion(view)
+        return
+      }
+      const slash = view.state.doc.lineAt(to).from
+      run(view, completion, { context, slash, from, to })
+    },
+  }
+  slashOptions.add(option)
+  return option
+}
+
+// "/ref" (or "/eqref") followed by letters that filter the labels. While the
+// letters still spell "reference" they are not used as a filter.
+function referenceQuery(query: string, eqref: boolean) {
+  const match = /^(eq)?ref(\p{L}*)$/iu.exec(query)
+  if (!match || (match[1] && !eqref)) return null
+  const command: ReferenceCommand = match[1] ? 'eqref' : 'ref'
+  const filter = 'erence'.startsWith(match[2].toLowerCase()) ? '' : match[2]
+  return { command, filterFrom: query.length - filter.length }
+}
+
 export default function slashInsert(
   context: CompletionContext
 ): CompletionResult | null {
@@ -96,7 +162,40 @@ export default function slashInsert(
     view.dispatch({ effects: StateEffect.appendConfig.of(popupGuard) })
   }
   const fromPopup = completionStatus(state) !== null
-  const actions = [
+  const labels = projectLabels(context)
+  const eqref = eqrefAvailable(state)
+
+  const labelQuery = labels.length
+    ? referenceQuery(line.text.slice(1), eqref)
+    : null
+  if (labelQuery) {
+    const { command, filterFrom } = labelQuery
+    const sections = labelSections(command)
+    return {
+      from: line.from + 1 + filterFrom,
+      options: labels.map(label =>
+        slashOption(
+          { label, type: 'label', section: sections[labelKind(label)] },
+          fromPopup,
+          (view, completion, { slash, to }) =>
+            replaceQuery(
+              view,
+              completion,
+              slash,
+              to,
+              insertText(`\\${command}{${label}}`)
+            )
+        )
+      ),
+    }
+  }
+
+  const actions: {
+    label: string
+    command?: (view: EditorView) => unknown
+    modal?: 'figure' | 'citation'
+    reference?: ReferenceCommand
+  }[] = [
     { label: i18n.t('display_math'), command: wrapInDisplayMath },
     {
       label: i18n.t('table'),
@@ -104,39 +203,60 @@ export default function slashInsert(
     },
     { label: i18n.t('figure'), modal: 'figure' },
     { label: i18n.t('citation'), command: insertCite, modal: 'citation' },
+    {
+      label: i18n.t('section'),
+      command: insertSnippet(blockTemplates.section),
+    },
+    {
+      label: i18n.t('subsection'),
+      command: insertSnippet(blockTemplates.subsection),
+    },
+    {
+      label: i18n.t('bullet_list'),
+      command: insertSnippet(blockTemplates.itemize),
+    },
+    {
+      label: i18n.t('numbered_list'),
+      command: insertSnippet(blockTemplates.enumerate),
+    },
+    {
+      label: i18n.t('numbered_equation'),
+      command: insertSnippet(blockTemplates.equation),
+    },
+    { label: i18n.t('footnote'), command: insertFootnote },
+    {
+      label: i18n.t('code_listing'),
+      command: insertSnippet(blockTemplates.verbatim),
+    },
+    { label: i18n.t('reference'), reference: 'ref' },
   ]
+  if (eqref) {
+    actions.push({ label: i18n.t('equation_reference'), reference: 'eqref' })
+  }
 
   return {
     from: line.from + 1,
-    options: actions.map<Completion>(({ label, command, modal }) => {
-      const option: Completion = {
-        label,
-        apply(view, completion, from, to) {
-          // Recheck a retained result against current permissions, mode, syntax
-          // and selection, including results invalidated by settings changes.
-          const current = slashInsert(
-            new CompletionContext(
-              view.state,
-              view.state.selection.main.head,
-              false,
-              view
-            )
-          )
-          if (
-            !current ||
-            current.from !== from ||
-            view.state.selection.main.head !== to ||
-            (fromPopup && !currentCompletions(view.state).includes(completion))
-          ) {
-            closeCompletion(view)
+    options: actions.map(({ label, command, modal, reference }) =>
+      slashOption(
+        { label },
+        fromPopup,
+        (view, completion, { context, slash, from, to }) => {
+          if (reference && projectLabels(context).length) {
+            // Complete the query to "/ref" as if typed, which reopens the
+            // popup on the project's labels.
+            view.dispatch({
+              changes: { from, to, insert: reference },
+              selection: { anchor: from + reference.length },
+              userEvent: 'input.type',
+            })
             return
           }
           const opening = replaceQuery(
             view,
             completion,
-            from - 1,
+            slash,
             to,
-            command,
+            reference ? insertSnippet(`\\${reference}{\${}}\${}`) : command,
             Boolean(modal)
           )
           if (modal === 'figure') {
@@ -163,10 +283,8 @@ export default function slashInsert(
               })
             )
           }
-        },
-      }
-      slashOptions.add(option)
-      return option
-    }),
+        }
+      )
+    ),
   }
 }
