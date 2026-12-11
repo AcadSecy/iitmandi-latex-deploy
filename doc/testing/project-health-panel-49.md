@@ -51,7 +51,19 @@ Every step passed. The [recording](evidence/issue49-project-health.webm) (33 s, 
 
 Logging in, opening the project and compiling worked throughout. The panel never offered to change a file, key or label.
 
+## Release hostname, 11 December
+
+The same project ran on `https://latex.iitmandi.ac.in` with a test account, through the Institute proxy, from a cloud container outside the Institute network ([results](evidence/issue49-release-log-refused.json)).
+- The ZIP upload answered 200 and the compile succeeded, 130 pages.
+- The panel did **not** reach "Checked the whole log of the last compile". It said "Incomplete: this compile does not cover everything" and "The compile log could not be read, so nothing could be checked."
+- It still listed `missing2020`, without a location, and `shared2019`, at `refs/secondary.bib`, line 9. Both come from BibTeX's `output.blg`, which the proxy lets through.
+- `sec:nowhere`, `tab:summary` and `sec:overview` were missing, because they come from the compile log.
+
+![Panel on the release hostname: the compile log could not be read](evidence/issue49-release-health-panel-log-refused.png)
+
+The panel behaved as designed: it said it could not read the log, rather than showing an empty list as if nothing were wrong. The cause is the proxy, which answers 403 to every URL ending in `.log`. The same refusal leaves the editor's logs pane empty for every user ([Release hostname checks](release-hostname-checks.md#the-proxy-refuses-the-compile-log)). Once DCS allows the compile log through (#164), the run should be repeated on the release hostname. The project was deleted afterwards.
+
 ## Not covered here
 
-- The panel on the test server after deployment, which #49 also asks for. It needs an account on the release hostname.
+- The panel on the release hostname with a readable compile log. It waits on the proxy change above.
 - A parser-backed index that could prove both locations of a duplicate label. It stays out of scope, as #207 says.

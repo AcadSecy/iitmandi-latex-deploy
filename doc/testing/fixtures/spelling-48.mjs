@@ -7,13 +7,18 @@
 //   LATEX_PREVIEW_URL=http://127.0.0.1:8080 LATEX_PREVIEW_LOGIN=b00001 \
 //   LATEX_PREVIEW_PASSWORD=... LATEX_PREVIEW_OUT=/tmp/spelling-48 \
 //   node doc/testing/fixtures/spelling-48.mjs
+//
+// A site that is not on 127.0.0.1, such as the release hostname, needs
+// LATEX_PREVIEW_ALLOW_REMOTE=1; the project is then deleted at the end.
+// LATEX_PREVIEW_PROXY (optional) is Chromium's proxy.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const endpoint = new URL(process.env.LATEX_PREVIEW_URL || 'http://127.0.0.1:8080')
-assert.equal(endpoint.hostname, '127.0.0.1')
+const remote = process.env.LATEX_PREVIEW_ALLOW_REMOTE === '1'
+if (!remote) assert.equal(endpoint.hostname, '127.0.0.1')
 const base = endpoint.origin
 const out = process.env.LATEX_PREVIEW_OUT
 assert.ok(out, 'LATEX_PREVIEW_OUT is required')
@@ -28,8 +33,12 @@ function check(id, name, ok, detail = '') {
   console.log(`RESULT ${ok ? 'PASS' : 'FAIL'} [${id}] ${name}${detail ? ' :: ' + detail : ''}`)
 }
 
-const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN })
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_BIN,
+  proxy: process.env.LATEX_PREVIEW_PROXY ? { server: process.env.LATEX_PREVIEW_PROXY } : undefined,
+})
 const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 })).newPage()
+if (remote) page.setDefaultTimeout(90_000)
 const shot = name => page.screenshot({ path: `${out}/${name}.png` })
 const delay = ms => page.waitForTimeout(ms)
 
@@ -161,6 +170,13 @@ for (const [value, name] of [['', 'dark'], ['light-', 'light']]) {
 }
 await setTheme(original)
 
+if (remote) {
+  await page.goto(base + '/project')
+  await post(`/project/${created.json.project_id}/trash`, {})
+  // the release hostname takes DELETE as POST ?_method=DELETE (#231)
+  const removed = await post(`/project/${created.json.project_id}?_method=DELETE`, {})
+  check('cleanup', 'test project deleted', [200, 204].includes(removed.status), `status ${removed.status}`)
+}
 await browser.close()
 fs.writeFileSync(`${out}/results.json`, JSON.stringify(results, null, 2) + '\n')
 const failed = results.filter(r => r.result === 'FAIL').length

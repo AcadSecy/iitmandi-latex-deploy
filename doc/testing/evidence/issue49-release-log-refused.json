@@ -1,0 +1,48 @@
+{
+  "date": "2026-12-11",
+  "site": "https://latex.iitmandi.ac.in",
+  "client": "cloud container outside the Institute network; headless Chromium and Node fetch",
+  "health_panel_run": {
+    "project": "doc/testing/fixtures/project-health-49, uploaded as a ZIP, main-biblatex.tex left out",
+    "upload": "200",
+    "compile": "success, 130 pages",
+    "panel_notice": "Incomplete: this compile does not cover everything. The compile log could not be read, so nothing could be checked.",
+    "panel_listed": ["missing2020 under undefined citations, with no location", "shared2019 under bibliography keys defined more than once, at refs/secondary.bib, line 9"],
+    "panel_missing": ["sec:nowhere", "tab:summary", "sec:overview", "the two locations of missing2020"],
+    "result": "the run's check for 'Checked the whole log of the last compile' failed after 120 s",
+    "clean_up": "project deleted, 200"
+  },
+  "compile_output_fetch": {
+    "project": "a new blank project, compiled once",
+    "compile": "success",
+    "requests": [
+      { "file": "output.pdf", "status": 200, "server": "nginx/1.24.0 (Ubuntu)" },
+      { "file": "output.aux", "status": 200, "server": "nginx/1.24.0 (Ubuntu)" },
+      { "file": "output.log", "status": 403, "server": "Apache", "body": "text/html, 199 bytes" }
+    ],
+    "clean_up": "project deleted, 200"
+  },
+  "logs_pane_run": {
+    "project": "a new blank project with \\thiscommanddoesnotexist added before \\end{document}",
+    "output_log_requests": ["403 Apache", "403 Apache"],
+    "logs_pane": "All logs 0, Errors 0, Warnings 0, Info 0",
+    "clean_up": "project deleted, 200"
+  },
+  "extension_probe_signed_out": {
+    "note": "A signed-out GET reaches the app only if the proxy lets it through; the app then redirects to the sign-in page (302).",
+    "requests": [
+      { "path": "/x/output.log", "status": 403, "server": "Apache" },
+      { "path": "/x/output.log?a=1", "status": 403, "server": "Apache" },
+      { "path": "/x/output.logx", "status": 302, "server": "nginx/1.24.0 (Ubuntu)" },
+      { "path": "/x/output.blg", "status": 302, "server": "nginx/1.24.0 (Ubuntu)" },
+      { "path": "/x/output.aux", "status": 302, "server": "nginx/1.24.0 (Ubuntu)" },
+      { "path": "/x/a.bak", "status": 403, "server": "Apache" },
+      { "path": "/x/a.sql", "status": 403, "server": "Apache" },
+      { "path": "/x/a.ini", "status": 403, "server": "Apache" },
+      { "path": "/x/a.conf", "status": 403, "server": "Apache" },
+      { "path": "/x/a.txt", "status": 302, "server": "nginx/1.24.0 (Ubuntu)" },
+      { "path": "/x/output.log/", "status": 302, "server": "nginx/1.24.0 (Ubuntu)" }
+    ],
+    "reading": "The refused extensions match the OWASP Core Rule Set's restricted extensions (tx.restricted_extensions, checked by rule 920440). The proxy's own log would confirm the rule id."
+  }
+}

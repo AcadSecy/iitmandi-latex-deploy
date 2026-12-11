@@ -81,6 +81,15 @@ The menu opened by right-click looked the same in the dark and light overall the
 
 This was not the Institute test stack, which this environment cannot reach. The image is the one the host deploys.
 
+### Release hostname, 11 December
+
+The same fixture then ran on `https://latex.iitmandi.ac.in` itself, through the Institute proxy, signed in as an LDAP test account. It ran with `LATEX_PREVIEW_ALLOW_REMOTE=1`, and its project was deleted at the end. All 15 checks passed ([results](evidence/issue48-spelling-release-hostname.json)).
+- **Shortcut:** the six rows of the table above gave the same results.
+- **Removal:** the removed word was underlined again **424 ms** later, without a reload. That is slower than on the loopback stack, because the request goes through the proxy, but well inside the 5 s the check allows.
+- **Themes:** the menu opened in both the dark and the light theme. The account's theme was put back afterwards.
+
+![Edit Dictionary on the release hostname](evidence/issue48-release-dictionary-before-removal.png)
+
 ## Checks for the remaining review list
 
 The review asked for language switching, the personal dictionary, the suggestion menu and responsiveness on a long document. Two new mocha test files cover the editor side, a backend test covers whose dictionary changes, and a benchmark covers long source. The tests run in the frontend and backend lists on every pull request.

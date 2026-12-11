@@ -279,6 +279,37 @@ Today the plain PUT and DELETE print `403 Apache` and the POST lines
 `404 nginx/...`. If the proxy ever allows PUT and DELETE, `METHOD_OVERRIDE`
 can be removed; the server still accepts both forms.
 
+## Compile log
+
+The proxy answers 403 to every URL that ends in `.log`, as the Core Rule Set
+does for its restricted extensions (`.log`, `.bak`, `.sql`, `.ini`, `.conf`
+and others). The editor fetches the compile log as `…/output/output.log`, so
+on the public address the logs pane is empty, LaTeX errors and warnings are
+not shown, and the project health panel says the compile log could not be
+read. The PDF and the other output files are not affected. Measured on 11
+December 2026 (`doc/testing/release-hostname-checks.md`).
+
+The change for DCS, loaded before the Core Rule Set: allow `.log` only for
+compile output.
+
+```apache
+SecRule REQUEST_FILENAME "@rx ^/(download/)?project/[0-9a-f]{24}/(user/[0-9a-f]{24}/)?build/[0-9a-f-]+/output/output\.log$" \
+    "id:1000920,phase:1,pass,nolog,ctl:ruleRemoveById=920440"
+```
+
+The id is an example: use a free one from the Institute's range. To check
+from any machine (logged out, nothing is stored):
+
+```
+p=https://latex.iitmandi.ac.in/project/000000000000000000000000/build/0-0/output
+for f in output.log output.aux; do
+  curl -sS -o /dev/null -w "$f %{http_code} %header{server}\n" "$p/$f"
+done
+```
+
+Today `output.log` prints `403 Apache` and `output.aux` an answer from the
+app's nginx. After the change both come from nginx.
+
 ## Rollback limits
 
 Measured in a rehearsal on a disposable copy of this configuration

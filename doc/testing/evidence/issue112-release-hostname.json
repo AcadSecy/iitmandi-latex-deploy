@@ -1,0 +1,120 @@
+{
+  "base": "https://latex.iitmandi.ac.in",
+  "at": "2026-12-11T07:02:39.803Z",
+  "cookie": "iitmandi_latex_test.sid",
+  "cookieFlags": "HttpOnly; Secure; SameSite=Lax; expires in 5 days",
+  "rows": [
+    {
+      "step": "Signed out, open a protected page",
+      "request": "GET /project",
+      "result": "302 → /login",
+      "session": "S1",
+      "pass": true
+    },
+    {
+      "step": "Signed out, open a page with a return URL",
+      "request": "GET /project?archived=1",
+      "result": "302 → /login",
+      "session": "S1",
+      "pass": true
+    },
+    {
+      "step": "A signs in",
+      "request": "POST /login",
+      "result": "200, redirect to /project?archived=1",
+      "session": "S2",
+      "pass": true
+    },
+    {
+      "step": "A gets a new session id at sign-in",
+      "request": "-",
+      "result": "new id",
+      "session": "S2",
+      "pass": true
+    },
+    {
+      "step": "Signed in",
+      "request": "GET /user/personal_info",
+      "result": "200, A",
+      "session": "S2",
+      "pass": true
+    },
+    {
+      "step": "Refresh",
+      "request": "GET /project then /user/personal_info",
+      "result": "200, still A",
+      "session": "S2",
+      "pass": true
+    },
+    {
+      "step": "Sign out",
+      "request": "POST /logout",
+      "result": "200, redirect to /login",
+      "session": "S2",
+      "pass": true
+    },
+    {
+      "step": "After sign-out",
+      "request": "GET /user/personal_info",
+      "result": "401",
+      "session": "S3",
+      "pass": true
+    },
+    {
+      "step": "After sign-out",
+      "request": "GET /project",
+      "result": "302 → /login",
+      "session": "S3",
+      "pass": true
+    },
+    {
+      "step": "Old cookie replayed after sign-out",
+      "request": "GET /user/personal_info with A's old cookie",
+      "result": "401",
+      "session": "S3",
+      "pass": true
+    },
+    {
+      "step": "B signs in on the same browser",
+      "request": "POST /login",
+      "result": "200, redirect to /project",
+      "session": "S4",
+      "pass": true
+    },
+    {
+      "step": "Signed in as B",
+      "request": "GET /user/personal_info",
+      "result": "200, B",
+      "session": "S4",
+      "pass": true
+    },
+    {
+      "step": "A signs in over B without signing out",
+      "request": "POST /login",
+      "result": "200, redirect to /project",
+      "session": "S5",
+      "pass": true
+    },
+    {
+      "step": "Who is signed in",
+      "request": "GET /user/personal_info",
+      "result": "200, A",
+      "session": "S5",
+      "pass": true
+    },
+    {
+      "step": "B's cookie from before A signed in over it",
+      "request": "GET /user/personal_info with B's old cookie",
+      "result": "401",
+      "session": "S5",
+      "pass": null
+    },
+    {
+      "step": "A signs out at the end",
+      "request": "POST /logout",
+      "result": "200",
+      "session": "S5",
+      "pass": true
+    }
+  ]
+}
