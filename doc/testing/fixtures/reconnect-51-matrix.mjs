@@ -1,8 +1,14 @@
 // Acceptance matrix for #51: unsynced-source recovery across network loss,
 // access changes and account switches, run against a loopback test stack.
-// LATEX_PREVIEW_ACCOUNTS holds three generated "email password" lines:
-// project owner, invited collaborator, unrelated account. Results go to
-// LATEX_PREVIEW_OUT; passwords are never printed.
+// LATEX_PREVIEW_ACCOUNTS holds three "login password" lines: project owner,
+// invited collaborator, unrelated account. Results go to LATEX_PREVIEW_OUT;
+// passwords are never printed. The collaborator must not be a site admin:
+// the server image gives admins owner access to every project, so S7 and S8
+// could not take that access away.
+// A site that is not on 127.0.0.1, such as the release hostname behind its
+// proxy, needs LATEX_PREVIEW_ALLOW_REMOTE=1. Then the projects the run makes
+// are deleted at the end, PUT and DELETE are sent as POST ?_method= when the
+// site asks for it, and LATEX_PREVIEW_PROXY (optional) is Chromium's proxy.
 import assert from 'node:assert/strict'
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -10,7 +16,8 @@ import zlib from 'node:zlib'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const endpoint = new URL(process.env.LATEX_PREVIEW_URL || 'http://127.0.0.1:18082')
-assert.equal(endpoint.hostname, '127.0.0.1')
+const remote = process.env.LATEX_PREVIEW_ALLOW_REMOTE === '1'
+if (!remote) assert.equal(endpoint.hostname, '127.0.0.1')
 const url = endpoint.origin
 const out = process.env.LATEX_PREVIEW_OUT
 assert.ok(out, 'LATEX_PREVIEW_OUT is required')
@@ -67,7 +74,15 @@ function check(id, name, ok, detail) {
   return ok
 }
 
-const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN, headless: true, args: ['--disable-dev-shm-usage'] })
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_BIN,
+  headless: true,
+  args: ['--disable-dev-shm-usage'],
+  proxy: process.env.LATEX_PREVIEW_PROXY ? { server: process.env.LATEX_PREVIEW_PROXY } : undefined,
+})
+// The email of each login, read from the page: logins may be usernames.
+const emailOf = new Map()
+let methodOverride = false
 
 async function actor(label, account, { video = false } = {}) {
   const state = { offline: false, dropOt: false, dropped: 0, sockets: [], dialogs: [] }
@@ -108,10 +123,17 @@ async function login(a, account = a.account) {
   })
   assert.equal(response.status(), 200, `login status for ${a.label}`)
   await a.page.goto(`${url}/project`)
+  emailOf.set(account[0], await a.page.locator('meta[name="ol-usersEmail"]').getAttribute('content'))
+  const exposed = JSON.parse((await a.page.locator('meta[name="ol-ExposedSettings"]').getAttribute('content')) || '{}')
+  methodOverride = exposed.methodOverride === true
 }
 
 async function api(a, method, path, data) {
   const token = await a.csrf()
+  if (methodOverride && (method === 'PUT' || method === 'DELETE')) {
+    path += `${path.includes('?') ? '&' : '?'}_method=${method}`
+    method = 'POST'
+  }
   const response = await a.context.request.fetch(`${url}${path}`, {
     method,
     headers: { 'X-Csrf-Token': token, Accept: 'application/json' },
@@ -188,7 +210,7 @@ async function goOnline(a, { waitJoined = true } = {}) {
 }
 
 async function inviteAndJoin(id) {
-  const invite = await api(owner, 'POST', `/project/${projectId}/invite`, { email: COLLAB[0], privileges: 'readAndWrite' })
+  const invite = await api(owner, 'POST', `/project/${projectId}/invite`, { email: emailOf.get(COLLAB[0]), privileges: 'readAndWrite' })
   check(id, 'owner invites collaborator through the invite route (readAndWrite)', invite.status() === 200, `status ${invite.status()}`)
   await collab.page.goto(`${url}/project`)
   const join = collab.page.getByRole('button', { name: 'Join Project' })
@@ -196,7 +218,7 @@ async function inviteAndJoin(id) {
   await join.click()
   await collab.page.getByText(/You.ve joined/).waitFor({ timeout: 20_000 })
   const members = await (await api(owner, 'GET', `/project/${projectId}/members`)).json()
-  const member = members.members.find(m => m.email === COLLAB[0])
+  const member = members.members.find(m => m.email === emailOf.get(COLLAB[0]))
   collabId = member?._id
   check(id, 'collaborator accepted the invite from the dashboard notification', member?.privileges === 'readAndWrite', `privileges ${member?.privileges}`)
 }
@@ -587,19 +609,27 @@ try {
     const before = (await serverDoc(mainId)).toString('utf8')
     const oldFirst = before.slice(0, before.indexOf('\n'))
     const rest = before.slice(before.indexOf('\n'))
+    // The editor sends a replacement as the smallest change: text the old and
+    // new line share at either end stays in place. Each side's change is then
+    // kept character by character, which for S6's "% R51-S6-OVERLAP-OWNER"
+    // and "% R51-S6B-…" left the owner's change as the single letter B. These
+    // lines share nothing with the old line after its "%", so each side's
+    // whole replacement can be found afterwards.
+    const collabText = '%s6b collab side'
+    const ownerText = '%s6b owner side'
     await goOffline(collab)
-    await replaceFirstLine(collab, '% R51-S6B-COLLAB')
-    await replaceFirstLine(owner, '% R51-S6B-OWNER')
-    await waitServer(mainId, t => t.includes('R51-S6B-OWNER'))
+    await replaceFirstLine(collab, collabText)
+    await replaceFirstLine(owner, ownerText)
+    await waitServer(mainId, t => t.includes('s6b owner side'))
     const dl = await downloadCopy(collab, 'main.tex')
-    check(id, 'offline download holds the local replacement only', dl.buf.toString('utf8') === '% R51-S6B-COLLAB' + rest)
+    check(id, 'offline download holds the local replacement only', dl.buf.toString('utf8') === collabText + rest)
     await goOnline(collab)
-    await waitServer(mainId, t => t.includes('R51-S6B-COLLAB'))
+    await waitServer(mainId, t => t.includes('s6b collab side'))
     await delay(3000)
     const server = (await serverDoc(mainId)).toString('utf8')
     const firstLine = server.slice(0, server.indexOf('\n'))
     record(id, 'first line after both replacements meet', 'OBSERVED', JSON.stringify(firstLine))
-    check(id, 'both replacements are on the server exactly once and the old line is gone', count(server, 'R51-S6B-COLLAB') === 1 && count(server, 'R51-S6B-OWNER') === 1 && !firstLine.includes(oldFirst))
+    check(id, 'both replacements are on the server exactly once and the old line is gone', count(server, 's6b collab side') === 1 && count(server, 's6b owner side') === 1 && !firstLine.includes(oldFirst.slice(1)))
     check(id, 'the rest of the document is unchanged', server.slice(server.indexOf('\n')) === rest)
     check(id, 'both editors converge on the server text without a reload', (await cmText(collab)) === server && (await cmText(owner)) === server)
     const zip = await zipMain(owner)
@@ -674,7 +704,8 @@ try {
   // ---------------------------------------------- S10b session ends or another account signs in while edits are pending
   // Another tab of the same browser changes the session during the outage.
   // The page still holds the first account's unsynced text when it reconnects.
-  // member-account signs in as the owner, who is also a member of the project.
+  // member-account signs in as the owner, who is also a member of the project:
+  // the page must not save the collaborator's text under the owner's name.
   for (const variant of ['signed-out', 'other-account', 'member-account']) {
     await scenario(`S10b-account-switch-pending-${variant}`, async () => {
       const id = `S10b-account-switch-pending-${variant}`
@@ -703,23 +734,19 @@ try {
       const modal = (await collab.page.locator('.modal.show').allInnerTexts().catch(() => [])).join(' / ').replace(/\s+/g, ' ').slice(0, 200)
       const buttons = await collab.page.getByRole('button', { name: /Download local copy/ }).count()
       record(id, 'editor after reconnecting with the changed session', 'OBSERVED', `modal: ${modal || 'none'}; dialogs ${JSON.stringify(collab.state.dialogs)}; download buttons ${buttons}`)
-      if (variant === 'member-account') {
-        const applied = (await serverDoc(mainId)).toString('utf8').includes(marker)
-        record(id, 'pending edit after reconnecting as another member of the project', 'OBSERVED', `on the server: ${applied}`)
-        if (applied) {
-          // Ask history who inserted the marker: flush, then diff the whole history of main.tex.
-          await api(owner, 'POST', `/project/${projectId}/flush`)
-          await delay(2000)
-          const updates = await (await api(owner, 'GET', `/project/${projectId}/updates?min_count=50`)).json().catch(() => null)
-          const toV = Math.max(...(updates?.updates || []).map(u => u.toV))
-          const diff = await (await api(owner, 'GET', `/project/${projectId}/diff?pathname=main.tex&from=0&to=${toV}`)).json().catch(() => null)
-          const chunk = (diff?.diff || []).find(c => c.i?.includes(marker))
-          const who = (chunk?.meta?.users || []).map(u => (u.email === OWNER[0] ? 'owner' : u.email === COLLAB[0] ? 'collaborator' : u.email ? 'other' : JSON.stringify(u)))
-          record(id, 'account history names for the inserted marker', 'OBSERVED', chunk ? JSON.stringify(who) : `marker not found in the diff to v${toV}`)
-        }
-      } else {
-        check(id, 'no download offered once the server rejects the changed session', buttons === 0)
-        check(id, 'pending edit was not applied to the server under any account', !(await serverDoc(mainId)).toString('utf8').includes(marker))
+      check(id, 'no download offered once the server rejects the changed session', buttons === 0)
+      const applied = (await serverDoc(mainId)).toString('utf8').includes(marker)
+      check(id, 'pending edit was not applied to the server under any account', !applied)
+      if (applied) {
+        // Ask history who inserted the marker: flush, then diff the whole history of main.tex.
+        await api(owner, 'POST', `/project/${projectId}/flush`)
+        await delay(2000)
+        const updates = await (await api(owner, 'GET', `/project/${projectId}/updates?min_count=50`)).json().catch(() => null)
+        const toV = Math.max(...(updates?.updates || []).map(u => u.toV))
+        const diff = await (await api(owner, 'GET', `/project/${projectId}/diff?pathname=main.tex&from=0&to=${toV}`)).json().catch(() => null)
+        const chunk = (diff?.diff || []).find(c => c.i?.includes(marker))
+        const who = (chunk?.meta?.users || []).map(u => (u.email === emailOf.get(OWNER[0]) ? 'owner' : u.email === emailOf.get(COLLAB[0]) ? 'collaborator' : u.email ? 'other' : JSON.stringify(u)))
+        record(id, 'account history names for the inserted marker', 'OBSERVED', chunk ? JSON.stringify(who) : `marker not found in the diff to v${toV}`)
       }
       // restore the collaborator session for the next scenario
       collab.state.acceptDialogs = true
@@ -730,9 +757,7 @@ try {
       collab.state.acceptDialogs = false
       await login(collab)
       await openProject(collab, projectUrl)
-      if (variant !== 'member-account') {
-        check(id, 'after signing back in the discarded edit is absent from the editor and the server', !((await cmText(collab)) || '').includes(marker) && !(await serverDoc(mainId)).toString('utf8').includes(marker))
-      }
+      check(id, 'after signing back in the discarded edit is absent from the editor and the server', !((await cmText(collab)) || '').includes(marker) && !(await serverDoc(mainId)).toString('utf8').includes(marker))
     })
   }
 
@@ -781,10 +806,21 @@ try {
     await goOnline(collab, { waitJoined: false })
     const foreign = await collab.context.request.get(projectUrl, { maxRedirects: 0 })
     check(id, 'other account cannot open the first project', foreign.status() !== 200 || !(await foreign.text()).includes('ol-project_id'), `status ${foreign.status()}`)
+    if (remote) {
+      await api(collab, 'POST', `/project/${otherProject}/trash`)
+      const removed = await api(collab, 'DELETE', `/project/${otherProject}`)
+      record(id, 'clean-up: the other account\'s project deleted', 'OBSERVED', `status ${removed.status()}`)
+    }
   })
 } catch (error) {
   record('fatal', 'run aborted', 'FAIL', String(error?.stack || error).split('\n').slice(0, 5).join(' | '))
 } finally {
+  if (remote && owner && projectId) {
+    await owner.page.goto(`${url}/project`).catch(() => {})
+    await api(owner, 'POST', `/project/${projectId}/trash`).catch(() => null)
+    const removed = await api(owner, 'DELETE', `/project/${projectId}`).catch(() => null)
+    record('cleanup', 'test project deleted', removed?.status() === 204 || removed?.status() === 200 ? 'PASS' : 'FAIL', `status ${removed?.status()}`)
+  }
   await writeFile(`${out}/results.json`, JSON.stringify(results, null, 2))
   for (const a of [owner, collab]) await a?.context.close().catch(() => {})
   await browser.close()

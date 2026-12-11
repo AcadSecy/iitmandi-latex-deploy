@@ -1,6 +1,6 @@
 # Signed-in checks on the release hostname
 
-On 11 December 2026 four test accounts on `https://latex.iitmandi.ac.in` became available. These checks needed signed-in users through the Institute proxy, so they could not run before. This page records them for #231, #112 and #109, and the proxy's refusal of the compile log, found while checking #49. The spelling checks for #48 are in [spellcheck-context-48.md](spellcheck-context-48.md#release-hostname-11-december).
+On 11 December 2026 four test accounts on `https://latex.iitmandi.ac.in` became available. These checks needed signed-in users through the Institute proxy, so they could not run before. This page records them for #231, #112 and #109, and the proxy's refusal of the compile log, found while checking #49. The reconnect matrix for #51 is in [reconnect-51.md](reconnect-51.md#release-hostname-11-december). The spelling checks for #48 are in [spellcheck-context-48.md](spellcheck-context-48.md#release-hostname-11-december).
 
 ## Environment
 
@@ -111,7 +111,7 @@ The proxy moves 1 MB in under 2 s, and the third ZIP took 3 s. So the time is sp
 
 A one-file ZIP was accepted under `tiny zip.zip`, `Thesis (final).zip`, `tiny%20zip.zip` and four other names. Spaces alone are not the cause, and the result for a name is the same every time. A likely reading is the Core Rule Set's Unix command-injection rules, which look for a command word such as `zip` followed by a space and an argument. The proxy's log for these uploads would confirm it. If so, the same rules can refuse other text a user types, such as a project name, a file name or a chat message. This was added to the DCS request in #164.
 
-**Connections reset.** From about 07:18 UTC, some requests from the test client were reset (`ECONNRESET`) and one sign-in page did not load, while other requests in the same minutes worked. It happened again several times over the next ten minutes, during the #51 run below. The first resets came right after the refused uploads, so the proxy may hold back a client after repeated refusals, or limit how many connections one address may open. DCS can tell from its configuration and logs. Either way, a student would see it as pages that fail to load now and then.
+**Connections reset.** From about 07:18 UTC, some requests from the test client were reset (`ECONNRESET`) and one sign-in page did not load, while other requests in the same minutes worked. It happened again several times until about 07:25, during the first #51 run ([reconnect-51.md](reconnect-51.md#release-hostname-11-december)). The second run, from 07:26, had none. The first resets came right after the refused uploads, so the proxy may hold back a client after repeated refusals, or limit how many connections one address may open. DCS can tell from its configuration and logs. Either way, a student would see it as pages that fail to load now and then.
 
 ## The proxy refuses the compile log
 
