@@ -1476,6 +1476,10 @@ module.exports = {
     'overleaf-code': 'enabled',
     'editor-tabs': 'enabled',
     'writefull-toolbar-migration': 'enabled',
+    'focus-mode': 'enabled',
+    'command-palette': 'enabled',
+    'chat-edit-delete': 'enabled',
+    'word-count-client': 'enabled',
     ...(process.env.ENABLE_PANDOC_CONVERSIONS === 'true' ? {
       'import-docx': 'enabled',
       'import-markdown': 'enabled',

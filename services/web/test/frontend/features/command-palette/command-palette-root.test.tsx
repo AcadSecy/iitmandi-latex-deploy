@@ -1,0 +1,58 @@
+import { expect } from 'chai'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import CommandPaletteRoot from '@/features/command-palette/components/command-palette-root'
+import { renderWithEditorContext } from '../../helpers/render-with-context'
+
+// The command palette is mounted by IdePage when the `command-palette` flag is
+// enabled. It only searches what the editor already has (the file tree, the
+// command registry and line numbers), without any request to the server.
+describe('<CommandPaletteRoot />', function () {
+  function pressCommandPaletteShortcut() {
+    fireEvent.keyDown(window, { key: 'p', ctrlKey: true, metaKey: true })
+  }
+
+  const searchBox = () =>
+    screen.findByRole('textbox', { name: 'Command palette search' })
+
+  beforeEach(function () {
+    window.metaAttributesCache.set('ol-preventCompileOnLoad', true)
+    window.metaAttributesCache.set('ol-splitTestVariants', {
+      'command-palette': 'enabled',
+    })
+  })
+
+  afterEach(function () {
+    window.metaAttributesCache.delete('ol-splitTestVariants')
+  })
+
+  it('opens with the keyboard shortcut and lists project files', async function () {
+    renderWithEditorContext(<CommandPaletteRoot />)
+    expect(screen.queryByRole('textbox')).to.not.exist
+
+    pressCommandPaletteShortcut()
+
+    await searchBox()
+    screen.getByRole('menuitem', { name: 'main.tex' })
+  })
+
+  it('shows no matches for an unknown query', async function () {
+    renderWithEditorContext(<CommandPaletteRoot />)
+    pressCommandPaletteShortcut()
+
+    fireEvent.change(await searchBox(), {
+      target: { value: 'zzzz-no-such-thing' },
+    })
+
+    await screen.findByText('No matches')
+  })
+
+  it('closes when the shortcut is pressed again', async function () {
+    renderWithEditorContext(<CommandPaletteRoot />)
+    pressCommandPaletteShortcut()
+    await searchBox()
+
+    pressCommandPaletteShortcut()
+
+    await waitFor(() => expect(screen.queryByRole('textbox')).to.not.exist)
+  })
+})
