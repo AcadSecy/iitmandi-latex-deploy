@@ -1175,6 +1175,10 @@ module.exports = {
         __dirname,
         '../modules/chapter-compile/frontend/js/components/chapter-compile-menu-items.tsx'
       ),
+      Path.resolve(
+        __dirname,
+        '../modules/arxiv-export/frontend/js/components/arxiv-download-menu-item.tsx'
+      ),
     ],
     diagnosticActions: [],
     sourceEditorCompletionSources: [
@@ -1274,6 +1278,10 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/template-gallery/frontend/js/features/template/components/menubar-manage-template'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/arxiv-export/frontend/js/components/arxiv-download-command.tsx'
       ),
     ],
     insertMenuSections: [
@@ -1418,6 +1426,7 @@ module.exports = {
     'iitmandi-logo',
     'retention',
     'chapter-compile',
+    'arxiv-export',
     'ask-ai',
     'support',
     'conversion-pilot', // off unless CONVERSION_PILOT_ENABLED=true

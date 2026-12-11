@@ -122,6 +122,7 @@ export const ToolbarMenuBar = ({
             title: t('download'),
             children: [
               'download-as-source-zip',
+              'download-for-arxiv',
               'download-pdf',
               'export-as-docx',
               'export-as-markdown',
