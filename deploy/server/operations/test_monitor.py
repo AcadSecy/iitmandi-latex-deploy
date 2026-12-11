@@ -1038,7 +1038,8 @@ class AppProbeScript(unittest.TestCase):
     @unittest.skipUnless(shutil.which('openssl'), 'needs openssl to make a certificate')
     def test_ldaps_follows_the_app_certificate_settings(self):
         import ssl
-        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
         subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
                         '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost',
                         '-keyout', str(tmp / 'key.pem'), '-out', str(tmp / 'cert.pem')],
