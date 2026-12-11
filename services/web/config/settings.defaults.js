@@ -1139,7 +1139,12 @@ module.exports = {
         '../modules/support/frontend/js/components/report-problem-modal.tsx'
       ),
     ],
-    sourceEditorExtensions: [],
+    sourceEditorExtensions: [
+      Path.resolve(
+        __dirname,
+        '../modules/full-project-search/frontend/js/extensions/replace-in-document.ts'
+      ),
+    ],
     sourceEditorVisualExtensions: [],
     sourceEditorComponents: [
       Path.resolve(

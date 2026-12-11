@@ -14,6 +14,7 @@ import { Folder } from '../../../../../types/folder'
 import { Doc } from '../../../../../types/doc'
 import { FileRef } from '../../../../../types/file-ref'
 import FileTreeFolderIcons from './file-tree-folder-icons'
+import { useFileTreeFilter } from '../contexts/file-tree-filter'
 
 function FileTreeFolder({
   name,
@@ -35,10 +36,15 @@ function FileTreeFolder({
 
   const { selectedEntityParentIds } = useFileTreeSelectable()
 
-  const [expanded, setExpanded] = usePersistedState(
+  const [persistedExpanded, setExpanded] = usePersistedState(
     `folder.${id}.expanded`,
     false
   )
+
+  // While the tree is filtered, every folder left in it holds a match, so
+  // show it open without changing the state saved for it.
+  const { normalizedFilter } = useFileTreeFilter()
+  const expanded = persistedExpanded || normalizedFilter !== ''
 
   useEffect(() => {
     if (selectedEntityParentIds.has(id)) {

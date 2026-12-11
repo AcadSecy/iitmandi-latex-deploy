@@ -400,7 +400,7 @@ jobs:
           test/unit/src/Compile/CompileController.test.mjs
           -t "chapter"
 
-      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PUT and DELETE as POST)
+      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PUT and DELETE as POST, replace in project search, file tree filter)
         working-directory: services/web
         env:
           NODE_ENV: test
@@ -427,6 +427,8 @@ jobs:
           modules/project-health/test/frontend/project-health-panel.test.tsx
           test/frontend/shared/utils/upload-refusal.test.ts
           test/frontend/infrastructure/fetch-json.test.js
+          modules/full-project-search/test/frontend/util
+          test/frontend/features/file-tree/util/filter-tree.test.ts
 
   clsi:
     name: Compile service
