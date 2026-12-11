@@ -1,0 +1,47 @@
+[
+  {
+    "name": "the compile made a .bbl",
+    "ok": true,
+    "detail": "success"
+  },
+  {
+    "name": "download with the build is a ZIP",
+    "ok": true,
+    "detail": "200 attachment; filename=\"arxiv_project__3_-arxiv.zip\""
+  },
+  {
+    "name": "ZIP has the sources and the .bbl named after the main file",
+    "ok": true,
+    "detail": "[\"figs/plot.txt\",\"paper/body.tex\",\"paper/main.bbl\",\"paper/main.tex\",\"refs.bib\"]"
+  },
+  {
+    "name": "the .bbl is the compiled one, not the uploaded copy",
+    "ok": true,
+    "detail": "\"\\\\begin{thebibliography}{1}\\n\\n\\\\bibitem{newton}\\nIsaac Newton.\\n\\\\newblock {\\\\em Optick\""
+  },
+  {
+    "name": "stale .aux and .log stay out",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "without a build, the ZIP has the sources only",
+    "ok": true,
+    "detail": "[\"figs/plot.txt\",\"paper/body.tex\",\"paper/main.tex\",\"refs.bib\"]"
+  },
+  {
+    "name": "an expired build gets 409 and a message",
+    "ok": true,
+    "detail": "409 The compile server no longer has the output of that compile,"
+  },
+  {
+    "name": "a build id that is not one is refused",
+    "ok": true,
+    "detail": "400"
+  },
+  {
+    "name": "a signed-out request gets no ZIP",
+    "ok": true,
+    "detail": "302"
+  }
+]
