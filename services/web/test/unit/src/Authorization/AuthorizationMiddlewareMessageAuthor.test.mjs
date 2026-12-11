@@ -19,7 +19,7 @@ describe('AuthorizationMiddleware.ensureUserIsMessageAuthor', function () {
     ctx.SessionManager = {
       getLoggedInUserId: sinon.stub().returns(ctx.userId),
     }
-    ctx.HttpErrorHandler = { forbidden: sinon.stub() }
+    ctx.HttpErrorHandler = { forbidden: sinon.stub(), notFound: sinon.stub() }
     ctx.ChatApiHandler = {
       promises: { getGlobalMessage: sinon.stub() },
     }
@@ -116,8 +116,25 @@ describe('AuthorizationMiddleware.ensureUserIsMessageAuthor', function () {
     sinon.assert.notCalled(ctx.next)
   })
 
-  it('passes an error on when the message cannot be found', async function (ctx) {
-    const error = new Error('not found')
+  it('answers 404 when the chat service has no such message', async function (ctx) {
+    const error = Object.assign(new Error('request failed'), {
+      response: { status: 404 },
+    })
+    ctx.ChatApiHandler.promises.getGlobalMessage.rejects(error)
+
+    await ctx.AuthorizationMiddleware.ensureUserIsMessageAuthor(
+      ctx.req,
+      ctx.res,
+      ctx.next
+    )
+
+    sinon.assert.calledWith(ctx.HttpErrorHandler.notFound, ctx.req, ctx.res)
+    sinon.assert.notCalled(ctx.HttpErrorHandler.forbidden)
+    sinon.assert.notCalled(ctx.next)
+  })
+
+  it('passes any other error on', async function (ctx) {
+    const error = new Error('chat service unavailable')
     ctx.ChatApiHandler.promises.getGlobalMessage.rejects(error)
 
     await ctx.AuthorizationMiddleware.ensureUserIsMessageAuthor(

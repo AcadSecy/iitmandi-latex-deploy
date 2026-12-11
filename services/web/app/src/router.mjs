@@ -191,6 +191,10 @@ const rateLimiters = {
     points: 100,
     duration: 60,
   }),
+  editChatMessage: new RateLimiter('edit-chat-message', {
+    points: 100,
+    duration: 60,
+  }),
   statusCompiler: new RateLimiter('status-compiler', {
     points: 10,
     duration: 60,
@@ -1080,6 +1084,7 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
     )
     webRouter.delete(
       '/project/:project_id/messages/:message_id',
+      RateLimiterMiddleware.rateLimit(rateLimiters.editChatMessage),
       AuthorizationMiddleware.blockRestrictedUserFromProject,
       AuthorizationMiddleware.ensureUserCanReadProject,
       AuthorizationMiddleware.ensureUserIsMessageAuthor,
@@ -1088,6 +1093,7 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
     )
     webRouter.post(
       '/project/:project_id/messages/:message_id/edit',
+      RateLimiterMiddleware.rateLimit(rateLimiters.editChatMessage),
       AuthorizationMiddleware.blockRestrictedUserFromProject,
       AuthorizationMiddleware.ensureUserCanReadProject,
       AuthorizationMiddleware.ensureUserIsMessageAuthor,
