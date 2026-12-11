@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import sinon from 'sinon'
 import MockRequest from '../helpers/MockRequest.mjs'
 import MockResponse from '../helpers/MockResponse.mjs'
 import mongodb from 'mongodb-legacy'
 import Errors from '../../../../app/src/Features/Errors/Errors.js'
 import _ from 'lodash'
+import Settings from '@overleaf/settings'
 
 const ObjectId = mongodb.ObjectId
 
@@ -935,6 +936,9 @@ describe('CollaboratorsInviteController', function () {
 
     describe('when not logged in', function () {
       beforeEach(async function (ctx) {
+        // Features.hasFeature('registration-page') reads this setting
+        ctx.enableRegistrationPage = Settings.enableRegistrationPage
+        Settings.enableRegistrationPage = true
         await new Promise(resolve => {
           ctx.SessionManager.getSessionUser.returns(null)
 
@@ -945,6 +949,9 @@ describe('CollaboratorsInviteController', function () {
             ctx.next
           )
         })
+      })
+      afterEach(function (ctx) {
+        Settings.enableRegistrationPage = ctx.enableRegistrationPage
       })
       it('should not check member status', function (ctx) {
         expect(ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject).to
@@ -961,6 +968,38 @@ describe('CollaboratorsInviteController', function () {
         expect(ctx.res.render).not.toHaveBeenCalled()
         expect(ctx.res.redirect).toHaveBeenCalledTimes(1)
         expect(ctx.res.redirect).toHaveBeenCalledWith('/register')
+      })
+    })
+
+    describe('when not logged in and there is no registration page', function () {
+      beforeEach(async function (ctx) {
+        ctx.enableRegistrationPage = Settings.enableRegistrationPage
+        Settings.enableRegistrationPage = false
+        await new Promise(resolve => {
+          ctx.SessionManager.getSessionUser.returns(null)
+
+          ctx.res.callback = () => resolve()
+          ctx.CollaboratorsInviteController.viewInvite(
+            ctx.req,
+            ctx.res,
+            ctx.next
+          )
+        })
+      })
+      afterEach(function (ctx) {
+        Settings.enableRegistrationPage = ctx.enableRegistrationPage
+      })
+
+      it('should set redirect back to invite', function (ctx) {
+        expect(
+          ctx.AuthenticationController.setRedirectInSession
+        ).to.have.been.calledWith(ctx.req)
+      })
+
+      it('should redirect to the login page', function (ctx) {
+        expect(ctx.res.render).not.toHaveBeenCalled()
+        expect(ctx.res.redirect).toHaveBeenCalledTimes(1)
+        expect(ctx.res.redirect).toHaveBeenCalledWith('/login')
       })
     })
 

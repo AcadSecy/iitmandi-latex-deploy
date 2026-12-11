@@ -315,6 +315,7 @@ jobs:
           test/unit/src/TokenAccess/TokenAccessController.test.mjs
           test/unit/src/infrastructure/MethodOverride.test.mjs
           test/unit/src/Project/ProjectController.test.mjs
+          test/unit/src/Collaborators/CollaboratorsInviteController.test.mjs
 
       - name: Frontend tests (compile errors, stale PDF banner, spelling, unsaved changes)
         working-directory: services/web
