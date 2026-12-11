@@ -4,6 +4,7 @@ import fetchMock from 'fetch-mock'
 import { screen, waitFor } from '@testing-library/react'
 import WordCountModalContent from '@/features/word-count-modal/components/word-count-modal-content'
 import { renderWithEditorContext } from '../../../helpers/render-with-context'
+import { resetMeta } from '../../../helpers/reset-meta'
 
 const PROJECT_ID = 'project123'
 const WORD_COUNT_URL = `express:/project/${PROJECT_ID}/wordcount`
@@ -30,6 +31,8 @@ describe('<WordCountModalContent />', function () {
   }
 
   beforeEach(function () {
+    // earlier tests in the same run may replace the meta defaults
+    resetMeta()
     localStorage.clear()
     window.metaAttributesCache.set('ol-preventCompileOnLoad', true)
     window.metaAttributesCache.set('ol-splitTestVariants', {})

@@ -6,6 +6,7 @@ import {
 } from '@/shared/context/layout-context'
 import ChangeLayoutOptions from '@/features/ide-react/components/toolbar/change-layout-options'
 import { EditorProviders } from '../../../helpers/editor-providers'
+import { resetMeta } from '../../../helpers/reset-meta'
 
 // Focus mode is behind the `focus-mode` flag. These tests use the real
 // LayoutProvider, rather than the mock one in EditorProviders.
@@ -35,6 +36,8 @@ describe('focus mode with the focus-mode flag', function () {
   const focusModeState = () => screen.getByTestId('focus-mode').textContent
 
   beforeEach(function () {
+    // earlier tests in the same run may replace the meta defaults
+    resetMeta()
     localStorage.clear()
     window.metaAttributesCache.set('ol-preventCompileOnLoad', true)
     window.metaAttributesCache.set('ol-splitTestVariants', {})

@@ -2,6 +2,7 @@ import { expect } from 'chai'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import CommandPaletteRoot from '@/features/command-palette/components/command-palette-root'
 import { renderWithEditorContext } from '../../helpers/render-with-context'
+import { resetMeta } from '../../helpers/reset-meta'
 
 // The command palette is mounted by IdePage when the `command-palette` flag is
 // enabled. It only searches what the editor already has (the file tree, the
@@ -15,6 +16,8 @@ describe('<CommandPaletteRoot />', function () {
     screen.findByRole('textbox', { name: 'Command palette search' })
 
   beforeEach(function () {
+    // earlier tests in the same run may replace the meta defaults
+    resetMeta()
     window.metaAttributesCache.set('ol-preventCompileOnLoad', true)
     window.metaAttributesCache.set('ol-splitTestVariants', {
       'command-palette': 'enabled',
