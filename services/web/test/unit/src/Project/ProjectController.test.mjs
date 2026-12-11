@@ -117,6 +117,8 @@ describe('ProjectController', function () {
     ctx.EditorController = {
       promises: {
         renameProject: sinon.stub().resolves(),
+        // loadEditor sets the image name of a project that has none
+        setImageName: sinon.stub().resolves(),
       },
     }
     ctx.InactiveProjectManager = {
