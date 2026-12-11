@@ -86,6 +86,10 @@ export class ConnectionManager extends EventTarget {
     )
     const query = new URLSearchParams({
       projectId: getMeta('ol-project_id'),
+      // The account this page was opened as. The real-time service turns the
+      // socket away if the browser's session now belongs to someone else, so
+      // unsynced edits are never saved under another account.
+      userId: getMeta('ol-user_id') || 'anonymous-user',
     })
     if (externalSocketHeartbeat) {
       query.set('esh', '1')
@@ -203,6 +207,7 @@ export class ConnectionManager extends EventTarget {
         break
       case 'not authorized': // not logged in
       case 'invalid session': // expired session
+      case 'user changed': // another account signed in on this browser
         this.changeState({
           ...this.state,
           error: 'not-logged-in',

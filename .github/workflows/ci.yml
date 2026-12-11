@@ -315,7 +315,7 @@ jobs:
           test/unit/src/TokenAccess/TokenAccessController.test.mjs
           test/unit/src/infrastructure/MethodOverride.test.mjs
 
-      - name: Frontend tests (compile errors, stale PDF banner, spelling, unsaved changes)
+      - name: Frontend tests (compile errors, stale PDF banner, spelling, unsaved changes, session ended)
         working-directory: services/web
         env:
           NODE_ENV: test
@@ -330,6 +330,7 @@ jobs:
           test/frontend/features/source-editor/extensions/spelling
           test/frontend/features/ide-react/unit/editor/unsaved-snapshot.test.ts
           test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs-recovery.test.tsx
+          test/frontend/features/ide-react/components/modals/force-disconnected.test.tsx
 
       # Only the handlers the compile queue changes. Six upstream tests for the
       # SyncTeX request validation (proxySyncCode/proxySyncPdf) fail in this

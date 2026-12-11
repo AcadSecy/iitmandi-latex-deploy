@@ -899,6 +899,8 @@
   "editor_limit_exceeded_in_this_project": "Too many editors in this project",
   "editor_line_height": "Editor line height",
   "editor_only": "Editor only",
+  "editor_session_ended": "Your session in this editor has ended",
+  "editor_session_ended_detail": "You may have been signed out, another account may have signed in on this browser, or your access to this project may have changed. Changes in this tab that were still waiting to sync have not been saved. Reload the editor to continue.",
   "editor_settings": "Editor settings",
   "editor_theme": "Editor theme",
   "editor_theme_dark": "Dark editor theme",
