@@ -1,6 +1,6 @@
 # PDF to LaTeX conversion pilot (#143, #144)
 
-**Status:** Built and tested on this branch, off by default. It has not run on Institute staging yet; see [What was not verified](#what-was-not-verified). Keep it off until its workflow and fidelity pass there (#91).
+**Status:** Merged into `staging`, off by default. It has run in the published staging image on a disposable stack ([Running app, 11 December](#running-app-11-december)), but not on Institute staging yet; see [What was not verified](#what-was-not-verified). Keep it off until its workflow and fidelity pass there (#91).
 
 A pilot user picks **New project → PDF to LaTeX (pilot)** and uploads a PDF. A bounded worker reads the PDF's text layer page by page with the #132 router, and the app builds an editable LaTeX draft from it. The user sees each page of the original beside the draft, with notes on what to check, and edits the draft. **Accept and create project** makes a project from the edited draft and the original through the existing ZIP upload. **Cancel** deletes the upload and the draft and makes nothing.
 
@@ -162,9 +162,41 @@ The review of `mixed-scan.pdf` at 1366 × 900 and 390 × 844, at device scale fa
 
 These are not screenshots of a running app, which could not be started here. The real `ConversionModal` was rendered in the frontend test environment and taken through the upload and the conversion with a mocked server. The job it got was built by `buildDraft` from the real worker's output for `mixed-scan.pdf`, and the page images are the worker's real previews. That page was saved with the app's compiled stylesheet and the module's, and captured with Playwright 1.65.3 in Chrome for Testing 158, with every request off the machine blocked.
 
+## Running app, 11 December
+
+The pilot ran in the image CI published for `staging` at `aa8c2a5` (`ghcr.io/acadsecy/iitmandi-latex-server:aa8c2a555a830a1d9c8b56a28309f8246bd816c3`). It was on a disposable server-profile stack in a cloud container, with `CONVERSION_PILOT_ENABLED=true` and `METHOD_OVERRIDE=true`. The log said `conversion pilot enabled` with recognition off. [`fixtures/conversion-pilot-144.mjs`](fixtures/conversion-pilot-144.mjs) drove headless Chromium through Playwright, signed in as a stand-in directory account. It checks the job directories in the container after each step. All 23 checks passed ([results](evidence/issue144-app-aa8c2a5.json)).
+
+| Step | Result |
+| --- | --- |
+| New project menu | "PDF to LaTeX (pilot)" opens "Convert a PDF to LaTeX (pilot)" |
+| Convert `mixed-scan.pdf`, laptop | Review after 3.1 s, from pressing Convert, through the upload and the 1-second status checks. It showed all three pages of the original, with the note that page 2 is a scan left out of the draft. One job directory existed while reviewing |
+| Edit and Accept | A line added at the top of the draft. Accept uploaded the ZIP through `POST /project/new/upload` and opened a new project `mixed-scan`, with `main.tex` and `original.pdf`. `main.tex` starts with the added line. Exactly one project was made and the job directory was gone |
+| Compile the accepted project | `success`, with `output.pdf`. The draft of pages 1 and 3 sets on one page |
+| Convert `two-column.pdf`, then Cancel | Draft after 2.1 s. Cancel sent `POST /conversion-pilot/jobs/<id>?_method=DELETE`, the server answered 204, the directory was gone and no project was made |
+| Convert `mixed-scan.pdf` at 390 × 844, then close | Draft after 3.1 s, with Accept on screen at the bottom. Closing the dialog removed the job directory and made no project |
+| `phone-photo.jpg` | Refused: "This file has no text layer: it is a scan or a photo…". Nothing was kept |
+
+| Dialog | Review | Accepted project, compiled |
+| --- | --- | --- |
+| ![The pilot's dialog](evidence/issue144-app-1-dialog.png) | ![Page 1 of the original beside the draft](evidence/issue144-app-2-review.png) | ![The project made by Accept, with main.tex, original.pdf and the PDF](evidence/issue144-app-3-accepted-project.png) |
+
+| Phone | Photo refused |
+| --- | --- |
+| ![The review on a phone, with Accept at the bottom](evidence/issue144-app-4-review-phone.png) | ![A photo refused as needing recognition](evidence/issue144-app-5-photo-refused.png) |
+
+**Worker inside the server image.** The image has Python 3.12.3 and Poppler 24.02.0. The worker ran as `www-data`, the app's user, with the app's default limits (`--memory-mb 1024 --cpu-seconds 150`). The CPU was a 4-CPU Xeon at 2.30 GHz. Each file was run three times; times are wall time and memory is the peak resident size, from GNU `time`.
+
+| File | Time | Peak memory |
+| --- | --- | --- |
+| `two-column.pdf` | 0.29 to 0.30 s | 25 MiB |
+| `mixed-scan.pdf` | 1.22 to 1.25 s | 25 MiB |
+| `phone-photo.jpg` | 0.06 s | 23 MiB |
+
+`test_convert.py` also passed inside the image as `www-data`, with the #105 fixtures copied in: 18 tests OK, none skipped. Those tests cover the limits that reach Poppler, the refusal of sockets and stopping a running Poppler tool.
+
 ## What was not verified
 
-- **Institute staging.** This branch has not been deployed. The Docker daemon is not reachable from the environment where it was built (`/var/run/docker.sock` does not exist), so no image was built and the app was not run. Not checked as a result: the menu item and dialog in the running app, a real upload through the proxy and nginx, a project made by Accept, the method override against the real proxy, the worker's limits inside the server image, and the time and memory of a conversion on the Institute host. #143 and #144 ask for this evidence from staging.
+- **Institute staging.** The pilot is off there, and it has not been turned on. The running app was checked in the published image instead ([Running app, 11 December](#running-app-11-december)). That covered the menu item and dialog, an upload through the app's nginx, a project made by Accept, the method override against the app and the worker's limits inside the image. Still not checked: an upload and the method override through the Institute's proxy, and the time and memory of a conversion on the Institute host. #143 and #144 ask for this evidence from staging.
 - **Fidelity.** Only the #105 fixtures and synthetic test files were converted. Real Institute documents were not.
 - **Recognition.** No recognizer is approved, so the recognizer path is tested with a stub that speaks the #131 protocol. Nothing was downloaded.
 - **Dependencies.** The JavaScript tests ran in a copy of the repository whose dependencies were installed with five packages stubbed (`codemirror-emacs`, `codemirror-indentation-markers`, `codemirror-vim`, `dictionaries`, `fast-crc32c`), because their sources could not be fetched here. The pilot's code uses none of them. CI installs them all.
