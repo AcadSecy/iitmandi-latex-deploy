@@ -1,0 +1,51 @@
+{
+  "sourceCommit": "29ccd0b24c8ae3791340fea3e10f4970cd3ddb24",
+  "sandboxedCompiles": false,
+  "checks": [
+    {
+      "check": "startup",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "login",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "project creation",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "opening project HTTP",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "opening project browser",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "basic document editing browser",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "check": "edited text persistence",
+      "status": "PASS",
+      "detail": "Document-service read confirms browser edit; corrected probe fixture to pass fromVersion=0"
+    },
+    {
+      "check": "LaTeX compilation",
+      "status": "PASS",
+      "detail": "HTTP 200; status success"
+    },
+    {
+      "check": "PDF download",
+      "status": "PASS",
+      "detail": ""
+    }
+  ]
+}

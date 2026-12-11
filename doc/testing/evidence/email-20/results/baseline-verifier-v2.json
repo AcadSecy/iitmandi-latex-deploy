@@ -1,0 +1,97 @@
+{
+  "count": 13,
+  "passed": 1,
+  "results": [
+    {
+      "scenario": "ownershipNew",
+      "messageId": "CQaJsfv49f5ugLuBd3Asca",
+      "passed": false,
+      "errors": ["Reply-To mismatch"],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "ownershipPrevious",
+      "messageId": "JN3cW5PzWCMzRNSB8WriE6",
+      "passed": false,
+      "errors": ["Reply-To mismatch"],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "accessRequestGranted",
+      "messageId": "8xKmMwiJJx4f9jsVcUSDQr",
+      "passed": false,
+      "errors": ["Reply-To mismatch"],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "accessRequest",
+      "messageId": "3couPt623rFvnhhYgXizKG",
+      "passed": false,
+      "errors": ["Reply-To mismatch"],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "accessRequestDeclined",
+      "messageId": "EcAd6uezdgubLrW79MBoqU",
+      "passed": false,
+      "errors": ["Reply-To mismatch"],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "accessRequest",
+      "messageId": "GDjFCRVGUHC4Ps8TuPEhEC",
+      "passed": false,
+      "errors": ["Reply-To mismatch"],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "sessionsCleared",
+      "messageId": "WnfPKxxyobD8NbZUsocG7U",
+      "passed": false,
+      "errors": ["Reply-To mismatch"],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "passwordChanged",
+      "messageId": "RxLGuXMup3SsZbHU3VUVUZ",
+      "passed": false,
+      "errors": ["Reply-To mismatch"],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "confirmCode",
+      "messageId": "Ju3wrsqyKsUL3WdKxTohgx",
+      "passed": false,
+      "errors": ["Reply-To mismatch"],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "projectInvite",
+      "messageId": "VsWKVF3kDvgKg76yNZtFJ3",
+      "passed": true,
+      "errors": [],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "registered",
+      "messageId": "aUNcWyfkBubWzHZEiKrtgM",
+      "passed": false,
+      "errors": ["Reply-To mismatch"],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "passwordResetRequested",
+      "messageId": "4ZQbp6jSAJcciSUojtZaj3",
+      "passed": false,
+      "errors": ["Reply-To mismatch"],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "testEmail",
+      "messageId": "VjW8CeL6NBwSTPQBGZzvyu",
+      "passed": false,
+      "errors": ["Reply-To mismatch"],
+      "scope": "sanitized structural audit"
+    }
+  ]
+}

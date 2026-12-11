@@ -1,0 +1,12 @@
+[
+  {
+    "flow": "testEmail-unset",
+    "http": 200,
+    "messageIds": ["VeFiw8vFpoXUZ7QriTidpr"]
+  },
+  {
+    "flow": "smtp-error-diagnostic",
+    "http": 500,
+    "messageIds": []
+  }
+]

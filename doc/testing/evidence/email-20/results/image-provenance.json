@@ -1,0 +1,29 @@
+{
+  "imageId": "sha256:8e940e6cef2430e0ed6cc64c10137009cad278fc7c80679c2da4feb0d697a3c7",
+  "repoDigests": [],
+  "sourceRevision": "013c3b7d01d6b4353c2b1f3ac967c5a3564f3003",
+  "patchSha256": "3074f449696eda37728b43f0be706162866fc9bde9469267bc0b4520a3a38b1a",
+  "sourceFileMatches": {
+    "docker-compose.yml": true,
+    "server-ce/Dockerfile": true,
+    "server-ce/config/settings.js": true,
+    "services/web/app/src/Features/Email/EmailSender.mjs": true,
+    "services/web/test/unit/src/Email/CEEmailConfiguration.test.mjs": true,
+    "services/web/test/unit/src/Email/EmailSender.test.mjs": true
+  },
+  "configuredAppName": ["OVERLEAF_APP_NAME=IIT Mandi LaTeX"],
+  "buildMethod": "complete backend services/libraries source overlay; cached dependencies and compiled frontend assets",
+  "buildResult": "SUCCESS",
+  "created": "2026-12-07T02:57:27.482785098+05:30",
+  "imageIdSource": "running container immutable Image field; cached rebuild changed tag attestation digest",
+  "cachedValidationBuildSeconds": 0.641,
+  "cachedValidationBuildExit": 0,
+  "runningImageFilesReverified": true,
+  "imageConfigurationDigest": "sha256:44cb9e59cc7a4c7a6a8317e4daa61453b213f377fa161d6a2b2ac72cfbcf5bac",
+  "cachedRebuildConfigurationIdentical": true,
+  "currentTagImageId": "sha256:fe86331c02d923fc2b416b3ab3b2a681da8c8edd3252b68bb1a22d589c687f1f",
+  "historicalPhase": "original 14-message SMTP capture; cached dependencies/frontend",
+  "baseImageId": "sha256:1da644c1e422aa79190c514e525e2dfc51d1693153ce404080dd768b85a35554",
+  "buildLimitations": "cached precompiled frontend assets retained; SMTP backend source is corrected staging snapshot",
+  "consolidatedBuildMethodArtifactSha256": "ead3f8402d12302f5d1499a78210022b3562ee33f3805634d8e4b59c2f1745db"
+}

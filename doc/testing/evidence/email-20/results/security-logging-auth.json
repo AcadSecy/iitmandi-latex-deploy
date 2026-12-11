@@ -1,0 +1,18 @@
+{
+  "syntheticAuthDeliverySucceeded": true,
+  "noGlobalReplyToVerified": true,
+  "settingsDumpMarkerFound": false,
+  "syntheticSmtpSentinelFound": false,
+  "controlledErrorHttp": 500,
+  "controlledErrorCapturedMessages": 0,
+  "errorSendingMessageLogged": true,
+  "productionCredentialsUsed": false,
+  "historicalGlobalRunWithoutSmtpAuth": {
+    "phase": "global Reply-To",
+    "settingsDumpMarkerFound": false,
+    "smtpAuthConfigDumpFound": false,
+    "runtimeMessagesVerified": 13,
+    "credentialMode": "no SMTP auth configured; synthetic accounts only"
+  },
+  "consolidatedGlobalLogArtifactSha256": "b40a0740c2c845dc06016ccd6b73857ba5095076183e75276ff90a5a998323c6"
+}

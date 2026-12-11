@@ -1,0 +1,76 @@
+{
+  "count": 14,
+  "passed": 14,
+  "results": [
+    {
+      "scenario": "testEmail",
+      "messageId": "nkkhvMQKtzmWFLWr3PwJMP",
+      "rawMimeHeadersPassed": true
+    },
+    {
+      "scenario": "passwordResetRequested",
+      "messageId": "jryx4scwBh2BRuatunR26i",
+      "rawMimeHeadersPassed": true
+    },
+    {
+      "scenario": "registered",
+      "messageId": "5Sj4ETGwVBUDF9yHRcEaDL",
+      "rawMimeHeadersPassed": true
+    },
+    {
+      "scenario": "projectInvite",
+      "messageId": "dD2tDNnp5a6g9cMk9xrmjZ",
+      "rawMimeHeadersPassed": true
+    },
+    {
+      "scenario": "accessRequest",
+      "messageId": "Wv7buWS2UJHb6mDH9ys8Gc",
+      "rawMimeHeadersPassed": true
+    },
+    {
+      "scenario": "accessRequestDeclined",
+      "messageId": "LUd6uU5qsUfAEfgZXVZqZr",
+      "rawMimeHeadersPassed": true
+    },
+    {
+      "scenario": "accessRequest",
+      "messageId": "cJzofZe6FSovWpyu3KM7qZ",
+      "rawMimeHeadersPassed": true
+    },
+    {
+      "scenario": "accessRequestGranted",
+      "messageId": "NMkgGhQWByhSiRAZQTzNoN",
+      "rawMimeHeadersPassed": true
+    },
+    {
+      "scenario": "ownershipNew",
+      "messageId": "PemBh3sRHdeyLKUrN4ECwq",
+      "rawMimeHeadersPassed": true
+    },
+    {
+      "scenario": "ownershipPrevious",
+      "messageId": "RKRy4kd6Cuuu9rWK32QGnP",
+      "rawMimeHeadersPassed": true
+    },
+    {
+      "scenario": "confirmCode",
+      "messageId": "cdS2GQLBN2MD66D3PsowaS",
+      "rawMimeHeadersPassed": true
+    },
+    {
+      "scenario": "passwordChanged",
+      "messageId": "6TfffHcqWF4sYcu3otyk5S",
+      "rawMimeHeadersPassed": true
+    },
+    {
+      "scenario": "sessionsCleared",
+      "messageId": "D9FWxYUrEYxvf2uZ4BLjv7",
+      "rawMimeHeadersPassed": true
+    },
+    {
+      "scenario": "testEmail",
+      "messageId": "VeFiw8vFpoXUZ7QriTidpr",
+      "rawMimeHeadersPassed": true
+    }
+  ]
+}

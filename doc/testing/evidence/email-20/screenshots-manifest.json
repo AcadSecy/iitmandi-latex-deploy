@@ -1,0 +1,548 @@
+{
+  "count": 14,
+  "allIndividuallyInspected": true,
+  "screenshots": [
+    {
+      "file": "screenshots/01-testEmail.png",
+      "sha256": "d9745c2445816356932f1cff6d42020f4f42cded23e82301c37d7b94d9e4d7e7",
+      "scenario": "testEmail",
+      "messageId": "nkkhvMQKtzmWFLWr3PwJMP",
+      "configuration": "global-reply-to",
+      "recipient": [
+        {
+          "Name": "",
+          "Address": "capture@iitmandi-latex.test"
+        }
+      ],
+      "sender": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "expectedReplyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "expectedLink": {
+        "pathPattern": "/?",
+        "query": {}
+      },
+      "visualReview": "PASS: individually inspected full original screenshot",
+      "readable": true,
+      "branding": "IIT Mandi LaTeX",
+      "tokenExposure": "NONE: action tokens and confirmation codes redacted in capture",
+      "privateInstitutionalData": false,
+      "credentialsExposed": false,
+      "publicationStatus": "READY",
+      "publicationCopy": "byte-identical to sanitized evidence original",
+      "linkAudit": "visible URL where rendered; full href/path/query verified against matching received message",
+      "testId": "EMAIL20-01",
+      "actualResult": "PASS",
+      "relevantScenario": "testEmail"
+    },
+    {
+      "file": "screenshots/02-passwordResetRequested.png",
+      "sha256": "94c797f775de60287da6a656ef9969c01bc2f09fb23237d512f0ade3acbe6392",
+      "scenario": "passwordResetRequested",
+      "messageId": "jryx4scwBh2BRuatunR26i",
+      "configuration": "global-reply-to",
+      "recipient": [
+        {
+          "Name": "",
+          "Address": "owner@iitmandi-latex.test"
+        }
+      ],
+      "sender": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "expectedReplyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "expectedLink": {
+        "pathPattern": "/user/password/set",
+        "query": {
+          "passwordResetToken": "(?:[A-Za-z0-9_-]{16,}|REDACTED)",
+          "email": "owner@iitmandi-latex\\.test"
+        }
+      },
+      "visualReview": "PASS: individually inspected full original screenshot",
+      "readable": true,
+      "branding": "IIT Mandi LaTeX",
+      "tokenExposure": "NONE: action tokens and confirmation codes redacted in capture",
+      "privateInstitutionalData": false,
+      "credentialsExposed": false,
+      "publicationStatus": "READY",
+      "publicationCopy": "byte-identical to sanitized evidence original",
+      "linkAudit": "visible URL where rendered; full href/path/query verified against matching received message",
+      "testId": "EMAIL20-02",
+      "actualResult": "PASS",
+      "relevantScenario": "passwordResetRequested"
+    },
+    {
+      "file": "screenshots/03-registered.png",
+      "sha256": "86c1deb3256abbb91a015f4662add8639da3d928b6c6a0f98cb326ca1d582fab",
+      "scenario": "registered",
+      "messageId": "5Sj4ETGwVBUDF9yHRcEaDL",
+      "configuration": "global-reply-to",
+      "recipient": [
+        {
+          "Name": "",
+          "Address": "activation@iitmandi-latex.test"
+        }
+      ],
+      "sender": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "expectedReplyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "expectedLink": {
+        "pathPattern": "/user/activate",
+        "query": {
+          "token": "(?:[A-Za-z0-9_-]{16,}|REDACTED)",
+          "user_id": "6b15d3d5dceddf8cc1fce1b4"
+        }
+      },
+      "visualReview": "PASS: individually inspected full original screenshot",
+      "readable": true,
+      "branding": "IIT Mandi LaTeX",
+      "tokenExposure": "NONE: action tokens and confirmation codes redacted in capture",
+      "privateInstitutionalData": false,
+      "credentialsExposed": false,
+      "publicationStatus": "READY",
+      "publicationCopy": "byte-identical to sanitized evidence original",
+      "linkAudit": "visible URL where rendered; full href/path/query verified against matching received message",
+      "testId": "EMAIL20-03",
+      "actualResult": "PASS",
+      "relevantScenario": "registered"
+    },
+    {
+      "file": "screenshots/04-projectInvite.png",
+      "sha256": "f242a92a69893fe1d7d7e5f253d7561ce906c499c00c5c20a44484033b15bf83",
+      "scenario": "projectInvite",
+      "messageId": "dD2tDNnp5a6g9cMk9xrmjZ",
+      "configuration": "global-reply-to",
+      "recipient": [
+        {
+          "Name": "",
+          "Address": "viewer@iitmandi-latex.test"
+        }
+      ],
+      "sender": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "expectedReplyTo": [
+        {
+          "Name": "",
+          "Address": "owner@iitmandi-latex.test"
+        }
+      ],
+      "expectedLink": {
+        "pathPattern": "/project/6b15d3d6dceddf8cc1fce1bf/invite/token/(?:[A-Za-z0-9_-]{16,}|REDACTED)",
+        "query": {}
+      },
+      "visualReview": "PASS: individually inspected full original screenshot",
+      "readable": true,
+      "branding": "IIT Mandi LaTeX",
+      "tokenExposure": "NONE: action tokens and confirmation codes redacted in capture",
+      "privateInstitutionalData": false,
+      "credentialsExposed": false,
+      "publicationStatus": "READY",
+      "publicationCopy": "byte-identical to sanitized evidence original",
+      "linkAudit": "visible URL where rendered; full href/path/query verified against matching received message",
+      "testId": "EMAIL20-04",
+      "actualResult": "PASS",
+      "relevantScenario": "projectInvite"
+    },
+    {
+      "file": "screenshots/05-accessRequest.png",
+      "sha256": "a22b2ea35adf8fd082c145e8681e85417bb25720f31fcbc50d098ddd9f6debad",
+      "scenario": "accessRequest",
+      "messageId": "Wv7buWS2UJHb6mDH9ys8Gc",
+      "configuration": "global-reply-to",
+      "recipient": [
+        {
+          "Name": "",
+          "Address": "owner@iitmandi-latex.test"
+        }
+      ],
+      "sender": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "expectedReplyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "expectedLink": {
+        "pathPattern": "/project/6b15d3d6dceddf8cc1fce1bf",
+        "query": {
+          "share": "1"
+        }
+      },
+      "visualReview": "PASS: individually inspected full original screenshot",
+      "readable": true,
+      "branding": "IIT Mandi LaTeX",
+      "tokenExposure": "NONE: action tokens and confirmation codes redacted in capture",
+      "privateInstitutionalData": false,
+      "credentialsExposed": false,
+      "publicationStatus": "READY",
+      "publicationCopy": "byte-identical to sanitized evidence original",
+      "linkAudit": "visible URL where rendered; full href/path/query verified against matching received message",
+      "testId": "EMAIL20-05",
+      "actualResult": "PASS",
+      "relevantScenario": "accessRequest"
+    },
+    {
+      "file": "screenshots/06-accessRequestDeclined.png",
+      "sha256": "b9a43efaf93542bc2df53a35d805a7a94e323fd9e504f08601f5c8aba0a288eb",
+      "scenario": "accessRequestDeclined",
+      "messageId": "LUd6uU5qsUfAEfgZXVZqZr",
+      "configuration": "global-reply-to",
+      "recipient": [
+        {
+          "Name": "",
+          "Address": "viewer@iitmandi-latex.test"
+        }
+      ],
+      "sender": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "expectedReplyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "expectedLink": null,
+      "visualReview": "PASS: individually inspected full original screenshot",
+      "readable": true,
+      "branding": "IIT Mandi LaTeX",
+      "tokenExposure": "NONE: action tokens and confirmation codes redacted in capture",
+      "privateInstitutionalData": false,
+      "credentialsExposed": false,
+      "publicationStatus": "READY",
+      "publicationCopy": "byte-identical to sanitized evidence original",
+      "linkAudit": "visible URL where rendered; full href/path/query verified against matching received message",
+      "testId": "EMAIL20-06",
+      "actualResult": "PASS",
+      "relevantScenario": "accessRequestDeclined"
+    },
+    {
+      "file": "screenshots/07-accessRequest.png",
+      "sha256": "e7bc6264941420e743f4f2222a990357533fa4518507072c929c4de84b2bf736",
+      "scenario": "accessRequest",
+      "messageId": "cJzofZe6FSovWpyu3KM7qZ",
+      "configuration": "global-reply-to",
+      "recipient": [
+        {
+          "Name": "",
+          "Address": "owner@iitmandi-latex.test"
+        }
+      ],
+      "sender": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "expectedReplyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "expectedLink": {
+        "pathPattern": "/project/6b15d3d6dceddf8cc1fce1bf",
+        "query": {
+          "share": "1"
+        }
+      },
+      "visualReview": "PASS: individually inspected full original screenshot",
+      "readable": true,
+      "branding": "IIT Mandi LaTeX",
+      "tokenExposure": "NONE: action tokens and confirmation codes redacted in capture",
+      "privateInstitutionalData": false,
+      "credentialsExposed": false,
+      "publicationStatus": "READY",
+      "publicationCopy": "byte-identical to sanitized evidence original",
+      "linkAudit": "visible URL where rendered; full href/path/query verified against matching received message",
+      "testId": "EMAIL20-07",
+      "actualResult": "PASS",
+      "relevantScenario": "accessRequest"
+    },
+    {
+      "file": "screenshots/08-accessRequestGranted.png",
+      "sha256": "da621625181b6483d554e781d116edc8dfa2a63ea6f0dc421646f29621563bbc",
+      "scenario": "accessRequestGranted",
+      "messageId": "NMkgGhQWByhSiRAZQTzNoN",
+      "configuration": "global-reply-to",
+      "recipient": [
+        {
+          "Name": "",
+          "Address": "viewer@iitmandi-latex.test"
+        }
+      ],
+      "sender": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "expectedReplyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "expectedLink": {
+        "pathPattern": "/project/6b15d3d6dceddf8cc1fce1bf",
+        "query": {}
+      },
+      "visualReview": "PASS: individually inspected full original screenshot",
+      "readable": true,
+      "branding": "IIT Mandi LaTeX",
+      "tokenExposure": "NONE: action tokens and confirmation codes redacted in capture",
+      "privateInstitutionalData": false,
+      "credentialsExposed": false,
+      "publicationStatus": "READY",
+      "publicationCopy": "byte-identical to sanitized evidence original",
+      "linkAudit": "visible URL where rendered; full href/path/query verified against matching received message",
+      "testId": "EMAIL20-08",
+      "actualResult": "PASS",
+      "relevantScenario": "accessRequestGranted"
+    },
+    {
+      "file": "screenshots/09-ownershipNew.png",
+      "sha256": "b0acb00da685b73c1a7a08ad820b220c76690de7706fc12aba4529a512721754",
+      "scenario": "ownershipNew",
+      "messageId": "PemBh3sRHdeyLKUrN4ECwq",
+      "configuration": "global-reply-to",
+      "recipient": [
+        {
+          "Name": "",
+          "Address": "viewer@iitmandi-latex.test"
+        }
+      ],
+      "sender": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "expectedReplyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "expectedLink": {
+        "pathPattern": "/project/6b15d3d6dceddf8cc1fce1bf",
+        "query": {}
+      },
+      "visualReview": "PASS: individually inspected full original screenshot",
+      "readable": true,
+      "branding": "IIT Mandi LaTeX",
+      "tokenExposure": "NONE: action tokens and confirmation codes redacted in capture",
+      "privateInstitutionalData": false,
+      "credentialsExposed": false,
+      "publicationStatus": "READY",
+      "publicationCopy": "byte-identical to sanitized evidence original",
+      "linkAudit": "visible URL where rendered; full href/path/query verified against matching received message",
+      "testId": "EMAIL20-09",
+      "actualResult": "PASS",
+      "relevantScenario": "ownershipNew"
+    },
+    {
+      "file": "screenshots/10-ownershipPrevious.png",
+      "sha256": "f26bb37c6bb701be2d1265d0b2c7c8aeb5fe4fb12e4e8e8c865d8baa49f294cf",
+      "scenario": "ownershipPrevious",
+      "messageId": "RKRy4kd6Cuuu9rWK32QGnP",
+      "configuration": "global-reply-to",
+      "recipient": [
+        {
+          "Name": "",
+          "Address": "owner@iitmandi-latex.test"
+        }
+      ],
+      "sender": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "expectedReplyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "expectedLink": null,
+      "visualReview": "PASS: individually inspected full original screenshot",
+      "readable": true,
+      "branding": "IIT Mandi LaTeX",
+      "tokenExposure": "NONE: action tokens and confirmation codes redacted in capture",
+      "privateInstitutionalData": false,
+      "credentialsExposed": false,
+      "publicationStatus": "READY",
+      "publicationCopy": "byte-identical to sanitized evidence original",
+      "linkAudit": "visible URL where rendered; full href/path/query verified against matching received message",
+      "testId": "EMAIL20-10",
+      "actualResult": "PASS",
+      "relevantScenario": "ownershipPrevious"
+    },
+    {
+      "file": "screenshots/11-confirmCode.png",
+      "sha256": "5855c9642a1c00585d9dee99a55ccf47a80f77f07aab35fa5c8f717294b353f7",
+      "scenario": "confirmCode",
+      "messageId": "cdS2GQLBN2MD66D3PsowaS",
+      "configuration": "global-reply-to",
+      "recipient": [
+        {
+          "Name": "",
+          "Address": "owner@iitmandi-latex.test"
+        }
+      ],
+      "sender": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "expectedReplyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "expectedLink": null,
+      "visualReview": "PASS: individually inspected full original screenshot",
+      "readable": true,
+      "branding": "IIT Mandi LaTeX",
+      "tokenExposure": "NONE: action tokens and confirmation codes redacted in capture",
+      "privateInstitutionalData": false,
+      "credentialsExposed": false,
+      "publicationStatus": "READY",
+      "publicationCopy": "byte-identical to sanitized evidence original",
+      "linkAudit": "visible URL where rendered; full href/path/query verified against matching received message",
+      "testId": "EMAIL20-11",
+      "actualResult": "PASS",
+      "relevantScenario": "confirmCode"
+    },
+    {
+      "file": "screenshots/12-passwordChanged.png",
+      "sha256": "7295be559bc4dec4ead57c4eb0b5c2067c27b5f5d315bc864bd2b4302e695c76",
+      "scenario": "passwordChanged",
+      "messageId": "6TfffHcqWF4sYcu3otyk5S",
+      "configuration": "global-reply-to",
+      "recipient": [
+        {
+          "Name": "",
+          "Address": "owner@iitmandi-latex.test"
+        }
+      ],
+      "sender": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "expectedReplyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "expectedLink": {
+        "pathPattern": "/learn/how-to/Keeping_your_account_secure",
+        "query": {}
+      },
+      "visualReview": "PASS: individually inspected full original screenshot",
+      "readable": true,
+      "branding": "IIT Mandi LaTeX",
+      "tokenExposure": "NONE: action tokens and confirmation codes redacted in capture",
+      "privateInstitutionalData": false,
+      "credentialsExposed": false,
+      "publicationStatus": "READY",
+      "publicationCopy": "byte-identical to sanitized evidence original",
+      "linkAudit": "visible URL where rendered; full href/path/query verified against matching received message",
+      "testId": "EMAIL20-12",
+      "actualResult": "PASS",
+      "relevantScenario": "passwordChanged"
+    },
+    {
+      "file": "screenshots/13-sessionsCleared.png",
+      "sha256": "ba3daaa05c572893e879c743ae63ebc4f4d56cca42b1e14a7ee9b71f91fe8afe",
+      "scenario": "sessionsCleared",
+      "messageId": "D9FWxYUrEYxvf2uZ4BLjv7",
+      "configuration": "global-reply-to",
+      "recipient": [
+        {
+          "Name": "",
+          "Address": "owner@iitmandi-latex.test"
+        }
+      ],
+      "sender": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "expectedReplyTo": [
+        {
+          "Name": "",
+          "Address": "support@iitmandi-latex.test"
+        }
+      ],
+      "expectedLink": {
+        "pathPattern": "/learn/how-to/Keeping_your_account_secure",
+        "query": {}
+      },
+      "visualReview": "PASS: individually inspected full original screenshot",
+      "readable": true,
+      "branding": "IIT Mandi LaTeX",
+      "tokenExposure": "NONE: action tokens and confirmation codes redacted in capture",
+      "privateInstitutionalData": false,
+      "credentialsExposed": false,
+      "publicationStatus": "READY",
+      "publicationCopy": "byte-identical to sanitized evidence original",
+      "linkAudit": "visible URL where rendered; full href/path/query verified against matching received message",
+      "testId": "EMAIL20-13",
+      "actualResult": "PASS",
+      "relevantScenario": "sessionsCleared"
+    },
+    {
+      "file": "screenshots/14-testEmail.png",
+      "sha256": "975666ff21962cf3b07a6bbbbc8ba5cd5518c1bcb6f7b0b53290ed9128078b6e",
+      "scenario": "testEmail",
+      "messageId": "VeFiw8vFpoXUZ7QriTidpr",
+      "configuration": "no-global-replyto-synthetic-smtp-auth",
+      "recipient": [
+        {
+          "Name": "",
+          "Address": "capture@iitmandi-latex.test"
+        }
+      ],
+      "sender": {
+        "Name": "IIT Mandi LaTeX",
+        "Address": "noreply@iitmandi-latex.test"
+      },
+      "expectedReplyTo": [],
+      "expectedLink": {
+        "pathPattern": "/?",
+        "query": {}
+      },
+      "visualReview": "PASS: individually inspected full original screenshot",
+      "readable": true,
+      "branding": "IIT Mandi LaTeX",
+      "tokenExposure": "NONE: action tokens and confirmation codes redacted in capture",
+      "privateInstitutionalData": false,
+      "credentialsExposed": false,
+      "publicationStatus": "READY",
+      "publicationCopy": "byte-identical to sanitized evidence original",
+      "linkAudit": "visible URL where rendered; full href/path/query verified against matching received message",
+      "testId": "EMAIL20-14",
+      "actualResult": "PASS",
+      "relevantScenario": "testEmail"
+    }
+  ]
+}

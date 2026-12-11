@@ -1,0 +1,97 @@
+{
+  "count": 13,
+  "passed": 13,
+  "results": [
+    {
+      "scenario": "testEmail",
+      "messageId": "PhxBQ5GV8Z7RxthxctHQQJ",
+      "passed": true,
+      "errors": [],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "passwordResetRequested",
+      "messageId": "GsuRTqzid7ucvzAJQ5gQWL",
+      "passed": true,
+      "errors": [],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "registered",
+      "messageId": "ZbdMHZ6MugqmC3LxVccxva",
+      "passed": true,
+      "errors": [],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "projectInvite",
+      "messageId": "2x3eXv78pXJhYSdmhseQaZ",
+      "passed": true,
+      "errors": [],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "accessRequest",
+      "messageId": "FVtAjLExFZcXF9RGX9F8Ut",
+      "passed": true,
+      "errors": [],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "accessRequestDeclined",
+      "messageId": "A5jt4xuKhuSbcfwcxckCyd",
+      "passed": true,
+      "errors": [],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "accessRequest",
+      "messageId": "BXMvEmqBnnmQVHSDnWAjqJ",
+      "passed": true,
+      "errors": [],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "accessRequestGranted",
+      "messageId": "PraCdPY3tdnjrNVq3NZTgd",
+      "passed": true,
+      "errors": [],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "ownershipNew",
+      "messageId": "2wDkqcnGSg3Ykt7ahFbtcv",
+      "passed": true,
+      "errors": [],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "ownershipPrevious",
+      "messageId": "9qFuP8F8VFnr2WceDe3WoR",
+      "passed": true,
+      "errors": [],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "confirmCode",
+      "messageId": "fzyHRohUNr5Kohfw6gPgmm",
+      "passed": true,
+      "errors": [],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "passwordChanged",
+      "messageId": "kkFPPnBDJqoaQQ7tcgzGqU",
+      "passed": true,
+      "errors": [],
+      "scope": "sanitized structural audit"
+    },
+    {
+      "scenario": "sessionsCleared",
+      "messageId": "UTsL2QD38bN9SGzqTvxfL2",
+      "passed": true,
+      "errors": [],
+      "scope": "sanitized structural audit"
+    }
+  ]
+}

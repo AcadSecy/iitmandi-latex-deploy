@@ -1,0 +1,9 @@
+{
+  "services": {
+    "sharelatex": {
+      "environment": {
+        "OVERLEAF_EMAIL_REPLY_TO": ""
+      }
+    }
+  }
+}
