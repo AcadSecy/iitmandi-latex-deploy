@@ -67,6 +67,33 @@ The first matrix run, on `3d6e397e`, found that a collaborator removed while off
 
 Eleven component tests pass in headless Electron. Four of them cover the withdrawal, and three of those four fail without the change.
 
+## Published image, 11 December
+
+The matrix ran again on 11 December, against the image CI published for `staging` at `aa8c2a5` (`ghcr.io/acadsecy/iitmandi-latex-server:aa8c2a555a830a1d9c8b56a28309f8246bd816c3`), which holds #230's recovery code. It used a disposable server-profile stack in a cloud container, three local accounts and headless Chromium through Playwright. All 84 checks passed and none failed, with the same 13 observations as the run on 7 December ([results](evidence/issue51-matrix-aa8c2a5.json)).
+
+| Short outage | Longer outage, editor locked |
+| --- | --- |
+| ![Changes to main.tex are waiting to sync, with Download local copy](evidence/issue51-aa8c2a5-offline-warning.png) | ![Connection lost with unsaved changes](evidence/issue51-aa8c2a5-locked.png) |
+
+Two cases were added to the fixture afterwards and run on their own with `LATEX_PREVIEW_ONLY`.
+
+**Overlapping replacements without a reload (S6b).** While the collaborator is offline, both accounts replace the same first line, and the collaborator then reconnects without reloading. All 7 checks passed:
+- The offline download held only the collaborator's replacement.
+- After reconnect the old line was gone. Both replacements were kept once each, joined on one line: `% R51-S6B-COLLAB% R51-S6B-OWNER`. The rest of the document was unchanged.
+- Both editors showed the server text without a reload, and the server ZIP matched it.
+- The warning and the download cleared. A later reload kept the joined line.
+
+Nothing marks the joined line as a conflict, so whoever reads it next has to choose between the two. This is how the editor merges two replacements of the same text. Neither edit is lost.
+
+**Switch to another member of the project (S10b, `member-account`).** While the collaborator's edit is pending offline, another tab of the same browser signs out and signs in as the project owner, who is also a member. On reconnect:
+- The editor showed no dialog and no download.
+- The pending edit was saved to the server.
+- Project history names the **owner** as the author of the inserted text, although the collaborator typed it.
+
+This confirms what the code reading below predicted. The text is not lost, but it is saved under the wrong name. It needs a fix in the editor's reconnect: pending edits should be sent only for the account the page was opened as. Until then, on shared computers people should use Sign out and close the tab, not sign in over someone in another tab.
+
+**Also to follow up.** When the server turns a session away, the editor shows its "Please wait. We're performing maintenance on IIT Mandi LaTeX…" dialog. That happens when a collaborator is removed while offline, or when the session changes to an unrelated account during an outage. Nothing is lost or applied wrongly, but the dialog gives the wrong reason.
+
 ## Limits
 
 - This is not offline-first reconciliation. When overlapping edits meet a forced reload, the server's text wins and the local text survives only in the downloaded file.
@@ -111,12 +138,13 @@ The review on #51 listed what had to pass before this left draft. The browser ma
 
 The tests were also run with the code deliberately broken, one change at a time: the snapshot offered without buffered edits, a byte-order mark added, the text normalised to NFC, the download kept after the session is refused, and the leave warning switched off. Each change made at least one of the tests fail.
 
-Two checks cannot be made without the running platform and two browsers: reconnecting after a real outage, and comparing the project ZIP with the server after a two-account conflict. They rest on the matrix run above, which used a frontend rebuilt from this branch rather than an image CI published for it. A switch to another account that is also a member of the project was not run in the matrix. From reading the code, the real-time service would accept that session on reconnect, so the pending edit would be sent as the other account; that needs its own run on the platform.
+Two checks cannot be made without the running platform and two browsers: reconnecting after a real outage, and comparing the project ZIP with the server after a two-account conflict. They rest on the matrix runs, the second of them on a published image ([Published image, 11 December](#published-image-11-december)). From reading the code, the real-time service would accept a switch to another account that is also a member of the project on reconnect, so the pending edit would be sent as the other account. The run on the published image confirmed this.
 
 The local copy is the only way back to text that a forced reload drops. It is not a substitute for the server copy: it contains the user's own view of the document, without a collaborator's later changes.
 
 ## Still open on #51
 
 - The editor has no saved state. It shows saving after 15 seconds, waiting to sync while disconnected, and the lock once unsaved changes stall, and shows nothing once the server acknowledges. It never claims Saved early, but there is no positive saved signal yet.
-- The matrix ran on a frontend rebuilt from this branch over the `ef2bb8a264` CI image, not on an image published by CI for this branch.
-- Overlapping replacements that meet on reconnect without a reload were not run. The two-account case uses inserts at the same position, and the forced reload case uses replacements.
+- The matrix has run on a published image (`aa8c2a5`), but not on the Institute's server through its proxy. That needs test accounts there. The proxy now passes PUT and DELETE as `POST ?_method=` (#231), so the role changes would work.
+- A pending edit is saved under another member's name if that member signs in on the same browser during the outage (S10b `member-account`, above).
+- A session the server turns away is told the site is under maintenance (above).

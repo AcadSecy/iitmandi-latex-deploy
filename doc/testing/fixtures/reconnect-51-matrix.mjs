@@ -579,6 +579,38 @@ try {
     check(id, 'no unsaved text persisted in localStorage, sessionStorage, IndexedDB or Cache Storage', scan.hits.length === 0 && scan.cacheHits === 0, JSON.stringify(scan))
   })
 
+  // ---------------------------------------------- S6b overlapping replacements, reconnect without a reload
+  await scenario('S6b-overlap-no-reload', async () => {
+    const id = 'S6b-overlap-no-reload'
+    await openProject(owner, projectUrl)
+    await openProject(collab, projectUrl)
+    const before = (await serverDoc(mainId)).toString('utf8')
+    const oldFirst = before.slice(0, before.indexOf('\n'))
+    const rest = before.slice(before.indexOf('\n'))
+    await goOffline(collab)
+    await replaceFirstLine(collab, '% R51-S6B-COLLAB')
+    await replaceFirstLine(owner, '% R51-S6B-OWNER')
+    await waitServer(mainId, t => t.includes('R51-S6B-OWNER'))
+    const dl = await downloadCopy(collab, 'main.tex')
+    check(id, 'offline download holds the local replacement only', dl.buf.toString('utf8') === '% R51-S6B-COLLAB' + rest)
+    await goOnline(collab)
+    await waitServer(mainId, t => t.includes('R51-S6B-COLLAB'))
+    await delay(3000)
+    const server = (await serverDoc(mainId)).toString('utf8')
+    const firstLine = server.slice(0, server.indexOf('\n'))
+    record(id, 'first line after both replacements meet', 'OBSERVED', JSON.stringify(firstLine))
+    check(id, 'both replacements are on the server exactly once and the old line is gone', count(server, 'R51-S6B-COLLAB') === 1 && count(server, 'R51-S6B-OWNER') === 1 && !firstLine.includes(oldFirst))
+    check(id, 'the rest of the document is unchanged', server.slice(server.indexOf('\n')) === rest)
+    check(id, 'both editors converge on the server text without a reload', (await cmText(collab)) === server && (await cmText(owner)) === server)
+    const zip = await zipMain(owner)
+    check(id, 'server ZIP main.tex is byte-identical to the server document', zip.equals(Buffer.from(server, 'utf8')), `zip ${zip.length} bytes`)
+    check(id, 'warning and download clear once the edit is acknowledged', (await collab.page.getByRole('button', { name: /Download local copy/ }).count()) === 0)
+    await collab.page.reload()
+    await collab.page.locator('.cm-content[contenteditable="true"]').first().waitFor({ timeout: 45_000 })
+    await delay(1500)
+    check(id, 'after a later reload the merged text persists', (await cmText(collab)) === server)
+  })
+
   // ---------------------------------------------- S7 read-only transition through the permissions route
   await scenario('S7-read-only-transition', async () => {
     const id = 'S7-read-only-transition'
@@ -642,7 +674,8 @@ try {
   // ---------------------------------------------- S10b session ends or another account signs in while edits are pending
   // Another tab of the same browser changes the session during the outage.
   // The page still holds the first account's unsynced text when it reconnects.
-  for (const variant of ['signed-out', 'other-account']) {
+  // member-account signs in as the owner, who is also a member of the project.
+  for (const variant of ['signed-out', 'other-account', 'member-account']) {
     await scenario(`S10b-account-switch-pending-${variant}`, async () => {
       const id = `S10b-account-switch-pending-${variant}`
       const marker = `R51-S10B-${variant.toUpperCase()}`
@@ -652,14 +685,15 @@ try {
       // request context calls share the browser's cookies but not its offline emulation
       const signOut = await collab.context.request.post(`${url}/logout`, { headers: { 'X-Csrf-Token': await collab.csrf(), Accept: 'application/json' } })
       check(id, 'first account signs out from another tab', signOut.status() === 200, `status ${signOut.status()}`)
-      if (variant === 'other-account') {
+      if (variant !== 'signed-out') {
+        const next = variant === 'other-account' ? OTHER : OWNER
         const html = await (await collab.context.request.get(`${url}/login`)).text()
         const token = html.match(/name="ol-csrfToken" content="([^"]+)"/)?.[1]
         const signIn = await collab.context.request.post(`${url}/login`, {
           headers: { 'X-Csrf-Token': token, Accept: 'application/json' },
-          data: { email: OTHER[0], password: OTHER[1] },
+          data: { email: next[0], password: next[1] },
         })
-        check(id, 'unrelated account signs in from another tab', signIn.status() === 200, `status ${signIn.status()}`)
+        check(id, `${variant === 'other-account' ? 'unrelated account' : 'project owner, also a member,'} signs in from another tab`, signIn.status() === 200, `status ${signIn.status()}`)
       }
       collab.state.acceptDialogs = false
       collab.state.dialogs.length = 0
@@ -669,18 +703,36 @@ try {
       const modal = (await collab.page.locator('.modal.show').allInnerTexts().catch(() => [])).join(' / ').replace(/\s+/g, ' ').slice(0, 200)
       const buttons = await collab.page.getByRole('button', { name: /Download local copy/ }).count()
       record(id, 'editor after reconnecting with the changed session', 'OBSERVED', `modal: ${modal || 'none'}; dialogs ${JSON.stringify(collab.state.dialogs)}; download buttons ${buttons}`)
-      check(id, 'no download offered once the server rejects the changed session', buttons === 0)
-      check(id, 'pending edit was not applied to the server under any account', !(await serverDoc(mainId)).toString('utf8').includes(marker))
+      if (variant === 'member-account') {
+        const applied = (await serverDoc(mainId)).toString('utf8').includes(marker)
+        record(id, 'pending edit after reconnecting as another member of the project', 'OBSERVED', `on the server: ${applied}`)
+        if (applied) {
+          // Ask history who inserted the marker: flush, then diff the whole history of main.tex.
+          await api(owner, 'POST', `/project/${projectId}/flush`)
+          await delay(2000)
+          const updates = await (await api(owner, 'GET', `/project/${projectId}/updates?min_count=50`)).json().catch(() => null)
+          const toV = Math.max(...(updates?.updates || []).map(u => u.toV))
+          const diff = await (await api(owner, 'GET', `/project/${projectId}/diff?pathname=main.tex&from=0&to=${toV}`)).json().catch(() => null)
+          const chunk = (diff?.diff || []).find(c => c.i?.includes(marker))
+          const who = (chunk?.meta?.users || []).map(u => (u.email === OWNER[0] ? 'owner' : u.email === COLLAB[0] ? 'collaborator' : u.email ? 'other' : JSON.stringify(u)))
+          record(id, 'account history names for the inserted marker', 'OBSERVED', chunk ? JSON.stringify(who) : `marker not found in the diff to v${toV}`)
+        }
+      } else {
+        check(id, 'no download offered once the server rejects the changed session', buttons === 0)
+        check(id, 'pending edit was not applied to the server under any account', !(await serverDoc(mainId)).toString('utf8').includes(marker))
+      }
       // restore the collaborator session for the next scenario
       collab.state.acceptDialogs = true
       await collab.page.goto(`${url}/login`).catch(() => {})
-      if (variant === 'other-account') {
+      if (variant !== 'signed-out') {
         await collab.context.request.post(`${url}/logout`, { headers: { 'X-Csrf-Token': await collab.csrf(), Accept: 'application/json' } })
       }
       collab.state.acceptDialogs = false
       await login(collab)
       await openProject(collab, projectUrl)
-      check(id, 'after signing back in the discarded edit is absent from the editor and the server', !((await cmText(collab)) || '').includes(marker) && !(await serverDoc(mainId)).toString('utf8').includes(marker))
+      if (variant !== 'member-account') {
+        check(id, 'after signing back in the discarded edit is absent from the editor and the server', !((await cmText(collab)) || '').includes(marker) && !(await serverDoc(mainId)).toString('utf8').includes(marker))
+      }
     })
   }
 
