@@ -12,7 +12,7 @@ The 11 focused spelling/cache tests pass with regression coverage for both segme
 
 ## Running editor
 
-The Institute amd64 test stack ran the cached `0cf789ca` server with synthetic accounts and a locally built frontend containing `def0f85f` and `2e63539d`. An initial run on the cached image reproduced the `\texttt` and bare URL highlights. The test bundle skipped those contexts along with command arguments, labels, citation keys, explicit URLs, math and verbatim. The published candidate image still needs validation.
+The Institute amd64 test stack ran the cached `0cf789ca` server with synthetic accounts and a locally built frontend containing `def0f85f` and `2e63539d`. An initial run on the cached image reproduced the `\texttt` and bare URL highlights. The test bundle skipped those contexts along with command arguments, labels, citation keys, explicit URLs, math and verbatim. The published image was checked later; see [Published image, 11 December](#published-image-11-december).
 
 - A project using `en_US` loaded the Hunspell worker, WASM and dictionary assets. The editor listed 72 dictionaries. Right-clicking `adress` offered `address` on the light and dark themes.
 - Learning `hyperplasmotron` applied immediately, survived reload and carried over to a second project owned by the same account. A separate account still flagged it. Removing the entry through the editor dictionary took effect after reopening the project. The open editor did not re-underline the word in this run.
@@ -45,7 +45,41 @@ Checked against the committed `hunspell.wasm` in Node, with a three-word main di
 
 The worker now loads learned words with `Hunspell_add` one at a time and keeps `extra.dic` for the built-in word list only. Both ways accepted and refused the same forms in the same check (lower case, capitalised, all capitals, `LaTeXify` but not `latexify`, and accented `naïveté`), so only removal changes. The component test learns a word before the editor starts, removes it with the event the modal sends, and expects it underlined again without a reload.
 
-**Still to check on a running editor.** The Cypress test runs in CI with `cypress_only`. The published candidate image is still unchecked: pull requests build the image without publishing it, so it needs a manual Server image run on this branch, then the shortcut and removal checks above on the Institute test stack.
+### Published image, 11 December
+
+Both fixes were checked in the image CI published for `staging` at `aa8c2a5` (`ghcr.io/acadsecy/iitmandi-latex-server:aa8c2a555a830a1d9c8b56a28309f8246bd816c3`). It ran on a disposable server-profile stack in a cloud container, signed in as a stand-in directory account. The browser was headless Chromium through Playwright, 1280 × 800. [`fixtures/spelling-48.mjs`](fixtures/spelling-48.mjs) makes its own project, types `The adress of the hyperplasmotron is here.` and runs every check below. All 14 passed ([results](evidence/issue48-spelling-aa8c2a5.json)).
+
+| Key | Cursor | Opened |
+| --- | --- | --- |
+| Ctrl+Space | inside `adress` | spelling menu: dress, address, a dress, … |
+| Ctrl+Space | at the end of `adress` | spelling menu |
+| Ctrl+Space | at the end of `Another line.` | autocomplete |
+| Alt+Space | inside `adress` | spelling menu |
+| Alt+Space | at the end of `adress` | spelling menu |
+| Alt+Space | at the end of `Another line.` | autocomplete |
+
+**Removal of a word learned in an earlier session:**
+1. "Add to dictionary" on `hyperplasmotron` removed its underline.
+2. After the project was reopened, the word was still accepted and the dictionary listed it.
+3. Removing it there underlined it again in the open editor 114 ms later, without a reload. An earlier run of the same steps took 121 ms.
+4. After the project was reopened once more, the word was still underlined.
+
+The menu opened by right-click looked the same in the dark and light overall themes.
+
+| Alt+Space in a flagged word | Dictionary before removal | After removal, no reload |
+| --- | --- | --- |
+| ![Alt+Space opens the spelling menu on adress](evidence/issue48-1-alt-space-in-word.png) | ![Edit Dictionary lists hyperplasmotron](evidence/issue48-2-dictionary-before-removal.png) | ![hyperplasmotron underlined again](evidence/issue48-3-after-removal-no-reload.png) |
+
+| Dark theme | Light theme |
+| --- | --- |
+| ![The spelling menu in the dark theme](evidence/issue48-4-menu-dark.png) | ![The spelling menu in the light theme](evidence/issue48-5-menu-light.png) |
+
+**CI.** Run [48724898929](https://github.com/AcadSecy/iitmandi-latex-deploy/actions/runs/48724898929) used `cypress_only` on `staging` at `aa8c2a5`. All 7 component specs passed, 87 tests in all. Among them were the three spelling tests:
+- flags a learned word again as soon as it is removed;
+- opens the menu with Ctrl+Space in a flagged word;
+- opens the menu with Alt+Space in a flagged word.
+
+This was not the Institute test stack, which this environment cannot reach. The image is the one the host deploys.
 
 ## Checks for the remaining review list
 
@@ -63,7 +97,7 @@ The review asked for language switching, the personal dictionary, the suggestion
 | Reload and other projects | Code and the running-editor run above | The editor page loads learned words for the session's user (`ProjectController`, `getUserDictionary(userId)`). An anonymous visitor gets none. The run above saw a learned word survive a reload and carry over to the same account's second project. |
 | Right user | Controller test | Both routes change the signed-in user's dictionary. A body that names another user is refused when request validation is enforced, and ignored while it only logs. |
 | Keyboard | Extension test | Ctrl+Space and Alt+Space open the menu on a flagged word and leave the keys to other bindings elsewhere. Focus moves to the menu once the suggestions are in. The arrow keys and Enter pick a suggestion or "Add to dictionary". Escape and Tab close the menu and return focus to the editor. |
-| Light and dark themes | Running-editor run above | Suggestions showed on both themes in that run. Not checked again here. The menu uses the shared dropdown styles. The underline colour is upstream's fixed `red`, which this work does not change. |
+| Light and dark themes | Running-editor runs above | Suggestions showed in both themes, on the cached image and on the published `aa8c2a5` image. The menu uses the shared dropdown styles. The underline colour is upstream's fixed `red`, which this work does not change. |
 | 120+ pages, URL-heavy lines | Benchmark below | About 1 ms of word extraction per visible screen, at the start, the middle and among links. |
 
 Both dictionary routes are POST, and the tests check the method, so the Institute proxy's refusal of PUT and DELETE (#231) does not affect them.
