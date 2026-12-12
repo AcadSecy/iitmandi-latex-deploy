@@ -4,6 +4,7 @@ import { SyntaxNode, SyntaxNodeRef } from '@lezer/common'
 import { previousSiblingIs } from './common'
 import { NodeIntersectsChangeFn, ProjectionItem } from './projection'
 import { FigureData } from '../../extensions/figure-modal'
+import { extractAltOption } from '../figure-modal-alt-text'
 
 const HUNDRED_MS = 100
 
@@ -196,6 +197,7 @@ export function parseFigureData(
   let file: FigureData['file'] | undefined
   let width: FigureData['width']
   let unknownGraphicsArguments: FigureData['unknownGraphicsArguments']
+  let altText: FigureData['altText']
   let graphicsCommand: FigureData['graphicsCommand'] | undefined
   let graphicsCommandArguments: FigureData['graphicsCommandArguments'] = null
 
@@ -270,10 +272,11 @@ export function parseFigureData(
         from: optionalArgs.from,
         to: optionalArgs.to,
       }
-      const optionalArgContent = state.sliceDoc(
-        optionalArgs.from,
-        optionalArgs.to
-      )
+      // The alt text is read separately; without an alt key, `rest` is
+      // the whole argument
+      const { altText: parsedAltText, rest: optionalArgContent } =
+        extractAltOption(state.sliceDoc(optionalArgs.from, optionalArgs.to))
+      altText = parsedAltText
       const widthMatch = optionalArgContent.match(
         /^width=([0-9]|(?:[0-9]*\.[0-9]+)|(?:[0-9]+\.))\\(linewidth|pagewidth|textwidth|hsize|columnwidth)$/
       )
@@ -302,6 +305,7 @@ export function parseFigureData(
     to,
     width,
     unknownGraphicsArguments,
+    altText,
     graphicsCommand,
     graphicsCommandArguments,
   })

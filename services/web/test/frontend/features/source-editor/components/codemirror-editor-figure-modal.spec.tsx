@@ -617,6 +617,49 @@ describe('<FigureModal />', function () {
       cy.get('[value="0.75"]').should('be.checked')
     })
 
+    it('Parses and updates existing alt text', function () {
+      cy.get('.cm-content').type(
+        `\\begin{{}figure}
+\\centering
+\\includegraphics[width=0.75\\linewidth, alt={{}A frog}]{{}frog.jpg}
+\\end{{}figure}`,
+        { delay: 0 }
+      )
+      cy.get('[aria-label="Edit figure"]').click({ force: true })
+      cy.findByLabelText('Alt text').should('have.value', 'A frog')
+      cy.get('[value="0.75"]').should('be.checked')
+      cy.findByLabelText('Alt text').clear()
+      cy.findByLabelText('Alt text').type('A green frog, 50% {{}happy}', {
+        delay: 0,
+      })
+      cy.findByText('Done').click()
+      cy.get('.cm-content').should(
+        'have.text',
+        '\\begin{figure}\\centering\\includegraphics[width=0.75\\linewidth, alt={A green frog, 50\\% {happy}}]{frog.jpg}\\end{figure}'
+      )
+    })
+
+    it('Does not accept alt text with unbalanced braces', function () {
+      cy.get('.cm-content').type(
+        `\\begin{{}figure}
+\\centering
+\\includegraphics[width=0.75\\linewidth]{{}frog.jpg}
+\\end{{}figure}`,
+        { delay: 0 }
+      )
+      cy.get('[aria-label="Edit figure"]').click({ force: true })
+      cy.findByLabelText('Alt text').type('A {{}frog', { delay: 0 })
+      cy.findByText('Every { in the alt text needs a matching }.').should(
+        'be.visible'
+      )
+      cy.findByText('Done').click()
+      cy.findByRole('dialog').should('exist')
+      cy.get('.cm-content').should(
+        'have.text',
+        '\\begin{figure}\\centering\\includegraphics[width=0.75\\linewidth]{frog.jpg}\\end{figure}'
+      )
+    })
+
     it('Removes existing label when unchecked', function () {
       cy.get('.cm-content').type(
         `\\begin{{}figure}

@@ -33,6 +33,11 @@ import { FullSizeLoadingSpinner } from '@/shared/components/loading-spinner'
 import { isSvgFile } from '../../utils/file'
 import { PastedImageData } from '../../utils/paste-image'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
+import {
+  normalizeAltText,
+  withAltOption,
+} from '../../utils/figure-modal-alt-text'
+import { useAltTextError } from './use-alt-text-error'
 
 const FigureModalBody = lazy(() => import('./figure-modal-body'))
 
@@ -78,7 +83,9 @@ const FigureModalContent = () => {
     includeCaption,
     includeLabel,
     sourcePickerShown,
+    altText,
   } = useFigureModalContext()
+  const altTextError = useAltTextError(altText)
 
   const listener = useCallback(
     (event: Event) => {
@@ -138,6 +145,7 @@ const FigureModalContent = () => {
         width: figure.width,
         includeCaption: figure.caption !== null,
         includeLabel: figure.label !== null,
+        altText: figure.altText ?? '',
       })
     }, [view, dispatch, updateExistingFigure])
   )
@@ -156,6 +164,11 @@ const FigureModalContent = () => {
   )
 
   const insert = useCallback(async () => {
+    if (altTextError) {
+      // checked before getPath, which may upload the file
+      dispatch({ error: altTextError })
+      return
+    }
     const completionInsertion = insertFromCompletion.current
     const replaceGraphicsCommand = (
       figure: FigureData,
@@ -167,14 +180,15 @@ const FigureModalContent = () => {
       const graphicsCommandName = isSvg ? 'includesvg' : 'includegraphics'
       let widthArgument = ''
       if (figure.unknownGraphicsArguments) {
-        widthArgument = `[${figure.unknownGraphicsArguments}]`
+        widthArgument = figure.unknownGraphicsArguments
       } else if (width) {
-        widthArgument = `[width=${width}\\linewidth]`
+        widthArgument = `width=${width}\\linewidth`
       }
+      const options = withAltOption(widthArgument, altText)
       changes.push({
         from: figure.graphicsCommand.from,
         to: figure.graphicsCommand.to,
-        insert: `\\${graphicsCommandName}${widthArgument}{${insertPath}}`,
+        insert: `\\${graphicsCommandName}${options ? `[${options}]` : ''}{${insertPath}}`,
       })
     }
 
@@ -183,19 +197,36 @@ const FigureModalContent = () => {
       changes: ChangeSpec[],
       insertPath?: string
     ) => {
-      if (!figure.unknownGraphicsArguments && width) {
-        // We understood the arguments, and should update the width
-        if (figure.graphicsCommandArguments !== null) {
-          changes.push({
-            from: figure.graphicsCommandArguments.from,
-            to: figure.graphicsCommandArguments.to,
-            insert: `width=${width}\\linewidth`,
-          })
-        } else {
+      const updateWidth = !figure.unknownGraphicsArguments && width
+      const altTextChanged =
+        normalizeAltText(figure.altText ?? '') !== normalizeAltText(altText)
+      if (updateWidth || altTextChanged) {
+        // We understood the arguments, and should update the width, or the
+        // alt text has changed. Other arguments are kept as they are.
+        const options = withAltOption(
+          updateWidth
+            ? `width=${width}\\linewidth`
+            : (figure.unknownGraphicsArguments ?? ''),
+          altText
+        )
+        const args = figure.graphicsCommandArguments
+        if (args !== null && options) {
+          changes.push({ from: args.from, to: args.to, insert: options })
+        } else if (args !== null) {
+          // Nothing left: remove the brackets too
+          const bracketed =
+            view.state.sliceDoc(args.from - 1, args.from) === '[' &&
+            view.state.sliceDoc(args.to, args.to + 1) === ']'
+          changes.push(
+            bracketed
+              ? { from: args.from - 1, to: args.to + 1, insert: '' }
+              : { from: args.from, to: args.to, insert: '' }
+          )
+        } else if (options) {
           // Insert new args
           changes.push({
             from: figure.file.from - 1,
-            insert: `[width=${width}\\linewidth]`,
+            insert: `[${options}]`,
           })
         }
       }
@@ -256,8 +287,15 @@ const FigureModalContent = () => {
         if (state.readOnly) return
         const { pos, suffix } = ensureEmptyLine(state, state.selection.main)
 
-        const widthArgument =
-          width !== undefined ? `[width=${width}\\linewidth]` : ''
+        const options = withAltOption(
+          width !== undefined ? `width=${width}\\linewidth` : '',
+          altText
+        )
+        // Braces are escaped for the snippet template, so that the alt text
+        // can't make snippet fields
+        const widthArgument = options
+          ? `[${options.replace(/[{}]/g, '\\$&')}]`
+          : ''
         const caption = includeCaption ? `\n\t\\caption{\${Enter Caption}}` : ''
         const label = includeLabel ? `\n\t\\label{\${fig:placeholder}}` : ''
         const graphicsCommand = isSvg ? 'includesvg' : 'includegraphics'
@@ -332,7 +370,17 @@ const FigureModalContent = () => {
     }
 
     hide()
-  }, [getPath, view, hide, includeCaption, includeLabel, width, dispatch])
+  }, [
+    getPath,
+    view,
+    hide,
+    includeCaption,
+    includeLabel,
+    width,
+    altText,
+    altTextError,
+    dispatch,
+  ])
 
   const onDelete = useCallback(() => {
     const figure = view.state.field<FigureData>(editFigureData, false)

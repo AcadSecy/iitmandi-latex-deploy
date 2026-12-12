@@ -1171,6 +1171,10 @@ module.exports = {
       ),
       Path.resolve(
         __dirname,
+        '../modules/accessible-pdf/frontend/js/components/accessible-pdf-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
         '../modules/page-setup/frontend/js/components/page-setup-controller.tsx'
       ),
       Path.resolve(
@@ -1330,6 +1334,10 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/equation-editor/frontend/js/insert-menu-sections.ts'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/accessible-pdf/frontend/js/insert-menu-sections.ts'
       ),
     ],
     formatMenuSections: [
