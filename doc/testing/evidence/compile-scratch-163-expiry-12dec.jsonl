@@ -1,0 +1,16 @@
+{"t": 1797062041.27, "utc": "2026-12-12 07:54:01 UTC", "event": "start", "app": "replace-check-app-1", "compile_service_started": "Sat Dec 12 07:29:41 2026", "disk_available_percent": 10.54, "expiry_hours": 24.0}
+{"t": 1797062043.14, "utc": "2026-12-12 07:54:03 UTC", "event": "compile", "project": "A", "status": "success", "seconds": 1.8, "dir_exists": true, "dir_mtime": "2026-12-12 07:54:03 UTC", "dir_kib": 48}
+{"t": 1797062043.6, "utc": "2026-12-12 07:54:03 UTC", "event": "compile", "project": "B", "status": "success", "seconds": 0.4, "dir_exists": true, "dir_mtime": "2026-12-12 07:54:03 UTC", "dir_kib": 48}
+{"t": 1797062044.08, "utc": "2026-12-12 07:54:04 UTC", "event": "compile", "project": "C", "status": "success", "seconds": 0.39, "dir_exists": true, "dir_mtime": "2026-12-12 07:54:03 UTC", "dir_kib": 48}
+{"t": 1797062044.25, "utc": "2026-12-12 07:54:04 UTC", "event": "backdate", "project": "A", "hours": 25, "ok": true, "dir_mtime": "2026-12-11 06:54:04 UTC", "error": null}
+{"t": 1797062044.47, "utc": "2026-12-12 07:54:04 UTC", "event": "backdate", "project": "B", "hours": 23, "ok": true, "dir_mtime": "2026-12-11 08:54:04 UTC", "error": null}
+{"t": 1797062387.95, "utc": "2026-12-12 07:59:47 UTC", "event": "removed", "project": "A", "disk_available_percent": 10.54, "expiry_hours": 24.0}
+{"t": 1797062388.19, "utc": "2026-12-12 07:59:48 UTC", "event": "after-sweep", "project": "A", "dir_exists": false, "dir_mtime": null, "dir_kib": null}
+{"t": 1797062388.27, "utc": "2026-12-12 07:59:48 UTC", "event": "after-sweep", "project": "B", "dir_exists": true, "dir_mtime": "2026-12-11 08:54:04 UTC", "dir_kib": 48}
+{"t": 1797062388.36, "utc": "2026-12-12 07:59:48 UTC", "event": "after-sweep", "project": "C", "dir_exists": true, "dir_mtime": "2026-12-12 07:54:03 UTC", "dir_kib": 48}
+{"t": 1797062388.94, "utc": "2026-12-12 07:59:48 UTC", "event": "recompile", "project": "A", "status": "success", "seconds": 0.5, "dir_exists": true, "dir_mtime": "2026-12-12 07:59:48 UTC", "dir_kib": 48}
+{"t": 1797062389.5, "utc": "2026-12-12 07:59:49 UTC", "event": "recompile", "project": "B", "status": "success", "seconds": 0.46, "dir_exists": true, "dir_mtime": "2026-12-12 07:59:49 UTC", "dir_kib": 48}
+{"t": 1797062389.67, "utc": "2026-12-12 07:59:49 UTC", "event": "clear", "project": "A", "http": "204", "directories_left": 1}
+{"t": 1797062389.84, "utc": "2026-12-12 07:59:49 UTC", "event": "clear", "project": "B", "http": "204", "directories_left": 1}
+{"t": 1797062390.01, "utc": "2026-12-12 07:59:50 UTC", "event": "clear", "project": "C", "http": "204", "directories_left": 1}
+{"t": 1797062390.09, "utc": "2026-12-12 07:59:50 UTC", "event": "end", "disk_available_percent": 10.54, "expiry_hours": 24.0}

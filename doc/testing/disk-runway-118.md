@@ -194,6 +194,35 @@ for output builds).
 Compile scratch is therefore under 1% of today's free space and clears itself
 within a day. It is not what limits the runway.
 
+### Compile directory expiry observed (2026-12-12)
+
+The 7 December run read the 24-hour expiry of compile directories in code. On 12 December it was observed, on a disposable stack on `ghcr.io/acadsecy/iitmandi-latex-server:aa8c2a555a83…` in a cloud container, with [`fixtures/compile-scratch-163/expiry-check.py`](fixtures/compile-scratch-163/expiry-check.py).
+
+**Method.** Nothing went through the web app, so no account, project or database record was made.
+1. Compiles of three made-up projects, A, B and C, were sent straight to the compile service inside the app container, as the web app sends them.
+2. The modification time of A's compile directory was set to 25 hours ago and B's to 23 hours ago. C was left alone.
+3. The script polled every 2 seconds until A was gone, then compiled A and B again and cleared all three with the compile service's own clear request.
+
+**Results** ([`evidence/compile-scratch-163-expiry-12dec.jsonl`](evidence/compile-scratch-163-expiry-12dec.jsonl), UTC):
+
+| Time | What happened |
+| --- | --- |
+| 07:29:41 | Compile service started. Its metrics gave an expiry of 24.0 hours, with 10.54% of the disk free, just above the 10% at which the expiry shortens. |
+| 07:54:03 | A, B and C compiled (0.4 to 1.8 s), 48 KiB each |
+| 07:54:04 | A backdated by 25 hours, B by 23 hours |
+| 07:59:47 | **A removed**, at the sweep due at 07:59:41: the service sweeps every 10 minutes from its start. B and C kept. |
+| 07:59:48 to 07:59:49 | A and B compiled again without errors, each into a new compile directory |
+| 07:59:49 to 07:59:50 | The clear request answered 204 for each. The compile directories went at once. The output builds stayed for their 90-minute cleanup, as on 7 December. |
+
+**What this shows.**
+- A compile directory older than the expiry is removed at the next 10-minute sweep, with no restart or request.
+- A directory younger than the expiry is kept.
+- A project whose directory was removed compiles again normally.
+
+**Builds left while the service was stopped.** The same stack held output builds from 11 December, more than 16 hours old, because it had been stopped since then. On start, the compile service queues every output directory for its cleanup within the next 90 minutes (`fillCache` in `OutputCacheManager.js`), so they should go by about 09:01 UTC with no request.
+
+**Not observed:** the shortened expiry below 10% free disk.
+
 ## Runway
 
 Free space was 3,427 GiB at 02:53 UTC and 3,408 GiB at 07:00 UTC on
