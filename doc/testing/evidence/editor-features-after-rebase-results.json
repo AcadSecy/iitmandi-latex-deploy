@@ -1,0 +1,284 @@
+{
+  "ran": "2026-12-12, from 23:10 UTC",
+  "server_image": "ghcr.io/acadsecy/iitmandi-latex-server:60be5699cbfba587af05bbab805e714377ed0dfe",
+  "bundle_and_modules_from_commit": "abd5f6f7a152bda1124e4f905b43b06d6e36e33b",
+  "scripts": {
+    "new-features.mjs": {
+      "at": "2026-12-12T23:11:46.703Z",
+      "results": [
+        {
+          "name": "project uploaded from a ZIP",
+          "ok": true,
+          "detail": "6b1dd48c261271fabf0ab6a4"
+        },
+        {
+          "name": "pasted cells stay as text and a Convert to table offer appears",
+          "ok": true,
+          "detail": "offer shown"
+        },
+        {
+          "name": "Convert to table makes a tabular",
+          "ok": true,
+          "detail": "\\begin{table}[h] ⏎     \\centering ⏎     \\begin{tabular}{l r} ⏎         Name & Marks \\\\ ⏎         \\hline ⏎         Asha & 91 \\\\ ⏎         Ravi & 87 \\\\ ⏎     \\end{tabular} ⏎     \\caption{} ⏎     \\label{tab:} ⏎ \\end{table}"
+        },
+        {
+          "name": "a pasted PNG is uploaded to figures/ and a figure is inserted",
+          "ok": true,
+          "detail": "upload 200; \\includegraphics[width=\\linewidth]{figures/pasted-20261212-231115.png}"
+        },
+        {
+          "name": "the file tree shows the figures folder",
+          "ok": true,
+          "detail": "[\"chevron_rightfigures\",\"imagefrog.png\",\"descriptionmain.texmore_vertMenu\",\"book_5refs.bib\",\"Results\"]"
+        },
+        {
+          "name": "the equation editor opens with the visual field",
+          "ok": true,
+          "detail": "math-field elements: 1"
+        },
+        {
+          "name": "Insert puts the equation in the document",
+          "ok": true,
+          "detail": "\\(E = mc^2 + \\frac{a}{b}\\)\\bibliographystyle{plain}"
+        },
+        {
+          "name": "an unbalanced { in the alt text is refused with a message",
+          "ok": true,
+          "detail": "errorEvery { in the alt text needs a matching }.; modal still open: true"
+        },
+        {
+          "name": "the inserted figure carries the alt text, escaped",
+          "ok": true,
+          "detail": "\\includegraphics[width=0.5\\linewidth, alt={A green frog, 50\\% {sitting} on a \\lbrack{}leaf\\rbrack{}}]{frog.png}"
+        },
+        {
+          "name": "Accessible PDF adds \\DocumentMetadata as the first line",
+          "ok": true,
+          "detail": "\\DocumentMetadata{lang=en, pdfversion=2.0, pdfstandard=ua-2, tagging=on}"
+        },
+        {
+          "name": "a second time it says the line is there and changes nothing",
+          "ok": true,
+          "detail": "Accessible PDFinfoThe main document already has a \\DocumentMetadata line, so nothing was added.A tagged PDF records the "
+        },
+        {
+          "name": "the project compiles with the table, pasted figure, equation, alt text and \\DocumentMetadata",
+          "ok": true,
+          "detail": "status success; files output.aux,output.bbl,output.blg,output.fdb_latexmk,output.fls,output.log,output.pdf,output.stdout,output.synctex.gz"
+        },
+        {
+          "name": "the PDF is tagged and carries the figure alt text",
+          "ok": true,
+          "detail": "StructTreeRoot: true; /Alt: [\"frog.png\",\"figures/pasted-20261212-231115.png\",\"A green frog, 50% sitting on a [leaf]\"]"
+        },
+        {
+          "name": "the compile log has no LaTeX errors",
+          "ok": true,
+          "detail": "none; 54 tagging mentions"
+        },
+        {
+          "name": "Tidy .bib file sorts the entries and removes the duplicate",
+          "ok": true,
+          "detail": "check_circleSorted 2 entries, removed 1 duplicateclose / check_circleSorted 2 entries, removed 1 duplicateclose"
+        },
+        {
+          "name": "/referencefig lists fig:plot and not sec:results",
+          "ok": true,
+          "detail": "[\"fig:pasted-20261212-231115label\",\"fig:placeholderlabel\",\"fig:plotlabel\"]"
+        },
+        {
+          "name": "no unexpected console errors",
+          "ok": true,
+          "detail": ""
+        }
+      ],
+      "consoleErrors": []
+    },
+    "replace-and-filter.mjs": [
+      {
+        "name": "second browser shows intro.tex before",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "filter \"tex\" shows the .tex files and their folder only",
+        "ok": true,
+        "detail": "[\"chapters\",\"intro.tex\",\"results.tex\",\"main.tex\"]"
+      },
+      {
+        "name": "filter ignores case",
+        "ok": true,
+        "detail": "[\"chapters\",\"results.tex\"]"
+      },
+      {
+        "name": "no match message",
+        "ok": true,
+        "detail": "No file names match the filter."
+      },
+      {
+        "name": "Escape clears the filter",
+        "ok": true,
+        "detail": "[\"chapters\",\"intro.tex\",\"results.tex\",\"main.tex\",\"refs.bib\"]"
+      },
+      {
+        "name": "confirmation counts the matches before anything changes",
+        "ok": true,
+        "detail": "Replace 7 results in 4 files?colour → colorCancelReplace All"
+      },
+      {
+        "name": "nothing changed before confirming",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "a progress dialog blocks the editor while files are changed",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "the progress dialog closes when done",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "result says 7 results in 4 files",
+        "ok": true,
+        "detail": "check_circleReplaced 7 results in 4 files.close"
+      },
+      {
+        "name": "searching again finds no matches",
+        "ok": true,
+        "detail": "0 results"
+      },
+      {
+        "name": "open file changed in the editor",
+        "ok": true,
+        "detail": "[\"The color of the sky. color matters.\",\"colors is a different word.\"]"
+      },
+      {
+        "name": "second browser received the change to intro.tex live",
+        "ok": true,
+        "detail": "\"Intro: color one, color two.\\n\""
+      },
+      {
+        "name": "server copy of every file changed",
+        "ok": true,
+        "detail": "{\"main.tex\":\"\\\\documentclass{article}\\n\\\\begin{document}\\n\\\\input{chapters/intro}\\n\\\\input{chapters/results}\\nThe color of the sky. color matters.\\ncolors is a different word.\\n\\\\bibliography{refs}\\n\\\\end{document}\\n\",\"refs.bib\":\"@article{a, title={On color}, year={2026}}\\n\",\"chapters/intro.tex\":\"Intro: color one, color two.\\n\",\"chapters/results.tex\":\"Results: the color.\\n\"}"
+      },
+      {
+        "name": "one undo restores the open file",
+        "ok": true,
+        "detail": "[\"The colour of the sky. Colour matters.\",\"Colours is a different word.\"]"
+      },
+      {
+        "name": "confirmation says the replacements are tracked",
+        "ok": true,
+        "detail": "Replace 4 results in 3 files?color → hueThe replacements are added as tracked changes.CancelReplace All"
+      },
+      {
+        "name": "a file that was not open shows the replacements as tracked changes",
+        "ok": true,
+        "detail": "{\"inserted\":[\"hue\",\"hue\"],\"deleted\":2}"
+      }
+    ],
+    "arxiv-download.mjs": [
+      {
+        "name": "the compile made a .bbl",
+        "ok": true,
+        "detail": "success"
+      },
+      {
+        "name": "download with the build is a ZIP",
+        "ok": true,
+        "detail": "200 attachment; filename=\"arxiv_project-arxiv.zip\""
+      },
+      {
+        "name": "ZIP has the sources and the .bbl named after the main file",
+        "ok": true,
+        "detail": "[\"figs/plot.txt\",\"paper/body.tex\",\"paper/main.bbl\",\"paper/main.tex\",\"refs.bib\"]"
+      },
+      {
+        "name": "the .bbl is the compiled one, not the uploaded copy",
+        "ok": true,
+        "detail": "\"\\\\begin{thebibliography}{1}\\n\\n\\\\bibitem{newton}\\nIsaac Newton.\\n\\\\newblock {\\\\em Optick\""
+      },
+      {
+        "name": "stale .aux and .log stay out",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "without a build, the ZIP has the sources only",
+        "ok": true,
+        "detail": "[\"figs/plot.txt\",\"paper/body.tex\",\"paper/main.tex\",\"refs.bib\"]"
+      },
+      {
+        "name": "an expired build gets 409 and a message",
+        "ok": true,
+        "detail": "409 The compile server no longer has the output of that compile,"
+      },
+      {
+        "name": "a build id that is not one is refused",
+        "ok": true,
+        "detail": "400"
+      },
+      {
+        "name": "a signed-out request gets no ZIP",
+        "ok": true,
+        "detail": "302"
+      }
+    ],
+    "editor-ui.mjs": [
+      {
+        "name": "Recompile menu downloads the ZIP with the compiled .bbl",
+        "ok": true,
+        "detail": "arxiv_project-arxiv.zip [\"figs/plot.txt\",\"paper/body.tex\",\"paper/main.bbl\",\"paper/main.tex\",\"refs.bib\"]"
+      },
+      {
+        "name": "File > Download has Download for arXiv",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "word count opens and counts without /wordcount",
+        "ok": true,
+        "detail": "Word count WordsCharactersTotal words:6Characters: 33Main text:633Headers:00Abstract:00Captions:00Footnotes:00Other:00He"
+      },
+      {
+        "name": "Ctrl+P opens the command palette and finds the arXiv download",
+        "ok": true,
+        "detail": "File: Download for arXiv (.zip)"
+      },
+      {
+        "name": "Ctrl+Shift+M hides the panels and brings them back",
+        "ok": true,
+        "detail": "{\"before\":true,\"during\":false,\"after\":true}"
+      },
+      {
+        "name": "slash menu lists the new blocks",
+        "ok": true,
+        "detail": "[\"Bullet list\",\"Citation\",\"Code listing\",\"Display math\",\"Equation editor\",\"Figure\",\"Footnote\",\"Numbered equation\",\"Numbered list\",\"Reference\",\"Section\",\"Subsection\",\"Table\"]"
+      },
+      {
+        "name": "Numbered equation inserts an equation with a label",
+        "ok": true,
+        "detail": "\"More text.\\n\\n\\\\begin{equation}\\n    E = mc^2\\n    \\\\label{eq:placeholder}\\n\\\\end{equation}\""
+      },
+      {
+        "name": "/ref lists the label under Equation",
+        "ok": true,
+        "detail": "Equationeq:placeholderlabel"
+      },
+      {
+        "name": "picking a label inserts \\ref{label}",
+        "ok": true,
+        "detail": "[\"\\\\end{equation}\",\"\\\\ref{eq:placeholder}\"]"
+      },
+      {
+        "name": "one undo takes the line back to the typed /ref",
+        "ok": true,
+        "detail": "[\"\\\\end{equation}\",\"/ref\"]"
+      }
+    ]
+  }
+}

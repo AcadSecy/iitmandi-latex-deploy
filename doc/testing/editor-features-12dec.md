@@ -67,6 +67,29 @@ this bundle, to see that nothing above broke them: Replace all and the file
 filter 17 of 17, Download for arXiv 9 of 9, and in the editor 10 of 10. The
 slash menu now also lists "Equation editor".
 
+### Again after the rebase onto `staging`
+
+After #238 (the handwriting panel), #239 and #240 were merged, this work was
+rebased onto `staging` at `60be569`. All four scripts then ran again, from
+23:10 UTC on 12 December:
+
+- Server: the published image
+  `ghcr.io/acadsecy/iitmandi-latex-server:60be5699cbfba587af05bbab805e714377ed0dfe`.
+  It already has #236 and the handwriting module.
+- Mounted from commit `abd5f6f`: the production bundle, the changed modules
+  (`equation-editor`, `arxiv-export`, `github-sync` and `slash-insert`) and
+  `config/settings.defaults.js`.
+
+| Script | Result |
+| --- | --- |
+| `new-features.mjs` | 17 of 17 |
+| `replace-and-filter.mjs` | 17 of 17 |
+| `arxiv-download.mjs` | 9 of 9 |
+| `editor-ui.mjs` | 10 of 10 |
+
+The results are in
+[evidence/editor-features-after-rebase-results.json](evidence/editor-features-after-rebase-results.json).
+
 ### Unit and component tests
 
 - Paste table: 72 passing.
