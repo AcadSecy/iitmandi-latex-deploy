@@ -1,0 +1,91 @@
+{
+  "at": "2026-12-12T08:35:03.360Z",
+  "results": [
+    {
+      "name": "project uploaded from a ZIP",
+      "ok": true,
+      "detail": "6b1d0714c65259128b87c1c1"
+    },
+    {
+      "name": "pasted cells stay as text and a Convert to table offer appears",
+      "ok": true,
+      "detail": "offer shown"
+    },
+    {
+      "name": "Convert to table makes a tabular",
+      "ok": true,
+      "detail": "\\begin{table}[h] ⏎     \\centering ⏎     \\begin{tabular}{l r} ⏎         Name & Marks \\\\ ⏎         \\hline ⏎         Asha & 91 \\\\ ⏎         Ravi & 87 \\\\ ⏎     \\end{tabular} ⏎     \\caption{} ⏎     \\label{tab:} ⏎ \\end{table}"
+    },
+    {
+      "name": "a pasted PNG is uploaded to figures/ and a figure is inserted",
+      "ok": true,
+      "detail": "upload 200; \\includegraphics[width=\\linewidth]{figures/pasted-20261212-083433.png}"
+    },
+    {
+      "name": "the file tree shows the figures folder",
+      "ok": true,
+      "detail": "[\"chevron_rightfigures\",\"imagefrog.png\",\"descriptionmain.texmore_vertMenu\",\"book_5refs.bib\",\"Results\"]"
+    },
+    {
+      "name": "the equation editor opens with the visual field",
+      "ok": true,
+      "detail": "math-field elements: 1"
+    },
+    {
+      "name": "Insert puts the equation in the document",
+      "ok": true,
+      "detail": "\\(E = mc^2 + \\frac{a}{b}\\)\\bibliographystyle{plain}"
+    },
+    {
+      "name": "an unbalanced { in the alt text is refused with a message",
+      "ok": true,
+      "detail": "errorEvery { in the alt text needs a matching }.; modal still open: true"
+    },
+    {
+      "name": "the inserted figure carries the alt text, escaped",
+      "ok": true,
+      "detail": "\\includegraphics[width=0.5\\linewidth, alt={A green frog, 50\\% {sitting} on a \\lbrack{}leaf\\rbrack{}}]{frog.png}"
+    },
+    {
+      "name": "Accessible PDF adds \\DocumentMetadata as the first line",
+      "ok": true,
+      "detail": "\\DocumentMetadata{lang=en, pdfversion=2.0, pdfstandard=ua-2, tagging=on}"
+    },
+    {
+      "name": "a second time it says the line is there and changes nothing",
+      "ok": true,
+      "detail": "Accessible PDFinfoThe main document already has a \\DocumentMetadata line, so nothing was added.A tagged PDF records the "
+    },
+    {
+      "name": "the project compiles with the table, pasted figure, equation, alt text and \\DocumentMetadata",
+      "ok": true,
+      "detail": "status success; files output.aux,output.bbl,output.blg,output.fdb_latexmk,output.fls,output.log,output.pdf,output.stdout,output.synctex.gz"
+    },
+    {
+      "name": "the PDF is tagged and carries the figure alt text",
+      "ok": true,
+      "detail": "StructTreeRoot: true; /Alt: [\"frog.png\",\"figures/pasted-20261212-083433.png\",\"A green frog, 50% sitting on a [leaf]\"]"
+    },
+    {
+      "name": "the compile log has no LaTeX errors",
+      "ok": true,
+      "detail": "none; 54 tagging mentions"
+    },
+    {
+      "name": "Tidy .bib file sorts the entries and removes the duplicate",
+      "ok": true,
+      "detail": "check_circleSorted 2 entries, removed 1 duplicateclose / check_circleSorted 2 entries, removed 1 duplicateclose"
+    },
+    {
+      "name": "/referencefig lists fig:plot and not sec:results",
+      "ok": true,
+      "detail": "[\"fig:pasted-20261212-083433label\",\"fig:placeholderlabel\",\"fig:plotlabel\"]"
+    },
+    {
+      "name": "no unexpected console errors",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "consoleErrors": []
+}
