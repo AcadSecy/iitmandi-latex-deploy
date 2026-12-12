@@ -53,6 +53,7 @@ const useCommandRegistrySource = (): CommandPaletteSource => {
       'open-settings',
       'show_version_history',
       'word_count',
+      'tidy-bib-file',
       'view-pdf-presentation-mode',
       'comment',
       'compile',

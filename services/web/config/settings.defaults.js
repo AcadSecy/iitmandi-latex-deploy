@@ -1301,6 +1301,10 @@ module.exports = {
         __dirname,
         '../modules/arxiv-export/frontend/js/components/arxiv-download-command.tsx'
       ),
+      Path.resolve(
+        __dirname,
+        '../modules/bib-tidy/frontend/js/components/tidy-bib-command.tsx'
+      ),
     ],
     insertMenuSections: [
       Path.resolve(
@@ -1364,6 +1368,10 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/python-runner/frontend/js/components/editor/python/python-output-toasts'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/bib-tidy/frontend/js/components/tidy-bib-toasts.tsx'
       ),
     ],
     editorSidebarComponents: [
