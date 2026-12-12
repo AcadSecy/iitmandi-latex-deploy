@@ -23,10 +23,10 @@ describe('<WordCountModalContent />', function () {
   ].join('\n')
   const mainTexHash = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 
-  function renderWordCount() {
+  function renderWordCount({ isRestrictedTokenMember = false } = {}) {
     return renderWithEditorContext(
       <WordCountModalContent handleHide={sinon.stub()} />,
-      { projectId: PROJECT_ID }
+      { projectId: PROJECT_ID, isRestrictedTokenMember }
     )
   }
 
@@ -98,6 +98,25 @@ describe('<WordCountModalContent />', function () {
 
       expect(fetchMock.callHistory.called(WORD_COUNT_URL)).to.be.false
       expect(fetchMock.callHistory.called(HISTORY_URL)).to.be.true
+    })
+
+    it('asks the server for link sharing viewers, who cannot read the history', async function () {
+      fetchMock.removeRoutes()
+      fetchMock.post(`express:/project/${PROJECT_ID}/flush`, 403)
+      fetchMock.get(HISTORY_URL, 403)
+      fetchMock.get(WORD_COUNT_URL, {
+        texcount: { textWords: 42, messages: '' },
+      })
+
+      renderWordCount({ isRestrictedTokenMember: true })
+
+      await waitFor(
+        () => expect(fetchMock.callHistory.called(WORD_COUNT_URL)).to.be.true
+      )
+      expect(fetchMock.callHistory.called(HISTORY_URL)).to.be.false
+      expect(
+        fetchMock.callHistory.called(`express:/project/${PROJECT_ID}/flush`)
+      ).to.be.false
     })
   })
 

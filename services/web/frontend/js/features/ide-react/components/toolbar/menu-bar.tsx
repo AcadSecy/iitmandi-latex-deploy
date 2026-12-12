@@ -54,7 +54,11 @@ export const ToolbarMenuBar = ({
 
   const { setView, view } = useLayoutContext()
   const { pdfUrl } = useCompileContext()
-  const wordCountEnabled = pdfUrl || isSplitTestEnabled('word-count-client')
+  // link sharing viewers count from the PDF: see WordCountModalContent
+  const wordCountEnabled =
+    pdfUrl ||
+    (isSplitTestEnabled('word-count-client') &&
+      !getMeta('ol-isRestrictedTokenMember'))
   const isDisabledDueToNetworkStall = useIsNetworkStalled()
   const [showWordCountModal, setShowWordCountModal] = useState(false)
   const [showCloneProjectModal, setShowCloneProjectModal] = useState(false)
