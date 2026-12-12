@@ -417,6 +417,21 @@ describe('PasswordResetController', function () {
     })
   })
 
+  describe('renderRequestResetForm', function () {
+    it('renders the reset form when no outside reset page is set', async function (ctx) {
+      await ctx.PasswordResetController.renderRequestResetForm(ctx.req, ctx.res)
+      expect(ctx.res.redirected).to.equal(false)
+      expect(ctx.res.renderedTemplate).to.equal('user/passwordReset')
+    })
+
+    it('redirects to the outside reset page when one is set', async function (ctx) {
+      ctx.settings.passwordResetUrl = 'https://reset.example.com/ldap/'
+      await ctx.PasswordResetController.renderRequestResetForm(ctx.req, ctx.res)
+      expect(ctx.res.redirectedTo).to.equal('https://reset.example.com/ldap/')
+      expect(ctx.res.renderedTemplate).to.equal(undefined)
+    })
+  })
+
   describe('renderSetPasswordForm', function () {
     describe('with token in query-string', function () {
       beforeEach(function (ctx) {

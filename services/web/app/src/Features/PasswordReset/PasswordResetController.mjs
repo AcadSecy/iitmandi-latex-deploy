@@ -10,6 +10,7 @@ import EmailsHelper from '../Helpers/EmailHelper.mjs'
 import { expressify } from '@overleaf/promise-utils'
 import { z, parseReq } from '../../infrastructure/Validation.mjs'
 import Features from '../../infrastructure/Features.mjs'
+import Settings from '@overleaf/settings'
 
 const setNewUserPasswordSchema = z.object({
   body: z.strictObject({
@@ -252,6 +253,10 @@ const renderRequestResetFormSchema = z.object({
 })
 
 async function renderRequestResetForm(req, res) {
+  // Passwords managed elsewhere are reset on that service's own page.
+  if (Settings.passwordResetUrl) {
+    return res.redirect(Settings.passwordResetUrl)
+  }
   const { query } = parseReq(req, renderRequestResetFormSchema)
   const errorQuery = query.error
   let error = null
