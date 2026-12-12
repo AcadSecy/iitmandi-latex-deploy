@@ -1296,6 +1296,8 @@ describe('slash references', function () {
     ['/refe', 5],
     ['/reference', 10],
     ['/refplot', 4],
+    ['/referenceplot', 10],
+    ['/Referenceplot', 10],
   ] as const) {
     it(`filters labels by the letters after ${query}`, function () {
       const result = complete(

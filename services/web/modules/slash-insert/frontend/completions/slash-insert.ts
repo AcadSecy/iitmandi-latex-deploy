@@ -136,13 +136,22 @@ function slashOption(
 }
 
 // "/ref" (or "/eqref") followed by letters that filter the labels. While the
-// letters still spell "reference" they are not used as a filter.
+// letters still spell "reference" they are not used as a filter, and after
+// the whole word only the letters past it are.
 function referenceQuery(query: string, eqref: boolean) {
   const match = /^(eq)?ref(\p{L}*)$/iu.exec(query)
   if (!match || (match[1] && !eqref)) return null
   const command: ReferenceCommand = match[1] ? 'eqref' : 'ref'
-  const filter = 'erence'.startsWith(match[2].toLowerCase()) ? '' : match[2]
-  return { command, filterFrom: query.length - filter.length }
+  const letters = match[2].toLowerCase()
+  const spelled = letters.startsWith('erence')
+    ? 'erence'.length
+    : 'erence'.startsWith(letters)
+      ? letters.length
+      : 0
+  return {
+    command,
+    filterFrom: query.length - match[2].length + spelled,
+  }
 }
 
 export default function slashInsert(
