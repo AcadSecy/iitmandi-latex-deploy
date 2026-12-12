@@ -372,6 +372,17 @@ if (process.env.OVERLEAF_LOGIN_SUPPORT_TITLE != null) {
   settings.nav.login_support_title = process.env.OVERLEAF_LOGIN_SUPPORT_TITLE
 }
 
+// Where people reset their password when it is managed outside this app,
+// such as a directory service's own page. When set, "Forgot your password?"
+// links there and /user/password/reset redirects there. Only https.
+if (process.env.OVERLEAF_PASSWORD_RESET_URL) {
+  const passwordResetUrl = new URL(process.env.OVERLEAF_PASSWORD_RESET_URL)
+  if (passwordResetUrl.protocol !== 'https:') {
+    throw new Error('OVERLEAF_PASSWORD_RESET_URL must be an https address')
+  }
+  settings.passwordResetUrl = passwordResetUrl.href
+}
+
 // Sending Email
 // -------------
 //

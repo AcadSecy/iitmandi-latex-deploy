@@ -220,7 +220,14 @@ jobs:
           curl -fsS http://127.0.0.1:8080/login > "$RUNNER_TEMP/login.html"
           grep -q 'IIT Mandi LaTeX' "$RUNNER_TEMP/login.html"
           grep -q 'href="https://dcs.iitmandi.ac.in/ldap/"' "$RUNNER_TEMP/login.html"
-          grep -q 'href="/user/password/reset"' "$RUNNER_TEMP/login.html"
+          # Passwords are reset only on the DCS page (#141): no link to the
+          # app's own reset page, which redirects there
+          if grep -q 'href="/user/password/reset"' "$RUNNER_TEMP/login.html"; then
+            echo "The login page still links to the app's own password reset page"
+            exit 1
+          fi
+          reset=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' http://127.0.0.1:8080/user/password/reset)
+          test "$reset" = "302 https://dcs.iitmandi.ac.in/ldap/" || { echo "/user/password/reset answered: $reset"; exit 1; }
           # The app's own pages carry the header only when the proxy received HTTPS
           hsts() {
             local headers

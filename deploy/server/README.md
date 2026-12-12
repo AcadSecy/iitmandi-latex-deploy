@@ -108,6 +108,16 @@ has no eviction or memory cap.
 MongoDB, Redis and LDAP publish no host ports. Each compile has no network
 and sees only its project's files.
 
+## Password resets
+
+IIT Mandi passwords are managed by DCS, so the app does not reset them.
+`OVERLEAF_PASSWORD_RESET_URL` in `server.env` points **Forgot your password?**
+and the wrong-password hint at the DCS page, and `/user/password/reset`
+redirects there. The login support text says that DCS manages the passwords.
+The address must start with `https://`, or the app refuses to start. Remove
+the setting to bring back the app's own reset page, which sends a reset
+email and so needs a mail server.
+
 ## Campus LDAP alongside test login
 
 The optional campus LDAP profile adds an **IIT Mandi account** choice to the
