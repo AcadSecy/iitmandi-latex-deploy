@@ -27,7 +27,7 @@ const rootFolder = [
   },
 ]
 
-function mountFileTree() {
+function mountFileTree(permissionsLevel = 'owner') {
   cy.mount(
     <div style={{ width: 400 }}>
       <EditorProviders
@@ -35,7 +35,7 @@ function mountFileTree() {
         projectId="123abc"
         rootDocId="main-doc-id"
         features={{} as any}
-        permissionsLevel="owner"
+        permissionsLevel={permissionsLevel as any}
       >
         <FileTreeRoot
           refProviders={{}}
@@ -148,5 +148,30 @@ describe('file tree name filter', function () {
     cy.window().then(win => {
       expect(win.localStorage.getItem(CHAPTERS_EXPANDED_KEY)).to.equal(null)
     })
+  })
+
+  it('filters a read-only tree without looping when the open file is hidden', function () {
+    cy.window().then(win => {
+      cy.spy(win.console, 'error').as('consoleError')
+    })
+    mountFileTree('readOnly')
+
+    // main.tex is the open file; this filter hides it
+    cy.findByTestId('file-tree-filter').type('intro')
+
+    cy.findByRole('treeitem', { name: 'intro.tex' })
+    cy.findByRole('treeitem', { name: 'main.tex' }).should('not.exist')
+    cy.findAllByRole('treeitem').should('have.length', 2)
+    cy.get('@consoleError').should(
+      'not.have.been.calledWithMatch',
+      /Maximum update depth/
+    )
+
+    cy.findByTestId('file-tree-filter').type('{esc}')
+    cy.findByRole('treeitem', { name: 'main.tex' }).should(
+      'have.attr',
+      'aria-selected',
+      'true'
+    )
   })
 })

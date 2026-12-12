@@ -137,7 +137,7 @@ function FileTreeRootFolder({
 }) {
   useFileTreeSocketListener(onDelete)
   const { t } = useTranslation()
-  const { fileTreeData } = useFileTreeData()
+  const { fileTreeData, fileTreeReadOnly } = useFileTreeData()
   const { normalizedFilter } = useFileTreeFilter()
 
   const visibleTree = useMemo(
@@ -146,10 +146,11 @@ function FileTreeRootFolder({
   )
 
   // Keep only visible files selected while filtering, so that delete, move
-  // and drag never act on files the user cannot see
+  // and drag never act on files the user cannot see. A read-only tree has
+  // none of those actions, so it keeps its selection.
   const { selectedEntityIds, select } = useFileTreeSelectable()
   useEffect(() => {
-    if (!normalizedFilter || !visibleTree) {
+    if (fileTreeReadOnly || !normalizedFilter || !visibleTree) {
       return
     }
     const visibleIds = entityIds(visibleTree)
@@ -157,7 +158,13 @@ function FileTreeRootFolder({
     if (kept.length !== selectedEntityIds.size) {
       select(kept)
     }
-  }, [normalizedFilter, visibleTree, selectedEntityIds, select])
+  }, [
+    fileTreeReadOnly,
+    normalizedFilter,
+    visibleTree,
+    selectedEntityIds,
+    select,
+  ])
 
   const { isOver, dropRef } = useDroppable(fileTreeData._id)
 
