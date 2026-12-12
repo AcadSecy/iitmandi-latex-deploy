@@ -46,6 +46,31 @@
   margin: var(--spacing-02);
 }
 
+.file-tree-filter {
+  position: relative;
+  margin: 0 var(--spacing-02) var(--spacing-02);
+
+  .file-tree-filter-icon {
+    position: absolute;
+    top: 50%;
+    left: var(--spacing-03);
+    transform: translateY(-50%);
+    font-size: var(--font-size-03);
+    color: var(--file-tree-icon-colour);
+    pointer-events: none;
+  }
+
+  input {
+    padding-left: var(--spacing-09);
+  }
+}
+
+.file-tree-filter-empty {
+  margin: var(--spacing-02) var(--spacing-04);
+  font-size: var(--font-size-02);
+  color: var(--file-tree-icon-colour);
+}
+
 .file-tree-panel {
   min-height: 36px;
 }

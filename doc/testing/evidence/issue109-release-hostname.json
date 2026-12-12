@@ -1,0 +1,98 @@
+{
+  "base": "https://latex.iitmandi.ac.in",
+  "at": "2026-12-11T06:56:00.626Z",
+  "idleSeconds": 150,
+  "zipBytes": 2176598,
+  "results": [
+    {
+      "step": "both accounts signed in through the proxy",
+      "result": "yes",
+      "pass": true
+    },
+    {
+      "step": "upload the source ZIP as a new project",
+      "result": "200 from nginx/1.24.0 (Ubuntu), 2.1 MiB in 3.7 s",
+      "pass": true
+    },
+    {
+      "step": "collaborator joins through an invite",
+      "result": "200",
+      "pass": true
+    },
+    {
+      "step": "first compile through the proxy",
+      "result": "200, status \"success\", 12.8 s after opening, 11 output files",
+      "pass": true
+    },
+    {
+      "step": "owner: real-time connection",
+      "result": "1 WebSocket open (wss://latex.iitmandi.ac.in/socket.io/1/websocket/…?projectId=…), 0 long-polling responses",
+      "pass": true
+    },
+    {
+      "step": "collaborator: real-time connection",
+      "result": "1 WebSocket open (wss://latex.iitmandi.ac.in/socket.io/1/websocket/…?projectId=…), 0 long-polling responses",
+      "pass": true
+    },
+    {
+      "step": "owner edit reaches the collaborator",
+      "result": "2135 ms",
+      "pass": true
+    },
+    {
+      "step": "collaborator edit reaches the owner",
+      "result": "624 ms",
+      "pass": true
+    },
+    {
+      "step": "owner: socket after 150 s idle",
+      "result": "still open, 6 heartbeats during the run, 1 open now, message on screen: none",
+      "pass": true
+    },
+    {
+      "step": "collaborator: socket after 150 s idle",
+      "result": "still open, 6 heartbeats during the run, 1 open now, message on screen: none",
+      "pass": true
+    },
+    {
+      "step": "owner edit after the idle period reaches the collaborator",
+      "result": "543 ms",
+      "pass": true
+    },
+    {
+      "step": "collaborator edit after the idle period reaches the owner",
+      "result": "440 ms",
+      "pass": true
+    },
+    {
+      "step": "both editors hold the same text",
+      "result": "identical",
+      "pass": true
+    },
+    {
+      "step": "download the project as a ZIP",
+      "result": "200 from nginx/1.24.0 (Ubuntu), 2.1 MiB in 32.7 s, 16 files",
+      "pass": true
+    },
+    {
+      "step": "the ZIP holds every uploaded file at its size (main.tex has the four edits)",
+      "result": "missing 0, changed 0",
+      "pass": true
+    },
+    {
+      "step": "owner: signs of a proxy login loop",
+      "result": "0 suspicious responses, 0 returns to /login",
+      "pass": true
+    },
+    {
+      "step": "collaborator: signs of a proxy login loop",
+      "result": "0 suspicious responses, 0 returns to /login",
+      "pass": true
+    },
+    {
+      "step": "clean-up: test project deleted",
+      "result": "200",
+      "pass": true
+    }
+  ]
+}

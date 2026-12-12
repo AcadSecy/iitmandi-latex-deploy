@@ -1,0 +1,152 @@
+[
+  {
+    "id": "accept",
+    "check": "the New project menu offers the pilot and opens its dialog",
+    "result": "PASS",
+    "detail": ""
+  },
+  {
+    "id": "accept",
+    "check": "mixed-scan.pdf converts to a draft in the running app",
+    "result": "PASS",
+    "detail": "3142 ms from Convert to the review"
+  },
+  {
+    "id": "accept",
+    "check": "job directories while reviewing",
+    "result": "OBSERVED",
+    "detail": "[\"job-cQGlAe\"]"
+  },
+  {
+    "id": "accept",
+    "check": "the review shows the pages of the original",
+    "result": "PASS",
+    "detail": "3 images"
+  },
+  {
+    "id": "accept",
+    "check": "the review says page 2 is a scan left out of the draft",
+    "result": "PASS",
+    "detail": ""
+  },
+  {
+    "id": "accept",
+    "check": "Accept makes a project with main.tex and original.pdf",
+    "result": "PASS",
+    "detail": "[\"description\\nmain.tex\\nmore_vert\\nMenu\",\"image\\noriginal.pdf\"]"
+  },
+  {
+    "id": "accept",
+    "check": "main.tex starts with the line added in the review",
+    "result": "PASS",
+    "detail": "\"% Checked against the original by the pilot reviewer\""
+  },
+  {
+    "id": "accept",
+    "check": "the project ZIP went through the Upload project route",
+    "result": "PASS",
+    "detail": ""
+  },
+  {
+    "id": "accept",
+    "check": "the accepted project compiles to a PDF",
+    "result": "PASS",
+    "detail": "{\"status\":\"success\",\"files\":[\"output.aux\",\"output.fdb_latexmk\",\"output.fls\",\"output.log\",\"output.pdf\",\"output.stdout\",\"output.synctex.gz\"]}"
+  },
+  {
+    "id": "accept",
+    "check": "no job directory is left after Accept",
+    "result": "PASS",
+    "detail": "[]"
+  },
+  {
+    "id": "accept",
+    "check": "Accept made exactly one project",
+    "result": "PASS",
+    "detail": ""
+  },
+  {
+    "id": "accept",
+    "check": "conversion requests",
+    "result": "OBSERVED",
+    "detail": "[\"POST /conversion-pilot/jobs\",\"GET /conversion-pilot/jobs/5f3267b5-2d1f-4c3a-849f-f7f6f09452f0\",\"GET /conversion-pilot/jobs/5f3267b5-2d1f-4c3a-849f-f7f6f09452f0\",\"GET /conversion-pilot/jobs/5f3267b5-2d1f-4c3a-849f-f7f6f09452f0/pages/1\",\"GET /conversion-pilot/jobs/5f3267b5-2d1f-4c3a-849f-f7f6f09452f0/pages/2\",\"POST /project/new/upload\",\"POST /conversion-pilot/jobs/5f3267b5-2d1f-4c3a-849f-f7f6f09452f0?_method=DELETE\",\"  -> 204\"]"
+  },
+  {
+    "id": "cancel",
+    "check": "two-column.pdf converts to a draft",
+    "result": "PASS",
+    "detail": "2138 ms"
+  },
+  {
+    "id": "cancel",
+    "check": "its job directory exists while reviewing",
+    "result": "PASS",
+    "detail": ""
+  },
+  {
+    "id": "cancel",
+    "check": "Cancel closes the dialog",
+    "result": "PASS",
+    "detail": ""
+  },
+  {
+    "id": "cancel",
+    "check": "Cancel goes out as POST ?_method=DELETE with METHOD_OVERRIDE on",
+    "result": "PASS",
+    "detail": "POST /conversion-pilot/jobs/a6f74cc7-e411-4f5b-ba7e-a549e25e0f72?_method=DELETE"
+  },
+  {
+    "id": "cancel",
+    "check": "the server answers the cancel with 204",
+    "result": "PASS",
+    "detail": "  -> 204"
+  },
+  {
+    "id": "cancel",
+    "check": "no job directory is left after Cancel",
+    "result": "PASS",
+    "detail": "[]"
+  },
+  {
+    "id": "cancel",
+    "check": "Cancel makes no project",
+    "result": "PASS",
+    "detail": ""
+  },
+  {
+    "id": "phone",
+    "check": "mixed-scan.pdf converts on a phone-sized screen",
+    "result": "PASS",
+    "detail": "3145 ms"
+  },
+  {
+    "id": "phone",
+    "check": "Accept stays on screen on a phone",
+    "result": "PASS",
+    "detail": "{\"x\":143.078125,\"y\":792,\"width\":230.921875,\"height\":36}"
+  },
+  {
+    "id": "phone",
+    "check": "closing the dialog discards the job",
+    "result": "PASS",
+    "detail": "[]"
+  },
+  {
+    "id": "phone",
+    "check": "closing makes no project",
+    "result": "PASS",
+    "detail": ""
+  },
+  {
+    "id": "photo",
+    "check": "a photo is refused as needing recognition",
+    "result": "PASS",
+    "detail": "Convert a PDF to LaTeX (pilot) error This file has no text layer: it is a scan or a photo. Scans and photos cannot be converted yet, because recognition of scanned pages and handwriting is not availab"
+  },
+  {
+    "id": "photo",
+    "check": "nothing is kept for a refused photo",
+    "result": "PASS",
+    "detail": "[]"
+  }
+]

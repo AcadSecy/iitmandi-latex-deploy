@@ -1,0 +1,87 @@
+[
+  {
+    "name": "second browser shows intro.tex before",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "filter \"tex\" shows the .tex files and their folder only",
+    "ok": true,
+    "detail": "[\"chapters\",\"intro.tex\",\"results.tex\",\"main.tex\"]"
+  },
+  {
+    "name": "filter ignores case",
+    "ok": true,
+    "detail": "[\"chapters\",\"results.tex\"]"
+  },
+  {
+    "name": "no match message",
+    "ok": true,
+    "detail": "No file names match the filter."
+  },
+  {
+    "name": "Escape clears the filter",
+    "ok": true,
+    "detail": "[\"chapters\",\"intro.tex\",\"results.tex\",\"main.tex\",\"refs.bib\"]"
+  },
+  {
+    "name": "confirmation counts the matches before anything changes",
+    "ok": true,
+    "detail": "Replace 7 results in 4 files?colour → colorCancelReplace All"
+  },
+  {
+    "name": "nothing changed before confirming",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "a progress dialog blocks the editor while files are changed",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "the progress dialog closes when done",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "result says 7 results in 4 files",
+    "ok": true,
+    "detail": "check_circleReplaced 7 results in 4 files.close"
+  },
+  {
+    "name": "searching again finds no matches",
+    "ok": true,
+    "detail": "0 results"
+  },
+  {
+    "name": "open file changed in the editor",
+    "ok": true,
+    "detail": "[\"The color of the sky. color matters.\",\"colors is a different word.\"]"
+  },
+  {
+    "name": "second browser received the change to intro.tex live",
+    "ok": true,
+    "detail": "\"Intro: color one, color two.\\n\""
+  },
+  {
+    "name": "server copy of every file changed",
+    "ok": true,
+    "detail": "{\"main.tex\":\"\\\\documentclass{article}\\n\\\\begin{document}\\n\\\\input{chapters/intro}\\n\\\\input{chapters/results}\\nThe color of the sky. color matters.\\ncolors is a different word.\\n\\\\bibliography{refs}\\n\\\\end{document}\\n\",\"refs.bib\":\"@article{a, title={On color}, year={2026}}\\n\",\"chapters/intro.tex\":\"Intro: color one, color two.\\n\",\"chapters/results.tex\":\"Results: the color.\\n\"}"
+  },
+  {
+    "name": "one undo restores the open file",
+    "ok": true,
+    "detail": "[\"The colour of the sky. Colour matters.\",\"Colours is a different word.\"]"
+  },
+  {
+    "name": "confirmation says the replacements are tracked",
+    "ok": true,
+    "detail": "Replace 4 results in 3 files?color → hueThe replacements are added as tracked changes.CancelReplace All"
+  },
+  {
+    "name": "a file that was not open shows the replacements as tracked changes",
+    "ok": true,
+    "detail": "{\"inserted\":[\"hue\",\"hue\"],\"deleted\":2}"
+  }
+]

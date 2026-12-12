@@ -67,6 +67,84 @@ The first matrix run, on `3d6e397e`, found that a collaborator removed while off
 
 Eleven component tests pass in headless Electron. Four of them cover the withdrawal, and three of those four fail without the change.
 
+## Published image, 11 December
+
+The matrix ran again on 11 December, against the image CI published for `staging` at `aa8c2a5` (`ghcr.io/acadsecy/iitmandi-latex-server:aa8c2a555a830a1d9c8b56a28309f8246bd816c3`), which holds #230's recovery code. It used a disposable server-profile stack in a cloud container, three local accounts and headless Chromium through Playwright. All 84 checks passed and none failed, with the same 13 observations as the run on 7 December ([results](evidence/issue51-matrix-aa8c2a5.json)).
+
+| Short outage | Longer outage, editor locked |
+| --- | --- |
+| ![Changes to main.tex are waiting to sync, with Download local copy](evidence/issue51-aa8c2a5-offline-warning.png) | ![Connection lost with unsaved changes](evidence/issue51-aa8c2a5-locked.png) |
+
+Two cases were added to the fixture afterwards and run on their own with `LATEX_PREVIEW_ONLY`.
+
+**Overlapping replacements without a reload (S6b).** While the collaborator is offline, both accounts replace the same first line, and the collaborator then reconnects without reloading. All 7 checks passed:
+- The offline download held only the collaborator's replacement.
+- After reconnect the old line was gone. Both replacements were kept once each, joined on one line: `% R51-S6B-COLLAB% R51-S6B-OWNER`. The rest of the document was unchanged.
+- Both editors showed the server text without a reload, and the server ZIP matched it.
+- The warning and the download cleared. A later reload kept the joined line.
+
+Nothing marks the joined line as a conflict, so whoever reads it next has to choose between the two. This is how the editor merges two replacements of the same text. Neither edit is lost.
+
+**Switch to another member of the project (S10b, `member-account`).** While the collaborator's edit is pending offline, another tab of the same browser signs out and signs in as the project owner, who is also a member. On reconnect:
+- The editor showed no dialog and no download.
+- The pending edit was saved to the server.
+- Project history names the **owner** as the author of the inserted text, although the collaborator typed it.
+
+This confirms what the code reading below predicted. The text is not lost, but it is saved under the wrong name. It needs a fix in the editor's reconnect: pending edits should be sent only for the account the page was opened as. Until then, on shared computers people should use Sign out and close the tab, not sign in over someone in another tab. The [fix](#fix-pending-edits-go-only-to-the-account-that-opened-the-page) is below.
+
+**Also to follow up.** When the server turns a session away, the editor shows its "Please wait. We're performing maintenance on IIT Mandi LaTeX…" dialog. That happens when a collaborator is removed while offline, or when the session changes to an unrelated account during an outage. Nothing is lost or applied wrongly, but the dialog gives the wrong reason. The same fix changes the dialog.
+
+## Release hostname, 11 December
+
+The matrix ran on `https://latex.iitmandi.ac.in` itself, through the Institute proxy, with three test accounts. The code was as deployed on 11 December, without the fix below ([results](evidence/issue51-release-hostname.json)).
+
+**First run, all cases, 07:10 to 07:25 UTC.** 78 checks passed, 7 failed, 12 observations. Neither failure group is a reconnect problem:
+- **The collaborator was a site admin.** The server image sets `ADMIN_PRIVILEGE_AVAILABLE=true`, which gives site admins owner access to every project. So S7's role change and S8's removal could not take the collaborator's access away. The fixture now says the collaborator must not be an admin.
+- **Connections reset.** S6, S6b, S8 and S10b `member-account` stopped on connection resets between the client and the proxy ([Release hostname checks](release-hostname-checks.md)).
+
+Every other case passed through the proxy: S1 to S5b, S9, S8a, S10 and the two other S10b variants. That covers short and long outages, the lock, in-flight edits, the two-account conflict, another document, and a collaborator removed while online.
+
+**Second run, 07:26 to 07:31 UTC.** It repeated S6, S6b, S7, S8a, S8 and S10b, with a collaborator that is not an admin. There were no resets, and 49 checks passed, with 12 observations.
+- **S7:** the read-only collaborator's edit was not applied. The editor showed the out-of-sync dialog and went read-only, and a reload kept it read-only.
+- **S8:** the removed collaborator's edit was not applied, and the project then answered 403.
+- **S10b `member-account`:** the two failures. The pending edit was saved, and history named the owner, although the collaborator typed it. This is the bug the fix below closes, now seen on the release hostname as well.
+
+## Fix: pending edits go only to the account that opened the page
+
+This fixes S10b `member-account` and the misleading dialog above ([results](evidence/issue51-fix-user-changed.json)).
+
+**What changes.**
+- **Editor, on connect:** it tells the real-time service which account the page was opened as. The socket query carries `userId`, or `anonymous-user` for a page opened signed out with a share link (`connection-manager.ts`).
+- **Real-time service, before joining the project:** it compares that id with the account of the browser's session. If they differ, it rejects the socket with `user changed` and disconnects it, as it already does for an ended session (`services/real-time/app/js/Router.js`).
+  - The project is never joined, so no pending edit is sent.
+  - A page loaded before this change sends no id and is not checked, so a deploy does not turn away editors that are already open.
+- **Editor, when rejected:** it treats `user changed` like an ended session. The download is withdrawn, as before.
+- **The dialog:** a session that the service turns away now says so, with a Reload editor button, instead of the maintenance text. This covers a sign-out, another account signing in, and a collaborator removed from the project. They reach the editor as one state, so one text covers all three:
+
+  > **Your session in this editor has ended**
+  > You may have been signed out, another account may have signed in on this browser, or your access to this project may have changed. Changes in this tab that were still waiting to sync have not been saved. Reload the editor to continue.
+
+**Real-time service, on the published image.** The changed `Router.js` ran in the `aa8c2a5` image against Redis and a stand-in web API. The sessions were written to Redis and signed as the web service signs them.
+
+| Case | Published image | With the change |
+| --- | --- | --- |
+| Page opened by the signed-in account | joins | joins |
+| Page sends no account (loaded before the change) | joins | joins |
+| Page opened by another account | **joins** (the bug) | rejected, `user changed`; the web join is never called |
+| Page opened signed out, an account now signed in | joins | rejected, `user changed` |
+| Page opened signed out with a share link, still signed out | – | joins |
+| Page opened signed in, the session now signed out with a share link | – | rejected, `user changed` |
+| No session cookie | rejected, `invalid session` | rejected, `invalid session` |
+
+`services/real-time/test/acceptance/js/ExpectedUserTests.js` covers the same cases for the real-time acceptance suite.
+
+**Browser matrix with the change.** The changed `Router.js` and an editor bundle with the two `connection-manager.ts` changes were mounted into the `aa8c2a5` image. The dialog change was not put into that bundle, so the screenshots still show the maintenance text. `test/frontend/features/ide-react/components/modals/force-disconnected.test.tsx` covers the dialog instead, and CI runs it.
+- **S10b, all three variants:** the server rejected the changed session, the download was withdrawn, and the pending edit was not saved under any account. `member-account` now passes, where the published image saved the edit under the owner's name.
+- **The full matrix:** 96 checks passed and one failed, with 15 observations.
+  - **The failure was in the fixture.** In S6b, the replacement lines shared text with the line they replaced: `% R51-S6-OVERLAP-OWNER` became `% R51-S6B-OWNER`. The editor sends a replacement as the smallest change, so the owner's edit reached the server as "remove `-OVERLAP`, add `B`". The collaborator's whole-line replacement then removed the rest of the old line, which left `% R51-S6B-COLLABB`.
+  - **Nothing was lost.** Each side's change was kept, character by character.
+  - **The fix:** S6b now uses lines that share nothing with the old line after its `%`. S6 and S6b ran again: 15 checks passed and none failed. The first line came out as `%s6b collab side%s6b owner side`.
+
 ## Limits
 
 - This is not offline-first reconciliation. When overlapping edits meet a forced reload, the server's text wins and the local text survives only in the downloaded file.
@@ -88,7 +166,9 @@ node doc/testing/fixtures/reconnect-51-matrix.mjs
 
 Set `LATEX_PREVIEW_ONLY` to a comma-separated list of case prefixes, such as `S8,S10b`, to run part of the matrix. Results go to `results.json` in the output folder.
 
-The fixture changes and removes the collaborator's access with plain PUT and DELETE requests to the member routes. That works on a loopback stack. The Institute proxy refuses both methods (#231), so the matrix cannot run against the public address as written. The local copy itself sends no request: the browser builds the file from the text it holds.
+The fixture changes and removes the collaborator's access through the member routes. When the site sends `methodOverride: true`, as the release hostname does since #231, it sends PUT and DELETE as `POST ?_method=`. The local copy itself sends no request: the browser builds the file from the text it holds.
+
+The fixture refuses any address but `127.0.0.1` unless `LATEX_PREVIEW_ALLOW_REMOTE=1` is set. Then it also deletes the projects it made, and `LATEX_PREVIEW_PROXY` can give Chromium a proxy.
 
 ## Checks for the 23 November list
 
@@ -111,12 +191,13 @@ The review on #51 listed what had to pass before this left draft. The browser ma
 
 The tests were also run with the code deliberately broken, one change at a time: the snapshot offered without buffered edits, a byte-order mark added, the text normalised to NFC, the download kept after the session is refused, and the leave warning switched off. Each change made at least one of the tests fail.
 
-Two checks cannot be made without the running platform and two browsers: reconnecting after a real outage, and comparing the project ZIP with the server after a two-account conflict. They rest on the matrix run above, which used a frontend rebuilt from this branch rather than an image CI published for it. A switch to another account that is also a member of the project was not run in the matrix. From reading the code, the real-time service would accept that session on reconnect, so the pending edit would be sent as the other account; that needs its own run on the platform.
+Two checks cannot be made without the running platform and two browsers: reconnecting after a real outage, and comparing the project ZIP with the server after a two-account conflict. They rest on the matrix runs, the second of them on a published image ([Published image, 11 December](#published-image-11-december)). From reading the code, the real-time service would accept a switch to another account that is also a member of the project on reconnect, so the pending edit would be sent as the other account. The run on the published image confirmed this.
 
 The local copy is the only way back to text that a forced reload drops. It is not a substitute for the server copy: it contains the user's own view of the document, without a collaborator's later changes.
 
 ## Still open on #51
 
 - The editor has no saved state. It shows saving after 15 seconds, waiting to sync while disconnected, and the lock once unsaved changes stall, and shows nothing once the server acknowledges. It never claims Saved early, but there is no positive saved signal yet.
-- The matrix ran on a frontend rebuilt from this branch over the `ef2bb8a264` CI image, not on an image published by CI for this branch.
-- Overlapping replacements that meet on reconnect without a reload were not run. The two-account case uses inserts at the same position, and the forced reload case uses replacements.
+- The matrix has run on the release hostname through its proxy, on the code deployed before the fix ([above](#release-hostname-11-december)). Once the fix is deployed, S10b should run there again with three accounts that are not site admins.
+- A pending edit is saved under another member's name if that member signs in on the same browser during the outage (S10b `member-account`, above). Fixed on this branch ([Fix](#fix-pending-edits-go-only-to-the-account-that-opened-the-page)); it holds on the release hostname once the change is deployed.
+- A session the server turns away is told the site is under maintenance (above). Fixed on this branch with the same change.

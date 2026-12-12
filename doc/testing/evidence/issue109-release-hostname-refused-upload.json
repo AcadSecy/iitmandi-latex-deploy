@@ -1,0 +1,24 @@
+{
+  "base": "https://latex.iitmandi.ac.in",
+  "at": "2026-12-11T06:45:23.030Z",
+  "idleSeconds": 150,
+  "zipBytes": 8529229,
+  "results": [
+    {
+      "step": "both accounts signed in through the proxy",
+      "result": "yes",
+      "pass": true
+    },
+    {
+      "step": "upload the source ZIP as a new project",
+      "result": "403 from Apache, 8.1 MiB in 3.4 s",
+      "pass": false
+    },
+    {
+      "step": "run",
+      "result": "aborted: upload refused: 403 <!DOCTYPE HTML PUBLIC \"-//IETF/ \u2026",
+      "pass": false
+    }
+  ],
+  "note": "First attempt with an 8.1 MiB ZIP whose figures were noise images; the proxy refused the upload (ModSecurity rule 200004)."
+}

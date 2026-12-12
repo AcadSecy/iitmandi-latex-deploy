@@ -1,0 +1,52 @@
+[
+  {
+    "name": "Recompile menu downloads the ZIP with the compiled .bbl",
+    "ok": true,
+    "detail": "arxiv_project__2_-arxiv.zip [\"figs/plot.txt\",\"paper/body.tex\",\"paper/main.bbl\",\"paper/main.tex\",\"refs.bib\"]"
+  },
+  {
+    "name": "File > Download has Download for arXiv",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "word count opens and counts without /wordcount",
+    "ok": true,
+    "detail": "Word count WordsCharactersTotal words:6Characters: 33Main text:633Headers:00Abstract:00Captions:00Footnotes:00Other:00He"
+  },
+  {
+    "name": "Ctrl+P opens the command palette and finds the arXiv download",
+    "ok": true,
+    "detail": "File: Download for arXiv (.zip)"
+  },
+  {
+    "name": "Ctrl+Shift+M hides the panels and brings them back",
+    "ok": true,
+    "detail": "{\"before\":true,\"during\":false,\"after\":true}"
+  },
+  {
+    "name": "slash menu lists the new blocks",
+    "ok": true,
+    "detail": "[\"Bullet list\",\"Citation\",\"Code listing\",\"Display math\",\"Figure\",\"Footnote\",\"Numbered equation\",\"Numbered list\",\"Reference\",\"Section\",\"Subsection\",\"Table\"]"
+  },
+  {
+    "name": "Numbered equation inserts an equation with a label",
+    "ok": true,
+    "detail": "\"More text.\\n\\n\\\\begin{equation}\\n    E = mc^2\\n    \\\\label{eq:placeholder}\\n\\\\end{equation}\""
+  },
+  {
+    "name": "/ref lists the label under Equation",
+    "ok": true,
+    "detail": "Equationeq:placeholderlabel"
+  },
+  {
+    "name": "picking a label inserts \\ref{label}",
+    "ok": true,
+    "detail": "[\"\\\\end{equation}\",\"\\\\ref{eq:placeholder}\"]"
+  },
+  {
+    "name": "one undo takes the line back to the typed /ref",
+    "ok": true,
+    "detail": "[\"\\\\end{equation}\",\"/ref\"]"
+  }
+]

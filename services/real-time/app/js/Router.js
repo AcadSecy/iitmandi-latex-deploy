@@ -330,6 +330,28 @@ export default Router = {
         logger.debug(info, 'client connected')
       }
 
+      // The editor page says which account opened it. If the browser's
+      // session now belongs to another account (signed out and in again in
+      // another tab while this page was offline), joining would save the
+      // page's unsynced edits under that account. Turn the socket away, as
+      // for a session that has ended. Pages loaded before this check was
+      // added send no userId and are not checked.
+      const expectedUserId = client.handshake?.query?.userId
+      if (
+        !isDebugging &&
+        typeof expectedUserId === 'string' &&
+        expectedUserId !== String(user._id)
+      ) {
+        metrics.inc('socket-io.connection', 1, {
+          status: client.transport,
+          method: 'user-changed',
+        })
+        logger.debug(info, 'session belongs to another user than the page')
+        client.emit('connectionRejected', { message: 'user changed' })
+        client.disconnect()
+        return
+      }
+
       const connectionDetails = {
         userId: user._id,
         projectId,
