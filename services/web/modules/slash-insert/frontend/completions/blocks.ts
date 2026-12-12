@@ -28,9 +28,14 @@ export const insertSnippet =
 // An unescaped % starts a comment (\% is a literal percent sign).
 const commentPattern = /(?:^|[^\\])(?:\\\\)*%/
 
+// A line holding nothing but one command and its arguments, such as
+// \begin{itemize}, \section{Introduction} or \label{sec:intro}
+const commandOnlyPattern = /^\\[a-zA-Z@]+\*?(?:\[[^\]]*\])?(?:\{[^{}]*\})*$/
+
 // A footnote on its own line would follow the newline, which TeX reads as a
 // space before the footnote mark. Attach it to the end of a preceding text
-// line instead, unless that line is blank or ends in a comment.
+// line instead, unless that line is blank, ends in a comment, or is a
+// command alone (a footnote after \begin{itemize} would not compile).
 export const insertFootnote = insertSnippet(blockTemplates.footnote, view => {
   const { doc, selection } = view.state
   const pos = selection.main.head
@@ -38,7 +43,13 @@ export const insertFootnote = insertSnippet(blockTemplates.footnote, view => {
   if (line.number === 1 || line.length > 0) return pos
   const previous = doc.line(line.number - 1)
   const text = previous.text.trimEnd()
-  if (!text.trim() || commentPattern.test(text)) return pos
+  if (
+    !text.trim() ||
+    commentPattern.test(text) ||
+    commandOnlyPattern.test(text.trim())
+  ) {
+    return pos
+  }
   return previous.from + text.length
 })
 

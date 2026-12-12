@@ -1176,6 +1176,7 @@ describe('slash block snippets', function () {
   for (const [name, before, after] of [
     ['a text line', 'Some text.  \n', 'Some text.'],
     ['an escaped percent sign', 'Half \\% done\n', 'Half \\% done'],
+    ['an item with text', '\\item First point\n', '\\item First point'],
   ]) {
     it(`attaches a footnote to ${name}`, function () {
       const original = `${before}/footnote\nNext.`
@@ -1197,6 +1198,9 @@ describe('slash block snippets', function () {
     ['after a blank line', 'Para.\n\n'],
     ['after a comment', 'Text % note\n'],
     ['after a line break and comment', 'Text \\\\% note\n'],
+    ['after the start of a list', '\\begin{itemize}\n'],
+    ['after a heading', '\\section{Introduction}\n'],
+    ['after a label', '\\label{sec:intro}\n'],
   ]) {
     it(`keeps a footnote on its own line ${name}`, function () {
       const original = `${before}/footnote`
