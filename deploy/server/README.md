@@ -100,7 +100,11 @@ install its tested commit with `python3 /srv/iitmandi-latex/deploy.py --commit
 
 `server.env` preserves the existing login policy, quotas and retention.
 The app has 8 GiB/8 CPUs, MongoDB 4 GiB with a 2 GiB cache, and four parallel
-compiles. Redis retains AOF persistence and has no eviction or memory cap.
+compiles (`COMPILE_QUEUE_SLOTS` in `server.env`). The Institute server also
+runs the capacity override in `operations/capacity.override.yml`, installed as
+`compose/docker-compose.override.yml`, which raises that to eight; see the
+[operations README](operations/README.md). Redis retains AOF persistence and
+has no eviction or memory cap.
 MongoDB, Redis and LDAP publish no host ports. Each compile has no network
 and sees only its project's files.
 
@@ -336,7 +340,11 @@ own start-up check then fails until MongoDB has a primary, and Docker restarts
 the app until it passes.
 
 For a manual rollback, place a hold first, then install the previous
-commit, the tag of `previous_image` in `last-success.json`:
+commit, the tag of `previous_image` in `last-success.json`. That is null when
+there was nothing to fall back to: on a first install, a redeploy of the same
+image, or when the earlier image was no longer on the host. Then take the tag
+from `LATEX_IMAGE` in the `.env` of an earlier
+`/srv/iitmandi-latex/deploy/before-*/compose` copy.
 
 ```
 python3 /srv/iitmandi-latex/deploy.py --hold "reason and who to ask"
@@ -350,7 +358,10 @@ shows the unmet condition), and `deploy.py` without `--commit` does not
 follow `staging`. A reboot, re-enabling the timer or a rollback to a commit
 whose `deploy.py` predates `--hold` does not lift it. `--commit` still
 deploys during a hold and, if a timer run is deploying, waits for it to
-finish.
+finish. The nightly backup (03:15 IST) holds the same lock, so a `--commit`
+started during it waits until the backup has finished. `monitor.py` shows the
+hold in `operations/health.json` and raises an alert once it has lasted 24
+hours, so a forgotten hold does not keep `staging` from deploying unnoticed.
 
 `--commit` needs ghcr.io, GitHub and 15 GiB free; without them it stops
 before it changes `compose/`. Then roll back by hand while the hold is in
@@ -359,7 +370,9 @@ place, if the previous app and compile images are still on the host: copy
 from the `config_backup` in `last-success.json`, set `LATEX_IMAGE` in
 `compose/.env` to `previous_image`, tag the image in the previous image's
 `org.iitmandi.compile-image` label as the `TEX_LIVE_DOCKER_IMAGE` of
-`server.env`, and run `docker compose up -d` in `compose/`.
+`server.env`, and run `docker compose up -d` in `compose/`. Copy back only
+those files: copying the whole backup also reverts anything edited in
+`compose/` since that deployment, such as `docker-compose.override.yml`.
 
 After `staging` is fixed, run `deploy.py --resume`, or delete the hold file
 if the installed `deploy.py` predates `--resume`. The next timer run, within

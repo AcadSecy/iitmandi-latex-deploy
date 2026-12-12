@@ -327,6 +327,14 @@ checked on loopback and a binding to one address on that address. A
 is missing or publishes nothing, it falls back to `http://127.0.0.1:8080/status`.
 Each reading in `health.json` lists the URLs it checked under `status_urls`.
 
+A deployment hold (`deploy.py --hold`) is shown as `deploy_hold` in
+`health.json`, with when it was placed and why, and in every notice. It is a
+problem only once it has lasted 24 hours, because staging is not deployed
+until `deploy.py --resume`. The rotation checks from `backup.py` have their own
+keys: `backup-snapshot` (the last successful snapshot is gone),
+`backup-partial` (failed attempts kept for review) and `backup-future`
+(snapshots dated in the future, which rotation never deletes).
+
 To exercise the monitor without the live service, point it at a disposable
 directory and stack with `LATEX_ROOT`, `MONITOR_STATUS_URL` (used instead of
 the published port) and `MONITOR_CONTAINERS` (comma-separated, app container

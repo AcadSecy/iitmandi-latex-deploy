@@ -46,6 +46,7 @@ OUTBOX_LIMIT = 20
 COMMAND_TIMEOUT = 30
 EVENTS_LIMIT_BYTES = 512 * 1024
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30), 'IST')
+HOLD_ALERT_HOURS = 24
 
 # Settings read from operations/alert.env, with their defaults.
 SETTINGS = {
@@ -178,6 +179,26 @@ def backup_issues(store, data):
     return list(backup_problems(store, data, time.time()).values())
 
 
+def deploy_hold(store, now):
+    """The deployment hold placed with deploy.py --hold, or None.
+
+    The file holds the time it was placed and the reason given. A hold is
+    deliberate, so it is only a problem once it has lasted HOLD_ALERT_HOURS:
+    by then it has probably been forgotten, and staging is still not deployed.
+    """
+    path = store / 'hold'
+    try:
+        text = path.read_text().strip()
+    except FileNotFoundError:
+        return None
+    placed, _, reason = text.partition(' ')
+    try:
+        since = datetime.datetime.strptime(placed, '%Y-%m-%dT%H:%M:%S%z').timestamp()
+    except ValueError:
+        since, reason = path.stat().st_mtime, text
+    return {'placed_at': since, 'age_hours': round((now - since) / 3600, 2), 'reason': reason}
+
+
 def collect(now, problems=None):
     """Take one reading. Returns (reading, {stable problem key: message})."""
     problems = dict(problems or {})
@@ -230,6 +251,15 @@ def collect(now, problems=None):
     except (OSError, ValueError, KeyError, ZeroDivisionError) as e:
         problems['memory'] = 'memory reading unavailable: ' + str(e)
     problems.update(backup_problems(ROOT / 'backups/scheduled', data, now))
+    try:
+        data['deploy_hold'] = deploy_hold(ROOT / 'deploy', now)
+    except (OSError, UnicodeDecodeError) as e:
+        data['deploy_hold'] = None
+        problems['deploy-hold'] = 'deployment hold unreadable: ' + str(e)
+    else:
+        if data['deploy_hold'] and data['deploy_hold']['age_hours'] >= HOLD_ALERT_HOURS:
+            problems['deploy-hold'] = ('deployments held for more than %d hours; staging is not '
+                                       'deployed until deploy.py --resume' % HOLD_ALERT_HOURS)
     try:
         restore = read_json(ROOT / 'operations/last-restore-test.json')
         if now - restore['at'] > 8 * 86400 or not restore['ok']:
@@ -459,6 +489,9 @@ def reading_lines(data):
         '  last successful backup: ' + ('%.1f h ago' % backup if backup is not None
                                         else 'none recorded'),
     ]
+    hold = data.get('deploy_hold')
+    if hold:
+        lines.append('  deployment hold: placed %.1f h ago: %s' % (hold['age_hours'], hold['reason']))
     if data.get('app_image'):
         lines.append('  build: ' + data['app_image'])
     return lines
