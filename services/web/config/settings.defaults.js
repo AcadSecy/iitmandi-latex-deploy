@@ -1154,9 +1154,17 @@ module.exports = {
         __dirname,
         '../modules/paste-table/frontend/js/extensions/paste-table.ts'
       ),
+      Path.resolve(
+        __dirname,
+        '../modules/paste-image/frontend/js/extensions/paste-image.ts'
+      ),
     ],
     sourceEditorVisualExtensions: [],
     sourceEditorComponents: [
+      Path.resolve(
+        __dirname,
+        '../modules/paste-image/frontend/js/components/paste-image-controller.tsx'
+      ),
       Path.resolve(
         __dirname,
         '../modules/page-setup/frontend/js/components/page-setup-controller.tsx'
@@ -1372,6 +1380,10 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/bib-tidy/frontend/js/components/tidy-bib-toasts.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/paste-image/frontend/js/components/paste-image-toasts.tsx'
       ),
     ],
     editorSidebarComponents: [
