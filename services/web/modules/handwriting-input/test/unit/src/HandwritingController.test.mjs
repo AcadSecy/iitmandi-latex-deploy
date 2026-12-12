@@ -17,7 +17,9 @@ const STROKES = [
 
 describe('HandwritingController', function () {
   beforeEach(async function (ctx) {
-    ctx.Settings = { handwriting: { recognizerUrl: 'http://recognizer/api' } }
+    ctx.Settings = {
+      handwriting: { enabled: true, recognizerUrl: 'http://recognizer/api' },
+    }
     vi.doMock('@overleaf/settings', () => ({ default: ctx.Settings }))
     ctx.fetch = vi.fn()
     vi.stubGlobal('fetch', ctx.fetch)
@@ -33,6 +35,13 @@ describe('HandwritingController', function () {
 
   it('returns 503 when no recognizer is configured', async function (ctx) {
     ctx.Settings.handwriting.recognizerUrl = ''
+    await ctx.Controller.recognize(ctx.req, ctx.res)
+    expect(ctx.res.statusCode).to.equal(503)
+    expect(ctx.fetch).not.toHaveBeenCalled()
+  })
+
+  it('returns 503 when handwriting is turned off', async function (ctx) {
+    ctx.Settings.handwriting.enabled = false
     await ctx.Controller.recognize(ctx.req, ctx.res)
     expect(ctx.res.statusCode).to.equal(503)
     expect(ctx.fetch).not.toHaveBeenCalled()

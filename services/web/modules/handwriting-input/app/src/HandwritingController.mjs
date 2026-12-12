@@ -29,7 +29,7 @@ function isValidStrokes(strokes) {
  */
 async function recognize(req, res) {
   const recognizerUrl = Settings.handwriting?.recognizerUrl
-  if (!recognizerUrl) {
+  if (!Settings.handwriting?.enabled || !recognizerUrl) {
     return res.status(503).json({ error: 'unavailable' })
   }
   const strokes = req.body?.strokes
