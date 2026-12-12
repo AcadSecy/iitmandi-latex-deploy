@@ -18,7 +18,12 @@ const useCommandRegistrySource = (): CommandPaletteSource => {
     () => [
       {
         label: t('file'),
-        actions: ['new_file', 'new_folder', 'upload_file'],
+        actions: [
+          'new_file',
+          'new_folder',
+          'upload_file',
+          'download-for-arxiv',
+        ],
       },
       {
         label: t('view'),

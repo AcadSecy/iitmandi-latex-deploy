@@ -36,15 +36,52 @@ import { FullProjectSearchResults } from './full-project-search-results'
 import { signalWithTimeout } from '@/utils/abort-signal'
 import RailPanelHeader from '@/features/ide-react/components/rail/rail-panel-header'
 import { useActiveOverallTheme } from '@/shared/hooks/use-active-overall-theme'
+import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
+import { useEditorPropertiesContext } from '@/features/ide-react/context/editor-properties-context'
+import { useUserContext } from '@/shared/context/user-context'
+import { DocumentContainer } from '@/features/ide-react/editor/document-container'
+import getMeta from '@/utils/meta'
+import {
+  replaceAll,
+  ReplaceAllResult,
+  replaceInOpenEditor,
+  ReplaceTarget,
+} from '../util/replace-all'
+import {
+  FullProjectReplace,
+  PendingReplace,
+  ReplaceProgress,
+} from './full-project-replace'
+
+const queryFromForm = (data: FormData) =>
+  new SearchQuery({
+    search: data.get('search') as string,
+    caseSensitive: data.get('caseSensitive') === 'on',
+    regexp: data.get('regexp') === 'on',
+    wholeWord: data.get('wholeWord') === 'on',
+    literal: data.get('regexp') !== 'on',
+  })
 
 const FullProjectSearchUI: FC = () => {
   const { t } = useTranslation()
   const { setProjectSearchIsOpen } = useLayoutContext()
   const { projectSnapshot } = useProjectContext()
   const { openDocs } = useEditorManagerContext()
-  const { pathInFolder } = useFileTreePathContext()
+  const { pathInFolder, findEntityByPath } = useFileTreePathContext()
 
   const { currentDocument: currentDoc } = useEditorOpenDocContext()
+
+  const permissions = usePermissionsContext()
+  const { wantTrackChanges } = useEditorPropertiesContext()
+  const user = useUserContext()
+  const canReplace = permissions.write || permissions.trackedWrite
+  // a reviewer's edits are always tracked
+  const trackReplacements = wantTrackChanges || !permissions.write
+
+  const [pendingReplace, setPendingReplace] = useState<PendingReplace>()
+  const [replaceProgress, setReplaceProgress] = useState<ReplaceProgress>()
+  const [replaceResult, setReplaceResult] = useState<ReplaceAllResult>()
+  const formRef = useRef<HTMLFormElement>(null)
 
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string>()
@@ -66,29 +103,57 @@ const FullProjectSearchUI: FC = () => {
     })
   }, [projectSnapshot])
 
+  // the file open in the editor, read afresh for each file Replace all changes
+  const currentDocIdRef = useRef<string | null>(null)
+  useEffect(() => {
+    currentDocIdRef.current = currentDoc?.doc_id ?? null
+  }, [currentDoc])
+
   const currentDocPath = useMemo(() => {
     return currentDoc && pathInFolder(currentDoc.doc_id)
   }, [currentDoc, pathInFolder])
+
+  const runSearch = useCallback(
+    async (searchQuery: SearchQuery) => {
+      abortControllerRef.current?.abort()
+      const abortController = new AbortController()
+      abortControllerRef.current = abortController
+
+      setLoading(true)
+      setError(undefined)
+      try {
+        await openDocs.awaitBufferedOps(
+          signalWithTimeout(abortController.signal, 5000)
+        )
+
+        await projectSnapshot.refresh()
+        if (!abortController.signal.aborted) {
+          const results = await searchSnapshot(projectSnapshot, searchQuery)
+          setMatchedFiles(results)
+          return results
+        }
+      } catch (error) {
+        debugConsole.error(error)
+        setError(t('generic_something_went_wrong'))
+      } finally {
+        if (abortControllerRef.current === abortController) {
+          setLoading(false)
+        }
+      }
+    },
+    [openDocs, projectSnapshot, t]
+  )
 
   const handleSubmit: React.FormEventHandler<HTMLFormElement> = useCallback(
     async event => {
       event.preventDefault()
 
       setMatchedFiles(undefined)
-
-      abortControllerRef.current?.abort()
-      abortControllerRef.current = new AbortController()
+      setPendingReplace(undefined)
 
       const data = new FormData(event.target as HTMLFormElement)
 
-      const searchQuery = new SearchQuery({
-        search: data.get('search') as string,
-        // replace: data.get('replace') as string,
-        caseSensitive: data.get('caseSensitive') === 'on',
-        regexp: data.get('regexp') === 'on',
-        wholeWord: data.get('wholeWord') === 'on',
-        literal: data.get('regexp') !== 'on',
-      })
+      const searchQuery = queryFromForm(data)
 
       if (searchQuery.regexp) {
         try {
@@ -99,27 +164,95 @@ const FullProjectSearchUI: FC = () => {
         }
       }
 
-      setLoading(true)
-      setError(undefined)
-      try {
-        await openDocs.awaitBufferedOps(
-          signalWithTimeout(abortControllerRef.current.signal, 5000)
-        )
-
-        await projectSnapshot.refresh()
-        if (!abortControllerRef.current.signal.aborted) {
-          const results = await searchSnapshot(projectSnapshot, searchQuery)
-          setMatchedFiles(results)
-        }
-      } catch (error) {
-        debugConsole.error(error)
-        setError(t('generic_something_went_wrong'))
-      } finally {
-        setLoading(false)
-      }
+      await runSearch(searchQuery)
     },
-    [openDocs, projectSnapshot, t]
+    [runSearch, t]
   )
+
+  // Search again for the query to replace, so that the confirmation counts
+  // what is in the project now, then ask before replacing.
+  const handleReplaceAll = useCallback(async () => {
+    const form = formRef.current
+    if (!form) {
+      return
+    }
+
+    const data = new FormData(form)
+    const searchQuery = queryFromForm(data)
+    const replace = (data.get('replace') as string | null) ?? ''
+
+    if (!searchQuery.search.trim().length) {
+      return
+    }
+
+    if (searchQuery.regexp) {
+      try {
+        createRegExp(searchQuery)
+      } catch (error) {
+        setError(t('invalid_regular_expression'))
+        return
+      }
+    }
+
+    setPendingReplace(undefined)
+    setReplaceResult(undefined)
+    const results = await runSearch(searchQuery)
+    if (results?.length) {
+      setPendingReplace({ query: searchQuery, replace, files: results })
+    }
+  }, [runSearch, t])
+
+  const confirmReplaceAll = useCallback(async () => {
+    if (!pendingReplace) {
+      return
+    }
+    const { query, replace, files } = pendingReplace
+    setPendingReplace(undefined)
+
+    const targets: ReplaceTarget[] = []
+    for (const file of files) {
+      const found = findEntityByPath(file.path)
+      if (found?.type === 'doc') {
+        targets.push({ path: file.path, docId: found.entity._id })
+      }
+    }
+
+    setReplaceProgress({ done: 0, total: targets.length })
+    try {
+      const result = await replaceAll({
+        targets,
+        query,
+        replace,
+        getCurrentDocId: () => currentDocIdRef.current,
+        replaceInCurrentDoc: replaceInOpenEditor,
+        isDocOpen: docId => openDocs.has(docId),
+        getDocument: docId =>
+          openDocs.getDocument(docId) as DocumentContainer | undefined,
+        isCurrentInstance: (docId, doc) =>
+          openDocs.isCurrentInstance(docId, doc as DocumentContainer),
+        maxDocLength: getMeta('ol-maxDocLength'),
+        trackChangesUserId: trackReplacements ? (user.id ?? 'anonymous') : null,
+        onProgress: (done, total) => setReplaceProgress({ done, total }),
+      })
+      setReplaceResult(result)
+    } catch (error) {
+      debugConsole.error(error)
+      setError(t('generic_something_went_wrong'))
+    } finally {
+      setReplaceProgress(undefined)
+    }
+
+    // show what is left to match after replacing
+    await runSearch(query)
+  }, [
+    findEntityByPath,
+    openDocs,
+    pendingReplace,
+    runSearch,
+    t,
+    trackReplacements,
+    user.id,
+  ])
 
   const searchInputRef = useRef<HTMLInputElement>(null)
 
@@ -197,6 +330,7 @@ const FullProjectSearchUI: FC = () => {
         onKeyDown={handleKeyDown}
       >
         <Form
+          ref={formRef}
           onSubmit={handleSubmit}
           role="search"
           id="full-project-search"
@@ -223,11 +357,50 @@ const FullProjectSearchUI: FC = () => {
             </Col>
           </Row>
 
+          {canReplace && (
+            <Row className="g-1 full-project-replace-row">
+              <Col>
+                <OLFormControl
+                  type="text"
+                  name="replace"
+                  size="sm"
+                  aria-label={t('search_replace_with')}
+                  spellCheck={false}
+                  autoComplete="off"
+                  placeholder={`${t('search_replace_with')}…`}
+                  disabled={replaceProgress !== undefined}
+                />
+              </Col>
+              <Col className="col-auto">
+                <OLButton
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleReplaceAll}
+                  disabled={loading || replaceProgress !== undefined}
+                >
+                  {t('search_replace_all')}
+                </OLButton>
+              </Col>
+            </Row>
+          )}
+
           <FullProjectSearchModifiers ref={modifiersRef} />
         </Form>
       </div>
 
       {error && <Notification type="error" content={error} />}
+
+      {canReplace && (
+        <FullProjectReplace
+          pending={pendingReplace}
+          progress={replaceProgress}
+          result={replaceResult}
+          tracked={trackReplacements}
+          onConfirm={confirmReplaceAll}
+          onCancel={() => setPendingReplace(undefined)}
+          onDismissResult={() => setReplaceResult(undefined)}
+        />
+      )}
 
       <div className="match-counts">
         <FullProjectMatchCounts loading={loading} matchedFiles={matchedFiles} />

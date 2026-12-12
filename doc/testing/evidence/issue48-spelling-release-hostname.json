@@ -1,0 +1,92 @@
+[
+  {
+    "id": "setup",
+    "check": "both misspellings are underlined",
+    "result": "PASS",
+    "detail": "[\"adress\",\"hyperplasmotron\"]"
+  },
+  {
+    "id": "shortcut",
+    "check": "Control+Space inside \"adress\" opens the spelling menu",
+    "result": "PASS",
+    "detail": "spelling menu: dress, address, a dress"
+  },
+  {
+    "id": "shortcut",
+    "check": "Control+Space at the end of \"adress\" opens the spelling menu",
+    "result": "PASS",
+    "detail": "spelling menu: dress, address, a dress"
+  },
+  {
+    "id": "shortcut",
+    "check": "Control+Space at the end of \"Another line.\" opens the autocomplete",
+    "result": "PASS",
+    "detail": "autocomplete"
+  },
+  {
+    "id": "shortcut",
+    "check": "Alt+Space inside \"adress\" opens the spelling menu",
+    "result": "PASS",
+    "detail": "spelling menu: dress, address, a dress"
+  },
+  {
+    "id": "shortcut",
+    "check": "Alt+Space at the end of \"adress\" opens the spelling menu",
+    "result": "PASS",
+    "detail": "spelling menu: dress, address, a dress"
+  },
+  {
+    "id": "shortcut",
+    "check": "Alt+Space at the end of \"Another line.\" opens the autocomplete",
+    "result": "PASS",
+    "detail": "autocomplete"
+  },
+  {
+    "id": "removal",
+    "check": "Add to dictionary removes the underline",
+    "result": "PASS",
+    "detail": ""
+  },
+  {
+    "id": "removal",
+    "check": "after reopening the project the learned word is still accepted",
+    "result": "PASS",
+    "detail": "[\"adress\"]"
+  },
+  {
+    "id": "removal",
+    "check": "the dictionary lists the learned word",
+    "result": "PASS",
+    "detail": "[\"hyperplasmotron\"]"
+  },
+  {
+    "id": "removal",
+    "check": "removing it underlines it again without a reload, within 5 s",
+    "result": "PASS",
+    "detail": "424 ms"
+  },
+  {
+    "id": "removal",
+    "check": "after reopening the project the word is still underlined",
+    "result": "PASS",
+    "detail": ""
+  },
+  {
+    "id": "themes",
+    "check": "right-click opens the spelling menu in the dark theme",
+    "result": "PASS",
+    "detail": "spelling menu: dress, address, a dress"
+  },
+  {
+    "id": "themes",
+    "check": "right-click opens the spelling menu in the light theme",
+    "result": "PASS",
+    "detail": "spelling menu: dress, address, a dress"
+  },
+  {
+    "id": "cleanup",
+    "check": "test project deleted",
+    "result": "PASS",
+    "detail": "status 200"
+  }
+]

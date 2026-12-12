@@ -53,10 +53,10 @@ async function setAnonSession(projectId, anonymousAccessToken) {
   })
 }
 
-function connect(projectId) {
+function connect(projectId, query = {}) {
   const client = io.connect('http://127.0.0.1:3026', {
     'force new connection': true,
-    query: new URLSearchParams({ projectId }).toString(),
+    query: new URLSearchParams({ projectId, ...query }).toString(),
   })
   let disconnected = false
   client.on('disconnect', () => {
@@ -139,8 +139,8 @@ const Client = {
   promises: {
     setSession,
     setAnonSession,
-    connect: async projectId => {
-      const { client, promise } = connect(projectId)
+    connect: async (projectId, query) => {
+      const { client, promise } = connect(projectId, query)
       const { project, permissionsLevel, protocolVersion } = await promise
       return { project, permissionsLevel, protocolVersion, client }
     },
