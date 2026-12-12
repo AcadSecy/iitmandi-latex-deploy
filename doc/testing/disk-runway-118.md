@@ -219,9 +219,11 @@ The 7 December run read the 24-hour expiry of compile directories in code. On 12
 - A directory younger than the expiry is kept.
 - A project whose directory was removed compiles again normally.
 
-**Builds left while the service was stopped.** The same stack held output builds from 11 December, more than 16 hours old, because it had been stopped since then. On start, the compile service queues every output directory for its cleanup within the next 90 minutes (`fillCache` in `OutputCacheManager.js`), so they should go by about 09:01 UTC with no request.
+**Builds left while the service was stopped.** The same stack held output builds from 11 December, more than 16 hours old, because it had been stopped since then. On start, the compile service queues every output directory for cleanup at a random time within the next 90 minutes (`fillCache` in `OutputCacheManager.js`). The app was restarted at 08:34:02 to load a new frontend bundle, with 12 builds older than its first start still there. One of them went between 08:38:27 and 08:42:22, with no request. The cloud container stopped at about 08:49, before the rest were due, by about 10:05.
 
-**Not observed:** the shortened expiry below 10% free disk.
+**Not observed:**
+- the shortened expiry below 10% free disk;
+- every old output build going within 90 minutes of a start.
 
 ## Runway
 
