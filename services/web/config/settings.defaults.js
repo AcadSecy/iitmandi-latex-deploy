@@ -1167,6 +1167,10 @@ module.exports = {
       ),
       Path.resolve(
         __dirname,
+        '../modules/equation-editor/frontend/js/components/equation-editor-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
         '../modules/page-setup/frontend/js/components/page-setup-controller.tsx'
       ),
       Path.resolve(
@@ -1217,6 +1221,10 @@ module.exports = {
     ],
     sourceEditorToolbarStartButtons: [],
     sourceEditorToolbarButtonGroups: [
+      Path.resolve(
+        __dirname,
+        '../modules/equation-editor/frontend/js/components/equation-editor-toolbar-button.tsx'
+      ),
       Path.resolve(
         __dirname,
         '../modules/page-setup/frontend/js/components/page-setup-toolbar-button.tsx'
@@ -1318,6 +1326,10 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/iitmandi-logo/frontend/js/insert-menu-sections.ts'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/equation-editor/frontend/js/insert-menu-sections.ts'
       ),
     ],
     formatMenuSections: [
@@ -1449,6 +1461,7 @@ module.exports = {
     'reference-picker',
     'slash-insert',
     'handwriting-input',
+    'equation-editor',
     'track-changes',
     'authentication/ldap',
     'authentication/saml',

@@ -1,0 +1,14 @@
+/* Loaded with MathLive (see mathlive-setup.ts), only once the editor opens */
+
+:root {
+  /* MathLive's virtual keyboard is attached to <body>; its default z-index
+     (105) would put it behind the dialog (1055), below popovers (1070). */
+  --keyboard-zindex: 1060;
+}
+
+math-field.equation-editor-field {
+  display: block;
+  width: 100%;
+  min-height: 4rem;
+  font-size: 1.5rem;
+}
