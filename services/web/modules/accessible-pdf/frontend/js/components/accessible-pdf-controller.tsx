@@ -172,7 +172,7 @@ function AccessiblePdfController() {
           </div>
         )}
         <p>{t('accessible_pdf_explanation')}</p>
-        <pre>
+        <pre className="text-wrap">
           <code>{DOCUMENT_METADATA_LINE}</code>
         </pre>
         <p className="text-muted mb-0">{t('accessible_pdf_tips')}</p>
