@@ -15,6 +15,7 @@ import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-ope
 import useEventListener from '@/shared/hooks/use-event-listener'
 import { CursorPosition } from '@/features/ide-react/types/cursor-position'
 import { isValidTeXFile } from '@/main/is-valid-tex-file'
+import { synctexFilePath } from '../util/synctex-path'
 import { PdfScrollPosition } from '@/shared/hooks/use-pdf-scroll-position'
 import {
   showFileErrorToast,
@@ -73,20 +74,13 @@ export default function useSynctex(): {
       return null
     }
 
-    let path = pathInFolder(docId)
+    const path = pathInFolder(docId)
 
     if (!path) {
       return null
     }
 
-    // If the root file is folder/main.tex, then synctex sees the path as folder/./main.tex
-    const rootDocDirname = dirname(rootDocId)
-
-    if (rootDocDirname) {
-      path = path.replace(RegExp(`^${rootDocDirname}`), `${rootDocDirname}/.`)
-    }
-
-    return path
+    return synctexFilePath(path, dirname(rootDocId))
   }, [dirname, getCurrentDocumentId, pathInFolder, rootDocId])
 
   const goToCodeLine = useCallback(
