@@ -78,6 +78,25 @@ function isRepositoryAlreadyExistsError(err) {
   )
 }
 
+// PATCH /git/refs answers 422 with this message when force is false and the
+// branch has moved: the same situation as a conflicting merge, so it is
+// reported the same way and the sync falls back to a merge or stops.
+function isNotFastForwardError(err) {
+  if (err.response?.status !== 422) return false
+  let body = err.body
+  if (typeof body === 'string') {
+    try {
+      body = JSON.parse(body)
+    } catch {
+      return false
+    }
+  }
+  return (
+    typeof body?.message === 'string' &&
+    body.message.toLowerCase().includes('not a fast forward')
+  )
+}
+
 function normalizeGitHubError(err, operation) {
   logger.error({ operation }, 'GitHub API request failed')
 
@@ -100,7 +119,7 @@ function normalizeGitHubError(err, operation) {
   }
 
   if (status === 409) {
-    throw new GitConflictError()
+    throw new GitConflictError('Git conflict', { status }, err)
   }
 
   if (status === 403 || status === 429) {
@@ -111,6 +130,9 @@ function normalizeGitHubError(err, operation) {
   if (status === 422) {
     if (isRepositoryAlreadyExistsError(err)) {
       throw new AlreadyExistsError('Repository already exists', { status }, err)
+    }
+    if (isNotFastForwardError(err)) {
+      throw new GitConflictError('The branch has moved', { status: 409 }, err)
     }
   }
 
@@ -463,7 +485,7 @@ function compareCommits(token, repoFullName, from, to) {
   return fetchGitHubJson(`${GITHUB_API_BASE}/repos/${repoFullName}/compare/${from}...${to}`, {
     headers: buildHeaders(token),
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  }, 'compareCommits').then(r => { r.files || [] })
+  }, 'compareCommits').then(r => r.files || [])
 }
 
 // zip

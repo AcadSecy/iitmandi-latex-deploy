@@ -1,6 +1,6 @@
 import { normalize } from 'path/posix'
 import pLimit from 'p-limit'
-import { createHash } from 'crypto'
+import { createHash, randomBytes } from 'crypto'
 import logger from '@overleaf/logger'
 import Settings from '@overleaf/settings'
 import SyncStateManager from './SyncStateManager.mjs'
@@ -734,10 +734,14 @@ async function exportChangesToGit({
   return newCommit
 }
 
-function generateBranchName() {
-  const d = new Date()
+// overleaf-YYYY-MM-DD-HHMMSS-xxxxxx: the random suffix keeps two conflicts in
+// the same second from asking GitHub for a branch that already exists, which
+// would stop the sync with an error.
+export function generateBranchName(date = new Date()) {
   const pad = n => `${n}`.padStart(2, '0')
-  return `overleaf-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  const time = `${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
+  return `overleaf-${day}-${time}-${randomBytes(3).toString('hex')}`
 }
 
 async function getGitBlobMap(token, repoFullName, commit) {

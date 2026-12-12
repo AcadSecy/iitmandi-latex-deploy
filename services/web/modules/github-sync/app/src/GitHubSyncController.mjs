@@ -1,10 +1,10 @@
+import crypto from 'node:crypto'
 import { expressify } from '@overleaf/promise-utils'
 import logger from '@overleaf/logger'
 import Settings from '@overleaf/settings'
 import OError from '@overleaf/o-error'
 import HttpErrorHandler from '../../../../app/src/Features/Errors/HttpErrorHandler.mjs'
 import SessionManager from '../../../../app/src/Features/Authentication/SessionManager.mjs'
-import Csrf from '../../../../app/src/infrastructure/Csrf.mjs'
 import GitHubSyncHandler from './GitHubSyncHandler.mjs'
 import TokenManager from './TokenManager.mjs'
 import api from './GitHubApiClient.mjs'
@@ -82,25 +82,81 @@ async function getMergeOverview(req, res) {
   }
 }
 
+// GitHub's naming rules: an owner is up to 39 letters, digits and single
+// hyphens; a repository name is up to 100 letters, digits, '.', '-' and '_'.
+const REPO_FULL_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}\/[A-Za-z0-9._-]{1,100}$/
+
+function isRepoFullName(value) {
+  return (
+    typeof value === 'string' &&
+    REPO_FULL_NAME.test(value) &&
+    !/\/\.{1,2}$/.test(value)
+  )
+}
+
+// A branch name git accepts (git check-ref-format), kept short
+function isBranchName(value) {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= 255 &&
+    // no control characters, space or ~ ^ : ? * [ \
+    !/[\u0000-\u0020\u007f~^:?*[\\]/.test(value) &&
+    !/^[-/.]|[/.]$|\.\.|\/\/|@\{|\.lock$|\/\./.test(value) &&
+    value !== '@'
+  )
+}
+
+// Statuses an import failure may report to the browser; anything else is 500
+const IMPORT_ERROR_STATUSES = new Set([401, 403, 404, 413, 429])
+
 // Import a GitHub repository as a new project
 async function importRepo(req, res) {
   const userId = SessionManager.getLoggedInUserId(req.session)
-  const { name, fullName, defaultBranchName } = req.body
+  const { name, fullName, defaultBranchName } = req.body || {}
+
+  if (
+    typeof name !== 'string' ||
+    !name.trim() ||
+    !isRepoFullName(fullName) ||
+    !isBranchName(defaultBranchName)
+  ) {
+    return res.status(400).json({ message: 'Invalid repository' })
+  }
 
   try {
     const projectId = await GitHubSyncHandler.importRepo(userId, name, fullName, defaultBranchName)
     res.json({ projectId })
   } catch (error) {
-    logger.error({ error, userId }, 'Failed to import git repository from server')
-    res.status(error.status || 500).json({ message: error.message })
+    // the status is in the error's info (OError), not on the error itself
+    const status = OError.getFullInfo(error)?.status
+    logger.error({ err: error, userId, status }, 'Failed to import git repository from server')
+    if (IMPORT_ERROR_STATUSES.has(status)) {
+      return res.status(status).json({ message: error.message })
+    }
+    res.status(500).json({ message: 'Failed to import the repository' })
   }
 }
 
-// Redirect user to Git server OAuth2 authorization URL
+// Redirect user to Git server OAuth2 authorization URL.
+// The state is a single-use random value kept in the session. It is not the
+// session's CSRF token, which would otherwise travel to GitHub and back in
+// URLs, and so into browser history and proxy logs.
 async function oauth2(req, res) {
+  const state = crypto.randomBytes(32).toString('hex')
+  req.session.githubSyncOAuthState = state
   const oauth2Url = api.getOAuth2Url()
-  oauth2Url.searchParams.append('state', req.csrfToken())
+  oauth2Url.searchParams.append('state', state)
   res.redirect(oauth2Url.toString())
+}
+
+function consumeOAuthState(session, state) {
+  const expected = session.githubSyncOAuthState
+  delete session.githubSyncOAuthState
+  if (typeof expected !== 'string' || typeof state !== 'string') return false
+  const a = Buffer.from(expected)
+  const b = Buffer.from(state)
+  return a.length === b.length && crypto.timingSafeEqual(a, b)
 }
 
 // callback
@@ -108,10 +164,12 @@ async function oauth2Callback(req, res) {
   const userId = SessionManager.getLoggedInUserId(req.session)
   const { code, state } = req.query
 
-  try {
-    await Csrf.promises.validateToken(state, req.session)
-  } catch {
-    HttpErrorHandler.forbidden(req, res, 'Invalid CSRF token')
+  if (!consumeOAuthState(req.session, state)) {
+    HttpErrorHandler.forbidden(req, res, 'Invalid OAuth state')
+    return
+  }
+  if (typeof code !== 'string' || !code) {
+    HttpErrorHandler.badRequest(req, res, 'Failed to obtain access token from Git server')
     return
   }
 

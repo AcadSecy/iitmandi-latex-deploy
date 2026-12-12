@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import Path from 'node:path'
+import { Readable } from 'node:stream'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import Settings from '@overleaf/settings'
+import ProjectUploadManager from '../../../../app/src/Features/Uploads/ProjectUploadManager.mjs'
 import ProjectGetter from '../../../../app/src/Features/Project/ProjectGetter.mjs'
 import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
 import api from '../../app/src/GitHubApiClient.mjs'
@@ -16,7 +22,9 @@ vi.mock('../../../../app/src/Features/Project/ProjectGetter.mjs', () => ({
 vi.mock('../../../../app/src/Features/User/UserGetter.mjs', () => ({
   default: { promises: { getUserEmail: vi.fn() } },
 }))
-vi.mock('../../../../app/src/Features/Uploads/ProjectUploadManager.mjs', () => ({ default: {} }))
+vi.mock('../../../../app/src/Features/Uploads/ProjectUploadManager.mjs', () => ({
+  default: { promises: { createProjectFromZipArchiveWithName: vi.fn() } },
+}))
 vi.mock('../../../../app/src/Features/DocumentUpdater/DocumentUpdaterHandler.mjs', () => ({
   default: { promises: { flushProjectToMongo: vi.fn() } },
 }))
@@ -32,6 +40,7 @@ vi.mock('../../app/src/GitHubApiClient.mjs', () => ({
     createCommit: vi.fn(),
     updateBranch: vi.fn(),
     listNewCommitsWithStatus: vi.fn(),
+    getRepoZipball: vi.fn(),
   },
 }))
 vi.mock('../../app/src/HistoryManager.mjs', () => ({
@@ -122,5 +131,53 @@ describe('GitHubSyncHandler private repository access', function () {
   it('checks caller access before returning the merge overview', async function () {
     await assert.rejects(Handler.getMergeOverview('editor', 'project'), PermissionDeniedError)
     expect(api.listNewCommitsWithStatus).not.toHaveBeenCalled()
+  })
+})
+
+describe('GitHubSyncHandler import', function () {
+  beforeEach(function () {
+    Settings.path = { dumpFolder: fs.mkdtempSync(Path.join(os.tmpdir(), 'github-import-')) }
+    Settings.maxUploadSize = 1024
+    TokenManager.getUserToken.mockResolvedValue('student-token')
+    api.getBranchHead.mockResolvedValue('repo-head')
+  })
+
+  afterEach(function () {
+    fs.rmSync(Settings.path.dumpFolder, { recursive: true, force: true })
+    delete Settings.path
+    delete Settings.maxUploadSize
+  })
+
+  it('stops a repository archive larger than a project upload and leaves nothing behind', async function () {
+    api.getRepoZipball.mockResolvedValue(Readable.from([Buffer.alloc(600), Buffer.alloc(600)]))
+
+    const error = await Handler.importRepo('student', 'Thesis', 'fixture/repo', 'main').catch(
+      err => err
+    )
+
+    expect(error.message).toBe('Repository is too large to import')
+    expect(error.info.status).toBe(413)
+    expect(ProjectUploadManager.promises.createProjectFromZipArchiveWithName).not.toHaveBeenCalled()
+    expect(SyncStateManager.createProjectState).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(fs.readdirSync(Settings.path.dumpFolder)).to.deep.equal([]))
+  })
+
+  it('imports an archive within the limit and records the branch head', async function () {
+    api.getRepoZipball.mockResolvedValue(Readable.from([Buffer.alloc(600)]))
+    ProjectUploadManager.promises.createProjectFromZipArchiveWithName.mockResolvedValue({
+      project: { _id: 'new-project' },
+    })
+    HistoryManager.latestVersion.mockResolvedValue(3)
+
+    expect(await Handler.importRepo('student', 'Thesis', 'fixture/repo', 'main')).toBe(
+      'new-project'
+    )
+    expect(SyncStateManager.createProjectState).toHaveBeenCalledExactlyOnceWith('new-project', {
+      repoFullName: 'fixture/repo',
+      mergeStatus: 'clean',
+      lastSyncCommit: 'repo-head',
+      defaultBranchName: 'main',
+      lastSyncVersion: 3,
+    })
   })
 })
