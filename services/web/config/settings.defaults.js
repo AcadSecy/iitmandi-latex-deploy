@@ -930,6 +930,12 @@ module.exports = {
     fileName: 'iitmandi-logo.jpg',
   },
 
+  // Handwriting-to-LaTeX pilot (modules/handwriting-input). Off by default.
+  handwriting: {
+    enabled: process.env.HANDWRITING_ENABLED === 'true',
+    recognizerUrl: process.env.HANDWRITING_RECOGNIZER_URL || '',
+  },
+
   // "Ask AI" buttons in the editor toolbar and on compile errors open an
   // outside assistant beside the editor (modules/ask-ai). `url` ends with the
   // query parameter that takes the prompt. Empty turns the buttons off.
@@ -1155,6 +1161,10 @@ module.exports = {
         __dirname,
         '../modules/iitmandi-logo/frontend/js/components/iitmandi-logo-controller.tsx'
       ),
+      Path.resolve(
+        __dirname,
+        '../modules/handwriting-input/frontend/js/components/handwriting-controller.tsx'
+      ),
     ],
     pdfLogEntryHeaderActionComponents: [
       Path.resolve(
@@ -1202,6 +1212,10 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/iitmandi-logo/frontend/js/components/iitmandi-logo-toolbar-button.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/handwriting-input/frontend/js/components/handwriting-toolbar-button.tsx'
       ),
     ],
     sourceEditorToolbarComponents: [],
@@ -1410,6 +1424,7 @@ module.exports = {
     'symbol-palette',
     'reference-picker',
     'slash-insert',
+    'handwriting-input',
     'track-changes',
     'authentication/ldap',
     'authentication/saml',

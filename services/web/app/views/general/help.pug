@@ -345,6 +345,22 @@ block content
 							li
 								| With managed assistance, review any suggested replacement before choosing Apply. Undo restores the original text. If the document changes while waiting, select it again for a fresh suggestion.
 
+					if settings.handwriting && settings.handwriting.enabled
+						h2.h3#handwriting Handwriting to LaTeX
+						ul
+							li
+								strong Handwriting to LaTeX
+								|
+								| in the editor toolbar of a LaTeX file opens a panel. Write one formula with a pen, finger or mouse. After a short pause the panel shows the LaTeX it recognized and a typeset preview.
+							li
+								| The recognized LaTeX can be wrong, especially for similar-looking symbols. Check the preview and correct the LaTeX field before inserting. If the preview cannot show the formula, Insert stays off until you fix it.
+							li
+								strong Insert
+								|
+								| puts the LaTeX at the cursor as it is, replacing any selected text, so put the cursor inside math first, for example between #[code $ $] or in an #[code equation] environment. One Undo removes it. Copy puts it on the clipboard instead.
+							li
+								| You can also type LaTeX in the field without writing anything. The panel only opens in projects you can edit.
+
 					if settings.editorPlaces && settings.editorPlaces.limit > 0
 						h2.h3#editor-waiting-room When the editor is full
 						ul
