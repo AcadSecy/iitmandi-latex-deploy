@@ -4,6 +4,7 @@ import io
 import json
 import os
 from contextlib import redirect_stdout
+import datetime
 from pathlib import Path
 import subprocess
 import sys
@@ -233,6 +234,53 @@ class BackupStore(MonitorCase):
         self.assertEqual(reading['future_backup_snapshots'], ['20990101T000000Z'])
         self.assertEqual(len(reading['alerts']), 1)
         self.assertIn('dated in the future', reading['alerts'][0])
+
+
+class DeploymentHold(MonitorCase):
+    """A hold placed with deploy.py --hold is shown, and alerts once forgotten."""
+
+    def place_hold(self, hours_ago, reason='rollback to abc123; ask the admin'):
+        placed = datetime.datetime.fromtimestamp(self.host.now - hours_ago * HOUR, datetime.timezone.utc)
+        (self.host.root / 'deploy').mkdir(exist_ok=True)
+        (self.host.root / 'deploy/hold').write_text(placed.strftime('%Y-%m-%dT%H:%M:%S%z ') + reason + '\n')
+
+    def test_recent_hold_is_shown_but_healthy(self):
+        self.place_hold(1)
+        healthy, _ = self.host.check()
+        self.assertTrue(healthy)
+        hold = self.host.health()['deploy_hold']
+        self.assertEqual(hold['reason'], 'rollback to abc123; ask the admin')
+        self.assertAlmostEqual(hold['age_hours'], 1 + 5 / 60, places=2)
+
+    def test_no_hold_is_null(self):
+        self.host.check()
+        self.assertIsNone(self.host.health()['deploy_hold'])
+
+    def test_forgotten_hold_alerts_and_clears_on_resume(self):
+        self.place_hold(24)
+        self.host.check()
+        self.host.check()
+        [alert] = self.host.notices()
+        self.assertEqual(alert['new'], ['deploy-hold'])
+        self.assertIn('deployments held for more than 24 hours', alert['text'])
+        self.assertIn('deployment hold: placed 24.2 h ago: rollback to abc123; ask the admin', alert['text'])
+
+        (self.host.root / 'deploy/hold').unlink()
+        self.host.check()
+        self.host.check()
+        alert, recovery = self.host.notices()
+        self.assertEqual(recovery['resolved'], ['deploy-hold'])
+        self.assertNotIn('deployment hold:', recovery['text'])
+
+    def test_hold_without_a_time_uses_the_file_time(self):
+        (self.host.root / 'deploy').mkdir(exist_ok=True)
+        path = self.host.root / 'deploy/hold'
+        path.write_text('placed by hand\n')
+        os.utime(path, (self.host.now - 30 * HOUR, self.host.now - 30 * HOUR))
+        self.host.check()
+        hold = self.host.health()['deploy_hold']
+        self.assertEqual(hold['reason'], 'placed by hand')
+        self.assertIn('deploy-hold', self.host.state()['problems'])
 
 
 class Deduplication(MonitorCase):

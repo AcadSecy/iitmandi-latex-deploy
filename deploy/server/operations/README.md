@@ -327,6 +327,14 @@ checked on loopback and a binding to one address on that address. A
 is missing or publishes nothing, it falls back to `http://127.0.0.1:8080/status`.
 Each reading in `health.json` lists the URLs it checked under `status_urls`.
 
+A deployment hold (`deploy.py --hold`) is shown as `deploy_hold` in
+`health.json`, with when it was placed and why, and in every notice. It is a
+problem only once it has lasted 24 hours, because staging is not deployed
+until `deploy.py --resume`. The rotation checks from `backup.py` have their own
+keys: `backup-snapshot` (the last successful snapshot is gone),
+`backup-partial` (failed attempts kept for review) and `backup-future`
+(snapshots dated in the future, which rotation never deletes).
+
 To exercise the monitor without the live service, point it at a disposable
 directory and stack with `LATEX_ROOT`, `MONITOR_STATUS_URL` (used instead of
 the published port) and `MONITOR_CONTAINERS` (comma-separated, app container
@@ -362,14 +370,16 @@ As root, with the snapshot copied to `SNAP` on the new host:
    tag` it as `TEX_LIVE_DOCKER_IMAGE` from `server.env`, as `deploy.py` does.
    Pull mongo:8.0, redis:7.4-alpine and glauth/glauth:v2.5.4. This took 525 s
    in the drill, longer than the data steps.
-3. `tar -xpzf SNAP/compose.tar.gz -C /srv/iitmandi-latex`, then `chmod 644
-   compose/mongodb-init-replica-set.js` (mongo reads it as uid 999 on an empty
-   data directory) and write the new host's address into
-   `compose/site-url.env`. Snapshots taken so far carry the old address and
-   the script as 0600.
+3. `tar -xpzf SNAP/compose.tar.gz -C /srv/iitmandi-latex` and write the new
+   host's address into `compose/site-url.env`; the snapshot carries the old
+   one. Run `python3 operations/verify-backup.py --config
+   /srv/iitmandi-latex/compose` and fix what it reports. Snapshots taken
+   before `deploy.py` installed `compose/mongodb-init-replica-set.js` as 0644
+   carry it as 0600: `chmod 644` it, since mongo reads it as uid 999 on an
+   empty data directory.
 4. `mkdir -p data/app && tar -xpzf SNAP/app.tar.gz --numeric-owner -C data/app`.
-5. Redis: copy `SNAP/redis.rdb` to `data/redis/dump.rdb` in an empty
-   directory and start `redis:7.4-alpine` on it once with `redis-server
+5. Redis: copy `SNAP/redis.rdb` to `data/redis/dump.rdb` (owner 999) in an
+   empty directory and start `redis:7.4-alpine` on it once with `redis-server
    --appendonly no`. Check `redis-cli DBSIZE`, run `redis-cli CONFIG SET
    appendonly yes`, wait until `redis-cli INFO persistence` shows
    `aof_rewrite_in_progress:0`, then `redis-cli SHUTDOWN`. Do not start the

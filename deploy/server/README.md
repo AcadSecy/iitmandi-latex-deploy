@@ -100,7 +100,11 @@ install its tested commit with `python3 /srv/iitmandi-latex/deploy.py --commit
 
 `server.env` preserves the existing login policy, quotas and retention.
 The app has 8 GiB/8 CPUs, MongoDB 4 GiB with a 2 GiB cache, and four parallel
-compiles. Redis retains AOF persistence and has no eviction or memory cap.
+compiles (`COMPILE_QUEUE_SLOTS` in `server.env`). The Institute server also
+runs the capacity override in `operations/capacity.override.yml`, installed as
+`compose/docker-compose.override.yml`, which raises that to eight; see the
+[operations README](operations/README.md). Redis retains AOF persistence and
+has no eviction or memory cap.
 MongoDB, Redis and LDAP publish no host ports. Each compile has no network
 and sees only its project's files.
 
@@ -193,8 +197,8 @@ must pass every layer, so the smallest limit wins. Measured on 7 December
 | Layer | Limit | Over the limit |
 | --- | --- | --- |
 | Upload dialogs in the browser | `MAX_UPLOAD_SIZE` MiB per file | Nothing is sent. The dialog says "*name* exceeds maximum allowed size of 12 MB". |
-| Institute proxy | 13,107,200 bytes per request (12.5 MiB) | Apache's 413 page. The project dialog shows only "Upload failed", the editor's "Sorry, something went wrong". |
-| App's nginx | `MAX_UPLOAD_SIZE` MiB per request | nginx's 413 page. |
+| Institute proxy | 13,107,200 bytes per request (12.5 MiB) | Apache's 413 page. The dialogs say "This file is too large to upload. The maximum size is 12 MB." |
+| App's nginx | `MAX_UPLOAD_SIZE` MiB per request | nginx's 413 page, with the same message in the dialogs. |
 | App | `MAX_UPLOAD_SIZE` MiB per file | "File too large" (nginx refuses first). |
 
 `MAX_UPLOAD_SIZE` is 12, so the largest file the dialogs accept still fits
@@ -210,9 +214,12 @@ with `--` at least as long as the browser's form boundary (ModSecurity rule
 200004, "possible unmatched boundary"). Compressed images, PDFs, fonts and
 ZIPs contain such a line by chance, whatever their size: 407 of the 4,421
 fonts, images and documents (20 KB to 12 MiB) in the app image do, mostly
-fonts. The project dialog then shows "Upload failed". The editor's upload
-dialog shows "Session Expired. Redirecting to login page", reloads the
-project, and the file is not added. Request bodies that are not file uploads
+fonts. Apache's 403 is an HTML page, while the app's own 403 (an expired
+session) is plain text, so both upload dialogs tell the two apart: after
+Apache's they say that the network's security filter refused the upload and
+that the user is still logged in, and the file is not added. Before that
+change the editor's dialog showed "Session Expired. Redirecting to login
+page" and reloaded the project. Request bodies that are not file uploads
 are refused (413) from 131,072 bytes. Only the proxy's administrators (DCS)
 can change these.
 
@@ -336,7 +343,11 @@ own start-up check then fails until MongoDB has a primary, and Docker restarts
 the app until it passes.
 
 For a manual rollback, place a hold first, then install the previous
-commit, the tag of `previous_image` in `last-success.json`:
+commit, the tag of `previous_image` in `last-success.json`. That is null when
+there was nothing to fall back to: on a first install, a redeploy of the same
+image, or when the earlier image was no longer on the host. Then take the tag
+from `LATEX_IMAGE` in the `.env` of an earlier
+`/srv/iitmandi-latex/deploy/before-*/compose` copy.
 
 ```
 python3 /srv/iitmandi-latex/deploy.py --hold "reason and who to ask"
@@ -350,7 +361,10 @@ shows the unmet condition), and `deploy.py` without `--commit` does not
 follow `staging`. A reboot, re-enabling the timer or a rollback to a commit
 whose `deploy.py` predates `--hold` does not lift it. `--commit` still
 deploys during a hold and, if a timer run is deploying, waits for it to
-finish.
+finish. The nightly backup (03:15 IST) holds the same lock, so a `--commit`
+started during it waits until the backup has finished. `monitor.py` shows the
+hold in `operations/health.json` and raises an alert once it has lasted 24
+hours, so a forgotten hold does not keep `staging` from deploying unnoticed.
 
 `--commit` needs ghcr.io, GitHub and 15 GiB free; without them it stops
 before it changes `compose/`. Then roll back by hand while the hold is in
@@ -359,7 +373,9 @@ place, if the previous app and compile images are still on the host: copy
 from the `config_backup` in `last-success.json`, set `LATEX_IMAGE` in
 `compose/.env` to `previous_image`, tag the image in the previous image's
 `org.iitmandi.compile-image` label as the `TEX_LIVE_DOCKER_IMAGE` of
-`server.env`, and run `docker compose up -d` in `compose/`.
+`server.env`, and run `docker compose up -d` in `compose/`. Copy back only
+those files: copying the whole backup also reverts anything edited in
+`compose/` since that deployment, such as `docker-compose.override.yml`.
 
 After `staging` is fixed, run `deploy.py --resume`, or delete the hold file
 if the installed `deploy.py` predates `--resume`. The next timer run, within
