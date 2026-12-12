@@ -1150,6 +1150,10 @@ module.exports = {
         __dirname,
         '../modules/full-project-search/frontend/js/extensions/replace-in-document.ts'
       ),
+      Path.resolve(
+        __dirname,
+        '../modules/paste-table/frontend/js/extensions/paste-table.ts'
+      ),
     ],
     sourceEditorVisualExtensions: [],
     sourceEditorComponents: [
