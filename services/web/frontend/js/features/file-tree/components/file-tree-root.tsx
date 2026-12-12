@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import withErrorBoundary from '../../../infrastructure/error-boundary'
 import { useProjectContext } from '../../../shared/context/project-context'
 import { useFileTreeData } from '../../../shared/context/file-tree-data-context'
@@ -20,6 +20,14 @@ import classnames from 'classnames'
 import { pathInFolder } from '@/features/file-tree/util/path'
 import { FileTreeFindResult } from '@/features/ide-react/types/file-tree'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
+import {
+  FileTreeFilterProvider,
+  useFileTreeFilter,
+} from '../contexts/file-tree-filter'
+import FileTreeFilterInput from './file-tree-filter-input'
+import { entityIds, filterFolder } from '../util/filter-tree'
+import { useFileTreeSelectable } from '../contexts/file-tree-selectable'
+import { useTranslation } from 'react-i18next'
 
 const FileTreeRoot = React.memo<{
   onSelect: () => void
@@ -103,12 +111,15 @@ const FileTreeRoot = React.memo<{
           onSelect={onSelect}
           fileTreeContainer={fileTreeContainer}
         >
-          {disconnectedOverlay && <div className="disconnected-overlay" />}
-          <FileTreeToolbar />
-          <FileTreeContextMenu />
-          <FileTreeInner>
-            <FileTreeRootFolder onDelete={onDelete} />
-          </FileTreeInner>
+          <FileTreeFilterProvider>
+            {disconnectedOverlay && <div className="disconnected-overlay" />}
+            <FileTreeToolbar />
+            <FileTreeFilterInput />
+            <FileTreeContextMenu />
+            <FileTreeInner>
+              <FileTreeRootFolder onDelete={onDelete} />
+            </FileTreeInner>
+          </FileTreeFilterProvider>
           <FileTreeModalDelete />
           <FileTreeModalCreateFile />
           <FileTreeModalCreateFolder />
@@ -125,7 +136,28 @@ function FileTreeRootFolder({
   onDelete: (entity: FileTreeFindResult, isFileRestore?: boolean) => void
 }) {
   useFileTreeSocketListener(onDelete)
+  const { t } = useTranslation()
   const { fileTreeData } = useFileTreeData()
+  const { normalizedFilter } = useFileTreeFilter()
+
+  const visibleTree = useMemo(
+    () => filterFolder(fileTreeData, normalizedFilter),
+    [fileTreeData, normalizedFilter]
+  )
+
+  // Keep only visible files selected while filtering, so that delete, move
+  // and drag never act on files the user cannot see
+  const { selectedEntityIds, select } = useFileTreeSelectable()
+  useEffect(() => {
+    if (!normalizedFilter || !visibleTree) {
+      return
+    }
+    const visibleIds = entityIds(visibleTree)
+    const kept = [...selectedEntityIds].filter(id => visibleIds.has(id))
+    if (kept.length !== selectedEntityIds.size) {
+      select(kept)
+    }
+  }, [normalizedFilter, visibleTree, selectedEntityIds, select])
 
   const { isOver, dropRef } = useDroppable(fileTreeData._id)
 
@@ -138,10 +170,15 @@ function FileTreeRootFolder({
   return (
     <>
       <FileTreeDraggablePreviewLayer isOver={isOver} {...dragLayer} />
+      {visibleTree === null && (
+        <p className="file-tree-filter-empty" role="status">
+          {t('file_tree_filter_no_matches')}
+        </p>
+      )}
       <FileTreeFolderList
-        folders={fileTreeData.folders}
-        docs={fileTreeData.docs}
-        files={fileTreeData.fileRefs}
+        folders={visibleTree?.folders ?? []}
+        docs={visibleTree?.docs ?? []}
+        files={visibleTree?.fileRefs ?? []}
         classes={{
           root: classnames('file-tree-list', {
             'file-tree-dragging': dragLayer.isDragging,

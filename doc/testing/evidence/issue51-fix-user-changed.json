@@ -1,0 +1,843 @@
+{
+  "issue": 51,
+  "date": "2026-12-11",
+  "image": "ghcr.io/acadsecy/iitmandi-latex-server:aa8c2a555a830a1d9c8b56a28309f8246bd816c3",
+  "changes_mounted": [
+    "services/real-time/app/js/Router.js from this branch",
+    "the editor bundle with the two connection-manager.ts changes applied by hand (userId in the socket query, user changed as a session end); the dialog text change was not applied to the bundle"
+  ],
+  "real_time_integration_check": {
+    "how": "published image, real-time service against Redis and a stand-in web API; sessions written to Redis and signed as the web service signs them",
+    "web_join_called_means": "real-time asked the web service to join the project",
+    "results": [
+      {
+        "case": "page opened by the signed-in account",
+        "before": "joined",
+        "with_change": "joined as owner; web join called: true"
+      },
+      {
+        "case": "page sends no expected user (loaded before the change)",
+        "before": "joined",
+        "with_change": "joined as owner; web join called: true"
+      },
+      {
+        "case": "page opened by another account",
+        "before": "joined",
+        "with_change": "rejected: user changed; web join called: false"
+      },
+      {
+        "case": "page opened signed out, an account is now signed in",
+        "before": "joined",
+        "with_change": "rejected: user changed; web join called: false"
+      },
+      {
+        "case": "signed-out page with a share link, still signed out",
+        "before": null,
+        "with_change": "joined as owner; web join called: true"
+      },
+      {
+        "case": "page opened signed in, the session is now signed out with a share link",
+        "before": null,
+        "with_change": "rejected: user changed; web join called: false"
+      },
+      {
+        "case": "no session cookie at all",
+        "before": "rejected: invalid session",
+        "with_change": "rejected: invalid session; web join called: false"
+      }
+    ]
+  },
+  "matrix_full_run": {
+    "summary": {
+      "pass": 96,
+      "fail": 1,
+      "observed": 15
+    },
+    "note": "The one failure is S6b, a fixture fault: its replacement lines shared text with the line they replaced, so the owner's change reached the server as the single letter B. The fixture was corrected and S6 and S6b ran again (matrix_s6_rerun).",
+    "results": [
+      {
+        "id": "setup",
+        "check": "owner invites collaborator through the invite route (readAndWrite)",
+        "result": "PASS",
+        "detail": "status 200"
+      },
+      {
+        "id": "setup",
+        "check": "collaborator accepted the invite from the dashboard notification",
+        "result": "PASS",
+        "detail": "privileges readAndWrite"
+      },
+      {
+        "id": "setup",
+        "check": "collaborator editor opened main.tex writable",
+        "result": "PASS",
+        "detail": "doc main.tex"
+      },
+      {
+        "id": "S1-short-outage",
+        "check": "no local-copy button while connected with acknowledged edits",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S1-short-outage",
+        "check": "disconnected warning names the document",
+        "result": "PASS",
+        "detail": "Changes to main.tex are waiting to sync."
+      },
+      {
+        "id": "S1-short-outage",
+        "check": "server copy lacks the offline edit during the outage",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S1-short-outage",
+        "check": "synthetic beforeunload is cancelled while edits are unsaved",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S1-short-outage",
+        "check": "real navigation away raises the browser leave-page dialog and staying keeps the editor",
+        "result": "PASS",
+        "detail": "dialogs [\"beforeunload\"] url /project/6b1b9fa9d4d9d1972d96e380"
+      },
+      {
+        "id": "S1-short-outage",
+        "check": "download file name is unsaved-main.tex",
+        "result": "PASS",
+        "detail": "unsaved-main.tex"
+      },
+      {
+        "id": "S1-short-outage",
+        "check": "download bytes equal expected local text (server text before outage plus offline line)",
+        "result": "PASS",
+        "detail": "download 5635 bytes, expected 5635"
+      },
+      {
+        "id": "S1-short-outage",
+        "check": "download bytes equal the live editor buffer",
+        "result": "PASS",
+        "detail": "editor 5635 bytes"
+      },
+      {
+        "id": "S1-short-outage",
+        "check": "download is UTF-8 without BOM and round-trips the multi-byte marker (BMP characters kept, emoji shown as U+FFFD by the editor before buffering)",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S1-short-outage",
+        "check": "after reconnect the server copy is byte-identical to the downloaded file",
+        "result": "PASS",
+        "detail": "server 5635 bytes"
+      },
+      {
+        "id": "S1-short-outage",
+        "check": "offline edit saved exactly once",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S1-short-outage",
+        "check": "local-copy button and warning clear after the edit is acknowledged",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S1-short-outage",
+        "check": "beforeunload no longer cancelled once saved",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S3-no-buffer",
+        "check": "disconnected for 17 s with no edits: no unsaved warning and no download offered",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S3-no-buffer",
+        "check": "beforeunload not cancelled with no buffered edits",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S4-inflight-only",
+        "check": "edit was sent to the server socket and withheld (in flight, no ack)",
+        "result": "PASS",
+        "detail": "withheld frames 1"
+      },
+      {
+        "id": "S4-inflight-only",
+        "check": "while still connected, the saving warning appears after 15 s with a download action",
+        "result": "PASS",
+        "detail": "warning Saving main.tex... (15 seconds of unsaved changes) Download local copy"
+      },
+      {
+        "id": "S4-inflight-only",
+        "check": "in-flight-only download is byte-identical to the local buffer",
+        "result": "PASS",
+        "detail": "5663 vs 5663"
+      },
+      {
+        "id": "S4-inflight-only",
+        "check": "server lacks the in-flight edit before release",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S4-inflight-only",
+        "check": "released in-flight op saved exactly once and server equals download",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S4-inflight-only",
+        "check": "download action cleared after acknowledgement",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S2-two-account-conflict",
+        "check": "offline download holds only the local view (own edit, not the concurrent server edit)",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S2-two-account-conflict",
+        "check": "after reconnect both edits are on the server exactly once",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S2-two-account-conflict",
+        "check": "server ZIP main.tex is byte-identical to the live server document",
+        "result": "PASS",
+        "detail": "zip 5712 bytes"
+      },
+      {
+        "id": "S2-two-account-conflict",
+        "check": "both editors converge on the server text",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S2-two-account-conflict",
+        "check": "after reload both edits persist",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S9-different-document",
+        "check": "selecting sample.bib while main.tex has unsaved edits offline",
+        "result": "OBSERVED",
+        "detail": "loading panel over the editor: true; open doc sample.bib"
+      },
+      {
+        "id": "S9-different-document",
+        "check": "warning still names main.tex after selecting another document",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S9-different-document",
+        "check": "no warning or download is shown for sample.bib, which has no edits",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S9-different-document",
+        "check": "main.tex copy holds main.tex text after selecting sample.bib",
+        "result": "PASS",
+        "detail": "unsaved-main.tex, 5729 bytes"
+      },
+      {
+        "id": "S9-different-document",
+        "check": "after reconnect main.tex saved once, equal to its download, and sample.bib opened",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S9-different-document",
+        "check": "only sample.bib is listed as waiting to sync",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S9-different-document",
+        "check": "sample.bib copy is named unsaved-sample.bib and holds only sample.bib text",
+        "result": "PASS",
+        "detail": "unsaved-sample.bib, 260 bytes"
+      },
+      {
+        "id": "S9-different-document",
+        "check": "sample.bib saved once after reconnect and equals its download",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S9-different-document",
+        "check": "no download remains after both documents are acknowledged",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S5-longer-outage",
+        "check": "editor locks read-only after the unsaved threshold",
+        "result": "PASS",
+        "detail": "locked after ~32 s, contenteditable=false"
+      },
+      {
+        "id": "S5-longer-outage",
+        "check": "download still offered and byte-identical while locked",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S5-longer-outage",
+        "check": "after 75 s offline the download is still byte-identical",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S5-longer-outage",
+        "check": "beforeunload still cancelled after 75 s offline",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S5-longer-outage",
+        "check": "no out-of-sync modal during a pending-only outage",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S5-longer-outage",
+        "check": "after the long outage the edit is saved exactly once and the server equals the download",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S5-longer-outage",
+        "check": "lock released and download cleared after save",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S5b-inflight-longer-outage",
+        "check": "download offered for an edit in flight when the network dropped",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S5b-inflight-longer-outage",
+        "check": "state 52 s after an unacknowledged in-flight edit",
+        "result": "OBSERVED",
+        "detail": "out-of-sync text visible: true; local-copy button present: false"
+      },
+      {
+        "id": "S5b-inflight-longer-outage",
+        "check": "out-of-sync dialog exposes the local text",
+        "result": "PASS",
+        "detail": "textarea contains marker: true"
+      },
+      {
+        "id": "S5b-inflight-longer-outage",
+        "check": "server copy after reopening",
+        "result": "OBSERVED",
+        "detail": "in-flight edit on server: false (count 0)"
+      },
+      {
+        "id": "S5b-inflight-longer-outage",
+        "check": "in-flight edit is never duplicated",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S6-forced-reload",
+        "check": "download holds the local overlapping replacement",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S6-forced-reload",
+        "check": "beforeunload cancelled before the forced reload",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S6-forced-reload",
+        "check": "forced reload while offline",
+        "result": "OBSERVED",
+        "detail": "dialogs [\"beforeunload\"]"
+      },
+      {
+        "id": "S6-forced-reload",
+        "check": "after reload the server text wins: owner replacement kept, discarded local replacement absent",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S6-forced-reload",
+        "check": "no download offered after the reload",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S6-forced-reload",
+        "check": "no unsaved text persisted in localStorage, sessionStorage, IndexedDB or Cache Storage",
+        "result": "PASS",
+        "detail": "{\"entries\":12,\"idbDatabases\":0,\"hits\":[],\"cacheHits\":0}"
+      },
+      {
+        "id": "S6b-overlap-no-reload",
+        "check": "offline download holds the local replacement only",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S6b-overlap-no-reload",
+        "check": "first line after both replacements meet",
+        "result": "OBSERVED",
+        "detail": "\"% R51-S6B-COLLABB\""
+      },
+      {
+        "id": "S6b-overlap-no-reload",
+        "check": "both replacements are on the server exactly once and the old line is gone",
+        "result": "FAIL",
+        "detail": ""
+      },
+      {
+        "id": "S6b-overlap-no-reload",
+        "check": "the rest of the document is unchanged",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S6b-overlap-no-reload",
+        "check": "both editors converge on the server text without a reload",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S6b-overlap-no-reload",
+        "check": "server ZIP main.tex is byte-identical to the server document",
+        "result": "PASS",
+        "detail": "zip 5747 bytes"
+      },
+      {
+        "id": "S6b-overlap-no-reload",
+        "check": "warning and download clear once the edit is acknowledged",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S6b-overlap-no-reload",
+        "check": "after a later reload the merged text persists",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S7-read-only-transition",
+        "check": "download offered while offline before the access change is known",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S7-read-only-transition",
+        "check": "owner changes collaborator to read-only through the permissions route",
+        "result": "PASS",
+        "detail": "status 204"
+      },
+      {
+        "id": "S7-read-only-transition",
+        "check": "read-only collaborator edit was not applied to the server",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S7-read-only-transition",
+        "check": "modal shown after reconnecting as read-only",
+        "result": "OBSERVED",
+        "detail": "Out of sync Sorry, this file has gone out of sync and we need to do a full refresh. Please see this help guide for more information Show Local File Contents Reload editor"
+      },
+      {
+        "id": "S7-read-only-transition",
+        "check": "collaborator UI after reconnecting as read-only",
+        "result": "OBSERVED",
+        "detail": "download buttons 0; contenteditable false; notices: Out of sync Sorry, this file has gone out of sync and we need to do a full refresh."
+      },
+      {
+        "id": "S7-read-only-transition",
+        "check": "no download offered after the read-only transition is applied",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S7-read-only-transition",
+        "check": "beforeunload no longer cancelled once the read-only state is applied",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S7-read-only-transition",
+        "check": "dialogs while reloading as read-only",
+        "result": "OBSERVED",
+        "detail": "[]"
+      },
+      {
+        "id": "S7-read-only-transition",
+        "check": "after reload the collaborator is read-only with no download",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S8a-revoked-online",
+        "check": "connected collaborator with an unacknowledged edit is offered a local copy",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S8a-revoked-online",
+        "check": "owner removes the collaborator through the members route",
+        "result": "PASS",
+        "detail": "status 204"
+      },
+      {
+        "id": "S8a-revoked-online",
+        "check": "collaborator is told about the removal",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S8a-revoked-online",
+        "check": "no download offered once the removal arrives",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S8a-revoked-online",
+        "check": "withheld edit from the removed collaborator never reached the server",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S8a-revoked-online",
+        "check": "collaborator page after the removal notice",
+        "result": "OBSERVED",
+        "detail": "url /project/6b1b9fa9d4d9d1972d96e380; dialogs [\"beforeunload\",\"beforeunload\"]; download buttons 0"
+      },
+      {
+        "id": "S8a-revoked-online",
+        "check": "owner invites collaborator through the invite route (readAndWrite)",
+        "result": "PASS",
+        "detail": "status 200"
+      },
+      {
+        "id": "S8a-revoked-online",
+        "check": "collaborator accepted the invite from the dashboard notification",
+        "result": "PASS",
+        "detail": "privileges readAndWrite"
+      },
+      {
+        "id": "S10b-account-switch-pending-signed-out",
+        "check": "download offered while offline before the session changes",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S10b-account-switch-pending-signed-out",
+        "check": "first account signs out from another tab",
+        "result": "PASS",
+        "detail": "status 200"
+      },
+      {
+        "id": "S10b-account-switch-pending-signed-out",
+        "check": "editor after reconnecting with the changed session",
+        "result": "OBSERVED",
+        "detail": "modal: Please wait We’re performing maintenance on IIT Mandi LaTeX and you need to wait a moment. Sorry for any inconvenience. The editor will refresh automatically in 0 seconds.; dialogs [\"beforeunload\"]; download buttons 0"
+      },
+      {
+        "id": "S10b-account-switch-pending-signed-out",
+        "check": "no download offered once the server rejects the changed session",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S10b-account-switch-pending-signed-out",
+        "check": "pending edit was not applied to the server under any account",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S10b-account-switch-pending-signed-out",
+        "check": "after signing back in the discarded edit is absent from the editor and the server",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S10b-account-switch-pending-other-account",
+        "check": "download offered while offline before the session changes",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S10b-account-switch-pending-other-account",
+        "check": "first account signs out from another tab",
+        "result": "PASS",
+        "detail": "status 200"
+      },
+      {
+        "id": "S10b-account-switch-pending-other-account",
+        "check": "unrelated account signs in from another tab",
+        "result": "PASS",
+        "detail": "status 200"
+      },
+      {
+        "id": "S10b-account-switch-pending-other-account",
+        "check": "editor after reconnecting with the changed session",
+        "result": "OBSERVED",
+        "detail": "modal: Please wait We’re performing maintenance on IIT Mandi LaTeX and you need to wait a moment. Sorry for any inconvenience. The editor will refresh automatically in 0 seconds.; dialogs [\"beforeunload\"]; download buttons 0"
+      },
+      {
+        "id": "S10b-account-switch-pending-other-account",
+        "check": "no download offered once the server rejects the changed session",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S10b-account-switch-pending-other-account",
+        "check": "pending edit was not applied to the server under any account",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S10b-account-switch-pending-other-account",
+        "check": "after signing back in the discarded edit is absent from the editor and the server",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S10b-account-switch-pending-member-account",
+        "check": "download offered while offline before the session changes",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S10b-account-switch-pending-member-account",
+        "check": "first account signs out from another tab",
+        "result": "PASS",
+        "detail": "status 200"
+      },
+      {
+        "id": "S10b-account-switch-pending-member-account",
+        "check": "project owner, also a member, signs in from another tab",
+        "result": "PASS",
+        "detail": "status 200"
+      },
+      {
+        "id": "S10b-account-switch-pending-member-account",
+        "check": "editor after reconnecting with the changed session",
+        "result": "OBSERVED",
+        "detail": "modal: Please wait We’re performing maintenance on IIT Mandi LaTeX and you need to wait a moment. Sorry for any inconvenience. The editor will refresh automatically in 0 seconds.; dialogs [\"beforeunload\"]; download buttons 0"
+      },
+      {
+        "id": "S10b-account-switch-pending-member-account",
+        "check": "no download offered once the server rejects the changed session",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S10b-account-switch-pending-member-account",
+        "check": "pending edit was not applied to the server under any account",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S10b-account-switch-pending-member-account",
+        "check": "after signing back in the discarded edit is absent from the editor and the server",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S8-revoked",
+        "check": "download offered while offline before revocation is known",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S8-revoked",
+        "check": "owner removes the collaborator through the members route",
+        "result": "PASS",
+        "detail": "status 204"
+      },
+      {
+        "id": "S8-revoked",
+        "check": "revoked collaborator edit was not applied to the server",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S8-revoked",
+        "check": "modal shown after reconnecting once removed",
+        "result": "OBSERVED",
+        "detail": "Please wait We’re performing maintenance on IIT Mandi LaTeX and you need to wait a moment. Sorry for any inconvenience. The editor will refresh automatically in 0 seconds."
+      },
+      {
+        "id": "S8-revoked",
+        "check": "collaborator UI after reconnecting once removed",
+        "result": "OBSERVED",
+        "detail": "url /project/6b1b9fa9d4d9d1972d96e380; download buttons 0; dialogs [\"beforeunload\"]; text: warning Changes to main.tex are waiting to sync. error Disconnected File Edit Insert View Format Help Synthetic reconnect matrix keyboard_arrow_down O history s"
+      },
+      {
+        "id": "S8-revoked",
+        "check": "no download offered after revocation is applied",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S8-revoked",
+        "check": "removed collaborator can no longer open the project",
+        "result": "PASS",
+        "detail": "status 403"
+      },
+      {
+        "id": "S10-different-account",
+        "check": "collaborator signs out",
+        "result": "OBSERVED",
+        "detail": "status 200"
+      },
+      {
+        "id": "S10-different-account",
+        "check": "other account on the same browser sees no unsaved warning or download",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S10-different-account",
+        "check": "no earlier account text in browser storage",
+        "result": "PASS",
+        "detail": "{\"entries\":18,\"idbDatabases\":0,\"hits\":[],\"cacheHits\":0}"
+      },
+      {
+        "id": "S10-different-account",
+        "check": "other account cannot open the first project",
+        "result": "PASS",
+        "detail": "status 403"
+      }
+    ]
+  },
+  "matrix_s6_rerun": {
+    "summary": {
+      "pass": 15,
+      "fail": 0,
+      "observed": 2
+    },
+    "results": [
+      {
+        "id": "setup",
+        "check": "owner invites collaborator through the invite route (readAndWrite)",
+        "result": "PASS",
+        "detail": "status 200"
+      },
+      {
+        "id": "setup",
+        "check": "collaborator accepted the invite from the dashboard notification",
+        "result": "PASS",
+        "detail": "privileges readAndWrite"
+      },
+      {
+        "id": "setup",
+        "check": "collaborator editor opened main.tex writable",
+        "result": "PASS",
+        "detail": "doc main.tex"
+      },
+      {
+        "id": "S6-forced-reload",
+        "check": "download holds the local overlapping replacement",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S6-forced-reload",
+        "check": "beforeunload cancelled before the forced reload",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S6-forced-reload",
+        "check": "forced reload while offline",
+        "result": "OBSERVED",
+        "detail": "dialogs [\"beforeunload\"]"
+      },
+      {
+        "id": "S6-forced-reload",
+        "check": "after reload the server text wins: owner replacement kept, discarded local replacement absent",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S6-forced-reload",
+        "check": "no download offered after the reload",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S6-forced-reload",
+        "check": "no unsaved text persisted in localStorage, sessionStorage, IndexedDB or Cache Storage",
+        "result": "PASS",
+        "detail": "{\"entries\":11,\"idbDatabases\":0,\"hits\":[],\"cacheHits\":0}"
+      },
+      {
+        "id": "S6b-overlap-no-reload",
+        "check": "offline download holds the local replacement only",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S6b-overlap-no-reload",
+        "check": "first line after both replacements meet",
+        "result": "OBSERVED",
+        "detail": "\"%s6b collab side%s6b owner side\""
+      },
+      {
+        "id": "S6b-overlap-no-reload",
+        "check": "both replacements are on the server exactly once and the old line is gone",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S6b-overlap-no-reload",
+        "check": "the rest of the document is unchanged",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S6b-overlap-no-reload",
+        "check": "both editors converge on the server text without a reload",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S6b-overlap-no-reload",
+        "check": "server ZIP main.tex is byte-identical to the server document",
+        "result": "PASS",
+        "detail": "zip 5571 bytes"
+      },
+      {
+        "id": "S6b-overlap-no-reload",
+        "check": "warning and download clear once the edit is acknowledged",
+        "result": "PASS",
+        "detail": ""
+      },
+      {
+        "id": "S6b-overlap-no-reload",
+        "check": "after a later reload the merged text persists",
+        "result": "PASS",
+        "detail": ""
+      }
+    ]
+  }
+}

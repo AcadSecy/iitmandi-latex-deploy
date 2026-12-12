@@ -44,6 +44,18 @@ export class OpenDocuments {
     return this.openDocs.get(docId)
   }
 
+  // Whether any instance of the document is open, without cleaning it up
+  // the way getDocument does
+  has(docId: string) {
+    return this.openDocs.has(docId)
+  }
+
+  // Whether this instance is still the one registered for the document,
+  // i.e. getDocument has not replaced it since
+  isCurrentInstance(docId: string, doc: DocumentContainer) {
+    return this.openDocs.get(docId) === doc
+  }
+
   getUnsavedOpsSize() {
     const docs = this.unsavedDocs()
     let pendingOpsLength = 0

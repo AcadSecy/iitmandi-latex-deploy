@@ -12,6 +12,7 @@ import { isSplitTestEnabled } from '@/utils/splitTestUtils'
 import SplitTestBadge from '@/shared/components/split-test-badge'
 import { useEffect } from 'react'
 import { useEditorAnalytics } from '@/shared/hooks/use-editor-analytics'
+import getMeta from '@/utils/meta'
 
 // NOTE: this component is only mounted when the modal is open
 export default function WordCountModalContent({
@@ -23,12 +24,18 @@ export default function WordCountModalContent({
 
   const { sendEvent } = useEditorAnalytics()
 
+  // The client count reads the project history, which is closed to link
+  // sharing viewers and read-only link members, so they keep the server count
+  const countInClient =
+    isSplitTestEnabled('word-count-client') &&
+    !getMeta('ol-isRestrictedTokenMember')
+
   useEffect(() => {
     // record when the word count modal is opened
     sendEvent('word-count-opened', {
-      mode: isSplitTestEnabled('word-count-client') ? 'client' : 'server',
+      mode: countInClient ? 'client' : 'server',
     })
-  }, [sendEvent])
+  }, [sendEvent, countInClient])
 
   return (
     <>
@@ -43,11 +50,7 @@ export default function WordCountModalContent({
       </OLModalHeader>
 
       <OLModalBody>
-        {isSplitTestEnabled('word-count-client') ? (
-          <WordCountClient />
-        ) : (
-          <WordCountServer />
-        )}
+        {countInClient ? <WordCountClient /> : <WordCountServer />}
       </OLModalBody>
 
       <OLModalFooter>

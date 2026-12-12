@@ -4,10 +4,13 @@ import { useConnectionContext } from '@/features/ide-react/context/connection-co
 import {
   OLModal,
   OLModalBody,
+  OLModalFooter,
   OLModalHeader,
   OLModalTitle,
 } from '@/shared/components/ol/ol-modal'
+import OLButton from '@/shared/components/ol/ol-button'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
+import { useLocation } from '@/shared/hooks/use-location'
 
 // show modal when editor is forcefully disconnected
 function ForceDisconnected() {
@@ -16,6 +19,7 @@ function ForceDisconnected() {
   const [secondsUntilRefresh, setSecondsUntilRefresh] = useState(0)
   const [show, setShow] = useState(false)
   const themed = useFeatureFlag('themed-modals')
+  const location = useLocation()
 
   useEffect(() => {
     if (
@@ -47,6 +51,32 @@ function ForceDisconnected() {
 
   if (!show) {
     return null
+  }
+
+  // The real-time service turned the session away: it ended, another account
+  // signed in on this browser, or the account lost access to the project.
+  // This is not maintenance: say what happened.
+  if (connectionState.error === 'not-logged-in') {
+    return (
+      <OLModal
+        show
+        onHide={() => {}}
+        className="lock-editor-modal"
+        backdrop={false}
+        keyboard={false}
+        themed={themed}
+      >
+        <OLModalHeader closeButton={false}>
+          <OLModalTitle>{t('editor_session_ended')}</OLModalTitle>
+        </OLModalHeader>
+        <OLModalBody>{t('editor_session_ended_detail')}</OLModalBody>
+        <OLModalFooter>
+          <OLButton variant="primary" onClick={() => location.reload()}>
+            {t('reload_editor')}
+          </OLButton>
+        </OLModalFooter>
+      </OLModal>
+    )
   }
 
   return (

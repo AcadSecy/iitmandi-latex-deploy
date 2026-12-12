@@ -1139,7 +1139,12 @@ module.exports = {
         '../modules/support/frontend/js/components/report-problem-modal.tsx'
       ),
     ],
-    sourceEditorExtensions: [],
+    sourceEditorExtensions: [
+      Path.resolve(
+        __dirname,
+        '../modules/full-project-search/frontend/js/extensions/replace-in-document.ts'
+      ),
+    ],
     sourceEditorVisualExtensions: [],
     sourceEditorComponents: [
       Path.resolve(
@@ -1169,6 +1174,10 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/chapter-compile/frontend/js/components/chapter-compile-menu-items.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/arxiv-export/frontend/js/components/arxiv-download-menu-item.tsx'
       ),
     ],
     diagnosticActions: [],
@@ -1269,6 +1278,10 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/template-gallery/frontend/js/features/template/components/menubar-manage-template'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/arxiv-export/frontend/js/components/arxiv-download-command.tsx'
       ),
     ],
     insertMenuSections: [
@@ -1413,6 +1426,7 @@ module.exports = {
     'iitmandi-logo',
     'retention',
     'chapter-compile',
+    'arxiv-export',
     'ask-ai',
     'support',
     'conversion-pilot', // off unless CONVERSION_PILOT_ENABLED=true
@@ -1462,6 +1476,10 @@ module.exports = {
     'overleaf-code': 'enabled',
     'editor-tabs': 'enabled',
     'writefull-toolbar-migration': 'enabled',
+    'focus-mode': 'enabled',
+    'command-palette': 'enabled',
+    'chat-edit-delete': 'enabled',
+    'word-count-client': 'enabled',
     ...(process.env.ENABLE_PANDOC_CONVERSIONS === 'true' ? {
       'import-docx': 'enabled',
       'import-markdown': 'enabled',
