@@ -25,7 +25,7 @@ needs checking before the session: the compile limits in force on the host
 (see [Scenario B](#scenario-b-compile-saturation)). This update was written
 from the repository and GitHub only.
 
-**Build checked:** `claude/oyii-recent-updates-zxmhqy` at `c20fb31`, the
+**Build checked:** commit `c20fb31`, the
 candidate in #229. Its CI and Server image checks pass. The login, queue and
 message code it reads is unchanged from staging.
 

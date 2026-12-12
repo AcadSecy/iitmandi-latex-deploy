@@ -14,7 +14,7 @@ On 11 December 2026 four test accounts on `https://latex.iitmandi.ac.in` became 
 
 ## #231: PUT and DELETE through the proxy
 
-The run used [`deploy/server/operations/check-method-override.mjs`](https://github.com/AcadSecy/iitmandi-latex-deploy/blob/claude/chat-session-izt0vh/deploy/server/operations/check-method-override.mjs), from `claude/chat-session-izt0vh`. It ran at 06:39 UTC with two accounts in Chromium.
+The run used [`deploy/server/operations/check-method-override.mjs`](https://github.com/AcadSecy/iitmandi-latex-deploy/blob/4c621b985edcb34b8ef86261eacb680b717f8c2f/deploy/server/operations/check-method-override.mjs), from commit `4c621b9`. It ran at 06:39 UTC with two accounts in Chromium.
 
 | Check | Sent | Answer | Server |
 | --- | --- | --- | --- |
