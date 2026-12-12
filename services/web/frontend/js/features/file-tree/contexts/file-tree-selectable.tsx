@@ -111,7 +111,7 @@ function fileTreeSelectableReadOnlyReducer(
 ) {
   switch (action.type) {
     case ACTION_TYPES.SELECT:
-      return new Set([action.id])
+      return new Set(Array.isArray(action.id) ? action.id : [action.id])
 
     case ACTION_TYPES.MULTI_SELECT:
     case ACTION_TYPES.UNSELECT:
