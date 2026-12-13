@@ -299,7 +299,7 @@ jobs:
       # The upstream repository does not publish its ESLint, Stylelint or
       # Prettier configuration, so linting is not part of CI yet.
 
-      - name: Unit tests (rebranded backend code, compile queue, personal dictionary, editor feature flags, chat message author, password reset page, static files for a closed response)
+      - name: Unit tests (rebranded backend code, compile queue, personal dictionary, editor feature flags, chat message author, password reset page, static files for a closed response, folder ZIP download)
         working-directory: services/web
         run: >
           yarn vitest run --project=Parallel
@@ -318,6 +318,7 @@ jobs:
           test/unit/src/SplitTests/EditorFeatureFlagOverrides.test.mjs
           test/unit/src/Authorization/AuthorizationMiddlewareMessageAuthor.test.mjs
           test/unit/src/PasswordReset/PasswordResetController.test.mjs
+          test/unit/src/Downloads/ProjectFolderZip.test.mjs
 
       - name: Frontend tests (compile errors, stale PDF banner, SyncTeX paths, spelling, unsaved changes, session ended, focus mode, command palette, chat edit and delete, word count)
         working-directory: services/web
