@@ -23,8 +23,8 @@ const CopyBlockedToast = ({ text }: { text: string }) => {
 const generators: GlobalToastGeneratorEntry[] = [
   {
     key: 'file-tree:copied',
-    generator: ({ text }: { text: string }) => ({
-      content: <CopiedToast text={text} />,
+    generator: ({ text }: { text?: string }) => ({
+      content: <CopiedToast text={text ?? ''} />,
       type: 'success',
       autoHide: true,
       delay: 3000,
@@ -33,8 +33,8 @@ const generators: GlobalToastGeneratorEntry[] = [
   },
   {
     key: 'file-tree:copy-blocked',
-    generator: ({ text }: { text: string }) => ({
-      content: <CopyBlockedToast text={text} />,
+    generator: ({ text }: { text?: string }) => ({
+      content: <CopyBlockedToast text={text ?? ''} />,
       type: 'warning',
       autoHide: false,
       isDismissible: true,

@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { useFileTreeData } from '@/shared/context/file-tree-data-context'
 import { useProjectContext } from '@/shared/context/project-context'
 import { findInTree } from '../util/find-in-tree'
+import { isFolderResult } from '@/features/ide-react/types/file-tree'
 import { pathInFolder } from '../util/path'
 import {
   figureLine,
@@ -63,16 +64,21 @@ export function useCopyFilePath() {
       if (!found || !path) {
         return
       }
+      const parentResult =
+        found.parentFolderId === fileTreeData._id
+          ? null
+          : findInTree(fileTreeData, found.parentFolderId)
       const parent =
         found.parentFolderId === fileTreeData._id
           ? fileTreeData
-          : findInTree(fileTreeData, found.parentFolderId)?.entity
-      const siblingNames =
-        parent && 'docs' in parent
-          ? [...parent.docs, ...parent.fileRefs, ...parent.folders].map(
-              entity => entity.name
-            )
-          : []
+          : parentResult && isFolderResult(parentResult)
+            ? parentResult.entity
+            : null
+      const siblingNames = parent
+        ? [...parent.docs, ...parent.fileRefs, ...parent.folders].map(
+            entity => entity.name
+          )
+        : []
       await copyText(
         figureLine(graphicsPath(path, siblingNames, project?.compiler))
       )
