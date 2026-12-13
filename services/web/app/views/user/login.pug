@@ -33,7 +33,9 @@ block content
 									option(value='existing') #{translate('login_existing_account')}
 						.form-group
 							label(for='email')
-								if settings.ldap && settings.ldap.campusEnabled
+								//- With LDAP (the campus one or the test directory) people log in
+								//- with a roll number, so "Email" alone would mislead them
+								if settings.ldap && (settings.ldap.campusEnabled || settings.ldap.enable)
 									| #{translate('login_username_or_email')}
 								else
 									| #{translate('email')}

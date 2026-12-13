@@ -26,6 +26,9 @@ footer.site-footer
 							| !{item.text}
 
 			ul.site-footer-items.col-lg-3.text-end
+				//- AGPL: every user must be able to get the source
+				li
+					a(href='/license') License and source code
 				each item in nav.right_footer
 					li
 						if item.url

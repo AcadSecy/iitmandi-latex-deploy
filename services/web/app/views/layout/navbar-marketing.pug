@@ -152,8 +152,8 @@ nav.navbar.navbar-default.navbar-main.navbar-expand-lg(
 
 					// logged out
 					if !getSessionUser()
-						// templates link
-						if settings.templates
+						// templates link (on a private site the page needs a login)
+						if settings.templates && settings.allowPublicAccess
 							+nav-item
 								+nav-link(
 									href="/templates"
