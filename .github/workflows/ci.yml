@@ -412,7 +412,7 @@ jobs:
           test/unit/src/Compile/CompileController.test.mjs
           -t "chapter"
 
-      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PUT and DELETE as POST, replace in project search, file tree filter, download for arXiv, handwriting, paste spreadsheet as table, tidy .bib file, paste image, equation editor, figure alt text, accessible PDF, .bib folding, \ref in another file, citation details, folder download, whole-document outline)
+      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PUT and DELETE as POST, replace in project search, file tree filter, download for arXiv, handwriting, paste spreadsheet as table, tidy .bib file, paste image, equation editor, figure alt text, accessible PDF, .bib folding, \ref in another file, citation details, folder download, whole-document outline, insert plot)
         working-directory: services/web
         env:
           NODE_ENV: test
@@ -455,6 +455,7 @@ jobs:
           test/frontend/features/source-editor/components/cite-tooltip.test.tsx
           test/frontend/features/file-tree/components/file-tree-item/file-tree-item-menu-items.test.tsx
           test/frontend/features/outline/util/whole-document-outline.test.ts
+          modules/insert-plot/test/frontend
 
   clsi:
     name: Compile service

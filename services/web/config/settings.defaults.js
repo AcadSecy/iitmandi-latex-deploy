@@ -1175,6 +1175,10 @@ module.exports = {
       ),
       Path.resolve(
         __dirname,
+        '../modules/insert-plot/frontend/js/components/insert-plot-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
         '../modules/page-setup/frontend/js/components/page-setup-controller.tsx'
       ),
       Path.resolve(
@@ -1339,6 +1343,10 @@ module.exports = {
         __dirname,
         '../modules/accessible-pdf/frontend/js/insert-menu-sections.ts'
       ),
+      Path.resolve(
+        __dirname,
+        '../modules/insert-plot/frontend/js/insert-menu-sections.ts'
+      ),
     ],
     formatMenuSections: [
       Path.resolve(
@@ -1470,6 +1478,7 @@ module.exports = {
     'slash-insert',
     'handwriting-input',
     'equation-editor',
+    'insert-plot',
     'track-changes',
     'authentication/ldap',
     'authentication/saml',

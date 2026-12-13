@@ -55,6 +55,7 @@ const useCommandRegistrySource = (): CommandPaletteSource => {
       'word_count',
       'tidy-bib-file',
       'insert-accessible-pdf',
+      'insert-plot',
       'view-pdf-presentation-mode',
       'comment',
       'compile',
