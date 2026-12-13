@@ -8,6 +8,8 @@ import OLButton from '@/shared/components/ol/ol-button'
 import MaterialIcon from '@/shared/components/material-icon'
 import { Placement } from 'react-bootstrap/types'
 import useSynctex from '../hooks/use-synctex'
+import usePdfFollowCursor from '../hooks/use-pdf-follow-cursor'
+import PdfFollowCursorButton from './pdf-follow-cursor-button'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
 import OLSpinner from '@/shared/components/ol/ol-spinner'
 import { sendMB } from '@/infrastructure/event-tracking'
@@ -178,6 +180,12 @@ function PdfSynctexControls() {
     canSyncToPdf,
   } = useSynctex()
   const visualPreviewEnabled = useFeatureFlag('visual-preview')
+  const [followCursor, setFollowCursor] = usePdfFollowCursor({
+    syncToPdf,
+    syncToPdfInFlight,
+    canSyncToPdf,
+    available: !visualPreviewEnabled && detachRole !== 'detached',
+  })
 
   if (visualPreviewEnabled) {
     return null
@@ -193,12 +201,19 @@ function PdfSynctexControls() {
 
   if (detachRole === 'detacher') {
     return (
-      <GoToPdfButton
-        syncToPdf={syncToPdf}
-        syncToPdfInFlight={syncToPdfInFlight}
-        isDetachLayout
-        canSyncToPdf={canSyncToPdf}
-      />
+      <>
+        <GoToPdfButton
+          syncToPdf={syncToPdf}
+          syncToPdfInFlight={syncToPdfInFlight}
+          isDetachLayout
+          canSyncToPdf={canSyncToPdf}
+        />
+        <PdfFollowCursorButton
+          followCursor={followCursor}
+          setFollowCursor={setFollowCursor}
+          isDetachLayout
+        />
+      </>
     )
   } else if (detachRole === 'detached') {
     return (
@@ -220,6 +235,11 @@ function PdfSynctexControls() {
         <GoToCodeButton
           syncToCode={syncToCode}
           syncToCodeInFlight={syncToCodeInFlight}
+        />
+
+        <PdfFollowCursorButton
+          followCursor={followCursor}
+          setFollowCursor={setFollowCursor}
         />
       </>
     )
