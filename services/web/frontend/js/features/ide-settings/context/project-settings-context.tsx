@@ -43,6 +43,9 @@ type ProjectSettingsSetterContextValue = {
   ) => void
   setDarkModePdf: (darkModePdf: UserSettings['darkModePdf']) => void
   setFloatingMenu: (floatingMenu: UserSettings['floatingMenu']) => void
+  setCompileOnOpen: (compileOnOpen: UserSettings['compileOnOpen']) => void
+  setLineNumbers: (lineNumbers: UserSettings['lineNumbers']) => void
+  setLineWrapping: (lineWrapping: UserSettings['lineWrapping']) => void
   setZotero: (zotero: UserSettings['zotero']) => void
   setMendeley: (mendeley: UserSettings['mendeley']) => void
   setPapers: (papers: UserSettings['papers']) => void
@@ -113,6 +116,12 @@ export const ProjectSettingsProvider: FC<React.PropsWithChildren> = ({
     setDarkModePdf,
     floatingMenu,
     setFloatingMenu,
+    compileOnOpen,
+    setCompileOnOpen,
+    lineNumbers,
+    setLineNumbers,
+    lineWrapping,
+    setLineWrapping,
     zotero,
     setZotero,
     mendeley,
@@ -173,6 +182,12 @@ export const ProjectSettingsProvider: FC<React.PropsWithChildren> = ({
       setDarkModePdf,
       floatingMenu,
       setFloatingMenu,
+      compileOnOpen,
+      setCompileOnOpen,
+      lineNumbers,
+      setLineNumbers,
+      lineWrapping,
+      setLineWrapping,
       zotero,
       setZotero,
       mendeley,
@@ -231,6 +246,12 @@ export const ProjectSettingsProvider: FC<React.PropsWithChildren> = ({
       setDarkModePdf,
       floatingMenu,
       setFloatingMenu,
+      compileOnOpen,
+      setCompileOnOpen,
+      lineNumbers,
+      setLineNumbers,
+      lineWrapping,
+      setLineWrapping,
       zotero,
       setZotero,
       mendeley,

@@ -22,6 +22,7 @@ export const DetachCompileProvider: FC<React.PropsWithChildren> = ({
   const {
     animateCompileDropdownArrow: _animateCompileDropdownArrow,
     autoCompile: _autoCompile,
+    awaitingFirstCompile: _awaitingFirstCompile,
     clearingCache: _clearingCache,
     clsiServerId: _clsiServerId,
     codeCheckFailed: _codeCheckFailed,
@@ -87,6 +88,12 @@ export const DetachCompileProvider: FC<React.PropsWithChildren> = ({
   const [autoCompile] = useDetachStateWatcher(
     'autoCompile',
     _autoCompile,
+    'detacher',
+    'detached'
+  )
+  const [awaitingFirstCompile] = useDetachStateWatcher(
+    'awaitingFirstCompile',
+    _awaitingFirstCompile,
     'detacher',
     'detached'
   )
@@ -418,6 +425,7 @@ export const DetachCompileProvider: FC<React.PropsWithChildren> = ({
     () => ({
       animateCompileDropdownArrow,
       autoCompile,
+      awaitingFirstCompile,
       clearCache,
       clearingCache,
       clsiServerId,
@@ -478,6 +486,7 @@ export const DetachCompileProvider: FC<React.PropsWithChildren> = ({
     [
       animateCompileDropdownArrow,
       autoCompile,
+      awaitingFirstCompile,
       clearCache,
       clearingCache,
       clsiServerId,
