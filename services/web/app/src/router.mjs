@@ -830,6 +830,14 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
     ProjectDownloadsController.downloadProject
   )
   webRouter.get(
+    '/Project/:Project_id/folder/:Folder_id/download/zip',
+    RateLimiterMiddleware.rateLimit(rateLimiters.zipDownload, {
+      params: ['Project_id'],
+    }),
+    AuthorizationMiddleware.ensureUserCanReadProject,
+    ProjectDownloadsController.downloadFolder
+  )
+  webRouter.get(
     '/project/download/zip',
     AuthenticationController.requireLogin(),
     RateLimiterMiddleware.rateLimit(rateLimiters.multipleProjectsZipDownload),

@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import * as eventTracking from '../../../../infrastructure/event-tracking'
 import { useProjectContext } from '@/shared/context/project-context'
@@ -9,6 +9,9 @@ import {
 } from '@/shared/components/ol/ol-dropdown-menu'
 import { useFileTreeActionable } from '../../contexts/file-tree-actionable'
 import useIsNetworkStalled from '@/features/ide-react/hooks/use-is-network-stalled'
+import { useFileTreeSelectable } from '../../contexts/file-tree-selectable'
+import { useFileTreeData } from '@/shared/context/file-tree-data-context'
+import { findInTree } from '../../util/find-in-tree'
 
 function FileTreeItemMenuItems() {
   const { t } = useTranslation()
@@ -28,7 +31,7 @@ function FileTreeItemMenuItems() {
     setRootDocId,
   } = useFileTreeActionable()
 
-  const { project } = useProjectContext()
+  const { project, projectId } = useProjectContext()
   const projectOwner = project?.owner?._id
 
   const downloadWithAnalytics = useCallback(() => {
@@ -50,6 +53,21 @@ function FileTreeItemMenuItems() {
 
   const isDisabledDueToNetworkStall = useIsNetworkStalled()
 
+  // a single selected folder downloads as a ZIP of what is in it
+  const { selectedEntityIds } = useFileTreeSelectable()
+  const { fileTreeData } = useFileTreeData()
+  const folderDownloadPath = useMemo(() => {
+    if (selectedEntityIds.size !== 1) {
+      return null
+    }
+    const [selectedEntityId] = selectedEntityIds
+    const found = findInTree(fileTreeData, selectedEntityId)
+    if (found?.type !== 'folder') {
+      return null
+    }
+    return `/Project/${projectId}/folder/${found.entity._id}/download/zip`
+  }, [fileTreeData, projectId, selectedEntityIds])
+
   return (
     <>
       {canRename ? (
@@ -68,6 +86,17 @@ function FileTreeItemMenuItems() {
             href={downloadPath}
             onClick={downloadWithAnalytics}
             download={selectedFileName ?? undefined}
+            disabled={isDisabledDueToNetworkStall}
+          >
+            {t('download')}
+          </OLDropdownItem>
+        </li>
+      ) : null}
+      {folderDownloadPath ? (
+        <li role="none">
+          <OLDropdownItem
+            href={folderDownloadPath}
+            download
             disabled={isDisabledDueToNetworkStall}
           >
             {t('download')}
