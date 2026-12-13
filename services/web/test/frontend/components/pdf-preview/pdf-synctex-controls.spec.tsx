@@ -117,7 +117,7 @@ describe('<PdfSynctexControls/>', function () {
 
     cy.waitForCompile()
 
-    cy.get('.synctex-control-icon').should('have.length', 2)
+    cy.get('.synctex-control-icon').should('have.length', 3)
 
     // mock editor cursor position update
     cy.window().then(win => {
