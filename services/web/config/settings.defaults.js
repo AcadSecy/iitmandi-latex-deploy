@@ -1150,9 +1150,29 @@ module.exports = {
         __dirname,
         '../modules/full-project-search/frontend/js/extensions/replace-in-document.ts'
       ),
+      Path.resolve(
+        __dirname,
+        '../modules/paste-table/frontend/js/extensions/paste-table.ts'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/paste-image/frontend/js/extensions/paste-image.ts'
+      ),
     ],
     sourceEditorVisualExtensions: [],
     sourceEditorComponents: [
+      Path.resolve(
+        __dirname,
+        '../modules/paste-image/frontend/js/components/paste-image-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/equation-editor/frontend/js/components/equation-editor-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/accessible-pdf/frontend/js/components/accessible-pdf-controller.tsx'
+      ),
       Path.resolve(
         __dirname,
         '../modules/page-setup/frontend/js/components/page-setup-controller.tsx'
@@ -1205,6 +1225,10 @@ module.exports = {
     ],
     sourceEditorToolbarStartButtons: [],
     sourceEditorToolbarButtonGroups: [
+      Path.resolve(
+        __dirname,
+        '../modules/equation-editor/frontend/js/components/equation-editor-toolbar-button.tsx'
+      ),
       Path.resolve(
         __dirname,
         '../modules/page-setup/frontend/js/components/page-setup-toolbar-button.tsx'
@@ -1297,11 +1321,23 @@ module.exports = {
         __dirname,
         '../modules/arxiv-export/frontend/js/components/arxiv-download-command.tsx'
       ),
+      Path.resolve(
+        __dirname,
+        '../modules/bib-tidy/frontend/js/components/tidy-bib-command.tsx'
+      ),
     ],
     insertMenuSections: [
       Path.resolve(
         __dirname,
         '../modules/iitmandi-logo/frontend/js/insert-menu-sections.ts'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/equation-editor/frontend/js/insert-menu-sections.ts'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/accessible-pdf/frontend/js/insert-menu-sections.ts'
       ),
     ],
     formatMenuSections: [
@@ -1360,6 +1396,14 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/python-runner/frontend/js/components/editor/python/python-output-toasts'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/bib-tidy/frontend/js/components/tidy-bib-toasts.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/paste-image/frontend/js/components/paste-image-toasts.tsx'
       ),
     ],
     editorSidebarComponents: [
@@ -1425,6 +1469,7 @@ module.exports = {
     'reference-picker',
     'slash-insert',
     'handwriting-input',
+    'equation-editor',
     'track-changes',
     'authentication/ldap',
     'authentication/saml',

@@ -27,6 +27,8 @@ type FigureDataProps = {
   label: { from: number; to: number } | null
   width?: number
   unknownGraphicsArguments?: string
+  // the text of the alt key of \includegraphics, if it has one
+  altText?: string
   graphicsCommandArguments: {
     from: number
     to: number
@@ -81,6 +83,10 @@ export class FigureData {
     return this.props.unknownGraphicsArguments
   }
 
+  public get altText() {
+    return this.props.altText
+  }
+
   public get graphicsCommandArguments() {
     return this.props.graphicsCommandArguments
   }
@@ -107,6 +113,7 @@ export class FigureData {
         changes
       ),
       unknownGraphicsArguments: this.unknownGraphicsArguments,
+      altText: this.altText,
     })
   }
 }

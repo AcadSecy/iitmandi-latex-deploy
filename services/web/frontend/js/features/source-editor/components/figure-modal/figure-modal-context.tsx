@@ -20,6 +20,8 @@ type FigureModalState = {
   width: number | undefined
   includeCaption: boolean
   includeLabel: boolean
+  // \includegraphics[alt={...}]; empty for none
+  altText: string
   error?: string
   pastedImageData?: PastedImageData
   selectedItemId?: string
@@ -54,6 +56,7 @@ const reducer = (prev: FigureModalState, action: Partial<FigureModalState>) => {
       width: 0.5,
       includeLabel: true,
       includeCaption: true,
+      altText: '',
       helpShown: false,
       sourcePickerShown: false,
       getPath: undefined,
@@ -90,6 +93,7 @@ export const FigureModalProvider: FC<React.PropsWithChildren> = ({
     getPath: undefined,
     includeLabel: true,
     includeCaption: true,
+    altText: '',
     width: 0.5,
   })
 

@@ -53,6 +53,14 @@ const blocked = (view: EditorView) =>
 const hasSlashPopup = (view: EditorView) =>
   currentCompletions(view.state).some(option => slashOptions.has(option))
 
+// The equation editor module (modules/equation-editor) cancels this event
+// when it is installed and can insert in this file; only then is its entry
+// offered, so that it never removes the query and opens nothing.
+const equationEditorAvailable = () =>
+  !window.dispatchEvent(
+    new CustomEvent('equation-editor:available', { cancelable: true })
+  )
+
 // The completion-source hook supplies no permanent view extension. Install the
 // small lifecycle guard once, when this view first offers slash completions.
 const popupGuard = ViewPlugin.define(
@@ -128,13 +136,22 @@ function slashOption(
 }
 
 // "/ref" (or "/eqref") followed by letters that filter the labels. While the
-// letters still spell "reference" they are not used as a filter.
+// letters still spell "reference" they are not used as a filter, and after
+// the whole word only the letters past it are.
 function referenceQuery(query: string, eqref: boolean) {
   const match = /^(eq)?ref(\p{L}*)$/iu.exec(query)
   if (!match || (match[1] && !eqref)) return null
   const command: ReferenceCommand = match[1] ? 'eqref' : 'ref'
-  const filter = 'erence'.startsWith(match[2].toLowerCase()) ? '' : match[2]
-  return { command, filterFrom: query.length - filter.length }
+  const letters = match[2].toLowerCase()
+  const spelled = letters.startsWith('erence')
+    ? 'erence'.length
+    : 'erence'.startsWith(letters)
+      ? letters.length
+      : 0
+  return {
+    command,
+    filterFrom: query.length - match[2].length + spelled,
+  }
 }
 
 export default function slashInsert(
@@ -193,7 +210,7 @@ export default function slashInsert(
   const actions: {
     label: string
     command?: (view: EditorView) => unknown
-    modal?: 'figure' | 'citation'
+    modal?: 'figure' | 'citation' | 'equation'
     reference?: ReferenceCommand
   }[] = [
     { label: i18n.t('display_math'), command: wrapInDisplayMath },
@@ -233,6 +250,13 @@ export default function slashInsert(
   if (eqref) {
     actions.push({ label: i18n.t('equation_reference'), reference: 'eqref' })
   }
+  if (equationEditorAvailable()) {
+    // next to Display math
+    actions.splice(1, 0, {
+      label: i18n.t('equation_editor'),
+      modal: 'equation',
+    })
+  }
 
   return {
     from: line.from + 1,
@@ -266,6 +290,12 @@ export default function slashInsert(
                   source: FigureModalSource.FILE_TREE,
                   insert: modalInsertion(view, opening),
                 },
+              })
+            )
+          } else if (modal === 'equation') {
+            window.dispatchEvent(
+              new CustomEvent('equation-editor:open', {
+                detail: { insert: modalInsertion(view, opening) },
               })
             )
           } else if (modal === 'citation') {

@@ -11,11 +11,16 @@ import OLFormText from '@/shared/components/ol/ol-form-text'
 import OLToggleButtonGroup from '@/shared/components/ol/ol-toggle-button-group'
 import OLToggleButton from '@/shared/components/ol/ol-toggle-button'
 import MaterialIcon from '@/shared/components/material-icon'
+import OLFormLabel from '@/shared/components/ol/ol-form-label'
+import OLFormControl from '@/shared/components/ol/ol-form-control'
+import OLFormFeedback from '@/shared/components/ol/ol-form-feedback'
+import { useAltTextError } from './use-alt-text-error'
 
 export const FigureModalFigureOptions: FC = () => {
   const { t } = useTranslation()
-  const { includeCaption, includeLabel, dispatch, width } =
+  const { includeCaption, includeLabel, dispatch, width, altText } =
     useFigureModalContext()
+  const altTextError = useAltTextError(altText)
 
   const { hasComplexGraphicsArgument } = useFigureModalExistingFigureContext()
   return (
@@ -117,6 +122,21 @@ export const FigureModalFigureOptions: FC = () => {
             </OLToggleButton>
           </OLToggleButtonGroup>
         </div>
+      </OLFormGroup>
+      <OLFormGroup className="mt-3 mb-0" controlId="figure-modal-alt-text">
+        <OLFormLabel>{t('figure_alt_text')}</OLFormLabel>
+        <OLFormControl
+          as="textarea"
+          rows={2}
+          value={altText}
+          isInvalid={Boolean(altTextError)}
+          onChange={event => dispatch({ altText: event.target.value })}
+        />
+        {altTextError ? (
+          <OLFormFeedback type="invalid">{altTextError}</OLFormFeedback>
+        ) : (
+          <OLFormText>{t('figure_alt_text_help')}</OLFormText>
+        )}
       </OLFormGroup>
     </>
   )

@@ -8178,6 +8178,7 @@ __metadata:
     marked: "npm:^4.1.0"
     match-sorter: "npm:^6.2.0"
     mathjax: "npm:^4.1.2"
+    mathlive: "npm:0.111.4"
     mediatr-ts: "npm:^2.0.1"
     mensch: "npm:^0.3.4"
     micromark: "npm:^4.0.0"
@@ -23648,6 +23649,13 @@ __metadata:
   dependencies:
     "@mathjax/mathjax-newcm-font": "npm:^4.1.2"
   checksum: 10c0/3d842708029c65bdcaaf621f80aed1248a2f29f180d4e5a42e6e48e935cdf891be1505575e323193ea44347112149b636a3b08b0a72ed2b203004c18044f5dc8
+  languageName: node
+  linkType: hard
+
+"mathlive@npm:0.111.4":
+  version: 0.111.4
+  resolution: "mathlive@npm:0.111.4"
+  checksum: 10c0/7fc9646d79694b67a47681ec7a9d8b72d9d58237c8cdaacd627c1ecf4314236a29f24362fed750c4fdc753a1fa282e8a4e4a758b0bf7885721c23b3a8ba2f819
   languageName: node
   linkType: hard
 

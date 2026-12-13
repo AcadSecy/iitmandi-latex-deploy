@@ -187,6 +187,21 @@ describe('ArxivExportController', function () {
       .called
   })
 
+  it('answers 500 with a message when the first file cannot be read', async function (ctx) {
+    for (const name of Object.keys(ctx.docs)) delete ctx.docs[name]
+    ctx.ProjectZipStreamManager.getFileStream.callsFake(
+      (projectId, file, callback) => callback(new Error('filestore is down'))
+    )
+    await download(ctx)
+
+    expect(ctx.res.statusCode).toBe(500)
+    expect(ctx.res.body).toBe(ctx.Controller.ZIP_FAILED)
+    expect(ctx.res.headers['content-type']).toMatch(/^text\/plain/)
+    expect(ctx.res.headers['content-disposition']).toBe(undefined)
+    expect(ctx.ProjectAuditLogHandler.addEntryInBackground).not.to.have.been
+      .called
+  })
+
   it('answers 409 when the main document of the compile is gone', async function (ctx) {
     await download(ctx, {
       buildId: BUILD_ID,

@@ -1,0 +1,471 @@
+{
+  "base": "https://latex.iitmandi.ac.in",
+  "projectName": "zz-check-20261212-074116",
+  "startedAt": "2026-12-12T07:41:16.533Z",
+  "idleSeconds": 90,
+  "expectCommit": "f9143f0",
+  "reportedVersion": "f9143f0199af",
+  "server": "nginx/1.24.0 (Ubuntu)",
+  "supportMailboxDomain": "iitmandi-latex.test",
+  "sourceArchive": {
+    "status": 200,
+    "revision": "f9143f0199afef0578cf041c87a270f544a24e7b",
+    "disposition": "attachment; filename=\"iitmandi-latex-f9143f0199af.tar.gz\"",
+    "length": "59605510"
+  },
+  "assets": [
+    "/stylesheets/main-style-4b340c20c52f0b3e8603.css",
+    "/stylesheets/pages/project-list-58207aaac5177a65f926.css",
+    "/js/runtime-a8f005161d22425c9762.js",
+    "/js/1772-297c3206f5cc21a3d38c.js",
+    "/js/7189-83cdb945648180d12ce9.js",
+    "/js/6467-54c261dc3355b8b50b30.js"
+  ],
+  "ownerAdminPage": 0,
+  "sessions112": {
+    "exitCode": 0,
+    "rows": [
+      {
+        "step": "Signed out, open a protected page",
+        "request": "GET /project",
+        "result": "302 → /login",
+        "session": "S1",
+        "pass": true
+      },
+      {
+        "step": "Signed out, open a page with a return URL",
+        "request": "GET /project?archived=1",
+        "result": "302 → /login",
+        "session": "S1",
+        "pass": true
+      },
+      {
+        "step": "A signs in",
+        "request": "POST /login",
+        "result": "200, redirect to /project?archived=1",
+        "session": "S2",
+        "pass": true
+      },
+      {
+        "step": "A gets a new session id at sign-in",
+        "request": "-",
+        "result": "new id",
+        "session": "S2",
+        "pass": true
+      },
+      {
+        "step": "Signed in",
+        "request": "GET /user/personal_info",
+        "result": "200, A",
+        "session": "S2",
+        "pass": true
+      },
+      {
+        "step": "Refresh",
+        "request": "GET /project then /user/personal_info",
+        "result": "200, still A",
+        "session": "S2",
+        "pass": true
+      },
+      {
+        "step": "Sign out",
+        "request": "POST /logout",
+        "result": "200, redirect to /login",
+        "session": "S2",
+        "pass": true
+      },
+      {
+        "step": "After sign-out",
+        "request": "GET /user/personal_info",
+        "result": "401",
+        "session": "S3",
+        "pass": true
+      },
+      {
+        "step": "After sign-out",
+        "request": "GET /project",
+        "result": "302 → /login",
+        "session": "S3",
+        "pass": true
+      },
+      {
+        "step": "Old cookie replayed after sign-out",
+        "request": "GET /user/personal_info with A's old cookie",
+        "result": "401",
+        "session": "S3",
+        "pass": true
+      },
+      {
+        "step": "B signs in on the same browser",
+        "request": "POST /login",
+        "result": "200, redirect to /project",
+        "session": "S4",
+        "pass": true
+      },
+      {
+        "step": "Signed in as B",
+        "request": "GET /user/personal_info",
+        "result": "200, B",
+        "session": "S4",
+        "pass": true
+      },
+      {
+        "step": "A signs in over B without signing out",
+        "request": "POST /login",
+        "result": "200, redirect to /project",
+        "session": "S5",
+        "pass": true
+      },
+      {
+        "step": "Who is signed in",
+        "request": "GET /user/personal_info",
+        "result": "200, A",
+        "session": "S5",
+        "pass": true
+      },
+      {
+        "step": "B's cookie from before A signed in over it",
+        "request": "GET /user/personal_info with B's old cookie",
+        "result": "401",
+        "session": "S5",
+        "pass": null
+      },
+      {
+        "step": "A signs out at the end",
+        "request": "POST /logout",
+        "result": "200",
+        "session": "S5",
+        "pass": true
+      }
+    ]
+  },
+  "finishedAt": "2026-12-12T07:44:04.486Z",
+  "projectsCreated": 1,
+  "timings": [
+    {
+      "step": "sign in",
+      "at": "2026-12-12T07:41:20.298Z",
+      "ms": 5239,
+      "pass": true,
+      "detail": "login page and project list loaded (5.2 s for the owner)"
+    },
+    {
+      "step": "create a project (editor open)",
+      "at": "2026-12-12T07:41:32.432Z",
+      "ms": 7827,
+      "pass": true,
+      "detail": "blank project made from the New project menu, editor ready"
+    },
+    {
+      "step": "edit (saved on the server)",
+      "at": "2026-12-12T07:41:40.537Z",
+      "ms": 3250,
+      "pass": true,
+      "detail": "author line replaced and a line typed; 1 updates acknowledged by the server"
+    },
+    {
+      "step": "compile and see the PDF",
+      "at": "2026-12-12T07:41:43.787Z",
+      "ms": 3020,
+      "pass": true,
+      "detail": "compile 200 \"success\"; the PDF page shows the edited line"
+    },
+    {
+      "step": "PDF download",
+      "at": "2026-12-12T07:41:48.004Z",
+      "ms": 1193,
+      "pass": true,
+      "detail": "106 KB"
+    },
+    {
+      "step": "upload a small file",
+      "at": "2026-12-12T07:41:49.635Z",
+      "ms": 2003,
+      "pass": true,
+      "detail": "14812-byte PNG, upload answered 200, file listed in the file tree"
+    },
+    {
+      "step": "download the source ZIP",
+      "at": "2026-12-12T07:41:51.638Z",
+      "ms": 2026,
+      "pass": true,
+      "detail": "200 from nginx/1.24.0 (Ubuntu), 74 KB, 3 files (main.tex, iitmandi-logo.jpg, zz-check-figure.png); main.tex has the edit"
+    },
+    {
+      "step": "open history",
+      "at": "2026-12-12T07:41:53.664Z",
+      "ms": 1372,
+      "pass": true,
+      "detail": "3 version entries; the upload is listed"
+    },
+    {
+      "step": "share; the second account opens the project and sees a live edit",
+      "at": "2026-12-12T07:41:55.250Z",
+      "ms": 15635,
+      "pass": true,
+      "detail": "invite 1.5 s; accept 1.8 s (Join project button); collaborator editor open 7.9 s; live edit seen by the collaborator 2.0 s after typing"
+    },
+    {
+      "step": "delete the project",
+      "at": "2026-12-12T07:43:45.618Z",
+      "ms": 4042,
+      "pass": true,
+      "detail": "trashed and deleted from the project list"
+    }
+  ],
+  "screenshots": [
+    "live-deep-check-12dec-editor-pdf.png",
+    "live-deep-check-12dec-history.png",
+    "live-deep-check-12dec-collaborator-live-edit.png"
+  ],
+  "rows": [
+    {
+      "section": "release",
+      "step": "version on the Report a problem page",
+      "result": "200, version f9143f0199af",
+      "pass": true,
+      "at": "2026-12-12T07:41:20.298Z"
+    },
+    {
+      "section": "support",
+      "step": "Report a problem mailbox",
+      "result": "mailbox at iitmandi-latex.test",
+      "pass": false,
+      "at": "2026-12-12T07:41:20.298Z"
+    },
+    {
+      "section": "smoke",
+      "step": "sign in",
+      "result": "5.2 s; login page and project list loaded (5.2 s for the owner)",
+      "pass": true,
+      "at": "2026-12-12T07:41:25.537Z",
+      "ms": 5239
+    },
+    {
+      "section": "smoke",
+      "step": "second account signs in",
+      "result": "yes",
+      "pass": true,
+      "at": "2026-12-12T07:41:31.675Z"
+    },
+    {
+      "section": "release",
+      "step": "source archive revision (HEAD /source, signed in)",
+      "result": "200, X-Source-Revision f9143f0199afef0578cf041c87a270f544a24e7b, attachment; filename=\"iitmandi-latex-f9143f0199af.tar.gz\", 57 MiB",
+      "pass": true,
+      "at": "2026-12-12T07:41:32.063Z"
+    },
+    {
+      "section": "smoke",
+      "step": "create a project (editor open)",
+      "result": "7.8 s; blank project made from the New project menu, editor ready",
+      "pass": true,
+      "at": "2026-12-12T07:41:40.260Z",
+      "ms": 7827
+    },
+    {
+      "section": "smoke",
+      "step": "automatic first compile on opening",
+      "result": "200, success",
+      "pass": true,
+      "at": "2026-12-12T07:41:40.536Z"
+    },
+    {
+      "section": "smoke",
+      "step": "edit (saved on the server)",
+      "result": "3.3 s; author line replaced and a line typed; 1 updates acknowledged by the server",
+      "pass": true,
+      "at": "2026-12-12T07:41:43.787Z",
+      "ms": 3250
+    },
+    {
+      "section": "smoke",
+      "step": "compile and see the PDF",
+      "result": "3.0 s; compile 200 \"success\"; the PDF page shows the edited line",
+      "pass": true,
+      "at": "2026-12-12T07:41:46.807Z",
+      "ms": 3020
+    },
+    {
+      "section": "smoke",
+      "step": "PDF download",
+      "result": "200, %PDF-, 106 KB in 1.2 s",
+      "pass": true,
+      "at": "2026-12-12T07:41:48.004Z",
+      "ms": 1193
+    },
+    {
+      "section": "smoke",
+      "step": "upload a small file",
+      "result": "2.0 s; 14812-byte PNG, upload answered 200, file listed in the file tree",
+      "pass": true,
+      "at": "2026-12-12T07:41:51.638Z",
+      "ms": 2003
+    },
+    {
+      "section": "smoke",
+      "step": "download the source ZIP",
+      "result": "2.0 s; 200 from nginx/1.24.0 (Ubuntu), 74 KB, 3 files (main.tex, iitmandi-logo.jpg, zz-check-figure.png); main.tex has the edit",
+      "pass": true,
+      "at": "2026-12-12T07:41:53.664Z",
+      "ms": 2026
+    },
+    {
+      "section": "smoke",
+      "step": "open history",
+      "result": "1.4 s; 3 version entries; the upload is listed",
+      "pass": true,
+      "at": "2026-12-12T07:41:55.036Z",
+      "ms": 1372
+    },
+    {
+      "section": "smoke",
+      "step": "share; the second account opens the project and sees a live edit",
+      "result": "15.6 s; invite 1.5 s; accept 1.8 s (Join project button); collaborator editor open 7.9 s; live edit seen by the collaborator 2.0 s after typing",
+      "pass": true,
+      "at": "2026-12-12T07:42:10.885Z",
+      "ms": 15635
+    },
+    {
+      "section": "#109",
+      "step": "owner: real-time transport",
+      "result": "1 WebSocket open (wss://latex.iitmandi.ac.in/socket.io/1/websocket/…?projectId=…), 0 long-polling responses",
+      "pass": true,
+      "at": "2026-12-12T07:42:11.005Z"
+    },
+    {
+      "section": "#109",
+      "step": "collaborator: real-time transport",
+      "result": "1 WebSocket open (wss://latex.iitmandi.ac.in/socket.io/1/websocket/…?projectId=…), 0 long-polling responses",
+      "pass": true,
+      "at": "2026-12-12T07:42:11.005Z"
+    },
+    {
+      "section": "#109",
+      "step": "collaborator edit reaches the owner",
+      "result": "0.5 s",
+      "pass": true,
+      "at": "2026-12-12T07:42:11.885Z"
+    },
+    {
+      "section": "#109",
+      "step": "owner: socket after 90 s idle",
+      "result": "still open, 4 heartbeats, message on screen: none",
+      "pass": true,
+      "at": "2026-12-12T07:43:41.893Z"
+    },
+    {
+      "section": "#109",
+      "step": "collaborator: socket after 90 s idle",
+      "result": "still open, 3 heartbeats, message on screen: none",
+      "pass": true,
+      "at": "2026-12-12T07:43:41.895Z"
+    },
+    {
+      "section": "#109",
+      "step": "owner edit after idle reaches the collaborator",
+      "result": "0.9 s",
+      "pass": true,
+      "at": "2026-12-12T07:43:43.140Z"
+    },
+    {
+      "section": "#109",
+      "step": "collaborator edit after idle reaches the owner",
+      "result": "0.7 s",
+      "pass": true,
+      "at": "2026-12-12T07:43:44.113Z"
+    },
+    {
+      "section": "#109",
+      "step": "both editors hold the same text",
+      "result": "identical",
+      "pass": true,
+      "at": "2026-12-12T07:43:45.618Z"
+    },
+    {
+      "section": "smoke",
+      "step": "delete the project",
+      "result": "4.0 s; trashed and deleted from the project list",
+      "pass": true,
+      "at": "2026-12-12T07:43:49.660Z",
+      "ms": 4042
+    },
+    {
+      "section": "cleanup",
+      "step": "owner: zz-check projects left",
+      "result": "200, 0",
+      "pass": true,
+      "at": "2026-12-12T07:43:51.194Z"
+    },
+    {
+      "section": "cleanup",
+      "step": "the deleted project no longer opens",
+      "result": "404",
+      "pass": true,
+      "at": "2026-12-12T07:43:51.856Z"
+    },
+    {
+      "section": "cleanup",
+      "step": "collaborator: zz-check projects left",
+      "result": "200, 0",
+      "pass": true,
+      "at": "2026-12-12T07:43:54.005Z"
+    },
+    {
+      "section": "editor",
+      "step": "owner: console errors in the editor",
+      "result": "4 (2 the known proxy refusal of output.log); other: Failed to load resource: the server responded with a status of 502 (Bad Gateway) @ https://latex.iitmandi.ac.in/editingSession/6b1cfaad75a0b9e1c0280ef4?_method=PUT | FetchError: Bad Gateway\n    at https://latex.iitmandi.ac.in/js/7876-355421d58e915a9db728.js:1:5892 @ ",
+      "pass": false,
+      "at": "2026-12-12T07:43:54.005Z"
+    },
+    {
+      "section": "editor",
+      "step": "owner: console errors on other pages",
+      "result": "/project: Failed to load resource: the server responded with a status of 404 (Not Found) @ https://latex.iitmandi.ac.in/project/6b1cfaad75a0b9e1c0280ef4",
+      "pass": null,
+      "at": "2026-12-12T07:43:54.005Z"
+    },
+    {
+      "section": "#109",
+      "step": "owner: signs of a proxy login loop",
+      "result": "0 suspicious responses, 0 returns to /login",
+      "pass": true,
+      "at": "2026-12-12T07:43:54.005Z"
+    },
+    {
+      "section": "proxy",
+      "step": "owner: 5xx or proxy 403 answers",
+      "result": "403 Apache /project/…/user/…/build/1a26933475e-9ffec2c791127eac/output/output.log | 403 Apache /project/…/user/…/build/1a269335f04-d830c431ce764edf/output/output.log | 502 no server header /editingSession/…",
+      "pass": null,
+      "at": "2026-12-12T07:43:54.005Z"
+    },
+    {
+      "section": "editor",
+      "step": "collaborator: console errors in the editor",
+      "result": "1 (1 the known proxy refusal of output.log)",
+      "pass": true,
+      "at": "2026-12-12T07:43:54.005Z"
+    },
+    {
+      "section": "#109",
+      "step": "collaborator: signs of a proxy login loop",
+      "result": "0 suspicious responses, 0 returns to /login",
+      "pass": true,
+      "at": "2026-12-12T07:43:54.005Z"
+    },
+    {
+      "section": "proxy",
+      "step": "collaborator: 5xx or proxy 403 answers",
+      "result": "403 Apache /project/…/user/…/build/1a26933add3-5a74b24236e1fdfb/output/output.log",
+      "pass": null,
+      "at": "2026-12-12T07:43:54.005Z"
+    },
+    {
+      "section": "#112",
+      "step": "session boundary check (live-sessions-112.mjs, accounts 3 and 4)",
+      "result": "15 rows passed, 0 failed, exit 0",
+      "pass": true,
+      "at": "2026-12-12T07:44:04.486Z"
+    }
+  ]
+}

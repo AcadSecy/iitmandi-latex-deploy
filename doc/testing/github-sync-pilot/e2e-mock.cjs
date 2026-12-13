@@ -143,6 +143,20 @@ async function api(s, method, path, body) {
   return { status: res.status(), json, text }
 }
 
+// Start a link without following GitHub's redirect and return the state the
+// module put in the authorization URL. It is a single-use value kept in the
+// session, not the page's CSRF token.
+async function oauthState(s) {
+  if (!s.page.url().startsWith(BASE)) await s.page.goto(`${BASE}/project`)
+  const res = await s.page.request.fetch(`${BASE}/user/github-sync/oauth2`, {
+    method: 'GET',
+    maxRedirects: 0,
+    failOnStatusCode: false,
+  })
+  const location = res.headers().location || ''
+  return new URL(location, BASE).searchParams.get('state')
+}
+
 async function shot(s, name) {
   await s.page.screenshot({ path: `${OUT}/${name}.png` }).catch(() => {})
 }
@@ -360,12 +374,16 @@ async function main() {
 
   await step('L5', 'OAuth callback with a bad code gives a generic 400 and keeps the existing link', async () => {
     await owner.page.goto(`${BASE}/user/settings`)
-    const state = await csrf(owner.page)
+    const state = await oauthState(owner)
+    assert(state && state !== (await csrf(owner.page)), 'state missing or equal to the CSRF token')
     const r = await api(owner, 'GET', `/user/github-sync/oauth2/callback?code=not-a-code&state=${encodeURIComponent(state)}`)
     assert(r.status === 400, `status ${r.status}`)
     assert(!/bad_verification_code|incorrect/.test(r.text), 'provider error text exposed')
     assert((await credCount('owner')) === 1, 'credential changed')
-    return `HTTP ${r.status}, provider error text not shown`
+    // the state is single-use: the same callback again is refused before any exchange
+    const again = await api(owner, 'GET', `/user/github-sync/oauth2/callback?code=not-a-code&state=${encodeURIComponent(state)}`)
+    assert(again.status === 403, `reused state: status ${again.status}`)
+    return `HTTP ${r.status}, provider error text not shown; reused state HTTP ${again.status}`
   })
 
   await step('L6', 'Connection status is true for the linked account', async () => {

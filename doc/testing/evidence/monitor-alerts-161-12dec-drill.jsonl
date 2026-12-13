@@ -1,0 +1,24 @@
+{"utc": "07:54:56", "action": "docker run -d --name tracke-161-redis --network none redis:7.4-alpine", "exit": 0}
+{"utc": "07:54:59", "check": "1 baseline", "exit": 0, "notice": [], "delivered": [], "other": [], "http": 200, "dep": "running", "healthy": true, "alerts": []}
+{"utc": "07:55:09", "check": "2 baseline", "exit": 0, "notice": [], "delivered": [], "other": [], "http": 200, "dep": "running", "healthy": true, "alerts": []}
+{"utc": "07:55:09", "action": "docker pause tracke-161-redis", "exit": 0}
+{"utc": "07:55:19", "check": "3 paused, 1st failing", "exit": 1, "notice": [], "delivered": [], "other": [], "http": 200, "dep": "paused", "healthy": false, "alerts": ["tracke-161-redis is not healthy (paused)"]}
+{"utc": "07:55:29", "check": "4 paused, 2nd failing", "exit": 1, "notice": ["[disposable drill] ALERT: tracke-161-redis is not healthy (paused)"], "delivered": ["Alert delivered via webhook: [disposable drill] ALERT: tracke-161-redis is not healthy (paused)"], "other": [], "http": 200, "dep": "paused", "healthy": false, "alerts": ["tracke-161-redis is not healthy (paused)"]}
+{"utc": "07:55:40", "check": "5 paused, 3rd failing", "exit": 1, "notice": [], "delivered": [], "other": [], "http": 200, "dep": "paused", "healthy": false, "alerts": ["tracke-161-redis is not healthy (paused)"]}
+{"utc": "07:57:00", "check": "6 paused, past the repeat interval", "exit": 1, "notice": ["[disposable drill] STILL FAILING: tracke-161-redis is not healthy (paused)"], "delivered": ["Alert delivered via webhook: [disposable drill] STILL FAILING: tracke-161-redis is not healthy (paused)"], "other": [], "http": 200, "dep": "paused", "healthy": false, "alerts": ["tracke-161-redis is not healthy (paused)"]}
+{"utc": "07:57:00", "action": "docker unpause tracke-161-redis", "exit": 0}
+{"utc": "07:57:10", "check": "7 1st passing", "exit": 0, "notice": [], "delivered": [], "other": [], "http": 200, "dep": "running", "healthy": true, "alerts": []}
+{"utc": "07:57:20", "check": "8 2nd passing", "exit": 0, "notice": ["[disposable drill] RECOVERED: alerted problems have cleared"], "delivered": ["Alert delivered via webhook: [disposable drill] RECOVERED: alerted problems have cleared"], "other": [], "http": 200, "dep": "running", "healthy": true, "alerts": []}
+{"utc": "07:57:30", "action": "docker pause tracke-161-redis", "exit": 0}
+{"utc": "07:57:30", "check": "9 short pause", "exit": 1, "notice": [], "delivered": [], "other": [], "http": 200, "dep": "paused", "healthy": false, "alerts": ["tracke-161-redis is not healthy (paused)"]}
+{"utc": "07:57:30", "action": "docker unpause tracke-161-redis", "exit": 0}
+{"utc": "07:57:40", "check": "10 1st passing", "exit": 0, "notice": [], "delivered": [], "other": [], "http": 200, "dep": "running", "healthy": true, "alerts": []}
+{"utc": "07:57:50", "check": "11 2nd passing", "exit": 0, "notice": [], "delivered": [], "other": ["Cleared before alerting: tracke-161-redis is not healthy (paused)"], "http": 200, "dep": "running", "healthy": true, "alerts": []}
+{"utc": "07:57:50", "action": "docker stop tracke-161-redis", "exit": 0}
+{"utc": "07:58:00", "check": "12 stopped, 1st failing", "exit": 1, "notice": [], "delivered": [], "other": [], "http": 200, "dep": "exited", "healthy": false, "alerts": ["tracke-161-redis is not healthy (exited)"]}
+{"utc": "07:58:11", "check": "13 stopped, 2nd failing", "exit": 1, "notice": ["[disposable drill] ALERT: tracke-161-redis is not healthy (exited)"], "delivered": ["Alert delivered via webhook: [disposable drill] ALERT: tracke-161-redis is not healthy (exited)"], "other": [], "http": 200, "dep": "exited", "healthy": false, "alerts": ["tracke-161-redis is not healthy (exited)"]}
+{"utc": "07:58:11", "action": "docker start tracke-161-redis", "exit": 0}
+{"utc": "07:58:21", "check": "14 1st passing", "exit": 0, "notice": [], "delivered": [], "other": [], "http": 200, "dep": "running", "healthy": true, "alerts": []}
+{"utc": "07:58:31", "check": "15 2nd passing", "exit": 0, "notice": ["[disposable drill] RECOVERED: alerted problems have cleared"], "delivered": ["Alert delivered via webhook: [disposable drill] RECOVERED: alerted problems have cleared"], "other": [], "http": 200, "dep": "running", "healthy": true, "alerts": []}
+{"utc": "07:58:41", "check": "16 test alert", "exit": 0, "notice": ["[disposable drill] TEST: alert delivery check"], "delivered": ["Test alert delivered via webhook"], "other": [], "http": null, "dep": null, "healthy": null, "alerts": null}
+{"utc": "07:58:42", "action": "docker rm -f tracke-161-redis", "exit": 0}

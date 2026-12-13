@@ -250,10 +250,19 @@ async function ensureUserIsMessageAuthor(req, res, next) {
     return HttpErrorHandler.forbidden(req, res)
   }
 
-  const message = await ChatApiHandler.promises.getGlobalMessage(
-    projectId,
-    messageId
-  )
+  let message
+  try {
+    message = await ChatApiHandler.promises.getGlobalMessage(
+      projectId,
+      messageId
+    )
+  } catch (error) {
+    // the chat service answers 404 for a message that is not in the project
+    if (error.response?.status === 404) {
+      return HttpErrorHandler.notFound(req, res)
+    }
+    throw error
+  }
   if (message.user_id === userId) {
     logger.debug(
       { userId, projectId, messageId },

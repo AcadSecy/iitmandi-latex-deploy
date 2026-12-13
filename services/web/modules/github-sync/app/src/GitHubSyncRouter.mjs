@@ -3,14 +3,28 @@ import logger from '@overleaf/logger'
 import GitHubSyncController from './GitHubSyncController.mjs'
 import AuthenticationController from '../../../../app/src/Features/Authentication/AuthenticationController.mjs'
 import AuthorizationMiddleware from '../../../../app/src/Features/Authorization/AuthorizationMiddleware.mjs'
+import RateLimiterMiddleware from '../../../../app/src/Features/Security/RateLimiterMiddleware.mjs'
+import { RateLimiter } from '../../../../app/src/infrastructure/RateLimiter.mjs'
+
+// Per user. Each of these calls GitHub with the user's token many times, or
+// writes a repository archive to disk, so one account cannot run them
+// back to back without limit.
+const rateLimiters = {
+  link: new RateLimiter('github-sync-link', { points: 20, duration: 60 * 60 }),
+  import: new RateLimiter('github-sync-import', { points: 10, duration: 60 * 60 }),
+  export: new RateLimiter('github-sync-export', { points: 5, duration: 60 * 60 }),
+  merge: new RateLimiter('github-sync-merge', { points: 60, duration: 60 * 60 }),
+}
 
 export default {
+  rateLimiters,
   apply(webRouter) {
     logger.debug({}, 'Init github-sync router')
     // start the GitHub OAuth flow by redirecting to GitHub authorization page
     webRouter.get(
       '/user/github-sync/oauth2',
       AuthenticationController.requireLogin(),
+      RateLimiterMiddleware.rateLimit(rateLimiters.link),
       GitHubSyncController.oauth2
     )
 
@@ -53,6 +67,7 @@ export default {
     webRouter.post(
       '/project/new/github-sync',
       AuthenticationController.requireLogin(),
+      RateLimiterMiddleware.rateLimit(rateLimiters.import),
       GitHubSyncController.importRepo
     )
 
@@ -61,6 +76,7 @@ export default {
       '/project/:project_id/github-sync/export',
       AuthenticationController.requireLogin(),
       AuthorizationMiddleware.ensureUserCanWriteProjectContent,
+      RateLimiterMiddleware.rateLimit(rateLimiters.export),
       GitHubSyncController.exportProject
     )
 
@@ -86,6 +102,7 @@ export default {
       '/project/:project_id/github-sync/merge',
       AuthenticationController.requireLogin(),
       AuthorizationMiddleware.ensureUserCanWriteProjectContent,
+      RateLimiterMiddleware.rateLimit(rateLimiters.merge),
       GitHubSyncController.gitMerge
     )
 

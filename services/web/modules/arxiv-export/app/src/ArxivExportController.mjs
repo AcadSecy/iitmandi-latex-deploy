@@ -37,6 +37,9 @@ const BUILD_GONE =
 const NO_MAIN_DOCUMENT =
   'The main document of that compile is no longer in the project, so the .bbl file for arXiv cannot be named after it. Recompile the project, then download again.'
 
+const ZIP_FAILED =
+  'The ZIP for arXiv could not be made, because a file of the project could not be read. Try the download again in a moment.'
+
 // 409: the request is fine, but the compile output it names is not there
 function refuse(res, message) {
   res.status(409)
@@ -82,6 +85,19 @@ async function download(req, res) {
   }
 
   const entries = ArxivExport.listEntries(docs, files, bbl?.name)
+  const archive = ArxivExport.createArchive(projectId, entries, bbl)
+  const chunks = archive[Symbol.asyncIterator]()
+  let first
+  try {
+    // The headers go out with the first bytes. Until the archive has some, a
+    // failure (a file that cannot be fetched) can still get an error status
+    // rather than a broken download.
+    first = await chunks.next()
+  } catch (error) {
+    logger.warn({ err: error, projectId }, 'arXiv ZIP could not be started')
+    res.status(500)
+    return plainTextResponse(res, ZIP_FAILED)
+  }
   ProjectAuditLogHandler.addEntryInBackground(
     projectId,
     'project-downloaded',
@@ -93,7 +109,10 @@ async function download(req, res) {
     `${CompileController._getSafeProjectName(project)}-arxiv.zip`
   )
   try {
-    await pipeline(ArxivExport.createArchive(projectId, entries, bbl), res)
+    await pipeline(async function* () {
+      if (!first.done) yield first.value
+      yield* chunks
+    }, res)
   } catch (error) {
     // the response has started, so the browser can only see the download fail
     logger.warn({ err: error, projectId }, 'arXiv ZIP download failed')
@@ -104,4 +123,5 @@ export default {
   download: expressify(download),
   BUILD_GONE,
   NO_MAIN_DOCUMENT,
+  ZIP_FAILED,
 }
