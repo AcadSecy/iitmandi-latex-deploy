@@ -409,7 +409,7 @@ jobs:
           test/unit/src/Compile/CompileController.test.mjs
           -t "chapter"
 
-      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PUT and DELETE as POST, replace in project search, file tree filter, download for arXiv, handwriting, paste spreadsheet as table, tidy .bib file, paste image, equation editor, figure alt text, accessible PDF)
+      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PUT and DELETE as POST, replace in project search, project search file filter, file tree filter, download for arXiv, handwriting, paste spreadsheet as table, tidy .bib file, paste image, equation editor, figure alt text, accessible PDF)
         working-directory: services/web
         env:
           NODE_ENV: test

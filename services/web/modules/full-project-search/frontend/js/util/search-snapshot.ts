@@ -4,6 +4,7 @@ import { ProjectSnapshot } from '@/infrastructure/project-snapshot'
 import { categorizer, regexpWordTest, stringWordTest } from './search'
 import { sendSearchEvent } from '@/features/event-tracking/search-events'
 import { populateEditorRedesignSegmentation } from '@/shared/hooks/use-editor-analytics'
+import { FileFilter } from './file-filter'
 
 export type Hit = {
   lineIndex: number
@@ -21,7 +22,9 @@ const toLowerCase = (string: string) => string.toLowerCase()
 
 export const searchSnapshot = async (
   projectSnapshot: ProjectSnapshot,
-  searchQuery: SearchQuery
+  searchQuery: SearchQuery,
+  // only the files it keeps are searched
+  fileFilter?: FileFilter | null
 ) => {
   if (!searchQuery.search.trim().length) {
     return
@@ -47,7 +50,9 @@ export const searchSnapshot = async (
     )
   }
 
-  const docPaths = projectSnapshot.getDocPaths()
+  const docPaths = fileFilter
+    ? projectSnapshot.getDocPaths().filter(fileFilter)
+    : projectSnapshot.getDocPaths()
 
   for (const path of docPaths) {
     const content = projectSnapshot.getDocContents(path)
