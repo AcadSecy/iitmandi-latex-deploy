@@ -16,7 +16,6 @@ import OLSpinner from '@/shared/components/ol/ol-spinner'
 import MaterialIcon from '@/shared/components/material-icon'
 import CopySharingLinkButton from '@/features/share-project-modal/components/copy-sharing-link-button'
 import ErrorMessage from '@/features/share-project-modal/components/error-message'
-import GiveFeedbackLink from '@/features/share-project-modal/components/give-feedback-link'
 import classNames from 'classnames'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
 import { useShareProjectContext } from '@/features/share-project-modal/components/share-project-modal'
@@ -57,7 +56,13 @@ export default function ShareProjectModalContent({
   projectName,
 }: ShareProjectModalContentProps) {
   return (
-    <OLModal show={show} onShow={onShow} onHide={cancel} animation={animation} themed="true">
+    <OLModal
+      show={show}
+      onShow={onShow}
+      onHide={cancel}
+      animation={animation}
+      themed
+    >
       <ShareProjectModalContentInnerWithErrorBoundary
         inFlight={inFlight}
         error={error}
@@ -85,7 +90,7 @@ function ShareProjectModalContentInner({
   const isNewLinkEnabled = useFeatureFlag('sharing-updates-new-link')
   const { successActionMessage, projectAccess } = useShareProjectContext()
   const [screen, setScreen] = useState<ShareModalScreen>('project-access')
-  const { isRestrictedTokenMember, isProjectOwner } = useEditorContext()
+  const { isRestrictedTokenMember } = useEditorContext()
   const isSubScreen = screen !== 'project-access'
 
   return (
@@ -107,7 +112,6 @@ function ShareProjectModalContentInner({
                 : t('share_project')}
             </OLModalTitle>
           )}
-          {isSharingUpdatesEnabled && isProjectOwner && <GiveFeedbackLink />}
         </div>
       </OLModalHeader>
       <OLModalBody

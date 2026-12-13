@@ -79,7 +79,7 @@ function UploadProjectModal({
       themed={themed}
     >
       <OLModalHeader>
-        <OLModalTitle as="h3">{t('upload_zipped_project')}</OLModalTitle>
+        <OLModalTitle>{t('upload_zipped_project')}</OLModalTitle>
       </OLModalHeader>
       <OLModalBody>
         {error && (

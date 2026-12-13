@@ -72,7 +72,9 @@ export function SSOLinkingWidget({
       <div>{providerLogos[providerId] || providerLogos['oidc']}</div>
       <div className="description-container">
         <div className="title-row">
-          <h4 id={providerId}>{title}</h4>
+          <h3 className="h4" id={providerId}>
+            {title}
+          </h3>
         </div>
         <p className="small">
           {description?.replace(/<[^>]+>/g, '')}{' '}

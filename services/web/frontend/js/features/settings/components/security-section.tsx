@@ -13,7 +13,7 @@ function SecuritySection() {
     <>
       {memberOfSSOEnabledGroups.length > 0 ? (
         <>
-          <h3>{t('security')}</h3>
+          <h2 className="h3">{t('security')}</h2>
           {memberOfSSOEnabledGroups.map(
             ({
               groupId,

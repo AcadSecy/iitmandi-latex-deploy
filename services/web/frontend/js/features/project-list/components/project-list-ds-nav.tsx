@@ -62,7 +62,7 @@ export function ProjectListDsNav() {
       />
       {showNewProjectButton && (
         <NewProjectButton
-          id="new-project-button-projects-table"
+          id="new-project-button-projects-table-phone"
           showAddAffiliationWidget
           align="end"
         />

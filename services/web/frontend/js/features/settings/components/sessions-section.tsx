@@ -5,7 +5,7 @@ function SessionsSection() {
 
   return (
     <>
-      <h3>{t('sessions')}</h3>
+      <h2 className="h3">{t('sessions')}</h2>
       <a href="/user/sessions">{t('manage_sessions')}</a>
     </>
   )

@@ -101,7 +101,8 @@
     align-items: center;
     margin-bottom: var(--spacing-05);
 
-    > h4 {
+    > h4,
+    > .h4 {
       margin: 0;
       margin-right: var(--spacing-05);
     }

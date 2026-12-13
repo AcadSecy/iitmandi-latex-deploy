@@ -101,7 +101,7 @@ function LinkingSection() {
     <>
       {haslangFeedbackLinkingWidgets ? (
         <>
-          <h3 id="language-feedback">{t('ai_features')}</h3>
+          <h2 className="h3" id="language-feedback">{t('ai_features')}</h2>
           {langFeedbackLinkingWidgets.map(
             ({ import: { default: widget }, path }, widgetIndex) => (
               <ModuleLinkingWidget
@@ -115,7 +115,7 @@ function LinkingSection() {
       ) : null}
       {hasIntegrationLinkingSection ? (
         <>
-          <h3 id="project-sync">{t('project_synchronisation')}</h3>
+          <h2 className="h3" id="project-sync">{t('project_synchronisation')}</h2>
           {projectSyncSuccessMessage ? (
             <div className="notification-list">
               <Notification
@@ -144,7 +144,7 @@ function LinkingSection() {
       ) : null}
       {hasReferencesLinkingSection ? (
         <>
-          <h3 id="references">{t('reference_managers')}</h3>
+          <h2 className="h3" id="references">{t('reference_managers')}</h2>
           {referenceLinkingErrorMessage ? (
             <div className="notification-list">
               <Notification
@@ -168,7 +168,7 @@ function LinkingSection() {
       ) : null}
       {hasSSOLinkingSection ? (
         <>
-          <h3 id="linked-accounts">{t('linked_accounts')}</h3>
+          <h2 className="h3" id="linked-accounts">{t('linked_accounts')}</h2>
           {ssoErrorMessage ? (
             <div className="notification-list">
               <Notification

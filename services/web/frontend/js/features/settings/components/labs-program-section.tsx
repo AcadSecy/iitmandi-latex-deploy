@@ -14,7 +14,7 @@ function LabsProgramSection() {
 
   return (
     <>
-      <h3>{t('overleaf_labs')}</h3>
+      <h2 className="h3">{t('overleaf_labs')}</h2>
 
       <p className="small">{labsStatusText}</p>
 

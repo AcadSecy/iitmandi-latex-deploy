@@ -25,7 +25,7 @@ function PasswordSection() {
   const hideChangePassword = getMeta('ol-cannot-change-password')
   return (
     <>
-      <h3>{t('change_password')}</h3>
+      <h2 className="h3">{t('change_password')}</h2>
       {hideChangePassword ? (
         <CanOnlyLogInThroughSSO />
       ) : (
