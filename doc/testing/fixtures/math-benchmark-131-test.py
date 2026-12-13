@@ -9,8 +9,10 @@ import json
 import shutil
 import struct
 import sys
+import threading
 import unittest
 import zlib
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -249,6 +251,61 @@ class Harness(unittest.TestCase):
         stats = bench.latency_stats([0.1 * value for value in range(1, 11)])
         self.assertEqual((stats['n'], stats['median_s'], stats['p90_s'], stats['max_s']), (10, 0.55, 0.9, 1.0))
         self.assertIsNone(bench.latency_stats([]))
+
+
+STROKES = json.loads((HERE / 'handwriting-106' / 'cases.json').read_text(encoding='utf-8'))
+# The stub knows each case by its stroke data and answers correctly except for Greek, where it
+# answers a Latin letter, and except for one correction case, where it keeps the scored-out digit.
+STROKE_CASES = {json.dumps(c['strokes']): c for c in STROKES['cases']}
+WRONG_CORRECTION = next(c['id'] for c in STROKES['cases'] if c['category'] == 'correction')
+
+
+class StrokeStub(BaseHTTPRequestHandler):
+    def do_POST(self):
+        case = STROKE_CASES[json.dumps(json.loads(self.rfile.read(int(self.headers['Content-Length'])))['strokes'])]
+        if case['category'] == 'greek':
+            latex = 'a'
+        elif case['id'] == WRONG_CORRECTION:
+            latex = case['expected_latex'] + ' ' + case['forbid'][0]
+        else:
+            latex = case['expected_latex']
+        data = json.dumps({'latex': latex, 'confidence': 0.5}).encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *args):
+        pass
+
+
+class StrokesTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = HTTPServer(('127.0.0.1', 0), StrokeStub)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.report = bench.score_strokes(STROKES, f'http://127.0.0.1:{cls.server.server_port}/', {})
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+
+    def test_categories(self):
+        by = self.report['by_category']
+        self.assertEqual(by['greek']['matched'], 0)
+        self.assertFalse(by['greek']['supported'])
+        self.assertTrue(by['root']['supported'])
+        self.assertEqual(by['correction']['matched'], by['correction']['cases'] - 1)
+        self.assertEqual(self.report['errors'], 0)
+
+    def test_forbidden_token_reason(self):
+        row = next(r for r in self.report['results'] if r['id'] == WRONG_CORRECTION)
+        self.assertEqual(row['reason'], 'forbidden token')
+
+    def test_unreachable_recogniser_counts_errors(self):
+        report = bench.score_strokes(STROKES, 'http://127.0.0.1:9/', {})
+        self.assertEqual(report['errors'], report['cases'])
+        self.assertEqual(report['matched'], 0)
 
 
 if __name__ == '__main__':
