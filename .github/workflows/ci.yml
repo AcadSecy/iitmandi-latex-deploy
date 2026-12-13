@@ -409,7 +409,7 @@ jobs:
           test/unit/src/Compile/CompileController.test.mjs
           -t "chapter"
 
-      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PUT and DELETE as POST, replace in project search, project search file filter, file tree filter, download for arXiv, handwriting, paste spreadsheet as table, tidy .bib file, paste image, equation editor, figure alt text, accessible PDF)
+      - name: Frontend tests (project list, Shift-click selection, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PUT and DELETE as POST, replace in project search, project search file filter, file tree filter, download for arXiv, handwriting, paste spreadsheet as table, tidy .bib file, paste image, equation editor, figure alt text, accessible PDF)
         working-directory: services/web
         env:
           NODE_ENV: test
@@ -420,6 +420,7 @@ jobs:
           --require test/frontend/bootstrap.js
           test/frontend/features/project-list/components/project-list-root.test.tsx
           test/frontend/features/project-list/components/welcome-message.test.tsx
+          test/frontend/features/project-list/components/table/project-list-table.test.tsx
           modules/ask-ai/test/frontend/open-assistant.test.ts
           modules/page-setup/test/frontend/preamble.test.ts
           modules/iitmandi-logo/test/frontend/logo-insertion.test.ts

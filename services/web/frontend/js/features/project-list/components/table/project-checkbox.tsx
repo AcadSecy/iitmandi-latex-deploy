@@ -6,14 +6,22 @@ import OLFormCheckbox from '@/shared/components/ol/ol-form-checkbox'
 export const ProjectCheckbox = memo<{ projectId: string; projectName: string }>(
   ({ projectId, projectName }) => {
     const { t } = useTranslation()
-    const { selectedProjectIds, toggleSelectedProject } =
-      useProjectListContext()
+    const { selectedProjectIds, setProjectSelected } = useProjectListContext()
 
     const handleCheckboxChange = useCallback(
       (event: ChangeEvent<HTMLInputElement>) => {
-        toggleSelectedProject(projectId, event.target.checked)
+        // React reports a checkbox change with the click that made it, which
+        // says whether Shift was held
+        const extendRange = Boolean(
+          (event.nativeEvent as Partial<MouseEvent>).shiftKey
+        )
+        setProjectSelected(projectId, event.target.checked, extendRange)
+        if (extendRange) {
+          // Shift-click also selects the page text between the two clicks
+          window.getSelection()?.removeAllRanges()
+        }
       },
-      [projectId, toggleSelectedProject]
+      [projectId, setProjectSelected]
     )
 
     return (
