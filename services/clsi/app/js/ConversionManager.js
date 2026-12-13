@@ -55,12 +55,12 @@ async function convertToLaTeX(
   if (!config) {
     throw new OError('unsupported conversion type', { conversionType })
   }
-  await fs.mkdir(conversionDir, { recursive: true })
   const newSourcePath = Path.join(conversionDir, config.inputFilename)
-  await fs.copyFile(inputPath, newSourcePath)
   const outputName = crypto.randomUUID() + '.zip'
 
   try {
+    await fs.mkdir(conversionDir, { recursive: true })
+    await fs.copyFile(inputPath, newSourcePath)
     const {
       stdout: stdoutPandoc,
       stderr: stderrPandoc,
@@ -208,6 +208,25 @@ async function convertLaTeXToDocumentInDir(
   }
   const config = LATEX_EXPORT_CONFIGS[type]
 
+  if (config.compressOutput) {
+    // Check the requested root before handing it to Pandoc, whose IO failures
+    // otherwise lose their classification in the shared command runner.
+    try {
+      const root = await fs.stat(Path.join(compileDir, rootDocPath))
+      if (!root.isFile()) {
+        throw Object.assign(new Error('not a file'), { code: 'ENOENT' })
+      }
+    } catch (error) {
+      if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error
+      throw new ConversionError('missing primary source document', {
+        type,
+        exitCode: 99,
+        stderr:
+          'The primary source document is missing. Select an existing root document and try again.',
+      })
+    }
+  }
+
   const timeoutMs = Settings.conversionTimeoutSeconds * 1000
   const outputId = crypto.randomUUID()
 
@@ -290,6 +309,22 @@ async function convertLaTeXToDocumentInDir(
       type,
       exitCode,
       stderr,
+    })
+  }
+
+  // Pandoc can return success after omitting includes or replacing media.
+  // Reject only those demonstrated loss warnings, without forwarding paths.
+  if (
+    /\[WARNING\] Could not load include file\b/.test(stderr) ||
+    /\[WARNING\] Could not fetch resource[^\n]*replacing image with description/.test(
+      stderr
+    )
+  ) {
+    throw new ConversionError('required conversion resource missing', {
+      type,
+      exitCode: 99,
+      stderr:
+        'A required included file or image could not be read. Check the project files and relative paths before exporting.',
     })
   }
 

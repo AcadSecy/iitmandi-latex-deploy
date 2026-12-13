@@ -1,8 +1,9 @@
 import sinon from 'sinon'
-import { vi, describe, it, beforeEach, expect } from 'vitest'
+import { vi, describe, it, beforeEach, afterEach, expect } from 'vitest'
 import Path from 'node:path'
 import { PassThrough } from 'node:stream'
 import * as Errors from '../../../app/js/Errors.js'
+import { setReqValidationModeForTests } from '@overleaf/validation-tools'
 
 const MODULE_PATH = Path.join(
   import.meta.dirname,
@@ -25,6 +26,10 @@ function uploadedFile(path) {
 }
 
 describe('ConversionController', function () {
+  // These assertions test enforced schemas, independent of deployment rollout.
+  beforeEach(() => setReqValidationModeForTests('enforce'))
+  afterEach(() => setReqValidationModeForTests(null))
+
   beforeEach(async function (ctx) {
     ctx.conversionDir = '/path/to/conversion/result'
     ctx.zipPath = '/path/to/conversion/result/output.zip'
