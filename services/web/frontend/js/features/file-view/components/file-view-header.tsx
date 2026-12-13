@@ -13,6 +13,7 @@ import FileViewRefreshButton from './file-view-refresh-button'
 import FileViewRefreshError from './file-view-refresh-error'
 import MaterialIcon from '@/shared/components/material-icon'
 import OLButton from '@/shared/components/ol/ol-button'
+import { useCopyFilePath } from '@/features/file-tree/hooks/use-copy-file-path'
 
 const tprFileViewInfo = importOverleafModules('tprFileViewInfo') as {
   import: { TPRFileViewInfo: ElementType }
@@ -53,6 +54,7 @@ export default function FileViewHeader({ file }: FileViewHeaderProps) {
   const { t } = useTranslation()
 
   const [refreshError, setRefreshError] = useState<Nullable<string>>(null)
+  const { pathOf, isFigure, copyPath, copyAsFigure } = useCopyFilePath()
 
   let fileInfo
   if (file.linkedFileData) {
@@ -87,6 +89,18 @@ export default function FileViewHeader({ file }: FileViewHeaderProps) {
           <MaterialIcon type="download" className="align-middle" />{' '}
           <span>{t('download')}</span>
         </OLButton>
+        {pathOf(file.id) && (
+          <OLButton variant="secondary" onClick={() => copyPath(file.id)}>
+            <MaterialIcon type="content_copy" className="align-middle" />{' '}
+            <span>{t('copy_path')}</span>
+          </OLButton>
+        )}
+        {isFigure(file.id) && (
+          <OLButton variant="secondary" onClick={() => copyAsFigure(file.id)}>
+            <MaterialIcon type="image" className="align-middle" />{' '}
+            <span>{t('copy_as_figure')}</span>
+          </OLButton>
+        )}
       </div>
       {file.linkedFileData &&
         tprFileViewNotOriginalImporter.map(
