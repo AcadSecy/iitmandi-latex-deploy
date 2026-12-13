@@ -318,7 +318,7 @@ jobs:
           test/unit/src/Authorization/AuthorizationMiddlewareMessageAuthor.test.mjs
           test/unit/src/PasswordReset/PasswordResetController.test.mjs
 
-      - name: Frontend tests (compile errors, stale PDF banner, spelling, unsaved changes, session ended, focus mode, command palette, chat edit and delete, word count)
+      - name: Frontend tests (compile errors, stale PDF banner, SyncTeX paths, spelling, unsaved changes, session ended, focus mode, command palette, chat edit and delete, word count)
         working-directory: services/web
         env:
           NODE_ENV: test
@@ -330,6 +330,7 @@ jobs:
           test/frontend/ide/human-readable-logs/human-readable-logs.test.js
           test/frontend/ide/log-parser/logParserTests.js
           test/frontend/components/pdf-preview/pdf-failed-compile-banner.test.tsx
+          test/frontend/features/pdf-preview/util/synctex-path.test.ts
           test/frontend/features/source-editor/extensions/spelling
           test/frontend/features/ide-react/unit/editor/unsaved-snapshot.test.ts
           test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs-recovery.test.tsx
