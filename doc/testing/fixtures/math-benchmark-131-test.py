@@ -307,6 +307,25 @@ class StrokesTest(unittest.TestCase):
         self.assertEqual(report['errors'], report['cases'])
         self.assertEqual(report['matched'], 0)
 
+    def test_answer_that_is_not_an_object_counts_as_error(self):
+        class ListStub(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers['Content-Length']))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'["x"]')
+
+            def log_message(self, *args):
+                pass
+        server = HTTPServer(('127.0.0.1', 0), ListStub)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            report = bench.score_strokes(STROKES, f'http://127.0.0.1:{server.server_port}/', {})
+        finally:
+            server.shutdown()
+        self.assertEqual(report['errors'], report['cases'])
+        self.assertEqual(report['results'][0]['reason'], 'answer is not a JSON object')
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
