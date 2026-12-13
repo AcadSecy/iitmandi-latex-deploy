@@ -6,6 +6,7 @@ import {
   EventBus,
   PDFLinkService,
   LinkTarget,
+  SpreadMode,
 } from 'pdfjs-dist/web/pdf_viewer.mjs'
 import 'pdfjs-dist/web/pdf_viewer.css'
 import browser from '@/features/source-editor/extensions/browser'
@@ -152,6 +153,12 @@ export default class PDFJSWrapper {
 
   async fetchAllData() {
     await this.viewer.pdfDocument?.getData()
+  }
+
+  // show facing pages side by side, as in a printed book (page 1 alone, then
+  // pages 2 and 3, 4 and 5, ...), or one page after another
+  setTwoPageSpreads(twoPages: boolean) {
+    this.viewer.spreadMode = twoPages ? SpreadMode.EVEN : SpreadMode.NONE
   }
 
   // update the current scale value if the container size changes

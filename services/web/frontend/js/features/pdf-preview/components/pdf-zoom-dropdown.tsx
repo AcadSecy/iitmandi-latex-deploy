@@ -11,6 +11,9 @@ import {
 import OLFormControl from '@/shared/components/ol/ol-form-control'
 import { isMac } from '@/shared/utils/os'
 import { Shortcut } from '@/shared/components/shortcut'
+import PdfSpreadModeMenuItems, {
+  isSpreadModeEventKey,
+} from './pdf-spread-mode-menu-items'
 
 const shortcuts = isMac
   ? {
@@ -59,6 +62,10 @@ function PdfZoomDropdown({
     <OLDropdown
       onSelect={eventKey => {
         if (eventKey === 'custom-zoom') {
+          return
+        }
+
+        if (isSpreadModeEventKey(eventKey)) {
           return
         }
 
@@ -158,6 +165,7 @@ function PdfZoomDropdown({
             </OLDropdownItem>
           </li>
         )}
+        <PdfSpreadModeMenuItems />
         <OLDropdownDivider />
         <OLDropdownHeader aria-hidden="true">{t('zoom_to')}</OLDropdownHeader>
         {zoomValues.map(value => (
