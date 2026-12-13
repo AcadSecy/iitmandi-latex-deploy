@@ -6,6 +6,8 @@ Subcommands:
   run         Run one recogniser over a manifest. Record exact and normalised TeX matches, an
               optional rendered comparison, cold and warm latency and sampled CPU and RAM.
   serve-stub  A stub recogniser that speaks the worker protocol, to test the subprocess path.
+  strokes     POST each case of a stroke fixture (handwriting-106/cases.json, issue #106) to a
+              handwriting recogniser URL and report the match rate per category and device.
 
 Standard library only. `crops` and `run --render` need pdflatex and pdftoppm. The tesseract
 baseline needs the tesseract binary with English data. No recogniser here downloads anything.
@@ -30,6 +32,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
@@ -987,6 +990,86 @@ def serve_stub(args):
         print(json.dumps(reply), flush=True)
 
 
+def match_strokes(case, answer, max_latex):
+    """Rules normalised, forbid and safe of the stroke fixture. Returns (ok, reason)."""
+    if not 0 < len(answer) <= max_latex:
+        return False, 'length'
+    if UNSAFE.search(answer):
+        return False, 'unsafe'
+    got = normalise(answer)
+    if any(token in got for token in case['forbid']):
+        return False, 'forbidden token'
+    if any(got == normalise(want) for want in [case['expected_latex'], *case['accept']]):
+        return True, 'match'
+    return False, 'differs'
+
+
+def score_strokes(fixture, url, headers):
+    """POST every case to a recogniser and score it. The first request is the cold one."""
+    matching, max_latex = fixture['matching'], fixture['limits']['max_latex_length']
+    rows, cold, warm = [], None, []
+    for case in fixture['cases']:
+        request = urllib.request.Request(url, json.dumps({'strokes': case['strokes']}).encode(),
+                                         {'Content-Type': 'application/json', **headers})
+        start = time.monotonic()
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                answer = json.loads(response.read())
+            error = None
+        except (OSError, ValueError) as err:
+            answer, error = {}, str(err)
+        elapsed = time.monotonic() - start
+        if cold is None:
+            cold = elapsed
+        else:
+            warm.append(elapsed)
+        latex = answer.get('latex') if isinstance(answer.get('latex'), str) else ''
+        ok, reason = match_strokes(case, latex, max_latex) if not error else (False, 'error')
+        rows.append({'id': case['id'], 'category': case['category'], 'device': case['device']['name'],
+                     'latex': latex, 'confidence': answer.get('confidence'), 'ok': ok,
+                     'reason': error or reason, 'error': bool(error), 'seconds': round(elapsed, 4)})
+    stats = latency_stats(warm)
+    latency_ok = stats is None or stats['p90_s'] <= matching['max_warm_p90_s']
+    table = {}
+    for key in ('category', 'device'):
+        for name in sorted({r[key] for r in rows}):
+            group = [r for r in rows if r[key] == name]
+            rate = sum(r['ok'] for r in group) / len(group)
+            table.setdefault(key, {})[name] = {
+                'cases': len(group), 'matched': sum(r['ok'] for r in group), 'match_rate': round(rate, 3),
+                'supported': rate >= matching['min_match_rate'] and latency_ok}
+    return {'url': url, 'cases': len(rows), 'errors': sum(r['error'] for r in rows),
+            'matched': sum(r['ok'] for r in rows), 'latency': {'first_s': round(cold or 0, 4), 'warm': stats},
+            'by_category': table['category'], 'by_device': table['device'], 'results': rows}
+
+
+def strokes_markdown(report):
+    warm = report['latency']['warm'] or {}
+    lines = [f"Recogniser: {report['url']}",
+             f"Cases: {report['cases']}, matched {report['matched']}, errors {report['errors']}",
+             f"First request {report['latency']['first_s']} s, warm median {warm.get('median_s')} s, "
+             f"p90 {warm.get('p90_s')} s, max {warm.get('max_s')} s"]
+    for title, key in (('Category', 'by_category'), ('Device', 'by_device')):
+        lines += ['', f'| {title} | Cases | Matched | Rate | Supported |', '| --- | --- | --- | --- | --- |']
+        for name, row in report[key].items():
+            lines.append(f"| {name} | {row['cases']} | {row['matched']} | {row['match_rate']} | "
+                         f"{'yes' if row['supported'] else 'no'} |")
+    misses = [r for r in report['results'] if not r['ok']]
+    if misses:
+        lines += ['', '| Case | Answer | Reason |', '| --- | --- | --- |']
+        lines += [f"| {r['id']} | `{r['latex']}` | {r['reason']} |" for r in misses]
+    return '\n'.join(lines)
+
+
+def run_strokes(args):
+    headers = dict([[part.strip() for part in args.header.split(':', 1)]]) if args.header else {}
+    report = score_strokes(json.loads(args.cases.read_text(encoding='utf-8')), args.url, headers)
+    if args.out:
+        args.out.write_text(json.dumps(report, indent=1) + '\n', encoding='utf-8')
+    print(strokes_markdown(report))
+    return report
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
@@ -1022,6 +1105,13 @@ def main(argv=None):
     stub.add_argument('--load-delay', default='0')
     stub.add_argument('--ballast-mib', default='0')
     stub.set_defaults(handler=serve_stub)
+
+    strokes = commands.add_parser('strokes', help='score a handwriting recogniser URL on a stroke fixture')
+    strokes.add_argument('cases', type=Path, help='stroke fixture, e.g. handwriting-106/cases.json')
+    strokes.add_argument('--url', required=True, help='recogniser endpoint that takes POST { strokes }')
+    strokes.add_argument('--header', metavar='"NAME: VALUE"', help='one extra request header')
+    strokes.add_argument('--out', type=Path, help='write the full JSON report here')
+    strokes.set_defaults(handler=run_strokes)
 
     args = parser.parse_args(argv)
     if getattr(args, 'passes', 1) < 1:
