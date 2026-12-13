@@ -20,12 +20,15 @@ import { useTranslation } from 'react-i18next'
 import BreadcrumbsSetting from '@/features/ide-settings/components/editor-settings/breadcrumbs-setting'
 import NonBlinkingCursorSetting from '@/features/ide-settings/components/editor-settings/non-blinking-cursor-setting'
 import MathPreviewSetting from '@/features/ide-settings/components/editor-settings/math-preview-setting'
+import LineNumbersSetting from '@/features/ide-settings/components/editor-settings/line-numbers-setting'
+import LineWrappingSetting from '@/features/ide-settings/components/editor-settings/line-wrapping-setting'
 import RootDocumentSetting from '@/features/ide-settings/components/compiler-settings/root-document-setting'
 import CompilerSetting from '@/features/ide-settings/components/compiler-settings/compiler-setting'
 import ImageNameSetting from '@/features/ide-settings/components/compiler-settings/image-name-setting'
 import DraftSetting from '@/features/ide-settings/components/compiler-settings/draft-setting'
 import StopOnFirstErrorSetting from '@/features/ide-settings/components/compiler-settings/stop-on-first-error-setting'
 import AutoCompileSetting from '@/features/ide-settings/components/compiler-settings/auto-compile-setting'
+import CompileOnOpenSetting from '@/features/ide-settings/components/compiler-settings/compile-on-open-setting'
 import OverallThemeSetting from '@/features/ide-settings/components/appearance-settings/overall-theme-setting'
 import EditorThemeSetting from '@/features/ide-settings/components/appearance-settings/editor-theme-setting'
 import FontSizeSetting from '@/features/ide-settings/components/appearance-settings/font-size-setting'
@@ -130,6 +133,14 @@ export const SettingsModalProvider: FC<React.PropsWithChildren> = ({
                 component: <NonBlinkingCursorSetting />,
               },
               {
+                key: 'lineNumbers',
+                component: <LineNumbersSetting />,
+              },
+              {
+                key: 'lineWrapping',
+                component: <LineWrappingSetting />,
+              },
+              {
                 key: 'syntaxValidation',
                 component: <CodeCheckSetting />,
               },
@@ -226,6 +237,10 @@ export const SettingsModalProvider: FC<React.PropsWithChildren> = ({
               {
                 key: 'autoCompile',
                 component: <AutoCompileSetting />,
+              },
+              {
+                key: 'compileOnOpen',
+                component: <CompileOnOpenSetting />,
               },
               {
                 key: 'optimizeCompiles',
