@@ -1187,6 +1187,10 @@ module.exports = {
       ),
       Path.resolve(
         __dirname,
+        '../modules/my-snippets/frontend/js/components/my-snippets-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
         '../modules/page-setup/frontend/js/components/page-setup-controller.tsx'
       ),
       Path.resolve(
@@ -1227,6 +1231,10 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/slash-insert/frontend/completions/slash-insert.ts'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/my-snippets/frontend/js/completions.ts'
       ),
     ],
     sourceEditorSymbolPalette: [
@@ -1358,6 +1366,10 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/commutative-diagram/frontend/js/insert-menu-sections.ts'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/my-snippets/frontend/js/insert-menu-sections.ts'
       ),
     ],
     formatMenuSections: [
@@ -1497,6 +1509,7 @@ module.exports = {
     'insert-plot',
     'commutative-diagram',
     'tidy-indentation',
+    'my-snippets',
     'track-changes',
     'authentication/ldap',
     'authentication/saml',
