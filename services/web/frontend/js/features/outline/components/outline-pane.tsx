@@ -1,5 +1,7 @@
 import React, { useEffect } from 'react'
 import classNames from 'classnames'
+import { useTranslation } from 'react-i18next'
+import { FormCheck } from 'react-bootstrap'
 
 import OutlineRoot from './outline-root'
 import withErrorBoundary from '../../../infrastructure/error-boundary'
@@ -17,6 +19,8 @@ const OutlinePane = React.memo<{
   isPartial?: boolean
   expanded?: boolean
   toggleExpanded: () => void
+  wholeDocument?: boolean
+  onWholeDocumentChange?: (value: boolean) => void
 }>(function OutlinePane({
   isTexFile,
   outline,
@@ -26,7 +30,10 @@ const OutlinePane = React.memo<{
   isPartial = false,
   expanded,
   toggleExpanded,
+  wholeDocument = false,
+  onWholeDocumentChange,
 }) {
+  const { t } = useTranslation()
   const isOpen = Boolean(isTexFile && expanded)
 
   useEffect(() => {
@@ -50,6 +57,16 @@ const OutlinePane = React.memo<{
       </div>
       {isOpen && (
         <div className="outline-body">
+          {onWholeDocumentChange && (
+            <FormCheck
+              type="switch"
+              id="outline-whole-document"
+              className="outline-whole-document-switch"
+              label={t('whole_document')}
+              checked={wholeDocument}
+              onChange={event => onWholeDocumentChange(event.target.checked)}
+            />
+          )}
           <OutlineRoot
             outline={outline}
             jumpToLine={jumpToLine}
