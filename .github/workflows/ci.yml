@@ -409,7 +409,7 @@ jobs:
           test/unit/src/Compile/CompileController.test.mjs
           -t "chapter"
 
-      - name: Frontend tests (project list, Shift-click selection, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PUT and DELETE as POST, replace in project search, project search file filter, file tree filter, download for arXiv, handwriting, paste spreadsheet as table, tidy .bib file, paste image, equation editor, figure alt text, accessible PDF)
+      - name: Frontend tests (project list, Shift-click selection, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PUT and DELETE as POST, replace in project search, project search file filter, file tree filter, copy file path, download for arXiv, handwriting, paste spreadsheet as table, tidy .bib file, paste image, equation editor, figure alt text, accessible PDF)
         working-directory: services/web
         env:
           NODE_ENV: test
@@ -439,6 +439,7 @@ jobs:
           test/frontend/infrastructure/fetch-json.test.js
           modules/full-project-search/test/frontend/util
           test/frontend/features/file-tree/util/filter-tree.test.ts
+          test/frontend/features/file-tree/util/copy-path.test.ts
           modules/arxiv-export/test/frontend/arxiv-download.test.tsx
           modules/handwriting-input/test/frontend/recognition.test.ts
           modules/paste-table/test/frontend
@@ -662,7 +663,7 @@ jobs:
             yarn run cypress:run-ct \
               --browser electron \
               --reporter spec \
-              --spec test/frontend/features/ide-react/components/layout/mobile-history-layout.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pdf-state.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pane-switcher.spec.tsx,test/frontend/components/pdf-preview/pdf-preview.spec.tsx,test/frontend/components/pdf-preview/pdf-preview-hybrid-toolbar.spec.tsx,test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs.spec.tsx,test/frontend/features/source-editor/components/codemirror-editor-spelling-learned-words.spec.tsx,test/frontend/features/file-tree/components/file-tree-filter.spec.tsx,modules/full-project-search/test/frontend/components/full-project-replace.spec.tsx,test/frontend/features/source-editor/components/codemirror-editor-figure-modal.spec.tsx \
+              --spec test/frontend/features/ide-react/components/layout/mobile-history-layout.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pdf-state.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pane-switcher.spec.tsx,test/frontend/components/pdf-preview/pdf-preview.spec.tsx,test/frontend/components/pdf-preview/pdf-preview-hybrid-toolbar.spec.tsx,test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs.spec.tsx,test/frontend/features/source-editor/components/codemirror-editor-spelling-learned-words.spec.tsx,test/frontend/features/file-tree/components/file-tree-filter.spec.tsx,test/frontend/features/file-tree/flows/context-menu.spec.tsx,modules/full-project-search/test/frontend/components/full-project-replace.spec.tsx,test/frontend/features/source-editor/components/codemirror-editor-figure-modal.spec.tsx \
               --config retries=0 \
               2>&1 | tee artifacts/cypress.log
           status=${PIPESTATUS[0]}
