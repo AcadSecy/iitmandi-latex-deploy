@@ -22,7 +22,9 @@ export default function WelcomeMessage() {
       <OLPageContentCard>
         <div className="welcome-new-wrapper">
           <div className="welcome text-center">
-            <h2 className="welcome-title">{t('welcome_to_sl')}</h2>
+            <h1 id="main-content" tabIndex={-1} className="welcome-title">
+              {t('welcome_to_sl')}
+            </h1>
             <div className="welcome-message-cards-wrapper">
               <WelcomeMessageCreateNewProjectDropdown
                 setActiveModal={modal => setActiveModal(modal)}

@@ -5,7 +5,7 @@ function NewsletterSection() {
 
   return (
     <>
-      <h3>{t('newsletter')}</h3>
+      <h2 className="h3">{t('newsletter')}</h2>
       <a href="/user/email-preferences">{t('manage_newsletter')}</a>
     </>
   )

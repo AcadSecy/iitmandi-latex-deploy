@@ -7,7 +7,7 @@ function BetaProgramSection() {
 
   return (
     <>
-      <h3>{t('sharelatex_beta_program')}</h3>
+      <h2 className="h3">{t('sharelatex_beta_program')}</h2>
       {betaProgram ? null : (
         <p className="small">
           {/* eslint-disable-next-line react/jsx-key */}

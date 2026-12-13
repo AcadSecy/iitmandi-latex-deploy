@@ -70,7 +70,9 @@ function AccountInfoSection() {
 
   return (
     <>
-      <h3 id="update-account-info">{t('update_account_info')}</h3>
+      <h2 className="h3" id="update-account-info">
+        {t('update_account_info')}
+      </h2>
       <form id="account-info-form" onSubmit={handleSubmit}>
         {hasAffiliationsFeature ? null : (
           <ReadOrWriteFormGroup
