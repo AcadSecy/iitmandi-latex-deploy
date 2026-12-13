@@ -3,6 +3,7 @@ import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import OLButtonToolbar from '@/shared/components/ol/ol-button-toolbar'
 import PdfCompileButton from '@/features/pdf-preview/components/pdf-compile-button'
+import PdfCompileFileLabel from '@/features/pdf-preview/components/pdf-compile-file-label'
 import PdfCompileTime from '@/features/pdf-preview/components/pdf-compile-time'
 import PdfHybridDownloadButton from '@/features/pdf-preview/components/pdf-hybrid-download-button'
 import { DetachedSynctexControl } from '@/features/pdf-preview/components/detach-synctex-control'
@@ -46,6 +47,7 @@ function PdfPreviewHybridToolbarInner() {
     <>
       <div className="toolbar-pdf-left">
         <PdfCompileButton />
+        <PdfCompileFileLabel />
         <PdfHybridLogsButton />
         <PdfHybridDownloadButton />
         {showCompileTimer && <PdfCompileTime />}

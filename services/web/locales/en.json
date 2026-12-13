@@ -447,6 +447,7 @@
   "changing_the_position_of_your_table": "Changing the position of your table",
   "chapter": "Chapter",
   "chapter_compile_only": "This PDF has only __chapter__, plus what the main file loads with \\input (such as the front matter). Page numbers and references to other chapters come from your last full compile, so they can be missing (??) or out of date.",
+  "chapter_compiled_on_its_own": "Chapter compiled on its own",
   "characters": "Characters",
   "chat": "Chat",
   "chat_error": "Could not load chat messages, please try again.",
