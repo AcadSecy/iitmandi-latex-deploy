@@ -1183,6 +1183,10 @@ module.exports = {
       ),
       Path.resolve(
         __dirname,
+        '../modules/tidy-indentation/frontend/js/components/tidy-indentation-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
         '../modules/page-setup/frontend/js/components/page-setup-controller.tsx'
       ),
       Path.resolve(
@@ -1361,6 +1365,10 @@ module.exports = {
         __dirname,
         '../modules/page-setup/frontend/js/format-menu-sections.ts'
       ),
+      Path.resolve(
+        __dirname,
+        '../modules/tidy-indentation/frontend/js/format-menu-sections.ts'
+      ),
     ],
     oauth2Server: [
       Path.resolve(
@@ -1488,6 +1496,7 @@ module.exports = {
     'equation-editor',
     'insert-plot',
     'commutative-diagram',
+    'tidy-indentation',
     'track-changes',
     'authentication/ldap',
     'authentication/saml',

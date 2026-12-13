@@ -57,6 +57,7 @@ const useCommandRegistrySource = (): CommandPaletteSource => {
       'insert-accessible-pdf',
       'insert-plot',
       'insert-commutative-diagram',
+      'tidy-indentation',
       'view-pdf-presentation-mode',
       'comment',
       'compile',
