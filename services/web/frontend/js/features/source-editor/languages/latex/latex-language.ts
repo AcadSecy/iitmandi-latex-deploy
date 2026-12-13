@@ -53,6 +53,7 @@ const typeMap: Record<string, string[]> = {
   Input: ['$CommandTooltipCommand'],
   Subfile: ['$CommandTooltipCommand'],
   Ref: ['$CommandTooltipCommand'],
+  Cite: ['$CommandTooltipCommand'],
   UrlCommand: ['$CommandTooltipCommand'],
   // text formatting commands that can be toggled via the toolbar
   TextBoldCommand: ['$ToggleTextFormattingCommand'],
