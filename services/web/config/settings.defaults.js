@@ -1179,6 +1179,10 @@ module.exports = {
       ),
       Path.resolve(
         __dirname,
+        '../modules/commutative-diagram/frontend/js/components/commutative-diagram-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
         '../modules/page-setup/frontend/js/components/page-setup-controller.tsx'
       ),
       Path.resolve(
@@ -1347,6 +1351,10 @@ module.exports = {
         __dirname,
         '../modules/insert-plot/frontend/js/insert-menu-sections.ts'
       ),
+      Path.resolve(
+        __dirname,
+        '../modules/commutative-diagram/frontend/js/insert-menu-sections.ts'
+      ),
     ],
     formatMenuSections: [
       Path.resolve(
@@ -1479,6 +1487,7 @@ module.exports = {
     'handwriting-input',
     'equation-editor',
     'insert-plot',
+    'commutative-diagram',
     'track-changes',
     'authentication/ldap',
     'authentication/saml',
