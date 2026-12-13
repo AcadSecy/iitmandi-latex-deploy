@@ -11,6 +11,9 @@ import {
 import OLFormControl from '@/shared/components/ol/ol-form-control'
 import { isMac } from '@/shared/utils/os'
 import { Shortcut } from '@/shared/components/shortcut'
+import PdfSavePageImageItems, {
+  SAVE_PAGE_IMAGE_EVENT_KEY,
+} from './pdf-save-page-image-items'
 
 const shortcuts = isMac
   ? {
@@ -30,6 +33,7 @@ type PdfZoomDropdownProps = {
   requestPresentationMode: () => void
   setZoom: (zoom: string) => void
   rawScale: number
+  savePageImage?: (dpi: number) => void
 }
 
 const zoomValues = ['0.5', '0.75', '1', '1.5', '2', '4']
@@ -42,6 +46,7 @@ function PdfZoomDropdown({
   requestPresentationMode,
   setZoom,
   rawScale,
+  savePageImage,
 }: PdfZoomDropdownProps) {
   const { t } = useTranslation()
 
@@ -58,7 +63,10 @@ function PdfZoomDropdown({
   return (
     <OLDropdown
       onSelect={eventKey => {
-        if (eventKey === 'custom-zoom') {
+        if (
+          eventKey === 'custom-zoom' ||
+          eventKey === SAVE_PAGE_IMAGE_EVENT_KEY
+        ) {
           return
         }
 
@@ -167,6 +175,9 @@ function PdfZoomDropdown({
             </OLDropdownItem>
           </li>
         ))}
+        {savePageImage && (
+          <PdfSavePageImageItems savePageImage={savePageImage} />
+        )}
       </OLDropdownMenu>
     </OLDropdown>
   )

@@ -19,6 +19,7 @@ type PdfViewerControlsToolbarProps = {
   page: number
   totalPages: number
   pdfContainer?: HTMLDivElement
+  savePageImage?: (dpi: number) => void
 }
 
 function PdfViewerControlsToolbar({
@@ -29,6 +30,7 @@ function PdfViewerControlsToolbar({
   page,
   totalPages,
   pdfContainer,
+  savePageImage,
 }: PdfViewerControlsToolbarProps) {
   const { t } = useTranslation()
   const { showLogs } = useCompileContext()
@@ -106,6 +108,7 @@ function PdfViewerControlsToolbar({
         page={page}
         totalPages={totalPages}
         pdfContainer={pdfContainer}
+        savePageImage={savePageImage}
       />
     </div>,
 
@@ -122,6 +125,7 @@ type InnerControlsProps = {
   totalPages: number
   // eslint-disable-next-line react/no-unused-prop-types
   pdfContainer?: HTMLDivElement
+  savePageImage?: (dpi: number) => void
 }
 
 function PdfViewerControlsToolbarFull({
@@ -131,6 +135,7 @@ function PdfViewerControlsToolbarFull({
   setPage,
   page,
   totalPages,
+  savePageImage,
 }: InnerControlsProps) {
   return (
     <>
@@ -146,6 +151,7 @@ function PdfViewerControlsToolbarFull({
           requestPresentationMode={requestPresentationMode}
           rawScale={rawScale}
           setZoom={setZoom}
+          savePageImage={savePageImage}
         />
       </div>
     </>
@@ -160,6 +166,7 @@ function PdfViewerControlsToolbarSmall({
   page,
   totalPages,
   pdfContainer,
+  savePageImage,
 }: InnerControlsProps) {
   return (
     <div className="pdfjs-viewer-controls-small">
@@ -168,6 +175,7 @@ function PdfViewerControlsToolbarSmall({
         requestPresentationMode={requestPresentationMode}
         rawScale={rawScale}
         setZoom={setZoom}
+        savePageImage={savePageImage}
       />
       <PdfViewerControlsMenuButton
         setZoom={setZoom}

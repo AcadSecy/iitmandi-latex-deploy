@@ -332,6 +332,7 @@ jobs:
           test/frontend/ide/log-parser/logParserTests.js
           test/frontend/components/pdf-preview/pdf-failed-compile-banner.test.tsx
           test/frontend/features/pdf-preview/util/synctex-path.test.ts
+          test/frontend/features/pdf-preview/util/pdf-page-image.test.ts
           test/frontend/features/source-editor/extensions/spelling
           test/frontend/features/ide-react/unit/editor/unsaved-snapshot.test.ts
           test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs-recovery.test.tsx
@@ -663,7 +664,7 @@ jobs:
             yarn run cypress:run-ct \
               --browser electron \
               --reporter spec \
-              --spec test/frontend/features/ide-react/components/layout/mobile-history-layout.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pdf-state.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pane-switcher.spec.tsx,test/frontend/components/pdf-preview/pdf-preview.spec.tsx,test/frontend/components/pdf-preview/pdf-preview-hybrid-toolbar.spec.tsx,test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs.spec.tsx,test/frontend/features/source-editor/components/codemirror-editor-spelling-learned-words.spec.tsx,test/frontend/features/file-tree/components/file-tree-filter.spec.tsx,modules/full-project-search/test/frontend/components/full-project-replace.spec.tsx,test/frontend/features/source-editor/components/codemirror-editor-figure-modal.spec.tsx \
+              --spec test/frontend/features/ide-react/components/layout/mobile-history-layout.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pdf-state.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pane-switcher.spec.tsx,test/frontend/components/pdf-preview/pdf-preview.spec.tsx,test/frontend/components/pdf-preview/pdf-preview-hybrid-toolbar.spec.tsx,test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs.spec.tsx,test/frontend/features/source-editor/components/codemirror-editor-spelling-learned-words.spec.tsx,test/frontend/features/file-tree/components/file-tree-filter.spec.tsx,modules/full-project-search/test/frontend/components/full-project-replace.spec.tsx,test/frontend/features/source-editor/components/codemirror-editor-figure-modal.spec.tsx,test/frontend/components/pdf-preview/pdf-save-page-image.spec.tsx \
               --config retries=0 \
               2>&1 | tee artifacts/cypress.log
           status=${PIPESTATUS[0]}
