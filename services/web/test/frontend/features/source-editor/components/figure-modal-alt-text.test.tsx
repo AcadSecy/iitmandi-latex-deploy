@@ -231,6 +231,23 @@ describe('figure modal alt text field', function () {
     )
   })
 
+  it('escapes the changed alt text of an existing figure', async function () {
+    view = makeView(
+      figure('\\includegraphics[width=0.75\\linewidth, alt={A frog}]{frog.jpg}')
+    )
+    fireEvent.change(await editFigure(view), {
+      target: { value: 'A green frog, 50% {happy}' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: t('done') }))
+    await waitFor(() =>
+      expect(view!.state.doc.toString()).to.equal(
+        figure(
+          '\\includegraphics[width=0.75\\linewidth, alt={A green frog, 50\\% {happy}}]{frog.jpg}'
+        )
+      )
+    )
+  })
+
   it('removes the alt key when the text is cleared', async function () {
     view = makeView(
       figure('\\includegraphics[width=0.75\\linewidth, alt={Old}]{frog.jpg}')
