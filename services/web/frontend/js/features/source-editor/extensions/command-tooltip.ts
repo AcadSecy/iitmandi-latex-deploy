@@ -245,6 +245,10 @@ const commandTooltipTheme = EditorView.baseTheme({
   '.ol-cm-command-tooltip-form': {
     padding: '0 8px',
   },
+  '.ol-cm-command-tooltip-message': {
+    padding: '4px 12px',
+    maxWidth: '360px',
+  },
   '&dark .ol-cm-command-tooltip-form .form-label': {
     color: 'var(--content-secondary-dark)',
   },

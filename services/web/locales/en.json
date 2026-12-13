@@ -1659,6 +1659,7 @@
   "keyboard_shortcuts": "Keyboard shortcuts",
   "knowledge_base": "knowledge base",
   "ko": "Korean",
+  "label_not_found_in_any_file": "Label not found in any file",
   "labels_help_you_to_easily_reference_your_figures": "Labels help you to easily reference your figures throughout your document. To reference a figure within the text, reference the label using the <0>\\ref{...}</0> command. This makes it easy to reference figures without needing to manually remember the figure numbering. <1>Learn more</1>",
   "labels_help_you_to_reference_your_tables": "Labels help you to reference your tables throughout your document easily. To reference a table within the text, reference the label using the <0>\\ref{...}</0> command. This makes it easy to reference tables without manually remembering the table numbering. <1>Read about labels and cross-references</1>.",
   "labs": "Labs",
