@@ -16,6 +16,8 @@ export type PendingReplace = {
   query: SearchQuery
   replace: string
   files: MatchedFile[]
+  /** The "Files to search" patterns the files were found with */
+  fileFilter?: string
 }
 
 export type ReplaceProgress = { done: number; total: number }
@@ -91,6 +93,13 @@ export const FullProjectReplace: FC<{
             <em>{t('project_replace_all_empty')}</em>
           )}
         </p>
+        {pending.fileFilter && (
+          <p className="full-project-replace-files">
+            {t('project_replace_all_only_files', {
+              patterns: pending.fileFilter,
+            })}
+          </p>
+        )}
         {tracked && <p>{t('project_replace_all_tracked')}</p>}
         <div className="full-project-replace-actions">
           <OLButton variant="secondary" size="sm" onClick={onCancel}>

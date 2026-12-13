@@ -52,6 +52,8 @@ import {
   PendingReplace,
   ReplaceProgress,
 } from './full-project-replace'
+import { createFileFilter, FileFilter } from '../util/file-filter'
+import MaterialIcon from '@/shared/components/material-icon'
 
 const queryFromForm = (data: FormData) =>
   new SearchQuery({
@@ -61,6 +63,10 @@ const queryFromForm = (data: FormData) =>
     wholeWord: data.get('wholeWord') === 'on',
     literal: data.get('regexp') !== 'on',
   })
+
+// the patterns in the "Files to search" box
+const filesFromForm = (data: FormData) =>
+  ((data.get('files') as string | null) ?? '').trim()
 
 const FullProjectSearchUI: FC = () => {
   const { t } = useTranslation()
@@ -114,7 +120,7 @@ const FullProjectSearchUI: FC = () => {
   }, [currentDoc, pathInFolder])
 
   const runSearch = useCallback(
-    async (searchQuery: SearchQuery) => {
+    async (searchQuery: SearchQuery, fileFilter: FileFilter | null) => {
       abortControllerRef.current?.abort()
       const abortController = new AbortController()
       abortControllerRef.current = abortController
@@ -128,7 +134,11 @@ const FullProjectSearchUI: FC = () => {
 
         await projectSnapshot.refresh()
         if (!abortController.signal.aborted) {
-          const results = await searchSnapshot(projectSnapshot, searchQuery)
+          const results = await searchSnapshot(
+            projectSnapshot,
+            searchQuery,
+            fileFilter
+          )
           setMatchedFiles(results)
           return results
         }
@@ -164,7 +174,7 @@ const FullProjectSearchUI: FC = () => {
         }
       }
 
-      await runSearch(searchQuery)
+      await runSearch(searchQuery, createFileFilter(filesFromForm(data)))
     },
     [runSearch, t]
   )
@@ -180,6 +190,7 @@ const FullProjectSearchUI: FC = () => {
     const data = new FormData(form)
     const searchQuery = queryFromForm(data)
     const replace = (data.get('replace') as string | null) ?? ''
+    const files = filesFromForm(data)
 
     if (!searchQuery.search.trim().length) {
       return
@@ -196,9 +207,14 @@ const FullProjectSearchUI: FC = () => {
 
     setPendingReplace(undefined)
     setReplaceResult(undefined)
-    const results = await runSearch(searchQuery)
+    const results = await runSearch(searchQuery, createFileFilter(files))
     if (results?.length) {
-      setPendingReplace({ query: searchQuery, replace, files: results })
+      setPendingReplace({
+        query: searchQuery,
+        replace,
+        files: results,
+        fileFilter: files,
+      })
     }
   }, [runSearch, t])
 
@@ -208,6 +224,8 @@ const FullProjectSearchUI: FC = () => {
     }
     const { query, replace, files } = pendingReplace
     setPendingReplace(undefined)
+    // the filter the confirmed counts were made with, not what is in the box now
+    const fileFilter = createFileFilter(pendingReplace.fileFilter)
 
     const targets: ReplaceTarget[] = []
     for (const file of files) {
@@ -221,6 +239,7 @@ const FullProjectSearchUI: FC = () => {
     try {
       const result = await replaceAll({
         targets,
+        fileFilter,
         query,
         replace,
         getCurrentDocId: () => currentDocIdRef.current,
@@ -243,7 +262,7 @@ const FullProjectSearchUI: FC = () => {
     }
 
     // show what is left to match after replacing
-    await runSearch(query)
+    await runSearch(query, fileFilter)
   }, [
     findEntityByPath,
     openDocs,
@@ -385,6 +404,28 @@ const FullProjectSearchUI: FC = () => {
           )}
 
           <FullProjectSearchModifiers ref={modifiersRef} />
+
+          <Row className="g-1 full-project-files-row">
+            <Col>
+              <OLFormControl
+                type="search"
+                name="files"
+                size="sm"
+                aria-label={t('search_files_to_search')}
+                aria-describedby="full-project-search-files-help"
+                spellCheck={false}
+                autoComplete="off"
+                placeholder={t('search_files_to_search_placeholder')}
+                prepend={<MaterialIcon type="folder_open" />}
+              />
+              <span
+                id="full-project-search-files-help"
+                className="visually-hidden"
+              >
+                {t('search_files_to_search_help')}
+              </span>
+            </Col>
+          </Row>
         </Form>
       </div>
 
