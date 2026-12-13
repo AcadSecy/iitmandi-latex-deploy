@@ -16,3 +16,7 @@ docker-compose.override.yml
 .pnp.cjs
 .pnp.loader.mjs
 .cache/
+
+# Python bytecode, written when a fixture or tool script runs
+__pycache__/
+*.pyc

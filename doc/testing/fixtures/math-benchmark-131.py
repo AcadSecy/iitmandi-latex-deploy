@@ -1018,6 +1018,8 @@ def score_strokes(fixture, url, headers):
             error = None
         except (OSError, ValueError) as err:
             answer, error = {}, str(err)
+        if not isinstance(answer, dict):
+            answer, error = {}, 'answer is not a JSON object'
         elapsed = time.monotonic() - start
         if cold is None:
             cold = elapsed

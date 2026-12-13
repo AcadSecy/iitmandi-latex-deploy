@@ -145,15 +145,18 @@ function FileTreeRootFolder({
     [fileTreeData, normalizedFilter]
   )
 
-  // Keep only visible files selected while filtering, so that delete, move
-  // and drag never act on files the user cannot see. A read-only tree has
-  // none of those actions, so it keeps its selection.
+  // While filtering, a multiple selection keeps only the files the user can
+  // see, so that delete, move and drag never act on hidden files. A single
+  // selection is left alone: it is the file open in the editor (or a folder),
+  // and dropping it would close that file. A read-only tree has no delete,
+  // move or drag, so it keeps its selection.
   const { selectedEntityIds, select } = useFileTreeSelectable()
   useEffect(() => {
-    if (fileTreeReadOnly || !normalizedFilter || !visibleTree) {
+    if (fileTreeReadOnly || !normalizedFilter || selectedEntityIds.size < 2) {
       return
     }
-    const visibleIds = entityIds(visibleTree)
+    // with no matches nothing is visible, so nothing stays selected
+    const visibleIds = visibleTree ? entityIds(visibleTree) : new Set<string>()
     const kept = [...selectedEntityIds].filter(id => visibleIds.has(id))
     if (kept.length !== selectedEntityIds.size) {
       select(kept)

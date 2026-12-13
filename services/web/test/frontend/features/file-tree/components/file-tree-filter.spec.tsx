@@ -41,7 +41,7 @@ function mountFileTree(permissionsLevel = 'owner') {
           refProviders={{}}
           setRefProviderEnabled={cy.stub()}
           setStartedFreeTrial={cy.stub()}
-          onSelect={cy.stub()}
+          onSelect={cy.stub().as('onSelect')}
           onInit={cy.stub()}
           onDelete={cy.stub()}
           isConnected
@@ -173,5 +173,59 @@ describe('file tree name filter', function () {
       'aria-selected',
       'true'
     )
+  })
+
+  it('keeps the open file selected when the filter hides it', function () {
+    mountFileTree()
+
+    cy.findByRole('treeitem', { name: 'main.tex', selected: true })
+
+    // main.tex is the open file; this filter hides it
+    cy.findByTestId('file-tree-filter').type('intro')
+    cy.findByRole('treeitem', { name: 'intro.tex' })
+    cy.findByRole('treeitem', { name: 'main.tex' }).should('not.exist')
+
+    // the editor is never told that nothing is selected
+    cy.get('@onSelect').should('not.have.been.calledWith', [])
+
+    cy.findByTestId('file-tree-filter').type('{esc}')
+    cy.findByRole('treeitem', { name: 'main.tex', selected: true })
+  })
+
+  it('keeps only the visible files of a multiple selection', function () {
+    mountFileTree()
+
+    cy.findByRole('treeitem', { name: 'refs.bib' }).click({
+      ctrlKey: true,
+      cmdKey: true,
+    })
+    cy.findByRole('treeitem', { name: 'main.tex', selected: true })
+    cy.findByRole('treeitem', { name: 'refs.bib', selected: true })
+
+    // refs.bib is hidden, so it leaves the selection
+    cy.findByTestId('file-tree-filter').type('tex')
+    cy.findByRole('treeitem', { name: 'main.tex', selected: true })
+
+    cy.findByTestId('file-tree-filter').type('{esc}')
+    cy.findByRole('treeitem', { name: 'main.tex', selected: true })
+    cy.findByRole('treeitem', { name: 'refs.bib', selected: false })
+  })
+
+  it('drops a multiple selection when no file names match', function () {
+    mountFileTree()
+
+    cy.findByRole('treeitem', { name: 'refs.bib' }).click({
+      ctrlKey: true,
+      cmdKey: true,
+    })
+    cy.findByRole('treeitem', { name: 'refs.bib', selected: true })
+
+    cy.findByTestId('file-tree-filter').type('zzz')
+    cy.get('.file-tree-filter-empty')
+    cy.get('@onSelect').should('have.been.calledWith', [])
+
+    cy.findByTestId('file-tree-filter').type('{esc}')
+    cy.findByRole('treeitem', { name: 'main.tex', selected: false })
+    cy.findByRole('treeitem', { name: 'refs.bib', selected: false })
   })
 })

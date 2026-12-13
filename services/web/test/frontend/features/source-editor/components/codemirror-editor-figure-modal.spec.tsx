@@ -1,3 +1,4 @@
+import { EditorView } from '@codemirror/view'
 import CodemirrorEditor from '../../../../../frontend/js/features/source-editor/components/codemirror-editor'
 import {
   EditorProviders,
@@ -633,10 +634,13 @@ describe('<FigureModal />', function () {
         delay: 0,
       })
       cy.findByText('Done').click()
-      cy.get('.cm-content').should(
-        'have.text',
-        '\\begin{figure}\\centering\\includegraphics[width=0.75\\linewidth, alt={A green frog, 50\\% {happy}}]{frog.jpg}\\end{figure}'
-      )
+      // Read the document: the visual editor shows the escaped \% as %
+      cy.get('.cm-editor').should(elements => {
+        const view = EditorView.findFromDOM(elements[0])
+        expect(view?.state.doc.toString().replace(/\s*\n\s*/g, '')).to.equal(
+          '\\begin{figure}\\centering\\includegraphics[width=0.75\\linewidth, alt={A green frog, 50\\% {happy}}]{frog.jpg}\\end{figure}'
+        )
+      })
     })
 
     it('Does not accept alt text with unbalanced braces', function () {
