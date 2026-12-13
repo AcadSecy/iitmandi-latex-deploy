@@ -1,0 +1,314 @@
+{
+  "source-editor": {
+    "at": "2026-12-13T18:52:59.240Z",
+    "results": [
+      {
+        "name": "project uploaded from a ZIP",
+        "ok": true,
+        "detail": "6b1ee981d031e26d347a941d"
+      },
+      {
+        "name": "Go to target opens chapters/two.tex with the label selected",
+        "ok": true,
+        "detail": "opened true; selected \"fig:x\""
+      },
+      {
+        "name": "a label in no file says so and stays in the file",
+        "ok": true,
+        "detail": "message shown"
+      },
+      {
+        "name": "the \\cite tooltip shows title, author and year",
+        "ok": true,
+        "detail": "Literate Programming Donald E. Knuth 1984 menu_book Open entry in refs.bib"
+      },
+      {
+        "name": "with two keys it shows the one under the cursor",
+        "ok": true,
+        "detail": "lamport1994"
+      },
+      {
+        "name": "Open entry in refs.bib opens the .bib file at the entry",
+        "ok": true,
+        "detail": "@book{knuth1984,"
+      },
+      {
+        "name": "two fold markers for the two multi-line entries",
+        "ok": true,
+        "detail": "markers 2"
+      },
+      {
+        "name": "a click folds the first entry",
+        "ok": true,
+        "detail": "placeholders 1"
+      },
+      {
+        "name": "the outline of main.tex alone lists only its own heading",
+        "ok": true,
+        "detail": "keyboard_arrow_down File outline Whole document Introduction"
+      },
+      {
+        "name": "Whole document adds the headings of chapters/two.tex in order",
+        "ok": true,
+        "detail": "keyboard_arrow_down File outline Whole document Introduction keyboard_arrow_down Results Details"
+      },
+      {
+        "name": "a heading in another file opens that file at the heading",
+        "ok": true,
+        "detail": "\\subsection{Details}"
+      },
+      {
+        "name": "no unexpected console errors",
+        "ok": true,
+        "detail": ""
+      }
+    ],
+    "consoleErrors": []
+  },
+  "files-and-projects": {
+    "at": "2026-12-13T18:53:05.886Z",
+    "results": [
+      {
+        "name": "project uploaded from a ZIP",
+        "ok": true,
+        "detail": "6b1ee98cd031e26d347a947b"
+      },
+      {
+        "name": "the ZIP is named <project>-figures.zip",
+        "ok": true,
+        "detail": "files_and_projects-figures.zip (expected files_and_projects-figures.zip)"
+      },
+      {
+        "name": "the ZIP holds exactly figures/a.png and figures/b.png",
+        "ok": true,
+        "detail": "[\"figures/a.png\",\"figures/b.png\"]"
+      },
+      {
+        "name": "the ZIP of fig/ holds fig/x.png only, nothing from figures/",
+        "ok": true,
+        "detail": "200 [\"fig/x.png\"]"
+      },
+      {
+        "name": "a signed-in non-member gets 403, as for the project ZIP",
+        "ok": true,
+        "detail": "folder 403, project 403"
+      },
+      {
+        "name": "a read-only collaborator can download the folder",
+        "ok": true,
+        "detail": "invite 200, accept 200, download 200 [\"figures/a.png\",\"figures/b.png\"]"
+      },
+      {
+        "name": "no unexpected console errors",
+        "ok": true,
+        "detail": ""
+      }
+    ],
+    "consoleErrors": []
+  },
+  "insert-tools": {
+    "at": "2026-12-13T18:53:24.573Z",
+    "results": [
+      {
+        "name": "blank project created",
+        "ok": true,
+        "detail": "6b1ee993d031e26d347a9502"
+      },
+      {
+        "name": "Insert > Plot writes an axis with \\addplot of x^2 on -2 to 2",
+        "ok": true,
+        "detail": "            \\addplot[blue, thick, domain=-2:2, samples=100] {x^2};"
+      },
+      {
+        "name": "the preamble loads pgfplots exactly once, with a compat level",
+        "ok": true,
+        "detail": "e} ⏎ \\usepackage{graphicx} % Required for inserting images ⏎ \\usepackage{pgfplots} ⏎ \\pgfplotsset{compat=1.18} ⏎  ⏎ \\title{insert-tools-check-1797187987483} ⏎ \\author{u1 } ⏎ \\date{December 2026} ⏎  ⏎ "
+      },
+      {
+        "name": "a second plot keeps one \\usepackage{pgfplots}",
+        "ok": true,
+        "detail": "addplot: 2, usepackage: 1"
+      },
+      {
+        "name": "data.csv is uploaded",
+        "ok": true,
+        "detail": "upload 200"
+      },
+      {
+        "name": "the data plot is an \\addplot table of v against t from data.csv",
+        "ok": true,
+        "detail": "            \\addplot table[x=t, y=v, col sep=comma]{data.csv};"
+      },
+      {
+        "name": "Insert > Commutative diagram writes a tikzcd with an arrow labelled f",
+        "ok": true,
+        "detail": "    A \\arrow[r, \"f\"] \\arrow[d, hook, \"g\"'] & B \\\\"
+      },
+      {
+        "name": "the preamble loads tikz-cd exactly once",
+        "ok": true,
+        "detail": "tikzcd: 2, usepackage: 1"
+      },
+      {
+        "name": "no requests to other hosts while the dialogs were open",
+        "ok": true,
+        "detail": "none"
+      },
+      {
+        "name": "the project compiles to a PDF with the plots and diagrams",
+        "ok": true,
+        "detail": "status success; files output.aux,output.fdb_latexmk,output.fls,output.log,output.pdf,output.stdout,output.synctex.gz"
+      },
+      {
+        "name": "the compile log has no LaTeX errors",
+        "ok": true,
+        "detail": "none"
+      },
+      {
+        "name": "pgfplots does not run in backwards compatibility mode",
+        "ok": true,
+        "detail": "none"
+      },
+      {
+        "name": "no unexpected console errors",
+        "ok": true,
+        "detail": ""
+      }
+    ],
+    "consoleErrors": [],
+    "otherHosts": []
+  },
+  "snippets-and-tidy": {
+    "at": "2026-12-13T18:52:36.828Z",
+    "results": [
+      {
+        "name": "project uploaded from a ZIP",
+        "ok": true,
+        "detail": "6b1ee94bd031e26d347a9375"
+      },
+      {
+        "name": "the fixture compiles before tidying",
+        "ok": true,
+        "detail": "{\"status\":\"success\",\"pages\":1,\"words\":18}"
+      },
+      {
+        "name": "the Format menu has Tidy indentation",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "the dialog shows the lines that change before applying",
+        "ok": true,
+        "detail": "22 lines"
+      },
+      {
+        "name": "nothing changes before Apply",
+        "ok": true,
+        "detail": "document unchanged while the preview is open"
+      },
+      {
+        "name": "only whitespace at the start of lines changed",
+        "ok": true,
+        "detail": "22 lines changed"
+      },
+      {
+        "name": "the verbatim block is byte for byte the same",
+        "ok": true,
+        "detail": "\"\\\\begin{verbatim}\\n  def tidy(lines):\\n      return lines   \\n\\t(a tab before this)\\n\\\\end{verbatim}\""
+      },
+      {
+        "name": "the itemize is indented consistently, the nested one a step further",
+        "ok": true,
+        "detail": "{\"outer\":[\"            \",\"            \",\"            \"],\"inner\":[\"                \",\"                \"]}"
+      },
+      {
+        "name": "comment lines stay where they were",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "the same page count and word count after tidying",
+        "ok": true,
+        "detail": "before {\"status\":\"success\",\"pages\":1,\"words\":18}; after {\"status\":\"success\",\"pages\":1,\"words\":18}"
+      },
+      {
+        "name": "one Undo brings back the original text exactly",
+        "ok": true,
+        "detail": "850 vs 850 characters"
+      },
+      {
+        "name": "the Insert menu opens My snippets",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "My snippets saves \\myfig with its tab stops on the server",
+        "ok": true,
+        "detail": "{\"id\":\"6b1ee95ed031e26d347a938d\",\"name\":\"\\\\myfig\",\"body\":\"\\\\begin{figure}[h]\\n\\t\\\\centering\\n\\t\\\\includegraphics[width=0.6\\\\linewidth]{${2:file}}\\n\\t\\\\caption{${1:caption}}\\n\\\\end{figure}\"}"
+      },
+      {
+        "name": "first project: typing \\myf offers \\myfig",
+        "ok": true,
+        "detail": "[\"\\\\myfigMy snippetsnippet\"]"
+      },
+      {
+        "name": "first project: accepting it inserts the body with the cursor on \"caption\"",
+        "ok": true,
+        "detail": "selected \"caption\""
+      },
+      {
+        "name": "the slash menu lists \\myfig under My snippets",
+        "ok": true,
+        "detail": "[\"\\\\myfig\"]"
+      },
+      {
+        "name": "another project after a reload: typing \\myf offers \\myfig",
+        "ok": true,
+        "detail": "[\"\\\\myfigMy snippetsnippet\"]"
+      },
+      {
+        "name": "another project after a reload: accepting it inserts the body with the cursor on \"caption\"",
+        "ok": true,
+        "detail": "selected \"caption\""
+      },
+      {
+        "name": "a second user has an empty snippet list",
+        "ok": true,
+        "detail": "[]"
+      },
+      {
+        "name": "a second user cannot change or delete the first user's snippet",
+        "ok": true,
+        "detail": "PUT 404, DELETE 404"
+      },
+      {
+        "name": "the second user sees no snippets in the dialog",
+        "ok": true,
+        "detail": ""
+      },
+      {
+        "name": "typing \\myf offers no \\myfig to the second user",
+        "ok": true,
+        "detail": "[]"
+      },
+      {
+        "name": "the first user's snippet is unchanged",
+        "ok": true,
+        "detail": "{\"id\":\"6b1ee95ed031e26d347a938d\",\"name\":\"\\\\myfig\",\"body\":\"\\\\begin{figure}[h]\\n\\t\\\\centering\\n\\t\\\\includegraphics[width=0"
+      },
+      {
+        "name": "no unexpected console errors or failed requests",
+        "ok": true,
+        "detail": ""
+      }
+    ],
+    "consoleErrors": [
+      "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ],
+    "failedRequests": [
+      "404 PUT /user/snippets/6b1ee95ed031e26d347a938d {\"error\":\"not_found\"}",
+      "404 DELETE /user/snippets/6b1ee95ed031e26d347a938d {\"error\":\"not_found\"}"
+    ]
+  }
+}

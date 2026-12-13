@@ -1,0 +1,48 @@
+\documentclass{article}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\begin{document}
+
+\section{Tidy indentation}
+
+A list with a list inside it, a verbatim block and a table, all
+indented badly on purpose.
+
+\begin{figure}[h]
+\centering
+      \begin{minipage}{0.8\textwidth}
+\begin{itemize}
+        \item First point
+\item Second point
+   \begin{itemize}
+\item A nested point
+              \item Another nested point
+  \end{itemize}
+      \item Third point
+\end{itemize}
+  \end{minipage}
+\caption{A list in a figure}
+    \end{figure}
+
+% this comment stays where it is
+\begin{verbatim}
+  def tidy(lines):
+      return lines   
+	(a tab before this)
+\end{verbatim}
+
+  \begin{tabular}{|l|r|}
+\hline
+Name & Marks \\
+      \hline
+   Asha & 91 \\
+Ravi & 87 \\
+\hline
+        \end{tabular}
+
+\begin{equation}
+  a^2 + b^2
+    = c^2
+\end{equation}
+
+\end{document}
