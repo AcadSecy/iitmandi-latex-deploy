@@ -37,6 +37,15 @@ export default function usePdfSpreadMode(
     }
 
     const applySpreadMode = () => {
+      // while presenting, slides stay one at a time even after a recompile;
+      // presentation mode puts the chosen layout back when it ends
+      const fullscreenElement = document.fullscreenElement
+      if (
+        fullscreenElement &&
+        fullscreenElement === pdfJsWrapper.container.parentNode
+      ) {
+        return
+      }
       pdfJsWrapper.setTwoPageSpreads(spreadMode === 'two-pages')
     }
 
