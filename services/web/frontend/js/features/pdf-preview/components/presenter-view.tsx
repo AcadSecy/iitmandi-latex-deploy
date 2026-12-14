@@ -116,10 +116,13 @@ export default function PresenterView({
     setBlocked(!opened)
     if (opened) {
       enteredFullscreenRef.current = false
+      // full screen as it is now, even if that has not been rendered yet, so
+      // that only a later return to full screen counts as entering it
+      presentingRef.current = isPresenting(pdfJsWrapper)
       setBlank(false)
       setPresenterWindow(opened)
     }
-  }, [t])
+  }, [t, pdfJsWrapper])
 
   const closePresenterView = useCallback(() => {
     presenterWindow?.popup.close()
