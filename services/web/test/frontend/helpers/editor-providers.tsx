@@ -786,6 +786,7 @@ const BASE_COMPILE_CONTEXT_MOCK = {
   setDarkModePdf: () => {},
   activeOverallTheme: 'light',
   isNetworkStalled: false,
+  awaitingFirstCompile: false,
 } as const
 
 const makeDetachCompileProvider = (mockCompileOnLoad: boolean = false) => {
