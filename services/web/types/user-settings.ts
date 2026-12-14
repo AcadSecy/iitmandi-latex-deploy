@@ -30,6 +30,9 @@ export type UserSettings = {
   nonBlinkingCursor: boolean
   darkModePdf: boolean
   floatingMenu: boolean
+  compileOnOpen: boolean
+  lineNumbers: boolean
+  lineWrapping: boolean
   zotero: RefProviderSettings
   mendeley: RefProviderSettings
   papers: RefProviderSettings

@@ -1,10 +1,35 @@
-import { EditorSelection, Extension } from '@codemirror/state'
+import {
+  Compartment,
+  EditorSelection,
+  Extension,
+  TransactionSpec,
+} from '@codemirror/state'
 import {
   BlockInfo,
   EditorView,
   lineNumbers as _lineNumbers,
 } from '@codemirror/view'
 import { DebouncedFunc, throttle } from 'lodash'
+import { visualOnly } from './visual/visual'
+
+const lineNumbersConf = new Compartment()
+
+// The "Line numbers" setting hides the gutter in the code editor only: the
+// visual editor keeps its line numbers either way.
+const configureLineNumbers = (enabled: boolean, visual: boolean) =>
+  enabled ? lineNumbers() : visualOnly(visual, lineNumbers())
+
+export const lineNumbersSetting = (
+  enabled: boolean,
+  visual: boolean
+): Extension => lineNumbersConf.of(configureLineNumbers(enabled, visual))
+
+export const setLineNumbers = (
+  enabled: boolean,
+  visual: boolean
+): TransactionSpec => ({
+  effects: lineNumbersConf.reconfigure(configureLineNumbers(enabled, visual)),
+})
 
 /**
  * The built-in extension which displays line numbers in the gutter,

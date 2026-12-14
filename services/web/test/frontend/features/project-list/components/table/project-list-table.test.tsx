@@ -239,6 +239,87 @@ describe('<ProjectListTable />', function () {
     expect(allCheckboxesChecked.length).to.equal(1)
   })
 
+  describe('Shift-click on a project checkbox', function () {
+    const projectCheckboxes = () =>
+      screen.getAllByRole<HTMLInputElement>('checkbox').slice(1)
+
+    const ticked = () => projectCheckboxes().map(checkbox => checkbox.checked)
+
+    const renderTable = async () => {
+      renderWithProjectListContext(<ProjectListTable />)
+      await fetchMock.callHistory.flush(true)
+      await waitFor(() => {
+        expect(projectCheckboxes().length).to.equal(currentProjects.length)
+      })
+      // the ranges below need at least four rows
+      expect(currentProjects.length).to.be.at.least(4)
+    }
+
+    it('ticks every project between the last click and this one', async function () {
+      await renderTable()
+      fireEvent.click(projectCheckboxes()[0])
+      fireEvent.click(projectCheckboxes()[3], { shiftKey: true })
+
+      await waitFor(() => {
+        expect(ticked()).to.deep.equal(
+          projectCheckboxes().map((_, index) => index <= 3)
+        )
+      })
+    })
+
+    it('works upwards too', async function () {
+      await renderTable()
+      fireEvent.click(projectCheckboxes()[3])
+      fireEvent.click(projectCheckboxes()[1], { shiftKey: true })
+
+      await waitFor(() => {
+        expect(ticked()).to.deep.equal(
+          projectCheckboxes().map((_, index) => index >= 1 && index <= 3)
+        )
+      })
+    })
+
+    it('unticks the range when the Shift-clicked project was ticked', async function () {
+      await renderTable()
+      fireEvent.click(projectCheckboxes()[0])
+      fireEvent.click(projectCheckboxes()[3], { shiftKey: true })
+      await waitFor(() => {
+        expect(ticked().filter(Boolean).length).to.equal(4)
+      })
+
+      fireEvent.click(projectCheckboxes()[2], { shiftKey: true })
+
+      await waitFor(() => {
+        expect(ticked()).to.deep.equal(
+          projectCheckboxes().map((_, index) => index <= 1)
+        )
+      })
+    })
+
+    it('ticks only that project when nothing was clicked before', async function () {
+      await renderTable()
+      fireEvent.click(projectCheckboxes()[2], { shiftKey: true })
+
+      await waitFor(() => {
+        expect(ticked()).to.deep.equal(
+          projectCheckboxes().map((_, index) => index === 2)
+        )
+      })
+    })
+
+    it('ticks only the clicked projects without Shift', async function () {
+      await renderTable()
+      fireEvent.click(projectCheckboxes()[0])
+      fireEvent.click(projectCheckboxes()[3])
+
+      await waitFor(() => {
+        expect(ticked()).to.deep.equal(
+          projectCheckboxes().map((_, index) => index === 0 || index === 3)
+        )
+      })
+    })
+  })
+
   describe('when no projects are visible', function () {
     function SetSearchText({ value }: { value: string }) {
       const { setSearchText } = useProjectListContext()

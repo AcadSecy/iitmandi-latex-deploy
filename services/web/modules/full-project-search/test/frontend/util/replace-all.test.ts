@@ -5,6 +5,7 @@ import {
   ReplaceableDoc,
 } from '../../../frontend/js/util/replace-all'
 import { ShareJsTextOp } from '../../../frontend/js/util/replace'
+import { createFileFilter } from '../../../frontend/js/util/file-filter'
 
 class FakeDoc implements ReplaceableDoc {
   content: string
@@ -134,6 +135,46 @@ describe('replaceAll', function () {
       failedPaths: [],
     })
     expect(progress).to.deep.equal([1, 2, 3])
+  })
+
+  it('leaves alone the files the "Files to search" filter does not keep', async function () {
+    const docs: Record<string, FakeDoc> = {
+      main: new FakeDoc('colour'),
+      chapter: new FakeDoc('colour'),
+      refs: new FakeDoc('colour'),
+    }
+    const progress: [number, number][] = []
+
+    const result = await replaceAll({
+      targets: [
+        { path: 'main.tex', docId: 'main' },
+        { path: 'chapters/a.tex', docId: 'chapter' },
+        { path: 'refs.bib', docId: 'refs' },
+      ],
+      fileFilter: createFileFilter('chapters/**'),
+      query,
+      replace: 'color',
+      getCurrentDocId: () => null,
+      isDocOpen: () => false,
+      isCurrentInstance: () => true,
+      replaceInCurrentDoc: () => null,
+      getDocument: docId => docs[docId],
+      trackChangesUserId: null,
+      pollMs: 1,
+      onProgress: (done, total) => progress.push([done, total]),
+    })
+
+    expect(docs.main.content).to.equal('colour')
+    expect(docs.main.joined).to.equal(false)
+    expect(docs.refs.content).to.equal('colour')
+    expect(docs.refs.joined).to.equal(false)
+    expect(docs.chapter.content).to.equal('color')
+    expect(result).to.deep.equal({
+      replacedMatches: 1,
+      replacedFiles: 1,
+      failedPaths: [],
+    })
+    expect(progress).to.deep.equal([[1, 1]])
   })
 
   it('tracks the replacements when asked', async function () {

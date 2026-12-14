@@ -72,6 +72,37 @@ describe('<FullProjectReplace />', function () {
       cy.findByText('The replacements are added as tracked changes.')
     })
 
+    it('says which files the replacements are limited to', function () {
+      cy.mount(
+        <FullProjectReplace
+          pending={{ ...pendingReplace(), fileFilter: 'chapters/**, !*.bib' }}
+          tracked={false}
+          onConfirm={cy.stub()}
+          onCancel={cy.stub()}
+          onDismissResult={cy.stub()}
+        />
+      )
+
+      cy.findByRole('alertdialog').within(() => {
+        cy.findByText('Only in files matching: chapters/**, !*.bib')
+      })
+    })
+
+    it('says nothing about files when every file is searched', function () {
+      cy.mount(
+        <FullProjectReplace
+          pending={{ ...pendingReplace(), fileFilter: '' }}
+          tracked={false}
+          onConfirm={cy.stub()}
+          onCancel={cy.stub()}
+          onDismissResult={cy.stub()}
+        />
+      )
+
+      cy.findByText('Replace 3 results in 2 files?')
+      cy.findByText(/^Only in files matching/).should('not.exist')
+    })
+
     it('says when the matches are deleted', function () {
       cy.mount(
         <FullProjectReplace
