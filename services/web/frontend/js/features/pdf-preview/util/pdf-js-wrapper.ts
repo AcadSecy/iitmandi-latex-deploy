@@ -1,6 +1,7 @@
 import { captureException } from '@/infrastructure/error-reporter'
 import { generatePdfCachingTransportFactory } from './pdf-caching-transport'
 import { PDFJS, loadPdfDocumentFromUrl, imageResourcesPath } from './pdf-js'
+import { renderPdfPageToPng } from './pdf-page-image'
 import {
   PDFViewer,
   EventBus,
@@ -152,6 +153,19 @@ export default class PDFJSWrapper {
 
   async fetchAllData() {
     await this.viewer.pdfDocument?.getData()
+  }
+
+  // draw the current page as a PNG image at the given resolution
+  async currentPageAsPng(dpi: number) {
+    const pdfDocument = this.viewer.pdfDocument
+    if (!pdfDocument) {
+      return null
+    }
+
+    const pageNumber = this.viewer.currentPageNumber
+    const blob = await renderPdfPageToPng(pdfDocument, pageNumber, dpi)
+
+    return { blob, pageNumber }
   }
 
   // update the current scale value if the container size changes

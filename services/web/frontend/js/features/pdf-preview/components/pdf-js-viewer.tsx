@@ -14,6 +14,7 @@ import { debugConsole } from '@/utils/debugging'
 import { usePdfPreviewContext } from '@/features/pdf-preview/components/pdf-preview-provider'
 import usePresentationMode from '../hooks/use-presentation-mode'
 import useMouseWheelZoom from '../hooks/use-mouse-wheel-zoom'
+import useSavePageImage from '../hooks/use-save-page-image'
 import { PDFJS } from '../util/pdf-js'
 import { PDFFile } from '@ol-types/compile'
 
@@ -477,6 +478,8 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
 
   useMouseWheelZoom(pdfJsWrapper, setScale)
 
+  const savePageImage = useSavePageImage(pdfJsWrapper)
+
   const requestPresentationMode = usePresentationMode(
     pdfJsWrapper,
     page,
@@ -531,6 +534,7 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
           page={page}
           totalPages={totalPages}
           pdfContainer={pdfJsWrapper?.container}
+          savePageImage={savePageImage}
         />
       )}
     </div>
