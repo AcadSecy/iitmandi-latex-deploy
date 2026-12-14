@@ -18,6 +18,7 @@ import useSavePageImage from '../hooks/use-save-page-image'
 import usePdfSpreadMode, {
   PdfSpreadModeContext,
 } from '../hooks/use-pdf-spread-mode'
+import PresenterView from './presenter-view'
 import { PDFJS } from '../util/pdf-js'
 import { PDFFile } from '@ol-types/compile'
 
@@ -531,6 +532,13 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
       >
         <div className="pdfViewer" />
       </div>
+      <PresenterView
+        pdfJsWrapper={pdfJsWrapper}
+        page={page}
+        totalPages={totalPages}
+        setPage={handlePageChange}
+        requestPresentationMode={requestPresentationMode}
+      />
       {toolbarInfoLoaded && (
         <PdfSpreadModeContext.Provider value={spreadModeContext}>
           <PdfViewerControlsToolbar
