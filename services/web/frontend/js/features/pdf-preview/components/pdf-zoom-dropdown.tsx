@@ -11,6 +11,7 @@ import {
 import OLFormControl from '@/shared/components/ol/ol-form-control'
 import { isMac } from '@/shared/utils/os'
 import { Shortcut } from '@/shared/components/shortcut'
+import { requestPresenterView } from '../util/presenter-view'
 
 const shortcuts = isMac
   ? {
@@ -64,6 +65,11 @@ function PdfZoomDropdown({
 
         if (eventKey === 'present') {
           requestPresentationMode()
+          return
+        }
+
+        if (eventKey === 'presenter-view') {
+          requestPresenterView()
           return
         }
 
@@ -155,6 +161,13 @@ function PdfZoomDropdown({
           <li role="none">
             <OLDropdownItem as="button" eventKey="present">
               {t('presentation_mode')}
+            </OLDropdownItem>
+          </li>
+        )}
+        {showPresentOption && (
+          <li role="none">
+            <OLDropdownItem as="button" eventKey="presenter-view">
+              {t('presenter_view')}
             </OLDropdownItem>
           </li>
         )}
