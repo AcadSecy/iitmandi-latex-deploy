@@ -1,4 +1,5 @@
 import { SearchQuery } from '@codemirror/search'
+import { FileFilter } from './file-filter'
 import {
   findReplacements,
   lengthAfter,
@@ -51,6 +52,8 @@ export type ReplaceTarget = { path: string; docId: string }
 
 export type ReplaceAllOptions = {
   targets: ReplaceTarget[]
+  /** When set, the targets it does not keep are left alone */
+  fileFilter?: FileFilter | null
   query: SearchQuery
   replace: string
   /**
@@ -208,8 +211,13 @@ export const replaceAll = async (
     failedPaths: [],
   }
 
+  const { fileFilter } = options
+  const targets = fileFilter
+    ? options.targets.filter(target => fileFilter(target.path))
+    : options.targets
+
   let done = 0
-  for (const { path, docId } of options.targets) {
+  for (const { path, docId } of targets) {
     let replaced: number | null = null
     try {
       if (docId === options.getCurrentDocId()) {
@@ -239,7 +247,7 @@ export const replaceAll = async (
     }
 
     done += 1
-    options.onProgress?.(done, options.targets.length)
+    options.onProgress?.(done, targets.length)
   }
 
   return result

@@ -107,6 +107,15 @@ export type ProjectListContextValue = {
   selectedProjectIds: Set<string>
   setSelectedProjectIds: React.Dispatch<React.SetStateAction<Set<string>>>
   toggleSelectedProject: (projectId: string, selected?: boolean) => void
+  /**
+   * Ticks or unticks a project from its checkbox. With extendRange, every
+   * project shown between it and the last one clicked is set the same way.
+   */
+  setProjectSelected: (
+    projectId: string,
+    selected: boolean,
+    extendRange?: boolean
+  ) => void
   hiddenProjectsCount: number
   loadMoreCount: number
   showAllProjects: () => void
@@ -339,6 +348,49 @@ export function ProjectListProvider({
     []
   )
 
+  // the project whose checkbox was clicked last: where a Shift-click range starts
+  const rangeStartRef = useRef<string | null>(null)
+
+  const setProjectSelected = useCallback(
+    (projectId: string, selected: boolean, extendRange = false) => {
+      const rangeStart = rangeStartRef.current
+      rangeStartRef.current = projectId
+
+      // the range is taken from the list as shown: filtered, sorted and
+      // only as far as it is loaded
+      const startIndex =
+        extendRange && rangeStart
+          ? visibleProjects.findIndex(project => project.id === rangeStart)
+          : -1
+      const endIndex = visibleProjects.findIndex(
+        project => project.id === projectId
+      )
+      if (startIndex === -1 || endIndex === -1) {
+        toggleSelectedProject(projectId, selected)
+        return
+      }
+
+      const ids = visibleProjects
+        .slice(
+          Math.min(startIndex, endIndex),
+          Math.max(startIndex, endIndex) + 1
+        )
+        .map(project => project.id)
+      setSelectedProjectIds(prevSelectedProjectIds => {
+        const selectedProjectIds = new Set(prevSelectedProjectIds)
+        for (const id of ids) {
+          if (selected) {
+            selectedProjectIds.add(id)
+          } else {
+            selectedProjectIds.delete(id)
+          }
+        }
+        return selectedProjectIds
+      })
+    },
+    [visibleProjects, toggleSelectedProject]
+  )
+
   const selectedProjects = useMemo(() => {
     return visibleProjects.filter(project => selectedProjectIds.has(project.id))
   }, [selectedProjectIds, visibleProjects])
@@ -559,6 +611,7 @@ export function ProjectListProvider({
       selectTag,
       searchText,
       setSearchText,
+      setProjectSelected,
       setSelectedProjectIds,
       setShowCustomPicker,
       setSort,
@@ -599,6 +652,7 @@ export function ProjectListProvider({
       selectTag,
       searchText,
       setSearchText,
+      setProjectSelected,
       setSelectedProjectIds,
       setShowCustomPicker,
       setSort,

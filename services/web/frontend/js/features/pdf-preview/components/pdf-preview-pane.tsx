@@ -13,6 +13,7 @@ import PdfPartialBanner from '@/features/pdf-preview/components/pdf-partial-bann
 import PdfFailedCompileBanner from '@/features/pdf-preview/components/pdf-failed-compile-banner'
 import getMeta from '@/utils/meta'
 import PdfLogsViewer from '@/features/pdf-preview/components/pdf-logs-viewer'
+import PdfRecompilePrompt from '@/features/pdf-preview/components/pdf-recompile-prompt'
 
 function PdfPreviewPane() {
   const {
@@ -44,6 +45,7 @@ function PdfPreviewPane() {
         <PdfFailedCompileBanner />
         <PdfPreviewMessages>
           {compileTimeout < 60 && <CompileTimeWarningUpgradePrompt />}
+          <PdfRecompilePrompt />
         </PdfPreviewMessages>
         <Suspense fallback={<FullSizeLoadingSpinner delay={500} />}>
           <div className="pdf-viewer" data-testid="pdf-viewer">

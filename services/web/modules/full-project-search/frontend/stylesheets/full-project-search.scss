@@ -110,7 +110,8 @@
     }
   }
 
-  .full-project-replace-row {
+  .full-project-replace-row,
+  .full-project-files-row {
     margin-top: var(--spacing-02);
   }
 
@@ -126,7 +127,8 @@
     }
   }
 
-  .full-project-replace-preview {
+  .full-project-replace-preview,
+  .full-project-replace-files {
     overflow-wrap: anywhere;
 
     code {

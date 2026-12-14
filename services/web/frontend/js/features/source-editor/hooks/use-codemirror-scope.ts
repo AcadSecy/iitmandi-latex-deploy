@@ -65,6 +65,8 @@ import { useActiveEditorTheme } from '@/shared/hooks/use-active-editor-theme'
 import { isCmVisualEditorAvailable } from '../utils/visual-editor'
 import { setEditorTabs } from '../extensions/tabs-listener'
 import { setReviewTooltip } from '../extensions/review-tooltip'
+import { setLineNumbers } from '../extensions/line-numbers'
+import { setLineWrapping } from '../extensions/line-wrapping'
 
 function useCodeMirrorScope(view: EditorView) {
   const { fileTreeData } = useFileTreeData()
@@ -94,6 +96,8 @@ function useCodeMirrorScope(view: EditorView) {
     nonBlinkingCursor,
     referencesSearchMode,
     floatingMenu,
+    lineNumbers,
+    lineWrapping,
   } = userSettings
   const activeOverallTheme = useActiveOverallTheme()
   const editorTheme = useActiveEditorTheme()
@@ -176,6 +180,8 @@ function useCodeMirrorScope(view: EditorView) {
     nonBlinkingCursor,
     referencesSearchMode,
     floatingMenu,
+    lineNumbers,
+    lineWrapping,
   })
 
   const currentDocRef = useRef({
@@ -518,6 +524,20 @@ function useCodeMirrorScope(view: EditorView) {
       view.dispatch(setNonBlinkingCursor(nonBlinkingCursor))
     })
   }, [view, nonBlinkingCursor])
+
+  useEffect(() => {
+    settingsRef.current.lineNumbers = lineNumbers
+    window.setTimeout(() => {
+      view.dispatch(setLineNumbers(lineNumbers !== false, isVisual(view)))
+    })
+  }, [view, lineNumbers])
+
+  useEffect(() => {
+    settingsRef.current.lineWrapping = lineWrapping
+    window.setTimeout(() => {
+      view.dispatch(setLineWrapping(lineWrapping !== false, isVisual(view)))
+    })
+  }, [view, lineWrapping])
 
   useEffect(() => {
     settingsRef.current.referencesSearchMode = referencesSearchMode

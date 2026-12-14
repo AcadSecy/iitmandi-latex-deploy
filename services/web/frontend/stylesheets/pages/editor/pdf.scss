@@ -615,6 +615,13 @@
   z-index: 1;
 }
 
+// shown in the empty PDF pane when the project opened without compiling
+.pdf-recompile-prompt {
+  margin: var(--spacing-06) 0 0;
+  text-align: center;
+  color: var(--content-secondary-themed);
+}
+
 .synctex-error-toast-content {
   display: flex;
   gap: 20px;
