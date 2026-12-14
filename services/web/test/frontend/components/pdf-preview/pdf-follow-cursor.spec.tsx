@@ -181,6 +181,9 @@ describe('PDF follows the cursor', function () {
     // typing 30 characters on a new line sends one request
     moveCursor(120, 0)
     typeOnLine(120, 0, 30)
+    // nothing yet: the cursor has not rested for a second (this also gives the
+    // page real time to take in the last cursor position, as a real second would)
+    expectSyncRequests(1)
     cy.tick(5000)
     cy.wait('@syncCode').its('request.query.line').should('eq', '121')
     expectSyncRequests(2)
