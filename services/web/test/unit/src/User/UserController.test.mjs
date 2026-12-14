@@ -606,6 +606,67 @@ describe('UserController', function () {
       })
     })
 
+    for (const setting of ['compileOnOpen', 'lineNumbers', 'lineWrapping']) {
+      it(`should turn ${setting} off`, function (ctx) {
+        return new Promise(resolve => {
+          ctx.req.body = { [setting]: false }
+          ctx.res.sendStatus = code => {
+            code.should.equal(200)
+            ctx.user.ace[setting].should.equal(false)
+            resolve()
+          }
+          ctx.UserController.updateUserSettings(ctx.req, ctx.res)
+        })
+      })
+
+      it(`should turn ${setting} back on`, function (ctx) {
+        return new Promise(resolve => {
+          ctx.user.ace[setting] = false
+          ctx.req.body = { [setting]: true }
+          ctx.res.sendStatus = code => {
+            code.should.equal(200)
+            ctx.user.ace[setting].should.equal(true)
+            resolve()
+          }
+          ctx.UserController.updateUserSettings(ctx.req, ctx.res)
+        })
+      })
+
+      it(`should leave ${setting} alone when another setting changes`, function (ctx) {
+        return new Promise(resolve => {
+          ctx.user.ace[setting] = false
+          ctx.req.body = { fontSize: 14 }
+          ctx.res.sendStatus = code => {
+            ctx.user.ace[setting].should.equal(false)
+            resolve()
+          }
+          ctx.UserController.updateUserSettings(ctx.req, ctx.res)
+        })
+      })
+
+      it(`should store ${setting} as a boolean`, function (ctx) {
+        setReqValidationModeForTests('log')
+        return new Promise(resolve => {
+          ctx.req.body = { [setting]: 'yes' }
+          ctx.res.sendStatus = code => {
+            ctx.user.ace[setting].should.equal(true)
+            resolve()
+          }
+          ctx.UserController.updateUserSettings(ctx.req, ctx.res)
+        })
+      })
+
+      it(`should reject a ${setting} that is not a boolean`, async function (ctx) {
+        setReqValidationModeForTests('enforce')
+        ctx.req.body = { [setting]: 'false' }
+        await ctx.UserController.updateUserSettings(
+          ctx.req,
+          ctx.res
+        ).should.be.rejectedWith(InvalidRequestError)
+        expect(ctx.user.save).to.not.have.been.called
+      })
+    }
+
     it('should set zotero settings object', function (ctx) {
       return new Promise(resolve => {
         ctx.req.body = {

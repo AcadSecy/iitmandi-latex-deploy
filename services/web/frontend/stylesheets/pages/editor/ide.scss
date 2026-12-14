@@ -326,6 +326,56 @@ $editor-toggler-bg-dark-color: color.adjust(
   }
 }
 
+// PDF below the editor: the divider runs across the page
+.ide-redesign-pdf-below-editor
+  > [data-panel-resize-handle-id]
+  > .horizontal-resize-handle {
+  width: 100% !important;
+  height: 7px;
+
+  &.horizontal-resize-handle-enabled {
+    &::before,
+    &::after {
+      top: -5.5px;
+      transform: rotate(90deg);
+    }
+
+    &::before {
+      left: 25%;
+    }
+
+    &::after {
+      left: 75%;
+    }
+  }
+
+  .custom-toggler {
+    width: 50px !important;
+    height: 7px;
+    top: 0;
+    left: 50%;
+    margin: 0 0 0 -25px;
+
+    &::before {
+      inset: -3px 0;
+    }
+
+    .material-symbols {
+      transform: rotate(90deg);
+    }
+  }
+
+  .synctex-controls {
+    display: flex;
+    top: -9px;
+    left: 130px;
+
+    .synctex-control-icon {
+      transform: rotate(90deg);
+    }
+  }
+}
+
 .vertical-resize-handle {
   height: 6px;
   background-color: var(--editor-resizer-bg-color);

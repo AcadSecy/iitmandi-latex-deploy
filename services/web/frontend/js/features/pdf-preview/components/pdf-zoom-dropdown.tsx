@@ -11,6 +11,13 @@ import {
 import OLFormControl from '@/shared/components/ol/ol-form-control'
 import { isMac } from '@/shared/utils/os'
 import { Shortcut } from '@/shared/components/shortcut'
+import PdfSavePageImageItems, {
+  SAVE_PAGE_IMAGE_EVENT_KEY,
+} from './pdf-save-page-image-items'
+import PdfSpreadModeMenuItems, {
+  isSpreadModeEventKey,
+} from './pdf-spread-mode-menu-items'
+import { requestPresenterView } from '../util/presenter-view'
 
 const shortcuts = isMac
   ? {
@@ -30,6 +37,7 @@ type PdfZoomDropdownProps = {
   requestPresentationMode: () => void
   setZoom: (zoom: string) => void
   rawScale: number
+  savePageImage?: (dpi: number) => void
 }
 
 const zoomValues = ['0.5', '0.75', '1', '1.5', '2', '4']
@@ -42,6 +50,7 @@ function PdfZoomDropdown({
   requestPresentationMode,
   setZoom,
   rawScale,
+  savePageImage,
 }: PdfZoomDropdownProps) {
   const { t } = useTranslation()
 
@@ -58,12 +67,24 @@ function PdfZoomDropdown({
   return (
     <OLDropdown
       onSelect={eventKey => {
-        if (eventKey === 'custom-zoom') {
+        if (
+          eventKey === 'custom-zoom' ||
+          eventKey === SAVE_PAGE_IMAGE_EVENT_KEY
+        ) {
+          return
+        }
+
+        if (isSpreadModeEventKey(eventKey)) {
           return
         }
 
         if (eventKey === 'present') {
           requestPresentationMode()
+          return
+        }
+
+        if (eventKey === 'presenter-view') {
+          requestPresenterView()
           return
         }
 
@@ -158,6 +179,14 @@ function PdfZoomDropdown({
             </OLDropdownItem>
           </li>
         )}
+        {showPresentOption && (
+          <li role="none">
+            <OLDropdownItem as="button" eventKey="presenter-view">
+              {t('presenter_view')}
+            </OLDropdownItem>
+          </li>
+        )}
+        <PdfSpreadModeMenuItems />
         <OLDropdownDivider />
         <OLDropdownHeader aria-hidden="true">{t('zoom_to')}</OLDropdownHeader>
         {zoomValues.map(value => (
@@ -167,6 +196,9 @@ function PdfZoomDropdown({
             </OLDropdownItem>
           </li>
         ))}
+        {savePageImage && (
+          <PdfSavePageImageItems savePageImage={savePageImage} />
+        )}
       </OLDropdownMenu>
     </OLDropdown>
   )

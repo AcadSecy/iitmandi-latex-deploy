@@ -412,6 +412,9 @@ const updateUserSettingsSchema = z.object({
     referencesSearchMode: z.string().optional(),
     darkModePdf: z.coerce.boolean().optional(),
     floatingMenu: z.coerce.boolean().optional(),
+    compileOnOpen: z.boolean().optional(),
+    lineNumbers: z.boolean().optional(),
+    lineWrapping: z.boolean().optional(),
     zotero: refProviderSettingsSchema,
     mendeley: refProviderSettingsSchema,
     papers: refProviderSettingsSchema,
@@ -519,6 +522,17 @@ async function updateUserSettings(req, res, next) {
   }
   if (body.floatingMenu != null) {
     user.ace.floatingMenu = Boolean(body.floatingMenu)
+  }
+  // strict booleans in the schema; cast here too so that a value let through
+  // by the fallback schema in REQ_VALIDATION_MODE=log is still stored as one
+  if (body.compileOnOpen != null) {
+    user.ace.compileOnOpen = Boolean(body.compileOnOpen)
+  }
+  if (body.lineNumbers != null) {
+    user.ace.lineNumbers = Boolean(body.lineNumbers)
+  }
+  if (body.lineWrapping != null) {
+    user.ace.lineWrapping = Boolean(body.lineWrapping)
   }
   if (body.zotero != null) {
     user.ace.zotero = { ...user.ace.zotero, ...body.zotero }

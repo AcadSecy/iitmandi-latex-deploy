@@ -8,6 +8,8 @@ import {
   OLDropdownItem,
 } from '@/shared/components/ol/ol-dropdown-menu'
 import { useFileTreeActionable } from '../../contexts/file-tree-actionable'
+import { useFileTreeSelectable } from '../../contexts/file-tree-selectable'
+import { useCopyFilePath } from '../../hooks/use-copy-file-path'
 import useIsNetworkStalled from '@/features/ide-react/hooks/use-is-network-stalled'
 
 function FileTreeItemMenuItems() {
@@ -50,6 +52,16 @@ function FileTreeItemMenuItems() {
 
   const isDisabledDueToNetworkStall = useIsNetworkStalled()
 
+  // copying needs exactly one file or folder
+  const { selectedEntityIds, isRootFolderSelected } = useFileTreeSelectable()
+  const { pathOf, isFigure, copyPath, copyAsFigure } = useCopyFilePath()
+  const copyTargetId =
+    !isRootFolderSelected && selectedEntityIds.size === 1
+      ? [...selectedEntityIds][0]
+      : null
+  const canCopyPath = copyTargetId !== null && pathOf(copyTargetId) !== null
+  const canCopyAsFigure = copyTargetId !== null && isFigure(copyTargetId)
+
   return (
     <>
       {canRename ? (
@@ -71,6 +83,20 @@ function FileTreeItemMenuItems() {
             disabled={isDisabledDueToNetworkStall}
           >
             {t('download')}
+          </OLDropdownItem>
+        </li>
+      ) : null}
+      {canCopyPath && copyTargetId ? (
+        <li role="none">
+          <OLDropdownItem onClick={() => copyPath(copyTargetId)}>
+            {t('copy_path')}
+          </OLDropdownItem>
+        </li>
+      ) : null}
+      {canCopyAsFigure && copyTargetId ? (
+        <li role="none">
+          <OLDropdownItem onClick={() => copyAsFigure(copyTargetId)}>
+            {t('copy_as_figure')}
           </OLDropdownItem>
         </li>
       ) : null}

@@ -112,6 +112,9 @@ export const UserSchema = new Schema(
       referencesSearchMode: { type: String, default: 'advanced' }, // 'advanced' or 'simple'
       darkModePdf: { type: Boolean, default: false },
       floatingMenu: { type: Boolean, default: true },
+      compileOnOpen: { type: Boolean, default: true },
+      lineNumbers: { type: Boolean, default: true },
+      lineWrapping: { type: Boolean, default: true },
       zotero: refProviderSettingsSchema,
       mendeley: refProviderSettingsSchema,
       papers: refProviderSettingsSchema,

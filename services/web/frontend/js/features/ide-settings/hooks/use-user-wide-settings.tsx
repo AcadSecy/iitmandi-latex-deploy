@@ -28,6 +28,9 @@ export default function useUserWideSettings() {
     nonBlinkingCursor,
     darkModePdf,
     floatingMenu,
+    compileOnOpen,
+    lineNumbers,
+    lineWrapping,
     zotero,
     mendeley,
     papers,
@@ -160,6 +163,27 @@ export default function useUserWideSettings() {
     [saveUserSettings]
   )
 
+  const setCompileOnOpen = useCallback(
+    (compileOnOpen: UserSettings['compileOnOpen']) => {
+      saveUserSettings('compileOnOpen', compileOnOpen)
+    },
+    [saveUserSettings]
+  )
+
+  const setLineNumbers = useCallback(
+    (lineNumbers: UserSettings['lineNumbers']) => {
+      saveUserSettings('lineNumbers', lineNumbers)
+    },
+    [saveUserSettings]
+  )
+
+  const setLineWrapping = useCallback(
+    (lineWrapping: UserSettings['lineWrapping']) => {
+      saveUserSettings('lineWrapping', lineWrapping)
+    },
+    [saveUserSettings]
+  )
+
   const setZotero = useCallback(
     (zotero: UserSettings['zotero']) => {
       saveUserSettings('zotero', zotero)
@@ -220,6 +244,12 @@ export default function useUserWideSettings() {
     setDarkModePdf,
     floatingMenu,
     setFloatingMenu,
+    compileOnOpen,
+    setCompileOnOpen,
+    lineNumbers,
+    setLineNumbers,
+    lineWrapping,
+    setLineWrapping,
     zotero,
     setZotero,
     mendeley,

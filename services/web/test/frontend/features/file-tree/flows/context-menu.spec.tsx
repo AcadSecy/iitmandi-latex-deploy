@@ -253,4 +253,61 @@ describe('FileTree Context Menu Flow', function () {
       name: 'Set as main document',
     })
   })
+
+  describe('copy items', function () {
+    const mountTree = () => {
+      const rootFolder = [
+        {
+          _id: 'root-folder-id',
+          name: 'rootFolder',
+          docs: [{ _id: '456def', name: 'main.tex' }],
+          folders: [],
+          fileRefs: [{ _id: '789ghi', name: 'plot.png', hash: 'abc' }],
+        },
+      ]
+
+      cy.window().then(win => {
+        Object.defineProperty(win.navigator, 'clipboard', {
+          value: { writeText: cy.stub().as('writeText').resolves() },
+          configurable: true,
+        })
+      })
+
+      cy.mount(
+        <EditorProviders
+          rootFolder={rootFolder as any}
+          projectId="123abc"
+          rootDocId="456def"
+        >
+          <FileTreeRoot
+            refProviders={{}}
+            setRefProviderEnabled={cy.stub()}
+            setStartedFreeTrial={cy.stub()}
+            onSelect={cy.stub()}
+            onInit={cy.stub()}
+            isConnected
+          />
+        </EditorProviders>
+      )
+    }
+
+    it('copies the path of a document', function () {
+      mountTree()
+      cy.findByRole('treeitem', { name: 'main.tex' }).trigger('contextmenu')
+      cy.findByRole('menuitem', { name: 'Copy as figure' }).should('not.exist')
+      cy.findByRole('menuitem', { name: 'Copy path' }).click()
+      cy.get('@writeText').should('have.been.calledOnceWith', 'main.tex')
+    })
+
+    it('copies an \\includegraphics line for an image', function () {
+      mountTree()
+      cy.findByRole('treeitem', { name: 'plot.png' }).trigger('contextmenu')
+      cy.findByRole('menuitem', { name: 'Copy path' })
+      cy.findByRole('menuitem', { name: 'Copy as figure' }).click()
+      cy.get('@writeText').should(
+        'have.been.calledOnceWith',
+        '\\includegraphics[width=\\linewidth]{plot}'
+      )
+    })
+  })
 })
