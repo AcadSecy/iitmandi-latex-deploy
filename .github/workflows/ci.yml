@@ -19,6 +19,10 @@ on:
         type: boolean
         default: false
 
+# The title says which kind of run this was. The "changes" job below reads it
+# to pick its base, so keep the two in step.
+run-name: "${{ inputs.zip_only && 'CI: ZIP only' || inputs.cypress_only && 'CI: Cypress only' || inputs.all && 'CI: every job' || 'CI' }}"
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -30,7 +34,10 @@ jobs:
   # Decides which jobs to run: only those whose code changed since the last
   # passing run, so a cancelled or failed run is covered by the next one. The
   # "all" input, the first run and changes to the workflows themselves run
-  # everything. `base` is the commit of the last passing run, if any.
+  # everything. `base` is the commit of the last passing run, if any. Only a
+  # run that chose its jobs this way (title "CI" or "CI: every job") counts: a
+  # Cypress-only or ZIP-only run tests one slice, and as a base it would let
+  # the next run skip jobs that nothing has run on that code.
   changes:
     name: Changed areas
     if: ${{ !inputs.cypress_only }}
@@ -69,10 +76,14 @@ jobs:
             for area in $AREAS; do echo "$area=true" >> "$GITHUB_OUTPUT"; done
             exit 0
           }
-          base=$(gh run list -R "$GITHUB_REPOSITORY" --workflow CI --status success \
-            --limit 1 --json headSha --jq '.[0].headSha // empty') || base=
+          last=$(gh run list -R "$GITHUB_REPOSITORY" --workflow CI --status success \
+            --limit 100 --json databaseId,headSha,displayTitle \
+            --jq '[.[] | select(.displayTitle == "CI" or .displayTitle == "CI: every job")][0] // empty
+              | "\(.databaseId) \(.headSha)"') || last=
+          base=${last#* }
           [ "$ALL" != true ] || run_all "asked for every job"
           [ -n "$base" ] || run_all "no earlier passing run"
+          echo "Base: run ${last%% *}, the last passing run that was not Cypress-only or ZIP-only"
           echo "base=$base" >> "$GITHUB_OUTPUT"
           if [ "$base" = "$HEAD_SHA" ]; then
             echo "Nothing changed since the last passing run"
