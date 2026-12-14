@@ -542,6 +542,7 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
             totalPages={totalPages}
             pdfContainer={pdfJsWrapper?.container}
             savePageImage={savePageImage}
+            pdfJsWrapper={pdfJsWrapper}
           />
         </PdfSpreadModeContext.Provider>
       )}

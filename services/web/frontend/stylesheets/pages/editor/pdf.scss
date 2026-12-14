@@ -456,6 +456,78 @@
   }
 }
 
+.btn.pdf-toolbar-btn.pdf-bookmarks-toggle.active {
+  background-color: var(--pdf-toolbar-btn-hover-color);
+}
+
+// The bookmarks panel lies over the left of the PDF
+.pdf-bookmarks-panel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: min(18rem, 85%);
+  background-color: var(--bg-primary-themed);
+  color: var(--content-primary-themed);
+  border-right: 1px solid var(--border-divider-themed);
+  font-size: var(--font-size-02);
+
+  @include shadow-md;
+
+  :fullscreen & {
+    display: none;
+  }
+}
+
+.pdf-bookmarks-panel-header {
+  gap: var(--spacing-04);
+  padding: var(--spacing-03) var(--spacing-04) var(--spacing-03)
+    var(--spacing-05);
+  border-bottom: 1px solid var(--border-divider-themed);
+}
+
+.pdf-bookmarks-panel-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: var(--spacing-03) 0;
+}
+
+.pdf-bookmarks-list .pdf-bookmarks-list {
+  padding-left: var(--spacing-06);
+}
+
+.pdf-bookmarks-entry {
+  display: block;
+  width: 100%;
+  padding: var(--spacing-02) var(--spacing-05);
+  border: 0;
+  background-color: transparent;
+  color: inherit;
+  text-align: left;
+
+  &:hover:not(:disabled) {
+    background-color: var(--bg-secondary-themed);
+  }
+
+  &:disabled {
+    color: var(--content-disabled-themed);
+  }
+
+  // room for a finger on a touch screen
+  @media (pointer: coarse) {
+    min-height: 44px;
+  }
+}
+
+.pdf-bookmarks-message {
+  margin: 0;
+  padding: var(--spacing-03) var(--spacing-05);
+  color: var(--content-secondary-themed);
+}
+
 // The new viewer UI has overflow on the inner element,
 // so disable the overflow on the outer element
 .pdf-viewer .pdfjs-viewer.pdfjs-viewer-outer {

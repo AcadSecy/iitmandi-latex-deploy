@@ -175,6 +175,16 @@ export default class PDFJSWrapper {
     this.viewer.spreadMode = twoPages ? SpreadMode.EVEN : SpreadMode.NONE
   }
 
+  // read the outline (bookmarks) of the current document: null if it has none
+  async getOutline() {
+    return (await this.viewer.pdfDocument?.getOutline()) ?? null
+  }
+
+  // scroll to a destination from the outline, as a link in the PDF would
+  async goToDestination(dest: string | any[]) {
+    await this.linkService.goToDestination(dest)
+  }
+
   // update the current scale value if the container size changes
   updateOnResize() {
     if (!this.isVisible()) {
