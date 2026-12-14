@@ -10,6 +10,8 @@ import { useCommandProvider } from '@/features/ide-react/hooks/use-command-provi
 import { useTranslation } from 'react-i18next'
 import { useLayoutContext } from '@/shared/context/layout-context'
 import { PdfHybridThemeButton } from './pdf-hybrid-theme-button'
+import PdfBookmarksButton from './pdf-bookmarks-button'
+import type PDFJSWrapper from '../util/pdf-js-wrapper'
 
 type PdfViewerControlsToolbarProps = {
   requestPresentationMode: () => void
@@ -19,6 +21,7 @@ type PdfViewerControlsToolbarProps = {
   page: number
   totalPages: number
   pdfContainer?: HTMLDivElement
+  pdfJsWrapper?: PDFJSWrapper | null
 }
 
 function PdfViewerControlsToolbar({
@@ -29,6 +32,7 @@ function PdfViewerControlsToolbar({
   page,
   totalPages,
   pdfContainer,
+  pdfJsWrapper,
 }: PdfViewerControlsToolbarProps) {
   const { t } = useTranslation()
   const { showLogs } = useCompileContext()
@@ -92,12 +96,13 @@ function PdfViewerControlsToolbar({
   }
 
   const InnerControlsComponent =
-    availableWidth >= 320
+    availableWidth >= 360
       ? PdfViewerControlsToolbarFull
       : PdfViewerControlsToolbarSmall
 
   return createPortal(
     <div className="pdfjs-viewer-controls" ref={pdfControlsRef}>
+      {pdfJsWrapper && <PdfBookmarksButton pdfJsWrapper={pdfJsWrapper} />}
       <InnerControlsComponent
         requestPresentationMode={requestPresentationMode}
         setZoom={setZoom}

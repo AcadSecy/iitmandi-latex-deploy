@@ -531,6 +531,7 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
           page={page}
           totalPages={totalPages}
           pdfContainer={pdfJsWrapper?.container}
+          pdfJsWrapper={pdfJsWrapper}
         />
       )}
     </div>
