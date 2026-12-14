@@ -1698,6 +1698,7 @@
   "payment_provider_unreachable_error": "",
   "payment_summary": "",
   "pdf": "",
+  "pdf_below_editor": "",
   "pdf_bookmarks": "",
   "pdf_bookmarks_none": "",
   "pdf_compile_in_progress_error": "",

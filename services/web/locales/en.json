@@ -2233,6 +2233,7 @@
   "payment_provider_unreachable_error": "Sorry, there was an error talking to our payment provider. Please try again in a few moments.\nIf you are using any ad or script blocking extensions in your browser, you may need to temporarily disable them.",
   "payment_summary": "Payment summary",
   "pdf": "PDF",
+  "pdf_below_editor": "PDF below editor",
   "pdf_bookmarks": "Bookmarks",
   "pdf_bookmarks_none": "This PDF has no bookmarks. Load the hyperref package with \\usepackage{hyperref} in the preamble and recompile, and its chapters and sections will be listed here.",
   "pdf_compile_in_progress_error": "A previous compile is still running. Please wait a minute and try compiling again.",
