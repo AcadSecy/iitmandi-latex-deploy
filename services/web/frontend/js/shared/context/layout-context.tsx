@@ -389,8 +389,9 @@ export const LayoutProvider: FC<React.PropsWithChildren> = ({ children }) => {
   const handleChangeLayout = useCallback(
     (newLayout: IdeLayout, newView?: IdeView, belowEditor = false) => {
       handleReattach()
-      // choosing a split layout also chooses where the PDF goes
-      if (newLayout === 'sideBySide') {
+      // choosing a split layout also chooses where the PDF goes; the phone
+      // layout has no "PDF below editor" choice, so it keeps the saved one
+      if (newLayout === 'sideBySide' && mobilePane === null) {
         setPdfBelowEditor(belowEditor)
       }
       changeLayout(newLayout, newView)
@@ -400,7 +401,14 @@ export const LayoutProvider: FC<React.PropsWithChildren> = ({ children }) => {
         focusMode,
       })
     },
-    [changeLayout, focusMode, handleReattach, sendEvent, setPdfBelowEditor]
+    [
+      changeLayout,
+      focusMode,
+      handleReattach,
+      sendEvent,
+      setPdfBelowEditor,
+      mobilePane,
+    ]
   )
 
   useEventListener(
