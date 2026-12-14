@@ -134,12 +134,18 @@ export async function renderSlideImage(
   canvas.width = Math.round(viewport.width)
   canvas.height = Math.round(viewport.height)
 
-  const canvasContext = canvas.getContext('2d')
-  if (!canvasContext) {
-    return null
+  try {
+    const canvasContext = canvas.getContext('2d')
+    if (!canvasContext) {
+      return null
+    }
+
+    await page.render({ canvasContext, viewport }).promise
+
+    return canvas.toDataURL('image/png')
+  } finally {
+    // free the canvas memory at once (Safari keeps it otherwise)
+    canvas.width = 0
+    canvas.height = 0
   }
-
-  await page.render({ canvasContext, viewport }).promise
-
-  return canvas.toDataURL('image/png')
 }
