@@ -14,6 +14,11 @@ import { debugConsole } from '@/utils/debugging'
 import { usePdfPreviewContext } from '@/features/pdf-preview/components/pdf-preview-provider'
 import usePresentationMode from '../hooks/use-presentation-mode'
 import useMouseWheelZoom from '../hooks/use-mouse-wheel-zoom'
+import useSavePageImage from '../hooks/use-save-page-image'
+import usePdfSpreadMode, {
+  PdfSpreadModeContext,
+} from '../hooks/use-pdf-spread-mode'
+import PresenterView from './presenter-view'
 import { PDFJS } from '../util/pdf-js'
 import { PDFFile } from '@ol-types/compile'
 
@@ -477,6 +482,8 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
 
   useMouseWheelZoom(pdfJsWrapper, setScale)
 
+  const savePageImage = useSavePageImage(pdfJsWrapper)
+
   const requestPresentationMode = usePresentationMode(
     pdfJsWrapper,
     page,
@@ -484,6 +491,9 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
     scale,
     setScale
   )
+
+  // single pages or two pages side by side, remembered per project
+  const spreadModeContext = usePdfSpreadMode(pdfJsWrapper, projectId)
 
   // Don't render the toolbar until we have the necessary information
   const toolbarInfoLoaded =
@@ -522,16 +532,27 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
       >
         <div className="pdfViewer" />
       </div>
+      <PresenterView
+        pdfJsWrapper={pdfJsWrapper}
+        page={page}
+        totalPages={totalPages}
+        setPage={handlePageChange}
+        requestPresentationMode={requestPresentationMode}
+      />
       {toolbarInfoLoaded && (
-        <PdfViewerControlsToolbar
-          requestPresentationMode={requestPresentationMode}
-          setZoom={setZoom}
-          rawScale={rawScale}
-          setPage={handlePageChange}
-          page={page}
-          totalPages={totalPages}
-          pdfContainer={pdfJsWrapper?.container}
-        />
+        <PdfSpreadModeContext.Provider value={spreadModeContext}>
+          <PdfViewerControlsToolbar
+            requestPresentationMode={requestPresentationMode}
+            setZoom={setZoom}
+            rawScale={rawScale}
+            setPage={handlePageChange}
+            page={page}
+            totalPages={totalPages}
+            pdfContainer={pdfJsWrapper?.container}
+            savePageImage={savePageImage}
+            pdfJsWrapper={pdfJsWrapper}
+          />
+        </PdfSpreadModeContext.Provider>
       )}
     </div>
   )

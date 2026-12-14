@@ -29,7 +29,8 @@ import { keybindings } from './keybindings'
 import { bracketMatching, bracketSelection } from './bracket-matching'
 import { verticalOverflow } from './vertical-overflow'
 import { thirdPartyExtensions } from './third-party-extensions'
-import { lineNumbers } from './line-numbers'
+import { lineNumbersSetting } from './line-numbers'
+import { lineWrapping } from './line-wrapping'
 import { highlightActiveLine } from './highlight-active-line'
 import importOverleafModules from '../../../../macros/import-overleaf-module.macro'
 import { emptyLineFiller } from './empty-line-filler'
@@ -67,7 +68,11 @@ const moduleExtensions: Array<(options: Record<string, any>) => Extension> =
   )
 
 export const createExtensions = (options: Record<string, any>): Extension[] => [
-  lineNumbers(),
+  // Line numbers in the gutter, unless turned off for the code editor
+  lineNumbersSetting(
+    options.settings.lineNumbers !== false,
+    options.showVisual
+  ),
   highlightSpecialChars(options.showVisual),
   // The built-in extension that manages the history stack,
   // configured to increase the maximum delay between adjacent grouped edits
@@ -84,8 +89,9 @@ export const createExtensions = (options: Record<string, any>): Extension[] => [
   // This makes the editor more like a code editor than Google Docs or Microsoft Word,
   // which only have single selections.
   EditorState.allowMultipleSelections.of(true),
-  // A built-in extension that enables soft line wrapping.
-  EditorView.lineWrapping,
+  // A built-in extension that enables soft line wrapping,
+  // unless turned off for the code editor.
+  lineWrapping(options.settings.lineWrapping !== false, options.showVisual),
   sourceOnly(
     options.showVisual,
     EditorView.contentAttributes.of({ 'aria-label': 'Source Editor editing' })

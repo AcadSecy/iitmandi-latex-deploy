@@ -68,6 +68,9 @@ type PdfFile = Record<string, any>
 
 export type CompileContext = {
   autoCompile: boolean
+  // the project opened without a compile (the user turned off compiling when
+  // a project opens) and nothing has been compiled since
+  awaitingFirstCompile: boolean
   clearingCache: boolean
   clsiServerId?: string
   codeCheckFailed: boolean
@@ -230,6 +233,10 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
 
   // whether the project has been compiled yet
   const [compiledOnce, setCompiledOnce] = useState(false)
+  // whether to compile once when the project opens (a per-user setting, on
+  // unless turned off). Read once, so that changing it later in the session
+  // does not start a compile.
+  const [compileOnOpen] = useState(() => userSettings.compileOnOpen !== false)
   // fetch initial compile response from cache
   const [initialCompileFromCache, setInitialCompileFromCache] = useState(
     getMeta('ol-canUseClsiCache') &&
@@ -479,9 +486,11 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
     png2pdf,
   ])
 
-  // always compile the PDF once after opening the project, after the doc has loaded
+  // compile the PDF once after opening the project, after the doc has loaded,
+  // unless the user turned that off: then nothing compiles until they ask
   useEffect(() => {
     if (
+      compileOnOpen &&
       !compiledOnce &&
       currentDocument &&
       !initialCompileFromCache &&
@@ -491,12 +500,22 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
       compiler.compile({ isAutoCompileOnLoad: true })
     }
   }, [
+    compileOnOpen,
     compiledOnce,
     currentDocument,
     initialCompileFromCache,
     pendingInitialCompileFromCache,
     compiler,
   ])
+
+  // the PDF pane asks for a compile while there is nothing to show
+  const awaitingFirstCompile =
+    !compileOnOpen &&
+    !compiledOnce &&
+    !initialCompileFromCache &&
+    !compiling &&
+    !pdfFile &&
+    !error
 
   useEffect(() => {
     setHasShortCompileTimeout(
@@ -832,6 +851,7 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
     () => ({
       animateCompileDropdownArrow,
       autoCompile,
+      awaitingFirstCompile,
       clearCache,
       clearingCache,
       clsiServerId,
@@ -892,6 +912,7 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
     [
       animateCompileDropdownArrow,
       autoCompile,
+      awaitingFirstCompile,
       clearCache,
       clearingCache,
       clsiServerId,

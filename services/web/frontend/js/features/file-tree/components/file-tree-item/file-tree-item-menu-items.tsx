@@ -8,8 +8,9 @@ import {
   OLDropdownItem,
 } from '@/shared/components/ol/ol-dropdown-menu'
 import { useFileTreeActionable } from '../../contexts/file-tree-actionable'
-import useIsNetworkStalled from '@/features/ide-react/hooks/use-is-network-stalled'
 import { useFileTreeSelectable } from '../../contexts/file-tree-selectable'
+import { useCopyFilePath } from '../../hooks/use-copy-file-path'
+import useIsNetworkStalled from '@/features/ide-react/hooks/use-is-network-stalled'
 import { useFileTreeData } from '@/shared/context/file-tree-data-context'
 import { findInTree } from '../../util/find-in-tree'
 
@@ -53,11 +54,12 @@ function FileTreeItemMenuItems() {
 
   const isDisabledDueToNetworkStall = useIsNetworkStalled()
 
+  const { selectedEntityIds, isRootFolderSelected } = useFileTreeSelectable()
+
   // a single selected folder downloads as a ZIP of what is in it
-  const { selectedEntityIds } = useFileTreeSelectable()
   const { fileTreeData } = useFileTreeData()
   const folderDownloadPath = useMemo(() => {
-    if (selectedEntityIds.size !== 1) {
+    if (isRootFolderSelected || selectedEntityIds.size !== 1) {
       return null
     }
     const [selectedEntityId] = selectedEntityIds
@@ -66,7 +68,16 @@ function FileTreeItemMenuItems() {
       return null
     }
     return `/Project/${projectId}/folder/${found.entity._id}/download/zip`
-  }, [fileTreeData, projectId, selectedEntityIds])
+  }, [fileTreeData, isRootFolderSelected, projectId, selectedEntityIds])
+
+  // copying needs exactly one file or folder
+  const { pathOf, isFigure, copyPath, copyAsFigure } = useCopyFilePath()
+  const copyTargetId =
+    !isRootFolderSelected && selectedEntityIds.size === 1
+      ? [...selectedEntityIds][0]
+      : null
+  const canCopyPath = copyTargetId !== null && pathOf(copyTargetId) !== null
+  const canCopyAsFigure = copyTargetId !== null && isFigure(copyTargetId)
 
   return (
     <>
@@ -100,6 +111,20 @@ function FileTreeItemMenuItems() {
             disabled={isDisabledDueToNetworkStall}
           >
             {t('download')}
+          </OLDropdownItem>
+        </li>
+      ) : null}
+      {canCopyPath && copyTargetId ? (
+        <li role="none">
+          <OLDropdownItem onClick={() => copyPath(copyTargetId)}>
+            {t('copy_path')}
+          </OLDropdownItem>
+        </li>
+      ) : null}
+      {canCopyAsFigure && copyTargetId ? (
+        <li role="none">
+          <OLDropdownItem onClick={() => copyAsFigure(copyTargetId)}>
+            {t('copy_as_figure')}
           </OLDropdownItem>
         </li>
       ) : null}

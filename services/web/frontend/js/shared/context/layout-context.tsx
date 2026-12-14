@@ -37,6 +37,8 @@ export type LayoutContextOwnStates = {
   settingsShown: boolean
   loadingStyleSheet: boolean
   pdfLayout: IdeLayout
+  // whether the split view puts the PDF below the editor instead of beside it
+  pdfBelowEditor: boolean
   projectSearchIsOpen: boolean
   openFile: BinaryFile | null
   focusMode: boolean
@@ -68,7 +70,11 @@ export type LayoutContextValue = LayoutContextOwnStates & {
   setProjectSearchIsOpen: Dispatch<SetStateAction<boolean>>
   setOpenFile: Dispatch<SetStateAction<BinaryFile | null>>
   restoreView: () => void
-  handleChangeLayout: (newLayout: IdeLayout, newView?: IdeView) => void
+  handleChangeLayout: (
+    newLayout: IdeLayout,
+    newView?: IdeView,
+    pdfBelowEditor?: boolean
+  ) => void
   handleDetach: () => void
   setFocusMode: Dispatch<SetStateAction<LayoutContextValue['focusMode']>>
 }
@@ -200,6 +206,11 @@ export const LayoutProvider: FC<React.PropsWithChildren> = ({ children }) => {
 
   // whether to display the editor and preview side-by-side or full-width ("flat")
   const [pdfLayout, setPdfLayout] = useState<IdeLayout>('sideBySide')
+
+  const [pdfBelowEditor, setPdfBelowEditor] = usePersistedState<boolean>(
+    'ui.pdf-below-editor',
+    false
+  )
 
   const [persistedFocusMode, setPersistedFocusMode] =
     usePersistedState<boolean>('ui.focus-mode', false)
@@ -376,8 +387,13 @@ export const LayoutProvider: FC<React.PropsWithChildren> = ({ children }) => {
   }, [detachRole, reattach, sendEvent])
 
   const handleChangeLayout = useCallback(
-    (newLayout: IdeLayout, newView?: IdeView) => {
+    (newLayout: IdeLayout, newView?: IdeView, belowEditor = false) => {
       handleReattach()
+      // choosing a split layout also chooses where the PDF goes; the phone
+      // layout has no "PDF below editor" choice, so it keeps the saved one
+      if (newLayout === 'sideBySide' && mobilePane === null) {
+        setPdfBelowEditor(belowEditor)
+      }
       changeLayout(newLayout, newView)
       sendEvent('project-layout-change', {
         layout: newLayout,
@@ -385,7 +401,14 @@ export const LayoutProvider: FC<React.PropsWithChildren> = ({ children }) => {
         focusMode,
       })
     },
-    [changeLayout, focusMode, handleReattach, sendEvent]
+    [
+      changeLayout,
+      focusMode,
+      handleReattach,
+      sendEvent,
+      setPdfBelowEditor,
+      mobilePane,
+    ]
   )
 
   useEventListener(
@@ -438,6 +461,7 @@ export const LayoutProvider: FC<React.PropsWithChildren> = ({ children }) => {
       settingsShown,
       openFile,
       pdfLayout,
+      pdfBelowEditor,
       pdfPreviewOpen,
       projectSearchIsOpen,
       setProjectSearchIsOpen,
@@ -471,6 +495,7 @@ export const LayoutProvider: FC<React.PropsWithChildren> = ({ children }) => {
       settingsShown,
       openFile,
       pdfLayout,
+      pdfBelowEditor,
       pdfPreviewOpen,
       projectSearchIsOpen,
       setProjectSearchIsOpen,

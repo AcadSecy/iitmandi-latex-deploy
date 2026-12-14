@@ -20,6 +20,7 @@ import MobileHistoryPaneSwitcher, {
   MobileHistoryPane,
 } from './mobile-history-pane-switcher'
 import { useMobileEditorLayout } from '../../hooks/use-mobile-editor-layout'
+import { usePdfBelowEditor } from '../../hooks/use-pdf-below-editor'
 
 const mainEditorLayoutPanels: Array<{
   import: { default: ElementType }
@@ -46,6 +47,13 @@ export default function MainLayout() {
   const { pane, setPane, isMobile } = useMobileEditorLayout()
   const mobileLayout = isMobile && view !== 'history'
   const mobileHistoryLayout = isMobile && view === 'history'
+  const editorAndPdf = usePdfBelowEditor({
+    isMobile,
+    pdfIsOpen: isPdfOpen,
+    pdfPanelRef,
+    onPdfPaneExpand: handlePdfPaneExpand,
+    onPdfPaneCollapse: handlePdfPaneCollapse,
+  })
   const [mobileHistoryPane, setMobileHistoryPane] =
     useState<MobileHistoryPane>('versions')
 
@@ -91,14 +99,15 @@ export default function MainLayout() {
           >
             <HistoryContainer />
             <PanelGroup
-              autoSaveId="ide-redesign-editor-and-pdf-panel-group"
-              direction="horizontal"
+              autoSaveId={editorAndPdf.autoSaveId}
+              direction={editorAndPdf.direction}
               className={classNames({
                 hidden: view === 'history',
+                'ide-redesign-pdf-below-editor': editorAndPdf.belowEditor,
               })}
             >
               <Panel
-                id="ide-redesign-editor-panel"
+                id={editorAndPdf.editorPanelId}
                 order={1}
                 className={classNames('mobile-code-panel', {
                   hidden: !editorIsOpen || view === 'history',
@@ -140,13 +149,13 @@ export default function MainLayout() {
                 className={classNames('ide-redesign-pdf-container', {
                   hidden: view === 'history',
                 })}
-                id="ide-redesign-pdf-panel"
+                id={editorAndPdf.pdfPanelId}
                 order={2}
                 defaultSize={50}
                 minSize={5}
                 ref={pdfPanelRef}
-                onExpand={handlePdfPaneExpand}
-                onCollapse={handlePdfPaneCollapse}
+                onExpand={editorAndPdf.onPdfPaneExpand}
+                onCollapse={editorAndPdf.onPdfPaneCollapse}
                 tagName="section"
                 aria-label={t('pdf_preview')}
               >

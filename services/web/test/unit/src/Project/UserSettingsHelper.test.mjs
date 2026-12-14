@@ -57,6 +57,41 @@ describe('UserSettingsHelper', function () {
     })
   })
 
+  describe('editor settings', function () {
+    const settings = ['compileOnOpen', 'lineNumbers', 'lineWrapping']
+
+    it('should keep them on for users who never changed them', async function (ctx) {
+      const user = { ace: {}, signUpDate: new Date('2022-01-01') }
+
+      const result = await ctx.UserSettingsHelper.buildUserSettings(
+        ctx.req,
+        ctx.res,
+        user
+      )
+
+      for (const setting of settings) {
+        expect(result[setting]).toBe(true)
+      }
+    })
+
+    it('should return them when turned off', async function (ctx) {
+      const user = {
+        ace: { compileOnOpen: false, lineNumbers: false, lineWrapping: false },
+        signUpDate: new Date('2022-01-01'),
+      }
+
+      const result = await ctx.UserSettingsHelper.buildUserSettings(
+        ctx.req,
+        ctx.res,
+        user
+      )
+
+      for (const setting of settings) {
+        expect(result[setting]).toBe(false)
+      }
+    })
+  })
+
   describe('reference provider settings', function () {
     it('should drop the _id from group entries', async function (ctx) {
       const user = {

@@ -31,6 +31,9 @@ export const defaultSettings: UserSettings = {
   nonBlinkingCursor: false,
   darkModePdf: false,
   floatingMenu: true,
+  compileOnOpen: true,
+  lineNumbers: true,
+  lineWrapping: true,
   zotero: {
     enabled: true,
     groups: [],
