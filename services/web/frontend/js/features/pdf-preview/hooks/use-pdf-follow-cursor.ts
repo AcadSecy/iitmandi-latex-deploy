@@ -39,7 +39,7 @@ export default function usePdfFollowCursor({
   )
 
   const { compiling, pdfUrl, pdfViewer, showLogs } = useCompileContext()
-  const { pdfPreviewOpen, view } = useLayoutContext()
+  const { pdfPreviewOpen, view, mobilePane } = useLayoutContext()
   const { getCurrentDocumentId } = useEditorManagerContext()
 
   const enabled = Boolean(followCursor) && available
@@ -47,7 +47,14 @@ export default function usePdfFollowCursor({
   const conditions: FollowCursorConditions = {
     enabled,
     hasPdf: Boolean(pdfUrl) && pdfViewer !== 'native',
-    pdfVisible: pdfPreviewOpen && view !== 'history',
+    // the editor has to be on screen too: in "PDF only" view, or on the phone's
+    // PDF pane, the cursor still moves when collaborators add lines above it,
+    // and the PDF the user is reading must not jump to it
+    pdfVisible:
+      pdfPreviewOpen &&
+      view !== 'history' &&
+      view !== 'pdf' &&
+      mobilePane !== 'pdf',
     canSync: Boolean(canSyncToPdf),
     logsOpen: Boolean(showLogs),
     compiling: Boolean(compiling),
