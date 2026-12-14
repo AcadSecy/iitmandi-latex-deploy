@@ -1703,6 +1703,8 @@
   "pdf_preview": "",
   "pdf_preview_error": "",
   "pdf_rendering_error": "",
+  "pdf_single_page": "",
+  "pdf_two_pages": "",
   "pdf_unavailable_for_download": "",
   "pdf_viewer": "",
   "pdf_viewer_error": "",

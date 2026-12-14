@@ -285,6 +285,14 @@
       }
     }
 
+    // "Two pages" view: pdf.js puts each pair of facing pages in a .spread;
+    // show the pair side by side instead of one below the other
+    .spread .page {
+      display: inline-block;
+      vertical-align: middle;
+      margin-inline: var(--spacing-02);
+    }
+
     .pdfjs-viewer-inner {
       position: absolute;
       overflow-y: scroll;

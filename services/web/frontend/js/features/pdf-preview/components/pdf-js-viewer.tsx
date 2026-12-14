@@ -15,6 +15,9 @@ import { usePdfPreviewContext } from '@/features/pdf-preview/components/pdf-prev
 import usePresentationMode from '../hooks/use-presentation-mode'
 import useMouseWheelZoom from '../hooks/use-mouse-wheel-zoom'
 import useSavePageImage from '../hooks/use-save-page-image'
+import usePdfSpreadMode, {
+  PdfSpreadModeContext,
+} from '../hooks/use-pdf-spread-mode'
 import { PDFJS } from '../util/pdf-js'
 import { PDFFile } from '@ol-types/compile'
 
@@ -488,6 +491,9 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
     setScale
   )
 
+  // single pages or two pages side by side, remembered per project
+  const spreadModeContext = usePdfSpreadMode(pdfJsWrapper, projectId)
+
   // Don't render the toolbar until we have the necessary information
   const toolbarInfoLoaded =
     rawScale !== null && page !== null && totalPages !== null
@@ -526,16 +532,18 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
         <div className="pdfViewer" />
       </div>
       {toolbarInfoLoaded && (
-        <PdfViewerControlsToolbar
-          requestPresentationMode={requestPresentationMode}
-          setZoom={setZoom}
-          rawScale={rawScale}
-          setPage={handlePageChange}
-          page={page}
-          totalPages={totalPages}
-          pdfContainer={pdfJsWrapper?.container}
-          savePageImage={savePageImage}
-        />
+        <PdfSpreadModeContext.Provider value={spreadModeContext}>
+          <PdfViewerControlsToolbar
+            requestPresentationMode={requestPresentationMode}
+            setZoom={setZoom}
+            rawScale={rawScale}
+            setPage={handlePageChange}
+            page={page}
+            totalPages={totalPages}
+            pdfContainer={pdfJsWrapper?.container}
+            savePageImage={savePageImage}
+          />
+        </PdfSpreadModeContext.Provider>
       )}
     </div>
   )

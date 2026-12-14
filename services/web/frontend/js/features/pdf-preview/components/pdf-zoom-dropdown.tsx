@@ -14,6 +14,9 @@ import { Shortcut } from '@/shared/components/shortcut'
 import PdfSavePageImageItems, {
   SAVE_PAGE_IMAGE_EVENT_KEY,
 } from './pdf-save-page-image-items'
+import PdfSpreadModeMenuItems, {
+  isSpreadModeEventKey,
+} from './pdf-spread-mode-menu-items'
 
 const shortcuts = isMac
   ? {
@@ -67,6 +70,10 @@ function PdfZoomDropdown({
           eventKey === 'custom-zoom' ||
           eventKey === SAVE_PAGE_IMAGE_EVENT_KEY
         ) {
+          return
+        }
+
+        if (isSpreadModeEventKey(eventKey)) {
           return
         }
 
@@ -166,6 +173,7 @@ function PdfZoomDropdown({
             </OLDropdownItem>
           </li>
         )}
+        <PdfSpreadModeMenuItems />
         <OLDropdownDivider />
         <OLDropdownHeader aria-hidden="true">{t('zoom_to')}</OLDropdownHeader>
         {zoomValues.map(value => (
