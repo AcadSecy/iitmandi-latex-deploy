@@ -20,6 +20,7 @@ import { useFeatureFlag } from '@/shared/context/split-test-context'
 
 type LayoutOption =
   | 'sideBySide'
+  | 'pdfBelowEditor'
   | 'editorOnly'
   | 'pdfOnly'
   | 'detachedPdf'
@@ -27,10 +28,12 @@ type LayoutOption =
 
 const getActiveLayoutOption = ({
   pdfLayout,
+  pdfBelowEditor,
   view,
   detachRole,
 }: {
   pdfLayout: IdeLayout
+  pdfBelowEditor: boolean
   view: IdeView | null
   detachRole?: DetachRole
 }): LayoutOption | null => {
@@ -51,7 +54,7 @@ const getActiveLayoutOption = ({
   }
 
   if (pdfLayout === 'sideBySide') {
-    return 'sideBySide'
+    return pdfBelowEditor ? 'pdfBelowEditor' : 'sideBySide'
   }
   return null
 }
@@ -99,6 +102,7 @@ const shortcuts: Record<LayoutOption, string[] | null> = isMac
       editorOnly: ['⌃', '⌘', '←'],
       pdfOnly: ['⌃', '⌘', '→'],
       sideBySide: ['⌃', '⌘', '↓'],
+      pdfBelowEditor: null,
       detachedPdf: ['⌃', '⌘', '↑'],
       focusMode: ['⌘', '⇧', 'M'],
     }
@@ -106,6 +110,7 @@ const shortcuts: Record<LayoutOption, string[] | null> = isMac
       editorOnly: null,
       pdfOnly: null,
       sideBySide: null,
+      pdfBelowEditor: null,
       detachedPdf: null,
       focusMode: ['Ctrl', 'Shift', 'M'],
     }
@@ -116,6 +121,8 @@ export default function ChangeLayoutOptions() {
     detachRole,
     view,
     pdfLayout,
+    pdfBelowEditor,
+    mobilePane,
     handleChangeLayout,
     handleDetach,
     focusMode,
@@ -128,8 +135,12 @@ export default function ChangeLayoutOptions() {
 
   const detachable = 'BroadcastChannel' in window
 
+  // phones show one pane at a time, so they keep the menu as it was
+  const desktopLayout = mobilePane === null
+
   const activeLayoutOption = getActiveLayoutOption({
     pdfLayout,
+    pdfBelowEditor: pdfBelowEditor && desktopLayout,
     view,
     detachRole,
   })
@@ -149,6 +160,15 @@ export default function ChangeLayoutOptions() {
       >
         {t('split_view')}
       </LayoutDropdownItem>
+      {desktopLayout && (
+        <LayoutDropdownItem
+          onClick={() => handleChangeLayout('sideBySide', 'editor', true)}
+          active={activeLayoutOption === 'pdfBelowEditor'}
+          leadingIcon="splitscreen_bottom"
+        >
+          {t('pdf_below_editor')}
+        </LayoutDropdownItem>
+      )}
       <LayoutDropdownItem
         onClick={() => handleChangeLayout('flat', 'editor')}
         active={activeLayoutOption === 'editorOnly'}

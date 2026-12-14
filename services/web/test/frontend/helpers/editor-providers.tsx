@@ -608,6 +608,7 @@ const makeLayoutProvider = (
         handleChangeLayout,
         handleDetach,
         focusMode: layout.focusMode ?? false,
+        pdfBelowEditor: layout.pdfBelowEditor ?? false,
         setFocusMode: layout.setFocusMode ?? (() => {}),
       }),
       [
