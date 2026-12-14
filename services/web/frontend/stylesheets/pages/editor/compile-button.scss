@@ -69,3 +69,28 @@ $stripe-width: 20px;
   animation-timing-function: cubic-bezier(0.76, 0, 0.24, 1);
   animation-name: compile-button-bounce;
 }
+
+// The file Recompile compiles, beside the button (pdf-compile-file-label.tsx).
+// It is hidden on small screens. In a narrow PDF pane the name gives up its
+// width before the buttons do, and ends in an ellipsis.
+@include media-breakpoint-up(md) {
+  .toolbar-pdf-hybrid .toolbar-pdf-left {
+    min-width: 0;
+  }
+}
+
+.toolbar-pdf-compile-file {
+  align-items: center;
+  gap: var(--spacing-02);
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 var(--spacing-02);
+  color: var(--toolbar-btn-color);
+  font-size: var(--font-size-02);
+  white-space: nowrap;
+
+  .material-symbols {
+    flex-shrink: 0;
+    font-size: var(--font-size-04);
+  }
+}

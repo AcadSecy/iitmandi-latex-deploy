@@ -92,6 +92,7 @@ const createInitialValue = () =>
     loadingStyleSheet: false,
     setLoadingStyleSheet: cy.stub(),
     pdfLayout: 'flat',
+    pdfBelowEditor: false,
     pdfPreviewOpen: false,
     projectSearchIsOpen: true,
     setProjectSearchIsOpen: cy.stub(),
