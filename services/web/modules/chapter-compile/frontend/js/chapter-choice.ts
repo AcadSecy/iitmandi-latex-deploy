@@ -7,6 +7,7 @@ import { useDetachCompileContext as useCompileContext } from '@/shared/context/d
 import { getJSON } from '@/infrastructure/fetch-json'
 import { debugConsole } from '@/utils/debugging'
 import { useRootDoc } from '@/shared/hooks/use-root-doc'
+import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
 
 // The chapters of the root that Recompile compiles: the main document, or an
 // open file with \documentclass that use-root-doc.ts picks in its place
@@ -47,16 +48,19 @@ export function useChapterChoice(): [string, (chapter: string) => void] {
 export function useChapterChoiceCheck() {
   const { projectId } = useProjectContext()
   const getRootDoc = useRootDoc()
+  const { currentDocument } = useEditorOpenDocContext()
   const { compiling, error, startCompile } = useCompileContext()
   const [chapter, setChapter] = useChapterChoice()
 
   // On opening the project, and when the main document or the open file
   // changes, forget a chapter the compiled root does not load; the menu then
   // shows "Whole document". The server compiles everything for it either way.
+  // Wait for the open file: until it loads, the root is always the main
+  // document, which may not be the one compiled.
   const chapterRef = useRef(chapter)
   chapterRef.current = chapter
   useEffect(() => {
-    if (!chapterRef.current) return
+    if (!chapterRef.current || !currentDocument) return
     let current = true
     getJSON(chaptersUrl(projectId, getRootDoc().rootDocId))
       .then(data => {
@@ -68,7 +72,7 @@ export function useChapterChoiceCheck() {
     return () => {
       current = false
     }
-  }, [projectId, getRootDoc, setChapter])
+  }, [projectId, currentDocument, getRootDoc, setChapter])
 
   // Upstream refuses a compile that starts within a second of the last one
   // ("too-recently-compiled", no PDF), which a quick chapter switch can hit.

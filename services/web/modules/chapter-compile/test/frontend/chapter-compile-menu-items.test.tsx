@@ -139,6 +139,24 @@ describe('<ChapterCompileMenuItems/>', function () {
     await waitFor(() => expect(window.localStorage.getItem(KEY)).to.equal(null))
   })
 
+  it('waits for the open file before checking the choice', async function () {
+    fetchMock.get('express:/project/:projectId/chapters', ({ url }) =>
+      chaptersByRoot(url)
+    )
+    window.localStorage.setItem(KEY, JSON.stringify('chapters/intro'))
+    renderWithEditorContext(<ChapterCompileBanner />, {
+      projectId: PROJECT_ID,
+      scope: { editor: { sharejs_doc: null } },
+    })
+    await new Promise(resolve => setTimeout(resolve, 100))
+    expect(
+      fetchMock.callHistory.calls().some(call => call.url.includes('/chapters'))
+    ).to.equal(false)
+    expect(JSON.parse(window.localStorage.getItem(KEY)!)).to.equal(
+      'chapters/intro'
+    )
+  })
+
   it('compiles the chosen chapter again when the switch came too soon after the last compile', async function () {
     window.localStorage.setItem(KEY, JSON.stringify('chapters/methods'))
     fetchMock.get('express:/project/:projectId/chapters', {
