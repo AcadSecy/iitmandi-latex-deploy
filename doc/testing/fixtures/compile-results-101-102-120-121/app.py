@@ -123,22 +123,32 @@ class Session:
         return data if code == 200 else None
 
 
-MONGO = os.environ.get('MONGO_CONTAINER', 'iitmandi-latex-mongo')
+LIVE_MONGO = 'iitmandi-latex-mongo'
 
 
-def root_folder(pid, mongo=MONGO):
+def mongo_container():
+    """The throwaway stack's database container from MONGO_CONTAINER. Never the live one."""
+    name = os.environ.get('MONGO_CONTAINER', '').strip()
+    if not name:
+        raise SystemExit('MONGO_CONTAINER is not set: name the database container of the throwaway stack.')
+    if name == LIVE_MONGO:
+        raise SystemExit(f'MONGO_CONTAINER={LIVE_MONGO} is the live database. Use the throwaway stack\'s container.')
+    return name
+
+
+def root_folder(pid):
     """Local only: the root folder id, which the upload route needs and no JSON route returns."""
     js = f'print(db.projects.findOne({{_id: ObjectId("{pid}")}}).rootFolder[0]._id.toString())'
-    return subprocess.check_output(['docker', 'exec', mongo, 'mongosh', '--quiet', 'sharelatex', '--eval', js],
+    return subprocess.check_output(['docker', 'exec', mongo_container(), 'mongosh', '--quiet', 'sharelatex', '--eval', js],
                                    text=True).strip()
 
 
-def doc_ids(pid, mongo=MONGO):
+def doc_ids(pid):
     """Local only: {path: doc id} for every doc, for the rootDocId setting."""
     js = ('const out = {}; const walk = (f, p) => { for (const d of f.docs) out[p + d.name] = d._id.toString();'
           ' for (const c of f.folders) walk(c, p + c.name + "/") };'
           f' walk(db.projects.findOne({{_id: ObjectId("{pid}")}}).rootFolder[0], ""); print(JSON.stringify(out))')
-    return json.loads(subprocess.check_output(['docker', 'exec', mongo, 'mongosh', '--quiet', 'sharelatex', '--eval', js],
+    return json.loads(subprocess.check_output(['docker', 'exec', mongo_container(), 'mongosh', '--quiet', 'sharelatex', '--eval', js],
                                               text=True))
 
 

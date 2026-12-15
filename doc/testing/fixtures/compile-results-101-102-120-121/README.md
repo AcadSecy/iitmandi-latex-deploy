@@ -2,7 +2,7 @@
 
 These scripts drive a running instance through the web API and, where the check is about what the editor shows, through headless Chromium (Python Playwright). Point them at a disposable stack, never the live service. Each one writes its results as JSON and a Markdown table into the output folder, along with screenshots where it uses the browser.
 
-`CREDS` is a file with a test user's email on line 1 and the password on line 2. `app.py` holds the shared login and API calls. Two of its helpers, used only by `scratch-121.py`, read the project's root folder id with `docker exec <mongo> mongosh`. They use the container named in `MONGO_CONTAINER` (default `iitmandi-latex-mongo`).
+`CREDS` is a file with a test user's email on line 1 and the password on line 2. `app.py` holds the shared login and API calls. Two of its helpers, used only by `scratch-121.py`, read the project's root folder id with `docker exec <mongo> mongosh`. They use the container named in `MONGO_CONTAINER`, which has no default: `scratch-121.py` stops at once when it is unset, and refuses `iitmandi-latex-mongo`, the live database on the Institute server. Point it at the throwaway stack's database only.
 
 | Issue | Command | What it checks |
 | --- | --- | --- |
