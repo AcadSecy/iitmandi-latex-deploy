@@ -84,3 +84,24 @@ python3 doc/testing/fixtures/math-benchmark-131-test.py
 ```
 
 Record the image digest, the package versions, the weight revision and the thread settings in `--label`. Set each candidate's OpenMP and BLAS thread counts to the CPUs it will get in production, then repeat with the #105 crops when they are merged. Handwriting and photographed crops are not covered by the synthetic set.
+
+## Adapters for Pix2Text and PP-FormulaNet (#90)
+
+Two adapters in `fixtures/` run the first two candidates, and two more let them score drawn ink from `fixtures/handwriting-106/cases.json`. Each file's docstring has its exact command line.
+
+| File | What it does | Needs |
+| --- | --- | --- |
+| `pix2text-90.py` | In-process adapter for Pix2Text MFR 1.5: `--recogniser doc/testing/fixtures/pix2text-90.py:Recogniser --option weights=DIR [--option threads=N]` | `onnxruntime`, `tokenizers`, Pillow, numpy |
+| `ppformula-worker-90.py` | `worker` process for PP-FormulaNet plus S, so Paddle stays in its own environment; `--serve PORT` answers stroke requests instead | `paddlepaddle` 3.x, `paddleocr` 3.x |
+| `stroke-render-90.py` | Draws #134 strokes as a black-on-white image for an image model | Pillow |
+| `pix2text-strokes-90.py` | Stroke endpoint for `math-benchmark-131.py strokes --url`, using Pix2Text on the drawn ink | as `pix2text-90.py` |
+
+First results, from a laptop (Ryzen 7 7445HS, CPU only, no container), not the Institute host:
+
+| Recogniser | Rendered match (of 60 crops) | Warm p90 | Peak RSS | Drawn cases matched (of 30) |
+| --- | --- | --- | --- | --- |
+| Pix2Text MFR 1.5, 6 threads | 55 | 0.43 s | 274 MiB | 4 |
+| Pix2Text MFR 1.5, 1 thread | 55 | 0.91 s | 273 MiB | not run |
+| PP-FormulaNet plus S, 6 threads | 46 | 0.70 s | 895 MiB | 12 |
+
+The #106 cases draw `x` as two crossing strokes, which Pix2Text reads as `\times`. Repeat these runs on the Institute host and on real handwriting before choosing a model.
