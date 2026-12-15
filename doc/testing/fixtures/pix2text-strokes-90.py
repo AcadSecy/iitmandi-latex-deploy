@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stroke endpoint for #90: render the ink to an image and read it with Pix2Text MFR 1.5.
 
-    pix2text-strokes-90.py WEIGHTS_DIR [--port 8098] [--threads 6] [--line-width 3] [--save DIR]
+    python3 doc/testing/fixtures/pix2text-strokes-90.py WEIGHTS_DIR [--port 8098] [--threads 6] [--line-width 3] [--save DIR]
 
 Answers POST {"strokes": [[{"x", "y"}, ...], ...]} with {"latex", "confidence": null}, the request
 and response shape of the #134 recognizer, so `math-benchmark-131.py strokes` can score it.

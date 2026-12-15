@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """PP-FormulaNet plus S as a worker for math-benchmark-131.py (#90), run in its own environment.
 
-    math-benchmark-131.py run MANIFEST --recogniser worker \
-        --option argv='VENV/bin/python ppformula-worker-90.py WEIGHTS_DIR [THREADS]'
+    python3 doc/testing/fixtures/math-benchmark-131.py run MANIFEST --recogniser worker \
+        --option argv='VENV/bin/python doc/testing/fixtures/ppformula-worker-90.py WEIGHTS_DIR [THREADS]'
+    VENV/bin/python doc/testing/fixtures/ppformula-worker-90.py WEIGHTS_DIR [THREADS] --serve PORT
 
 Loads PaddleOCR's FormulaRecognition from WEIGHTS_DIR (PaddlePaddle/PP-FormulaNet_plus-S), prints
 {"ready": true, ...}, then answers each {"image": path} line with {"tex": ...} or {"error": ...}.

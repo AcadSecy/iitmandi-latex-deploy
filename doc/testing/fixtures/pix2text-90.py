@@ -1,6 +1,7 @@
 """Pix2Text MFR 1.5 (ONNX) as a recogniser for doc/testing/fixtures/math-benchmark-131.py (#90).
 
-    math-benchmark-131.py run MANIFEST --recogniser pix2text-90.py:Recogniser \
+    python3 doc/testing/fixtures/math-benchmark-131.py run MANIFEST \
+        --recogniser doc/testing/fixtures/pix2text-90.py:Recogniser \
         --option weights=DIR [--option threads=N]
 
 DIR holds encoder_model.onnx, decoder_model.onnx, tokenizer.json and the JSON configs from
