@@ -83,6 +83,62 @@ describe('<ChapterCompileMenuItems/>', function () {
     await waitFor(() => expect(window.localStorage.getItem(KEY)).to.equal(null))
   })
 
+  // an open file with \documentclass is compiled in place of the main
+  // document (use-root-doc.ts), so the chapters are that file's
+  const openRoot = {
+    editor: {
+      sharejs_doc: {
+        doc_id: 'thesis-doc',
+        getSnapshot: () =>
+          '\\documentclass{book}\\begin{document}\\end{document}',
+      },
+    },
+  }
+  const chaptersByRoot = (url: string) => ({
+    chapters: url.includes('rootDocId=thesis-doc')
+      ? ['chapters/intro']
+      : ['chapters/report-only'],
+  })
+
+  it('lists the chapters of the root that will be compiled', async function () {
+    fetchMock.get('express:/project/:projectId/chapters', ({ url }) =>
+      chaptersByRoot(url)
+    )
+    renderWithEditorContext(<PdfCompileButton />, {
+      projectId: PROJECT_ID,
+      scope: openRoot,
+    })
+    openMenu()
+
+    await screen.findByRole('menuitem', { name: 'chapters/intro' })
+    expect(screen.queryByRole('menuitem', { name: 'chapters/report-only' })).to
+      .be.null
+  })
+
+  it('keeps a choice the compiled root loads and clears one it does not', async function () {
+    fetchMock.get('express:/project/:projectId/chapters', ({ url }) =>
+      chaptersByRoot(url)
+    )
+    window.localStorage.setItem(KEY, JSON.stringify('chapters/intro'))
+    const { unmount } = renderWithEditorContext(<ChapterCompileBanner />, {
+      projectId: PROJECT_ID,
+      scope: openRoot,
+    })
+    await waitFor(() => expect(fetchMock.callHistory.called()).to.equal(true))
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(JSON.parse(window.localStorage.getItem(KEY)!)).to.equal(
+      'chapters/intro'
+    )
+    unmount()
+
+    window.localStorage.setItem(KEY, JSON.stringify('chapters/report-only'))
+    renderWithEditorContext(<ChapterCompileBanner />, {
+      projectId: PROJECT_ID,
+      scope: openRoot,
+    })
+    await waitFor(() => expect(window.localStorage.getItem(KEY)).to.equal(null))
+  })
+
   it('compiles the chosen chapter again when the switch came too soon after the last compile', async function () {
     window.localStorage.setItem(KEY, JSON.stringify('chapters/methods'))
     fetchMock.get('express:/project/:projectId/chapters', {
@@ -104,7 +160,9 @@ describe('<ChapterCompileMenuItems/>', function () {
       const value = { compiling, error, startCompile, lastCompileOptions: {} }
       return (
         <DetachCompileContext.Provider value={value as any}>
-          <button onClick={() => startCompile({ includeOnly: 'chapters/methods' })}>
+          <button
+            onClick={() => startCompile({ includeOnly: 'chapters/methods' })}
+          >
             switch
           </button>
           {children}
