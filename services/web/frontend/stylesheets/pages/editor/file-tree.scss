@@ -511,6 +511,8 @@
         > .entity-name {
           background-color: var(--file-tree-item-selected-bg);
           color: var(--file-tree-item-selected-color);
+          // the light-theme background alone barely differs from the tree
+          box-shadow: inset 3px 0 0 var(--file-tree-item-selected-color);
 
           > div > .material-symbols,
           > button > .material-symbols,
