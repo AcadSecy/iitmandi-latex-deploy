@@ -354,12 +354,15 @@ function HandwritingController() {
       </OLModalBody>
       <OLModalFooter>
         {/* the draft stays when another file is opened, so say where it goes */}
-        <span className="me-auto">
-          {t('handwriting_inserts_into', {
-            file: openDocName,
-            line: view.state.doc.lineAt(view.state.selection.main.head).number,
-          })}
-        </span>
+        {openDocName && (
+          <span className="me-auto">
+            {t('handwriting_inserts_into', {
+              file: openDocName,
+              line: view.state.doc.lineAt(view.state.selection.main.head)
+                .number,
+            })}
+          </span>
+        )}
         <OLButton variant="secondary" onClick={close}>
           {t('close')}
         </OLButton>
