@@ -22,6 +22,14 @@ describe('splitRtlRuns', function () {
     ])
   })
 
+  it('keeps Arabic words joined by a hyphen or underscore in one run', function () {
+    expect(splitRtlRuns('ملف-جديد_نهائي.tex')).to.deep.equal([
+      '',
+      'ملف-جديد_نهائي',
+      '.tex',
+    ])
+  })
+
   it('puts a name that is all right-to-left at an odd index', function () {
     expect(splitRtlRuns('ملاحظات')).to.deep.equal(['', 'ملاحظات', ''])
   })
