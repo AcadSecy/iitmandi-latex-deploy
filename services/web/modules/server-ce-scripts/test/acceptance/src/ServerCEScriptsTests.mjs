@@ -372,6 +372,16 @@ describe('ServerCEScripts', function () {
         expect(await getCompileTimeout(userA)).to.equal(userATimeout)
         expect(await getCompileTimeout(userB)).to.equal(userBTimeout)
       })
+
+      it('should reject an unknown user id', async function () {
+        await runAndExpectError(
+          'node modules/server-ce-scripts/scripts/change-compile-timeout.mjs --user-id=5a9414f259776c7900b300e6 --compile-timeout=90',
+          ['No user found with id'],
+          101
+        )
+        expect(await getCompileTimeout(userA)).to.equal(userATimeout)
+        expect(await getCompileTimeout(userB)).to.equal(userBTimeout)
+      })
     })
   })
 

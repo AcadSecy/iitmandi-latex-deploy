@@ -27,10 +27,14 @@ async function main() {
     process.exit(101)
   }
 
-  await db.users.updateOne(
+  const { matchedCount } = await db.users.updateOne(
     { _id: new ObjectId(userId) },
     { $set: { 'features.compileTimeout': compileTimeout } }
   )
+  if (matchedCount === 0) {
+    console.error(`No user found with id ${userId}. Nothing was changed.`)
+    process.exit(101)
+  }
 }
 
 main()
