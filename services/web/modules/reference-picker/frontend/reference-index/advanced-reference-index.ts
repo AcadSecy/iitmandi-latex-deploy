@@ -114,7 +114,9 @@ export default class AdvancedReferenceIndex extends ReferenceIndex {
         const files = this.keyFiles.get(entry.EntryKey)
         if (files) {
           // Files are visited one at a time, so a repeat can only be the last
-          if (files[files.length - 1].path !== path) files.push({ path, entry })
+          if (files[files.length - 1].path !== path) {
+            files.push({ path, entry })
+          }
         } else {
           this.keyFiles.set(entry.EntryKey, [{ path, entry }])
           this.entryIndex.set(entry.EntryKey, entry)
