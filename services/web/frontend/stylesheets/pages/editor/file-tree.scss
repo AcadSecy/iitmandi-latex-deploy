@@ -555,6 +555,7 @@
   ul.file-tree-list.file-tree-dragging li.selected .entity .entity-name {
     font-weight: normal;
     background-color: transparent;
+    box-shadow: none;
     color: var(--file-tree-item-color);
 
     .material-symbols {
