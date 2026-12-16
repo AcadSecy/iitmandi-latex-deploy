@@ -186,7 +186,15 @@ export default class DocumentCompiler {
     } catch (error: any) {
       debugConsole.error(error)
       this.cleanupCompileResult()
-      this.setError(error.info?.statusCode === 429 ? 'rate-limited' : 'error')
+      const status = error.info?.statusCode
+      // a lost session fails the CSRF check, so the compile request gets 403
+      this.setError(
+        status === 429
+          ? 'rate-limited'
+          : status === 403
+            ? 'session-expired'
+            : 'error'
+      )
     } finally {
       this.setCompiling(false)
     }

@@ -583,6 +583,30 @@ describe('<PdfPreview/>', function () {
       })
     }
 
+    it('asks to log in again when the session has ended', function () {
+      cy.intercept('POST', '/project/*/compile*', {
+        statusCode: 403,
+        body: 'Forbidden',
+      }).as('compile')
+
+      const scope = mockScope()
+
+      cy.mount(
+        <EditorProviders scope={scope}>
+          <PdfViewer>
+            <PdfPreview />
+          </PdfViewer>
+        </EditorProviders>
+      )
+
+      cy.findByRole('button', { name: 'Recompile' }).click()
+      cy.wait('@compile')
+      cy.findByText('Your session has ended')
+      cy.findByRole('link', { name: 'Log in' })
+        .should('have.attr', 'href')
+        .and('match', /^\/login\?redir=/)
+    })
+
     it('displays error messages expanded by default', function () {
       cy.intercept('POST', '/project/*/compile*', {
         body: {
