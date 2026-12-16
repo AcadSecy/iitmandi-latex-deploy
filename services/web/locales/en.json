@@ -2554,6 +2554,7 @@
   "reduces_visual_distraction_by_keeping_the_cursor_solid": "Reduces visual distraction by keeping the cursor solid",
   "refer_to_doc_link": "If needed, you can refer to the <a href=\"__link__\">__appName__ API documentation</a>.",
   "reference": "Reference",
+  "reference_copy_in_file": "Copy in __file__: __details__",
   "reference_count": "__count__ reference",
   "reference_count_plural": "__count__ references",
   "reference_error_relink_hint": "If this error persists, try re-linking your account here:",

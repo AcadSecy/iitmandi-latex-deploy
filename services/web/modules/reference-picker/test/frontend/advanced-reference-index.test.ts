@@ -239,6 +239,27 @@ ${content}
     expect(remaining[0]).not.to.have.property('files')
   })
 
+  it('gives each file its own copy of a shared key', async function () {
+    const index = new AdvancedReferenceIndex()
+    index.updateIndex({
+      updates: [
+        { path: 'extra.bib', content: '@misc{shared, title = {From extra}}' },
+        { path: 'refs.bib', content: '@misc{shared, title = {From refs}}' },
+      ],
+      deletes: [],
+    })
+    const [hit] = (await index.search('shared')).hits as ReferenceHit[]
+    expect(hit.files).to.deep.equal(['extra.bib', 'refs.bib'])
+    expect(hit.copies?.map(copy => copy.Fields.title)).to.deep.equal([
+      'From extra',
+      'From refs',
+    ])
+
+    index.updateIndex({ updates: [], deletes: ['extra.bib'] })
+    const [alone] = (await index.search('shared')).hits as ReferenceHit[]
+    expect(alone).not.to.have.property('copies')
+  })
+
   it('counts a key repeated inside one file once', async function () {
     const index = new AdvancedReferenceIndex()
     index.updateIndex({
