@@ -15,6 +15,13 @@ gate (#231) is closed. Five gates that a launch to students cannot do without
 are still open (see [Before any launch](#before-any-launch)). Each one has a
 named owner and a short path to closing it.
 
+**Status on 18 December:** **hold.** Campus launch remains on hold, and a
+reduced off-campus scope is also not ready because #99 (support mailbox and
+SMTP) and #164 (proxy limits, `.log` 403s, `socket.io` `xhr-polling` POST 403s
+and ModSecurity rule 200004) remain open. See
+[Status on 18 December 2026](#status-on-18-december-2026). The 12 December
+record below is kept intact.
+
 ## Candidate
 
 | | |
@@ -137,6 +144,91 @@ Then the scope is set by what has passed:
 
 A gate that is still open on 16 December either holds the launch or comes
 out of the scope by name in the decision below.
+
+## Status on 18 December 2026
+
+**Base:** `public/staging` at `c70eae02360b94419d1afc4ca0e1bc48ab7c579f`.
+
+**Current decision on 18 December:** **hold** for the campus launch. A reduced
+off-campus scope is also **not ready** because #99 and #164 remain open. The
+final sign-off lines under [Decision](#decision) are left open for Aditya,
+Aryan and Ayush.
+
+Additional status values used in this update alongside the 12 December key:
+**Partial** (some checks passed; remaining items listed) and **Deferred** (out
+of this release).
+
+### Candidate and running builds (18 December)
+
+| | |
+| --- | --- |
+| Running on the public site | `c70eae02360b94419d1afc4ca0e1bc48ab7c579f` (`public/staging`, merged PR #295 for prepared Markdown/HTML download 404 recovery). CI run `50361290790` passed. Public `/report-problem` reported `c70eae02360b` at 21:14 UTC. |
+| Earlier build verified in detail | `6fb4413d1920be214503c86d3610b9083de18c5b`, digest `sha256:9087f2a800e6bb4131dbb79d6bf611b7da1b40b6ccf4c510a164deda58bea281`, deployed 17:14:08 UTC. |
+| Candidate record (#100) | Recorded for commit `6fb4413d19`: CI runs `50341169939` and `50343820703`, host digest `sha256:9087f2a8...`, compile base `sha256:187c8164...`. |
+| Compile image (#153) | Matches pinned base; `pdfTeX 3.141592653-2.6-1.40.29 (TeX Live 2026)`. |
+
+### Closed and passing on 18 December
+
+| Gate / issue | Status | Record |
+| --- | --- | --- |
+| #100 Candidate image and checks | Done | Commit `6fb4413d19`, CI runs `50341169939` and `50343820703`, host digest `sha256:9087f2a8...`, compile base `sha256:187c8164...`. |
+| #153 Compile image | Done | Matches pinned base; `pdfTeX 3.141592653-2.6-1.40.29 (TeX Live 2026)`. |
+| #109 Live collaboration | Done | 1 WebSocket each, 0 long-polling, edit 0.4 s, 90 s idle, edits after idle 0.3 s, upload/ZIP/PDF, no login loop; earlier 2.1 MiB ZIP test passed. |
+| #137 Stale capacity readings | Done | Closed/passing on 18 December. |
+| #6 Compile timeout script | Done | Closed/passing on 18 December. |
+| #168, #176, #179, #180, #181, #183 | Done | Closed/passing on 18 December. |
+| #246, #249, #252, #258, #262, #261, #266, #265, #260, #13 | Done | Closed/passing on 18 December. |
+| #127–#130 | Done | Deployed verification reports accepted. |
+
+### Evidence and gate status on 18 December
+
+#### 1. Audience, hostname, HTTPS and sign-in
+
+| Gate | Owner | Status | Evidence and what is left |
+| --- | --- | --- | --- |
+| #95 Hostname from campus and off campus | Aditya | Blocked | From campus host, `latex.iitmandi.ac.in` resolves `14.139.34.12` via `10.36.145.1`; port 443 gets connection refused in 3 ms, port 80 times out after 8 s. Off-campus HTTPS returns 200. Named dependency: DCS / Institute proxy/route. |
+| #96 Certificate chain and redirects | Aditya | Partial | GoDaddy wildcard `*.iitmandi.ac.in` chain verifies, valid to 19 May 2027. HTTPS redirects stay on hostname. Port 80 gives no answer (timeout from campus, `000` off campus). Left: phone mobile-data browser check not done. |
+| #98 First administrator and recovery access | Aditya | Partial | Standard account `b25255` redirected to `/restricted` for `/admin` and `/admin/user`, `403 admin_required` for `/admin/capacity`. Local admin works. Recovery path A rehearsed with throwaway admin created by `create-user.mjs --admin`: activation URL from script output (no mail transport), password set, `/admin` 200, deleted via `POST /admin/user/<id>/delete` -> 200 `deletedAt`, login then refused. `docker` group has only `latexiitm_user`; `sudo` group has only `ubuntu`; `latexiitm_user` cannot `sudo`. Left: name a second admin, root list `/etc/sudoers.d`. |
+| #97 / #110 / #111 Campus LDAP | — | Deferred / Blocked | `users.iitmandi.ac.in` resolves `10.8.1.8`; plain LDAP 389 only, StartTLS result code 2, LDAPS 636 timeout. Sign-in stays local accounts + invites. Campus provider off unless `compose/campus-ldap.env` installed (no deployment installs it). |
+| #117 / #22 Launch cohort size and load test | Aditya | Open | Limits confirmed on host override: 100/200 editors, 8 compile slots, 500 MB storage, 15% reserve, 2 paused. `compose/server.env` has older 15/25 editors, 4 slots, 50 MB, but override is what container sees. Announced 15-user load test and cohort/stop threshold still needed. |
+
+#### 2. Projects, compiles, browsers, smoke checks and proxy
+
+| Gate | Owner | Status | Evidence and what is left |
+| --- | --- | --- | --- |
+| #149 Timed post-deployment smoke and deep checks | Aditya | Partial | Host smoke record `smoke-20261218T174116Z` passed `origin`, `origin editor` and `release`; `public`/`editor`/`support` from campus failed due to #95. Off-campus browser deep check (17:45–17:50 UTC) passed all timed steps: sign-in 1.2 s, second account, create 3.3 s, auto compile 200, edit saved 3.0 s, compile+PDF 2.0 s, PDF 0.3 s, upload 1.2 s, ZIP 1.5 s, history 0.8 s, share 8.4 s, delete 2.2 s; support mailbox failed (#99); console showed only known `output.log` 403 (#164). Off-campus smoke checks at 18:02:02 and 18:32:30 UTC: public status PASS, logged-out WebSocket PASS, compile+PDF PASS, public release version PASS; test-account editor session FAIL due to Apache 403 on `socket.io` `xhr-polling` POST (#164); support FAIL due to `iitmandi-latex.test` (#99). Second check after monitored period done at 18:32:30–18:32:39 UTC. Post-deployment off-campus smoke check on `c70eae02360b` at 21:19:49–21:19:58 UTC: public status PASS (200, 258 ms), logged-out WebSocket PASS, compile+PDF PASS (2802 ms, 216 KB, 604 ms), public release version PASS `c70eae02360b`; editor test-account FAIL (`xhr-polling` 403 Apache, #164); support FAIL (`.test` mailbox, #99). |
+| #164 Proxy limits and WAF refusals | DCS, via AcadSecy | Open / Blocked | Live logged-in meta `maxUploadSize` `12582912` (12 MB); 1.3 KB ZIP upload 200 `nginx/1.24.0`; 12.2 MiB ZIP -> 413 `nginx` (`client_max_body_size 12m`); 13.5 MiB ZIP -> 413 `Apache` (recorded Apache limit 13,107,200 bytes / 12.5 MiB, above the app's 12 MB); `.log` URLs 403 Apache; `socket.io` `xhr-polling` POST 403 Apache while WebSocket editor works; ModSecurity rule 200004 refuses some valid ZIPs; request bodies containing `${...}` / `$(...)` return Apache 403 (rule ID not identified); #294 base64 workaround is live; `PUT`/`DELETE` need `?_method=PUT|DELETE` with CSRF header. |
+| #91 / #143 / #144 / #131 Conversion pilot | — | Open | Conversion pilot stays off (`CONVERSION_PILOT_ENABLED` unset on server). #295 merged/deployed `c70eae02`, but prepared conversion routes gated by `enablePandocConversions`, so live 404-message check awaits pilot test window. Remaining: test window / benchmark approval. |
+| #50 GitHub Sync | — | Open | Off; needs disposable GitHub App decision and pilot. |
+| #49 Project health panel | — | Open | Last item is repeat on release hostname after `.log` proxy fix (#164). |
+| #21 / Track C issues | Ayush | Open | #21 is umbrella; Track C issues remain Ayush's. |
+
+#### 3. Recovery, capacity, monitoring and mail
+
+| Gate | Owner | Status | Evidence and what is left |
+| --- | --- | --- | --- |
+| #99 Mail through the approved relay | Aditya | Blocked | Support mailbox still `iitmandi-latex.test` (reserved `.test`), no approved SMTP relay/sender/recipient. `smtp-check.mjs` ready. Named dependency: DCS / Institute SMTP. |
+| #23 / #161 Alerts reach a person | Aditya | Open | `monitor.py` installed, no `/srv/iitmandi-latex/operations/alert.env`, `alerts []`, no destination, no named responder. Stale-capacity check #137 verified. |
+| #138 Incident tabletop | Aditya | Open | Tabletop not held; compile slots 8; G3 still open (single proxy client IP; `OVERLEAF_TRUSTED_PROXY_IPS` unset; proxy source address/logs needed from DCS); G1/G2 fixes deployed; G5 needs `monitor.py` running + destination. |
+| #118 Disk runway and host health | Aditya | Open | Disk 2.8% used, 3,403–3,405 GiB free, memory available 97%, backup age 19.4–20.4 h, failed backups `[]`, alerts `[]`, healthy `true`. Thresholds acceptance, second responder and ZFS pool admin needed. |
+| #115 / #24 Encrypted recovery copy off the host | Aditya | Blocked | Backups local only, `off_host_backup false`, 7 scheduled snapshots on host, latest `20261217T214501Z`. Approved encrypted off-host destination/owner missing. |
+| #114 Restore onto a replacement host | Aditya | Open | Separate-host restore from scheduled backup not repeated. |
+| #119 Interruption during a deployment | Aditya | Open | Measured 18 Dec: Recreate 17:13:27 UTC, Recreated 17:13:52, Started 17:13:53, live 17:14:08 -> about 41 s. Deployment window still undecided. |
+| #113 Rollback rehearsal (current candidate) | Aditya | Open | Needs agreed window / named person. |
+| #157 Replacement-host reboot | — | Open | Needs agreed window / named person. |
+| #159 Redis restart | — | Open | Needs agreed window / named person. |
+| #163 Compile scratch timings | — | Open | Needs agreed window / named person. |
+
+### Proxy outages observed on 18 December
+
+- **18:11:40–18:14:50 UTC:** `14.139.34.12:443` connection refused from both off-campus and campus. At 18:14:43 UTC, host origin `http://127.0.0.1:8080/status` answered 200 in 12 ms and `health.json` showed all four containers running and healthy. Public HTTPS returned 200 at 18:15:01 UTC.
+- **Around 17:00 UTC:** earlier proxy outage observed too.
+
+### Current decision summary (18 December)
+
+- **Campus launch:** **hold.** Campus reachability fails (#95), and open blockers remain across proxy, mail, monitoring, backups, capacity, admin and rehearsal items.
+- **Reduced off-campus scope:** **not ready.** #99 and #164 remain open.
+- **Final sign-off:** left open in [Decision](#decision) for Aditya, Aryan and Ayush.
 
 ## Decision
 
