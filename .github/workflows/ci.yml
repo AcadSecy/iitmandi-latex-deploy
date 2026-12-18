@@ -310,7 +310,7 @@ jobs:
       # The upstream repository does not publish its ESLint, Stylelint or
       # Prettier configuration, so linting is not part of CI yet.
 
-      - name: Unit tests (rebranded backend code, compile queue, personal dictionary, editor feature flags, chat message author, password reset page, static files for a closed response, editor settings)
+      - name: Unit tests (rebranded backend code, compile queue, personal dictionary, editor feature flags, chat message author, password reset page, static files for a closed response, folder ZIP download, my snippets, editor settings)
         working-directory: services/web
         run: >
           yarn vitest run --project=Parallel
@@ -331,6 +331,8 @@ jobs:
           test/unit/src/SplitTests/EditorFeatureFlagOverrides.test.mjs
           test/unit/src/Authorization/AuthorizationMiddlewareMessageAuthor.test.mjs
           test/unit/src/PasswordReset/PasswordResetController.test.mjs
+          test/unit/src/Downloads/ProjectFolderZip.test.mjs
+          modules/my-snippets/test/unit
 
       - name: Frontend tests (compile errors, stale PDF banner, SyncTeX paths, spelling, unsaved changes, session ended, focus mode, command palette, chat edit and delete, word count)
         working-directory: services/web
@@ -430,7 +432,7 @@ jobs:
           test/unit/src/Compile/CompileController.test.mjs
           -t "chapter"
 
-      - name: Frontend tests (project list, Shift-click selection, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PUT and DELETE as POST, replace in project search, project search file filter, file tree filter, copy file path, download for arXiv, handwriting, paste spreadsheet as table, tidy .bib file, paste image, equation editor, figure alt text, accessible PDF, line numbers and wrapping settings)
+      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PUT and DELETE as POST, replace in project search, file tree filter, download for arXiv, handwriting, paste spreadsheet as table, tidy .bib file, paste image, equation editor, figure alt text, accessible PDF, .bib folding, \ref in another file, citation details, folder download, whole-document outline, insert plot, commutative diagram, tidy indentation, my snippets, Shift-click selection, project search file filter, copy file path, line numbers and wrapping settings)
         working-directory: services/web
         env:
           NODE_ENV: test
@@ -470,6 +472,16 @@ jobs:
           modules/accessible-pdf/test/frontend
           test/frontend/features/source-editor/components/figure-modal-alt-text.test.tsx
           test/frontend/features/source-editor/utils/figure-modal-alt-text.test.ts
+          test/frontend/features/source-editor/languages/bibtex/bibtex-folding.test.ts
+          test/frontend/features/source-editor/components/ref-tooltip.test.tsx
+          test/frontend/features/source-editor/components/cite-tooltip.test.tsx
+          test/frontend/features/file-tree/components/file-tree-item/file-tree-item-menu-items.test.tsx
+          test/frontend/features/outline/util/whole-document-outline.test.ts
+          modules/insert-plot/test/frontend
+          modules/commutative-diagram/test/frontend
+          modules/tidy-indentation/test/frontend/tidy-indentation.test.ts
+          modules/tidy-indentation/test/frontend/tidy-in-view.test.tsx
+          modules/my-snippets/test/frontend/my-snippets.test.tsx
           test/frontend/features/source-editor/extensions/line-settings.test.ts
 
   clsi:

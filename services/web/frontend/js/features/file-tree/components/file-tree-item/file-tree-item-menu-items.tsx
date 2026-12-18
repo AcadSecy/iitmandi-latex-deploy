@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import * as eventTracking from '../../../../infrastructure/event-tracking'
 import { useProjectContext } from '@/shared/context/project-context'
@@ -11,6 +11,8 @@ import { useFileTreeActionable } from '../../contexts/file-tree-actionable'
 import { useFileTreeSelectable } from '../../contexts/file-tree-selectable'
 import { useCopyFilePath } from '../../hooks/use-copy-file-path'
 import useIsNetworkStalled from '@/features/ide-react/hooks/use-is-network-stalled'
+import { useFileTreeData } from '@/shared/context/file-tree-data-context'
+import { findInTree } from '../../util/find-in-tree'
 
 function FileTreeItemMenuItems() {
   const { t } = useTranslation()
@@ -30,7 +32,7 @@ function FileTreeItemMenuItems() {
     setRootDocId,
   } = useFileTreeActionable()
 
-  const { project } = useProjectContext()
+  const { project, projectId } = useProjectContext()
   const projectOwner = project?.owner?._id
 
   const downloadWithAnalytics = useCallback(() => {
@@ -52,8 +54,23 @@ function FileTreeItemMenuItems() {
 
   const isDisabledDueToNetworkStall = useIsNetworkStalled()
 
-  // copying needs exactly one file or folder
   const { selectedEntityIds, isRootFolderSelected } = useFileTreeSelectable()
+
+  // a single selected folder downloads as a ZIP of what is in it
+  const { fileTreeData } = useFileTreeData()
+  const folderDownloadPath = useMemo(() => {
+    if (isRootFolderSelected || selectedEntityIds.size !== 1) {
+      return null
+    }
+    const [selectedEntityId] = selectedEntityIds
+    const found = findInTree(fileTreeData, selectedEntityId)
+    if (found?.type !== 'folder') {
+      return null
+    }
+    return `/Project/${projectId}/folder/${found.entity._id}/download/zip`
+  }, [fileTreeData, isRootFolderSelected, projectId, selectedEntityIds])
+
+  // copying needs exactly one file or folder
   const { pathOf, isFigure, copyPath, copyAsFigure } = useCopyFilePath()
   const copyTargetId =
     !isRootFolderSelected && selectedEntityIds.size === 1
@@ -80,6 +97,17 @@ function FileTreeItemMenuItems() {
             href={downloadPath}
             onClick={downloadWithAnalytics}
             download={selectedFileName ?? undefined}
+            disabled={isDisabledDueToNetworkStall}
+          >
+            {t('download')}
+          </OLDropdownItem>
+        </li>
+      ) : null}
+      {folderDownloadPath ? (
+        <li role="none">
+          <OLDropdownItem
+            href={folderDownloadPath}
+            download
             disabled={isDisabledDueToNetworkStall}
           >
             {t('download')}

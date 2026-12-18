@@ -53,7 +53,7 @@ export function logoInsertion(
 }
 
 /** Where the first \end{document} outside comments and literal text starts, or -1 */
-function documentEnd(doc: string, from: number) {
+export function documentEnd(doc: string, from: number) {
   const pattern =
     /%|\\(?:begin\{(verbatim\*?|lstlisting|minted|comment)\}|verb\*?(?=[^a-zA-Z\s])|end\{document\})/g
   pattern.lastIndex = from

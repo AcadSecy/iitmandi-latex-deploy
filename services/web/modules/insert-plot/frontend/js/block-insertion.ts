@@ -1,0 +1,82 @@
+import {
+  documentBodyStart,
+  ensurePackage,
+  lineChanges,
+  readPageSetup,
+  TextChange,
+} from '../../../page-setup/frontend/js/preamble'
+import { documentEnd } from '../../../iitmandi-logo/frontend/js/logo-insertion'
+
+export type { TextChange }
+
+/** Whether the text is a main file, with a preamble that packages can go in */
+export function hasPreamble(doc: string) {
+  return readPageSetup(doc) !== null
+}
+
+/**
+ * The changes that load `pkg` in the preamble of a main file, followed by
+ * `extraLines`, unless the preamble already loads it or one of
+ * `alternatives` outside comments. None when the text is not a main file.
+ */
+export function packageChanges(
+  doc: string,
+  pkg: string,
+  alternatives: string[] = [],
+  extraLines: string[] = []
+): TextChange[] {
+  const changes = lineChanges(doc, ensurePackage(doc, pkg, alternatives))
+  if (extraLines.length === 0) return changes
+  const line = `\\usepackage{${pkg}}`
+  return changes.map(change => ({
+    ...change,
+    insert: change.insert.replace(line, [line, ...extraLines].join('\n')),
+  }))
+}
+
+/**
+ * The changes that insert `block` at the cursor on lines of its own, after
+ * the `preamble` changes, and where the cursor goes afterwards (the end of
+ * the block, in the changed text). In a main file a cursor in the preamble
+ * moves to the start of the document body, and a cursor after
+ * \end{document} moves to just before it.
+ */
+export function blockInsertion(
+  doc: string,
+  cursor: number,
+  block: string,
+  preamble: TextChange[] = []
+): { changes: TextChange[]; cursor: number } {
+  let at = cursor
+  const bodyStart = documentBodyStart(doc)
+  if (bodyStart !== -1 && cursor <= bodyStart) {
+    const newline = doc.indexOf('\n', bodyStart)
+    at = newline === -1 ? doc.length : newline + 1
+  }
+  const end = bodyStart === -1 ? -1 : documentEnd(doc, bodyStart)
+  if (end !== -1 && at > end) {
+    at = end
+  }
+  const lineStart = doc.lastIndexOf('\n', at - 1) + 1
+  const newline = doc.indexOf('\n', at)
+  const lineEnd = newline === -1 ? doc.length : newline
+  const textBefore = doc.slice(lineStart, at).trim() !== ''
+  const textAfter = doc.slice(at, lineEnd).trim() !== ''
+  const insert =
+    (textBefore ? '\n' : '') +
+    block +
+    (textAfter || at === lineStart ? '\n' : '')
+
+  // how far the preamble changes before the block move it
+  const shift = preamble.reduce(
+    (total, change) =>
+      change.to <= at
+        ? total + change.insert.length - (change.to - change.from)
+        : total,
+    0
+  )
+  return {
+    changes: [...preamble, { from: at, to: at, insert }],
+    cursor: at + shift + (textBefore ? 1 : 0) + block.length,
+  }
+}

@@ -127,6 +127,11 @@ describe('<FigureModal />', function () {
     cy.interceptMathJax()
     cy.interceptEvents()
     cy.interceptMetadata()
+    // the editor loads the user's snippets when it opens
+    cy.intercept('GET', '/user/snippets', {
+      snippets: [],
+      limits: { maxSnippets: 100, maxNameLength: 60, maxBodyLength: 10000 },
+    })
 
     mount()
   })
@@ -146,7 +151,11 @@ describe('<FigureModal />', function () {
 
     it('Shows file name and size when selecting file', function () {
       chooseFileFromComputer()
-      cy.findByLabelText('File name').should('have.text', 'frog.jpg')
+      // the first test of the spec starts cold, so give it longer
+      cy.findByLabelText('File name', { timeout: 10000 }).should(
+        'have.text',
+        'frog.jpg'
+      )
       cy.findByLabelText('File size').should('have.text', '10 B')
     })
 

@@ -1175,6 +1175,22 @@ module.exports = {
       ),
       Path.resolve(
         __dirname,
+        '../modules/insert-plot/frontend/js/components/insert-plot-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/commutative-diagram/frontend/js/components/commutative-diagram-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/tidy-indentation/frontend/js/components/tidy-indentation-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/my-snippets/frontend/js/components/my-snippets-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
         '../modules/page-setup/frontend/js/components/page-setup-controller.tsx'
       ),
       Path.resolve(
@@ -1215,6 +1231,10 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/slash-insert/frontend/completions/slash-insert.ts'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/my-snippets/frontend/js/completions.ts'
       ),
     ],
     sourceEditorSymbolPalette: [
@@ -1339,11 +1359,27 @@ module.exports = {
         __dirname,
         '../modules/accessible-pdf/frontend/js/insert-menu-sections.ts'
       ),
+      Path.resolve(
+        __dirname,
+        '../modules/insert-plot/frontend/js/insert-menu-sections.ts'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/commutative-diagram/frontend/js/insert-menu-sections.ts'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/my-snippets/frontend/js/insert-menu-sections.ts'
+      ),
     ],
     formatMenuSections: [
       Path.resolve(
         __dirname,
         '../modules/page-setup/frontend/js/format-menu-sections.ts'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/tidy-indentation/frontend/js/format-menu-sections.ts'
       ),
     ],
     oauth2Server: [
@@ -1470,6 +1506,10 @@ module.exports = {
     'slash-insert',
     'handwriting-input',
     'equation-editor',
+    'insert-plot',
+    'commutative-diagram',
+    'tidy-indentation',
+    'my-snippets',
     'track-changes',
     'authentication/ldap',
     'authentication/saml',

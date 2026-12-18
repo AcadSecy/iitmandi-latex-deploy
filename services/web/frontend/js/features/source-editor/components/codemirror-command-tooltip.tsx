@@ -11,6 +11,7 @@ import ReactDOM from 'react-dom'
 import { HrefTooltipContent } from './command-tooltip/href-tooltip'
 import { UrlTooltipContent } from './command-tooltip/url-tooltip'
 import { RefTooltipContent } from './command-tooltip/ref-tooltip'
+import { CiteTooltipContent } from './command-tooltip/cite-tooltip'
 import { IncludeTooltipContent } from './command-tooltip/include-tooltip'
 import { InputTooltipContent } from './command-tooltip/input-tooltip'
 import { getTooltip } from '@codemirror/view'
@@ -83,6 +84,8 @@ const CodeMirrorCommandTooltipContent = memo<{
       return <UrlTooltipContent />
     case 'Ref':
       return <RefTooltipContent />
+    case 'Cite':
+      return <CiteTooltipContent />
     case 'Include':
       return <IncludeTooltipContent />
     case 'Input':

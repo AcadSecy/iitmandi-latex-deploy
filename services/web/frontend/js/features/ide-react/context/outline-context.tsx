@@ -15,6 +15,9 @@ import { useProjectContext } from '@/shared/context/project-context'
 import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
 import { useFileTreeOpenContext } from './file-tree-open-context'
 import { useEditorAnalytics } from '@/shared/hooks/use-editor-analytics'
+import { useEditorManagerContext } from './editor-manager-context'
+import { useFileTreePathContext } from '@/features/file-tree/contexts/file-tree-path'
+import useWholeDocumentOutline from '@/features/outline/hooks/use-whole-document-outline'
 
 export type PartialFlatOutline = {
   level: number
@@ -40,6 +43,13 @@ const OutlineContext = createContext<
       toggleOutlineExpanded: () => void
       expandOutline: () => void
       collapseOutline: () => void
+      wholeDocument: boolean
+      setWholeDocument: (value: boolean) => void
+      // the headings of the main document and its included files, numbered
+      // in order in place of their line numbers
+      wholeDocumentOutline: FlatOutlineState
+      wholeDocumentHighlightedLine: number
+      jumpToWholeDocumentHeading: (number: number, syncToPdf: boolean) => void
     }
   | undefined
 >(undefined)
@@ -123,7 +133,7 @@ export const OutlineProvider: FC<React.PropsWithChildren> = ({ children }) => {
     [flatOutline, currentlyHighlightedLine]
   )
 
-  const { openDocName } = useEditorOpenDocContext()
+  const { openDocName, currentDocumentId } = useEditorOpenDocContext()
   const isTexFile = useMemo(
     () => (openDocName ? isValidTeXFile(openDocName) : false),
     [openDocName]
@@ -140,6 +150,86 @@ export const OutlineProvider: FC<React.PropsWithChildren> = ({ children }) => {
   )
 
   const canShowOutline = hasSingleEntityOpen && isTexFile && !binaryFileOpened
+
+  // The whole document outline is off unless switched on for the project
+  const wholeDocumentStorageKey = `file_outline.whole_document.${projectId}`
+  const [wholeDocument, setWholeDocumentState] = useState<boolean>(
+    () => localStorage.getItem(wholeDocumentStorageKey) === true
+  )
+  const setWholeDocument = useCallback(
+    (value: boolean) => {
+      localStorage.setItem(wholeDocumentStorageKey, value)
+      setWholeDocumentState(value)
+    },
+    [wholeDocumentStorageKey]
+  )
+
+  const wholeDocumentItems = useWholeDocumentOutline(
+    wholeDocument && outlineExpanded && canShowOutline
+  )
+
+  // Each heading gets its position in the list as its "line", so that the
+  // outline components can tell headings in different files apart
+  const wholeDocumentOutline = useMemo<FlatOutlineState>(
+    () =>
+      wholeDocumentItems && {
+        items: wholeDocumentItems.map((item, index) => ({
+          level: item.level,
+          title: item.title,
+          line: index + 1,
+        })),
+        partial: false,
+      },
+    [wholeDocumentItems]
+  )
+
+  const { pathInFolder, findEntityByPath } = useFileTreePathContext()
+  const currentPath = useMemo(
+    () => (currentDocumentId ? pathInFolder(currentDocumentId) : null),
+    [currentDocumentId, pathInFolder]
+  )
+
+  // the last heading above the cursor in the open file
+  const wholeDocumentHighlightedLine = useMemo(() => {
+    let highlighted = -1
+    wholeDocumentItems?.forEach((item, index) => {
+      if (item.path === currentPath && item.line <= currentlyHighlightedLine) {
+        highlighted = index + 1
+      }
+    })
+    return highlighted
+  }, [wholeDocumentItems, currentPath, currentlyHighlightedLine])
+
+  const { openDocWithId } = useEditorManagerContext()
+  const jumpToWholeDocumentHeading = useCallback(
+    (number: number, syncToPdf: boolean) => {
+      const item = wholeDocumentItems?.[number - 1]
+      if (!item) {
+        return
+      }
+      if (item.path === currentPath) {
+        jumpToLine(item.line, syncToPdf)
+      } else {
+        const result = findEntityByPath(item.path)
+        if (result?.type === 'doc') {
+          openDocWithId(result.entity._id, {
+            gotoLine: item.line,
+            gotoColumn: 0,
+            syncToPdf,
+          })
+          sendEvent('outline-jump-to-line')
+        }
+      }
+    },
+    [
+      wholeDocumentItems,
+      currentPath,
+      jumpToLine,
+      findEntityByPath,
+      openDocWithId,
+      sendEvent,
+    ]
+  )
 
   const expandOutline = useCallback(() => {
     if (canShowOutline) {
@@ -176,6 +266,11 @@ export const OutlineProvider: FC<React.PropsWithChildren> = ({ children }) => {
       toggleOutlineExpanded,
       expandOutline,
       collapseOutline,
+      wholeDocument,
+      setWholeDocument,
+      wholeDocumentOutline,
+      wholeDocumentHighlightedLine,
+      jumpToWholeDocumentHeading,
     }),
     [
       flatOutline,
@@ -186,6 +281,11 @@ export const OutlineProvider: FC<React.PropsWithChildren> = ({ children }) => {
       toggleOutlineExpanded,
       expandOutline,
       collapseOutline,
+      wholeDocument,
+      setWholeDocument,
+      wholeDocumentOutline,
+      wholeDocumentHighlightedLine,
+      jumpToWholeDocumentHeading,
     ]
   )
 

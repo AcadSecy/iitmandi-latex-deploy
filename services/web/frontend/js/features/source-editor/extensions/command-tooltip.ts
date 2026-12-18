@@ -19,6 +19,7 @@ import {
 import { ancestorOfNodeWithType } from '../utils/tree-query'
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import {
+  BibKeyArgument,
   FilePathArgument,
   LiteralArgContent,
   RefArgument,
@@ -182,6 +183,16 @@ const createTooltipState = (
       return buildTooltip(commandName, pos, value, commandNode, argumentNode)
     }
 
+    // a citation (\cite)
+    case 'Cite': {
+      const argumentNode = commandNode
+        .getChild(BibKeyArgument)
+        ?.getChild(ShortTextArgument)
+        ?.getChild(ShortArg)
+
+      return buildTooltip(commandName, pos, value, commandNode, argumentNode)
+    }
+
     // an included file (\include)
     case 'Include': {
       const argumentNode = commandNode
@@ -244,6 +255,13 @@ const commandTooltipTheme = EditorView.baseTheme({
   },
   '.ol-cm-command-tooltip-form': {
     padding: '0 8px',
+  },
+  '.ol-cm-command-tooltip-message': {
+    padding: '4px 12px',
+    maxWidth: '360px',
+  },
+  '.ol-cm-citation-title': {
+    fontWeight: 'bold',
   },
   '&dark .ol-cm-command-tooltip-form .form-label': {
     color: 'var(--content-secondary-dark)',
@@ -363,6 +381,13 @@ const commandTooltipKeymap = Prec.highest(
             if (
               element.type === 'url' &&
               element.value &&
+              hasNextSnippetField(view.state)
+            ) {
+              return false
+            }
+            // keep Tab for moving through the fields of a \cite snippet
+            if (
+              tooltipState.command === 'Cite' &&
               hasNextSnippetField(view.state)
             ) {
               return false

@@ -92,6 +92,20 @@ const popupGuard = ViewPlugin.define(
   }
 )
 
+// Entries that other modules add to the menu, such as the user's own
+// snippets (modules/my-snippets). `open` runs once the query is removed.
+export type SlashAction = {
+  label: string
+  detail?: string
+  section?: string
+  command?: (view: EditorView) => unknown
+  open?: () => void
+}
+const moduleActions: (() => SlashAction[])[] = []
+export function addSlashActions(provider: () => SlashAction[]) {
+  moduleActions.push(provider)
+}
+
 type Placement = {
   context: CompletionContext
   slash: number
@@ -207,12 +221,10 @@ export default function slashInsert(
     }
   }
 
-  const actions: {
-    label: string
-    command?: (view: EditorView) => unknown
+  const actions: (SlashAction & {
     modal?: 'figure' | 'citation' | 'equation'
     reference?: ReferenceCommand
-  }[] = [
+  })[] = [
     { label: i18n.t('display_math'), command: wrapInDisplayMath },
     {
       label: i18n.t('table'),
@@ -257,12 +269,13 @@ export default function slashInsert(
       modal: 'equation',
     })
   }
+  actions.push(...moduleActions.flatMap(provider => provider()))
 
   return {
     from: line.from + 1,
-    options: actions.map(({ label, command, modal, reference }) =>
+    options: actions.map(({ label, command, modal, reference, ...extra }) =>
       slashOption(
-        { label },
+        { label, detail: extra.detail, section: extra.section },
         fromPopup,
         (view, completion, { context, slash, from, to }) => {
           if (reference && projectLabels(context).length) {
@@ -313,6 +326,7 @@ export default function slashInsert(
               })
             )
           }
+          extra.open?.()
         }
       )
     ),

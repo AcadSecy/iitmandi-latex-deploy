@@ -1,0 +1,205 @@
+import { expect } from 'chai'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { EditorSelection } from '@codemirror/state'
+import { CiteTooltipContent } from '@/features/source-editor/components/command-tooltip/cite-tooltip'
+import { commandTooltipState } from '@/features/source-editor/extensions/command-tooltip'
+import {
+  citationDetailsFromFields,
+  citationDetailsFromSource,
+  citeKeyAtOffset,
+  findBibEntry,
+} from '@/features/source-editor/utils/find-bib-entry'
+import {
+  createView,
+  mockSnapshot,
+  MockFile,
+  renderInTooltipProviders,
+} from '../helpers/command-tooltip-providers'
+
+const bib = [
+  '@string{lp = {Literate Programming}}',
+  '% knuth84 is cited in main.tex',
+  '@book{lamport94,',
+  '  author = {Lamport, Leslie},',
+  '  title = {{A} Document Preparation System},',
+  '  date = {1994-01-01},',
+  '}',
+  '',
+  '@article{knuth84, author={Knuth, Donald}, title={Literate Programming}, year={1984}}',
+  '',
+].join('\n')
+
+const files: MockFile[] = [
+  { id: 'main', path: 'main.tex', content: '\\cite{knuth84}\n' },
+  { id: 'refs', path: 'refs.bib', content: bib },
+  { id: 'more', path: 'more/extra.bib', content: '@misc(extra)\n' },
+]
+
+describe('Citation details', function () {
+  describe('citeKeyAtOffset', function () {
+    it('gives the key under the cursor', function () {
+      const text = 'knuth84, missing ,third'
+      expect(citeKeyAtOffset(text, 0)).to.equal('knuth84')
+      expect(citeKeyAtOffset(text, 7)).to.equal('knuth84')
+      expect(citeKeyAtOffset(text, 10)).to.equal('missing')
+      expect(citeKeyAtOffset(text, text.length)).to.equal('third')
+    })
+
+    it('gives the first key before the argument and the last after it', function () {
+      expect(citeKeyAtOffset(' a, b', -5)).to.equal('a')
+      expect(citeKeyAtOffset('a, b', 9)).to.equal('b')
+    })
+
+    it('gives nothing for an empty key', function () {
+      expect(citeKeyAtOffset('a,,b', 2)).to.equal(null)
+    })
+  })
+
+  describe('findBibEntry', function () {
+    it('finds the line and column of the key in a .bib file', function () {
+      const location = findBibEntry(mockSnapshot(files), 'knuth84')
+      expect(location).to.include({ path: 'refs.bib', line: 9, column: 9 })
+      expect(location?.source.startsWith('@article{knuth84,')).to.equal(true)
+    })
+
+    it('finds an entry in parentheses with no fields', function () {
+      expect(findBibEntry(mockSnapshot(files), 'extra')).to.include({
+        path: 'more/extra.bib',
+        line: 1,
+        column: 6,
+      })
+    })
+
+    it('does not match a longer key, a comment, a @string or a .tex file', function () {
+      const snapshot = mockSnapshot(files)
+      expect(findBibEntry(snapshot, 'knuth8')).to.equal(null)
+      expect(findBibEntry(snapshot, 'lp')).to.equal(null)
+      expect(
+        findBibEntry(
+          mockSnapshot([{ id: 'x', path: 'x.tex', content: '@misc{x,}' }]),
+          'x'
+        )
+      ).to.equal(null)
+    })
+  })
+
+  describe('details', function () {
+    it('reads the authors, title and year of an entry', function () {
+      const { source } = findBibEntry(mockSnapshot(files), 'lamport94')!
+      expect(citationDetailsFromSource(source)).to.deep.equal({
+        authors: 'Leslie Lamport',
+        title: 'A Document Preparation System',
+        year: '1994',
+      })
+    })
+
+    it('reads the fields of the references index', function () {
+      expect(
+        citationDetailsFromFields({
+          author: 'Knuth, Donald and Lamport, Leslie',
+          title: 'T',
+          year: '1984',
+        })
+      ).to.deep.equal({
+        authors: 'Donald Knuth and Leslie Lamport',
+        title: 'T',
+        year: '1984',
+      })
+    })
+  })
+
+  describe('<CiteTooltipContent />', function () {
+    it('shows the tooltip for \\cite', function () {
+      const view = createView('\\cite{knu|th84}')
+      expect(commandTooltipState(view.state)?.command).to.equal('Cite')
+      view.destroy()
+    })
+
+    it('shows the entry and opens the .bib file at it', async function () {
+      const view = createView('See \\cite{knu|th84}.')
+      const { openDocWithId, snapshot } = renderInTooltipProviders(
+        view,
+        <CiteTooltipContent />,
+        { files, currentDocId: 'main' }
+      )
+
+      const button = await screen.findByRole('button', {
+        name: /Open entry in refs\.bib/,
+      })
+      const text = document.body.textContent
+      expect(text).to.contain('Knuth')
+      expect(text).to.contain('Literate Programming')
+      expect(text).to.contain('1984')
+      expect(snapshot.refresh.calledOnce).to.equal(true)
+
+      fireEvent.click(button)
+      expect(openDocWithId.firstCall.args).to.deep.equal([
+        'refs',
+        { gotoLine: 9, gotoColumn: 9, selectText: 'knuth84' },
+      ])
+      view.destroy()
+    })
+
+    it('shows the key under the cursor and says when it is not found', async function () {
+      const view = createView('\\cite{knu|th84,missing}')
+      const { snapshot, searchLocalReferences, update } =
+        renderInTooltipProviders(view, <CiteTooltipContent />, {
+          files,
+          currentDocId: 'main',
+        })
+
+      await screen.findByRole('button', { name: /Open entry in refs\.bib/ })
+      expect(document.body.textContent).to.contain('Literate Programming')
+      expect(snapshot.refresh.callCount).to.equal(1)
+
+      // move the cursor to the other key
+      view.dispatch({ selection: EditorSelection.cursor(16) })
+      update()
+
+      const status = await screen.findByRole('status')
+      await waitFor(() =>
+        expect(status.textContent).to.equal(
+          'missing not found in any .bib file'
+        )
+      )
+      expect(searchLocalReferences.calledWith('missing')).to.equal(true)
+      expect(screen.queryByRole('button')).to.equal(null)
+      // a key that is not found is looked for again in a fresh snapshot
+      expect(snapshot.refresh.callCount).to.equal(2)
+      view.destroy()
+    })
+
+    it('uses the references index for an entry outside the .bib docs', async function () {
+      const view = createView('\\cite{upl|oaded}')
+      renderInTooltipProviders(view, <CiteTooltipContent />, {
+        files,
+        currentDocId: 'main',
+        search: async () => ({
+          hits: [
+            {
+              _source: {
+                EntryKey: 'uploaded',
+                Fields: {
+                  author: 'Rao, Asha',
+                  title: 'Uploaded Paper',
+                  year: '2020',
+                  date: '',
+                  journal: '',
+                },
+              },
+            },
+          ],
+        }),
+      })
+
+      await waitFor(() =>
+        expect(document.body.textContent).to.contain('Uploaded Paper')
+      )
+      expect(document.body.textContent).to.contain('Asha Rao')
+      expect(document.body.textContent).to.contain('2020')
+      // no .bib doc to open
+      expect(screen.queryByRole('button')).to.equal(null)
+      view.destroy()
+    })
+  })
+})

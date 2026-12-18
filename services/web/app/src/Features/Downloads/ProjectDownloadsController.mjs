@@ -12,7 +12,8 @@ import Validation from '../../infrastructure/Validation.mjs'
 import { expressify } from '@overleaf/promise-utils'
 import { pipeline } from 'node:stream/promises'
 import SplitTestHandler from '../SplitTests/SplitTestHandler.mjs'
-import { DocumentConversionError } from '../Errors/Errors.js'
+import ProjectLocator from '../Project/ProjectLocator.mjs'
+import { DocumentConversionError, NotFoundError } from '../Errors/Errors.js'
 
 const { z, zz, parseReq } = Validation
 
@@ -49,6 +50,13 @@ const downloadPreparedProjectExportSchema = z.object({
 const downloadProjectParamsSchema = z.object({
   params: z.strictObject({
     Project_id: zz.objectId(),
+  }),
+})
+
+const downloadFolderParamsSchema = z.object({
+  params: z.strictObject({
+    Project_id: zz.objectId(),
+    Folder_id: zz.objectId(),
   }),
 })
 
@@ -180,6 +188,62 @@ async function exportProjectConversion(req, res) {
   })
 }
 
+// One folder of a project as a ZIP named "<project>-<folder>.zip". The names
+// in it start with the folder's own name. Guarded by the same read access
+// check as the whole project's ZIP.
+async function downloadFolder(req, res) {
+  const userId = SessionManager.getLoggedInUserId(req.session)
+  const { params } = parseReq(req, downloadFolderParamsSchema)
+  const { Project_id: projectId, Folder_id: folderId } = params
+  Metrics.inc('zip-downloads-folder')
+
+  const project = await ProjectGetter.promises.getProject(projectId, {
+    name: true,
+    rootFolder: true,
+  })
+  if (!project) {
+    return res.sendStatus(404)
+  }
+  let found
+  try {
+    found = await ProjectLocator.promises.findElement({
+      project,
+      project_id: projectId,
+      element_id: folderId,
+      type: 'folder',
+    })
+  } catch (error) {
+    if (error instanceof NotFoundError) {
+      return res.sendStatus(404)
+    }
+    throw error
+  }
+  const folderPath = found.path.fileSystem
+  if (!folderPath) {
+    // the project's top folder: that is the whole project's ZIP
+    return res.sendStatus(404)
+  }
+
+  await DocumentUpdaterHandler.promises.flushProjectToMongo(projectId)
+  ProjectAuditLogHandler.addEntryInBackground(
+    projectId,
+    'project-downloaded',
+    userId,
+    req.ip,
+    { folder: folderPath }
+  )
+  const stream = await new Promise((resolve, reject) => {
+    ProjectZipStreamManager.createZipStreamForFolder(
+      projectId,
+      folderPath,
+      (error, stream) => (error ? reject(error) : resolve(stream))
+    )
+  })
+  const folderName = found.element.name.replace(/[^\p{L}\p{Nd}]/gu, '_')
+  prepareZipAttachment(res, `${getSafeProjectName(project)}-${folderName}.zip`)
+  stream.pipe(res)
+}
+
 async function downloadPreparedProjectExport(req, res) {
   const { params, query } = parseReq(req, downloadPreparedProjectExportSchema)
   const { Project_id: projectId, conversionId, buildId, file, type } = params
@@ -198,6 +262,7 @@ async function downloadPreparedProjectExport(req, res) {
 export default {
   exportProjectConversion: expressify(exportProjectConversion),
   downloadPreparedProjectExport: expressify(downloadPreparedProjectExport),
+  downloadFolder: expressify(downloadFolder),
 
   downloadProject(req, res, next) {
     const userId = SessionManager.getLoggedInUserId(req.session)

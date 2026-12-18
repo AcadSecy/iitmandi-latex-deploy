@@ -7,7 +7,39 @@ import HistoryManager from '../History/HistoryManager.mjs'
 import Metrics from '@overleaf/metrics'
 let ProjectZipStreamManager
 
+/**
+ * The name in a folder's ZIP of the file at `path` (such as
+ * "/chapters/figs/a.png"), or null when the file is not in the folder. Names
+ * start with the folder's own name: "figs/a.png" for the folder
+ * "/chapters/figs". A folder "/fig" does not hold "/figures/a.png".
+ */
+function archivePathInFolder(path, folderPath) {
+  const folder = folderPath.replace(/^\/+|\/+$/g, '')
+  const file = path.replace(/^\/+/, '')
+  if (folder === '' || !file.startsWith(`${folder}/`)) {
+    return null
+  }
+  const parent = folder.slice(0, folder.lastIndexOf('/') + 1)
+  return file.slice(parent.length)
+}
+
+/**
+ * The entries to add to the archive, by their name in it. With a folder
+ * path, only the files in that folder.
+ */
+function entriesInArchive(entities, folderPath) {
+  return Object.entries(entities).flatMap(([path, entity]) => {
+    if (folderPath != null) {
+      const name = archivePathInFolder(path, folderPath)
+      return name == null ? [] : [[name, entity]]
+    }
+    return [[path[0] === '/' ? path.slice(1) : path, entity]]
+  })
+}
+
 export default ProjectZipStreamManager = {
+  archivePathInFolder,
+
   createZipStreamForMultipleProjects(projectIds, zipFromHistory, callback) {
     // We'll build up a zip file that contains multiple zip files
     const archive = archiver('zip')
@@ -107,15 +139,51 @@ export default ProjectZipStreamManager = {
     })
   },
 
-  addAllDocsToArchive(projectId, archive, callback) {
+  /**
+   * A ZIP of one folder of a project, built from the documents and files as
+   * they are now. The names in it start with the folder's own name.
+   */
+  createZipStreamForFolder(projectId, folderPath, callback) {
+    Metrics.inc('project_zip_download', 1, { method: 'folder' })
+    const archive = archiver('zip')
+    archive.on('error', err =>
+      logger.err(
+        { err, projectId },
+        'something went wrong building archive of project folder'
+      )
+    )
+    callback(null, archive)
+    const options = { folderPath }
+    this.addAllDocsToArchive(projectId, archive, options, error => {
+      if (error) {
+        logger.error(
+          { err: error, projectId },
+          'error adding docs to folder zip stream'
+        )
+      }
+      this.addAllFilesToArchive(projectId, archive, options, error => {
+        if (error) {
+          logger.error(
+            { err: error, projectId },
+            'error adding files to folder zip stream'
+          )
+        }
+        archive.finalize()
+      })
+    })
+  },
+
+  addAllDocsToArchive(projectId, archive, options, callback) {
+    if (typeof options === 'function') {
+      callback = options
+      options = {}
+    }
     ProjectEntityHandler.getAllDocs(projectId, (error, docs) => {
       if (error) {
         return callback(error)
       }
-      const jobs = Object.entries(docs).map(([path, doc]) => cb => {
-        if (path[0] === '/') {
-          path = path.slice(1)
-        }
+      const entries = entriesInArchive(docs, options.folderPath)
+      const jobs = entries.map(([path, doc]) => cb => {
         logger.debug({ projectId }, 'Adding doc')
         archive.append(doc.lines.join('\n'), { name: path })
         setImmediate(cb)
@@ -138,12 +206,17 @@ export default ProjectZipStreamManager = {
     )
   },
 
-  addAllFilesToArchive(projectId, archive, callback) {
+  addAllFilesToArchive(projectId, archive, options, callback) {
+    if (typeof options === 'function') {
+      callback = options
+      options = {}
+    }
     ProjectEntityHandler.getAllFiles(projectId, (error, files) => {
       if (error) {
         return callback(error)
       }
-      const jobs = Object.entries(files).map(([path, file]) => cb => {
+      const entries = entriesInArchive(files, options.folderPath)
+      const jobs = entries.map(([path, file]) => cb => {
         ProjectZipStreamManager.getFileStream(
           projectId,
           file,
@@ -154,9 +227,6 @@ export default ProjectZipStreamManager = {
                 'something went wrong adding file to zip archive'
               )
               return cb(error)
-            }
-            if (path[0] === '/') {
-              path = path.slice(1)
             }
             archive.append(stream, { name: path })
             stream.on('end', () => cb())

@@ -37,8 +37,15 @@ const outlineChanged = (
   return false
 }
 
-export default function useNestedOutline() {
-  const { flatOutline } = useOutlineContext()
+/**
+ * The outline of the open file, or of the whole document (the main file and
+ * the files it includes) when `wholeDocument` is true
+ */
+export default function useNestedOutline(wholeDocument = false) {
+  const outlineContext = useOutlineContext()
+  const flatOutline = wholeDocument
+    ? outlineContext.wholeDocumentOutline
+    : outlineContext.flatOutline
 
   const [nestedOutline, setNestedOutline] = useState<{
     items: Outline[]

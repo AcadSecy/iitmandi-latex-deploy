@@ -97,6 +97,11 @@
   padding-right: 0;
 }
 
+.outline-whole-document-switch {
+  color: var(--outline-content-color);
+  margin: var(--spacing-02) var(--spacing-04);
+}
+
 .outline-body-no-elements {
   color: var(--outline-content-color);
   text-align: center;

@@ -1,4 +1,4 @@
-import { FC } from 'react'
+import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   useCodeMirrorStateContext,
@@ -21,11 +21,18 @@ import {
 import { EditorView } from '@codemirror/view'
 import OLButton from '@/shared/components/ol/ol-button'
 import MaterialIcon from '@/shared/components/material-icon'
+import { useOpenLabelInProject } from '../../hooks/use-open-label-in-project'
 
 export const RefTooltipContent: FC = () => {
   const { t } = useTranslation()
   const view = useCodeMirrorViewContext()
   const state = useCodeMirrorStateContext()
+  const openLabelInProject = useOpenLabelInProject()
+  const [searching, setSearching] = useState(false)
+  // the label that was last looked for and not found in any file
+  const [notFound, setNotFound] = useState<string | null>(null)
+
+  const target = readTarget(state)
 
   return (
     <div className="ol-cm-command-tooltip-content">
@@ -33,21 +40,32 @@ export const RefTooltipContent: FC = () => {
         variant="link"
         type="button"
         className="ol-cm-command-tooltip-link"
-        onClick={() => {
-          const target = readTarget(state)
+        disabled={searching}
+        onClick={async () => {
           if (target) {
             const labelNode = findTargetLabel(state, target)
-            // TODO: handle label not found
             if (labelNode) {
               view.dispatch(selectNode(labelNode))
               view.focus()
+              return
             }
+
+            // look for the label in the other files of the project
+            setSearching(true)
+            const found = await openLabelInProject(target)
+            setSearching(false)
+            setNotFound(found ? null : target)
           }
         }}
       >
         <MaterialIcon type="link" />
         {t('open_target')}
       </OLButton>
+      {notFound !== null && notFound === target && (
+        <div className="ol-cm-command-tooltip-message" role="status">
+          {t('label_not_found_in_any_file')}
+        </div>
+      )}
     </div>
   )
 }

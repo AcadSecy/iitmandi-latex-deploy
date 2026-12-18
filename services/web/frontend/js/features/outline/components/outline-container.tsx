@@ -10,13 +10,23 @@ export const OutlineContainer: FC = memo(() => {
     jumpToLine,
     outlineExpanded,
     toggleOutlineExpanded,
+    wholeDocument,
+    setWholeDocument,
+    wholeDocumentOutline,
+    wholeDocumentHighlightedLine,
+    jumpToWholeDocumentHeading,
   } = useOutlineContext()
 
   const handleToggle = useCallback((isOpen: boolean) => {
     window.dispatchEvent(new CustomEvent('outline-toggled', { detail: isOpen }))
   }, [])
 
-  const outline = useNestedOutline()
+  const fileOutline = useNestedOutline()
+  const wholeDocumentNestedOutline = useNestedOutline(true)
+
+  // the file's outline is shown until the whole document has been read
+  const showWholeDocument = wholeDocument && wholeDocumentOutline !== undefined
+  const outline = showWholeDocument ? wholeDocumentNestedOutline : fileOutline
 
   return (
     <div className="outline-container">
@@ -24,11 +34,15 @@ export const OutlineContainer: FC = memo(() => {
         outline={outline.items}
         onToggle={handleToggle}
         isTexFile={canShowOutline}
-        jumpToLine={jumpToLine}
-        highlightedLine={highlightedLine}
+        jumpToLine={showWholeDocument ? jumpToWholeDocumentHeading : jumpToLine}
+        highlightedLine={
+          showWholeDocument ? wholeDocumentHighlightedLine : highlightedLine
+        }
         isPartial={outline.partial}
         expanded={outlineExpanded}
         toggleExpanded={toggleOutlineExpanded}
+        wholeDocument={wholeDocument}
+        onWholeDocumentChange={setWholeDocument}
       />
     </div>
   )
