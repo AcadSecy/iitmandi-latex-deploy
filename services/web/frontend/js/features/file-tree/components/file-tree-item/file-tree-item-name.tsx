@@ -31,10 +31,27 @@ function FileTreeItemName({
   return <DisplayName name={name} />
 }
 
+// Runs of right-to-left letters (Hebrew, Arabic and their presentation
+// forms), with any spaces, hyphens, underscores or dots between them, so
+// "ملف-جديد" stays one run and keeps its reading order
+const RTL_RUN =
+  /([\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]+(?:[\s._-]+[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]+)*)/
+
+// Split a name so each right-to-left run can be isolated: otherwise the
+// browser moves a following "-2" before the run, showing "notes-ملاحظات-2.tex"
+// as "notes-2-ملاحظات.tex". Odd indexes are the right-to-left runs.
+export function splitRtlRuns(name: string) {
+  return name.split(RTL_RUN)
+}
+
 function DisplayName({ name }: { name: string }) {
   return (
     <div className="item-name">
-      <span>{name}</span>
+      <span>
+        {splitRtlRuns(name).map((part, i) =>
+          i % 2 ? <bdi key={i}>{part}</bdi> : part
+        )}
+      </span>
     </div>
   )
 }
