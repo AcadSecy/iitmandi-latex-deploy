@@ -1,0 +1,244 @@
+# Open launch gates runbook (as of 18 December 2026)
+
+On-call checklist to close or explicitly scope every open launch gate assigned to TayalAditya before the 20 December 2026 submission target.
+Based on `public/staging`: `c70eae02360b94419d1afc4ca0e1bc48ab7c579f` (`#295` merged; earlier 18 Dec verification ran on `6fb4413d1920be214503c86d3610b9083de18c5b`, digest `sha256:9087f2a800e6bb4131dbb79d6bf611b7da1b40b6ccf4c510a164deda58bea281`).
+
+## Live host baseline (18 December 2026)
+
+| Area | Verified state on 18 December 2026 |
+| --- | --- |
+| Build & pilots (`#100`, `#295`, `#91`) | Live site reported `c70eae02360b94419d1afc4ca0e1bc48ab7c579f` at 21:14 UTC (`#295` prepared Markdown/HTML 404 recovery). `CONVERSION_PILOT_ENABLED` unset (`#295` gated by `Settings.enablePandocConversions`). |
+| Capacity & health (`#117`, `#118`, `#23`) | Host override active: `100`/`200` editors, `8` compile slots, `500` MB storage, `15%` reserve, `2` paused (`deploy/server/server.env` still has `15`/`25`, `4`, `50`). Disk `2.8%` used (`~3,403–3,405 GiB` free), mem `~97%`, backup age `19.4–20.4 h`, `7` snapshots, `off_host_backup: false`, `alerts: []`. |
+| Deploy & alerts (`#119`, `#23`) | Deploy interruption measured `41 s` (`17:13:27 UTC` Recreate -> `17:14:08 UTC` live); deploy window undecided. `monitor.py` installed; no `/srv/iitmandi-latex/operations/alert.env`, destination or responder. |
+| Proxy & mail (`#164`, `#49`, `#99`) | `maxUploadSize` `12582912` (`12` MB); `12.2 MiB` ZIP -> nginx `413` (`client_max_body_size 12m`); `13.5 MiB` ZIP -> Apache `413` (recorded Apache limit `13,107,200` bytes / `12.5 MiB`, above the app `12 MB`); `.log` & `xhr-polling` POST -> Apache `403` (WebSocket works); rule `200004` blocks some valid ZIPs; `${...}`/`$(...)` request bodies -> Apache `403` (rule not identified); PUT/DELETE need `?_method=PUT` or `?_method=DELETE` with CSRF. Mailbox still `iitmandi-latex.test`; no SMTP relay/sender/recipient. |
+| Hostname & LDAP (`#95`, `#96`, `#97`) | `latex.iitmandi.ac.in` (`14.139.34.12`): from the campus host `443` refused (`3 ms`), `80` timed out (`8 s`); off-campus HTTPS `200` when up; proxy outage `18:11:40–18:14:50 UTC` (origin `200` at `18:14:43`, recovered `18:15:01`). `users.iitmandi.ac.in` (`10.8.1.8`): plain LDAP `389` only (StartTLS code `2`, LDAPS `636` timeout); campus provider off (`campus-ldap.env` absent). |
+| Admin & smoke (`#98`, `#149`) | `#98` path A rehearsed live (`create-user.mjs --admin`, `/admin` `200`, deleted via `POST /admin/user/<id>/delete`, login refused). `#149` checks ran on `6fb4413d19` (off-campus fails `xhr-polling` `403` + `.test` support; browser deep check passed). Post-deployment off-campus smoke on `c70eae02360b` at 21:19:49–21:19:58 UTC passed public status, logged-out WebSocket, compile+PDF and release version; editor and support rows still fail on `#164` and `#99`. Host-side timed smoke with digest still to capture. |
+
+## Execution order before 20 December
+
+1. **Immediate host read-only & smoke (Aditya, ~20 min):** Capture `c70eae02` digest (`#94`/`#100`), run `compare-profile.py` (`#25`), run G3 IP query (`#138`), check `du -sh` (`#163`), and run the host-side timed `#149` smoke on `c70eae02` (off-campus smoke already passed at 21:19 UTC).
+2. **Campus/mobile probes & 60-min tabletop (Aditya, Aryan, Ayush):** Run `#95`/`#96` from campus + mobile, complete `#138` tabletop, name `#23`/`#118` responder + sink and `#98` second admin, and decide `#119` window, `#117` scope, and `#94` exclusions.
+3. **Announced maintenance window (Aditya):** Run `#22` load test (`15` then `50` users from campus) and, if scheduled, `#159` Redis restart (+ `#137` `/admin/capacity` stale check), `#113` rollback rehearsal, and pilot test (`#91`/`#143`/`#144`/`#295`).
+4. **Escalate external blockers today:** DCS (`#164` proxy rules, `#99`/`#10`/`#140` SMTP + support mailbox, `#95`/`#96` port 80/443 & proxy outage, `#138` G3 proxy IP, `#97` deferral/LDAPS), `root` (`#98` `/etc/sudoers.d`, `#118` ZFS reservation & 8 GiB tarballs, `#119` timer unit, `#157` host reboot), backup owner/CSL (`#24`/`#115` off-host store, `#114` second host).
+
+Gates with **no script in repo yet**: `#21`, `#24`/`#115`, `#49` (live repeat), `#94` (decision record), `#95`/`#96`, `#98` (`sudoers.d` audit), `#113` (real-host automation), `#114` (real-host restore), `#118`, `#119` (window install), `#137` (live check), `#138`, `#159` (live Redis restart), `#164`, `#295` (live check).
+
+---
+
+## 1. Decision, acceptance, hostname & access
+
+### `#21` — Launch readiness umbrella
+- **State (18 Dec):** Parent tracker (`#94` holds go/no-go; `#25` holds host acceptance). Live site runs `c70eae02` with runtime limits active, disk `2.8%`, `off_host_backup: false`, `alerts: []`; launch stays held until "Before any launch" gates close or are scoped out in `#94`.
+- **Next command/script:** **no script in repo yet** (close by finishing child gates below and signing `#94`).
+- **Evidence to save:** Child gate links and completed `## Decision` table from [`launch-decision-94.md`](launch-decision-94.md) posted on `#21`.
+- **Dependency:** Aditya, Aryan, Ayush, plus DCS, `root`, backup owner and CSL for external blockers.
+
+### `#94` — Launch decision (`go` / `reduced scope` / `hold`) & `#100` candidate record
+- **State (18 Dec):** [`launch-decision-94.md`](launch-decision-94.md) keeps the 12 Dec `f9143f0` record and now has the 18 Dec **hold** status section for `c70eae02360b94419d1afc4ca0e1bc48ab7c579f`; `## Decision` sign-off remains blank. [`release-candidate-100.md`](release-candidate-100.md) predates `c70eae02` (host digest not yet recorded for `c70eae02`).
+- **Next command/script:** **no script in repo yet** for recording the decision. Capture `#100` commit/digest on host as `latexiitm_user`, then fill `## Decision` in `launch-decision-94.md`:
+  ```sh
+  cat /srv/iitmandi-latex/deploy/deployed-commit && grep ^LATEX_IMAGE= /srv/iitmandi-latex/compose/.env && docker inspect -f '{{.Image}}' iitmandi-latex
+  docker image inspect --format '{{.Id}} {{index .RepoDigests 0}} {{index .Config.Labels "com.overleaf.ce.revision"}} {{index .Config.Labels "org.iitmandi.compile-image"}}' ghcr.io/acadsecy/iitmandi-latex-server:c70eae02360b94419d1afc4ca0e1bc48ab7c579f
+  docker image inspect --format '{{.Id}} {{.RepoDigests}}' iitmandi/texlive-pi:2026.1
+  ```
+- **Evidence to save:** Updated [`release-candidate-100.md`](release-candidate-100.md) and [`launch-decision-94.md`](launch-decision-94.md) `## Decision` table (IST time, decision, commit + digest, scope, named exclusions + rationale, `#149` smoke link/time, three sign-offs).
+- **Dependency:** Aditya, Aryan, Ayush (before 20 Dec target) plus `#100`/`#149`/`#138`.
+
+### `#25` — Institute deployment acceptance
+- **State (18 Dec):** Host pulls GitHub/`ghcr.io` (`c70eae02` live), capacity override active, `#98` path A rehearsed. Left: mail (`#99`), campus/mobile redirect (`#95`/`#96`), second admin + `sudoers` (`#98`), profile diff, and host-side `#149` smoke with digest on `c70eae02` (off-campus smoke already passed).
+- **Next command/script:** Run [`compare-profile.py`](../../deploy/server/operations/compare-profile.py) from a `c70eae02` checkout as `latexiitm_user` (per [`deploy/server/operations/README.md`](../../deploy/server/operations/README.md)), plus [`deploy/pi/smoke-test.py`](../../deploy/pi/smoke-test.py) if needed:
+  ```sh
+  work=$(mktemp -d) && git -C "$work" init -q && git -C "$work" fetch -q --depth 1 https://github.com/AcadSecy/iitmandi-latex-deploy.git "$(cat /srv/iitmandi-latex/deploy/deployed-commit)" && git -C "$work" checkout -q FETCH_HEAD
+  python3 "$work/deploy/server/operations/compare-profile.py" --json --strict; rm -rf "$work"
+  ```
+- **Evidence to save:** Redacted `compare-profile.py` JSON (`attention`, `notes`, modes, overridden keys; no secrets) and links to `#99`, `#96`, `#98`, `#149` on `#25`.
+- **Dependency:** Aditya (`latexiitm_user`), DCS (`#95`/`#96`/`#99`/`#164`), `root` (`#98`).
+
+### `#149` — Timed post-deployment smoke check
+- **State (18 Dec):** First and second timed checks ran on `6fb4413d19` (off-campus fails `xhr-polling` POST `403` `#164` and `support` `.test` `#99`; browser deep check passed). Post-deployment off-campus smoke on `c70eae02` at 21:19:49–21:19:58 UTC passed public status (200, 258 ms), logged-out WebSocket, compile+PDF (2802 ms, 216 KB) and release version `c70eae02360b`; editor and support still failed as above. The host-side timed run with `--origin` and `--expect-digest` on `c70eae02` remains.
+- **Next command/script:** On host as `latexiitm_user` (digest from `#100`; pass test account via `SMOKE_EMAIL`/`SMOKE_PASSWORD` env only):
+  ```sh
+  python3 /srv/iitmandi-latex/operations/smoke-check.py --public https://latex.iitmandi.ac.in --origin http://127.0.0.1:8080 \
+    --container iitmandi-latex --state /srv/iitmandi-latex/deploy --expect-commit c70eae02360b94419d1afc4ca0e1bc48ab7c579f \
+    --expect-digest <c70eae02-repo-sha256-digest> --out /srv/iitmandi-latex/operations/smoke --label "first check after c70eae02 rollout"
+  ```
+  Repeat later with `--label "second check after monitored period"`. (`support` bit `16` fails until `#99`; `editor` test-account `xhr-polling` fails bit `4` over public proxy until `#164`.)
+- **Evidence to save:** `/srv/iitmandi-latex/operations/smoke/smoke-<YYYYMMDDTHHMMSSZ>.json` and `.md` (`started_at`, `finished_at`, `exit_code`, `failed_layers`, per-row `status`/`elapsed_ms`/`evidence`, `commit`, `digest`, `served_version`, `mailbox_domain`, `certificate_expires`), posted to `#149` and `#94`.
+- **Dependency:** Aditya (host run + repeat), DCS/mail admin (`#99`, `#164`).
+
+### `#95` / `#96` — Public hostname DNS, TLS chain, and port 80 redirect
+- **State (18 Dec):** `latex.iitmandi.ac.in` resolves to `14.139.34.12`; off-campus HTTPS `200` when proxy up (GoDaddy cert to 19 May 2027, TLS 1.3, HSTS `max-age=31536000`). On 18 Dec: `443` refused in `3 ms`, `80` timed out in `8 s`, proxy outage `18:11:40–18:14:50 UTC` (origin `200` `18:14:43`, recovered `18:15:01`). Left: campus & mobile `dig`, `/status`, port-80 redirect, and mobile browser open.
+- **Next command/script:** **no script in repo yet**; run from both a **campus machine** and **mobile/home network**, plus open `https://latex.iitmandi.ac.in` on mobile:
+  ```sh
+  dig +short latex.iitmandi.ac.in && curl -sS -o /dev/null -w 'https %{http_code} %{time_total}s\n' https://latex.iitmandi.ac.in/status
+  curl -sS -o /dev/null -w 'http %{http_code} -> %{redirect_url}\n' --max-time 10 http://latex.iitmandi.ac.in/login
+  ```
+- **Evidence to save:** Campus + mobile `dig`, HTTPS `/status`, port-80 redirect target (`https://latex.iitmandi.ac.in/login`) or timeout/refusal, mobile browser check, and DCS root cause for 18 Dec `443`/`80`/outage on `#95`/`#96`.
+- **Dependency:** Aditya/Aryan/Ayush (campus + mobile checks) and **DCS** (port 80 redirect, `443` refusal, proxy stability).
+
+### `#98` — First administrator, recovery path A, and shell access inventory
+- **State (18 Dec):** Path A rehearsed live on 18 Dec (`create-user.mjs --admin`, activation URL, password set, `/admin` `200`, deleted via `POST /admin/user/<id>/delete`, login refused). Left: name a second real-person site admin, and `root` list `/etc/sudoers.d` + record SSH/shell holders (shared gap `#138` G6).
+- **Next command/script:** **no script in repo yet** for `sudoers.d`/SSH audit (run `ls -la /etc/sudoers.d` as `root`); create named second admin via [`create-user.mjs`](../../services/web/modules/server-ce-scripts/scripts/create-user.mjs): `docker exec -w /overleaf/services/web iitmandi-latex node modules/server-ce-scripts/scripts/create-user.mjs --admin --email=<SECOND_ADMIN_EMAIL>`.
+- **Evidence to save:** `ls -la /etc/sudoers.d` output, SSH/shell roster (`latexiitm_user` / `root`), and second admin `/admin` `200` confirmation on `#98` (no passwords/activation URLs).
+- **Dependency:** `root` (`/etc/sudoers.d`), Aditya + Aryan/Ayush (name second admin & backup SSH holder).
+
+### `#97` / `#110` / `#111` — Campus LDAP integration
+- **State (18 Dec):** `#88` merged & CI-tested (`deploy/server/test-campus-ldap.mjs`, `deploy/server/campus-ldap-test/run.sh`); provider **off** (`compose/campus-ldap.env` absent; deferred in `launch-decision-94.md`). On 18 Dec, `users.iitmandi.ac.in` (`10.8.1.8`) still serves plain `389` only (StartTLS result code `2`, LDAPS `636` timeout).
+- **Next command/script:** Local CI checks pass (`node --test deploy/server/test-campus-ldap.mjs`, `bash deploy/server/campus-ldap-test/run.sh <IMAGE>`). On host **only if DCS provides LDAPS/StartTLS + CA + bind DN**: install `compose/campus-ldap.env` from [`campus-ldap.env.example`](../../deploy/server/campus-ldap.env.example), recreate `sharelatex`, and run `docker compose -f /srv/iitmandi-latex/compose/docker-compose.yml exec sharelatex grep -c 'error setting up passport in modules' /var/log/overleaf/web.log` (expect `0`).
+- **Evidence to save:** Either deferral note in `#94` (glauth + local accounts only), or if enabled: `grep` count `0`, campus + local test login results, and `compare-profile.py` check.
+- **Dependency:** **DCS** (LDAPS `636` or StartTLS `389`, CA cert, search bind credentials, test campus account); otherwise **Deferred**.
+
+---
+
+## 2. Proxy limits, project health & SMTP support
+
+### `#164` — Institute Apache/ModSecurity proxy limits
+- **State (18 Dec):** Confirmed live: `maxUploadSize` `12582912` (`12` MB); `12.2 MiB` ZIP -> nginx `413` (`client_max_body_size 12m`); `13.5 MiB` ZIP -> Apache `413` (recorded Apache limit `13,107,200` bytes / `12.5 MiB`, above the app `12 MB`); `.log` & `xhr-polling` POST -> Apache `403` (WebSocket works); rule `200004` blocks some valid ZIPs; `${...}`/`$(...)` request bodies -> Apache `403` (rule not identified); PUT/DELETE need `?_method=PUT` or `?_method=DELETE` with CSRF.
+- **Next command/script:** **no script in repo yet**; after DCS updates Apache VirtualHost, run the logged-out probes from [`deploy/server/README.md`](../../deploy/server/README.md) (plus `smoke-check.py` for `xhr-polling` POST):
+  ```sh
+  p=https://latex.iitmandi.ac.in/project/000000000000000000000000/build/0-0/output
+  for f in output.log output.aux; do curl -sS -o /dev/null -w "$f %{http_code} %header{server}\n" "$p/$f"; done
+  head -c 20967424 /dev/zero > /tmp/upload-check.bin && printf 'one\n--%080d\nthree\n' 0 > /tmp/upload-check.txt
+  for f in /tmp/upload-check.bin /tmp/upload-check.txt; do curl -sS -o /dev/null -w '%{http_code} %header{server}\n' -F "qqfile=@$f" https://latex.iitmandi.ac.in/img/upload-limit-check; done
+  ```
+  If DCS grants `SecRequestBodyLimit 22020096` + `SecRuleRemoveById 200004`, raise `MAX_UPLOAD_SIZE=20` in `server.env` and `PROXY_REQUEST_LIMIT = 22020096` in [`test_uploadlimit.py`](../../deploy/server/test_uploadlimit.py).
+- **Evidence to save:** `curl` status + `Server:` outputs and `xhr-polling` result on `#164`; if unchanged by 20 Dec, state limits explicitly in `#94` scope.
+- **Dependency:** **DCS** (`920440` exception for `output.log`, `SecRuleRemoveById 200004`, `SecRequestBodyLimit`, `xhr-polling` POST).
+
+### `#49` — Project health panel repeat on release hostname
+- **State (18 Dec):** Passed on cloud stack (10 Dec). On `latex.iitmandi.ac.in` (11 Dec), compile & `output.blg` passed (`missing2020`, `shared2019`), **but `output.log` returned `403` Apache** (`#164`), hiding `sec:nowhere`, `tab:summary`, `sec:overview`.
+- **Next command/script:** **no script in repo yet** for the live hostname browser check. Once `#164` allows `output.log`, upload [`doc/testing/fixtures/project-health-49`](fixtures/project-health-49) as a ZIP on `https://latex.iitmandi.ac.in` (omit `main-biblatex.tex` so `main.tex` is root), execute all 6 checks in [`project-health-panel-49.md`](project-health-panel-49.md), then delete the project.
+- **Evidence to save:** Screenshot + results appended to [`project-health-panel-49.md`](project-health-panel-49.md) / `doc/testing/evidence/` showing "Checked the whole log of the last compile." and all 5 planted issues.
+- **Dependency:** **DCS** (`#164` `.log` rule), then Aditya / Aryan / Ayush to repeat browser test.
+
+### `#99` — Approved SMTP relay & support mailbox (`#10` / `#140`)
+- **State (18 Dec):** [`smtp-check.mjs`](../../deploy/server/operations/smtp-check.mjs) merged (`#229`). Local Mailpit passed ([`email-functionality-20.md`](email-functionality-20.md)), **but live `OVERLEAF_ADMIN_EMAIL` is still `admin@iitmandi-latex.test` and no SMTP relay, sender or recipient is approved.** Port 25 outbound is blocked (`587` STARTTLS or `465` SMTPS needed).
+- **Next command/script:** Once DCS supplies relay settings + monitored mailbox, put `OVERLEAF_EMAIL_*` in `smtp.env` (`chmod 600`) and run from a throwaway container (verify-only first, then `--send`):
+  ```sh
+  IMAGE=$(docker inspect iitmandi-latex --format '{{.Config.Image}}') && SITE=$(docker inspect iitmandi-latex --format '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^OVERLEAF_SITE_URL=//p')
+  docker run --rm --network bridge --cpus 1 --memory 512m --env-file smtp.env -e OVERLEAF_SITE_URL="$SITE" -e OVERLEAF_APP_NAME="IIT Mandi LaTeX" \
+    -e SMTP_CHECK_IMAGE="$IMAGE" -e SMTP_CHECK_TO=<TEST_RECIPIENT> -v /srv/iitmandi-latex/operations/smtp-check.mjs:/overleaf/services/web/smtp-check.mjs:ro \
+    -w /overleaf/services/web --entrypoint node "$IMAGE" smtp-check.mjs --send
+  ```
+  Then store `OVERLEAF_EMAIL_*` in `compose/secrets.env` and `OVERLEAF_ADMIN_EMAIL=<MONITORED_MAILBOX>` in `compose/site-url.env`, recreate `sharelatex` in a quiet window, and verify Admin `/launchpad/send_test_email` + `/report-problem`.
+- **Evidence to save:** JSON output of `smtp-check.mjs` (both modes: `relay`, `from`, `siteUrl`, `relayResponse`, `messageId`; no secrets/recipient), received MIME/SPF/DKIM note, and `#149` `support` pass.
+- **Dependency:** **DCS / Institute mail admin** (relay host, port 587/465, credentials, `From` sender, monitored support mailbox for `#10`/`#140`).
+
+---
+
+## 3. Capacity, alerts, disk & operations
+
+### `#22` / `#117` — Load test and launch cohort size
+- **State (18 Dec):** [`load-test-22.md`](load-test-22.md) passed 11 unit tests and local 12-user CE checks (10 Dec). Host override active (`100`/`200` editors, `8` slots, `500` MB, `15%` reserve, `2` paused). **Not yet run on Institute server** (`#117` cohort cap undecided).
+- **Next command/script:** From a campus machine reaching `http://172.19.17.79:8080` directly (announced first), plus [`sample-host.sh`](../../tools/load-test/sample-host.sh) & [`load-check.py`](../../deploy/server/operations/load-check.py) on host:
+  ```sh
+  LOAD_TEST_ADMIN_PASSWORD='<pw>' node tools/load-test/create-accounts.mjs --url http://172.19.17.79:8080 --admin <ADMIN_EMAIL> --count 50 --out accounts-50.txt
+  # Host side during runs: sh tools/load-test/sample-host.sh > host-$(date -u +%Y%m%dT%H%M%SZ).csv
+  node tools/load-test/load-test.mjs --url http://172.19.17.79:8080 --accounts accounts-50.txt --users 15 --ramp 120 --duration 300 --out doc/testing/evidence/load-test-15
+  node tools/load-test/load-test.mjs --url http://172.19.17.79:8080 --accounts accounts-50.txt --users 50 --ramp 240 --duration 300 --out doc/testing/evidence/load-test-50
+  python3 /srv/iitmandi-latex/operations/load-check.py
+  ```
+  Delete `loadtest*` accounts in `/admin` afterwards.
+- **Evidence to save:** `summary.md`, `timeline.csv`, `results.json` (`tools/load-test/`), `host-<UTC>.csv`, `/srv/iitmandi-latex/operations/load-check.json`, `/admin/capacity` captures, and agreed cohort size in [`load-test-22.md`](load-test-22.md) + `#117`.
+- **Dependency:** Announced quiet window + campus machine (Aditya to execute, Aditya/Aryan/Ayush to set `#117` cohort limit).
+
+### `#23` / `#161` — Health alerts reach a responder
+- **State (18 Dec):** `#161` drill passed on 12 Dec ([`monitor-alerts-161.md`](monitor-alerts-161.md)). On host (18 Dec): `monitor.py` installed (`alerts: []`, disk `2.8%`, mem `~97%`, backup `19.4–20.4 h`), **but `/srv/iitmandi-latex/operations/alert.env` is absent, no destination exists, and no responder is named.**
+- **Next command/script:** As `latexiitm_user`, copy [`alert.env.example`](../../deploy/server/operations/alert.env.example) to `/srv/iitmandi-latex/operations/alert.env` (`chmod 600`), set `ALERT_WEBHOOK_URL` (`json`/`text`) and/or `ALERT_COMMAND`, then run [`monitor.py`](../../deploy/server/operations/monitor.py):
+  ```sh
+  python3 /srv/iitmandi-latex/operations/monitor.py --test-alert && python3 /srv/iitmandi-latex/operations/monitor.py
+  journalctl -t iitmandi-latex-monitor --since -15min
+  ```
+  (Local drill: `python3 doc/testing/fixtures/monitor-alerts-161.py deploy/server/operations/monitor.py <app> http://127.0.0.1:<port>/status <work-dir>`.)
+- **Evidence to save:** Sanitized `--test-alert` output (exit `0`), confirmed notice at destination, `alert-events.jsonl` entry (`"kind": "test", "ok": true`), and named primary + backup responder on `#23`.
+- **Dependency:** Aditya + team/operations to select alert webhook/mail command and name primary + backup responder.
+
+### `#118` — Disk runway & ZFS governance (and `#137` stale readings)
+- **State (18 Dec):** Thresholds in [`disk-runway-118.md`](disk-runway-118.md). On 18 Dec: `2.8%` used (`~3,403–3,405 GiB` free), `7` snapshots, `alerts: []`. Open: (1) owner threshold acceptance (Notice `<1,000 GiB` / `>25 GiB/day` / snapshot `>25 GiB`, Alert `<20%` or `<200 GiB`, Stop `<15%`, Hard stop `<50 GiB`), (2) second responder, (3) ZFS pool admin + reservation, (4) old tag + root-owned 8.0 GiB tarball cleanup. (`#137` live stale check on `/admin/capacity` can run during `#159`; [`capacity-stale-readings-137.md`](capacity-stale-readings-137.md).)
+- **Next command/script:** **no script in repo yet** (nor for `#137` live toggle). Inspect host disk with `df -h /srv/iitmandi-latex && cat /srv/iitmandi-latex/operations/health.json`.
+- **Evidence to save:** `df -h` + `health.json`, threshold sign-off, second responder, ZFS admin + reservation status, cleanup note on `#118`, and `#137` `/admin/capacity` stale/fresh record if captured during `#159`.
+- **Dependency:** Aditya (accept thresholds, daily check until `#23` live), second responder (Aryan/Ayush), `root` / DCS / CSL (ZFS reservation + root-owned tarballs).
+
+### `#163` — Compile scratch growth and expiry
+- **State (18 Dec):** Host disposable scratch run (7 Dec) and 24-hour expiry check (12 Dec) passed ([`disk-runway-118.md`](disk-runway-118.md)); cohort scratch ~23 GB. Unobserved edges: `<10%` free shortened expiry and full 90-min post-restart output sweep.
+- **Next command/script:** Read-only on host before/after `#22` load test: `du -sh /srv/iitmandi-latex/data/app/data/compiles /srv/iitmandi-latex/data/app/data/output`. Disposable stack expiry check: `python3 doc/testing/fixtures/compile-scratch-163/expiry-check.py <DISPOSABLE_APP> /tmp/scratch-163`.
+- **Evidence to save:** Pre/post-load-test `du -sh` sizes (and `/tmp/scratch-163/expiry-events.jsonl` if re-run) on `#163`.
+- **Dependency:** Aditya (check alongside `#22`, or confirm 7 Dec / 12 Dec evidence sufficient for 20 Dec).
+
+### `#119` — Deployment interruption & maintenance window
+- **State (18 Dec):** Live interruption measured `41 s` on 18 Dec (`17:13:27` -> `17:14:08 UTC`), matching [`deploy-interruption-119.md`](deploy-interruption-119.md). **Window still undecided**; host timer still polls every 60 s (`OnUnitInactiveSec=60`).
+- **Next command/script:** **no script in repo yet** to install a window. Once agreed (proposed: weekdays `07:00–09:00 IST`, `OnCalendar=Mon..Fri *-*-* 07,08:*:00 Asia/Kolkata`), check schedule with `systemd-analyze calendar 'Mon..Fri *-*-* 07,08:*:00 Asia/Kolkata'` and have `root` update `/etc/systemd/system/iitmandi-latex-deploy.timer` (`sudo systemctl daemon-reload && systemctl list-timers iitmandi-latex-deploy.timer`).
+- **Evidence to save:** Agreed window policy + `systemd-analyze calendar` / `systemctl list-timers` output (or `deploy.py --hold` policy) on `#119` and `#94`.
+- **Dependency:** Aditya, Aryan, Ayush (choose window) and `root` (reinstall `.timer` unit).
+
+### `#138` — Incident tabletop & gap G3 (shared login rate limit)
+- **State (18 Dec):** Pack ready ([`incident-tabletop-138.md`](incident-tabletop-138.md)). G1 (`#233`) & G2 (`#232`) fixed; G5 paused-container check merged (verify host `monitor.py` via `compare-profile.py`). **60-minute tabletop not run**; G3 (shared 20/min login limit), G4 (`#23`), G5 (stuck LDAP/queue), G6 (`#98`), G7 (outside channel) open.
+- **Next command/script:** **no script in repo yet**; run read-only G3 probe on host as `latexiitm_user`, then walk through Part 2 of [`incident-tabletop-138.md`](incident-tabletop-138.md):
+  ```sh
+  docker exec iitmandi-latex printenv OVERLEAF_TRUSTED_PROXY_IPS
+  docker exec iitmandi-latex grep -c '"overleaf-login"' /var/log/overleaf/web.log
+  docker exec iitmandi-latex-mongo mongosh sharelatex --quiet --eval 'db.users.distinct("lastLoginIp")'
+  ```
+  If `OVERLEAF_TRUSTED_PROXY_IPS` is unset and `lastLoginIp` shows one proxy IP, get proxy IP from DCS, set `OVERLEAF_TRUSTED_PROXY_IPS=loopback,<proxy-ip>`, and recreate in a quiet window.
+- **Evidence to save:** Redacted G3 output plus completed Responsibility table, Outcomes table, Escalation times, and outside channel on `#138`.
+- **Dependency:** **Aditya, Aryan, Ayush** (60-minute session together), **DCS** (proxy IP for G3), `root`/Aditya (backup SSH access for G6).
+
+---
+
+## 4. Recovery drills & gated pilots
+
+### `#24` / `#115` — Encrypted off-host backup
+- **State (18 Dec):** Local unencrypted daily snapshots on same ZFS dataset (`7` snapshots, `19.4–20.4 h` age, `off_host_backup: false`). Toolkit restic scripts ([`deploy/iitmandi/backup/README.md`](../../deploy/iitmandi/backup/README.md)) target Toolkit, not `/srv/iitmandi-latex/compose`; **no off-host target or copy exists.**
+- **Next command/script:** **no script in repo yet** for Compose-layout off-host sync. Inspect local store via `ls -la /srv/iitmandi-latex/backups/scheduled && cat /srv/iitmandi-latex/operations/health.json`; once SFTP/S3 target + offline passphrase exist, install encrypted sync as `root` and test restore from off-host.
+- **Evidence to save:** Redacted target, encryption/key-custody record, first encrypted transfer + restore verify on `#24`/`#115` (or explicit out-of-scope note in `#94`).
+- **Dependency:** **Backup owner + DCS** (SFTP/S3 target) and `root` (install restic/systemd units).
+
+### `#114` — Restore onto a separate replacement host
+- **State (18 Dec):** DinD drill passed on `013c3b7d01` (7 Dec, [`docs/restore-drill.md`](../../docs/restore-drill.md)). **Not yet run on a real separate host from a scheduled snapshot.**
+- **Next command/script:** **no single automated real-host restore script in repo yet** (`doc/testing/restore-drill/` targets DinD). Confirm Sunday check (`python3 /srv/iitmandi-latex/operations/verify-backup.py`), copy `/srv/iitmandi-latex/backups/scheduled/<STAMP>` to the replacement host, and execute steps 1–7 of [`deploy/server/operations/README.md`](../../deploy/server/operations/README.md#restoring-onto-a-replacement-host) including `verify-backup.py --config /srv/iitmandi-latex/compose` and [`deploy/pi/smoke-test.py`](../../deploy/pi/smoke-test.py).
+- **Evidence to save:** Snapshot stamp, `manifest.json` verification, `verify-backup.py --config` pass, restored `counts.json` + Redis `DBSIZE`, timings to `/status` `200`, and login/compile/PDF/ZIP pass on `#114`.
+- **Dependency:** **CSL / DCS** (second machine) and Aditya/`root` (transfer snapshot & run restore).
+
+### `#113` — Rollback rehearsal on final release candidate
+- **State (18 Dec):** Rehearsal passed on 7 Dec for `068f05a8fc` -> `013c3b7d01` ([`docs/rollback-rehearsal.md`](../../docs/rollback-rehearsal.md)); needs repeating for final candidate (roll back `c70eae02` to `previous_image` and return).
+- **Next command/script:** **no automated one-shot rollback script in repo yet**. Check migration compatibility, then rehearse on DinD or in an agreed host window using [`deploy.py`](../../deploy/server/deploy.py):
+  ```sh
+  git diff --name-only <previous_sha> c70eae02360b94419d1afc4ca0e1bc48ab7c579f -- tools/migrations deploy/server/docker-compose.yml
+  python3 /srv/iitmandi-latex/deploy.py --hold "rehearsal #113" && python3 /srv/iitmandi-latex/deploy.py --commit <previous_40_char_sha>
+  # Verify /status + compile + smoke-check, then:
+  python3 /srv/iitmandi-latex/deploy.py --commit c70eae02360b94419d1afc4ca0e1bc48ab7c579f && python3 /srv/iitmandi-latex/deploy.py --resume
+  ```
+- **Evidence to save:** `git diff` output, `last-success.json` transitions, `/status` + compile times, and smoke pass in [`docs/rollback-rehearsal.md`](../../docs/rollback-rehearsal.md) / `#113`.
+- **Dependency:** Candidate freeze (`c70eae02` or newer) + agreed maintenance window (Aditya) or DinD stack.
+
+### `#157` — Host reboot recovery check
+- **State (18 Dec):** [`reboot-check.py`](reboot-recovery-157/reboot-check.py) passed a `docker restart` dry run on 12 Dec ([`reboot-recovery-157/README.md`](reboot-recovery-157/README.md)); **real host reboot not yet run.**
+- **Next command/script:** As `latexiitm_user` or `root` around an agreed reboot (or `#114` second host), run `before`, reboot, then run `after` within 10 minutes: `python3 doc/testing/reboot-recovery-157/reboot-check.py before --out /tmp/reboot-157` -> reboot -> `python3 doc/testing/reboot-recovery-157/reboot-check.py after --out /tmp/reboot-157 --compile`.
+- **Evidence to save:** `/tmp/reboot-157/before.json`, `after.json`, and `reboot-check.md` (new `boot_id`, timeline, unchanged Mongo/Redis counts, `/status` `200`, compile `success`) on `#157`.
+- **Dependency:** Agreed reboot window (or `#114` replacement host) + `root` / host admin to reboot.
+
+### `#159` — Redis restart and recovery
+- **State (18 Dec):** Disposable drills (`restart`, `kill`, `outage 30/60`, `docker restart`) passed on 7 Dec ([`redis-restart-159.md`](redis-restart-159.md)). Open: optional live-host restart timing and decision on deferred background Mongo flush.
+- **Next command/script:** **no live-host script in repo yet** (disposable drill: [`drill-host.py`](redis-restart-159/drill-host.py)). In an announced quiet window on host (`deploy/server/operations/README.md`), never `docker kill`: `cd /srv/iitmandi-latex/compose && docker exec iitmandi-latex-redis redis-cli DBSIZE && time docker compose restart redis && docker compose ps && docker exec iitmandi-latex-redis redis-cli DBSIZE && curl -fsS http://127.0.0.1:8080/status`.
+- **Evidence to save:** Elapsed `docker compose restart redis` time (`<45 s` avoids Out-of-sync), `DBSIZE` before/after, `docker compose ps`, session/editor check, and flush-queue decision on `#159`.
+- **Dependency:** Announced quiet window + Aditya (or confirm disposable drill acceptance in `#94`).
+
+### `#91` / `#143` / `#144` / `#131` (and `#295`) — Conversion pilot & math recognition
+- **State (18 Dec):** `#91`/`#143`/`#144` merged (`23` cloud checks passed 11 Dec, [`conversion-pilot-143-144.md`](conversion-pilot-143-144.md)), **off on host** (`CONVERSION_PILOT_ENABLED` unset). `#295` merged as `c70eae02` (prepared Markdown/HTML 404 recovery; routes gated by `Settings.enablePandocConversions`). `#131` harness ready ([`math-recognition-131.md`](math-recognition-131.md)), Tesseract `0/60`, Pix2Text/PP-FormulaNet adapters laptop-only; **no recognizer approved** (`CONVERSION_PILOT_RECOGNIZER` unset).
+- **Next command/script:** In a pilot test window with `CONVERSION_PILOT_ENABLED=true` (and `enablePandocConversions` for `#295`, **no live `#295` script yet**):
+  ```sh
+  LATEX_PREVIEW_URL=http://127.0.0.1:8080 LATEX_PREVIEW_LOGIN=<TEST_USER> LATEX_PREVIEW_PASSWORD=<TEST_PW> LATEX_PREVIEW_CONTAINER=iitmandi-latex LATEX_PREVIEW_OUT=/tmp/conversion-144 node doc/testing/fixtures/conversion-pilot-144.mjs
+  ```
+  Manually verify PDF upload + Cancel (`POST ?_method=DELETE`) via `https://latex.iitmandi.ac.in` and `#295` 404 recovery. For `#131` once weights are approved in a no-network host container:
+  ```sh
+  python3 doc/testing/fixtures/math-benchmark-131.py crops /tmp/math-crops
+  python3 doc/testing/fixtures/math-benchmark-131.py run /tmp/math-crops/manifest.json --recogniser doc/testing/fixtures/pix2text-90.py:Recogniser --option weights=/models/pix2text-mfr-1.5 --passes 3 --render --label image=<digest> --label host=<host> --out candidate.json
+  ```
+- **Evidence to save:** `conversion-pilot-144.mjs` JSON + screenshots, host worker timing/RSS, proxy upload/cancel & `#295` 404 check results, and `candidate.json` (rendered match `>=0.95`, warm p90 `<=3 s`) or deferral in `#94`.
+- **Dependency:** Pilot test window (Aditya + Aryan/Ayush) to toggle flags; model weight download & licence approval for `#131` (keep off for 20 Dec unless tested).
+
+### `#50` — GitHub sync pilot
+- **State (18 Dec):** Mocked checks passed on 7 Dec (`27` pass, `0` fail, `1` finding D2 force-push rewrite; [`github-sync-50.md`](github-sync-50.md)). Disabled on host (`GITHUB_SYNC_ENABLED` unset); maintainer policy decisions open.
+- **Next command/script:** Only after maintainer approves a disposable private GitHub App + private test repo, run [`github-sync-pilot/README.md`](github-sync-pilot/README.md) on `127.0.0.1:18050` (`ssh -N -L 18050:127.0.0.1:18050 iitmandi-latex-server`): `cd doc/testing/github-sync-pilot && ./make-stack-secrets.sh && python3 github-app-pilot.py check && python3 github-app-pilot.py page --name iitmandi-latex-pilot-<rand4>`, register/install app, run `python3 github-app-pilot.py convert && docker compose -f compose.yml up -d`, create `pilot-{owner,editor,reader,outsider}@example.test`, and run `L1–R5`, `E0`, `Z1`, `S1`.
+- **Evidence to save:** Screenshots (`L1`, `I1`, `P1`, `U1`, `C1`, `C2`, `D1`, `A2`, `R1`, `R4`, `E0`), commit SHAs, `Z1`/`S1` log-leak counts (`0`), and maintainer decision on `#50` (or out-of-scope note in `#94`).
+- **Dependency:** Maintainer approval + GitHub user to register disposable app + private repo (or keep disabled out of 20 Dec scope).
