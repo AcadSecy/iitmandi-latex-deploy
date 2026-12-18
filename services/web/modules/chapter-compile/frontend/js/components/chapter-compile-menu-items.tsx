@@ -9,7 +9,8 @@ import { useDetachCompileContext as useCompileContext } from '@/shared/context/d
 import { useProjectContext } from '@/shared/context/project-context'
 import { getJSON } from '@/infrastructure/fetch-json'
 import { debugConsole } from '@/utils/debugging'
-import { useChapterChoice } from '../chapter-choice'
+import { useRootDoc } from '@/shared/hooks/use-root-doc'
+import { chaptersUrl, useChapterChoice } from '../chapter-choice'
 
 // "Compile one chapter" in the recompile menu: the whole document, or one of
 // the chapters the main file loads with \include
@@ -19,15 +20,23 @@ function ChapterCompileMenuItems() {
   const { compiling, startCompile } = useCompileContext()
   const [chapter, setChapter] = useChapterChoice()
   const [chapters, setChapters] = useState<string[]>([])
+  const getRootDoc = useRootDoc()
 
   // The menu mounts when first opened; after that, refresh the list after
-  // each compile so new or renamed chapters show up.
+  // each compile so new or renamed chapters show up, and when the open file
+  // or the main document changes, so the list belongs to the compiled root.
   useEffect(() => {
     if (compiling) return
-    getJSON(`/project/${projectId}/chapters`)
-      .then(data => setChapters(data.chapters))
+    let current = true
+    getJSON(chaptersUrl(projectId, getRootDoc().rootDocId))
+      .then(data => {
+        if (current) setChapters(data.chapters)
+      })
       .catch(debugConsole.error)
-  }, [projectId, compiling])
+    return () => {
+      current = false
+    }
+  }, [projectId, compiling, getRootDoc])
 
   // forget a chapter that is gone; the server compiles everything for it
   useEffect(() => {
