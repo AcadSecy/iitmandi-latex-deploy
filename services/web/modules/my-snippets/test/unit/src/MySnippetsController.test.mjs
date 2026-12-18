@@ -83,6 +83,22 @@ describe('MySnippetsController', function () {
       expect(await ctx.list()).to.deep.equal([res.body.snippet])
     })
 
+    it('accepts the fields base64-encoded in payload', async function (ctx) {
+      const fields = { name: '\\myfig', body: '\\caption{${1:caption}}' }
+      const res = await ctx.create({
+        payload: Buffer.from(JSON.stringify(fields)).toString('base64'),
+      })
+      expect(res.status).to.equal(200)
+      expect(res.body.snippet).to.include(fields)
+    })
+
+    it('refuses an encoded body that is not a snippet', async function (ctx) {
+      const res = await ctx.create({
+        payload: Buffer.from('{"name":1}').toString('base64'),
+      })
+      expect(res.error?.name).to.equal('InvalidRequestError')
+    })
+
     it('refuses a name the user already has', async function (ctx) {
       await ctx.create({ name: 'Closing', body: 'Yours sincerely,' })
       const res = await ctx.create({ name: 'Closing', body: 'Regards,' })

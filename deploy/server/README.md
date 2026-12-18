@@ -296,6 +296,17 @@ Today the plain PUT and DELETE print `403 Apache` and the POST lines
 `404 nginx/...`. If the proxy ever allows PUT and DELETE, `METHOD_OVERRIDE`
 can be removed; the server still accepts both forms.
 
+## Request bodies
+
+The proxy refuses, with Apache's 403 page, any request body that contains
+`${...}` or `$(...)`, whatever the Content-Type (measured on 18 December
+2026; `a{1:b}c` and `a$b` pass, `a${1:b}c` and `a$(id)b` do not, and a JSON
+`\u0024` escape is decoded first). Snippet bodies use `${1:caption}` tab
+stops, so the My snippets browser code sends the fields base64-encoded in
+`payload` and `MySnippetsController.mjs` decodes them before validating.
+Keep this in mind for any new route that carries arbitrary LaTeX in a JSON
+body.
+
 ## Compile log
 
 The proxy answers 403 to every URL that ends in `.log`, as the Core Rule Set
