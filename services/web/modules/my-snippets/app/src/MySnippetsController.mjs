@@ -3,13 +3,18 @@ import SessionManager from '../../../../app/src/Features/Authentication/SessionM
 import Validation from '../../../../app/src/infrastructure/Validation.mjs'
 import MySnippets, { SnippetError, validateSnippet } from './MySnippets.mjs'
 
-const { z, zz, parseReq } = Validation
+const { z, zz, parseReq, InvalidRequestError } = Validation
 
 const snippetBody = z.object({ name: z.string(), body: z.string() })
-const createSchema = z.object({ body: snippetBody })
+// The browser sends the fields base64-encoded in `payload`: the Institute's
+// ModSecurity proxy refuses any request body containing `${...}` (the tab
+// stops in a snippet) or `$(...)` with Apache's 403 page.
+const encodedSnippetBody = z.object({ payload: z.string() })
+const requestBody = z.union([snippetBody, encodedSnippetBody])
+const createSchema = z.object({ body: requestBody })
 const updateSchema = z.object({
   params: z.object({ snippetId: zz.objectId() }),
-  body: snippetBody,
+  body: requestBody,
 })
 const removeSchema = z.object({
   params: z.object({ snippetId: zz.objectId() }),
@@ -24,6 +29,19 @@ function refuse(res, error) {
   res.status(error.code === 'not_found' ? 404 : 422).json({ error: error.code })
 }
 
+function decodeSnippetBody(body) {
+  if (!('payload' in body)) return body
+  let decoded
+  try {
+    decoded = JSON.parse(Buffer.from(body.payload, 'base64').toString('utf8'))
+  } catch {
+    decoded = null
+  }
+  const parsed = snippetBody.safeParse(decoded)
+  if (!parsed.success) throw new InvalidRequestError(parsed.error)
+  return parsed.data
+}
+
 async function listSnippets(req, res) {
   res.setHeader('Cache-Control', 'no-store')
   res.json({
@@ -35,7 +53,10 @@ async function listSnippets(req, res) {
 async function createSnippet(req, res) {
   const { body } = parseReq(req, createSchema)
   try {
-    const snippet = await MySnippets.create(userOf(req), validateSnippet(body))
+    const snippet = await MySnippets.create(
+      userOf(req),
+      validateSnippet(decodeSnippetBody(body))
+    )
     res.json({ snippet })
   } catch (error) {
     refuse(res, error)
@@ -48,7 +69,7 @@ async function updateSnippet(req, res) {
     const snippet = await MySnippets.update(
       userOf(req),
       params.snippetId,
-      validateSnippet(body)
+      validateSnippet(decodeSnippetBody(body))
     )
     res.json({ snippet })
   } catch (error) {

@@ -294,11 +294,13 @@ describe('MySnippetsModal', function () {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await screen.findByText('\\sig')
-    expect(
-      JSON.parse(
-        fetchMock.callHistory.lastCall('/user/snippets')!.options.body as string
-      )
-    ).to.deep.equal({ name: '\\sig', body: 'Regards' })
+    const sent = JSON.parse(
+      fetchMock.callHistory.lastCall('/user/snippets')!.options.body as string
+    )
+    const fields = JSON.parse(
+      Buffer.from(sent.payload, 'base64').toString('utf8')
+    )
+    expect(fields).to.deep.equal({ name: '\\sig', body: 'Regards' })
     screen.getByText('3 of 100 snippets')
   })
 
