@@ -1,6 +1,8 @@
 import { expect } from 'chai'
 import fetchMock from 'fetch-mock'
 import {
+  BODY_ENCODING_BASE64,
+  BODY_ENCODING_HEADER,
   deleteJSON,
   FetchError,
   getUserFacingMessage,
@@ -232,6 +234,165 @@ describe('fetchJSON', function () {
       // fetch-mock rejects a request that matches no route
       await expect(getJSON('/test')).to.eventually.deep.equal({})
       await expect(postJSON('/test')).to.eventually.deep.equal({})
+    })
+  })
+
+  describe('base64 encoding for proxy-blocked body patterns', function () {
+    function decodeSentPayload(url) {
+      const call = fetchMock.callHistory.lastCall(url)
+      const wireBody = call.options.body
+      expect(wireBody).to.not.match(/\$\{|\$\(/)
+      const envelope = JSON.parse(wireBody)
+      expect(Object.keys(envelope)).to.deep.equal(['payload'])
+      return JSON.parse(
+        Buffer.from(envelope.payload, 'base64').toString('utf8')
+      )
+    }
+
+    it('keeps plain JSON bodies unencoded without the encoding header', async function () {
+      const body = { text: 'plain $dollar and {braces}', count: 2 }
+      fetchMock.once('/test', { status: 200, body: { result: 'ok' } })
+
+      await expect(postJSON('/test', { body })).to.eventually.deep.equal({
+        result: 'ok',
+      })
+
+      const call = fetchMock.callHistory.lastCall('/test')
+      expect(call.options.body).to.equal(JSON.stringify(body))
+      expect(call.options.headers).to.not.have.property(BODY_ENCODING_HEADER)
+      expect(call.options.headers).to.not.have.property(
+        BODY_ENCODING_HEADER.toLowerCase()
+      )
+    })
+
+    for (const [label, body] of [
+      ['${...} in a value', { snippet: '\\caption{${1:x}}' }],
+      ['$(...) in a value', { command: 'echo $(id)' }],
+      ['${...} in an object key', { '${key}': 'value' }],
+      ['$(...) nested in an array', { items: ['safe', '$(whoami)'] }],
+    ]) {
+      it(`base64-encodes bodies containing ${label}`, async function () {
+        fetchMock.once(
+          {
+            method: 'POST',
+            url: '/test',
+            headers: {
+              ...headers,
+              [BODY_ENCODING_HEADER]: BODY_ENCODING_BASE64,
+            },
+          },
+          { status: 200, body: { result: 'ok' } }
+        )
+
+        await expect(postJSON('/test', { body })).to.eventually.deep.equal({
+          result: 'ok',
+        })
+
+        const call = fetchMock.callHistory.lastCall('/test')
+        expect(
+          call.options.headers[BODY_ENCODING_HEADER.toLowerCase()]
+        ).to.equal(BODY_ENCODING_BASE64)
+        expect(decodeSentPayload('/test')).to.deep.equal(body)
+      })
+    }
+
+    it('round-trips non-ASCII text in encoded payloads', async function () {
+      const body = {
+        hindi: 'नमस्ते',
+        latin: 'Ünïcode',
+        snippet: '${1:x} $(id)',
+      }
+      fetchMock.once('/test', { status: 200, body: { saved: true } })
+
+      await expect(postJSON('/test', { body })).to.eventually.deep.equal({
+        saved: true,
+      })
+
+      const call = fetchMock.callHistory.lastCall('/test')
+      expect(
+        call.options.headers[BODY_ENCODING_HEADER.toLowerCase()]
+      ).to.equal(BODY_ENCODING_BASE64)
+      expect(decodeSentPayload('/test')).to.deep.equal(body)
+    })
+
+    it('encodes large payloads in chunks without overflowing the call stack', async function () {
+      const body = {
+        large: 'a'.repeat(150000) + '${1:x}',
+      }
+      fetchMock.once('/test', { status: 200, body: { ok: true } })
+
+      await expect(postJSON('/test', { body })).to.eventually.deep.equal({
+        ok: true,
+      })
+
+      expect(decodeSentPayload('/test')).to.deep.equal(body)
+    })
+
+    it('preserves the encoding header in FetchError options on error responses', async function () {
+      const body = { comment: 'see ${1:x}' }
+      fetchMock.once('/test', {
+        status: 422,
+        headers: { 'Content-Type': 'application/json' },
+        body: { message: 'Unprocessable' },
+      })
+
+      let caught
+      try {
+        await postJSON('/test', { body })
+      } catch (error) {
+        caught = error
+      }
+
+      expect(caught).to.be.an.instanceOf(FetchError)
+      expect(caught.options.headers[BODY_ENCODING_HEADER]).to.equal(
+        BODY_ENCODING_BASE64
+      )
+      expect(decodeSentPayload('/test')).to.deep.equal(body)
+    })
+
+    it('works with putJSON and deleteJSON when methodOverride is enabled', async function () {
+      const exposedSettings = window.metaAttributesCache.get(
+        'ol-ExposedSettings'
+      )
+      window.metaAttributesCache.set('ol-ExposedSettings', {
+        ...exposedSettings,
+        methodOverride: true,
+      })
+      try {
+        const putBody = { label: '${1:x}' }
+        fetchMock.once(
+          { method: 'POST', url: '/test?_method=PUT' },
+          { status: 200, body: { ok: true } }
+        )
+        await expect(putJSON('/test', { body: putBody })).to.eventually.deep.equal({
+          ok: true,
+        })
+        const putCall = fetchMock.callHistory.lastCall('/test?_method=PUT')
+        expect(
+          putCall.options.headers[BODY_ENCODING_HEADER.toLowerCase()]
+        ).to.equal(BODY_ENCODING_BASE64)
+        expect(decodeSentPayload('/test?_method=PUT')).to.deep.equal(putBody)
+
+        const deleteBody = { reason: '$(id)' }
+        fetchMock.once(
+          { method: 'POST', url: '/test?_method=DELETE' },
+          { status: 200, body: { deleted: true } }
+        )
+        await expect(
+          deleteJSON('/test', { body: deleteBody })
+        ).to.eventually.deep.equal({ deleted: true })
+        const deleteCall = fetchMock.callHistory.lastCall(
+          '/test?_method=DELETE'
+        )
+        expect(
+          deleteCall.options.headers[BODY_ENCODING_HEADER.toLowerCase()]
+        ).to.equal(BODY_ENCODING_BASE64)
+        expect(decodeSentPayload('/test?_method=DELETE')).to.deep.equal(
+          deleteBody
+        )
+      } finally {
+        window.metaAttributesCache.set('ol-ExposedSettings', exposedSettings)
+      }
     })
   })
 

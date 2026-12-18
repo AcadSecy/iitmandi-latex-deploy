@@ -301,11 +301,19 @@ can be removed; the server still accepts both forms.
 The proxy refuses, with Apache's 403 page, any request body that contains
 `${...}` or `$(...)`, whatever the Content-Type (measured on 18 December
 2026; `a{1:b}c` and `a$b` pass, `a${1:b}c` and `a$(id)b` do not, and a JSON
-`\u0024` escape is decoded first). Snippet bodies use `${1:caption}` tab
-stops, so the My snippets browser code sends the fields base64-encoded in
-`payload` and `MySnippetsController.mjs` decodes them before validating.
-Keep this in mind for any new route that carries arbitrary LaTeX in a JSON
-body.
+`\u0024` escape is decoded first). The browser's JSON helpers
+(`fetch-json.ts`, which async forms also use via `hydrate-form.ts`) inspect
+the serialized JSON text and, only when it contains `${...}` or `$(...)`,
+send header `X-Overleaf-Body-Encoding: base64` with the UTF-8 JSON wrapped
+in `{"payload": ...}` so no risky bytes reach the proxy; non-risky bodies
+stay unchanged. `EncodedJsonBody.mjs` in the web app decodes those requests
+before method override, CSRF and schema validation. My snippets keeps its
+existing `payload` form (whose base64 body contains no risky characters, so
+it passes through for `MySnippetsController.mjs` to decode). Under the
+proxy's 128 KiB non-file request cap, base64 encoding leaves an effective
+JSON body limit of about 96 KiB. Any new route whose browser calls use the
+shared JSON helpers is covered automatically without route-specific
+encoding, unless a client bypasses those helpers.
 
 ## Compile log
 

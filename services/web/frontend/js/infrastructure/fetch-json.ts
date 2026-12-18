@@ -5,7 +5,29 @@
 // - parse JSON response body, unless response is empty
 import OError from '@overleaf/o-error'
 import getMeta from '@/utils/meta'
+import {
+  BODY_ENCODING_BASE64,
+  BODY_ENCODING_HEADER,
+} from '@shared/encoded-json-body.mjs'
 import { getErrorMessageForStatusCode } from './http-status-messages'
+
+export { BODY_ENCODING_BASE64, BODY_ENCODING_HEADER }
+
+const RISKY_BODY_PATTERN = /\$\{|\$\(/
+const BASE64_CHUNK_SIZE = 0x4000
+
+// Encode UTF-8 bytes in chunks so large payloads don't overflow the call stack
+// with String.fromCharCode(...bytes) and non-Latin-1 text doesn't throw in btoa.
+function encodeBase64Utf8(text: string): string {
+  const bytes = new TextEncoder().encode(text)
+  const chunks: string[] = []
+  for (let i = 0; i < bytes.length; i += BASE64_CHUNK_SIZE) {
+    chunks.push(
+      String.fromCharCode(...bytes.subarray(i, i + BASE64_CHUNK_SIZE))
+    )
+  }
+  return btoa(chunks.join(''))
+}
 
 type FetchPath = string
 // Custom config types are merged with `fetch`s RequestInit type
@@ -107,20 +129,30 @@ function fetchJSON<T>(
     ...otherOptions
   }: FetchConfig
 ) {
+  const requestHeaders: Record<string, string> = {
+    ...(headers as Record<string, string>),
+    'Content-Type': 'application/json',
+    'X-Csrf-Token': getMeta('ol-csrfToken'),
+    Accept: 'application/json',
+  }
+
   const options: RequestInit = {
     ...otherOptions,
-    headers: {
-      ...headers,
-      'Content-Type': 'application/json',
-      'X-Csrf-Token': getMeta('ol-csrfToken'),
-      Accept: 'application/json',
-    },
+    headers: requestHeaders,
     credentials,
     method,
   }
 
   if (body !== undefined) {
-    options.body = JSON.stringify(body)
+    const json = JSON.stringify(body)
+    if (json !== undefined && RISKY_BODY_PATTERN.test(json)) {
+      // The Institute's ModSecurity proxy returns 403 for any request body
+      // containing `${...}` or `$(...)` (including JSON `\u0024` escapes).
+      requestHeaders[BODY_ENCODING_HEADER] = BODY_ENCODING_BASE64
+      options.body = JSON.stringify({ payload: encodeBase64Utf8(json) })
+    } else {
+      options.body = json
+    }
   }
 
   // The returned Promise and the `.then(handleSuccess, handleError)` handlers are needed
