@@ -12,6 +12,7 @@ import OLFormControl from '@/shared/components/ol/ol-form-control'
 import OLFormLabel from '@/shared/components/ol/ol-form-label'
 import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
 import { useProjectContext } from '@/shared/context/project-context'
+import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
 import useEventListener from '@/shared/hooks/use-event-listener'
 import { FetchError, postJSON } from '@/infrastructure/fetch-json'
 import getMeta from '@/utils/meta'
@@ -228,6 +229,7 @@ function HandwritingController() {
   const [checked, setChecked] = useState({ latex: '', ok: true })
   const [copied, setCopied] = useState(false)
   const view = useCodeMirrorViewContext()
+  const { openDocName } = useEditorOpenDocContext()
   const enabled = Boolean(getMeta('ol-ExposedSettings').handwritingEnabled)
 
   const scheduler = useMemo(
@@ -351,6 +353,16 @@ function HandwritingController() {
         <HandwritingPreview latex={latex} onChecked={onChecked} />
       </OLModalBody>
       <OLModalFooter>
+        {/* the draft stays when another file is opened, so say where it goes */}
+        {openDocName && (
+          <span className="me-auto">
+            {t('handwriting_inserts_into', {
+              file: openDocName,
+              line: view.state.doc.lineAt(view.state.selection.main.head)
+                .number,
+            })}
+          </span>
+        )}
         <OLButton variant="secondary" onClick={close}>
           {t('close')}
         </OLButton>
