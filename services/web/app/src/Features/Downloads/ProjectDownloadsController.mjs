@@ -3,13 +3,17 @@ import Settings from '@overleaf/settings'
 import ProjectGetter from '../Project/ProjectGetter.mjs'
 import ProjectZipStreamManager from './ProjectZipStreamManager.mjs'
 import DocumentUpdaterHandler from '../DocumentUpdater/DocumentUpdaterHandler.mjs'
-import { prepareZipAttachment } from '../../infrastructure/Response.mjs'
+import {
+  prepareZipAttachment,
+  plainTextResponse,
+} from '../../infrastructure/Response.mjs'
 import SessionManager from '../Authentication/SessionManager.mjs'
 import ProjectAuditLogHandler from '../Project/ProjectAuditLogHandler.mjs'
 import DocumentConversionManager from '../Uploads/DocumentConversionManager.mjs'
 import AnalyticsManager from '../Analytics/AnalyticsManager.mjs'
 import Validation from '../../infrastructure/Validation.mjs'
 import { expressify } from '@overleaf/promise-utils'
+import { RequestFailedError } from '@overleaf/fetch-utils'
 import { pipeline } from 'node:stream/promises'
 import SplitTestHandler from '../SplitTests/SplitTestHandler.mjs'
 import ProjectLocator from '../Project/ProjectLocator.mjs'
@@ -92,7 +96,8 @@ function getSafeProjectName(project) {
 
 async function _streamConvertedDocumentToResponse(
   res,
-  { projectId, type, conversionId, buildId, clsiServerId, file }
+  { projectId, type, conversionId, buildId, clsiServerId, file },
+  { handleUnavailableExport = false } = {}
 ) {
   const extension = SUPPORTED_CONVERSION_TYPES.get(type)
   const project = await ProjectGetter.promises.getProject(projectId, {
@@ -100,13 +105,30 @@ async function _streamConvertedDocumentToResponse(
   })
   const safeFileName = getSafeProjectName(project)
 
-  const { stream, contentLength } =
-    await DocumentConversionManager.promises.streamConvertedProjectDocument({
-      conversionId,
-      buildId,
-      clsiServerId,
-      file,
-    })
+  let result
+  try {
+    result =
+      await DocumentConversionManager.promises.streamConvertedProjectDocument({
+        conversionId,
+        buildId,
+        clsiServerId,
+        file,
+      })
+  } catch (error) {
+    if (
+      handleUnavailableExport &&
+      error instanceof RequestFailedError &&
+      error.response.status === 404
+    ) {
+      res.status(404)
+      return plainTextResponse(
+        res,
+        'Export is no longer available. Please export the project again.'
+      )
+    }
+    throw error
+  }
+  const { stream, contentLength } = result
   res.setHeader('Content-Length', contentLength)
   res.attachment(`${safeFileName}.${extension}`)
   res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -249,14 +271,18 @@ async function downloadPreparedProjectExport(req, res) {
   const { Project_id: projectId, conversionId, buildId, file, type } = params
   const { clsiserverid: clsiServerId } = query
 
-  await _streamConvertedDocumentToResponse(res, {
-    projectId,
-    type,
-    conversionId,
-    buildId,
-    clsiServerId,
-    file,
-  })
+  await _streamConvertedDocumentToResponse(
+    res,
+    {
+      projectId,
+      type,
+      conversionId,
+      buildId,
+      clsiServerId,
+      file,
+    },
+    { handleUnavailableExport: type === 'markdown' || type === 'html' }
+  )
 }
 
 export default {

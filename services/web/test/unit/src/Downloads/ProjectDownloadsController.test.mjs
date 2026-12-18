@@ -851,4 +851,190 @@ describe('ProjectDownloadsController', function () {
       })
     })
   })
+
+  describe('prepared conversion recovery (#286)', function () {
+    const message =
+      'Export is no longer available. Please export the project again.'
+    beforeEach(async function (ctx) {
+      // bootstrap resets modules after each test: use the same constructor
+      // instance as the freshly imported controller for instanceof checks.
+      const { RequestFailedError } = await import('@overleaf/fetch-utils')
+      ctx.upstreamError = status =>
+        new RequestFailedError(
+          'http://example.invalid/internal-output',
+          {},
+          { status },
+          'private upstream diagnostic'
+        )
+      ctx.req.params = {
+        Project_id: '5e9b1c2a3b4c5d6e7f8a9b0c',
+        type: 'markdown',
+        conversionId: '12345678-1234-4234-8234-123456789012',
+        buildId: '0123456789a-0123456789abcdef',
+        file: 'output.zip',
+      }
+      ctx.req.query = {}
+      ctx.res.attachment = sinon.stub().returns(ctx.res)
+      ctx.ProjectGetter.promises.getProject.resolves({
+        name: 'My Test Project',
+      })
+      ctx.exportStream = { pipe: sinon.stub() }
+      ctx.DocumentConversionManager.promises.streamConvertedProjectDocument.resolves(
+        {
+          stream: ctx.exportStream,
+          contentLength: 9876,
+        }
+      )
+      ctx.download = () =>
+        ctx.ProjectDownloadsController.downloadPreparedProjectExport(
+          ctx.req,
+          ctx.res,
+          ctx.next
+        )
+    })
+
+    for (const type of ['markdown', 'html']) {
+      it(`should return recovery guidance for missing prepared ${type}`, async function (ctx) {
+        ctx.req.params.type = type
+        ctx.DocumentConversionManager.promises.streamConvertedProjectDocument.rejects(
+          ctx.upstreamError(404)
+        )
+        await ctx.download()
+        expect(ctx.res.statusCode).to.equal(404)
+        expect(ctx.res.body).to.equal(message)
+        expect(ctx.res.headers['Content-Type']).to.equal(
+          'text/plain; charset=utf-8'
+        )
+        expect(ctx.res.headers['X-Content-Type-Options']).to.equal('nosniff')
+        expect(ctx.res.headers).not.to.have.property('Content-Length')
+        expect(ctx.res.headers).not.to.have.property('Content-Disposition')
+        sinon.assert.notCalled(ctx.res.attachment)
+        sinon.assert.notCalled(ctx.pipeline)
+        sinon.assert.notCalled(ctx.next)
+        sinon.assert.notCalled(ctx.ProjectAuditLogHandler.addEntryInBackground)
+      })
+
+      it(`should stream a successful prepared ${type} ZIP without auditing again`, async function (ctx) {
+        ctx.req.params.type = type
+        await ctx.download()
+        sinon.assert.calledWithExactly(
+          ctx.res.attachment,
+          'My_Test_Project.zip'
+        )
+        expect(ctx.res.headers['Content-Length']).to.equal(9876)
+        sinon.assert.calledWithExactly(ctx.pipeline, ctx.exportStream, ctx.res)
+        sinon.assert.notCalled(ctx.next)
+        sinon.assert.notCalled(ctx.ProjectAuditLogHandler.addEntryInBackground)
+      })
+
+      it(`should preserve direct ${type} upstream 404 errors`, async function (ctx) {
+        const error = ctx.upstreamError(404)
+        ctx.req.params = { Project_id: ctx.req.params.Project_id, type }
+        ctx.DocumentConversionManager.promises.convertProjectToDocument.resolves(
+          {
+            conversionId: '12345678-1234-4234-8234-123456789012',
+            buildId: '0123456789a-0123456789abcdef',
+            file: 'output.zip',
+          }
+        )
+        ctx.DocumentConversionManager.promises.streamConvertedProjectDocument.rejects(
+          error
+        )
+        await ctx.ProjectDownloadsController.exportProjectConversion(
+          ctx.req,
+          ctx.res,
+          ctx.next
+        )
+        sinon.assert.calledWithExactly(ctx.next, error)
+        expect(ctx.next.firstCall.args[0]).to.equal(error)
+        expect(ctx.res.send).not.toHaveBeenCalled()
+      })
+    }
+
+    for (const status of [403, 422, 500]) {
+      it(`should preserve upstream HTTP ${status} errors`, async function (ctx) {
+        const error = ctx.upstreamError(status)
+        ctx.DocumentConversionManager.promises.streamConvertedProjectDocument.rejects(
+          error
+        )
+        await ctx.download()
+        sinon.assert.calledWithExactly(ctx.next, error)
+        expect(ctx.next.firstCall.args[0]).to.equal(error)
+        expect(ctx.res.send).not.toHaveBeenCalled()
+        sinon.assert.notCalled(ctx.res.attachment)
+      })
+    }
+
+    for (const code of ['ECONNRESET', 'ETIMEDOUT']) {
+      it(`should preserve ${code} failures`, async function (ctx) {
+        const error = Object.assign(new Error(code), { code })
+        ctx.DocumentConversionManager.promises.streamConvertedProjectDocument.rejects(
+          error
+        )
+        await ctx.download()
+        sinon.assert.calledWithExactly(ctx.next, error)
+        expect(ctx.next.firstCall.args[0]).to.equal(error)
+        expect(ctx.res.send).not.toHaveBeenCalled()
+      })
+    }
+
+    it('should not classify an ordinary status-shaped error', async function (ctx) {
+      const error = Object.assign(new Error('ordinary'), {
+        response: { status: 404 },
+      })
+      ctx.DocumentConversionManager.promises.streamConvertedProjectDocument.rejects(
+        error
+      )
+      await ctx.download()
+      sinon.assert.calledWithExactly(ctx.next, error)
+      expect(ctx.next.firstCall.args[0]).to.equal(error)
+      expect(ctx.res.send).not.toHaveBeenCalled()
+    })
+
+    it('should preserve project lookup HTTP 404 errors without fetching artifacts', async function (ctx) {
+      const error = ctx.upstreamError(404)
+      ctx.ProjectGetter.promises.getProject.rejects(error)
+      await ctx.download()
+      sinon.assert.calledWithExactly(ctx.next, error)
+      expect(ctx.next.firstCall.args[0]).to.equal(error)
+      sinon.assert.notCalled(
+        ctx.DocumentConversionManager.promises.streamConvertedProjectDocument
+      )
+      expect(ctx.res.send).not.toHaveBeenCalled()
+    })
+
+    it('should preserve later pipeline HTTP 404 errors', async function (ctx) {
+      const error = ctx.upstreamError(404)
+      ctx.pipeline.rejects(error)
+      await ctx.download()
+      sinon.assert.calledWithExactly(ctx.next, error)
+      expect(ctx.next.firstCall.args[0]).to.equal(error)
+      expect(ctx.res.send).not.toHaveBeenCalled()
+    })
+
+    it('should preserve prepared DOCX upstream 404 errors', async function (ctx) {
+      const error = ctx.upstreamError(404)
+      ctx.req.params.type = 'docx'
+      ctx.req.params.file = 'output.docx'
+      ctx.DocumentConversionManager.promises.streamConvertedProjectDocument.rejects(
+        error
+      )
+      await ctx.download()
+      sinon.assert.calledWithExactly(ctx.next, error)
+      expect(ctx.next.firstCall.args[0]).to.equal(error)
+      expect(ctx.res.send).not.toHaveBeenCalled()
+    })
+
+    for (const field of ['conversionId', 'buildId', 'Project_id', 'file']) {
+      it(`should reject malformed ${field} before artifact lookup`, async function (ctx) {
+        ctx.req.params[field] = field === 'file' ? '../output.zip' : 'invalid'
+        await ctx.download()
+        sinon.assert.calledOnce(ctx.next)
+        sinon.assert.notCalled(
+          ctx.DocumentConversionManager.promises.streamConvertedProjectDocument
+        )
+        expect(ctx.res.send).not.toHaveBeenCalled()
+      })
+    }
+  })
 })
