@@ -311,14 +311,24 @@ body.
 
 The proxy answers 403 to every URL that ends in `.log`, as the Core Rule Set
 does for its restricted extensions (`.log`, `.bak`, `.sql`, `.ini`, `.conf`
-and others). The editor fetches the compile log as `…/output/output.log`, so
-on the public address the logs pane is empty, LaTeX errors and warnings are
-not shown, and the project health panel says the compile log could not be
-read. The PDF and the other output files are not affected. Measured on 11
-December 2026 (`doc/testing/release-hostname-checks.md`).
+and others). Measured on 11 December 2026
+(`doc/testing/release-hostname-checks.md`), this previously left the editor's
+logs pane empty and prevented the project health panel from reading the log.
+The PDF and the other output files are not affected.
 
-The change for DCS, loaded before the Core Rule Set: allow `.log` only for
-compile output.
+The app works around this proxy block by serving the compile log at a
+non-`.log` URL while keeping the logical output filename `output.log`:
+
+- Compile responses rewrite the `output.log` URL from `…/output/output.log` to
+  `…/compile-log` (`/project/:Project_id/build/:build_id/compile-log` and
+  `/project/:Project_id/user/:user_id/build/:build_id/compile-log`).
+- Cached build downloads use the
+  `/download/project/:Project_id/build/:editorBuildId/output/cached/compile-log`
+  alias, which resolves back to `output.log` internally.
+
+The raw `…/output/output.log` path still returns `403 Apache` at the proxy.
+If DCS later wants to allow `.log` for compile output directly, load a rule
+before the Core Rule Set:
 
 ```apache
 SecRule REQUEST_FILENAME "@rx ^/(download/)?project/[0-9a-f]{24}/(user/[0-9a-f]{24}/)?build/[0-9a-f-]+/output/output\.log$" \
@@ -337,6 +347,16 @@ done
 
 Today `output.log` prints `403 Apache` and `output.aux` an answer from the
 app's nginx. After the change both come from nginx.
+
+## Real-time transport
+
+The Institute proxy answers 403 (`Apache`) to `POST /socket.io/1/xhr-polling/...`
+while allowing `GET /socket.io/1/` handshakes and WebSocket upgrades.
+`services/real-time` and the editor's connection manager therefore offer and
+use `websocket` only (without falling back to `xhr-polling` after repeated
+WebSocket failures, which previously left the editor stuck on a blocked
+transport), and `operations/smoke-check.py`'s test-account editor row
+connects over WebSocket.
 
 ## Rollback limits
 

@@ -1,6 +1,11 @@
 import { zz } from '@overleaf/validation-tools'
 import Settings from '@overleaf/settings'
 
+export const COMPILE_LOG_FILE = 'output.log'
+export const COMPILE_LOG_ALIAS = 'compile-log'
+
+const COMPILE_LOG_OUTPUT_SUFFIX = `/output/${COMPILE_LOG_FILE}`
+
 // Build zod schema once and use it below.
 const schema = {
   compileBackendClass: zz.compileBackendClass(),
@@ -82,4 +87,42 @@ export function getFilePath(projectIdOrSubmissionId, userId, buildId, file) {
   }
   path += `/build/${buildId}/output/${file}`
   return path
+}
+
+/**
+ * Return the public filename segment for an output file, aliasing
+ * `output.log` to `compile-log` so public URLs do not end in `.log`.
+ *
+ * @param {string} path
+ * @return {string}
+ */
+export function getPublicOutputFilename(path) {
+  return path === COMPILE_LOG_FILE ? COMPILE_LOG_ALIAS : path
+}
+
+/**
+ * Rewrite an output file's CLSI pathname for public browser access.
+ *
+ * @param {string} path
+ * @param {string} pathname
+ * @return {string}
+ */
+export function rewriteOutputFilePathname(path, pathname) {
+  if (
+    path === COMPILE_LOG_FILE &&
+    pathname.endsWith(COMPILE_LOG_OUTPUT_SUFFIX)
+  ) {
+    return `${pathname.slice(0, -COMPILE_LOG_OUTPUT_SUFFIX.length)}/${COMPILE_LOG_ALIAS}`
+  }
+  return pathname
+}
+
+/**
+ * Resolve a public output filename or alias back to the real output file name.
+ *
+ * @param {string} filename
+ * @return {string}
+ */
+export function resolveOutputFilename(filename) {
+  return filename === COMPILE_LOG_ALIAS ? COMPILE_LOG_FILE : filename
 }

@@ -138,5 +138,20 @@ describe('ClsiCacheController', function () {
       expect(response.statusCode).to.equal(200)
       expect(body).to.equal('mock-blg-bytes')
     })
+
+    it('should return the cached compile log via the compile-log alias', async function () {
+      MockClsiCache.addEntry(
+        `/project/${projectId}/user/${owner.id}/build/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa-1111111-2222222/search/output/output.log`,
+        { content: 'mock-log-bytes', contentType: 'text/plain' }
+      )
+      const { response, body } = await owner.doRequest('get', {
+        url: `/download/project/${projectId}/build/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa-1111111-2222222/output/cached/compile-log`,
+      })
+      expect(response.statusCode).to.equal(200)
+      expect(body).to.equal('mock-log-bytes')
+      expect(response.headers['content-disposition']).to.equal(
+        'attachment; filename="output.log"'
+      )
+    })
   })
 })

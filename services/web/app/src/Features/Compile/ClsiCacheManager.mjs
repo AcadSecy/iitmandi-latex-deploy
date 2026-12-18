@@ -14,6 +14,10 @@ import ClsiManager from './ClsiManager.mjs'
 import Crypto from 'node:crypto'
 import ClsiCookieManagerFactory from './ClsiCookieManager.mjs'
 import { ObjectId } from '../../infrastructure/mongodb.mjs'
+import {
+  getPublicOutputFilename,
+  rewriteOutputFilePathname,
+} from './ClsiURLHelpers.mjs'
 
 const ClsiCookieManager = ClsiCookieManagerFactory(
   Settings.apis.clsi?.backendGroupName
@@ -142,17 +146,75 @@ async function tryGetLatestCompileResult(projectId, userId, signal) {
     throw new ResourceGoneError()
   }
 
+  const outputFiles = buildCachedOutputFiles({
+    projectId,
+    userId,
+    editorId,
+    buildId,
+    allFiles,
+    clsiServerId,
+    clsiCacheShard,
+    size,
+    ranges,
+    contentId,
+  })
+
+  return {
+    allFiles,
+    zone,
+    outputFiles,
+    compileGroup,
+    clsiServerId,
+    clsiCacheShard,
+    options,
+    stats,
+    timings,
+  }
+}
+
+/**
+ * Build the `outputFiles` list returned for a cached compile result.
+ *
+ * @param {{
+ *   projectId: string,
+ *   userId: string | null | undefined,
+ *   editorId: string,
+ *   buildId: string,
+ *   allFiles: string[],
+ *   clsiServerId: string,
+ *   clsiCacheShard: string,
+ *   size: number,
+ *   ranges: unknown,
+ *   contentId: string,
+ * }} opts
+ * @return {Array<Record<string, unknown>>}
+ */
+function buildCachedOutputFiles({
+  projectId,
+  userId,
+  editorId,
+  buildId,
+  allFiles,
+  clsiServerId,
+  clsiCacheShard,
+  size,
+  ranges,
+  contentId,
+}) {
   let baseURL = `/project/${projectId}`
   if (userId) {
     baseURL += `/user/${userId}`
   }
 
-  const outputFiles = allFiles
+  return allFiles
     .filter(path => path !== 'output.overleaf.json' && path !== 'output.tar.gz')
     .map(path => {
       const f = {
-        url: `${baseURL}/build/${editorId}-${buildId}/output/${path}`,
-        downloadURL: `/download/project/${projectId}/build/${editorId}-${buildId}/output/cached/${path}`,
+        url: rewriteOutputFilePathname(
+          path,
+          `${baseURL}/build/${editorId}-${buildId}/output/${path}`
+        ),
+        downloadURL: `/download/project/${projectId}/build/${editorId}-${buildId}/output/cached/${getPublicOutputFilename(path)}`,
         build: buildId,
         path,
         type: path.split('.').pop(),
@@ -174,18 +236,6 @@ async function tryGetLatestCompileResult(projectId, userId, signal) {
       }
       return f
     })
-
-  return {
-    allFiles,
-    zone,
-    outputFiles,
-    compileGroup,
-    clsiServerId,
-    clsiCacheShard,
-    options,
-    stats,
-    timings,
-  }
 }
 
 /**
@@ -346,6 +396,7 @@ async function createTemplateClsiCache({
 }
 
 export default {
+  buildCachedOutputFiles,
   getLatestBuildFromCache,
   getLatestCompileResult,
   prepareClsiCache,

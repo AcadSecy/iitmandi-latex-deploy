@@ -695,6 +695,20 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
     CompileController.getOutputZipFromClsi
   )
 
+  // Proxy-safe alias for output.log (campus reverse proxy blocks .log URLs)
+  webRouter.get(
+    '/project/:Project_id/build/:build_id/compile-log',
+    rateLimiterMiddlewareOutputFiles,
+    AuthorizationMiddleware.ensureUserCanReadProject,
+    CompileController.getCompileLogFromClsi
+  )
+  webRouter.get(
+    '/project/:Project_id/user/:user_id/build/:build_id/compile-log',
+    rateLimiterMiddlewareOutputFiles,
+    AuthorizationMiddleware.ensureUserCanReadProject,
+    CompileController.getCompileLogFromClsi
+  )
+
   // direct url access to output files for a specific build
   webRouter.get(
     '/project/:Project_id/build/:build_id/output/:file(.+)',

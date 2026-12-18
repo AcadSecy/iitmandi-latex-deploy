@@ -15,14 +15,22 @@ import { MeteredStream } from '@overleaf/stream-utils'
 import Metrics from '@overleaf/metrics'
 import { z, zz } from '@overleaf/validation-tools'
 import { parseReq } from '../../infrastructure/Validation.mjs'
+import { COMPILE_LOG_ALIAS, resolveOutputFilename } from './ClsiURLHelpers.mjs'
+
+const cachedFilenameSchema = zz
+  .filepath()
+  .refine(
+    s => s === COMPILE_LOG_ALIAS || ClsiCacheHandler.isAllowedFilename(s),
+    {
+      message: 'path is not allowed',
+    }
+  )
 
 const downloadFromCacheSchema = z.object({
   params: z.strictObject({
     Project_id: zz.objectId(),
     editorBuildId: zz.editorBuildId(),
-    filename: zz.filepath().refine(s => ClsiCacheHandler.isAllowedFilename(s), {
-      message: 'path is not allowed',
-    }),
+    filename: cachedFilenameSchema,
   }),
 })
 
@@ -32,9 +40,7 @@ const downloadFromCacheFallbackSchema = z.object({
   params: z.object({
     Project_id: zz.objectId(),
     editorBuildId: zz.editorBuildId(),
-    filename: zz.filepath().refine(s => ClsiCacheHandler.isAllowedFilename(s), {
-      message: 'path is not allowed',
-    }),
+    filename: cachedFilenameSchema,
   }),
 })
 
@@ -62,7 +68,7 @@ async function downloadFromCache(req, res) {
     res,
     projectId,
     editorBuildId,
-    filename
+    resolveOutputFilename(filename)
   )
 }
 

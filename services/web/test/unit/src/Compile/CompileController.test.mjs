@@ -1569,6 +1569,181 @@ describe('CompileController', function () {
     })
   })
 
+  describe('getCompileLogFromClsi', function () {
+    beforeEach(function (ctx) {
+      ctx.clsiServerId = 'clsi-server-1'
+      ctx.req.params = {
+        Project_id: ctx.projectId,
+        build_id: ctx.build_id,
+      }
+      ctx.req.query = { clsiserverid: ctx.clsiServerId }
+      ctx.req.session = {}
+      ctx.req.method = 'GET'
+    })
+
+    describe('when output.log exists', function () {
+      beforeEach(async function (ctx) {
+        await ctx.CompileController.getCompileLogFromClsi(
+          ctx.req,
+          ctx.res,
+          ctx.next
+        )
+      })
+
+      it('should open a request to the CLSI download host for output.log', function (ctx) {
+        ctx.fetchUtils.fetchStreamWithResponse.should.have.been.calledWith(
+          `${ctx.settings.apis.clsi.downloadHost}/project/${ctx.projectId}/user/${ctx.user_id}/build/${ctx.build_id}/output/output.log?clsiserverid=${ctx.clsiServerId}`
+        )
+      })
+
+      it('should pass the response stream on to the client', function (ctx) {
+        ctx.pipeline.should.have.been.calledWith(ctx.clsiStream, ctx.res)
+      })
+    })
+
+    describe('with the user_id param and frontend query params', function () {
+      beforeEach(async function (ctx) {
+        ctx.req.params.user_id = ctx.user_id
+        ctx.req.query = {
+          clsiserverid: ctx.clsiServerId,
+          editorId: '0e546f78-928e-4e8a-b5ea-3136ccf1dc53',
+          compileGroup: 'priority',
+          enable_pdf_caching: 'true',
+        }
+        await ctx.CompileController.getCompileLogFromClsi(
+          ctx.req,
+          ctx.res,
+          ctx.next
+        )
+      })
+
+      it('should accept the params without calling next with an error', function (ctx) {
+        ctx.next.should.not.have.been.called
+      })
+
+      it('should proxy to the CLSI download host for output.log', function (ctx) {
+        ctx.fetchUtils.fetchStreamWithResponse.should.have.been.calledWith(
+          `${ctx.settings.apis.clsi.downloadHost}/project/${ctx.projectId}/user/${ctx.user_id}/build/${ctx.build_id}/output/output.log?clsiserverid=${ctx.clsiServerId}`
+        )
+      })
+    })
+
+    describe('when the buildId is invalid', function () {
+      beforeEach(async function (ctx) {
+        ctx.req.params.build_id = '../..'
+        ctx.next = sinon.stub()
+        await ctx.CompileController.getCompileLogFromClsi(
+          ctx.req,
+          ctx.res,
+          ctx.next
+        )
+      })
+
+      it('should reject the request', function (ctx) {
+        ctx.next.should.have.been.calledWithMatch({
+          name: 'InvalidParamsError',
+          zodError: asZodError({
+            origin: 'string',
+            code: 'invalid_format',
+            format: 'regex',
+            pattern: '/^[0-9a-f]+-[0-9a-f]+$/',
+            path: ['params', 'build_id'],
+            message: 'invalid buildId',
+          }),
+        })
+      })
+
+      it('should not open a request to CLSI', function (ctx) {
+        ctx.fetchUtils.fetchStreamWithResponse.should.not.have.been.called
+      })
+    })
+
+    describe('with an invalid enable_pdf_caching query param', function () {
+      beforeEach(async function (ctx) {
+        ctx.req.query = {
+          clsiserverid: ctx.clsiServerId,
+          enable_pdf_caching: 'notabool',
+        }
+        ctx.next = sinon.stub()
+        await ctx.CompileController.getCompileLogFromClsi(
+          ctx.req,
+          ctx.res,
+          ctx.next
+        )
+      })
+
+      it('should reject the request', function (ctx) {
+        ctx.next.should.have.been.calledWithMatch({
+          name: 'InvalidRequestError',
+          zodError: asZodError({
+            code: 'invalid_value',
+            expected: 'stringbool',
+            values: [
+              'true',
+              '1',
+              'yes',
+              'on',
+              'y',
+              'enabled',
+              'false',
+              '0',
+              'no',
+              'off',
+              'n',
+              'disabled',
+            ],
+            path: ['query', 'enable_pdf_caching'],
+            message:
+              'Invalid option: expected one of "true"|"1"|"yes"|"on"|"y"|"enabled"|"false"|"0"|"no"|"off"|"n"|"disabled"',
+          }),
+        })
+      })
+
+      it('should not open a request to CLSI', function (ctx) {
+        ctx.fetchUtils.fetchStreamWithResponse.should.not.have.been.called
+      })
+    })
+
+    describe('when output.log does not exist on CLSI and editorId is set', function () {
+      beforeEach(async function (ctx) {
+        ctx.editorId = '0e546f78-928e-4e8a-b5ea-3136ccf1dc53'
+        ctx.req.query = {
+          clsiserverid: ctx.clsiServerId,
+          editorId: ctx.editorId,
+        }
+        ctx.clsiURL = `${ctx.settings.apis.clsi.downloadHost}/project/${ctx.projectId}/user/${ctx.user_id}/build/${ctx.build_id}/output/output.log?clsiserverid=${ctx.clsiServerId}`
+        ctx.fetchUtils.fetchStreamWithResponse.rejects(
+          new RequestFailedError(
+            ctx.clsiURL,
+            { method: 'GET' },
+            { status: 404 }
+          )
+        )
+        await ctx.CompileController.getCompileLogFromClsi(
+          ctx.req,
+          ctx.res,
+          ctx.next
+        )
+      })
+
+      it('should open a request to the CLSI', function (ctx) {
+        ctx.fetchUtils.fetchStreamWithResponse.should.have.been.calledWith(
+          ctx.clsiURL
+        )
+      })
+
+      it('should fall back to clsi-cache with output.log', function (ctx) {
+        ctx.ClsiCacheController._downloadFromCacheWithParams.should.have.been.calledWith(
+          ctx.req,
+          ctx.res,
+          ctx.projectId,
+          `${ctx.editorId}-${ctx.build_id}`,
+          'output.log'
+        )
+      })
+    })
+  })
+
   describe('deleteAuxFiles', function () {
     beforeEach(async function (ctx) {
       ctx.CompileManager.promises.deleteAuxFiles = sinon.stub().resolves()

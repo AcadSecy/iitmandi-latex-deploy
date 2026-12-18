@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import sinon from 'sinon'
+import { Headers } from 'node-fetch'
+import { ReadableString } from '@overleaf/stream-utils'
+import { RequestFailedError } from '@overleaf/fetch-utils'
 import MockRequest from '../helpers/MockRequest.mjs'
 import MockResponse from '../helpers/MockResponse.mjs'
 import {
@@ -41,6 +44,25 @@ describe('ClsiCacheController', function () {
     ctx.ProjectGetter = {
       promises: { getProject: sinon.stub().resolves({ name: 'project' }) },
     }
+    ctx.pipeline = sinon.stub().resolves()
+    ctx.fetchUtils = {
+      fetchStreamWithResponse: sinon.stub().resolves({
+        stream: new ReadableString('mock-log-bytes'),
+        response: {
+          status: 200,
+          headers: new Headers({
+            'Content-Length': '14',
+            'Content-Type': 'text/plain',
+          }),
+        },
+      }),
+      RequestFailedError,
+    }
+
+    vi.doMock('node:stream/promises', () => ({
+      pipeline: ctx.pipeline,
+    }))
+    vi.doMock('@overleaf/fetch-utils', () => ctx.fetchUtils)
 
     vi.doMock('../../../../app/src/Features/Compile/ClsiCacheHandler', () => ({
       default: ctx.ClsiCacheHandler,
@@ -147,6 +169,45 @@ describe('ClsiCacheController', function () {
 
     it('should reject a filename rejected by ClsiCacheHandler', async function (ctx) {
       ctx.ClsiCacheHandler.isAllowedFilename.returns(false)
+      await expect(ctx.controller.downloadFromCache(ctx.req, ctx.res)).to.be
+        .rejected
+      ctx.ClsiCacheHandler.getOutputFile.called.should.equal(false)
+    })
+
+    it('should accept compile-log and resolve it to output.log', async function (ctx) {
+      ctx.ClsiCacheHandler.isAllowedFilename.withArgs('compile-log').returns(
+        false
+      )
+      ctx.ClsiCacheHandler.getOutputFile.resolves({
+        location: 'https://cache.example.com/output.log',
+      })
+      ctx.res.attachment = sinon.stub()
+      ctx.req.params.filename = 'compile-log'
+
+      await ctx.controller.downloadFromCache(ctx.req, ctx.res)
+
+      ctx.ClsiCacheHandler.getOutputFile
+        .calledWith(
+          ctx.projectId,
+          ctx.userId,
+          ctx.editorBuildId,
+          'output.log',
+          sinon.match.instanceOf(AbortSignal)
+        )
+        .should.equal(true)
+      ctx.res.attachment.calledWith('output.log').should.equal(true)
+      ctx.ClsiCacheHandler.getEgressLabel
+        .calledWith('output.log')
+        .should.equal(true)
+    })
+
+    it('should reject nested or traversal compile-log filenames', async function (ctx) {
+      ctx.ClsiCacheHandler.isAllowedFilename.returns(false)
+      ctx.req.params.filename = '../compile-log'
+      await expect(ctx.controller.downloadFromCache(ctx.req, ctx.res)).to.be
+        .rejected
+
+      ctx.req.params.filename = 'sub/compile-log'
       await expect(ctx.controller.downloadFromCache(ctx.req, ctx.res)).to.be
         .rejected
       ctx.ClsiCacheHandler.getOutputFile.called.should.equal(false)

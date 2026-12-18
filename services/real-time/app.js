@@ -86,7 +86,8 @@ io.configure(function () {
   // See http://answers.dotcloud.com/question/578/problem-with-websocket-over-ssl-in-safari-with
   io.set('match origin protocol', true)
 
-  io.set('transports', ['websocket', 'xhr-polling'])
+  // The Institute proxy refuses xhr-polling POSTs; WebSocket is the supported transport.
+  io.set('transports', ['websocket'])
 
   if (Settings.allowedCorsOrigins) {
     // Create a regex for matching origins, allowing wildcard subdomains

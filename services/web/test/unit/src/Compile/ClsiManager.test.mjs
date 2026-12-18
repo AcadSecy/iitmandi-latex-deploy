@@ -342,6 +342,12 @@ describe('ClsiManager', function () {
             type: 'log',
             build: buildId,
           },
+          {
+            url: `/project/${ctx.project_id}/user/${ctx.user_id}/build/${buildId}/output/output.aux`,
+            path: 'output.aux',
+            type: 'aux',
+            build: buildId,
+          },
         ]
         ctx.responseBody.compile.outputFiles = ctx.outputFiles.map(
           outputFile => ({
@@ -437,6 +443,67 @@ describe('ClsiManager', function () {
         expect(ctx.result.outputFiles.map(f => f.path)).to.have.members(
           ctx.outputFiles.map(f => f.path)
         )
+      })
+
+      it('should rewrite only output.log to the compile-log URL', function (ctx) {
+        const logFile = ctx.result.outputFiles.find(
+          f => f.path === 'output.log'
+        )
+        const pdfFile = ctx.result.outputFiles.find(
+          f => f.path === 'output.pdf'
+        )
+        const auxFile = ctx.result.outputFiles.find(
+          f => f.path === 'output.aux'
+        )
+        expect(logFile).to.deep.include({
+          path: 'output.log',
+          type: 'log',
+          build: buildId,
+          url: `/project/${ctx.project_id}/user/${ctx.user_id}/build/${buildId}/compile-log`,
+        })
+        expect(pdfFile.url).to.equal(
+          `/project/${ctx.project_id}/user/${ctx.user_id}/build/${buildId}/output/output.pdf`
+        )
+        expect(auxFile.url).to.equal(
+          `/project/${ctx.project_id}/user/${ctx.user_id}/build/${buildId}/output/output.aux`
+        )
+      })
+
+      it('should preserve a prefix without user_id and strip query params when rewriting output.log', async function (ctx) {
+        ctx.responseBody.compile.outputFiles = [
+          {
+            url: `http://${CLSI_HOST}/project/${ctx.project._id}/build/${buildId}/output/output.log?clsiserverid=clsi-1`,
+            path: 'output.log',
+            type: 'log',
+            build: buildId,
+          },
+          {
+            url: `http://${CLSI_HOST}/project/${ctx.project._id}/build/${buildId}/output/output.pdf?clsiserverid=clsi-1`,
+            path: 'output.pdf',
+            type: 'pdf',
+            build: buildId,
+          },
+        ]
+        const result = await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          null,
+          {
+            compileBackendClass: 'free',
+            compileGroup: 'standard',
+            timeout: ctx.timeout,
+          }
+        )
+        expect(
+          result.outputFiles.find(f => f.path === 'output.log')
+        ).to.deep.include({
+          path: 'output.log',
+          type: 'log',
+          url: `/project/${ctx.project._id}/build/${buildId}/compile-log`,
+        })
+        expect(
+          result.outputFiles.find(f => f.path === 'output.pdf').url
+        ).to.equal(`/project/${ctx.project._id}/build/${buildId}/output/output.pdf`)
       })
 
       it('should return the buildId', function (ctx) {
@@ -1609,6 +1676,12 @@ describe('ClsiManager', function () {
             type: 'log',
             build: '1234-5678',
           },
+          {
+            url: `/project/${ctx.submissionId}/build/1234-5678/output/output.aux`,
+            path: 'output.aux',
+            type: 'aux',
+            build: '1234-5678',
+          },
         ]
         ctx.responseBody.compile.outputFiles = ctx.outputFiles.map(
           outputFile => ({
@@ -1649,6 +1722,30 @@ describe('ClsiManager', function () {
         expect(ctx.result.status).to.equal('success')
         expect(ctx.result.outputFiles.map(f => f.path)).to.have.members(
           ctx.outputFiles.map(f => f.path)
+        )
+      })
+
+      it('should rewrite only output.log to the compile-log URL', function (ctx) {
+        const logFile = ctx.result.outputFiles.find(
+          f => f.path === 'output.log'
+        )
+        const pdfFile = ctx.result.outputFiles.find(
+          f => f.path === 'output.pdf'
+        )
+        const auxFile = ctx.result.outputFiles.find(
+          f => f.path === 'output.aux'
+        )
+        expect(logFile).to.deep.include({
+          path: 'output.log',
+          type: 'log',
+          build: '1234-5678',
+          url: `/project/${ctx.submissionId}/build/1234-5678/compile-log`,
+        })
+        expect(pdfFile.url).to.equal(
+          `/project/${ctx.submissionId}/build/1234-5678/output/output.pdf`
+        )
+        expect(auxFile.url).to.equal(
+          `/project/${ctx.submissionId}/build/1234-5678/output/output.aux`
         )
       })
     })

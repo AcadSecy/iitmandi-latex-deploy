@@ -24,7 +24,7 @@ SHA = '013c3b7d01d6b4353c2b1f3ac967c5a3564f3003'
 DIGEST = 'sha256:' + 'c1' * 32
 PROJECT = '0123456789abcdef01234567'
 DOC = 'fedcba9876543210fedcba98'
-HANDSHAKE = b'm-ws9yskqPrHnEGhUvQM:60:60:websocket,xhr-polling'
+HANDSHAKE = b'm-ws9yskqPrHnEGhUvQM:60:60:websocket'
 NGINX_502 = b'<html><head><title>502 Bad Gateway</title></head></html>'
 SID = 'm-ws9yskqPrHnEGhUvQM'
 
@@ -52,20 +52,36 @@ class FakeHttp:
     """Answers by method and address prefix; the first matching route wins."""
 
     def __init__(self, routes):
-        self.routes, self.calls = routes, []
+        self.routes, self.calls, self.cookies = routes, [], {}
 
     def request(self, method, url, data=None, headers=None, timeout=None):
         self.calls.append((method, url, data, headers or {}))
         for m, prefix, answer in self.routes:
             if m == method and url.startswith(prefix):
-                return answer(url, data, headers or {}) if callable(answer) else answer
+                r = answer(url, data, headers or {}) if callable(answer) else answer
+                set_cookie = r.headers.get('set-cookie')
+                if set_cookie:
+                    name, _, rest = set_cookie.partition('=')
+                    self.cookies[name.strip()] = rest.partition(';')[0].strip()
+                return r
         return s.Response(404, b'not found')
+
+    def cookie_header(self, url):
+        if not self.cookies:
+            return None
+        return '; '.join(f'{k}={v}' for k, v in self.cookies.items())
 
 
 class FakeWebSocket:
-    def __init__(self, status=101, messages=LOGGED_OUT, error=None):
+    def __init__(self, status=101, messages=LOGGED_OUT, error=None, on_send=None):
         self.status, self.open = status, status == 101
         self.messages, self.error, self.closed = list(messages), error, False
+        self.on_send, self.sent = on_send, []
+
+    def send(self, opcode, payload=b''):
+        self.sent.append((opcode, payload))
+        if self.on_send:
+            self.on_send(opcode, payload, self)
 
     def receive(self):
         if self.messages:
@@ -411,12 +427,18 @@ class FakeEditor:
     """The web and real-time answers a browser gets while it opens and edits a document."""
 
     PDF_URL = f'/project/{PROJECT}/user/{"a" * 24}/build/19a1-2b3c/output/output.pdf'
+    SESSION_COOKIE = 'overleaf_session2=smoke-session'
 
-    def __init__(self, reject=None, projects=(), drop=False, compiled='success', pdf=b'%PDF-1.5\n' + b'x' * 4096):
-        self.version, self.queue, self.reject, self.drop = 7, [], reject, drop
+    def __init__(self, reject=None, projects=(), drop=False, compiled='success',
+                 pdf=b'%PDF-1.5\n' + b'x' * 4096, handshake=HANDSHAKE,
+                 ws_status=101, ws_error=None, drop_error=None):
+        self.version, self.reject, self.drop = 7, reject, drop
         self.projects, self.created, self.applied = list(projects), 0, []
-        self.handshakes, self.connected, self.disconnected, self.logged_out = [], False, False, 0
+        self.handshakes, self.logged_out = [], 0
         self.posted_logins, self.compiles, self.compiled, self.pdf = [], [], compiled, pdf
+        self.handshake_body, self.ws_status, self.ws_error, self.drop_error = (
+            handshake, ws_status, ws_error, drop_error)
+        self.ws_connections, self.sent_packets, self.ws = [], [], None
 
     def client(self):
         return FakeHttp([
@@ -429,8 +451,6 @@ class FakeEditor:
             ('POST', PUBLIC + f'/project/{PROJECT}/compile', self.compile),
             ('GET', PUBLIC + self.PDF_URL, lambda *a: s.Response(200, self.pdf)),
             ('GET', PUBLIC + '/project', s.Response(200, b'<meta name="ol-csrfToken" content="token-2">')),
-            ('GET', PUBLIC + '/socket.io/1/xhr-polling/', self.poll),
-            ('POST', PUBLIC + '/socket.io/1/xhr-polling/', self.post),
             ('GET', PUBLIC + '/socket.io/1/?', self.handshake),
             ('GET', PUBLIC + '/status', s.Response(200, b'web is alive (web)')),
             ('GET', PUBLIC + '/report-problem/email', s.Response(302, b'', {'Location': 'mailto:x'})),
@@ -439,7 +459,8 @@ class FakeEditor:
 
     def login(self, url, data, headers):
         self.posted_logins.append(json.loads(data))
-        return s.Response(200, b'{"redir":"/project"}')
+        return s.Response(200, b'{"redir":"/project"}',
+                          {'Set-Cookie': f'{self.SESSION_COOKIE}; Path=/; HttpOnly'})
 
     def logout(self, url, data, headers):
         self.logged_out += 1
@@ -458,64 +479,76 @@ class FakeEditor:
         return s.Response(200, json.dumps({'project_id': PROJECT}).encode())
 
     def handshake(self, url, data, headers):
-        self.handshakes.append(urllib.parse.parse_qs(urllib.parse.urlsplit(url).query))
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+        self.handshakes.append(query)
+        if 'projectId' in query:
+            return s.Response(200, self.handshake_body)
         return s.Response(200, HANDSHAKE)
 
-    def poll(self, url, data, headers):
-        if 'disconnect=1' in url:
-            self.disconnected = True
-            return s.Response(200, b'')
-        if self.drop and self.connected:
-            return s.Response(200, b'7:::1+0')
-        if not self.connected:
-            self.connected = True
-            if self.drop:
-                return s.Response(200, b'1::')
-            if self.reject:
-                event = {'name': 'connectionRejected', 'args': [{'message': self.reject}]}
-            else:
-                project = {'_id': PROJECT, 'rootDoc_id': DOC, 'name': 'Smoke check'}
-                event = {'name': 'joinProjectResponse',
-                         'args': [{'publicId': 'P.x', 'project': project, 'permissionsLevel': 'owner',
-                                   'protocolVersion': 2}]}
-            return s.Response(200, frame('1::', '5:::' + json.dumps(event)))
-        packets, self.queue = self.queue or ['8::'], []
-        return s.Response(200, frame(*packets) if len(packets) > 1 else packets[0].encode())
+    def open_socket(self, url, headers=None, timeout=10):
+        if 'projectId=' not in url:
+            return FakeWebSocket()
+        if self.ws_error is not None:
+            raise self.ws_error
+        self.ws_connections.append((url, headers or {}, timeout))
+        if self.ws_status != 101:
+            self.ws = FakeWebSocket(status=self.ws_status, messages=())
+            return self.ws
+        if self.drop:
+            messages = ['1::']
+        elif self.reject:
+            messages = ['1::', rejected(self.reject), '0::']
+        else:
+            project = {'_id': PROJECT, 'rootDoc_id': DOC, 'name': 'Smoke check'}
+            event = {'name': 'joinProjectResponse',
+                     'args': [{'publicId': 'P.x', 'project': project, 'permissionsLevel': 'owner',
+                               'protocolVersion': 2}]}
+            messages = ['1::', '5:::' + json.dumps(event)]
+        self.ws = FakeWebSocket(status=101, messages=messages, error=self.drop_error, on_send=self.on_send)
+        return self.ws
 
-    def post(self, url, data, headers):
-        packet = data.decode()
+    def on_send(self, opcode, payload, ws):
+        assert opcode == 1, f'expected text WebSocket frame (opcode 1), got {opcode}'
+        packet = payload.decode('utf-8')
+        self.sent_packets.append(packet)
         if packet == '2::':
-            return s.Response(200, b'1')
+            return
         head, _, body = packet.partition('::')
         ack = head.split(':')[1].rstrip('+')
         event = json.loads(body)
         if event['name'] == 'joinDoc':
-            self.queue.append(f'6:::{ack}+' + json.dumps(
+            ws.messages.append(f'6:::{ack}+' + json.dumps(
                 [None, ['\\documentclass{article}', 'Ünïcode ✓ 😀'], self.version, [], {},
                  'sharejs-text-ot', {'canSkipLeaveDoc': True}]))
         elif event['name'] == 'applyOtUpdate':
             doc, update = event['args']
             assert update['v'] == self.version, (update, self.version)
             self.applied.append(update['op'][0])
-            self.queue.append('2::')  # a heartbeat in between
-            self.queue.append('5:::' + json.dumps({'name': 'otUpdateApplied',
-                                                   'args': [{'v': self.version, 'doc': doc}]}))
-            self.queue.append(f'6:::{ack}+[]')
+            ws.messages.append('2::')  # a heartbeat in between
+            ws.messages.append('5:::' + json.dumps({'name': 'otUpdateApplied',
+                                                    'args': [{'v': self.version, 'doc': doc}]}))
+            ws.messages.append(f'6:::{ack}+[]')
             self.version += 1
-        return s.Response(200, b'1')
 
 
 class EditorSessionTest(unittest.TestCase):
     ENV = {'SMOKE_EMAIL': 'smoke@iitmandi-latex.test', 'SMOKE_PASSWORD': 'generated-secret'}
 
     def setUp(self):
+        self.editor = None
         # no network in unit tests
         for p in (patch.object(s, 'certificate_expiry', return_value=s.now() + dt.timedelta(days=120)),
-                  patch.object(s, 'websocket', side_effect=FakeSockets())):
+                  patch.object(s, 'websocket', side_effect=self.open_socket)):
             p.start()
             self.addCleanup(p.stop)
 
+    def open_socket(self, url, headers=None, timeout=10):
+        if self.editor is None:
+            return FakeWebSocket()
+        return self.editor.open_socket(url, headers, timeout)
+
     def run_session(self, editor, *extra):
+        self.editor = editor
         with patch.dict(os.environ, self.ENV, clear=True):
             args = s.parse(['--public', PUBLIC, *extra])
             return s.smoke(args, editor.client(), environ=os.environ)
@@ -536,6 +569,12 @@ class EditorSessionTest(unittest.TestCase):
         self.assertEqual(editor.created, 1)
         self.assertEqual(editor.assertion['projectName'], 'Smoke check')
         self.assertEqual(editor.handshakes[-1]['projectId'], [PROJECT])
+        ws_url, ws_headers, ws_timeout = editor.ws_connections[-1]
+        parsed = urllib.parse.urlsplit(ws_url)
+        self.assertEqual(parsed.path, f'/socket.io/1/websocket/{SID}')
+        self.assertEqual(urllib.parse.parse_qs(parsed.query)['projectId'], [PROJECT])
+        self.assertEqual(ws_headers, {'Origin': PUBLIC, 'Cookie': FakeEditor.SESSION_COOKIE})
+        self.assertGreaterEqual(ws_timeout, 5.0)
         inserted, deleted = editor.applied
         self.assertEqual(inserted['p'], 0)
         self.assertEqual(inserted['i'], deleted['d'])
@@ -543,7 +582,9 @@ class EditorSessionTest(unittest.TestCase):
         self.assertEqual(row['data']['document_version_after'], 9)
         self.assertEqual(row['data']['permissions'], 'owner')
         self.assertIn('edit and undo applied', row['evidence'])
-        self.assertTrue(editor.disconnected)
+        self.assertIn('2::', editor.sent_packets)
+        self.assertTrue(all(op == 1 for op, _ in editor.ws.sent))
+        self.assertTrue(editor.ws.closed)
         self.assertEqual(editor.posted_logins[0]['_csrf'], 'token-1')
         # one sign-in and one sign-out serve both rows
         self.assertEqual(len(editor.posted_logins), 1)
@@ -602,25 +643,61 @@ class EditorSessionTest(unittest.TestCase):
         self.assertIn('connectionRejected', row['evidence'])
         self.assertIn('invalid session', row['evidence'])
         self.assertEqual(result['exit_code'], 4)
-        self.assertTrue(editor.logged_out)
+        self.assertTrue(editor.ws.closed)
+        self.assertEqual(editor.logged_out, 1)
         self.assertEqual(self.compile_row(result)['status'], 'pass')
 
     def test_connection_dropped_while_shutting_down(self):
-        # over polling the refusal is lost with the connection: the next poll
-        # answers that the client never shook hands
         editor = FakeEditor(drop=True)
         result = self.run_session(editor)
         row = self.session_row(result)
         self.assertEqual(row['status'], 'fail')
-        self.assertEqual(row['evidence'], 'signed in; the real-time service dropped the connection '
-                                          '(socket.io error: client not handshaken (reconnect))')
+        self.assertIn('closed the WebSocket', row['evidence'])
         self.assertEqual(result['exit_code'], 4)
-        self.assertTrue(editor.logged_out)
+        self.assertTrue(editor.ws.closed)
+        self.assertEqual(editor.logged_out, 1)
         # compiling does not go through the real-time service
         self.assertEqual(self.compile_row(result)['status'], 'pass')
 
+    def test_websocket_socket_errors_fail_with_underlying_error(self):
+        for err, expected in ((TimeoutError('timed out'), 'TimeoutError timed out'),
+                              (EOFError('the server closed the connection'),
+                               'EOFError the server closed the connection'),
+                              (ConnectionResetError(104, 'Connection reset by peer'),
+                               'ConnectionResetError')):
+            editor = FakeEditor(drop=True, drop_error=err)
+            result = self.run_session(editor)
+            row = self.session_row(result)
+            self.assertEqual(row['status'], 'fail')
+            self.assertIn(expected, row['evidence'])
+            self.assertTrue(editor.ws.closed)
+            self.assertEqual(editor.logged_out, 1)
+            self.assertEqual(self.compile_row(result)['status'], 'pass')
+
+    def test_handshake_without_websocket_fails(self):
+        editor = FakeEditor(handshake=f'{SID}:60:60:xhr-polling'.encode())
+        result = self.run_session(editor)
+        row = self.session_row(result)
+        self.assertEqual(row['status'], 'fail')
+        self.assertIn('did not offer WebSocket', row['evidence'])
+        self.assertIn('xhr-polling', row['evidence'])
+        self.assertEqual(editor.ws_connections, [])
+        self.assertEqual(editor.logged_out, 1)
+        self.assertEqual(result['exit_code'], 4)
+
+    def test_non_101_upgrade_fails_and_closes_socket(self):
+        editor = FakeEditor(ws_status=403)
+        result = self.run_session(editor)
+        row = self.session_row(result)
+        self.assertEqual(row['status'], 'fail')
+        self.assertIn('HTTP 403', row['evidence'])
+        self.assertTrue(editor.ws.closed)
+        self.assertEqual(editor.logged_out, 1)
+        self.assertEqual(result['exit_code'], 4)
+
     def test_refused_sign_in_records_only_the_status(self):
         editor = FakeEditor()
+        self.editor = editor
         client = editor.client()
         client.routes.insert(0, ('POST', PUBLIC + '/login', s.Response(
             401, b'{"message":{"text":"Wrong password for smoke@iitmandi-latex.test"}}')))
@@ -645,8 +722,18 @@ def server_frame(opcode, payload, fin=True):
 def read_client_frame(conn):
     head = conn.recv(2)
     assert head[1] & 0x80, 'a client frame must be masked'
+    n = head[1] & 0x7F
+    if n == 126:
+        n = struct.unpack('>H', conn.recv(2))[0]
+    elif n == 127:
+        n = struct.unpack('>Q', conn.recv(8))[0]
     mask = conn.recv(4)
-    payload = conn.recv(head[1] & 0x7F) if head[1] & 0x7F else b''
+    payload = b''
+    while len(payload) < n:
+        chunk = conn.recv(n - len(payload))
+        if not chunk:
+            break
+        payload += chunk
     return head[0] & 0x0F, bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
 
 
@@ -734,6 +821,82 @@ class WebSocketTest(unittest.TestCase):
         url, _, _ = self.serve(lambda conn, key, seen: conn.sendall(b'SSH-2.0-OpenSSH_9.6\r\n\r\n'))
         with self.assertRaisesRegex(ValueError, 'not an HTTP answer'):
             s.WebSocket(url, timeout=5)
+
+    def test_http_cookie_header_and_realtime_over_loopback(self):
+        # Verify real Http.cookie_header() and RealTime wire framing together.
+        server = socket.socket()
+        server.bind(('127.0.0.1', 0))
+        server.listen(1)
+        server.settimeout(5)
+        self.addCleanup(server.close)
+        port = server.getsockname()[1]
+        base = f'http://127.0.0.1:{port}'
+        seen = {}
+
+        def serve():
+            for _ in range(3):
+                conn, _ = server.accept()
+                with conn:
+                    conn.settimeout(5)
+                    req = b''
+                    while b'\r\n\r\n' not in req:
+                        req += conn.recv(4096)
+                    req_text = req.decode()
+                    first_line = req_text.split('\r\n')[0]
+                    if first_line.startswith('GET /login '):
+                        conn.sendall(
+                            b'HTTP/1.1 200 OK\r\nSet-Cookie: sid=real-cookie; Path=/; HttpOnly\r\n'
+                            b'Content-Length: 2\r\n\r\nok')
+                    elif first_line.startswith('GET /socket.io/1/?'):
+                        seen['handshake_cookie'] = next(
+                            (l.split(': ', 1)[1] for l in req_text.split('\r\n')
+                             if l.lower().startswith('cookie: ')), None)
+                        body = f'{SID}:60:60:websocket'.encode()
+                        conn.sendall(
+                            b'HTTP/1.1 200 OK\r\nContent-Length: ' + str(len(body)).encode()
+                            + b'\r\n\r\n' + body)
+                    elif f'/socket.io/1/websocket/{SID}' in first_line:
+                        seen['ws_request'] = req_text
+                        key = next(l.split(': ', 1)[1] for l in req_text.split('\r\n')
+                                   if l.startswith('Sec-WebSocket-Key: '))
+                        conn.sendall(
+                            b'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n'
+                            b'Connection: Upgrade\r\n'
+                            + f'Sec-WebSocket-Accept: {self.accept(key)}\r\n\r\n'.encode()
+                            + server_frame(1, b'1::')
+                            + server_frame(1, b'2::'))
+                        seen['heartbeat'] = read_client_frame(conn)
+                        conn.sendall(server_frame(1, ('5:::{"name":"joinProjectResponse","args":[{"ok":true}]}').encode()))
+                        seen['call'] = read_client_frame(conn)
+                        conn.sendall(server_frame(1, b'6:::1+[null]'))
+                        seen['close'] = read_client_frame(conn)
+
+        thread = threading.Thread(target=serve, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 5)
+
+        client = s.Http(timeout=5)
+        self.assertEqual(client.request('GET', base + '/login').status, 200)
+        self.assertEqual(client.cookie_header(base + '/socket.io/1/websocket/x'), 'sid=real-cookie')
+        self.assertIsNone(client.cookie_header('http://other.example/socket.io/1/websocket/x'))
+
+        rt = s.RealTime(client, base, PROJECT, s.time.monotonic() + 5)
+        rt.connect()
+        try:
+            self.assertEqual(rt.wait('event', 'joinProjectResponse', 'join'), [{'ok': True}])
+            self.assertEqual(rt.call('joinDoc', 'a' * 140), [None])
+        finally:
+            rt.disconnect()
+        thread.join(5)
+        self.assertEqual(seen['handshake_cookie'], 'sid=real-cookie')
+        self.assertIn('Cookie: sid=real-cookie', seen['ws_request'].split('\r\n'))
+        self.assertIn(f'Origin: {base}', seen['ws_request'].split('\r\n'))
+        self.assertIn(f'projectId={PROJECT}', seen['ws_request'].split('\r\n')[0])
+        self.assertEqual(seen['heartbeat'], (1, b'2::'))
+        self.assertEqual(seen['call'][0], 1)
+        self.assertGreater(len(seen['call'][1]), 126)
+        self.assertIn('a' * 140, seen['call'][1].decode())
+        self.assertEqual(seen['close'], (8, struct.pack('>H', 1000)))
 
 
 class SocketIoPayloadTest(unittest.TestCase):
