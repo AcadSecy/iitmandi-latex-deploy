@@ -153,6 +153,20 @@ function PdfPreviewError({
         )
       )
 
+    case 'session-expired':
+      return (
+        includeErrors && (
+          <ErrorLogEntry title={t('session_ended')}>
+            {t('log_in_again_to_compile')}{' '}
+            <a
+              href={`/login?redir=${encodeURIComponent(window.location.pathname)}`}
+            >
+              {t('log_in')}
+            </a>
+          </ErrorLogEntry>
+        )
+      )
+
     case 'compile-in-progress':
       return (
         includeErrors && (

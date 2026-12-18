@@ -583,6 +583,54 @@ describe('<PdfPreview/>', function () {
       })
     }
 
+    it('asks to log in again when the session has ended', function () {
+      cy.intercept('POST', '/project/*/compile*', {
+        statusCode: 403,
+        body: 'Forbidden',
+      }).as('compile')
+      cy.intercept('GET', '/user/personal_info', { statusCode: 401 })
+
+      const scope = mockScope()
+
+      cy.mount(
+        <EditorProviders scope={scope}>
+          <PdfViewer>
+            <PdfPreview />
+          </PdfViewer>
+        </EditorProviders>
+      )
+
+      cy.findByRole('button', { name: 'Recompile' }).click()
+      cy.wait('@compile')
+      cy.findByText('Your session has ended')
+      cy.findByRole('link', { name: 'Log in' })
+        .should('have.attr', 'href')
+        .and('match', /^\/login\?redir=/)
+    })
+
+    it('shows a server error for a 403 while still logged in', function () {
+      cy.intercept('POST', '/project/*/compile*', {
+        statusCode: 403,
+        body: 'Forbidden',
+      }).as('compile')
+      cy.intercept('GET', '/user/personal_info', { body: {} })
+
+      const scope = mockScope()
+
+      cy.mount(
+        <EditorProviders scope={scope}>
+          <PdfViewer>
+            <PdfPreview />
+          </PdfViewer>
+        </EditorProviders>
+      )
+
+      cy.findByRole('button', { name: 'Recompile' }).click()
+      cy.wait('@compile')
+      cy.findByText('Server Error')
+      cy.findByText('Your session has ended').should('not.exist')
+    })
+
     it('displays error messages expanded by default', function () {
       cy.intercept('POST', '/project/*/compile*', {
         body: {

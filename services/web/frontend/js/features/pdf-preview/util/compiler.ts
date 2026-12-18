@@ -1,5 +1,9 @@
 import getMeta from '../../../utils/meta'
-import { deleteJSON, postJSON } from '../../../infrastructure/fetch-json'
+import {
+  deleteJSON,
+  getJSON,
+  postJSON,
+} from '../../../infrastructure/fetch-json'
 import { debounce, DebouncedFunc } from 'lodash'
 import { EDITOR_SESSION_ID, trackPdfDownload } from './metrics'
 import { enablePdfCaching } from './pdf-caching-flags'
@@ -186,7 +190,14 @@ export default class DocumentCompiler {
     } catch (error: any) {
       debugConsole.error(error)
       this.cleanupCompileResult()
-      this.setError(error.info?.statusCode === 429 ? 'rate-limited' : 'error')
+      const status = error.info?.statusCode
+      this.setError(
+        status === 429
+          ? 'rate-limited'
+          : status === 403 && (await sessionEnded())
+            ? 'session-expired'
+            : 'error'
+      )
     } finally {
       this.setCompiling(false)
     }
@@ -273,5 +284,16 @@ export default class DocumentCompiler {
     value: CompileOptions[Key]
   ) {
     this.defaultOptions[option] = value
+  }
+}
+
+// A lost session fails the CSRF check, so the compile request gets 403; a
+// proxy can also answer 403, so ask whether the user is still logged in.
+async function sessionEnded() {
+  try {
+    await getJSON('/user/personal_info')
+    return false
+  } catch (error: any) {
+    return error.info?.statusCode === 401
   }
 }

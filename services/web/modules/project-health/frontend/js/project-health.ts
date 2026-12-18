@@ -124,8 +124,9 @@ const STOPPED_ERRORS = new Set(['timedout', 'terminated'])
 const FAILED_ERRORS = new Set(['failure', 'exited'])
 
 // Whether a compile with this error wrote a log. Any other error means the
-// request failed before the server answered ('error' or 'rate-limited' from
-// compiler.ts) or the server refused it, so no new log is coming.
+// request failed before the server answered ('error', 'rate-limited' or
+// 'session-expired' from compiler.ts) or the server refused it, so no new log
+// is coming.
 export function compileWroteLog(error?: string) {
   return !error || STOPPED_ERRORS.has(error) || FAILED_ERRORS.has(error)
 }
