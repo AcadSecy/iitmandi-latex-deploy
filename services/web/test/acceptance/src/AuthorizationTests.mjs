@@ -225,6 +225,33 @@ describe('Authorization', function () {
     ])
   })
 
+  // Start the acceptance app with ENABLE_PANDOC_CONVERSIONS=true so that
+  // these feature-gated routes are registered before requests are made.
+  describe('prepared conversion download authorization (#286)', function () {
+    beforeEach(async function () {
+      if (!settings.enablePandocConversions) this.skip()
+      this.projectId = await this.owner.createProject('private-prepared-export')
+      this.preparedUrl =
+        `/project/${this.projectId}/download/conversion/` +
+        '12345678-1234-4234-8234-123456789012/markdown/' +
+        'build/0123456789a-0123456789abcdef/output/output.zip'
+    })
+
+    it('should require login for a prepared conversion download', async function () {
+      const { response } = await this.anon.doRequest('get', this.preparedUrl)
+      expect(response.statusCode).to.equal(302)
+      expect(response.headers.location).to.match(/^\/login(?:\?|$)/)
+    })
+
+    it('should deny a prepared conversion download to a user without read access', async function () {
+      const { response, body } = await this.other1.doRequest(
+        'get',
+        this.preparedUrl
+      )
+      expectErrorResponse.restricted.html(response, body)
+    })
+  })
+
   describe('private project', function () {
     beforeEach(async function () {
       this.projectId = await this.owner.createProject('private-project')
