@@ -1,4 +1,4 @@
-import { FC, useCallback, useEffect, useState } from 'react'
+import { FC, useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { useFigureModalContext } from '../figure-modal-context'
 import { useCurrentProjectFolders } from '../../../hooks/use-current-project-folders'
 import { File } from '../../../utils/file'
@@ -93,7 +93,7 @@ export const FigureModalUploadFileSource: FC = () => {
     [dispatch, rootFile, uppy, view]
   )
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     // broadcast doc metadata after each successful upload
     const onUploadSuccess = (_file: UppyFile | undefined, response: any) => {
       setUploading(false)
