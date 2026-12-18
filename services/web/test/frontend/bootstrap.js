@@ -15,12 +15,23 @@ require('@babel/register')({
   ],
 })
 
+// jsdom 27 delegates window.atob/window.btoa to bare global atob/btoa, so
+// preserve Node's native functions before jsdom-global overwrites globals.
+const { atob: nativeAtob, btoa: nativeBtoa } = globalThis
+
 // Load JSDOM to mock the DOM in Node
 // Set pretendToBeVisual to enable requestAnimationFrame
 require('jsdom-global')(undefined, {
   pretendToBeVisual: true,
   url: 'https://www.test-overleaf.com/',
 })
+
+if (typeof nativeAtob === 'function') {
+  globalThis.atob = global.atob = nativeAtob
+}
+if (typeof nativeBtoa === 'function') {
+  globalThis.btoa = global.btoa = nativeBtoa
+}
 
 // JSDOM doesn't define devicePixelRatio, which @juggle/resize-observer's
 // polyfill (used by virtualized lists) reads as a bare global on every
