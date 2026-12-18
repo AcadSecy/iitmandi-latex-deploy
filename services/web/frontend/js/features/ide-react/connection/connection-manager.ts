@@ -26,7 +26,6 @@ const MAX_RECONNECT_GRACEFULLY_INTERVAL_MS = getMeta(
 )
 
 const MAX_RETRY_CONNECT = 5
-const RETRY_WEBSOCKET = 3
 
 const externalSocketHeartbeat = isSplitTestEnabled('external-socket-heartbeat')
 
@@ -53,7 +52,6 @@ export class ConnectionManager extends EventTarget {
   private protocolVersion = -1
   private readonly idleDisconnectInterval: number
   private reconnectCountdownInterval = 0
-  private websocketFailureCount = 0
   readonly socket: Socket
   private userIsLeavingPage = false
   private externalHeartbeatInterval?: number
@@ -73,11 +71,8 @@ export class ConnectionManager extends EventTarget {
 
     window.addEventListener('online', () => this.onOnline())
     window.addEventListener('beforeunload', () => {
+      // Websockets close automatically on page unload.
       this.userIsLeavingPage = true
-      if (this.socket.socket.transport?.name === 'xhr-polling') {
-        // Websockets will close automatically.
-        this.socket.socket.disconnect()
-      }
     })
 
     const parsedURL = new URL(
@@ -120,8 +115,8 @@ export class ConnectionManager extends EventTarget {
 
     socket.on('connect', () => this.onConnect())
     socket.on('disconnect', () => this.onDisconnect())
-    socket.on('error', err => this.onConnectError(err))
-    socket.on('connect_failed', err => this.onConnectError(err))
+    socket.on('error', () => this.onConnectError())
+    socket.on('connect_failed', () => this.onConnectError())
     socket.on('joinProjectResponse', body => this.onJoinProjectResponse(body))
     socket.on('connectionRejected', err => this.onConnectionRejected(err))
     socket.on('reconnectGracefully', () => this.onReconnectGracefully())
@@ -230,14 +225,7 @@ export class ConnectionManager extends EventTarget {
     }
   }
 
-  private onConnectError(err: any) {
-    if (
-      this.socket.socket.transport?.name === 'websocket' &&
-      err instanceof Event &&
-      err.target instanceof WebSocket
-    ) {
-      this.websocketFailureCount++
-    }
+  private onConnectError() {
     if (this.connectionAttempt === null) return // ignore errors once connected.
     if (this.connectionAttempt++ < MAX_RETRY_CONNECT) {
       setTimeout(
@@ -275,8 +263,6 @@ export class ConnectionManager extends EventTarget {
         )
       }
     }
-    // Reset on success regardless of transport. We want to upgrade back to websocket on reconnect.
-    this.websocketFailureCount = 0
   }
 
   private onDisconnect() {
@@ -441,10 +427,9 @@ export class ConnectionManager extends EventTarget {
     })
 
     this.addReconnectListeners()
-    this.socket.socket.transports = ['xhr-polling']
-    if (this.websocketFailureCount < RETRY_WEBSOCKET) {
-      this.socket.socket.transports.unshift('websocket')
-    }
+    // The Institute proxy blocks xhr-polling POSTs, so falling back to
+    // polling would leave a failed WebSocket with no working fallback.
+    this.socket.socket.transports = ['websocket']
     if (this.socket.socket.connecting || this.socket.socket.connected) {
       // Ensure the old transport has been cleaned up.
       // Socket.disconnect() does not accept a parameter. Go one level deeper.

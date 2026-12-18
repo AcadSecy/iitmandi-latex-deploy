@@ -124,8 +124,14 @@ class Http:
 
     def __init__(self, timeout=20):
         self.timeout = timeout
+        self.cookies = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), NoRedirect())
+            urllib.request.HTTPCookieProcessor(self.cookies), NoRedirect())
+
+    def cookie_header(self, url):
+        req = urllib.request.Request(url)
+        self.cookies.add_cookie_header(req)
+        return req.get_header('Cookie')
 
     def request(self, method, url, data=None, headers=None, timeout=None):
         req = urllib.request.Request(url, data=data, method=method,
@@ -257,7 +263,12 @@ class WebSocket:
     def send(self, opcode, payload=b''):
         # a client masks every frame it sends
         mask, n = os.urandom(4), len(payload)
-        length = bytes([0x80 | n]) if n < 126 else bytes([0x80 | 126]) + struct.pack('>H', n)
+        if n < 126:
+            length = bytes([0x80 | n])
+        elif n < 65536:
+            length = bytes([0x80 | 126]) + struct.pack('>H', n)
+        else:
+            length = bytes([0x80 | 127]) + struct.pack('>Q', n)
         self.sock.sendall(bytes([0x80 | opcode]) + length + mask +
                           bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
 
@@ -405,44 +416,74 @@ def parse_packet(packet):
 
 
 class RealTime:
-    """An editor connection over xhr-polling, the transport any browser can fall back to."""
+    """An editor connection over WebSocket, the transport browsers use."""
     FATAL = ('connectionRejected', 'otUpdateError', 'forceDisconnect', 'reconnectGracefully')
 
     def __init__(self, client, base, project_id, deadline):
-        self.client, self.base, self.project_id, self.deadline = client, base, project_id, deadline
-        self.sid, self.buffer, self.acks = None, [], 0
+        self.client, self.base, self.project_id, self.deadline = (
+            client, base.rstrip('/'), project_id, deadline)
+        self.sid, self.ws, self.buffer, self.acks = None, None, [], 0
 
     def connect(self):
         r, match = handshake(self.client, self.base, {'projectId': self.project_id})
         if not match:
             raise SessionFailure(f'handshake with the project: {r.describe()}')
+        transports = match.group(4).split(',')
+        if 'websocket' not in transports:
+            raise SessionFailure(
+                f'handshake did not offer WebSocket (transports {", ".join(transports)})')
         self.sid = match.group(1)
-
-    def url(self, **extra):
-        query = urllib.parse.urlencode({'projectId': self.project_id,
-                                        't': str(int(time.time() * 1000)), **extra})
-        return f'{self.base}/socket.io/1/xhr-polling/{self.sid}?{query}'
+        query = urllib.parse.urlencode({'projectId': self.project_id, 't': str(int(time.time() * 1000))})
+        url = f'{self.base}/socket.io/1/websocket/{self.sid}?{query}'
+        headers = {'Origin': self.base}
+        cookie = self.client.cookie_header(url)
+        if cookie:
+            headers['Cookie'] = cookie
+        timeout = max(5.0, self.deadline - time.monotonic())
+        try:
+            ws = websocket(url, headers, timeout)
+        except (OSError, ValueError, EOFError) as e:
+            raise SessionFailure(f'WebSocket not opened: {type(e).__name__} {e}'.rstrip()) from e
+        if not ws.open:
+            status = ws.status
+            ws.close()
+            raise SessionFailure(f'WebSocket upgrade answered HTTP {status}')
+        self.ws = ws
 
     def send(self, packet):
-        r = self.client.request('POST', self.url(), packet.encode(),
-                                {'Content-Type': 'text/plain;charset=UTF-8'})
-        if r.status != 200:
-            raise SessionFailure(f'sending to the real-time service: {r.describe()}')
+        if self.ws is None:
+            raise SessionFailure('WebSocket is not connected')
+        try:
+            self.ws.send(1, packet.encode('utf-8'))
+        except OSError as e:
+            raise SessionFailure(f'sending to the real-time service: {type(e).__name__} {e}'.rstrip()) from e
 
     def poll(self):
-        r = self.client.request('GET', self.url(), timeout=30)
-        if r.status != 200:
-            raise SessionFailure(f'polling the real-time service: {r.describe()}')
-        for packet in decode_payload(r.text):
-            kind, name, args = parse_packet(packet)
+        if self.ws is None:
+            raise SessionFailure('WebSocket is not connected')
+        try:
+            message = self.ws.receive()
+        except (OSError, EOFError, ValueError) as e:
+            raise SessionFailure(f'reading from the real-time service: {type(e).__name__} {e}'.rstrip()) from e
+        if message is None:
+            raise SessionFailure('the real-time service closed the WebSocket')
+        try:
+            packets = decode_payload(message)
+        except ValueError as e:
+            raise SessionFailure(f'malformed socket.io payload from the real-time service: {e}') from e
+        for packet in packets:
+            try:
+                kind, name, args = parse_packet(packet)
+            except ValueError as e:
+                raise SessionFailure(f'malformed packet from the real-time service: {e}') from e
             if kind == 'heartbeat':
                 self.send('2::')
             elif kind == 'disconnect':
                 raise SessionFailure('the real-time service closed the connection')
             elif kind == 'error':
-                # over polling, a connection the service refuses straight away
-                # shows only as this: the refusal is dropped with the connection
-                raise SessionFailure(f'the real-time service dropped the connection '
+                # A logged-in connectionRejected arrives as a normal event packet before
+                # the server closes the socket; a 7::: packet reports a transport error.
+                raise SessionFailure(f'the real-time service returned an error '
                                      f'(socket.io error: {describe_error(args)})')
             elif kind == 'event' and name in self.FATAL:
                 raise SessionFailure(f'{name} {json.dumps(args)[:200]}')
@@ -467,8 +508,11 @@ class RealTime:
         return self.wait('ack', ack, f'the answer to {name}')
 
     def disconnect(self):
-        if self.sid:
-            self.client.request('GET', self.url(disconnect='1'), timeout=10)
+        if self.ws is not None:
+            try:
+                self.ws.close()
+            finally:
+                self.ws = None
 
 
 def root_document(project):

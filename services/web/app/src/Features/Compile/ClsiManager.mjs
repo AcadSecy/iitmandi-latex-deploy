@@ -25,7 +25,10 @@ import HistoryManager from '../History/HistoryManager.mjs'
 import SplitTestHandler from '../SplitTests/SplitTestHandler.mjs'
 import AnalyticsManager from '../Analytics/AnalyticsManager.mjs'
 import RedisWrapper from '../../infrastructure/RedisWrapper.mjs'
-import { getOutputFileURL } from './ClsiURLHelpers.mjs'
+import {
+  getOutputFileURL,
+  rewriteOutputFilePathname,
+} from './ClsiURLHelpers.mjs'
 
 // use the redis db with eviction policy enabled
 const rclient = RedisWrapper.client('clsi_cookie')
@@ -747,7 +750,7 @@ function _parseOutputFiles(projectId, rawOutputFiles = []) {
   for (const file of rawOutputFiles) {
     const f = {
       path: file.path, // the clsi is now sending this to web
-      url: new URL(file.url).pathname, // the location of the file on the clsi, excluding the host part
+      url: rewriteOutputFilePathname(file.path, new URL(file.url).pathname), // the location of the file on the clsi, excluding the host part
       type: file.type,
       build: file.build,
     }

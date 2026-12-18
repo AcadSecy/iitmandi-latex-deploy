@@ -24,6 +24,7 @@ import { prepareZipAttachment } from '../../infrastructure/Response.mjs'
 import ClsiCacheHandler from './ClsiCacheHandler.mjs'
 import ChapterCompile from '../../../../modules/chapter-compile/app/src/ChapterCompile.mjs'
 import {
+  COMPILE_LOG_FILE,
   getFilePath,
   getOutputFileURL,
   getOutputZipURL,
@@ -282,23 +283,34 @@ const getFileForSubmissionFromClsiFallbackSchema = z.object({
 // extra (unused by the handler) :user_id segment for a specific user's
 // build -- see router.mjs. user_id is declared but never read, purely so
 // the strict params schema still accepts the second route's extra segment.
+const getFileFromClsiBaseParams = {
+  Project_id: zz.objectId(),
+  user_id: zz.objectId().optional(),
+  build_id: zz.buildId(),
+}
+
+const getFileFromClsiQuerySchema = z.object({
+  clsiserverid: zz.clsiServerId().optional(),
+  editorId: z.uuid().optional(),
+  // frontend's buildFileList always appends this to every per-file
+  // download link it builds for the "Other logs and files" menu
+  // (services/web/frontend/js/features/pdf-preview/util/file-list.ts)
+  compileGroup: zz.compileGroup().optional(),
+  // not consumed, traffic tag
+  enable_pdf_caching: z.stringbool().optional(),
+})
+
 const getFileFromClsiSchema = z.object({
   params: z.strictObject({
-    Project_id: zz.objectId(),
-    user_id: zz.objectId().optional(),
-    build_id: zz.buildId(),
+    ...getFileFromClsiBaseParams,
     file: zz.filepath(),
   }),
-  query: z.object({
-    clsiserverid: zz.clsiServerId().optional(),
-    editorId: z.uuid().optional(),
-    // frontend's buildFileList always appends this to every per-file
-    // download link it builds for the "Other logs and files" menu
-    // (services/web/frontend/js/features/pdf-preview/util/file-list.ts)
-    compileGroup: zz.compileGroup().optional(),
-    // not consumed, traffic tag
-    enable_pdf_caching: z.stringbool().optional(),
-  }),
+  query: getFileFromClsiQuerySchema,
+})
+
+const getCompileLogFromClsiSchema = z.object({
+  params: z.strictObject(getFileFromClsiBaseParams),
+  query: getFileFromClsiQuerySchema,
 })
 
 // Rollout-temporary fallback (pre-refinement schema from main); delete
@@ -862,6 +874,26 @@ const _CompileController = {
     )
   },
 
+  async getCompileLogFromClsi(req, res) {
+    const userId = CompileController._getUserIdForCompile(req)
+    const {
+      params: { Project_id: projectId, build_id: buildId },
+      query: { clsiserverid: clsiServerId, editorId },
+    } = parseReq(req, getCompileLogFromClsiSchema)
+
+    await _downloadFromClsiNginx(
+      projectId,
+      userId,
+      editorId,
+      buildId,
+      COMPILE_LOG_FILE,
+      clsiServerId,
+      'output-file',
+      req,
+      res
+    )
+  },
+
   async getFileForSubmissionFromClsi(req, res) {
     const {
       params: { submissionId, build_id: buildId, file },
@@ -1181,6 +1213,7 @@ const CompileController = {
   deleteAuxFiles: expressify(_CompileController.deleteAuxFiles),
   getOutputZipFromClsi: expressify(_CompileController.getOutputZipFromClsi),
   getFileFromClsi: expressify(_CompileController.getFileFromClsi),
+  getCompileLogFromClsi: expressify(_CompileController.getCompileLogFromClsi),
   getFileForSubmissionFromClsi: expressify(
     _CompileController.getFileForSubmissionFromClsi
   ),
