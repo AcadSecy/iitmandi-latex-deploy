@@ -54,8 +54,13 @@ export function fold(text: string): string {
 }
 
 // A search hit, with every .bib file that defines its key when there is more
-// than one, so the picker can warn that BibTeX may print a different copy
-export type ReferenceHit = { _source: Bib2JsonEntry; files?: string[] }
+// than one, so the picker can warn that BibTeX may print a different copy.
+// copies[i] is the entry from files[i]; copies[0] is _source.
+export type ReferenceHit = {
+  _source: Bib2JsonEntry
+  files?: string[]
+  copies?: Bib2JsonEntry[]
+}
 
 export default class AdvancedReferenceIndex extends ReferenceIndex {
   // Each .bib file's entries with their search text, in the order the files
@@ -65,7 +70,7 @@ export default class AdvancedReferenceIndex extends ReferenceIndex {
 
   entryIndex: Map<string, Bib2JsonEntry> = new Map()
   searchText: Map<string, string> = new Map()
-  keyFiles: Map<string, string[]> = new Map()
+  keyFiles: Map<string, { path: string; entry: Bib2JsonEntry }[]> = new Map()
 
   parseEntries(content: string): Bib2JsonEntry[] {
     // @ts-expect-error Bib2Json works as both a constructor and a function
@@ -109,9 +114,11 @@ export default class AdvancedReferenceIndex extends ReferenceIndex {
         const files = this.keyFiles.get(entry.EntryKey)
         if (files) {
           // Files are visited one at a time, so a repeat can only be the last
-          if (files[files.length - 1] !== path) files.push(path)
+          if (files[files.length - 1].path !== path) {
+            files.push({ path, entry })
+          }
         } else {
-          this.keyFiles.set(entry.EntryKey, [path])
+          this.keyFiles.set(entry.EntryKey, [{ path, entry }])
           this.entryIndex.set(entry.EntryKey, entry)
           this.searchText.set(entry.EntryKey, text)
         }
@@ -146,7 +153,13 @@ export default class AdvancedReferenceIndex extends ReferenceIndex {
 
   private hit(entry: Bib2JsonEntry): ReferenceHit {
     const files = this.keyFiles.get(entry.EntryKey) ?? []
-    return files.length > 1 ? { _source: entry, files } : { _source: entry }
+    return files.length > 1
+      ? {
+          _source: entry,
+          files: files.map(copy => copy.path),
+          copies: files.map(copy => copy.entry),
+        }
+      : { _source: entry }
   }
 
   private list(limit: number = 0): AdvancedReferenceSearchResult {

@@ -423,6 +423,21 @@ const scrollToReference = useCallback((key: string) => {
                                 files: hit.files.join(', '),
                                 shown: hit.files[0],
                               })}
+                              {hit.copies?.slice(1).map((copy, i) => (
+                                <div key={hit.files?.[i + 1]}>
+                                  {t('reference_copy_in_file', {
+                                    file: hit.files?.[i + 1],
+                                    details:
+                                      [
+                                        copy.Fields?.title,
+                                        copy.Fields?.author,
+                                        copy.Fields?.year,
+                                      ]
+                                        .filter(Boolean)
+                                        .join(' — ') || copy.EntryKey,
+                                  })}
+                                </div>
+                              ))}
                             </OLCol>
                           </OLRow>
                         )}
