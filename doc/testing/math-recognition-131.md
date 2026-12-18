@@ -1,6 +1,6 @@
 # Cropped math recognition benchmark
 
-**Decision:** No crop type is supported yet. The harness is ready and measured with a stub and with the plain Tesseract path from #71, which matched none of the 60 crops by any of the three scores. No math-aware model was run, because each candidate needs a weight download that has not been approved. Keep formula recognition unavailable until an approved candidate passes the thresholds below on the Institute host.
+**Decision:** No crop type is supported yet. The harness is ready and measured with a stub and with the plain Tesseract path from #71, which matched none of the 60 crops by any of the three scores. No math-aware model has run on the Institute host yet; first laptop runs of Pix2Text MFR 1.5 and PP-FormulaNet plus S are in [Adapters for Pix2Text and PP-FormulaNet](#adapters-for-pix2text-and-pp-formulanet-90). Keep formula recognition unavailable until an approved candidate passes the thresholds below on the Institute host.
 
 ## What the harness measures
 
@@ -56,12 +56,12 @@ Tesseract failed every category, DPI and variant, so the decision is unchanged f
 
 ## Candidates waiting for a weight download
 
-Sizes are the exact files listed by each source on 7 December 2026. Memory and latency figures are vendor statements or estimates from the weight size, not measurements here. The harness records the real numbers once a download is approved.
+Sizes are the exact files listed by each source on 7 December 2026. Memory and latency figures are vendor statements or estimates from the weight size, not measurements here, except the laptop runs in the #90 section below. The harness records host numbers once a download is approved.
 
 | Candidate | Files to fetch and source | Size | Weight licence | Runtime and realistic CPU/RAM |
 | --- | --- | --- | --- | --- |
-| Pix2Text MFR 1.5 | The ONNX encoder and decoder and six JSON tokenizer and config files from [breezedeus/pix2text-mfr-1.5](https://huggingface.co/breezedeus/pix2text-mfr-1.5) at revision `1cef9f0bdcd6` | 119,654,633 bytes (114.1 MiB) | MIT on the model card. Code [Pix2Text](https://github.com/breezedeus/Pix2Text) is MIT. | TrOCR-style encoder and decoder in ONNX Runtime with `transformers` and `optimum` for preprocessing. Estimate 0.5 to 1 GiB resident and well under a second per crop on 4 to 6 cores. Its card reports character error rates on 485 real user crops. |
-| PP-FormulaNet plus S | `inference.pdiparams`, `inference.json`, `inference.yml` and `config.json` from [PaddlePaddle PP-FormulaNet plus S](https://huggingface.co/PaddlePaddle/PP-FormulaNet_plus-S) at revision `3d46f557e3a1` | 263,548,202 bytes (251.3 MiB) | Apache-2.0. [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) is Apache-2.0. | PaddlePaddle CPU 3.x with PaddleOCR 3.x. PaddleOCR reports 261 ms per formula on an 8-thread Xeon Gold 6271C in its high-performance mode and English BLEU 88.71. Estimate 1 to 2 GiB resident. [Module table](https://www.paddleocr.ai/latest/en/version3.x/module_usage/formula_recognition.html) |
+| Pix2Text MFR 1.5 | The ONNX encoder and decoder and six JSON tokenizer and config files from [breezedeus/pix2text-mfr-1.5](https://huggingface.co/breezedeus/pix2text-mfr-1.5) at revision `1cef9f0bdcd6` | 119,654,633 bytes (114.1 MiB) | MIT on the model card. Code [Pix2Text](https://github.com/breezedeus/Pix2Text) is MIT. | TrOCR-style encoder and decoder in ONNX Runtime with `transformers` and `optimum` for preprocessing. Measured on a laptop with `pix2text-90.py`, which needs only `onnxruntime` and `tokenizers`: 274 MiB resident, 0.43 s p90 per crop on 6 threads. Its card reports character error rates on 485 real user crops. |
+| PP-FormulaNet plus S | `inference.pdiparams`, `inference.json`, `inference.yml` and `config.json` from [PaddlePaddle PP-FormulaNet plus S](https://huggingface.co/PaddlePaddle/PP-FormulaNet_plus-S) at revision `3d46f557e3a1` | 263,548,202 bytes (251.3 MiB) | Apache-2.0. [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) is Apache-2.0. | PaddlePaddle CPU 3.x with PaddleOCR 3.x. PaddleOCR reports 261 ms per formula on an 8-thread Xeon Gold 6271C in its high-performance mode and English BLEU 88.71. Measured on a laptop: 895 MiB resident, 0.70 s p90 per crop on 6 threads. [Module table](https://www.paddleocr.ai/latest/en/version3.x/module_usage/formula_recognition.html) |
 | pix2tex (LaTeX-OCR) | `weights.pth` and the image resizer checkpoint from the [v0.0.1 release](https://github.com/lukas-blecher/LaTeX-OCR/releases/tag/v0.0.1) | 121,555,848 bytes (115.9 MiB) | The repository is MIT. The release states no separate weight licence, so confirm before redistributing. | PyTorch CPU with the `pix2tex` package, about 25 million parameters. Estimate 0.6 to 1 GiB resident and one to a few seconds per crop. PaddleOCR lists the same architecture at English BLEU 74.55, the lowest in its table. |
 | Texo | The ONNX encoder, merged decoder and five JSON files under `onnx/` in [alephpi/FormulaNet](https://huggingface.co/alephpi/FormulaNet) at revision `b2668efe5112` | 80,138,944 bytes (76.4 MiB) | AGPL-3.0 for weights and [code](https://github.com/alephpi/Texo). Serving it to users over the network obliges offering the source, so it needs a licence decision first. | About 20 million parameters distilled from PP-FormulaNet-S, built for in-browser ONNX inference. Estimate under 0.5 GiB resident. Its [paper](https://arxiv.org/abs/2602.17189) gives GPU timings only. |
 | UniMERNet small | The small `.pth` checkpoint with its config, preprocessor and tokenizer files from [wanderkid UniMERNet small](https://huggingface.co/wanderkid/unimernet_small) at revision `82cb85440138` | 812,434,441 bytes (774.8 MiB). The tiny model is 432,225,737 bytes. | Apache-2.0 for weights and [code](https://github.com/opendatalab/UniMERNet) | PyTorch CPU. An accuracy reference rather than an interactive choice: PaddleOCR measured its UniMERNet port at 8.3 s per formula on 8 CPU threads. Estimate 2 to 3 GiB resident. |
@@ -84,3 +84,24 @@ python3 doc/testing/fixtures/math-benchmark-131-test.py
 ```
 
 Record the image digest, the package versions, the weight revision and the thread settings in `--label`. Set each candidate's OpenMP and BLAS thread counts to the CPUs it will get in production, then repeat with the #105 crops when they are merged. Handwriting and photographed crops are not covered by the synthetic set.
+
+## Adapters for Pix2Text and PP-FormulaNet (#90)
+
+Two adapters in `fixtures/` run the first two candidates, and two more let them score drawn ink from `fixtures/handwriting-106/cases.json`. The docstrings of the three runnable files give their command lines from the repository root; `stroke-render-90.py` is a helper they import.
+
+| File | What it does | Needs |
+| --- | --- | --- |
+| `pix2text-90.py` | In-process adapter for Pix2Text MFR 1.5: `--recogniser doc/testing/fixtures/pix2text-90.py:Recogniser --option weights=DIR [--option threads=N]` | `onnxruntime`, `tokenizers`, Pillow, numpy |
+| `ppformula-worker-90.py` | `worker` process for PP-FormulaNet plus S, so Paddle stays in its own environment; `--serve PORT` answers stroke requests instead | `paddlepaddle` 3.x, `paddleocr` 3.x; Pillow for `--serve` |
+| `stroke-render-90.py` | Draws #134 strokes as a black-on-white image for an image model | Pillow |
+| `pix2text-strokes-90.py` | Stroke endpoint for `math-benchmark-131.py strokes --url`, using Pix2Text on the drawn ink | as `pix2text-90.py` |
+
+First results, from a laptop (Ryzen 7 7445HS, CPU only, no container), not the Institute host:
+
+| Recogniser | Rendered match (of 60 crops) | Warm p90 | Peak RSS | Drawn cases, normalised match (of 30) |
+| --- | --- | --- | --- | --- |
+| Pix2Text MFR 1.5, 6 threads | 55 | 0.43 s | 274 MiB | 4 |
+| Pix2Text MFR 1.5, 1 thread | 55 | 0.91 s | 273 MiB | not run |
+| PP-FormulaNet plus S, 6 threads | 46 | 0.70 s | 895 MiB | 12 |
+
+The drawn cases are scored by normalised match only, as `strokes` does not render. They are synthetic: the #106 cases draw `x` as two crossing strokes, which Pix2Text reads as `\times`. Repeat these runs on the Institute host and on real handwriting before choosing a model.
