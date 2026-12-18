@@ -1,0 +1,87 @@
+# Markdown and HTML conversion verification — Issue #69
+
+The existing optional workflow imports one Markdown file as a new LaTeX project
+and exports a LaTeX project as a Markdown or standalone HTML ZIP. HTML import is
+not supported. Enabling the feature requires separate deployment verification;
+this investigation did not enable institute conversion flags.
+
+## Focused correctness changes
+
+Markdown/HTML export now checks that the selected primary source exists and is a
+regular file. A missing root produces a useful conversion error without backend
+paths. Conversion preparation failures clean the temporary directory and release
+the existing lock. Successful Pandoc commands that report a missing include or
+replacement of a missing image now produce a safe conversion error instead of a
+silently degraded archive. Other warning categories remain nonfatal. Matching is
+limited to the warning forms reproduced with Pandoc 3.9.0.2, so new converter
+versions need verification. DOCX export behavior is unchanged.
+
+## Measured portability boundaries
+
+Synthetic direct exports preserved nested chapter content, math expressions and
+PNG bytes, including Unicode filenames. Markdown import accepts a single file;
+companion images and bibliography files are not uploaded by that contract.
+Citations, bibliography formatting and links to non-image attachments are not
+fully portable through these conversions. Missing assets must be corrected in
+the project before exporting. No multi-file Markdown importer, HTML importer or
+new DOCX functionality was introduced.
+
+The focused unit regressions cover missing primary source classification,
+preparation cleanup, the two observed loss-warning patterns and an unrelated
+warning that remains nonfatal. Existing controller tests cover 422 propagation;
+a bounded local HTTP experiment additionally verified the safe missing-root
+response. The archive unit fixture now supplies its required upload-size setting.
+
+## Validation limits
+
+Local converter execution used an explicitly bounded, offline fallback image
+because the configured image could not be obtained. Dependencies used an isolated
+overlay because the tracked lockfile did not support immutable installation.
+Full browser permissions, themes/mobile, history-backed conversion and prepared
+nginx downloads remain unverified. An unchanged-base comparison reproduced five
+controller failures caused by an undeclared enforcement assumption. The controller
+unit fixture now selects enforcement and resets afterward, preserving production
+rollout behavior and all assertions. The shared runner behavior for other Pandoc
+exit-1 errors remains a
+separate follow-up; the missing-root check avoids that path for this case.
+
+Large generated fixtures, manifests, output archives, exact commands and before/
+after evidence remain outside Git. Private review items are tracked separately
+and are intentionally excluded from this document.
+
+## Routes and reproduction
+
+The feature-gated web import is `POST /project/new/import-document?type=markdown`.
+Web export is `GET /project/:Project_id/download/conversion/:type`, with
+`type=markdown` or `type=html`; the prepared download endpoint carries conversion
+and build IDs. Internal CLSI routes are `POST /convert/document-to-latex` and
+`POST /project/:project_id/user/:user_id/download/project-to-document`.
+The frontend flag and a reachable conversion backend are both prerequisites.
+
+With a supported dependency install, run the existing unit framework from the
+CLSI workspace, selecting the manager/controller/cleaner/runner test files:
+
+```bash
+REQ_VALIDATION_MODE=enforce yarn workspace @overleaf/clsi exec vitest run \
+  --config vitest.config.unit.cjs --maxWorkers=1 --no-file-parallelism \
+  test/unit/js/ConversionManager.test.js \
+  test/unit/js/ConversionController.test.js \
+  test/unit/js/ConversionOutputCleaner.test.js \
+  test/unit/js/DockerRunner.test.js
+```
+
+The local investigation used an equivalent isolated-overlay runner because the
+tracked immutable install is unavailable. A separate unchanged-base snapshot
+reproduced the five default-mode controller failures: 47 passed and 5 failed;
+explicit enforcement passed all 52. The corrected fixture now passes in either
+ambient mode. No production rollout setting was changed.
+The actual workspace lint command was investigated separately: Yarn stops on a
+tracked lockfile mismatch, while direct installed ESLint also finds no required
+configuration in this checkout. Neither lint attempt is reported as passing.
+
+Use disposable generated source projects with headings, nested lists, links,
+tables, Unicode, math, citations, a bibliography, an included chapter and a PNG.
+Record source hashes, converter/image identity and ZIP members. Compare semantic
+content after import/export; byte-identical document serialization is not
+required. A missing companion image now blocks the lossy export rather than
+proving a successful round trip. Never reuse private research documents as tests.

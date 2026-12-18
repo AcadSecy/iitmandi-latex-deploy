@@ -121,6 +121,7 @@ describe('ConversionManager', function () {
     }
 
     ctx.fs = {
+      stat: sinon.stub().resolves({ isFile: () => true }),
       mkdir: sinon.stub().resolves(),
       copyFile: sinon.stub().resolves(),
       rm: sinon.stub().resolves(),
@@ -332,6 +333,93 @@ describe('ConversionManager', function () {
           )
         ).to.be.rejectedWith('unsupported conversion type')
       })
+    })
+  })
+
+  describe('conversion failure regressions', function () {
+    it('cleans the directory and releases the lock when source copy fails', async function (ctx) {
+      ctx.fs.copyFile.rejects(new Error('copy failed'))
+      await expect(
+        ctx.ConversionManager.promises.convertToLaTeXWithLock(
+          ctx.conversionId,
+          '/missing.md',
+          'markdown'
+        )
+      ).to.be.rejected
+      sinon.assert.calledWith(ctx.fs.rm, ctx.conversionDir, {
+        force: true,
+        recursive: true,
+      })
+      sinon.assert.calledOnce(ctx.lock.release)
+      sinon.assert.notCalled(ctx.CommandRunner.promises.run)
+    })
+
+    it('classifies a missing primary source safely before starting Pandoc', async function (ctx) {
+      ctx.fs.stat.rejects(
+        Object.assign(new Error('/private/path absent'), { code: 'ENOENT' })
+      )
+      try {
+        await ctx.ConversionManager.promises.convertLaTeXToDocumentInDirWithLock(
+          ctx.conversionId,
+          '/private/path',
+          'absent.tex',
+          'markdown'
+        )
+        expect.fail('expected a conversion error')
+      } catch (error) {
+        expect(error.exitCode).toBe(99)
+        expect(error.isUserFacing).toBe(true)
+        expect(error.stderr).toBe(
+          'The primary source document is missing. Select an existing root document and try again.'
+        )
+      }
+      sinon.assert.notCalled(ctx.CommandRunner.promises.run)
+      sinon.assert.calledOnce(ctx.lock.release)
+    })
+
+    for (const warning of [
+      '[WARNING] Could not load include file /private/absent.tex at source line 2',
+      '[WARNING] Could not fetch resource /private/image.png: replacing image with description',
+    ]) {
+      it(`rejects lossy document export: ${warning.split(':')[0]}`, async function (ctx) {
+        ctx.CommandRunner.promises.run.resolves({
+          exitCode: 0,
+          stdout: '',
+          stderr: warning,
+        })
+        try {
+          await ctx.ConversionManager.promises.convertLaTeXToDocumentInDirWithLock(
+            ctx.conversionId,
+            '/compiles/project',
+            'main.tex',
+            'markdown'
+          )
+          expect.fail('expected a conversion error')
+        } catch (error) {
+          expect(error.exitCode).toBe(99)
+          expect(error.stderr).toBe(
+            'A required included file or image could not be read. Check the project files and relative paths before exporting.'
+          )
+          expect(error.stderr).not.toContain('/private')
+        }
+        sinon.assert.calledOnce(ctx.CommandRunner.promises.run)
+        sinon.assert.calledOnce(ctx.lock.release)
+      })
+    }
+
+    it('allows unrelated Pandoc warnings', async function (ctx) {
+      ctx.CommandRunner.promises.run.resolves({
+        exitCode: 0,
+        stdout: '',
+        stderr: '[WARNING] No title metadata supplied',
+      })
+      await ctx.ConversionManager.promises.convertLaTeXToDocumentInDirWithLock(
+        ctx.conversionId,
+        '/compiles/project',
+        'main.tex',
+        'html'
+      )
+      expect(ctx.CommandRunner.promises.run.callCount).toBe(2)
     })
   })
 
