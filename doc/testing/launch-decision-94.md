@@ -22,6 +22,19 @@ and ModSecurity rule 200004) remain open. See
 [Status on 18 December 2026](#status-on-18-december-2026). The 12 December
 record below is kept intact.
 
+**Status update on 19 December:** the remaining `#164` app blockers (`.log`
+compile-log 403, `socket.io` `xhr-polling` POST 403, `${...}`/`$(...)` JSON
+body 403, and ModSecurity rule 200004 / body patterns on uploads) are bypassed
+app-side and merged to `staging`: #297 (`9f9cdc1138`, staging deploy CI run
+50409750579), #298 (`2f36b5b4b4`, staging deploy CI run 50412736295) and #299
+(`c0c1eda8bb`, staging deploy CI run 50421059075). Residual items: encoded
+uploads are limited to about 9 MiB under nginx's 12m limit (normal files stay
+at 12 MiB), filenames containing `${`/`$(` are out of scope, and uploads above
+12 MB / filename `403` rules still need DCS if wanted. Live smoke and the #49
+panel repeat were not run after the merges because the proxy timed out from
+the laptop from 23:25 UTC on 18 December. #99 (SMTP/support mailbox) remains
+the open external blocker.
+
 ## Candidate
 
 | | |
