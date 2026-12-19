@@ -1,0 +1,146 @@
+{
+  "checked_at_utc": "2026-12-19T11:17:28Z",
+  "base": "https://latex.iitmandi.ac.in",
+  "checks": {
+    "raw_command_name_upload": {
+      "status": 403,
+      "server": "Apache",
+      "content_type": "text/html"
+    },
+    "encoded_command_name_upload": {
+      "status": 200,
+      "server": "nginx/1.24.0 (Ubuntu)",
+      "success": true,
+      "entity_id_present": true,
+      "entity_type": "file",
+      "download_status": 200,
+      "content_matches": true
+    },
+    "raw_semicolon_name_upload": {
+      "status": 403,
+      "server": "Apache"
+    },
+    "encoded_metadata_and_body_upload": {
+      "status": 200,
+      "server": "nginx/1.24.0 (Ubuntu)",
+      "success": true,
+      "entity_id_present": true,
+      "entity_type": "file",
+      "download_status": 200,
+      "content_matches": true,
+      "bytes": 61
+    },
+    "chunked_upload_20mib": {
+      "raw_bytes": 20971520,
+      "chunk_raw_bytes": 6291456,
+      "chunk_total": 4,
+      "chunks": [
+        {
+          "index": 0,
+          "raw_bytes": 6291456,
+          "encoded_bytes": 8388608,
+          "status": 200,
+          "server": "nginx/1.24.0 (Ubuntu)",
+          "success": true
+        },
+        {
+          "index": 1,
+          "raw_bytes": 6291456,
+          "encoded_bytes": 8388608,
+          "status": 200,
+          "server": "nginx/1.24.0 (Ubuntu)",
+          "success": true
+        },
+        {
+          "index": 2,
+          "raw_bytes": 6291456,
+          "encoded_bytes": 8388608,
+          "status": 200,
+          "server": "nginx/1.24.0 (Ubuntu)",
+          "success": true
+        },
+        {
+          "index": 3,
+          "raw_bytes": 2097152,
+          "encoded_bytes": 2796204,
+          "status": 200,
+          "server": "nginx/1.24.0 (Ubuntu)",
+          "success": true
+        }
+      ],
+      "finalize_status": 200,
+      "finalize_server": "nginx/1.24.0 (Ubuntu)",
+      "success": true,
+      "entity_type": "file",
+      "download_status": 200,
+      "download_bytes": 20971520,
+      "expected_sha256": "3bf528a0d42a848e9b1e0e72b5fcfb1f9b7e3c2de2986b879212f767843372b0",
+      "actual_sha256": "3bf528a0d42a848e9b1e0e72b5fcfb1f9b7e3c2de2986b879212f767843372b0",
+      "content_matches": true
+    },
+    "json_semicolon_raw": {
+      "status": 403,
+      "server": "Apache"
+    },
+    "json_semicolon_encoded": {
+      "status": 200,
+      "server": "nginx/1.24.0 (Ubuntu)",
+      "renamed_with_risky_name": true
+    },
+    "json_restore": {
+      "status": 200,
+      "server": "nginx/1.24.0 (Ubuntu)"
+    },
+    "login_limiter_by_email": {
+      "email_a_statuses": [
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        429
+      ],
+      "email_a_429_count": 1,
+      "email_b_status": 200,
+      "email_b_server": "nginx/1.24.0 (Ubuntu)",
+      "per_email_bucket_observed": true
+    }
+  },
+  "completed": true,
+  "served_version": "a09cae821852",
+  "project_id": "6b2667c9b5dbcc0681bb2329",
+  "root_folder_id": "6b2667c9b5dbcc0681bb2328",
+  "cleanup_probe": {
+    "attempted": true,
+    "deleted": [],
+    "still_listed": [],
+    "delete_status": 200,
+    "delete_server": "nginx/1.24.0 (Ubuntu)"
+  },
+  "notes": [
+    "Verified through https://latex.iitmandi.ac.in serving public/staging commit a09cae82185230f65a3ca9b36b016625afee8645 (PR #302; PR CI run 50472129783, staging deploy CI run 50473368534).",
+    "Raw multipart filename 'zip raw-probe.bin' and 'a; ls.bin' returned Apache 403; base64 metadata encoding (X-Overleaf-Upload-Metadata-Encoding: base64) returned 200 nginx and downloaded content matched.",
+    "Encoded metadata and risky body (base64 name/relativePath/qqfile with X-Overleaf-Upload-Metadata-Encoding and X-Overleaf-Upload-Encoding) returned 200 nginx; downloaded 61 bytes matched the original.",
+    "20 MiB file uploaded as four base64 chunks (6, 6, 6, 2 MiB raw -> 8,388,608/8,388,608/8,388,608/2,796,204 bytes) to POST /upload-chunk with upload-id/chunk-index/chunk-total headers; all chunks 200 nginx, finalize 200 nginx, download 20,971,520 bytes SHA-256 matched.",
+    "The 20 MiB test file contained ${1:caption} and a long -- line; the upload request used encoded metadata and chunk finalization.",
+    "Raw JSON rename with 'Probe; ls' returned 403 Apache; base64 body envelope (X-Overleaf-Body-Encoding: base64) returned 200 nginx and renamed project; restore returned 200.",
+    "Login limiter by email: 21 POSTs to /login/can-skip-captcha for limiter-probe-a@example.invalid returned 20x200 then 1x429; a distinct email limiter-probe-b@example.invalid returned 200, showing a per-email bucket behind the shared proxy IP.",
+    "Transient public HTTPS connectivity blips during verification: 19 Dec ~10:15-10:52 UTC (proxy/campus path unreachable from off campus; requests retried) and ~11:18-11:20 UTC (chunk 0 ConnectionError/ConnectTimeout, succeeded on retry at 11:20:40 UTC). App served 200 again without changes.",
+    "Probe projects created by earlier interrupted attempts were deleted during cleanup; no probe project remained listed."
+  ]
+}

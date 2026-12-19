@@ -24,17 +24,20 @@ record below is kept intact.
 
 **Status update on 19 December:** **hold.** The remaining `#164` app blockers (`.log`
 compile-log 403, `socket.io` `xhr-polling` POST 403, `${...}`/`$(...)` JSON
-body 403, and ModSecurity rule 200004 / body patterns on uploads) are bypassed
-app-side and merged to `staging`: #297 (`9f9cdc1138`, staging deploy CI run
-50409750579), #298 (`2f36b5b4b4`, staging deploy CI run 50412736295), #299
-(`c0c1eda8bb`, staging deploy CI run 50421059075) and #300 (`3b61d5f442`,
-staging deploy CI run 50423695754). After laptop-to-proxy timeouts blocked
-checks from 23:25 UTC on 18 December, live smoke, authenticated bypass
-verification and the `#49` panel repeat passed on 19 December on
-`3b61d5f4429c`. Residual items: encoded uploads are limited to about 9 MiB under
-nginx's 12m limit (normal files stay at 12 MiB), filenames containing `${`/`$(`
-are out of scope, and uploads above 12 MB / filename `403` rules still need
-DCS if wanted; `#99` (SMTP/support mailbox) remains the open external blocker
+body 403, ModSecurity rule 200004 / body patterns on uploads, filename `403`
+rules and uploads above 12 MB) are bypassed app-side and merged to `staging`:
+#297 (`9f9cdc1138`, staging deploy CI run 50409750579), #298
+(`2f36b5b4b4`, staging deploy CI run 50412736295), #299
+(`c0c1eda8bb`, staging deploy CI run 50421059075), #300 (`3b61d5f442`,
+staging deploy CI run 50423695754) and #302 (`a09cae821852`, PR CI run
+50472129783, staging deploy CI run 50473368534). After laptop-to-proxy timeouts
+blocked checks from 23:25 UTC on 18 December, live smoke, authenticated bypass
+verification and the `#49` panel repeat passed on 19 December on `3b61d5f4429c`,
+and residual bypass verification passed on `a09cae821852` (encoded upload
+metadata/filenames, 20 MiB chunked upload with matching SHA-256, and per-email
+login limiter). Chunking now supports `MAX_UPLOAD_SIZE=50` MiB under the proxy's
+12.5 MiB request limit, and the login limiter is keyed by email behind the
+shared proxy IP. `#99` (SMTP/support mailbox) remains the open external blocker
 keeping reduced off-campus scope not ready. See
 [Status on 19 December 2026](#status-on-19-december-2026).
 
@@ -250,15 +253,16 @@ of this release).
 
 Supersedes the live status in the 18 December section above (kept intact for history).
 
-**Base:** `public/staging` at `3b61d5f4429c9d4b215265bbe7bce6023533f668` (merged PRs #297 `9f9cdc1138`, #298 `2f36b5b4b4`, #299 `c0c1eda8bb` and #300 `3b61d5f442`; staging deploy CI runs `50409750579`, `50412736295`, `50421059075` and `50423695754` all passed). Live site reports `3b61d5f4429c`.
+**Base:** `public/staging` at `a09cae82185230f65a3ca9b36b016625afee8645` (merged PRs #297 `9f9cdc1138`, #298 `2f36b5b4b4`, #299 `c0c1eda8bb`, #300 `3b61d5f442` and #302 `a09cae821852`; staging deploy CI runs `50409750579`, `50412736295`, `50421059075`, `50423695754` and `50473368534` all passed; PR #302's PR CI run `50472129783` passed). Live site reports `a09cae821852`.
 
 **Current decision on 19 December:** **hold** for the campus launch; reduced
 off-campus scope is also **not ready** because `#99` (support mailbox/SMTP)
-remains open. `#164`'s app-path blockers are bypassed and live-verified;
-residual DCS asks are upload limit above 12 MB, filename `403` rules,
-`PUT`/`DELETE` confirmation, proxy/network reachability, LDAP TLS and SMTP.
-The final sign-off lines under [Decision](#decision) remain open for Aditya,
-Aryan and Ayush.
+remains open. `#164`'s app-path blockers are bypassed and live-verified (including
+encoded upload metadata/filenames, chunked uploads up to 50 MiB, and the
+email-keyed login limiter for G3); residual DCS asks are `PUT`/`DELETE`
+confirmation, proxy/network reachability, trusted proxy IP/logs for audit,
+LDAP TLS and SMTP. The final sign-off lines under [Decision](#decision) remain
+open for Aditya, Aryan and Ayush.
 
 ### Live verification on 19 December
 
@@ -281,7 +285,13 @@ All checks ran through `https://latex.iitmandi.ac.in` using the test account.
   - **Encoded upload:** `POST /project/:id/upload?folder_id=:root` multipart `qqfile` containing a long `--aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` line and `${1:x} $(id)` returned HTTP `403` Apache raw, and HTTP `200` `nginx` base64-encoded with `X-Overleaf-Upload-Encoding: base64` (`{"success":true,"entity_id":...}`) with downloaded content matching the original `60` bytes.
   - **Cleanup:** probe project deleted afterwards (`_method=DELETE` -> `200`, no longer listed).
 - **Project health panel (`#49`) live repeat ([`project-health-panel-49.md`](project-health-panel-49.md#release-hostname-19-december)):** headless Chromium with fresh [`fixtures/project-health-49`](fixtures/project-health-49) ZIP (without `main-biblatex.tex`); compile succeeded, `/compile-log` returned `200` `nginx` (`12,281` bytes; legacy `.log` `403` Apache unchanged), the panel reached `"Checked the whole log of the last compile."` and listed all five planted findings (`missing2020`, `sec:nowhere`, `tab:summary`, `sec:overview`, `shared2019`; `fig:pipeline` not reported), and all six checks passed; project deleted afterwards (`200`, no longer listed).
-- **Host-side & proxy caveats:** host-side `--origin` and `--expect-digest` smoke rows are still not captured because VPN/SSH was unavailable; public HTTPS works intermittently (retry).
+- **Residual proxy bypasses ([`live-proxy-residual-bypass-20261219.json`](evidence/live-proxy-residual-bypass-20261219.json), 11:17–11:21 UTC on `a09cae821852`; PR #302, PR CI run 50472129783, staging deploy CI run 50473368534):**
+  - **Encoded upload metadata/filename:** raw filenames `zip raw-probe.bin` and `a; ls.bin` returned `403` Apache; encoded `zip encoded-probe.bin` (`X-Overleaf-Upload-Metadata-Encoding: base64`) returned `200` `nginx` with matching downloaded content; encoded metadata + risky body (`61` bytes with `${1:caption}` and a long `--` line, `relativePath='zip folder'`) returned `200` `nginx` with matching download.
+  - **Chunked 20 MiB upload:** four base64 chunks (`6, 6, 6, 2` MiB raw -> `8,388,608/8,388,608/8,388,608/2,796,204` bytes) to `POST /upload-chunk` all returned `200` `nginx`; finalize returned `200` `nginx`; downloaded `20,971,520` bytes SHA-256 matched the original (`3bf528a0d42a848e9b1e0e72b5fcfb1f9b7e3c2de2986b879212f767843372b0`). Chunking supports `MAX_UPLOAD_SIZE=50` MiB under the proxy's 12.5 MiB request limit.
+  - **Encoded JSON rename:** raw `Probe; ls` returned `403` Apache vs `200` `nginx` with `X-Overleaf-Body-Encoding: base64` (renamed and restored).
+  - **Per-email login limiter:** 21 requests for `limiter-probe-a@example.invalid` returned `20`×`200` then `429` `nginx`; a distinct `limiter-probe-b@example.invalid` returned `200` `nginx` (separate per-email buckets behind the shared proxy IP; G3 mitigation).
+  - **Cleanup:** probe project deleted (`200`, no longer listed).
+- **Host-side & proxy caveats:** host-side `--origin` and `--expect-digest` smoke rows are still not captured because VPN/SSH was unavailable; public HTTPS works intermittently (retry; connectivity blips ~11:18–11:20 UTC during the residual run, successful on retry).
 
 ## Decision
 
