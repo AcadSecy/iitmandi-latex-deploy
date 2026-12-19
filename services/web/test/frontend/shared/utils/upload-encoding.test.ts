@@ -413,6 +413,76 @@ describe('upload-encoding', function () {
       expect(decodeB64(placeholder.name)).to.equal('zip large.pdf')
     })
 
+    it('re-stages chunks with a fresh upload ID when a chunked finalize is rejected and retried', async function () {
+      fetchMock.post(UPLOAD_CHUNK_ENDPOINT, {
+        status: 200,
+        body: { success: true },
+      })
+      const uppy = createUppy()
+      const payload = new Uint8Array(UPLOAD_CHUNK_RAW_BYTES + 200)
+      payload.fill(0x43)
+
+      uppy.addFile({
+        name: 'zip retry.pdf',
+        type: 'application/pdf',
+        data: new File([payload], 'zip retry.pdf', { type: 'application/pdf' }),
+      })
+
+      // The finalize request reaches the controller, which rejects it after the
+      // staged chunks have been consumed and deleted.
+      nextStatus = 422
+      nextResponseText = JSON.stringify({ error: 'duplicate_file_name' })
+      await uppy.upload()
+
+      expect(sentRequests).to.have.lengthOf(1)
+      const firstChunkCalls = fetchMock.callHistory.calls(UPLOAD_CHUNK_ENDPOINT)
+      expect(firstChunkCalls).to.have.lengthOf(2)
+      const firstUploadId = headerValue(
+        firstChunkCalls[0].options.headers as Record<string, string>,
+        UPLOAD_CHUNK_ID_HEADER
+      )
+      expect(firstUploadId).to.be.a('string').and.not.be.empty
+      expect(sentRequests[0].headers[UPLOAD_CHUNK_FINALIZE_HEADER]).to.equal(
+        firstUploadId
+      )
+
+      nextStatus = 200
+      nextResponseText = JSON.stringify({ success: true })
+      await uppy.retryAll()
+
+      expect(sentRequests).to.have.lengthOf(2)
+      const allChunkCalls = fetchMock.callHistory.calls(UPLOAD_CHUNK_ENDPOINT)
+      expect(allChunkCalls).to.have.lengthOf(4)
+      const retryHeaders = [
+        allChunkCalls[2].options.headers as Record<string, string>,
+        allChunkCalls[3].options.headers as Record<string, string>,
+      ]
+      const retryUploadId = headerValue(retryHeaders[0], UPLOAD_CHUNK_ID_HEADER)
+      expect(retryUploadId).to.be.a('string').and.not.equal(firstUploadId)
+      expect(headerValue(retryHeaders[1], UPLOAD_CHUNK_ID_HEADER)).to.equal(
+        retryUploadId
+      )
+      expect(headerValue(retryHeaders[0], UPLOAD_CHUNK_INDEX_HEADER)).to.equal(
+        '0'
+      )
+      expect(headerValue(retryHeaders[1], UPLOAD_CHUNK_INDEX_HEADER)).to.equal(
+        '1'
+      )
+      expect(headerValue(retryHeaders[0], UPLOAD_CHUNK_TOTAL_HEADER)).to.equal(
+        '2'
+      )
+
+      const retried = sentRequests[1]
+      expect(retried.headers[UPLOAD_CHUNK_FINALIZE_HEADER]).to.equal(
+        retryUploadId
+      )
+      expect(retried.headers[UPLOAD_CHUNK_TOTAL_HEADER]).to.equal('2')
+      expect(decodeB64(retried.body.get('name'))).to.equal('zip retry.pdf')
+      const placeholder = retried.body.get('qqfile') as File
+      expect(placeholder.size).to.equal(1)
+      expect(decodeB64(placeholder.name)).to.equal('zip retry.pdf')
+    })
+
     it('surfaces chunk staging failure via upload-error without uploading placeholder', async function () {
       fetchMock.post(UPLOAD_CHUNK_ENDPOINT, {
         status: 403,
