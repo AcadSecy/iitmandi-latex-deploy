@@ -1,0 +1,143 @@
+{
+  "record": "IIT Mandi LaTeX smoke check",
+  "format": 1,
+  "label": "post-bypass staging 3b61d5f442 live verification",
+  "started_at": "2026-12-19T07:54:26Z",
+  "finished_at": "2026-12-19T07:54:35Z",
+  "host": "aditya-Victus-by-HP-Gaming-Laptop-15-fb0xxx",
+  "public": "https://latex.iitmandi.ac.in",
+  "origin": null,
+  "editor_session": "test account",
+  "rows": [
+    {
+      "layer": "origin",
+      "check": "web status",
+      "endpoint": "not given",
+      "owner": "platform operators (app host)",
+      "status": "skip",
+      "checked_at": "2026-12-19T07:54:26Z",
+      "elapsed_ms": 0,
+      "evidence": "not checked: run on the host with --origin",
+      "data": {}
+    },
+    {
+      "layer": "public",
+      "check": "web status",
+      "endpoint": "https://latex.iitmandi.ac.in/status",
+      "owner": "Institute network (proxy, DNS, certificate)",
+      "status": "pass",
+      "checked_at": "2026-12-19T07:54:26Z",
+      "elapsed_ms": 483,
+      "evidence": "HTTP 200 \"web is alive (web)\" in 283 ms; certificate valid until 2027-05-19 (150 days)",
+      "data": {
+        "http_status": 200,
+        "response_ms": 283,
+        "body": "web is alive (web)",
+        "certificate_expires": "2027-05-19T04:05:57Z"
+      }
+    },
+    {
+      "layer": "editor",
+      "check": "real-time handshake and WebSocket, logged out",
+      "endpoint": "https://latex.iitmandi.ac.in/socket.io/1/",
+      "owner": "platform operators (real-time service)",
+      "status": "pass",
+      "checked_at": "2026-12-19T07:54:26Z",
+      "elapsed_ms": 664,
+      "evidence": "handshake HTTP 200 in 287 ms; WebSocket connected in 376 ms and the real-time service refused the logged-out session, as it should",
+      "data": {
+        "http_status": 200,
+        "response_ms": 287,
+        "transports": [
+          "websocket"
+        ],
+        "heartbeat_timeout_s": 60,
+        "websocket_status": 101,
+        "websocket_ms": 376,
+        "connected": true,
+        "rejection": "invalid session"
+      }
+    },
+    {
+      "layer": "editor",
+      "check": "test-account session: join, open, edit and undo",
+      "endpoint": "https://latex.iitmandi.ac.in/socket.io/1/",
+      "owner": "platform operators (real-time service)",
+      "status": "pass",
+      "checked_at": "2026-12-19T07:54:27Z",
+      "elapsed_ms": 3471,
+      "evidence": "signed in; joined the project (owner); opened the main document (117 lines, version 0); edit and undo applied (version 2); 3471 ms in all",
+      "data": {
+        "sign_in_ms": 453,
+        "project": "existing",
+        "join_project_ms": 1025,
+        "permissions": "owner",
+        "document_lines": 117,
+        "document_version": 0,
+        "open_document_ms": 279,
+        "edit_and_undo_ms": 346,
+        "document_version_after": 2
+      }
+    },
+    {
+      "layer": "compile",
+      "check": "test-account compile and PDF download",
+      "endpoint": "https://latex.iitmandi.ac.in/project/ID/compile",
+      "owner": "platform operators (compile service)",
+      "status": "pass",
+      "checked_at": "2026-12-19T07:54:30Z",
+      "elapsed_ms": 3905,
+      "evidence": "compiled in 3096 ms; PDF of 216 KB downloaded in 809 ms",
+      "data": {
+        "http_status": 200,
+        "compile_ms": 3096,
+        "compile_status": "success",
+        "download_status": 200,
+        "download_ms": 809,
+        "pdf_bytes": 221663
+      }
+    },
+    {
+      "layer": "support",
+      "check": "Report a problem page and mail link",
+      "endpoint": "https://latex.iitmandi.ac.in/report-problem",
+      "owner": "platform operators (support mailbox)",
+      "status": "fail",
+      "checked_at": "2026-12-19T07:54:34Z",
+      "elapsed_ms": 570,
+      "evidence": "page HTTP 200 in 305 ms; mail link opens a message to a mailbox at iitmandi-latex.test, a reserved test domain: reports cannot be delivered",
+      "data": {
+        "http_status": 200,
+        "response_ms": 305,
+        "served_version": "3b61d5f4429c",
+        "mailbox_domain": "iitmandi-latex.test",
+        "email_link_status": 302
+      }
+    },
+    {
+      "layer": "release",
+      "check": "running image, digest and commit",
+      "endpoint": "public version only",
+      "owner": "platform operators (deployer)",
+      "status": "pass",
+      "checked_at": "2026-12-19T07:54:35Z",
+      "elapsed_ms": 0,
+      "evidence": "public site reports 3b61d5f4429c",
+      "data": {
+        "served_version": "3b61d5f4429c"
+      }
+    }
+  ],
+  "failed_layers": [
+    "support"
+  ],
+  "exit_code": 16,
+  "exit_bits": {
+    "origin": 1,
+    "public": 2,
+    "editor": 4,
+    "compile": 32,
+    "release": 8,
+    "support": 16
+  }
+}
