@@ -864,6 +864,7 @@ module.exports = {
     login: {
       ip: { points: 20, subnetPoints: 200, duration: 60 },
       email: { points: 10, duration: 120 },
+      byEmail: process.env.OVERLEAF_LOGIN_RATE_LIMIT_BY_EMAIL === 'true',
     },
   },
 

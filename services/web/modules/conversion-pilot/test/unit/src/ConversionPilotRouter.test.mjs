@@ -1,8 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import express from 'express'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import Path from 'node:path'
+import {
+  UPLOAD_CHUNK_FINALIZE_HEADER,
+  UPLOAD_CHUNK_TOTAL_HEADER,
+  UPLOAD_ENCODING_BASE64,
+  UPLOAD_ENCODING_HEADER,
+  UPLOAD_METADATA_ENCODING_HEADER,
+} from '../../../../../shared/upload-bypass.mjs'
 
 const WEB = '../../../../../app/src'
 
@@ -23,9 +31,18 @@ describe('ConversionPilotRouter', function () {
     vi.doMock(`${WEB}/Features/Authentication/AuthenticationController.mjs`, () => ({
       default: {
         requireLogin: () => (req, res, next) => {
-          if (req.get('X-Test-User')) return next()
+          const user = req.get('X-Test-User')
+          if (user) {
+            req.session = { userId: user }
+            return next()
+          }
           res.status(401).end()
         },
+      },
+    }))
+    vi.doMock(`${WEB}/Features/Authentication/SessionManager.mjs`, () => ({
+      default: {
+        getLoggedInUserId: session => session?.userId ?? null,
       },
     }))
     vi.doMock(`${WEB}/Features/Security/RateLimiterMiddleware.mjs`, () => ({
@@ -118,6 +135,74 @@ describe('ConversionPilotRouter', function () {
     })
     expect(calls).to.deep.equal([])
     expect(fs.readdirSync(uploads)).to.deep.equal([])
+  })
+
+  it('decodes base64-encoded metadata filename before passing it to the controller', async function () {
+    const fileName = 'zip timing 109 ${1:x}.pdf'
+    const encodedName = Buffer.from(fileName, 'utf8').toString('base64')
+    const response = await upload('%PDF-1.4 content', encodedName, {
+      [UPLOAD_METADATA_ENCODING_HEADER]: UPLOAD_ENCODING_BASE64,
+    })
+    expect(response.status).to.equal(200)
+    expect(calls).to.deep.equal([
+      { name: 'startJob', params: {}, file: { name: fileName, content: '%PDF-1.4 content' } },
+    ])
+    expect(fs.readdirSync(uploads)).to.have.lengthOf(1)
+  })
+
+  it('rejects invalid base64 metadata with 400 and leaves no temp file', async function () {
+    const response = await upload('%PDF-1.4 content', 'not!valid!b64', {
+      [UPLOAD_METADATA_ENCODING_HEADER]: UPLOAD_ENCODING_BASE64,
+    })
+    expect(response.status).to.equal(400)
+    expect(await response.json()).to.deep.equal({
+      success: false,
+      error: 'invalid_upload_metadata',
+    })
+    expect(calls).to.deep.equal([])
+    expect(fs.readdirSync(uploads)).to.deep.equal([])
+  })
+
+  it('assembles chunked uploads and enforces conversion maxBytes on finalize', async function () {
+    const uploadId = crypto.randomUUID()
+    const chunkDir = Path.join(uploads, 'chunks', uploadId)
+    fs.mkdirSync(chunkDir, { recursive: true })
+    fs.writeFileSync(
+      Path.join(chunkDir, 'meta.json'),
+      JSON.stringify({ userId: 'user-a', total: 2 })
+    )
+    fs.writeFileSync(Path.join(chunkDir, '0'), '%PDF-1.4 ')
+    fs.writeFileSync(Path.join(chunkDir, '1'), 'body')
+
+    const encodedName = Buffer.from('zip notes.pdf', 'utf8').toString('base64')
+    const response = await upload('x', encodedName, {
+      [UPLOAD_METADATA_ENCODING_HEADER]: UPLOAD_ENCODING_BASE64,
+      [UPLOAD_CHUNK_FINALIZE_HEADER]: uploadId,
+      [UPLOAD_CHUNK_TOTAL_HEADER]: '2',
+    })
+    expect(response.status).to.equal(200)
+    expect(calls).to.deep.equal([
+      { name: 'startJob', params: {}, file: { name: 'zip notes.pdf', content: '%PDF-1.4 body' } },
+    ])
+    expect(fs.existsSync(chunkDir)).to.equal(false)
+
+    // Chunks exceeding maxBytes (1024) are rejected with 422 { error: 'too-large' }
+    const bigId = crypto.randomUUID()
+    const bigDir = Path.join(uploads, 'chunks', bigId)
+    fs.mkdirSync(bigDir, { recursive: true })
+    fs.writeFileSync(
+      Path.join(bigDir, 'meta.json'),
+      JSON.stringify({ userId: 'user-a', total: 1 })
+    )
+    fs.writeFileSync(Path.join(bigDir, '0'), 'x'.repeat(2048))
+    const tooLargeRes = await upload('x', encodedName, {
+      [UPLOAD_METADATA_ENCODING_HEADER]: UPLOAD_ENCODING_BASE64,
+      [UPLOAD_CHUNK_FINALIZE_HEADER]: bigId,
+      [UPLOAD_CHUNK_TOTAL_HEADER]: '1',
+    })
+    expect(tooLargeRes.status).to.equal(422)
+    expect(await tooLargeRes.json()).to.deep.equal({ error: 'too-large' })
+    expect(fs.existsSync(bigDir)).to.equal(false)
   })
 
   it('refuses a file over the limit before the controller sees it, and keeps nothing', async function () {

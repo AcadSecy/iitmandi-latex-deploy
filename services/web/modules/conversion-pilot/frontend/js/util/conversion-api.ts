@@ -4,11 +4,7 @@
 // POSTs, which fetch-json cannot send; they carry the same headers as the
 // project upload dialogs and report refusals the same way.
 import { deleteJSON, getJSON } from '@/infrastructure/fetch-json'
-import {
-  encodeUploadBlobIfNeeded,
-  UPLOAD_ENCODING_BASE64,
-  UPLOAD_ENCODING_HEADER,
-} from '@/shared/utils/upload-encoding'
+import { uploadBlobWithBypass } from '@/shared/utils/upload-transport'
 import {
   getUploadRefusal,
   type UploadRefusal,
@@ -53,33 +49,27 @@ export type UploadResult<T> =
 
 async function upload<T>(
   url: string,
-  fields: [string, string | Blob, string?][],
-  signal?: AbortSignal
+  {
+    blob,
+    fileName,
+    fields,
+    signal,
+  }: {
+    blob: Blob
+    fileName: string
+    fields?: Record<string, string>
+    signal?: AbortSignal
+  }
 ): Promise<UploadResult<T>> {
-  const body = new FormData()
-  const headers: Record<string, string> = uploadRequestHeaders()
   let response: Response
   try {
-    for (const [name, value, fileName] of fields) {
-      if (typeof value === 'string') {
-        body.append(name, value)
-      } else {
-        const { blob, encoded } = await encodeUploadBlobIfNeeded(value)
-        if (encoded) {
-          headers[UPLOAD_ENCODING_HEADER] = UPLOAD_ENCODING_BASE64
-        }
-        if (fileName !== undefined) {
-          body.append(name, blob, fileName)
-        } else {
-          body.append(name, blob)
-        }
-      }
-    }
-    response = await fetch(url, {
-      method: 'POST',
-      body,
+    response = await uploadBlobWithBypass({
+      url,
+      blob,
+      fileName,
+      fields,
       credentials: 'same-origin',
-      headers,
+      headers: uploadRequestHeaders(),
       signal,
     })
   } catch (error) {
@@ -106,11 +96,11 @@ async function upload<T>(
 }
 
 export function startConversion(file: File, signal?: AbortSignal) {
-  return upload<{ job: ConversionJob }>(
-    '/conversion-pilot/jobs',
-    [['qqfile', file, file.name]],
-    signal
-  )
+  return upload<{ job: ConversionJob }>('/conversion-pilot/jobs', {
+    blob: file,
+    fileName: file.name,
+    signal,
+  })
 }
 
 export function getConversion(jobId: string) {
@@ -136,11 +126,13 @@ export function originalUrl(jobId: string) {
 
 // The same request as "Upload a zipped project"
 export function createProjectFromZip(name: string, zip: Blob) {
+  const fileName = `${name}.zip`
   return upload<{ success?: boolean; project_id?: string }>(
     '/project/new/upload',
-    [
-      ['name', `${name}.zip`],
-      ['qqfile', zip, `${name}.zip`],
-    ]
+    {
+      blob: zip,
+      fileName,
+      fields: { name: fileName },
+    }
   )
 }

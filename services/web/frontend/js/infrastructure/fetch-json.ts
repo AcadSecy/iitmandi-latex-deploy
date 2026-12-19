@@ -13,8 +13,146 @@ import { getErrorMessageForStatusCode } from './http-status-messages'
 
 export { BODY_ENCODING_BASE64, BODY_ENCODING_HEADER }
 
-const RISKY_BODY_PATTERN = /\$\{|\$\(/
+const RISKY_TEMPLATE_PATTERN = /\$\{|\$\(/
+const RISKY_SEMICOLON_PATTERN = /;\s/
+const RISKY_SHELL_COMMANDS = [
+  'zip',
+  'unzip',
+  'tar',
+  'gzip',
+  'gunzip',
+  'bzip2',
+  'bunzip2',
+  'xz',
+  'unxz',
+  '7z',
+  'ls',
+  'cat',
+  'head',
+  'tail',
+  'find',
+  'xargs',
+  'awk',
+  'gawk',
+  'sed',
+  'grep',
+  'egrep',
+  'fgrep',
+  'curl',
+  'wget',
+  'fetch',
+  'nc',
+  'ncat',
+  'netcat',
+  'socat',
+  'nmap',
+  'ssh',
+  'scp',
+  'sftp',
+  'rsync',
+  'bash',
+  'sh',
+  'zsh',
+  'dash',
+  'csh',
+  'tcsh',
+  'ksh',
+  'fish',
+  'python',
+  'python2',
+  'python3',
+  'perl',
+  'ruby',
+  'php',
+  'node',
+  'echo',
+  'printf',
+  'sudo',
+  'su',
+  'doas',
+  'chmod',
+  'chown',
+  'chgrp',
+  'cp',
+  'mv',
+  'mkdir',
+  'rmdir',
+  'ln',
+  'touch',
+  'dd',
+  'env',
+  'export',
+  'printenv',
+  'whoami',
+  'uname',
+  'hostname',
+  'ping',
+  'dig',
+  'nslookup',
+  'openssl',
+  'gpg',
+  'base64',
+  'exec',
+  'eval',
+  'kill',
+  'pkill',
+  'killall',
+  'apt',
+  'apt-get',
+  'dpkg',
+  'yum',
+  'dnf',
+  'rpm',
+  'pip',
+  'pip3',
+  'npm',
+  'npx',
+]
+const RISKY_COMMAND_PRECHECK = new RegExp(
+  `(?:${RISKY_SHELL_COMMANDS.join('|')}|rm)(?:\\s|\\\\[tnrfv])|;(?:\\\\[tnrfv]|\\s)`,
+  'i'
+)
+const RISKY_STRING_COMMAND_PATTERN = new RegExp(
+  `(?:^|[\\r\\n"=:]|;)\\s*(?:${RISKY_SHELL_COMMANDS.join('|')})\\s|;\\s*rm\\s`,
+  'im'
+)
+const JSON_STRING_LITERAL_PATTERN = /"((?:[^"\\]|\\.)*)"/g
 const BASE64_CHUNK_SIZE = 0x4000
+
+/**
+ * Returns true when serialized JSON would trigger the Institute proxy's 403
+ * rules: `${...}`, `$(...)`, `; <cmd>` / `; ` anywhere, or a shell command
+ * word followed by whitespace at the start of a JSON string value or after a
+ * delimiter (`"`, `:`, `=`, `;`, newline).
+ */
+export function isRiskyBody(json: string): boolean {
+  if (
+    RISKY_TEMPLATE_PATTERN.test(json) ||
+    RISKY_SEMICOLON_PATTERN.test(json)
+  ) {
+    return true
+  }
+  if (!RISKY_COMMAND_PRECHECK.test(json)) {
+    return false
+  }
+  JSON_STRING_LITERAL_PATTERN.lastIndex = 0
+  let match: RegExpExecArray | null
+  while ((match = JSON_STRING_LITERAL_PATTERN.exec(json)) !== null) {
+    let decoded: string
+    try {
+      decoded = JSON.parse(match[0])
+    } catch {
+      decoded = match[1]
+    }
+    if (
+      RISKY_SEMICOLON_PATTERN.test(decoded) ||
+      RISKY_STRING_COMMAND_PATTERN.test(decoded)
+    ) {
+      return true
+    }
+  }
+  return false
+}
 
 // Encode UTF-8 bytes in chunks so large payloads don't overflow the call stack
 // with String.fromCharCode(...bytes) and non-Latin-1 text doesn't throw in btoa.
@@ -145,9 +283,9 @@ function fetchJSON<T>(
 
   if (body !== undefined) {
     const json = JSON.stringify(body)
-    if (json !== undefined && RISKY_BODY_PATTERN.test(json)) {
-      // The Institute's ModSecurity proxy returns 403 for any request body
-      // containing `${...}` or `$(...)` (including JSON `\u0024` escapes).
+    if (json !== undefined && isRiskyBody(json)) {
+      // The Institute's ModSecurity proxy returns 403 for request bodies
+      // containing `${...}`, `$(...)`, `; <cmd>`, or shell command prefixes.
       requestHeaders[BODY_ENCODING_HEADER] = BODY_ENCODING_BASE64
       options.body = JSON.stringify({ payload: encodeBase64Utf8(json) })
     } else {

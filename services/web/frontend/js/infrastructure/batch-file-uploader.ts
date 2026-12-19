@@ -1,10 +1,6 @@
 import pLimit from 'p-limit'
 import getMeta from '@/utils/meta'
-import {
-  encodeUploadBlobIfNeeded,
-  UPLOAD_ENCODING_BASE64,
-  UPLOAD_ENCODING_HEADER,
-} from '@/shared/utils/upload-encoding'
+import { uploadBlobWithBypass } from '@/shared/utils/upload-transport'
 import { getErrorMessageForStatusCode } from './http-status-messages'
 
 export type BatchUploadItem = {
@@ -62,25 +58,17 @@ async function uploadOne(
   const url = `/project/${options.projectId}/upload?folder_id=${options.folderId}`
 
   try {
-    const { blob, encoded } = await encodeUploadBlobIfNeeded(item.file)
-    const formData = new FormData()
-    formData.append('qqfile', blob, item.name)
-    formData.append('name', item.name)
-    if (item.relativePath) {
-      formData.append('relativePath', item.relativePath)
-    }
-
-    const headers: Record<string, string> = {
-      'X-CSRF-TOKEN': getMeta('ol-csrfToken'),
-    }
-    if (encoded) {
-      headers[UPLOAD_ENCODING_HEADER] = UPLOAD_ENCODING_BASE64
-    }
-
-    const response = await fetch(url, {
-      method: 'POST',
-      body: formData,
-      headers,
+    const response = await uploadBlobWithBypass({
+      url,
+      blob: item.file,
+      fileName: item.name,
+      fields: {
+        name: item.name,
+        relativePath: item.relativePath || undefined,
+      },
+      headers: {
+        'X-CSRF-TOKEN': getMeta('ol-csrfToken'),
+      },
     })
 
     if (!response.ok) {

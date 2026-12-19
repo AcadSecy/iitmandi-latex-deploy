@@ -250,19 +250,28 @@ describe('fetchJSON', function () {
     }
 
     it('keeps plain JSON bodies unencoded without the encoding header', async function () {
-      const body = { text: 'plain $dollar and {braces}', count: 2 }
-      fetchMock.once('/test', { status: 200, body: { result: 'ok' } })
+      for (const body of [
+        { text: 'plain $dollar and {braces}', count: 2 },
+        { name: 'my zip foo.zip' },
+        { name: 'zipfoo.zip' },
+        { name: 'zip' },
+        { name: 'rm x' },
+        { name: 'a | b' },
+        { name: '`id`' },
+      ]) {
+        fetchMock.once('/test', { status: 200, body: { result: 'ok' } })
 
-      await expect(postJSON('/test', { body })).to.eventually.deep.equal({
-        result: 'ok',
-      })
+        await expect(postJSON('/test', { body })).to.eventually.deep.equal({
+          result: 'ok',
+        })
 
-      const call = fetchMock.callHistory.lastCall('/test')
-      expect(call.options.body).to.equal(JSON.stringify(body))
-      expect(call.options.headers).to.not.have.property(BODY_ENCODING_HEADER)
-      expect(call.options.headers).to.not.have.property(
-        BODY_ENCODING_HEADER.toLowerCase()
-      )
+        const call = fetchMock.callHistory.lastCall('/test')
+        expect(call.options.body).to.equal(JSON.stringify(body))
+        expect(call.options.headers).to.not.have.property(BODY_ENCODING_HEADER)
+        expect(call.options.headers).to.not.have.property(
+          BODY_ENCODING_HEADER.toLowerCase()
+        )
+      }
     })
 
     for (const [label, body] of [
@@ -270,6 +279,13 @@ describe('fetchJSON', function () {
       ['$(...) in a value', { command: 'echo $(id)' }],
       ['${...} in an object key', { '${key}': 'value' }],
       ['$(...) nested in an array', { items: ['safe', '$(whoami)'] }],
+      ['shell command zip prefix', { name: 'zip foo.zip' }],
+      ['shell command tar prefix with leading space', { name: '  tar xvf a.tar' }],
+      ['shell command after = delimiter', { cmd: 'x=curl http://example.com' }],
+      ['semicolon command', { name: 'a; ls' }],
+      ['safe; rm -rf /', { name: 'safe; rm -rf /' }],
+      ['shell command in an object key', { 'bash -c': 'x' }],
+      ['shell command nested in an array', { items: ['safe', 'grep foo bar'] }],
     ]) {
       it(`base64-encodes bodies containing ${label}`, async function () {
         fetchMock.once(

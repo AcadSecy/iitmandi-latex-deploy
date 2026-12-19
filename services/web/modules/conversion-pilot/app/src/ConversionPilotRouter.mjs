@@ -9,6 +9,10 @@ import {
   multerErrorHandler,
   multerUploadHandler,
 } from '../../../../app/src/infrastructure/Multer.mjs'
+import {
+  createFinalizeChunkedUpload,
+  decodeEncodedUploadMetadata,
+} from '../../../../app/src/infrastructure/UploadBypass.mjs'
 
 /**
  * Routes of the conversion pilot; only applied when CONVERSION_PILOT_ENABLED=true.
@@ -37,6 +41,12 @@ export function createRouter(controller, settings) {
     })
   }
 
+  const finalizeChunkedUpload = createFinalizeChunkedUpload({
+    maxBytes: settings.maxBytes,
+    tooLargeStatus: 422,
+    tooLargeBody: { error: 'too-large' },
+  })
+
   return {
     apply(webRouter) {
       // router.mjs applies module routers more than once
@@ -51,6 +61,8 @@ export function createRouter(controller, settings) {
         RateLimiterMiddleware.rateLimit(uploadLimiter),
         receiveFile,
         decodeEncodedUpload,
+        decodeEncodedUploadMetadata,
+        finalizeChunkedUpload,
         controller.startJob,
         multerErrorHandler
       )

@@ -197,76 +197,107 @@ image with the account separation checks: an older image does not keep
 them apart from the test directory and local passwords. The
 `campusLdapId_1` index can stay.
 
+## Login limits behind the proxy
+
+All traffic through `https://latex.iitmandi.ac.in` currently reaches the app
+from a single Institute proxy address because `OVERLEAF_TRUSTED_PROXY_IPS` is
+unset (`loopback` only). Without a per-user key, the `overleaf-login` and
+`can-skip-captcha` limiters (20 requests per 60 seconds) would share one bucket
+across everyone on campus and block a cohort signing in together (#138 G3).
+
+`OVERLEAF_LOGIN_RATE_LIMIT_BY_EMAIL=true` in `server.env` keys those limiters
+by the submitted email/username (falling back to the client IP when none is
+given). The existing per-email login limiter (10 attempts per 120 seconds) and
+captcha checks remain unchanged. This is an app-side mitigation only: once DCS
+provides the trusted proxy IP(s) and proxy access logs, configure
+`OVERLEAF_TRUSTED_PROXY_IPS` and remove or set
+`OVERLEAF_LOGIN_RATE_LIMIT_BY_EMAIL=false` so per-IP rate limits, web logs,
+and login audit logs (`lastLoginIp`) distinguish users.
+
 ## Upload limits
 
 `https://latex.iitmandi.ac.in` goes through the Institute's Apache proxy. It
-answers exactly as ModSecurity does with its recommended settings. An upload
-must pass every layer, so the smallest limit wins. Measured on 7 December
-2026 (#164):
+answers exactly as ModSecurity does with its recommended settings. Single HTTP
+requests are still capped at 13,107,200 bytes (12.5 MiB) by the proxy, so
+uploads larger than 6 MiB are chunked by the browser:
 
 | Layer | Limit | Over the limit |
 | --- | --- | --- |
-| Upload dialogs in the browser | `MAX_UPLOAD_SIZE` MiB per file | Nothing is sent. The dialog says "*name* exceeds maximum allowed size of 12 MB". |
-| Institute proxy | 13,107,200 bytes per request (12.5 MiB) | Apache's 413 page. The dialogs say "This file is too large to upload. The maximum size is 12 MB." |
-| App's nginx | `MAX_UPLOAD_SIZE` MiB per request | nginx's 413 page, with the same message in the dialogs. |
-| App | `MAX_UPLOAD_SIZE` MiB per file | "File too large" (nginx refuses first). |
+| Upload dialogs in the browser | `MAX_UPLOAD_SIZE` MiB per file (50 MiB) | Nothing is sent. The dialog says "*name* exceeds maximum allowed size of 50 MB". |
+| Institute proxy | 13,107,200 bytes per request (12.5 MiB) | Apache's 413 page (only hit if a single request bypasses app chunking). |
+| App's nginx | `MAX_UPLOAD_SIZE` MiB per request (50 MiB) | nginx's 413 page. |
+| App | `MAX_UPLOAD_SIZE` MiB per file (50 MiB) | "File too large" (413 JSON `too_large` on chunk finalize, or 422 from multer). |
 
-`MAX_UPLOAD_SIZE` is 12, so the largest file the dialogs accept still fits
-through the proxy with its form fields (under 1 KiB). At 20, files between
-12.5 and 20 MiB passed the browser check and then failed at the proxy with no
-reason given. `test_uploadlimit.py` fails if the two drift apart. The same
-setting caps files copied with a project and files linked from another
-project's output, and a ZIP's unpacked size at six times the limit (72 MiB).
-No stored file was over 12 MiB when it was lowered.
+`MAX_UPLOAD_SIZE` is `50` (the app default). `test_uploadlimit.py` verifies
+that a base64-encoded 6 MiB chunk (`UPLOAD_CHUNK_RAW_BYTES`, ~8 MiB encoded plus
+form overhead) stays well below both the 12.5 MiB proxy limit and the app's
+nginx limit, and that `MAX_UPLOAD_SIZE` stays at least 50 MiB. The same setting
+caps files copied with a project and files linked from another project's output,
+and caps a ZIP's unpacked size at six times the limit (300 MiB).
 
 The proxy also refuses, with 403, any upload whose bytes contain `${...}`,
 `$(...)`, or a line starting with `--` at least as long as the browser's form
-boundary (ModSecurity rule 200004, "possible unmatched boundary"). Compressed
-images, PDFs, fonts and ZIPs contain such a line by chance, whatever their
-size: 407 of the 4,421 fonts, images and documents (20 KB to 12 MiB) in the
-app image do, mostly fonts.
+boundary (ModSecurity rule 200004, "possible unmatched boundary"), as well as
+multipart `name` / `relativePath` fields whose value starts with a shell
+command word followed by a space (e.g. `zip x`, `ls x`, `bash x`), contains
+`${...}`, `$(...)`, or `; <cmd>`. Compressed images, PDFs, fonts and ZIPs
+contain `--` boundary-like lines by chance, whatever their size: 407 of the
+4,421 fonts, images and documents (20 KB to 12 MiB) in the app image do,
+mostly fonts.
 
-To avoid those 403s in the app, every browser upload client inspects the
-file's bytes before sending: only when the bytes contain `${`, `$(`, or a line
-starting with `--` at least 24 bytes long (below every browser's boundary
-length), the client base64-encodes the `qqfile` part and adds
-`X-Overleaf-Upload-Encoding: base64`, and the web app decodes it back to the
-original bytes right after multer stores the upload (`decodeEncodedUpload`).
-Normal files that do not match those patterns are sent unchanged at the full
-12 MiB limit; encoded uploads are ~33% larger, so under the 12 MiB nginx limit
-the largest encoded file that fits is about 9 MiB. (Filenames themselves
-containing `${`/`$(` remain out of scope.)
+To avoid those 403s and the 12.5 MiB single-request cap in the app:
 
-For anything that still hits a proxy 403 (such as an encoded upload rejected
-above 9 MiB with 413 instead, or another unfiltered path), Apache's 403 is
-an HTML page while the app's own 403 (an expired session) is plain text, so
-the upload dialogs tell the two apart: after Apache's they say that the
-network's security filter refused the upload and that the user is still
-logged in, and the file is not added. Before that change the editor's dialog
-showed "Session Expired. Redirecting to login page" and reloaded the
-project. Request bodies that are not file uploads are refused (413) from
-131,072 bytes. Only the proxy's administrators (DCS) can change these.
+- **Metadata encoding:** every browser upload client UTF-8 base64-encodes
+  `name`, `relativePath` (when present), and the `qqfile` filename with
+  `X-Overleaf-Upload-Metadata-Encoding: base64`, and the web app decodes them
+  (`decodeEncodedUploadMetadata`) before controller validation.
+- **Uploads up to 6 MiB (`UPLOAD_CHUNK_RAW_BYTES`):** every client inspects the
+  file's bytes before sending; only when the bytes contain `${`, `$(`, or a line
+  starting with `--` at least 24 bytes long (below every browser's boundary
+  length), the client base64-encodes the `qqfile` part (~8 MiB max) and sets
+  `X-Overleaf-Upload-Encoding: base64`, which the web app decodes right after
+  multer (`decodeEncodedUpload`). Normal files that do not match those patterns
+  are sent unencoded in one request.
+- **Uploads over 6 MiB (up to 50 MiB):** the browser splits the file into
+  6 MiB raw chunks, base64-encodes each chunk (~8 MiB, under the 12.5 MiB proxy
+  cap), and posts each to `POST /upload-chunk` (`X-Overleaf-Upload-Id`,
+  `X-Overleaf-Upload-Chunk-Index`, `X-Overleaf-Upload-Chunk-Total`,
+  `X-Overleaf-Upload-Encoding: base64`). Once all chunks are staged, the
+  browser sends the normal upload request with a 1-byte placeholder `qqfile`,
+  encoded metadata, and `X-Overleaf-Upload-Finalize` /
+  `X-Overleaf-Upload-Chunk-Total`; the server (`finalizeChunkedUpload`) verifies
+  ownership and total size against `MAX_UPLOAD_SIZE` and streams the chunks into
+  a single file before passing it to the controller.
+
+For anything that still hits a proxy 403 or 413, Apache's 403 is an HTML page
+while the app's own 403 (an expired session) is plain text, so the upload
+dialogs tell the two apart: after Apache's they say that the network's security
+filter refused the upload and that the user is still logged in, and the file is
+not added. Before that change the editor's dialog showed "Session Expired.
+Redirecting to login page" and reloaded the project. Request bodies that are
+not file uploads are refused (413) from 131,072 bytes. Only the proxy's
+administrators (DCS) can change these.
 
 ### Requested proxy change
 
-The app handles the 403 upload patterns within ~9 MiB on its own, while the
-DCS request below remains useful to allow full 12.5+ MiB uploads (and encoded
-files up to 12 MiB without hitting 413) and remove rule 200004 at the proxy.
+The app handles the 403 upload patterns, filename rules, and uploads up to
+50 MiB through `/upload-chunk` on its own. The DCS change below remains
+optional cleanup if single unchunked uploads above 12.5 MiB or dropping
+ModSecurity rule 200004 at the proxy are still desired:
 
 In the `latex.iitmandi.ac.in` VirtualHost:
 
 ```apache
 <IfModule security2_module>
-    # 21 MiB: a 20 MiB file and its form fields
-    SecRequestBodyLimit 22020096
+    # 52 MiB: a 50 MiB file and its form fields (optional if unchunked uploads > 12.5 MiB are wanted)
+    SecRequestBodyLimit 54525952
     # binary uploads match the multipart "unmatched boundary" check
     SecRuleRemoveById 200004
 </IfModule>
 ```
 
-Then set `MAX_UPLOAD_SIZE=20` here and `PROXY_REQUEST_LIMIT` in
-`test_uploadlimit.py` to 22020096. To check the proxy, logged out, from any
-machine (the requests end at the app's static files; nothing is stored):
+Before that proxy change, unchunked probes larger than 12.5 MiB or containing
+long `--` lines print `413 Apache` and `403 Apache`:
 
 ```
 head -c 20967424 /dev/zero > /tmp/upload-check.bin
@@ -277,8 +308,7 @@ for f in /tmp/upload-check.bin /tmp/upload-check.txt; do
 done
 ```
 
-Before the change this prints `413 Apache` and `403 Apache`. After it,
-neither answer comes from Apache.
+After the proxy change, neither probe is refused by Apache.
 
 ## Request methods
 
