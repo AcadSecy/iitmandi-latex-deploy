@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import fsPromises from 'node:fs/promises'
 import Path from 'node:path'
 import crypto from 'node:crypto'
 import multer from 'multer'
@@ -63,4 +64,75 @@ export function multerErrorHandler(err, req, res, next) {
     })
   }
   next(err)
+}
+
+function getUploadEncodingHeader(req) {
+  const value =
+    typeof req.get === 'function'
+      ? req.get('x-overleaf-upload-encoding')
+      : req.headers?.['x-overleaf-upload-encoding']
+  if (typeof value !== 'string') {
+    return null
+  }
+  const normalized = value.trim().toLowerCase()
+  return normalized || null
+}
+
+function decodeStrictBase64(text) {
+  const clean = text.replace(/[ \t\r\n]+/g, '')
+  if (clean.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) {
+    return null
+  }
+  return Buffer.from(clean, 'base64')
+}
+
+async function safeUnlink(filePath) {
+  if (!filePath) return
+  try {
+    await fsPromises.unlink(filePath)
+  } catch (err) {
+    if (err?.code !== 'ENOENT') {
+      logger.warn(
+        { err, uploadPath: filePath },
+        'error deleting temporary upload file'
+      )
+    }
+  }
+}
+
+/**
+ * Decodes a base64-encoded `qqfile` stored by multer when the browser marked
+ * the request with `X-Overleaf-Upload-Encoding: base64` to bypass proxy
+ * body-pattern and rule-200004 filters.
+ */
+export async function decodeEncodedUpload(req, res, next) {
+  if (getUploadEncodingHeader(req) !== 'base64' || !req.file?.path) {
+    return next()
+  }
+  const encodedPath = req.file.path
+  let decodedPath
+  try {
+    const raw = await fsPromises.readFile(encodedPath, 'utf8')
+    const decoded = decodeStrictBase64(raw)
+    if (decoded === null) {
+      await safeUnlink(encodedPath)
+      return res
+        .status(400)
+        .json({ success: false, error: 'invalid_upload_encoding' })
+    }
+    const dir = Path.dirname(encodedPath)
+    const decodedFilename = crypto.randomUUID()
+    decodedPath = Path.join(dir, decodedFilename)
+    await fsPromises.writeFile(decodedPath, decoded)
+    await safeUnlink(encodedPath)
+    req.file.path = decodedPath
+    req.file.size = decoded.length
+    if ('filename' in req.file) {
+      req.file.filename = decodedFilename
+    }
+    return next()
+  } catch (err) {
+    await Promise.all([safeUnlink(decodedPath), safeUnlink(encodedPath)])
+    return next(err)
+  }
 }

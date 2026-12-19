@@ -219,21 +219,39 @@ setting caps files copied with a project and files linked from another
 project's output, and a ZIP's unpacked size at six times the limit (72 MiB).
 No stored file was over 12 MiB when it was lowered.
 
-The proxy also refuses, with 403, any upload that contains a line starting
-with `--` at least as long as the browser's form boundary (ModSecurity rule
-200004, "possible unmatched boundary"). Compressed images, PDFs, fonts and
-ZIPs contain such a line by chance, whatever their size: 407 of the 4,421
-fonts, images and documents (20 KB to 12 MiB) in the app image do, mostly
-fonts. Apache's 403 is an HTML page, while the app's own 403 (an expired
-session) is plain text, so both upload dialogs tell the two apart: after
-Apache's they say that the network's security filter refused the upload and
-that the user is still logged in, and the file is not added. Before that
-change the editor's dialog showed "Session Expired. Redirecting to login
-page" and reloaded the project. Request bodies that are not file uploads
-are refused (413) from 131,072 bytes. Only the proxy's administrators (DCS)
-can change these.
+The proxy also refuses, with 403, any upload whose bytes contain `${...}`,
+`$(...)`, or a line starting with `--` at least as long as the browser's form
+boundary (ModSecurity rule 200004, "possible unmatched boundary"). Compressed
+images, PDFs, fonts and ZIPs contain such a line by chance, whatever their
+size: 407 of the 4,421 fonts, images and documents (20 KB to 12 MiB) in the
+app image do, mostly fonts.
+
+To avoid those 403s in the app, every browser upload client inspects the
+file's bytes before sending: only when the bytes contain `${`, `$(`, or a line
+starting with `--` at least 24 bytes long (below every browser's boundary
+length), the client base64-encodes the `qqfile` part and adds
+`X-Overleaf-Upload-Encoding: base64`, and the web app decodes it back to the
+original bytes right after multer stores the upload (`decodeEncodedUpload`).
+Normal files that do not match those patterns are sent unchanged at the full
+12 MiB limit; encoded uploads are ~33% larger, so under the 12 MiB nginx limit
+the largest encoded file that fits is about 9 MiB. (Filenames themselves
+containing `${`/`$(` remain out of scope.)
+
+For anything that still hits a proxy 403 (such as an encoded upload rejected
+above 9 MiB with 413 instead, or another unfiltered path), Apache's 403 is
+an HTML page while the app's own 403 (an expired session) is plain text, so
+the upload dialogs tell the two apart: after Apache's they say that the
+network's security filter refused the upload and that the user is still
+logged in, and the file is not added. Before that change the editor's dialog
+showed "Session Expired. Redirecting to login page" and reloaded the
+project. Request bodies that are not file uploads are refused (413) from
+131,072 bytes. Only the proxy's administrators (DCS) can change these.
 
 ### Requested proxy change
+
+The app handles the 403 upload patterns within ~9 MiB on its own, while the
+DCS request below remains useful to allow full 12.5+ MiB uploads (and encoded
+files up to 12 MiB without hitting 413) and remove rule 200004 at the proxy.
 
 In the `latex.iitmandi.ac.in` VirtualHost:
 

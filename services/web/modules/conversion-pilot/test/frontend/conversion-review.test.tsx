@@ -13,6 +13,10 @@ import ConversionReview, {
 import ConversionModal from '../../frontend/js/components/conversion-modal'
 import type { ConversionJob } from '../../frontend/js/util/conversion-api'
 import { readBytes } from '../../frontend/js/util/conversion-project-zip'
+import {
+  UPLOAD_ENCODING_BASE64,
+  UPLOAD_ENCODING_HEADER,
+} from '@/shared/utils/upload-encoding'
 
 const JOB_URL = '/conversion-pilot/jobs/job-1'
 const PDF = '%PDF-1.4 synthetic original\n%%EOF\n'
@@ -274,6 +278,41 @@ describe('<ConversionReview/>', function () {
     expect(projectName('C:\\scans\\board.JPEG')).to.equal('board')
     expect(projectName('.pdf')).to.equal('Converted draft')
   })
+
+  it('base64-encodes the stored project ZIP when its contents would trigger proxy rules', async function () {
+    fetchMock.post('/project/new/upload', {
+      status: 200,
+      body: { success: true, project_id: 'project-1' },
+    })
+    fetchMock.delete(JOB_URL, 204)
+    const { onCreated } = renderReview()
+    const riskyDraft = '\\documentclass{article}\n${1:caption}\n--' + 'a'.repeat(30)
+
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: riskyDraft },
+    })
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Accept and create project' })
+    )
+    await waitFor(() => expect(onCreated).to.have.been.calledOnceWith('project-1'))
+
+    const [call] = callsTo('/project/new/upload', 'POST')
+    const headers = call.options.headers as Record<string, string>
+    expect(
+      headers[UPLOAD_ENCODING_HEADER] ??
+        headers[UPLOAD_ENCODING_HEADER.toLowerCase()]
+    ).to.equal(UPLOAD_ENCODING_BASE64)
+    const form = call.options.body as FormData
+    expect(form.get('name')).to.equal('lecture notes.zip')
+    const encodedZip = Buffer.from(
+      await readBytes(form.get('qqfile') as File)
+    ).toString('utf8')
+    const decodedZip = Buffer.from(encodedZip, 'base64')
+    expect(readZip(decodedZip)).to.deep.equal({
+      'main.tex': riskyDraft,
+      'original.pdf': PDF,
+    })
+  })
 })
 
 describe('<ConversionModal/>', function () {
@@ -386,5 +425,27 @@ describe('<ConversionModal/>', function () {
     renderModal()
     choose(new File([PDF], 'notes.pdf'))
     await screen.findByText(/Another of your files is still being converted/)
+  })
+
+  it('base64-encodes a PDF containing a proxy-blocked boundary line', async function () {
+    fetchMock.post('/conversion-pilot/jobs', {
+      job: { id: 'job-1', status: 'running', fileName: 'risky.pdf' },
+    })
+    fetchMock.get(JOB_URL, { job: JOB })
+    renderModal()
+    const riskyPdf = `${PDF}--${'b'.repeat(30)}\n`
+    choose(new File([riskyPdf], 'risky.pdf', { type: 'application/pdf' }))
+
+    await screen.findByRole('textbox', { name: 'LaTeX draft, which you can edit' })
+    const [call] = callsTo('/conversion-pilot/jobs', 'POST')
+    const headers = call.options.headers as Record<string, string>
+    expect(
+      headers[UPLOAD_ENCODING_HEADER] ??
+        headers[UPLOAD_ENCODING_HEADER.toLowerCase()]
+    ).to.equal(UPLOAD_ENCODING_BASE64)
+    const encoded = Buffer.from(
+      await readBytes((call.options.body as FormData).get('qqfile') as File)
+    ).toString('utf8')
+    expect(Buffer.from(encoded, 'base64').toString('utf8')).to.equal(riskyPdf)
   })
 })

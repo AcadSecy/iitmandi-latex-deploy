@@ -23,6 +23,7 @@ import {
   FolderUploadConflicts,
 } from '@/features/file-tree/components/file-tree-create/file-tree-upload-conflicts'
 import getMeta from '@/utils/meta'
+import { registerUploadEncodingPreProcessor } from '@/shared/utils/upload-encoding'
 import {
   getUploadRefusal,
   getUploadRequest,
@@ -137,85 +138,88 @@ export default function FileTreeUploadDoc() {
   const [uppy] = useState(() => {
     const endpoint = buildEndpoint(projectId, parentFolderId)
 
-    return (
-      new Uppy<{ relativePath?: string; targetFolderId: string }>({
-        // logger: Uppy.debugLogger,
-        allowMultipleUploadBatches: false,
-        restrictions: {
-          maxNumberOfFiles,
-          maxFileSize: maxFileSize || null,
-        },
-        onBeforeFileAdded(file) {
-          if (
-            !isAcceptableFile(
-              file.name,
-              file.meta.relativePath as string | undefined
-            )
-          ) {
-            return false
-          }
-        },
-        onBeforeUpload(files) {
-          const conflicts = buildConflicts(files)
-          const folderConflicts = buildFolderConflicts(files)
-          setConflicts(conflicts)
-          setFolderConflicts(folderConflicts)
-          return conflicts.length === 0 && folderConflicts.length === 0
-        },
-        autoProceed: true,
-        locale: {
-          strings: {
-            youCanOnlyUploadX:
-              'You can only upload %{smart_count} files at a time',
-          },
-        },
-      })
-        // use the basic XHR uploader
-        .use(XHRUpload, {
-          endpoint,
-          headers: uploadRequestHeaders(),
-          // limit: maxConnections || 1,
-          limit: 1,
-          fieldName: 'qqfile', // "qqfile" field inherited from FineUploader
-        })
-        // close the modal when all the uploads completed successfully
-        .on('complete', result => {
-          if (!result.failed.length) {
-            cancel()
-          }
-        })
-        // broadcast doc metadata after each successful upload
-        .on('upload-success', (file, response) => {
-          eventTracking.sendMB('new-file-created', {
-            method: 'upload',
-            extension:
-              file?.name && file?.name.split('.').length > 1
-                ? file?.name.split('.').pop()
-                : '',
-          })
-          if (response.body.entity_type === 'doc') {
-            window.setTimeout(() => {
-              refreshProjectMetadata(projectId, response.body.entity_id)
-            }, 250)
-          }
-        })
-        // handle upload errors
-        .on('upload-error', (file, error, response) => {
-          // a 403 that is not the app's own (an HTML page from a proxy's
-          // security filter) and a 413 from any layer are explained, and do
-          // not send the user to the login page
-          const refusal = getUploadRefusal(
-            response?.status,
-            getUploadRequest(error)
+    const instance = new Uppy<{
+      relativePath?: string
+      targetFolderId: string
+    }>({
+      // logger: Uppy.debugLogger,
+      allowMultipleUploadBatches: false,
+      restrictions: {
+        maxNumberOfFiles,
+        maxFileSize: maxFileSize || null,
+      },
+      onBeforeFileAdded(file) {
+        if (
+          !isAcceptableFile(
+            file.name,
+            file.meta.relativePath as string | undefined
           )
-          if (refusal) {
-            setError(refusal)
-          } else {
-            debugConsole.error(error)
-            setError(response?.body?.error || 'generic_something_went_wrong')
-          }
+        ) {
+          return false
+        }
+      },
+      onBeforeUpload(files) {
+        const conflicts = buildConflicts(files)
+        const folderConflicts = buildFolderConflicts(files)
+        setConflicts(conflicts)
+        setFolderConflicts(folderConflicts)
+        return conflicts.length === 0 && folderConflicts.length === 0
+      },
+      autoProceed: true,
+      locale: {
+        strings: {
+          youCanOnlyUploadX:
+            'You can only upload %{smart_count} files at a time',
+        },
+      },
+    })
+      // use the basic XHR uploader
+      .use(XHRUpload, {
+        endpoint,
+        headers: uploadRequestHeaders(),
+        // limit: maxConnections || 1,
+        limit: 1,
+        fieldName: 'qqfile', // "qqfile" field inherited from FineUploader
+      })
+      // close the modal when all the uploads completed successfully
+      .on('complete', result => {
+        if (!result.failed.length) {
+          cancel()
+        }
+      })
+      // broadcast doc metadata after each successful upload
+      .on('upload-success', (file, response) => {
+        eventTracking.sendMB('new-file-created', {
+          method: 'upload',
+          extension:
+            file?.name && file?.name.split('.').length > 1
+              ? file?.name.split('.').pop()
+              : '',
         })
-    )
+        if (response.body.entity_type === 'doc') {
+          window.setTimeout(() => {
+            refreshProjectMetadata(projectId, response.body.entity_id)
+          }, 250)
+        }
+      })
+      // handle upload errors
+      .on('upload-error', (file, error, response) => {
+        // a 403 that is not the app's own (an HTML page from a proxy's
+        // security filter) and a 413 from any layer are explained, and do
+        // not send the user to the login page
+        const refusal = getUploadRefusal(
+          response?.status,
+          getUploadRequest(error)
+        )
+        if (refusal) {
+          setError(refusal)
+        } else {
+          debugConsole.error(error)
+          setError(response?.body?.error || 'generic_something_went_wrong')
+        }
+      })
+    registerUploadEncodingPreProcessor(instance)
+    return instance
   })
 
   const uppyTheme = useActiveOverallTheme('themed-modals')

@@ -5,7 +5,10 @@ import { RateLimiter } from '../../infrastructure/RateLimiter.mjs'
 import RateLimiterMiddleware from '../Security/RateLimiterMiddleware.mjs'
 import Settings from '@overleaf/settings'
 import AsyncLocalStorage from '../../infrastructure/AsyncLocalStorage.mjs'
-import { multerErrorHandler } from '../../infrastructure/Multer.mjs'
+import {
+  decodeEncodedUpload,
+  multerErrorHandler,
+} from '../../infrastructure/Multer.mjs'
 import { getRawReqInput } from '../../infrastructure/Validation.mjs'
 
 const rateLimiters = {
@@ -26,6 +29,7 @@ export default {
       AuthenticationController.requireLogin(),
       RateLimiterMiddleware.rateLimit(rateLimiters.projectUpload),
       ProjectUploadController.multerMiddleware,
+      decodeEncodedUpload,
       ProjectUploadController.uploadProject,
       multerErrorHandler
     )
@@ -36,6 +40,7 @@ export default {
         AuthenticationController.requireLogin(),
         RateLimiterMiddleware.rateLimit(rateLimiters.projectUpload),
         ProjectUploadController.multerMiddleware,
+        decodeEncodedUpload,
         ProjectUploadController.importDocument,
         multerErrorHandler
       )
@@ -45,6 +50,7 @@ export default {
         AuthenticationController.requireLogin(),
         RateLimiterMiddleware.rateLimit(rateLimiters.projectUpload),
         ProjectUploadController.multerMiddleware,
+        decodeEncodedUpload,
         (req, res, next) => {
           getRawReqInput(req).query.type = 'docx'
           next()
@@ -68,6 +74,7 @@ export default {
         AsyncLocalStorage.middleware,
         AuthorizationMiddleware.ensureUserCanWriteProjectContent,
         ProjectUploadController.multerMiddleware,
+        decodeEncodedUpload,
         ProjectUploadController.uploadFile,
         multerErrorHandler
       )
@@ -79,6 +86,7 @@ export default {
         AsyncLocalStorage.middleware,
         AuthorizationMiddleware.ensureUserCanWriteProjectContent,
         ProjectUploadController.multerMiddleware,
+        decodeEncodedUpload,
         ProjectUploadController.uploadFile,
         multerErrorHandler
       )

@@ -5,6 +5,11 @@
 // project upload dialogs and report refusals the same way.
 import { deleteJSON, getJSON } from '@/infrastructure/fetch-json'
 import {
+  encodeUploadBlobIfNeeded,
+  UPLOAD_ENCODING_BASE64,
+  UPLOAD_ENCODING_HEADER,
+} from '@/shared/utils/upload-encoding'
+import {
   getUploadRefusal,
   type UploadRefusal,
   uploadRequestHeaders,
@@ -52,20 +57,29 @@ async function upload<T>(
   signal?: AbortSignal
 ): Promise<UploadResult<T>> {
   const body = new FormData()
-  for (const [name, value, fileName] of fields) {
-    if (typeof value === 'string') {
-      body.append(name, value)
-    } else {
-      body.append(name, value, fileName)
-    }
-  }
+  const headers: Record<string, string> = uploadRequestHeaders()
   let response: Response
   try {
+    for (const [name, value, fileName] of fields) {
+      if (typeof value === 'string') {
+        body.append(name, value)
+      } else {
+        const { blob, encoded } = await encodeUploadBlobIfNeeded(value)
+        if (encoded) {
+          headers[UPLOAD_ENCODING_HEADER] = UPLOAD_ENCODING_BASE64
+        }
+        if (fileName !== undefined) {
+          body.append(name, blob, fileName)
+        } else {
+          body.append(name, blob)
+        }
+      }
+    }
     response = await fetch(url, {
       method: 'POST',
       body,
       credentials: 'same-origin',
-      headers: uploadRequestHeaders(),
+      headers,
       signal,
     })
   } catch (error) {

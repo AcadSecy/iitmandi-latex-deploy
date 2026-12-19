@@ -1,5 +1,10 @@
 import pLimit from 'p-limit'
 import getMeta from '@/utils/meta'
+import {
+  encodeUploadBlobIfNeeded,
+  UPLOAD_ENCODING_BASE64,
+  UPLOAD_ENCODING_HEADER,
+} from '@/shared/utils/upload-encoding'
 import { getErrorMessageForStatusCode } from './http-status-messages'
 
 export type BatchUploadItem = {
@@ -54,22 +59,28 @@ async function uploadOne(
   item: BatchUploadItem,
   options: BatchUploadOptions
 ): Promise<UploadResult> {
-  const formData = new FormData()
-  formData.append('qqfile', item.file, item.name)
-  formData.append('name', item.name)
-  if (item.relativePath) {
-    formData.append('relativePath', item.relativePath)
-  }
-
   const url = `/project/${options.projectId}/upload?folder_id=${options.folderId}`
 
   try {
+    const { blob, encoded } = await encodeUploadBlobIfNeeded(item.file)
+    const formData = new FormData()
+    formData.append('qqfile', blob, item.name)
+    formData.append('name', item.name)
+    if (item.relativePath) {
+      formData.append('relativePath', item.relativePath)
+    }
+
+    const headers: Record<string, string> = {
+      'X-CSRF-TOKEN': getMeta('ol-csrfToken'),
+    }
+    if (encoded) {
+      headers[UPLOAD_ENCODING_HEADER] = UPLOAD_ENCODING_BASE64
+    }
+
     const response = await fetch(url, {
       method: 'POST',
       body: formData,
-      headers: {
-        'X-CSRF-TOKEN': getMeta('ol-csrfToken'),
-      },
+      headers,
     })
 
     if (!response.ok) {

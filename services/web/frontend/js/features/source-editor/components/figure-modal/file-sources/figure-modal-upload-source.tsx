@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { useCodeMirrorViewContext } from '../../codemirror-context'
 import { waitForFileTreeUpdate } from '../../../extensions/figure-modal'
 import getMeta from '@/utils/meta'
+import { registerUploadEncodingPreProcessor } from '@/shared/utils/upload-encoding'
 import OLFormGroup from '@/shared/components/ol/ol-form-group'
 import OLButton from '@/shared/components/ol/ol-button'
 import MaterialIcon from '@/shared/components/material-icon'
@@ -44,8 +45,8 @@ export const FigureModalUploadFileSource: FC = () => {
   const [name, setName] = useState<string>('')
   const [uploading, setUploading] = useState<boolean>(false)
   const [uploadError, setUploadError] = useState<any>(null)
-  const [uppy] = useState(() =>
-    new Uppy({
+  const [uppy] = useState(() => {
+    const instance = new Uppy({
       allowMultipleUploadBatches: false,
       restrictions: {
         maxNumberOfFiles: 1,
@@ -64,7 +65,9 @@ export const FigureModalUploadFileSource: FC = () => {
         limit: 1,
         fieldName: 'qqfile', // "qqfile" field inherited from FineUploader
       })
-  )
+    registerUploadEncodingPreProcessor(instance)
+    return instance
+  })
   const uppyTheme = useActiveOverallTheme('themed-modals')
 
   const dispatchUploadAction = useCallback(

@@ -4,6 +4,11 @@ import {
   uploadBatch,
   BatchUploadOptions,
 } from '@/infrastructure/batch-file-uploader'
+import {
+  readUploadBytes,
+  UPLOAD_ENCODING_BASE64,
+  UPLOAD_ENCODING_HEADER,
+} from '@/shared/utils/upload-encoding'
 
 describe('uploadBatch', function () {
   const batchUploadOptions = {
@@ -252,6 +257,85 @@ describe('uploadBatch', function () {
         concurrency: -1,
       })
       expect(max).to.equal(3)
+    })
+  })
+
+  context('proxy-safe upload encoding', function () {
+    const expectedUrl = `/project/${batchUploadOptions.projectId}/upload?folder_id=${batchUploadOptions.folderId}`
+
+    const headerValue = (
+      headers: Record<string, string> | undefined,
+      target: string
+    ) => {
+      if (!headers) return undefined
+      const key = Object.keys(headers).find(
+        k => k.toLowerCase() === target.toLowerCase()
+      )
+      return key ? headers[key] : undefined
+    }
+
+    it('base64-encodes risky files and adds the encoding header while keeping metadata', async function () {
+      fetchMock.post(expectedUrl, {
+        status: 200,
+        body: { success: true },
+      })
+      const riskyText = 'snippet ${1:caption}\n--' + 'a'.repeat(30)
+      const plainText = 'plain safe text'
+
+      const results = await uploadBatch(
+        [
+          {
+            file: new Blob([riskyText], { type: 'text/plain' }),
+            name: 'risky.tex',
+            relativePath: 'dir/risky.tex',
+          },
+          {
+            file: new Blob([plainText], { type: 'text/plain' }),
+            name: 'plain.txt',
+          },
+        ],
+        batchUploadOptions
+      )
+
+      expect(results.every(r => r.status === 'success')).to.be.true
+      const calls = fetchMock.callHistory.calls()
+      expect(calls).to.have.lengthOf(2)
+
+      const riskyCall = calls.find(
+        c => (c.options.body as FormData).get('name') === 'risky.tex'
+      )!
+      const riskyBody = riskyCall.options.body as FormData
+      expect(riskyBody.get('name')).to.equal('risky.tex')
+      expect(riskyBody.get('relativePath')).to.equal('dir/risky.tex')
+      expect(
+        headerValue(
+          riskyCall.options.headers as Record<string, string>,
+          UPLOAD_ENCODING_HEADER
+        )
+      ).to.equal(UPLOAD_ENCODING_BASE64)
+      const riskyFile = riskyBody.get('qqfile') as File
+      expect(riskyFile.name).to.equal('risky.tex')
+      const encoded = Buffer.from(await readUploadBytes(riskyFile)).toString(
+        'utf8'
+      )
+      expect(Buffer.from(encoded, 'base64').toString('utf8')).to.equal(
+        riskyText
+      )
+
+      const plainCall = calls.find(
+        c => (c.options.body as FormData).get('name') === 'plain.txt'
+      )!
+      const plainBody = plainCall.options.body as FormData
+      expect(
+        headerValue(
+          plainCall.options.headers as Record<string, string>,
+          UPLOAD_ENCODING_HEADER
+        )
+      ).to.be.undefined
+      const plainFile = plainBody.get('qqfile') as File
+      expect(
+        Buffer.from(await readUploadBytes(plainFile)).toString('utf8')
+      ).to.equal(plainText)
     })
   })
 })

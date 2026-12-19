@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import Path from 'node:path'
 
 const modulePath = '../../../../app/src/infrastructure/Multer.mjs'
 const MB = 1024 * 1024
@@ -282,5 +285,190 @@ describe('Multer', function () {
       expect(fields.uploadPath).toBe('/tmp/uploads/locked-file')
       expect(next).toHaveBeenCalledWith(err)
     })
+  })
+})
+
+describe('decodeEncodedUpload', function () {
+  let decodeEncodedUpload
+  let uploadDir
+  let mockLogger
+
+  beforeEach(async function () {
+    vi.resetModules()
+    vi.doUnmock('node:fs')
+    vi.doUnmock('node:fs/promises')
+    vi.doUnmock('node:crypto')
+    vi.doUnmock('multer')
+    mockLogger = { warn: vi.fn() }
+    vi.doMock('@overleaf/settings', () => ({
+      default: { multerOptions: {} },
+    }))
+    vi.doMock('@overleaf/logger', () => ({
+      default: mockLogger,
+    }))
+    uploadDir = fs.mkdtempSync(Path.join(os.tmpdir(), 'multer-decode-'))
+    ;({ decodeEncodedUpload } = await import(modulePath))
+  })
+
+  afterEach(function () {
+    vi.restoreAllMocks()
+    vi.resetModules()
+    fs.rmSync(uploadDir, { recursive: true, force: true })
+  })
+
+  function makeReq(file, headerValue) {
+    const headers = {}
+    if (headerValue !== undefined) {
+      headers['x-overleaf-upload-encoding'] = headerValue
+    }
+    return {
+      headers,
+      get: name => headers[name.toLowerCase()],
+      file,
+    }
+  }
+
+  function makeRes() {
+    const res = {
+      statusCode: 200,
+      body: undefined,
+      status: vi.fn(code => {
+        res.statusCode = code
+        return res
+      }),
+      json: vi.fn(data => {
+        res.body = data
+        return res
+      }),
+    }
+    return res
+  }
+
+  it('decodes a base64 temp file, updates req.file, and removes the encoded temp file', async function () {
+    const original = Buffer.concat([
+      Buffer.from('${1:caption} --' + '-'.repeat(30) + '\n'),
+      Buffer.from([0x00, 0x01, 0x7f, 0x80, 0xff]),
+    ])
+    const b64 = original.toString('base64')
+    const wrapped = `${b64.slice(0, 12)}\r\n ${b64.slice(12)}\n`
+    const encodedPath = Path.join(uploadDir, 'encoded-uuid')
+    fs.writeFileSync(encodedPath, wrapped, 'utf8')
+
+    const req = makeReq(
+      {
+        path: encodedPath,
+        filename: 'encoded-uuid',
+        destination: uploadDir,
+        size: Buffer.byteLength(wrapped),
+      },
+      'base64'
+    )
+    const res = makeRes()
+    const next = vi.fn()
+
+    await decodeEncodedUpload(req, res, next)
+
+    expect(next).toHaveBeenCalledOnce()
+    expect(next).toHaveBeenCalledWith()
+    expect(fs.existsSync(encodedPath)).toBe(false)
+    expect(req.file.path).not.toBe(encodedPath)
+    expect(Path.dirname(req.file.path)).toBe(uploadDir)
+    expect(req.file.filename).toBe(Path.basename(req.file.path))
+    expect(req.file.size).toBe(original.length)
+    expect(Buffer.compare(fs.readFileSync(req.file.path), original)).toBe(0)
+    expect(fs.readdirSync(uploadDir)).toEqual([Path.basename(req.file.path)])
+  })
+
+  it('decodes an empty base64 file to 0 bytes', async function () {
+    const encodedPath = Path.join(uploadDir, 'empty-encoded')
+    fs.writeFileSync(encodedPath, '', 'utf8')
+    const req = makeReq({ path: encodedPath, size: 0 }, 'base64')
+    const res = makeRes()
+    const next = vi.fn()
+
+    await decodeEncodedUpload(req, res, next)
+
+    expect(next).toHaveBeenCalledOnce()
+    expect(next).toHaveBeenCalledWith()
+    expect(req.file.size).toBe(0)
+    expect(fs.readFileSync(req.file.path)).toEqual(Buffer.alloc(0))
+  })
+
+  it('leaves non-encoded requests and missing req.file alone', async function () {
+    const rawPath = Path.join(uploadDir, 'plain-file')
+    fs.writeFileSync(rawPath, 'plain text')
+
+    const reqNoHeader = makeReq({ path: rawPath, size: 10 }, undefined)
+    const next1 = vi.fn()
+    await decodeEncodedUpload(reqNoHeader, makeRes(), next1)
+    expect(next1).toHaveBeenCalledWith()
+    expect(reqNoHeader.file.path).toBe(rawPath)
+    expect(fs.readFileSync(rawPath, 'utf8')).toBe('plain text')
+
+    const reqOtherHeader = makeReq({ path: rawPath, size: 10 }, 'identity')
+    const next2 = vi.fn()
+    await decodeEncodedUpload(reqOtherHeader, makeRes(), next2)
+    expect(next2).toHaveBeenCalledWith()
+    expect(reqOtherHeader.file.path).toBe(rawPath)
+
+    const reqNoFile = makeReq(undefined, 'base64')
+    const next3 = vi.fn()
+    await decodeEncodedUpload(reqNoFile, makeRes(), next3)
+    expect(next3).toHaveBeenCalledWith()
+  })
+
+  it.each(['not!base64', 'AA', 'A===', 'AA=A', '===='])(
+    'rejects invalid base64 %j with 400 and removes the temp file',
+    async function (badInput) {
+      const encodedPath = Path.join(uploadDir, 'bad-encoded')
+      fs.writeFileSync(encodedPath, badInput, 'utf8')
+      const req = makeReq(
+        { path: encodedPath, size: badInput.length },
+        'base64'
+      )
+      const res = makeRes()
+      const next = vi.fn()
+
+      await decodeEncodedUpload(req, res, next)
+
+      expect(res.status).toHaveBeenCalledWith(400)
+      expect(res.json).toHaveBeenCalledWith({
+        success: false,
+        error: 'invalid_upload_encoding',
+      })
+      expect(next).not.toHaveBeenCalled()
+      expect(fs.readdirSync(uploadDir)).toEqual([])
+    }
+  )
+
+  it('cleans up temp files and passes error to next when writing decoded file fails', async function () {
+    const encodedPath = Path.join(uploadDir, 'encoded-write-fail')
+    fs.writeFileSync(encodedPath, Buffer.from('hello').toString('base64'))
+    const writeErr = new Error('disk full')
+    const fsPromises = await import('node:fs/promises')
+    vi.spyOn(fsPromises.default, 'writeFile').mockRejectedValueOnce(writeErr)
+
+    const req = makeReq({ path: encodedPath, size: 8 }, 'base64')
+    const res = makeRes()
+    const next = vi.fn()
+
+    await decodeEncodedUpload(req, res, next)
+
+    expect(next).toHaveBeenCalledOnce()
+    expect(next).toHaveBeenCalledWith(writeErr)
+    expect(fs.readdirSync(uploadDir)).toEqual([])
+  })
+
+  it('passes error to next when reading the encoded temp file fails', async function () {
+    const missingPath = Path.join(uploadDir, 'does-not-exist')
+    const req = makeReq({ path: missingPath, size: 4 }, 'base64')
+    const res = makeRes()
+    const next = vi.fn()
+
+    await decodeEncodedUpload(req, res, next)
+
+    expect(next).toHaveBeenCalledOnce()
+    expect(next.mock.calls[0][0]).toBeInstanceOf(Error)
+    expect(fs.readdirSync(uploadDir)).toEqual([])
   })
 })
