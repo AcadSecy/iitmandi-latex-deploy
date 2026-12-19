@@ -63,7 +63,33 @@ The same project ran on `https://latex.iitmandi.ac.in` with a test account, thro
 
 The panel behaved as designed: it said it could not read the log, rather than showing an empty list as if nothing were wrong. The cause is the proxy, which answers 403 to every URL ending in `.log`. The same refusal leaves the editor's logs pane empty for every user ([Release hostname checks](release-hostname-checks.md#the-proxy-refuses-the-compile-log)). Once DCS allows the compile log through (#164), the run should be repeated on the release hostname. The project was deleted afterwards.
 
+## Release hostname, 19 December
+
+After #297 added the non-`.log` `/compile-log` alias, the check was repeated on `https://latex.iitmandi.ac.in` (`public/staging` commit `3b61d5f4429c9d4b215265bbe7bce6023533f668`) with the test account and headless Chromium, using a fresh upload of [`fixtures/project-health-49`](fixtures/project-health-49) as a ZIP without `main-biblatex.tex`. The compile succeeded; the panel read the compile log via `/compile-log` (`200` `nginx`, 12,281 bytes) while legacy `.log` URLs still returned `403` Apache unchanged.
+
+Every step passed:
+
+1. **Panel after compile.** The panel reached "Checked the whole log of the last compile." and listed all five planted findings: `missing2020` at `sections/background.tex, line 3` and `chapters/results.tex, line 2`; `sec:nowhere` at `sections/deep/detail.tex, line 4`; `tab:summary` at `chapters/results.tex, line 3`; `sec:overview` under labels defined more than once with project search; and `shared2019` at `refs/secondary.bib, line 9`. `fig:pipeline` was not reported.
+
+   ![Panel after compile on the release hostname](evidence/issue49-live-20261219-1-panel.png)
+2. **Undefined reference.** Clicking the finding opened `sections/deep/detail.tex` at line 4 with `Section~\ref{sec:nowhere} does not exist.`.
+
+   ![Undefined reference opened](evidence/issue49-live-20261219-2-undefined-reference.png)
+3. **Repeated .bib key.** Clicking the finding opened `refs/secondary.bib` at `@article{shared2019,` (line 9).
+
+   ![Repeated .bib key opened](evidence/issue49-live-20261219-3-repeated-bib-key.png)
+4. **Duplicate label.** Duplicate-label search opened Project search with `sec:overview`, finding `\label{sec:overview}` in `chapters/methods.tex` and `sections/deep/detail.tex` plus the comment in `main.tex`.
+
+   ![Duplicate label in project search](evidence/issue49-live-20261219-4-duplicate-label-search.png)
+5. **Out of date after an edit.** Editing `refs/secondary.bib` showed "You have edited the project since this compile. Recompile to bring this list up to date." and Recompile from the panel restored "Checked the whole log of the last compile.".
+
+   ![Out of date after an edit](evidence/issue49-live-20261219-5-out-of-date.png)
+6. **One chapter compiled.** Compiling `chapters/introduction` showed "Incomplete: this compile does not cover everything.", listed `chapters/methods.tex` and `chapters/results.tex` as unchecked and dropped `tab:summary`. Switching back to Whole document and recompiling restored the complete list.
+
+   ![One chapter compiled](evidence/issue49-live-20261219-6-one-chapter.png)
+
+The project was deleted afterwards (`200`, no longer listed).
+
 ## Not covered here
 
-- The panel on the release hostname with a readable compile log. It waits on the proxy change above.
 - A parser-backed index that could prove both locations of a duplicate label. It stays out of scope, as #207 says.

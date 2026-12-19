@@ -1,0 +1,67 @@
+{
+  "checked_at_utc": "2026-12-19T08:15:29+00:00",
+  "base": "https://latex.iitmandi.ac.in",
+  "checks": {
+    "compile_log_alias": {
+      "compile_status": "success",
+      "logical_path": "output.log",
+      "logical_type": "log",
+      "alias_url_pattern": "/project/:id/user/:id/build/:build/compile-log",
+      "alias_status": 200,
+      "alias_server": "nginx/1.24.0 (Ubuntu)",
+      "alias_content_type": "text/plain",
+      "alias_bytes": 17960,
+      "alias_starts_pdftex": true,
+      "legacy_log_status": 403,
+      "legacy_log_server": "Apache"
+    },
+    "json_body_encoding": {
+      "encoded_rename_status": 200,
+      "encoded_rename_server": "nginx/1.24.0 (Ubuntu)",
+      "renamed_with_risky_chars": true,
+      "restore_status": 200,
+      "raw_risky_rename_status": 403,
+      "raw_risky_rename_server": "Apache",
+      "restore_name": "Proxy bypass live probe 20261219"
+    },
+    "upload_encoding": {
+      "raw_risky_status": 403,
+      "raw_risky_server": "Apache",
+      "encoded_status": 200,
+      "encoded_server": "nginx/1.24.0 (Ubuntu)",
+      "encoded_success": true,
+      "downloaded_content_matches": true,
+      "downloaded_bytes": 60,
+      "note": "Rerun succeeded after transient proxy timeout"
+    },
+    "cleanup_probe": {
+      "delete_status": 200,
+      "still_listed": false
+    },
+    "issue49_fixture": {
+      "upload_status": 200,
+      "project_id_present": true,
+      "compile_status": "success",
+      "logical_log_path": "output.log",
+      "log_alias_status": 200,
+      "log_alias_server": "nginx/1.24.0 (Ubuntu)",
+      "log_alias_bytes": 12281,
+      "log_alias_contains": {
+        "sec:nowhere": true,
+        "tab:summary": true,
+        "sec:overview": true,
+        "This is pdfTeX": true
+      },
+      "blg_url_is_alias": false,
+      "blg_status": 200,
+      "blg_contains": {
+        "missing2020": true,
+        "shared2019": true
+      },
+      "cleanup": {
+        "delete_status": 200,
+        "still_listed": false
+      }
+    }
+  }
+}

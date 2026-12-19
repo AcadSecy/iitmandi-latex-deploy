@@ -22,18 +22,21 @@ and ModSecurity rule 200004) remain open. See
 [Status on 18 December 2026](#status-on-18-december-2026). The 12 December
 record below is kept intact.
 
-**Status update on 19 December:** the remaining `#164` app blockers (`.log`
+**Status update on 19 December:** **hold.** The remaining `#164` app blockers (`.log`
 compile-log 403, `socket.io` `xhr-polling` POST 403, `${...}`/`$(...)` JSON
 body 403, and ModSecurity rule 200004 / body patterns on uploads) are bypassed
 app-side and merged to `staging`: #297 (`9f9cdc1138`, staging deploy CI run
-50409750579), #298 (`2f36b5b4b4`, staging deploy CI run 50412736295) and #299
-(`c0c1eda8bb`, staging deploy CI run 50421059075). Residual items: encoded
-uploads are limited to about 9 MiB under nginx's 12m limit (normal files stay
-at 12 MiB), filenames containing `${`/`$(` are out of scope, and uploads above
-12 MB / filename `403` rules still need DCS if wanted. Live smoke and the #49
-panel repeat were not run after the merges because the proxy timed out from
-the laptop from 23:25 UTC on 18 December. #99 (SMTP/support mailbox) remains
-the open external blocker.
+50409750579), #298 (`2f36b5b4b4`, staging deploy CI run 50412736295), #299
+(`c0c1eda8bb`, staging deploy CI run 50421059075) and #300 (`3b61d5f442`,
+staging deploy CI run 50423695754). After laptop-to-proxy timeouts blocked
+checks from 23:25 UTC on 18 December, live smoke, authenticated bypass
+verification and the `#49` panel repeat passed on 19 December on
+`3b61d5f4429c`. Residual items: encoded uploads are limited to about 9 MiB under
+nginx's 12m limit (normal files stay at 12 MiB), filenames containing `${`/`$(`
+are out of scope, and uploads above 12 MB / filename `403` rules still need
+DCS if wanted; `#99` (SMTP/support mailbox) remains the open external blocker
+keeping reduced off-campus scope not ready. See
+[Status on 19 December 2026](#status-on-19-december-2026).
 
 ## Candidate
 
@@ -242,6 +245,43 @@ of this release).
 - **Campus launch:** **hold.** Campus reachability fails (#95), and open blockers remain across proxy, mail, monitoring, backups, capacity, admin and rehearsal items.
 - **Reduced off-campus scope:** **not ready.** #99 and #164 remain open.
 - **Final sign-off:** left open in [Decision](#decision) for Aditya, Aryan and Ayush.
+
+## Status on 19 December 2026
+
+Supersedes the live status in the 18 December section above (kept intact for history).
+
+**Base:** `public/staging` at `3b61d5f4429c9d4b215265bbe7bce6023533f668` (merged PRs #297 `9f9cdc1138`, #298 `2f36b5b4b4`, #299 `c0c1eda8bb` and #300 `3b61d5f442`; staging deploy CI runs `50409750579`, `50412736295`, `50421059075` and `50423695754` all passed). Live site reports `3b61d5f4429c`.
+
+**Current decision on 19 December:** **hold** for the campus launch; reduced
+off-campus scope is also **not ready** because `#99` (support mailbox/SMTP)
+remains open. `#164`'s app-path blockers are bypassed and live-verified;
+residual DCS asks are upload limit above 12 MB, filename `403` rules,
+`PUT`/`DELETE` confirmation, proxy/network reachability, LDAP TLS and SMTP.
+The final sign-off lines under [Decision](#decision) remain open for Aditya,
+Aryan and Ayush.
+
+### Live verification on 19 December
+
+All checks ran through `https://latex.iitmandi.ac.in` using the test account.
+
+- **Public smoke ([`smoke-20261219T075426Z.md`](evidence/smoke-20261219T075426Z.md), [`.json`](evidence/smoke-20261219T075426Z.json); 19 Dec 2026 13:24:26–13:24:35 IST / 07:54:26–07:54:35 UTC, public HTTPS only):** exit `16`, failing only on `support`.
+
+  | Check | Result | Evidence |
+  | --- | --- | --- |
+  | Public web status | PASS | HTTP `200` `"web is alive (web)"` in `283 ms`; certificate valid until `2027-05-19` |
+  | Editor (logged-out WebSocket) | PASS | Handshake HTTP `200` in `287 ms`; WebSocket connected in `376 ms`, logged-out session refused |
+  | Editor (test-account WebSocket) | PASS | Signed in, joined as owner, opened main doc (`117` lines, version `0`), edit+undo version `2`, `3471 ms` total (previously failed on `xhr-polling` `403`) |
+  | Compile + PDF download | PASS | Compiled in `3096 ms`; PDF `216 KB` downloaded in `809 ms` |
+  | Support | FAIL | Page `200` in `305 ms`, mail link still `iitmandi-latex.test` (`#99`) |
+  | Release | PASS | Public site reports `3b61d5f4429c` |
+
+- **Authenticated proxy-bypass verification ([`live-bypass-verification-20261219.json`](evidence/live-bypass-verification-20261219.json)):**
+  - **Compile-log alias:** compile status `success`, logical path `output.log`, type `log`; `/project/:id/user/:id/build/:build/compile-log` returned HTTP `200` from `nginx/1.24.0 (Ubuntu)` (`text/plain`, `17,960` bytes starting `"This is pdfTeX"`), while legacy `/output/output.log` returned HTTP `403` Apache.
+  - **Encoded JSON body:** `POST /project/:id/rename` with `${1:x}` and `$(id)` returned HTTP `403` Apache raw, and HTTP `200` `nginx` as base64 `{"payload":"..."}` with `X-Overleaf-Body-Encoding: base64`, changing the project name to the risky string (restored afterwards).
+  - **Encoded upload:** `POST /project/:id/upload?folder_id=:root` multipart `qqfile` containing a long `--aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` line and `${1:x} $(id)` returned HTTP `403` Apache raw, and HTTP `200` `nginx` base64-encoded with `X-Overleaf-Upload-Encoding: base64` (`{"success":true,"entity_id":...}`) with downloaded content matching the original `60` bytes.
+  - **Cleanup:** probe project deleted afterwards (`_method=DELETE` -> `200`, no longer listed).
+- **Project health panel (`#49`) live repeat ([`project-health-panel-49.md`](project-health-panel-49.md#release-hostname-19-december)):** headless Chromium with fresh [`fixtures/project-health-49`](fixtures/project-health-49) ZIP (without `main-biblatex.tex`); compile succeeded, `/compile-log` returned `200` `nginx` (`12,281` bytes; legacy `.log` `403` Apache unchanged), the panel reached `"Checked the whole log of the last compile."` and listed all five planted findings (`missing2020`, `sec:nowhere`, `tab:summary`, `sec:overview`, `shared2019`; `fig:pipeline` not reported), and all six checks passed; project deleted afterwards (`200`, no longer listed).
+- **Host-side & proxy caveats:** host-side `--origin` and `--expect-digest` smoke rows are still not captured because VPN/SSH was unavailable; public HTTPS works intermittently (retry).
 
 ## Decision
 
