@@ -30,9 +30,7 @@ const ExportDocumentErrorToast = ({ data }: { data?: any }) => {
       {errorMessage && (
         <details>
           <summary>{t('conversion_error_details')}</summary>
-          <pre
-            style={{ maxWidth: '800px', maxHeight: '300px', overflow: 'auto' }}
-          >
+          <pre className="export-document-error-details">
             <code>{errorMessage}</code>
           </pre>
         </details>
