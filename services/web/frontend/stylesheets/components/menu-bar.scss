@@ -11,3 +11,14 @@
     display: none;
   }
 }
+
+.nested-menu-bar-menu {
+  width: max-content;
+  min-width: min(240px, calc(100vw - 2 * var(--spacing-04)));
+  max-width: calc(100vw - 2 * var(--spacing-04));
+
+  .dropdown-item {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
