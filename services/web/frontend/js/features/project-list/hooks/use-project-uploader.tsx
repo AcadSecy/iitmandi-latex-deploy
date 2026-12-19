@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Uppy, { ErrorResponse } from '@uppy/core'
 import XHRUpload from '@uppy/xhr-upload'
 import getMeta from '@/utils/meta'
+import { registerUploadEncodingPreProcessor } from '@/shared/utils/upload-encoding'
 import { uploadRequestHeaders } from '@/shared/utils/upload-refusal'
 
 type UploaderConfig = {
@@ -29,7 +30,7 @@ export function useProjectUploader({
   const [ableToUpload, setAbleToUpload] = useState(false)
 
   const [uppy] = useState(() => {
-    return new Uppy({
+    const instance = new Uppy({
       allowMultipleUploadBatches: false,
       restrictions: {
         maxNumberOfFiles: 1,
@@ -82,6 +83,8 @@ export function useProjectUploader({
       .on('file-removed', () => {
         onFileRemoved?.()
       })
+    registerUploadEncodingPreProcessor(instance)
+    return instance
   })
 
   useEffect(() => {

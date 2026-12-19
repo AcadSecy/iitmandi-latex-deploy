@@ -4,6 +4,7 @@ import AuthenticationController from '../../../../app/src/Features/Authenticatio
 import RateLimiterMiddleware from '../../../../app/src/Features/Security/RateLimiterMiddleware.mjs'
 import { RateLimiter } from '../../../../app/src/infrastructure/RateLimiter.mjs'
 import {
+  decodeEncodedUpload,
   multer,
   multerErrorHandler,
   multerUploadHandler,
@@ -49,6 +50,7 @@ export function createRouter(controller, settings) {
         login,
         RateLimiterMiddleware.rateLimit(uploadLimiter),
         receiveFile,
+        decodeEncodedUpload,
         controller.startJob,
         multerErrorHandler
       )

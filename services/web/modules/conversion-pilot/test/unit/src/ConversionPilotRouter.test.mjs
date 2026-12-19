@@ -72,18 +72,18 @@ describe('ConversionPilotRouter', function () {
     fs.rmSync(uploads, { recursive: true, force: true })
   })
 
-  function send(path, { method = 'GET', body, user = true } = {}) {
+  function send(path, { method = 'GET', body, user = true, headers = {} } = {}) {
     return fetch(base + path, {
       method,
       body,
-      headers: user ? { 'X-Test-User': 'user-a' } : {},
+      headers: { ...(user ? { 'X-Test-User': 'user-a' } : {}), ...headers },
     })
   }
 
-  function upload(content, name = 'notes.pdf') {
+  function upload(content, name = 'notes.pdf', headers = {}) {
     const body = new FormData()
     body.append('qqfile', new Blob([content]), name)
-    return send('/conversion-pilot/jobs', { method: 'POST', body })
+    return send('/conversion-pilot/jobs', { method: 'POST', body, headers })
   }
 
   it('takes one uploaded file and passes it to the controller', async function () {
@@ -92,6 +92,32 @@ describe('ConversionPilotRouter', function () {
     expect(calls).to.deep.equal([
       { name: 'startJob', params: {}, file: { name: 'notes.pdf', content: '%PDF-1.4 small' } },
     ])
+  })
+
+  it('decodes a base64-encoded upload before passing it to the controller', async function () {
+    const raw = '%PDF-1.4 ${1:x}\n--' + 'a'.repeat(30)
+    const encoded = Buffer.from(raw).toString('base64')
+    const response = await upload(encoded, 'risky.pdf', {
+      'X-Overleaf-Upload-Encoding': 'base64',
+    })
+    expect(response.status).to.equal(200)
+    expect(calls).to.deep.equal([
+      { name: 'startJob', params: {}, file: { name: 'risky.pdf', content: raw } },
+    ])
+    expect(fs.readdirSync(uploads)).to.have.lengthOf(1)
+  })
+
+  it('rejects an invalid base64 upload with 400 and leaves no temp file', async function () {
+    const response = await upload('not!valid!base64', 'bad.pdf', {
+      'X-Overleaf-Upload-Encoding': 'base64',
+    })
+    expect(response.status).to.equal(400)
+    expect(await response.json()).to.deep.equal({
+      success: false,
+      error: 'invalid_upload_encoding',
+    })
+    expect(calls).to.deep.equal([])
+    expect(fs.readdirSync(uploads)).to.deep.equal([])
   })
 
   it('refuses a file over the limit before the controller sees it, and keeps nothing', async function () {

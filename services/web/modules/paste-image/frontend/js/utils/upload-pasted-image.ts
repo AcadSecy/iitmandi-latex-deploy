@@ -3,6 +3,11 @@ import getMeta from '@/utils/meta'
 import { FetchError } from '@/infrastructure/fetch-json'
 import { syncCreateEntity } from '@/features/file-tree/util/sync-mutation'
 import {
+  encodeUploadBlobIfNeeded,
+  UPLOAD_ENCODING_BASE64,
+  UPLOAD_ENCODING_HEADER,
+} from '@/shared/utils/upload-encoding'
+import {
   getUploadRefusal,
   uploadRequestHeaders,
 } from '@/shared/utils/upload-refusal'
@@ -115,17 +120,23 @@ export async function uploadPastedImage(
   file: Blob,
   name: string
 ): Promise<void> {
-  const body = new FormData()
-  body.append('name', name)
-  body.append('type', file.type)
-  // "qqfile" field inherited from FineUploader, as the file tree sends it
-  body.append('qqfile', file, name)
-
   let response: Response
   try {
+    const { blob, encoded } = await encodeUploadBlobIfNeeded(file)
+    const body = new FormData()
+    body.append('name', name)
+    body.append('type', file.type)
+    // "qqfile" field inherited from FineUploader, as the file tree sends it
+    body.append('qqfile', blob, name)
+
+    const headers: Record<string, string> = uploadRequestHeaders()
+    if (encoded) {
+      headers[UPLOAD_ENCODING_HEADER] = UPLOAD_ENCODING_BASE64
+    }
+
     response = await fetch(
       `/project/${projectId}/upload?folder_id=${encodeURIComponent(folderId)}`,
-      { method: 'POST', body, headers: uploadRequestHeaders() }
+      { method: 'POST', body, headers }
     )
   } catch {
     throw new PasteImageError('generic')

@@ -15,6 +15,11 @@ import { FileTreeDataContext } from '@/shared/context/file-tree-data-context'
 import { ProjectContext } from '@/shared/context/project-context'
 import { resetMeta } from '../../../../test/frontend/helpers/reset-meta'
 import {
+  readUploadBytes,
+  UPLOAD_ENCODING_BASE64,
+  UPLOAD_ENCODING_HEADER,
+} from '@/shared/utils/upload-encoding'
+import {
   extension,
   pendingImagesField,
 } from '../../frontend/js/extensions/paste-image'
@@ -340,5 +345,43 @@ describe('paste-image', function () {
     )
     expect(fetchMock.callHistory.called()).to.be.false
     expect(view.state.doc.toString()).to.equal('Intro\n\nOutro')
+  })
+
+  it('base64-encodes a pasted image that would trigger proxy upload rules', async function () {
+    fetchMock.post(UPLOAD_URL, {
+      status: 200,
+      body: { success: true, entity_id: 'file-id', entity_type: 'file' },
+    })
+    const view = setup()
+    const payload = new Uint8Array([
+      137,
+      80,
+      78,
+      71,
+      ...Buffer.from(`\n--${'x'.repeat(30)}\n`),
+    ])
+    const riskyPng = new File([payload], 'image.png', { type: 'image/png' })
+
+    paste(view, [riskyPng])
+
+    await waitFor(() =>
+      expect(view.state.doc.toString()).to.equal(
+        `Intro\n${figure(NAME)}\nOutro`
+      )
+    )
+    const call = fetchMock.callHistory.lastCall(UPLOAD_URL)!
+    const headers = call.options.headers as Record<string, string>
+    expect(
+      headers[UPLOAD_ENCODING_HEADER] ??
+        headers[UPLOAD_ENCODING_HEADER.toLowerCase()]
+    ).to.equal(UPLOAD_ENCODING_BASE64)
+    const body = call.options.body as FormData
+    expect(body.get('name')).to.equal(`${NAME}.png`)
+    expect(body.get('type')).to.equal('image/png')
+    const uploaded = body.get('qqfile') as File
+    const encoded = Buffer.from(await readUploadBytes(uploaded)).toString(
+      'utf8'
+    )
+    expect(Buffer.compare(Buffer.from(encoded, 'base64'), Buffer.from(payload))).to.equal(0)
   })
 })
