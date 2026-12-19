@@ -14,9 +14,16 @@ import ConversionModal from '../../frontend/js/components/conversion-modal'
 import type { ConversionJob } from '../../frontend/js/util/conversion-api'
 import { readBytes } from '../../frontend/js/util/conversion-project-zip'
 import {
+  UPLOAD_CHUNK_ENDPOINT,
+  UPLOAD_CHUNK_FINALIZE_HEADER,
+  UPLOAD_CHUNK_RAW_BYTES,
   UPLOAD_ENCODING_BASE64,
   UPLOAD_ENCODING_HEADER,
+  UPLOAD_METADATA_ENCODING_HEADER,
 } from '@/shared/utils/upload-encoding'
+
+const decodeB64 = (value: FormDataEntryValue | null) =>
+  Buffer.from(String(value ?? ''), 'base64').toString('utf8')
 
 const JOB_URL = '/conversion-pilot/jobs/job-1'
 const PDF = '%PDF-1.4 synthetic original\n%%EOF\n'
@@ -99,10 +106,15 @@ function callsTo(path: string, method?: string) {
 
 async function uploadedZip() {
   const [call] = callsTo('/project/new/upload', 'POST')
+  const headers = call.options.headers as Record<string, string>
+  expect(
+    headers[UPLOAD_METADATA_ENCODING_HEADER] ??
+      headers[UPLOAD_METADATA_ENCODING_HEADER.toLowerCase()]
+  ).to.equal(UPLOAD_ENCODING_BASE64)
   const form = call.options.body as FormData
-  expect(form.get('name')).to.equal('lecture notes.zip')
+  expect(decodeB64(form.get('name'))).to.equal('lecture notes.zip')
   const zip = form.get('qqfile') as File
-  expect(zip.name).to.equal('lecture notes.zip')
+  expect(decodeB64(zip.name)).to.equal('lecture notes.zip')
   return readZip(await readBytes(zip))
 }
 
@@ -302,8 +314,12 @@ describe('<ConversionReview/>', function () {
       headers[UPLOAD_ENCODING_HEADER] ??
         headers[UPLOAD_ENCODING_HEADER.toLowerCase()]
     ).to.equal(UPLOAD_ENCODING_BASE64)
+    expect(
+      headers[UPLOAD_METADATA_ENCODING_HEADER] ??
+        headers[UPLOAD_METADATA_ENCODING_HEADER.toLowerCase()]
+    ).to.equal(UPLOAD_ENCODING_BASE64)
     const form = call.options.body as FormData
-    expect(form.get('name')).to.equal('lecture notes.zip')
+    expect(decodeB64(form.get('name'))).to.equal('lecture notes.zip')
     const encodedZip = Buffer.from(
       await readBytes(form.get('qqfile') as File)
     ).toString('utf8')
@@ -374,9 +390,16 @@ describe('<ConversionModal/>', function () {
     choose(new File([PDF], 'lecture notes.pdf', { type: 'application/pdf' }))
 
     await screen.findByRole('textbox', { name: 'LaTeX draft, which you can edit' })
-    const form = callsTo('/conversion-pilot/jobs', 'POST')[0].options
-      .body as FormData
-    expect((form.get('qqfile') as File).name).to.equal('lecture notes.pdf')
+    const [call] = callsTo('/conversion-pilot/jobs', 'POST')
+    const headers = call.options.headers as Record<string, string>
+    expect(
+      headers[UPLOAD_METADATA_ENCODING_HEADER] ??
+        headers[UPLOAD_METADATA_ENCODING_HEADER.toLowerCase()]
+    ).to.equal(UPLOAD_ENCODING_BASE64)
+    const form = call.options.body as FormData
+    expect(decodeB64((form.get('qqfile') as File).name)).to.equal(
+      'lecture notes.pdf'
+    )
     expect(callsTo(JOB_URL, 'GET')).to.have.length(3)
   })
 
@@ -447,5 +470,41 @@ describe('<ConversionModal/>', function () {
       await readBytes((call.options.body as FormData).get('qqfile') as File)
     ).toString('utf8')
     expect(Buffer.from(encoded, 'base64').toString('utf8')).to.equal(riskyPdf)
+  })
+
+  it('base64-encodes risky PDF filenames and chunks files over UPLOAD_CHUNK_RAW_BYTES', async function () {
+    window.metaAttributesCache.set('ol-ExposedSettings', {
+      ...exposedSettings,
+      conversionPilot: {
+        maxBytes: 10 * 1024 * 1024,
+        maxPages: 10,
+        recognition: false,
+      },
+    })
+    fetchMock.post(UPLOAD_CHUNK_ENDPOINT, {
+      status: 200,
+      body: { success: true },
+    })
+    fetchMock.post('/conversion-pilot/jobs', {
+      job: { id: 'job-1', status: 'running', fileName: 'zip timing 109.pdf' },
+    })
+    fetchMock.get(JOB_URL, { job: JOB })
+    renderModal()
+    const bigPdf = new Uint8Array(UPLOAD_CHUNK_RAW_BYTES + 64)
+    bigPdf.set(new TextEncoder().encode(PDF), 0)
+    choose(new File([bigPdf], 'zip timing 109.pdf', { type: 'application/pdf' }))
+
+    await screen.findByRole('textbox', { name: 'LaTeX draft, which you can edit' })
+    expect(callsTo(UPLOAD_CHUNK_ENDPOINT, 'POST')).to.have.length(2)
+    const [finCall] = callsTo('/conversion-pilot/jobs', 'POST')
+    const finHeaders = finCall.options.headers as Record<string, string>
+    expect(
+      finHeaders[UPLOAD_CHUNK_FINALIZE_HEADER] ??
+        finHeaders[UPLOAD_CHUNK_FINALIZE_HEADER.toLowerCase()]
+    ).to.be.a('string')
+    const finForm = finCall.options.body as FormData
+    expect(decodeB64((finForm.get('qqfile') as File).name)).to.equal(
+      'zip timing 109.pdf'
+    )
   })
 })

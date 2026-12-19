@@ -9,6 +9,13 @@ import {
   decodeEncodedUpload,
   multerErrorHandler,
 } from '../../infrastructure/Multer.mjs'
+import {
+  createChunkMulterMiddleware,
+  decodeEncodedUploadMetadata,
+  finalizeChunkedUpload,
+  receiveUploadChunk,
+} from '../../infrastructure/UploadBypass.mjs'
+import { UPLOAD_CHUNK_ENDPOINT } from '../../../../shared/upload-bypass.mjs'
 import { getRawReqInput } from '../../infrastructure/Validation.mjs'
 
 const rateLimiters = {
@@ -20,16 +27,34 @@ const rateLimiters = {
     points: 500,
     duration: 60 * 15,
   }),
+  uploadChunk: new RateLimiter('upload-chunk', {
+    points: 1000,
+    duration: 60 * 15,
+  }),
 }
 
 export default {
   apply(webRouter) {
+    const chunkMulterMiddleware = createChunkMulterMiddleware()
+
+    webRouter.post(
+      UPLOAD_CHUNK_ENDPOINT,
+      AuthenticationController.requireLogin(),
+      RateLimiterMiddleware.rateLimit(rateLimiters.uploadChunk),
+      chunkMulterMiddleware,
+      decodeEncodedUpload,
+      receiveUploadChunk,
+      multerErrorHandler
+    )
+
     webRouter.post(
       '/project/new/upload',
       AuthenticationController.requireLogin(),
       RateLimiterMiddleware.rateLimit(rateLimiters.projectUpload),
       ProjectUploadController.multerMiddleware,
       decodeEncodedUpload,
+      decodeEncodedUploadMetadata,
+      finalizeChunkedUpload,
       ProjectUploadController.uploadProject,
       multerErrorHandler
     )
@@ -41,6 +66,8 @@ export default {
         RateLimiterMiddleware.rateLimit(rateLimiters.projectUpload),
         ProjectUploadController.multerMiddleware,
         decodeEncodedUpload,
+        decodeEncodedUploadMetadata,
+        finalizeChunkedUpload,
         ProjectUploadController.importDocument,
         multerErrorHandler
       )
@@ -51,6 +78,8 @@ export default {
         RateLimiterMiddleware.rateLimit(rateLimiters.projectUpload),
         ProjectUploadController.multerMiddleware,
         decodeEncodedUpload,
+        decodeEncodedUploadMetadata,
+        finalizeChunkedUpload,
         (req, res, next) => {
           getRawReqInput(req).query.type = 'docx'
           next()
@@ -75,6 +104,8 @@ export default {
         AuthorizationMiddleware.ensureUserCanWriteProjectContent,
         ProjectUploadController.multerMiddleware,
         decodeEncodedUpload,
+        decodeEncodedUploadMetadata,
+        finalizeChunkedUpload,
         ProjectUploadController.uploadFile,
         multerErrorHandler
       )
@@ -87,6 +118,8 @@ export default {
         AuthorizationMiddleware.ensureUserCanWriteProjectContent,
         ProjectUploadController.multerMiddleware,
         decodeEncodedUpload,
+        decodeEncodedUploadMetadata,
+        finalizeChunkedUpload,
         ProjectUploadController.uploadFile,
         multerErrorHandler
       )

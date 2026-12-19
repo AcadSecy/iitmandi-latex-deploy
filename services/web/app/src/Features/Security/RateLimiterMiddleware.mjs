@@ -5,6 +5,31 @@ import settings from '@overleaf/settings'
 import { getRawReqInput } from '../../infrastructure/Validation.mjs'
 
 /**
+ * Derive a rate-limiter key from the submitted `email` field when running
+ * behind a shared proxy IP, or fall back to `req.ip`.
+ */
+export function loginEmailKey(req) {
+  const rawEmail = req ? getRawReqInput(req).body?.email : undefined
+  if (typeof rawEmail === 'string') {
+    const email = rawEmail.trim().toLowerCase()
+    if (email) {
+      return `email:${email}`
+    }
+  }
+  return req?.ip
+}
+
+/**
+ * Return `rateLimit()` options for login-flow IP limiters when
+ * `rateLimit.login.byEmail` is enabled.
+ */
+export function loginRateLimitOptions(
+  byEmail = settings.rateLimit?.login?.byEmail
+) {
+  return byEmail ? { getUserId: loginEmailKey } : undefined
+}
+
+/**
  * Return a rate limiting middleware
  *
  * Pass an array of opts.params to segment this based on parameters in the
@@ -26,10 +51,14 @@ function rateLimit(rateLimiter, opts = {}) {
     const clientId = opts.ipOnly ? req.ip : getUserId(req) || req.ip
     const method = clientId === req.ip ? 'ip' : 'userId'
 
+    const smokeTestUserId = settings.smokeTest?.userId
     if (
-      settings.smokeTest &&
-      settings.smokeTest.userId &&
-      settings.smokeTest.userId.toString() === clientId.toString()
+      smokeTestUserId &&
+      (clientId?.toString() === smokeTestUserId.toString() ||
+        (!opts.ipOnly &&
+          opts.getUserId &&
+          SessionManager.getLoggedInUserId(req.session)?.toString() ===
+            smokeTestUserId.toString()))
     ) {
       // ignore smoke test user
       return next()
@@ -39,7 +68,7 @@ function rateLimit(rateLimiter, opts = {}) {
     if (!opts.ipOnly) {
       // rate limiting runs before validation; raw access is allowlisted
       const rawParams = getRawReqInput(req).params
-      const params = (opts.params || []).map(p => rawParams[p])
+      const params = (opts.params || []).map(p => rawParams?.[p])
       params.push(clientId)
       key = params.join(':')
     }
@@ -89,6 +118,8 @@ function loginRateLimitEmail(emailField = 'email') {
 const RateLimiterMiddleware = {
   rateLimit,
   loginRateLimitEmail,
+  loginEmailKey,
+  loginRateLimitOptions,
 }
 
 export default RateLimiterMiddleware

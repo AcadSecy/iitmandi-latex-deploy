@@ -18,7 +18,11 @@ import {
   readUploadBytes,
   UPLOAD_ENCODING_BASE64,
   UPLOAD_ENCODING_HEADER,
+  UPLOAD_METADATA_ENCODING_HEADER,
 } from '@/shared/utils/upload-encoding'
+
+const decodeB64 = (value: FormDataEntryValue | null) =>
+  Buffer.from(String(value ?? ''), 'base64').toString('utf8')
 import {
   extension,
   pendingImagesField,
@@ -203,8 +207,14 @@ describe('paste-image', function () {
       'csrf-token'
     )
     const body = call.options.body as FormData
-    expect(body.get('name')).to.equal(`${NAME}.png`)
-    expect(body.get('qqfile')).to.be.an.instanceof(File)
+    expect(
+      headers[UPLOAD_METADATA_ENCODING_HEADER] ??
+        headers[UPLOAD_METADATA_ENCODING_HEADER.toLowerCase()]
+    ).to.equal(UPLOAD_ENCODING_BASE64)
+    expect(decodeB64(body.get('name'))).to.equal(`${NAME}.png`)
+    const qqfile = body.get('qqfile') as File
+    expect(qqfile).to.be.an.instanceof(File)
+    expect(decodeB64(qqfile.name)).to.equal(`${NAME}.png`)
 
     expect(shownToasts.map(toast => toast.key)).to.deep.equal([
       'paste-image:uploading',
@@ -283,7 +293,9 @@ describe('paste-image', function () {
   it('gives each image a name no file in figures has', async function () {
     const uploaded: string[] = []
     fetchMock.post(UPLOAD_URL, callLog => {
-      uploaded.push((callLog.options.body as FormData).get('name') as string)
+      uploaded.push(
+        decodeB64((callLog.options.body as FormData).get('name'))
+      )
       return { status: 200, body: { success: true } }
     })
     const view = setup({ tree: projectTree([`${NAME}.png`]) })
@@ -375,10 +387,15 @@ describe('paste-image', function () {
       headers[UPLOAD_ENCODING_HEADER] ??
         headers[UPLOAD_ENCODING_HEADER.toLowerCase()]
     ).to.equal(UPLOAD_ENCODING_BASE64)
+    expect(
+      headers[UPLOAD_METADATA_ENCODING_HEADER] ??
+        headers[UPLOAD_METADATA_ENCODING_HEADER.toLowerCase()]
+    ).to.equal(UPLOAD_ENCODING_BASE64)
     const body = call.options.body as FormData
-    expect(body.get('name')).to.equal(`${NAME}.png`)
+    expect(decodeB64(body.get('name'))).to.equal(`${NAME}.png`)
     expect(body.get('type')).to.equal('image/png')
     const uploaded = body.get('qqfile') as File
+    expect(decodeB64(uploaded.name)).to.equal(`${NAME}.png`)
     const encoded = Buffer.from(await readUploadBytes(uploaded)).toString(
       'utf8'
     )

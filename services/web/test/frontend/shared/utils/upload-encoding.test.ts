@@ -1,4 +1,5 @@
 import { expect } from 'chai'
+import fetchMock from 'fetch-mock'
 import Uppy from '@uppy/core'
 import XHRUpload from '@uppy/xhr-upload'
 import {
@@ -7,11 +8,31 @@ import {
   needsUploadEncoding,
   readUploadBytes,
   registerUploadEncodingPreProcessor,
+  UPLOAD_CHUNK_ENDPOINT,
+  UPLOAD_CHUNK_FINALIZE_HEADER,
+  UPLOAD_CHUNK_ID_HEADER,
+  UPLOAD_CHUNK_INDEX_HEADER,
+  UPLOAD_CHUNK_RAW_BYTES,
+  UPLOAD_CHUNK_TOTAL_HEADER,
   UPLOAD_ENCODING_BASE64,
   UPLOAD_ENCODING_HEADER,
+  UPLOAD_METADATA_ENCODING_HEADER,
 } from '@/shared/utils/upload-encoding'
 
 const encodeUtf8 = (text: string) => new TextEncoder().encode(text)
+const decodeB64 = (value: FormDataEntryValue | string | null | undefined) =>
+  Buffer.from(String(value ?? ''), 'base64').toString('utf8')
+
+const headerValue = (
+  headers: Record<string, string> | undefined,
+  target: string
+) => {
+  if (!headers) return undefined
+  const key = Object.keys(headers).find(
+    k => k.toLowerCase() === target.toLowerCase()
+  )
+  return key ? headers[key] : undefined
+}
 
 describe('upload-encoding', function () {
   describe('needsUploadEncoding', function () {
@@ -213,6 +234,7 @@ describe('upload-encoding', function () {
 
     afterEach(function () {
       globalThis.XMLHttpRequest = originalXhr
+      fetchMock.removeRoutes().clearHistory()
     })
 
     function createUppy() {
@@ -229,14 +251,14 @@ describe('upload-encoding', function () {
       return uppy
     }
 
-    it('encodes risky files, keeps metadata, preserves headers/endpoint, and is idempotent on retry', async function () {
+    it('encodes risky files and metadata, keeps file.name, preserves headers/endpoint, and is idempotent on retry', async function () {
       const uppy = createUppy()
       const payload = 'text\n${1:tabstop}\n--' + 'z'.repeat(30)
       const fileId = uppy.addFile({
-        name: 'risky.tex',
+        name: 'zip risky.tex',
         type: 'text/plain',
-        data: new File([payload], 'risky.tex', { type: 'text/plain' }),
-        meta: { relativePath: 'chapters/risky.tex' },
+        data: new File([payload], 'zip risky.tex', { type: 'text/plain' }),
+        meta: { relativePath: 'a; ls/zip risky.tex', targetFolderId: 'f2' },
       })
       const added = uppy.getFile(fileId)
       uppy.setFileState(fileId, {
@@ -258,10 +280,17 @@ describe('upload-encoding', function () {
       expect(first.headers[UPLOAD_ENCODING_HEADER]).to.equal(
         UPLOAD_ENCODING_BASE64
       )
-      expect(first.body.get('name')).to.equal('risky.tex')
-      expect(first.body.get('relativePath')).to.equal('chapters/risky.tex')
+      expect(first.headers[UPLOAD_METADATA_ENCODING_HEADER]).to.equal(
+        UPLOAD_ENCODING_BASE64
+      )
+      expect(decodeB64(first.body.get('name'))).to.equal('zip risky.tex')
+      expect(decodeB64(first.body.get('relativePath'))).to.equal(
+        'a; ls/zip risky.tex'
+      )
+      expect(first.body.get('targetFolderId')).to.equal('f2')
+      expect(uppy.getFile(fileId).name).to.equal('zip risky.tex')
       const uploadedFirst = first.body.get('qqfile') as File
-      expect(uploadedFirst.name).to.equal('risky.tex')
+      expect(decodeB64(uploadedFirst.name)).to.equal('zip risky.tex')
       const encodedFirst = Buffer.from(
         await readUploadBytes(uploadedFirst)
       ).toString('utf8')
@@ -269,7 +298,7 @@ describe('upload-encoding', function () {
         payload
       )
 
-      // Retry must not double-encode
+      // Retry must not double-encode body or metadata
       nextStatus = 200
       nextResponseText = JSON.stringify({ success: true })
       await uppy.retryAll()
@@ -279,6 +308,13 @@ describe('upload-encoding', function () {
       expect(second.headers[UPLOAD_ENCODING_HEADER]).to.equal(
         UPLOAD_ENCODING_BASE64
       )
+      expect(second.headers[UPLOAD_METADATA_ENCODING_HEADER]).to.equal(
+        UPLOAD_ENCODING_BASE64
+      )
+      expect(decodeB64(second.body.get('name'))).to.equal('zip risky.tex')
+      expect(decodeB64(second.body.get('relativePath'))).to.equal(
+        'a; ls/zip risky.tex'
+      )
       const uploadedSecond = second.body.get('qqfile') as File
       const encodedSecond = Buffer.from(
         await readUploadBytes(uploadedSecond)
@@ -286,12 +322,13 @@ describe('upload-encoding', function () {
       expect(encodedSecond).to.equal(encodedFirst)
     })
 
-    it('leaves safe files unencoded without the encoding header', async function () {
+    it('leaves safe file bytes unencoded while encoding metadata and omitting null relativePath', async function () {
       const uppy = createUppy()
       uppy.addFile({
-        name: 'safe.txt',
+        name: 'tar safe.txt',
         type: 'text/plain',
-        data: new File(['safe text'], 'safe.txt', { type: 'text/plain' }),
+        data: new File(['safe text'], 'tar safe.txt', { type: 'text/plain' }),
+        meta: { relativePath: null as unknown as string },
       })
 
       await uppy.upload()
@@ -300,10 +337,247 @@ describe('upload-encoding', function () {
       const req = sentRequests[0]
       expect(req.headers['X-CSRF-TOKEN']).to.equal('csrf-123')
       expect(req.headers[UPLOAD_ENCODING_HEADER]).to.be.undefined
+      expect(req.headers[UPLOAD_METADATA_ENCODING_HEADER]).to.equal(
+        UPLOAD_ENCODING_BASE64
+      )
+      expect(decodeB64(req.body.get('name'))).to.equal('tar safe.txt')
+      expect(req.body.has('relativePath')).to.be.false
       const uploaded = req.body.get('qqfile') as File
+      expect(decodeB64(uploaded.name)).to.equal('tar safe.txt')
       expect(
         Buffer.from(await readUploadBytes(uploaded)).toString('utf8')
       ).to.equal('safe text')
+    })
+
+    it('stages chunks for files > UPLOAD_CHUNK_RAW_BYTES and finalizes with a 1-byte placeholder', async function () {
+      fetchMock.post(UPLOAD_CHUNK_ENDPOINT, {
+        status: 200,
+        body: { success: true },
+      })
+      const uppy = createUppy()
+      const payload = new Uint8Array(UPLOAD_CHUNK_RAW_BYTES + 200)
+      payload.fill(0x42)
+      payload[0] = 0x24
+      payload[1] = 0x7b
+
+      const fileId = uppy.addFile({
+        name: 'zip large.pdf',
+        type: 'application/pdf',
+        data: new File([payload], 'zip large.pdf', { type: 'application/pdf' }),
+        meta: { relativePath: 'chapters/zip large.pdf' },
+      })
+      const added = uppy.getFile(fileId)
+      uppy.setFileState(fileId, {
+        xhrUpload: {
+          ...((added as unknown as { xhrUpload?: Record<string, unknown> })
+            .xhrUpload || {}),
+          endpoint: '/project/p1/upload?folder_id=f9',
+          headers: { 'X-Custom-Header': 'keep-me' },
+        },
+      })
+
+      await uppy.upload()
+
+      const chunkCalls = fetchMock.callHistory.calls(UPLOAD_CHUNK_ENDPOINT)
+      expect(chunkCalls).to.have.lengthOf(2)
+      const chunk0Headers = chunkCalls[0].options.headers as Record<
+        string,
+        string
+      >
+      expect(headerValue(chunk0Headers, 'X-CSRF-TOKEN')).to.equal('csrf-123')
+      expect(headerValue(chunk0Headers, 'Accept')).to.equal('application/json')
+      expect(headerValue(chunk0Headers, UPLOAD_ENCODING_HEADER)).to.equal(
+        UPLOAD_ENCODING_BASE64
+      )
+      const uploadId = headerValue(chunk0Headers, UPLOAD_CHUNK_ID_HEADER)
+      expect(headerValue(chunk0Headers, UPLOAD_CHUNK_INDEX_HEADER)).to.equal('0')
+      expect(headerValue(chunk0Headers, UPLOAD_CHUNK_TOTAL_HEADER)).to.equal('2')
+
+      expect(sentRequests).to.have.lengthOf(1)
+      const fin = sentRequests[0]
+      expect(fin.url).to.equal('/project/p1/upload?folder_id=f9')
+      expect(fin.headers['X-CSRF-TOKEN']).to.equal('csrf-123')
+      expect(fin.headers['X-Custom-Header']).to.equal('keep-me')
+      expect(fin.headers[UPLOAD_ENCODING_HEADER]).to.be.undefined
+      expect(fin.headers[UPLOAD_METADATA_ENCODING_HEADER]).to.equal(
+        UPLOAD_ENCODING_BASE64
+      )
+      expect(fin.headers[UPLOAD_CHUNK_FINALIZE_HEADER]).to.equal(uploadId)
+      expect(fin.headers[UPLOAD_CHUNK_TOTAL_HEADER]).to.equal('2')
+      expect(decodeB64(fin.body.get('name'))).to.equal('zip large.pdf')
+      expect(decodeB64(fin.body.get('relativePath'))).to.equal(
+        'chapters/zip large.pdf'
+      )
+      const placeholder = fin.body.get('qqfile') as File
+      expect(placeholder.size).to.equal(1)
+      expect(decodeB64(placeholder.name)).to.equal('zip large.pdf')
+    })
+
+    it('re-stages chunks with a fresh upload ID when a chunked finalize is rejected and retried', async function () {
+      fetchMock.post(UPLOAD_CHUNK_ENDPOINT, {
+        status: 200,
+        body: { success: true },
+      })
+      const uppy = createUppy()
+      const payload = new Uint8Array(UPLOAD_CHUNK_RAW_BYTES + 200)
+      payload.fill(0x43)
+
+      uppy.addFile({
+        name: 'zip retry.pdf',
+        type: 'application/pdf',
+        data: new File([payload], 'zip retry.pdf', { type: 'application/pdf' }),
+      })
+
+      // The finalize request reaches the controller, which rejects it after the
+      // staged chunks have been consumed and deleted.
+      nextStatus = 422
+      nextResponseText = JSON.stringify({ error: 'duplicate_file_name' })
+      await uppy.upload()
+
+      expect(sentRequests).to.have.lengthOf(1)
+      const firstChunkCalls = fetchMock.callHistory.calls(UPLOAD_CHUNK_ENDPOINT)
+      expect(firstChunkCalls).to.have.lengthOf(2)
+      const firstUploadId = headerValue(
+        firstChunkCalls[0].options.headers as Record<string, string>,
+        UPLOAD_CHUNK_ID_HEADER
+      )
+      expect(firstUploadId).to.be.a('string').and.not.be.empty
+      expect(sentRequests[0].headers[UPLOAD_CHUNK_FINALIZE_HEADER]).to.equal(
+        firstUploadId
+      )
+
+      nextStatus = 200
+      nextResponseText = JSON.stringify({ success: true })
+      await uppy.retryAll()
+
+      expect(sentRequests).to.have.lengthOf(2)
+      const allChunkCalls = fetchMock.callHistory.calls(UPLOAD_CHUNK_ENDPOINT)
+      expect(allChunkCalls).to.have.lengthOf(4)
+      const retryHeaders = [
+        allChunkCalls[2].options.headers as Record<string, string>,
+        allChunkCalls[3].options.headers as Record<string, string>,
+      ]
+      const retryUploadId = headerValue(retryHeaders[0], UPLOAD_CHUNK_ID_HEADER)
+      expect(retryUploadId).to.be.a('string').and.not.equal(firstUploadId)
+      expect(headerValue(retryHeaders[1], UPLOAD_CHUNK_ID_HEADER)).to.equal(
+        retryUploadId
+      )
+      expect(headerValue(retryHeaders[0], UPLOAD_CHUNK_INDEX_HEADER)).to.equal(
+        '0'
+      )
+      expect(headerValue(retryHeaders[1], UPLOAD_CHUNK_INDEX_HEADER)).to.equal(
+        '1'
+      )
+      expect(headerValue(retryHeaders[0], UPLOAD_CHUNK_TOTAL_HEADER)).to.equal(
+        '2'
+      )
+
+      const retried = sentRequests[1]
+      expect(retried.headers[UPLOAD_CHUNK_FINALIZE_HEADER]).to.equal(
+        retryUploadId
+      )
+      expect(retried.headers[UPLOAD_CHUNK_TOTAL_HEADER]).to.equal('2')
+      expect(decodeB64(retried.body.get('name'))).to.equal('zip retry.pdf')
+      const placeholder = retried.body.get('qqfile') as File
+      expect(placeholder.size).to.equal(1)
+      expect(decodeB64(placeholder.name)).to.equal('zip retry.pdf')
+    })
+
+    it('surfaces chunk staging failure via upload-error without uploading placeholder', async function () {
+      fetchMock.post(UPLOAD_CHUNK_ENDPOINT, {
+        status: 403,
+        headers: { 'Content-Type': 'text/html' },
+        body: '<html>Forbidden</html>',
+      })
+      const uppy = createUppy()
+      const errors: Array<{ status?: number; contentType: string | null }> = []
+      uppy.on('upload-error', (_file, error, response) => {
+        const req = (
+          error as { request?: { getResponseHeader: (h: string) => string | null } }
+        ).request
+        errors.push({
+          status: response?.status,
+          contentType: req?.getResponseHeader('Content-Type') ?? null,
+        })
+      })
+
+      uppy.addFile({
+        name: 'big.pdf',
+        type: 'application/pdf',
+        data: new File(
+          [new Uint8Array(UPLOAD_CHUNK_RAW_BYTES + 1)],
+          'big.pdf',
+          { type: 'application/pdf' }
+        ),
+      })
+
+      const result = await uppy.upload()
+      expect(result.failed).to.have.lengthOf(1)
+      expect(sentRequests).to.have.lengthOf(0)
+      expect(errors).to.deep.equal([{ status: 403, contentType: 'text/html' }])
+    })
+
+    it('re-encodes metadata when meta.name is changed before re-upload and stays idempotent when preset', async function () {
+      const uppy = createUppy()
+      const fileId = uppy.addFile({
+        name: 'initial.tex',
+        type: 'text/plain',
+        data: new File(['safe'], 'initial.tex', { type: 'text/plain' }),
+      })
+
+      nextStatus = 422
+      nextResponseText = JSON.stringify({ error: 'duplicate_file_name' })
+      await uppy.upload()
+
+      expect(sentRequests).to.have.lengthOf(1)
+      expect(decodeB64(sentRequests[0].body.get('name'))).to.equal(
+        'initial.tex'
+      )
+
+      // Simulate figure modal changing meta.name before retrying upload
+      const updated = uppy.getFile(fileId)
+      uppy.setFileState(fileId, {
+        meta: { ...updated.meta, name: 'zip renamed.tex' },
+      })
+      nextStatus = 200
+      nextResponseText = JSON.stringify({ success: true })
+      await uppy.retryAll()
+
+      expect(sentRequests).to.have.lengthOf(2)
+      expect(decodeB64(sentRequests[1].body.get('name'))).to.equal(
+        'zip renamed.tex'
+      )
+      expect(
+        decodeB64((sentRequests[1].body.get('qqfile') as File).name)
+      ).to.equal('zip renamed.tex')
+
+      // Pre-set metadata encoding header is respected without double-encoding
+      const presetUppy = createUppy()
+      const preEncodedName = Buffer.from('already.tex', 'utf8').toString(
+        'base64'
+      )
+      const presetId = presetUppy.addFile({
+        name: 'already.tex',
+        type: 'text/plain',
+        data: new File(['safe'], 'already.tex', { type: 'text/plain' }),
+      })
+      const presetFile = presetUppy.getFile(presetId)
+      presetUppy.setFileState(presetId, {
+        meta: {
+          ...presetFile.meta,
+          name: preEncodedName,
+        },
+        xhrUpload: {
+          ...((presetFile as unknown as { xhrUpload?: Record<string, unknown> })
+            .xhrUpload || {}),
+          headers: {
+            [UPLOAD_METADATA_ENCODING_HEADER]: UPLOAD_ENCODING_BASE64,
+          },
+        },
+      })
+      await presetUppy.upload()
+      expect(sentRequests).to.have.lengthOf(3)
+      expect(sentRequests[2].body.get('name')).to.equal(preEncodedName)
     })
   })
 })

@@ -244,11 +244,18 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
     })
   }
 
+  const loginRateLimitOpts = RateLimiterMiddleware.loginRateLimitOptions(
+    Settings.rateLimit?.login?.byEmail
+  )
+
   // Mount onto /login in order to get the deviceHistory cookie.
   webRouter.post(
     '/login/can-skip-captcha',
     // Keep in sync with the overleaf-login options.
-    RateLimiterMiddleware.rateLimit(rateLimiters.canSkipCaptcha),
+    RateLimiterMiddleware.rateLimit(
+      rateLimiters.canSkipCaptcha,
+      loginRateLimitOpts
+    ),
     CaptchaMiddleware.canSkipCaptcha
   )
 
@@ -259,7 +266,10 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
 
   webRouter.post(
     '/login',
-    RateLimiterMiddleware.rateLimit(overleafLoginRateLimiter), // rate limit IP (20 / 60s)
+    RateLimiterMiddleware.rateLimit(
+      overleafLoginRateLimiter,
+      loginRateLimitOpts
+    ), // rate limit IP (20 / 60s), or email behind shared proxy
     RateLimiterMiddleware.loginRateLimitEmail(), // rate limit email (10 / 120s)
     CaptchaMiddleware.validateCaptcha('login'),
     AuthenticationController.passportLogin
@@ -284,7 +294,10 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
     webRouter.get('/login/legacy', UserPagesController.loginPage)
     webRouter.post(
       '/login/legacy',
-      RateLimiterMiddleware.rateLimit(overleafLoginRateLimiter), // rate limit IP (20 / 60s)
+      RateLimiterMiddleware.rateLimit(
+        overleafLoginRateLimiter,
+        loginRateLimitOpts
+      ), // rate limit IP (20 / 60s), or email behind shared proxy
       RateLimiterMiddleware.loginRateLimitEmail(), // rate limit email (10 / 120s)
       CaptchaMiddleware.validateCaptcha('login'),
       AuthenticationController.passportLogin

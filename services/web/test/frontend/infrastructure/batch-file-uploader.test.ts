@@ -6,9 +6,28 @@ import {
 } from '@/infrastructure/batch-file-uploader'
 import {
   readUploadBytes,
+  UPLOAD_CHUNK_ENDPOINT,
+  UPLOAD_CHUNK_FINALIZE_HEADER,
+  UPLOAD_CHUNK_RAW_BYTES,
+  UPLOAD_CHUNK_TOTAL_HEADER,
   UPLOAD_ENCODING_BASE64,
   UPLOAD_ENCODING_HEADER,
-} from '@/shared/utils/upload-encoding'
+  UPLOAD_METADATA_ENCODING_HEADER,
+} from '@/shared/utils/upload-transport'
+
+const decodeB64 = (value: FormDataEntryValue | null) =>
+  Buffer.from(String(value ?? ''), 'base64').toString('utf8')
+
+const headerValue = (
+  headers: Record<string, string> | undefined,
+  target: string
+) => {
+  if (!headers) return undefined
+  const key = Object.keys(headers).find(
+    k => k.toLowerCase() === target.toLowerCase()
+  )
+  return key ? headers[key] : undefined
+}
 
 describe('uploadBatch', function () {
   const batchUploadOptions = {
@@ -64,7 +83,9 @@ describe('uploadBatch', function () {
     })
 
     const findRequestFor = (name: string) =>
-      calls.find(c => (c.options.body as FormData).get('name') === name)!
+      calls.find(
+        c => decodeB64((c.options.body as FormData).get('name')) === name
+      )!
 
     it('makes one request per item', function () {
       expect(calls).to.have.lengthOf(4)
@@ -76,17 +97,24 @@ describe('uploadBatch', function () {
       }
     })
 
-    it('sets the name form field from the item name', function () {
+    it('sets the base64-encoded name form field and metadata encoding header', function () {
       for (const item of batchUploadItems) {
-        const body = findRequestFor(item.name).options.body as FormData
-        expect(body.get('name')).to.equal(item.name)
+        const call = findRequestFor(item.name)
+        const body = call.options.body as FormData
+        expect(decodeB64(body.get('name'))).to.equal(item.name)
+        expect(
+          headerValue(
+            call.options.headers as Record<string, string>,
+            UPLOAD_METADATA_ENCODING_HEADER
+          )
+        ).to.equal(UPLOAD_ENCODING_BASE64)
       }
     })
 
-    it('sets the relativePath form field from the item path', function () {
+    it('sets the base64-encoded relativePath form field from the item path', function () {
       for (const item of batchUploadItems.filter(i => i.relativePath)) {
         const body = findRequestFor(item.name).options.body as FormData
-        expect(body.get('relativePath')).to.equal(item.relativePath)
+        expect(decodeB64(body.get('relativePath'))).to.equal(item.relativePath)
       }
     })
 
@@ -140,7 +168,7 @@ describe('uploadBatch', function () {
 
     beforeEach(async function () {
       fetchMock.post(expectedUrl, callLog => {
-        const name = (callLog.options.body as FormData).get('name')
+        const name = decodeB64((callLog.options.body as FormData).get('name'))
         switch (name) {
           case 'data.csv':
             return { status: 200, body: { success: true } }
@@ -260,21 +288,10 @@ describe('uploadBatch', function () {
     })
   })
 
-  context('proxy-safe upload encoding', function () {
+  context('proxy-safe upload encoding and chunking', function () {
     const expectedUrl = `/project/${batchUploadOptions.projectId}/upload?folder_id=${batchUploadOptions.folderId}`
 
-    const headerValue = (
-      headers: Record<string, string> | undefined,
-      target: string
-    ) => {
-      if (!headers) return undefined
-      const key = Object.keys(headers).find(
-        k => k.toLowerCase() === target.toLowerCase()
-      )
-      return key ? headers[key] : undefined
-    }
-
-    it('base64-encodes risky files and adds the encoding header while keeping metadata', async function () {
+    it('base64-encodes risky files and risky metadata while leaving safe bytes unencoded', async function () {
       fetchMock.post(expectedUrl, {
         status: 200,
         body: { success: true },
@@ -286,8 +303,8 @@ describe('uploadBatch', function () {
         [
           {
             file: new Blob([riskyText], { type: 'text/plain' }),
-            name: 'risky.tex',
-            relativePath: 'dir/risky.tex',
+            name: 'zip risky.tex',
+            relativePath: 'a; ls/zip risky.tex',
           },
           {
             file: new Blob([plainText], { type: 'text/plain' }),
@@ -302,11 +319,21 @@ describe('uploadBatch', function () {
       expect(calls).to.have.lengthOf(2)
 
       const riskyCall = calls.find(
-        c => (c.options.body as FormData).get('name') === 'risky.tex'
+        c =>
+          decodeB64((c.options.body as FormData).get('name')) ===
+          'zip risky.tex'
       )!
       const riskyBody = riskyCall.options.body as FormData
-      expect(riskyBody.get('name')).to.equal('risky.tex')
-      expect(riskyBody.get('relativePath')).to.equal('dir/risky.tex')
+      expect(decodeB64(riskyBody.get('name'))).to.equal('zip risky.tex')
+      expect(decodeB64(riskyBody.get('relativePath'))).to.equal(
+        'a; ls/zip risky.tex'
+      )
+      expect(
+        headerValue(
+          riskyCall.options.headers as Record<string, string>,
+          UPLOAD_METADATA_ENCODING_HEADER
+        )
+      ).to.equal(UPLOAD_ENCODING_BASE64)
       expect(
         headerValue(
           riskyCall.options.headers as Record<string, string>,
@@ -314,7 +341,7 @@ describe('uploadBatch', function () {
         )
       ).to.equal(UPLOAD_ENCODING_BASE64)
       const riskyFile = riskyBody.get('qqfile') as File
-      expect(riskyFile.name).to.equal('risky.tex')
+      expect(decodeB64(riskyFile.name)).to.equal('zip risky.tex')
       const encoded = Buffer.from(await readUploadBytes(riskyFile)).toString(
         'utf8'
       )
@@ -323,9 +350,16 @@ describe('uploadBatch', function () {
       )
 
       const plainCall = calls.find(
-        c => (c.options.body as FormData).get('name') === 'plain.txt'
+        c =>
+          decodeB64((c.options.body as FormData).get('name')) === 'plain.txt'
       )!
       const plainBody = plainCall.options.body as FormData
+      expect(
+        headerValue(
+          plainCall.options.headers as Record<string, string>,
+          UPLOAD_METADATA_ENCODING_HEADER
+        )
+      ).to.equal(UPLOAD_ENCODING_BASE64)
       expect(
         headerValue(
           plainCall.options.headers as Record<string, string>,
@@ -336,6 +370,45 @@ describe('uploadBatch', function () {
       expect(
         Buffer.from(await readUploadBytes(plainFile)).toString('utf8')
       ).to.equal(plainText)
+    })
+
+    it('chunks files above UPLOAD_CHUNK_RAW_BYTES and finalizes them', async function () {
+      fetchMock.post(UPLOAD_CHUNK_ENDPOINT, {
+        status: 200,
+        body: { success: true },
+      })
+      fetchMock.post(expectedUrl, {
+        status: 200,
+        body: { success: true, entity_id: 'big-id' },
+      })
+
+      const results = await uploadBatch(
+        [
+          {
+            file: new Blob([new Uint8Array(UPLOAD_CHUNK_RAW_BYTES + 16)]),
+            name: 'large.bin',
+          },
+        ],
+        batchUploadOptions
+      )
+
+      expect(results).to.deep.equal([
+        {
+          status: 'success',
+          name: 'large.bin',
+          relativePath: undefined,
+          data: { success: true, entity_id: 'big-id' },
+        },
+      ])
+      expect(fetchMock.callHistory.calls(UPLOAD_CHUNK_ENDPOINT)).to.have.lengthOf(
+        2
+      )
+      const [finCall] = fetchMock.callHistory.calls(expectedUrl)
+      const finHeaders = finCall.options.headers as Record<string, string>
+      expect(headerValue(finHeaders, UPLOAD_CHUNK_FINALIZE_HEADER)).to.be.a(
+        'string'
+      )
+      expect(headerValue(finHeaders, UPLOAD_CHUNK_TOTAL_HEADER)).to.equal('2')
     })
   })
 })
