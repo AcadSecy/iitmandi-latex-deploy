@@ -65,6 +65,13 @@ export type ExposedSettings = {
   linkedInInsightsPartnerId?: string
   githubSyncEnabled: boolean
   zoteroEnabled: boolean
+  // public values for "Upload from Google Drive"; unset hides the button
+  googleDrivePicker?: {
+    apiKey: string
+    clientId: string
+    // the Google Cloud project number
+    appId: string
+  }
   enablePandocConversions: boolean
   // set only when the conversion pilot is enabled (CONVERSION_PILOT_ENABLED)
   conversionPilot?: {

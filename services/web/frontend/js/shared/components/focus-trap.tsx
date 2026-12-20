@@ -6,12 +6,14 @@ import {
 
 export type FocusTrapProps = {
   active: FocusTrapReactProps['active']
+  paused?: FocusTrapReactProps['paused']
   children: React.ReactNode
   focusTrapOptions?: FocusTrapReactProps['focusTrapOptions']
 }
 
 export default function FocusTrap({
   active,
+  paused,
   focusTrapOptions,
   children,
 }: FocusTrapProps) {
@@ -20,6 +22,7 @@ export default function FocusTrap({
   return (
     <FocusTrapReact
       active={active}
+      paused={paused}
       focusTrapOptions={{
         ...focusTrapOptions,
         fallbackFocus: () => containerRef.current as HTMLElement,
