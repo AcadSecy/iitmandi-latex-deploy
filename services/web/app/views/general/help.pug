@@ -60,6 +60,30 @@ block content
 					p
 						| These templates are drafts: the Institute has not yet approved any of them as an official format. The thesis, project report and resume templates follow the best sources available, not an official circular. Check the current guidelines of the Academic Section or the Career and Placement Cell before you submit.
 
+					h3.h4#hindi Hindi in a template
+					p
+						| The templates are in English and do not load Hindi fonts. To add a Hindi heading or paragraph, put these lines after <code>\documentclass</code>:
+					pre
+						code
+							| \usepackage{polyglossia}
+							| \setotherlanguage{hindi}
+							| \newfontfamily\devanagarifont[Script=Devanagari]{Mangal}
+					p
+						| Then write the Hindi text as <code>\texthindi{परिचय}</code>. Click <strong>Recompile</strong>: the compile switches to XeLaTeX by itself.
+					ul
+						li
+							| These Word font names work: <code>Mangal</code> and <code>Nirmala UI</code> give Noto Sans Devanagari, and <code>Kokila</code> gives Noto Serif Devanagari. You can also name <code>Noto Sans Devanagari</code> or <code>Noto Serif Devanagari</code> directly.
+						li
+							| Other Word fonts, such as <code>Aparajita</code>, are not installed. The PDF is still made, but without the Hindi text, and the logs say the font cannot be found.
+						li
+							| In the thesis and project report templates, put <code>\defaultfontfeatures{}</code> on the line before <code>\newfontfamily</code>. Without it, these templates do not find the Hindi font.
+						li
+							| In the presentation template, also add <code>\newfontfamily\devanagarifontsf[Script=Devanagari]{Mangal}</code>: slides use a sans serif font, and Hindi needs its own one there.
+						li
+							| If the logs show <strong>Missing character</strong>, the font in use has no Hindi letters. Set one of the fonts above for that text.
+						li
+							| In a PDF made with XeLaTeX, copying or searching Hindi text can lose the vowel sign ि, which comes before its letter. The printed text is correct; this is a limit of XeLaTeX.
+
 					h2.h3#faq Common questions
 					if settings.compileQueue && settings.compileQueue.slots > 0 && settings.compileQueue.turnMs > 0
 						details#faq-compile-paused
