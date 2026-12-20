@@ -50,6 +50,13 @@ const COMMENT = /^\s*(\/\/|\/\*|\*)/
 const URL_PATTERN =
   /https?:\/\/(?:[a-z0-9-]+\.)*overleaf\.com(?:\/(?:[^\s"'`)<>\\${}]|\$(?!\{))*)?/gi
 
+// Links that must stay on the upstream website. The Import from Overleaf
+// guide links to overleaf.com's own steps for downloading a project, in case
+// its menus change.
+const KEEP = new Set([
+  'https://docs.overleaf.com/managing-projects-and-files/downloading-a-project',
+])
+
 function replacement(url) {
   const { pathname } = new URL(url)
   const error = /^\/learn\/(?:latex\/)?Errors\/(.+)$/.exec(pathname)
@@ -98,8 +105,10 @@ for (const root of ROOTS) {
     const lines = fs.readFileSync(file, 'utf8').split('\n')
     const out = lines.map(line => {
       if (COMMENT.test(line)) return line
-      const links = line.match(URL_PATTERN)
-      if (!links) return line
+      const links = (line.match(URL_PATTERN) || []).filter(
+        link => !KEEP.has(link)
+      )
+      if (!links.length) return line
       for (const link of links) {
         console.log(`${relative}: ${serverCode ? 'fix by hand: ' : ''}${link}`)
       }
@@ -108,7 +117,9 @@ for (const root of ROOTS) {
         return line
       }
       changed += links.length
-      return line.replace(URL_PATTERN, replacement)
+      return line.replace(URL_PATTERN, url =>
+        KEEP.has(url) ? url : replacement(url)
+      )
     })
     if (changed && !check) fs.writeFileSync(file, out.join('\n'))
     toRewrite += changed

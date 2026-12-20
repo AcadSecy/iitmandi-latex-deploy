@@ -30,6 +30,7 @@ import {
   uploadRequestHeaders,
 } from '@/shared/utils/upload-refusal'
 import { useActiveOverallTheme } from '@/shared/hooks/use-active-overall-theme'
+import GoogleDriveUploadButton from '@/shared/components/google-drive-upload-button'
 
 export default function FileTreeUploadDoc() {
   const { parentFolderId, cancel, droppedFiles, setDroppedFiles } =
@@ -336,6 +337,7 @@ export default function FileTreeUploadDoc() {
               },
             }}
           />
+          <GoogleDriveUploadButton uppy={uppy} className="mt-3" />
         </div>
       )}
     </>

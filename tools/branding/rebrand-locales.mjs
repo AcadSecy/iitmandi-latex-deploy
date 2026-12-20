@@ -22,6 +22,14 @@ const LOCALES = path.resolve(
 const EXCLUDE = new Set([
   'zotero_sync_multiple_collections',
   'zotero_sync_no_collection',
+  // The Import from Overleaf guide names the other site, overleaf.com, that
+  // the user downloads a project from, not this platform.
+  'import_from_overleaf',
+  'import_from_overleaf_files_only',
+  'import_from_overleaf_help',
+  'import_from_overleaf_intro',
+  'import_from_overleaf_projects_page',
+  'import_from_overleaf_title',
 ])
 
 const LINE = /^(\s*"((?:[^"\\]|\\.)*)"\s*:\s*")(.*)("\s*,?\s*)$/

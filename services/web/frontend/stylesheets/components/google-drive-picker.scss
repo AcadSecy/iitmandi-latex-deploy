@@ -1,0 +1,10 @@
+// The Google Picker adds its dialog to the end of the page with a z-index
+// below Bootstrap's modals, so when it opens from an upload dialog it would
+// be drawn behind it. Raise it above the modal and its backdrop.
+.picker-dialog-bg {
+  z-index: calc(#{$zindex-modal} + 10) !important;
+}
+
+.picker-dialog {
+  z-index: calc(#{$zindex-modal} + 11) !important;
+}

@@ -937,6 +937,18 @@ module.exports = {
     recognizerUrl: process.env.HANDWRITING_RECOGNIZER_URL || '',
   },
 
+  // "Upload from Google Drive" in the upload dialogs. These values are public
+  // (they are sent to every browser); the button is hidden until all three
+  // are set. The browser talks to Google directly: the server never calls
+  // Google and stores no Google token. See deploy/server/README.md, Google
+  // Drive uploads.
+  googleDrivePicker: {
+    apiKey: process.env.GOOGLE_PICKER_API_KEY || '',
+    clientId: process.env.GOOGLE_OAUTH_CLIENT_ID || '',
+    // the Google Cloud project number, which the Picker calls its app ID
+    appId: process.env.GOOGLE_CLOUD_PROJECT_NUMBER || '',
+  },
+
   // "Ask AI" buttons in the editor toolbar and on compile errors open an
   // outside assistant beside the editor (modules/ask-ai). `url` ends with the
   // query parameter that takes the prompt. Empty turns the buttons off.

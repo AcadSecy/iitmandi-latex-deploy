@@ -197,6 +197,62 @@ image with the account separation checks: an older image does not keep
 them apart from the test directory and local passwords. The
 `campusLdapId_1` index can stay.
 
+## GitHub sync
+
+The `github-sync` module lets a user link a GitHub account, import a
+repository as a project, export a project to a new repository, and merge
+changes both ways. It is off: the versioned `server.env` sets
+`GITHUB_SYNC_ENABLED=false`, and the module also stays off while the client
+ID or secret is missing.
+
+Behind the Institute proxy (checked on 21 December 2026 by
+`modules/github-sync/test/unit/ProxyRequests.test.mjs`), every browser
+request of the module goes through the JSON helpers: unlinking is sent as a
+POST with `_method=DELETE`, and a commit message, description or branch name
+containing `${...}` or `$(...)` is base64-encoded. Its request bodies are a
+few hundred bytes, far under the proxy's 128 KiB cap. From the server the
+module calls only `github.com` (sign-in), `api.github.com` (file contents
+with the raw media type, trees, commits, refs) and `codeload.github.com`
+(repository archives, through a redirect from the API). The server reaches
+all three. The module never uses GitHub's `*.githubusercontent.com` content
+hosts, which time out from the server since 20 December 2026.
+
+To turn it on:
+
+1. As the AcadSecy GitHub account, register a GitHub App (preferred: its
+   permissions can be limited to chosen repositories, see
+   [the review](../../doc/testing/github-sync-50.md)) or an OAuth App. Set
+   the callback URL to exactly
+   `https://latex.iitmandi.ac.in/user/github-sync/oauth2/callback`: GitHub
+   accepts only an exact match, and the module builds it from
+   `OVERLEAF_SITE_URL`.
+2. Add the values to the host-only `compose/site-url.env`, which Compose
+   reads after `server.env`, so its values win. Never put them in this
+   repository or in a chat:
+
+   ```
+   GITHUB_SYNC_ENABLED=true
+   GITHUB_SYNC_CLIENT_ID=<client ID>
+   GITHUB_SYNC_CLIENT_SECRET=<client secret>
+   GITHUB_TOKEN_CIPHER_PASSWORD=<output of: openssl rand -base64 32>
+   ```
+
+   The cipher password encrypts each user's GitHub token in MongoDB.
+   Without it the module creates a key file in the app's data volume, so the
+   key would sit next to the database in every backup. Keep a copy of the
+   password with the other private settings: if it is lost or changed, the
+   stored tokens cannot be decrypted and users have to link GitHub again.
+3. Recreate only the `sharelatex` container under the deployment lock, as
+   for campus LDAP above.
+4. Before announcing it, test linking, import, export, merge and unlinking
+   with a test account and a disposable repository, first on a disposable
+   stack ([pilot steps](../../doc/testing/github-sync-pilot/README.md)) and
+   then once on the live site.
+
+To turn it off again, set `GITHUB_SYNC_ENABLED=false` in `site-url.env` and
+recreate the container. Stored tokens stay encrypted in MongoDB; to cut off
+access, revoke the app's tokens on GitHub as well.
+
 ## Login limits behind the proxy
 
 All traffic through `https://latex.iitmandi.ac.in` currently reaches the app
@@ -371,6 +427,69 @@ proxy's 128 KiB non-file request cap, base64 encoding leaves an effective
 JSON body limit of about 96 KiB. Any new route whose browser calls use the
 shared JSON helpers is covered automatically without route-specific
 encoding, unless a client bypasses those helpers.
+
+## Google Drive uploads
+
+**Upload Zipped Project** and the editor's **Upload** dialog can offer
+**Upload from Google Drive**. It runs only in the browser: Google Identity
+Services asks the user, in a Google pop-up, to let this site open the files
+they pick (scope `https://www.googleapis.com/auth/drive.file`, which gives no
+access to any other file), the Google Picker shows their Drive, and the browser
+downloads the chosen file from the Drive API and hands it to the same upload
+code as a file from the computer. So the 50 MiB limit, the base64 encoding and
+6 MiB chunking under [Upload limits](#upload-limits), and the refusal messages
+all apply unchanged, and the proxy never sees a request to Google. The server
+never talks to Google and stores no Google token; the token stays in the
+page's memory until it expires (about an hour). Google Docs, Sheets and Slides
+files cannot be downloaded as they are, so the dialog refuses them and asks
+the user to download a copy (File › Download) and upload that.
+
+The button stays hidden until all three values below are set. They are
+public (every browser receives them), but keep them out of this public
+repository: put them in `compose/secrets.env` on the server, which deployments
+do not replace, then restart the app container.
+
+```
+GOOGLE_PICKER_API_KEY=<API key>
+GOOGLE_OAUTH_CLIENT_ID=<client ID>.apps.googleusercontent.com
+GOOGLE_CLOUD_PROJECT_NUMBER=<project number>
+```
+
+Google Cloud setup, done once by an administrator of the iitmandi.ac.in
+Google Workspace (nothing here has been created yet):
+
+1. In the Google Cloud console, create a project inside the iitmandi.ac.in
+   organisation, for example `iitmandi-latex`. Its **project number** (on the
+   project's dashboard, not the project ID) is `GOOGLE_CLOUD_PROJECT_NUMBER`.
+2. **APIs & Services › Library:** enable the **Google Picker API** and the
+   **Google Drive API**.
+3. **Google Auth Platform › Branding / Audience** (the OAuth consent screen):
+   user type **Internal**, so only iitmandi.ac.in accounts can sign in and
+   Google needs no app verification. App name `IIT Mandi LaTeX`, support and
+   developer contact the AcadSecy address, authorised domain
+   `iitmandi.ac.in`. Under **Data access** add the scope
+   `https://www.googleapis.com/auth/drive.file` only.
+4. **Clients › Create client:** type **Web application**, authorised
+   JavaScript origin `https://latex.iitmandi.ac.in` (no path, no trailing
+   slash); no redirect URI is needed. Its client ID is
+   `GOOGLE_OAUTH_CLIENT_ID`; the client secret is not used.
+5. **APIs & Services › Credentials › Create credentials › API key:** restrict
+   it to **Websites** with referrer `https://latex.iitmandi.ac.in/*`, and to
+   the **Google Picker API** only. This is `GOOGLE_PICKER_API_KEY`.
+
+To test on staging or a local stack, add that site's origin to the client's
+authorised JavaScript origins and the key's referrers.
+
+The app's Content-Security-Policy needs no change. On pages it limits only
+scripts, with `'strict-dynamic'`, which lets the page's own nonced scripts load
+`https://apis.google.com/js/api.js` and `https://accounts.google.com/gsi/client`
+(and lets those load the Picker); it sets no `frame-src` or `connect-src`, so
+the Picker's frame from `docs.google.com` and the download from
+`www.googleapis.com` are allowed. If the policy ever gains `default-src`,
+`frame-src` or `connect-src`, allow exactly those hosts. The app's
+`Cross-Origin-Opener-Policy: same-origin-allow-popups` lets the sign-in
+pop-up report back. Users whose browser blocks pop-ups for the site are told
+to allow them.
 
 ## Compile log
 

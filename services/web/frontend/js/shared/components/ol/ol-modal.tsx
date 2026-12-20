@@ -10,6 +10,7 @@ import { ModalBodyProps } from 'react-bootstrap/ModalBody'
 import type { Options as FocusTrapOptions } from 'focus-trap'
 import { useTranslation } from 'react-i18next'
 import classNames from 'classnames'
+import { useOutsideDialogOpen } from '@/shared/utils/outside-dialog'
 
 type OLModalProps = ModalProps & {
   size?: 'sm' | 'lg'
@@ -40,12 +41,20 @@ export function OLModal({
   themed = false,
   className,
   backdropClassName,
+  enforceFocus = true,
+  keyboard = true,
   ...props
 }: OLModalProps) {
+  // While a dialog from another site (the Google Picker) is drawn over this
+  // one, let it keep the focus and the Escape key.
+  const outsideDialogOpen = useOutsideDialogOpen()
+
   return (
     <Modal
       show={show}
       onHide={onHide}
+      enforceFocus={enforceFocus && !outsideDialogOpen}
+      keyboard={keyboard && !outsideDialogOpen}
       className={classNames({ 'modal-themed': themed }, className)}
       backdropClassName={classNames(
         { 'modal-backdrop-themed': themed },
@@ -55,6 +64,7 @@ export function OLModal({
     >
       <FocusTrap
         active={show}
+        paused={outsideDialogOpen}
         focusTrapOptions={{
           escapeDeactivates,
           clickOutsideDeactivates,

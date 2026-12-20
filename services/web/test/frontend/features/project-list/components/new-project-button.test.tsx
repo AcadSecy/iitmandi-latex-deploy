@@ -13,6 +13,7 @@ describe('<NewProjectButton />', function () {
   describe('for every user (affiliated and non-affiliated)', function () {
     beforeEach(function () {
       Object.assign(getMeta('ol-ExposedSettings'), {
+        isOverleaf: false,
         templateLinks: [
           {
             name: 'Journal articles',
@@ -73,6 +74,15 @@ describe('<NewProjectButton />', function () {
       screen.getByLabelText(/Project name/i)
     })
 
+    it('opens the Overleaf import guide when clicking at Import from Overleaf', function () {
+      fireEvent.click(
+        screen.getByRole('menuitem', { name: 'Import from Overleaf' })
+      )
+
+      screen.getByRole('heading', { name: 'Import a project from Overleaf' })
+      screen.getByRole('button', { name: 'Upload .zip file' })
+    })
+
     it('close the new project modal when clicking at the top right "x" button', function () {
       fireEvent.click(screen.getByRole('menuitem', { name: 'Blank project' }))
       fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }))
@@ -85,6 +95,29 @@ describe('<NewProjectButton />', function () {
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
       expect(screen.queryByRole('dialog')).to.be.null
+    })
+  })
+
+  describe('on overleaf.com', function () {
+    // Meta is shared by every test in the run, so put the setting back
+    let isOverleaf: boolean
+
+    beforeEach(function () {
+      isOverleaf = getMeta('ol-ExposedSettings').isOverleaf
+      getMeta('ol-ExposedSettings').isOverleaf = true
+    })
+
+    afterEach(function () {
+      getMeta('ol-ExposedSettings').isOverleaf = isOverleaf
+    })
+
+    it('does not offer to import from Overleaf', function () {
+      renderWithProjectListContext(<NewProjectButton id="test" />)
+
+      fireEvent.click(screen.getByRole('button', { name: 'New project' }))
+
+      screen.getByText('Existing project (.zip)')
+      expect(screen.queryByText('Import from Overleaf')).to.be.null
     })
   })
 
