@@ -428,6 +428,69 @@ JSON body limit of about 96 KiB. Any new route whose browser calls use the
 shared JSON helpers is covered automatically without route-specific
 encoding, unless a client bypasses those helpers.
 
+## Google Drive uploads
+
+**Upload Zipped Project** and the editor's **Upload** dialog can offer
+**Upload from Google Drive**. It runs only in the browser: Google Identity
+Services asks the user, in a Google pop-up, to let this site open the files
+they pick (scope `https://www.googleapis.com/auth/drive.file`, which gives no
+access to any other file), the Google Picker shows their Drive, and the browser
+downloads the chosen file from the Drive API and hands it to the same upload
+code as a file from the computer. So the 50 MiB limit, the base64 encoding and
+6 MiB chunking under [Upload limits](#upload-limits), and the refusal messages
+all apply unchanged, and the proxy never sees a request to Google. The server
+never talks to Google and stores no Google token; the token stays in the
+page's memory until it expires (about an hour). Google Docs, Sheets and Slides
+files cannot be downloaded as they are, so the dialog refuses them and asks
+the user to download a copy (File › Download) and upload that.
+
+The button stays hidden until all three values below are set. They are
+public (every browser receives them), but keep them out of this public
+repository: put them in `compose/secrets.env` on the server, which deployments
+do not replace, then restart the app container.
+
+```
+GOOGLE_PICKER_API_KEY=<API key>
+GOOGLE_OAUTH_CLIENT_ID=<client ID>.apps.googleusercontent.com
+GOOGLE_CLOUD_PROJECT_NUMBER=<project number>
+```
+
+Google Cloud setup, done once by an administrator of the iitmandi.ac.in
+Google Workspace (nothing here has been created yet):
+
+1. In the Google Cloud console, create a project inside the iitmandi.ac.in
+   organisation, for example `iitmandi-latex`. Its **project number** (on the
+   project's dashboard, not the project ID) is `GOOGLE_CLOUD_PROJECT_NUMBER`.
+2. **APIs & Services › Library:** enable the **Google Picker API** and the
+   **Google Drive API**.
+3. **Google Auth Platform › Branding / Audience** (the OAuth consent screen):
+   user type **Internal**, so only iitmandi.ac.in accounts can sign in and
+   Google needs no app verification. App name `IIT Mandi LaTeX`, support and
+   developer contact the AcadSecy address, authorised domain
+   `iitmandi.ac.in`. Under **Data access** add the scope
+   `https://www.googleapis.com/auth/drive.file` only.
+4. **Clients › Create client:** type **Web application**, authorised
+   JavaScript origin `https://latex.iitmandi.ac.in` (no path, no trailing
+   slash); no redirect URI is needed. Its client ID is
+   `GOOGLE_OAUTH_CLIENT_ID`; the client secret is not used.
+5. **APIs & Services › Credentials › Create credentials › API key:** restrict
+   it to **Websites** with referrer `https://latex.iitmandi.ac.in/*`, and to
+   the **Google Picker API** only. This is `GOOGLE_PICKER_API_KEY`.
+
+To test on staging or a local stack, add that site's origin to the client's
+authorised JavaScript origins and the key's referrers.
+
+The app's Content-Security-Policy needs no change. On pages it limits only
+scripts, with `'strict-dynamic'`, which lets the page's own nonced scripts load
+`https://apis.google.com/js/api.js` and `https://accounts.google.com/gsi/client`
+(and lets those load the Picker); it sets no `frame-src` or `connect-src`, so
+the Picker's frame from `docs.google.com` and the download from
+`www.googleapis.com` are allowed. If the policy ever gains `default-src`,
+`frame-src` or `connect-src`, allow exactly those hosts. The app's
+`Cross-Origin-Opener-Policy: same-origin-allow-popups` lets the sign-in
+pop-up report back. Users whose browser blocks pop-ups for the site are told
+to allow them.
+
 ## Compile log
 
 The proxy answers 403 to every URL that ends in `.log`, as the Core Rule Set

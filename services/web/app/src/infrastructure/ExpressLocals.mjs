@@ -434,6 +434,7 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
       linkedInInsightsPartnerId: Settings.analytics?.linkedIn?.partnerId,
       githubSyncEnabled: Features.hasFeature('github-sync'),
       zoteroEnabled: !!Settings.zotero?.clientKey && !!Settings.zotero?.clientSecret,
+      googleDrivePicker: exposedGoogleDrivePicker(),
       enablePandocConversions: Settings.enablePandocConversions,
       conversionPilot: Settings.conversionPilot,
       mixpanelLabsToken:
@@ -441,4 +442,14 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
     }
     next()
   })
+}
+
+// The public values that "Upload from Google Drive" needs in the browser, or
+// undefined (which hides the button) unless all three are set.
+function exposedGoogleDrivePicker() {
+  const { apiKey, clientId, appId } = Settings.googleDrivePicker || {}
+  if (!apiKey || !clientId || !appId) {
+    return undefined
+  }
+  return { apiKey, clientId, appId: String(appId) }
 }

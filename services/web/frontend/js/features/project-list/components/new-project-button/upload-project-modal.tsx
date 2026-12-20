@@ -19,6 +19,8 @@ import {
   maxUploadSizeInMB,
 } from '@/shared/utils/upload-refusal'
 import getMeta from '@/utils/meta'
+import GoogleDriveUploadButton from '@/shared/components/google-drive-upload-button'
+import { ZIP_MIME_TYPES } from '@/shared/utils/google-drive-picker'
 
 import '@uppy/core/dist/style.css'
 import '@uppy/dashboard/dist/style.css'
@@ -105,6 +107,11 @@ function UploadProjectModal({
           }}
           className="project-list-upload-project-modal-uppy-dashboard"
           theme={uppyTheme}
+        />
+        <GoogleDriveUploadButton
+          uppy={uppy}
+          mimeTypes={ZIP_MIME_TYPES}
+          className="mt-3"
         />
       </OLModalBody>
       <OLModalFooter>
