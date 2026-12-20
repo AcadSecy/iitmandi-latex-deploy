@@ -58,7 +58,7 @@ function NewProjectButton({
   align = 'start',
 }: NewProjectButtonProps) {
   const { t } = useTranslation()
-  const { templateLinks, githubSyncEnabled, conversionPilot } =
+  const { templateLinks, githubSyncEnabled, conversionPilot, isOverleaf } =
     getMeta('ol-ExposedSettings')
   const [modal, setModal] =
     useState<Nullable<NewProjectButtonModalVariant>>(null)
@@ -228,6 +228,20 @@ function NewProjectButton({
                 {t('existing_project_zip')}
               </OLDropdownItem>
             </li>
+            {!isOverleaf && (
+              <li role="none">
+                <OLDropdownItem
+                  onClick={e =>
+                    handleModalMenuClick(e, {
+                      modalVariant: 'import_from_overleaf',
+                      dropdownMenuEvent: 'import-from-overleaf',
+                    })
+                  }
+                >
+                  {t('import_from_overleaf')}
+                </OLDropdownItem>
+              </li>
+            )}
             {docxImportEnabled && (
               <li role="none">
                 <OLDropdownItem
