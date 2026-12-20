@@ -49,6 +49,8 @@ describe('<WelcomeMessage />', function () {
     screen.getByText('Existing project (.zip)')
     screen.getByText('Import Word document')
     screen.getByText('Import from GitHub')
+    // overleaf.com has no use for a guide to importing from itself
+    expect(screen.queryByText('Import from Overleaf')).to.not.exist
   })
 
   it('does not show the import from Word document when the feature is disabled', function () {
@@ -163,6 +165,17 @@ describe('<WelcomeMessage />', function () {
       screen.getByText('Example project')
       screen.getByText('Existing project (.zip)')
       expect(screen.queryByText('Import from GitHub')).to.not.exist
+    })
+
+    it('offers to import from Overleaf in the create a new project dropdown', function () {
+      render(<WelcomeMessage />)
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Create a new project' })
+      )
+      fireEvent.click(screen.getByText('Import from Overleaf'))
+
+      screen.getByRole('heading', { name: 'Import a project from Overleaf' })
     })
 
     it('does not render the tutorial link when the learn wiki is not configured', function () {

@@ -1,5 +1,6 @@
 import BlankProjectModal from './blank-project-modal'
 import ExampleProjectModal from './example-project-modal'
+import ImportFromOverleafModal from './import-from-overleaf-modal'
 import importOverleafModules from '../../../../../macros/import-overleaf-module.macro'
 import { JSXElementConstructor, lazy, Suspense, useCallback } from 'react'
 import { Nullable } from '../../../../../../types/utils'
@@ -14,6 +15,7 @@ export type NewProjectButtonModalVariant =
   | 'blank_project'
   | 'example_project'
   | 'upload_project'
+  | 'import_from_overleaf'
   | 'import_from_github'
   | 'import_docx'
   | 'import_markdown'
@@ -68,6 +70,10 @@ function NewProjectButtonModal({
         <Suspense fallback={<FullSizeLoadingSpinner delay={500} />}>
           <UploadProjectModal onHide={onHide} openProject={openProject} />
         </Suspense>
+      )
+    case 'import_from_overleaf':
+      return (
+        <ImportFromOverleafModal onHide={onHide} openProject={openProject} />
       )
     case 'import_docx':
       return (

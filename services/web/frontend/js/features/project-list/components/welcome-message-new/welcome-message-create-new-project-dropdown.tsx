@@ -141,6 +141,23 @@ function WelcomeMessageCreateNewProjectDropdown({
             {t('existing_project_zip')}
           </OLDropdownItem>
         </li>
+        {!isOverleaf && (
+          <li role="none">
+            <OLDropdownItem
+              as="button"
+              onClick={e =>
+                handleDropdownItemClick(
+                  e,
+                  'import_from_overleaf',
+                  'import-from-overleaf'
+                )
+              }
+              tabIndex={-1}
+            >
+              {t('import_from_overleaf')}
+            </OLDropdownItem>
+          </li>
+        )}
         {docxImportEnabled && (
           <li role="none">
             <OLDropdownItem
