@@ -512,6 +512,15 @@ const hints: { [ruleId: string]: LogHint } = {
       </>
     ),
   },
+  hint_missing_character_there_is_no_in_font: {
+    formattedContent: () => (
+      <>
+        The selected font has no glyphs for these characters, so they are left
+        out of the PDF. Use a font that supports their script (for example Noto
+        Sans Devanagari for Hindi), or compile with XeLaTeX or LuaLaTeX.
+      </>
+    ),
+  },
 }
 
 export const ruleIds = Object.keys(hints)

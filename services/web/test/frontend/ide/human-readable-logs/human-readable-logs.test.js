@@ -1,5 +1,6 @@
 import { expect } from 'chai'
 import HumanReadableLogs from '../../../../frontend/js/ide/human-readable-logs/HumanReadableLogs'
+import HumanReadableLogsHints from '../../../../frontend/js/ide/human-readable-logs/HumanReadableLogsHints'
 import { readFile } from 'fs/promises'
 import { join } from 'path'
 import { some } from 'lodash'
@@ -177,6 +178,11 @@ describe('HumanReadableLogs', function () {
         'hint_missing_character_there_is_no_in_font',
         'hint_missing_character_there_is_no_in_font',
       ])
+    })
+
+    it('Explains the grouped missing character warning', function () {
+      expect(HumanReadableLogsHints.hint_missing_character_there_is_no_in_font)
+        .to.exist
     })
   })
 })
