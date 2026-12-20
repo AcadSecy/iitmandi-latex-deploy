@@ -197,6 +197,62 @@ image with the account separation checks: an older image does not keep
 them apart from the test directory and local passwords. The
 `campusLdapId_1` index can stay.
 
+## GitHub sync
+
+The `github-sync` module lets a user link a GitHub account, import a
+repository as a project, export a project to a new repository, and merge
+changes both ways. It is off: the versioned `server.env` sets
+`GITHUB_SYNC_ENABLED=false`, and the module also stays off while the client
+ID or secret is missing.
+
+Behind the Institute proxy (checked on 21 December 2026 by
+`modules/github-sync/test/unit/ProxyRequests.test.mjs`), every browser
+request of the module goes through the JSON helpers: unlinking is sent as a
+POST with `_method=DELETE`, and a commit message, description or branch name
+containing `${...}` or `$(...)` is base64-encoded. Its request bodies are a
+few hundred bytes, far under the proxy's 128 KiB cap. From the server the
+module calls only `github.com` (sign-in), `api.github.com` (file contents
+with the raw media type, trees, commits, refs) and `codeload.github.com`
+(repository archives, through a redirect from the API). The server reaches
+all three. The module never uses GitHub's `*.githubusercontent.com` content
+hosts, which time out from the server since 20 December 2026.
+
+To turn it on:
+
+1. As the AcadSecy GitHub account, register a GitHub App (preferred: its
+   permissions can be limited to chosen repositories, see
+   [the review](../../doc/testing/github-sync-50.md)) or an OAuth App. Set
+   the callback URL to exactly
+   `https://latex.iitmandi.ac.in/user/github-sync/oauth2/callback`: GitHub
+   accepts only an exact match, and the module builds it from
+   `OVERLEAF_SITE_URL`.
+2. Add the values to the host-only `compose/site-url.env`, which Compose
+   reads after `server.env`, so its values win. Never put them in this
+   repository or in a chat:
+
+   ```
+   GITHUB_SYNC_ENABLED=true
+   GITHUB_SYNC_CLIENT_ID=<client ID>
+   GITHUB_SYNC_CLIENT_SECRET=<client secret>
+   GITHUB_TOKEN_CIPHER_PASSWORD=<output of: openssl rand -base64 32>
+   ```
+
+   The cipher password encrypts each user's GitHub token in MongoDB.
+   Without it the module creates a key file in the app's data volume, so the
+   key would sit next to the database in every backup. Keep a copy of the
+   password with the other private settings: if it is lost or changed, the
+   stored tokens cannot be decrypted and users have to link GitHub again.
+3. Recreate only the `sharelatex` container under the deployment lock, as
+   for campus LDAP above.
+4. Before announcing it, test linking, import, export, merge and unlinking
+   with a test account and a disposable repository, first on a disposable
+   stack ([pilot steps](../../doc/testing/github-sync-pilot/README.md)) and
+   then once on the live site.
+
+To turn it off again, set `GITHUB_SYNC_ENABLED=false` in `site-url.env` and
+recreate the container. Stored tokens stay encrypted in MongoDB; to cut off
+access, revoke the app's tokens on GitHub as well.
+
 ## Login limits behind the proxy
 
 All traffic through `https://latex.iitmandi.ac.in` currently reaches the app
