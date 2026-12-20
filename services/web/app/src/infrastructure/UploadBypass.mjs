@@ -66,6 +66,12 @@ function getNormalizedHeader(req, name) {
 }
 
 /**
+ * Decodes UTF-8 upload metadata sent in canonical unpadded base64url (what
+ * browsers send: a multipart filename containing '=' is refused by the
+ * proxy, and busboy cuts a filename at '/') or canonical padded standard
+ * base64 (what browsers sent before; still accepted for pages loaded
+ * earlier). Anything else returns null.
+ *
  * @param {string} value
  * @returns {string | null}
  */
@@ -76,11 +82,21 @@ export function decodeStrictBase64Utf8(value) {
   if (value.length === 0) {
     return ''
   }
-  if (value.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
-    return null
-  }
-  const bytes = Buffer.from(value, 'base64')
-  if (bytes.toString('base64') !== value) {
+  let bytes
+  if (/^[A-Za-z0-9_-]+$/.test(value)) {
+    if (value.length % 4 === 1) {
+      return null
+    }
+    bytes = Buffer.from(value, 'base64url')
+    if (bytes.toString('base64url') !== value) {
+      return null
+    }
+  } else if (value.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
+    bytes = Buffer.from(value, 'base64')
+    if (bytes.toString('base64') !== value) {
+      return null
+    }
+  } else {
     return null
   }
   try {
