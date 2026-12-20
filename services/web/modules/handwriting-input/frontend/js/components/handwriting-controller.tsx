@@ -13,6 +13,7 @@ import OLFormLabel from '@/shared/components/ol/ol-form-label'
 import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
 import { useProjectContext } from '@/shared/context/project-context'
 import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
+import { useFileTreePathContext } from '@/features/file-tree/contexts/file-tree-path'
 import useEventListener from '@/shared/hooks/use-event-listener'
 import { FetchError, postJSON } from '@/infrastructure/fetch-json'
 import getMeta from '@/utils/meta'
@@ -229,7 +230,8 @@ function HandwritingController() {
   const [checked, setChecked] = useState({ latex: '', ok: true })
   const [copied, setCopied] = useState(false)
   const view = useCodeMirrorViewContext()
-  const { openDocName } = useEditorOpenDocContext()
+  const { openDocName, currentDocumentId } = useEditorOpenDocContext()
+  const { pathInFolder } = useFileTreePathContext()
   const enabled = Boolean(getMeta('ol-ExposedSettings').handwritingEnabled)
 
   const scheduler = useMemo(
@@ -357,7 +359,10 @@ function HandwritingController() {
         {openDocName && (
           <span className="me-auto">
             {t('handwriting_inserts_into', {
-              file: openDocName,
+              // the full path tells apart two main.tex in different folders
+              file:
+                (currentDocumentId && pathInFolder(currentDocumentId)) ||
+                openDocName,
               line: view.state.doc.lineAt(view.state.selection.main.head)
                 .number,
             })}
