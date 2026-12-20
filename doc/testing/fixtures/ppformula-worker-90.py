@@ -12,6 +12,7 @@ Loads PaddleOCR's FormulaRecognition from WEIGHTS_DIR (PaddlePaddle/PP-FormulaNe
 import json
 import os
 import sys
+import threading
 
 weights = sys.argv[1]
 threads = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2].isdigit() else '6'
@@ -24,8 +25,12 @@ model = FormulaRecognition(model_name='PP-FormulaNet_plus-S', model_dir=weights,
                            cpu_threads=int(threads), enable_mkldnn=True)
 
 
+predict_lock = threading.Lock()  # the Paddle predictor is not safe to call from two threads
+
+
 def recognise(image):
-    result = list(model.predict(input=image, batch_size=1))[0]
+    with predict_lock:
+        result = list(model.predict(input=image, batch_size=1))[0]
     return result['rec_formula']
 
 
@@ -46,15 +51,13 @@ if '--serve' in sys.argv:
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
-            body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            try:
+                strokes = render.read_strokes(self)
+            except ValueError as error:
+                return render.reply(self, 400, {'error': str(error)})
             with tempfile.NamedTemporaryFile(suffix='.png') as f:
-                render.render(body['strokes']).save(f.name)
-                data = json.dumps({'latex': recognise(f.name), 'confidence': None}).encode()
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json')
-            self.send_header('Content-Length', str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
+                render.render(strokes).save(f.name)
+                render.reply(self, 200, {'latex': recognise(f.name), 'confidence': None})
 
         def log_message(self, *_):
             pass
