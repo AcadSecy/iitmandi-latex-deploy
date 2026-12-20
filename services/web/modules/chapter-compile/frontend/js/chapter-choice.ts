@@ -57,21 +57,25 @@ export function useChapterChoiceCheck() {
   // shows "Whole document". The server compiles everything for it either way.
   // Wait for the open file: until it loads, the root is always the main
   // document, which may not be the one compiled.
+  // Opening a file that is not a root keeps the same root: no check then.
   const chapterRef = useRef(chapter)
   chapterRef.current = chapter
+  const checkedRoot = useRef<string | null>()
   useEffect(() => {
     if (!chapterRef.current || !currentDocument) return
-    let current = true
-    getJSON(chaptersUrl(projectId, getRootDoc().rootDocId))
+    const { rootDocId } = getRootDoc()
+    if (rootDocId === checkedRoot.current) return
+    checkedRoot.current = rootDocId
+    getJSON(chaptersUrl(projectId, rootDocId))
       .then(data => {
-        if (current && !data.chapters.includes(chapterRef.current)) {
+        if (
+          checkedRoot.current === rootDocId &&
+          !data.chapters.includes(chapterRef.current)
+        ) {
           setChapter('')
         }
       })
       .catch(debugConsole.error)
-    return () => {
-      current = false
-    }
   }, [projectId, currentDocument, getRootDoc, setChapter])
 
   // Upstream refuses a compile that starts within a second of the last one
