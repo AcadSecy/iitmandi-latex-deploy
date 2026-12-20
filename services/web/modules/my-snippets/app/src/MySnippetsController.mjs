@@ -1,9 +1,14 @@
 import { expressify } from '@overleaf/promise-utils'
 import SessionManager from '../../../../app/src/Features/Authentication/SessionManager.mjs'
-import Validation from '../../../../app/src/infrastructure/Validation.mjs'
+import Validation, {
+  InvalidRequestError,
+} from '../../../../app/src/infrastructure/Validation.mjs'
 import MySnippets, { SnippetError, validateSnippet } from './MySnippets.mjs'
 
-const { z, zz, parseReq, InvalidRequestError } = Validation
+// InvalidRequestError is only a named export: taking it from the default
+// export gave undefined, so a bad encoded body threw a TypeError (a 500)
+// instead of the validation error (a 400).
+const { z, zz, parseReq } = Validation
 
 const snippetBody = z.object({ name: z.string(), body: z.string() })
 // The browser sends the fields base64-encoded in `payload`: the Institute's
