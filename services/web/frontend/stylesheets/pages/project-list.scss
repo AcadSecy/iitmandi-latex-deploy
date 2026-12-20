@@ -366,6 +366,11 @@ ul.project-list-filters {
   }
 
   tbody {
+    // A click anywhere in a project's row opens it
+    tr.project-list-row {
+      cursor: pointer;
+    }
+
     tr.no-projects:hover {
       td {
         box-shadow: none;
