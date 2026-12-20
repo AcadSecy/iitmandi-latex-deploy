@@ -247,10 +247,19 @@ mostly fonts.
 
 To avoid those 403s and the 12.5 MiB single-request cap in the app:
 
-- **Metadata encoding:** every browser upload client UTF-8 base64-encodes
-  `name`, `relativePath` (when present), and the `qqfile` filename with
+- **Metadata encoding:** every browser upload client encodes `name`,
+  `relativePath` (when present), and the `qqfile` filename as UTF-8 in
+  unpadded base64url (only `A-Z a-z 0-9 - _`) with
   `X-Overleaf-Upload-Metadata-Encoding: base64`, and the web app decodes them
-  (`decodeEncodedUploadMetadata`) before controller validation.
+  (`decodeEncodedUploadMetadata`) before controller validation. The
+  filename must contain no `=`: the proxy's ModSecurity rule 920120
+  refuses any multipart filename containing `=`, `;`, `'` or `"`, so padded
+  base64 got an Apache `403` for every name that was not a multiple of
+  3 bytes long (for example every `.zip` project upload named
+  `project.zip`; fixed 20 December 2026). It must contain no `/` either,
+  because busboy keeps only what follows the last `/` of a filename. The
+  app still accepts padded standard base64 from pages loaded before the
+  fix.
 - **Uploads up to 6 MiB (`UPLOAD_CHUNK_RAW_BYTES`):** every client inspects the
   file's bytes before sending; only when the bytes contain `${`, `$(`, or a line
   starting with `--` at least 24 bytes long (below every browser's boundary

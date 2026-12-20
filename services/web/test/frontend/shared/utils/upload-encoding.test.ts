@@ -349,6 +349,30 @@ describe('upload-encoding', function () {
       ).to.equal('safe text')
     })
 
+    // The proxy refused every zipped project whose name was not a multiple of
+    // 3 bytes long: padded base64 put '=' in the multipart filename.
+    it('sends a zipped project name with no = in the multipart filename', async function () {
+      const uppy = createUppy()
+      uppy.addFile({
+        name: 'project.zip',
+        type: 'application/zip',
+        data: new File(['PK\u0003\u0004'], 'project.zip', {
+          type: 'application/zip',
+        }),
+        meta: { relativePath: null as unknown as string },
+      })
+
+      await uppy.upload()
+
+      expect(sentRequests).to.have.lengthOf(1)
+      const req = sentRequests[0]
+      const uploaded = req.body.get('qqfile') as File
+      expect(uploaded.name).to.equal('cHJvamVjdC56aXA')
+      expect(uploaded.name).to.match(/^[A-Za-z0-9_-]+$/)
+      expect(req.body.get('name')).to.equal('cHJvamVjdC56aXA')
+      expect(decodeB64(uploaded.name)).to.equal('project.zip')
+    })
+
     it('stages chunks for files > UPLOAD_CHUNK_RAW_BYTES and finalizes with a 1-byte placeholder', async function () {
       fetchMock.post(UPLOAD_CHUNK_ENDPOINT, {
         status: 200,

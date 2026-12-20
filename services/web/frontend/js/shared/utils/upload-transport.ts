@@ -175,7 +175,17 @@ function bytesToBase64Chunks(bytes: Uint8Array): Uint8Array<ArrayBuffer>[] {
 }
 
 /**
- * Base64-encodes a UTF-8 metadata string in chunks to avoid call-stack overflow.
+ * Encodes a UTF-8 metadata string as unpadded base64url (only A-Z, a-z, 0-9,
+ * '-' and '_'), building the binary string in chunks to avoid call-stack
+ * overflow.
+ *
+ * The value also becomes the multipart filename of `qqfile`, so it must not
+ * contain:
+ * - '=' (base64 padding): the proxy's ModSecurity rule 920120 refuses any
+ *   multipart filename containing '=', ';', ' or " with an Apache 403, which
+ *   refused every upload whose name was not a multiple of 3 bytes long;
+ * - '/': busboy keeps only the part of a filename after its last '/'.
+ * The app decodes both this form and padded standard base64.
  */
 export function encodeUploadFieldValue(value: string): string {
   const bytes = new TextEncoder().encode(value)
@@ -186,6 +196,9 @@ export function encodeUploadFieldValue(value: string): string {
     )
   }
   return btoa(chunks.join(''))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
 }
 
 function wrapBase64Chunks(

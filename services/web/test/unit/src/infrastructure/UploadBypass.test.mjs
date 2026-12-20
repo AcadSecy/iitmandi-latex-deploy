@@ -127,15 +127,43 @@ describe('UploadBypass', function () {
       ).toBe('नमस्ते/a; ls/${1:x}.tex')
     })
 
+    it('decodes unpadded base64url, as browsers send it', function () {
+      expect(UploadBypass.decodeStrictBase64Utf8('dGVzdC56aXA')).toBe(
+        'test.zip'
+      )
+      expect(UploadBypass.decodeStrictBase64Utf8('dGhlc2lzLnppcA')).toBe(
+        'thesis.zip'
+      )
+      // '>>>?' is '+/' territory in standard base64: Pj4-Pw here
+      expect(UploadBypass.decodeStrictBase64Utf8('Pj4-Pw')).toBe('>>>?')
+      expect(UploadBypass.decodeStrictBase64Utf8('_w')).toBeNull() // 0xff
+      for (const text of [
+        'a',
+        'ab',
+        'abc',
+        'project final (2).zip',
+        'नमस्ते/a; ls/${1:x}.tex',
+      ]) {
+        const encoded = Buffer.from(text, 'utf8').toString('base64url')
+        expect(encoded).toMatch(/^[A-Za-z0-9_-]+$/)
+        expect(UploadBypass.decodeStrictBase64Utf8(encoded)).toBe(text)
+      }
+    })
+
     it.each([
       'not!base64',
-      'AA',
+      'A',
+      'AA=',
       'A===',
       'AB==',
+      'YWJ', // non-canonical trailing bits ('ab' is YWI)
+      'YW-/',
+      'Pj4+Pw',
       '====',
       'YWI= ',
       'null',
       Buffer.from([0xff, 0xfe]).toString('base64'),
+      Buffer.from([0xff, 0xfe]).toString('base64url'),
       null,
       123,
     ])('rejects invalid input %j', function (bad) {
@@ -166,6 +194,28 @@ describe('UploadBypass', function () {
       expect(req.body.name).toBe('zip timing 109.tex')
       expect(req.body.relativePath).toBe('a; ls/zip timing 109.tex')
       expect(req.body.type).toBe('text/plain')
+    })
+
+    it('decodes unpadded base64url metadata, as browsers send it', async function () {
+      const b64url = text => Buffer.from(text, 'utf8').toString('base64url')
+      const file = makeTempFile('PK', b64url('test.zip'))
+      const body = Object.assign(Object.create(null), {
+        name: b64url('test.zip'),
+        relativePath: b64url('a; ls/zip timing 109.tex'),
+      })
+      const req = makeReq({
+        headers: { [UPLOAD_METADATA_ENCODING_HEADER]: UPLOAD_ENCODING_BASE64 },
+        body,
+        file,
+      })
+      const next = vi.fn()
+
+      await UploadBypass.decodeEncodedUploadMetadata(req, makeRes(), next)
+
+      expect(next).toHaveBeenCalledOnce()
+      expect(req.file.originalname).toBe('test.zip')
+      expect(req.body.name).toBe('test.zip')
+      expect(req.body.relativePath).toBe('a; ls/zip timing 109.tex')
     })
 
     it('passes through requests without the metadata encoding header', async function () {

@@ -53,6 +53,30 @@ describe('upload-transport', function () {
         Buffer.from(encodeUploadFieldValue(huge), 'base64').toString('utf8')
       ).to.equal(huge)
     })
+
+    // The value is also the multipart filename: the proxy refuses a filename
+    // containing '=' (base64 padding) and busboy cuts a filename at '/'.
+    it('emits unpadded base64url with no =, + or /, whatever the length', function () {
+      expect(encodeUploadFieldValue('test.zip')).to.equal('dGVzdC56aXA')
+      expect(encodeUploadFieldValue('thesis.zip')).to.equal('dGhlc2lzLnppcA')
+      expect(encodeUploadFieldValue('>>>?')).to.equal('Pj4-Pw')
+      expect(encodeUploadFieldValue('???')).to.equal('Pz8_')
+      for (const name of [
+        'a',
+        'ab',
+        'abc',
+        'project.zip',
+        'my project (final).zip',
+        'नमस्ते/Ünïcode.pdf',
+        'a; ls/${1:x}.tex',
+      ]) {
+        const encoded = encodeUploadFieldValue(name)
+        expect(encoded).to.match(/^[A-Za-z0-9_-]+$/)
+        expect(Buffer.from(encoded, 'base64url').toString('utf8')).to.equal(
+          name
+        )
+      }
+    })
   })
 
   describe('uploadBlobWithBypass', function () {
