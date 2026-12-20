@@ -9,7 +9,7 @@ The palette lives in `services/web/frontend/stylesheets/foundations/colors.scss`
 | Token | Value | Use |
 | --- | --- | --- |
 | `$iitm-navy` | `#00237d` | Navbar, app icon (IIT Mandi website header colour) |
-| `$iitm-orange` | `#ff652f` | The sun in the logo (IIT Mandi website accent) |
+| `$iitm-orange` | `#ff652f` | The shoulder of the pen nib in the logo (IIT Mandi website accent) |
 | `$brand-10` … `$brand-70` | `#edf3fe` … `#093495` | Accent: primary buttons, links, selected items, active tabs |
 | `$positive-10` … `$positive-70` | `#eaf6ef` … `#195936` | Success states (kept green on purpose) |
 
@@ -19,7 +19,7 @@ Email colours are in `services/web/app/src/Features/Email/emailStyles.mjs`.
 
 ## Logos and icons
 
-`generate.mjs` draws every logo and icon from code, using fonts that ship with the web app (Noto Sans SemiBold for "IIT Mandi", Merriweather Bold for the LaTeX logo). The mark is an "M" whose two humps are mountain peaks, with the sun rising over the valley.
+`generate.mjs` draws every logo and icon from code, using fonts that ship with the web app (Noto Sans SemiBold for "IIT Mandi", Merriweather Bold for the LaTeX logo). The mark is a pen nib: the body in navy (white on dark backgrounds) with its breather hole and slit cut out, and an orange shoulder above it. The lone mark is centred on a square canvas, because the slots it fills were sized for a square mark.
 
 ```sh
 cd tools/branding

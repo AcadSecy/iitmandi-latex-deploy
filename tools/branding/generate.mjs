@@ -51,68 +51,39 @@ function intersect([p1, d1], [p2, d2]) {
   return [p1[0] + t * d1[0], p1[1] + t * d1[1]]
 }
 
-// The M: a polyline through two peaks (the M's humps) and the valley between
-// them, stroked with mitred joins and cut at a flat baseline. Returned as an
-// explicit polygon on a 64x64 grid, so it renders the same everywhere.
-function mPolygon({ halfWidth = 4.3, baseline = 52 } = {}) {
-  const pts = [
-    [9, 56],
-    [20.5, 16],
-    [32, 38],
-    [43.5, 16],
-    [55, 56],
-  ]
-  const segs = pts.slice(1).map((p, i) => {
-    const d = [p[0] - pts[i][0], p[1] - pts[i][1]]
-    const len = Math.hypot(d[0], d[1])
-    return { a: pts[i], d, n: [-d[1] / len, d[0] / len] }
-  })
-  const side = sign =>
-    segs.map(s => [
-      [s.a[0] + sign * halfWidth * s.n[0], s.a[1] + sign * halfWidth * s.n[1]],
-      s.d,
-    ])
-  const base = [
-    [0, baseline],
-    [1, 0],
-  ]
-  const outline = sign => {
-    const lines = side(sign)
-    const out = [intersect(lines[0], base)]
-    for (let i = 0; i < lines.length - 1; i++) {
-      out.push(intersect(lines[i], lines[i + 1]))
-    }
-    out.push(intersect(lines[lines.length - 1], base))
-    return out
-  }
-  return [...outline(1), ...outline(-1).reverse()]
+// The mark: a pen nib. The nib's body is drawn in the foreground colour with
+// its breather hole and slit cut out as one keyhole, so the background shows
+// through on any surface; the shoulder above it is in the accent colour. All
+// on a 64x64 grid.
+const NIB = {
+  body: 'M20 19H44C45.5 31 40.5 43 32 56C23.5 43 18.5 31 20 19Z',
+  // breather hole (r 3.6 around 32,31) joined to the slit, down to y 49
+  keyhole: 'M30.9 49V34.43A3.6 3.6 0 1 1 33.1 34.43V49Z',
+  shoulder: 'M22 10H42L44 16H20Z',
 }
 
-const M_POLY = mPolygon()
-const SUN = { cx: 32, cy: 14, r: 4.4 }
-
+// Bounds of the nib on its grid, from the shoulder to the tip; the widest
+// point of the curved sides is found by sampling them.
 function markBounds() {
-  const xs = M_POLY.map(p => p[0])
-  const ys = M_POLY.map(p => p[1])
-  return {
-    minX: Math.min(...xs, SUN.cx - SUN.r),
-    minY: Math.min(...ys, SUN.cy - SUN.r),
-    maxX: Math.max(...xs, SUN.cx + SUN.r),
-    maxY: Math.max(...ys, SUN.cy + SUN.r),
+  const bez = (t, a, b, c, d) =>
+    (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t ** 2 * c + t ** 3 * d
+  let maxX = 44
+  for (let t = 0; t <= 1; t += 0.01) {
+    maxX = Math.max(maxX, bez(t, 44, 45.5, 40.5, 32))
   }
+  return { minX: 64 - maxX, minY: 10, maxX, maxY: 56 }
 }
 const MB = markBounds()
 const MARK_W = MB.maxX - MB.minX
 const MARK_H = MB.maxY - MB.minY
 
 // The mark scaled by `s` with its bounding box's top-left corner at (x, y).
-function mark({ fg, sun }, x = 0, y = 0, s = 1) {
-  const tx = px => f(x + (px - MB.minX) * s)
-  const ty = py => f(y + (py - MB.minY) * s)
-  const d = 'M' + M_POLY.map(([px, py]) => `${tx(px)} ${ty(py)}`).join('L') + 'Z'
+function mark({ fg, accent }, x = 0, y = 0, s = 1) {
   return (
-    `<circle cx="${tx(SUN.cx)}" cy="${ty(SUN.cy)}" r="${f(SUN.r * s)}" fill="${sun}"/>` +
-    `<path d="${d}" fill="${fg}"/>`
+    `<g transform="translate(${f(x - MB.minX * s)} ${f(y - MB.minY * s)}) scale(${Math.round(s * 10000) / 10000})">` +
+    `<path d="${NIB.shoulder}" fill="${accent}"/>` +
+    `<path d="${NIB.body}${NIB.keyhole}" fill="${fg}" fill-rule="evenodd"/>` +
+    `</g>`
   )
 }
 
@@ -174,27 +145,30 @@ const svg = (w, h, body, vb = `0 0 ${f(w)} ${f(h)}`) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${f(w)}" height="${f(h)}" viewBox="${vb}">${body}</svg>\n`
 
 const THEMES = {
-  // [M + sun, "IIT Mandi", LaTeX logo]
-  onLight: { mark: { fg: C.navy, sun: C.orange }, name: C.navy, latex: C.brand50 },
-  onDark: { mark: { fg: C.white, sun: C.orange }, name: C.white, latex: C.white },
-  mono: { mark: { fg: C.ink, sun: C.ink }, name: C.ink, latex: C.ink },
+  // [pen nib and its shoulder, "IIT Mandi", LaTeX logo]
+  onLight: { mark: { fg: C.navy, accent: C.orange }, name: C.navy, latex: C.brand50 },
+  onDark: { mark: { fg: C.white, accent: C.orange }, name: C.white, latex: C.white },
+  mono: { mark: { fg: C.ink, accent: C.ink }, name: C.ink, latex: C.ink },
 }
 
-// The mark on its own, cropped to its bounds; `width` is the intrinsic size in px.
-function glyph({ fg, sun }, width = 136, pad = 1) {
-  const s = width / (MARK_W + 2 * pad)
-  const h = (MARK_H + 2 * pad) * s
-  return svg(width, h, mark({ fg, sun }, pad * s, pad * s, s))
+// The mark on its own, centred on a square canvas `width` px wide. The nib is
+// taller than it is wide; a square keeps the slots sized for the upstream
+// (square) mark, such as the editor toolbar and the loading screen, unchanged.
+function glyph({ fg, accent }, width = 136, pad = 1) {
+  const s = (width - 2 * pad) / Math.max(MARK_W, MARK_H)
+  const x = (width - MARK_W * s) / 2
+  const y = (width - MARK_H * s) / 2
+  return svg(width, width, mark({ fg, accent }, x, y, s))
 }
 
 // App icon: the mark in white on an IIT Mandi navy tile.
 function appIcon({ size = 64, radius = 14, badge = null } = {}) {
-  const s = (size * 0.66) / MARK_W
+  const s = Math.min((size * 0.66) / MARK_W, (size * 0.8) / MARK_H)
   const x = (size - MARK_W * s) / 2
   const y = (size - MARK_H * s) / 2
   let body =
     `<rect width="${size}" height="${size}" rx="${f((radius * size) / 64)}" fill="${C.navy}"/>` +
-    mark({ fg: C.white, sun: C.orange }, x, y, s)
+    mark({ fg: C.white, accent: C.orange }, x, y, s)
   if (badge) body += statusBadge(badge, size)
   return svg(size, size, body)
 }
@@ -358,7 +332,7 @@ write(`${W}/frontend/js/shared/svgs/overleaf-a-ds-solution-mallard-dark.svg`, st
 write(`${W}/public/img/ol-brand/overleaf-o.svg`, glyph(THEMES.onLight.mark))
 write(`${W}/public/img/ol-brand/overleaf-o-dark.svg`, glyph(THEMES.onLight.mark))
 write(`${W}/public/img/ol-brand/overleaf-o-white.svg`, glyph(THEMES.onDark.mark))
-write(`${W}/public/img/ol-brand/overleaf-o-grey.svg`, glyph({ fg: C.grey, sun: C.grey }))
+write(`${W}/public/img/ol-brand/overleaf-o-grey.svg`, glyph({ fg: C.grey, accent: C.grey }))
 write(`${W}/frontend/js/shared/svgs/overleaf-logo.svg`, glyph(THEMES.onLight.mark, 104))
 
 // App icon and favicons
@@ -367,7 +341,7 @@ write(`${W}/public/favicon.svg`, appIcon())
 for (const kind of ['compiling', 'compiled', 'error']) {
   write(`${W}/public/favicon-${kind}.svg`, appIcon({ badge: kind }))
 }
-write(`${W}/public/mask-favicon.svg`, glyph({ fg: '#000000', sun: '#000000' }))
+write(`${W}/public/mask-favicon.svg`, glyph({ fg: '#000000', accent: '#000000' }))
 
 const icon = appIcon()
 const fullBleed = appIcon({ radius: 0 })
