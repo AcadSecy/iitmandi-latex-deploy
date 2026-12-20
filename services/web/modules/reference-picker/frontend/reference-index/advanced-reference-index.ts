@@ -116,6 +116,9 @@ export default class AdvancedReferenceIndex extends ReferenceIndex {
           // Files are visited one at a time, so a repeat can only be the last
           if (files[files.length - 1].path !== path) {
             files.push({ path, entry })
+            // Search every copy, not only the one shown
+            const shown = this.searchText.get(entry.EntryKey)
+            this.searchText.set(entry.EntryKey, `${shown} ${text}`)
           }
         } else {
           this.keyFiles.set(entry.EntryKey, [{ path, entry }])
