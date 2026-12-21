@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   OLDropdownDivider,
@@ -23,19 +23,24 @@ function ChapterCompileMenuItems() {
   const getRootDoc = useRootDoc()
 
   // The menu mounts when first opened; after that, refresh the list after
-  // each compile so new or renamed chapters show up, and when the open file
-  // or the main document changes, so the list belongs to the compiled root.
+  // each compile so new or renamed chapters show up, and when the compiled
+  // root changes, so the list belongs to it. Opening a file that is not a
+  // root keeps the same root, so it fetches nothing.
+  const fetchedRoot = useRef<string | null>()
   useEffect(() => {
-    if (compiling) return
-    let current = true
-    getJSON(chaptersUrl(projectId, getRootDoc().rootDocId))
+    if (compiling) {
+      fetchedRoot.current = undefined
+      return
+    }
+    const { rootDocId } = getRootDoc()
+    if (rootDocId === fetchedRoot.current) return
+    fetchedRoot.current = rootDocId
+    getJSON(chaptersUrl(projectId, rootDocId))
       .then(data => {
-        if (current) setChapters(data.chapters)
+        // a later compile or root change makes this answer stale
+        if (fetchedRoot.current === rootDocId) setChapters(data.chapters)
       })
       .catch(debugConsole.error)
-    return () => {
-      current = false
-    }
   }, [projectId, compiling, getRootDoc])
 
   // forget a chapter that is gone; the server compiles everything for it

@@ -10,6 +10,7 @@ import {
 import PdfCompileButton from '@/features/pdf-preview/components/pdf-compile-button'
 import { DetachCompileContext } from '@/shared/context/detach-compile-context'
 import ChapterCompileBanner from '../../frontend/js/components/chapter-compile-banner'
+import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
 
 const KEY = `chapter_compile:${USER_ID}:${PROJECT_ID}`
 
@@ -137,6 +138,55 @@ describe('<ChapterCompileMenuItems/>', function () {
       scope: openRoot,
     })
     await waitFor(() => expect(window.localStorage.getItem(KEY)).to.equal(null))
+  })
+
+  it('fetches the chapters again only when the compiled root changes', async function () {
+    fetchMock.get('express:/project/:projectId/chapters', ({ url }) =>
+      chaptersByRoot(url)
+    )
+    window.localStorage.setItem(KEY, JSON.stringify('chapters/report-only'))
+    const OpenFile: FC<{ id: string; text: string }> = ({ id, text }) => {
+      const { setCurrentDocument } = useEditorOpenDocContext()
+      return (
+        <button
+          onClick={() =>
+            setCurrentDocument({ doc_id: id, getSnapshot: () => text } as any)
+          }
+        >
+          open {id}
+        </button>
+      )
+    }
+    renderWithEditorContext(
+      <>
+        <PdfCompileButton />
+        <ChapterCompileBanner />
+        <OpenFile id="chapter-doc" text="\\section{Intro}" />
+        <OpenFile
+          id="thesis-doc"
+          text="\\documentclass{book}\\begin{document}\\end{document}"
+        />
+      </>,
+      { projectId: PROJECT_ID }
+    )
+    openMenu()
+    await screen.findByRole('menuitem', { name: 'chapters/report-only' })
+    const chapterCalls = () =>
+      fetchMock.callHistory
+        .calls()
+        .filter(call => call.url.includes('/chapters')).length
+    // one for the menu, one for the stored choice
+    await waitFor(() => expect(chapterCalls()).to.equal(2))
+
+    // a file that is not a root: the compiled root stays the main document
+    fireEvent.click(screen.getByRole('button', { name: 'open chapter-doc' }))
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(chapterCalls()).to.equal(2)
+
+    // a file with \\documentclass becomes the compiled root
+    fireEvent.click(screen.getByRole('button', { name: 'open thesis-doc' }))
+    await screen.findByRole('menuitem', { name: 'chapters/intro' })
+    await waitFor(() => expect(chapterCalls()).to.equal(4))
   })
 
   it('waits for the open file before checking the choice', async function () {
