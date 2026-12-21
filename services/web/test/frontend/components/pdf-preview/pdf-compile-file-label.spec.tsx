@@ -93,9 +93,11 @@ describe('<PdfCompileFileLabel/>', function () {
 
   it('names the chapter while one chapter is compiled', function () {
     cy.interceptCompile({ times: 2 })
-    cy.intercept('GET', '/project/*/chapters', {
-      body: { chapters: ['chapters/intro'] },
-    })
+    // the menu asks for the chapters of a root: /chapters?rootDocId=...
+    cy.intercept(
+      { method: 'GET', pathname: '/project/*/chapters' },
+      { body: { chapters: ['chapters/intro'] } }
+    )
     mountToolbar()
 
     cy.findByRole('button', { name: 'Toggle compile options menu' }).click()
