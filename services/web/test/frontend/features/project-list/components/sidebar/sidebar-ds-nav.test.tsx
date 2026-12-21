@@ -20,7 +20,7 @@ async function renderSidebar(props: {
   activePage: 'library' | 'projects'
   trashActive?: boolean
 }) {
-  renderWithProjectListContext(
+  const result = renderWithProjectListContext(
     <UserSettingsProvider>
       <SidebarDsNav {...props} />
       <ProjectListLoadingProbe />
@@ -34,6 +34,7 @@ async function renderSidebar(props: {
       screen.getByTestId('project-list-loading-probe').dataset.loading
     ).to.equal('false')
   )
+  return result
 }
 
 describe('<SidebarDsNav />', function () {
@@ -181,6 +182,50 @@ describe('<SidebarDsNav />', function () {
 
       expect(screen.queryByText(/are you affiliated with an institution/i)).to
         .be.null
+    })
+  })
+
+  describe('logo', function () {
+    beforeEach(function () {
+      window.metaAttributesCache.set('ol-ExposedSettings', {
+        isOverleaf: true,
+        appName: 'IIT Mandi LaTeX',
+      })
+    })
+
+    function expectNoLogo(container: HTMLElement) {
+      expect(container.querySelector('.ds-nav-page-switcher-logo')).to.be.null
+      expect(container.querySelector('img')).to.be.null
+      expect(screen.queryByRole('link', { name: 'IIT Mandi LaTeX' })).to.be.null
+    }
+
+    it('renders no logo on the projects view', async function () {
+      const { container } = await renderSidebar({ activePage: 'projects' })
+
+      expectNoLogo(container)
+    })
+
+    it('renders no logo on the projects trash view', async function () {
+      window.history.replaceState(null, '', '/project/trashed')
+
+      const { container } = await renderSidebar({ activePage: 'projects' })
+
+      expectNoLogo(container)
+    })
+
+    it('renders no logo on the library view', async function () {
+      const { container } = await renderSidebar({ activePage: 'library' })
+
+      expectNoLogo(container)
+    })
+
+    it('renders no logo in the library trash', async function () {
+      const { container } = await renderSidebar({
+        activePage: 'library',
+        trashActive: true,
+      })
+
+      expectNoLogo(container)
     })
   })
 })
