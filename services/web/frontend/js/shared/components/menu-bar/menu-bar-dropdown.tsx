@@ -169,7 +169,27 @@ export const NestedMenuBarDropdown: FC<
           {title}
         </OLDropdownToggle>
         {active && (
-          <NestableDropdownMenu renderOnMount id={`${menuId}-${id}`}>
+          <NestableDropdownMenu
+            renderOnMount
+            id={`${menuId}-${id}`}
+            className="nested-menu-bar-menu"
+            popperConfig={{
+              modifiers: [
+                {
+                  name: 'flip',
+                  options: {
+                    fallbackPlacements: [
+                      drop === 'end' ? 'left-start' : 'right-start',
+                      'bottom-start',
+                      'top-start',
+                    ],
+                    padding: 8,
+                  },
+                },
+                { name: 'preventOverflow', options: { padding: 8 } },
+              ],
+            }}
+          >
             {children}
           </NestableDropdownMenu>
         )}

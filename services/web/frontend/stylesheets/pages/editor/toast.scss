@@ -19,8 +19,28 @@
   bottom: 12px;
   left: 50%;
   transform: translateX(-50%);
+  max-width: calc(100vw - 2 * var(--spacing-04));
+
+  .notification-content-and-cta,
+  .notification-content {
+    min-width: 0;
+  }
+
+  .notification-icon,
+  .notification-close-btn {
+    flex-shrink: 0;
+  }
 
   [role='alert'] {
     z-index: 20;
   }
+}
+
+.export-document-error-details {
+  width: 800px;
+  max-width: 100%;
+  max-height: 300px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
