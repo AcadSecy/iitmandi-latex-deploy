@@ -28,7 +28,7 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 
 base, cred_file, out = sys.argv[1], sys.argv[2], sys.argv[3]
 mongo_container()  # stop before any project is created
-image = sys.argv[4] if len(sys.argv) > 4 else 'iitmandi/texlive:2026.1'
+image = sys.argv[4] if len(sys.argv) > 4 else 'iitmandi/texlive-pi:2026.1'
 os.makedirs(out, exist_ok=True)
 
 

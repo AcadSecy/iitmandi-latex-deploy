@@ -56,14 +56,26 @@ class Job:
 
     def run(self):
         event('submit', job=self.label)
-        self.result = self.s.compile(self.pid, timeout=900)
-        event('end', job=self.label, status=self.result.get('status'), seconds=self.result['_seconds'])
-        self.done.set()
+        t0 = time.time()
+        try:
+            self.result = self.s.compile(self.pid, timeout=900)
+        except OSError as e:  # URLError and socket timeouts: record them, do not hang the rounds
+            self.result = {'status': 'network-error', 'error': str(e), '_seconds': round(time.time() - t0, 2)}
+        finally:
+            if self.result is None:
+                self.result = {'status': 'driver-error', '_seconds': round(time.time() - t0, 2)}
+            event('end', job=self.label, status=self.result.get('status'), seconds=self.result['_seconds'])
+            self.done.set()
 
     def poll(self):
         last = None
         while not self.done.is_set():
-            code, body = self.s.call('GET', f'/project/{self.pid}/compile/queue')
+            try:
+                code, body = self.s.call('GET', f'/project/{self.pid}/compile/queue', timeout=10)
+            except OSError as e:
+                event('poll-error', job=self.label, error=str(e))
+                time.sleep(1)
+                continue
             if code == 200:
                 st = json.loads(body)
                 now = (st['state'], st['paused'], st['position'])

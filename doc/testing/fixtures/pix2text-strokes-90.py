@@ -39,8 +39,11 @@ count = 0
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         global count
-        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-        img = strokes.render(body['strokes'], height=args.height, line_width=args.line_width)
+        try:
+            ink = strokes.read_strokes(self)
+        except ValueError as error:
+            return strokes.reply(self, 400, {'error': str(error)})
+        img = strokes.render(ink, height=args.height, line_width=args.line_width)
         buf = io.BytesIO()
         img.save(buf, 'PNG')
         count += 1
@@ -48,12 +51,7 @@ class Handler(BaseHTTPRequestHandler):
             args.save.mkdir(parents=True, exist_ok=True)
             img.save(args.save / f'{count:03d}.png')
         buf.seek(0)
-        data = json.dumps({'latex': model.recognise(buf), 'confidence': None}).encode()
-        self.send_response(200)
-        self.send_header('Content-Type', 'application/json')
-        self.send_header('Content-Length', str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+        strokes.reply(self, 200, {'latex': model.recognise(buf), 'confidence': None})
 
     def log_message(self, *_):
         pass
