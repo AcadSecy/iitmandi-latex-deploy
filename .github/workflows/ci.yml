@@ -334,7 +334,7 @@ jobs:
           test/unit/src/Downloads/ProjectFolderZip.test.mjs
           modules/my-snippets/test/unit
 
-      - name: Frontend tests (compile errors, stale PDF banner, SyncTeX paths, spelling, unsaved changes, session ended, focus mode, command palette, chat edit and delete, word count)
+      - name: Frontend tests (compile errors, stale PDF banner, SyncTeX paths, spelling, unsaved changes, session ended, focus mode, command palette, chat edit and delete, word count, right-to-left file names)
         working-directory: services/web
         env:
           NODE_ENV: test
@@ -361,6 +361,7 @@ jobs:
           test/frontend/features/word-count-modal/components/word-count-modal-content.test.tsx
           test/frontend/features/pdf-preview/hooks/use-pdf-spread-mode.test.ts
           test/frontend/features/pdf-preview/util/presenter-view.test.ts
+          test/frontend/features/file-tree/components/file-tree-item/split-rtl-runs.test.ts
 
       # Only the handlers the compile queue changes. Six upstream tests for the
       # SyncTeX request validation (proxySyncCode/proxySyncPdf) fail in this
