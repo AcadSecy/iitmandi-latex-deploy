@@ -1,0 +1,97 @@
+{
+  "issue": 41,
+  "checked_at_utc": "2026-12-21T21:20:03Z",
+  "release": "ae56b7bfa5b1754e760b753a6298c008a9bfe489",
+  "previous_release": "42bcd2a4abec",
+  "browser": "headless Chromium 156 (agent-browser), authenticated test account",
+  "screens": {
+    "before_projects_desktop": {
+      "path": "/project",
+      "viewport": {
+        "w": 1440,
+        "h": 900
+      },
+      "sidebar_logo_nodes": 1,
+      "sidebar_logo_visible": 1,
+      "brand_link_count": 2,
+      "navbar_brand_logo": null,
+      "logo_images": [
+        {
+          "src": "/images/overleaf-a-ds-solution-mallard-5bb1ccb6887086b0a6ec.svg",
+          "alt": "IIT Mandi LaTeX",
+          "cls": ""
+        }
+      ],
+      "footer_text": "IIT Mandi LaTeX|Report a problem\nLicense and source code",
+      "title": "Your projects - IIT Mandi LaTeX, Online LaTeX Editor",
+      "note": "Before #318: one navbar brand link and one sidebar brand link/image."
+    },
+    "after_projects_desktop": {
+      "path": "/project",
+      "viewport": {
+        "w": 1440,
+        "h": 900
+      },
+      "sidebar_logo_nodes": 0,
+      "sidebar_logo_visible": 0,
+      "brand_link_count": 1,
+      "navbar_brand_logo": {
+        "visible": true,
+        "bg": "url(\"https://latex.iitmandi.ac.in/images/overleaf-a-ds-solution-mallard-5bb1ccb6887086b0a6ec.svg\")"
+      },
+      "logo_images": [],
+      "footer_text": "IIT Mandi LaTeX|Report a problem\nLicense and source code",
+      "title": "Your projects - IIT Mandi LaTeX, Online LaTeX Editor"
+    },
+    "after_projects_narrow": {
+      "path": "/project",
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "sidebar_logo_nodes": 0,
+      "sidebar_logo_visible": 0,
+      "brand_link_count": 1,
+      "navbar_brand_logo": {
+        "visible": true,
+        "bg": "url(\"https://latex.iitmandi.ac.in/images/overleaf-a-ds-solution-mallard-5bb1ccb6887086b0a6ec.svg\")"
+      },
+      "logo_images": [],
+      "footer_text": "IIT Mandi LaTeX|Report a problem\nLicense and source code",
+      "title": "Your projects - IIT Mandi LaTeX, Online LaTeX Editor"
+    },
+    "after_trash_desktop": {
+      "path": "/project/trashed",
+      "viewport": {
+        "w": 1440,
+        "h": 900
+      },
+      "sidebar_logo_nodes": 0,
+      "sidebar_logo_visible": 0,
+      "brand_link_count": 1,
+      "navbar_brand_logo": {
+        "visible": true,
+        "bg": "url(\"https://latex.iitmandi.ac.in/images/overleaf-a-ds-solution-mallard-5bb1ccb6887086b0a6ec.svg\")"
+      },
+      "logo_images": [],
+      "footer_text": "IIT Mandi LaTeX|Report a problem\nLicense and source code",
+      "title": "Your projects - IIT Mandi LaTeX, Online LaTeX Editor"
+    }
+  },
+  "learn": {
+    "path": "/learn",
+    "title": "Help - IIT Mandi LaTeX, Online LaTeX Editor",
+    "hindiHeading": true,
+    "texthindi": false,
+    "mangal": true
+  },
+  "smoke_check": {
+    "release_reported": "ae56b7bfa5b1",
+    "public_status": "PASS",
+    "real_time_handshake": "PASS",
+    "editor_join_open_edit_undo": "PASS",
+    "compile_pdf_download": "PASS",
+    "support_mailbox": "FAIL (existing test-domain mail link, not a #318 regression)",
+    "evidence": "smoke-20261221T212013Z.json"
+  }
+}
