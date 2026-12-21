@@ -608,6 +608,28 @@ describe('<PdfPreview/>', function () {
         .and('match', /^\/login\?redir=/)
     })
 
+    it('asks to log in again when the compile answers 401', function () {
+      cy.intercept('POST', '/project/*/compile*', {
+        statusCode: 401,
+        body: 'Unauthorized',
+      }).as('compile')
+
+      const scope = mockScope()
+
+      cy.mount(
+        <EditorProviders scope={scope}>
+          <PdfViewer>
+            <PdfPreview />
+          </PdfViewer>
+        </EditorProviders>
+      )
+
+      cy.findByRole('button', { name: 'Recompile' }).click()
+      cy.wait('@compile')
+      cy.findByText('Your session has ended')
+      cy.findByText('Server Error').should('not.exist')
+    })
+
     it('shows a server error for a 403 while still logged in', function () {
       cy.intercept('POST', '/project/*/compile*', {
         statusCode: 403,

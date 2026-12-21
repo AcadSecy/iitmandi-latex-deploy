@@ -194,7 +194,7 @@ export default class DocumentCompiler {
       this.setError(
         status === 429
           ? 'rate-limited'
-          : status === 403 && (await sessionEnded())
+          : status === 401 || (status === 403 && (await sessionEnded()))
             ? 'session-expired'
             : 'error'
       )
@@ -287,8 +287,9 @@ export default class DocumentCompiler {
   }
 }
 
-// A lost session fails the CSRF check, so the compile request gets 403; a
-// proxy can also answer 403, so ask whether the user is still logged in.
+// A 401 means the session has ended. A lost session usually fails the CSRF
+// check first, so the compile request gets 403; a proxy can also answer 403,
+// so ask whether the user is still logged in.
 async function sessionEnded() {
   try {
     await getJSON('/user/personal_info')
