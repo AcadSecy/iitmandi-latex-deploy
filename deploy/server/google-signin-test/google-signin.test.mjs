@@ -84,7 +84,7 @@ class Session {
     return { status: res.status, headers: res.headers, text, location, ms: Date.now() - started }
   }
 
-  async csrf(path = '/login') {
+  async csrf(path = '/login?local=1') {
     const page = await this.request('GET', path)
     const m = page.text.match(/name="ol-csrfToken" content="([^"]+)"/)
     assert.ok(m, `CSRF token on ${path} (HTTP ${page.status})`)
@@ -138,8 +138,8 @@ const callbackPath = params => `${CALLBACK}?${new URLSearchParams(params)}`
 
 // From "Sign in with Google" to Google's answer: the parameters it puts in the
 // fragment of the callback address
-async function authorize(session) {
-  const start = await session.request('GET', '/oidc/login')
+async function authorize(session, path = '/oidc/login') {
+  const start = await session.request('GET', path)
   assert.equal(start.status, 302, `/oidc/login: HTTP ${start.status}`)
   const request = new URL(start.location)
   const res = await fetch(request, { redirect: 'manual' })
@@ -267,7 +267,7 @@ async function waitFor(url, what) {
 }
 
 before(async () => {
-  await waitFor(`${APP}/login`, 'the app')
+  await waitFor(`${APP}/status`, 'the app')
   await waitFor(`${PROVIDER}/health`, 'the provider')
   await mongo.connect()
 })
@@ -283,11 +283,44 @@ after(async () => {
 // ======================================================================
 describe('the login page', () => {
   test('offers Google and does not send people to the DCS password page', async () => {
-    const page = await new Session().request('GET', '/login')
+    const page = await new Session().request('GET', '/login?signed_out=1')
     assert.equal(page.status, 200)
     assert.match(page.text, /href="\/oidc\/login"/)
     assert.ok(page.text.includes('Sign in with Google'))
     assert.ok(!page.text.includes('dcs.iitmandi.ac.in'))
+  })
+
+  test('shows the password form only at ?local', async () => {
+    for (const [path, shown] of [['/login?signed_out=1', false], ['/login?local=1', true]]) {
+      const page = await new Session().request('GET', path)
+      assert.equal(page.status, 200, path)
+      assert.equal(/name="password"/.test(page.text), shown, path)
+      assert.match(page.text, /href="\/oidc\/login"/, path)
+    }
+  })
+
+  test('goes on to Google by itself, without the account chooser', async () => {
+    await setNext({ claims: person('unused@iitmandi.ac.in') })
+    const session = new Session()
+    const res = await session.request('GET', '/login')
+    assert.equal(res.status, 302)
+    assert.equal(res.location, '/oidc/login?auto=1')
+    const { request } = await authorize(session, res.location)
+    assert.equal(request.searchParams.get('prompt'), null)
+    assert.equal(request.searchParams.get('hd'), '*')
+  })
+
+  test('a page that needs a login is reached after signing in by itself', async () => {
+    const claims = person('opens-a-page@iitmandi.ac.in', { given_name: 'Opens', family_name: 'Page' })
+    await setNext({ claims })
+    const session = new Session()
+    assert.equal((await session.request('GET', '/user/settings')).location, '/login')
+    const { answer } = await authorize(session, (await session.request('GET', '/login')).location)
+    const res = await finish(session, { code: answer.code, state: answer.state })
+    assert.equal(res.path, '/user/settings')
+    const user = await users.findOne({ email: claims.email })
+    assert.deepEqual([user.first_name, user.last_name], ['Opens', 'Page'])
+    assert.equal((await session.request('GET', '/login')).location, '/project')
   })
 
   test('answers 200 for each reason a sign-in was refused', async () => {
@@ -314,8 +347,7 @@ describe('the way to Google and back', () => {
     const query = request.searchParams
     assert.equal(request.origin + request.pathname, googleEnv.OVERLEAF_OIDC_AUTHORIZATION_URL)
     assert.equal(query.get('client_id'), googleEnv.OVERLEAF_OIDC_CLIENT_ID)
-    assert.equal(query.get('response_type'), 'code')
-    assert.equal(query.get('response_mode'), 'fragment')
+    assert.equal(query.get('response_type'), 'code id_token')
     assert.equal(query.get('hd'), '*')
     assert.equal(query.get('prompt'), 'select_account')
     assert.equal(query.get('redirect_uri'), APP + CALLBACK)
@@ -370,7 +402,8 @@ describe('the way to Google and back', () => {
     await setNext({ claims: person('unused@iitmandi.ac.in') })
     const session = new Session()
     const { fragment, answer } = await authorize(session)
-    assert.match(answer.scope, /https:\/\//, 'Google also sends addresses in the scope')
+    assert.match(answer.scope, /userinfo\.profile/, 'Google also sends what the proxy refuses')
+    assert.ok(answer.id_token, 'and an id token')
     const target = runCallbackScript(await loadCallbackPage(session), fragment)
     assert.equal(target.origin + target.pathname, APP + CALLBACK)
     assert.equal(target.hash, '')
@@ -755,7 +788,7 @@ describe('log out', () => {
       old.cookies = new Map(session.cookies)
       const res = await session.request('POST', '/logout', { form: { _csrf: session.token } })
       assert.equal(res.status, 302, `${what}: HTTP ${res.status}`)
-      assert.equal(new URL(res.location, APP).origin, APP, `${what}: stays on the site`)
+      assert.equal(new URL(res.location, APP).href, `${APP}/login?signed_out=1`, `${what}: stays signed out`)
       assert.ok(!/id_token/.test(res.location), `${what}: no id token parameter`)
       const { tokens } = await provider('GET', '/control/issued')
       assert.ok(!tokens.some(token => res.location.includes(token)), `${what}: no token`)

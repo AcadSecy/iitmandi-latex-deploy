@@ -191,6 +191,9 @@ nav.navbar.navbar-default.navbar-main.navbar-expand-lg(
 					if getSessionUser()
 						+nav-item
 							+nav-link(href='/project') #{translate('Projects')}
+						if settings.templates
+							+nav-item
+								+nav-link(href='/templates') #{translate('templates')}
 						+nav-item.dropdown
 							button.dropdown-toggle(
 								aria-haspopup='true'

@@ -168,10 +168,11 @@
 // Different (stacked) layout for smaller screens
 @include media-breakpoint-down(lg) {
   .navbar-default .navbar-collapse {
-    &.show {
-      min-height: calc(100vh - $header-height);
-    }
-
+    // A panel over the page, as tall as its items
+    max-height: calc(100vh - $header-height);
+    overflow-y: auto;
+    border-bottom: 1px solid var(--border-divider);
+    box-shadow: 0 8px 16px rgb(0 0 0 / 12%);
     background-color: var(--navbar-bg);
     margin: 0 calc(-1 * var(--navbar-padding-h));
     z-index: 10;

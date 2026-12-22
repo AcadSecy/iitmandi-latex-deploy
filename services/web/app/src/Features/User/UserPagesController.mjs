@@ -262,6 +262,8 @@ const loginPageSchema = z.object({
   query: z.object({
     redir: z.string().optional(),
     signin_error: z.string().optional(),
+    signed_out: z.string().optional(),
+    local: z.string().optional(),
   }),
 })
 
@@ -272,6 +274,19 @@ const SIGNIN_ERRORS = new Map([
   ['cancelled', 'signin_error_cancelled'],
   ['failed', 'signin_error_failed'],
 ])
+
+// Whether /login goes on to the identity provider by itself. Not after a
+// refused sign-in or a log out, which would start it again at once, and not
+// for the password form (?local).
+function forwardsToProvider(query) {
+  return Boolean(
+    Settings.oidc?.enable &&
+    Settings.oidc.autoLogin &&
+    query.signin_error == null &&
+    query.signed_out == null &&
+    query.local == null
+  )
+}
 
 const UserPagesController = {
   accountSuspended: expressify(accountSuspended),
@@ -303,6 +318,13 @@ const UserPagesController = {
       AuthenticationController.getRedirectFromSession(req) == null
     ) {
       AuthenticationController.setRedirectInSession(req, query.redir)
+    }
+    if (forwardsToProvider(query)) {
+      return res.redirect(
+        SessionManager.isUserLoggedIn(req.session)
+          ? '/project'
+          : '/oidc/login?auto=1'
+      )
     }
     const metadata = { robotsNoindexNofollow: false }
     // any query param at all (not just `redir`) marks this page as noindex

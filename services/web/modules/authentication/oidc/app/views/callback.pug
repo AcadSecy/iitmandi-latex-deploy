@@ -10,8 +10,9 @@ block content
 			p.text-center #{translate("logging_in")}…
 			noscript
 				p.text-center #{translate("signin_needs_javascript")}
-	//- Sends on only what the sign-in needs. The provider also returns "scope"
-	//- and "iss", whose https:// values the Institute proxy refuses with a 403.
+	//- Sends on only what the sign-in needs. The provider also returns "scope",
+	//- whose "userinfo.profile" the Institute proxy refuses with a 403: it takes
+	//- ".profile" for a system file.
 	script(type='text/javascript' nonce=scriptNonce).
 		(function () {
 			var answer = new URLSearchParams(window.location.hash.slice(1))

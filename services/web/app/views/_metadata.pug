@@ -130,14 +130,17 @@ if !metadata || metadata.viewport !== false
 if settings.robotsNoindex
 	meta(name='robots' content='noindex')
 
-//- Icons
-link(rel='icon' sizes='32x32' href=buildBaseAssetPath() + 'favicon-32x32.png')
-link(rel='icon' sizes='16x16' href=buildBaseAssetPath() + 'favicon-16x16.png')
-link(rel='icon' href=buildBaseAssetPath() + 'favicon.svg' type='image/svg+xml')
-link(rel='apple-touch-icon' href=buildBaseAssetPath() + 'apple-touch-icon.png')
+//- Icons. Browsers keep these for a year, so raise the version when an icon
+//- changes, here, in layout-no-js.pug, web.sitemanifest.json and
+//- use-status-favicon.ts.
+- var iconVersion = '?v=2'
+link(rel='icon' sizes='32x32' href=buildBaseAssetPath() + 'favicon-32x32.png' + iconVersion)
+link(rel='icon' sizes='16x16' href=buildBaseAssetPath() + 'favicon-16x16.png' + iconVersion)
+link(rel='icon' href=buildBaseAssetPath() + 'favicon.svg' + iconVersion type='image/svg+xml')
+link(rel='apple-touch-icon' href=buildBaseAssetPath() + 'apple-touch-icon.png' + iconVersion)
 link(
 	rel='mask-icon'
-	href=buildBaseAssetPath() + 'mask-favicon.svg'
+	href=buildBaseAssetPath() + 'mask-favicon.svg' + iconVersion
 	color='#00237d'
 )
 
@@ -148,6 +151,6 @@ if metadata && metadata.canonicalURL
 //- Manifest
 link(
 	rel='manifest'
-	href='/web.sitemanifest.json'
+	href='/web.sitemanifest.json' + iconVersion
 	crossorigin=settings.isCodeSpace ? 'use-credentials' : false
 )

@@ -660,7 +660,10 @@ async function logout(req, res, next) {
   const requestedRedirect = body.redirect
     ? UrlHelper.getSafeRedirectPath(body.redirect)
     : undefined
-  const redirectUrl = requestedRedirect || '/login'
+  // A login page that goes on to the identity provider by itself would sign
+  // the person straight back in
+  const loginPage = Settings.oidc?.autoLogin ? '/login?signed_out=1' : '/login'
+  const redirectUrl = requestedRedirect || loginPage
 
   await doLogout(req)
 

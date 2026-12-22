@@ -36,23 +36,23 @@ export default function GallerySearchSortHeader( { gotoAllLink }: { boolean } ) 
 
   const { handleSort } = useSort()
   return (
-    <OLRow className="align-items-center">
+    <OLRow className="align-items-center gy-3">
       {gotoAllLink ? (
-      <OLCol className="col-auto">
+      <OLCol xs={12} md="auto">
           <a className="previous-page-link" href="/templates/all">
             <i className="material-symbols material-symbols-rounded" aria-hidden="true">arrow_left_alt</i>
             {t('all_templates')}
           </a>
         </OLCol>
       ) : (
-      <OLCol className="col-auto">
+      <OLCol xs={12} md="auto">
           <a className="previous-page-link" href="/templates">
             <i className="material-symbols material-symbols-rounded" aria-hidden="true">arrow_left_alt</i>
             {t('template_gallery')}
           </a>
         </OLCol>
       )}
-      <OLCol className="d-flex justify-content-center gap-2">
+      <OLCol xs={12} md className="d-flex justify-content-md-center gap-2">
         <SortByButton
           column="lastUpdated"
           text={t('last_updated')}
@@ -67,7 +67,7 @@ export default function GallerySearchSortHeader( { gotoAllLink }: { boolean } ) 
           onClick={() => handleSort('name')}
         />
       </OLCol>
-      <OLCol xs={3} className="ms-auto" >
+      <OLCol xs={12} md={3} className="ms-auto">
         <SearchForm
           inputValue={searchText}
           setInputValue={setSearchText}

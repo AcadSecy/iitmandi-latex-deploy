@@ -2,7 +2,7 @@
   "name": "IIT Mandi LaTeX",
   "icons": [
     {
-      "src": "/overleaf-logo.svg",
+      "src": "/overleaf-logo.svg?v=2",
       "type": "image/svg+xml",
       "sizes": "any"
     }

@@ -29,6 +29,8 @@ const OIDCModuleManager = {
       attAdmin: process.env.OVERLEAF_OIDC_IS_ADMIN_FIELD,
       valAdmin: process.env.OVERLEAF_OIDC_IS_ADMIN_FIELD_VALUE,
       requireHostedDomain: Boolean(process.env.OVERLEAF_OIDC_HOSTED_DOMAIN),
+      // The login page goes on to the provider by itself
+      autoLogin: boolFromEnv(process.env.OVERLEAF_OIDC_AUTO_LOGIN) ?? false,
       updateUserDetailsOnLogin: boolFromEnv(
         process.env.OVERLEAF_OIDC_UPDATE_USER_DETAILS_ON_LOGIN
       ),
@@ -67,6 +69,26 @@ const OIDCModuleManager = {
       const hostedDomain = process.env.OVERLEAF_OIDC_HOSTED_DOMAIN
       if (hostedDomain) {
         strategy.authorizationParams = () => ({ hd: hostedDomain })
+      }
+      // What the library has no option for. "this" is Passport's copy of the
+      // strategy for one request, so nothing here outlives it.
+      const responseType = process.env.OVERLEAF_OIDC_RESPONSE_TYPE
+      const authenticate = strategy.authenticate
+      strategy.authenticate = function (req, options) {
+        const redirect = this.redirect
+        this.redirect = (url, status) => {
+          const request = new URL(url)
+          // Google answers "code" in the query whatever response_mode says.
+          // With "code id_token" the answer is always in the fragment; the
+          // callback page passes on only the code.
+          if (responseType) {
+            request.searchParams.set('response_type', responseType)
+          }
+          // No account chooser for someone with one signed-in account
+          if (options?.quick) request.searchParams.delete('prompt')
+          return redirect.call(this, request.href, status)
+        }
+        return authenticate.call(this, req, options)
       }
       // The library never gives up on a provider that does not answer
       const executeRequest = strategy._oauth2._executeRequest

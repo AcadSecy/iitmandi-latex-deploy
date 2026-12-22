@@ -30,6 +30,7 @@ for (const [name, value] of Object.entries({ ISSUER, CLIENT_ID, CLIENT_SECRET, R
 // As Google names the granted scopes: with https addresses
 const GRANTED_SCOPE =
   'email profile openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile'
+const RESPONSE_TYPES = ['code', 'code id_token']
 const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
 
 // What the next authorizations answer with, until it is set again:
@@ -68,13 +69,15 @@ function authorize(res, query) {
   const problem = [
     [query.get('client_id') !== CLIENT_ID, 'unknown client_id'],
     [query.get('redirect_uri') !== REDIRECT_URI, 'redirect_uri_mismatch'],
-    [query.get('response_type') !== 'code', 'unsupported response_type'],
+    [!RESPONSE_TYPES.includes(query.get('response_type')), 'unsupported response_type'],
+    [query.get('response_type') !== 'code' && !query.get('nonce'), 'id_token without nonce'],
     [!(query.get('scope') || '').split(' ').includes('openid'), 'scope without openid'],
   ].find(([bad]) => bad)
   // As Google does, show the error here instead of sending the browser back
   if (problem) return send(res, 400, { error: problem[1] })
 
-  const answer = new URLSearchParams({ state: query.get('state') || '' })
+  const answer = new URLSearchParams({ state: query.get('state') || '', iss: ISSUER })
+  const hybrid = query.get('response_type') === 'code id_token'
   if (next.deny) {
     answer.set('error', 'access_denied')
   } else {
@@ -87,8 +90,23 @@ function authorize(res, query) {
     answer.set('scope', GRANTED_SCOPE)
     answer.set('authuser', '0')
     answer.set('prompt', 'none')
+    if (hybrid) {
+      const now = Math.floor(Date.now() / 1000)
+      const token = idToken({
+        iss: ISSUER,
+        aud: CLIENT_ID,
+        iat: now,
+        exp: now + 3600,
+        nonce: query.get('nonce'),
+        ...next.claims,
+      })
+      issued.tokens.push(token)
+      answer.set('id_token', token)
+    }
   }
-  const separator = query.get('response_mode') === 'fragment' ? '#' : '?'
+  // Google was seen to answer "code" in the query in spite of
+  // response_mode=fragment, after its consent screen (23 Dec 2026)
+  const separator = hybrid ? '#' : '?'
   res.writeHead(302, { Location: `${REDIRECT_URI}${separator}${answer}` })
   res.end()
 }

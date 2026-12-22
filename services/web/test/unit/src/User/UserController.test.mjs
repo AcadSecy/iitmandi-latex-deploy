@@ -1105,6 +1105,18 @@ describe('UserController', function () {
       })
     })
 
+    it('should not lead to a page that signs in again by itself', function (ctx) {
+      return new Promise(resolve => {
+        ctx.settings.oidc = { autoLogin: true }
+        ctx.req.session.destroy = sinon.stub().callsArgWith(0)
+        ctx.res.redirect = url => {
+          url.should.equal('/login?signed_out=1')
+          resolve()
+        }
+        ctx.UserController.logout(ctx.req, ctx.res)
+      })
+    })
+
     it('should send json with redir property for json request', function (ctx) {
       return new Promise(resolve => {
         ctx.RequestContentTypeDetection.acceptsJson.returns(true)
