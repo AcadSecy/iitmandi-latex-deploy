@@ -38,6 +38,7 @@ import {
 } from '@/features/source-editor/extensions/editable'
 import {
   insertCite,
+  openCitationPicker,
   insertTable,
   wrapInDisplayMath,
 } from '@/features/source-editor/extensions/toolbar/commands'
@@ -746,11 +747,8 @@ describe('slash insertion transactions', function () {
     })
   }
 
-  it('uses the real picker and undoes a confirmed citation including the query', async function () {
-    view = new EditorView({
-      state: cursorState('/Citation', 9, history({ newGroupDelay: 250 })),
-    })
-    const screen = render(
+  function renderPicker() {
+    return render(
       createElement(
         EditorViewContext.Provider,
         { value: { view, setView() {} } },
@@ -807,6 +805,13 @@ describe('slash insertion transactions', function () {
         )
       )
     )
+  }
+
+  it('uses the real picker and undoes a confirmed citation including the query', async function () {
+    view = new EditorView({
+      state: cursorState('/Citation', 9, history({ newGroupDelay: 250 })),
+    })
+    const screen = renderPicker()
     act(() => applyOption(view, 'Citation'))
     expect(view.state.doc.toString()).to.equal('\\cite{}')
     fireEvent.click(await screen.findByText('Sample reference'))
@@ -825,6 +830,41 @@ describe('slash insertion transactions', function () {
     } finally {
       clock.restore()
     }
+  })
+
+  it('inserts a citation from the toolbar before the selection with one Undo', async function () {
+    const doc = 'The quick fox'
+    view = new EditorView({ state: cursorState(doc, 4, history()) })
+    view.dispatch({ selection: { anchor: 4, head: 9 } })
+    const screen = renderPicker()
+    act(() => openCitationPicker())
+    expect(view.state.doc.toString()).to.equal(doc)
+    fireEvent.click(await screen.findByText('Sample reference'))
+    fireEvent.click(screen.getByRole('button', { name: 'Insert' }))
+    expect(view.state.doc.toString()).to.equal(
+      'The \\cite{sample2026}quick fox'
+    )
+    undo(view)
+    expect(view.state.doc.toString()).to.equal(doc)
+  })
+
+  it('leaves the document alone when the toolbar picker is cancelled', async function () {
+    view = new EditorView({ state: cursorState('Text', 4, history()) })
+    const screen = renderPicker()
+    act(() => openCitationPicker())
+    await screen.findByText('Sample reference')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(view.state.doc.toString()).to.equal('Text')
+    expect(undoDepth(view.state)).to.equal(0)
+  })
+
+  it('adds to the citation the cursor is in from the toolbar', async function () {
+    view = new EditorView({ state: cursorState('\\cite{other}', 11) })
+    const screen = renderPicker()
+    act(() => openCitationPicker())
+    fireEvent.click(await screen.findByText('Sample reference'))
+    fireEvent.click(screen.getByRole('button', { name: 'Insert' }))
+    expect(view.state.doc.toString()).to.equal('\\cite{other, sample2026}')
   })
 })
 

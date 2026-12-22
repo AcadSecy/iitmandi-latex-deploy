@@ -216,8 +216,7 @@ export const useToolbarMenuBarEditorCommands = () => {
         id: 'insert-citation',
         label: t('citation'),
         handler: () => {
-          commands.insertCite(view)
-          view.focus()
+          commands.openCitationPicker()
         },
       },
       {
