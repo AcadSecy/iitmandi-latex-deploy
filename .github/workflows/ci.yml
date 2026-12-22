@@ -317,6 +317,7 @@ jobs:
           test/unit/src/Compile/CompileQueue.test.mjs
           test/unit/src/Compile/CompileManager.test.mjs
           modules/iitmandi-templates/test/unit/src
+          modules/template-gallery/test/unit
           modules/github-sync/test/unit
           test/unit/src/Email
           test/unit/src/Spelling
