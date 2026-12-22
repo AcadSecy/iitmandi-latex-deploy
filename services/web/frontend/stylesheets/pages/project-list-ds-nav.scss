@@ -361,7 +361,10 @@ body {
     .project-ds-nav-main {
       display: flex;
       flex-direction: column;
-      min-height: 100%;
+
+      // Take the height the footer leaves. A min-height of 100% would put the
+      // footer below the fold, so that a short list scrolls too.
+      flex: 1 0 auto;
       padding: var(--spacing-08) var(--spacing-06);
 
       @include media-breakpoint-up(md) {
@@ -457,6 +460,8 @@ body {
       }
 
       .project-ds-nav-content {
+        display: flex;
+        flex-direction: column;
         flex-grow: 1;
         overflow-y: auto;
         position: relative;
@@ -465,6 +470,11 @@ body {
         @include media-breakpoint-up(md) {
           border-top-left-radius: var(--border-radius-large);
           border-top: 1px solid var(--border-divider-themed);
+        }
+
+        // On a phone the footer can be taller than its min-height
+        > footer {
+          flex-shrink: 0;
         }
       }
 
