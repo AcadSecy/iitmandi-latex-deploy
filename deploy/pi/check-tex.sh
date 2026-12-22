@@ -138,6 +138,15 @@ check_doc hindi xelatex "NotoSansDevanagari-Regular NotoSansDevanagari-Bold Noto
   '\newfontfamily\kokila[Script=Devanagari]{Kokila}' '\begin{document}' \
   '\texthindi{नमस्ते \textbf{दुनिया}} {\kokila नमस्ते}' '\end{document}'
 
+# A Hindi heading added to the thesis and project report as the help page says
+for id in thesis project-report; do
+  cp -r "$ROOT/$id" "$ROOT/hindi-$id-xelatex"
+  rm -f "$ROOT/hindi-$id-xelatex"/output.*
+  check_doc "hindi-$id" xelatex NotoSansDevanagari-Bold "" "a Hindi heading in the $id template" \
+    "$(sed -e 's/^\\documentclass.*/&\n\\usepackage{polyglossia}\n\\setotherlanguage{hindi}\n\\newfontfamily\\devanagarifont[Script=Devanagari]{Mangal}/' \
+      -e 's/^\\end{document}/\\chapter{\\texthindi{परिचय}}\n&/' "$ROOT/$id/main.tex")"
+done
+
 # .eps figures, which Ghostscript turns into PDF
 for engine in pdflatex xelatex; do
   check_doc eps "$engine" "" FIGURE "an .eps figure is included" \
