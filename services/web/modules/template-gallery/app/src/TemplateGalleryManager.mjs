@@ -45,7 +45,15 @@ async function editTemplate({ templateId, updates }) {
   return updates
 }
 
+// Both values become path segments of filestore URLs.
+function assertTemplateFileIds(templateId, version) {
+  if (!/^[a-f0-9]{24}$/i.test(templateId) || !/^[0-9]+$/.test(version)) {
+    throw new OError('Invalid template ID or version', { status: 404 })
+  }
+}
+
 async function deleteTemplate({ templateId, version }) {
+  assertTemplateFileIds(templateId, version)
   await deleteTemplateAssets(templateId, version, true)
 }
 
@@ -90,9 +98,7 @@ async function createTemplateFromProject({ projectId, userId, templateSource }) 
 }
 
 async function fetchTemplatePreview({ templateId, version, style }) {
-  if (!templateId || !version) {
-    throw new OError('Template ID and version are required', { status: 404 })
-  }
+  assertTemplateFileIds(templateId, version)
   const styleParam = style ? `style=${style}` : ''
   const isImage = (style === 'preview' || style === 'thumbnail')
 
