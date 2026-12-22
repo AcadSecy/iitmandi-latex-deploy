@@ -20,17 +20,15 @@ const ExportDocumentErrorToast = ({ data }: { data?: any }) => {
         i18nKey="the_document_contains_formatting_we_werent_able_to_convert"
         components={[
           // eslint-disable-next-line react/jsx-key, jsx-a11y/anchor-has-content
-          <a
-            href="/learn"
-            target="_BLANK"
-            rel="noopener noreferrer"
-          />,
+          <a href="/learn" target="_BLANK" rel="noopener noreferrer" />,
         ]}
       />
       {errorMessage && (
         <details>
           <summary>{t('conversion_error_details')}</summary>
-          <pre className="export-document-error-details">
+          {/* the keyboard scrolls it */}
+          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+          <pre className="export-document-error-details" tabIndex={0}>
             <code>{errorMessage}</code>
           </pre>
         </details>

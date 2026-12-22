@@ -94,3 +94,14 @@ $stripe-width: 20px;
     font-size: var(--font-size-04);
   }
 }
+
+// The menu scrolls on a short screen, such as a phone held sideways, where its
+// last items were out of reach. The space kept free is the toolbars above it.
+.compile-button-group .dropdown-menu {
+  max-height: calc(100dvh - 88px);
+  overflow-y: auto;
+
+  @include media-breakpoint-down(md) {
+    max-height: calc(100dvh - 208px);
+  }
+}
