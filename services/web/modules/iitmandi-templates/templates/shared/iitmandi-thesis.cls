@@ -40,6 +40,14 @@
   \RequirePackage{amssymb}
 \else
   \RequirePackage{newtxtext}
+  % newtxtext makes its font features, including Extension=.otf, the default
+  % for every font. Keep them for the main font only.
+  \@ifpackageloaded{fontspec}{%
+    \defaultfontfeatures{}%
+    \defaultfontfeatures+[\rmfamily]{Ligatures=TeX,
+      SmallCapsFeatures={RawFeature=+pcap}, RawFeature=-ss05,
+      \ifluatex Renderer=Basic,\fi}%
+  }{}
   \RequirePackage{newtxmath}
   % newtxmath provides the AMS symbols; loading amssymb or amsfonts after it
   % fails, so treat them as loaded.
