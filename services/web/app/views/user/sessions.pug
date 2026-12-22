@@ -12,54 +12,54 @@ block content
 						h1 #{translate("your_sessions")}
 
 					if currentSession.ip_address && currentSession.session_created
-						h3 #{translate("current_session")}
+						h2.h3 #{translate("current_session")}
 						div
 							table.table.table-striped
 								thead
 									tr
 										th #{translate("ip_address")}
 										th #{translate("session_created_at")}
+								tbody
 									tr
 										td #{currentSession.ip_address}
 										td #{moment(currentSession.session_created).utc().format('Do MMM YYYY, h:mm a')} UTC
 
-					h3 #{translate("other_sessions")}
-					div
-						p.small
-							| !{translate("clear_sessions_description")}
-
+					h2.h3 #{translate("other_sessions")}
 					form(data-ol-async-form action='/user/sessions/clear' method='POST')
 						input(name='_csrf' type='hidden' value=csrfToken)
 						div(data-ol-not-sent)
 							if sessions.length == 0
-								p.text-center
+								p
 									| #{translate("no_other_sessions")}
 
 							if sessions.length > 0
+								p.small
+									| !{translate("clear_sessions_description")}
+
 								table.table.table-striped
 									thead
 										tr
 											th #{translate("ip_address")}
 											th #{translate("session_created_at")}
-									each session in sessions
-										tr
-											td #{session.ip_address}
-											td #{moment(session.session_created).utc().format('Do MMM YYYY, h:mm a')} UTC
+									tbody
+										each session in sessions
+											tr
+												td #{session.ip_address}
+												td #{moment(session.session_created).utc().format('Do MMM YYYY, h:mm a')} UTC
 
 								p.actions
-									.text-center
-										button.btn.btn-lg.btn-primary(
-											type='submit'
-											data-ol-disable-inflight
-										)
-											span(data-ol-inflight='idle') #{translate('clear_sessions')}
-											span(hidden data-ol-inflight='pending') #{translate("processing")}…
+									button.btn.btn-primary(
+										type='submit'
+										data-ol-disabled-inflight
+									)
+										span(data-ol-inflight='idle') #{translate('clear_sessions')}
+										span(hidden data-ol-inflight='pending') #{translate("processing")}…
 
 						div(hidden data-ol-sent)
-							p.text-center
+							p
 								| #{translate("no_other_sessions")}
 
-							p.text-success.text-center
+							p.text-success
 								| #{translate('clear_sessions_success')}
 					.page-separator
 					.d-flex.flex-wrap.gap-3

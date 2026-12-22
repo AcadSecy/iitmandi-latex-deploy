@@ -9,7 +9,7 @@ block body
 			.container.full-height
 				.error-container.full-height
 					.error-details
-						p.error-status Something went wrong, sorry.
+						h1.error-status Something went wrong, sorry.
 						if settings.statusPageUrl
 							p.error-description Our staff are probably looking into this, but if it continues, please check our status page at
 								|
@@ -21,9 +21,10 @@ block body
 								a(href='mailto:' + settings.adminEmail target='_blank') #{settings.adminEmail}
 								| .
 						else
-							| If the problem persists, please contact us at
-							|
-							a(href='mailto:' + settings.adminEmail target='_blank') #{settings.adminEmail}
-							| .
+							p.error-description
+								| If the problem persists, please contact us at
+								|
+								a(href='mailto:' + settings.adminEmail target='_blank') #{settings.adminEmail}
+								| .
 						p.error-actions
 							a.error-btn(href='/') Home

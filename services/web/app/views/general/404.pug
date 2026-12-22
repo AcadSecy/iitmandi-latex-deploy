@@ -6,9 +6,15 @@ block vars
 block content
 	main#main-content.content
 		.container
-			.error-container
+			.error-container.text-page
 				.error-details
 					h1.error-status #{translate("not_found")}
 					p.error-description #{translate("cant_find_page")}
 					p.error-actions
-						a.error-btn(href='/') Home
+						if getSessionUser()
+							a.btn.btn-primary(href='/project') #{translate("back_to_your_projects")}
+							a.btn.btn-secondary(href='/learn') #{translate("help")}
+							if settings.nav && (settings.nav.left_footer || []).some(link => link.url === '/report-problem')
+								a.btn.btn-secondary(href='/report-problem') #{translate("report_a_problem")}
+						else
+							a.error-btn(href='/') Home
