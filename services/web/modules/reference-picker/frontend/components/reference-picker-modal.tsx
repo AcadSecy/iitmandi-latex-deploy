@@ -99,7 +99,6 @@ export default function ReferencePickerModal({
   const [results, setResults] = useState<ReferenceHit[]>([])
   const [knownKeys, setKnownKeys] = useState<Set<string>>(() => new Set())
 
-  const pendingInitialKeysRef = useRef<string[]>([])
   const requestIdRef = useRef(0)
   const searchFnRef = useRef(searchLocalReferences)
 
@@ -115,33 +114,30 @@ export default function ReferencePickerModal({
   useEffect(() => {
     if (!show) return
 
-    requestIdRef.current++
-
+    let closed = false
     setQuery('')
-    setSelectedKeys([])
+    // At once, not with the results: with no key selected, Replace would remove
+    // the citation it was opened on
+    setSelectedKeys([...initialKeys])
     setResults([])
-
-    pendingInitialKeysRef.current = [...initialKeys]
 
     const requestId = ++requestIdRef.current
 
     const perform = async () => {
       const r = await searchFnRef.current('')
 
-      if (requestId !== requestIdRef.current) return
+      if (closed) return
 
-      setResults(r.hits)
-
-      const known = new Set(r.hits.map(h => h._source.EntryKey))
-      setKnownKeys(known)
-
-      if (pendingInitialKeysRef.current.length > 0) {
-        setSelectedKeys([...pendingInitialKeysRef.current])
-        pendingInitialKeysRef.current = []
-      }
+      setKnownKeys(new Set(r.hits.map(h => h._source.EntryKey)))
+      // clearing an earlier search starts a request of its own, below
+      if (requestId === requestIdRef.current) setResults(r.hits)
     }
 
     perform()
+
+    return () => {
+      closed = true
+    }
   }, [show, initialKeys])
 
   useEffect(() => {

@@ -5,6 +5,9 @@
 %%   report      project report (DP, ISTP, MTP, M.Tech or M.Sc project) instead of a thesis
 %%   twoside     two-sided printing (default: one-sided)
 %%   cmfont      keep Computer Modern instead of Times
+%%   10pt, 11pt  font size (default: 12pt)
+%%   letterpaper, legalpaper, a5paper, b5paper
+%%               paper size (default: a4paper)
 %%   draft, ...  any other option is passed to the standard report class
 %%
 %% The layout follows theses submitted at IIT Mandi: A4, 12 pt, 1.5 line spacing,
@@ -21,13 +24,21 @@
 \newif\if@iitmcmfont
 \DeclareOption{report}{\@iitmreporttrue}
 \DeclareOption{cmfont}{\@iitmcmfonttrue}
+\newcommand*\@iitmsize{12pt}
+\newcommand*\@iitmpaper{a4paper}
+\@for\@iitmoption:=10pt,11pt,12pt\do{%
+  \@expandtwoargs\DeclareOption{\@iitmoption}{\noexpand\edef\noexpand\@iitmsize{\noexpand\CurrentOption}}}
+\@for\@iitmoption:=a4paper,a5paper,b5paper,letterpaper,legalpaper\do{%
+  \@expandtwoargs\DeclareOption{\@iitmoption}{\noexpand\edef\noexpand\@iitmpaper{\noexpand\CurrentOption}}}
 \DeclareOption*{\PassOptionsToClass{\CurrentOption}{report}}
 \ProcessOptions\relax
 
-\LoadClass[12pt,a4paper]{report}
+\PassOptionsToClass{\@iitmsize,\@iitmpaper}{report}
+\LoadClass{report}
 
 %% ---------------------------------------------------------------- layout
-\RequirePackage[a4paper,left=30mm,right=25mm,top=25mm,bottom=25mm,
+\PassOptionsToPackage{\@iitmpaper}{geometry}
+\RequirePackage[left=30mm,right=25mm,top=25mm,bottom=25mm,
   headheight=15pt,footskip=12mm]{geometry}
 \RequirePackage{setspace}
 \setstretch{1.5}

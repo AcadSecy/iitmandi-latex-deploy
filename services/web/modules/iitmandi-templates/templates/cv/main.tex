@@ -25,8 +25,8 @@
 
 %% \entry{title}{right-aligned date}{subtitle}
 \newcommand{\entry}[3]{%
-  \textbf{#1}\hfill{\small #2}\\
-  \ifx\relax#3\relax\else{\small\itshape #3}\\\fi}
+  \textbf{#1}\hfill{\small #2}%
+  \ifx\relax#3\relax\else\\{\small\itshape #3}\fi\par}
 
 \begin{document}
 
