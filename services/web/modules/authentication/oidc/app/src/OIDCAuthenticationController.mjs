@@ -32,13 +32,15 @@ const OIDCAuthenticationController = {
     } else {
       delete req.session.intent
     }
-    passport.authenticate('openidconnect')(req, res, next)
+    // ?auto: the login page sent the browser here, nobody clicked
+    const quick = req.query.auto !== undefined
+    passport.authenticate('openidconnect', { quick })(req, res, next)
   },
 
   passportLoginCallback(req, res, next) {
     const { code, error, state } = req.query
     if (code == null && error == null) {
-      // With OVERLEAF_OIDC_RESPONSE_MODE=fragment the answer is in the URL
+      // With OVERLEAF_OIDC_RESPONSE_TYPE=code id_token the answer is in the URL
       // fragment, which only the browser sees: this page sends on the code.
       res.setHeader('Cache-Control', 'no-store')
       res.setHeader('Referrer-Policy', 'no-referrer')

@@ -164,15 +164,21 @@ identity by hand.
   address later belongs to another Google account, sign-in is refused until an
   administrator has checked who owns the projects.
 - Accounts with an app password, such as the administrators', still sign in
-  under **Log in with a password instead**. Keep one tested administrator
+  at `/login?local=1`, which no page links to. Keep one tested administrator
   password: it is the way in if Google cannot be reached.
+- With `OVERLEAF_OIDC_AUTO_LOGIN=true` the login page goes on to Google by
+  itself, without the account chooser. It waits for a click after a log out and
+  after a refused sign-in.
 - An account whose email is stored with capital letters is refused until the
   stored address is put in lower case.
 - LDAP accounts whose stored email is not their Google address get a new, empty
   account. Compare the addresses before switching.
 - The Institute proxy answers 403 to Google's usual return address, because its
-  `scope` value contains `https://`. `OVERLEAF_OIDC_RESPONSE_MODE=fragment`
-  keeps it in the browser, and a small page passes on only the code.
+  `scope` value contains `userinfo.profile`, which looks like a system file.
+  `OVERLEAF_OIDC_RESPONSE_TYPE=code id_token` keeps the answer in the browser,
+  and a small page passes on only the code. `OVERLEAF_OIDC_RESPONSE_MODE` alone
+  does not: Google ignores it after its consent screen. If sign-in fails there,
+  `OVERLEAF_OIDC_SCOPE=email` also gets past the proxy, but without names.
 
 `bash deploy/server/google-signin-test/run.sh IMAGE` checks all this end to end
 against a stand-in for Google; CI runs it on each built image.

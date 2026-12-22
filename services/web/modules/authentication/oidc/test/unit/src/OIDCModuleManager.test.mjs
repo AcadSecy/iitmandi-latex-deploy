@@ -51,15 +51,16 @@ describe('OIDCModuleManager', function () {
       return passport.use.firstCall?.args[0]
     }
     // The query of the first redirect to the provider
-    ctx.request = () => {
+    ctx.request = options => {
       const strategy = ctx.setup()
       strategy.redirect = sinon.stub()
       strategy.error = error => {
         throw error
       }
       ctx.session = {}
-      strategy.authenticate({ query: {}, session: ctx.session }, {})
-      return new URL(strategy.redirect.firstCall.args[0]).searchParams
+      const redirect = strategy.redirect
+      strategy.authenticate({ query: {}, session: ctx.session }, options ?? {})
+      return new URL(redirect.firstCall.args[0]).searchParams
     }
   })
 
@@ -98,6 +99,14 @@ describe('OIDCModuleManager', function () {
         updateUserDetailsOnLogin: undefined,
       })
     })
+  })
+
+  it('goes on to the provider by itself only if told to', function (ctx) {
+    ctx.Manager.initSettings()
+    expect(ctx.settings.oidc.autoLogin).to.equal(false)
+    ctx.env({ AUTO_LOGIN: 'true' })
+    ctx.Manager.initSettings()
+    expect(ctx.settings.oidc.autoLogin).to.equal(true)
   })
 
   it('requires an organisation only if one is configured', function (ctx) {
@@ -174,6 +183,23 @@ describe('OIDCModuleManager', function () {
       for (const name of ['response_mode', 'prompt', 'hd']) {
         expect(query.has(name)).to.equal(false)
       }
+    })
+
+    it('asks for the configured kind of answer', function (ctx) {
+      ctx.env({ RESPONSE_TYPE: 'code id_token' })
+      const query = ctx.request()
+      expect(query.get('response_type')).to.equal('code id_token')
+      expect(query.get('scope')).to.equal('openid profile email')
+      expect(query.get('nonce')).to.have.length.above(15)
+    })
+
+    it('leaves out the account chooser when nobody clicked', function (ctx) {
+      ctx.env({ PROMPT: 'select_account', HOSTED_DOMAIN: '*' })
+      expect(ctx.request({ quick: true }).has('prompt')).to.equal(false)
+      expect(ctx.request({ quick: true }).get('hd')).to.equal('*')
+      expect(ctx.request({ quick: false }).get('prompt')).to.equal(
+        'select_account'
+      )
     })
 
     it('has a nonce and a state that the session keeps', function (ctx) {

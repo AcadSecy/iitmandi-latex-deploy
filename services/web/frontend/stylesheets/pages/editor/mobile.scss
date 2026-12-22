@@ -131,9 +131,9 @@
         flex: 1 1 120px;
         min-width: max-content;
         flex-wrap: nowrap;
-        gap: 3px;
+        gap: var(--spacing-04);
         align-items: center;
-        justify-content: space-between;
+        justify-content: flex-start;
       }
 
       .menu-bar-toggle {
@@ -374,6 +374,10 @@
     .outline-header-expand-collapse-btn,
     .outline-item-link {
       min-height: 44px;
+    }
+
+    .file-tree-entity-button {
+      align-items: center;
     }
 
     .file-tree-entity-button .item-name {

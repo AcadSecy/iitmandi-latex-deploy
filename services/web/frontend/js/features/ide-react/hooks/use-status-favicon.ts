@@ -5,6 +5,9 @@ import getMeta from '@/utils/meta'
 
 const RESET_AFTER_MS = 5_000
 
+// As in _metadata.pug: raise it when an icon changes
+const ICON_VERSION = '?v=2'
+
 const COMPILE_ICONS = {
   ERROR: 'favicon-error.svg',
   COMPILING: 'favicon-compiling.svg',
@@ -27,7 +30,9 @@ const removeFavicon = () => {
     "link[rel='icon']"
   ) as NodeListOf<HTMLLinkElement>
   existingFavicons.forEach(favicon => {
-    if (favicon.href.endsWith('.svg')) favicon.parentNode?.removeChild(favicon)
+    if (new URL(favicon.href).pathname.endsWith('.svg')) {
+      favicon.parentNode?.removeChild(favicon)
+    }
   })
 }
 
@@ -35,7 +40,8 @@ const updateFavicon = (status: CompileStatus = 'UNCOMPILED') => {
   removeFavicon()
   const linkElement = document.createElement('link')
   linkElement.rel = 'icon'
-  linkElement.href = getMeta('ol-baseAssetPath') + COMPILE_ICONS[status]
+  linkElement.href =
+    getMeta('ol-baseAssetPath') + COMPILE_ICONS[status] + ICON_VERSION
   linkElement.type = 'image/svg+xml'
   linkElement.setAttribute('data-compile-status', 'true')
   document.head.appendChild(linkElement)

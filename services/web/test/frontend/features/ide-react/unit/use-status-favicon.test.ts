@@ -78,25 +78,25 @@ describe('useStatusFavicon', function () {
   it('updates favicon to reflect status: UNCOMPILED', function () {
     setCompilation({ uncompiled: true, compiling: false, error: false })
     renderHook(() => useStatusFavicon())
-    expect(getCurrentFaviconHref()).to.include('/favicon.svg')
+    expect(getCurrentFaviconHref()).to.include('/favicon.svg?v=2')
   })
 
   it('updates favicon to reflect status: COMPILING', function () {
     setCompilation({ uncompiled: false, compiling: true, error: false })
     renderHook(() => useStatusFavicon())
-    expect(getCurrentFaviconHref()).to.include('/favicon-compiling.svg')
+    expect(getCurrentFaviconHref()).to.include('/favicon-compiling.svg?v=2')
   })
 
   it('updates favicon to reflect status: COMPILED', function () {
     setCompilation({ uncompiled: false, compiling: false, error: false })
     renderHook(() => useStatusFavicon())
-    expect(getCurrentFaviconHref()).to.include('/favicon-compiled.svg')
+    expect(getCurrentFaviconHref()).to.include('/favicon-compiled.svg?v=2')
   })
 
   it('updates favicon to reflect status: ERROR', function () {
     setCompilation({ uncompiled: false, compiling: false, error: true })
     renderHook(() => useStatusFavicon())
-    expect(getCurrentFaviconHref()).to.include('/favicon-error.svg')
+    expect(getCurrentFaviconHref()).to.include('/favicon-error.svg?v=2')
   })
 
   it('keeps the COMPILED favicon for 5 seconds when the window is active', function () {
@@ -104,11 +104,11 @@ describe('useStatusFavicon', function () {
     const { rerender } = renderHook(() => useStatusFavicon())
     setHidden(false)
     rerender()
-    expect(getCurrentFaviconHref()).to.include('/favicon-compiled.svg')
+    expect(getCurrentFaviconHref()).to.include('/favicon-compiled.svg?v=2')
     clock.tick(4500)
-    expect(getCurrentFaviconHref()).to.include('/favicon-compiled.svg')
+    expect(getCurrentFaviconHref()).to.include('/favicon-compiled.svg?v=2')
     clock.tick(1000)
-    expect(getCurrentFaviconHref()).to.include('/favicon.svg')
+    expect(getCurrentFaviconHref()).to.include('/favicon.svg?v=2')
   })
 
   it('keeps the COMPILED favicon forever when the window is hidden', function () {
@@ -117,20 +117,20 @@ describe('useStatusFavicon', function () {
     setHidden(true)
     rerender()
 
-    expect(getCurrentFaviconHref()).to.include('/favicon-compiled.svg')
+    expect(getCurrentFaviconHref()).to.include('/favicon-compiled.svg?v=2')
     clock.tick(90000)
-    expect(getCurrentFaviconHref()).to.include('/favicon-compiled.svg')
+    expect(getCurrentFaviconHref()).to.include('/favicon-compiled.svg?v=2')
   })
 
   it('should only have one favicon element at a time', function () {
     setCompilation({ uncompiled: true, compiling: false, error: false })
     const { rerender } = renderHook(() => useStatusFavicon())
     expect(getFaviconElements()).to.have.length(1)
-    expect(getCurrentFaviconHref()).to.include('/favicon.svg')
+    expect(getCurrentFaviconHref()).to.include('/favicon.svg?v=2')
 
     setCompilation({ uncompiled: false, compiling: true, error: false })
     rerender()
     expect(getFaviconElements()).to.have.length(1)
-    expect(getCurrentFaviconHref()).to.include('/favicon-compiling.svg')
+    expect(getCurrentFaviconHref()).to.include('/favicon-compiling.svg?v=2')
   })
 })

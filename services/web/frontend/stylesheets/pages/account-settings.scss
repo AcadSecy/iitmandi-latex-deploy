@@ -1,3 +1,9 @@
+// The card has no visible edge, so its padding only moved the page out of line
+// with the others
+.account-settings-card > .card-body {
+  padding: 0;
+}
+
 .affiliations-table {
   table-layout: fixed;
 }

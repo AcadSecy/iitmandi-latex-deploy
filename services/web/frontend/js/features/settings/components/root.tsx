@@ -42,7 +42,7 @@ function SettingsPageRoot() {
   return (
     <div className="container">
       <OLRow>
-        <OLCol xl={{ span: 10, offset: 1 }}>
+        <OLCol lg={{ span: 10, offset: 1 }} xl={{ span: 8, offset: 2 }}>
           {isReady ? <SettingsPageContent /> : null}
         </OLCol>
       </OLRow>
@@ -56,7 +56,7 @@ function SettingsPageContent() {
   const inNotificationsSplitTest = isSplitTestEnabled('email-notifications')
   return (
     <UserProvider>
-      <OLPageContentCard>
+      <OLPageContentCard className="account-settings-card">
         <div className="page-header">
           <h1>{t('account_settings')}</h1>
         </div>

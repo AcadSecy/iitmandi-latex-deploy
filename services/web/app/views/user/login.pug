@@ -67,8 +67,6 @@ block content
 						else
 							h1 #{translate("log_in")} 
 					if oidcEnabled
-						//- Google (or another provider) comes first; the password form is
-						//- for the few local accounts, such as the administrators'
 						if signinError
 							.notification-list
 								.notification.notification-type-error(role='alert')
@@ -85,10 +83,13 @@ block content
 								span(hidden data-ol-inflight='pending') #{translate("logging_in")}…
 						if login_support_text
 							p.text-center(style='margin-top: 20px;') !{login_support_text}
-						details(style='margin-top: 30px;')
-							summary #{translate("login_with_local_account")}
-							div(style='margin-top: 20px;')
-								+loginForm
+						//- Only at /login?local=1: the way in for the administrators'
+						//- local accounts when the provider cannot be reached
+						if getReqQueryParam('local') !== undefined
+							details(open style='margin-top: 30px;')
+								summary #{translate("login_with_local_account")}
+								div(style='margin-top: 20px;')
+									+loginForm
 					else
 						+loginForm
 					if settings.saml && settings.saml.enable

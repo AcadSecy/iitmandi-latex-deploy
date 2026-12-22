@@ -328,6 +328,49 @@ describe('UserPagesController', function () {
       })
     })
 
+    describe('when the login page goes on to the identity provider', function () {
+      beforeEach(function (ctx) {
+        ctx.settings.oidc = { enable: true, autoLogin: true }
+        ctx.SessionManager.isUserLoggedIn = sinon.stub().returns(false)
+        ctx.res.redirect = sinon.stub()
+        ctx.open = query => {
+          ctx.req.query = query
+          ctx.UserPagesController.loginPage(ctx.req, ctx.res)
+          return ctx.res.redirect.lastCall?.args[0]
+        }
+      })
+
+      afterEach(function (ctx) {
+        delete ctx.settings.oidc
+      })
+
+      it('sends the browser there', function (ctx) {
+        expect(ctx.open({})).to.equal('/oidc/login?auto=1')
+      })
+
+      it('sends someone who is signed in to their projects', function (ctx) {
+        ctx.SessionManager.isUserLoggedIn.returns(true)
+        expect(ctx.open({})).to.equal('/project')
+      })
+
+      for (const query of [
+        { signin_error: 'failed' },
+        { signed_out: '1' },
+        { local: '1' },
+      ]) {
+        it(`waits for a click with ${JSON.stringify(query)}`, function (ctx) {
+          expect(ctx.open(query)).to.equal(undefined)
+          expect(ctx.res.renderedTemplate).to.equal('user/login')
+        })
+      }
+
+      it('waits for a click unless it is configured', function (ctx) {
+        ctx.settings.oidc.autoLogin = false
+        expect(ctx.open({})).to.equal(undefined)
+        expect(ctx.res.renderedTemplate).to.equal('user/login')
+      })
+    })
+
     describe('request validation', function () {
       beforeEach(function (ctx) {
         // a bracketed query param (e.g. ?redir[foo]=bar) parses to a nested

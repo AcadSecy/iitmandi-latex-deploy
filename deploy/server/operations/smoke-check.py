@@ -544,7 +544,8 @@ class Account:
         return not self.problem
 
     def _sign_in(self):
-        r = self.client.request('GET', self.base + '/login')
+        # ?local: with Google sign-in, /login alone goes on to Google
+        r = self.client.request('GET', self.base + '/login?local=1')
         match = CSRF.search(r.text) if r.status == 200 else None
         if not match:
             raise SessionFailure('login page: ' + r.describe())
