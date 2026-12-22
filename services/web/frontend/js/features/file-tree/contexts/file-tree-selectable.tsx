@@ -13,7 +13,7 @@ import {
 } from 'react'
 import classNames from 'classnames'
 import _ from 'lodash'
-import { findInTree, findInTreeOrThrow } from '../util/find-in-tree'
+import { findInTree } from '../util/find-in-tree'
 import { useFileTreeData } from '../../../shared/context/file-tree-data-context'
 import { useProjectContext } from '../../../shared/context/project-context'
 import { useLayoutContext } from '../../../shared/context/layout-context'
@@ -301,26 +301,6 @@ export function useSelectableEntity(id: string, type: string) {
     [fileTreeData, selectedEntityIds]
   )
 
-  const chooseView = useCallback(() => {
-    for (const id of selectedEntityIds) {
-      const selectedEntity = findInTreeOrThrow(fileTreeData, id)
-
-      if (selectedEntity.type === 'doc') {
-        return 'editor'
-      }
-
-      if (selectedEntity.type === 'fileRef') {
-        return 'file'
-      }
-
-      if (selectedEntity.type === 'folder') {
-        return view
-      }
-    }
-
-    return null
-  }, [fileTreeData, selectedEntityIds, view])
-
   const handleEvent = useCallback(
     (ev: any) => {
       ev.stopPropagation()
@@ -341,8 +321,6 @@ export function useSelectableEntity(id: string, type: string) {
         setView('file')
       } else if (type === 'doc') {
         setView('editor')
-      } else if (type === 'folder') {
-        setView(chooseView())
       }
     },
     [
@@ -353,7 +331,6 @@ export function useSelectableEntity(id: string, type: string) {
       setView,
       type,
       buildSelectedRange,
-      chooseView,
     ]
   )
 
