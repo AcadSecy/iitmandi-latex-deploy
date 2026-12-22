@@ -177,6 +177,11 @@ jobs:
       - name: Campus LDAP sign-in and account isolation in the built image
         run: bash deploy/server/campus-ldap-test/run.sh "$IMAGE:$GITHUB_SHA"
 
+      # Sign-in through the built image with a stand-in for Google: new and
+      # existing accounts, refusals, log out, and no secret in the logs.
+      - name: Google sign-in in the built image
+        run: bash deploy/server/google-signin-test/run.sh "$IMAGE:$GITHUB_SHA"
+
       # Compile every template in the same sandbox image the server uses.
       - name: Every template compiles in the compile image
         run: |

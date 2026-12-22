@@ -5,20 +5,39 @@ import PermissionsManager from '../../../../../app/src/Features/Authorization/Pe
 import OIDCAuthenticationController from './OIDCAuthenticationController.mjs'
 import { Strategy as OIDCStrategy } from 'passport-openidconnect'
 
+const PROVIDER_TIMEOUT_MS = 10000
+
+function isJsonObject(body) {
+  try {
+    const value = JSON.parse(body)
+    return value !== null && typeof value === 'object' && !Array.isArray(value)
+  } catch {
+    return false
+  }
+}
+
 const OIDCModuleManager = {
   initSettings() {
     let providerId = process.env.OVERLEAF_OIDC_PROVIDER_ID || 'oidc'
     Settings.oidc = {
       enable: true,
-      providerId:   providerId,
-      identityServiceName: process.env.OVERLEAF_OIDC_IDENTITY_SERVICE_NAME || `Log in with ${Settings.oauthProviders[providerId].name}`,
-      attUserId:    process.env.OVERLEAF_OIDC_USER_ID_FIELD || 'id',
-      attAdmin:     process.env.OVERLEAF_OIDC_IS_ADMIN_FIELD,
-      valAdmin:     process.env.OVERLEAF_OIDC_IS_ADMIN_FIELD_VALUE,
-      updateUserDetailsOnLogin: boolFromEnv(process.env.OVERLEAF_OIDC_UPDATE_USER_DETAILS_ON_LOGIN),
-      allowedOIDCEmailDomains: process.env.OVERLEAF_OIDC_ALLOWED_EMAIL_DOMAINS === undefined
-        ? null
-        : process.env.OVERLEAF_OIDC_ALLOWED_EMAIL_DOMAINS.split(',').map(s => s.trim()).filter(Boolean),
+      providerId: providerId,
+      identityServiceName:
+        process.env.OVERLEAF_OIDC_IDENTITY_SERVICE_NAME ||
+        `Log in with ${Settings.oauthProviders[providerId].name}`,
+      attUserId: process.env.OVERLEAF_OIDC_USER_ID_FIELD || 'id',
+      attAdmin: process.env.OVERLEAF_OIDC_IS_ADMIN_FIELD,
+      valAdmin: process.env.OVERLEAF_OIDC_IS_ADMIN_FIELD_VALUE,
+      requireHostedDomain: Boolean(process.env.OVERLEAF_OIDC_HOSTED_DOMAIN),
+      updateUserDetailsOnLogin: boolFromEnv(
+        process.env.OVERLEAF_OIDC_UPDATE_USER_DETAILS_ON_LOGIN
+      ),
+      allowedOIDCEmailDomains:
+        process.env.OVERLEAF_OIDC_ALLOWED_EMAIL_DOMAINS === undefined
+          ? null
+          : process.env.OVERLEAF_OIDC_ALLOWED_EMAIL_DOMAINS.split(',')
+              .map(s => s.trim().toLowerCase())
+              .filter(Boolean),
     }
   },
   passportSetup(passport, callback) {
@@ -30,16 +49,54 @@ const OIDCModuleManager = {
       clientID: process.env.OVERLEAF_OIDC_CLIENT_ID,
       clientSecret: process.env.OVERLEAF_OIDC_CLIENT_SECRET,
       callbackURL: `${Settings.siteUrl.replace(/\/+$/, '')}/oidc/login/callback`,
-      scope: process.env.OVERLEAF_OIDC_SCOPE || 'openid profile email',
+      // The strategy adds "openid" itself
+      scope: process.env.OVERLEAF_OIDC_SCOPE || 'profile email',
+      // "fragment" keeps the provider's answer away from a proxy that refuses it
+      responseMode: process.env.OVERLEAF_OIDC_RESPONSE_MODE || undefined,
+      prompt: process.env.OVERLEAF_OIDC_PROMPT || undefined,
+      nonce: true,
       passReqToCallback: true,
     }
     try {
-      passport.use(
-        new OIDCStrategy(
-          oidcOptions,
-          OIDCAuthenticationController.doPassportLogin
-        )
+      const strategy = new OIDCStrategy(
+        oidcOptions,
+        OIDCAuthenticationController.doPassportLogin
       )
+      // Google's account chooser: "*" offers only Workspace accounts. Only
+      // a hint, so OIDCIdentity checks the answer.
+      const hostedDomain = process.env.OVERLEAF_OIDC_HOSTED_DOMAIN
+      if (hostedDomain) {
+        strategy.authorizationParams = () => ({ hd: hostedDomain })
+      }
+      // The library never gives up on a provider that does not answer
+      const executeRequest = strategy._oauth2._executeRequest
+      strategy._oauth2._executeRequest = function (
+        lib,
+        options,
+        body,
+        callback
+      ) {
+        const signal = AbortSignal.timeout(PROVIDER_TIMEOUT_MS)
+        return executeRequest.call(
+          this,
+          lib,
+          { ...options, signal },
+          body,
+          callback
+        )
+      }
+      // The library throws outside any handler when user info is not JSON, for
+      // example a proxy's error page
+      const get = strategy._oauth2.get
+      strategy._oauth2.get = function (url, accessToken, callback) {
+        return get.call(this, url, accessToken, (err, body, response) => {
+          if (!err && !isJsonObject(body)) {
+            return callback(new Error('user info is not a JSON object'))
+          }
+          callback(err, body, response)
+        })
+      }
+      passport.use(strategy)
       callback(null)
     } catch (error) {
       callback(error)
@@ -47,38 +104,46 @@ const OIDCModuleManager = {
   },
   initPolicy() {
     try {
-      PermissionsManager.registerCapability('change-password', { default : true })
-      PermissionsManager.registerCapability('use-ai', { default : false })
+      PermissionsManager.registerCapability('change-password', {
+        default: true,
+      })
+      PermissionsManager.registerCapability('use-ai', { default: false })
     } catch (error) {
       logger.info({}, error.message)
     }
     const oidcPolicyValidator = async ({ user, subscription }) => {
-// If user is not logged in, user.externalAuth is undefined,
-// in this case allow to change password if the user has a hashedPassword
-      return user.externalAuth === 'oidc' || (user.externalAuth === undefined && !user.hashedPassword)
+      // If user is not logged in, user.externalAuth is undefined,
+      // in this case allow to change password if the user has a hashedPassword
+      return (
+        user.externalAuth === 'oidc' ||
+        (user.externalAuth === undefined && !user.hashedPassword)
+      )
     }
     try {
-    PermissionsManager.registerPolicy(
-      'oidcPolicy',
-      { 'change-password' : false },
-      { validator: oidcPolicyValidator }
-    )
+      PermissionsManager.registerPolicy(
+        'oidcPolicy',
+        { 'change-password': false },
+        { validator: oidcPolicyValidator }
+      )
     } catch (error) {
       logger.info({}, error.message)
     }
   },
 
   getGroupPolicyForUser(user, callback) {
-    PermissionsManager.promises.getUserValidationStatus({
-      user,
-      groupPolicy : { 'oidcPolicy' : true },
-      subscription : null
-    }).then(userValidationMap => {
-      let groupPolicy = Object.fromEntries(userValidationMap)
-      callback(null, { groupPolicy })
-    }).catch(error => {
-      callback(error)
-    })
+    PermissionsManager.promises
+      .getUserValidationStatus({
+        user,
+        groupPolicy: { oidcPolicy: true },
+        subscription: null,
+      })
+      .then(userValidationMap => {
+        let groupPolicy = Object.fromEntries(userValidationMap)
+        callback(null, { groupPolicy })
+      })
+      .catch(error => {
+        callback(error)
+      })
   },
 }
 

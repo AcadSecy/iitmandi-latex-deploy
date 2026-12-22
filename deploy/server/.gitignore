@@ -3,5 +3,7 @@ secrets.env
 site-url.env
 ldap.env
 ldap.cfg
+campus-ldap.env
+google-signin.env
 
 __pycache__/

@@ -118,6 +118,65 @@ The address must start with `https://`, or the app refuses to start. Remove
 the setting to bring back the app's own reset page, which sends a reset
 email and so needs a mail server.
 
+## Google sign-in
+
+People sign in with their IIT Mandi Google account instead of LDAP once the
+host has `compose/google-signin.env`. Without that file nothing changes, so
+the release can be deployed first and switched on later.
+
+The app needs only the name and email address of the person. In the Google
+Cloud console, with an Institute account:
+
+1. Create a project, then **Google Auth Platform › Branding**: app name
+   `IIT Mandi LaTeX`, a support address, authorised domain `iitmandi.ac.in`.
+2. **Audience:** `Internal` if both mail domains are in one Workspace
+   organisation, otherwise `External`, published to production. The scopes
+   used (`openid`, `email`, `profile`) are not sensitive.
+3. **Clients › Create client › Web application**, with the authorised redirect
+   URI `https://latex.iitmandi.ac.in/oidc/login/callback`.
+
+The app container must reach `oauth2.googleapis.com` and
+`openidconnect.googleapis.com` over HTTPS. Check before switching:
+
+```
+docker compose exec sharelatex curl -sS -m 10 -o /dev/null -w '%{http_code}\n' https://oauth2.googleapis.com/token
+docker compose exec sharelatex curl -sS -m 10 -o /dev/null -w '%{http_code}\n' https://openidconnect.googleapis.com/v1/userinfo
+```
+
+Any HTTP code is fine; a timeout is not. `OVERLEAF_SITE_URL` must be the public
+`https://` address, because Google compares the redirect URI exactly.
+
+To switch on, copy [`google-signin.env.example`](google-signin.env.example) to
+`compose/google-signin.env` (mode 0600), fill in the client ID and secret, and
+recreate only the `sharelatex` container under the deployment lock. To go back,
+remove the file and recreate the container again. If campus LDAP is used then,
+it refuses accounts made through Google until they are linked to a directory
+identity by hand.
+
+- Only verified addresses in `OVERLEAF_OIDC_ALLOWED_EMAIL_DOMAINS` may sign in,
+  checked every time. The first sign-in makes the account. The account must
+  also belong to a Google Workspace of these domains (`hd`): a personal Google
+  account made on an Institute address is refused.
+- An existing account with the same email is linked and keeps its projects and
+  admin rights. Unless it is an administrator's, its app password is removed
+  and its open sessions end. While Google sign-in is on, people cannot change
+  their email in the app to an address in these domains. After that Google's account ID decides, not the email. If the
+  address later belongs to another Google account, sign-in is refused until an
+  administrator has checked who owns the projects.
+- Accounts with an app password, such as the administrators', still sign in
+  under **Log in with a password instead**. Keep one tested administrator
+  password: it is the way in if Google cannot be reached.
+- An account whose email is stored with capital letters is refused until the
+  stored address is put in lower case.
+- LDAP accounts whose stored email is not their Google address get a new, empty
+  account. Compare the addresses before switching.
+- The Institute proxy answers 403 to Google's usual return address, because its
+  `scope` value contains `https://`. `OVERLEAF_OIDC_RESPONSE_MODE=fragment`
+  keeps it in the browser, and a small page passes on only the code.
+
+`bash deploy/server/google-signin-test/run.sh IMAGE` checks all this end to end
+against a stand-in for Google; CI runs it on each built image.
+
 ## Campus LDAP alongside test login
 
 The optional campus LDAP profile adds an **IIT Mandi account** choice to the

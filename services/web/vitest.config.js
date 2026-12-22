@@ -33,6 +33,7 @@ module.exports = defineConfig({
           name: 'Parallel',
           include: [
             'modules/*/test/unit/**/*.test.mjs',
+            'modules/authentication/*/test/unit/**/*.test.mjs',
             'test/unit/src/**/*.test.mjs',
           ],
           sequence: {

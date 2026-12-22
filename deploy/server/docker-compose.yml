@@ -36,6 +36,9 @@ services:
         required: false
       - path: campus-ldap.env
         required: false
+      # Last, so that it switches sign-in from LDAP to Google
+      - path: google-signin.env
+        required: false
     environment:
       OVERLEAF_MONGO_URL: mongodb://mongo/sharelatex
       OVERLEAF_REDIS_HOST: redis

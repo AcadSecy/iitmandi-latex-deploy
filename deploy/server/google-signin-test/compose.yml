@@ -1,0 +1,96 @@
+# The disposable stack run.sh starts. The app container is wired as in
+# ../docker-compose.yml, with the server's settings (../server.env) and Google
+# sign-in pointed at provider.mjs, which answers as google.test. No port is
+# published; the network is internal.
+name: google-signin-test
+
+x-app-image: &app-image
+  image: ${GOOGLE_TEST_IMAGE:?run.sh sets the image under test}
+  cpus: ${GOOGLE_TEST_CPUS:-2}
+
+services:
+  sharelatex:
+    <<: *app-image
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      provider:
+        condition: service_started
+    env_file:
+      - path: ../server.env
+      - path: ${GOOGLE_TEST_WORK}/secrets.env
+      - path: ${GOOGLE_TEST_WORK}/google.env
+    environment:
+      OVERLEAF_MONGO_URL: mongodb://mongo/sharelatex
+      OVERLEAF_REDIS_HOST: redis
+      REDIS_HOST: redis
+      OVERLEAF_SITE_URL: http://sharelatex
+    volumes:
+      - data:/var/lib/overleaf
+      - .:/overleaf/services/web/google-signin-test:ro
+    mem_limit: 4g
+
+  # The stand-in for Google, on port 80 as google.test
+  provider:
+    <<: *app-image
+    entrypoint: [node, /overleaf/services/web/google-signin-test/provider.mjs]
+    env_file:
+      - path: ${GOOGLE_TEST_WORK}/google.env
+    environment:
+      REDIRECT_URI: http://sharelatex/oidc/login/callback
+    volumes:
+      - .:/overleaf/services/web/google-signin-test:ro
+    networks:
+      default:
+        aliases: [google.test]
+    mem_limit: 512m
+
+  mongo:
+    image: mongo:8.0
+    command: --replSet overleaf --wiredTigerCacheSizeGB 0.5
+    environment:
+      MONGO_INITDB_DATABASE: sharelatex
+    # The replica set's member name must reach this node during first start
+    extra_hosts:
+      - mongo:127.0.0.1
+    volumes:
+      - mongo:/data/db
+      - ../mongodb-init-replica-set.js:/docker-entrypoint-initdb.d/mongodb-init-replica-set.js:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.hello().isWritablePrimary ? 0 : 1)"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+    cpus: ${GOOGLE_TEST_CPUS:-2}
+    mem_limit: 2g
+
+  redis:
+    image: redis:7.4-alpine
+    mem_limit: 256m
+
+  runner:
+    <<: *app-image
+    profiles: [test]
+    user: "${GOOGLE_TEST_UID:-0}:${GOOGLE_TEST_GID:-0}"
+    working_dir: /overleaf/services/web
+    entrypoint:
+      - node
+      - --test
+      - --test-reporter=spec
+      - --test-concurrency=1
+      - /overleaf/services/web/google-signin-test/google-signin.test.mjs
+    volumes:
+      - .:/overleaf/services/web/google-signin-test:ro
+      - ${GOOGLE_TEST_WORK}:/work
+    mem_limit: 1g
+
+volumes:
+  data:
+  mongo:
+
+networks:
+  default:
+    internal: true

@@ -1,0 +1,26 @@
+extends ../../../../../app/views/layout-website-redesign
+
+block vars
+	- isWebsiteRedesign = true
+	- metadata = { robotsNoindexNofollow: true }
+
+block content
+	main#main-content.content
+		.container
+			p.text-center #{translate("logging_in")}…
+			noscript
+				p.text-center #{translate("signin_needs_javascript")}
+	//- Sends on only what the sign-in needs. The provider also returns "scope"
+	//- and "iss", whose https:// values the Institute proxy refuses with a 403.
+	script(type='text/javascript' nonce=scriptNonce).
+		(function () {
+			var answer = new URLSearchParams(window.location.hash.slice(1))
+			var query = new URLSearchParams()
+			;['code', 'state', 'error'].forEach(function (name) {
+				if (answer.has(name)) query.set(name, answer.get(name))
+			})
+			var ok = query.has('code') || query.has('error')
+			window.location.replace(
+				ok ? window.location.pathname + '?' + query : '/login?signin_error=failed'
+			)
+		})()

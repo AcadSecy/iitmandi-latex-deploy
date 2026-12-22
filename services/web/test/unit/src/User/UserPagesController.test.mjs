@@ -151,6 +151,7 @@ describe('UserPagesController', function () {
     ctx.req = new MockRequest(vi)
     ctx.req.capabilitySet = new Set()
     ctx.req.session.user = ctx.user
+    ctx.req.user = ctx.user
     ctx.res = new MockResponse(vi)
   })
 
@@ -275,6 +276,55 @@ describe('UserPagesController', function () {
             ctx.rejectOnError(reject)
           )
         })
+      })
+    })
+
+    describe('after a refused sign-in at the identity provider', function () {
+      const signinError = (ctx, query) => {
+        ctx.req.query = query
+        ctx.UserPagesController.loginPage(ctx.req, ctx.res)
+        return ctx.res.renderedVariables.signinError
+      }
+
+      for (const reason of [
+        'account_not_allowed',
+        'account_conflict',
+        'cancelled',
+        'failed',
+      ]) {
+        it(`picks the message for ${reason}`, function (ctx) {
+          expect(signinError(ctx, { signin_error: reason })).to.equal(
+            `signin_error_${reason}`
+          )
+          expect(
+            ctx.res.renderedVariables.metadata.robotsNoindexNofollow
+          ).to.equal(true)
+        })
+      }
+
+      for (const reason of ['', '<b>x</b>', '__proto__', 'constructor']) {
+        it(`shows no message for ${JSON.stringify(reason)}`, function (ctx) {
+          expect(signinError(ctx, { signin_error: reason })).to.equal(undefined)
+        })
+      }
+
+      it('shows no message without the parameter', function (ctx) {
+        expect(signinError(ctx, {})).to.equal(undefined)
+      })
+
+      it('shows no message for a list in log mode', function (ctx) {
+        setReqValidationModeForTests('log')
+        expect(signinError(ctx, { signin_error: ['failed'] })).to.equal(
+          undefined
+        )
+        expect(ctx.res.renderedTemplate).to.equal('user/login')
+      })
+
+      it('refuses a list when validation is enforced', function (ctx) {
+        setReqValidationModeForTests('enforce')
+        expect(() => signinError(ctx, { signin_error: ['failed'] })).to.throw(
+          InvalidRequestError
+        )
       })
     })
 
@@ -600,8 +650,22 @@ describe('UserPagesController', function () {
       })
     })
 
+    it('opens for a session of a sign-in method that is now off', async function (ctx) {
+      ctx.req.user = { ...ctx.user, externalAuth: 'ldap' }
+      await new Promise((resolve, reject) => {
+        ctx.res.callback = resolve
+        ctx.UserPagesController.settingsPage(
+          ctx.req,
+          ctx.res,
+          ctx.rejectOnError(reject)
+        )
+      })
+      expect(ctx.res.renderedVariables.shouldAllowEditingDetails).to.equal(true)
+    })
+
     describe('when ldap.updateUserDetailsOnLogin is true', function () {
       beforeEach(function (ctx) {
+        ctx.req.user = { ...ctx.user, externalAuth: 'ldap' }
         ctx.settings.ldap = { updateUserDetailsOnLogin: true }
       })
 
@@ -628,6 +692,7 @@ describe('UserPagesController', function () {
 
     describe('when saml.updateUserDetailsOnLogin is true', function () {
       beforeEach(function (ctx) {
+        ctx.req.user = { ...ctx.user, externalAuth: 'saml' }
         ctx.settings.saml = { updateUserDetailsOnLogin: true }
       })
 
