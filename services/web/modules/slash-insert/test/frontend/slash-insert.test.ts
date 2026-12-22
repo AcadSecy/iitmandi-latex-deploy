@@ -858,6 +858,33 @@ describe('slash insertion transactions', function () {
     expect(undoDepth(view.state)).to.equal(0)
   })
 
+  for (const { title, doc, anchor, head, expected } of [
+    {
+      title: 'a second citation right after one',
+      doc: '\\cite{other}',
+      anchor: 12,
+      head: 12,
+      expected: '\\cite{other}\\cite{sample2026}',
+    },
+    {
+      title: 'a key when the selection runs out of a citation',
+      doc: '\\cite{other} text',
+      anchor: 11,
+      head: 15,
+      expected: '\\cite{other, sample2026} text',
+    },
+  ]) {
+    it(`inserts ${title} from the toolbar`, async function () {
+      view = new EditorView({ state: cursorState(doc) })
+      view.dispatch({ selection: { anchor, head } })
+      const screen = renderPicker()
+      act(() => openCitationPicker())
+      fireEvent.click(await screen.findByText('Sample reference'))
+      fireEvent.click(screen.getByRole('button', { name: 'Insert' }))
+      expect(view.state.doc.toString()).to.equal(expected)
+    })
+  }
+
   it('adds to the citation the cursor is in from the toolbar', async function () {
     view = new EditorView({ state: cursorState('\\cite{other}', 11) })
     const screen = renderPicker()

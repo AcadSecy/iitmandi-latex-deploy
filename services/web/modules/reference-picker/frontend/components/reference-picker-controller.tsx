@@ -93,7 +93,11 @@ export default function ReferencePickerController() {
 
       if (detail.insertFrom == null) {
         if (!view) return
-        if (getBibkeyArgumentNode(view.state, view.state.selection.main.head)) {
+        const { from, to } = view.state.selection.main
+        const keys = getBibkeyArgumentNode(view.state, from)
+        if (keys && from > keys.from && from < keys.to) {
+          // A selection that runs out of the \cite would not open the picker
+          if (to >= keys.to) view.dispatch({ selection: { anchor: from } })
           openPickerIfInCite(view)
           return
         }
