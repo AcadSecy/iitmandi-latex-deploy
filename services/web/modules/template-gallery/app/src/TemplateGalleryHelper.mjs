@@ -46,7 +46,12 @@ function _createZipStreamForProjectAsync(projectId) {
   })
 }
 
-export function validateTemplateInput({ name, descriptionMD, authorMD, license }) {
+export function validateTemplateInput({ name, descriptionMD, authorMD, license, category, language }) {
+  for (const value of [name, descriptionMD, authorMD, license, category, language]) {
+    if (value != null && typeof value !== 'string') {
+      throw new Errors.InvalidNameError('Template fields must be text.')
+    }
+  }
   if (name?.length > MAX_PROJECT_NAME_LENGTH) {
     throw new Errors.InvalidNameError(`Template title exceeds the maximum length of ${MAX_PROJECT_NAME_LENGTH} characters.`)
   }

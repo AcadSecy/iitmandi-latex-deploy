@@ -26,9 +26,21 @@ describe('TemplateGalleryManager', function () {
     vi.doMock('@overleaf/fetch-utils', () => ({
       fetchStreamWithResponse: ctx.fetchStreamWithResponse,
     }))
-    vi.doMock('../../../app/src/models/Template.mjs', () => ({ Template: {} }))
+    ctx.template = { name: 'Thesis', version: 2, owner: 'owner', save: vi.fn() }
+    ctx.Template = {
+      findById: vi.fn().mockResolvedValue(ctx.template),
+      findOne: vi.fn(() => ({ exec: async () => null })),
+    }
+    ctx.generateTemplateData = vi.fn().mockRejectedValue(new Error('stop'))
+
+    vi.doMock('../../../app/src/models/Template.mjs', () => ({
+      Template: ctx.Template,
+    }))
     vi.doMock('../../../app/src/TemplateGalleryHelper.mjs', () => ({
       deleteTemplateAssets: ctx.deleteTemplateAssets,
+      generateTemplateData: ctx.generateTemplateData,
+      renderTemplateHtmlFields: vi.fn(),
+      validateTemplateInput: vi.fn(),
     }))
     vi.doMock('../../../app/src/CleanHtml.mjs', () => ({}))
 
@@ -74,6 +86,70 @@ describe('TemplateGalleryManager', function () {
         expect(ctx.fetchStreamWithResponse).not.toHaveBeenCalled()
       })
     }
+  })
+
+  describe('editTemplate', function () {
+    it('saves only the fields the edit form has', async function (ctx) {
+      const result = await ctx.Manager.editTemplate({
+        templateId: TEMPLATE_ID,
+        updates: {
+          name: 'New name',
+          owner: 'someone-else',
+          version: 9,
+          description: '<script>alert(1)</script>',
+        },
+      })
+      expect(ctx.template).to.include({
+        name: 'New name',
+        owner: 'owner',
+        version: 2,
+      })
+      expect(ctx.template).to.not.have.property('description')
+      expect(result).to.have.all.keys('name', 'lastUpdated')
+      expect(ctx.template.save).toHaveBeenCalled()
+    })
+  })
+
+  describe('getTemplate', function () {
+    for (const [key, val] of [
+      ['$where', 'sleep(1000)'],
+      ['owner', 'someone'],
+      ['name', { $ne: '' }],
+      [['name'], ['Thesis']],
+    ]) {
+      it(`does not query ${JSON.stringify({ key, val })}`, async function (ctx) {
+        expect(await ctx.Manager.getTemplate(key, val)).to.equal(null)
+        expect(ctx.Template.findOne).not.toHaveBeenCalled()
+      })
+    }
+
+    it('queries by name', async function (ctx) {
+      await ctx.Manager.getTemplate('name', 'Thesis')
+      expect(ctx.Template.findOne).toHaveBeenCalledWith({ name: 'Thesis' })
+    })
+  })
+
+  describe('createTemplateFromProject', function () {
+    it('rejects a build ID that is a path', async function (ctx) {
+      await expect(
+        ctx.Manager.createTemplateFromProject({
+          projectId: 'project',
+          userId: 'user',
+          templateSource: { name: 'Thesis', build: '../../../other' },
+        })
+      ).to.be.rejectedWith('Invalid build ID')
+      expect(ctx.generateTemplateData).not.toHaveBeenCalled()
+    })
+
+    it('accepts a real build ID', async function (ctx) {
+      await expect(
+        ctx.Manager.createTemplateFromProject({
+          projectId: 'project',
+          userId: 'user',
+          templateSource: { name: 'Thesis', build: '19c5a1b2c3d-0123456789abcdef' },
+        })
+      ).to.be.rejectedWith('stop')
+    })
   })
 
   describe('deleteTemplate', function () {
