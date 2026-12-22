@@ -112,7 +112,7 @@ async function fetchTemplatePreview({ templateId, version, style }) {
 
   return {
     stream: Readable.from(response.body),
-    contentType: isImage ? 'image/png' :'application/pdf'
+    contentType: isImage ? 'image/png' : 'application/pdf'
   }
 }
 
