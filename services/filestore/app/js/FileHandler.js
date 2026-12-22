@@ -1,5 +1,6 @@
 import Settings from '@overleaf/settings'
 import { callbackify } from 'node:util'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import _PersistorManager from './PersistorManager.js'
 import LocalFileWriter from './LocalFileWriter.js'
@@ -208,7 +209,12 @@ async function _convertFile(bucket, originalKey, opts) {
 
 async function _writeFileToDisk(bucket, key, opts) {
   const fileStream = await PersistorManager.getObjectStream(bucket, key, opts)
-  return await LocalFileWriter.promises.writeStream(fileStream, key)
+  // The converter writes next to this file. Two styles of one file can be asked
+  // for at the same time, so each conversion needs a name of its own.
+  return await LocalFileWriter.promises.writeStream(
+    fileStream,
+    `${crypto.randomUUID()}-${key}`
+  )
 }
 
 export default FileHandler
