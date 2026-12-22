@@ -15,7 +15,7 @@ describe('Add secondary email address confirmation code email', function () {
     const emailDebugLog = spy.args.find(
       ([, msg]) => msg === 'Would send email if enabled.'
     )
-    const emailConfirmSubject = emailDebugLog[0].options.subject
+    const emailConfirmSubject = emailDebugLog[0].subject
     return emailConfirmSubject.match(/\((\d{6})\)/)[1]
   }
 

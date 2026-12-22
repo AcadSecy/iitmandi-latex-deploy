@@ -69,7 +69,11 @@ function getClient() {
     )
     client = {
       async sendMail(options) {
-        logger.info({ options }, 'Would send email if enabled.')
+        // Never the body: it can hold invite, activation and reset links
+        logger.info(
+          { subject: options.subject },
+          'Would send email if enabled.'
+        )
       },
     }
   }
