@@ -2,7 +2,7 @@ extends ../layout-marketing
 include ../_mixins/bookmarkable_tabset
 
 block content
-	#main-content.content.content-alt
+	main#main-content.content.content-alt
 		.container
 			.row
 				.col-sm-12
@@ -26,10 +26,11 @@ block content
 
 								.tab-content
 									.tab-pane.active(role='tabpanel' id='system-messages')
-										each message in systemMessages
+										if systemMessages && systemMessages.length
 											ul.system-messages
-												li.system-message.row-spaced #{message.content}
-										hr
+												each message in systemMessages
+													li.system-message.row-spaced #{message.content}
+											hr
 										form(method='post' action='/admin/messages')
 											input(name='_csrf' type='hidden' value=csrfToken)
 											.form-group

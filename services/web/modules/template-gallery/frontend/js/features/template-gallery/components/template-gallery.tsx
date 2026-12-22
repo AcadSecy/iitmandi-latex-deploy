@@ -8,8 +8,11 @@ import Pagination from '@/shared/components/pagination-cep'
 export default function TemplateGallery() {
   const { t } = useTranslation()
   const {
+    error,
+    isLoaded,
     searchText,
     sort,
+    totalTemplatesCount,
     visibleTemplates,
   } = useTemplateGalleryContext()
 
@@ -42,23 +45,28 @@ export default function TemplateGallery() {
   const startIndex = (currentPage - 1) * templatesPerPage
   const currentTemplates = visibleTemplates.slice(startIndex, startIndex + templatesPerPage)
 
+  // Not while the list is loading, which would announce an empty gallery
+  const nothingFound =
+    isLoaded &&
+    currentTemplates.length === 0 &&
+    (searchText.length > 0 || totalTemplatesCount === 0)
+
   return (
     <>
       <OLRow className="gallery-container">
-        {currentTemplates.length > 0 ? (
-          currentTemplates.map(p => (
-            <TemplateGalleryEntry
-              className="gallery-thumbnail col-12 col-md-6 col-lg-4"
-              key={p.id}
-              template={p}
-            />
-          ))
-        ) : (
-          <OLRow>
-            <p className="text-center">{t('no_templates_found')}</p>
-          </OLRow>
-        )}
+        {currentTemplates.map(p => (
+          <TemplateGalleryEntry key={p.id} template={p} />
+        ))}
       </OLRow>
+      <div role="status">
+        {error ? (
+          <p className="text-center">{t('generic_something_went_wrong')}</p>
+        ) : (
+          nothingFound && (
+            <p className="text-center">{t('no_templates_found')}</p>
+          )
+        )}
+      </div>
       <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
     </>
   )

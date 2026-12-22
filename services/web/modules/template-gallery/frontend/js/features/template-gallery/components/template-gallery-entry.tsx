@@ -1,14 +1,15 @@
 import { memo } from 'react'
+import { Template } from '../../../../../types/template'
 import { cleanHtml } from '../../../../../app/src/CleanHtml.mjs'
 
-function TemplateGalleryEntry({ template }) {
+function TemplateGalleryEntry({ template }: { template: Template }) {
   return (
     <div className={"gallery-thumbnail col-12 col-md-6 col-lg-4"}>
       <a href={`/template/${template.id}`} className="thumbnail-link">
         <div className="thumbnail">
           <img
             src={`/template/${template.id}/preview?version=${template.version}&style=thumbnail`}
-            alt={template.name}
+            alt=""
           />
         </div>
         <span className="gallery-list-item-title">

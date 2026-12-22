@@ -27,18 +27,13 @@
 .gallery {
   padding-top: calc($header-height + var(--spacing-10)) !important;
 
-  .gallery-search-form-control {
-    padding-top: 0px;
-    padding-bottom: 0px;
-  }
-
   .gallery-header-sort-btn {
     font-size: var(--font-size-02);
     border: 0;
     text-align: left;
     color: var(--neutral-90);
     background-color: transparent;
-    padding: 0;
+    padding: var(--spacing-02) 0;
     font-weight: bold;
     max-width: 100%;
     overflow: hidden;
@@ -178,6 +173,11 @@
     --bs-gutter-x: var(--spacing-09);
 
     row-gap: var(--spacing-11);
+
+    // The page margin is narrower on phones: a wider gutter scrolls sideways
+    @include media-breakpoint-down(md) {
+      --bs-gutter-x: var(--spacing-08);
+    }
   }
 
   .gallery-container {
@@ -340,6 +340,8 @@
   }
 
   .gallery-item-title {
+    overflow-wrap: anywhere;
+
     * {
       vertical-align: middle;
     }

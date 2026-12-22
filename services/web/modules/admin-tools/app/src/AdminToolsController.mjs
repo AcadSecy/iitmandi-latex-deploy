@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { expressify } from '@overleaf/promise-utils'
 import ProjectGetter from '../../../../app/src/Features/Project/ProjectGetter.mjs'
 import { fetchJson } from '@overleaf/fetch-utils'
@@ -6,6 +7,10 @@ import logger from '@overleaf/logger'
 import OError from '@overleaf/o-error'
 
 const REQUEST_TIMEOUT_MS = 10000
+const ACTIVE_PROJECTS_VIEW = path.resolve(
+  import.meta.dirname,
+  '../views/active-projects-page'
+)
 
 // Helper function to get all active projects from real-time service
 async function getActiveProjectsFromRealTime() {
@@ -78,7 +83,13 @@ async function getActiveProjectsFromRealTime() {
 async function activeProjects(req, res) {
   try {
     const projects = await getActiveProjectsFromRealTime()
-    res.json(projects)
+    // The Active Projects tab on /admin fetches this address and needs JSON
+    res.vary('Accept')
+    if (req.accepts(['json', 'html']) === 'html') {
+      res.render(ACTIVE_PROJECTS_VIEW, { title: 'Active projects', projects })
+    } else {
+      res.json(projects)
+    }
   } catch (err) {
     const info = OError.getFullInfo(err)
     logger.error(OError.getFullStack(err))

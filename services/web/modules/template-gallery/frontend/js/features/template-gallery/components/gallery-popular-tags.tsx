@@ -9,7 +9,7 @@ export default function GalleryPopularTags() {
 
   return (
     <div className="popular-tags">
-      <h1>{t('categories')}</h1>
+      <h2>{t('categories')}</h2>
       <div className="row popular-tags-list">
         {templateLinks?.filter(link => link.url.split("/").pop() !== "all").map((link, index) => (
           <div key={index} className="gallery-thumbnail col-12 col-md-6 col-lg-4">
@@ -17,7 +17,7 @@ export default function GalleryPopularTags() {
               <div className="thumbnail-tag">
                 <img
                   src={`/img/website-redesign/gallery/${link.url.split("/").pop()}.svg`}
-                  alt={link.name}
+                  alt=""
                 />
               </div>
               <span className="caption-title">{link.name}</span>
