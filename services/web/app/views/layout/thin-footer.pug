@@ -8,14 +8,14 @@ footer.site-footer
 					li #{settings.appName}
 
 					if showLanguagePicker || hasCustomLeftNav
-						li
+						li(aria-hidden='true')
 							strong.text-muted |
 
 				if showLanguagePicker
 					include language-picker
 
 				if showLanguagePicker && hasCustomLeftNav
-					li
+					li(aria-hidden='true')
 						strong.text-muted |
 
 				each item in nav.left_footer
