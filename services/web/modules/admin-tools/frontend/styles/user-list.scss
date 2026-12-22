@@ -65,6 +65,16 @@
   margin-bottom: var(--spacing-05);
   min-height: 36px;
 
+  // The heading is for screen readers only on a phone
+  @include media-breakpoint-down(md) {
+    margin-bottom: 0;
+    min-height: 0;
+
+    .user-tools {
+      min-height: 0;
+    }
+  }
+
   .user-list-title {
     @include heading-md;
 

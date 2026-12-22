@@ -7,7 +7,6 @@ import UsersDropdown from './dropdown/users-dropdown'
 import SortByDropdown from './dropdown/sort-by-dropdown'
 import UserTools from './table/user-tools/user-tools'
 import UserListTitle from './title/user-list-title'
-import CountUsers from './count-users'
 import OLCol from '@/shared/components/ol/ol-col'
 import OLRow from '@/shared/components/ol/ol-row'
 import { TableContainer } from '@/shared/components/ol/ol-table'
@@ -72,7 +71,7 @@ export function UserListDsNav() {
                 <div className="user-list-header-row">
                   <UserListTitle
                     filter={filter}
-                    className="text-truncate d-none d-md-block"
+                    className="text-truncate visually-hidden-max-md"
                   />
                   <div className="user-tools">
                     <div className="d-none d-md-block">

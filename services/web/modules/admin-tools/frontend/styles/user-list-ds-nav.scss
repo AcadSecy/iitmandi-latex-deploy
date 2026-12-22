@@ -319,7 +319,9 @@ body {
     .user-ds-nav-main {
       display: flex;
       flex-direction: column;
-      min-height: 100%;
+
+      // Take the height the footer leaves, so that a short list does not scroll
+      flex: 1 0 auto;
       padding: var(--spacing-08) var(--spacing-06);
 
       @include media-breakpoint-up(md) {
@@ -330,7 +332,7 @@ body {
         display: flex;
         flex-direction: column;
         flex: 1;
-      } 
+      }
     }
 
     .user-dash-table {
@@ -341,6 +343,12 @@ body {
         border-radius: 100%;
         padding: var(--spacing-01) 0 0;
         vertical-align: middle;
+
+        // Level with the text of the row
+        @include media-breakpoint-up(md) {
+          padding: 0;
+          vertical-align: top;
+        }
 
         &:hover,
         &:focus {
@@ -365,6 +373,8 @@ body {
       }
 
       .user-ds-nav-content {
+        display: flex;
+        flex-direction: column;
         flex-grow: 1;
         overflow-y: auto;
         position: relative;
@@ -373,6 +383,11 @@ body {
         @include media-breakpoint-up(md) {
           border-top-left-radius: var(--border-radius-large);
           border-top: 1px solid var(--border-divider-themed);
+        }
+
+        // On a phone the footer can be taller than its min-height
+        > footer {
+          flex-shrink: 0;
         }
       }
 
