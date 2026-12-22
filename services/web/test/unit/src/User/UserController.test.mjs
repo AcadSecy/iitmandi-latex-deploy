@@ -107,6 +107,7 @@ describe('UserController', function () {
     ctx.HttpErrorHandler = {
       badRequest: sinon.stub(),
       conflict: sinon.stub(),
+      forbidden: sinon.stub(),
       unprocessableEntity: sinon.stub(),
       legacyInternal: sinon.stub(),
     }
@@ -913,6 +914,78 @@ describe('UserController', function () {
           )
           ctx.UserController.updateUserSettings(ctx.req, ctx.res)
         })
+      })
+    })
+
+    describe('when an identity provider owns the domain', function () {
+      beforeEach(function (ctx) {
+        ctx.settings.oidc = {
+          enable: true,
+          allowedOIDCEmailDomains: ['iitmandi.ac.in', '*.iitmandi.ac.in'],
+        }
+        ctx.changeEmail = async email => {
+          ctx.req.body.email = email
+          await ctx.UserController.updateUserSettings(ctx.req, ctx.res)
+        }
+        ctx.expectChangedTo = email => {
+          expect(
+            ctx.UserUpdater.promises.changeEmailAddress
+          ).to.have.been.calledWith(ctx.user_id, email)
+          expect(ctx.HttpErrorHandler.forbidden).to.not.have.been.called
+          expect(ctx.res.sendStatus).to.have.been.calledWith(200)
+        }
+      })
+
+      for (const email of [
+        'asha@iitmandi.ac.in',
+        ' Asha@IITMandi.ac.in ',
+        'asha@students.iitmandi.ac.in',
+      ]) {
+        it(`refuses the change to ${JSON.stringify(email)}`, async function (ctx) {
+          await ctx.changeEmail(email)
+          expect(
+            ctx.HttpErrorHandler.forbidden
+          ).to.have.been.calledOnceWithExactly(
+            ctx.req,
+            ctx.res,
+            'problem_changing_email_address'
+          )
+          expect(ctx.UserUpdater.promises.changeEmailAddress).to.not.have.been
+            .called
+          expect(ctx.SessionManager.setInSessionUser).to.not.have.been.called
+          expect(ctx.res.sendStatus).to.not.have.been.called
+        })
+      }
+
+      it('refuses every address if all domains may sign in', async function (ctx) {
+        ctx.settings.oidc.allowedOIDCEmailDomains = null
+        await ctx.changeEmail(ctx.newEmail)
+        expect(ctx.HttpErrorHandler.forbidden).to.have.been.calledOnce
+      })
+
+      it('allows an address of another domain', async function (ctx) {
+        await ctx.changeEmail(ctx.newEmail)
+        ctx.expectChangedTo(ctx.newEmail)
+      })
+
+      it('allows an administrator to take such an address', async function (ctx) {
+        ctx.user.isAdmin = true
+        await ctx.changeEmail('asha@iitmandi.ac.in')
+        ctx.expectChangedTo('asha@iitmandi.ac.in')
+      })
+
+      it('allows such an address while the provider is off', async function (ctx) {
+        delete ctx.settings.oidc
+        await ctx.changeEmail('asha@iitmandi.ac.in')
+        ctx.expectChangedTo('asha@iitmandi.ac.in')
+      })
+
+      it('still saves the other settings with an unchanged address', async function (ctx) {
+        ctx.user.email = 'asha@iitmandi.ac.in'
+        await ctx.changeEmail('asha@iitmandi.ac.in')
+        expect(ctx.user.save).to.have.been.called
+        expect(ctx.HttpErrorHandler.forbidden).to.not.have.been.called
+        expect(ctx.res.sendStatus).to.have.been.calledWith(200)
       })
     })
 

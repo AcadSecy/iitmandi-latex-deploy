@@ -76,7 +76,7 @@ async function settingsPage(req, res) {
   delete req.session.saml
   let shouldAllowEditingDetails = true
   const externalAuth = req.user.externalAuth
-  if (externalAuth && Settings[externalAuth].updateUserDetailsOnLogin) {
+  if (externalAuth && Settings[externalAuth]?.updateUserDetailsOnLogin) {
     shouldAllowEditingDetails = false
   }
   const oauthProviders = Settings.oauthProviders || {}
@@ -261,8 +261,17 @@ async function emailPreferencesPage(req, res) {
 const loginPageSchema = z.object({
   query: z.object({
     redir: z.string().optional(),
+    signin_error: z.string().optional(),
   }),
 })
+
+// Why a sign-in through the identity provider was refused (?signin_error=)
+const SIGNIN_ERRORS = new Map([
+  ['account_not_allowed', 'signin_error_account_not_allowed'],
+  ['account_conflict', 'signin_error_account_conflict'],
+  ['cancelled', 'signin_error_cancelled'],
+  ['failed', 'signin_error_failed'],
+])
 
 const UserPagesController = {
   accountSuspended: expressify(accountSuspended),
@@ -306,6 +315,7 @@ const UserPagesController = {
       title: Settings.nav?.login_support_title || 'login',
       login_support_title: Settings.nav?.login_support_title,
       login_support_text: Settings.nav?.login_support_text,
+      signinError: SIGNIN_ERRORS.get(query.signin_error),
       metadata,
     })
   },

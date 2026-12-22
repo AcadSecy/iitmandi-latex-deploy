@@ -1,3 +1,5 @@
+import Settings from '@overleaf/settings'
+import { isAllowedDomain } from '../../../../modules/authentication/oidc/app/src/OIDCIdentity.mjs'
 import UserHandler from './UserHandler.mjs'
 import UserDeleter from './UserDeleter.mjs'
 import UserGetter from './UserGetter.mjs'
@@ -560,6 +562,18 @@ async function updateUserSettings(req, res, next) {
   } else if (newEmail.indexOf('@') === -1) {
     // email invalid
     res.sendStatus(400)
+  } else if (
+    Settings.oidc?.enable &&
+    !user.isAdmin &&
+    isAllowedDomain(newEmail, Settings.oidc.allowedOIDCEmailDomains)
+  ) {
+    // The identity provider decides whose these addresses are. Taking one here
+    // would receive its owner's first sign-in.
+    HttpErrorHandler.forbidden(
+      req,
+      res,
+      req.i18n.translate('problem_changing_email_address')
+    )
   } else {
     // update the user email
     const auditLog = {

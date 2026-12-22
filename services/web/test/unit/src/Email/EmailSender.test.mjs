@@ -181,4 +181,25 @@ describe('EmailSender', function () {
       })
     })
   })
+
+  describe('without a mail server', function () {
+    it('logs the subject but never the body, which can hold secret links', async function (ctx) {
+      vi.resetModules()
+      const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn() }
+      vi.doMock('@overleaf/logger', () => ({ default: logger }))
+      delete ctx.Settings.email
+      const EmailSender = (await import(MODULE_PATH)).default
+      await EmailSender.promises.sendEmail({
+        to: 'someone@example.com',
+        subject: 'Project shared',
+        html: '<a href="https://example.com/invite/secret-token">Join</a>',
+        text: 'https://example.com/invite/secret-token',
+      })
+      expect(logger.info).toHaveBeenCalledOnce()
+      const logged = JSON.stringify(logger.info.mock.calls)
+      expect(logged).to.contain('Project shared')
+      expect(logged).not.to.contain('secret-token')
+      vi.doUnmock('@overleaf/logger')
+    })
+  })
 })
