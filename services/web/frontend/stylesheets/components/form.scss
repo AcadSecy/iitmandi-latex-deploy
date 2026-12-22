@@ -398,7 +398,13 @@
       @include reset-button;
 
       display: flex;
+      align-items: center;
       justify-content: center;
+      min-width: 24px;
+      min-height: 24px;
+
+      // Grow the tap target without moving the icon
+      margin: -2px;
       color: var(--input-field-color);
     }
   }

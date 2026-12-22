@@ -1,3 +1,5 @@
+import { escape } from 'lodash'
+
 document.addEventListener('DOMContentLoaded', () => {
   const container = document.getElementById('active-projects-container')
   const tabLink = document.querySelector('a[href="#active-projects"]')
@@ -44,6 +46,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 })
 
+// People choose these names, so they go in as text, never as markup
 function renderTable(data) {
   if (!Array.isArray(data) || data.length === 0) {
     return `
@@ -64,8 +67,8 @@ function renderTable(data) {
       .join(',')
 
     const projectName = mailto
-      ? `<a href="mailto:${mailto}" style="text-decoration:none;">${project.name}</a>`
-      : project.name
+      ? `<a href="mailto:${escape(mailto)}" style="text-decoration:none;">${escape(project.name)}</a>`
+      : escape(project.name)
 
     const stripedStyle = projectIndex % 2 === 1
       ? 'background-color: var(--bs-table-striped-bg);'
@@ -76,8 +79,8 @@ function renderTable(data) {
           <div>
             ${
               user.email
-                ? `<a href="mailto:${user.email}" style="text-decoration:none;">${user.name}</a>`
-                : user.name
+                ? `<a href="mailto:${escape(user.email)}" style="text-decoration:none;">${escape(user.name)}</a>`
+                : escape(user.name)
             }
           </div>
         `).join('')

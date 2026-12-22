@@ -13,7 +13,7 @@ function StorageBar({ share, label }: { share: number; label: string }) {
       style={{
         height: '6px',
         borderRadius: '3px',
-        background: 'var(--bg-light-tertiary)',
+        background: 'var(--bg-tertiary-themed)',
         overflow: 'hidden',
       }}
     >

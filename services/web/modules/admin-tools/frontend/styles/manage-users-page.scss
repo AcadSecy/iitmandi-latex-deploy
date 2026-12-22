@@ -1,3 +1,17 @@
+#manage-projects-root,
+#manage-users-root {
+  .website-redesign .navbar-default {
+    // The links sit on the red end of the bar, where dark text is hard to read
+    @include media-breakpoint-up(lg) {
+      --navbar-link-color: var(--content-primary-dark);
+      --navbar-link-border-color: var(--content-primary-dark);
+      --navbar-link-hover-bg: var(--red-60);
+      --navbar-subdued-color: var(--content-primary-dark);
+      --navbar-subdued-hover-bg: var(--red-60);
+    }
+  }
+}
+
 @include theme('default') {
   #manage-users-root {
     .website-redesign-navbar,

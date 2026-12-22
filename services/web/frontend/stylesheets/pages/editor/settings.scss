@@ -22,7 +22,7 @@
   max-height: 75%;
   // never taller than the window leaves room for, or the dialog's top (its
   // title and close button) is pushed off a short or zoomed screen
-  height: min(500px, calc(100vh - 200px));
+  height: min(500px, calc(100dvh - 200px));
   width: 100%;
   padding: 0 var(--spacing-04);
   overflow: auto;
@@ -164,4 +164,37 @@
 
 .ide-setting-highlighted {
   box-shadow: 0 1px 10px 0 rgb(102 175 233 / 80%);
+}
+
+// One column on a phone: beside the list of tabs the settings had no room, and
+// their switches were cut off.
+@include media-breakpoint-down(md) {
+  .ide-settings-modal-body > .flex-row {
+    flex-wrap: wrap;
+  }
+
+  .ide-settings-tab-nav.nav {
+    // Override Bootstrap's d-flex utility.
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+    border-right: 0;
+    border-bottom: var(--bs-modal-header-border-width) solid
+      var(--bs-modal-header-border-color);
+  }
+
+  .ide-settings-tab-link {
+    align-items: center;
+    min-height: 44px;
+    text-align: left;
+  }
+
+  .ide-settings-tab-content {
+    height: min(500px, calc(100dvh - 240px));
+    max-height: none;
+  }
+
+  .ide-setting-input {
+    min-width: 0;
+  }
 }

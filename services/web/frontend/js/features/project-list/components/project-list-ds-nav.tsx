@@ -103,7 +103,7 @@ export function ProjectListDsNav() {
                     <h1
                       id="main-content"
                       tabIndex={-1}
-                      className="project-list-title text-truncate d-none d-md-block mb-0"
+                      className="project-list-title text-truncate visually-hidden-max-md mb-0"
                     >
                       {t('trash')}
                     </h1>
@@ -112,7 +112,7 @@ export function ProjectListDsNav() {
                       filter={filter}
                       selectedTag={selectedTag}
                       selectedTagId={selectedTagId}
-                      className="text-truncate d-none d-md-block"
+                      className="text-truncate visually-hidden-max-md"
                     />
                   )}
                   <div className="project-tools">

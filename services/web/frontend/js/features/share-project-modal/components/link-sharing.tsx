@@ -321,6 +321,7 @@ function LinkSharingInfo() {
         href="/learn"
         target="_blank"
         rel="noopener noreferrer"
+        aria-label={t('learn_more_about_link_sharing')}
       >
         <MaterialIcon type="help" className="align-middle" />
       </a>

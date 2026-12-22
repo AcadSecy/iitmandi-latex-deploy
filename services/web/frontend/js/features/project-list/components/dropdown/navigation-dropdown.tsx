@@ -173,7 +173,7 @@ function NavigationDropdown({
         id="projects-types-dropdown-toggle-btn"
         className="ps-0 mb-0 btn-transparent h3"
         size="lg"
-        aria-label={t('navigation_menu')}
+        aria-label={`${title}, ${t('navigation_menu')}`}
       >
         <span className="text-truncate" aria-hidden>
           {title}

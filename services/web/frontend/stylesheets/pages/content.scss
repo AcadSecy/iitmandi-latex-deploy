@@ -58,3 +58,139 @@
     padding: 0;
   }
 }
+
+// Text pages (Help, License, Report a problem, 404): lines of about 75 characters
+$text-page-width: 60ch;
+
+.text-page {
+  max-width: $text-page-width;
+  margin-inline: auto;
+}
+
+.help-page {
+  max-width: $text-page-width;
+  margin-inline: auto;
+
+  @include media-breakpoint-up(lg) {
+    display: grid;
+    grid-template-columns: 256px minmax(0, $text-page-width);
+    column-gap: var(--spacing-13);
+    justify-content: center;
+    max-width: none;
+  }
+
+  [id] {
+    scroll-margin-top: var(--spacing-06);
+  }
+
+  summary:focus-visible,
+  pre:focus-visible {
+    outline: 2px solid var(--link-web);
+    outline-offset: 2px;
+  }
+}
+
+.help-contents {
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: var(--spacing-02) var(--spacing-05);
+    border-radius: var(--border-radius-base);
+    text-decoration: none;
+
+    &:hover {
+      background-color: var(--bg-light-secondary);
+      text-decoration: underline;
+    }
+  }
+}
+
+.help-contents-side {
+  display: none;
+
+  @include media-breakpoint-up(lg) {
+    display: block;
+    position: sticky;
+    top: var(--spacing-06);
+    align-self: start;
+    max-height: calc(100vh - 2 * var(--spacing-06));
+    overflow-y: auto;
+  }
+
+  p {
+    @include body-sm;
+
+    margin: 0 0 var(--spacing-02);
+    padding: 0 var(--spacing-05);
+    font-weight: 600;
+    color: var(--content-primary);
+  }
+
+  a {
+    @include body-sm;
+
+    min-height: 32px;
+  }
+}
+
+.help-contents-folded {
+  border: 1px solid var(--border-divider);
+  border-radius: var(--border-radius-medium);
+
+  @include media-breakpoint-up(lg) {
+    display: none;
+  }
+
+  > summary {
+    padding: var(--spacing-05);
+    font-weight: 600;
+    color: var(--content-primary);
+  }
+
+  > nav {
+    padding-bottom: var(--spacing-04);
+  }
+}
+
+.help-article {
+  li + li {
+    margin-top: var(--spacing-03);
+  }
+
+  .help-contents li + li {
+    margin-top: 0;
+  }
+
+  pre {
+    @include body-sm;
+
+    padding: var(--spacing-05);
+    border-radius: var(--border-radius-base);
+    background-color: var(--bg-light-secondary);
+  }
+}
+
+.help-question {
+  border-bottom: 1px solid var(--border-divider);
+
+  > summary {
+    padding: var(--spacing-05) 0;
+    font-weight: 600;
+    color: var(--content-primary);
+  }
+}
+
+.help-back-to-top {
+  margin-top: var(--spacing-08);
+
+  @include media-breakpoint-up(lg) {
+    display: none;
+  }
+}

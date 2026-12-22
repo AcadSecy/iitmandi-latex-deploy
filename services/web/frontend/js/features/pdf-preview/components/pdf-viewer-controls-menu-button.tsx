@@ -47,6 +47,7 @@ export default function PdfViewerControlsMenuButton({
           className="pdf-toolbar-btn pdfjs-toolbar-popover-button"
           onClick={togglePopover}
           ref={targetRef}
+          aria-label={t('view_options')}
         >
           <MaterialIcon type="more_horiz" />
         </OLButton>

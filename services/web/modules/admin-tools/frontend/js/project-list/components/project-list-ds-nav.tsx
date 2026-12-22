@@ -5,7 +5,6 @@ import ProjectsDropdown from './dropdown/projects-dropdown'
 import SortByDropdown from './dropdown/sort-by-dropdown'
 import ProjectTools from './table/project-tools/project-tools'
 import ProjectListTitle from './title/project-list-title'
-import LoadMore from './load-more'
 import OLCol from '@/shared/components/ol/ol-col'
 import OLRow from '@/shared/components/ol/ol-row'
 import { TableContainer } from '@/shared/components/ol/ol-table'
@@ -46,7 +45,7 @@ export function ProjectListDsNav() {
   const userName = projectsOwnerId ? getUserNameById(projectsOwnerId) : t('all_users')
   const tableTopArea = (
     <div className="pt-2 pb-3 d-md-none d-flex gap-3">
-      <div className="pt-1 fs-5 fw-bold" translate="no">
+      <div className="projects-owner-name pt-1 fs-5 fw-bold text-truncate" translate="no">
          {userName}
       </div>
       <SearchForm
@@ -78,7 +77,7 @@ export function ProjectListDsNav() {
                 <div className="project-list-header-row position-relative">
                   <ProjectListTitle
                     filter={filter}
-                    className="text-truncate d-none d-md-block"
+                    className="text-truncate visually-hidden-max-md"
                   />
                   <div className="project-tools">
                     <div className="d-none d-md-block">

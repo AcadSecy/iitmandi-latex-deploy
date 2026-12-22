@@ -105,15 +105,15 @@ body {
     }
   }
 
-  // The trash page keeps the top navbar and its logo, like every other page,
-  // so only the mobile tweak below is left.
-  &.ds-nav-hides-top-navbar {
-    .project-list-header-row {
-      // On mobile the trash page has no heading or plan widget in this row
-      // (both are desktop-only), so collapse it to avoid an empty gap above
-      // the navigation dropdown.
-      @include media-breakpoint-down(md) {
-        display: none;
+  // On a phone the heading is for screen readers only, so the row must not
+  // leave an empty gap above the navigation dropdown.
+  .project-list-header-row {
+    @include media-breakpoint-down(md) {
+      margin-bottom: 0;
+      min-height: 0;
+
+      .project-tools {
+        min-height: 0;
       }
     }
   }
@@ -337,12 +337,14 @@ body {
       }
 
       .tag-menu {
+        margin-top: -12px; // Half the button height
+
         button.dropdown-toggle {
           border-radius: var(--border-radius-full);
           border: none;
           color: var(--ds-nav-color);
-          height: 20px;
-          width: 20px;
+          height: 24px;
+          width: 24px;
           padding: 0;
 
           &::after {
@@ -352,7 +354,7 @@ body {
           &:hover,
           &:active,
           &[aria-expanded='true'] {
-            background-color: var(--neutral-20);
+            background-color: var(--bg-tertiary-themed);
           }
         }
       }
@@ -436,6 +438,12 @@ body {
         border-radius: 100%;
         padding: var(--spacing-01) 0 0;
         vertical-align: middle;
+
+        // Level with the text of the row
+        @include media-breakpoint-up(md) {
+          padding: 0;
+          vertical-align: top;
+        }
 
         &:hover,
         &:focus {

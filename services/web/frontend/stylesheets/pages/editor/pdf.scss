@@ -603,7 +603,7 @@
   // This keeps the dropdown menu inside the Logs div.
   // "spacing-11" is there to compensate the button height and the margin around the logs.
   max-height: calc(
-    100vh - #{$toolbar-small-height + $toolbar-height + $spacing-11}
+    100dvh - #{$toolbar-small-height + $toolbar-height + $spacing-11}
   );
 }
 

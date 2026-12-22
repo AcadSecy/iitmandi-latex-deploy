@@ -5,13 +5,53 @@ block vars
 	- isWebsiteRedesign = true
 
 block content
+	- const hasStorageQuota = settings.storageQuota && settings.storageQuota.defaultMB > 0
+	- const hasAskAi = settings.askAi && (settings.askAi.url || (settings.askAi.managed && settings.askAi.managed.mode !== 'off'))
+	- const hasHandwriting = settings.handwriting && settings.handwriting.enabled
+	- const hasWaitingRoom = settings.editorPlaces && settings.editorPlaces.limit > 0
+
+	mixin helpContents
+		ul
+			li: a(href='#first-project') Start your first project
+			li: a(href='#templates') Start from a template
+			li: a(href='#hindi') Hindi in a template
+			li: a(href='#faq') Common questions
+			li: a(href='#visual-editor') Editing without knowing LaTeX
+			li: a(href='#learning') Learning LaTeX
+			li: a(href='#compile-errors') Fixing compile errors
+			li: a(href='#compile-time') Long documents and compile time
+			li: a(href='#sharing') Sharing and collaborating
+			li: a(href='#review') Comments and suggested changes
+			li: a(href='#projects') Projects
+			if hasStorageQuota
+				li: a(href='#storage') Storage space
+			if hasAskAi
+				li: a(href='#ask-ai') Ask AI
+			if hasHandwriting
+				li: a(href='#handwriting') Handwriting to LaTeX
+			if hasWaitingRoom
+				li: a(href='#editor-waiting-room') When the editor is full
+			if settings.enableGitBridge
+				li: a(href='#git') Git
+			li: a(href='#browsers') Browsers
+			li: a(href='#contact') Contact
+
 	main#main-content.content
 		.container
-			.row
-				.col-lg-10.offset-lg-1.col-xl-8.offset-xl-2
+			.help-page
+				//- Shown beside the text on wide screens; narrow ones get the
+				//- folded list under the introduction instead
+				nav.help-contents.help-contents-side(aria-labelledby='help-contents-title')
+					p#help-contents-title On this page
+					+helpContents
+				.help-article
 					h1 Help
 					p
 						| #{settings.appName} is the Institute's collaborative LaTeX editor. This page covers the platform itself; for LaTeX, start with the guides below.
+					details.help-contents.help-contents-folded
+						summary On this page
+						nav(aria-label='On this page')
+							+helpContents
 
 					h2.h3#first-project Start your first project
 					ol
@@ -63,7 +103,8 @@ block content
 					h3.h4#hindi Hindi in a template
 					p
 						| The templates are in English and do not load Hindi fonts. To add a Hindi heading or paragraph, put these lines after <code>\documentclass</code>:
-					pre
+					//- Scrolls sideways on a phone, so it must be reachable by keyboard
+					pre(tabindex='0' role='region' aria-label='LaTeX lines that turn on Hindi')
 						code
 							| \usepackage{polyglossia}
 							| \setotherlanguage{hindi}
@@ -84,7 +125,7 @@ block content
 
 					h2.h3#faq Common questions
 					if settings.compileQueue && settings.compileQueue.slots > 0 && settings.compileQueue.turnMs > 0
-						details#faq-compile-paused
+						details.help-question#faq-compile-paused
 							summary Why did my compile pause?
 							p
 								| When other people are waiting for a compile slot, a long compile pauses after #{Math.round(settings.compileQueue.turnMs / 1000)} seconds and lets the next one run. Yours carries on by itself when a slot is free. You don't need to click anything.
@@ -93,16 +134,16 @@ block content
 								|
 								a(href='#compile-time') Long documents and compile time
 								| .
-					if settings.editorPlaces && settings.editorPlaces.limit > 0
-						details#faq-waiting-room
+					if hasWaitingRoom
+						details.help-question#faq-waiting-room
 							summary Why am I in a waiting room?
 							p
 								| Only a limited number of people can have the editor open at once, so that editing stays fast. Keep the tab open. Your project opens by itself when a place is free. See
 								|
 								a(href='#editor-waiting-room') When the editor is full
 								| .
-					if settings.storageQuota && settings.storageQuota.defaultMB > 0
-						details#faq-storage-full
+					if hasStorageQuota
+						details.help-question#faq-storage-full
 							summary My storage is full. What can I do?
 							ol
 								li Open your account settings and look at the list of your largest projects.
@@ -113,7 +154,7 @@ block content
 								|
 								a(href='#storage') Storage space
 								| .
-					details#faq-share-link
+					details.help-question#faq-share-link
 						summary Why does a share link open the project read-only?
 						p
 							if settings.shareLinksCanEdit === false
@@ -128,25 +169,25 @@ block content
 								strong Share
 								|
 								| in the editor and invite them by their IIT Mandi email address as an editor, or turn on the edit link.
-					details#faq-restore-version
+					details.help-question#faq-restore-version
 						summary How do I go back to an earlier version?
 						ol
 							li Open the project, then choose <strong>History</strong>.
 							li Click a version in the list to see what the project looked like then.
 							li If you have edit access, to bring back one file, choose it on the left and click <strong>Restore this version</strong>.
 							li With edit access, to bring back the whole project, open the menu (⋮) next to the version and choose <strong>Restore project to this version</strong>.
-					details#faq-tex-live-year
+					details.help-question#faq-tex-live-year
 						summary Which TeX Live year should I choose?
 						p
 							| Each project compiles with one TeX Live release, and new projects use the newest. To change it, open the project, click <strong>Settings</strong>, open the <strong>Compiler</strong> tab, and choose a TeX Live version. Choose an older year only if a document written earlier fails to compile on the newest one. Packages differ between years, so changing the year can change the PDF. Compile again and check the result.
-					details#faq-one-chapter
+					details.help-question#faq-one-chapter
 						summary How do I compile only one chapter?
 						ol
 							li Put each chapter in its own file and load it in the main file with <code>\include{chapter3}</code>. If the main file uses <code>\input{chapter3}</code>, change it to <code>\include</code>: only chapters loaded with <code>\include</code> can be skipped, and each one starts on a new page.
 							li Compile the whole document once. This saves the page numbers and references of every chapter.
 							li Open the menu next to <strong>Recompile</strong>. Under <strong>Compile one chapter</strong>, choose the chapter you are working on.
 							li The choice applies in this browser for this project and does not edit the shared source. Choose <strong>Whole document</strong> in the same menu when you want every chapter again.
-					details#faq-errors
+					details.help-question#faq-errors
 						summary How do I read a compile error?
 						ol
 							li Open the logs next to the PDF.
@@ -156,7 +197,7 @@ block content
 								li Click the sparkle button on the error to ask #{settings.askAi.name} what it means. See <a href="#ask-ai">Ask AI</a>.
 							else
 								li Search the message on <a href="https://tex.stackexchange.com/" target="_blank" rel="noopener noreferrer">TeX Stack Exchange</a>.
-					details#faq-report-problem
+					details.help-question#faq-report-problem
 						summary How do I report a problem?
 						if settings.nav && (settings.nav.left_footer || []).some(link => link.url === '/report-problem')
 							p
@@ -199,7 +240,7 @@ block content
 							|
 							| restores any earlier version.
 
-					h2.h3 Learning LaTeX
+					h2.h3#learning Learning LaTeX
 					ul
 						li
 							a(href='https://www.learnlatex.org/' target='_blank' rel='noopener noreferrer') Learn LaTeX
@@ -211,7 +252,7 @@ block content
 							a(href='https://ctan.org/' target='_blank' rel='noopener noreferrer') CTAN
 							|  — the documentation of every LaTeX package.
 
-					h2.h3 Fixing compile errors
+					h2.h3#compile-errors Fixing compile errors
 					ul
 						li
 							| The logs next to the PDF list each error with the line that caused it. Fix the first error first: the ones after it often follow from it.
@@ -254,7 +295,7 @@ block content
 							| For a thesis, put each chapter in its own file and load it with
 							|
 							code \include{chapter3}
-							| . After one full compile, open the Recompile menu and choose the chapter under Compile one chapter. Choose Whole document to compile everything again. This leaves the shared source unchanged. You can also use
+							| . After one full compile, open the Recompile menu and choose the chapter under Compile one chapter. Choose Whole document to compile everything again. This leaves the shared source unchanged. You can also add
 							|
 							code \includeonly{chapter3}
 							|
@@ -268,7 +309,7 @@ block content
 						li
 							| Large images slow every compile down: scale them to the size at which they are printed.
 
-					h2.h3 Sharing and collaborating
+					h2.h3#sharing Sharing and collaborating
 					ul
 						li
 							| Use
@@ -276,9 +317,9 @@ block content
 							strong Share
 							|
 							if settings.shareLinksCanEdit === false
-								| in the editor to invite people by their IIT Mandi email address as viewers or editors, or to turn on a view-only link. Nobody can edit a project unless its owner invited them by name.
+								|  in the editor to invite people by their IIT Mandi email address as viewers or editors, or to turn on a view-only link. Nobody can edit a project unless its owner invited them by name.
 							else
-								| in the editor to invite people by their IIT Mandi email address, or to turn on view-only and edit links.
+								|  in the editor to invite people by their IIT Mandi email address, or to turn on view-only and edit links.
 						li
 							| Shared projects and links open only after logging in with an IIT Mandi account.
 						li
@@ -327,7 +368,7 @@ block content
 							|
 							| role. A reviewer can comment and suggest changes, but cannot change the text directly. Give it to a supervisor who should mark up a draft without editing it.
 
-					h2.h3 Projects
+					h2.h3#projects Projects
 					ul
 						li
 							| Archiving a project hides it from your project list without deleting it.
@@ -337,7 +378,7 @@ block content
 						li
 							| A project you delete from the trash cannot be restored by you. An administrator can recover it for #{Math.round(settings.projectHardDeletionDelay / 86400000)} days; after that it is removed for good.
 
-					if settings.storageQuota && settings.storageQuota.defaultMB > 0
+					if hasStorageQuota
 						h2.h3#storage Storage space
 						ul
 							li
@@ -355,7 +396,7 @@ block content
 								a(href='mailto:' + settings.adminEmail) #{settings.adminEmail}
 								| .
 
-					if settings.askAi && (settings.askAi.url || (settings.askAi.managed && settings.askAi.managed.mode !== 'off'))
+					if hasAskAi
 						h2.h3#ask-ai Ask AI
 						ul
 							li
@@ -367,7 +408,7 @@ block content
 							li
 								| With managed assistance, review any suggested replacement before choosing Apply. Undo restores the original text. If the document changes while waiting, select it again for a fresh suggestion.
 
-					if settings.handwriting && settings.handwriting.enabled
+					if hasHandwriting
 						h2.h3#handwriting Handwriting to LaTeX
 						ul
 							li
@@ -383,7 +424,7 @@ block content
 							li
 								| You can also type LaTeX in the field without writing anything. The panel only opens in projects you can edit.
 
-					if settings.editorPlaces && settings.editorPlaces.limit > 0
+					if hasWaitingRoom
 						h2.h3#editor-waiting-room When the editor is full
 						ul
 							li
@@ -436,11 +477,11 @@ block content
 						p
 							| If you can only view or review a project, you can pull from it but not push.
 
-					h2.h3 Browsers
+					h2.h3#browsers Browsers
 					p
 						| Use a version of Chrome, Firefox, Safari or Edge released in the last year. Older browsers, and Internet Explorer, are not supported.
 
-					h2.h3 Contact
+					h2.h3#contact Contact
 					p
 						| For questions, problems with your account or anything this page doesn't answer, write to
 						|
@@ -449,3 +490,5 @@ block content
 					p
 						| If something is broken, #[a(href='/report-problem') report a problem]:
 						| you see the details the report will hold, your browser and the version of #{settings.appName}, then your email app opens a message to support with them filled in. Add what went wrong and, if it is about a project, the project's link.
+					p.help-back-to-top
+						a(href='#main-content') Back to top

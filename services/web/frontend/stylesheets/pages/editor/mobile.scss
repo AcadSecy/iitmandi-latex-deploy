@@ -27,6 +27,11 @@
           font-weight: bold;
           box-shadow: inset 0 -3px currentcolor;
         }
+
+        &:focus-visible {
+          outline: 2px solid currentcolor;
+          outline-offset: -2px;
+        }
       }
     }
 
@@ -151,6 +156,11 @@
         gap: var(--spacing-04);
         align-items: center;
         justify-content: flex-start;
+
+        // Closer together, all the actions fit in one row on a 390px phone.
+        @media (max-width: 409.98px) {
+          gap: 2px;
+        }
       }
 
       .menu-bar-toggle {
@@ -536,5 +546,13 @@
     &[data-mobile-history-pane='versions'] .history-react > .doc-panel {
       display: none;
     }
+  }
+}
+
+// Safari on a phone zooms the page in when a field with smaller text gets focus.
+@media (pointer: coarse) {
+  .ide-redesign-main .file-tree-filter input,
+  .ide-settings-modal-body .form-select {
+    font-size: var(--font-size-03);
   }
 }

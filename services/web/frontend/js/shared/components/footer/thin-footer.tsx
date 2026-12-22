@@ -44,7 +44,7 @@ function FooterItemLi({
 
 function Separator() {
   return (
-    <li role="separator" className="text-muted">
+    <li aria-hidden="true" className="text-muted">
       <strong>|</strong>
     </li>
   )

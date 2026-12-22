@@ -26,7 +26,12 @@ function SortBtn({ onClick, text, iconType, screenReaderText }: SortBtnProps) {
 
 const SortByButton = withContent(SortBtn)
 
-export default function GallerySearchSortHeader( { gotoAllLink }: { boolean } ) {
+// The gallery's own page passes no gotoAllLink: a back link there led to itself
+export default function GallerySearchSortHeader({
+  gotoAllLink,
+}: {
+  gotoAllLink?: boolean
+}) {
   const { t } = useTranslation()
   const {
     searchText,
@@ -37,7 +42,7 @@ export default function GallerySearchSortHeader( { gotoAllLink }: { boolean } ) 
   const { handleSort } = useSort()
   return (
     <OLRow className="align-items-center gy-3">
-      {gotoAllLink ? (
+      {gotoAllLink === undefined ? null : gotoAllLink ? (
       <OLCol xs={12} md="auto">
           <a className="previous-page-link" href="/templates/all">
             <i className="material-symbols material-symbols-rounded" aria-hidden="true">arrow_left_alt</i>
@@ -52,7 +57,11 @@ export default function GallerySearchSortHeader( { gotoAllLink }: { boolean } ) 
           </a>
         </OLCol>
       )}
-      <OLCol xs={12} md className="d-flex justify-content-md-center gap-2">
+      <OLCol
+        xs={12}
+        md
+        className={`d-flex gap-2 ${gotoAllLink === undefined ? '' : 'justify-content-md-center'}`}
+      >
         <SortByButton
           column="lastUpdated"
           text={t('last_updated')}

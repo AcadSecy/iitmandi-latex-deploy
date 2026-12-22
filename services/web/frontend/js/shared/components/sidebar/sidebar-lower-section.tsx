@@ -45,7 +45,6 @@ export function SidebarLowerSection({
           {helpItem && (
             <OLDropdown
               as="li"
-              role="none"
               className="ds-nav-dropdown"
               align="end"
               onToggle={show => {
@@ -54,10 +53,7 @@ export function SidebarLowerSection({
                 }
               }}
             >
-              <OLDropdownToggle
-                role="menuitem"
-                className="ds-nav-page-switcher-item"
-              >
+              <OLDropdownToggle className="ds-nav-page-switcher-item">
                 <Question size={20} />
                 <span className="ds-nav-page-switcher-item-label">
                   {t('help')}
@@ -80,7 +76,6 @@ export function SidebarLowerSection({
           {sessionUser && (
             <OLDropdown
               as="li"
-              role="none"
               className="ds-nav-dropdown"
               align="end"
               onToggle={show => {
@@ -95,7 +90,6 @@ export function SidebarLowerSection({
             >
               <OLDropdownToggle
                 ref={accountRef}
-                role="menuitem"
                 className="ds-nav-page-switcher-item"
               >
                 <User size={20} />
