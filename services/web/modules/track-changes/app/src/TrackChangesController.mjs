@@ -113,6 +113,20 @@ const TrackChangesController = {
       next(err)
     }
   },
+  async deleteOwnMessage(req, res, next) {
+    try {
+      const { project_id, thread_id, message_id } = req.params
+      const user_id = SessionManager.getLoggedInUserId(req.session)
+      if (!user_id) throw new Error('no logged-in user')
+      const message = await ChatApiHandler.promises.getThreadMessage(project_id, thread_id, message_id)
+      if (String(message.user_id) !== user_id) return res.sendStatus(403)
+      await ChatApiHandler.promises.deleteUserMessage(project_id, thread_id, user_id, message_id)
+      EditorRealTimeController.emitToRoom(project_id, 'delete-message', thread_id, message_id)
+      res.sendStatus(204)
+    } catch (err) {
+      next(err)
+    }
+  },
   async resolveThread(req, res, next) {
     try {
       const { project_id, doc_id, thread_id } = req.params

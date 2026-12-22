@@ -1,4 +1,4 @@
-@include media-breakpoint-down(md) {
+@include phone-layout {
   // The mobile pane switcher replaces these desktop toolbar shortcuts.
   .ide-redesign-main .switch-to-pdf-button,
   .ide-redesign-main .switch-to-editor-button {
@@ -55,7 +55,24 @@
   }
 }
 
-@include media-breakpoint-down(md) {
+@include phone-layout {
+  // Notices go to the bottom, so that Files, Code and PDF stay in reach while
+  // the connection is lost, and only the notices themselves take taps.
+  #ide-root .global-alerts {
+    top: auto;
+    bottom: 0;
+    pointer-events: none;
+
+    .notification-list {
+      width: 100%;
+    }
+
+    .notification {
+      margin-bottom: var(--spacing-02);
+      pointer-events: auto;
+    }
+  }
+
   // IDE alerts are outside .ide-redesign-main.
   #ide-root .global-alerts [role='alert'] {
     min-width: 0;
@@ -429,7 +446,7 @@
   }
 }
 
-@include media-breakpoint-down(md) {
+@include phone-layout {
   .ide-redesign-main[data-mobile-history-pane] {
     .mobile-history-pane-switcher {
       display: flex;

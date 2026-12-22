@@ -31,20 +31,21 @@ const PdfHybridLogsButton = forwardRef<HTMLButtonElement>((_, ref) => {
   const warningCount = Number(logEntries?.warnings?.length)
   const totalCount = errorCount + warningCount
 
+  // After a failed compile the last good PDF stays viewable, as does a partial
+  // PDF from the current stopped or timed-out compile. Otherwise there is only
+  // the logs to show.
+  const failed = error === 'failure' || stoppedOnFirstError
+  const onlyLogs = failed
+    ? !pdfFile
+    : Boolean(error && pdfFile?.partial !== error)
+
   if (showLogs) {
     return (
       <OLButton
         ref={ref}
         variant="secondary"
         size="sm"
-        // after a failed compile the last good PDF stays viewable, as does a
-        // partial PDF from the current stopped or timed-out compile
-        disabled={Boolean(
-          (error &&
-            !(error === 'failure' && pdfFile) &&
-            pdfFile?.partial !== error) ||
-            stoppedOnFirstError
-        )}
+        disabled={onlyLogs}
         onClick={handleClick}
       >
         {t('back_to_pdf')}
@@ -61,9 +62,7 @@ const PdfHybridLogsButton = forwardRef<HTMLButtonElement>((_, ref) => {
       <OLButton
         ref={ref}
         variant="link"
-        disabled={Boolean(
-          (error && pdfFile?.partial !== error) || stoppedOnFirstError
-        )}
+        disabled={onlyLogs}
         className="pdf-toolbar-btn toolbar-item log-btn"
         onClick={handleClick}
         style={{ position: 'relative' }}

@@ -35,6 +35,7 @@ import ReviewPanelHeaderBuffer from '@/features/review-panel/components/review-p
 import { useAreTabsEnabled } from '@/features/ide-react/hooks/use-are-tabs-enabled'
 import { ToolbarLayout } from './toolbar/toolbar-layout'
 import { ToggleSearchButton } from './toolbar/toggle-search-button'
+import { PHONE_LAYOUT_QUERY } from '@/utils/phone-layout'
 
 const sourceEditorToolbarComponents = importOverleafModules(
   'sourceEditorToolbarComponents'
@@ -99,7 +100,7 @@ const Toolbar = memo(function Toolbar() {
       for (const buttonGroup of buttonGroups) {
         if (
           buttonGroup.hasAttribute('data-overflow-mobile') &&
-          !window.matchMedia('(max-width: 767.98px)').matches
+          !window.matchMedia(PHONE_LAYOUT_QUERY).matches
         ) {
           continue
         }
@@ -121,7 +122,7 @@ const Toolbar = memo(function Toolbar() {
   const { elementRef, resizeRef } = useResizeObserver(buildOverflow)
 
   useEffect(() => {
-    const query = window.matchMedia('(max-width: 767.98px)')
+    const query = window.matchMedia(PHONE_LAYOUT_QUERY)
     const onChange = () => {
       if (resizeRef.current) buildOverflow(resizeRef.current.element)
     }

@@ -21,6 +21,16 @@ describe('<PdfFailedCompileBanner />', function () {
     screen.getByText(/latest compile failed.*last successful compile/)
   })
 
+  it('marks it after a compile that stopped on the first error', function () {
+    renderBanner({
+      error: undefined,
+      stoppedOnFirstError: true,
+      pdfFile: { pdfUrl: '/old.pdf' },
+    })
+
+    screen.getByText(/latest compile failed.*last successful compile/)
+  })
+
   it('is hidden when the first compile failed and there is no earlier PDF', function () {
     renderBanner({ error: 'failure', pdfFile: undefined })
 

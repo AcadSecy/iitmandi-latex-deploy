@@ -8,9 +8,11 @@ import { useDetachCompileContext as useCompileContext } from '@/shared/context/d
 // earlier PDF there is nothing to mark: the logs explain the failure.
 export default function PdfFailedCompileBanner() {
   const { t } = useTranslation()
-  const { error, pdfFile, setShowLogs } = useCompileContext()
+  const { error, pdfFile, setShowLogs, stoppedOnFirstError } =
+    useCompileContext()
+  const failed = error === 'failure' || stoppedOnFirstError
 
-  if (error !== 'failure' || !pdfFile || pdfFile.partial) {
+  if (!failed || !pdfFile || pdfFile.partial) {
     return null
   }
 

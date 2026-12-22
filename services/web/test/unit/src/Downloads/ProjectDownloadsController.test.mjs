@@ -133,7 +133,7 @@ describe('ProjectDownloadsController', function () {
           email: 'user@example.com',
         },
       }
-      ctx.project_name = 'project name with accênts and % special characters'
+      ctx.project_name = 'project name with accênts, नमूना and % special characters'
       ctx.ProjectGetter.getProject = sinon.stub().callsArgWith(2, null, {
         name: ctx.project_name,
         overleaf: { history: { id: 123 } },
@@ -177,7 +177,8 @@ describe('ProjectDownloadsController', function () {
 
     it('should name the downloaded file after the project but sanitise special characters', function (ctx) {
       ctx.res.headers.should.deep.equal({
-        'Content-Disposition': `attachment; filename="project_name_with_accênts_and___special_characters.zip"`,
+        // letters outside Latin-1 are in the second form, vowel signs included
+        'Content-Disposition': `attachment; filename="project_name_with_accênts__?????_and___special_characters.zip"; filename*=UTF-8''${encodeURIComponent('project_name_with_accênts__नमूना_and___special_characters.zip')}`,
         'Content-Type': 'application/zip',
         'X-Accel-Buffering': 'no',
         'X-Content-Type-Options': 'nosniff',
