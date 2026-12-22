@@ -110,6 +110,18 @@ describe('handwriting insert', function () {
       'text % note |',
       'text % note |\nmore',
       '\\newcommand{\\a}{$|$}',
+      ...[
+        'gather',
+        'multline',
+        'flalign',
+        'alignat',
+        'eqnarray',
+        'displaymath',
+        'IEEEeqnarray',
+      ].map(name => `\\begin{${name}}\n|\n\\end{${name}}`),
+      // long enough that the parser has not reached the cursor yet
+      `${'word '.repeat(20000)}$a | b$ ${'word '.repeat(2000)}`,
+      `${'word '.repeat(20000)}\\begin{equation}\na\n|\n\\end{equation}\ntext`,
     ]
     for (const marked of bare) {
       it(`stays bare in ${JSON.stringify(marked)}`, function () {

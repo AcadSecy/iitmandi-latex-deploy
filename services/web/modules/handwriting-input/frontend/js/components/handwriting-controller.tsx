@@ -166,7 +166,9 @@ const ownsMath =
 // command definitions are left alone.
 function needsMathDelimiters(state: EditorState, pos: number) {
   if (state.facet(language)?.name !== 'latex') return false
-  const tree = ensureSyntaxTree(state, pos, 500) ?? syntaxTree(state)
+  // The whole document: math cut off where parsing stops looks like text
+  const tree =
+    ensureSyntaxTree(state, state.doc.length, 500) ?? syntaxTree(state)
   // A comment with no newline after it ends at the cursor
   if (
     tree.resolveInner(pos, -1).name === 'Comment' &&
