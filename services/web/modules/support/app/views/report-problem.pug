@@ -22,7 +22,7 @@ block content
 								input(type='hidden' name='page' value=page)
 								.form-check.mb-4
 									input.form-check-input#include-page(type='checkbox' name='include_page' value='1' checked)
-									label.form-check-label(for='include-page') Include a link to the page I was on: #{details.page}
+									label.form-check-label.text-break(for='include-page') Include a link to the page I was on: #{details.page}
 							button.btn.btn-primary(type='submit') Open in email app
 						p.mt-4
 							| No email app? Write to
