@@ -492,11 +492,12 @@ describe('Page setup preamble', function () {
     })
 
     it('ignores settings in a comment environment', function () {
-      const old =
-        '\\begin{comment}\n\\usepackage[margin=3cm]{geometry}\n\\end{comment}'
-      const before = doc(`\\documentclass{article}\n${old}`)
-      expect(readPageSetup(before)?.setup.margin).to.equal(null)
-      expect(applyPageSetup(before, { margin: '2cm' })).to.contain(old)
+      for (const begin of ['\\begin{comment}', '\\begin {comment}']) {
+        const old = `${begin}\n\\usepackage[margin=3cm]{geometry}\n\\end{comment}`
+        const before = doc(`\\documentclass{article}\n${old}`)
+        expect(readPageSetup(before)?.setup.margin).to.equal(null)
+        expect(applyPageSetup(before, { margin: '2cm' })).to.contain(old)
+      }
     })
 
     it('stays in the preamble when \\begin{document} is on the same line', function () {

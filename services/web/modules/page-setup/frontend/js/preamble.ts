@@ -180,11 +180,13 @@ const ARG_COUNTS: Record<string, number> = {
  * commands can be found in the result and edited in the original.
  */
 export function maskComments(text: string) {
+  const commentStart = /\\begin\s*\{comment\}/y
   let result = ''
   let i = 0
   while (i < text.length) {
     const ch = text[i]
-    const commentEnd = text.startsWith('\\begin{comment}', i)
+    commentStart.lastIndex = i
+    const commentEnd = commentStart.test(text)
       ? text.indexOf('\\end{comment}', i)
       : -1
     if (commentEnd !== -1) {

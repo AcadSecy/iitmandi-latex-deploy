@@ -168,7 +168,7 @@ function verbEnd(doc: string, pos: number) {
 /** Where the first \end{document} outside comments and literal text starts, or -1 */
 export function documentEnd(doc: string, from: number) {
   const pattern =
-    /%|\\(?:begin\{([vV]erbatim\*?|lstlisting|minted|comment)\}|verb\*?(?=[^a-zA-Z\s])|end\s*\{document\})/g
+    /%|\\(?:begin\s*\{([vV]erbatim\*?|lstlisting|minted|comment)\}|verb\*?(?=[^a-zA-Z\s])|end\s*\{document\})/g
   pattern.lastIndex = from
   for (let match; (match = pattern.exec(doc)); ) {
     const lineStart = doc.lastIndexOf('\n', match.index - 1) + 1
