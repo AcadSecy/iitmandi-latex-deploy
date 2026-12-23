@@ -408,6 +408,7 @@
   "cancelling_will_end_your_subscription_on": "Cancelling will end your subscription on __terminationDate__.",
   "cannot_invite_non_user": "Can’t send invite. Recipient must already have an __appName__ account",
   "cannot_invite_self": "Can’t send invite to yourself",
+  "cannot_suspend_own_account": "You can’t suspend your own account. Another administrator can do it.",
   "cannot_verify_user_not_robot": "Sorry, we could not verify that you are not a robot. Please check that Google reCAPTCHA is not being blocked by an ad blocker or firewall.",
   "cant_find_email": "That email address is not registered, sorry.",
   "cant_find_page": "Sorry, we can’t find the page you are looking for.",

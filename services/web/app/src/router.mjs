@@ -282,6 +282,9 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
   )
 
   webRouter.get('/account-suspended', UserPagesController.accountSuspended)
+  // Nobody who is sent here is logged in: asking for a login would send them
+  // back to the identity provider, and from there to this page again
+  AuthenticationController.addEndpointToLoginWhitelist('/account-suspended')
 
   webRouter.get(
     '/socket-diagnostics',
