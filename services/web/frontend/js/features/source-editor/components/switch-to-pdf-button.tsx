@@ -25,10 +25,11 @@ function SwitchToPDFButton() {
       className="switch-to-pdf-button"
       variant="secondary"
       size="sm"
+      aria-label={t('switch_to_pdf')}
       onClick={handleClick}
     >
       <MaterialIcon type="picture_as_pdf" />
-      {t('switch_to_pdf')}
+      <span className="switch-to-pdf-button-label">{t('switch_to_pdf')}</span>
     </OLButton>
   )
 }

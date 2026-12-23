@@ -33,9 +33,12 @@ import importOverleafModules from '../../../../macros/import-overleaf-module.mac
 import { useLayoutContext } from '@/shared/context/layout-context'
 import ReviewPanelHeaderBuffer from '@/features/review-panel/components/review-panel-header-buffer'
 import { useAreTabsEnabled } from '@/features/ide-react/hooks/use-are-tabs-enabled'
-import { ToolbarLayout } from './toolbar/toolbar-layout'
+import { ToolbarLayout, UndoRedoButtons } from './toolbar/toolbar-layout'
 import { ToggleSearchButton } from './toolbar/toggle-search-button'
-import { PHONE_LAYOUT_QUERY } from '@/utils/phone-layout'
+import {
+  areOverflowSetsEqual,
+  computeToolbarOverflow,
+} from '../utils/toolbar-overflow'
 
 const sourceEditorToolbarComponents = importOverleafModules(
   'sourceEditorToolbarComponents'
@@ -53,7 +56,7 @@ export const CodeMirrorToolbar = () => {
 }
 
 const Toolbar = memo(function Toolbar() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const state = useCodeMirrorStateContext()
   const view = useCodeMirrorViewContext()
   const {
@@ -62,6 +65,7 @@ const Toolbar = memo(function Toolbar() {
   const { focusMode } = useLayoutContext()
 
   const [overflowed, setOverflowed] = useState(false)
+  const [compact, setCompact] = useState(false)
 
   const [overflowedItems, setOverflowedItems] = useState<Set<string>>(new Set())
 
@@ -78,42 +82,43 @@ const Toolbar = memo(function Toolbar() {
     ref: overflowRef,
   } = useDropdown()
 
+  const prevWidthRef = useRef<number | null>(null)
   const buildOverflow = useCallback(
     (element: Element) => {
+      const width = element.clientWidth
+      if (width === 0) {
+        return
+      }
       debugConsole.log('recalculating toolbar overflow')
-
-      setOverflowOpen(false)
-      setOverflowed(true)
-
-      const nextOverflowedItems = new Set<string>()
 
       const buttonGroups = [
         ...element.querySelectorAll<HTMLDivElement>('[data-overflow]'),
-      ].reverse()
+      ]
 
-      // restore all the overflowed items
-      for (const buttonGroup of buttonGroups) {
-        buttonGroup.classList.remove('overflow-hidden')
+      const { overflowedItems: nextOverflowedItems, compact: isCompact } =
+        computeToolbarOverflow(
+          buttonGroups,
+          () => element.scrollWidth > element.clientWidth,
+          nextCompact => {
+            element.classList.toggle('ol-cm-toolbar-compact', nextCompact)
+          }
+        )
+
+      const hasOverflow = nextOverflowedItems.size > 0
+      const widthChanged =
+        prevWidthRef.current !== null && prevWidthRef.current !== width
+      prevWidthRef.current = width
+
+      if (!hasOverflow || widthChanged) {
+        setOverflowOpen(false)
       }
-
-      // find all the available items
-      for (const buttonGroup of buttonGroups) {
-        if (
-          buttonGroup.hasAttribute('data-overflow-mobile') &&
-          !window.matchMedia(PHONE_LAYOUT_QUERY).matches
-        ) {
-          continue
-        }
-        if (element.scrollWidth <= element.clientWidth) {
-          break
-        }
-        // add this item to the overflow
-        nextOverflowedItems.add(buttonGroup.dataset.overflow!)
-        buttonGroup.classList.add('overflow-hidden')
-      }
-
-      setOverflowed(nextOverflowedItems.size > 0)
-      setOverflowedItems(nextOverflowedItems)
+      setCompact(prev => (prev === isCompact ? prev : isCompact))
+      setOverflowed(prev => (prev === hasOverflow ? prev : hasOverflow))
+      setOverflowedItems(prev =>
+        areOverflowSetsEqual(prev, nextOverflowedItems)
+          ? prev
+          : nextOverflowedItems
+      )
     },
     [setOverflowOpen]
   )
@@ -121,21 +126,12 @@ const Toolbar = memo(function Toolbar() {
   // calculate overflow when the container resizes
   const { elementRef, resizeRef } = useResizeObserver(buildOverflow)
 
-  useEffect(() => {
-    const query = window.matchMedia(PHONE_LAYOUT_QUERY)
-    const onChange = () => {
-      if (resizeRef.current) buildOverflow(resizeRef.current.element)
-    }
-    query.addEventListener('change', onChange)
-    return () => query.removeEventListener('change', onChange)
-  }, [buildOverflow, resizeRef])
-
-  // calculate overflow when `languageName` or `visual` change
+  // calculate overflow when `languageName`, `listDepth`, `visual`, or UI language change
   useEffect(() => {
     if (resizeRef.current) {
       buildOverflow(resizeRef.current.element)
     }
-  }, [buildOverflow, languageName, listDepth, resizeRef, visual])
+  }, [buildOverflow, i18n.language, languageName, listDepth, resizeRef, visual])
 
   // Calculate it again once the button of the overflow menu is there: it takes
   // room too, and without it the last button was cut off on some phones.
@@ -185,6 +181,8 @@ const Toolbar = memo(function Toolbar() {
   }, [buildOverflow, insideTable, resizeRef])
 
   const showActions = !state.readOnly && !insideTable
+  const showOverflowUndoRedo =
+    !state.readOnly && overflowedItems.has('group-undo-redo')
   const tabsVisible = useAreTabsEnabled()
 
   if (focusMode) {
@@ -209,7 +207,9 @@ const Toolbar = memo(function Toolbar() {
         <div
           role="toolbar"
           aria-label={t('toolbar_editor')}
-          className="ol-cm-toolbar toolbar-editor"
+          className={classNames('ol-cm-toolbar toolbar-editor', {
+            'ol-cm-toolbar-compact': compact,
+          })}
           ref={handleToolbar}
         >
           <ToolbarLayout.Left
@@ -226,13 +226,23 @@ const Toolbar = memo(function Toolbar() {
             )}
           </ToolbarLayout.Left>
           <div className="ol-cm-toolbar-button-group ol-cm-toolbar-stretch">
-            {(showActions || overflowedItems.has('search')) && (
+            {(showActions ||
+              showOverflowUndoRedo ||
+              overflowedItems.has('search')) && (
               <ToolbarOverflow
                 overflowed={overflowed}
                 overflowOpen={overflowOpen}
                 setOverflowOpen={setOverflowOpen}
                 overflowRef={overflowRef}
               >
+                {showOverflowUndoRedo && (
+                  <div
+                    className="ol-editor-toolbar-button-group"
+                    aria-label={t('toolbar_undo_redo_actions')}
+                  >
+                    <UndoRedoButtons />
+                  </div>
+                )}
                 {showActions && (
                   <ToolbarItems
                     state={state}

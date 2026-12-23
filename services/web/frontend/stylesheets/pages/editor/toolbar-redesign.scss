@@ -265,7 +265,9 @@
 @media (max-height: 700px) {
   .ide-redesign-toolbar-menu-bar
     > .dropdown
-    > .dropdown-menu:not(:has(.nested-menu-bar-menu)) {
+    > .dropdown-menu:not(:has(.nested-menu-bar-menu)):not(
+      .mobile-toolbar-actions-menu
+    ) {
     max-height: calc(100dvh - 60px);
     overflow-y: auto;
   }
