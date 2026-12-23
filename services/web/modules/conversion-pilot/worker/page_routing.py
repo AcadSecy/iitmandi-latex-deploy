@@ -52,6 +52,8 @@ WORD_MARGIN = 2  # pixels added around each word box before looking for uncovere
 MERGE_GAP = (12, 6)  # horizontal and vertical gap in points that joins nearby ink into one area
 DRAWING_SHARE = 0.005  # drawn areas smaller than this share of the page (brace pieces, symbols) need no warning
 ROW_GAP = 8  # points between rows that still belong to one table or equation
+CELL_GAP = 8  # points of space inside a line that may separate two cells; words are 3 to 6 apart
+CELL_GAP_LETTERS = 1.6  # and at least this many average letters, so that large type does not count
 MARGIN_BAND = 0.075  # share of the page height at top and bottom where headers and page numbers sit
 LOW_SCAN_PPI = 200
 SKEW_WARNING = 0.5  # degrees
@@ -460,20 +462,44 @@ def parts(ordered):
     return result
 
 
+def cell_gaps(row):
+    """The wide spaces of a row, as (left, right): between its lines, and inside a line that joins several cells."""
+    gaps = [(a['box'][2], b['box'][0]) for a, b in zip(row, row[1:])]
+    for line in row:
+        words = line['words']
+        letters = sum(len(word['text']) for word in words)
+        if letters == 0:
+            continue
+        letter = sum(word['box'][2] - word['box'][0] for word in words) / letters
+        wide = max(CELL_GAP, CELL_GAP_LETTERS * letter)
+        gaps += [(a['box'][2], b['box'][0]) for a, b in zip(words, words[1:]) if b['box'][0] - a['box'][2] > wide]
+    return gaps
+
+
+def belong_together(above, below):
+    """Whether two rows can be rows of one table: close, and with a wide space at the same place."""
+    if min(line['box'][1] for line in below) - max(line['box'][3] for line in above) > ROW_GAP:
+        return False
+    if len(above) >= 2 and len(below) >= 2:
+        return True
+    return any(min(a[1], b[1]) - max(a[0], b[0]) >= CELL_GAP / 2 for a in cell_gaps(above) for b in cell_gaps(below))
+
+
 def side_by_side(ordered):
     """Areas where two or more consecutive rows each hold separate pieces side by side: tables and built-up equations.
 
-    A gap of more than ROW_GAP points between two rows ends an area.
+    The pieces are separate lines, or cells that the text layer joined into one line. Two rows of the second kind
+    with a single wide space each are too little to tell a table from loosely set text.
     """
     areas, run = [], []
     for row in [*ordered, []]:
-        if len(row) >= 2 and (not run or min(line['box'][1] for line in row)
-                              - max(line['box'][3] for line in run[-1]) <= ROW_GAP):
+        pieces = len(row) >= 2 or bool(cell_gaps(row))
+        if pieces and (not run or belong_together(run[-1], row)):
             run.append(row)
             continue
-        if len(run) >= 2:
+        if len(run) >= 2 and (len(run) >= 3 or all(len(kept) >= 2 or len(cell_gaps(kept)) >= 2 for kept in run)):
             areas.append(union(line['box'] for row_lines in run for line in row_lines))
-        run = [row] if len(row) >= 2 else []
+        run = [row] if pieces else []
     return areas
 
 
