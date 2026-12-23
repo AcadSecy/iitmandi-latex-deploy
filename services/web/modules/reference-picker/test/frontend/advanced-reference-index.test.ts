@@ -280,7 +280,7 @@ ${content}
     expect((await index.search('from refs')).hits).to.have.lengthOf(0)
   })
 
-  it('counts a key repeated inside one file once', async function () {
+  it('lists a key repeated inside one file once, with every copy', async function () {
     const index = new AdvancedReferenceIndex()
     index.updateIndex({
       updates: [
@@ -291,9 +291,15 @@ ${content}
       ],
       deletes: [],
     })
-    const { hits } = await index.search('twice')
-    expect(hits).to.have.lengthOf(1)
-    expect(hits[0]).not.to.have.property('files')
+    for (const query of ['twice', 'two']) {
+      const hits = (await index.search(query)).hits as ReferenceHit[]
+      expect(hits).to.have.lengthOf(1)
+      expect(hits[0].files).to.deep.equal(['a.bib', 'a.bib'])
+      expect(hits[0].copies?.map(copy => copy.Fields.title)).to.deep.equal([
+        'One',
+        'Two',
+      ])
+    }
   })
 
   it('finds a name however its accent is written', async function () {

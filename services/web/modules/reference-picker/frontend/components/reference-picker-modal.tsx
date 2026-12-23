@@ -468,12 +468,14 @@ const scrollToReference = useCallback((key: string) => {
                           <OLRow>
                             <OLCol md={12} className="duplicate-key-warning">
                               <MaterialIcon type="warning" />{' '}
-                              {t('reference_key_in_several_files', {
-                                files: hit.files.join(', '),
-                                shown: hit.files[0],
-                              })}
+                              {new Set(hit.files).size > 1
+                                ? t('reference_key_in_several_files', {
+                                    files: [...new Set(hit.files)].join(', '),
+                                    shown: hit.files[0],
+                                  })
+                                : t('bibtex_duplicates_keys')}
                               {hit.copies?.slice(1).map((copy, i) => (
-                                <div key={hit.files?.[i + 1]}>
+                                <div key={i}>
                                   {t('reference_copy_in_file', {
                                     file: hit.files?.[i + 1],
                                     details:

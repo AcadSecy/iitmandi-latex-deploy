@@ -29,6 +29,8 @@ const hits: ReferenceHit[] = Array.from({ length: COUNT }, (_, i) => ({
 }))
 hits[1].files = ['a.bib', 'b.bib']
 hits[1].copies = [hits[1]._source, hits[2]._source]
+hits[3].files = ['a.bib', 'a.bib']
+hits[3].copies = [hits[3]._source, hits[4]._source]
 
 const rows = () =>
   Array.from(document.querySelectorAll<HTMLElement>('.search-result-hit'))
@@ -136,5 +138,14 @@ describe('ReferencePickerModal', function () {
         shown: 'a.bib',
       })
     )
+  })
+
+  it('warns about a key repeated inside one file and inserts it once', async function () {
+    const { onApply } = await renderModal()
+    expect(row(3)!.textContent).to.include(i18n.t('bibtex_duplicates_keys'))
+    expect(row(3)!.textContent).to.include('Study number 4')
+    fireEvent.click(row(3)!)
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('insert') }))
+    expect(onApply).to.have.been.calledOnceWith(['key3'])
   })
 })

@@ -66,9 +66,10 @@ export function fold(text: string): string {
     .replace(/[øłđðþßæœı]/g, letter => LETTERS[letter])
 }
 
-// A search hit, with every .bib file that defines its key when there is more
-// than one, so the picker can warn that BibTeX may print a different copy.
-// copies[i] is the entry from files[i]; copies[0] is _source.
+// A search hit, with every entry that defines its key when there is more than
+// one, so the picker can warn that BibTeX may print a different copy.
+// copies[i] is the entry from files[i]; copies[0] is _source. A file that
+// repeats the key is in files once per copy.
 export type ReferenceHit = {
   _source: Bib2JsonEntry
   files?: string[]
@@ -126,13 +127,10 @@ export default class AdvancedReferenceIndex extends ReferenceIndex {
       for (const { entry, text } of entries) {
         const files = this.keyFiles.get(entry.EntryKey)
         if (files) {
-          // Files are visited one at a time, so a repeat can only be the last
-          if (files[files.length - 1].path !== path) {
-            files.push({ path, entry })
-            // Search every copy, not only the one shown
-            const shown = this.searchText.get(entry.EntryKey)
-            this.searchText.set(entry.EntryKey, `${shown} ${text}`)
-          }
+          files.push({ path, entry })
+          // Search every copy, not only the one shown
+          const shown = this.searchText.get(entry.EntryKey)
+          this.searchText.set(entry.EntryKey, `${shown} ${text}`)
         } else {
           this.keyFiles.set(entry.EntryKey, [{ path, entry }])
           this.entryIndex.set(entry.EntryKey, entry)
