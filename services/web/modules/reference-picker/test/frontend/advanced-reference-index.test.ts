@@ -1,6 +1,7 @@
 import { expect } from 'chai'
 import { createElement, Fragment } from 'react'
 import { render } from '@testing-library/react'
+import Bib2Json from '@/features/ide-react/references/bib2json'
 import AdvancedReferenceIndex, {
   type ReferenceHit,
 } from '../../frontend/reference-index/advanced-reference-index'
@@ -527,5 +528,29 @@ ${content}
     const elapsed = performance.now() - start
     expect(keys(result)).to.have.lengthOf(16)
     expect(elapsed).to.be.below(50)
+  })
+
+  it('tries the LaTeX conversions only on fields with a backslash', function () {
+    const conversions = Bib2Json.prototype.CHARCONV_
+    let tried = 0
+    conversions.unshift([
+      {
+        [Symbol.replace](text: string) {
+          tried++
+          return text
+        },
+      },
+      '',
+    ])
+    try {
+      const index = new AdvancedReferenceIndex()
+      const entry = index.parseEntries(
+        '@article{a, author = {Rao, Anil}, title = {Caf\\\'{e} life}, journal = {Plain}, year = {2020}}'
+      )[0]
+      expect(entry.Fields.title).to.equal('Café life')
+      expect(tried).to.equal(1)
+    } finally {
+      conversions.shift()
+    }
   })
 })
