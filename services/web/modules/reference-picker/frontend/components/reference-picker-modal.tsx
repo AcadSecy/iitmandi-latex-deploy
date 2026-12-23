@@ -265,8 +265,13 @@ const scrollToReference = useCallback((key: string) => {
           event.preventDefault()
           const focusedKey =
             focusedIndex === null ? undefined : filteredKeys[focusedIndex]
-          // Nothing ticked yet: Enter takes the highlighted reference
-          if (selectedKeys.length === 0 && focusedKey) {
+          // Nothing ticked yet: Enter takes the highlighted reference. When every
+          // key of an existing citation was unticked, Enter applies that.
+          if (
+            initialKeys.length === 0 &&
+            selectedKeys.length === 0 &&
+            focusedKey
+          ) {
             onApply([focusedKey])
             onClose()
           } else {
@@ -337,6 +342,7 @@ const scrollToReference = useCallback((key: string) => {
       focusedIndex,
       toggleKey,
       handleApply,
+      initialKeys,
       selectedKeys,
       onApply,
       onClose,

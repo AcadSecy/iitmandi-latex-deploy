@@ -56,6 +56,7 @@ const MAX_MESSAGE_LENGTH = 1000
 function cleanMessage(message) {
   return typeof message === 'string'
     ? message
+        .slice(0, 2 * MAX_MESSAGE_LENGTH) // a line break may arrive as CRLF
         .split(/\r\n|\r|\n/)
         .map(line => line.replace(CONTROL_CHARS, ' '))
         .join('\n')
@@ -88,13 +89,24 @@ function mailtoLink(email, details, message = '') {
 // Hindi and other scripts take up to nine times as much room in a link, so a
 // message can still be too long. It is then cut, with "..." to show where.
 function fittedMailtoLink(email, details, message) {
-  let link = mailtoLink(email, details, message)
+  const link = mailtoLink(email, details, message)
+  if (link.length <= MAX_MAILTO_LENGTH) return link
+
   const chars = Array.from(message)
-  while (link.length > MAX_MAILTO_LENGTH && chars.length > 0) {
-    chars.pop()
-    link = mailtoLink(email, details, chars.length ? chars.join('') + '...' : '')
+  const cutLink = length =>
+    mailtoLink(
+      email,
+      details,
+      length ? chars.slice(0, length).join('') + '...' : ''
+    )
+  let fits = 0
+  let tooLong = chars.length
+  while (tooLong - fits > 1) {
+    const middle = Math.floor((fits + tooLong) / 2)
+    if (cutLink(middle).length <= MAX_MAILTO_LENGTH) fits = middle
+    else tooLong = middle
   }
-  return link
+  return cutLink(fits)
 }
 
 // Shared by the page and the email, so the student sends the page link they saw.
