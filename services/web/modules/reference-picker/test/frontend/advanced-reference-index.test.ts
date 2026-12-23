@@ -1,3 +1,4 @@
+// @ts-expect-error @babel/core has no type declarations
 import { transformFileSync } from '@babel/core'
 import { expect } from 'chai'
 import { createElement, Fragment } from 'react'
