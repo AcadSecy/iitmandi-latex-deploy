@@ -11,7 +11,7 @@ export function getUserName(user: UserRef) {
     const { firstName, lastName, email } = user
 
     if (firstName || lastName) {
-      return [firstName, lastName].filter(n => n != null).join(' ')
+      return [firstName, lastName].filter(Boolean).join(' ')
     }
 
     if (email) {

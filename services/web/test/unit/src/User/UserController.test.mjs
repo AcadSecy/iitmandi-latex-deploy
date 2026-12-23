@@ -803,27 +803,26 @@ describe('UserController', function () {
       })
     })
 
-    it('should send an error if the email is 0 len', function (ctx) {
-      return new Promise(resolve => {
-        ctx.req.body.email = ''
-        ctx.res.sendStatus = function (code) {
-          code.should.equal(400)
-          resolve()
-        }
-        ctx.UserController.updateUserSettings(ctx.req, ctx.res)
+    for (const email of [
+      '',
+      'bob at something dot com',
+      'bob@localhost',
+      'bob@something,com',
+      'bob smith@something.com',
+    ]) {
+      it(`should say that ${JSON.stringify(email)} is not an email address`, async function (ctx) {
+        ctx.req.body.email = email
+        await ctx.UserController.updateUserSettings(ctx.req, ctx.res)
+        sinon.assert.calledOnceWithExactly(
+          ctx.HttpErrorHandler.badRequest,
+          ctx.req,
+          ctx.res,
+          'email_address_is_invalid'
+        )
+        expect(ctx.UserUpdater.promises.changeEmailAddress).to.not.have.been
+          .called
       })
-    })
-
-    it('should send an error if the email does not contain an @', function (ctx) {
-      return new Promise(resolve => {
-        ctx.req.body.email = 'bob at something dot com'
-        ctx.res.sendStatus = function (code) {
-          code.should.equal(400)
-          resolve()
-        }
-        ctx.UserController.updateUserSettings(ctx.req, ctx.res)
-      })
-    })
+    }
 
     it('should call the user updater with the new email and user _id', function (ctx) {
       return new Promise(resolve => {
