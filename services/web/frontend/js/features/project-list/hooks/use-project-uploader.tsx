@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Uppy, { ErrorResponse } from '@uppy/core'
 import XHRUpload from '@uppy/xhr-upload'
 import getMeta from '@/utils/meta'
 import { registerUploadEncodingPreProcessor } from '@/shared/utils/upload-encoding'
 import { uploadRequestHeaders } from '@/shared/utils/upload-refusal'
+import useIsMounted from '@/shared/hooks/use-is-mounted'
 
 type UploaderConfig = {
   endpoint: string
@@ -28,6 +29,8 @@ export function useProjectUploader({
 }: UploaderConfig) {
   const { maxUploadSize, projectUploadTimeout } = getMeta('ol-ExposedSettings')
   const [ableToUpload, setAbleToUpload] = useState(false)
+  const isMounted = useIsMounted()
+  const removingFailedRef = useRef(false)
 
   const [uppy] = useState(() => {
     const instance = new Uppy({
@@ -81,7 +84,9 @@ export function useProjectUploader({
         onFileAdded?.()
       })
       .on('file-removed', () => {
-        onFileRemoved?.()
+        if (!removingFailedRef.current) {
+          onFileRemoved?.()
+        }
       })
     registerUploadEncodingPreProcessor(instance)
     return instance
@@ -89,9 +94,37 @@ export function useProjectUploader({
 
   useEffect(() => {
     if (ableToUpload) {
-      uppy.upload()
+      const cleanupFailed = (result?: { failed?: { id: string }[] }) => {
+        if (!isMounted.current) {
+          return
+        }
+        setAbleToUpload(false)
+        // With allowMultipleUploadBatches false, Uppy refuses new files until
+        // a failed file is removed. Remove it only after upload() has settled.
+        const failedIds = new Set<string>()
+        for (const file of result?.failed ?? []) {
+          failedIds.add(file.id)
+        }
+        for (const file of uppy.getFiles()) {
+          if (file.error) {
+            failedIds.add(file.id)
+          }
+        }
+        if (failedIds.size > 0) {
+          removingFailedRef.current = true
+          try {
+            uppy.removeFiles([...failedIds])
+          } finally {
+            removingFailedRef.current = false
+          }
+        }
+      }
+      uppy.upload().then(
+        result => cleanupFailed(result),
+        () => cleanupFailed()
+      )
     }
-  }, [ableToUpload, uppy])
+  }, [ableToUpload, isMounted, uppy])
 
   return uppy
 }

@@ -41,6 +41,9 @@ function UploadProjectModal({
   // with an HTML page instead: 413 when the file is too large, 403 when its
   // security filter matched the file.
   const [error, setError] = useState<string | null>(null)
+  const maxSizeMB = maxUploadSizeInMB(
+    getMeta('ol-ExposedSettings').maxUploadSize
+  )
 
   const uppy = useProjectUploader({
     endpoint: '/project/new/upload',
@@ -66,7 +69,9 @@ function UploadProjectModal({
           return
       }
       const message = response?.body?.error
-      setError(typeof message === 'string' ? message : null)
+      setError(
+        typeof message === 'string' && message ? message : t('upload_failed')
+      )
     },
     onFileAdded: () => setError(null),
   })
@@ -99,6 +104,11 @@ function UploadProjectModal({
           hideUploadButton
           showSelectedFiles={false}
           height={300}
+          note={
+            maxSizeMB
+              ? t('maximum_file_size_mb', { size: maxSizeMB })
+              : undefined
+          }
           locale={{
             strings: {
               browseFiles: 'Select a .zip file',

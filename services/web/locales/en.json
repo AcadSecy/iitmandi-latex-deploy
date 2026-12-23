@@ -1945,6 +1945,7 @@
   "max_ai": "Max",
   "max_ai_allowance": "Max AI allowance",
   "max_ai_allowance_tooltip": "Full access to every AI tool. Fair usage applies.",
+  "maximum_file_size_mb": "Maximum file size: __size__ MB",
   "maximum_files_uploaded_together": "Maximum __max__ files uploaded together",
   "maybe_later": "Maybe later",
   "member": "Member",
