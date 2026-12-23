@@ -206,8 +206,7 @@ export default function FileTreeUploadDoc() {
         const folderConflicts = buildFolderConflicts(files)
         setConflicts(conflicts)
         setFolderConflicts(folderConflicts)
-        const canUpload =
-          conflicts.length === 0 && folderConflicts.length === 0
+        const canUpload = conflicts.length === 0 && folderConflicts.length === 0
         setIsUploading(canUpload)
         return canUpload
       },

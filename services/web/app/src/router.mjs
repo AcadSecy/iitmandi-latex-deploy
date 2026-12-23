@@ -684,6 +684,13 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
     ClsiCacheController.downloadFromCache
   )
 
+  // nginx asks this before it serves an output file from disk
+  webRouter.get(
+    '/project/:Project_id/output-access',
+    AuthorizationMiddleware.ensureUserCanReadProject,
+    (req, res) => res.sendStatus(204)
+  )
+
   // PDF Download button for specific build
   webRouter.get(
     '/download/project/:Project_id/build/:build_id/output/output.pdf',
