@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import getMeta from '@/utils/meta'
 import ProjectsActionModal from './projects-action-modal'
 import ProjectsList from './projects-list'
 
@@ -29,6 +30,20 @@ function TrashProjectModal({
     }
   }, [showModal, projects])
 
+  const rawDays = getMeta('ol-ExposedSettings')?.trashRetentionDays
+  const retentionDays =
+    typeof rawDays === 'number' && Number.isFinite(rawDays) && rawDays > 0
+      ? rawDays
+      : 0
+  const listedProjects = projectsToDisplay.length ? projectsToDisplay : projects
+  const hasOwned = listedProjects.some(
+    project => project.accessLevel === 'owner'
+  )
+  const hasNotOwned = listedProjects.some(
+    project => project.accessLevel !== 'owner'
+  )
+  const showRetentionWarning = retentionDays > 0 && hasOwned
+
   return (
     <ProjectsActionModal
       action="trash"
@@ -41,12 +56,16 @@ function TrashProjectModal({
       <p>{t('about_to_trash_projects')}</p>
       <ProjectsList projects={projects} projectsToDisplay={projectsToDisplay} />
       <p>
-        {t('trashing_projects_wont_affect_collaborators')}{' '}
-        <a
-          href="/learn"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
+        {showRetentionWarning
+          ? `${t('trashing_owned_projects_retention_warning', {
+              count: retentionDays,
+            })}${
+              hasNotOwned
+                ? ` ${t('trashing_other_projects_wont_affect_collaborators')}`
+                : ''
+            }`
+          : t('trashing_projects_wont_affect_collaborators')}{' '}
+        <a href="/learn" target="_blank" rel="noopener noreferrer">
           {t('find_out_more_nt')}
         </a>
       </p>

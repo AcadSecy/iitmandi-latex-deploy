@@ -7,6 +7,7 @@ import {
   FetchError,
   getUserFacingMessage,
   getJSON,
+  isRiskyBody,
   postJSON,
   putJSON,
 } from '../../../frontend/js/infrastructure/fetch-json'
@@ -258,6 +259,8 @@ describe('fetchJSON', function () {
         { name: 'rm x' },
         { name: 'a | b' },
         { name: '`id`' },
+        { name: 'a (v1) b (final)' },
+        { first: 'a)', second: '(b' },
       ]) {
         fetchMock.once('/test', { status: 200, body: { result: 'ok' } })
 
@@ -286,6 +289,14 @@ describe('fetchJSON', function () {
       ['safe; rm -rf /', { name: 'safe; rm -rf /' }],
       ['shell command in an object key', { 'bash -c': 'x' }],
       ['shell command nested in an array', { items: ['safe', 'grep foo bar'] }],
+      ['adjacent parentheses )( in a value', { name: 'Report (v1)(final)' }],
+      ['adjacent parentheses ) ( in a value', { name: 'Report (v1) (final)' }],
+      ['copied project name X (Copy) (Copy)', { projectName: 'X (Copy) (Copy)' }],
+      ['comment (1) (2)', { content: '(1) (2)' }],
+      ['parentheses separated by newline', { content: 'a)\n(b' }],
+      ['parentheses separated by tab', { content: 'a)\t(b' }],
+      ['parentheses separated by non-breaking space', { content: 'a)\u00a0(b' }],
+      ['adjacent parentheses in an object key', { 'a) (b': 'value' }],
     ]) {
       it(`base64-encodes bodies containing ${label}`, async function () {
         fetchMock.once(
@@ -311,6 +322,15 @@ describe('fetchJSON', function () {
         expect(decodeSentPayload('/test')).to.deep.equal(body)
       })
     }
+
+    it('checks raw JSON and decoded strings for adjacent parentheses', function () {
+      expect(isRiskyBody('["a)","(b"]')).to.be.false
+      expect(isRiskyBody('{"a)":"(b"}')).to.be.false
+      expect(isRiskyBody('a) (b')).to.be.true
+      expect(isRiskyBody('{"name":"Report (v1) (final)"}')).to.be.true
+      expect(isRiskyBody('{"name":"a)\\n(b"}')).to.be.true
+      expect(isRiskyBody('{"name":"a (v1) b (final)"}')).to.be.false
+    })
 
     it('round-trips non-ASCII text in encoded payloads', async function () {
       const body = {

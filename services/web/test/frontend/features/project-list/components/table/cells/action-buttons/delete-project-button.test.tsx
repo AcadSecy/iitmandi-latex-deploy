@@ -22,7 +22,9 @@ describe('<DeleteProjectButton />', function () {
     renderWithProjectListContext(
       <DeleteProjectButtonTooltip project={trashedProject} />
     )
-    const btn = screen.getByRole('button', { name: 'Delete' })
+    const btn = screen.getByRole('button', {
+      name: `Delete: ${trashedProject.name}`,
+    })
     fireEvent.mouseOver(btn)
     await screen.findByRole('tooltip', { name: 'Delete' })
   })
@@ -32,7 +34,9 @@ describe('<DeleteProjectButton />', function () {
     renderWithProjectListContext(
       <DeleteProjectButtonTooltip project={trashedAndNotOwnedProject} />
     )
-    const btn = screen.queryByRole('button', { name: 'Delete' })
+    const btn = screen.queryByRole('button', {
+      name: `Delete: ${trashedAndNotOwnedProject.name}`,
+    })
     expect(btn).to.be.null
   })
 
@@ -40,7 +44,11 @@ describe('<DeleteProjectButton />', function () {
     renderWithProjectListContext(
       <DeleteProjectButtonTooltip project={archiveableProject} />
     )
-    expect(screen.queryByRole('button', { name: 'Delete' })).to.be.null
+    expect(
+      screen.queryByRole('button', {
+        name: `Delete: ${archiveableProject.name}`,
+      })
+    ).to.be.null
   })
 
   it('opens the modal and deletes the project', async function () {
@@ -56,7 +64,9 @@ describe('<DeleteProjectButton />', function () {
     renderWithProjectListContext(
       <DeleteProjectButtonTooltip project={project} />
     )
-    const btn = screen.getByRole('button', { name: 'Delete' })
+    const btn = screen.getByRole('button', {
+      name: `Delete: ${project.name}`,
+    })
     fireEvent.click(btn)
     screen.getByText('Delete Projects')
     screen.getByText('You are about to delete the following projects:')

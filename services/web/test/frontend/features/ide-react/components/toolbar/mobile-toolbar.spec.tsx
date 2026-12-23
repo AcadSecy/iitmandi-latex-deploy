@@ -58,64 +58,52 @@ describe('Real project Toolbar on phones', function () {
     it(`groups project actions in a single-row toolbar at ${width}px`, function () {
       cy.viewport(width, 844)
       mountToolbar()
-      cy.findByRole('button', { name: 'Project actions', exact: true }).then(
-        actions => {
-          const bounds = actions[0].getBoundingClientRect()
-          cy.findByRole('button', { name: 'Help', exact: true }).then(help => {
-            expect(bounds.top).to.be.closeTo(
-              help[0].getBoundingClientRect().top,
-              1
-            )
-          })
-          expect(bounds.right).to.be.at.most(width)
-        }
-      )
+      cy.findByRole('button', { name: 'Project actions' }).then(actions => {
+        const bounds = actions[0].getBoundingClientRect()
+        cy.findByRole('button', { name: 'Help' }).then(help => {
+          expect(bounds.top).to.be.closeTo(
+            help[0].getBoundingClientRect().top,
+            1
+          )
+        })
+        expect(bounds.right).to.be.at.most(width)
+      })
       cy.findByRole('button', { name: 'More options' }).click()
-      cy.findByRole('menuitem', { name: 'Undo', exact: true }).should(
-        'be.visible'
-      )
-      cy.findByRole('button', { name: 'Project actions', exact: true }).click()
-      cy.findByRole('menuitem', { name: 'Undo', exact: true }).should(
-        'not.exist'
-      )
-      cy.findByRole('menuitem', { name: 'History', exact: true }).should(
-        'be.visible'
-      )
-      cy.findByRole('menuitem', { name: 'Share', exact: true })
+      cy.findByRole('menuitem', { name: 'Undo' }).should('be.visible')
+      cy.findByRole('button', { name: 'Project actions' }).click()
+      cy.findByRole('menuitem', { name: 'Undo' }).should('not.exist')
+      cy.findByRole('menuitem', { name: 'History' }).should('be.visible')
+      cy.findByRole('menuitem', { name: 'Share' })
         .should('be.visible')
         .then(item => {
           expect(item[0].getBoundingClientRect().height).to.be.at.least(44)
         })
-      cy.findByRole('menuitem', { name: 'Layout options', exact: true }).click()
-      cy.findByRole('menuitem', { name: 'Layout options', exact: true }).should(
+      cy.findByRole('menuitem', { name: 'Layout options' }).click()
+      cy.findByRole('menuitem', { name: 'Layout options' }).should(
         'have.attr',
         'aria-expanded',
         'true'
       )
       cy.get('#mobile-inline-layout-options').then(options => {
-        cy.findByRole('menuitem', { name: 'Share', exact: true }).then(
-          share => {
-            expect(share[0].getBoundingClientRect().top).to.be.at.least(
-              options[0].getBoundingClientRect().bottom
-            )
-          }
-        )
+        cy.findByRole('menuitem', { name: 'Share' }).then(share => {
+          expect(share[0].getBoundingClientRect().top).to.be.at.least(
+            options[0].getBoundingClientRect().bottom
+          )
+        })
       })
-      cy.findByRole('menuitem', { name: 'Editor only', exact: true }).then(
-        item => {
-          const bounds = item[0].getBoundingClientRect()
-          expect(bounds.left).to.be.at.least(0)
-          expect(bounds.right).to.be.at.most(width)
-        }
-      )
-      cy.findByRole('menuitem', { name: 'Layout options', exact: true }).click()
+      cy.findByRole('menuitem', { name: 'Editor only' }).then(item => {
+        const bounds = item[0].getBoundingClientRect()
+        expect(bounds.left).to.be.at.least(0)
+        expect(bounds.right).to.be.at.most(width)
+      })
+      cy.findByRole('menuitem', { name: 'Layout options' }).click()
       cy.get('#mobile-inline-layout-options').should('not.exist')
-      cy.findByRole('menuitem', { name: 'Layout options', exact: true })
+      cy.findByRole('menuitem', { name: 'Layout options' })
         .focus()
         .should('have.focus')
       pressKey('Enter')
       cy.get('#mobile-inline-layout-options').should('be.visible')
-      cy.findByRole('menuitem', { name: 'Editor only', exact: true })
+      cy.findByRole('menuitem', { name: 'Editor only' })
         .focus()
         .should('have.focus')
       pressKey('Escape')
@@ -133,16 +121,16 @@ describe('Real project Toolbar on phones', function () {
   it('opens Share through the narrow project menu', function () {
     cy.viewport(360, 844)
     mountToolbar()
-    cy.findByRole('button', { name: 'Project actions', exact: true }).click()
-    cy.findByRole('menuitem', { name: 'Share', exact: true }).click()
+    cy.findByRole('button', { name: 'Project actions' }).click()
+    cy.findByRole('menuitem', { name: 'Share' }).click()
     cy.findByRole('dialog').should('be.visible')
   })
 
   it('opens History through the narrow project menu', function () {
     cy.viewport(360, 844)
     mountToolbar()
-    cy.findByRole('button', { name: 'Project actions', exact: true }).click()
-    cy.findByRole('menuitem', { name: 'History', exact: true }).click()
+    cy.findByRole('button', { name: 'Project actions' }).click()
+    cy.findByRole('menuitem', { name: 'History' }).click()
     cy.get('.mobile-compact-project-toolbar').should('not.exist')
   })
 
@@ -159,7 +147,7 @@ describe('Real project Toolbar on phones', function () {
         'Share',
         'More options',
       ]) {
-        cy.findByRole('button', { name, exact: true })
+        cy.findByRole('button', { name })
           .should('be.visible')
           .then(button => {
             const bounds = button[0].getBoundingClientRect()
@@ -167,7 +155,7 @@ describe('Real project Toolbar on phones', function () {
             expect(bounds.right).to.be.at.most(width)
           })
       }
-      cy.findByRole('button', { name: 'Help', exact: true }).then(help => {
+      cy.findByRole('button', { name: 'Help' }).then(help => {
         cy.findByRole('button', { name: 'More options' }).then(trigger => {
           const helpBounds = help[0].getBoundingClientRect()
           const triggerBounds = trigger[0].getBoundingClientRect()
@@ -180,13 +168,13 @@ describe('Real project Toolbar on phones', function () {
       })
       cy.get('.mobile-toolbar-direct-actions').within(() => {
         for (const name of ['History', 'Layout options', 'Share']) {
-          cy.findByRole('button', { name, exact: true }).then(button => {
+          cy.findByRole('button', { name }).then(button => {
             expect(button[0].getBoundingClientRect().height).to.be.at.least(44)
           })
         }
       })
       for (const name of ['Edit', 'Insert', 'Format']) {
-        cy.findByRole('button', { name, exact: true }).should('not.exist')
+        cy.findByRole('button', { name }).should('not.exist')
       }
       cy.findByRole('button', { name: 'More options' }).click()
       cy.get('.mobile-toolbar-command-sections').within(() => {
@@ -201,29 +189,27 @@ describe('Real project Toolbar on phones', function () {
           ['Inline math', 'insert-inline-math'],
           ['Section', 'format-style-section'],
         ]) {
-          cy.findByRole('menuitem', { name: label, exact: true }).click()
+          cy.findByRole('menuitem', { name: label }).click()
           cy.get('@command').should('have.been.calledWith', id)
         }
       })
       cy.findByRole('button', { name: 'Project title options' })
         .should('be.visible')
         .click()
-      cy.findByRole('menuitem', { name: 'Rename', exact: true }).should(
-        'be.visible'
-      )
+      cy.findByRole('menuitem', { name: 'Rename' }).should('be.visible')
       cy.findByRole('button', { name: 'More options' }).click()
-      cy.findByRole('button', { name: 'Layout options', exact: true }).click()
+      cy.findByRole('button', { name: 'Layout options' }).click()
       cy.get('.layout-dropdown .dropdown-menu.show').then(menu => {
         const bounds = menu[0].getBoundingClientRect()
         expect(bounds.left).to.be.at.least(0)
         expect(bounds.right).to.be.at.most(width)
       })
-      cy.findByRole('menuitem', { name: 'PDF only', exact: true }).click()
-      cy.findByRole('button', { name: 'Layout options', exact: true })
+      cy.findByRole('menuitem', { name: 'PDF only' }).click()
+      cy.findByRole('button', { name: 'Layout options' })
         .focus()
         .should('have.focus')
       pressKey('Enter')
-      cy.findByRole('menuitem', { name: 'PDF only', exact: true })
+      cy.findByRole('menuitem', { name: 'PDF only' })
         .should('have.attr', 'aria-current', 'true')
         .focus()
         .should('have.focus')
@@ -233,7 +219,7 @@ describe('Real project Toolbar on phones', function () {
         'aria-expanded',
         'false'
       )
-      cy.findByRole('button', { name: 'History', exact: true }).click()
+      cy.findByRole('button', { name: 'History' }).click()
       cy.get('.back-to-editor-btn').should('be.visible').click()
       cy.get('.ide-redesign-toolbar').then(toolbar => {
         expect(toolbar[0].scrollWidth).to.be.at.most(toolbar[0].clientWidth)
@@ -244,29 +230,42 @@ describe('Real project Toolbar on phones', function () {
     })
   }
 
+  it('uses available viewport height for the overflow menu at 500px', function () {
+    cy.viewport(500, 844)
+    mountToolbar()
+    cy.findByRole('button', { name: 'More options' }).click()
+    cy.get('.mobile-toolbar-actions-menu.show').then(menu => {
+      const bounds = menu[0].getBoundingClientRect()
+      expect(bounds.bottom).to.be.at.most(844)
+    })
+    cy.get('.mobile-toolbar-command-sections').then(sections => {
+      expect(sections[0].scrollHeight).to.be.at.most(
+        sections[0].clientHeight + 1
+      )
+    })
+    cy.findByRole('button', { name: 'Project title options' }).click()
+    cy.findByRole('menuitem', { name: 'Rename' }).should('be.visible')
+  })
+
   it('dismisses nested overflow content when opening an unrelated menu', function () {
     cy.viewport(390, 844)
     mountToolbar()
     cy.findByRole('button', { name: 'More options' }).click()
     cy.findByRole('button', { name: 'Project title options' }).click()
-    cy.findByRole('menuitem', { name: 'Rename', exact: true }).should(
-      'be.visible'
-    )
-    cy.findByRole('button', { name: 'Help', exact: true }).click()
+    cy.findByRole('menuitem', { name: 'Rename' }).should('be.visible')
+    cy.findByRole('button', { name: 'Help' }).click()
     cy.get('#mobile-toolbar-actions').should(
       'have.attr',
       'aria-expanded',
       'false'
     )
-    cy.findByRole('menuitem', { name: 'Rename', exact: true }).should(
-      'not.exist'
-    )
-    cy.findByRole('menuitem', { name: 'Keyboard shortcuts', exact: true })
+    cy.findByRole('menuitem', { name: 'Rename' }).should('not.exist')
+    cy.findByRole('menuitem', { name: 'Keyboard shortcuts' })
       .should('be.visible')
       .focus()
       .should('have.focus')
     pressKey('Escape')
-    cy.findByRole('button', { name: 'Help', exact: true }).should(
+    cy.findByRole('button', { name: 'Help' }).should(
       'have.attr',
       'aria-expanded',
       'false'
@@ -296,28 +295,20 @@ describe('Real project Toolbar on phones', function () {
         'Share',
         'Project title options',
       ]) {
-        cy.findByRole('button', { name, exact: true }).should('be.visible')
+        cy.findByRole('button', { name }).should('be.visible')
       }
       cy.get('.mobile-compact-project-toolbar').should('not.exist')
-      cy.findByRole('button', { name: 'Format', exact: true }).click()
+      cy.findByRole('button', { name: 'Format' }).click()
       cy.contains('.dropdown-header', 'Paragraph styles').should('be.visible')
       cy.get('.dropdown-menu.show .dropdown-divider').should('be.visible')
       // Moving from an open menu switches menus on hover. Clicking that
       // already-open toggle closes it, so test the two interactions separately.
-      cy.findByRole('button', { name: 'Insert', exact: true }).trigger(
-        'mouseover'
-      )
-      cy.findByRole('menuitem', { name: 'Math', exact: true }).should(
-        'be.visible'
-      )
-      cy.findByRole('button', { name: 'Insert', exact: true }).click()
-      cy.findByRole('menuitem', { name: 'Math', exact: true }).should(
-        'not.exist'
-      )
-      cy.findByRole('button', { name: 'Insert', exact: true }).click()
-      cy.findByRole('menuitem', { name: 'Math', exact: true }).should(
-        'be.visible'
-      )
+      cy.findByRole('button', { name: 'Insert' }).trigger('mouseover')
+      cy.findByRole('menuitem', { name: 'Math' }).should('be.visible')
+      cy.findByRole('button', { name: 'Insert' }).click()
+      cy.findByRole('menuitem', { name: 'Math' }).should('not.exist')
+      cy.findByRole('button', { name: 'Insert' }).click()
+      cy.findByRole('menuitem', { name: 'Math' }).should('be.visible')
     })
   }
 })

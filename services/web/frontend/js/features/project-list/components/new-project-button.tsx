@@ -1,4 +1,9 @@
-import { type JSXElementConstructor, useCallback, useState } from 'react'
+import {
+  type JSXElementConstructor,
+  useCallback,
+  useRef,
+  useState,
+} from 'react'
 import classnames from 'classnames'
 import { useTranslation } from 'react-i18next'
 import getMeta from '../../../utils/meta'
@@ -62,6 +67,8 @@ function NewProjectButton({
     getMeta('ol-ExposedSettings')
   const [modal, setModal] =
     useState<Nullable<NewProjectButtonModalVariant>>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const toggleRef = useRef<HTMLButtonElement>(null)
   const portalTemplates = getMeta('ol-portalTemplates') || []
   const { show: enableAddAffiliationWidget } = useAddAffiliation()
   const sendProjectListMB = useSendProjectListMB()
@@ -125,6 +132,9 @@ function NewProjectButton({
       })
       sendProjectListMB('new-project-click', { item: dropdownMenuEvent })
 
+      // the dialog gives the focus back to the element that had it
+      toggleRef.current?.focus()
+      setMenuOpen(false)
       setModal(modalVariant)
     },
     [sendProjectListMB, sendTrackingEvent]
@@ -165,9 +175,9 @@ function NewProjectButton({
     [sendProjectListMB, sendTrackingEvent]
   )
 
-  const [importProjectFromGithubMenu] = !githubSyncEnabled ? [] : importOverleafModules(
-    'importProjectFromGithubMenu'
-  )
+  const [importProjectFromGithubMenu] = !githubSyncEnabled
+    ? []
+    : importOverleafModules('importProjectFromGithubMenu')
 
   const ImportProjectFromGithubMenu: JSXElementConstructor<{
     onClick: (e: React.MouseEvent) => void
@@ -186,12 +196,15 @@ function NewProjectButton({
       <OLDropdown
         align={align}
         className={classnames('new-project-dropdown', className)}
+        show={menuOpen}
         onSelect={handleMainButtonClick}
         onToggle={nextShow => {
+          setMenuOpen(nextShow)
           if (nextShow) sendProjectListMB('new-project-expand', undefined)
         }}
       >
         <OLDropdownToggle
+          ref={toggleRef}
           id={id}
           className="new-project-button"
           variant="primary"

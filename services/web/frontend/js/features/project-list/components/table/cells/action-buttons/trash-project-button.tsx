@@ -59,6 +59,7 @@ function TrashProjectButton({ project, children }: TrashProjectButtonProps) {
 const TrashProjectButtonTooltip = memo(function TrashProjectButtonTooltip({
   project,
 }: Pick<TrashProjectButtonProps, 'project'>) {
+  const { t } = useTranslation()
   return (
     <TrashProjectButton project={project}>
       {(text, handleOpenModal) => (
@@ -72,7 +73,10 @@ const TrashProjectButtonTooltip = memo(function TrashProjectButtonTooltip({
             <OLIconButton
               onClick={handleOpenModal}
               variant="link"
-              accessibilityLabel={text}
+              accessibilityLabel={t('action_for_project', {
+                action: text,
+                project: project.name,
+              })}
               className="action-btn"
               icon="delete"
             />

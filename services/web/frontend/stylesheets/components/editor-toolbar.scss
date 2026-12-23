@@ -8,7 +8,15 @@
   line-height: 1;
 
   &:not(:first-child) {
-    border-left: 1px solid rgb(125 125 125 / 30%);
+    border-inline-start: 1px solid rgb(125 125 125 / 30%);
+  }
+
+  &.overflow-hidden {
+    border-inline-start: none;
+    width: 0;
+    padding: 0;
+    margin: 0;
+    overflow: hidden;
   }
 
   .ol-cm-toolbar-button {
@@ -53,11 +61,11 @@
 
 .ol-cm-toolbar-wrapper-needs-border
   .ol-editor-toolbar-button-group:first-child {
-  border-left: 1px solid rgb(125 125 125 / 30%);
+  border-inline-start: 1px solid rgb(125 125 125 / 30%);
 }
 
 .ol-toolbar-layout-right {
-  margin-left: auto;
+  margin-inline-start: auto;
   display: flex;
   align-items: center;
   gap: var(--spacing-03);
@@ -84,4 +92,46 @@
 .ol-toolbar-layout-left {
   display: flex;
   align-items: center;
+}
+
+// Use the already-loaded UI sans font (which includes U+03A9) instead of
+// fetching Noto Serif solely for the symbol palette toggle in Code mode.
+.cm-editor .ol-cm-toolbar .ol-cm-toolbar-button.ol-cm-toolbar-button-math,
+.cm-editor
+  .ol-cm-toolbar-overflow
+  .ol-cm-toolbar-button.ol-cm-toolbar-button-math {
+  font-family: var(--font-sans);
+}
+
+.ol-cm-toolbar-overflow .ol-cm-toolbar-button.ol-cm-toolbar-button-wide {
+  padding: 0 var(--spacing-03);
+}
+
+.ol-cm-toolbar.ol-cm-toolbar-compact {
+  .ol-toolbar-layout-right {
+    gap: var(--spacing-02);
+  }
+
+  .review-mode-switcher-toggle-button.review-mode-switcher-toggle-button-expanded
+    .review-mode-switcher-toggle-label {
+    display: none;
+  }
+
+  .editor-toggle-switch .toggle-switch-label span {
+    padding: 0 var(--spacing-03);
+  }
+
+  .switch-to-pdf-button,
+  .download-file-button {
+    padding: var(--spacing-01) var(--spacing-02);
+
+    .button-content {
+      gap: 0;
+    }
+  }
+
+  .switch-to-pdf-button-label,
+  .download-file-button-label {
+    display: none;
+  }
 }

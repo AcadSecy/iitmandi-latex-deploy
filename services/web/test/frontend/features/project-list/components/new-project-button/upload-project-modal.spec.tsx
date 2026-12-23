@@ -159,4 +159,40 @@ describe('<UploadProjectModal />', function () {
     cy.findByText(/security filter/).should('not.exist')
     cy.get('@openProject').should('not.have.been.called')
   })
+
+  it('shows the maximum file size before a file is chosen', function () {
+    mountModal()
+    cy.findByText('Maximum file size: 10 MB')
+  })
+
+  it('allows uploading another ZIP after a failed upload and clears the old error', function () {
+    let calls = 0
+    cy.intercept('post', '/project/new/upload', req => {
+      calls += 1
+      if (calls === 1) {
+        req.reply({
+          statusCode: 422,
+          body: { success: false, error: 'Invalid zip file' },
+        })
+      } else {
+        req.reply({
+          statusCode: 200,
+          body: { success: true, project_id: 'good-123' },
+        })
+      }
+    }).as('uploadProject')
+
+    mountModal()
+    dropZip()
+
+    cy.wait('@uploadProject')
+    cy.findByText('Invalid zip file')
+    cy.findByText('Cannot add more files').should('not.exist')
+
+    dropZip()
+
+    cy.wait('@uploadProject')
+    cy.findByText('Invalid zip file').should('not.exist')
+    cy.get('@openProject').should('have.been.calledOnceWith', 'good-123')
+  })
 })

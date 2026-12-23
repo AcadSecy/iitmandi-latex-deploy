@@ -12,6 +12,7 @@ import { GetTemplatesResponseBody, Sort } from '../types/api'
 import getMeta, { Meta } from '@/utils/meta'
 import useAsync from '@/shared/hooks/use-async'
 import { getTemplates } from '../util/api'
+import { filterTemplates } from '../util/filter-templates'
 import sortTemplates from '../util/sort-templates'
 import { debugConsole } from '@/utils/debugging'
 
@@ -34,7 +35,9 @@ type TemplateGalleryProviderProps = {
   children: ReactNode
 }
 
-export function TemplateGalleryProvider({ children }: TemplateGalleryProviderProps) {
+export function TemplateGalleryProvider({
+  children,
+}: TemplateGalleryProviderProps) {
   const [loadedTemplates, setLoadedTemplates] = useState<Template[]>([])
   const [visibleTemplates, setVisibleTemplates] = useState<Template[]>([])
   const [totalTemplatesCount, setTotalTemplatesCount] = useState<number>(0)
@@ -47,15 +50,10 @@ export function TemplateGalleryProvider({ children }: TemplateGalleryProviderPro
 
   const [searchText, setSearchText] = useState('')
 
-  const {
-    error,
-    runAsync,
-  } = useAsync<GetTemplatesResponseBody>()
+  const { error, runAsync } = useAsync<GetTemplatesResponseBody>()
 
   // Not in the shared list of meta tags
-  const category = String(
-    getMeta('ol-templateCategory' as keyof Meta) || 'all'
-  )
+  const category = String(getMeta('ol-templateCategory' as keyof Meta) || 'all')
 
   useEffect(() => {
     runAsync(getTemplates(sort, category))
@@ -65,36 +63,33 @@ export function TemplateGalleryProvider({ children }: TemplateGalleryProviderPro
         setIsLoaded(true)
       })
       .catch(debugConsole.error)
-      .finally(() => {
-      })
+      .finally(() => {})
   }, [runAsync])
 
   useEffect(() => {
     let filteredTemplates = [...loadedTemplates]
 
-    if (searchText.length) {
-      filteredTemplates = filteredTemplates.filter(template =>
-        template.name.toLowerCase().includes(searchText.toLowerCase()) ||
-        template.description.toLowerCase().includes(searchText.toLowerCase())
-      )
-    }
+    const exposedSettings = getMeta('ol-ExposedSettings')
+    const templateLinks = Array.isArray(exposedSettings?.templateLinks)
+      ? exposedSettings.templateLinks
+      : []
+    filteredTemplates = filterTemplates(
+      filteredTemplates,
+      searchText,
+      templateLinks
+    )
 
     if (prevSortRef.current !== sort) {
       filteredTemplates = sortTemplates(filteredTemplates, sort)
       const loadedTemplatesSorted = sortTemplates(loadedTemplates, sort)
       setLoadedTemplates(loadedTemplatesSorted)
     }
-      setVisibleTemplates(filteredTemplates)
-  }, [
-    loadedTemplates,
-    searchText,
-    sort,
-  ])
+    setVisibleTemplates(filteredTemplates)
+  }, [loadedTemplates, searchText, sort])
 
   useEffect(() => {
     prevSortRef.current = sort
   }, [sort])
-
 
   const value = useMemo<TemplateGalleryContextValue>(
     () => ({

@@ -9,7 +9,9 @@ import clipboardToastGenerators from '@/features/source-editor/components/clipbo
 import exportDocumentToastGenerators from '@/features/ide-react/components/toolbar/export-document-toasts'
 import connectionRestoredToastGenerators from '@/features/ide-react/components/connection-restored-toast'
 import deepLinkToastGenerators from '@/features/ide-react/components/deep-link-toasts'
+import deletedDocToastGenerators from '@/features/ide-react/components/deleted-doc-toast'
 import fileTreeCopyToastGenerators from '@/features/file-tree/components/file-tree-copy-toasts'
+import fileTreeReferenceToastGenerators from '@/features/file-tree/components/file-tree-reference-toasts'
 
 const moduleGeneratorsImport = importOverleafModules('toastGenerators') as {
   import: { default: GlobalToastGeneratorEntry[] }
@@ -34,7 +36,9 @@ const GENERATOR_LIST: GlobalToastGeneratorEntry[] = [
   ...exportDocumentToastGenerators,
   ...connectionRestoredToastGenerators,
   ...deepLinkToastGenerators,
+  ...deletedDocToastGenerators,
   ...fileTreeCopyToastGenerators,
+  ...fileTreeReferenceToastGenerators,
 ]
 const GENERATOR_MAP: Map<string, GlobalToastGenerator> = new Map(
   GENERATOR_LIST.map(({ key, generator }) => [key, generator])

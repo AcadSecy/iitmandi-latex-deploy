@@ -20,7 +20,9 @@ describe('<ArchiveProjectButton />', function () {
     renderWithProjectListContext(
       <ArchiveProjectButtonTooltip project={archiveableProject} />
     )
-    const btn = screen.getByRole('button', { name: 'Archive' })
+    const btn = screen.getByRole('button', {
+      name: `Archive: ${archiveableProject.name}`,
+    })
     fireEvent.mouseOver(btn)
     await screen.findByRole('tooltip', { name: 'Archive' })
   })
@@ -29,7 +31,9 @@ describe('<ArchiveProjectButton />', function () {
     renderWithProjectListContext(
       <ArchiveProjectButtonTooltip project={archiveableProject} />
     )
-    const btn = screen.getByRole('button', { name: 'Archive' })
+    const btn = screen.getByRole('button', {
+      name: `Archive: ${archiveableProject.name}`,
+    })
     fireEvent.click(btn)
     screen.getByText('Archive projects')
     screen.getByText(archiveableProject.name)
@@ -39,7 +43,9 @@ describe('<ArchiveProjectButton />', function () {
     renderWithProjectListContext(
       <ArchiveProjectButtonTooltip project={archivedProject} />
     )
-    expect(screen.queryByRole('button', { name: 'Archive' })).to.be.null
+    expect(
+      screen.queryByRole('button', { name: `Archive: ${archivedProject.name}` })
+    ).to.be.null
   })
 
   it('should archive the projects', async function () {
@@ -54,7 +60,9 @@ describe('<ArchiveProjectButton />', function () {
     renderWithProjectListContext(
       <ArchiveProjectButtonTooltip project={project} />
     )
-    const btn = screen.getByRole('button', { name: 'Archive' })
+    const btn = screen.getByRole('button', {
+      name: `Archive: ${project.name}`,
+    })
     fireEvent.click(btn)
     screen.getByText('Archive projects')
     screen.getByText('You are about to archive the following projects:')

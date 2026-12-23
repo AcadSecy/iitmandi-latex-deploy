@@ -25,7 +25,7 @@ import {
 } from '../../../types/project/dashboard/notification'
 import { Survey } from '../../../types/project/dashboard/survey'
 import { GetProjectsResponseBody } from '../../../types/project/dashboard/api'
-import { GetTemplatesResponseBody } from '../../../types/template/dashboard/api'
+import { GetTemplatesResponseBody } from '../../../modules/template-gallery/frontend/js/features/template-gallery/types/api'
 import { Tag } from '../../../app/src/Features/Tags/types'
 import { Institution } from '../../../types/institution'
 import {
@@ -367,6 +367,13 @@ export interface Meta {
   'ol-translationIoNotLoaded': string
   'ol-translationLoadErrorMessage': string
   'ol-translationMaintenance': string
+  'ol-translationNotLoggedIn': string
+  'ol-translationProjectDeleted': string
+  'ol-translationProtocolChanged': string
+  'ol-translationRateLimited': string
+  'ol-translationStillConnecting': string
+  'ol-translationTryAgain': string
+  'ol-translationUnableToConnect': string
   'ol-translationUnableToJoin': string
   'ol-trialDisabledReason': string | undefined
   'ol-usGovBannerVariant': USGovBannerVariant

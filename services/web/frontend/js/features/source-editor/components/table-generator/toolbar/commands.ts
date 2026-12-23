@@ -283,6 +283,9 @@ export const setAlignment = (
     )
     const columnSpecification = parseColumnSpecifications(specification)
     for (const column of columnSpecification) {
+      if (column.preserveSpec) {
+        continue
+      }
       if (column.alignment !== alignment) {
         column.alignment = alignment
         column.content = alignment[0]
@@ -306,6 +309,9 @@ export const setAlignment = (
   const { minX, maxX } = selection.normalized()
   for (let i = minX; i <= maxX; i++) {
     if (selection.isColumnSelected(i, table)) {
+      if (columnSpecification[i].preserveSpec) {
+        continue
+      }
       if (columnSpecification[i].alignment === alignment) {
         continue
       }
@@ -344,10 +350,11 @@ const generateColumnSpecification = (columns: ColumnDefinition[]) => {
         cellSpacingLeft,
         cellSpacingRight,
         customCellDefinition,
+        postCellDefinition = '',
       }) =>
         `${'|'.repeat(
           borderLeft
-        )}${cellSpacingLeft}${customCellDefinition}${content}${cellSpacingRight}${'|'.repeat(
+        )}${cellSpacingLeft}${customCellDefinition}${content}${postCellDefinition}${cellSpacingRight}${'|'.repeat(
           borderRight
         )}`
     )
@@ -504,29 +511,105 @@ export const insertRow = (
 ) => {
   const { maxY, minY } = selection.normalized()
   const rowsToInsert = selection.height()
+  const numberOfColumns = table.columns.length
+  const borderTheme = table.getBorderTheme()
+  const rowBody = `${' &'.repeat(numberOfColumns - 1)}\\\\`
+  const nextSelection = below
+    ? new TableSelection(
+        { cell: 0, row: maxY + 1 },
+        { cell: numberOfColumns - 1, row: maxY + 1 }
+      )
+    : selection
+
+  if (borderTheme === BorderTheme.FULLY_BORDERED) {
+    if (!below) {
+      const from = positions.rowPositions[minY].from
+      const insert = `\n\\hline\n${rowBody}`.repeat(rowsToInsert)
+      view.dispatch({ changes: { from, to: from, insert } })
+      return nextSelection
+    }
+    const from = positions.rowPositions[maxY].to
+    const isLastRow = maxY === table.rows.length - 1
+    const insert = isLastRow
+      ? `\n${rowBody}\\hline`.repeat(rowsToInsert)
+      : `\n\\hline\n${rowBody}`.repeat(rowsToInsert)
+    view.dispatch({ changes: { from, to: from, insert } })
+    return nextSelection
+  }
+
+  if (borderTheme === BorderTheme.BOOKTABS) {
+    if (!below && minY === 0) {
+      const topHline = positions.rowPositions[0].hlines[0]
+      const midHline = positions.rowPositions[1]?.hlines[0]
+      if (topHline && midHline) {
+        const midFrom =
+          view.state.sliceDoc(Math.max(0, midHline.from - 1), midHline.from) ===
+          '\n'
+            ? midHline.from - 1
+            : midHline.from
+        view.dispatch({
+          changes: [
+            {
+              from: topHline.to,
+              to: topHline.to,
+              insert: `\n${rowBody}\n\\midrule${`\n${rowBody}`.repeat(rowsToInsert - 1)}`,
+            },
+            {
+              from: midFrom,
+              to: midHline.to,
+              insert: '',
+            },
+          ],
+        })
+        return nextSelection
+      }
+    } else if ((below && maxY === 0) || (!below && minY === 1)) {
+      const midHline = positions.rowPositions[1]?.hlines[0]
+      if (midHline) {
+        view.dispatch({
+          changes: {
+            from: midHline.to,
+            to: midHline.to,
+            insert: `\n${rowBody}`.repeat(rowsToInsert),
+          },
+        })
+        return nextSelection
+      }
+    } else if (below && maxY === table.rows.length - 1) {
+      const lastRowSepTo = rowSeparators[maxY]?.to ?? 0
+      const bottomHline = positions.rowPositions[maxY].hlines.find(
+        hline => hline.from >= lastRowSepTo
+      )
+      if (bottomHline) {
+        const charBefore = view.state.sliceDoc(
+          Math.max(0, bottomHline.from - 1),
+          bottomHline.from
+        )
+        const prefix = charBefore === '\n' ? '' : '\n'
+        view.dispatch({
+          changes: {
+            from: bottomHline.from,
+            to: bottomHline.from,
+            insert: `${prefix}${`${rowBody}\n`.repeat(rowsToInsert)}`,
+          },
+        })
+        return nextSelection
+      }
+    }
+  }
+
   const from = below
     ? positions.rowPositions[maxY].to
     : positions.rowPositions[minY].from
-  const numberOfColumns = table.columns.length
-  const borderTheme = table.getBorderTheme()
-  const border = borderTheme === BorderTheme.FULLY_BORDERED ? '\\hline' : ''
   const initialRowSeparator =
-    below && rowSeparators.length === table.rows.length - 1 ? '\\\\' : ''
-  const initialHline =
-    borderTheme === BorderTheme.FULLY_BORDERED && !below && minY === 0
-      ? '\\hline'
+    below &&
+    maxY === table.rows.length - 1 &&
+    rowSeparators.length === table.rows.length - 1
+      ? '\\\\'
       : ''
-  const insert = `${initialRowSeparator}${initialHline}\n${' &'.repeat(
-    numberOfColumns - 1
-  )}\\\\${border}`.repeat(rowsToInsert)
+  const insert = `${initialRowSeparator}${`\n${rowBody}`.repeat(rowsToInsert)}`
   view.dispatch({ changes: { from, to: from, insert } })
-  if (!below) {
-    return selection
-  }
-  return new TableSelection(
-    { cell: 0, row: maxY + 1 },
-    { cell: numberOfColumns - 1, row: maxY + 1 }
-  )
+  return nextSelection
 }
 
 export const insertColumn = (
@@ -574,10 +657,14 @@ export const insertColumn = (
     }))
   )
   if (targetIndex === 0 && borderTheme === BorderTheme.FULLY_BORDERED) {
+    const oldFirstCol = columnSpecification[columnsToInsert]
     columnSpecification[0].borderLeft = Math.max(
       1,
-      columnSpecification[0].borderLeft
+      oldFirstCol?.borderLeft ?? 0
     )
+    if (oldFirstCol) {
+      oldFirstCol.borderLeft = 0
+    }
   }
   changes.push({
     from: positions.columnDeclarations.from,
@@ -768,9 +855,18 @@ export const mergeCells = (
     cellContent.push(table.getCell(minY, i).content.trim())
   }
   const content = cellContent.join(' ').trim()
-  const border =
-    table.getBorderTheme() === BorderTheme.FULLY_BORDERED ? '|' : ''
-  const preamble = `\\multicolumn{${maxX - minX + 1}}{${border}c${border}}{`
+  const isFullyBordered = table.getBorderTheme() === BorderTheme.FULLY_BORDERED
+  const hasLeftBorder =
+    isFullyBordered ||
+    table.columns[minX].borderLeft > 0 ||
+    (minX > 0 && table.columns[minX - 1].borderRight > 0)
+  const hasRightBorder =
+    isFullyBordered ||
+    table.columns[maxX].borderRight > 0 ||
+    (maxX + 1 < table.columns.length && table.columns[maxX + 1].borderLeft > 0)
+  const leftBorder = hasLeftBorder ? '|' : ''
+  const rightBorder = hasRightBorder ? '|' : ''
+  const preamble = `\\multicolumn{${maxX - minX + 1}}{${leftBorder}c${rightBorder}}{`
   const postamble = '}'
   const { from } = table.getCell(minY, minX)
   const { to } = table.getCell(minY, maxX)
@@ -855,6 +951,9 @@ export const setColumnWidth = (
   const columnSpecification = parseColumnSpecifications(specification)
   for (let i = minX; i <= maxX; i++) {
     if (selection.isColumnSelected(i, table)) {
+      if (columnSpecification[i].preserveSpec) {
+        continue
+      }
       const suffix = getSuffixForUnit(newWidth.unit, table.columns[i].size)
       const widthValue = transformColumnWidth(newWidth)
       columnSpecification[i].customCellDefinition =
@@ -893,6 +992,9 @@ export const removeColumnWidths = (
   const columnSpecification = parseColumnSpecifications(specification)
   for (let i = minX; i <= maxX; i++) {
     if (selection.isColumnSelected(i, table)) {
+      if (columnSpecification[i].preserveSpec) {
+        continue
+      }
       columnSpecification[i].customCellDefinition = ''
       if (columnSpecification[i].alignment === 'paragraph') {
         columnSpecification[i].content = 'l'

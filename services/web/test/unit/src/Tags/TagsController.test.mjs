@@ -44,6 +44,9 @@ describe('TagsController', function () {
     )
 
     ctx.TagsController = (await import(modulePath)).default
+    ctx.Errors = (
+      await import('../../../../app/src/Features/Errors/Errors.js')
+    ).default
     ctx.req = {
       params: {},
       session: {
@@ -129,6 +132,40 @@ describe('TagsController', function () {
         })
       })
     })
+
+    it('returns 409 when a duplicate tag already exists', async function (ctx) {
+      ctx.TagsHandler.promises.createTag = sinon
+        .stub()
+        .rejects(
+          new ctx.Errors.DuplicateNameError('Tag already exists', {
+            existingName: 'Tag 1',
+          })
+        )
+      ctx.req.body = { name: '  tag 1  ' }
+      await ctx.TagsController.createTag(ctx.req, ctx.res)
+      sinon.assert.calledWith(
+        ctx.TagsHandler.promises.createTag,
+        userId,
+        'tag 1',
+        undefined,
+        { rejectDuplicates: true }
+      )
+      sinon.assert.calledWith(ctx.res.status, 409)
+      sinon.assert.calledWith(ctx.res.json, {
+        message: {
+          key: 'tag_name_is_already_used',
+          text: 'Tag "Tag 1" already exists',
+        },
+      })
+    })
+
+    it('returns 400 for a whitespace-only tag name', async function (ctx) {
+      setReqValidationModeForTests('log')
+      ctx.req.body = { name: '   ' }
+      await ctx.TagsController.createTag(ctx.req, ctx.res)
+      sinon.assert.calledWith(ctx.res.status, 400)
+      sinon.assert.notCalled(ctx.TagsHandler.promises.createTag)
+    })
   })
 
   it('delete a tag', async function (ctx) {
@@ -187,6 +224,25 @@ describe('TagsController', function () {
       await ctx.TagsController.renameTag(ctx.req, ctx.res)
       sinon.assert.calledWith(ctx.res.status, 400)
       sinon.assert.notCalled(ctx.TagsHandler.promises.renameTag)
+    })
+
+    it('returns 409 when renaming to an existing tag', async function (ctx) {
+      ctx.TagsHandler.promises.renameTag = sinon
+        .stub()
+        .rejects(
+          new ctx.Errors.DuplicateNameError('Tag already exists', {
+            existingName: 'Other',
+          })
+        )
+      ctx.req.body = { name: '  other  ' }
+      await ctx.TagsController.renameTag(ctx.req, ctx.res)
+      sinon.assert.calledWith(ctx.res.status, 409)
+      sinon.assert.calledWith(ctx.res.json, {
+        message: {
+          key: 'tag_name_is_already_used',
+          text: 'Tag "Other" already exists',
+        },
+      })
     })
   })
 
@@ -257,6 +313,25 @@ describe('TagsController', function () {
       await ctx.TagsController.editTag(ctx.req, ctx.res)
       sinon.assert.calledWith(ctx.res.status, 400)
       sinon.assert.notCalled(ctx.TagsHandler.promises.editTag)
+    })
+
+    it('returns 409 when editing to an existing tag', async function (ctx) {
+      ctx.TagsHandler.promises.editTag = sinon
+        .stub()
+        .rejects(
+          new ctx.Errors.DuplicateNameError('Tag already exists', {
+            existingName: 'Other',
+          })
+        )
+      ctx.req.body = { name: 'OTHER' }
+      await ctx.TagsController.editTag(ctx.req, ctx.res)
+      sinon.assert.calledWith(ctx.res.status, 409)
+      sinon.assert.calledWith(ctx.res.json, {
+        message: {
+          key: 'tag_name_is_already_used',
+          text: 'Tag "Other" already exists',
+        },
+      })
     })
   })
 

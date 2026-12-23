@@ -3,6 +3,10 @@ import { useCodeMirrorViewContext } from '../../codemirror-context'
 import { useTableContext } from './table-context'
 import { TableSelection } from './selection-context'
 import { debugConsole } from '@/utils/debugging'
+import {
+  displayTableCellContent,
+  formatTableCellContentForWrite,
+} from '../utils'
 
 type EditingContextData = {
   rowIndex: number
@@ -49,7 +53,8 @@ export const EditingContextProvider: FC<React.PropsWithChildren> = ({
   const view = useCodeMirrorViewContext()
   const write = useCallback(
     (rowIndex: number, cellIndex: number, content: string) => {
-      const { from, to } = table.getCell(rowIndex, cellIndex)
+      const cell = table.getCell(rowIndex, cellIndex)
+      const { from, to } = cell
       const currentText = view.state.sliceDoc(from, to)
       if (currentText !== initialContent && initialContent !== undefined) {
         // The cell has changed since we started editing, so we don't want to overwrite it
@@ -58,9 +63,15 @@ export const EditingContextProvider: FC<React.PropsWithChildren> = ({
         )
         return
       }
+      const column = cell.multiColumn
+        ? cell.multiColumn.columns.specification[0]
+        : table.columns[cellIndex]
+      const nextContent = column
+        ? formatTableCellContentForWrite(content, currentText, column)
+        : content
       setInitialContent(undefined)
       view.dispatch({
-        changes: { from, to, insert: content },
+        changes: { from, to, insert: nextContent },
       })
       view.requestMeasure()
       setCellData(null)
@@ -93,7 +104,13 @@ export const EditingContextProvider: FC<React.PropsWithChildren> = ({
         commitCellData()
       }
       setInitialContent(initialContent)
-      const content = table.getCell(rowIndex, cellIndex).content.trim()
+      const cell = table.getCell(rowIndex, cellIndex)
+      const column = cell.multiColumn
+        ? cell.multiColumn.columns.specification[0]
+        : table.columns[cellIndex]
+      const content = column
+        ? displayTableCellContent(cell.content, column)
+        : cell.content.trim()
       setCellData({
         cellIndex,
         rowIndex,

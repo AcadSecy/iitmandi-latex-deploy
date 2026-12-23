@@ -55,6 +55,8 @@ export default function ShareProjectModalContent({
   error,
   projectName,
 }: ShareProjectModalContentProps) {
+  const { emailInputRef } = useShareProjectContext()
+
   return (
     <OLModal
       show={show}
@@ -62,6 +64,7 @@ export default function ShareProjectModalContent({
       onHide={cancel}
       animation={animation}
       themed
+      initialFocus={() => emailInputRef.current ?? undefined}
     >
       <ShareProjectModalContentInnerWithErrorBoundary
         inFlight={inFlight}
@@ -92,25 +95,28 @@ function ShareProjectModalContentInner({
   const [screen, setScreen] = useState<ShareModalScreen>('project-access')
   const { isRestrictedTokenMember } = useEditorContext()
   const isSubScreen = screen !== 'project-access'
+  const title =
+    isSharingUpdatesEnabled && projectName
+      ? t('share_project_name', { projectName })
+      : t('share_project')
 
   return (
     <>
       <OLModalHeader>
         <div className="d-flex flex-grow-1 justify-content-between">
           {isSharingUpdatesEnabled && isSubScreen ? (
-            <OLButton
-              variant="ghost"
-              onClick={() => setScreen('project-access')}
-              leadingIcon="arrow_back_ios_new"
-            >
-              {t('back')}
-            </OLButton>
+            <>
+              <OLButton
+                variant="ghost"
+                onClick={() => setScreen('project-access')}
+                leadingIcon="arrow_back_ios_new"
+              >
+                {t('back')}
+              </OLButton>
+              <OLModalTitle className="visually-hidden">{title}</OLModalTitle>
+            </>
           ) : (
-            <OLModalTitle>
-              {isSharingUpdatesEnabled && projectName
-                ? t('share_project_name', { projectName })
-                : t('share_project')}
-            </OLModalTitle>
+            <OLModalTitle>{title}</OLModalTitle>
           )}
         </div>
       </OLModalHeader>

@@ -36,13 +36,15 @@
 .editor-tabs-row {
   display: flex;
   flex-direction: row;
-  height: var(--editor-tab-row-height);
+  min-height: var(--editor-tab-row-height);
   list-style: none;
   padding: 0;
   margin: 0;
   flex: 1;
+  min-width: 0;
   background: var(--bg-secondary-themed);
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: thin;
 }
 

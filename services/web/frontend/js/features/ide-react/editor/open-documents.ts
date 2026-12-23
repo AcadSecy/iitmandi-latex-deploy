@@ -127,6 +127,10 @@ export class OpenDocuments {
     return false
   }
 
+  getSnapshot(docId: string) {
+    return this.openDocs.get(docId)?.getSnapshot()
+  }
+
   getUnsavedSnapshot(docId: string) {
     const doc = this.openDocs.get(docId)
     if (doc?.hasBufferedOps()) return doc.getSnapshot()
