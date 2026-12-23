@@ -302,6 +302,23 @@ ${content}
     }
   })
 
+  it('does not take @string macros for repeated entries', async function () {
+    const index = new AdvancedReferenceIndex()
+    index.updateIndex({
+      updates: [
+        {
+          path: 'a.bib',
+          content:
+            '@string{a = {A}}\n@string{b = {B}}\n@misc{one, title = {One}}',
+        },
+      ],
+      deletes: [],
+    })
+    const { hits } = await index.search('')
+    expect(keys({ hits })).to.deep.equal(['one'])
+    expect(hits[0]).not.to.have.property('files')
+  })
+
   it('finds a name however its accent is written', async function () {
     const index = new AdvancedReferenceIndex()
     const forms = [

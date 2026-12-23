@@ -410,6 +410,7 @@ const scrollToReference = useCallback((key: string) => {
             {incomplete && (
               <Notification
                 type="warning"
+                ariaLive="polite"
                 className="mb-2"
                 content={t('references_picker_incomplete')}
               />
