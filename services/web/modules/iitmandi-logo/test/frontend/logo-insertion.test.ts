@@ -183,6 +183,10 @@ describe('IIT Mandi logo insertion', function () {
       '\\includegraphics[\n  width=3cm|,\n  height=2cm\n]\n{a.png}^\nText',
     ],
     [
+      'an optional argument with a comment after it',
+      '\\includegraphics[wi|dth=3cm]% {\n{a.png}^\nText',
+    ],
+    [
       'an optional argument with brackets in braces',
       '\\includegraphics[alt={a[1]}, wi|dth=3cm]{a.png}^\nText',
     ],
@@ -225,6 +229,7 @@ describe('IIT Mandi logo insertion', function () {
       '50\\%|^',
       '$x$ and A|^\nB $y$',
       'A [see B|^\nC] D',
+      'A \\\\{\\large B|^\nC}',
       '\\cite{a}[0, 1)\n\nA|^\nB [c]',
     ]) {
       expectLogo(body)

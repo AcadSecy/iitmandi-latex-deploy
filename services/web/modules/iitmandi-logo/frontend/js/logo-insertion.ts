@@ -122,7 +122,8 @@ function outsideBlocks(doc: string, from: number, at: number) {
       }
       if (block.noLogo && block.start < at && at <= pattern.lastIndex) {
         // the command goes on when another argument follows
-        const next = token === ']' ? /^[^\S\n]*\n?[^\S\n]*[[{]/ : /^[[{]/
+        const next =
+          token === ']' ? /^[^\S\n]*(?:(?:%[^\n]*)?\n)?[^\S\n]*[[{]/ : /^[[{]/
         const argument = next.exec(doc.slice(pattern.lastIndex))
         if (argument) {
           at = pattern.lastIndex + argument[0].length
@@ -131,11 +132,11 @@ function outsideBlocks(doc: string, from: number, at: number) {
       }
     } else if (closer || token[0] === '$') {
       // braces around the argument of a command, not a group in the text
+      const before = doc.slice(Math.max(from, start - 40), start)
       const isArgument =
         start === nextArgument ||
-        /(?:\\[a-zA-Z@]+\*?|\\\\\*?|[\]}])$/.test(
-          doc.slice(Math.max(from, start - 40), start)
-        )
+        /(?:\\[a-zA-Z@]+\*?|[\]}])$/.test(before) ||
+        (token === '[' && /\\\\\*?$/.test(before))
       if (token === '[' && !isArgument) continue
       open.push({
         start,
