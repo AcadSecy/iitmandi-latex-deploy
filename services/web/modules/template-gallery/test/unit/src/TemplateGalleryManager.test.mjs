@@ -36,7 +36,11 @@ describe('TemplateGalleryManager', function () {
     vi.doMock('../../../app/src/models/Template.mjs', () => ({
       Template: ctx.Template,
     }))
+    ctx.canUserOverrideTemplate = vi
+      .fn()
+      .mockResolvedValue({ canOverride: true, templateOwnerName: 'you' })
     vi.doMock('../../../app/src/TemplateGalleryHelper.mjs', () => ({
+      canUserOverrideTemplate: ctx.canUserOverrideTemplate,
       deleteTemplateAssets: ctx.deleteTemplateAssets,
       generateTemplateData: ctx.generateTemplateData,
       renderTemplateHtmlFields: vi.fn(),
@@ -149,6 +153,43 @@ describe('TemplateGalleryManager', function () {
           templateSource: { name: 'Thesis', build: '19c5a1b2c3d-0123456789abcdef' },
         })
       ).to.be.rejectedWith('stop')
+    })
+
+    describe('when the name is taken', function () {
+      beforeEach(function (ctx) {
+        ctx.Template.findOne.mockReturnValue({ exec: async () => ctx.template })
+        ctx.publish = override =>
+          ctx.Manager.createTemplateFromProject({
+            projectId: 'project',
+            userId: 'user',
+            templateSource: { name: 'Thesis', override },
+          })
+      })
+
+      it('refuses an override from a user who may not replace it', async function (ctx) {
+        ctx.canUserOverrideTemplate.mockResolvedValue({
+          canOverride: false,
+          templateOwnerName: 'Owner',
+        })
+        expect(await ctx.publish(true)).to.deep.equal({
+          conflict: true,
+          canOverride: false,
+          templateOwnerName: 'Owner',
+        })
+        expect(ctx.generateTemplateData).not.toHaveBeenCalled()
+      })
+
+      it('asks a user who may replace it to confirm first', async function (ctx) {
+        expect(await ctx.publish(false)).to.include({
+          conflict: true,
+          canOverride: true,
+        })
+        expect(ctx.generateTemplateData).not.toHaveBeenCalled()
+      })
+
+      it('goes ahead once that user confirms', async function (ctx) {
+        await expect(ctx.publish(true)).to.be.rejectedWith('stop')
+      })
     })
   })
 
