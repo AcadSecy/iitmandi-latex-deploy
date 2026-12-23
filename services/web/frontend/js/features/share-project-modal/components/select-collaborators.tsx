@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback } from 'react'
+import { useEffect, useMemo, useState, useRef, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { matchSorter } from 'match-sorter'
 import { useCombobox, UseMultipleSelectionReturnValue } from 'downshift'
@@ -7,6 +7,7 @@ import classnames from 'classnames'
 import MaterialIcon from '@/shared/components/material-icon'
 import { OLDropdownItem } from '@/shared/components/ol/ol-dropdown-menu'
 import { Contact } from '../utils/types'
+import { completeAddress } from '../utils/complete-address'
 import OLFormLabel from '@/shared/components/ol/ol-form-label'
 import OLSpinner from '@/shared/components/ol/ol-spinner'
 import OLFormFeedback from '@/shared/components/ol/ol-form-feedback'
@@ -17,6 +18,7 @@ import AddCollaboratorsSelect from '@/features/share-project-modal/components/ad
 import { useFeatureFlag } from '@/shared/context/split-test-context'
 import { isValidEmail } from '@/shared/utils/email'
 import { useShareProjectContext } from '@/features/share-project-modal/components/share-project-modal'
+import getMeta from '@/utils/meta'
 
 export type ContactItem = {
   email: string
@@ -64,6 +66,7 @@ export default function SelectCollaborators({
   const { t } = useTranslation()
   const { setError, setSuccessActionMessage, emailInputRef } =
     useShareProjectContext()
+  const { inviteEmailDomains } = getMeta('ol-ExposedSettings')
   const {
     getSelectedItemProps,
     getDropdownProps,
@@ -85,7 +88,7 @@ export default function SelectCollaborators({
     [options, selectedEmails]
   )
 
-  const filteredOptions = useMemo(() => {
+  const matchingContacts = useMemo(() => {
     if (inputValue === '') {
       return unselectedOptions
     }
@@ -100,7 +103,47 @@ export default function SelectCollaborators({
     })
   }, [unselectedOptions, inputValue])
 
+  // after the contacts, the text completed with each of the site's domains
+  const filteredOptions = useMemo(() => {
+    const known = [
+      ...options.map(option => option.email.toLowerCase()),
+      ...selectedEmails.map(email => email.toLowerCase()),
+      ...currentMemberEmails,
+    ]
+    const { addresses } = completeAddress(inputValue, inviteEmailDomains)
+    return [
+      ...matchingContacts,
+      ...addresses
+        .filter(email => !known.includes(email.toLowerCase()))
+        .map(buildAddressOption),
+    ]
+  }, [
+    matchingContacts,
+    options,
+    selectedEmails,
+    currentMemberEmails,
+    inputValue,
+    inviteEmailDomains,
+  ])
+
   const inputRef = emailInputRef
+
+  // whether the pointer was used last, or else the keyboard
+  const pointerUsedRef = useRef(false)
+  useEffect(() => {
+    const onPointerDown = () => {
+      pointerUsedRef.current = true
+    }
+    const onKeyDown = () => {
+      pointerUsedRef.current = false
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown, true)
+    }
+  }, [])
 
   const focusInput = useCallback(() => {
     if (inputRef.current) {
@@ -140,6 +183,23 @@ export default function SelectCollaborators({
     defaultHighlightedIndex: 0,
     items: filteredOptions,
     itemToString: item => (item && item.name) || '',
+    stateReducer: (state, { type, changes }) => {
+      switch (type) {
+        // Only the keys move the highlight: moving the mouse across the list, on
+        // the way to the Invite button, chooses nobody.
+        case useCombobox.stateChangeTypes.ItemMouseMove:
+        case useCombobox.stateChangeTypes.MenuMouseLeave:
+          return { ...changes, highlightedIndex: state.highlightedIndex }
+
+        // Keep the list open for as long as the box has the focus. A tap ends
+        // before it moves the focus, and the list must not be gone by then.
+        case useCombobox.stateChangeTypes.InputBlur:
+          return document.activeElement === inputRef.current ? state : changes
+
+        default:
+          return changes
+      }
+    },
     onStateChange: ({ type, selectedItem }) => {
       switch (type) {
         // add a selected item on Enter (keypress), click or blur
@@ -155,20 +215,42 @@ export default function SelectCollaborators({
     },
   })
 
+  // The person that the text stands for: a contact of that name, or the text
+  // completed with a domain.
+  const findPerson = useCallback(
+    (text: string): ContactItem | undefined => {
+      const { guess } = completeAddress(text, inviteEmailDomains)
+      const namesakes = matchingContacts.filter(
+        ({ email }) => email.split('@')[0].toLowerCase() === text.toLowerCase()
+      )
+      if (inviteEmailDomains && namesakes.length === 1) {
+        return namesakes[0]
+      }
+      // a name that matches a part of some contact may stand for that contact
+      const isAmbiguous = !text.includes('@') && matchingContacts.length > 0
+      const people = isAmbiguous ? matchingContacts : filteredOptions
+      const wanted = [text.toLowerCase(), guess?.toLowerCase()]
+      return people.find(({ email }) => wanted.includes(email.toLowerCase()))
+    },
+    [filteredOptions, inviteEmailDomains, matchingContacts]
+  )
+
   const addNewItem = useCallback(
-    (_email: string, focus = true) => {
-      const email = _email.replace(matchAllSpaces, '')
+    (_email: string, { focus = true, complete = true } = {}) => {
+      const text = _email.replace(matchAllSpaces, '')
+      const person = complete ? findPerson(text) : undefined
+      const email = person?.email ?? text
+      const isUnfinished =
+        !isValidEmail(email) &&
+        completeAddress(email, inviteEmailDomains).addresses.length > 0
 
       if (
         isValidInput &&
+        !isUnfinished &&
         email.includes('@') &&
         !selectedEmails.includes(email)
       ) {
-        addSelectedItem({
-          email,
-          display: email,
-          type: 'user',
-        })
+        addSelectedItem(person ?? { email, display: email, type: 'user' })
         setInputValue('')
         reset()
 
@@ -219,6 +301,8 @@ export default function SelectCollaborators({
     [
       addSelectedItem,
       selectedEmails,
+      findPerson,
+      inviteEmailDomains,
       isValidInput,
       focusInput,
       reset,
@@ -242,6 +326,11 @@ export default function SelectCollaborators({
   useEffect(() => {
     setInviteSent(false)
   }, [selectedItems])
+
+  // the text or the people have changed since Invite was pressed
+  useEffect(() => {
+    setError(error => (error === 'incomplete_email' ? undefined : error))
+  }, [inputValue, selectedItems, setError])
 
   // The first time the dialog opens, this box loads after the dialog has put
   // the focus on its close button.
@@ -317,14 +406,33 @@ export default function SelectCollaborators({
                     ref: inputRef,
                     // preventKeyAction: showDropdown,
                     onBlur: () => {
-                      addNewItem(inputValue, false)
+                      if (document.activeElement === inputRef.current) {
+                        // the window has lost the focus, so nobody was chosen
+                        addNewItem(inputValue, {
+                          focus: false,
+                          complete: false,
+                        })
+                        return
+                      }
+                      const highlighted = filteredOptions[highlightedIndex]
+                      if (isOpen && highlighted && !pointerUsedRef.current) {
+                        return // downshift adds the highlighted option
+                      }
+                      addNewItem(
+                        // the first option is highlighted without a choice
+                        isOpen && highlightedIndex > 0
+                          ? highlighted.email
+                          : inputValue,
+                        {
+                          focus: false,
+                          // only take an address that can be seen in the list
+                          complete: isOpen || !pointerUsedRef.current,
+                        }
+                      )
                     },
                     onChange: e => {
                       setInputValue((e.target as HTMLInputElement).value)
                       setInviteSent(false)
-                      setError(error =>
-                        error === 'incomplete_email' ? undefined : error
-                      )
                     },
                     onClick: () => focusInput,
                     onKeyDown: event => {
@@ -337,7 +445,11 @@ export default function SelectCollaborators({
 
                         case 'Tab':
                           // Tab: if the dropdown isn't open, try to create a new item using inputValue and prevent blur if successful
-                          if (!isOpen && addNewItem(inputValue)) {
+                          if (
+                            !isOpen &&
+                            document.activeElement === inputRef.current &&
+                            addNewItem(inputValue)
+                          ) {
                             event.preventDefault()
                             event.stopPropagation()
                           }
@@ -457,6 +569,18 @@ export default function SelectCollaborators({
       )}
     </div>
   )
+}
+
+function buildAddressOption(email: string): Contact {
+  return {
+    id: email,
+    display: email,
+    email,
+    first_name: '',
+    last_name: '',
+    name: email,
+    type: 'user',
+  }
 }
 
 function Option({

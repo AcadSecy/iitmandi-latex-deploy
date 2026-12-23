@@ -2826,6 +2826,7 @@
   "revoke_license": "Revoke license",
   "right": "Right",
   "role": "Role",
+  "roll_number_or_username_help": "For someone at the Institute, a roll number or username is enough.",
   "ru": "Russian",
   "run": "Run",
   "run_current_script_to_see_output": "Run the current script to see output.",

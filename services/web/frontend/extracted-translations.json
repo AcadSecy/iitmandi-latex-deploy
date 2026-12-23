@@ -2212,6 +2212,7 @@
   "revoke_license": "",
   "right": "",
   "role": "",
+  "roll_number_or_username_help": "",
   "run": "",
   "run_current_script_to_see_output": "",
   "run_python_code": "",

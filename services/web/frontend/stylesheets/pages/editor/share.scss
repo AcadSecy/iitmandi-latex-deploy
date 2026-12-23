@@ -223,6 +223,18 @@
     }
   }
 
+  // Leave the role and Invite, on the right below the box, uncovered
+  @include media-breakpoint-up(md) {
+    .form-group .tags-input .select-dropdown-menu {
+      width: calc(100% - 240px);
+
+      .dropdown-item {
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+    }
+  }
+
   .add-collaborator-controls {
     display: flex;
     justify-content: flex-end;
