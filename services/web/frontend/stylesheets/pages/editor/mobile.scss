@@ -66,6 +66,7 @@
   #ide-root .global-alerts {
     top: auto;
     bottom: 0;
+    height: auto; // with ide.scss's 0 they would hang below the screen
     pointer-events: none;
 
     .notification-list {
