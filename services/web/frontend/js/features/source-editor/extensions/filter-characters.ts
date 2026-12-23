@@ -1,38 +1,76 @@
-import { ChangeSpec, EditorState, Transaction } from '@codemirror/state'
+import {
+  Annotation,
+  ChangeSpec,
+  EditorState,
+  Extension,
+  Transaction,
+} from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
+import { showUnsupportedCharacterToast } from '../components/unsupported-character-toast'
 
-const BAD_CHARS_REGEXP = /[\0\uD800-\uDFFF]/g
-const BAD_CHARS_REPLACEMENT_CHAR = '\uFFFD'
+// Match NUL, complete UTF-16 surrogate pairs (non-BMP characters such as emoji)
+// as a single unit, and any remaining lone surrogates.
+const BAD_CHARS_REGEXP = /\0|[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g
+
+const unsupportedCharacterFilteredAnnotation = Annotation.define<boolean>()
 
 /**
- * A custom extension that replaces input characters in a Unicode range with a replacement character.
+ * Removes characters outside the BMP and NUL bytes from local edits before they
+ * reach the document, history, or realtime sync, and notifies the user once per
+ * editor instance.
  */
-export const filterCharacters = () => {
-  return EditorState.transactionFilter.of(tr => {
+export const filterCharacters = (): Extension => {
+  let hasShownToast = false
+
+  const filter = EditorState.transactionFilter.of(tr => {
     if (tr.docChanged && !tr.annotation(Transaction.remote)) {
       const changes: ChangeSpec[] = []
 
       tr.changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
         const text = inserted.toString()
-
-        const newText = text.replaceAll(
-          BAD_CHARS_REGEXP,
-          BAD_CHARS_REPLACEMENT_CHAR
-        )
-
-        if (newText !== text) {
+        // Delete only the unsupported spans so selections inside surrounding
+        // inserted text stay aligned with the surviving characters.
+        for (const match of text.matchAll(BAD_CHARS_REGEXP)) {
+          const index = match.index ?? 0
           changes.push({
-            from: fromB,
-            to: toB,
-            insert: newText,
+            from: fromB + index,
+            to: fromB + index + match[0].length,
+            insert: '',
           })
         }
       })
 
       if (changes.length) {
-        return [tr, { changes, sequential: true }]
+        const isHistoryReplay = tr.isUserEvent('undo') || tr.isUserEvent('redo')
+        return [
+          tr,
+          {
+            changes,
+            sequential: true,
+            annotations: isHistoryReplay
+              ? undefined
+              : unsupportedCharacterFilteredAnnotation.of(true),
+          },
+        ]
       }
     }
 
     return tr
   })
+
+  const notify = EditorView.updateListener.of(update => {
+    if (hasShownToast) {
+      return
+    }
+    if (
+      update.transactions.some(tr =>
+        tr.annotation(unsupportedCharacterFilteredAnnotation)
+      )
+    ) {
+      hasShownToast = true
+      showUnsupportedCharacterToast()
+    }
+  })
+
+  return [filter, notify]
 }

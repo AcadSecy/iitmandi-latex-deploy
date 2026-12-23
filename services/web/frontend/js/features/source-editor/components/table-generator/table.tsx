@@ -22,7 +22,7 @@ import { startCompileKeypress } from '@/features/pdf-preview/hooks/use-compile-t
 import { useTabularContext } from './contexts/tabular-context'
 import { ColumnSizeIndicator } from './column-size-indicator'
 import { isMac } from '@/shared/utils/os'
-import { filterTableCellInput } from './utils'
+import { filterTableCellInput, formatTableCellContentForWrite } from './utils'
 
 type NavigationKey =
   | 'ArrowRight'
@@ -298,6 +298,7 @@ export const Table: FC = () => {
             break
           }
           const cellStart = tableData.getCellIndex(rowIndex, minX)
+          let columnOffset = tableData.getCellBoundaries(rowIndex, minX).from
           for (let column = 0; column < cells[row].length; ++column) {
             const cellIndex = cellStart + column
             if (cellIndex >= tableData.rows[rowIndex].cells.length) {
@@ -305,11 +306,22 @@ export const Table: FC = () => {
               break
             }
             const cell = tableData.rows[rowIndex].cells[cellIndex]
+            const columnSpec = cell.multiColumn
+              ? cell.multiColumn.columns.specification[0]
+              : tableData.columns[columnOffset]
+            const filtered = filterTableCellInput(cells[row][column]).content
             changes.push({
               from: cell.from,
               to: cell.to,
-              insert: filterTableCellInput(cells[row][column]).content,
+              insert: columnSpec
+                ? formatTableCellContentForWrite(
+                    filtered,
+                    cell.content,
+                    columnSpec
+                  )
+                : filtered,
             })
+            columnOffset += cell.multiColumn?.columnSpan ?? 1
           }
         }
       }
