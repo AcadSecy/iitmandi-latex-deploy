@@ -751,6 +751,8 @@ describe('slash insertion transactions', function () {
   }
 
   function renderPicker() {
+    // jsdom has no layout, and the picker only renders the visible rows
+    sinon.stub(HTMLElement.prototype, 'offsetHeight').value(600)
     return render(
       createElement(
         EditorViewContext.Provider,
