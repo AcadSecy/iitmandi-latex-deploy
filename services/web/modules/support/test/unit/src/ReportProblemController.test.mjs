@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as path from 'node:path'
+import sinon from 'sinon'
 import MockRequest from '../../../../../test/unit/src/helpers/MockRequest.mjs'
 import MockResponse from '../../../../../test/unit/src/helpers/MockResponse.mjs'
 
@@ -11,6 +12,9 @@ const sourceCodePath = path.join(
   import.meta.dirname,
   '../../../../source-code/app/src/SourceCode.mjs'
 )
+
+const APP = path.join(import.meta.dirname, '../../../../../app/src')
+const SMTP = { parameters: { host: 'smtp.example.com' } }
 
 describe('ReportProblemController', function () {
   beforeEach(async function (ctx) {
@@ -26,6 +30,10 @@ describe('ReportProblemController', function () {
     vi.doMock('@overleaf/settings', () => ({ default: ctx.Settings }))
     vi.doMock(sourceCodePath, () => ({
       default: { getArchive: ctx.getArchive },
+    }))
+    ctx.EmailHandler = { promises: { sendEmail: sinon.stub().resolves() } }
+    vi.doMock(path.join(APP, 'Features/Email/EmailHandler.mjs'), () => ({
+      default: ctx.EmailHandler,
     }))
     ctx.Controller = (await import(modulePath)).default
     ctx.req = new MockRequest(vi)
@@ -111,6 +119,116 @@ describe('ReportProblemController', function () {
     })
   })
 
+  describe('which form is shown', function () {
+    it('opens an email app when the platform cannot send mail', async function (ctx) {
+      expect((await ctx.preview()).sendsMail).toBe(false)
+    })
+
+    it('sends from the page when it can, with the browser in full', async function (ctx) {
+      ctx.Settings.email = SMTP
+      ctx.req.headers['user-agent'] = 'é'.repeat(300)
+      ctx.req.session = { user: { _id: 'user-1', email: 'asha@example.com' } }
+      const { sendsMail, reporter, details } = await ctx.preview()
+      expect(sendsMail).toBe(true)
+      expect(reporter).toBe('asha@example.com')
+      expect(details.browser).toBe('é'.repeat(300))
+    })
+
+    it('does not offer to send without a support address', async function (ctx) {
+      ctx.Settings.email = SMTP
+      ctx.Settings.adminEmail = 'placeholder@example.com'
+      expect((await ctx.preview()).sendsMail).toBe(false)
+    })
+  })
+
+  describe('submitReport', function () {
+    beforeEach(function (ctx) {
+      ctx.Settings.email = SMTP
+      ctx.sendEmail = ctx.EmailHandler.promises.sendEmail
+      ctx.submit = async body => {
+        ctx.req.body = {
+          message: 'It broke',
+          email: 'ravi@example.com',
+          ...body,
+        }
+        await ctx.Controller.submitReport(ctx.req, ctx.res)
+        return JSON.parse(ctx.res.body)
+      }
+      ctx.expectRefused = (answer, status) => {
+        expect(ctx.res.statusCode).toBe(status)
+        expect(answer.message.type).toBe('error')
+        expect(answer.message.text).toBeTruthy()
+        sinon.assert.notCalled(ctx.sendEmail)
+      }
+    })
+
+    it('mails the message to the support address', async function (ctx) {
+      const answer = await ctx.submit({
+        message: '  It broke\r\nafter I pressed Recompile ',
+        page: '/project/abc123?token=x',
+        include_page: '1',
+      })
+      expect(answer).toEqual({})
+      sinon.assert.calledOnceWithExactly(ctx.sendEmail, 'problemReport', {
+        to: 'admin@example.com',
+        replyTo: 'ravi@example.com',
+        reporter: 'ravi@example.com',
+        loggedIn: false,
+        message: 'It broke\nafter I pressed Recompile',
+        details: {
+          page: 'https://latex.example.com/project/abc123',
+          version: '0123456789ab',
+          browser: 'Mozilla/5.0 (X11; Linux) Firefox/130',
+        },
+      })
+    })
+
+    it('uses the account of someone who is logged in, not the form', async function (ctx) {
+      ctx.req.session = { user: { _id: 'user-1', email: 'asha@example.com' } }
+      await ctx.submit({ email: 'someone-else@example.com' })
+      sinon.assert.calledWithMatch(ctx.sendEmail, 'problemReport', {
+        replyTo: 'asha@example.com',
+        reporter: 'asha@example.com',
+        loggedIn: true,
+      })
+    })
+
+    it('leaves the page out when the student unticks it', async function (ctx) {
+      await ctx.submit({ page: '/project/abc123' })
+      expect(ctx.sendEmail.firstCall.args[1].details.page).toBe('')
+    })
+
+    for (const email of [
+      undefined,
+      '',
+      'not-an-email',
+      'a@example.com, b@example.com',
+      'a@example.com\r\nBcc: b@example.com',
+    ]) {
+      it(`refuses the reply address ${JSON.stringify(email)}`, async function (ctx) {
+        ctx.expectRefused(await ctx.submit({ email }), 422)
+      })
+    }
+
+    it('refuses an empty or very long message', async function (ctx) {
+      ctx.expectRefused(await ctx.submit({ message: ' \n ' }), 422)
+      ctx.expectRefused(await ctx.submit({ message: 'x'.repeat(5001) }), 422)
+    })
+
+    it('says so when the mail did not go out, and where to write', async function (ctx) {
+      ctx.sendEmail.rejects(new Error('error sending message'))
+      const answer = await ctx.submit()
+      expect(ctx.res.statusCode).toBe(500)
+      expect(answer.message.text).toContain('could not be sent')
+      expect(answer.message.text).toContain('admin@example.com')
+    })
+
+    it('never claims to send without mail settings', async function (ctx) {
+      delete ctx.Settings.email
+      ctx.expectRefused(await ctx.submit(), 503)
+    })
+  })
+
   describe('sendReport', function () {
     for (const address of [
       undefined,
@@ -151,64 +269,13 @@ describe('ReportProblemController', function () {
         'IIT Mandi LaTeX: problem report'
       )
       const body = url.searchParams.get('body')
-      expect(body).toContain('page: https://latex.example.com/project/abc123\r\n')
+      expect(body).toContain(
+        'page: https://latex.example.com/project/abc123\r\n'
+      )
       expect(body).toContain('version: 0123456789ab\r\n')
       expect(body).toContain('browser: Mozilla/5.0 (X11; Linux) Firefox/130')
       // mail clients show a "+" as it is
       expect(ctx.res.redirectedTo).not.toContain('+')
-    })
-
-    it('puts the message typed on the page into the email', async function (ctx) {
-      ctx.req.method = 'POST'
-      ctx.req.body = {
-        message: 'PDF is blank & stuck\r\nसूची\tगायब',
-        page: '/project/abc123',
-        include_page: '1',
-      }
-      const body = (await ctx.send()).searchParams.get('body')
-
-      expect(body).toMatch(/^PDF is blank & stuck\r\nसूची गायब\r\n/)
-      expect(body).not.toContain('What went wrong')
-      expect(body).toContain('page: https://latex.example.com/project/abc123')
-    })
-
-    it('cuts a message that would make the link too long', async function (ctx) {
-      ctx.req.method = 'POST'
-      ctx.req.body = { message: 'क'.repeat(1000) }
-      const body = (await ctx.send()).searchParams.get('body')
-
-      expect(ctx.res.redirectedTo.length).toBeLessThanOrEqual(1900)
-      expect(body).toMatch(/^क{50,}\.\.\.\r\n/)
-      expect(body).toContain('version: 0123456789ab')
-    })
-
-    it('leaves out a page link that is too long, and keeps the message', async function (ctx) {
-      ctx.req.method = 'POST'
-      ctx.req.body = {
-        message: 'PDF is blank',
-        page: '/' + 'क'.repeat(199),
-        include_page: '1',
-      }
-      const body = (await ctx.send()).searchParams.get('body')
-
-      expect(ctx.res.redirectedTo.length).toBeLessThanOrEqual(1900)
-      expect(body).toMatch(/^PDF is blank\r\n/)
-      expect(body).not.toContain('page:')
-    })
-
-    it('does not take a message from the address', async function (ctx) {
-      ctx.req.query = { message: 'typed text' }
-      const body = (await ctx.send()).searchParams.get('body')
-
-      expect(body).not.toContain('typed text')
-    })
-
-    it('ignores a message that is not text', async function (ctx) {
-      ctx.req.method = 'POST'
-      ctx.req.body = { message: ['a', 'b'] }
-      const body = (await ctx.send()).searchParams.get('body')
-
-      expect(body).toMatch(/^What went wrong/)
     })
 
     it('leaves the page out when the student unticks it', async function (ctx) {
