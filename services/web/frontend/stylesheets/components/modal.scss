@@ -118,7 +118,8 @@
       border-color: var(--border-divider-themed);
     }
     .form-group {
-      .form-label {
+      .form-label,
+      .form-text {
         color: var(--content-secondary-themed);
       }
       .form-select:disabled {
