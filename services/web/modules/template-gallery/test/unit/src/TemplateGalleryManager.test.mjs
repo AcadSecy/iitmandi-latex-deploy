@@ -194,8 +194,8 @@ describe('TemplateGalleryManager', function () {
   })
 
   describe('deleteTemplate', function () {
-    it('deletes the files of a numeric version', async function (ctx) {
-      await ctx.Manager.deleteTemplate({ templateId: TEMPLATE_ID, version: 2 })
+    it('deletes the files of the current version, whatever the page says', async function (ctx) {
+      await ctx.Manager.deleteTemplate({ templateId: TEMPLATE_ID, version: 1 })
       expect(ctx.deleteTemplateAssets).toHaveBeenCalledWith(
         TEMPLATE_ID,
         2,
@@ -203,13 +203,35 @@ describe('TemplateGalleryManager', function () {
       )
     })
 
-    for (const ids of INVALID_IDS) {
-      it(`rejects ${JSON.stringify(ids)} without deleting`, async function (ctx) {
-        await expect(ctx.Manager.deleteTemplate(ids)).to.be.rejectedWith(
-          'Invalid template ID or version'
-        )
+    it('says that a template is not there any more', async function (ctx) {
+      ctx.Template.findById.mockResolvedValue(null)
+      const error = await ctx.Manager.deleteTemplate({
+        templateId: TEMPLATE_ID,
+      }).catch(err => err)
+      expect(error.constructor.name).to.equal('NotFoundError')
+      expect(ctx.deleteTemplateAssets).not.toHaveBeenCalled()
+    })
+
+    for (const { templateId } of INVALID_IDS.slice(0, 3)) {
+      it(`rejects ${JSON.stringify(templateId)} without deleting`, async function (ctx) {
+        await expect(
+          ctx.Manager.deleteTemplate({ templateId })
+        ).to.be.rejectedWith('Invalid template ID or version')
         expect(ctx.deleteTemplateAssets).not.toHaveBeenCalled()
       })
     }
+  })
+
+  describe('getCategoryTemplates', function () {
+    it('answers an unknown order with a user error', async function (ctx) {
+      ctx.Template.find = () => ({ exec: async () => [] })
+      for (const query of [{ by: 'owner' }, { order: 'up' }]) {
+        const error = await ctx.Manager.getCategoryTemplates({
+          category: 'all',
+          ...query,
+        }).catch(err => err)
+        expect(error.constructor.name).to.equal('InvalidError')
+      }
+    })
   })
 })

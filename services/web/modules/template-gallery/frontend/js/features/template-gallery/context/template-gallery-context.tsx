@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { unescape } from 'lodash'
 import { Template } from '../../../../../types/template'
 import { GetTemplatesResponseBody, Sort } from '../types/api'
 import getMeta, { Meta } from '@/utils/meta'
@@ -72,10 +73,13 @@ export function TemplateGalleryProvider({ children }: TemplateGalleryProviderPro
   useEffect(() => {
     let filteredTemplates = [...loadedTemplates]
 
-    if (searchText.length) {
-      filteredTemplates = filteredTemplates.filter(template =>
-        template.name.toLowerCase().includes(searchText.toLowerCase()) ||
-        template.description.toLowerCase().includes(searchText.toLowerCase())
+    const words = searchText.trim().toLowerCase()
+    if (words.length) {
+      filteredTemplates = filteredTemplates.filter(
+        template =>
+          template.name.toLowerCase().includes(words) ||
+          // The description is HTML without tags: "R&amp;D" is R&D
+          unescape(template.description).toLowerCase().includes(words)
       )
     }
 
