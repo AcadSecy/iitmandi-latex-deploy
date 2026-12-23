@@ -285,7 +285,18 @@ jobs:
         id: type_check
         working-directory: services/web
         run: |
-          (yarn tsc --noEmit --pretty false > "$RUNNER_TEMP/tsc.log" 2>&1; touch "$RUNNER_TEMP/tsc.done") &
+          (yarn tsc --noEmit --pretty false > "$RUNNER_TEMP/tsc.log" 2>&1 || true; touch "$RUNNER_TEMP/tsc.done") &
+
+      # The conversion pilot's worker runs Poppler's command-line tools, which
+      # the server image installs (server-ce/Dockerfile-base). Also installs
+      # beside the tests; "Wait for Poppler" reads the result.
+      - name: Start installing Poppler for the conversion pilot
+        run: |
+          (
+            code=0
+            { sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils; } || code=$?
+            echo "$code" > "$RUNNER_TEMP/poppler.exit"
+          ) > "$RUNNER_TEMP/poppler.log" 2>&1 &
 
       # The upstream repository does not publish its ESLint, Stylelint or
       # Prettier configuration, so linting is not part of CI yet.
@@ -375,6 +386,17 @@ jobs:
           modules/handwriting-input
           modules/admin-tools/test/unit/src
           test/unit/src/Compile/CompileTelemetry.test.mjs
+
+      - name: Wait for Poppler
+        run: |
+          until [ -s "$RUNNER_TEMP/poppler.exit" ]; do sleep 1; done
+          cat "$RUNNER_TEMP/poppler.log"
+          exit "$(cat "$RUNNER_TEMP/poppler.exit")"
+
+      - name: Conversion pilot worker tests (page routing, limits, isolation, recognizer protocol)
+        run: |
+          python3 services/web/modules/conversion-pilot/worker/test_convert.py
+          python3 doc/testing/fixtures/page-routing-132-test.py
 
       - name: Unit tests (conversion pilot settings, draft, jobs and routes)
         working-directory: services/web
@@ -476,27 +498,6 @@ jobs:
             exit 1
           fi
           echo "No type errors in changed files"
-
-  conversion_worker:
-    name: Conversion pilot worker
-    needs: changes
-    if: needs.changes.outputs.web == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-
-      # The conversion pilot's worker runs Poppler's command-line tools, which
-      # the server image installs (server-ce/Dockerfile-base)
-      - name: Install Poppler for the conversion pilot
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends poppler-utils
-
-      - name: Conversion pilot worker tests (page routing, limits, isolation, recognizer protocol)
-        run: |
-          python3 services/web/modules/conversion-pilot/worker/test_convert.py
-          python3 doc/testing/fixtures/page-routing-132-test.py
 
   clsi:
     name: Compile service
