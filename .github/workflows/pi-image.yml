@@ -199,8 +199,8 @@ jobs:
           cp "$RUNNER_TEMP/templates.txt" "$dir/list.txt"
           # With the file system limits that server.env gives the sandbox
           docker run --rm --entrypoint bash -v "$dir:/var/lib/overleaf/data/compiles" \
-            --read-only --tmpfs /tmp:rw,nosuid,nodev,size=512m \
-            --tmpfs /var/lib/overleaf/tmp:rw,nosuid,nodev,size=512m --ulimit fsize=536870912 \
+            --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=512m \
+            --tmpfs /var/lib/overleaf/tmp:rw,exec,nosuid,nodev,size=512m --ulimit fsize=536870912 \
             -v "$PWD/deploy/pi/check-tex.sh:/check-tex.sh:ro" "$BASE" \
             -c 'chown -R www-data:www-data /var/lib/overleaf/data/compiles && bash /check-tex.sh /var/lib/overleaf/data/compiles/list.txt'
 
