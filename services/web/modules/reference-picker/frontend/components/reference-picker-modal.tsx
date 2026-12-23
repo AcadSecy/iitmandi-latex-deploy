@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
 import {
   OLModal,
   OLModalBody,
@@ -164,6 +165,28 @@ export default function ReferencePickerModal({
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null)
   const insertButtonRef = useRef<HTMLButtonElement | null>(null)
 
+  // Only the rows in view are rendered, so a large .bib file stays quick
+  const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null)
+  const virtualizer = useVirtualizer({
+    count: results.length,
+    getScrollElement: () => scrollElement,
+    estimateSize: () => 64,
+    overscan: 10,
+    getItemKey: useCallback(
+      (index: number) => results[index]._source.EntryKey,
+      [results]
+    ),
+    // The focused row stays rendered when scrolled away, so it keeps the focus
+    rangeExtractor: range => {
+      const indexes = defaultRangeExtractor(range)
+      return focusedIndex === null ||
+        focusedIndex >= range.count ||
+        indexes.includes(focusedIndex)
+        ? indexes
+        : [...indexes, focusedIndex].sort((a, b) => a - b)
+    },
+  })
+
 const scrollToReference = useCallback((key: string) => {
   const index = results.findIndex(
     r => r._source.EntryKey === key
@@ -171,18 +194,11 @@ const scrollToReference = useCallback((key: string) => {
 
   if (index === -1) return
 
-  const el = document.getElementById(
-    `reference-picker-item-${index}`
-  )
-
-  el?.scrollIntoView({
-    behavior: 'smooth',
-    block: 'nearest',
-  })
+  virtualizer.scrollToIndex(index)
 
   setFocusArea('list')
   setFocusedIndex(index)
-}, [results])
+}, [results, virtualizer])
 
   const removeOne = useCallback((key: string) => {
     setSelectedKeys(prev => {
@@ -380,9 +396,16 @@ const scrollToReference = useCallback((key: string) => {
             </OLRow>}
 
             <OLRow className="search-results">
-              <OLCol md={12} className="search-results-scroll-container">
-                <ul className="list-unstyled">
-                  {results.map((hit, index) => {
+              <div
+                className="col-md-12 search-results-scroll-container"
+                ref={setScrollElement}
+              >
+                <ul
+                  className="list-unstyled position-relative"
+                  style={{ height: virtualizer.getTotalSize() }}
+                >
+                  {virtualizer.getVirtualItems().map(({ index, start }) => {
+                    const hit = results[index]
                     const key = hit._source.EntryKey
                     const fields = hit._source.Fields ?? {}
                     const { title = '', author = '', year = '' } = fields
@@ -393,13 +416,18 @@ const scrollToReference = useCallback((key: string) => {
                       <li
                         key={key}
                         id={`reference-picker-item-${index}`}
+                        ref={virtualizer.measureElement}
+                        data-index={index}
+                        aria-setsize={results.length}
+                        aria-posinset={index + 1}
+                        style={{ transform: `translateY(${start}px)` }}
                         tabIndex={-1}
                         onClick={() => {
                           setFocusArea('list')
                           setFocusedIndex(index)
                           toggleKey(key)
                         }}
-                        className={`search-result-hit ${
+                        className={`search-result-hit position-absolute top-0 w-100 ${
                           focusedIndex === index ? 'focused' : ''
                         } ${selectedKeys.includes(key) ? 'selected-search-result-hit' : ''}`}
                       >
@@ -458,7 +486,7 @@ const scrollToReference = useCallback((key: string) => {
                     )
                   })}
                 </ul>
-              </OLCol>
+              </div>
             </OLRow>
           </div>
         </OLModalBody>
