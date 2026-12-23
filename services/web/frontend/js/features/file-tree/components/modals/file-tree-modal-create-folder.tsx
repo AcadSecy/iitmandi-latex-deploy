@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useRefWithAutoFocus } from '../../../../shared/hooks/use-ref-with-auto-focus'
 import { useFileTreeActionable } from '../../contexts/file-tree-actionable'
+import { useErrorForName } from '../../hooks/use-error-for-name'
 import { DuplicateFilenameError } from '../../errors'
 import { isCleanFilename } from '../../util/safe-path'
 import {
@@ -25,6 +26,7 @@ function FileTreeModalCreateFolder() {
 
   const { isCreatingFolder, inFlight, finishCreatingFolder, cancel, error } =
     useFileTreeActionable()
+  const nameError = useErrorForName(error, name)
 
   useEffect(() => {
     if (!isCreatingFolder) {
@@ -44,7 +46,7 @@ function FileTreeModalCreateFolder() {
   }
 
   function errorMessage() {
-    switch (error.constructor) {
+    switch (nameError.constructor) {
       case DuplicateFilenameError:
         return t('file_already_exists')
       default:
@@ -79,8 +81,7 @@ function FileTreeModalCreateFolder() {
           >
             {t('files_cannot_include_invalid_characters')}
           </div>
-        ) : null}
-        {error ? (
+        ) : nameError ? (
           <div
             role="alert"
             aria-label={errorMessage()}
