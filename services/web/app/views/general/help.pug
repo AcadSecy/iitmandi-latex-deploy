@@ -9,6 +9,7 @@ block content
 	- const hasAskAi = settings.askAi && (settings.askAi.url || (settings.askAi.managed && settings.askAi.managed.mode !== 'off'))
 	- const hasHandwriting = settings.handwriting && settings.handwriting.enabled
 	- const hasWaitingRoom = settings.editorPlaces && settings.editorPlaces.limit > 0
+	- const texLiveChoices = settings.allowedImageNames || []
 
 	mixin helpContents
 		ul
@@ -178,8 +179,12 @@ block content
 							li With edit access, to bring back the whole project, open the menu (⋮) next to the version and choose <strong>Restore project to this version</strong>.
 					details.help-question#faq-tex-live-year
 						summary Which TeX Live year should I choose?
-						p
-							| Each project compiles with one TeX Live release, and new projects use the newest. To change it, open the project, click <strong>Settings</strong>, open the <strong>Compiler</strong> tab, and choose a TeX Live version. Choose an older year only if a document written earlier fails to compile on the newest one. Packages differ between years, so changing the year can change the PDF. Compile again and check the result.
+						if texLiveChoices.length > 1
+							p
+								| Each project compiles with one TeX Live release, and new projects use the newest. To change it, open the project, click <strong>Settings</strong>, open the <strong>Compiler</strong> tab, and choose a TeX Live version. Choose an older year only if a document written earlier fails to compile on the newest one. Packages differ between years, so changing the year can change the PDF. Compile again and check the result.
+						else
+							p
+								| You don't have to choose. Every project here compiles with the same release#{texLiveChoices.length === 1 && texLiveChoices[0].imageDesc ? ', ' + texLiveChoices[0].imageDesc : ''}. If a document written for an older release fails to compile, read the first error in the log: a package may have changed since then.
 					details.help-question#faq-one-chapter
 						summary How do I compile only one chapter?
 						ol
