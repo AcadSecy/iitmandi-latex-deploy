@@ -182,7 +182,7 @@ export default function PageSetupModal({ onHide }: { onHide: () => void }) {
           apply()
         }}
       >
-        <p className="text-muted">{t('page_setup_explanation')}</p>
+        <p style={{ color: 'var(--content-secondary-themed)' }}>{t('page_setup_explanation')}</p>
         <SelectField
           id="fontSize"
           label={t('page_setup_font_size')}
@@ -254,7 +254,7 @@ export default function PageSetupModal({ onHide }: { onHide: () => void }) {
   const canApply = Boolean(info && hasPageSetup(info.documentClass))
 
   return (
-    <OLModal show onHide={onHide}>
+    <OLModal show onHide={onHide} themed>
       <OLModalHeader>
         <OLModalTitle>{t('page_setup')}</OLModalTitle>
       </OLModalHeader>

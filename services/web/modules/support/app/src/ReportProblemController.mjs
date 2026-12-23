@@ -8,13 +8,11 @@ import EmailHandler from '../../../../app/src/Features/Email/EmailHandler.mjs'
 import EmailHelper from '../../../../app/src/Features/Helpers/EmailHelper.mjs'
 import { parseReq, z } from '../../../../app/src/infrastructure/Validation.mjs'
 
-// "Report a problem" shows the student what the report will hold: the page
-// they were on, the version of the platform and their browser. They can leave
-// the page out, write their message and send it: the platform mails it to the
-// admin address (OVERLEAF_ADMIN_EMAIL). An installation that cannot send mail
-// opens the student's own email app instead, with the details filled in.
-
-const MAX_MESSAGE_LENGTH = 5000
+// "Report a problem": the student writes what went wrong and can leave out the
+// link to the page they were on. The platform mails that, its version and their
+// browser to the admin address (OVERLEAF_ADMIN_EMAIL). An installation that
+// cannot send mail opens the student's own email app instead, with the same
+// filled in.
 
 // Control characters, including tabs, and the Unicode line separators
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g
@@ -62,11 +60,27 @@ function refererPath(referer) {
 
 // Mail clients and phones refuse very long links
 const MAX_MAILTO_LENGTH = 1900
+const MAX_MAILTO_MESSAGE_LENGTH = 1000
+// What the platform mails itself can be longer
+const MAX_MESSAGE_LENGTH = 5000
+
+// What the student typed: line breaks are kept, other control characters are not
+function cleanMessage(message) {
+  return typeof message === 'string'
+    ? message
+        .split(/\r\n|\r|\n/)
+        .map(line => line.replace(CONTROL_CHARS, ' '))
+        .join('\n')
+        .trim()
+    : ''
+}
 
 // RFC 6068: line breaks in a mailto body are CRLF
-function mailtoLink(email, details) {
+function mailtoLink(email, details, message = '') {
   const body = [
-    'What went wrong, and what were you doing when it happened?',
+    ...(
+      message || 'What went wrong, and what were you doing when it happened?'
+    ).split('\n'),
     '',
     '',
     '---',
@@ -82,9 +96,32 @@ function mailtoLink(email, details) {
   return `mailto:${encodeURIComponent(email).replace('%40', '@')}?${query.toString().replace(/\+/g, '%20')}`
 }
 
-// Shared by the preview and the email, so the student sends what they saw. A
-// browser string that would make the link too long is replaced by 'unknown'
-// here, so the preview shows the same.
+// Hindi and other scripts take up to nine times as much room in a link, so a
+// message can still be too long. It is then cut, with "..." to show where.
+function fittedMailtoLink(email, details, message) {
+  const link = mailtoLink(email, details, message)
+  if (link.length <= MAX_MAILTO_LENGTH) return link
+
+  const chars = Array.from(message)
+  const cutLink = length =>
+    mailtoLink(
+      email,
+      details,
+      length ? chars.slice(0, length).join('') + '...' : ''
+    )
+  let fits = 0
+  let tooLong = chars.length
+  while (tooLong - fits > 1) {
+    const middle = Math.floor((fits + tooLong) / 2)
+    if (cutLink(middle).length <= MAX_MAILTO_LENGTH) fits = middle
+    else tooLong = middle
+  }
+  return cutLink(fits)
+}
+
+// Shared by the page and the email, so the student sends the page link they saw.
+// A browser string that would make the mail link too long is replaced by
+// 'unknown'; a page link that still would is left out.
 async function reportDetails(req, page, email) {
   // a report without the version is still worth sending
   const archive = await SourceCode.getArchive().catch(() => null)
@@ -95,6 +132,9 @@ async function reportDetails(req, page, email) {
   }
   if (email && mailtoLink(email, details).length > MAX_MAILTO_LENGTH) {
     details.browser = 'unknown'
+  }
+  if (email && mailtoLink(email, details).length > MAX_MAILTO_LENGTH) {
+    details.page = ''
   }
   return details
 }
@@ -113,7 +153,9 @@ async function showReport(req, res) {
     page,
     email,
     sendsMail,
-    maxMessageLength: MAX_MESSAGE_LENGTH,
+    maxMessageLength: sendsMail
+      ? MAX_MESSAGE_LENGTH
+      : MAX_MAILTO_MESSAGE_LENGTH,
     reporter: SessionManager.getSessionUser(req.session)?.email,
     // only a mailto: link has a length to keep to
     details: await reportDetails(req, page, sendsMail ? null : email),
@@ -139,7 +181,7 @@ async function submitReport(req, res) {
   if (!to || !canSendMail()) {
     return refuse(res, 503, 'Reports cannot be sent from here at the moment.')
   }
-  const message = body.message.replace(/\r\n?/g, '\n').trim()
+  const message = cleanMessage(body.message)
   if (!message || message.length > MAX_MESSAGE_LENGTH) {
     return refuse(
       res,
@@ -181,11 +223,18 @@ async function sendReport(req, res) {
     res.status(503)
     return showReport(req, res)
   }
-  // Fitted with the page in, as the preview was, then the page is left out if
-  // the student unticked it
-  const details = await reportDetails(req, cleanPage(req.query.page), email)
-  if (!req.query.include_page) details.page = ''
-  res.redirect(mailtoLink(email, details))
+  const fields = req.method === 'POST' ? req.body : req.query
+  // Fitted with the page in, as the form was, then the page is left out if the
+  // student unticked it
+  const details = await reportDetails(req, cleanPage(fields.page), email)
+  if (!fields.include_page) details.page = ''
+  res.redirect(
+    fittedMailtoLink(
+      email,
+      details,
+      cleanMessage(req.body?.message).slice(0, MAX_MAILTO_MESSAGE_LENGTH)
+    )
+  )
 }
 
 export default {

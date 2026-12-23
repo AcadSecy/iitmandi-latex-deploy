@@ -1,6 +1,9 @@
+// @ts-expect-error @babel/core has no type declarations
+import { transformFileSync } from '@babel/core'
 import { expect } from 'chai'
 import { createElement, Fragment } from 'react'
 import { render } from '@testing-library/react'
+import Bib2Json from '@/features/ide-react/references/bib2json'
 import AdvancedReferenceIndex, {
   type ReferenceHit,
 } from '../../frontend/reference-index/advanced-reference-index'
@@ -277,7 +280,7 @@ ${content}
     expect((await index.search('from refs')).hits).to.have.lengthOf(0)
   })
 
-  it('counts a key repeated inside one file once', async function () {
+  it('lists a key repeated inside one file once, with every copy', async function () {
     const index = new AdvancedReferenceIndex()
     index.updateIndex({
       updates: [
@@ -288,8 +291,31 @@ ${content}
       ],
       deletes: [],
     })
-    const { hits } = await index.search('twice')
-    expect(hits).to.have.lengthOf(1)
+    for (const query of ['twice', 'two']) {
+      const hits = (await index.search(query)).hits as ReferenceHit[]
+      expect(hits).to.have.lengthOf(1)
+      expect(hits[0].files).to.deep.equal(['a.bib', 'a.bib'])
+      expect(hits[0].copies?.map(copy => copy.Fields.title)).to.deep.equal([
+        'One',
+        'Two',
+      ])
+    }
+  })
+
+  it('does not take @string macros for repeated entries', async function () {
+    const index = new AdvancedReferenceIndex()
+    index.updateIndex({
+      updates: [
+        {
+          path: 'a.bib',
+          content:
+            '@string{a = {A}}\n@string{b = {B}}\n@misc{one, title = {One}}',
+        },
+      ],
+      deletes: [],
+    })
+    const { hits } = await index.search('')
+    expect(keys({ hits })).to.deep.equal(['one'])
     expect(hits[0]).not.to.have.property('files')
   })
 
@@ -527,5 +553,113 @@ ${content}
     const elapsed = performance.now() - start
     expect(keys(result)).to.have.lengthOf(16)
     expect(elapsed).to.be.below(50)
+  })
+
+  it('reads special letters in braces, as Mendeley exports them', async function () {
+    const index = new AdvancedReferenceIndex()
+    const content = String.raw`@article{Skard2020,
+annote = {A note with \{ an escaped brace},
+author = {Sk{\aa}rd, Bj{\o}rn and {\AA}berg, Micha\l{} and Stra{\ss}e, Ma{\'{\i}}ra and Kay{\i}, {\AE}gir},
+file = {:C$\backslash$:/Users/x/Sk{\aa}rd - 2020.pdf:pdf},
+mendeley-groups = {Test},
+title = {{A study of \emph{Aedes} in {\O}resund{\ldots}}},
+year = {2020}
+}`
+    index.updateIndex({ updates: [{ path: 'm.bib', content }], deletes: [] })
+    const [hit] = (await index.search('Skård')).hits
+    expect(hit._source.Fields.author).to.equal(
+      'Skård, Bjørn and Åberg, Michał and Straße, Maíra and Kayı, Ægir'
+    )
+    expect(hit._source.Fields.title).to.equal('A study of Aedes in Øresund…')
+  })
+
+  it('keeps the fields after a brace that Mendeley escaped', function () {
+    const entries = new AdvancedReferenceIndex().parseEntries(
+      String.raw`@article{Set2020,
+abstract = {We use {\{}A{\}}, then {\{}B{\}} and stop at {\{}C{\}}},
+author = {Rao, Anil},
+title = {{Sets {\{}x{\}} in use}},
+year = {2020}
+}
+@article{Next2021,
+title = {After},
+year = {2021}
+}`
+    )
+    expect(entries.map(entry => entry.Fields.title)).to.deep.equal([
+      'Sets {x} in use',
+      'After',
+    ])
+    expect(entries[0].Fields.author).to.equal('Rao, Anil')
+    expect(entries[0].Fields.year).to.equal('2020')
+  })
+
+  it('still reads a malformed {\\} at the end of a field', function () {
+    const entries = new AdvancedReferenceIndex().parseEntries(
+      String.raw`@article{a, author = {Rao {\}}, title = {First {\}}}
+@article{b, title = {Second}}`
+    )
+    expect(entries.map(entry => entry.EntryKey)).to.deep.equal(['a', 'b'])
+    expect(entries[0].Fields.title).to.equal('First }')
+  })
+
+  it('keeps what follows a malformed {\\} before a comment or odd field name', function () {
+    const entries = new AdvancedReferenceIndex().parseEntries(
+      String.raw`@article{a, title = {First {\}}, % checked
+year = {2020}}
+@article{b, title = {Second {\}}, bdsk:url-1 = {x}, year = {2021}}
+@article{c, year = {2022}, title = {Third {\}}}
+% the next one is new
+@article{d, title = {Fourth}, year = {2023}}`
+    )
+    expect(
+      entries.map(entry => [entry.EntryKey, entry.Fields.year])
+    ).to.deep.equal([
+      ['a', '2020'],
+      ['b', '2021'],
+      ['c', '2022'],
+      ['d', '2023'],
+    ])
+  })
+
+  it('builds the parser without polyfill imports, which would drop its CommonJS export', function () {
+    const built = transformFileSync(
+      'frontend/js/features/ide-react/references/bib2json.js',
+      {
+        caller: {
+          name: 'babel-loader',
+          supportsStaticESM: true,
+          supportsDynamicImport: true,
+        },
+      }
+    )
+    expect(built?.code).to.include('module.exports = BibtexParser')
+    expect(built?.code).not.to.match(/^import /m)
+  })
+
+  it('tries the LaTeX conversions only on fields with a backslash', function () {
+    const conversions = (
+      Bib2Json.prototype as unknown as { CHARCONV_: [RegExp, string][] }
+    ).CHARCONV_
+    let tried = 0
+    conversions.unshift([
+      {
+        [Symbol.replace](text: string) {
+          tried++
+          return text
+        },
+      } as unknown as RegExp,
+      '',
+    ])
+    try {
+      const index = new AdvancedReferenceIndex()
+      const entry = index.parseEntries(
+        '@article{a, author = {Rao, Anil}, title = {Caf\\\'{e} life}, journal = {Plain}, year = {2020}}'
+      )[0]
+      expect(entry.Fields.title).to.equal('Café life')
+      expect(tried).to.equal(1)
+    } finally {
+      conversions.shift()
+    }
   })
 })

@@ -21,6 +21,7 @@ describe('listChapters', function () {
       '% \\include{old}',
       '\\include{kept} % \\include{trailing}',
       '100\\% \\include{after-escaped-percent}',
+      'line break\\\\% \\include{after-line-break}',
     ].join('\n')
     expect(listChapters(text)).toEqual(['kept', 'after-escaped-percent'])
   })
