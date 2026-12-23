@@ -16,8 +16,11 @@ import OneTimeTokenHandler from '../../../../app/src/Features/Security/OneTimeTo
 import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
 import UserUpdater from '../../../../app/src/Features/User/UserUpdater.mjs'
 import UserDeleter from '../../../../app/src/Features/User/UserDeleter.mjs'
+import UserSessionsManager from '../../../../app/src/Features/User/UserSessionsManager.mjs'
 import UserSettingsHelper from '../../../../app/src/Features/Project/UserSettingsHelper.mjs'
 import ProjectDeleter from '../../../../app/src/Features/Project/ProjectDeleter.mjs'
+import ProjectGetter from '../../../../app/src/Features/Project/ProjectGetter.mjs'
+import EditorRealTimeController from '../../../../app/src/Features/Editor/EditorRealTimeController.mjs'
 import OwnershipTransferHandler from '../../../../app/src/Features/Collaborators/OwnershipTransferHandler.mjs'
 import HttpErrorHandler from '../../../../app/src/Features/Errors/HttpErrorHandler.mjs'
 import ErrorController from '../../../../app/src/Features/Errors/ErrorController.mjs'
@@ -492,6 +495,29 @@ async function restoreDeletedUser(req, res, next) {
   })
 }
 
+// The flag alone only stops the next sign-in, so end what is open now too
+async function _suspendUser(userId, auditLog) {
+  try {
+    await UserUpdater.promises.suspendUser(userId, auditLog)
+  } catch (err) {
+    if (!(err instanceof Errors.NotFoundError)) throw err
+    // Suspended already: an earlier attempt may have stopped before this
+    await UserSessionsManager.promises.removeSessionsFromRedis({ _id: userId })
+  }
+  // An open editor keeps its connection without a session. This event closes
+  // it for this one person; they stay a member of the project.
+  const projects = await ProjectGetter.promises.findAllUsersProjects(userId, {
+    _id: 1,
+  })
+  for (const { _id: projectId } of Object.values(projects).flat()) {
+    EditorRealTimeController.emitToRoom(
+      projectId,
+      'userRemovedFromProject',
+      userId
+    )
+  }
+}
+
 async function updateUser(req, res, next) {
   const userId = req.params.userId
   const actorUserId = SessionManager.getLoggedInUserId(req.session)
@@ -506,6 +532,13 @@ async function updateUser(req, res, next) {
   if ('lastName' in updatesInput) {
     updatesInput.last_name = updatesInput.lastName
     delete updatesInput.lastName
+  }
+
+  const suspend = updatesInput.suspended === true
+  if (suspend && userId === actorUserId) {
+    // It would log out the only person who may be able to undo it
+    const message = req.i18n.translate('cannot_suspend_own_account')
+    return HttpErrorHandler.unprocessableEntity(req, res, message)
   }
 
   const projection = Object.fromEntries(Object.keys(updatesInput).map(k => [k, 1]))
@@ -550,7 +583,7 @@ async function updateUser(req, res, next) {
   const update = {}
 
   for (let [key, value] of Object.entries(updatesInput)) {
-    if (key === 'email') continue
+    if (key === 'email' || (key === 'suspended' && suspend)) continue
 
     const newValue = typeof value === 'string' ? value.trim() : value
     if (newValue === user[key]) continue
@@ -563,6 +596,11 @@ async function updateUser(req, res, next) {
     await user.save()
   } catch {
     throw new OError('problem updating user settings', { userId })
+  }
+
+  if (suspend) {
+    await _suspendUser(userId, { initiatorId: actorUserId, ip: req.ip })
+    update.suspended = true
   }
 
   if (userId == actorUserId) {
