@@ -248,7 +248,9 @@ const scrollToReference = useCallback((key: string) => {
         if (event.key === 'ArrowDown') {
           event.preventDefault()
           setFocusedIndex(prev =>
-            prev == null ? 0 : Math.min(filteredKeys.length - 1, prev + 1)
+            prev == null
+              ? 0
+              : Math.max(0, Math.min(filteredKeys.length - 1, prev + 1))
           )
         } else if (event.key === 'ArrowUp') {
           event.preventDefault()

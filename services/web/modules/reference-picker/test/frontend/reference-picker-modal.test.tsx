@@ -118,6 +118,16 @@ describe('ReferencePickerModal', function () {
     expect(row(0)!.textContent).to.include('key4999')
   })
 
+  it('survives the arrow keys while nothing matches', async function () {
+    const { searchBox } = await renderModal()
+    fireEvent.change(searchBox, { target: { value: 'nothing matches this' } })
+    await waitFor(() => expect(rows()).to.have.length(0))
+    fireEvent.keyDown(searchBox, { key: 'ArrowDown' })
+    fireEvent.keyDown(searchBox, { key: 'ArrowDown' })
+    fireEvent.change(searchBox, { target: { value: 'key4999' } })
+    await waitFor(() => expect(rows()).to.have.length(1))
+  })
+
   it('warns about a key that several files define', async function () {
     await renderModal()
     expect(row(1)!.textContent).to.include(

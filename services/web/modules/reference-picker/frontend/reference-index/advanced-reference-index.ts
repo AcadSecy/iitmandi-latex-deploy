@@ -25,7 +25,7 @@ function normalizeAccents(content: string): string {
     // there and lose the fields after it. A malformed {\} that ends a field
     // or an entry is left for the parser, which handles it.
     .replace(
-      /\{\\\}\}(?!\s*,\s*[\w-]+\s*=|\s*,?\s*\}\s*(?:@|$))/g,
+      /\{\\\}\}(?!\s*,(?:\s|%.*\n)*[^\s=,{}%]+\s*=|\s*,?\s*\}[^@{}]*(?:@|$))/g,
       '\\}'
     )
     // These formatting commands otherwise become literal text in the parser.
@@ -39,7 +39,7 @@ function normalizeAccents(content: string): string {
     // The parser knows these symbols as "\o ", while Mendeley writes {\o}. The
     // lookbehind also leaves the i of \'{\i} alone.
     .replace(
-      /(?<!\\|\\.\{)\\(AA|aa|AE|ae|OE|oe|O|o|L|l|DH|dh|DJ|dj|TH|th|ss|i|ldots)(?:\{\}|(?=\}))/g,
+      /(?<!\\|\\.\{|\\["'`^~=.])\\(AA|aa|AE|ae|OE|oe|O|o|L|l|DH|dh|DJ|dj|TH|th|ss|i|ldots)(?:\{\}|(?=\}))/g,
       '\\$1 '
     )
 }

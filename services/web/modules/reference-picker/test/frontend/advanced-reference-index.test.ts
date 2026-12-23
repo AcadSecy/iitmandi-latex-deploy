@@ -578,6 +578,25 @@ year = {2021}
     expect(entries[0].Fields.title).to.equal('First }')
   })
 
+  it('keeps what follows a malformed {\\} before a comment or odd field name', function () {
+    const entries = new AdvancedReferenceIndex().parseEntries(
+      String.raw`@article{a, title = {First {\}}, % checked
+year = {2020}}
+@article{b, title = {Second {\}}, bdsk:url-1 = {x}, year = {2021}}
+@article{c, year = {2022}, title = {Third {\}}}
+% the next one is new
+@article{d, title = {Fourth}, year = {2023}}`
+    )
+    expect(
+      entries.map(entry => [entry.EntryKey, entry.Fields.year])
+    ).to.deep.equal([
+      ['a', '2020'],
+      ['b', '2021'],
+      ['c', '2022'],
+      ['d', '2023'],
+    ])
+  })
+
   it('tries the LaTeX conversions only on fields with a backslash', function () {
     const conversions = Bib2Json.prototype.CHARCONV_
     let tried = 0
