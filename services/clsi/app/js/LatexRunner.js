@@ -166,6 +166,13 @@ function killLatex(projectId, callback) {
   }
 }
 
+// Without the time a stopped compile gets to finish its PDF
+function killLatexNow(projectId, callback) {
+  if (!isRunning(projectId)) return callback(null)
+  const kill = CommandRunner.killNow || CommandRunner.kill
+  kill(ProcessTable[`${projectId}`], callback)
+}
+
 // latexmk's stdin holds the answer "X" (quit) for the prompt that an
 // interrupted TeX engine shows, so that a stopped compile still finishes the
 // PDF with the pages typeset so far (see GracefulStop.js).
@@ -266,11 +273,13 @@ export default {
   isRunning,
   runLatex,
   killLatex,
+  killLatexNow,
   suspendLatex,
   resumeLatex,
   promises: {
     runLatex: promisify(runLatex),
     killLatex: promisify(killLatex),
+    killLatexNow: promisify(killLatexNow),
     suspendLatex: promisify(suspendLatex),
     resumeLatex: promisify(resumeLatex),
   },

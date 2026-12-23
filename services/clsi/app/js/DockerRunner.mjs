@@ -47,6 +47,12 @@ function isNotRunningError(error) {
   return /is not running/.test(error?.message ?? '')
 }
 
+// The kernel stops a process that writes more than this to one file
+function fileSizeLimit() {
+  const bytes = (Settings.maxCompileFileMB || 0) * 1024 * 1024
+  return bytes > 0 ? [{ Name: 'fsize', Soft: bytes, Hard: bytes }] : []
+}
+
 // Calls a callback-style dockerode method and returns a promise.
 function dockerCall(object, method, ...args) {
   return new Promise((resolve, reject) => {
@@ -82,7 +88,10 @@ const DockerRunner = {
       return callback(new Error('image not allowed'))
     }
 
-    if (Settings.texliveImageNameOveride != null && compileGroup != 'conversions') {
+    if (
+      Settings.texliveImageNameOveride != null &&
+      compileGroup != 'conversions'
+    ) {
       const img = Path.basename(image)
       image = `${Settings.texliveImageNameOveride}/${img}`
     }
@@ -173,6 +182,10 @@ const DockerRunner = {
     DockerRunner._kill(containerId, error =>
       error != null ? callback(error) : callback()
     )
+  },
+
+  killNow(containerId, callback) {
+    DockerRunner._kill(containerId, error => callback(error ?? null))
   },
 
   // Calls back with whether the container was running when it was killed.
@@ -299,9 +312,7 @@ const DockerRunner = {
     const options = {
       Cmd: command,
       Image: image,
-      WorkingDir: cwd
-        ? Path.posix.join('/compile', cwd)
-        : '/compile',
+      WorkingDir: cwd ? Path.posix.join('/compile', cwd) : '/compile',
       NetworkDisabled: true,
       Memory: 1024 * 1024 * 1024 * 1024, // 1 Gb
       User: Settings.clsi.docker.user,
@@ -319,6 +330,7 @@ const DockerRunner = {
             Soft: timeoutInSeconds + gracePeriodSeconds + 5,
             Hard: timeoutInSeconds + gracePeriodSeconds + 10,
           },
+          ...fileSizeLimit(),
         ],
         CapDrop: ['ALL'],
         SecurityOpt: ['no-new-privileges'],
@@ -666,8 +678,7 @@ const DockerRunner = {
             await dockerCall(container, 'unpause')
             entry.paused = false
           }
-          entry.stoppedCleanly =
-            await DockerRunner._interruptCompile(container)
+          entry.stoppedCleanly = await DockerRunner._interruptCompile(container)
         } catch (err) {
           logger.warn({ err, containerId }, 'graceful stop failed')
           entry.stoppedCleanly = false
@@ -874,7 +885,10 @@ const DockerRunner = {
             const lastAccess = getLastProjectAccessTime(projectId)
             // if last access time is missing, lastAccess === 0, container will be destroyed
             // provided that MAX_CONTAINER_AGE is less that 56 years, but anyway, let's check it
-            if (lastAccess && lastAccess > Date.now() - DockerRunner.MAX_CONTAINER_AGE) {
+            if (
+              lastAccess &&
+              lastAccess > Date.now() - DockerRunner.MAX_CONTAINER_AGE
+            ) {
               continue
             }
           }
