@@ -12,6 +12,17 @@ import { buildZip, projectZip, zipFile } from '../../helpers/multi-project-zip'
 const UPLOAD_URL = '/project/new/upload'
 const MB = 1024 * 1024
 
+type FakeRequest = {
+  url: string
+  requestBody?: unknown
+  respond(status: number, headers: Record<string, string>, body: string): void
+}
+
+type FakeXhr = {
+  onCreate: (request: FakeRequest) => void
+  restore(): void
+}
+
 describe('importing a .zip file of several projects', function () {
   let maxUploadSize: number
   let reload: sinon.SinonStub
@@ -190,6 +201,8 @@ describe('importing a .zip file of several projects', function () {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
     expect(signal!.aborted).to.equal(true)
+    // The project may have been created all the same
+    expect(reload).to.have.been.calledOnce
   })
 
   it('refuses a file with too many projects', async function () {
@@ -240,12 +253,13 @@ describe('importing a .zip file of several projects', function () {
   })
 
   describe('with the .zip file of a single project', function () {
-    let xhr: sinon.SinonFakeXMLHttpRequestStatic
-    let requests: sinon.SinonFakeXMLHttpRequest[]
+    let xhr: FakeXhr
+    let requests: FakeRequest[]
 
     beforeEach(function () {
       requests = []
-      xhr = sinon.useFakeXMLHttpRequest()
+      // @ts-expect-error the sinon types are newer than the installed sinon
+      xhr = sinon.useFakeXMLHttpRequest() as FakeXhr
       xhr.onCreate = request => requests.push(request)
     })
 

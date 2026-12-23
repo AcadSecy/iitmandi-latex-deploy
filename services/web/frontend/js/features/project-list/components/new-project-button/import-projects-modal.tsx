@@ -57,8 +57,13 @@ function ImportProjectsModal({ file, zips, onHide }: ImportProjectsModalProps) {
   )
 
   const handleHide = () => {
-    // The project list is loaded with the page
-    if (createdCount > 0) {
+    // The project list is loaded with the page. A project whose upload is
+    // cancelled may still be created.
+    if (
+      results.some(
+        ({ status }) => status === 'created' || status === 'importing'
+      )
+    ) {
       location.reload()
     }
     onHide()
@@ -105,23 +110,24 @@ function ImportProjectsModal({ file, zips, onHide }: ImportProjectsModalProps) {
       onHide={handleHide}
       id="import-projects-modal"
       backdrop="static"
+      keyboard={finished}
       themed={themed}
     >
       <OLModalHeader>
         <OLModalTitle>{t('import_projects_title')}</OLModalTitle>
       </OLModalHeader>
       <OLModalBody>
-        <p role="status">
+        <p>
           {t('import_projects_summary', {
             created: createdCount,
             total: zips.length,
           })}
         </p>
         {finished ? null : <p>{t('import_projects_keep_open')}</p>}
-        <ul className="mb-0">
+        <ul className="mb-0" aria-live="polite">
           {results.map((result, index) => (
             // Two projects can have the same name
-            <li key={index}>
+            <li key={index} aria-atomic="true">
               {result.status === 'created' ? (
                 <a
                   href={`/project/${result.projectId}`}

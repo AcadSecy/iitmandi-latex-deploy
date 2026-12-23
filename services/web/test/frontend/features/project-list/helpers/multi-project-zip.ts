@@ -1,3 +1,4 @@
+// @ts-expect-error archiver has no type declarations
 import archiver from 'archiver'
 import { PassThrough } from 'node:stream'
 

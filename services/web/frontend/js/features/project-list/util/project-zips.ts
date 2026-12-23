@@ -19,6 +19,8 @@ const DIRECTORY_ENTRY_BYTES = 46
 const DIRECTORY_END_BYTES = 22
 const MAX_COMMENT_BYTES = 0xffff
 const MAX_DIRECTORY_BYTES = 1024 * 1024
+// Small enough that the size check in inflate runs before much is unpacked
+const INFLATE_SLICE_BYTES = 16 * 1024
 const STORED = 0
 const DEFLATED = 8
 
@@ -132,10 +134,18 @@ export async function extractProjectZip(
 async function inflate(data: Blob, maxBytes: number): Promise<Blob> {
   const stream = new DecompressionStream('deflate-raw')
   const writer = stream.writable.getWriter()
-  const bytes = (await readUploadBytes(data)) as Uint8Array<ArrayBuffer>
-  // Errors in the data also reject the reads below, which report them
-  writer.write(bytes).catch(() => {})
-  writer.close().catch(() => {})
+  const writeAll = async () => {
+    for (let start = 0; start < data.size; start += INFLATE_SLICE_BYTES) {
+      const slice = data.slice(start, start + INFLATE_SLICE_BYTES)
+      await writer.write(
+        (await readUploadBytes(slice)) as Uint8Array<ArrayBuffer>
+      )
+    }
+    await writer.close()
+  }
+  // A failure to read the file must reject the reads below. Errors in the data
+  // already do.
+  writeAll().catch(error => writer.abort(error).catch(() => {}))
 
   const reader = stream.readable.getReader()
   const chunks: BlobPart[] = []
