@@ -12,6 +12,9 @@ type UploaderConfig = {
   onError?: (response: ErrorResponse | undefined, error: unknown) => void
   onFileAdded?: () => void
   onFileRemoved?: () => void
+  maxFileSize?: number
+  // Resolves to false when the file must not be uploaded as it is
+  shouldUpload?: (file: Blob) => Promise<boolean>
 }
 
 type ImportResponse = {
@@ -25,6 +28,8 @@ export function useProjectUploader({
   onError,
   onFileAdded,
   onFileRemoved,
+  maxFileSize,
+  shouldUpload,
 }: UploaderConfig) {
   const { maxUploadSize, projectUploadTimeout } = getMeta('ol-ExposedSettings')
   const [ableToUpload, setAbleToUpload] = useState(false)
@@ -34,7 +39,7 @@ export function useProjectUploader({
       allowMultipleUploadBatches: false,
       restrictions: {
         maxNumberOfFiles: 1,
-        maxFileSize: maxUploadSize,
+        maxFileSize: maxFileSize ?? maxUploadSize,
         allowedFileTypes,
       },
     })
@@ -45,12 +50,16 @@ export function useProjectUploader({
         fieldName: 'qqfile',
         timeout: projectUploadTimeout,
       })
-      .on('file-added', () => {
+      .on('file-added', async file => {
         // this function can be invoked multiple times depending on maxNumberOfFiles
         // in this case, since have maxNumberOfFiles = 1, this function will be invoked
         // once if the correct file were added
         // if user dragged more files than the maxNumberOfFiles allow,
         // the rest of the files will appear on the 'restriction-failed' event callback
+        if (shouldUpload && !(await shouldUpload(file.data))) {
+          instance.removeFile(file.id)
+          return
+        }
         setAbleToUpload(true)
       })
       .on('upload-error', (_file, error, response) => {
