@@ -530,6 +530,24 @@ ${content}
     expect(elapsed).to.be.below(50)
   })
 
+  it('reads special letters in braces, as Mendeley exports them', async function () {
+    const index = new AdvancedReferenceIndex()
+    const content = String.raw`@article{Skard2020,
+annote = {A note with \{ an escaped brace},
+author = {Sk{\aa}rd, Bj{\o}rn and {\AA}berg, Micha\l{} and Stra{\ss}e, Ma{\'{\i}}ra and Kay{\i}, {\AE}gir},
+file = {:C$\backslash$:/Users/x/Sk{\aa}rd - 2020.pdf:pdf},
+mendeley-groups = {Test},
+title = {{A study of {\O}resund}},
+year = {2020}
+}`
+    index.updateIndex({ updates: [{ path: 'm.bib', content }], deletes: [] })
+    const [hit] = (await index.search('Skård')).hits
+    expect(hit._source.Fields.author).to.equal(
+      'Skård, Bjørn and Åberg, Michał and Straße, Maíra and Kayı, Ægir'
+    )
+    expect(hit._source.Fields.title).to.equal('A study of Øresund')
+  })
+
   it('tries the LaTeX conversions only on fields with a backslash', function () {
     const conversions = Bib2Json.prototype.CHARCONV_
     let tried = 0

@@ -29,6 +29,12 @@ function normalizeAccents(content: string): string {
     .replace(/\{((?<!\\)\\["'`^~=.])([A-Za-z])\}/g, '$1{$2}')
     .replace(/((?<!\\)\\["'`^~=.])([A-Za-z])/g, '$1{$2}')
     .replace(/((?<!\\)\\["'`^~=.])\{i\}/g, '$1{\\i}')
+    // The parser knows these letters as "\o ", while Mendeley writes {\o}. The
+    // lookbehind also leaves the i of \'{\i} alone.
+    .replace(
+      /(?<!\\|\\.\{)\\(AA|aa|AE|ae|OE|oe|O|o|L|l|DH|dh|DJ|dj|TH|th|ss|i)(?:\{\}|(?=\}))/g,
+      '\\$1 '
+    )
 }
 
 // Letters that Unicode does not split into a base letter and an accent
