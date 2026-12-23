@@ -268,8 +268,10 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: .yarn/cache
-          key: yarn-cache-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
-          restore-keys: yarn-cache-${{ runner.os }}-
+          # one key per job: each job installs a different part of the
+          # dependencies, and only the first job to finish saves a key
+          key: yarn-web-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-web-${{ runner.os }}-
 
       - name: Install dependencies
         run: yarn workspaces focus @overleaf/web
@@ -278,34 +280,12 @@ jobs:
       - name: Generate editor parsers
         run: yarn workspace @overleaf/web run lezer-latex:generate
 
-      # Upstream's public repository leaves out some private modules, and the
-      # extended Community Edition (CEP) is not type-clean, so the full type
-      # check always reports errors. Fail only on type errors in files changed
-      # since the last passing run (or since the upstream base when there is
-      # none, or every job was asked for), counting CEP's own files as upstream.
-      - name: Type-check changed files
+      # Runs beside the tests; "Type-check changed files" reads the result
+      - name: Start the type check
+        id: type_check
         working-directory: services/web
-        env:
-          # yu-i-i/overleaf-cep v6.3.0-ext-v5.1; update when merging a newer release
-          CEP_BASE: 738bebb743e6ea8f579a1860e1de1fbfc292f505
-          BASE: ${{ needs.changes.outputs.base }}
         run: |
-          base="${BASE:-upstream-base}"
-          if git merge-base --is-ancestor "$base" "$CEP_BASE" 2>/dev/null &&
-            git merge-base --is-ancestor "$CEP_BASE" HEAD 2>/dev/null; then
-            base="$CEP_BASE"
-          fi
-          yarn tsc --noEmit --pretty false > "$RUNNER_TEMP/tsc.log" || true
-          echo "$(grep -c 'error TS' "$RUNNER_TEMP/tsc.log" || true) type errors in total"
-          git diff --name-only "$base"...HEAD -- . | sed -e 's#^services/web/##' -e '/^$/d' > "$RUNNER_TEMP/changed.txt"
-          grep 'error TS' "$RUNNER_TEMP/tsc.log" \
-            | grep -vE "error TS2307: Cannot find module '([^']*/(modules|stories)/|@wf/|@modules/|[^']*webpack\.config\.dev')" \
-            | grep -F -f "$RUNNER_TEMP/changed.txt" > "$RUNNER_TEMP/errors.txt" || true
-          if [ -s "$RUNNER_TEMP/errors.txt" ]; then
-            cat "$RUNNER_TEMP/errors.txt"
-            exit 1
-          fi
-          echo "No type errors in changed files"
+          (yarn tsc --noEmit --pretty false > "$RUNNER_TEMP/tsc.log" 2>&1; touch "$RUNNER_TEMP/tsc.done") &
 
       # The upstream repository does not publish its ESLint, Stylelint or
       # Prettier configuration, so linting is not part of CI yet.
@@ -371,14 +351,14 @@ jobs:
       # Only the handlers the compile queue changes. Six upstream tests for the
       # SyncTeX request validation (proxySyncCode/proxySyncPdf) fail in this
       # environment; they cover code this branch does not change.
-      - name: Unit tests (compile controller)
+      - name: Unit tests (compile controller, chapter option)
         working-directory: services/web
         run: >
           yarn vitest run --project=Parallel
           test/unit/src/Compile/CompileController.test.mjs
-          --testNamePattern '^CompileController (compile|stopCompile) '
+          --testNamePattern '^CompileController (compile|stopCompile) |chapter'
 
-      - name: Unit tests (editor waiting room against Redis, storage, source code, retention, logo, chapter compile, report a problem, download for arXiv, handwriting)
+      - name: Unit tests (editor waiting room against Redis, storage, source code, retention, logo, chapter compile, report a problem, download for arXiv, handwriting, admin capacity readings)
         working-directory: services/web
         env:
           TEST_REDIS_HOST: localhost
@@ -393,25 +373,8 @@ jobs:
           modules/support
           modules/arxiv-export
           modules/handwriting-input
-
-      - name: Unit tests (admin capacity readings, ages and stale states)
-        working-directory: services/web
-        run: >
-          yarn vitest run --project=Parallel
           modules/admin-tools/test/unit/src
           test/unit/src/Compile/CompileTelemetry.test.mjs
-
-      # The conversion pilot's worker runs Poppler's command-line tools, which
-      # the server image installs (server-ce/Dockerfile-base)
-      - name: Install Poppler for the conversion pilot
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends poppler-utils
-
-      - name: Conversion pilot worker tests (page routing, limits, isolation, recognizer protocol)
-        run: |
-          python3 services/web/modules/conversion-pilot/worker/test_convert.py
-          python3 doc/testing/fixtures/page-routing-132-test.py
 
       - name: Unit tests (conversion pilot settings, draft, jobs and routes)
         working-directory: services/web
@@ -430,13 +393,6 @@ jobs:
           --require test/frontend/bootstrap.js
           modules/conversion-pilot/test/frontend/conversion-review.test.tsx
           modules/conversion-pilot/test/frontend/conversion-menu.test.tsx
-
-      - name: Unit tests (chapter option in the compile controller)
-        working-directory: services/web
-        run: >
-          yarn vitest run --project=Parallel
-          test/unit/src/Compile/CompileController.test.mjs
-          -t "chapter"
 
       - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PUT and DELETE as POST, replace in project search, file tree filter, download for arXiv, handwriting, paste spreadsheet as table, tidy .bib file, paste image, equation editor, figure alt text, accessible PDF, .bib folding, \ref in another file, citation details, folder download, whole-document outline, insert plot, commutative diagram, tidy indentation, my snippets, Shift-click selection, project search file filter, copy file path, line numbers and wrapping settings)
         working-directory: services/web
@@ -491,6 +447,57 @@ jobs:
           modules/my-snippets/test/frontend/my-snippets.test.tsx
           test/frontend/features/source-editor/extensions/line-settings.test.ts
 
+      # Upstream's public repository leaves out some private modules, and the
+      # extended Community Edition (CEP) is not type-clean, so the full type
+      # check always reports errors. Fail only on type errors in files changed
+      # since the last passing run (or since the upstream base when there is
+      # none, or every job was asked for), counting CEP's own files as upstream.
+      - name: Type-check changed files
+        if: ${{ !cancelled() && steps.type_check.outcome == 'success' }}
+        working-directory: services/web
+        env:
+          # yu-i-i/overleaf-cep v6.3.0-ext-v5.1; update when merging a newer release
+          CEP_BASE: 738bebb743e6ea8f579a1860e1de1fbfc292f505
+          BASE: ${{ needs.changes.outputs.base }}
+        run: |
+          base="${BASE:-upstream-base}"
+          if git merge-base --is-ancestor "$base" "$CEP_BASE" 2>/dev/null &&
+            git merge-base --is-ancestor "$CEP_BASE" HEAD 2>/dev/null; then
+            base="$CEP_BASE"
+          fi
+          until [ -f "$RUNNER_TEMP/tsc.done" ]; do sleep 1; done
+          echo "$(grep -c 'error TS' "$RUNNER_TEMP/tsc.log" || true) type errors in total"
+          git diff --name-only "$base"...HEAD -- . | sed -e 's#^services/web/##' -e '/^$/d' > "$RUNNER_TEMP/changed.txt"
+          grep 'error TS' "$RUNNER_TEMP/tsc.log" \
+            | grep -vE "error TS2307: Cannot find module '([^']*/(modules|stories)/|@wf/|@modules/|[^']*webpack\.config\.dev')" \
+            | grep -F -f "$RUNNER_TEMP/changed.txt" > "$RUNNER_TEMP/errors.txt" || true
+          if [ -s "$RUNNER_TEMP/errors.txt" ]; then
+            cat "$RUNNER_TEMP/errors.txt"
+            exit 1
+          fi
+          echo "No type errors in changed files"
+
+  conversion_worker:
+    name: Conversion pilot worker
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      # The conversion pilot's worker runs Poppler's command-line tools, which
+      # the server image installs (server-ce/Dockerfile-base)
+      - name: Install Poppler for the conversion pilot
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends poppler-utils
+
+      - name: Conversion pilot worker tests (page routing, limits, isolation, recognizer protocol)
+        run: |
+          python3 services/web/modules/conversion-pilot/worker/test_convert.py
+          python3 doc/testing/fixtures/page-routing-132-test.py
+
   clsi:
     name: Compile service
     needs: changes
@@ -508,8 +515,8 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: .yarn/cache
-          key: yarn-cache-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
-          restore-keys: yarn-cache-${{ runner.os }}-
+          key: yarn-clsi-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-clsi-${{ runner.os }}-
 
       - name: Install dependencies
         run: yarn workspaces focus @overleaf/clsi
@@ -548,7 +555,7 @@ jobs:
           TEXLIVE_IMAGE_USER="$(id -u):$(id -g)" \
           SANDBOXED_COMPILES_HOST_DIR_COMPILES="$PWD/compiles" \
           LOG_LEVEL=warn \
-          yarn vitest run test/docker
+          yarn vitest run test/docker --maxConcurrency=2
 
   git-bridge:
     name: Git bridge
