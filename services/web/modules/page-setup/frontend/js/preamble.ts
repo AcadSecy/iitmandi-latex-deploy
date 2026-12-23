@@ -575,7 +575,7 @@ function splice(text: string, from: number, to: number, insert = '') {
 }
 
 // Remove a command, and its whole line when nothing else is on it. Comments
-// inside the command stay, on lines of their own.
+// inside or after the command stay, on lines of their own.
 function removeMacro(parsed: Parsed, macro: Macro) {
   const { text, masked } = parsed
   const lineStart = text.lastIndexOf('\n', macro.start - 1) + 1
@@ -586,7 +586,7 @@ function removeMacro(parsed: Parsed, macro: Macro) {
     masked.slice(macro.end, lineEnd).trim() === ''
   ) {
     const comments = text
-      .slice(macro.start, macro.end)
+      .slice(macro.start, lineEnd)
       .split('\n')
       .map(line => line.slice(maskComments(line).trimEnd().length).trim())
       .filter(comment => comment !== '')

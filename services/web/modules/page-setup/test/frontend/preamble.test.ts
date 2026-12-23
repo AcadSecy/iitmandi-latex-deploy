@@ -193,8 +193,26 @@ describe('Page setup preamble', function () {
         { spacing: 'single' }
       )
       expect(after).to.equal(
-        doc('\\documentclass{article}\n\\usepackage{setspace}\n\\singlespacing')
+        doc(
+          '\\documentclass{article}\n\\usepackage{setspace}\n\\singlespacing\n% wide'
+        )
       )
+    })
+
+    it('keeps a comment after a setting that it removes', function () {
+      for (const [setting, change] of [
+        ['\\usepackage[margin=2cm]{geometry}', { margin: null }],
+        ['\\usepackage[\n  margin=2cm\n]{geometry}', { margin: null }],
+        ['\\linespread{1.3}', { spacing: null }],
+        ['\\usepackage{mathptmx}', { font: null }],
+      ] as const) {
+        const before = doc(
+          `\\documentclass{article}\n${setting} % 5\\% off\n\\title{T}`
+        )
+        expect(applyPageSetup(before, change)).to.equal(
+          before.replace(`${setting} `, '')
+        )
+      }
     })
 
     it('removes the spacing setting for the template default', function () {
@@ -428,6 +446,9 @@ describe('Page setup preamble', function () {
           )
         )
         expect(readPageSetup(after)?.setup.margin).to.equal('2cm')
+        // the template default is what the document itself sets
+        expect(applyPageSetup(bare, { margin: null })).to.equal(bare)
+        expect(applyPageSetup(after, { margin: null })).to.equal(bare)
 
         const loaded = doc(
           `\\documentclass{article}\n\\usepackage[margin=1in,includefoot]{geometry}\n${own}\n\\title{T}`

@@ -76,15 +76,17 @@ export function logoInsertion(
 /** The end of the outermost block around `at` that can't hold the logo, or `at` */
 function outsideBlocks(doc: string, from: number, at: number) {
   const pattern =
-    /%|\n[^\S\n]*\n|\\(begin|end)\s*\{([^{}]*)\}|\\(?:verb\*?|lstinline(?:\[[^\]]*\])?(?![[{]))(?=[^a-zA-Z\s])|\\(?:[a-zA-Z@]+|[^])|\$\$?|[{}]/g
+    /%|\n[^\S\n]*\n|\\(begin|end)\s*\{([^{}]*)\}|\\(?:verb\*?|lstinline(?:\[[^\]]*\])?(?![[{]))(?=[^a-zA-Z\s])|\\(?:[a-zA-Z@]+|[^])|\$\$?|[{}[\]]/g
   pattern.lastIndex = from
   const closers: Record<string, string> = {
     '{': '}',
+    '[': ']',
     '\\[': '\\]',
     '\\(': '\\)',
   }
   let open: { start: number; closer: string; noLogo: boolean }[] = []
   let result = at
+  let nextArgument = -1
   for (let match; (match = pattern.exec(doc)); ) {
     const start = match.index
     const [token, command, name] = match
@@ -95,14 +97,19 @@ function outsideBlocks(doc: string, from: number, at: number) {
       const newline = doc.indexOf('\n', at)
       at = result = newline === -1 ? doc.length : newline
     }
-    const opened = open.map(block => block.closer).lastIndexOf(closing)
+    // a ] in the text or in braces does not end the options around it
+    const opened =
+      token === ']' && open[open.length - 1]?.closer !== ']'
+        ? -1
+        : open.map(block => block.closer).lastIndexOf(closing)
     if (token === '%') {
       const newline = doc.indexOf('\n', start)
       pattern.lastIndex = newline === -1 ? doc.length : newline
       if (start < at && at < pattern.lastIndex) result = pattern.lastIndex
     } else if (token[0] === '\n') {
-      // a formula can't contain an empty line, so this $ was not one
-      open = open.filter(block => block.closer[0] !== '$')
+      // a formula or options can't contain an empty line, so this $ or [ was
+      // not the start of one
+      open = open.filter(block => !/^[$\]]/.test(block.closer))
       pattern.lastIndex = start + token.length - 1
     } else if (/^\\(?:verb|lstinline)(?![a-zA-Z])/.test(token)) {
       pattern.lastIndex = verbEnd(doc, pattern.lastIndex)
@@ -113,11 +120,23 @@ function outsideBlocks(doc: string, from: number, at: number) {
       if (block.noLogo && block.start < at && at < pattern.lastIndex) {
         result = pattern.lastIndex
       }
+      if (block.noLogo && block.start < at && at <= pattern.lastIndex) {
+        // the command goes on when another argument follows
+        const next = token === ']' ? /^[^\S\n]*\n?[^\S\n]*[[{]/ : /^[[{]/
+        const argument = next.exec(doc.slice(pattern.lastIndex))
+        if (argument) {
+          at = pattern.lastIndex + argument[0].length
+          nextArgument = at - 1
+        }
+      }
     } else if (closer || token[0] === '$') {
       // braces around the argument of a command, not a group in the text
-      const isArgument = /(?:\\[a-zA-Z@]+\*?|[\]}])$/.test(
-        doc.slice(Math.max(from, start - 40), start)
-      )
+      const isArgument =
+        start === nextArgument ||
+        /(?:\\[a-zA-Z@]+\*?|\\\\\*?|[\]}])$/.test(
+          doc.slice(Math.max(from, start - 40), start)
+        )
+      if (token === '[' && !isArgument) continue
       open.push({
         start,
         closer: closer ?? token,

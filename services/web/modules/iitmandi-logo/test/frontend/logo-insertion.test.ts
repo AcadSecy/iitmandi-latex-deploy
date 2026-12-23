@@ -176,6 +176,26 @@ describe('IIT Mandi logo insertion', function () {
       '\\begin{lstlisting}[language=C]\nint |a;\n\\end{lstlisting}^\nText',
     ],
     ['a heading', '\\section[A]{A \\emph{b|c} d}^\nText'],
+    ['an optional argument', '\\section[A|B]{Title}^\nText'],
+    ['the end of an optional argument', '\\section[A]|{Title}^\nText'],
+    [
+      'an optional argument on several lines',
+      '\\includegraphics[\n  width=3cm|,\n  height=2cm\n]\n{a.png}^\nText',
+    ],
+    [
+      'an optional argument with brackets in braces',
+      '\\includegraphics[alt={a[1]}, wi|dth=3cm]{a.png}^\nText',
+    ],
+    [
+      'the options of an environment',
+      '\\begin{minipage}[t|]{3cm}^\nA\n\\end{minipage}',
+    ],
+    ['the options of a figure', '\\begin{figure}[h|]\nA\n\\end{figure}^\nText'],
+    [
+      'the options of a command with two arguments',
+      '\\parbox[t|]{3cm}{A}^\nText',
+    ],
+    ['the space after a line break', 'A \\\\[2|pt]^\nB'],
     ['a comment', 'Text % a no|te here^\nMore'],
     ['a comment after an escaped backslash', 'Text \\\\% a no|te^\nMore'],
     ['a comment in a figure', '\\begin{figure}\n% no|te\n\\end{figure}^\nText'],
@@ -204,6 +224,8 @@ describe('IIT Mandi logo insertion', function () {
       '\\begin{figure}\n\\end{figure}\nA|^\n\\begin{figure}\n\\end{figure}',
       '50\\%|^',
       '$x$ and A|^\nB $y$',
+      'A [see B|^\nC] D',
+      '\\cite{a}[0, 1)\n\nA|^\nB [c]',
     ]) {
       expectLogo(body)
     }
