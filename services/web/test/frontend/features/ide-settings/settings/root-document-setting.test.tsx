@@ -88,4 +88,20 @@ describe('<RootDocumentSetting />', function () {
       ).to.be.true
     }
   })
+
+  it('notes that an open file with its own \\documentclass is compiled instead', function () {
+    render(
+      <EditorProviders rootFolder={[rootFolder as any]}>
+        <SettingsModalProvider>
+          <RootDocumentSetting />
+        </SettingsModalProvider>
+      </EditorProviders>
+    )
+
+    expect(
+      screen.getByText(
+        /If the open file has its own \\documentclass, that file is compiled instead\./
+      )
+    ).to.exist
+  })
 })
