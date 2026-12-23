@@ -359,30 +359,37 @@ async function grantTokenAccessReadAndWrite(req, res, next) {
       })
     }
 
+    // When share links may not give edit access (SHARE_LINKS_CAN_EDIT=false),
+    // an edit link is a view link: it lets people in only while sharing is on.
+    // The owner makes editors by name.
+    if (Settings.shareLinksCanEdit === false) {
+      await joinAsTokenViewer(req, project, userId)
+      return res.json({
+        redirect: `/project/${project._id}`,
+      })
+    }
+
     const pendingEditor =
       !(await LimitationsManager.promises.canAcceptEditCollaboratorInvite(
         project._id
       ))
-    // When share links may not give edit access (SHARE_LINKS_CAN_EDIT=false),
-    // an edit link only lets people view; the owner makes editors by name
-    const viewOnly = pendingEditor || Settings.shareLinksCanEdit === false
     await ProjectAuditLogHandler.promises.addEntry(
       project._id,
       'accept-via-link-sharing',
       userId,
       req.ip,
       {
-        privileges: viewOnly ? 'readOnly' : 'readAndWrite',
+        privileges: pendingEditor ? 'readOnly' : 'readAndWrite',
         ...(pendingEditor && { pendingEditor: true }),
       }
     )
     AnalyticsManager.recordEventForSession(req.session, 'project-joined', {
-      role: viewOnly
+      role: pendingEditor
         ? PrivilegeLevels.READ_ONLY
         : PrivilegeLevels.READ_AND_WRITE,
       ownerId: project.owner_ref.toString(),
       source: 'link-sharing',
-      mode: viewOnly ? 'view' : 'edit',
+      mode: pendingEditor ? 'view' : 'edit',
       projectId: project._id.toString(),
       ...(pendingEditor && { pendingEditor: true }),
     })
@@ -390,7 +397,9 @@ async function grantTokenAccessReadAndWrite(req, res, next) {
       project._id,
       undefined,
       userId,
-      viewOnly ? PrivilegeLevels.READ_ONLY : PrivilegeLevels.READ_AND_WRITE,
+      pendingEditor
+        ? PrivilegeLevels.READ_ONLY
+        : PrivilegeLevels.READ_AND_WRITE,
       { pendingEditor }
     )
 
@@ -420,6 +429,26 @@ async function grantTokenAccessReadAndWrite(req, res, next) {
       )
     )
   }
+}
+
+// Lets somebody view the project for as long as its share links are on
+async function joinAsTokenViewer(req, project, userId) {
+  if (!project.tokenAccessReadOnly_refs.some(id => id.equals(userId))) {
+    await ProjectAuditLogHandler.promises.addEntry(
+      project._id,
+      'join-via-token',
+      userId,
+      req.ip,
+      { privileges: 'readOnly' }
+    )
+  }
+
+  await TokenAccessHandler.promises.addReadOnlyUserToProject(
+    userId,
+    project._id,
+    project.owner_ref,
+    req.session
+  )
 }
 
 async function grantTokenAccessReadOnly(req, res, next) {
@@ -474,22 +503,7 @@ async function grantTokenAccessReadOnly(req, res, next) {
       })
     }
 
-    if (!project.tokenAccessReadOnly_refs.some(id => id.equals(userId))) {
-      await ProjectAuditLogHandler.promises.addEntry(
-        project._id,
-        'join-via-token',
-        userId,
-        req.ip,
-        { privileges: 'readOnly' }
-      )
-    }
-
-    await TokenAccessHandler.promises.addReadOnlyUserToProject(
-      userId,
-      project._id,
-      project.owner_ref,
-      req.session
-    )
+    await joinAsTokenViewer(req, project, userId)
 
     return res.json({
       redirect: `/project/${project._id}`,
