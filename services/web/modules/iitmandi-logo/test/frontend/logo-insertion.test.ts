@@ -200,6 +200,10 @@ describe('IIT Mandi logo insertion', function () {
       '\\parbox[t|]{3cm}{A}^\nText',
     ],
     ['the space after a line break', 'A \\\\[2|pt]^\nB'],
+    [
+      'the space after a line break before a group',
+      'A \\\\[1|cm]^\n{\\large B}',
+    ],
     ['a comment', 'Text % a no|te here^\nMore'],
     ['a comment after an escaped backslash', 'Text \\\\% a no|te^\nMore'],
     ['a comment in a figure', '\\begin{figure}\n% no|te\n\\end{figure}^\nText'],

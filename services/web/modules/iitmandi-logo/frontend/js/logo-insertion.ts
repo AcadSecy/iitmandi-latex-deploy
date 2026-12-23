@@ -121,10 +121,14 @@ function outsideBlocks(doc: string, from: number, at: number) {
         result = pattern.lastIndex
       }
       if (block.noLogo && block.start < at && at <= pattern.lastIndex) {
-        // the command goes on when another argument follows
+        // the command goes on when another argument follows; \\[2pt] takes no more
         const next =
           token === ']' ? /^[^\S\n]*(?:(?:%[^\n]*)?\n)?[^\S\n]*[[{]/ : /^[[{]/
-        const argument = next.exec(doc.slice(pattern.lastIndex))
+        const afterLineBreak = /\\\\\*?$/.test(
+          doc.slice(Math.max(from, block.start - 3), block.start)
+        )
+        const argument =
+          !afterLineBreak && next.exec(doc.slice(pattern.lastIndex))
         if (argument) {
           at = pattern.lastIndex + argument[0].length
           nextArgument = at - 1
