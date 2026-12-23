@@ -101,6 +101,7 @@ const CommandPaletteBody: FC<CommandPaletteBodyProps> = ({ show, onHide }) => {
       show={show}
       onHide={onHide}
       className="command-palette"
+      aria-label={t('command_palette')}
       returnFocusOnDeactivate
       animation={false}
       backdrop={false}
