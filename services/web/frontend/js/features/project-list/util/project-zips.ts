@@ -1,0 +1,153 @@
+import { readUploadBytes } from '@/shared/utils/upload-transport'
+
+// A download of several projects is a .zip that holds one .zip per project,
+// named after the project (see createZipStreamForMultipleProjects). Names can
+// repeat, because two projects can have the same name.
+export type ProjectZip = {
+  name: string
+  size: number
+  compressedSize: number
+  method: number
+  headerOffset: number
+}
+
+const LOCAL_HEADER_SIGNATURE = 0x04034b50
+const DIRECTORY_ENTRY_SIGNATURE = 0x02014b50
+const DIRECTORY_END_SIGNATURE = 0x06054b50
+const LOCAL_HEADER_BYTES = 30
+const DIRECTORY_ENTRY_BYTES = 46
+const DIRECTORY_END_BYTES = 22
+const MAX_COMMENT_BYTES = 0xffff
+const MAX_DIRECTORY_BYTES = 1024 * 1024
+const STORED = 0
+const DEFLATED = 8
+
+async function readView(file: Blob, start: number, end: number) {
+  const bytes = await readUploadBytes(file.slice(start, end))
+  return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+}
+
+// Lists the project zips in a download of several projects. Returns null for
+// any other file, such as the .zip of a single project.
+export async function readProjectZips(
+  file: Blob
+): Promise<ProjectZip[] | null> {
+  const tail = await readView(
+    file,
+    Math.max(0, file.size - DIRECTORY_END_BYTES - MAX_COMMENT_BYTES),
+    file.size
+  )
+  let end = tail.byteLength - DIRECTORY_END_BYTES
+  while (end >= 0 && tail.getUint32(end, true) !== DIRECTORY_END_SIGNATURE) {
+    end--
+  }
+  if (end < 0) return null
+
+  const entryCount = tail.getUint16(end + 10, true)
+  const directorySize = tail.getUint32(end + 12, true)
+  const directoryOffset = tail.getUint32(end + 16, true)
+  if (directorySize > MAX_DIRECTORY_BYTES) return null
+
+  const directory = await readView(
+    file,
+    directoryOffset,
+    directoryOffset + directorySize
+  )
+  const zips: ProjectZip[] = []
+  let position = 0
+  for (let i = 0; i < entryCount; i++) {
+    if (
+      position + DIRECTORY_ENTRY_BYTES > directory.byteLength ||
+      directory.getUint32(position, true) !== DIRECTORY_ENTRY_SIGNATURE
+    ) {
+      return null
+    }
+    const nameStart = position + DIRECTORY_ENTRY_BYTES
+    const nameEnd = nameStart + directory.getUint16(position + 28, true)
+    if (nameEnd > directory.byteLength) return null
+    const fileName = new TextDecoder().decode(
+      new Uint8Array(
+        directory.buffer,
+        directory.byteOffset + nameStart,
+        nameEnd - nameStart
+      )
+    )
+    if (!/\.zip$/i.test(fileName)) return null
+    zips.push({
+      name: fileName.slice(0, -'.zip'.length),
+      method: directory.getUint16(position + 10, true),
+      compressedSize: directory.getUint32(position + 20, true),
+      size: directory.getUint32(position + 24, true),
+      headerOffset: directory.getUint32(position + 42, true),
+    })
+    position =
+      nameEnd +
+      directory.getUint16(position + 30, true) +
+      directory.getUint16(position + 32, true)
+  }
+  return zips.length > 0 ? zips : null
+}
+
+// Never unpacks more than the size stated in the zip's directory, which the
+// caller checks against the upload limit first.
+export async function extractProjectZip(
+  file: Blob,
+  zip: ProjectZip
+): Promise<Blob> {
+  if (/[/\\]/.test(zip.name)) {
+    throw new Error('project zip has a path for a name')
+  }
+  const header = await readView(
+    file,
+    zip.headerOffset,
+    zip.headerOffset + LOCAL_HEADER_BYTES
+  )
+  if (
+    header.byteLength < LOCAL_HEADER_BYTES ||
+    header.getUint32(0, true) !== LOCAL_HEADER_SIGNATURE
+  ) {
+    throw new Error('project zip not found')
+  }
+  const start =
+    zip.headerOffset +
+    LOCAL_HEADER_BYTES +
+    header.getUint16(26, true) +
+    header.getUint16(28, true)
+  const data = file.slice(start, start + zip.compressedSize)
+
+  let content: Blob
+  if (zip.method === STORED) {
+    content = data
+  } else if (zip.method === DEFLATED) {
+    content = await inflate(data, zip.size)
+  } else {
+    throw new Error('project zip uses an unsupported compression method')
+  }
+  if (content.size !== zip.size) {
+    throw new Error('project zip does not have its stated size')
+  }
+  return content
+}
+
+async function inflate(data: Blob, maxBytes: number): Promise<Blob> {
+  const stream = new DecompressionStream('deflate-raw')
+  const writer = stream.writable.getWriter()
+  const bytes = (await readUploadBytes(data)) as Uint8Array<ArrayBuffer>
+  // Errors in the data also reject the reads below, which report them
+  writer.write(bytes).catch(() => {})
+  writer.close().catch(() => {})
+
+  const reader = stream.readable.getReader()
+  const chunks: BlobPart[] = []
+  let total = 0
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) return new Blob(chunks)
+    total += value.byteLength
+    if (total > maxBytes) {
+      reader.cancel().catch(() => {})
+      throw new Error('project zip is larger than its stated size')
+    }
+    chunks.push(value)
+  }
+}
