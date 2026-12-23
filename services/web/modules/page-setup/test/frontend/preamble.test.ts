@@ -423,8 +423,8 @@ describe('Page setup preamble', function () {
         // lengths set after \geometry would win over it
         expect(after).to.equal(
           bare.replace(
-            own,
-            `${own}\n\\usepackage{geometry}\n\\geometry{margin=2cm}`
+            '\\begin{document}',
+            '\\usepackage{geometry}\n\\geometry{margin=2cm}\n\\begin{document}'
           )
         )
         expect(readPageSetup(after)?.setup.margin).to.equal('2cm')
@@ -437,13 +437,32 @@ describe('Page setup preamble', function () {
         expect(changed).to.equal(
           loaded
             .replace('margin=1in,', '')
-            .replace(own, `${own}\n\\geometry{margin=2cm}`)
+            .replace(
+              '\\begin{document}',
+              '\\geometry{margin=2cm}\n\\begin{document}'
+            )
         )
         expect(applyPageSetup(changed, { margin: '3cm' })).to.equal(
           changed.replace('2cm', '3cm')
         )
       })
     }
+
+    it('does not write a margin into a length, a conditional or a macro', function () {
+      for (const own of [
+        '\\setlength{\\textwidth}\n  {15cm}',
+        '\\addtolength{\\textwidth}% wider\n{2cm}',
+        '\\ifdefined\\foo\n\\textwidth=10cm\n\\fi',
+        '\\textwidth=10cm \\newcommand{\\z}{\nZ}',
+      ]) {
+        const after = applyPageSetup(
+          doc(`\\documentclass{article}\n${own}`),
+          { margin: '2cm' }
+        )
+        expect(after).to.contain(own)
+        expect(after).to.contain('\\geometry{margin=2cm}\n\\begin{document}')
+      }
+    })
 
     it('ignores lengths that are only used or set inside a macro', function () {
       const before = doc(

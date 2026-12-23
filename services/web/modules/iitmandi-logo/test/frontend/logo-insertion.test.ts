@@ -182,6 +182,12 @@ describe('IIT Mandi logo insertion', function () {
     ['a \\begin that it stays in', '\\begin{title|page}^\nA\n\\end{titlepage}'],
     ['a command', '\\sec|tion{A} \\label{a}^\nText'],
     ['inline literal text', 'A \\verb+a|b+^\nc'],
+    ['inline code with a $', 'A \\lstinline!$! a|^\nb $x$ end'],
+    ['inline code', 'A \\lstinline[language=C]!a|b!^\nc'],
+    [
+      'a listing that shows a whole document',
+      '\\begin{Verbatim}\n|\\end{document}\n\\end{Verbatim}^\nText',
+    ],
     ['an unclosed figure', '\\begin{figure}\nA|^'],
   ]) {
     it(`handles a cursor inside ${name}`, function () {

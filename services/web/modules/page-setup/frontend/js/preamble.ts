@@ -706,9 +706,13 @@ function insertLines(
     parsed.macros.filter(isSetupMacro).pop() ??
     documentClassMacro(parsed)
   if (!anchor) return text
-  const end = Math.max(anchor.end, notBefore)
-  const newline = text.indexOf('\n', end)
   const block = lines.join('\n') + '\n'
+  if (notBefore >= anchor.end) {
+    // What is there may go on over more lines, so use the end of the preamble
+    const end = parsed.preambleEnd
+    return splice(text, end, end, text[end - 1] === '\n' ? block : `\n${block}`)
+  }
+  const newline = text.indexOf('\n', anchor.end)
   if (newline === -1 || newline >= parsed.preambleEnd) {
     return splice(text, parsed.preambleEnd, parsed.preambleEnd, `\n${block}`)
   }

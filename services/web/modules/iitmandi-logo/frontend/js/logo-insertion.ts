@@ -76,7 +76,7 @@ export function logoInsertion(
 /** The end of the outermost block around `at` that can't hold the logo, or `at` */
 function outsideBlocks(doc: string, from: number, at: number) {
   const pattern =
-    /%|\n[^\S\n]*\n|\\(begin|end)\s*\{([^{}]*)\}|\\verb\*?(?=[^a-zA-Z\s])|\\(?:[a-zA-Z@]+|[^])|\$\$?|[{}]/g
+    /%|\n[^\S\n]*\n|\\(begin|end)\s*\{([^{}]*)\}|\\(?:verb\*?|lstinline(?:\[[^\]]*\])?(?![[{]))(?=[^a-zA-Z\s])|\\(?:[a-zA-Z@]+|[^])|\$\$?|[{}]/g
   pattern.lastIndex = from
   const closers: Record<string, string> = {
     '{': '}',
@@ -104,7 +104,7 @@ function outsideBlocks(doc: string, from: number, at: number) {
       // a formula can't contain an empty line, so this $ was not one
       open = open.filter(block => block.closer[0] !== '$')
       pattern.lastIndex = start + token.length - 1
-    } else if (token.startsWith('\\verb')) {
+    } else if (/^\\(?:verb|lstinline)(?![a-zA-Z])/.test(token)) {
       pattern.lastIndex = verbEnd(doc, pattern.lastIndex)
       if (start < at && at < pattern.lastIndex) result = pattern.lastIndex
     } else if (opened !== -1) {
@@ -144,7 +144,7 @@ function verbEnd(doc: string, pos: number) {
 /** Where the first \end{document} outside comments and literal text starts, or -1 */
 export function documentEnd(doc: string, from: number) {
   const pattern =
-    /%|\\(?:begin\{(verbatim\*?|lstlisting|minted|comment)\}|verb\*?(?=[^a-zA-Z\s])|end\{document\})/g
+    /%|\\(?:begin\{([vV]erbatim\*?|lstlisting|minted|comment)\}|verb\*?(?=[^a-zA-Z\s])|end\s*\{document\})/g
   pattern.lastIndex = from
   for (let match; (match = pattern.exec(doc)); ) {
     const lineStart = doc.lastIndexOf('\n', match.index - 1) + 1
