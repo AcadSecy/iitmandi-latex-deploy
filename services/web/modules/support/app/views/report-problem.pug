@@ -7,38 +7,41 @@ block vars
 block content
 	main#main-content.content
 		.container
-			.row
-				.col.text-page
+			.row.gx-lg-5.gy-4.py-4
+				.col-lg-7
 					h1 Report a problem
 					if email
-						p Send us an email about what went wrong. We fill in the technical details; you add a few words about what you were doing.
-					else
-						p.alert.alert-warning(role='alert')
-							| Support email is not available yet. Contact the Institute's IT support team to report the problem. The technical details below can help you describe it.
-					form(method='get' action='/report-problem/email')
-						if email
+						p Tell us what went wrong and what you were doing. The email opens in your email app, and you can change it before you send it.
+						form(method='get' action='/report-problem/email')
 							if details.page
 								input(type='hidden' name='page' value=page)
 								.form-check.mb-4
 									input.form-check-input#include-page(type='checkbox' name='include_page' value='1' checked)
 									label.form-check-label(for='include-page') Include a link to the page I was on
 							button.btn.btn-primary(type='submit') Write an email
-							p.mt-3
-								| No email app? Write to
-								|
-								a(href='mailto:' + encodeURIComponent(email).replace('%40', '@')) #{email}
-								| .
-						details.help-question.mt-4(open=!email)
-							summary Technical details
-							p Nothing from your files is included. You can change the email before you send it.
-							dl
-								if details.page
-									dt Page
-									dd
-										code #{details.page}
-								dt Version of #{settings.appName}
-								dd
-									code #{details.version}
-								dt Browser
-								dd
-									code #{details.browser}
+						p.mt-4
+							| No email app? Write to
+							|
+							a(href='mailto:' + encodeURIComponent(email).replace('%40', '@')) #{email}
+							| .
+						p.mb-0 The email also says which version of #{settings.appName} and which browser you use. Nothing from your files is included.
+					else
+						p.alert.alert-warning(role='alert')
+							| Support email is not available yet. Contact the Institute's IT support team to report the problem.
+				.col-lg-5
+					.border.rounded-3.p-4
+						h2.h4 Quick answers
+						ul.list-unstyled.mb-0
+							li.py-2
+								a(href='/learn#compile-errors') Fixing compile errors
+							li.py-2
+								a(href='/learn#compile-time') Long documents and compile time
+							li.py-2
+								a(href='/learn#faq-share-link') Why a share link is read-only
+							li.py-2
+								a(href='/learn#faq-restore-version') Going back to an earlier version
+							li.py-2
+								a(href='/learn') All help topics
+					.border.rounded-3.p-4.mt-4
+						h2.h4 About #{settings.appName}
+						p.mb-0 A shared LaTeX editor for students, researchers and staff of IIT Mandi. It was proposed by the UG Academic Council and runs on the Institute's own servers.
