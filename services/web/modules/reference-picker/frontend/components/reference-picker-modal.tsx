@@ -15,6 +15,7 @@ import OLRow from '@/shared/components/ol/ol-row'
 import OLCol from '@/shared/components/ol/ol-col'
 import OLTag from '@/shared/components/ol/ol-tag'
 import MaterialIcon from '@/shared/components/material-icon'
+import Notification from '@/shared/components/notification'
 import { useReferencesContext } from '@/features/ide-react/context/references-context'
 import { useTranslation } from 'react-i18next'
 import {
@@ -98,6 +99,7 @@ export default function ReferencePickerModal({
   const [query, setQuery] = useState('')
   const [selectedKeys, setSelectedKeys] = useState<string[]>([])
   const [results, setResults] = useState<ReferenceHit[]>([])
+  const [incomplete, setIncomplete] = useState(false)
   const [knownKeys, setKnownKeys] = useState<Set<string>>(() => new Set())
 
   const requestIdRef = useRef(0)
@@ -130,6 +132,7 @@ export default function ReferencePickerModal({
       if (closed) return
 
       setKnownKeys(new Set(r.hits.map(h => h._source.EntryKey)))
+      setIncomplete(Boolean(r.incomplete))
       // clearing an earlier search starts a request of its own, below
       if (requestId === requestIdRef.current) setResults(r.hits)
     }
@@ -151,6 +154,7 @@ export default function ReferencePickerModal({
 
       if (requestId !== requestIdRef.current) return
 
+      setIncomplete(Boolean(r.incomplete))
       setResults(r.hits)
     }
 
@@ -402,6 +406,14 @@ const scrollToReference = useCallback((key: string) => {
                 ))}
               </div>
             </OLRow>}
+
+            {incomplete && (
+              <Notification
+                type="warning"
+                className="mb-2"
+                content={t('references_picker_incomplete')}
+              />
+            )}
 
             <OLRow className="search-results">
               <div

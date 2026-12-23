@@ -13,6 +13,7 @@ export type AdvancedReferenceSearchResult = {
   hits: {
     _source: Bib2JsonEntry
   }[]
+  incomplete?: boolean
 }
 
 export type ReferenceEntry = Map<string, Bib2JsonEntry>

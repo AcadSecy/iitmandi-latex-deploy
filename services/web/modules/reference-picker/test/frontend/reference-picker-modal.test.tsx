@@ -54,10 +54,11 @@ describe('ReferencePickerModal', function () {
     sinon.restore()
   })
 
-  async function renderModal(initialKeys: string[] = []) {
+  async function renderModal(initialKeys: string[] = [], incomplete = false) {
     const onApply = sinon.stub()
     const searchLocalReferences = async (query: string) => ({
       hits: hits.filter(hit => hit._source.EntryKey.includes(query)),
+      incomplete,
     })
     render(
       <ReferencesContext.Provider
@@ -147,5 +148,13 @@ describe('ReferencePickerModal', function () {
     fireEvent.click(row(3)!)
     fireEvent.click(screen.getByRole('button', { name: i18n.t('insert') }))
     expect(onApply).to.have.been.calledOnceWith(['key3'])
+  })
+
+  it('says when some references are missing', async function () {
+    await renderModal()
+    expect(screen.queryByText(/^Some references are missing/)).to.equal(null)
+    cleanup()
+    await renderModal([], true)
+    screen.getByText(/^Some references are missing/)
   })
 })

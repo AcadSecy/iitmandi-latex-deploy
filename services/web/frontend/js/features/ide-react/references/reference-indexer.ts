@@ -10,6 +10,8 @@ const MAX_BIB_DATA_SIZE = 6 * ONE_MB
 
 export class ReferenceIndexer {
   private fileIndexHash: Map<string, string> = new Map()
+  // Files that the data limit cut short or left out
+  private incompletePaths: Set<string> = new Set()
   private worker: Worker
   private updateResolve: ((result: Set<string>) => void) | null = null
   private searchResolvers = new Map<
@@ -56,7 +58,11 @@ export class ReferenceIndexer {
     }: { dataLimit?: number; signal: AbortSignal }
   ): Promise<Set<string>> {
     const nextFileHashIndex = new Map(this.fileIndexHash)
-    const previousPaths = new Set(this.fileIndexHash.keys())
+    const previousPaths = new Set([
+      ...this.fileIndexHash.keys(),
+      ...this.incompletePaths,
+    ])
+    const nextIncompletePaths = new Set(this.incompletePaths)
     let dataBudget = dataLimit
     const docs = snapshot
       .getDocPaths()
@@ -66,12 +72,19 @@ export class ReferenceIndexer {
     for (const path of docs) {
       previousPaths.delete(path)
       if (dataBudget <= 0) {
+        nextIncompletePaths.add(path)
         continue
       }
-      const content = snapshot.getDocContents(path)?.slice(0, dataBudget)
-      if (content == null) {
+      const fullContent = snapshot.getDocContents(path)
+      if (fullContent == null) {
         continue
       }
+      if (fullContent.length > dataBudget) {
+        nextIncompletePaths.add(path)
+      } else {
+        nextIncompletePaths.delete(path)
+      }
+      const content = fullContent.slice(0, dataBudget)
       dataBudget -= content.length
       const hash = generateSHA1Hash(content)
       const possibleMatch = nextFileHashIndex.get(path)
@@ -99,6 +112,11 @@ export class ReferenceIndexer {
         // Already indexed
         continue
       }
+      if (size > dataBudget) {
+        nextIncompletePaths.add(path)
+      } else {
+        nextIncompletePaths.delete(path)
+      }
       if (dataBudget <= 0) {
         continue
       }
@@ -114,6 +132,7 @@ export class ReferenceIndexer {
       // Deleted file
       changes.deletes.push(path)
       nextFileHashIndex.delete(path)
+      nextIncompletePaths.delete(path)
     })
 
     if (dataBudget <= 0) {
@@ -121,6 +140,7 @@ export class ReferenceIndexer {
     }
 
     this.fileIndexHash = nextFileHashIndex
+    this.incompletePaths = nextIncompletePaths
 
     this.worker.postMessage({
       type: 'update',
@@ -140,6 +160,6 @@ export class ReferenceIndexer {
     const { promise, resolve } =
       Promise.withResolvers<AdvancedReferenceSearchResult>()
     this.searchResolvers.set(id, resolve)
-    return promise
+    return { ...(await promise), incomplete: this.incompletePaths.size > 0 }
   }
 }

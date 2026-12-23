@@ -2684,6 +2684,7 @@
   "references_moved_to_trash_plural": "__count__ references moved to Trash",
   "references_permanently_deleted_after_30_days": "References are permanently deleted after 30 days.",
   "references_picker_empty_hint": "Start typing to search references",
+  "references_picker_incomplete": "Some references are missing because this project’s .bib files are too large.",
   "references_picker_title": "Select references",
   "references_will_be_gone_for_good": "<strong>__citationKey__</strong> will be gone for good. This can’t be undone.",
   "references_will_be_gone_for_good_plural": "These references will be gone for good. This can’t be undone.",

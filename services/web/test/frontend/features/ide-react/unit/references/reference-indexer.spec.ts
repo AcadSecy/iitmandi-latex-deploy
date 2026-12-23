@@ -323,4 +323,32 @@ describe('ReferenceIndexer', function () {
     await testWithDataBudget(200, new Set(['sample2023']))
     await testWithDataBudget(100, new Set())
   })
+
+  it('should say when the data budget left references out', async function () {
+    const referencer = new ReferenceIndexer()
+    async function incomplete(
+      docs: Record<string, string>,
+      files: Record<string, string> = {}
+    ) {
+      await referencer.updateFromSnapshot(snapshotWithData({ docs, files }), {
+        signal: IGNORED_SIGNAL,
+        dataLimit: 200,
+      })
+      return (await referencer.search('')).incomplete
+    }
+
+    expect(await incomplete({ 'a.bib': entry1 })).to.equal(false)
+    expect(await incomplete({ 'a.bib': entry1, 'b.bib': entry2 })).to.equal(
+      true
+    )
+    const large = { 'c.bib': entry3 + entry4 }
+    expect(await incomplete({}, large)).to.equal(true)
+    // unchanged, so not read again
+    expect(await incomplete({}, large)).to.equal(true)
+    expect(await incomplete({}, { 'c.bib': entry3 })).to.equal(false)
+    // read whole earlier, so complete even when documents use up the budget
+    expect(await incomplete({ 'a.bib': entry1 }, { 'c.bib': entry3 })).to.equal(
+      false
+    )
+  })
 })
