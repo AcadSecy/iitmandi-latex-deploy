@@ -285,7 +285,11 @@ jobs:
         id: type_check
         working-directory: services/web
         run: |
-          (yarn tsc --noEmit --pretty false > "$RUNNER_TEMP/tsc.log" 2>&1 || true; touch "$RUNNER_TEMP/tsc.done") &
+          (
+            code=0
+            yarn tsc --noEmit --pretty false > "$RUNNER_TEMP/tsc.log" 2>&1 || code=$?
+            echo "$code" > "$RUNNER_TEMP/tsc.exit"
+          ) &
 
       # The conversion pilot's worker runs Poppler's command-line tools, which
       # the server image installs (server-ce/Dockerfile-base). Also installs
@@ -388,6 +392,7 @@ jobs:
           test/unit/src/Compile/CompileTelemetry.test.mjs
 
       - name: Wait for Poppler
+        timeout-minutes: 5
         run: |
           until [ -s "$RUNNER_TEMP/poppler.exit" ]; do sleep 1; done
           cat "$RUNNER_TEMP/poppler.log"
@@ -476,6 +481,7 @@ jobs:
       # none, or every job was asked for), counting CEP's own files as upstream.
       - name: Type-check changed files
         if: ${{ !cancelled() && steps.type_check.outcome == 'success' }}
+        timeout-minutes: 5
         working-directory: services/web
         env:
           # yu-i-i/overleaf-cep v6.3.0-ext-v5.1; update when merging a newer release
@@ -487,7 +493,14 @@ jobs:
             git merge-base --is-ancestor "$CEP_BASE" HEAD 2>/dev/null; then
             base="$CEP_BASE"
           fi
-          until [ -f "$RUNNER_TEMP/tsc.done" ]; do sleep 1; done
+          until [ -s "$RUNNER_TEMP/tsc.exit" ]; do sleep 1; done
+          code=$(cat "$RUNNER_TEMP/tsc.exit")
+          # 1 and 2 mean type errors; anything else, or no error listed, is a crash
+          if [ "$code" -gt 2 ] || { [ "$code" -ne 0 ] && ! grep -q 'error TS' "$RUNNER_TEMP/tsc.log"; }; then
+            cat "$RUNNER_TEMP/tsc.log"
+            echo "::error::The type check stopped with exit code $code."
+            exit 1
+          fi
           echo "$(grep -c 'error TS' "$RUNNER_TEMP/tsc.log" || true) type errors in total"
           git diff --name-only "$base"...HEAD -- . | sed -e 's#^services/web/##' -e '/^$/d' > "$RUNNER_TEMP/changed.txt"
           grep 'error TS' "$RUNNER_TEMP/tsc.log" \
