@@ -78,9 +78,9 @@ function cleanMessage(message) {
 // RFC 6068: line breaks in a mailto body are CRLF
 function mailtoLink(email, details, message = '') {
   const body = [
-    ...(message || 'What went wrong, and what were you doing when it happened?').split(
-      '\n'
-    ),
+    ...(
+      message || 'What went wrong, and what were you doing when it happened?'
+    ).split('\n'),
     '',
     '',
     '---',
@@ -153,7 +153,9 @@ async function showReport(req, res) {
     page,
     email,
     sendsMail,
-    maxMessageLength: sendsMail ? MAX_MESSAGE_LENGTH : MAX_MAILTO_MESSAGE_LENGTH,
+    maxMessageLength: sendsMail
+      ? MAX_MESSAGE_LENGTH
+      : MAX_MAILTO_MESSAGE_LENGTH,
     reporter: SessionManager.getSessionUser(req.session)?.email,
     // only a mailto: link has a length to keep to
     details: await reportDetails(req, page, sendsMail ? null : email),
