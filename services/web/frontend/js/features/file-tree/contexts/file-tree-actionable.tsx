@@ -51,7 +51,7 @@ type DroppedFiles = {
   targetFolderId: string
 }
 
-const FileTreeActionableContext = createContext<
+export const FileTreeActionableContext = createContext<
   | {
       isDeleting: boolean
       isRenaming: boolean
