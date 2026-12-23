@@ -347,6 +347,136 @@ describe('Page setup preamble', function () {
       ).to.equal(before)
     })
 
+    it('keeps geometry options it does not manage', function () {
+      expect(
+        applyPageSetup(
+          doc(
+            '\\documentclass{article}\n\\usepackage[left=3cm,bindingoffset=5mm,includefoot,headheight=15pt]{geometry}'
+          ),
+          { margin: '2cm' }
+        )
+      ).to.equal(
+        doc(
+          '\\documentclass{article}\n\\usepackage[margin=2cm,bindingoffset=5mm,includefoot,headheight=15pt]{geometry}'
+        )
+      )
+    })
+
+    it('keeps the lines and comments of a multi-line option list', function () {
+      const before = doc(
+        [
+          '\\documentclass[',
+          '  11pt, % body text',
+          '  twoside % for binding',
+          ']{article}',
+          '\\usepackage[',
+          '  a4paper,',
+          '  left=3cm, % for binding',
+          '  right=2cm,',
+          '  % bindingoffset=5mm,',
+          '  includefoot % page numbers',
+          ']{geometry}',
+        ].join('\n')
+      )
+      expect(applyPageSetup(before, { margin: '2cm' })).to.equal(
+        before.replace('left=3cm', 'margin=2cm').replace('  right=2cm,\n', '')
+      )
+      expect(applyPageSetup(before, { fontSize: '12pt' })).to.equal(
+        before
+          .replace('  11pt, % body text', '   % body text')
+          .replace('twoside', 'twoside,12pt')
+      )
+      expect(applyPageSetup(before, { margin: null })).to.equal(
+        before.replace('left=3cm,', '').replace('  right=2cm,\n', '')
+      )
+    })
+
+    it('keeps commented-out options when it removes geometry', function () {
+      for (const command of [
+        '\\usepackage[\n  margin=2cm,\n  % includefoot,\n]{geometry}',
+        '\\usepackage{geometry}\n\\geometry{\n  margin=2cm,\n  % includefoot,\n}',
+      ]) {
+        const before = doc(`\\documentclass{article}\n${command}`)
+        expect(applyPageSetup(before, { margin: null })).to.equal(
+          doc('\\documentclass{article}\n% includefoot,')
+        )
+      }
+    })
+
+    it('keeps geometry loaded when the body uses it', function () {
+      const before =
+        '\\documentclass{article}\n\\usepackage[margin=2cm]{geometry}\n\\begin{document}\n\\newgeometry{left=4cm}\n\\end{document}\n'
+      expect(applyPageSetup(before, { margin: null })).to.equal(
+        before.replace('[margin=2cm]', '')
+      )
+    })
+
+    for (const own of [
+      '\\setlength{\\textwidth}{6.5in}\n\\addtolength\\oddsidemargin{-1in}',
+      '\\textwidth=6.5in\n\\hoffset -1in',
+      '\\usepackage{fullpage}',
+    ]) {
+      it(`reports and keeps margins set with ${own.split('\n')[0]}`, function () {
+        const bare = doc(`\\documentclass{article}\n${own}\n\\title{T}`)
+        expect(readPageSetup(bare)?.setup.margin).to.equal('custom')
+        const after = applyPageSetup(bare, { margin: '2cm' })
+        // lengths set after \geometry would win over it
+        expect(after).to.equal(
+          bare.replace(
+            own,
+            `${own}\n\\usepackage{geometry}\n\\geometry{margin=2cm}`
+          )
+        )
+        expect(readPageSetup(after)?.setup.margin).to.equal('2cm')
+
+        const loaded = doc(
+          `\\documentclass{article}\n\\usepackage[margin=1in,includefoot]{geometry}\n${own}\n\\title{T}`
+        )
+        expect(readPageSetup(loaded)?.setup.margin).to.equal('custom')
+        const changed = applyPageSetup(loaded, { margin: '2cm' })
+        expect(changed).to.equal(
+          loaded
+            .replace('margin=1in,', '')
+            .replace(own, `${own}\n\\geometry{margin=2cm}`)
+        )
+        expect(applyPageSetup(changed, { margin: '3cm' })).to.equal(
+          changed.replace('2cm', '3cm')
+        )
+      })
+    }
+
+    it('ignores lengths that are only used or set inside a macro', function () {
+      const before = doc(
+        '\\documentclass{article}\n\\newcommand{\\wide}{\n\\setlength{\\textwidth}{7in}\n}\n\\newcommand{\\fig}{\\rule{0.5\\textwidth}{1pt}}\n\\setlength{\\parindent}{0pt}'
+      )
+      expect(readPageSetup(before)?.setup.margin).to.equal(null)
+    })
+
+    it('ignores settings in a comment environment', function () {
+      const old =
+        '\\begin{comment}\n\\usepackage[margin=3cm]{geometry}\n\\end{comment}'
+      const before = doc(`\\documentclass{article}\n${old}`)
+      expect(readPageSetup(before)?.setup.margin).to.equal(null)
+      expect(applyPageSetup(before, { margin: '2cm' })).to.contain(old)
+    })
+
+    it('stays in the preamble when \\begin{document} is on the same line', function () {
+      expect(
+        applyPageSetup('\\documentclass{article}\\begin{document}\nHi\n', {
+          margin: '2cm',
+        })
+      ).to.equal(
+        '\\documentclass{article}\n\\usepackage{geometry}\n\\geometry{margin=2cm}\n\\begin{document}\nHi\n'
+      )
+    })
+
+    it('changes nothing when no setting is changed', function () {
+      const before = doc(
+        '\\documentclass[ 11pt ,twoside]{article}\n\\usepackage[ left=1cm ]{geometry}'
+      )
+      expect(applyPageSetup(before, {})).to.equal(before)
+    })
+
     it('never touches the document body', function () {
       const before =
         '\\documentclass{article}\n\\begin{document}\n\\doublespacing\n\\geometry{margin=1cm}\n\\end{document}\n'
