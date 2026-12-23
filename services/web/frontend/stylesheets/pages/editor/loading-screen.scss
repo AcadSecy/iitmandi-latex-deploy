@@ -88,7 +88,7 @@
   .loading-screen-label {
     margin: 0;
     padding-top: var(--spacing-09);
-    font-family: $font-family-serif;
+    font-family: var(--font-sans);
     font-size: var(--font-size-07);
     color: var(--loading-screen-color);
   }
