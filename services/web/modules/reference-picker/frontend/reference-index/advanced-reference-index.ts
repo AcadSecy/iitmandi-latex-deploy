@@ -24,15 +24,15 @@ function normalizeAccents(content: string): string {
     // These formatting commands otherwise become literal text in the parser.
     // The lookbehind leaves \\ (a line break) followed by the word alone.
     .replace(/(?<!\\)\\relax(?![A-Za-z])\s*/g, '')
-    .replace(/(?<!\\)\\textsc(?=\s*\{)/g, '')
+    .replace(/(?<!\\)\\(?:textsc|emph)(?=\s*\{)/g, '')
     // (?<!\\) keeps \\ (a line break) followed by a quote and letter alone
     .replace(/\{((?<!\\)\\["'`^~=.])([A-Za-z])\}/g, '$1{$2}')
     .replace(/((?<!\\)\\["'`^~=.])([A-Za-z])/g, '$1{$2}')
     .replace(/((?<!\\)\\["'`^~=.])\{i\}/g, '$1{\\i}')
-    // The parser knows these letters as "\o ", while Mendeley writes {\o}. The
+    // The parser knows these symbols as "\o ", while Mendeley writes {\o}. The
     // lookbehind also leaves the i of \'{\i} alone.
     .replace(
-      /(?<!\\|\\.\{)\\(AA|aa|AE|ae|OE|oe|O|o|L|l|DH|dh|DJ|dj|TH|th|ss|i)(?:\{\}|(?=\}))/g,
+      /(?<!\\|\\.\{)\\(AA|aa|AE|ae|OE|oe|O|o|L|l|DH|dh|DJ|dj|TH|th|ss|i|ldots)(?:\{\}|(?=\}))/g,
       '\\$1 '
     )
 }

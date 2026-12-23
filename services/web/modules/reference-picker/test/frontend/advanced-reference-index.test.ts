@@ -537,7 +537,7 @@ annote = {A note with \{ an escaped brace},
 author = {Sk{\aa}rd, Bj{\o}rn and {\AA}berg, Micha\l{} and Stra{\ss}e, Ma{\'{\i}}ra and Kay{\i}, {\AE}gir},
 file = {:C$\backslash$:/Users/x/Sk{\aa}rd - 2020.pdf:pdf},
 mendeley-groups = {Test},
-title = {{A study of {\O}resund}},
+title = {{A study of \emph{Aedes} in {\O}resund{\ldots}}},
 year = {2020}
 }`
     index.updateIndex({ updates: [{ path: 'm.bib', content }], deletes: [] })
@@ -545,7 +545,7 @@ year = {2020}
     expect(hit._source.Fields.author).to.equal(
       'Skård, Bjørn and Åberg, Michał and Straße, Maíra and Kayı, Ægir'
     )
-    expect(hit._source.Fields.title).to.equal('A study of Øresund')
+    expect(hit._source.Fields.title).to.equal('A study of Aedes in Øresund…')
   })
 
   it('tries the LaTeX conversions only on fields with a backslash', function () {
@@ -557,7 +557,7 @@ year = {2020}
           tried++
           return text
         },
-      },
+      } as unknown as RegExp,
       '',
     ])
     try {
