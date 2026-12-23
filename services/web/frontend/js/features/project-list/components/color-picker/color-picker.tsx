@@ -28,15 +28,19 @@ function ColorPickerItem({ color, name }: ColorPickerItemProps) {
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault() // Space would scroll the dialog as well
       selectColor(color)
     }
   }
+
+  const selected = !pickingCustomColor && color === selectedColor
 
   return (
     /* eslint-disable-next-line jsx-a11y/click-events-have-key-events,
       jsx-a11y/no-static-element-interactions, jsx-a11y/interactive-supports-focus */
     <div
       aria-label={`${name}, ${t('set_color')}`}
+      aria-pressed={selected}
       className="color-picker-item"
       onClick={() => selectColor(color)}
       role="button"
@@ -47,7 +51,7 @@ function ColorPickerItem({ color, name }: ColorPickerItemProps) {
       <span id={name} className="visually-hidden">
         {t('select_color', { name })}
       </span>
-      {!pickingCustomColor && color === selectedColor && (
+      {selected && (
         <MaterialIcon type="check" className="color-picker-item-icon" />
       )}
     </div>
@@ -75,6 +79,7 @@ function MoreButton() {
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
       if (showCustomPicker) {
         closeCustomPicker()
       } else {
@@ -90,6 +95,8 @@ function MoreButton() {
       <div
         className="color-picker-item more-button"
         role="button"
+        aria-label={t('choose_a_custom_color')}
+        aria-expanded={showCustomPicker}
         onClick={showCustomPicker ? closeCustomPicker : openCustomPicker}
         style={{
           backgroundColor: isCustomColorSelected
