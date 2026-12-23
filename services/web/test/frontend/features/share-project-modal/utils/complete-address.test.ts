@@ -1,5 +1,8 @@
 import { expect } from 'chai'
-import { completeAddress } from '@/features/share-project-modal/utils/complete-address'
+import {
+  completeAddress,
+  hasInviteEmailDomains,
+} from '@/features/share-project-modal/utils/complete-address'
 
 describe('completeAddress', function () {
   const domains = ['example.edu', 'students.example.edu']
@@ -56,5 +59,34 @@ describe('completeAddress', function () {
     for (const text of ['', ' ', '@', '@example.edu', 'a@b@c', 'two names']) {
       expect(completeAddress(text, domains).addresses, text).to.eql([])
     }
+  })
+
+  it('normalizes case, whitespace, and duplicates in domains', function () {
+    expect(
+      completeAddress('b23999@ex', [' Example.EDU ', 'example.edu', '   '])
+    ).to.eql({
+      addresses: ['b23999@example.edu'],
+      guess: 'b23999@example.edu',
+    })
+    expect(completeAddress('b23999@ex', ['Example.EDU'])).to.eql({
+      addresses: ['b23999@example.edu'],
+      guess: 'b23999@example.edu',
+    })
+    expect(completeAddress('b23999@ex', ['example.edu', 'example.edu'])).to.eql(
+      {
+        addresses: ['b23999@example.edu'],
+        guess: 'b23999@example.edu',
+      }
+    )
+    expect(completeAddress('b23999', ['   ']).addresses).to.eql([])
+  })
+
+  it('reports whether invite domains can be completed', function () {
+    expect(hasInviteEmailDomains(undefined)).to.be.false
+    expect(hasInviteEmailDomains([])).to.be.false
+    expect(hasInviteEmailDomains(['   '])).to.be.false
+    expect(hasInviteEmailDomains(['*.example.edu'])).to.be.false
+    expect(hasInviteEmailDomains([...domains, '*.example.edu'])).to.be.false
+    expect(hasInviteEmailDomains(domains)).to.be.true
   })
 })

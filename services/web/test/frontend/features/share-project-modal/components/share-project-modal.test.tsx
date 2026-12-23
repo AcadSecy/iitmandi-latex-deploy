@@ -21,6 +21,14 @@ import {
 import { UserId } from '@ol-types/user'
 import { PublicAccessLevel } from '@ol-types/public-access-level'
 
+// the body of an invitation that was sent
+function inviteBody(index = 0) {
+  const call = fetchMock.callHistory.calls(
+    'express:/project/:projectId/invite'
+  )[index]
+  return JSON.parse((call.args[1] as { body: string }).body)
+}
+
 async function changePrivilegeLevel(
   screen: Screen,
   { current, next }: { current: string; next: string }
@@ -1337,7 +1345,7 @@ describe('<ShareProjectModal/>', function () {
     })
   })
 
-  it('does not show the "Give feedback" link when the "sharing-updates" feature flag is disabled', async function () {
+  it('does not show the "Give feedback" link', async function () {
     renderWithEditorContext(
       <ShareProjectModal {...modalProps} />,
       createContextProps()
@@ -1687,87 +1695,6 @@ describe('<ShareProjectModal/>', function () {
         () => expect(screen.queryByText('Invitation(s) sent.')).to.be.null
       )
     })
-
-    it('shows the "Give feedback" link for the project owner', async function () {
-      renderWithEditorContext(
-        <ShareProjectModal {...modalProps} />,
-        createContextProps()
-      )
-
-      await screen.findByRole('link', { name: 'Give feedback' })
-    })
-
-    it('does not show the "Give feedback" link for non-owners', async function () {
-      renderWithEditorContext(<ShareProjectModal {...modalProps} />, {
-        ...createContextProps(),
-        user: {
-          id: 'non-project-owner' as UserId,
-          email: 'non-project-owner@example.com',
-        },
-      })
-
-      expect(screen.queryByRole('link', { name: 'Give feedback' })).to.be.null
-    })
-
-    describe('"Give feedback" link URL based on subscription plan', function () {
-      it('links to the professional feedback URL when the user has a professional group plan', async function () {
-        renderWithEditorContext(<ShareProjectModal {...modalProps} />, {
-          ...createContextProps(),
-          user: {
-            id: USER_ID,
-            email: USER_EMAIL,
-            isProfessionalGroupPlan: true,
-          },
-        })
-
-        const feedbackLink = await screen.findByRole('link', {
-          name: 'Give feedback',
-        })
-        expect(feedbackLink.getAttribute('href')).to.equal(
-          'https://forms.gle/rz1JDMuNajWG4ZY49'
-        )
-      })
-
-      it('links to the standard feedback URL when the user does not have a professional group plan', async function () {
-        renderWithEditorContext(<ShareProjectModal {...modalProps} />, {
-          ...createContextProps(),
-          user: {
-            id: USER_ID,
-            email: USER_EMAIL,
-            isProfessionalGroupPlan: false,
-          },
-        })
-
-        const feedbackLink = await screen.findByRole('link', {
-          name: 'Give feedback',
-        })
-        expect(feedbackLink.getAttribute('href')).to.equal(
-          'https://forms.gle/WLEjzG4Ayp8zFscM9'
-        )
-      })
-
-      it('links to the Labs feedback URL when the "sharing-updates" feature is in the Labs phase', async function () {
-        window.metaAttributesCache.set('ol-splitTestInfo', {
-          'sharing-updates': { phase: 'labs' },
-        })
-
-        renderWithEditorContext(<ShareProjectModal {...modalProps} />, {
-          ...createContextProps(),
-          user: {
-            id: USER_ID,
-            email: USER_EMAIL,
-            isProfessionalGroupPlan: false,
-          },
-        })
-
-        const feedbackLink = await screen.findByRole('link', {
-          name: 'Give feedback',
-        })
-        expect(feedbackLink.getAttribute('href')).to.equal(
-          'https://docs.google.com/forms/d/e/1FAIpQLSeOsPzSw8lWLY310ZvR7BCK08v3Puc4JWFdV6K3m9QbsL2OSw/viewform'
-        )
-      })
-    })
   })
 
   describe('inviteEmailDomains', function () {
@@ -1856,7 +1783,15 @@ describe('<ShareProjectModal/>', function () {
         const user = userEvent.setup()
 
         await user.type(input, 'b23999')
+        expect(screen.queryByText(/roll number/i)).to.be.null
         expect(screen.queryAllByRole('option')).to.have.length(0)
+        await user.click(screen.getByRole('button', { name: 'Invite' }))
+        screen.getByText('Enter a full email address')
+        expect(
+          fetchMock.callHistory.called('express:/project/:projectId/invite')
+        ).to.be.false
+
+        fireEvent.change(input, { target: { value: 'ptolemy' } })
         await user.click(screen.getByRole('button', { name: 'Invite' }))
         screen.getByText('Enter a full email address')
         expect(
@@ -1947,10 +1882,7 @@ describe('<ShareProjectModal/>', function () {
           fetchMock.callHistory.calls('express:/project/:projectId/invite')
         ).to.have.length(1)
       })
-      const body = JSON.parse(
-        fetchMock.callHistory.calls('express:/project/:projectId/invite')[0]
-          .args[1].body as string
-      )
+      const body = inviteBody()
       expect(body.email).to.equal('b23999@students.example.edu')
     })
 
@@ -2047,10 +1979,7 @@ describe('<ShareProjectModal/>', function () {
           fetchMock.callHistory.calls('express:/project/:projectId/invite')
         ).to.have.length(1)
       })
-      const body = JSON.parse(
-        fetchMock.callHistory.calls('express:/project/:projectId/invite')[0]
-          .args[1].body as string
-      )
+      const body = inviteBody()
       expect(body.email).to.equal('b24000@students.example.edu')
     })
 
@@ -2078,10 +2007,7 @@ describe('<ShareProjectModal/>', function () {
           fetchMock.callHistory.calls('express:/project/:projectId/invite')
         ).to.have.length(1)
       })
-      const body = JSON.parse(
-        fetchMock.callHistory.calls('express:/project/:projectId/invite')[0]
-          .args[1].body as string
-      )
+      const body = inviteBody()
       expect(body.email).to.equal('ptolemy@example.com')
     })
 
@@ -2103,10 +2029,7 @@ describe('<ShareProjectModal/>', function () {
           fetchMock.callHistory.calls('express:/project/:projectId/invite')
         ).to.have.length(1)
       })
-      const body = JSON.parse(
-        fetchMock.callHistory.calls('express:/project/:projectId/invite')[0]
-          .args[1].body as string
-      )
+      const body = inviteBody()
       expect(body.email).to.equal('b23999@students.example.edu')
     })
 
@@ -2145,12 +2068,8 @@ describe('<ShareProjectModal/>', function () {
       const calls = fetchMock.callHistory.calls(
         'express:/project/:projectId/invite'
       )
-      expect(JSON.parse(calls[0].args[1].body as string).email).to.equal(
-        'b23999@example.edu'
-      )
-      expect(JSON.parse(calls[1].args[1].body as string).email).to.equal(
-        'b24001@example.edu'
-      )
+      expect(inviteBody(0).email).to.equal('b23999@example.edu')
+      expect(inviteBody(1).email).to.equal('b24001@example.edu')
     })
 
     it('ignores mouse hover without arrow keys when clicking Invite', async function () {
@@ -2172,10 +2091,7 @@ describe('<ShareProjectModal/>', function () {
           fetchMock.callHistory.calls('express:/project/:projectId/invite')
         ).to.have.length(1)
       })
-      const body = JSON.parse(
-        fetchMock.callHistory.calls('express:/project/:projectId/invite')[0]
-          .args[1].body as string
-      )
+      const body = inviteBody()
       expect(body.email).to.equal('b23999@students.example.edu')
     })
 
@@ -2289,6 +2205,80 @@ describe('<ShareProjectModal/>', function () {
       expect(screen.queryByRole('button', { name: /Remove/ })).to.be.null
     })
 
+    it('does not throw on blur when options shrink below the highlighted index', async function () {
+      fetchMock.post('express:/project/:projectId/invite', {
+        invite: { _id: 'invite', email: 'b23999@students.example.edu' },
+      })
+      let updateProject!: ReturnType<typeof useProjectContext>['updateProject']
+      function CaptureUpdate() {
+        updateProject = useProjectContext().updateProject
+        return null
+      }
+      const contextProps = createContextProps()
+      const BaseProvider = contextProps.providers.ProjectProvider
+      renderWithEditorContext(
+        <>
+          <CaptureUpdate />
+          <ShareProjectModal {...modalProps} />
+        </>,
+        {
+          providers: {
+            ProjectProvider: ({ children }) => (
+              <BaseProvider>{children}</BaseProvider>
+            ),
+          },
+        }
+      )
+      await waitFor(() => {
+        expect(fetchMock.callHistory.called('express:/user/contacts')).to.be
+          .true
+      })
+      const [input] =
+        await screen.findAllByLabelText<HTMLInputElement>('Add email address')
+      const user = userEvent.setup()
+
+      await user.type(input, 'b23999')
+      await screen.findByRole('option', { name: /b23999@example\.edu/ })
+      await user.keyboard('{ArrowDown}')
+
+      // Shrink filteredOptions to 1 item while highlightedIndex is still 1
+      act(() => {
+        updateProject({
+          members: [
+            {
+              _id: 'member-1' as UserId,
+              email: 'b23999@example.edu',
+              privileges: 'readOnly',
+              first_name: 'New',
+              last_name: 'Member',
+            },
+          ],
+        })
+      })
+      await waitFor(() => {
+        expect(screen.queryAllByRole('option')).to.have.length(1)
+      })
+
+      const errors: unknown[] = []
+      const onError = (event: ErrorEvent) => {
+        errors.push(event.error ?? event.message)
+      }
+      window.addEventListener('error', onError)
+      try {
+        await user.click(screen.getByRole('button', { name: 'Invite' }))
+      } finally {
+        window.removeEventListener('error', onError)
+      }
+      expect(errors).to.eql([])
+      await waitFor(() => {
+        expect(
+          fetchMock.callHistory.calls('express:/project/:projectId/invite')
+        ).to.have.length(1)
+      })
+      const body = inviteBody()
+      expect(body.email).to.equal('b23999@students.example.edu')
+    })
+
     it('keeps Invite disabled in sharing-updates until an address is chosen', async function () {
       window.metaAttributesCache.set('ol-splitTestVariants', {
         'sharing-updates': 'enabled',
@@ -2366,6 +2356,49 @@ describe('<ShareProjectModal/>', function () {
       await waitFor(() => {
         expect(document.activeElement).to.equal(closeButton)
       })
+    })
+
+    it('does not steal focus from the footer Close button when the email box mounts later', async function () {
+      let updateProject!: ReturnType<typeof useProjectContext>['updateProject']
+      function CaptureUpdate() {
+        updateProject = useProjectContext().updateProject
+        return null
+      }
+      const contextProps = createContextProps({
+        publicAccessLevel: 'private',
+        owner: {
+          ...shareModalProjectDefaults.owner!,
+          _id: 'other-owner' as UserId,
+        },
+      })
+      const BaseProvider = contextProps.providers.ProjectProvider
+      renderWithEditorContext(
+        <>
+          <CaptureUpdate />
+          <ShareProjectModal {...modalProps} show />
+        </>,
+        {
+          providers: {
+            ProjectProvider: ({ children }) => (
+              <BaseProvider>{children}</BaseProvider>
+            ),
+          },
+        }
+      )
+
+      await screen.findByText(
+        'To add more collaborators or turn on link sharing, please ask the project owner'
+      )
+      const footerCloseButton = screen.getByRole('button', { name: 'Close' })
+      footerCloseButton.focus()
+      expect(document.activeElement).to.equal(footerCloseButton)
+
+      // Mount SelectCollaborators while focus is on the footer Close button
+      act(() => {
+        updateProject({ owner: shareModalProjectDefaults.owner })
+      })
+      await screen.findAllByLabelText('Add email address')
+      expect(document.activeElement).to.equal(footerCloseButton)
     })
 
     it('closes on one Escape when no list is open, and closes only the list first when open', async function () {

@@ -197,7 +197,15 @@ export default function InsertPlotModal({
     column.name || t('plot_column_number', { number: column.index + 1 })
 
   return (
-    <OLModal show onHide={onCancel} size="lg" id="insert-plot-modal">
+    <OLModal
+      show
+      onHide={onCancel}
+      size="lg"
+      id="insert-plot-modal"
+      initialFocus={() =>
+        document.getElementById('insert-plot-expression') ?? undefined
+      }
+    >
       <OLModalHeader>
         <OLModalTitle>{t('insert_plot')}</OLModalTitle>
       </OLModalHeader>

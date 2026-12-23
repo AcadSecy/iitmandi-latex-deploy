@@ -22,7 +22,6 @@ import classNames from 'classnames'
 import { useOutsideDialogOpen } from '@/shared/utils/outside-dialog'
 
 type OLModalTitleContextValue = {
-  titleId: string
   registerTitle: (id: string) => () => void
 }
 
@@ -66,7 +65,6 @@ export function OLModal({
   // While a dialog from another site (the Google Picker) is drawn over this
   // one, let it keep the focus and the Escape key.
   const outsideDialogOpen = useOutsideDialogOpen()
-  const generatedTitleId = useId()
   const [titleIds, setTitleIds] = useState<string[]>([])
 
   const registerTitle = useCallback((id: string) => {
@@ -76,10 +74,7 @@ export function OLModal({
     }
   }, [])
 
-  const titleContextValue = useMemo(
-    () => ({ titleId: generatedTitleId, registerTitle }),
-    [generatedTitleId, registerTitle]
-  )
+  const titleContextValue = useMemo(() => ({ registerTitle }), [registerTitle])
 
   const resolvedAriaLabelledBy =
     ariaLabel || ariaLabelledBy ? ariaLabelledBy : titleIds[titleIds.length - 1]
@@ -136,7 +131,8 @@ export function OLModalHeader({
 
 export function OLModalTitle({ children, id, ...props }: ModalTitleProps) {
   const context = useContext(OLModalTitleContext)
-  const effectiveId = id ?? context?.titleId
+  const generatedId = useId()
+  const effectiveId = id ?? (context ? generatedId : undefined)
   const registerTitle = context?.registerTitle
 
   useLayoutEffect(() => {

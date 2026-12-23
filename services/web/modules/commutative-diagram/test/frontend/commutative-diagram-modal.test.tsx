@@ -3,6 +3,7 @@ import sinon from 'sinon'
 import i18n from 'i18next'
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { resetMeta } from '../../../../test/frontend/helpers/reset-meta'
+import { withModalFocusTestEnv } from '../../../../test/frontend/helpers/modal-focus'
 import CommutativeDiagramModal from '../../frontend/js/components/commutative-diagram-modal'
 
 const t = (key: string, options?: Record<string, string | number>) =>
@@ -159,5 +160,16 @@ describe('CommutativeDiagramModal', function () {
   it('says when the file has no preamble', function () {
     const { screen } = renderModal({ hasPreamble: false })
     screen.getByText(t('commutative_diagram_no_preamble'))
+  })
+
+  it('starts focused in the first object cell', async function () {
+    await withModalFocusTestEnv(() => {
+      const { screen } = renderModal()
+      const firstCell = screen.getByLabelText(cell(1, 1))
+      expect(
+        document.activeElement === firstCell,
+        `expected focus on first cell, got ${document.activeElement?.outerHTML}`
+      ).to.be.true
+    })
   })
 })

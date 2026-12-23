@@ -7,7 +7,10 @@ import classnames from 'classnames'
 import MaterialIcon from '@/shared/components/material-icon'
 import { OLDropdownItem } from '@/shared/components/ol/ol-dropdown-menu'
 import { Contact } from '../utils/types'
-import { completeAddress } from '../utils/complete-address'
+import {
+  completeAddress,
+  hasInviteEmailDomains,
+} from '../utils/complete-address'
 import OLFormLabel from '@/shared/components/ol/ol-form-label'
 import OLSpinner from '@/shared/components/ol/ol-spinner'
 import OLFormFeedback from '@/shared/components/ol/ol-form-feedback'
@@ -223,7 +226,7 @@ export default function SelectCollaborators({
       const namesakes = matchingContacts.filter(
         ({ email }) => email.split('@')[0].toLowerCase() === text.toLowerCase()
       )
-      if (inviteEmailDomains && namesakes.length === 1) {
+      if (hasInviteEmailDomains(inviteEmailDomains) && namesakes.length === 1) {
         return namesakes[0]
       }
       // a name that matches a part of some contact may stand for that contact
@@ -336,7 +339,9 @@ export default function SelectCollaborators({
   // the focus on its close button.
   useEffect(() => {
     if (
-      document.activeElement?.closest('.modal-header, .focus-trap-container')
+      document.activeElement?.matches(
+        '.modal-header .btn-close, .focus-trap-container'
+      )
     ) {
       inputRef.current?.focus()
     }
@@ -420,7 +425,7 @@ export default function SelectCollaborators({
                       }
                       addNewItem(
                         // the first option is highlighted without a choice
-                        isOpen && highlightedIndex > 0
+                        isOpen && highlighted && highlightedIndex > 0
                           ? highlighted.email
                           : inputValue,
                         {

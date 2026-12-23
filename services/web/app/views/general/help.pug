@@ -286,6 +286,19 @@ block content
 							| in the Recompile menu.
 						li
 							| When many people compile at the same time, your compile waits for a free slot and starts on its own.
+						li
+							| Is the glossary missing from the PDF? Load the package with
+							|
+							code \usepackage[automake]{glossaries}
+							|
+							| or use
+							|
+							code \makenoidxglossaries
+							| . A list made with
+							|
+							code \printnomenclature
+							|
+							| is not printed here yet.
 
 					h2.h3#compile-time Long documents and compile time
 					ul

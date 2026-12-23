@@ -10,6 +10,7 @@ import OLFormGroup from '@/shared/components/ol/ol-form-group'
 import AddCollaboratorsSelect from '@/features/share-project-modal/components/add-collaborators-select'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
 import getMeta from '@/utils/meta'
+import { hasInviteEmailDomains } from '../utils/complete-address'
 
 export default function AddCollaborators({ readOnly }: { readOnly?: boolean }) {
   const isSharingUpdatesEnabled = useFeatureFlag('sharing-updates')
@@ -70,7 +71,9 @@ export default function AddCollaborators({ readOnly }: { readOnly?: boolean }) {
             />
             <OLFormText id="add-collaborator-help-text">
               {t('add_comma_separated_emails_help')}
-              {inviteEmailDomains && <> {t('roll_number_or_username_help')}</>}
+              {hasInviteEmailDomains(inviteEmailDomains) && (
+                <> {t('roll_number_or_username_help')}</>
+              )}
             </OLFormText>
           </OLFormGroup>
           <OLFormGroup>

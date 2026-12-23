@@ -5,6 +5,7 @@ import FileTreeModalCreateFolder from '@/features/file-tree/components/modals/fi
 import { FileTreeActionableContext } from '@/features/file-tree/contexts/file-tree-actionable'
 import { DuplicateFilenameError } from '@/features/file-tree/errors'
 import { SplitTestProvider } from '@/shared/context/split-test-context'
+import { withModalFocusTestEnv } from '../../../helpers/modal-focus'
 
 describe('<FileTreeModalCreateFolder/>', function () {
   it('shows one error at a time', function () {
@@ -42,5 +43,72 @@ describe('<FileTreeModalCreateFolder/>', function () {
 
     type('images')
     expect(screen.queryByRole('alert')).to.be.null
+  })
+
+  it('clears the invalid-name state after closing and reopening the modal', function () {
+    const ui = (isCreatingFolder: boolean) => (
+      <SplitTestProvider>
+        <FileTreeActionableContext.Provider
+          value={
+            {
+              isCreatingFolder,
+              inFlight: false,
+              finishCreatingFolder: sinon.stub(),
+              cancel: sinon.stub(),
+              error: null,
+            } as any
+          }
+        >
+          <FileTreeModalCreateFolder />
+        </FileTreeActionableContext.Provider>
+      </SplitTestProvider>
+    )
+
+    const { rerender } = render(ui(true))
+    fireEvent.change(screen.getByLabelText('Folder name'), {
+      target: { value: 'figures/' },
+    })
+    screen.getByRole('alert')
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Create' }).disabled
+    ).to.be.true
+
+    rerender(ui(false))
+    rerender(ui(true))
+
+    const input = screen.getByLabelText<HTMLInputElement>('Folder name')
+    expect(input.value).to.equal('')
+    expect(screen.queryByRole('alert')).to.be.null
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Create' }).disabled
+    ).to.be.false
+  })
+
+  it('starts focused in the folder name input', async function () {
+    await withModalFocusTestEnv(() => {
+      render(
+        <SplitTestProvider>
+          <FileTreeActionableContext.Provider
+            value={
+              {
+                isCreatingFolder: true,
+                inFlight: false,
+                finishCreatingFolder: sinon.stub(),
+                cancel: sinon.stub(),
+                error: null,
+              } as any
+            }
+          >
+            <FileTreeModalCreateFolder />
+          </FileTreeActionableContext.Provider>
+        </SplitTestProvider>
+      )
+
+      const input = screen.getByLabelText('Folder name')
+      expect(
+        document.activeElement === input,
+        `expected focus on folder name input, got ${document.activeElement?.outerHTML}`
+      ).to.be.true
+    })
   })
 })

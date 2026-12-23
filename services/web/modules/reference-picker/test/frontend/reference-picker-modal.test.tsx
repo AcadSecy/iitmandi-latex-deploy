@@ -10,6 +10,7 @@ import {
 } from '@testing-library/react'
 import { ReferencesContext } from '@/features/ide-react/context/references-context'
 import ReferencePickerModal from '../../frontend/components/reference-picker-modal'
+import { withModalFocusTestEnv } from '../../../../test/frontend/helpers/modal-focus'
 import type { ReferenceHit } from '../../frontend/reference-index/advanced-reference-index'
 
 const COUNT = 5000
@@ -40,13 +41,13 @@ const row = (index: number) =>
 describe('ReferencePickerModal', function () {
   beforeEach(function () {
     // jsdom has no layout: give the list a height and each row a smaller one
-    sinon
-      .stub(HTMLElement.prototype, 'offsetHeight')
-      .get(function (this: HTMLElement) {
-        return this.classList.contains('search-results-scroll-container')
-          ? 600
-          : 60
-      })
+    sinon.stub(HTMLElement.prototype, 'offsetHeight').get(function (
+      this: HTMLElement
+    ) {
+      return this.classList.contains('search-results-scroll-container')
+        ? 600
+        : 60
+    })
   })
 
   afterEach(function () {
@@ -85,6 +86,35 @@ describe('ReferencePickerModal', function () {
     expect(rows().length).to.be.lessThan(50)
     expect(row(3)!.getAttribute('aria-setsize')).to.equal(String(COUNT))
     expect(row(3)!.getAttribute('aria-posinset')).to.equal('4')
+  })
+
+  it('starts focused in the search box before delayed effects run', async function () {
+    await withModalFocusTestEnv(() => {
+      render(
+        <ReferencesContext.Provider
+          value={{
+            referenceKeys: new Set(),
+            indexAllReferences: async () => {},
+            searchLocalReferences: async () => ({
+              hits: [],
+              incomplete: false,
+            }),
+          }}
+        >
+          <ReferencePickerModal
+            show
+            onClose={() => {}}
+            onApply={sinon.stub()}
+            initialKeys={[]}
+          />
+        </ReferencesContext.Provider>
+      )
+      const searchBox = screen.getByRole('searchbox')
+      expect(
+        document.activeElement === searchBox,
+        `expected focus on search box, got ${document.activeElement?.outerHTML}`
+      ).to.be.true
+    })
   })
 
   it('finds the last entry', async function () {

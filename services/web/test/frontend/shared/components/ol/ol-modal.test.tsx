@@ -112,4 +112,62 @@ describe('<OLModal />', function () {
         .be.empty
     })
   })
+
+  it('gives simultaneous OLModalTitle elements distinct ids and keeps the remaining label', function () {
+    const ui = (showExtra: boolean) => (
+      <OLModal show onHide={() => {}}>
+        <OLModalHeader>
+          <OLModalTitle>Primary title</OLModalTitle>
+        </OLModalHeader>
+        <OLModalBody>
+          {showExtra && <OLModalTitle as="h3">Secondary title</OLModalTitle>}
+        </OLModalBody>
+      </OLModal>
+    )
+
+    const { rerender } = render(ui(true))
+    const primary = screen.getByRole('heading', { name: 'Primary title' })
+    const secondary = screen.getByRole('heading', { name: 'Secondary title' })
+    expect(primary.id).to.be.a('string').and.not.be.empty
+    expect(secondary.id).to.be.a('string').and.not.be.empty
+    expect(primary.id).to.not.equal(secondary.id)
+
+    rerender(ui(false))
+    const dialog = screen.getByRole('dialog', { name: 'Primary title' })
+    expect(dialog.getAttribute('aria-labelledby')).to.equal(primary.id)
+  })
+
+  it('labels nested OLModal dialogs independently', function () {
+    render(
+      <OLModal show onHide={() => {}}>
+        <OLModalHeader>
+          <OLModalTitle>Outer dialog</OLModalTitle>
+        </OLModalHeader>
+        <OLModalBody>
+          <OLModal show onHide={() => {}}>
+            <OLModalHeader>
+              <OLModalTitle>Inner dialog</OLModalTitle>
+            </OLModalHeader>
+          </OLModal>
+        </OLModalBody>
+      </OLModal>
+    )
+
+    const outer = screen.getByRole('dialog', { name: 'Outer dialog' })
+    const inner = screen.getByRole('dialog', { name: 'Inner dialog' })
+    const outerTitle = screen.getByRole('heading', { name: 'Outer dialog' })
+    const innerTitle = screen.getByRole('heading', { name: 'Inner dialog' })
+    expect(outer.getAttribute('aria-labelledby')).to.equal(outerTitle.id)
+    expect(inner.getAttribute('aria-labelledby')).to.equal(innerTitle.id)
+    expect(outerTitle.id).to.not.equal(innerTitle.id)
+  })
+
+  it('renders OLModalTitle safely outside OLModal', function () {
+    const { rerender } = render(<OLModalTitle>Standalone title</OLModalTitle>)
+    const heading = screen.getByRole('heading', { name: 'Standalone title' })
+    expect(heading.getAttribute('id')).to.be.null
+
+    rerender(<OLModalTitle id="standalone-id">Standalone title</OLModalTitle>)
+    expect(heading.getAttribute('id')).to.equal('standalone-id')
+  })
 })

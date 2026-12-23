@@ -32,6 +32,7 @@ function FileTreeModalCreateFolder() {
     if (!isCreatingFolder) {
       // clear the input when the modal is closed
       setName('')
+      setValidName(true)
     }
   }, [isCreatingFolder])
 
@@ -60,6 +61,11 @@ function FileTreeModalCreateFolder() {
       onHide={handleHide}
       themed={themed}
       className="file-tree-modal-create-folder"
+      initialFocus={() =>
+        document.querySelector<HTMLElement>(
+          '.file-tree-modal-create-folder #folder-name'
+        ) ?? undefined
+      }
     >
       <OLModalHeader>
         <OLModalTitle>{t('new_folder')}</OLModalTitle>

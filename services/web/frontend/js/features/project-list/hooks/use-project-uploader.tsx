@@ -94,35 +94,25 @@ export function useProjectUploader({
 
   useEffect(() => {
     if (ableToUpload) {
-      const cleanupFailed = (result?: { failed?: { id: string }[] }) => {
+      const cleanupFailed = () => {
         if (!isMounted.current) {
           return
         }
         setAbleToUpload(false)
         // With allowMultipleUploadBatches false, Uppy refuses new files until
         // a failed file is removed. Remove it only after upload() has settled.
-        const failedIds = new Set<string>()
-        for (const file of result?.failed ?? []) {
-          failedIds.add(file.id)
-        }
-        for (const file of uppy.getFiles()) {
-          if (file.error) {
-            failedIds.add(file.id)
+        removingFailedRef.current = true
+        try {
+          for (const file of uppy.getFiles()) {
+            if (file.error) {
+              uppy.removeFile(file.id)
+            }
           }
-        }
-        if (failedIds.size > 0) {
-          removingFailedRef.current = true
-          try {
-            uppy.removeFiles([...failedIds])
-          } finally {
-            removingFailedRef.current = false
-          }
+        } finally {
+          removingFailedRef.current = false
         }
       }
-      uppy.upload().then(
-        result => cleanupFailed(result),
-        () => cleanupFailed()
-      )
+      uppy.upload().then(cleanupFailed, cleanupFailed)
     }
   }, [ableToUpload, isMounted, uppy])
 

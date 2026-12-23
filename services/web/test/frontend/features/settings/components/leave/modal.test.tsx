@@ -1,9 +1,11 @@
 import sinon from 'sinon'
+import { expect } from 'chai'
 import { fireEvent, screen, render, waitFor } from '@testing-library/react'
 import fetchMock from 'fetch-mock'
 
 import LeaveModal from '../../../../../../frontend/js/features/settings/components/leave/modal'
 import getMeta from '@/utils/meta'
+import { withModalFocusTestEnv } from '../../../../helpers/modal-focus'
 
 describe('<LeaveModal />', function () {
   beforeEach(function () {
@@ -26,6 +28,17 @@ describe('<LeaveModal />', function () {
     fireEvent.click(cancelButton)
 
     sinon.assert.calledOnce(handleClose)
+  })
+
+  it('starts focused in the email input', async function () {
+    await withModalFocusTestEnv(() => {
+      render(<LeaveModal isOpen handleClose={sinon.stub()} />)
+      const email = screen.getByLabelText('Email')
+      expect(
+        document.activeElement === email,
+        `expected focus on email input, got ${document.activeElement?.outerHTML}`
+      ).to.be.true
+    })
   })
 
   it('does not close modal while in flight', async function () {

@@ -24,12 +24,16 @@ function dropFile(file: File, label: string) {
 
 describe('<UploadProjectModal />', function () {
   const maxUploadSize = 10 * 1024 * 1024
-  let xhr: sinon.SinonFakeXMLHttpRequestStatic
+  let xhr: any // missing from sinon's types
   let responses: FakeResponse[]
   let openProject: sinon.SinonStub
   let requestCount: number
+  let savedExposedSettings: unknown
+  let savedCsrfToken: unknown
 
   beforeEach(function () {
+    savedExposedSettings = window.metaAttributesCache.get('ol-ExposedSettings')
+    savedCsrfToken = window.metaAttributesCache.get('ol-csrfToken')
     window.metaAttributesCache.set('ol-ExposedSettings', {
       ...window.metaAttributesCache.get('ol-ExposedSettings'),
       maxUploadSize,
@@ -39,8 +43,8 @@ describe('<UploadProjectModal />', function () {
     responses = []
     requestCount = 0
     openProject = sinon.stub()
-    xhr = sinon.useFakeXMLHttpRequest()
-    xhr.onCreate = request => {
+    xhr = (sinon as any).useFakeXMLHttpRequest()
+    xhr.onCreate = (request: any) => {
       const response = responses.shift()
       requestCount += 1
       setTimeout(function answer() {
@@ -60,6 +64,16 @@ describe('<UploadProjectModal />', function () {
 
   afterEach(function () {
     xhr.restore()
+    if (savedExposedSettings === undefined) {
+      window.metaAttributesCache.delete('ol-ExposedSettings')
+    } else {
+      window.metaAttributesCache.set('ol-ExposedSettings', savedExposedSettings)
+    }
+    if (savedCsrfToken === undefined) {
+      window.metaAttributesCache.delete('ol-csrfToken')
+    } else {
+      window.metaAttributesCache.set('ol-csrfToken', savedCsrfToken)
+    }
   })
 
   function renderUpload() {
