@@ -138,6 +138,16 @@ check_doc hindi xelatex "NotoSansDevanagari-Regular NotoSansDevanagari-Bold Noto
   '\newfontfamily\kokila[Script=Devanagari]{Kokila}' '\begin{document}' \
   '\texthindi{नमस्ते \textbf{दुनिया}} {\kokila नमस्ते}' '\end{document}'
 
+# Arabic, with Word's Arabic fonts (Amiri)
+check_doc arabic xelatex "Amiri-Regular Amiri-Bold Amiri-Italic Amiri-BoldItalic" "" \
+  "Arabic with Traditional Arabic, Simplified Arabic and Arabic Typesetting loads Amiri" \
+  '\documentclass{article}' '\usepackage{polyglossia}' '\setdefaultlanguage{english}' \
+  '\setotherlanguage{arabic}' '\newfontfamily\arabicfont[Script=Arabic]{Traditional Arabic}' \
+  '\newfontfamily\simplified[Script=Arabic]{Simplified Arabic}' \
+  '\newfontfamily\typesetting[Script=Arabic]{Arabic Typesetting}' '\begin{document}' \
+  '\textarabic{مرحبا \textbf{بالعالم}} \textarabic{\simplified مرحبا \textit{بالعالم}}' \
+  '\textarabic{\typesetting مرحبا \textbf{\textit{بالعالم}}}' '\end{document}'
+
 # A Hindi heading added to the thesis and project report as the help page says
 for id in thesis project-report; do
   cp -r "$ROOT/$id" "$ROOT/hindi-$id-xelatex"
