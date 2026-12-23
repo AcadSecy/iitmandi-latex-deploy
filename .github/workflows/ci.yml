@@ -450,6 +450,9 @@ jobs:
           test/frontend/features/project-list/components/project-list-root.test.tsx
           test/frontend/features/project-list/components/welcome-message.test.tsx
           test/frontend/features/project-list/components/table/project-list-table.test.tsx
+          test/frontend/features/project-list/components/new-project-button/import-from-overleaf-modal.test.tsx
+          test/frontend/features/project-list/components/new-project-button/import-projects-modal.test.tsx
+          test/frontend/features/project-list/unit/project-zips.test.ts
           modules/ask-ai/test/frontend/open-assistant.test.ts
           modules/page-setup/test/frontend/preamble.test.ts
           modules/iitmandi-logo/test/frontend/logo-insertion.test.ts
