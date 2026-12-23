@@ -1,13 +1,20 @@
 import Path from 'node:path'
+import logger from '@overleaf/logger'
 import Settings from '@overleaf/settings'
 import { expressify } from '@overleaf/promise-utils'
 import SourceCode from '../../../source-code/app/src/SourceCode.mjs'
+import SessionManager from '../../../../app/src/Features/Authentication/SessionManager.mjs'
+import EmailHandler from '../../../../app/src/Features/Email/EmailHandler.mjs'
 import EmailHelper from '../../../../app/src/Features/Helpers/EmailHelper.mjs'
+import { parseReq, z } from '../../../../app/src/infrastructure/Validation.mjs'
 
-// "Report a problem": the student writes what went wrong and can leave out the
-// link to the page they were on. Their email app then opens a message to the
-// admin address (OVERLEAF_ADMIN_EMAIL) with that, the version of the platform
-// and their browser filled in, which they can still change before sending.
+// "Report a problem" shows the student what the report will hold: the page
+// they were on, the version of the platform and their browser. They can leave
+// the page out, write their message and send it: the platform mails it to the
+// admin address (OVERLEAF_ADMIN_EMAIL). An installation that cannot send mail
+// opens the student's own email app instead, with the details filled in.
+
+const MAX_MESSAGE_LENGTH = 5000
 
 // Control characters, including tabs, and the Unicode line separators
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g
@@ -37,6 +44,11 @@ function supportAddress() {
   return address === 'placeholder@example.com' ? null : address
 }
 
+// Without these settings the mailer only logs what it would have sent
+function canSendMail() {
+  return Boolean(Settings.email?.parameters)
+}
+
 // The page a footer or error-page link was clicked on, if it is on this site.
 // Links that know their page pass ?page= instead.
 function refererPath(referer) {
@@ -50,27 +62,11 @@ function refererPath(referer) {
 
 // Mail clients and phones refuse very long links
 const MAX_MAILTO_LENGTH = 1900
-const MAX_MESSAGE_LENGTH = 1000
-
-// What the student typed: line breaks are kept, other control characters are not
-function cleanMessage(message) {
-  return typeof message === 'string'
-    ? message
-        .slice(0, 2 * MAX_MESSAGE_LENGTH) // a line break may arrive as CRLF
-        .split(/\r\n|\r|\n/)
-        .map(line => line.replace(CONTROL_CHARS, ' '))
-        .join('\n')
-        .trim()
-        .slice(0, MAX_MESSAGE_LENGTH)
-    : ''
-}
 
 // RFC 6068: line breaks in a mailto body are CRLF
-function mailtoLink(email, details, message = '') {
+function mailtoLink(email, details) {
   const body = [
-    ...(message || 'What went wrong, and what were you doing when it happened?').split(
-      '\n'
-    ),
+    'What went wrong, and what were you doing when it happened?',
     '',
     '',
     '---',
@@ -86,32 +82,9 @@ function mailtoLink(email, details, message = '') {
   return `mailto:${encodeURIComponent(email).replace('%40', '@')}?${query.toString().replace(/\+/g, '%20')}`
 }
 
-// Hindi and other scripts take up to nine times as much room in a link, so a
-// message can still be too long. It is then cut, with "..." to show where.
-function fittedMailtoLink(email, details, message) {
-  const link = mailtoLink(email, details, message)
-  if (link.length <= MAX_MAILTO_LENGTH) return link
-
-  const chars = Array.from(message)
-  const cutLink = length =>
-    mailtoLink(
-      email,
-      details,
-      length ? chars.slice(0, length).join('') + '...' : ''
-    )
-  let fits = 0
-  let tooLong = chars.length
-  while (tooLong - fits > 1) {
-    const middle = Math.floor((fits + tooLong) / 2)
-    if (cutLink(middle).length <= MAX_MAILTO_LENGTH) fits = middle
-    else tooLong = middle
-  }
-  return cutLink(fits)
-}
-
-// Shared by the page and the email, so the student sends the page link they saw.
-// A browser string that would make the mail link too long is replaced by
-// 'unknown'; a page link that still would is left out.
+// Shared by the preview and the email, so the student sends what they saw. A
+// browser string that would make the link too long is replaced by 'unknown'
+// here, so the preview shows the same.
 async function reportDetails(req, page, email) {
   // a report without the version is still worth sending
   const archive = await SourceCode.getArchive().catch(() => null)
@@ -122,9 +95,6 @@ async function reportDetails(req, page, email) {
   }
   if (email && mailtoLink(email, details).length > MAX_MAILTO_LENGTH) {
     details.browser = 'unknown'
-  }
-  if (email && mailtoLink(email, details).length > MAX_MAILTO_LENGTH) {
-    details.page = ''
   }
   return details
 }
@@ -138,12 +108,70 @@ async function showReport(req, res) {
       : refererPath(req.headers.referer)
   )
   const email = supportAddress()
+  const sendsMail = Boolean(email) && canSendMail()
   res.render(Path.resolve(import.meta.dirname, '../views/report-problem'), {
     page,
     email,
-    details: await reportDetails(req, page, email),
+    sendsMail,
     maxMessageLength: MAX_MESSAGE_LENGTH,
+    reporter: SessionManager.getSessionUser(req.session)?.email,
+    // only a mailto: link has a length to keep to
+    details: await reportDetails(req, page, sendsMail ? null : email),
   })
+}
+
+const submitReportSchema = z.object({
+  body: z.object({
+    message: z.string(),
+    email: z.string().optional(),
+    page: z.string().optional(),
+    include_page: z.string().optional(),
+  }),
+})
+
+function refuse(res, status, text) {
+  res.status(status).json({ message: { type: 'error', text } })
+}
+
+async function submitReport(req, res) {
+  const { body } = parseReq(req, submitReportSchema)
+  const to = supportAddress()
+  if (!to || !canSendMail()) {
+    return refuse(res, 503, 'Reports cannot be sent from here at the moment.')
+  }
+  const message = body.message.replace(/\r\n?/g, '\n').trim()
+  if (!message || message.length > MAX_MESSAGE_LENGTH) {
+    return refuse(
+      res,
+      422,
+      `Please write a message of up to ${MAX_MESSAGE_LENGTH} characters.`
+    )
+  }
+  // Someone who is logged in reports as themselves, whatever the form says
+  const user = SessionManager.getSessionUser(req.session)
+  const reporter = user?.email || EmailHelper.parseEmail(body.email)
+  if (!reporter) {
+    return refuse(res, 422, 'Please enter a valid email address.')
+  }
+  const page = body.include_page ? cleanPage(body.page) : ''
+  try {
+    await EmailHandler.promises.sendEmail('problemReport', {
+      to,
+      replyTo: reporter,
+      reporter,
+      loggedIn: Boolean(user),
+      message,
+      details: await reportDetails(req, page, null),
+    })
+  } catch (err) {
+    logger.error({ err, userId: user?._id }, 'could not send a problem report')
+    return refuse(
+      res,
+      500,
+      `Your report could not be sent. Please try again, or write to ${to}.`
+    )
+  }
+  res.json({})
 }
 
 async function sendReport(req, res) {
@@ -153,17 +181,15 @@ async function sendReport(req, res) {
     res.status(503)
     return showReport(req, res)
   }
-  const fields = req.method === 'POST' ? req.body : req.query
-  // Fitted with the page in, as the form was, then the page is left out if the
-  // student unticked it
-  const details = await reportDetails(req, cleanPage(fields.page), email)
-  if (!fields.include_page) details.page = ''
-  res.redirect(
-    fittedMailtoLink(email, details, cleanMessage(req.body?.message))
-  )
+  // Fitted with the page in, as the preview was, then the page is left out if
+  // the student unticked it
+  const details = await reportDetails(req, cleanPage(req.query.page), email)
+  if (!req.query.include_page) details.page = ''
+  res.redirect(mailtoLink(email, details))
 }
 
 export default {
   showReport: expressify(showReport),
   sendReport: expressify(sendReport),
+  submitReport: expressify(submitReport),
 }

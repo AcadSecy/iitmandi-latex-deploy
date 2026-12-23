@@ -1623,4 +1623,50 @@ describe('EmailBuilder', function () {
       expect(email.text).to.contain('declined')
     })
   })
+
+  describe('problemReport', function () {
+    beforeEach(function (ctx) {
+      ctx.report = {
+        to: 'admin@example.com',
+        reporter: 'asha@example.com',
+        loggedIn: true,
+        message: 'First line\n<img src=x onerror=alert(1)> & more',
+        details: {
+          page: 'https://example.com/project/abc123',
+          version: '0123456789ab',
+          browser: 'Firefox <b>130</b>',
+        },
+      }
+      ctx.build = () =>
+        ctx.EmailBuilder.buildEmail('problemReport', { ...ctx.report })
+    })
+
+    it('names the reporter and holds the message and the details', function (ctx) {
+      const { subject, text } = ctx.build()
+      expect(subject).to.contain('asha@example.com')
+      expect(text).to.contain('asha@example.com wrote:')
+      expect(text).to.contain(
+        'First line\r\n<img src=x onerror=alert(1)> & more'
+      )
+      expect(text).to.contain('page: https://example.com/project/abc123')
+      expect(text).to.contain('version: 0123456789ab')
+      expect(text).to.contain('browser: Firefox <b>130</b>')
+    })
+
+    it('shows what the reporter typed as text, not as HTML', function (ctx) {
+      const { html } = ctx.build()
+      expect(html).to.not.contain('<img src=x')
+      expect(html).to.contain('&lt;img src=x onerror=alert(1)&gt; &amp; more')
+      expect(html).to.contain('First line<br>')
+      expect(html).to.not.contain('<b>130</b>')
+    })
+
+    it('says when the address was only typed in, and leaves out no page', function (ctx) {
+      ctx.report.loggedIn = false
+      ctx.report.details.page = ''
+      const { text } = ctx.build()
+      expect(text).to.contain('not logged in')
+      expect(text).to.not.contain('page:')
+    })
+  })
 })

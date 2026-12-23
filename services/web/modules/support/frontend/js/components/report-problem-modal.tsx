@@ -16,8 +16,8 @@ type Props = {
 }
 
 // Fills the contactUsModal slot, which "Contact us" in the editor's Help
-// menus opens. The button opens /report-problem, which shows what the report
-// will hold, in a new tab: any link followed in the editor's tab, even one
+// menus opens. The button opens /report-problem, where the message is written
+// and sent, in a new tab: any link followed in the editor's tab, even one
 // that ends at a mailto: address, fires beforeunload, and the editor then
 // treats its connection as closing. Also mounted, hidden, with the navbar, so
 // it uses no editor context.
@@ -43,7 +43,7 @@ export default function ReportProblemModal({ show, handleHide }: Props) {
         {email && (
           <p className="mb-0">
             <Trans
-              i18nKey="report_a_problem_no_email_app"
+              i18nKey="report_a_problem_or_write_to"
               values={{ email }}
               components={[<strong key="email" />]}
               shouldUnescape

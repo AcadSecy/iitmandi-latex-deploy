@@ -712,6 +712,41 @@ templates.testEmail = ctaTemplate({
   },
 })
 
+// To the administrators, from the "Report a problem" page. Everything in it but
+// the version was typed or sent by the reporter.
+templates.problemReport = NoCTAEmailTemplate({
+  subject(opts) {
+    return `${settings.appName}: message from ${opts.reporter}`
+  },
+  title() {
+    return 'Problem report'
+  },
+  message(opts, isPlainText) {
+    const show = text =>
+      isPlainText
+        ? text.replace(/\n/g, '\r\n')
+        : _.escape(text).replace(/\n/g, '<br>')
+    const { page, version, browser } = opts.details
+    return [
+      show(
+        opts.loggedIn
+          ? `${opts.reporter} wrote:`
+          : `Someone who was not logged in, and gave the address ${opts.reporter}, wrote:`
+      ),
+      show(opts.message),
+      show(
+        [
+          '---',
+          ...(page ? [`page: ${page}`] : []),
+          `version: ${version}`,
+          `browser: ${browser}`,
+        ].join('\n')
+      ),
+      'Reply to this email to answer them.',
+    ]
+  },
+})
+
 templates.ownershipTransferConfirmationPreviousOwner = NoCTAEmailTemplate({
   subject(opts) {
     return `Project ownership transfer - ${settings.appName}`

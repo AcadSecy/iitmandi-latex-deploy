@@ -209,7 +209,7 @@ block content
 								| Open
 								|
 								a(href='/report-problem') Report a problem
-								| . Write what happened, leave out the page link if you prefer, then open your email app and send the message. The page also shows the support address if no email app opens.
+								| . Write what happened, leave out the page link if you prefer, and send it. The page also shows the support address.
 						else
 							p
 								| Write to
@@ -396,9 +396,9 @@ block content
 							li
 								| To free space, delete files you no longer need, or delete old projects from the trash.
 							li
-								| If your work needs more space, for example a thesis with many images, write to
+								| If your work needs more space, for example a thesis with many images,
 								|
-								a(href='mailto:' + settings.adminEmail) #{settings.adminEmail}
+								a(href='/report-problem') write to us
 								| .
 
 					if hasAskAi
@@ -488,12 +488,14 @@ block content
 
 					h2.h3#contact Contact
 					p
-						| For questions, problems with your account or anything this page doesn't answer, write to
+						| For questions, problems with your account, something that is broken or anything this page doesn't answer,
+						|
+						a(href='/report-problem') write to us
+						| . You see what is sent with your message: your browser and the version of #{settings.appName}. If it is about a project, add the project's link.
+					p
+						| You can also write to
 						|
 						a(href='mailto:' + settings.adminEmail) #{settings.adminEmail}
 						| .
-					p
-						| If something is broken, #[a(href='/report-problem') report a problem]:
-						| write what went wrong, and your email app opens a message to support with it filled in, along with your browser, the version of #{settings.appName} and, unless you untick it, a link to the page you were on.
 					p.help-back-to-top
 						a(href='#main-content') Back to top
