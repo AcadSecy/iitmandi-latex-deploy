@@ -548,6 +548,36 @@ year = {2020}
     expect(hit._source.Fields.title).to.equal('A study of Aedes in Øresund…')
   })
 
+  it('keeps the fields after a brace that Mendeley escaped', function () {
+    const entries = new AdvancedReferenceIndex().parseEntries(
+      String.raw`@article{Set2020,
+abstract = {We use {\{}A{\}}, then {\{}B{\}} and stop at {\{}C{\}}},
+author = {Rao, Anil},
+title = {{Sets {\{}x{\}} in use}},
+year = {2020}
+}
+@article{Next2021,
+title = {After},
+year = {2021}
+}`
+    )
+    expect(entries.map(entry => entry.Fields.title)).to.deep.equal([
+      'Sets {x} in use',
+      'After',
+    ])
+    expect(entries[0].Fields.author).to.equal('Rao, Anil')
+    expect(entries[0].Fields.year).to.equal('2020')
+  })
+
+  it('still reads a malformed {\\} at the end of a field', function () {
+    const entries = new AdvancedReferenceIndex().parseEntries(
+      String.raw`@article{a, author = {Rao {\}}, title = {First {\}}}
+@article{b, title = {Second}}`
+    )
+    expect(entries.map(entry => entry.EntryKey)).to.deep.equal(['a', 'b'])
+    expect(entries[0].Fields.title).to.equal('First }')
+  })
+
   it('tries the LaTeX conversions only on fields with a backslash', function () {
     const conversions = Bib2Json.prototype.CHARCONV_
     let tried = 0

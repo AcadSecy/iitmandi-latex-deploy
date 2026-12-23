@@ -21,6 +21,13 @@ const FIELDS = [
 // an accented i (\'i, \'{i}) to \"{u} / \'{\i} so they convert as well.
 function normalizeAccents(content: string): string {
   return content
+    // Mendeley writes a literal } as {\}}. The parser would close the field
+    // there and lose the fields after it. A malformed {\} that ends a field
+    // or an entry is left for the parser, which handles it.
+    .replace(
+      /\{\\\}\}(?!\s*,\s*[\w-]+\s*=|\s*,?\s*\}\s*(?:@|$))/g,
+      '\\}'
+    )
     // These formatting commands otherwise become literal text in the parser.
     // The lookbehind leaves \\ (a line break) followed by the word alone.
     .replace(/(?<!\\)\\relax(?![A-Za-z])\s*/g, '')
