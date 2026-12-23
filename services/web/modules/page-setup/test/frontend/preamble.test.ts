@@ -476,10 +476,9 @@ describe('Page setup preamble', function () {
         '\\ifdefined\\foo\n\\textwidth=10cm\n\\fi',
         '\\textwidth=10cm \\newcommand{\\z}{\nZ}',
       ]) {
-        const after = applyPageSetup(
-          doc(`\\documentclass{article}\n${own}`),
-          { margin: '2cm' }
-        )
+        const after = applyPageSetup(doc(`\\documentclass{article}\n${own}`), {
+          margin: '2cm',
+        })
         expect(after).to.contain(own)
         expect(after).to.contain('\\geometry{margin=2cm}\n\\begin{document}')
       }
