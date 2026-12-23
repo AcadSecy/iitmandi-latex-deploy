@@ -93,9 +93,22 @@ describe('paste table: escaping', function () {
     )
   })
 
+  it('writes signs that pdfLaTeX has no character for', function () {
+    expect(escapeLatex('p<0.05')).to.equal('p\\textless{}0.05')
+    expect(escapeLatex('|x|>3')).to.equal(
+      '\\textbar{}x\\textbar{}\\textgreater{}3'
+    )
+    expect(escapeLatex('−3.5')).to.equal('$-$3.5')
+    expect(escapeLatex('x ≤ 5')).to.equal('x $\\leq$ 5')
+    expect(escapeLatex('σ₁ (m s⁻¹)')).to.equal('$\\sigma$$_{1}$ (m s$^{-1}$)')
+    // every font has these, and longer runs of Greek are words
+    expect(escapeLatex('m² ± 1 µm')).to.equal('m² ± 1 µm')
+    expect(escapeLatex('λόγος')).to.equal('λόγος')
+  })
+
   it('leaves other text alone', function () {
-    expect(escapeLatex('R and D: 50 (approx.) <ok> "q" é')).to.equal(
-      'R and D: 50 (approx.) <ok> "q" é'
+    expect(escapeLatex('R and D: 50 (approx.) ok "q" é')).to.equal(
+      'R and D: 50 (approx.) ok "q" é'
     )
   })
 

@@ -150,6 +150,7 @@ export default function InsertPlotModal({
       ...labels,
       path,
       separator: table.table.separator,
+      skip: table.table.skip,
       x: table.table.columns[xIndex],
       y: table.table.columns[yIndex],
     })
@@ -187,6 +188,10 @@ export default function InsertPlotModal({
         return t('plot_expression_brackets')
       case 'name':
         return t('plot_expression_name', { name: problem.name })
+      case 'multiply':
+        return t('plot_expression_multiply', { text: problem.text })
+      case 'incomplete':
+        return t('plot_expression_incomplete', { text: problem.text })
       default:
         return null
     }
