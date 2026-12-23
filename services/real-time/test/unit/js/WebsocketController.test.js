@@ -1360,6 +1360,32 @@ describe('WebsocketController', function () {
       })
     })
 
+    describe('for somebody who may only view', function () {
+      it('should mark the update, whatever the client says', function (ctx) {
+        ctx.client.ol_context.privilege_level = 'readOnly'
+        ctx.update.meta = { view_only: false }
+        ctx.WebsocketController.applyOtUpdate(
+          ctx.client,
+          ctx.doc_id,
+          ctx.update,
+          ctx.callback
+        )
+        expect(ctx.update.meta.view_only).to.equal(true)
+      })
+
+      it('should not mark the update of an editor', function (ctx) {
+        ctx.client.ol_context.privilege_level = 'readAndWrite'
+        ctx.update.meta = { view_only: true }
+        ctx.WebsocketController.applyOtUpdate(
+          ctx.client,
+          ctx.doc_id,
+          ctx.update,
+          ctx.callback
+        )
+        expect(ctx.update.meta).to.not.have.property('view_only')
+      })
+    })
+
     describe('unsuccessfully', function () {
       beforeEach(function (ctx) {
         ctx.client.disconnect = sinon.stub()

@@ -101,6 +101,27 @@ const UpdateManager = {
    * @param {string} docId
    * @param {Update} update
    */
+  /**
+   * Somebody who may only view the project can start a comment, and send their
+   * own again after a lost connection, but not move another person's comment.
+   */
+  _assertCanPlaceComments(update, ranges) {
+    if (!update.meta?.view_only) return
+    delete update.meta.view_only // only meant for this check
+
+    const threadIds = new Set(update.op.map(op => op.t))
+    const other = ranges?.comments?.find(
+      comment =>
+        threadIds.has(comment.op.t) &&
+        String(comment.metadata?.user_id) !== String(update.meta.user_id)
+    )
+    if (other) {
+      throw new Errors.NotAuthorizedError('not allowed to move this comment', {
+        threadId: other.op.t,
+      })
+    }
+  },
+
   async applyUpdate(projectId, docId, update) {
     const profile = new Profiler('applyUpdate', {
       project_id: projectId,
@@ -128,6 +149,7 @@ const UpdateManager = {
       if (type !== 'sharejs-text-ot') {
         throw new Errors.OTTypeMismatchError(type, 'sharejs-text-ot')
       }
+      UpdateManager._assertCanPlaceComments(update, ranges)
 
       const previousVersion = version
       const incomingUpdateVersion = update.v

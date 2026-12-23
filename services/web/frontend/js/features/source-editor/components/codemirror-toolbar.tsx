@@ -137,6 +137,14 @@ const Toolbar = memo(function Toolbar() {
     }
   }, [buildOverflow, languageName, listDepth, resizeRef, visual])
 
+  // Calculate it again once the button of the overflow menu is there: it takes
+  // room too, and without it the last button was cut off on some phones.
+  useEffect(() => {
+    if (overflowed && resizeRef.current) {
+      buildOverflow(resizeRef.current.element)
+    }
+  }, [buildOverflow, overflowed, resizeRef])
+
   // calculate overflow when toolbar content changes
   const observerRef = useRef<MutationObserver | null>(null)
   const handleToolbar = useCallback(
