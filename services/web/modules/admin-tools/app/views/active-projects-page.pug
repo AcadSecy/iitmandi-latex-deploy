@@ -1,0 +1,41 @@
+extends ../../../../app/views/layout-marketing
+
+block content
+	main#main-content.content.content-alt
+		.container
+			.page-header
+				h1 Active projects
+			p Projects open in the editor when this page was loaded.
+			.d-flex.flex-wrap.gap-3.mb-4
+				a.btn.btn-primary(href='/admin/active-projects') Refresh list
+				a.btn.btn-secondary(href='/admin') Admin panel
+			if projects.length
+				.table-responsive
+					table.table
+						caption.visually-hidden Projects open in the editor
+						thead
+							tr
+								th(scope='col') Project
+								th(scope='col') People
+								th(scope='col') Connections
+						tbody
+							each project in projects
+								//- One entry per person: a second tab is a second connection
+								- const people = project.activeUsers.filter((user, i, all) => all.findIndex(other => other.email === user.email && other.name === user.name) === i)
+								tr
+									th.text-break(scope='row')
+										= project.name
+										.small.fw-normal ID #{project.id}
+									td.text-break
+										ul.list-unstyled.mb-0
+											each user in people
+												li
+													if user.email
+														if user.name !== user.email
+															| #{user.name} 
+														a(href='mailto:' + user.email)= user.email
+													else
+														= user.name
+									td= project.connectionCount
+			else
+				p No projects are open in the editor.

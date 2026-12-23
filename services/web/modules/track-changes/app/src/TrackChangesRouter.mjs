@@ -6,16 +6,20 @@ export default {
   apply(webRouter) {
     logger.debug({}, 'Init track-changes router')
 
+    // The same rules as permissions-context.tsx in the editor: everyone in the
+    // project may comment, reviewers may also resolve and delete their own
+    // threads, and only editors may accept changes or decide for others.
+
     webRouter.post(
       '/project/:project_id/track_changes',
       AuthorizationMiddleware.blockRestrictedUserFromProject,
-      AuthorizationMiddleware.ensureUserCanReadProject,
+      AuthorizationMiddleware.ensureUserCanWriteProjectContent,
       TrackChangesController.trackChanges
     )
     webRouter.post(
       '/project/:project_id/doc/:doc_id/changes/accept',
       AuthorizationMiddleware.blockRestrictedUserFromProject,
-      AuthorizationMiddleware.ensureUserCanReadProject,
+      AuthorizationMiddleware.ensureUserCanWriteProjectContent,
       TrackChangesController.acceptChanges
     )
     webRouter.get(
@@ -51,25 +55,31 @@ export default {
     webRouter.delete(
       '/project/:project_id/thread/:thread_id/messages/:message_id',
       AuthorizationMiddleware.blockRestrictedUserFromProject,
-      AuthorizationMiddleware.ensureUserCanReadProject,
+      AuthorizationMiddleware.ensureUserCanWriteProjectContent,
       TrackChangesController.deleteMessage
+    )
+    webRouter.delete(
+      '/project/:project_id/thread/:thread_id/own-messages/:message_id',
+      AuthorizationMiddleware.blockRestrictedUserFromProject,
+      AuthorizationMiddleware.ensureUserCanReadProject,
+      TrackChangesController.deleteOwnMessage
     )
     webRouter.post(
       '/project/:project_id/doc/:doc_id/thread/:thread_id/resolve',
       AuthorizationMiddleware.blockRestrictedUserFromProject,
-      AuthorizationMiddleware.ensureUserCanReadProject,
+      AuthorizationMiddleware.ensureUserCanDeleteOrResolveThread,
       TrackChangesController.resolveThread
     )
     webRouter.post(
       '/project/:project_id/doc/:doc_id/thread/:thread_id/reopen',
       AuthorizationMiddleware.blockRestrictedUserFromProject,
-      AuthorizationMiddleware.ensureUserCanReadProject,
+      AuthorizationMiddleware.ensureUserCanDeleteOrResolveThread,
       TrackChangesController.reopenThread
     )
     webRouter.delete(
       '/project/:project_id/doc/:doc_id/thread/:thread_id',
       AuthorizationMiddleware.blockRestrictedUserFromProject,
-      AuthorizationMiddleware.ensureUserCanReadProject,
+      AuthorizationMiddleware.ensureUserCanDeleteOrResolveThread,
       TrackChangesController.deleteThread
     )
   }

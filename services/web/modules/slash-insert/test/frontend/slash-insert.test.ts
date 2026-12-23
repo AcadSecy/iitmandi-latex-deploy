@@ -38,6 +38,7 @@ import {
 } from '@/features/source-editor/extensions/editable'
 import {
   insertCite,
+  openCitationPicker,
   insertTable,
   wrapInDisplayMath,
 } from '@/features/source-editor/extensions/toolbar/commands'
@@ -309,7 +310,10 @@ describe('slash Figure project files', function () {
         })
       const original = '/Figure'
       const view = new EditorView({
-        state: cursorState(original, original.length, [history(), figureModal()]),
+        state: cursorState(original, original.length, [
+          history(),
+          figureModal(),
+        ]),
       })
       const screen = mount(
         true,
@@ -746,11 +750,8 @@ describe('slash insertion transactions', function () {
     })
   }
 
-  it('uses the real picker and undoes a confirmed citation including the query', async function () {
-    view = new EditorView({
-      state: cursorState('/Citation', 9, history({ newGroupDelay: 250 })),
-    })
-    const screen = render(
+  function renderPicker() {
+    return render(
       createElement(
         EditorViewContext.Provider,
         { value: { view, setView() {} } },
@@ -807,6 +808,13 @@ describe('slash insertion transactions', function () {
         )
       )
     )
+  }
+
+  it('uses the real picker and undoes a confirmed citation including the query', async function () {
+    view = new EditorView({
+      state: cursorState('/Citation', 9, history({ newGroupDelay: 250 })),
+    })
+    const screen = renderPicker()
     act(() => applyOption(view, 'Citation'))
     expect(view.state.doc.toString()).to.equal('\\cite{}')
     fireEvent.click(await screen.findByText('Sample reference'))
@@ -825,6 +833,85 @@ describe('slash insertion transactions', function () {
     } finally {
       clock.restore()
     }
+  })
+
+  it('inserts a citation from the toolbar before the selection with one Undo', async function () {
+    const doc = 'The quick fox'
+    view = new EditorView({ state: cursorState(doc, 4, history()) })
+    view.dispatch({ selection: { anchor: 4, head: 9 } })
+    const screen = renderPicker()
+    act(() => openCitationPicker())
+    expect(view.state.doc.toString()).to.equal(doc)
+    fireEvent.click(await screen.findByText('Sample reference'))
+    fireEvent.click(screen.getByRole('button', { name: 'Insert' }))
+    expect(view.state.doc.toString()).to.equal(
+      'The \\cite{sample2026}quick fox'
+    )
+    undo(view)
+    expect(view.state.doc.toString()).to.equal(doc)
+  })
+
+  it('keeps the citation it was opened on after an earlier search', async function () {
+    const doc = '\\cite{knuth1984, lamport1994}'
+    view = new EditorView({ state: cursorState(doc, 28, history()) })
+    const screen = renderPicker()
+    act(() => openCitationPicker())
+    fireEvent.change(await screen.findByLabelText(/^Search the .bib files/), {
+      target: { value: 'sample' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    view.dispatch({ selection: { anchor: 6, head: 15 } })
+    act(() => openCitationPicker())
+    await screen.findByText('Sample reference')
+    fireEvent.click(screen.getByRole('button', { name: 'Replace' }))
+    expect(view.state.doc.toString()).to.equal(doc)
+  })
+
+  it('leaves the document alone when the toolbar picker is cancelled', async function () {
+    view = new EditorView({ state: cursorState('Text', 4, history()) })
+    const screen = renderPicker()
+    act(() => openCitationPicker())
+    await screen.findByText('Sample reference')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(view.state.doc.toString()).to.equal('Text')
+    expect(undoDepth(view.state)).to.equal(0)
+  })
+
+  for (const { title, doc, anchor, head, expected } of [
+    {
+      title: 'a second citation right after one',
+      doc: '\\cite{other}',
+      anchor: 12,
+      head: 12,
+      expected: '\\cite{other}\\cite{sample2026}',
+    },
+    {
+      title: 'a key when the selection runs out of a citation',
+      doc: '\\cite{other} text',
+      anchor: 11,
+      head: 15,
+      expected: '\\cite{other, sample2026} text',
+    },
+  ]) {
+    it(`inserts ${title} from the toolbar`, async function () {
+      view = new EditorView({ state: cursorState(doc) })
+      view.dispatch({ selection: { anchor, head } })
+      const screen = renderPicker()
+      act(() => openCitationPicker())
+      fireEvent.click(await screen.findByText('Sample reference'))
+      fireEvent.click(screen.getByRole('button', { name: 'Insert' }))
+      expect(view.state.doc.toString()).to.equal(expected)
+    })
+  }
+
+  it('adds to the citation the cursor is in from the toolbar', async function () {
+    view = new EditorView({ state: cursorState('\\cite{other}', 11) })
+    const screen = renderPicker()
+    act(() => openCitationPicker())
+    fireEvent.click(await screen.findByText('Sample reference'))
+    fireEvent.click(screen.getByRole('button', { name: 'Insert' }))
+    expect(view.state.doc.toString()).to.equal('\\cite{other, sample2026}')
   })
 })
 
@@ -871,7 +958,12 @@ describe('slash popup transitions', function () {
     await waitFor(() => expect(completionStatus(view.state)).to.equal('active'))
   }
 
-  for (const label of ['Display math', 'Table', 'Figure', 'Citation'] as const) {
+  for (const label of [
+    'Display math',
+    'Table',
+    'Figure',
+    'Citation',
+  ] as const) {
     it(`redoes the full typed ${label} insertion through the editor keymap`, async function () {
       const query = label === 'Display math' ? '/Display' : `/${label}`
       let lastEvent: string | undefined
@@ -884,7 +976,8 @@ describe('slash popup transitions', function () {
         confirm = (event as CustomEvent).detail.insert
       }
       window.addEventListener(eventName, listener)
-      removeModalListener = () => window.removeEventListener(eventName, listener)
+      removeModalListener = () =>
+        window.removeEventListener(eventName, listener)
       view = new EditorView({
         state: cursorState('', 0, [
           history({ newGroupDelay: 250 }),
@@ -894,7 +987,8 @@ describe('slash popup transitions', function () {
           LaTeXLanguage.data.of({ autocomplete: slashInsert }),
           EditorView.updateListener.of(update => {
             for (const tr of update.transactions) {
-              if (tr.docChanged) lastEvent = tr.annotation(Transaction.userEvent)
+              if (tr.docChanged)
+                lastEvent = tr.annotation(Transaction.userEvent)
             }
           }),
         ]),
@@ -907,7 +1001,9 @@ describe('slash popup transitions', function () {
           userEvent: 'input.type',
         })
       }
-      await waitFor(() => expect(completionStatus(view.state)).to.equal('active'))
+      await waitFor(() =>
+        expect(completionStatus(view.state)).to.equal('active')
+      )
       view.contentDOM.dispatchEvent(
         new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
       )
@@ -924,12 +1020,7 @@ describe('slash popup transitions', function () {
             if (label === 'Figure') {
               snippet(
                 '\\begin{figure}\n\\includegraphics{example.png}\n\\end{figure}${}'
-              )(
-                target,
-                { label },
-                0,
-                0
-              )
+              )(target, { label }, 0, 0)
             } else {
               target.dispatch({
                 changes: { from: 6, insert: 'sample2026' },

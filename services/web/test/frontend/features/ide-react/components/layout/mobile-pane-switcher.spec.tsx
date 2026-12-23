@@ -121,3 +121,25 @@ describe('Mobile pane selection', function () {
     cy.get('output').should('have.text', 'files')
   })
 })
+
+describe('Connection notices on a phone', function () {
+  it('are on the screen and leave Files, Code and PDF free', function () {
+    cy.viewport(390, 844)
+    cy.mount(
+      <main id="ide-root">
+        <div className="global-alerts">
+          <div className="notification-list">
+            <div className="notification" role="alert">
+              Lost Connection
+            </div>
+          </div>
+        </div>
+      </main>
+    )
+    cy.findByRole('alert').should(([notice]) => {
+      const { top, bottom } = notice.getBoundingClientRect()
+      expect(bottom).to.be.at.most(844)
+      expect(top).to.be.above(422)
+    })
+  })
+})

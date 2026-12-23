@@ -318,6 +318,7 @@ jobs:
           test/unit/src/Compile/CompileManager.test.mjs
           modules/iitmandi-templates/test/unit/src
           modules/template-gallery/test/unit
+          modules/track-changes/test/unit
           modules/github-sync/test/unit
           test/unit/src/Email
           test/unit/src/Spelling
@@ -469,6 +470,7 @@ jobs:
           test/frontend/features/file-tree/util/filter-tree.test.ts
           test/frontend/features/file-tree/util/copy-path.test.ts
           modules/arxiv-export/test/frontend/arxiv-download.test.tsx
+          modules/handwriting-input/test/frontend/insert.test.ts
           modules/handwriting-input/test/frontend/recognition.test.ts
           modules/paste-table/test/frontend
           modules/bib-tidy/test/frontend

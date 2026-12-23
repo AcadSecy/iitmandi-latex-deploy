@@ -21,7 +21,7 @@ function parseTokens(
   return tokens
 }
 
-function openPickerIfInCite(view: EditorView): boolean {
+export function openPickerIfInCite(view: EditorView): boolean {
   try {
     const mainSel = view.state.selection.main
     const pos = mainSel.head

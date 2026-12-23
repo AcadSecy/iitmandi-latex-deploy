@@ -17,8 +17,10 @@ import { TemplateNameConflictError } from './TemplateErrors.mjs'
 import { fetchStreamWithResponse } from '@overleaf/fetch-utils'
 const TIMEOUT = 30000
 
-async function editTemplate({ templateId, updates }) {
+const EDITABLE_FIELDS = ['name', 'license', 'category', 'language', 'authorMD', 'descriptionMD']
 
+async function editTemplate({ templateId, updates: input }) {
+  const updates = _.pick(input, EDITABLE_FIELDS)
   validateTemplateInput(updates)
 
   const template = await Template.findById(templateId)
@@ -59,6 +61,10 @@ async function deleteTemplate({ templateId, version }) {
 
 async function createTemplateFromProject({ projectId, userId, templateSource }) {
   validateTemplateInput(templateSource)
+  // The build ID becomes a path segment of a compile service URL.
+  if (templateSource.build != null && !/^[0-9a-f]+-[0-9a-f]+$/.test(templateSource.build)) {
+    throw new OError('Invalid build ID', { status: 400 })
+  }
   let template = await Template.findOne({ name: templateSource.name }).exec()
 
   if (template && !templateSource.override) {
@@ -137,8 +143,12 @@ async function getTemplate(key, val) {
     return null
   }
 
-  const query = { [key]: val }
-  const template = await Template.findOne(query).exec()
+  if (!['_id', 'name'].includes(key) || typeof val !== 'string') {
+    logger.warn({ key }, 'Invalid key or val provided to getTemplate')
+    return null
+  }
+
+  const template = await Template.findOne({ [key]: val }).exec()
   if (!template) return null
 
   return _formatTemplateForPage(template)

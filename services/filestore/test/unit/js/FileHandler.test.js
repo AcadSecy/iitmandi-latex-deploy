@@ -47,9 +47,9 @@ describe('FileHandler', () => {
     }
     FileConverter = {
       promises: {
-        convert: sinon.stub().resolves(),
-        thumbnail: sinon.stub().resolves(),
-        preview: sinon.stub().resolves(),
+        convert: sinon.stub().resolves('/uploads/converted.png'),
+        thumbnail: sinon.stub().resolves('/uploads/converted.png'),
+        preview: sinon.stub().resolves('/uploads/converted.png'),
       },
     }
     KeyBuilder = {
@@ -228,6 +228,20 @@ describe('FileHandler', () => {
         await FileHandler.promises.getFile(bucket, key, { style: 'preview' })
         expect(FileConverter.promises.thumbnail).not.to.have.been.called
         expect(FileConverter.promises.preview).to.have.been.called
+      })
+
+      it('uses a file of its own for each style asked for at the same time', async () => {
+        await Promise.all(
+          ['thumbnail', 'preview'].map(style =>
+            FileHandler.promises.getFile(bucket, key, { style })
+          )
+        )
+        const names = LocalFileWriter.promises.writeStream.args.map(
+          ([, name]) => name
+        )
+        expect(names).to.have.length(2)
+        expect(names[0]).not.to.equal(names[1])
+        for (const name of names) expect(name.endsWith(key)).to.equal(true)
       })
     })
   })

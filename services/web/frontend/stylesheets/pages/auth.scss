@@ -89,3 +89,15 @@
     padding-bottom: 0;
   }
 }
+
+.login-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-04) var(--spacing-06);
+
+  a {
+    padding: var(--spacing-04) 0;
+  }
+}

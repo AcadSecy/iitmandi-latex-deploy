@@ -44,11 +44,11 @@ mixin loginForm
 				autocomplete='current-password'
 				required
 			)
-		.actions
+		.actions.login-actions
 			button.btn-primary.btn(type='submit' data-ol-disabled-inflight)
 				span(data-ol-inflight='idle') #{translate("login")}
 				span(hidden data-ol-inflight='pending') #{translate("logging_in")}…
-			a.float-end(href=passwordResetHref rel=passwordResetRel) #{translate("forgot_your_password")}?
+			a(href=passwordResetHref rel=passwordResetRel) #{translate("forgot_your_password")}?
 		if login_support_text && !oidcEnabled
 			hr
 			p.text-center !{login_support_text}

@@ -237,7 +237,7 @@ del.review-panel-content-highlight {
 
   .popover-body {
     overflow-y: auto;
-    max-height: calc(100vh - 180px);
+    max-height: calc(100dvh - 180px);
     display: flex;
     flex-direction: column;
     gap: var(--spacing-02);

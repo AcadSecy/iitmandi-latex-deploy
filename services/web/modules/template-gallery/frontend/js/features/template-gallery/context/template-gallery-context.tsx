@@ -9,7 +9,7 @@ import {
 } from 'react'
 import { Template } from '../../../../../types/template'
 import { GetTemplatesResponseBody, Sort } from '../types/api'
-import getMeta from '@/utils/meta'
+import getMeta, { Meta } from '@/utils/meta'
 import useAsync from '@/shared/hooks/use-async'
 import { getTemplates } from '../util/api'
 import sortTemplates from '../util/sort-templates'
@@ -19,6 +19,7 @@ export type TemplateGalleryContextValue = {
   visibleTemplates: Template[]
   totalTemplatesCount: number
   error: Error | null
+  isLoaded: boolean
   sort: Sort
   setSort: React.Dispatch<React.SetStateAction<Sort>>
   searchText: string
@@ -37,6 +38,7 @@ export function TemplateGalleryProvider({ children }: TemplateGalleryProviderPro
   const [loadedTemplates, setLoadedTemplates] = useState<Template[]>([])
   const [visibleTemplates, setVisibleTemplates] = useState<Template[]>([])
   const [totalTemplatesCount, setTotalTemplatesCount] = useState<number>(0)
+  const [isLoaded, setIsLoaded] = useState(false)
   const [sort, setSort] = useState<Sort>({
     by: 'lastUpdated',
     order: 'desc',
@@ -50,13 +52,17 @@ export function TemplateGalleryProvider({ children }: TemplateGalleryProviderPro
     runAsync,
   } = useAsync<GetTemplatesResponseBody>()
 
-  const category = getMeta('ol-templateCategory') || 'all'
+  // Not in the shared list of meta tags
+  const category = String(
+    getMeta('ol-templateCategory' as keyof Meta) || 'all'
+  )
 
   useEffect(() => {
     runAsync(getTemplates(sort, category))
       .then(data => {
         setLoadedTemplates(data.templates)
         setTotalTemplatesCount(data.totalSize)
+        setIsLoaded(true)
       })
       .catch(debugConsole.error)
       .finally(() => {
@@ -93,6 +99,7 @@ export function TemplateGalleryProvider({ children }: TemplateGalleryProviderPro
   const value = useMemo<TemplateGalleryContextValue>(
     () => ({
       error,
+      isLoaded,
       searchText,
       setSearchText,
       setSort,
@@ -102,6 +109,7 @@ export function TemplateGalleryProvider({ children }: TemplateGalleryProviderPro
     }),
     [
       error,
+      isLoaded,
       searchText,
       setSearchText,
       setSort,

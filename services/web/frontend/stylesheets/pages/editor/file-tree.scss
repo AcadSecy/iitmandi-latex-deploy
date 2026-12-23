@@ -44,6 +44,16 @@
   justify-content: space-between;
   height: 28px;
   margin: var(--spacing-02);
+  container-type: inline-size;
+}
+
+// The close button was cut off in the narrow panel of a tablet
+@container (max-width: 132px) {
+  .file-tree-toolbar-action-button {
+    min-width: 24px;
+    padding-left: 0;
+    padding-right: 0;
+  }
 }
 
 .file-tree-filter {
@@ -810,5 +820,23 @@
     border-radius: var(--border-radius-base);
     color: var(--content-primary);
     font-size: var(--font-size-03);
+  }
+}
+
+// The kinds of file go above the form on a phone, where the name field beside
+// them was too narrow to read.
+@include media-breakpoint-down(sm) {
+  .modal-new-file {
+    table,
+    tbody,
+    tr,
+    td {
+      display: block;
+      width: 100%;
+    }
+
+    .modal-new-file-mode {
+      min-height: 44px;
+    }
   }
 }

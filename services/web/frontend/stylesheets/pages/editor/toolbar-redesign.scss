@@ -259,3 +259,22 @@
 .ide-redesign-beta-button.btn.btn-secondary {
   @include editor-switcher-button;
 }
+
+// On a short screen, such as a phone held sideways, the last items of these
+// menus were out of reach. An open submenu would be cut off by the scrolling.
+@media (max-height: 700px) {
+  .ide-redesign-toolbar-menu-bar
+    > .dropdown
+    > .dropdown-menu:not(:has(.nested-menu-bar-menu)) {
+    max-height: calc(100dvh - 60px);
+    overflow-y: auto;
+  }
+}
+
+@media (max-height: 420px) {
+  .ide-redesign-toolbar-menu-bar .dropdown-item {
+    min-height: 28px;
+    padding-top: var(--spacing-02);
+    padding-bottom: var(--spacing-02);
+  }
+}

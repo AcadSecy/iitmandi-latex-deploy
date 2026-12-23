@@ -159,7 +159,7 @@ export const ToolbarItems: FC<{
                 <ToolbarButton
                   id="toolbar-cite"
                   label={t('toolbar_insert_citation')}
-                  command={commands.insertCite}
+                  command={commands.openCitationPicker}
                   icon="book_5"
                 />
               </div>

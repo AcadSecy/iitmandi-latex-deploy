@@ -68,7 +68,7 @@ function SettingsPageContent() {
             <OLCol lg={5}>
               <AccountInfoSection />
             </OLCol>
-            <OLCol lg={{ span: 5, offset: 1 }}>
+            <OLCol lg={{ span: 5, offset: 1 }} className="mt-4 mt-lg-0">
               <PasswordSection />
             </OLCol>
           </OLRow>

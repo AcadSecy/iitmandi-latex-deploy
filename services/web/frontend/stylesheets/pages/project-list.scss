@@ -220,7 +220,8 @@
 
 ul.project-list-filters {
   .subdued {
-    color: var(--content-disabled);
+    color: inherit;
+    font-weight: normal;
   }
 
   > li {
@@ -580,6 +581,12 @@ ul.project-list-filters {
       td:not(.dash-cell-actions) {
         padding-right: 55px;
       }
+
+      // No actions button to leave room for
+      &.no-projects td:not(.dash-cell-actions) {
+        padding-right: var(--spacing-05);
+        padding-left: var(--spacing-05);
+      }
     }
 
     .dash-cell-name,
@@ -692,6 +699,10 @@ ul.project-list-filters {
 form.project-search {
   .form-group {
     margin-bottom: 0;
+  }
+
+  .form-control {
+    text-overflow: ellipsis;
   }
 }
 

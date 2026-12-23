@@ -101,6 +101,11 @@ export const insertCite: Command = view => {
   return true
 }
 
+// Handled by the reference-picker module, which inserts the \cite.
+export const openCitationPicker = () => {
+  window.dispatchEvent(new CustomEvent('reference:openPicker'))
+}
+
 export const insertRef: Command = view => {
   const { state, dispatch } = view
   const pos = state.selection.main.anchor

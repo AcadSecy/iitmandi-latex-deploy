@@ -5,6 +5,7 @@ import {
   FC,
   useCallback,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import { useIdeReactContext } from '@/features/ide-react/context/ide-react-context'
@@ -208,6 +209,34 @@ export const OnlineUsersProvider: FC<React.PropsWithChildren> = ({
       }
     }, [])
   )
+
+  // After a lost connection the others see a new client without a position, so
+  // send it again. Twice, because the server ignores a position in a document
+  // that this client has not joined again yet.
+  const [joinCount, setJoinCount] = useState(0)
+  useEffect(() => {
+    const handleProjectJoined = () => setJoinCount(count => count + 1)
+    eventEmitter.on('project:joined', handleProjectJoined)
+    return () => {
+      eventEmitter.off('project:joined', handleProjectJoined)
+    }
+  }, [eventEmitter])
+
+  const latestPosition = useRef({ currentPosition, currentDocumentId })
+  latestPosition.current = { currentPosition, currentDocumentId }
+  useEffect(() => {
+    if (joinCount < 2) return // the first join of this page, not a return
+    const send = () => {
+      const { currentPosition, currentDocumentId } = latestPosition.current
+      socket.emit('clientTracking.updatePosition', {
+        row: currentPosition?.row,
+        column: currentPosition?.column,
+        doc_id: currentDocumentId,
+      })
+    }
+    const timers = [1000, 4000].map(delay => window.setTimeout(send, delay))
+    return () => timers.forEach(timer => window.clearTimeout(timer))
+  }, [joinCount, socket])
 
   // Send the latest position to other clients when currentPosition changes
   useEffect(() => {

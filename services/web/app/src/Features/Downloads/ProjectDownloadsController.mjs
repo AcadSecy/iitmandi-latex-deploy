@@ -91,7 +91,7 @@ const downloadMultipleProjectsFallbackSchema = z.object({
 
 // Keep in sync with the logic for PDF files in CompileController
 function getSafeProjectName(project) {
-  return project.name.replace(/[^\p{L}\p{Nd}]/gu, '_')
+  return project.name.replace(/[^\p{L}\p{M}\p{Nd}]/gu, '_')
 }
 
 async function _streamConvertedDocumentToResponse(
@@ -261,7 +261,7 @@ async function downloadFolder(req, res) {
       (error, stream) => (error ? reject(error) : resolve(stream))
     )
   })
-  const folderName = found.element.name.replace(/[^\p{L}\p{Nd}]/gu, '_')
+  const folderName = found.element.name.replace(/[^\p{L}\p{M}\p{Nd}]/gu, '_')
   prepareZipAttachment(res, `${getSafeProjectName(project)}-${folderName}.zip`)
   stream.pipe(res)
 }

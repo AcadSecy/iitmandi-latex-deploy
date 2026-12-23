@@ -25,7 +25,10 @@ export default function LoadMore() {
           </OLButton>
         </>
       ) : null}
-      <p>
+      {/* The table already says that there are no projects */}
+      <p
+        className={visibleProjects.length === 0 ? 'visually-hidden' : undefined}
+      >
         {hiddenProjectsCount > 0 ? (
           <>
             <span aria-live="polite">

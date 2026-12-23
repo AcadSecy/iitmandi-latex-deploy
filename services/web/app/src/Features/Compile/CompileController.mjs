@@ -761,9 +761,10 @@ const _CompileController = {
     )
   },
 
-  // Keep in sync with the logic for zip files in ProjectDownloadsController
+  // Keep in sync with the logic for zip files in ProjectDownloadsController.
+  // \p{M}: the vowel signs of Hindi and other scripts are marks, not letters.
   _getSafeProjectName(project) {
-    return project.name.replace(/[^\p{L}\p{Nd}]/gu, '_')
+    return project.name.replace(/[^\p{L}\p{M}\p{Nd}]/gu, '_')
   },
 
   async deleteAuxFiles(req, res) {

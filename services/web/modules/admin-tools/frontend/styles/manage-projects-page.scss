@@ -1,4 +1,9 @@
 .project-ds-nav-page {
+  .projects-owner-name {
+    flex-shrink: 0;
+    max-width: 50%;
+  }
+
   .manage-projects-page {
     .nav-item-projects {
       display: initial !important;

@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import ReferencePickerModal from './reference-picker-modal'
 import { useEditorViewContext } from '@/features/ide-react/context/editor-view-context'
+import { isolateHistory } from '@codemirror/commands'
+import { getBibkeyArgumentNode } from '@/features/source-editor/utils/tree-operations/ancestors'
+import { openPickerIfInCite } from '../extensions/reference-picker-keybinding'
 import { useReindexOnBibChange } from './reindex-on-bib-change'
 import type {
   ModalInsertion,
@@ -27,7 +30,21 @@ export default function ReferencePickerController() {
 
   const onApply = useCallback(
     (selectedKeys: string[]) => {
-      if (!view || from == null || to == null) return
+      if (!view) return
+
+      if (from == null || to == null) {
+        if (view.state.readOnly) return
+        const pos = view.state.selection.main.from
+        const cite = `\\cite{${selectedKeys.join(', ')}}`
+        view.dispatch({
+          changes: { from: pos, insert: cite },
+          // With no key chosen, leave the cursor between the braces
+          selection: { anchor: pos + cite.length - (selectedKeys.length ? 0 : 1) },
+          annotations: isolateHistory.of('full'),
+        })
+        view.focus()
+        return
+      }
 
       const apply = (target: InsertionTarget) => {
         if (target.state.readOnly) return
@@ -76,16 +93,18 @@ export default function ReferencePickerController() {
 
       if (detail.insertFrom == null) {
         if (!view) return
-        const pos = view.state.selection.main.head
-        const insertText = '\\cite{}'
-        view.dispatch({
-          changes: { from: pos, to: pos, insert: insertText }
-        })
-        const newFrom = pos + insertText.indexOf('{') + 1
-        setFrom(newFrom)
-        setTo(newFrom)
-        setBraceFrom(newFrom)
-        setBraceTo(newFrom)
+        const { from, to } = view.state.selection.main
+        const keys = getBibkeyArgumentNode(view.state, from)
+        if (keys && from > keys.from && from < keys.to) {
+          // A selection that runs out of the \cite would not open the picker
+          if (to >= keys.to) view.dispatch({ selection: { anchor: from } })
+          openPickerIfInCite(view)
+          return
+        }
+        setFrom(null)
+        setTo(null)
+        setBraceFrom(null)
+        setBraceTo(null)
         setInitialKeys([])
       } else {
         setFrom(detail.insertFrom)

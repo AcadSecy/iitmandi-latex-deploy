@@ -16,6 +16,12 @@
     }
   }
 
+  // Lines up with the other text pages
+  &.text-page .error-details {
+    max-width: none;
+    padding-inline: 0;
+  }
+
   .error-status {
     @include heading-lg;
 
@@ -26,7 +32,7 @@
   .error-description {
     @include heading-sm;
 
-    color: var(--content-disabled-dark);
+    color: var(--content-secondary);
     margin-bottom: var(--spacing-08);
   }
 
@@ -40,6 +46,7 @@
   .error-actions {
     margin-top: var(--spacing-11);
     display: flex;
+    flex-wrap: wrap;
     gap: var(--spacing-06);
   }
 

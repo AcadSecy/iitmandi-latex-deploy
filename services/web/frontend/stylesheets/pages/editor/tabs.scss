@@ -181,12 +181,21 @@
     border: none;
     color: var(--tab-text-color);
     cursor: pointer;
-    margin: 0;
+
+    // a 24px target that takes the room of the 16px icon
+    width: 24px;
+    height: 24px;
+    margin: -4px;
     padding: 0;
     display: flex;
     align-items: center;
     border-radius: 100%;
     justify-content: center;
+
+    // nothing reveals it on hover on a touch screen
+    @media (hover: none) {
+      opacity: 1;
+    }
 
     &:hover {
       background-color: var(--bg-secondary-themed);

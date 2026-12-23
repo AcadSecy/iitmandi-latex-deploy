@@ -18,7 +18,10 @@ import useEventListener from '@/shared/hooks/use-event-listener'
 import { FetchError, postJSON } from '@/infrastructure/fetch-json'
 import getMeta from '@/utils/meta'
 import { isolateHistory } from '@codemirror/commands'
+import { ensureSyntaxTree, language, syntaxTree } from '@codemirror/language'
+import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
+import type { SyntaxNode } from '@lezer/common'
 import { useCodeMirrorViewContext } from '@/features/source-editor/components/codemirror-context'
 import { loadMathJax } from '@/features/mathjax/load-mathjax'
 import {
@@ -27,6 +30,7 @@ import {
   Recognition,
   Stroke,
 } from '../recognition'
+import { wrapMath } from '../../../../equation-editor/frontend/js/equation-target'
 
 export const OPEN_HANDWRITING_EVENT = 'handwriting-input:open'
 
@@ -154,10 +158,69 @@ function HandwritingCanvas({
   )
 }
 
+// Output that opens its own math; matrices, cases, etc. still need wrapping
+const ownsMath =
+  /^(\$|\\\(|\\\[|\\begin\{(equation|align|alignat|flalign|gather|multline|eqnarray|displaymath|math)\*?\})/
+
+// Whether bare math at pos would be LaTeX text mode. Verbatim, comments and
+// command definitions are left alone.
+function needsMathDelimiters(state: EditorState, pos: number) {
+  if (state.facet(language)?.name !== 'latex') return false
+  // The whole document: math cut off where parsing stops looks like text
+  const tree =
+    ensureSyntaxTree(state, state.doc.length, 500) ?? syntaxTree(state)
+  // A comment with no newline after it ends at the cursor
+  if (
+    tree.resolveInner(pos, -1).name === 'Comment' &&
+    state.sliceDoc(pos - 1, pos) !== '\n'
+  ) {
+    return false
+  }
+  for (
+    let node: SyntaxNode | null = tree.resolveInner(pos, 0);
+    node;
+    node = node.parent
+  ) {
+    if (
+      node.type.is('$MathContainer') ||
+      [
+        'EquationEnvironment',
+        'EquationArrayEnvironment',
+        'VerbatimEnvironment',
+        'VerbContent',
+        'LstInlineContent',
+        'Comment',
+        'DefinitionArgument',
+      ].includes(node.name)
+    ) {
+      return false
+    }
+    // \text{} and friends switch back to text mode inside math
+    if (
+      node.name === 'TextArgument' &&
+      node.parent?.name === 'MathTextCommand'
+    ) {
+      return true
+    }
+    const command = node.getChild('CtrlSeq')
+    if (
+      command &&
+      state.sliceDoc(command.from, command.to) === '\\ensuremath'
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
 // One transaction, isolated in history, so a single Undo removes it
 export function insertLatex(view: EditorView, latex: string) {
+  const trimmed = latex.trim()
+  const wrap =
+    !ownsMath.test(trimmed) &&
+    needsMathDelimiters(view.state, view.state.selection.main.from)
   view.dispatch({
-    ...view.state.replaceSelection(latex),
+    ...view.state.replaceSelection(wrap ? wrapMath(trimmed, 'inline') : latex),
     annotations: isolateHistory.of('full'),
     scrollIntoView: true,
     userEvent: 'input',

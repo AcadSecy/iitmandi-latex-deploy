@@ -95,7 +95,8 @@ async function getTemplatePreview(req, res, next) {
     if (error.info?.status == 404) {
       return ErrorController.notFound(req, res, next)
     }
-    return res.status(error.info?.status || 400).json(error.info)
+    logger.warn({ error }, 'Failure fetching template preview')
+    return res.sendStatus(error.info?.status || 400)
   }
 }
 
