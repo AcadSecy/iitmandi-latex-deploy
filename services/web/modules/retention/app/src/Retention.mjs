@@ -19,23 +19,42 @@ async function getTrashTimes() {
   return await getCollectionInternal('trashTimes')
 }
 
-/** Note that a user moved a project to the trash, if they own it */
+function isInOwnersTrash(project) {
+  return (project?.trashed || []).some(userId =>
+    userId.equals(project.owner_ref)
+  )
+}
+
+/**
+ * Note that a user moves a project to the trash, if they own it. Called
+ * before the project is moved.
+ */
 async function recordTrashed(projectId, userId) {
   const project = await db.projects.findOne(
     { _id: new ObjectId(projectId) },
-    { projection: { owner_ref: 1 } }
+    { projection: { owner_ref: 1, trashed: 1 } }
   )
   if (!project?.owner_ref?.equals(userId)) return
   const trashTimes = await getTrashTimes()
+  const now = { trashedAt: new Date() }
   await trashTimes.updateOne(
     { projectId: project._id },
-    { $setOnInsert: { trashedAt: new Date() } },
+    // A project also leaves the trash when it is archived or when an admin
+    // takes it out, and neither removes the date. A date found for a project
+    // that is not in the trash is from an earlier stay there: start again.
+    isInOwnersTrash(project) ? { $setOnInsert: now } : { $set: now },
     { upsert: true }
   )
 }
 
-/** Forget the date when a project comes out of the trash */
-async function recordRestored(projectId) {
+/** Forget the date when the owner takes a project out of the trash */
+async function recordRestored(projectId, userId) {
+  const project = await db.projects.findOne(
+    { _id: new ObjectId(projectId) },
+    { projection: { owner_ref: 1 } }
+  )
+  // The project stays in the owner's trash when anyone else restores it
+  if (!project?.owner_ref?.equals(userId)) return
   const trashTimes = await getTrashTimes()
   await trashTimes.deleteOne({ projectId: new ObjectId(projectId) })
 }
@@ -82,10 +101,7 @@ async function expireTrashedProjects() {
       { _id: projectId },
       { projection: { owner_ref: 1, trashed: 1 } }
     )
-    const stillTrashed = (project?.trashed || []).some(userId =>
-      userId.equals(project.owner_ref)
-    )
-    if (stillTrashed) {
+    if (isInOwnersTrash(project)) {
       try {
         await ProjectDeleter.promises.deleteProject(projectId, {
           deleterUser: { _id: project.owner_ref },

@@ -76,6 +76,28 @@ describe('Retention', function () {
       expect(options).to.deep.equal({ upsert: true })
     })
 
+    it('keeps the date of a project that is in the trash already', async function (ctx) {
+      await ctx.Retention.recordTrashed(ctx.projectId.toString(), ctx.owner)
+      const [, update] = ctx.trashTimes.updateOne.firstCall.args
+      expect(Object.keys(update)).to.deep.equal(['$setOnInsert'])
+    })
+
+    it('starts again when the project had left the trash', async function (ctx) {
+      // trashed, then archived, then trashed again: the old date is still there
+      ctx.db.projects.findOne.resolves({
+        _id: ctx.projectId,
+        owner_ref: ctx.owner,
+        trashed: [ctx.collaborator],
+      })
+      await ctx.Retention.recordTrashed(ctx.projectId.toString(), ctx.owner)
+      const [, update] = ctx.trashTimes.updateOne.firstCall.args
+      expect(Object.keys(update)).to.deep.equal(['$set'])
+      expect(Date.now() - update.$set.trashedAt.getTime()).to.be.closeTo(
+        0,
+        1000
+      )
+    })
+
     it('ignores collaborators hiding a shared project', async function (ctx) {
       await ctx.Retention.recordTrashed(
         ctx.projectId.toString(),
@@ -87,10 +109,18 @@ describe('Retention', function () {
 
   describe('recordRestored', function () {
     it('forgets the trash date', async function (ctx) {
-      await ctx.Retention.recordRestored(ctx.projectId.toString())
+      await ctx.Retention.recordRestored(ctx.projectId.toString(), ctx.owner)
       expect(
         ctx.trashTimes.deleteOne.calledWith({ projectId: ctx.projectId })
       ).to.equal(true)
+    })
+
+    it('keeps the date when anyone but the owner restores it', async function (ctx) {
+      await ctx.Retention.recordRestored(
+        ctx.projectId.toString(),
+        ctx.collaborator
+      )
+      expect(ctx.trashTimes.deleteOne.called).to.equal(false)
     })
   })
 
