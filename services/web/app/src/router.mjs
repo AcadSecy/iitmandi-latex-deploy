@@ -1376,6 +1376,7 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
   }
 
   // Help links throughout the UI point here; see tools/branding/rewrite-help-links.mjs
+  AuthenticationController.addEndpointToLoginWhitelist('/learn')
   webRouter.get(['/learn', '/learn/*'], (req, res) => {
     res.render('general/help')
   })
