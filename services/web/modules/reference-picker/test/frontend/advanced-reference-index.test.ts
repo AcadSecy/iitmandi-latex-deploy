@@ -598,7 +598,9 @@ year = {2020}}
   })
 
   it('tries the LaTeX conversions only on fields with a backslash', function () {
-    const conversions = Bib2Json.prototype.CHARCONV_
+    const conversions = (
+      Bib2Json.prototype as unknown as { CHARCONV_: [RegExp, string][] }
+    ).CHARCONV_
     let tried = 0
     conversions.unshift([
       {
