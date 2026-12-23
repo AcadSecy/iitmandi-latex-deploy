@@ -46,7 +46,9 @@ describe('TemplateGalleryManager', function () {
       renderTemplateHtmlFields: vi.fn(),
       validateTemplateInput: vi.fn(),
     }))
-    vi.doMock('../../../app/src/CleanHtml.mjs', () => ({}))
+    vi.doMock('../../../app/src/CleanHtml.mjs', () => ({
+      cleanHtml: value => value,
+    }))
 
     ctx.Manager = (await import(MODULE_PATH)).default
   })
@@ -130,6 +132,31 @@ describe('TemplateGalleryManager', function () {
     it('queries by name', async function (ctx) {
       await ctx.Manager.getTemplate('name', 'Thesis')
       expect(ctx.Template.findOne).toHaveBeenCalledWith({ name: 'Thesis' })
+    })
+  })
+
+  describe('getCategoryTemplates', function () {
+    it('projects and returns each template category for gallery search', async function (ctx) {
+      ctx.Template.find = vi.fn(() => ({
+        exec: async () => [
+          {
+            _id: TEMPLATE_ID,
+            version: 1,
+            name: 'IIT Mandi Resume',
+            author: 'IIT Mandi LaTeX',
+            description: 'One-page resume for placements.',
+            category: '/templates/cv',
+            lastUpdated: new Date('2026-01-01T00:00:00.000Z'),
+          },
+        ],
+      }))
+
+      const result = await ctx.Manager.getCategoryTemplates({ category: 'all' })
+      expect(ctx.Template.find).toHaveBeenCalledWith(
+        {},
+        expect.objectContaining({ category: 1 })
+      )
+      expect(result.templates[0].category).to.equal('/templates/cv')
     })
   })
 

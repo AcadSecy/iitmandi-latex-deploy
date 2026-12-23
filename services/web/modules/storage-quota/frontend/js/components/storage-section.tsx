@@ -33,7 +33,7 @@ function LargestProjects() {
 
   return (
     <>
-      <h4 className="h5 mt-3">{t('storage_largest_projects')}</h4>
+      <h3 className="h5 mt-3">{t('storage_largest_projects')}</h3>
       <table className="table table-sm">
         <tbody>
           {largest.map(project => (
@@ -128,7 +128,9 @@ function StorageSection() {
 
   return (
     <>
-      <h3 id="storage">{t('storage')}</h3>
+      <h2 className="h3" id="storage">
+        {t('storage')}
+      </h2>
       {body}
       <hr />
     </>

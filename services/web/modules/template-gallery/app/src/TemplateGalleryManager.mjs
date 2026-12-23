@@ -164,7 +164,7 @@ async function getCategoryTemplates(reqQuery) {
   } = reqQuery || {}
 
   const query = (category === 'all') ? {} : { category : '/templates/' + category }
-  const projection = { _id : 1, version : 1, name : 1, author : 1, description : 1, lastUpdated : 1 }
+  const projection = { _id : 1, version : 1, name : 1, author : 1, description : 1, category : 1, lastUpdated : 1 }
   const allTemplates = await Template.find(query, projection).exec()
   const formattedTemplates = allTemplates.map(_formatTemplateForList)
   const sortedTemplates = _sortTemplates(formattedTemplates, { by, order })
@@ -197,6 +197,7 @@ function _formatTemplateForList(template) {
     name: template.name,
     author: cleanHtml(template.author, "plainText"),
     description: cleanHtml(template.description, "plainText"),
+    category: template.category,
     lastUpdated: template.lastUpdated,
   }
 }

@@ -28,7 +28,11 @@ import {
 import getMeta from '../../../utils/meta'
 import useAsync from '../../../shared/hooks/use-async'
 import { getProjects } from '../util/api'
-import sortProjects from '../util/sort-projects'
+import sortProjects, {
+  getValidSort,
+  SORT_STORAGE_KEY,
+} from '../util/sort-projects'
+import customLocalStorage from '../../../infrastructure/local-storage'
 import {
   getInitialNavigationState,
   getNavigationState,
@@ -141,8 +145,11 @@ export function ProjectListProvider({
 }: ProjectListProviderProps) {
   const location = useLocation()
   const prefetchedProjectsBlob = getMeta('ol-prefetchedProjectsBlob')
-  const [loadedProjects, setLoadedProjects] = useState<Project[]>(
-    prefetchedProjectsBlob?.projects ?? []
+  const [sort, setSort] = useState<Sort>(() =>
+    getValidSort(customLocalStorage.getItem(SORT_STORAGE_KEY))
+  )
+  const [loadedProjects, setLoadedProjects] = useState<Project[]>(() =>
+    sortProjects(prefetchedProjectsBlob?.projects ?? [], sort)
   )
   const [visibleProjects, setVisibleProjects] = useState<Project[]>([])
   const [maxVisibleProjects, setMaxVisibleProjects] =
@@ -155,10 +162,6 @@ export function ProjectListProvider({
   const [totalProjectsCount, setTotalProjectsCount] = useState<number>(
     prefetchedProjectsBlob?.totalSize ?? 0
   )
-  const [sort, setSort] = useState<Sort>({
-    by: 'lastUpdated',
-    order: 'desc',
-  })
   const [initialNavigationState] = useState<NavigationState>(() => {
     if (navigationMode !== 'filter-projects') {
       return { type: 'filter', filter: 'all' }
@@ -203,7 +206,7 @@ export function ProjectListProvider({
     setLoadProgress(40)
     runAsync(getProjects({ by: 'lastUpdated', order: 'desc' }))
       .then(data => {
-        setLoadedProjects(data.projects)
+        setLoadedProjects(sortProjects(data.projects, prevSortRef.current))
         setTotalProjectsCount(data.totalSize)
       })
       .catch(debugConsole.error)
@@ -215,9 +218,10 @@ export function ProjectListProvider({
   useEffect(() => {
     let filteredProjects = [...loadedProjects]
 
-    if (searchText.length) {
+    const trimmedSearch = searchText.trim().toLowerCase()
+    if (trimmedSearch.length) {
       filteredProjects = filteredProjects.filter(project =>
-        project.name.toLowerCase().includes(searchText.toLowerCase())
+        project.name.toLowerCase().includes(trimmedSearch)
       )
     }
 
@@ -285,6 +289,9 @@ export function ProjectListProvider({
   ])
 
   useEffect(() => {
+    if (prevSortRef.current !== sort) {
+      customLocalStorage.setItem(SORT_STORAGE_KEY, sort)
+    }
     prevSortRef.current = sort
   }, [sort])
 

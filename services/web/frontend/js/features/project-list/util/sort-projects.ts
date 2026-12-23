@@ -3,6 +3,35 @@ import { SortingOrder } from '../../../../../types/sorting-order'
 import { getOwnerName } from './project'
 import { Compare } from '../../../../../types/helpers/array/sort'
 
+export const SORT_STORAGE_KEY = 'project-list-sort'
+
+export const DEFAULT_SORT: Sort = {
+  by: 'lastUpdated',
+  order: 'desc',
+}
+
+const VALID_SORT_BY: ReadonlyArray<Sort['by']> = [
+  'title',
+  'owner',
+  'lastUpdated',
+]
+const VALID_SORT_ORDER: ReadonlyArray<SortingOrder> = ['asc', 'desc']
+
+export function getValidSort(value: unknown): Sort {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    const { by, order } = value as { by?: unknown; order?: unknown }
+    if (
+      typeof by === 'string' &&
+      (VALID_SORT_BY as ReadonlyArray<string>).includes(by) &&
+      typeof order === 'string' &&
+      (VALID_SORT_ORDER as ReadonlyArray<string>).includes(order)
+    ) {
+      return { by: by as Sort['by'], order: order as SortingOrder }
+    }
+  }
+  return DEFAULT_SORT
+}
+
 const order = (order: SortingOrder, projects: Project[]) => {
   return order === 'asc' ? [...projects] : projects.reverse()
 }

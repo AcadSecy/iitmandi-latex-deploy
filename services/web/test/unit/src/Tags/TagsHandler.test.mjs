@@ -124,6 +124,66 @@ describe('TagsHandler', function () {
         expect(resultTag.color).to.equal(ctx.tag.color)
       })
     })
+
+    describe('when rejectDuplicates is true', function () {
+      it('rejects a duplicate name ignoring case and outer spaces', async function (ctx) {
+        ctx.TagMock.expects('find')
+          .withArgs({ user_id: ctx.tag.user_id })
+          .once()
+          .resolves([{ _id: ctx.tagId, name: 'Some Name' }])
+
+        let error
+        try {
+          await ctx.TagsHandler.promises.createTag(
+            ctx.tag.user_id,
+            '  some name  ',
+            ctx.tag.color,
+            { rejectDuplicates: true }
+          )
+        } catch (err) {
+          error = err
+        }
+
+        ctx.TagMock.verify()
+        expect(error).to.exist
+        expect(error.name).to.equal('DuplicateNameError')
+        expect(error.info.existingName).to.equal('Some Name')
+      })
+
+      it('rejects with DuplicateNameError on mongo 11000 instead of returning the existing tag', async function (ctx) {
+        const duplicateKeyError = Object.assign(new Error('Duplicate'), {
+          code: 11000,
+        })
+        ctx.TagMock.expects('find')
+          .withArgs({ user_id: ctx.tag.user_id })
+          .once()
+          .resolves([])
+        ctx.TagMock.expects('create')
+          .withArgs(ctx.tag)
+          .once()
+          .throws(duplicateKeyError)
+        ctx.TagMock.expects('findOne')
+          .withArgs({ user_id: ctx.tag.user_id, name: ctx.tag.name })
+          .once()
+          .resolves(ctx.tag)
+
+        let error
+        try {
+          await ctx.TagsHandler.promises.createTag(
+            ctx.tag.user_id,
+            `  ${ctx.tag.name}  `,
+            ctx.tag.color,
+            { rejectDuplicates: true }
+          )
+        } catch (err) {
+          error = err
+        }
+
+        ctx.TagMock.verify()
+        expect(error).to.exist
+        expect(error.name).to.equal('DuplicateNameError')
+      })
+    })
   })
 
   describe('addProjectToTag', function () {
@@ -332,6 +392,89 @@ describe('TagsHandler', function () {
         expect(error).to.exist
         expect(error).to.have.property('message', 'Exceeded max tag length')
       })
+    })
+
+    describe('when rejectDuplicates is true', function () {
+      it('rejects renaming to another tag ignoring case and spaces', async function (ctx) {
+        const otherId = new ObjectId().toString()
+        ctx.TagMock.expects('find')
+          .withArgs({ user_id: ctx.userId })
+          .once()
+          .resolves([
+            { _id: ctx.tagId, name: 'Current' },
+            { _id: otherId, name: 'Other' },
+          ])
+
+        let error
+        try {
+          await ctx.TagsHandler.promises.renameTag(
+            ctx.userId,
+            ctx.tagId,
+            '  other  ',
+            { rejectDuplicates: true }
+          )
+        } catch (err) {
+          error = err
+        }
+
+        ctx.TagMock.verify()
+        expect(error).to.exist
+        expect(error.name).to.equal('DuplicateNameError')
+        expect(error.info.existingName).to.equal('Other')
+      })
+
+      it('allows changing only the case of the same tag', async function (ctx) {
+        ctx.TagMock.expects('find')
+          .withArgs({ user_id: ctx.userId })
+          .once()
+          .resolves([{ _id: ctx.tagId, name: 'Current' }])
+        ctx.TagMock.expects('updateOne')
+          .once()
+          .withArgs(
+            { _id: ctx.tagId, user_id: ctx.userId },
+            { $set: { name: 'current' } }
+          )
+          .resolves()
+
+        await ctx.TagsHandler.promises.renameTag(
+          ctx.userId,
+          ctx.tagId,
+          '  current  ',
+          { rejectDuplicates: true }
+        )
+        ctx.TagMock.verify()
+      })
+    })
+  })
+
+  describe('editTag', function () {
+    it('rejects editing to another tag ignoring case and spaces when rejectDuplicates is true', async function (ctx) {
+      const otherId = new ObjectId().toString()
+      ctx.TagMock.expects('find')
+        .withArgs({ user_id: ctx.userId })
+        .once()
+        .resolves([
+          { _id: ctx.tagId, name: 'Current' },
+          { _id: otherId, name: 'Other' },
+        ])
+
+      let error
+      try {
+        await ctx.TagsHandler.promises.editTag(
+          ctx.userId,
+          ctx.tagId,
+          'OTHER',
+          '#123456',
+          { rejectDuplicates: true }
+        )
+      } catch (err) {
+        error = err
+      }
+
+      ctx.TagMock.verify()
+      expect(error).to.exist
+      expect(error.name).to.equal('DuplicateNameError')
+      expect(error.info.existingName).to.equal('Other')
     })
   })
 })

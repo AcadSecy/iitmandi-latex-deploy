@@ -35,7 +35,12 @@ function ManageTemplateModal({
       id="publish-template-modal"
       // backdrop="static" will disable closing the modal by clicking
       // outside of the modal element
-      backdrop='static'
+      backdrop="static"
+      initialFocus={() =>
+        document.querySelector<HTMLElement>(
+          '#publish-template-modal #form-title'
+        ) ?? undefined
+      }
     >
       <ManageTemplateModalContent
         handleHide={onHide}
