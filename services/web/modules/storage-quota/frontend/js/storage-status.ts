@@ -27,13 +27,18 @@ export type ProjectSize = {
 const MB = 1024 * 1024
 const GB = 1024 * MB
 
+// Rounded first, so that 9.96 is "10" and not "10.0"
+function shorten(amount: number) {
+  const tenths = Math.round(amount * 10) / 10
+  return tenths < 10 ? tenths.toFixed(1) : String(Math.round(amount))
+}
+
 export function formatSize(bytes: number) {
-  if (bytes >= GB) {
-    const gb = bytes / GB
-    return `${gb < 10 ? gb.toFixed(1) : Math.round(gb)} GB`
-  }
   const mb = bytes / MB
-  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`
+  // 1023.6 MB would read as "1024 MB"
+  return Math.round(mb) >= 1024
+    ? `${shorten(bytes / GB)} GB`
+    : `${shorten(mb)} MB`
 }
 
 /** The share of what the user may use now, from 0 to 1, or null */

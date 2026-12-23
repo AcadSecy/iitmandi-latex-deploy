@@ -87,6 +87,26 @@ describe('StorageQuotaController', function () {
       expect(ctx.StorageQuota.addToUsage.called).to.equal(false)
     })
 
+    it('counts again before refusing, for an owner who has just made room', async function (ctx) {
+      ctx.StorageQuota.getStatus.resolves({
+        usedBytes: 499.5 * MB,
+        limitBytes: 500 * MB,
+      })
+      ctx.StorageQuota.getStatus
+        .withArgs('owner-1', { fresh: true })
+        .resolves({ usedBytes: 200 * MB, limitBytes: 500 * MB })
+      await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
+      expect(ctx.next.calledOnce).to.equal(true)
+      expect(ctx.StorageQuota.addToUsage.calledWith('owner-1', MB)).to.equal(
+        true
+      )
+    })
+
+    it('uses the kept figure while there is room, which is cheaper', async function (ctx) {
+      await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
+      sinon.assert.calledOnceWithExactly(ctx.StorageQuota.getStatus, 'owner-1')
+    })
+
     it('allows uploads for users without a limit', async function (ctx) {
       ctx.StorageQuota.getStatus.resolves({
         usedBytes: 9000 * MB,

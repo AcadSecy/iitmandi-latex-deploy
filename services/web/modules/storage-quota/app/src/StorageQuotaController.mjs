@@ -4,6 +4,13 @@ import SessionManager from '../../../../app/src/Features/Authentication/SessionM
 import ProjectGetter from '../../../../app/src/Features/Project/ProjectGetter.mjs'
 import StorageQuota from './StorageQuota.mjs'
 
+function isExceeded({ usedBytes, limitBytes }, incomingBytes) {
+  if (limitBytes == null) return false
+  return incomingBytes > 0
+    ? usedBytes + incomingBytes > limitBytes
+    : usedBytes >= limitBytes
+}
+
 /**
  * Whether adding `incomingBytes` would take the user past what they may use
  * right now (see StorageQuota.getStatus). When the size is not known up front
@@ -13,12 +20,17 @@ import StorageQuota from './StorageQuota.mjs'
  */
 async function wouldExceed(userId, incomingBytes) {
   try {
-    const { usedBytes, limitBytes } = await StorageQuota.getStatus(userId)
-    const exceeded =
-      limitBytes != null &&
-      (incomingBytes > 0
-        ? usedBytes + incomingBytes > limitBytes
-        : usedBytes >= limitBytes)
+    let exceeded = isExceeded(
+      await StorageQuota.getStatus(userId),
+      incomingBytes
+    )
+    if (exceeded) {
+      // The figure can be some minutes old, from before the user made room
+      exceeded = isExceeded(
+        await StorageQuota.getStatus(userId, { fresh: true }),
+        incomingBytes
+      )
+    }
     if (!exceeded) {
       await StorageQuota.addToUsage(userId, incomingBytes)
     }
