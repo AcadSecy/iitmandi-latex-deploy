@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMultipleSelection } from 'downshift'
 import SelectCollaborators, { ContactItem } from './select-collaborators'
@@ -39,6 +39,8 @@ export default function AddCollaborators({ readOnly }: { readOnly?: boolean }) {
     initialSelectedItems: [],
   })
 
+  const [inputValue, setInputValue] = useState('')
+
   return (
     <OLForm className="add-collabs">
       {isSharingUpdatesEnabled ? (
@@ -47,6 +49,8 @@ export default function AddCollaborators({ readOnly }: { readOnly?: boolean }) {
           options={nonMemberContacts || []}
           multipleSelectionProps={multipleSelectionProps}
           currentMemberEmails={currentMemberEmails}
+          inputValue={inputValue}
+          setInputValue={setInputValue}
           readOnly={readOnly}
           size="lg"
         />
@@ -58,6 +62,8 @@ export default function AddCollaborators({ readOnly }: { readOnly?: boolean }) {
               options={nonMemberContacts || []}
               multipleSelectionProps={multipleSelectionProps}
               currentMemberEmails={currentMemberEmails}
+              inputValue={inputValue}
+              setInputValue={setInputValue}
               readOnly={readOnly}
             />
             <OLFormText id="add-collaborator-help-text">
@@ -70,6 +76,7 @@ export default function AddCollaborators({ readOnly }: { readOnly?: boolean }) {
                 readOnly={readOnly}
                 multipleSelectionProps={multipleSelectionProps}
                 currentMemberEmails={currentMemberEmails}
+                inputValue={inputValue}
               />
             </div>
           </OLFormGroup>

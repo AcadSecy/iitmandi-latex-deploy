@@ -46,6 +46,8 @@ export default function SelectCollaborators({
   options,
   multipleSelectionProps,
   currentMemberEmails,
+  inputValue,
+  setInputValue,
   readOnly,
   size,
 }: {
@@ -53,12 +55,14 @@ export default function SelectCollaborators({
   options: Contact[]
   multipleSelectionProps: UseMultipleSelectionReturnValue<ContactItem>
   currentMemberEmails: string[]
+  inputValue: string
+  setInputValue: (inputValue: string) => void
   readOnly?: boolean
   size?: 'lg'
 }) {
   const isSharingUpdatesEnabled = useFeatureFlag('sharing-updates')
   const { t } = useTranslation()
-  const { setSuccessActionMessage } = useShareProjectContext()
+  const { setError, setSuccessActionMessage } = useShareProjectContext()
   const {
     getSelectedItemProps,
     getDropdownProps,
@@ -67,7 +71,6 @@ export default function SelectCollaborators({
     selectedItems,
   } = multipleSelectionProps
 
-  const [inputValue, setInputValue] = useState('')
   const [inviteSent, setInviteSent] = useState(false)
   const [inputErrors, setInputErrors] = useState<InputError[]>([])
 
@@ -218,6 +221,7 @@ export default function SelectCollaborators({
       isValidInput,
       focusInput,
       reset,
+      setInputValue,
       currentMemberEmails,
       t,
     ]
@@ -307,6 +311,9 @@ export default function SelectCollaborators({
                     onChange: e => {
                       setInputValue((e.target as HTMLInputElement).value)
                       setInviteSent(false)
+                      setError(error =>
+                        error === 'incomplete_email' ? undefined : error
+                      )
                     },
                     onClick: () => focusInput,
                     onKeyDown: event => {

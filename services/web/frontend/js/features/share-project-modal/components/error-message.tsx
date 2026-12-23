@@ -16,6 +16,9 @@ function ErrorMessage({ error }: Pick<ShareProjectContextValue, 'error'>) {
     case 'invalid_email':
       return <>{t('invalid_email')}</>
 
+    case 'incomplete_email':
+      return <>{t('enter_a_full_email_address')}</>
+
     case 'too_many_requests':
       return <>{t('too_many_requests')}</>
 

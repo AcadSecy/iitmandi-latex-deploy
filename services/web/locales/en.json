@@ -1019,6 +1019,7 @@
   "english_american": "English (American)",
   "english_british": "English (British)",
   "ensure_recover_account": "This will ensure that it can be used to recover your __appName__ account in case you lose access to your primary email address.",
+  "enter_a_full_email_address": "Enter a full email address",
   "enter_any_size_including_units_or_valid_latex_command": "Enter any size (including units) or valid LaTeX command",
   "enter_email_to_get_code": "Enter your email address to get a 6-digit confirmation code.",
   "enter_emails_separated_by_commas": "Enter emails separated by commas",

@@ -680,6 +680,45 @@ describe('<ShareProjectModal/>', function () {
     screen.getByText('An email address is invalid')
   })
 
+  it('asks for a full email address when the text is not one', async function () {
+    fetchMock.post('express:/project/:projectId/invite', {
+      invite: { _id: 'invite', email: 'friend@example.com' },
+    })
+    renderWithEditorContext(
+      <ShareProjectModal {...modalProps} />,
+      createContextProps()
+    )
+
+    const user = userEvent.setup()
+    const [input] =
+      await screen.findAllByLabelText<HTMLInputElement>('Add email address')
+    const submitButton = screen.getByRole('button', { name: 'Invite' })
+    await user.type(input, 'friend')
+    await user.click(submitButton)
+
+    screen.getByText('Enter a full email address')
+    expect(input.value).to.equal('friend')
+
+    // the message goes when the text is corrected
+    await user.type(input, '@example.com')
+    expect(screen.queryByText('Enter a full email address')).to.be.null
+
+    // nobody is invited while other text is still in the box
+    await user.type(input, ',other')
+    await user.click(submitButton)
+    screen.getByText('Enter a full email address')
+    expect(fetchMock.callHistory.called('express:/project/:projectId/invite'))
+      .to.be.false
+
+    fireEvent.change(input, { target: { value: '' } })
+    await user.click(submitButton)
+    await waitFor(() => {
+      expect(
+        fetchMock.callHistory.calls('express:/project/:projectId/invite')
+      ).to.have.length(1)
+    })
+  })
+
   it('displays a message when the collaborator limit is reached', async function () {
     fetchMock.get(`/project/${shareModalProjectDefaults._id}/tokens`, {})
     fetchMock.post(
