@@ -47,7 +47,8 @@ export default DocumentHelper = {
       // Previously /.*\\documentclass/ would totally lock up on lines of 500kb (data text files :()
       // This regex will only look from the start of the line, including whitespace so will return quickly
       // regardless of line length.
-      if (line.match(/^\s*\\documentclass/)) {
+      // \documentstyle is what documents from before 1994 have.
+      if (line.match(/^\s*\\document(?:class|style)/)) {
         return true
       }
     }
