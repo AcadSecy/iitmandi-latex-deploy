@@ -6,8 +6,10 @@ const INCLUDE = /\\include\s*\{([^{}]*)\}/g
 // allowed inside a name because students have files like "my chapter.tex".
 const SAFE_CHAPTER = /^[A-Za-z0-9_][A-Za-z0-9_\-. /]*$/
 
+// "\%" is a percent sign, but in "\\%" the "%" follows a line break and starts
+// a comment.
 function stripComment(line) {
-  return line.replace(/(^|[^\\])%.*$/, '$1')
+  return line.replace(/(^|[^\\])((?:\\\\)*)%.*$/, '$1$2')
 }
 
 /**
