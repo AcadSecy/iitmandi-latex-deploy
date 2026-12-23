@@ -153,6 +153,10 @@ if ((process.env.DOCKER_RUNNER || process.env.SANDBOXED_COMPILES) === 'true') {
       env: {
         HOME: '/tmp',
         CLSI: 1,
+        // The date that \today prints; UTC when unset
+        ...(process.env.COMPILE_TIMEZONE && {
+          TZ: process.env.COMPILE_TIMEZONE,
+        }),
       },
       socketPath: '/var/run/docker.sock',
       user: process.env.TEXLIVE_IMAGE_USER || 'www-data',

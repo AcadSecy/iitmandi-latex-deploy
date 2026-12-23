@@ -32,6 +32,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write # to sign the published image
     steps:
       - uses: actions/checkout@v5
 
@@ -272,6 +273,17 @@ jobs:
         if: env.PUBLISH == 'true'
         run: |
           docker push -q "$IMAGE:$GITHUB_SHA"
+          # Sign it as this workflow on this branch, and check the signature the
+          # way the server does. The server installs only what staging signed.
+          digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:$GITHUB_SHA" \
+            | sed -n "s#^$IMAGE@##p" | head -n 1)
+          cosign=$(python3 -c 'import sys; sys.path.insert(0, "deploy/server"); import deploy; print(deploy.COSIGN)')
+          docker run --rm -v "$HOME/.docker/config.json:/config.json:ro" -e DOCKER_CONFIG=/ \
+            -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            "$cosign" sign --yes "$IMAGE@$digest"
+          python3 -c 'import sys; sys.path.insert(0, "deploy/server"); import deploy; deploy.verify_signature(*sys.argv[1:])' \
+            "$digest" "$GITHUB_REF"
+          echo "signed $IMAGE@$digest"
           if [ "$GITHUB_REF" = refs/heads/staging ]; then
             docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:staging"
             docker push -q "$IMAGE:staging"

@@ -55,6 +55,7 @@ head -c 700000000 /dev/zero > large.bin 2> /dev/null
 report '[ "$(stat -c %s large.bin)" -le 536870912 ]' 'file size'
 rm -f large.bin notes.txt
 report '! touch /usr/local/probe 2> /dev/null' 'read only'
+report '[ "$(date +%z)" = +0530 ]' 'time in India'
 ln -s /var/lib/overleaf/data/leftovers-probe notes.txt
 ln -s /var/lib/overleaf/data/leftovers-probe output.chapter
 mv state.tmp state.tex
@@ -205,7 +206,7 @@ for turn in ("first", "second"):
     code, log = call("GET", outputs.get("output.log", {}).get("url", "/missing"))
     found = re.findall(rb"PROBE-(OK|BAD) ([a-z ]+)", log)
     step(f"what a document leaves behind stays harmless, {turn} compile",
-         result.get("status") == "success" and len(found) == 4 and all(r == b"OK" for r, _ in found),
+         result.get("status") == "success" and len(found) == 5 and all(r == b"OK" for r, _ in found),
          f"status {result.get('status')}, " + (", ".join(f"{r.decode()} {w.decode()}" for r, w in found) or f"HTTP {code}, no probe lines"))
 
 started = time.time()
