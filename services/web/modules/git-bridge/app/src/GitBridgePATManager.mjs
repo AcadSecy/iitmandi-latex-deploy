@@ -101,10 +101,10 @@ const GitBridgePATManager = {
 
     if (!objToken?.user_id) return null
 
-// does the user still exists and not deleted?
+// does the user still exists and not deleted or suspended?
 // tokens of a deleted user are not deleted until user expires
     const user = await db.users.findOne(
-      { _id: new ObjectId(objToken.user_id) },
+      { _id: new ObjectId(objToken.user_id), suspended: { $ne: true } },
       { projection: { _id: 1 } }
     )
 
