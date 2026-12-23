@@ -1,6 +1,7 @@
 import { expect } from 'chai'
 import LatexLogParser from '../../../../frontend/js/ide/log-parser/latex-log-parser'
 import BibLogParser from '../../../../frontend/js/ide/log-parser/bib-log-parser'
+import { parseMissingBibFiles } from '../../../../frontend/js/ide/log-parser/latexmk-output-parser'
 
 const fixturePath = '../../helpers/fixtures/logs/'
 const fs = require('fs')
@@ -515,6 +516,93 @@ describe('logParser', function () {
     expect(errors.map(x => [x.line, x.message, x.file])).to.deep.equal([
       [102, 'Undefined control sequence.', './main.tex'],
     ])
+  })
+
+  it('should not join a message to a line of 79 characters before it', function () {
+    const { warnings } = new LatexLogParser(
+      [
+        'This is pdfTeX',
+        'File: '.padEnd(79, 'a'),
+        "LaTeX Warning: Reference `fig:x' on page 1 undefined on input line 9.",
+      ].join('\n')
+    ).parse()
+    expect(warnings.map(x => [x.line, x.message])).to.deep.equal([
+      [9, "Reference `fig:x' on page 1 undefined on input line 9."],
+    ])
+  })
+
+  it('should read package errors that go on over several lines', function () {
+    const { errors } = new LatexLogParser(
+      [
+        'This is XeTeX',
+        '! Package fontspec Error: ',
+        '(fontspec)                The font "Nofont Sans" cannot be found; this may',
+        '(fontspec)                be but usually is not a fontspec bug.',
+        '',
+        'For immediate help type H <return>.',
+        ' ...                                              ',
+        '                                                  ',
+        'l.4 \\begin',
+        '          {document}',
+        '',
+      ].join('\n')
+    ).parse()
+    expect(errors.map(x => [x.line, x.message])).to.deep.equal([
+      [
+        4,
+        'Package fontspec Error: The font "Nofont Sans" cannot be found; this may be but usually is not a fontspec bug.',
+      ],
+    ])
+  })
+
+  it('should name the .bib file of a Biber syntax error', function () {
+    const { errors } = new BibLogParser(
+      [
+        '[0] Config.pm:329> INFO - This is Biber 2.22',
+        "[108] Biber.pm:4680> INFO - Looking for bibtex file 'my-refs.bib' for section 0",
+        "[110] bibtex.pm:1519> INFO - Found BibTeX data source 'my-refs.bib'",
+        '[113] Utils.pm:469> ERROR - BibTeX subsystem: /tmp/biber_tmp_qljJ/8fe4c9854184545302f21ebf0d47516c_12.utf8, line 3, syntax error: found "title"',
+        "[120] bibtex.pm:1519> INFO - Found BibTeX data source 'bib/more.bib'",
+        '[121] Utils.pm:469> ERROR - BibTeX subsystem: /tmp/biber_tmp_qljJ/01f4c9854184545302f21ebf0d47516c_12.utf8, line 8, syntax error: found "}"',
+      ].join('\n')
+    ).parse()
+    expect(errors.map(x => [x.file, x.line, x.message])).to.deep.equal([
+      ['my-refs.bib', '3', 'syntax error: found "title"'],
+      ['bib/more.bib', '8', 'syntax error: found "}"'],
+    ])
+  })
+
+  it('should say when BibTeX found no style or no citation', function () {
+    const { errors, warnings } = new BibLogParser(
+      [
+        'This is BibTeX, Version 0.99d (TeX Live 2026)',
+        'The top-level auxiliary file: output.aux',
+        'I found no \\citation commands---while reading file output.aux',
+        'I found no \\bibstyle command---while reading file output.aux',
+        '(There were 2 error messages)',
+      ].join('\n')
+    ).parse()
+    expect(errors).to.have.length(1)
+    expect(errors[0].message).to.include('\\bibliographystyle')
+    expect(warnings).to.have.length(1)
+    expect(warnings[0].message).to.include('\\nocite{*}')
+  })
+
+  it('should list the .bib files that latexmk did not find last', function () {
+    const run = names =>
+      [
+        'Latexmk: Found bibliography file(s):',
+        '  ./refs.bib',
+        'Bib file(s) not found in search path:',
+        ...names.map(name => `  ${name}`),
+        "Latexmk: applying rule 'pdflatex'...",
+      ].join('\n')
+    const files = output => parseMissingBibFiles(output).map(x => x.message)
+    expect(files(run(['a.bib', 'b.bib']))).to.have.length(2)
+    const last = files(run(['a.bib', 'b.bib']) + '\n' + run(['b.bib', 'b.bib']))
+    expect(last).to.have.length(1)
+    expect(last[0]).to.include('b.bib')
+    expect(files('Latexmk: All targets () are up-to-date')).to.be.empty
   })
 })
 

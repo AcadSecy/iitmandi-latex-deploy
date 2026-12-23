@@ -38,6 +38,25 @@ describe('bib-tidy formatter', function () {
     expect(keys).to.deep.equal(['alpha', 'b', 'Beta', 'beta', 'C'])
   })
 
+  it('keeps an entry named in crossref after the entries that name it', function () {
+    const src = [
+      '@inproceedings{zhang, crossref = {Conf20}}',
+      '@proceedings{conf20, title = {P}, crossref = "all"}',
+      '@book{All, title = {A}}',
+      '@inproceedings{asha, crossref = {conf20}}',
+      '@misc{loop, crossref = {loop}}',
+    ].join('\n')
+    const once = tidyBib(src).text
+    expect(entriesOf(once).map(e => e.key)).to.deep.equal([
+      'asha',
+      'loop',
+      'zhang',
+      'conf20',
+      'All',
+    ])
+    expect(tidyBib(once).changed).to.be.false
+  })
+
   it('can keep the original order', function () {
     const src = '@misc{b, n = 1}\n% note\n@misc{a, n = 2}\n'
     expect(tidyBib(src, { sort: false }).text).to.equal(
