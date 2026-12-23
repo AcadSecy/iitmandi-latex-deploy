@@ -11,14 +11,18 @@ block content
 				.col-lg-7
 					h1 Report a problem
 					if email
-						p Tell us what went wrong and what you were doing. The email opens in your email app, and you can change it before you send it.
-						form(method='get' action='/report-problem/email')
+						p Write it here. The button opens your email app with everything filled in, so you only have to press send.
+						form(method='post' action='/report-problem/email')
+							input(name='_csrf' type='hidden' value=csrfToken)
+							.mb-3
+								label.form-label(for='report-message') What went wrong, and what were you doing?
+								textarea.form-control#report-message(name='message' rows='7' maxlength=maxMessageLength required)
 							if details.page
 								input(type='hidden' name='page' value=page)
 								.form-check.mb-4
 									input.form-check-input#include-page(type='checkbox' name='include_page' value='1' checked)
 									label.form-check-label(for='include-page') Include a link to the page I was on
-							button.btn.btn-primary(type='submit') Write an email
+							button.btn.btn-primary(type='submit') Open in email app
 						p.mt-4
 							| No email app? Write to
 							|

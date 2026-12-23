@@ -51,11 +51,26 @@ function refererPath(referer) {
 
 // Mail clients and phones refuse very long links
 const MAX_MAILTO_LENGTH = 1900
+const MAX_MESSAGE_LENGTH = 1000
+
+// What the student typed: line breaks are kept, other control characters are not
+function cleanMessage(message) {
+  return typeof message === 'string'
+    ? message
+        .split(/\r\n|\r|\n/)
+        .map(line => line.replace(CONTROL_CHARS, ' '))
+        .join('\n')
+        .trim()
+        .slice(0, MAX_MESSAGE_LENGTH)
+    : ''
+}
 
 // RFC 6068: line breaks in a mailto body are CRLF
-function mailtoLink(email, details) {
+function mailtoLink(email, details, message = '') {
   const body = [
-    'What went wrong, and what were you doing when it happened?',
+    ...(message || 'What went wrong, and what were you doing when it happened?').split(
+      '\n'
+    ),
     '',
     '',
     '---',
@@ -69,6 +84,18 @@ function mailtoLink(email, details) {
   })
   // mail clients read "+" literally, so spaces must be %20
   return `mailto:${encodeURIComponent(email).replace('%40', '@')}?${query.toString().replace(/\+/g, '%20')}`
+}
+
+// Hindi and other scripts take up to nine times as much room in a link, so a
+// message can still be too long. It is then cut, with "..." to show where.
+function fittedMailtoLink(email, details, message) {
+  let link = mailtoLink(email, details, message)
+  const chars = Array.from(message)
+  while (link.length > MAX_MAILTO_LENGTH && chars.length > 0) {
+    chars.pop()
+    link = mailtoLink(email, details, chars.length ? chars.join('') + '...' : '')
+  }
+  return link
 }
 
 // Shared by the preview and the email, so the student sends what they saw. A
@@ -101,6 +128,7 @@ async function showReport(req, res) {
     page,
     email,
     details: await reportDetails(req, page, email),
+    maxMessageLength: MAX_MESSAGE_LENGTH,
   })
 }
 
@@ -111,11 +139,14 @@ async function sendReport(req, res) {
     res.status(503)
     return showReport(req, res)
   }
+  const fields = req.method === 'POST' ? req.body : req.query
   // Fitted with the page in, as the preview was, then the page is left out if
   // the student unticked it
-  const details = await reportDetails(req, cleanPage(req.query.page), email)
-  if (!req.query.include_page) details.page = ''
-  res.redirect(mailtoLink(email, details))
+  const details = await reportDetails(req, cleanPage(fields.page), email)
+  if (!fields.include_page) details.page = ''
+  res.redirect(
+    fittedMailtoLink(email, details, cleanMessage(fields.message))
+  )
 }
 
 export default {
