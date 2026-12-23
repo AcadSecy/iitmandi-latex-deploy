@@ -114,7 +114,11 @@ jobs:
       - name: Pin the compile image digest
         run: |
           ref=$(docker image inspect --format '{{if .RepoDigests}}{{index .RepoDigests 0}}{{end}}' "$BASE")
-          if [ -n "$ref" ]; then echo "BASE=$ref" >> "$GITHUB_ENV"; fi
+          # A pull request that changes the base builds it without publishing it,
+          # and a build cannot find an unpublished image by its digest.
+          if [ -n "$ref" ] && docker manifest inspect "$ref" > /dev/null; then
+            echo "BASE=$ref" >> "$GITHUB_ENV"
+          fi
 
       # AGPL-3.0: the image carries the source of this commit, served at /source
       - name: Source archive
