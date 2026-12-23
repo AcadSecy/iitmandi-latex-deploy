@@ -88,6 +88,15 @@ m = re.search(rb'name="ol-csrfToken" content="([^"]+)"', page)
 step("project list", code == 200 and m is not None, f"HTTP {code}")
 csrf = m.group(1).decode()
 
+# The styles and scripts are most of what a first visit downloads
+plain = []
+for asset in set(re.findall(rb'(?:src|href)="(/(?:js|stylesheets)/[^"]+\.(?:js|css))"', page)):
+    req = urllib.request.Request(base + asset.decode(), headers={"Accept-Encoding": "gzip"})
+    with opener.open(req, timeout=60) as r:
+        if r.headers.get("Content-Encoding") != "gzip" and len(r.read()) > 1000:
+            plain.append(asset.decode())
+step("styles and scripts are sent compressed", not plain, ", ".join(plain[:3]))
+
 code, body = call("POST", "/project/new", {"projectName": f"Smoke test {time.strftime('%Y-%m-%d %H:%M')}", "template": "example"})
 step("new project from the example", code == 200 and b"project_id" in body, f"HTTP {code} {body[:200]!r}")
 project = json.loads(body)["project_id"]
