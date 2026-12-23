@@ -4,29 +4,34 @@ block vars
 	- metadata = {title: 'Report a problem'}
 	- isWebsiteRedesign = true
 
-mixin reportDetails
-	dl
-		if details.page
-			dt Page
-			dd
-				code #{details.page}
-		dt Version of #{settings.appName}
-		dd
-			code #{details.version}
-		dt Browser
-		dd
-			code #{details.browser}
+mixin messageField
+	.mb-3
+		label.form-label(for='report-message') What went wrong, and what were you doing?
+		textarea.form-control#report-message(
+			name='message'
+			rows='7'
+			maxlength=maxMessageLength
+			aria-describedby=sendsMail ? false : 'report-message-help'
+			required
+		)
+		if !sendsMail
+			.form-text#report-message-help Up to #{maxMessageLength} characters, fewer in Hindi. If your text ends in "..." in the email, add the rest there.
+
+mixin pageField
 	if details.page
 		input(type='hidden' name='page' value=page)
-		.form-check.mb-3
+		.form-check.mb-4
 			input.form-check-input#include-page(type='checkbox' name='include_page' value='1' checked)
-			label.form-check-label(for='include-page') Include the link to this page. Leave it out if the page is a project you would rather not share.
+			label.form-check-label.text-break(for='include-page') Include a link to the page I was on: #{details.page}
+
+mixin whatElseIsSent
+	p.mb-0 The email also says which version of #{settings.appName} and which browser you use. Nothing from your files is included.
 
 block content
 	main#main-content.content
 		.container
-			.row
-				.col.text-page
+			.row.gx-lg-5.gy-4.py-4
+				.col-lg-7
 					h1 Report a problem
 					if sendsMail
 						form(
@@ -38,19 +43,12 @@ block content
 							div(data-ol-not-sent)
 								p Write to the people who run #{settings.appName}. Your message goes to them by email.
 								+formMessagesNewStyle
-								input(type='hidden' name='_csrf' value=csrfToken)
-								.form-group.mb-3
-									label.form-label(for='report-message') What went wrong, or what do you need?
-									textarea.form-control#report-message(
-										name='message'
-										rows='8'
-										required
-										maxlength=maxMessageLength
-									)
+								input(name='_csrf' type='hidden' value=csrfToken)
+								+messageField
 								if reporter
 									p Replies go to #[strong #{reporter}].
 								else
-									.form-group.mb-3
+									.mb-3
 										label.form-label(for='report-email') Your email address, for the reply
 										input.form-control#report-email(
 											name='email'
@@ -58,8 +56,7 @@ block content
 											autocomplete='email'
 											required
 										)
-								p These details are sent too. Nothing from your files is included.
-								+reportDetails
+								+pageField
 								button.btn.btn-primary(type='submit' data-ol-disabled-inflight)
 									span(data-ol-inflight='idle') Send
 									span(hidden data-ol-inflight='pending') Sending…
@@ -70,24 +67,43 @@ block content
 											p Your message was sent. The reply comes by email.
 								p.mt-3
 									a(href='/') Back to #{settings.appName}
-						p.mt-3
+						p.mt-4
 							| You can also write to
 							|
 							a(href='mailto:' + encodeURIComponent(email).replace('%40', '@')) #{email}
 							| .
+						+whatElseIsSent
+					else if email
+						p Write it here. The button opens your email app with everything filled in, so you only have to press send.
+						form(method='post' action='/report-problem/email')
+							input(name='_csrf' type='hidden' value=csrfToken)
+							+messageField
+							+pageField
+							button.btn.btn-primary(type='submit') Open in email app
+						p.mt-4
+							| No email app? Write to
+							|
+							a(href='mailto:' + encodeURIComponent(email).replace('%40', '@')) #{email}
+							| .
+						+whatElseIsSent
 					else
-						if email
-							p
-								| Your email app opens a message to #{email} with the details below filled in. Nothing from your files is included. Add what went wrong and what you were doing, change anything you like, then send it.
-						else
-							p.alert.alert-warning(role='alert')
-								| Support email is not available yet. Contact the Institute's IT support team to report the problem. The details below can help you describe it.
-						form(method='get' action='/report-problem/email')
-							+reportDetails
-							button.btn.btn-primary(type='submit' disabled=!email) Write an email
-						if email
-							p.mt-3
-								| If no email app opens, write to
-								|
-								a(href='mailto:' + encodeURIComponent(email).replace('%40', '@')) #{email}
-								| .
+						p.alert.alert-warning(role='alert')
+							| Support email is not available yet. Contact the Institute's IT support team to report the problem.
+				.col-lg-5
+					if getSessionUser()
+						.border.rounded-3.p-4.mb-4
+							h2.h4 Quick answers
+							ul.list-unstyled.mb-0
+								li.py-2
+									a(href='/learn#compile-errors') Fixing compile errors
+								li.py-2
+									a(href='/learn#compile-time') Long documents and compile time
+								li.py-2
+									a(href='/learn#sharing') Sharing and collaborating
+								li.py-2
+									a(href='/learn#storage') Storage space
+								li.py-2
+									a(href='/learn') All help topics
+					.border.rounded-3.p-4
+						h2.h4 About #{settings.appName}
+						p.mb-0 A shared LaTeX editor for students, researchers and staff of IIT Mandi. It was proposed by the UG Academic Council and runs on the Institute's own servers.

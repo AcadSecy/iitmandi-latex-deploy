@@ -33,6 +33,8 @@ export default {
       ReportProblemController.submitReport
     )
     webRouter.get('/report-problem/email', ReportProblemController.sendReport)
+    // The form posts, so that what people type stays out of the access logs
+    webRouter.post('/report-problem/email', ReportProblemController.sendReport)
 
     // The footer shows on the login page too, so people who cannot log in
     // find the link. Footer links set in OVERLEAF_LEFT_FOOTER stay first.

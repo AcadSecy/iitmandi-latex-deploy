@@ -70,7 +70,7 @@
       font-weight: bold;
     }
     .duplicate-key-warning {
-      font-size: 0.875em;
+      font-size: var(--font-size-02);
       overflow-wrap: anywhere;
 
       .material-symbols {

@@ -512,6 +512,15 @@ const hints: { [ruleId: string]: LogHint } = {
       </>
     ),
   },
+  hint_unicode_character: {
+    formattedContent: () => (
+      <>
+        pdfLaTeX cannot print these characters. For Hindi and other scripts, set
+        the compiler to XeLaTeX or LuaLaTeX in the project settings and use a
+        font that supports the script (for example Noto Sans Devanagari).
+      </>
+    ),
+  },
   hint_missing_character_there_is_no_in_font: {
     formattedContent: () => (
       <>

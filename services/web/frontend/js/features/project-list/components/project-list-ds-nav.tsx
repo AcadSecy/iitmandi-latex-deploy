@@ -96,7 +96,6 @@ export function ProjectListDsNav() {
             <div className="project-ds-nav-main">
               {error ? <DashApiError /> : ''}
               <UserNotifications />
-              {showTrashHeader && <TrashRetentionNotice />}
               <main aria-labelledby="main-content">
                 <div className="project-list-header-row">
                   {showTrashHeader ? (
@@ -130,6 +129,7 @@ export function ProjectListDsNav() {
                     </div>
                   </div>
                 </div>
+                {showTrashHeader && <TrashRetentionNotice />}
                 {showTrashHeader && <TrashPageTabs activeTab="projects" />}
                 {isSharedWorkspaceEnabled &&
                 selectedTagId === undefined &&

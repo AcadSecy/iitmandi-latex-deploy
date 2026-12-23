@@ -278,6 +278,59 @@ describe('ReportProblemController', function () {
       expect(ctx.res.redirectedTo).not.toContain('+')
     })
 
+    it('puts the message typed on the page into the email', async function (ctx) {
+      ctx.req.method = 'POST'
+      ctx.req.body = {
+        message: 'PDF is blank & stuck\r\nसूची\tगायब',
+        page: '/project/abc123',
+        include_page: '1',
+      }
+      const body = (await ctx.send()).searchParams.get('body')
+
+      expect(body).toMatch(/^PDF is blank & stuck\r\nसूची गायब\r\n/)
+      expect(body).not.toContain('What went wrong')
+      expect(body).toContain('page: https://latex.example.com/project/abc123')
+    })
+
+    it('cuts a message that would make the link too long', async function (ctx) {
+      ctx.req.method = 'POST'
+      ctx.req.body = { message: 'क'.repeat(1000) }
+      const body = (await ctx.send()).searchParams.get('body')
+
+      expect(ctx.res.redirectedTo.length).toBeLessThanOrEqual(1900)
+      expect(body).toMatch(/^क{50,}\.\.\.\r\n/)
+      expect(body).toContain('version: 0123456789ab')
+    })
+
+    it('leaves out a page link that is too long, and keeps the message', async function (ctx) {
+      ctx.req.method = 'POST'
+      ctx.req.body = {
+        message: 'PDF is blank',
+        page: '/' + 'क'.repeat(199),
+        include_page: '1',
+      }
+      const body = (await ctx.send()).searchParams.get('body')
+
+      expect(ctx.res.redirectedTo.length).toBeLessThanOrEqual(1900)
+      expect(body).toMatch(/^PDF is blank\r\n/)
+      expect(body).not.toContain('page:')
+    })
+
+    it('does not take a message from the address', async function (ctx) {
+      ctx.req.query = { message: 'typed text' }
+      const body = (await ctx.send()).searchParams.get('body')
+
+      expect(body).not.toContain('typed text')
+    })
+
+    it('ignores a message that is not text', async function (ctx) {
+      ctx.req.method = 'POST'
+      ctx.req.body = { message: ['a', 'b'] }
+      const body = (await ctx.send()).searchParams.get('body')
+
+      expect(body).toMatch(/^What went wrong/)
+    })
+
     it('leaves the page out when the student unticks it', async function (ctx) {
       ctx.req.query = { page: '/project/abc123' }
       const body = (await ctx.send()).searchParams.get('body')
