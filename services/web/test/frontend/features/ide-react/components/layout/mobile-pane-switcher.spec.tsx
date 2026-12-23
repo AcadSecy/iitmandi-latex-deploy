@@ -70,7 +70,7 @@ describe('Mobile pane selection', function () {
         expect(button[0].getBoundingClientRect().width).to.be.at.least(44)
       })
       cy.get('.ide-redesign-inner').then(group => {
-        cy.contains(`${label} content`).then(panel => {
+        cy.contains<HTMLElement>(`${label} content`).then(panel => {
           expect(panel[0].getBoundingClientRect().width).to.be.closeTo(
             group[0].getBoundingClientRect().width,
             1
