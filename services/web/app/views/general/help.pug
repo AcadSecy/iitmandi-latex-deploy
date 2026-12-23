@@ -6,6 +6,15 @@ block vars
 
 block content
 	- const hasStorageQuota = settings.storageQuota && settings.storageQuota.defaultMB > 0
+	- const compileTimeoutSeconds = settings.defaultFeatures && settings.defaultFeatures.compileTimeout
+	-
+		const formatQuotaMB = mb => {
+			if (mb >= 1024) {
+				const gb = mb / 1024
+				return `${gb < 10 ? gb.toFixed(1) : Math.round(gb)} GB`
+			}
+			return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`
+		}
 	- const hasAskAi = settings.askAi && (settings.askAi.url || (settings.askAi.managed && settings.askAi.managed.mode !== 'off'))
 	- const hasHandwriting = settings.handwriting && settings.handwriting.enabled
 	- const hasWaitingRoom = settings.editorPlaces && settings.editorPlaces.limit > 0
@@ -56,7 +65,10 @@ block content
 
 					h2.h3#first-project Start your first project
 					ol
-						li Sign in using the account provided for #{settings.appName}.
+						if settings.oidc && settings.oidc.enable
+							li Sign in with your IIT Mandi Google account.
+						else
+							li Sign in using the account provided for #{settings.appName}.
 						li Click <strong>New project</strong> (on your first visit, <strong>Create a new project</strong>), then <strong>Blank project</strong>. Give the project a name.
 						li Type in the editor on the left. A LaTeX file is plain text; the commands in it start with a backslash, such as <code>\section{Introduction}</code>.
 						li Click <strong>Recompile</strong>. The PDF appears on the right.
@@ -278,7 +290,10 @@ block content
 					h2.h3#compile-time Long documents and compile time
 					ul
 						li
-							| Every compile has a time limit.
+							if compileTimeoutSeconds > 0
+								| Every compile has a time limit of #{compileTimeoutSeconds} seconds.
+							else
+								| Every compile has a time limit.
 							if settings.compileQueue && settings.compileQueue.slots > 0 && settings.compileQueue.turnMs > 0
 								|
 								| While others are waiting, a long compile pauses every #{Math.round(settings.compileQueue.turnMs / 1000)} seconds and carries on when a slot is free, so a thesis still compiles when the server is busy. Time spent paused does not count towards the limit.
@@ -387,10 +402,10 @@ block content
 						h2.h3#storage Storage space
 						ul
 							li
-								| Each account has #{settings.storageQuota.defaultMB} MB for the files and documents in the projects it owns, including archived projects and projects in the trash. Projects shared with you count towards their owner's space, not yours.
+								| Each account has #{formatQuotaMB(settings.storageQuota.defaultMB)} for the files and documents in the projects it owns, including archived projects and projects in the trash. Projects shared with you count towards their owner's space, not yours.
 							if settings.storageQuota.maxMB > settings.storageQuota.defaultMB
 								li
-									| Those #{settings.storageQuota.defaultMB} MB are always yours, and you are not stopped there: while the server has room, you can use up to #{settings.storageQuota.maxMB} MB. If the server runs low on space, people using more than #{settings.storageQuota.defaultMB} MB are asked to free some before adding files.
+									| Those #{formatQuotaMB(settings.storageQuota.defaultMB)} are always yours, and you are not stopped there: while the server has room, you can use up to #{formatQuotaMB(settings.storageQuota.maxMB)}. If the server runs low on space, people using more than #{formatQuotaMB(settings.storageQuota.defaultMB)} are asked to free some before adding files.
 							li
 								| The project list and your account settings show how much you are using, and the settings list your largest projects. Earlier versions kept in a project's history don't count.
 							li
