@@ -814,4 +814,46 @@ describe('LatexLinter', function () {
       },
     ])
   })
+
+  describe('text that LaTeX does not read', function () {
+    const valid: Record<string, string> = {
+      'a comment environment':
+        '\\begin{comment}\n$ { \\begin{x}\n\\end{comment}\na',
+      'code in an environment of its own':
+        '\\lstnewenvironment{py}{}{}\n\\begin{py}\nd = {"a_b": 1  # $\n\\end{py}',
+      '\\newenvironment around \\verbatim':
+        '\\newenvironment{out}{\\verbatim}{\\endverbatim}\n\\begin{out}\n$ {\n\\end{out}',
+      'a file written with filecontents':
+        '\\begin{filecontents*}{a.csv}\nx_1,$\n\\end{filecontents*}',
+      '\\lstinline and \\verb': '\\lstinline|a_b{| and \\verb|50% {$|',
+      '\\iffalse up to its own \\fi':
+        '\\iffalse $ \\ifx a b { \\fi \\begin{x} \\fi\n\\section{A}',
+      'notes after the end of the document':
+        '\\begin{document}\na\n\\end{document}\n$ { \\begin{x}',
+      'LaTeX3 names':
+        '\\ExplSyntaxOn\n\\tl_new:N \\l_my_tl\n\\ExplSyntaxOff\na',
+      '_ with the underscore package': '\\usepackage[strings]{underscore}\na_b',
+      'a column in maths': '\\begin{tabular}{>{$}c<{$}}x_1\\end{tabular}',
+      '\\NewDocumentEnvironment':
+        '\\NewDocumentEnvironment{q}{O{} m}\n{\\begin{quote}#2}\n{\\end{quote}}',
+    }
+    for (const [name, text] of Object.entries(valid)) {
+      it(`should accept ${name}`, function () {
+        assert.deepEqual(Parse(text).errors, [])
+      })
+    }
+
+    it('should still find mistakes after it, in the right place', function () {
+      const text = '\\begin{comment}\n$ {\n\\end{comment}\n\\verb|%| a_b'
+      const { errors } = Parse(text)
+      assert.equal(errors.length, 1)
+      assert.equal(errors[0].startPos, text.indexOf('_'))
+      assert.equal(errors[0].row, 3)
+    })
+
+    it('should report an environment that is not closed', function () {
+      const { errors } = Parse('\\begin{lstlisting}\na = {}')
+      assert.equal(errors.length, 1)
+    })
+  })
 })

@@ -546,6 +546,7 @@ const mathTextCommands = new Set(['\\text', '\\tag', '\\textrm', '\\intertext'])
 
 const otherKnowncommands = {
   '\\hbox': HboxCtrlSeq,
+  '\\mbox': HboxCtrlSeq,
   '\\title': TitleCtrlSeq,
   '\\author': AuthorCtrlSeq,
   '\\affil': AffilCtrlSeq,
