@@ -225,7 +225,7 @@ BibtexParser.prototype.processEntry_ = function () {
 
       // Convert Latex/Bibtex special characters to UTF-8 equivalents
       // (every pattern starts with a backslash)
-      for (let i = 0; i < this.CHARCONV_.length && raw.includes('\\'); i++) {
+      for (let i = 0; i < this.CHARCONV_.length && raw.indexOf('\\') !== -1; i++) {
         const re = this.CHARCONV_[i][0]
         const rep = this.CHARCONV_[i][1]
         raw = raw.replace(re, rep)

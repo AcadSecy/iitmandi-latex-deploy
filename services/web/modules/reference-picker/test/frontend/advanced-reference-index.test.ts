@@ -1,3 +1,4 @@
+import { transformFileSync } from '@babel/core'
 import { expect } from 'chai'
 import { createElement, Fragment } from 'react'
 import { render } from '@testing-library/react'
@@ -595,6 +596,21 @@ year = {2020}}
       ['c', '2022'],
       ['d', '2023'],
     ])
+  })
+
+  it('builds the parser without polyfill imports, which would drop its CommonJS export', function () {
+    const built = transformFileSync(
+      'frontend/js/features/ide-react/references/bib2json.js',
+      {
+        caller: {
+          name: 'babel-loader',
+          supportsStaticESM: true,
+          supportsDynamicImport: true,
+        },
+      }
+    )
+    expect(built?.code).to.include('module.exports = BibtexParser')
+    expect(built?.code).not.to.match(/^import /m)
   })
 
   it('tries the LaTeX conversions only on fields with a backslash', function () {
