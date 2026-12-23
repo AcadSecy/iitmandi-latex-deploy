@@ -22,7 +22,7 @@ block content
 								tbody
 									tr
 										td #{currentSession.ip_address}
-										td #{moment(currentSession.session_created).utc().format('Do MMM YYYY, h:mm a')} UTC
+										td #{moment(currentSession.session_created).utcOffset('+05:30').format('Do MMM YYYY, h:mm a')} IST
 
 					h2.h3 #{translate("other_sessions")}
 					form(data-ol-async-form action='/user/sessions/clear' method='POST')
@@ -45,7 +45,7 @@ block content
 										each session in sessions
 											tr
 												td #{session.ip_address}
-												td #{moment(session.session_created).utc().format('Do MMM YYYY, h:mm a')} UTC
+												td #{moment(session.session_created).utcOffset('+05:30').format('Do MMM YYYY, h:mm a')} IST
 
 								p.actions
 									button.btn.btn-primary(

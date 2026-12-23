@@ -36,6 +36,49 @@ describe('HumanReadableLogs', function () {
     })
   })
 
+  describe('Letters pdfLaTeX cannot print', function () {
+    const unicodeError = (char, code, line) => ({
+      line,
+      file: './main.tex',
+      level: 'error',
+      message: `LaTeX Error: Unicode character ${char} (U+${code})`,
+      content: '',
+      raw: '',
+    })
+
+    it('groups them by line and leaves other errors alone', function () {
+      const errors = [
+        unicodeError('ह', '0939', 8),
+        unicodeError('न', '0928', 8),
+        unicodeError('द', '0926', 8),
+        unicodeError('म', '092E', 8),
+        unicodeError('ह', '0939', 8),
+        unicodeError('क', '0915', 9),
+        {
+          ...unicodeError('', '', 11),
+          message: "LaTeX Error: File `missing-figure' not found.",
+        },
+      ]
+      const result = HumanReadableLogs.parse(
+        {
+          errors,
+          warnings: [],
+          typesetting: [],
+          all: errors,
+          files: [],
+        },
+        {}
+      )
+
+      expect(result.errors.map(error => error.message)).to.deep.equal([
+        'LaTeX Error: Unicode characters ह, न, द and 1 more are not set up for use with LaTeX',
+        'LaTeX Error: Unicode character क (U+0915)',
+        "LaTeX Error: File `missing-figure' not found.",
+      ])
+      expect(result.errors[0].ruleId).to.equal('hint_unicode_character')
+    })
+  })
+
   // The compile-failure-* logs are real TeX Live 2026 logs, compiled with the
   // latexmk arguments CLSI uses.
   describe('Missing image after an unrelated error (XeLaTeX)', function () {

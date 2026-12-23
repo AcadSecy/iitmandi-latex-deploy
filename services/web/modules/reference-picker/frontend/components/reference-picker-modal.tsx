@@ -247,7 +247,15 @@ const scrollToReference = useCallback((key: string) => {
           }
         } else if (event.key === 'Enter') {
           event.preventDefault()
-          handleApply()
+          const focusedKey =
+            focusedIndex === null ? undefined : filteredKeys[focusedIndex]
+          // Nothing ticked yet: Enter takes the highlighted reference
+          if (selectedKeys.length === 0 && focusedKey) {
+            onApply([focusedKey])
+            onClose()
+          } else {
+            handleApply()
+          }
         }
       }
 
@@ -307,7 +315,16 @@ const scrollToReference = useCallback((key: string) => {
         }
       }
     },
-    [focusArea, filteredKeys, focusedIndex, toggleKey, handleApply]
+    [
+      focusArea,
+      filteredKeys,
+      focusedIndex,
+      toggleKey,
+      handleApply,
+      selectedKeys,
+      onApply,
+      onClose,
+    ]
   )
 
   useEffect(() => {
@@ -340,7 +357,7 @@ const scrollToReference = useCallback((key: string) => {
               </OLFormGroup>
             </OLRow>
 
-            <OLRow>
+            {selectedKeys.length > 0 && <OLRow>
               <div className="selected-key-tags">
                 {selectedKeys.map((key, idx) => (
                   <span
@@ -360,7 +377,7 @@ const scrollToReference = useCallback((key: string) => {
                   </span>
                 ))}
               </div>
-            </OLRow>
+            </OLRow>}
 
             <OLRow className="search-results">
               <OLCol md={12} className="search-results-scroll-container">
