@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useRef, useCallback } from 'react'
+import { useEffect, useMemo, useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { matchSorter } from 'match-sorter'
 import { useCombobox, UseMultipleSelectionReturnValue } from 'downshift'
@@ -62,7 +62,8 @@ export default function SelectCollaborators({
 }) {
   const isSharingUpdatesEnabled = useFeatureFlag('sharing-updates')
   const { t } = useTranslation()
-  const { setError, setSuccessActionMessage } = useShareProjectContext()
+  const { setError, setSuccessActionMessage, emailInputRef } =
+    useShareProjectContext()
   const {
     getSelectedItemProps,
     getDropdownProps,
@@ -99,7 +100,7 @@ export default function SelectCollaborators({
     })
   }, [unselectedOptions, inputValue])
 
-  const inputRef = useRef<HTMLInputElement>(null)
+  const inputRef = emailInputRef
 
   const focusInput = useCallback(() => {
     if (inputRef.current) {
@@ -242,6 +243,16 @@ export default function SelectCollaborators({
     setInviteSent(false)
   }, [selectedItems])
 
+  // The first time the dialog opens, this box loads after the dialog has put
+  // the focus on its close button.
+  useEffect(() => {
+    if (
+      document.activeElement?.closest('.modal-header, .focus-trap-container')
+    ) {
+      inputRef.current?.focus()
+    }
+  }, [inputRef])
+
   return (
     <div className="tags-input tags-new">
       {isSharingUpdatesEnabled ? (
@@ -336,6 +347,15 @@ export default function SelectCollaborators({
                         case ' ':
                           event.preventDefault()
                           addNewItem(inputValue)
+                          break
+
+                        case 'Escape':
+                          // Escape: closes the list if there is one, or else the dialog, so keep downshift from using it to clear the box
+                          if (!isOpen) {
+                            Object.assign(event.nativeEvent, {
+                              preventDownshiftDefault: true,
+                            })
+                          }
                           break
                       }
                     },

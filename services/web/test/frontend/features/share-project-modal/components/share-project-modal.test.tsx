@@ -1769,4 +1769,94 @@ describe('<ShareProjectModal/>', function () {
       })
     })
   })
+
+  describe('accessibility and keyboard', function () {
+    // jsdom lays nothing out, so the focus trap takes every element for hidden
+    const originalGetClientRects = HTMLElement.prototype.getClientRects
+
+    beforeEach(function () {
+      HTMLElement.prototype.getClientRects = () =>
+        [{ width: 100, height: 20 }] as unknown as DOMRectList
+    })
+
+    afterEach(function () {
+      HTMLElement.prototype.getClientRects = originalGetClientRects
+    })
+
+    it('names the dialog from its title and focuses the email box on first and later openings', async function () {
+      const { rerender } = renderWithEditorContext(
+        <ShareProjectModal {...modalProps} show />,
+        createContextProps()
+      )
+
+      screen.getByRole('dialog', { name: 'Share Project' })
+      const [input] = await screen.findAllByLabelText('Add email address')
+      await waitFor(() => {
+        expect(document.activeElement).to.equal(input)
+      })
+
+      // close and reopen: this time the content is there from the start
+      rerender(<ShareProjectModal {...modalProps} show={false} />)
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).to.be.null
+      })
+      rerender(<ShareProjectModal {...modalProps} show />)
+      const [reopenedInput] =
+        await screen.findAllByLabelText('Add email address')
+      await waitFor(() => {
+        expect(document.activeElement).to.equal(reopenedInput)
+      })
+    })
+
+    it('keeps default focus when Share has no email box', async function () {
+      renderWithEditorContext(<ShareProjectModal {...modalProps} show />, {
+        ...createContextProps({ publicAccessLevel: 'private' }),
+        user: {
+          id: 'non-project-owner' as UserId,
+          email: 'non-project-owner@example.com',
+        },
+      })
+
+      await screen.findByText(
+        'To add more collaborators or turn on link sharing, please ask the project owner'
+      )
+      const closeButton = screen.getByRole('button', { name: 'Close dialog' })
+      await waitFor(() => {
+        expect(document.activeElement).to.equal(closeButton)
+      })
+    })
+
+    it('closes on one Escape when no list is open, and closes only the list first when open', async function () {
+      const handleHide = sinon.stub()
+      renderWithEditorContext(
+        <ShareProjectModal {...modalProps} handleHide={handleHide} />,
+        createContextProps()
+      )
+
+      await waitFor(() => {
+        expect(fetchMock.callHistory.called('express:/user/contacts')).to.be
+          .true
+      })
+      const [input] = await screen.findAllByLabelText('Add email address')
+      input.focus()
+
+      // list closed, empty box: one Escape closes the dialog
+      fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' })
+      expect(handleHide.callCount).to.equal(1)
+
+      // list open: first Escape closes only the list, second closes the dialog
+      fireEvent.change(input, { target: { value: 'ptolemy' } })
+      await screen.findByRole('option', {
+        name: /ptolemy@example.com/,
+      })
+      fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' })
+      expect(handleHide.callCount).to.equal(1)
+      await waitFor(() => {
+        expect(screen.queryByRole('option')).to.be.null
+      })
+
+      fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' })
+      expect(handleHide.callCount).to.equal(2)
+    })
+  })
 })
