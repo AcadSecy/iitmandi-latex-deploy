@@ -108,7 +108,6 @@ export function ProjectListProvider({ projectsOwnerId, children }: ProjectListPr
     by: filter === 'deleted' ? 'deletedAt' : 'lastUpdated',
     order: 'desc',
   })
-  const prevSortRef = useRef<Sort>(sort)
 
   const [searchText, setSearchTextState] = useState('')
   const lastNonSearchPageRef = useRef(1)
@@ -131,6 +130,8 @@ export function ProjectListProvider({ projectsOwnerId, children }: ProjectListPr
       } else if (wasSearching && !willSearch) {
         isSearchingRef.current = false
         setCurrentPage(lastNonSearchPageRef.current)
+      } else if (nextValue !== prev) {
+        setCurrentPage(1)
       }
 
       return nextValue
@@ -164,27 +165,19 @@ export function ProjectListProvider({ projectsOwnerId, children }: ProjectListPr
       })
   }, [projectsOwnerId, runAsync, prefetchedProjectsBlob])
 
-  const sortedProjects = useMemo(() => {
-    if (
-      prevSortRef.current.by === sort.by &&
-      prevSortRef.current.order === sort.order
-    ) {
-      return loadedProjects
-    }
-
-    const sorted = sortProjects(loadedProjects, sort, getUserById)
-    prevSortRef.current = sort
-    return sorted
-  }, [loadedProjects, sort, getUserById])
+  const sortedProjects = useMemo(
+    () => sortProjects(loadedProjects, sort, getUserById),
+    [loadedProjects, sort, getUserById]
+  )
 
   const filteredProjects = useMemo(() => {
     const predicate = filters[filter]
-    const hasSearch = searchText.length > 0
-    const lower = hasSearch ? searchText.toLowerCase() : null
+    const lower = searchText.trim().toLowerCase()
+    const hasSearch = lower.length > 0
 
     return sortedProjects.filter(project => {
       if (hasSearch) {
-        if (!project.name.toLowerCase().includes(lower!)) {
+        if (!project.name.toLowerCase().includes(lower)) {
           return false
         }
       }
@@ -210,6 +203,14 @@ export function ProjectListProvider({ projectsOwnerId, children }: ProjectListPr
   }, [projectsPerPage])
 
   const totalPages = Math.ceil(filteredProjects.length / projectsPerPage)
+
+  // The last page can empty when its projects are deleted or leave the filter
+  useEffect(() => {
+    if (totalPages > 0 && currentPage > totalPages) {
+      setCurrentPage(totalPages)
+    }
+  }, [currentPage, totalPages])
+
   const startIndex = (currentPage - 1) * projectsPerPage
 
   const visibleProjects = useMemo(() => {
@@ -268,7 +269,8 @@ export function ProjectListProvider({ projectsOwnerId, children }: ProjectListPr
   const selectFilter = useCallback(
     (filter: Filter) => {
       setFilter(filter)
-      selectOrUnselectAllProjects(false)
+      // Also those on other pages, which would be chosen again on returning
+      setSelectedProjectIds(new Set())
       setCurrentPage(1)
 
       setSort(prev => {
@@ -281,7 +283,7 @@ export function ProjectListProvider({ projectsOwnerId, children }: ProjectListPr
         return prev
       })
     },
-    [selectOrUnselectAllProjects]
+    []
   )
 
   const updateProjectViewData = useCallback((newProjectData: Project) => {
