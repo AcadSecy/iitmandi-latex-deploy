@@ -678,6 +678,11 @@ describe('<ShareProjectModal/>', function () {
 
     // error from the last invite
     screen.getByText('An email address is invalid')
+
+    // everyone who was invited is in the list, not only the last one
+    screen.getByText('test@example.com')
+    screen.getByText('foo@example.com')
+    screen.getByText('bar@example.com')
   })
 
   it('displays a message when the collaborator limit is reached', async function () {
