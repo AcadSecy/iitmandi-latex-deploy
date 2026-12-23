@@ -348,6 +348,58 @@ describe('UpdateManager', function () {
       this.UpdateManager.promises._adjustHistoryUpdatesMetadata = sinon.stub()
     })
 
+    describe('with a comment from somebody who may only view', function () {
+      beforeEach(function () {
+        this.updateMeta.view_only = true
+        this.update.op = [{ c: 'foo', p: 3, t: 'thread-1' }]
+        this.commentBy = userId => {
+          this.ranges.comments = [
+            {
+              id: 'thread-1',
+              op: { c: 'bar', p: 42, t: 'thread-1' },
+              metadata: { user_id: userId },
+            },
+          ]
+        }
+        this.apply = () =>
+          this.UpdateManager.promises.applyUpdate(
+            this.project_id,
+            this.doc_id,
+            this.update
+          )
+      })
+
+      it("should not move another person's comment", async function () {
+        this.commentBy('somebody-else')
+        await expect(this.apply()).to.be.rejectedWith(
+          'not allowed to move this comment'
+        )
+        sinon.assert.notCalled(this.ShareJsUpdateManager.promises.applyUpdate)
+        sinon.assert.notCalled(this.RedisManager.promises.updateDocument)
+      })
+
+      it('should take their own comment again', async function () {
+        this.commentBy('last-author-fake-id')
+        await this.apply()
+        sinon.assert.calledOnce(this.RedisManager.promises.updateDocument)
+      })
+
+      it('should start a new comment, and drop the mark', async function () {
+        this.commentBy('somebody-else')
+        this.update.op[0].t = 'thread-2'
+        await this.apply()
+        sinon.assert.calledOnce(this.RedisManager.promises.updateDocument)
+        expect(this.updateMeta).to.not.have.property('view_only')
+      })
+
+      it('should let an editor move it', async function () {
+        delete this.updateMeta.view_only
+        this.commentBy('somebody-else')
+        await this.apply()
+        sinon.assert.calledOnce(this.RedisManager.promises.updateDocument)
+      })
+    })
+
     describe('normally', function () {
       beforeEach(async function () {
         await this.UpdateManager.promises.applyUpdate(

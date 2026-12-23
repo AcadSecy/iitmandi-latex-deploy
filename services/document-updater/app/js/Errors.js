@@ -17,6 +17,7 @@ class OTTypeMismatchError extends OError {
 // when the doc returned by web/API fails validation (e.g. missing/invalid fields)
 class DocumentValidationError extends OError {}
 class WebApiServerError extends OError {}
+class NotAuthorizedError extends OError {}
 
 module.exports = {
   NotFoundError,
@@ -27,4 +28,5 @@ module.exports = {
   OTTypeMismatchError,
   DocumentValidationError,
   WebApiServerError,
+  NotAuthorizedError,
 }

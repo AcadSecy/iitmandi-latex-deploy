@@ -387,16 +387,16 @@ describe('TokenAccessController', function () {
         })
       })
 
-      it('adds the user as a read only member', function (ctx) {
+      it('lets the user view while sharing is on, not as a member', function (ctx) {
         expect(
-          ctx.CollaboratorsHandler.promises.addUserIdToProject
+          ctx.TokenAccessHandler.promises.addReadOnlyUserToProject
         ).to.have.been.calledWith(
-          ctx.project._id,
-          undefined,
           ctx.user._id,
-          PrivilegeLevels.READ_ONLY,
-          { pendingEditor: false }
+          ctx.project._id,
+          ctx.project.owner_ref
         )
+        expect(ctx.CollaboratorsHandler.promises.addUserIdToProject).to.not.have
+          .been.called
       })
 
       it('writes a project audit log', function (ctx) {
@@ -404,7 +404,7 @@ describe('TokenAccessController', function () {
           ctx.ProjectAuditLogHandler.promises.addEntry
         ).to.have.been.calledWith(
           ctx.project._id,
-          'accept-via-link-sharing',
+          'join-via-token',
           ctx.user._id,
           ctx.req.ip,
           { privileges: 'readOnly' }

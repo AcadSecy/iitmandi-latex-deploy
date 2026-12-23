@@ -15,7 +15,7 @@ export default _.template(`\
 <% } %>
 
 <% (message).forEach(function(paragraph) { %>
-<p class="force-overleaf-style" style="margin: 0 0 16px 0;">
+<p class="force-email-style" style="margin: 0 0 16px 0;">
   <%= paragraph %>
 </p>
 <% }) %>
@@ -32,7 +32,7 @@ export default _.template(`\
 
 <% if (secondaryMessage && secondaryMessage.length > 0) { %>
   <% (secondaryMessage).forEach(function(paragraph) { %>
-  <p class="force-overleaf-style" style="margin: 0 0 16px 0;">
+  <p class="force-email-style" style="margin: 0 0 16px 0;">
     <%= paragraph %>
   </p>
   <% }) %>

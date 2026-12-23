@@ -60,8 +60,8 @@ export default _.template(`\
     .email-layout-table { border-collapse: collapse !important; }
     a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }
 
-    .force-overleaf-style a,
-    .force-overleaf-style a[href] {
+    .force-email-style a,
+    .force-email-style a[href] {
       color: ${colors.link} !important;
       text-decoration: underline !important;
       -moz-hyphens: none;
@@ -69,10 +69,10 @@ export default _.template(`\
       -webkit-hyphens: none;
       hyphens: none;
     }
-    .force-overleaf-style a:visited,
-    .force-overleaf-style a[href]:visited { color: ${colors.link}; }
-    .force-overleaf-style a:hover,
-    .force-overleaf-style a[href]:hover { color: ${colors.linkHover}; }
+    .force-email-style a:visited,
+    .force-email-style a[href]:visited { color: ${colors.link}; }
+    .force-email-style a:hover,
+    .force-email-style a[href]:hover { color: ${colors.linkHover}; }
 
     @media only screen and (min-width: 621px) {
       .email-card-inner { padding: 56px !important; }
@@ -149,7 +149,7 @@ export default _.template(`\
 
           <% if (footerMessage) { %>
           <tr>
-            <td align="center" class="force-overleaf-style" style="padding: 0 0 32px 0; font-family: ${fontFamily}; font-size: 14px; color: ${colors.textMuted}; line-height: 20px;">
+            <td align="center" class="force-email-style" style="padding: 0 0 32px 0; font-family: ${fontFamily}; font-size: 14px; color: ${colors.textMuted}; line-height: 20px;">
               <%= footerMessage %>
             </td>
           </tr>

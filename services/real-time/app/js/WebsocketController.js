@@ -529,6 +529,12 @@ export default WebsocketController = {
         }
         update.meta.source = client.publicId
         update.meta.user_id = userId
+        // They may comment, but document-updater does not let them move a
+        // comment that somebody else made. Never take this from the client.
+        delete update.meta.view_only
+        if (client.ol_context.privilege_level === 'readOnly') {
+          update.meta.view_only = true
+        }
         update.meta.tsRT = performance.now()
         metrics.inc('editor.doc-update', 0.3, { status: client.transport })
 

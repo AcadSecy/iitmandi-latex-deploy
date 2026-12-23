@@ -175,6 +175,22 @@ class Layout(unittest.TestCase):
         later = [line(300, 260, 340, 269, '3'), line(350, 260, 400, 269, 'Results')]
         self.assertEqual(router.side_by_side([*table, later]), [[300, 200, 460, 233]])
 
+    def test_side_by_side_finds_cells_joined_into_one_line(self):
+        def joined(y, gaps):
+            """A line of 20-point words with the given spaces between them."""
+            words, x = [], 100
+            for gap in [*gaps, 0]:
+                words.append({'text': 'cell', 'box': (x, y, x + 20, y + 9)})
+                x += 20 + gap
+            return [{'box': (100, y, words[-1]['box'][2], y + 9), 'words': words}]
+        table = [joined(200, (13, 10)), joined(212, (10, 13)), joined(224, (10, 14))]
+        self.assertEqual(router.side_by_side(table), [[100, 200, 184, 233]])
+        self.assertEqual(router.side_by_side(table[:2]), [[100, 200, 183, 221]])
+        # words of running text, two loosely set lines, and wide spaces that do not line up
+        self.assertEqual(router.side_by_side([joined(y, (4, 6, 5)) for y in (200, 212, 224)]), [])
+        self.assertEqual(router.side_by_side([joined(200, (12, 4)), joined(212, (12, 4))]), [])
+        self.assertEqual(router.side_by_side([joined(200, (12, 4, 4)), joined(212, (4, 4, 12)), joined(224, (12, 4, 4))]), [])
+
     def test_margins_leave_out_short_blocks_only(self):
         def block(top, bottom, words):
             return {'box': (50, top, 540, bottom), 'lines': [line(50, top, 540, bottom, words)]}
