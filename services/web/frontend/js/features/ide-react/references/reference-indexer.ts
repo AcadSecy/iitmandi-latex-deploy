@@ -71,12 +71,17 @@ export class ReferenceIndexer {
     const changes: Changes = { updates: [], deletes: [] }
     for (const path of docs) {
       previousPaths.delete(path)
-      if (dataBudget <= 0) {
-        nextIncompletePaths.add(path)
-        continue
-      }
       const fullContent = snapshot.getDocContents(path)
       if (fullContent == null) {
+        continue
+      }
+      if (dataBudget <= 0) {
+        // Not read again, but still complete if it was indexed whole earlier
+        if (generateSHA1Hash(fullContent) === nextFileHashIndex.get(path)) {
+          nextIncompletePaths.delete(path)
+        } else {
+          nextIncompletePaths.add(path)
+        }
         continue
       }
       if (fullContent.length > dataBudget) {
@@ -107,7 +112,9 @@ export class ReferenceIndexer {
       }
 
       previousPaths.delete(path)
-      if (nextFileHashIndex.get(path) === hash) {
+      const canNowBeCompleted =
+        nextIncompletePaths.has(path) && size <= dataBudget
+      if (nextFileHashIndex.get(path) === hash && !canNowBeCompleted) {
         dataBudget -= size
         // Already indexed
         continue

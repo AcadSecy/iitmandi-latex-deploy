@@ -351,4 +351,31 @@ describe('ReferenceIndexer', function () {
       false
     )
   })
+
+  it('should read a cut-short file whole once the data budget allows', async function () {
+    const referencer = new ReferenceIndexer()
+    const files = { 'c.bib': entry3 }
+    await referencer.updateFromSnapshot(
+      snapshotWithData({ docs: { 'a.bib': entry1 }, files }),
+      { signal: IGNORED_SIGNAL, dataLimit: 200 }
+    )
+    const keys = await referencer.updateFromSnapshot(
+      snapshotWithData({ files }),
+      { signal: IGNORED_SIGNAL, dataLimit: 200 }
+    )
+    expect(keys).to.deep.equal(new Set(['sample2024']))
+    expect((await referencer.search('')).incomplete).to.equal(false)
+  })
+
+  it('should keep an indexed doc complete when the data budget runs out before it', async function () {
+    const referencer = new ReferenceIndexer()
+    const update = (docs: Record<string, string>) =>
+      referencer.updateFromSnapshot(snapshotWithData({ docs }), {
+        signal: IGNORED_SIGNAL,
+        dataLimit: entry1.length,
+      })
+    await update({ 'b.bib': entry1 })
+    await update({ 'a.bib': entry1, 'b.bib': entry1 })
+    expect((await referencer.search('')).incomplete).to.equal(false)
+  })
 })
