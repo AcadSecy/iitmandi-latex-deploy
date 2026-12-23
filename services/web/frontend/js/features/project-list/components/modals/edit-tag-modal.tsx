@@ -6,7 +6,7 @@ import { useProjectListContext } from '../../context/project-list-context'
 import { useRefWithAutoFocus } from '../../../../shared/hooks/use-ref-with-auto-focus'
 import useSelectColor from '../../hooks/use-select-color'
 import { editTag } from '../../util/api'
-import { getTagColor, MAX_TAG_LENGTH } from '../../util/tag'
+import { getTagColor, getTagNameError } from '../../util/tag'
 import { ColorPicker } from '../color-picker/color-picker'
 import { debugConsole } from '@/utils/debugging'
 import {
@@ -39,24 +39,30 @@ export function EditTagModal({ id, tag, onEdit, onClose }: EditTagModalProps) {
   const themed = useFeatureFlag('themed-modals')
 
   const [newTagName, setNewTagName] = useState<string | undefined>()
-  const [validationError, setValidationError] = useState<string>()
-
   const { selectedColor } = useSelectColor(getTagColor(tag))
 
   useEffect(() => {
     setNewTagName(tag?.name)
   }, [tag])
 
+  const validationError = getTagNameError(t, tags, newTagName, tag)
+  const canSubmit =
+    status !== 'pending' &&
+    Boolean(newTagName?.trim()) &&
+    !(newTagName === tag?.name && selectedColor === getTagColor(tag)) &&
+    !validationError
+
   const runEditTag = useCallback(
     (tagId: string) => {
-      if (newTagName) {
+      if (newTagName && canSubmit) {
+        const name = newTagName.trim()
         const color = selectedColor
-        runAsync(editTag(tagId, newTagName, color))
-          .then(() => onEdit(tagId, newTagName, color))
+        runAsync(editTag(tagId, name, color))
+          .then(() => onEdit(tagId, name, color))
           .catch(debugConsole.error)
       }
     },
-    [runAsync, newTagName, selectedColor, onEdit]
+    [runAsync, newTagName, canSubmit, selectedColor, onEdit]
   )
 
   const handleSubmit = useCallback(
@@ -68,22 +74,6 @@ export function EditTagModal({ id, tag, onEdit, onClose }: EditTagModalProps) {
     },
     [tag, runEditTag]
   )
-
-  useEffect(() => {
-    if (newTagName && newTagName.length > MAX_TAG_LENGTH) {
-      setValidationError(
-        t('tag_name_cannot_exceed_characters', { maxLength: MAX_TAG_LENGTH })
-      )
-    } else if (
-      newTagName &&
-      newTagName !== tag?.name &&
-      tags.find(tag => tag.name === newTagName)
-    ) {
-      setValidationError(t('tag_name_is_already_used', { tagName: newTagName }))
-    } else if (validationError) {
-      setValidationError(undefined)
-    }
-  }, [newTagName, tags, tag?.name, t, validationError])
 
   if (!tag) {
     return null
@@ -142,13 +132,7 @@ export function EditTagModal({ id, tag, onEdit, onClose }: EditTagModalProps) {
         <OLButton
           onClick={() => runEditTag(tag._id)}
           variant="primary"
-          disabled={
-            isLoading ||
-            status === 'pending' ||
-            !newTagName?.length ||
-            (newTagName === tag?.name && selectedColor === getTagColor(tag)) ||
-            !!validationError
-          }
+          disabled={!canSubmit}
           isLoading={isLoading}
           loadingLabel={t('saving')}
         >

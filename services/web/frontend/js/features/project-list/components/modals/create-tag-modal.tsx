@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Tag } from '../../../../../../app/src/Features/Tags/types'
 import useAsync from '../../../../shared/hooks/use-async'
@@ -6,7 +6,7 @@ import { useProjectListContext } from '../../context/project-list-context'
 import { useRefWithAutoFocus } from '../../../../shared/hooks/use-ref-with-auto-focus'
 import useSelectColor from '../../hooks/use-select-color'
 import { createTag } from '../../util/api'
-import { MAX_TAG_LENGTH } from '../../util/tag'
+import { getTagNameError } from '../../util/tag'
 import { ColorPicker } from '../color-picker/color-picker'
 import { debugConsole } from '@/utils/debugging'
 import {
@@ -47,15 +47,17 @@ export default function CreateTagModal({
   const themed = useFeatureFlag('themed-modals')
 
   const [tagName, setTagName] = useState<string>()
-  const [validationError, setValidationError] = useState<string>()
+  const validationError = getTagNameError(t, tags, tagName)
+  const canSubmit =
+    status !== 'pending' && Boolean(tagName?.trim()) && !validationError
 
   const runCreateTag = useCallback(() => {
-    if (tagName) {
-      runAsync(createTag(tagName, selectedColor))
+    if (tagName && canSubmit) {
+      runAsync(createTag(tagName.trim(), selectedColor))
         .then(tag => onCreate(tag))
         .catch(debugConsole.error)
     }
-  }, [runAsync, tagName, selectedColor, onCreate])
+  }, [runAsync, tagName, canSubmit, selectedColor, onCreate])
 
   const handleSubmit = useCallback(
     (e: React.FormEvent) => {
@@ -64,18 +66,6 @@ export default function CreateTagModal({
     },
     [runCreateTag]
   )
-
-  useEffect(() => {
-    if (tagName && tagName.length > MAX_TAG_LENGTH) {
-      setValidationError(
-        t('tag_name_cannot_exceed_characters', { maxLength: MAX_TAG_LENGTH })
-      )
-    } else if (tagName && tags.find(tag => tag.name === tagName)) {
-      setValidationError(t('tag_name_is_already_used', { tagName }))
-    } else if (validationError) {
-      setValidationError(undefined)
-    }
-  }, [tagName, tags, t, validationError])
 
   if (!show) {
     return null
@@ -136,9 +126,7 @@ export default function CreateTagModal({
         <OLButton
           onClick={() => runCreateTag()}
           variant="primary"
-          disabled={
-            status === 'pending' || !tagName?.length || !!validationError
-          }
+          disabled={!canSubmit}
           isLoading={isLoading}
           loadingLabel={t('creating')}
         >

@@ -1,5 +1,6 @@
 import { Tag } from '../../models/Tag.mjs'
 import { callbackify } from '@overleaf/promise-utils'
+import Errors from '../Errors/Errors.js'
 
 const MAX_TAG_LENGTH = 50
 
@@ -15,14 +16,34 @@ async function getTagsForProject(userId, projectId) {
   return Tag.find({ user_id: userId, project_ids: projectId }, '-project_ids')
 }
 
-async function createTag(userId, name, color, options = {}) {
-  if (name.length > MAX_TAG_LENGTH) {
-    if (options.truncate) {
-      name = name.slice(0, MAX_TAG_LENGTH)
-    } else {
-      throw new Error('Exceeded max tag length')
-    }
+function checkName(name) {
+  name = name.trim()
+  if (name.length === 0) {
+    throw new Errors.InvalidError('Tag name is empty')
   }
+  if (name.length > MAX_TAG_LENGTH) {
+    throw new Errors.InvalidError('Exceeded max tag length')
+  }
+  return name
+}
+
+// A user has only one tag of each name
+async function updateNamedTag(userId, tagId, fields) {
+  try {
+    return await Tag.updateOne(
+      { _id: tagId, user_id: userId },
+      { $set: fields }
+    )
+  } catch (error) {
+    if (error && error.code === 11000) {
+      throw new Errors.DuplicateNameError('Tag name is already used')
+    }
+    throw error
+  }
+}
+
+async function createTag(userId, name, color, options = {}) {
+  name = checkName(options.truncate ? name.slice(0, MAX_TAG_LENGTH) : name)
   try {
     return await Tag.create({ user_id: userId, name, color })
   } catch (error) {
@@ -35,38 +56,11 @@ async function createTag(userId, name, color, options = {}) {
 }
 
 async function renameTag(userId, tagId, name) {
-  if (name.length > MAX_TAG_LENGTH) {
-    throw new Error('Exceeded max tag length')
-  }
-  return Tag.updateOne(
-    {
-      _id: tagId,
-      user_id: userId,
-    },
-    {
-      $set: {
-        name,
-      },
-    }
-  )
+  return updateNamedTag(userId, tagId, { name: checkName(name) })
 }
 
 async function editTag(userId, tagId, name, color) {
-  if (name.length > MAX_TAG_LENGTH) {
-    throw new Error('Exceeded max tag length')
-  }
-  return Tag.updateOne(
-    {
-      _id: tagId,
-      user_id: userId,
-    },
-    {
-      $set: {
-        name,
-        color,
-      },
-    }
-  )
+  return updateNamedTag(userId, tagId, { name: checkName(name), color })
 }
 
 async function deleteTag(userId, tagId) {
