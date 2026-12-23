@@ -182,6 +182,27 @@ describe('ReportProblemController', function () {
       expect(body).toContain('version: 0123456789ab')
     })
 
+    it('leaves out a page link that is too long, and keeps the message', async function (ctx) {
+      ctx.req.method = 'POST'
+      ctx.req.body = {
+        message: 'PDF is blank',
+        page: '/' + 'क'.repeat(199),
+        include_page: '1',
+      }
+      const body = (await ctx.send()).searchParams.get('body')
+
+      expect(ctx.res.redirectedTo.length).toBeLessThanOrEqual(1900)
+      expect(body).toMatch(/^PDF is blank\r\n/)
+      expect(body).not.toContain('page:')
+    })
+
+    it('does not take a message from the address', async function (ctx) {
+      ctx.req.query = { message: 'typed text' }
+      const body = (await ctx.send()).searchParams.get('body')
+
+      expect(body).not.toContain('typed text')
+    })
+
     it('ignores a message that is not text', async function (ctx) {
       ctx.req.method = 'POST'
       ctx.req.body = { message: ['a', 'b'] }

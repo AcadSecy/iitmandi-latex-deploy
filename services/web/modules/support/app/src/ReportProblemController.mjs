@@ -4,11 +4,10 @@ import { expressify } from '@overleaf/promise-utils'
 import SourceCode from '../../../source-code/app/src/SourceCode.mjs'
 import EmailHelper from '../../../../app/src/Features/Helpers/EmailHelper.mjs'
 
-// "Report a problem" first shows the student what the report will hold: the
-// page they were on, the version of the platform and their browser. They can
-// leave the page out, then their email app opens a message to the admin
-// address (OVERLEAF_ADMIN_EMAIL) with those details filled in, which they can
-// still change before sending.
+// "Report a problem": the student writes what went wrong and can leave out the
+// link to the page they were on. Their email app then opens a message to the
+// admin address (OVERLEAF_ADMIN_EMAIL) with that, the version of the platform
+// and their browser filled in, which they can still change before sending.
 
 // Control characters, including tabs, and the Unicode line separators
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g
@@ -98,9 +97,9 @@ function fittedMailtoLink(email, details, message) {
   return link
 }
 
-// Shared by the preview and the email, so the student sends what they saw. A
-// browser string that would make the link too long is replaced by 'unknown'
-// here, so the preview shows the same.
+// Shared by the page and the email, so the student sends the page link they saw.
+// A browser string that would make the mail link too long is replaced by
+// 'unknown'; a page link that still would is left out.
 async function reportDetails(req, page, email) {
   // a report without the version is still worth sending
   const archive = await SourceCode.getArchive().catch(() => null)
@@ -111,6 +110,9 @@ async function reportDetails(req, page, email) {
   }
   if (email && mailtoLink(email, details).length > MAX_MAILTO_LENGTH) {
     details.browser = 'unknown'
+  }
+  if (email && mailtoLink(email, details).length > MAX_MAILTO_LENGTH) {
+    details.page = ''
   }
   return details
 }
@@ -140,12 +142,12 @@ async function sendReport(req, res) {
     return showReport(req, res)
   }
   const fields = req.method === 'POST' ? req.body : req.query
-  // Fitted with the page in, as the preview was, then the page is left out if
-  // the student unticked it
+  // Fitted with the page in, as the form was, then the page is left out if the
+  // student unticked it
   const details = await reportDetails(req, cleanPage(fields.page), email)
   if (!fields.include_page) details.page = ''
   res.redirect(
-    fittedMailtoLink(email, details, cleanMessage(fields.message))
+    fittedMailtoLink(email, details, cleanMessage(req.body?.message))
   )
 }
 

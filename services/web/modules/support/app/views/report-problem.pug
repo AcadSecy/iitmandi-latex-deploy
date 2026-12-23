@@ -16,12 +16,13 @@ block content
 							input(name='_csrf' type='hidden' value=csrfToken)
 							.mb-3
 								label.form-label(for='report-message') What went wrong, and what were you doing?
-								textarea.form-control#report-message(name='message' rows='7' maxlength=maxMessageLength required)
+								textarea.form-control#report-message(name='message' rows='7' maxlength=maxMessageLength aria-describedby='report-message-help' required)
+								.form-text#report-message-help Up to #{maxMessageLength} characters, fewer in Hindi. If your text ends in "..." in the email, add the rest there.
 							if details.page
 								input(type='hidden' name='page' value=page)
 								.form-check.mb-4
 									input.form-check-input#include-page(type='checkbox' name='include_page' value='1' checked)
-									label.form-check-label(for='include-page') Include a link to the page I was on
+									label.form-check-label(for='include-page') Include a link to the page I was on: #{details.page}
 							button.btn.btn-primary(type='submit') Open in email app
 						p.mt-4
 							| No email app? Write to
@@ -33,19 +34,20 @@ block content
 						p.alert.alert-warning(role='alert')
 							| Support email is not available yet. Contact the Institute's IT support team to report the problem.
 				.col-lg-5
+					if getSessionUser()
+						.border.rounded-3.p-4.mb-4
+							h2.h4 Quick answers
+							ul.list-unstyled.mb-0
+								li.py-2
+									a(href='/learn#compile-errors') Fixing compile errors
+								li.py-2
+									a(href='/learn#compile-time') Long documents and compile time
+								li.py-2
+									a(href='/learn#sharing') Sharing and collaborating
+								li.py-2
+									a(href='/learn#storage') Storage space
+								li.py-2
+									a(href='/learn') All help topics
 					.border.rounded-3.p-4
-						h2.h4 Quick answers
-						ul.list-unstyled.mb-0
-							li.py-2
-								a(href='/learn#compile-errors') Fixing compile errors
-							li.py-2
-								a(href='/learn#compile-time') Long documents and compile time
-							li.py-2
-								a(href='/learn#faq-share-link') Why a share link is read-only
-							li.py-2
-								a(href='/learn#faq-restore-version') Going back to an earlier version
-							li.py-2
-								a(href='/learn') All help topics
-					.border.rounded-3.p-4.mt-4
 						h2.h4 About #{settings.appName}
 						p.mb-0 A shared LaTeX editor for students, researchers and staff of IIT Mandi. It was proposed by the UG Academic Council and runs on the Institute's own servers.
