@@ -150,7 +150,11 @@ function PrivateSharing({
 }
 
 // Another generation loads the links again
-function useProjectTokens(generation = 0, onReloadError?: () => void) {
+function useProjectTokens(
+  generation = 0,
+  onReloadError?: () => void,
+  onReloadSuccess?: () => void
+) {
   const { projectId } = useProjectContext()
   const [attempt, setAttempt] = useState(0)
   const [failedFor, setFailedFor] = useState<string | null>(null)
@@ -166,6 +170,9 @@ function useProjectTokens(generation = 0, onReloadError?: () => void) {
       .then(data => {
         if (!controller.signal.aborted) {
           setState({ tokens: data, loadedFor: fetchKey })
+          if (generation > 0) {
+            onReloadSuccess?.()
+          }
         }
       })
       .catch(err => {
@@ -179,7 +186,7 @@ function useProjectTokens(generation = 0, onReloadError?: () => void) {
       })
 
     return () => controller.abort()
-  }, [projectId, generation, fetchKey, onReloadError])
+  }, [projectId, generation, fetchKey, onReloadError, onReloadSuccess])
 
   const isLoaded = state.loadedFor === fetchKey
   return {
@@ -207,13 +214,23 @@ function TokenBasedSharing({
   const { t } = useTranslation()
   const { inFlight, setError } = useShareProjectContext()
   const [generation, setGeneration] = useState(0)
-  const onReloadError = useCallback(
-    () => setError('generic_something_went_wrong'),
-    [setError]
-  )
+  const reloadFailedRef = useRef(false)
+  const onReloadError = useCallback(() => {
+    reloadFailedRef.current = true
+    setError('generic_something_went_wrong')
+  }, [setError])
+  const onReloadSuccess = useCallback(() => {
+    if (reloadFailedRef.current) {
+      reloadFailedRef.current = false
+      setError(current =>
+        current === 'generic_something_went_wrong' ? undefined : current
+      )
+    }
+  }, [setError])
   const { tokens, isLoaded, retry } = useProjectTokens(
     generation,
-    onReloadError
+    onReloadError,
+    onReloadSuccess
   )
 
   return (
@@ -249,7 +266,10 @@ function TokenBasedSharing({
           <AccessTokenViewDisplayArea tokens={tokens} retry={retry} />
           <RenewLinks
             isNewLinkReady={isLoaded}
-            onRenewed={() => setGeneration(current => current + 1)}
+            onRenewed={() => {
+              reloadFailedRef.current = false
+              setGeneration(current => current + 1)
+            }}
           />
         </OLCol>
       )}
