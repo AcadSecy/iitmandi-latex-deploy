@@ -64,6 +64,66 @@ const LINES: [string, string[]][] = [
   ['zzalign &= 4', []],
   [String.raw`\end{align}`, []],
   ['After the code.', ['After', 'the', 'code']],
+  // colours
+  [String.raw`\definecolor{zzred}{RGB}{255,0,0} \color{zzred}`, []],
+  [
+    String.raw`\textcolor{zzred}{coloured zztext} \colorbox{zzred}{boxed} \fcolorbox{zzred}{zzblue}{framed}`,
+    ['coloured', 'zztext', 'boxed', 'framed'],
+  ],
+  // lengths and numbers with a unit
+  [String.raw`\vspace{2em} \hspace*{1.5cm} \rule{2mm}{10pt}`, []],
+  [String.raw`\setcounter{zzdepth}{3} \numberwithin{zzeq}{section}`, []],
+  [
+    'Keep 1.5cm or 10 pt free, run at 5kHz, but check two zzmm.',
+    ['Keep', 'or', 'free', 'run', 'at', 'but', 'check', 'two', 'zzmm'],
+  ],
+  // settings of packages, with the text in them that is shown to the reader
+  [String.raw`\hypersetup{`, []],
+  ['  zzlinks=true,', []],
+  ['  pdftitle={The zztitle here},', ['The', 'zztitle', 'here']],
+  ['  zzcolor=zzred', []],
+  ['}', []],
+  [String.raw`\lstset{zzstyle=\ttfamily, zzlines} \setlist{zzsep}`, []],
+  [String.raw`\emph{\setlist*{zzsep} inner}`, ['inner']],
+  [String.raw`\setlist*{zzsep} text zzafter`, ['text', 'zzafter']],
+  [String.raw`\setmainfont{Zznoto Serif} \usetikzlibrary{zzarrows}`, []],
+  [
+    String.raw`\pagestyle{zzfancy} \fancyhead[ZZLE]{The zzhead}`,
+    ['The', 'zzhead'],
+  ],
+  [
+    String.raw`\usetheme{Zzmadrid} \setbeamertemplate{zzline}{A zzfoot}`,
+    ['A', 'zzfoot'],
+  ],
+  [
+    String.raw`\zzunknown[zzkey=2, title=A zztitle]{some zztext}`,
+    ['A', 'zztitle', 'some', 'zztext'],
+  ],
+  // definitions, keys and formulas
+  [String.raw`\newtheorem{zzthm}{Zztheorem}[zzsection]`, ['Zztheorem']],
+  [String.raw`\DeclareMathOperator*{\zzargmin}{zzargmin}`, []],
+  [
+    String.raw`The \gls{zzkey} and \newacronym{zzkey}{ZZK}{long zzname}`,
+    ['The', 'and', 'long', 'zzname'],
+  ],
+  [String.raw`\ce{H2SO4} and \SI{5}{zzunit}`, ['and']],
+  [
+    String.raw`\newcommand{\zzcmd}[1]{\textcolor{zzred}{inner zztext}}`,
+    ['inner', 'zztext'],
+  ],
+  // options of environments, but not a title or the name of a theorem
+  [String.raw`\begin{table}[htb]`, []],
+  [String.raw`\caption[A zzshort]{A zzlong}`, ['A', 'zzshort', 'A', 'zzlong']],
+  [String.raw`\cmidrule(lr){2-3} text`, ['text']],
+  [String.raw`\end{table}`, []],
+  [String.raw`\begin{wrapfigure}{r}{0.4\textwidth}`, []],
+  [String.raw`\end{wrapfigure}`, []],
+  [String.raw`\begin{tcolorbox}[zzback=zzred, title=A zzbox]`, ['A', 'zzbox']],
+  [String.raw`\end{tcolorbox}`, []],
+  [String.raw`\begin{frame}[zzfragile]{The zzframe}`, ['The', 'zzframe']],
+  [String.raw`\end{frame}`, []],
+  [String.raw`\begin{theorem}[A zzname]`, ['A', 'zzname']],
+  [String.raw`\end{theorem}`, []],
 ]
 
 const SEGMENTERS = [
