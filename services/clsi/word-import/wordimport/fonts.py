@@ -60,6 +60,16 @@ SCRIPT_FONTS = {
 }
 
 
+# Noto and Liberation are in our TeX Live image, but not in TeX Live itself. The
+# project has to compile elsewhere too, on another site or on the user's own
+# computer, so it names a font that every TeX Live has as well.
+ELSEWHERE = {
+    'Devanagari': ('Shobhika-Regular.otf', 'BoldFont=Shobhika-Bold.otf'),
+    'Arabic': ('Amiri-Regular.ttf', 'BoldFont=Amiri-Bold.ttf'),
+}
+OTHER_SCRIPTS = ('FreeSerif.otf', '')
+
+
 # Scripts whose letters babel doesn't know by itself (its luababel.def)
 RANGES = {
     'Gujarati': r"\directlua{Babel.script_blocks['Gujr'] = {{0x0A80, 0x0AFF}}}",
@@ -72,6 +82,17 @@ def known(font):
         if re.search(pattern, font or '', re.I):
             return found
     return None
+
+
+def _with_fallback(line, script, language):
+    """The font when it is there, and otherwise one that every TeX Live has."""
+    name = re.search(r'\{([^{}]+)\}$', line).group(1)
+    other, options = ELSEWHERE.get(script, OTHER_SCRIPTS)
+    options = ', '.join(filter(None, ('Renderer=HarfBuzz', options)))
+    fallback = f'\\babelfont[{language}]{{%s}}[{options}]{{{other}}}'
+    families = ('rm', 'sf', 'tt')
+    return [f'\\IfFontExistsTF{{{name}}}{{%'] + [f'  {line % f}%' for f in families] + ['}{%'] \
+        + [f'  {fallback % f}%' for f in families] + ['}']
 
 
 def font_setup(font, escape, body):
@@ -119,14 +140,8 @@ def font_setup(font, escape, body):
             line = f'\\babelfont[{language}]{{%s}}{{{chosen}}}'
         else:
             line = f'\\babelfont[{language}]{{%s}}[Renderer=HarfBuzz]{{{chosen}}}'
-        lines = [line % family for family in ('rm', 'sf', 'tt')]
-        if script == 'Devanagari' and line != SHOBHIKA:
-            # Not every TeX Live has this font, and the project can be compiled elsewhere
-            out.append(f'\\IfFontExistsTF{{{chosen}}}{{%')
-            out += ['  ' + one for one in lines]
-            out.append('}{% where that font is missing')
-            out += ['  ' + SHOBHIKA % family for family in ('rm', 'sf', 'tt')]
-            out.append('}')
+        if re.search(r'\.(?:otf|ttf)\}$', line):
+            out += [line % family for family in ('rm', 'sf', 'tt')]
         else:
-            out += lines
+            out += _with_fallback(line, script, language)
     return out
