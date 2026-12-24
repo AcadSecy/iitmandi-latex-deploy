@@ -659,6 +659,28 @@ describe('ChatContext', function () {
     })
   })
 
+  it('goes on when others delete or edit a message that is not loaded', function () {
+    const socket = new SocketIOMock()
+    const { result } = renderChatContextHook({
+      socket: socket as any as Socket,
+    })
+
+    act(() => {
+      socket.emitToClient('delete-global-message', {
+        messageId: 'old_message',
+        userId: 'someone_else',
+      })
+      socket.emitToClient('edit-global-message', {
+        messageId: 'old_message',
+        userId: 'someone_else',
+        content: 'new words',
+      })
+    })
+
+    expect(result.current.messages).to.deep.equal([])
+    expect(result.current.error).not.to.exist
+  })
+
   describe('unread messages', function () {
     beforeEach(function () {
       // Mock GET messages to return no messages
