@@ -1162,6 +1162,142 @@ describe('logParser', function () {
         ...afterChapterOne,
       ])
     })
+
+    it('should read a file name with more than one pair of brackets without swallowing the next file', function () {
+      const { errors } = new LatexLogParser(
+        [
+          'This is pdfTeX',
+          '(./main (1).tex (./old (2)/one (copy).tex',
+          ...undefinedAt(2),
+          ') (./chapters/a (1) (2).tex',
+          ...undefinedAt(3),
+          ') (./old (2) (./nested.tex',
+          ...undefinedAt(4),
+          '))',
+          ...undefinedAt(9),
+          ')',
+        ].join('\n')
+      ).parse()
+      expect(errors.map(x => [x.file, x.line])).to.deep.equal([
+        ['./old (2)/one (copy).tex', 2],
+        ['./chapters/a (1) (2).tex', 3],
+        ['./nested.tex', 4],
+        ['./main (1).tex', 9],
+      ])
+    })
+
+    it('should read Hindi file names with spaces and brackets', function () {
+      const { errors } = new LatexLogParser(
+        [
+          'This is XeTeX',
+          '(./मुख्य.tex (./मेरा अध्याय/एक (कॉपी).tex',
+          ...undefinedAt(4),
+          ')',
+          ...undefinedAt(9),
+          ')',
+        ].join('\n')
+      ).parse()
+      expect(errors.map(x => [x.file, x.line])).to.deep.equal([
+        ['./मेरा अध्याय/एक (कॉपी).tex', 4],
+        ['./मुख्य.tex', 9],
+      ])
+    })
+
+    it('should parse a Lua error right after a page marker or a file name with brackets', function () {
+      expect(
+        errorsWith(
+          '',
+          '[1] ./code/calc.lua:2: boom',
+          'stack traceback:',
+          '\t./code/calc.lua:2: in main chunk.',
+          ...luaError(3, '\\directlua{f()}'),
+          '[2] /usr/local/texlive/2026/texmf-dist/tex/luatex/a/a.lua:12: no value',
+          'stack traceback:',
+          '\t/usr/local/texlive/2026/texmf-dist/tex/luatex/a/a.lua:12: in main chunk.',
+          ...luaError(4, '\\usefunction')
+        )
+      ).to.deep.equal([
+        ['./code/calc.lua', 2, 'Lua error: boom'],
+        ['./chapters/one.tex', 4, 'Lua error: no value'],
+        ...afterChapterOne,
+      ])
+
+      const { errors } = new LatexLogParser(
+        [
+          'This is LuaHBTeX',
+          '(./main.tex',
+          '(./chapters/one (copy).tex./code/calc.lua:2: boom',
+          'stack traceback:',
+          '\t./code/calc.lua:2: in main chunk.',
+          ...luaError(1, '\\directlua{f()}'),
+          ...undefinedAt(2),
+          ')',
+          '(./chapters/two (copy).texplain words',
+          'stack traceback:',
+          "\t[C]: in function 'error'",
+          ...luaError(1, "\\directlua{error('plain words', 0)}"),
+          ...undefinedAt(3),
+          ')',
+          ')',
+        ].join('\n')
+      ).parse()
+      expect(errors.map(x => [x.file, x.line, x.message])).to.deep.equal([
+        ['./code/calc.lua', 2, 'Lua error: boom'],
+        ['./chapters/one (copy).tex', 2, 'Undefined control sequence.'],
+        ['./chapters/two (copy).tex', 1, 'Lua error: plain words'],
+        ['./chapters/two (copy).tex', 3, 'Undefined control sequence.'],
+      ])
+    })
+
+    it('should not let a box message without a blank line swallow the next message', function () {
+      const { errors, warnings, typesetting } = new LatexLogParser(
+        [
+          'This is LuaHBTeX',
+          '(./main.tex',
+          'Overfull \\vbox (12.0pt too high) detected at line 10',
+          'Underfull \\vbox (badness 10000) detected at line 12',
+          'Missing character: There is no अ (U+0905) in font nullfont!',
+          '[\\directlua]:1: oops',
+          'stack traceback:',
+          '\t[\\directlua]:1: in main chunk.',
+          ...luaError(15, '\\directlua{error("oops")}'),
+          ')',
+        ].join('\n')
+      ).parse()
+      expect(typesetting).to.have.length(2)
+      expect(warnings).to.have.length(1)
+      expect(errors.map(x => [x.file, x.line, x.message])).to.deep.equal([
+        ['./main.tex', 15, 'Lua error: oops'],
+      ])
+    })
+
+    it('should parse the out-of-memory and unreadable main file messages', function () {
+      for (const msg of [
+        'Compile stopped, it ran out of memory (it may use 1536 MB).',
+        'LaTeX cannot read a main file with the name 100%.tex. Rename it without the characters $ % ~ \\ " and `, and without & or - at the start.',
+      ]) {
+        const { errors } = new LatexLogParser(
+          `\n\n! LaTeX Error: ${msg}\n\n`
+        ).parse()
+        expect(errors.map(x => [x.file, x.line, x.message])).to.deep.equal([
+          [undefined, null, `LaTeX Error: ${msg}`],
+        ])
+      }
+    })
+
+    it('should stay fast on long lines without catastrophic backtracking', function () {
+      const start = Date.now()
+      new LatexLogParser(
+        [
+          'This is LuaHBTeX',
+          'pdfTeX warning: ' + '(file '.repeat(20000),
+          'a'.repeat(100000) + ']:1: boom',
+          '[string "' + 'a'.repeat(100000) + ']:1: boom',
+          '(./dir/' + 'a '.repeat(20000) + ')',
+        ].join('\n')
+      ).parse()
+      expect(Date.now() - start).to.be.below(1000)
+    })
   })
 })
 

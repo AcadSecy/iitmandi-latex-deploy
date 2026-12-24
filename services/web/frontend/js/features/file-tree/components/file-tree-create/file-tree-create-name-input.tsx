@@ -8,7 +8,11 @@ import {
   FilenameTooLongError,
   InvalidFilenameError,
 } from '../../errors'
-import { isFilenameTooLong, MAX_FILENAME_LENGTH } from '../../util/safe-path'
+import {
+  hasInvalidFilenameChars,
+  isFilenameTooLong,
+  MAX_FILENAME_LENGTH,
+} from '../../util/safe-path'
 import OLFormGroup from '@/shared/components/ol/ol-form-group'
 import OLFormLabel from '@/shared/components/ol/ol-form-label'
 import OLFormControl from '@/shared/components/ol/ol-form-control'
@@ -72,6 +76,8 @@ export default function FileTreeCreateNameInput({
     }
   }, [focusName])
 
+  const trimmedName = name.trim()
+
   return (
     <OLFormGroup controlId="new-doc-name" className={classes.formGroup}>
       <OLFormLabel>{label || t('file_name')}</OLFormLabel>
@@ -90,7 +96,8 @@ export default function FileTreeCreateNameInput({
             type="error"
             className="row-spaced-small"
             content={
-              isFilenameTooLong(name.trim())
+              isFilenameTooLong(trimmedName) &&
+              !hasInvalidFilenameChars(trimmedName)
                 ? t('file_name_too_long', { max: MAX_FILENAME_LENGTH })
                 : t('files_cannot_include_invalid_characters')
             }

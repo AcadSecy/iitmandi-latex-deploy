@@ -34,6 +34,7 @@ import {
 import { showFileReferenceWarningToast } from '../components/file-tree-reference-toasts'
 import { isNameUniqueInFolder } from '../util/is-name-unique-in-folder'
 import {
+  hasInvalidFilenameChars,
   isBlockedFilename,
   isCleanFilename,
   isFilenameTooLong,
@@ -852,12 +853,12 @@ function validateCreate(
   parentFolderId: string,
   entity: { name: string; endpoint: string }
 ) {
-  if (!isCleanFilename(entity.name)) {
-    return new InvalidFilenameError()
+  if (isFilenameTooLong(entity.name) && !hasInvalidFilenameChars(entity.name)) {
+    return new FilenameTooLongError()
   }
 
-  if (isFilenameTooLong(entity.name)) {
-    return new FilenameTooLongError()
+  if (!isCleanFilename(entity.name)) {
+    return new InvalidFilenameError()
   }
 
   if (!isNameUniqueInFolder(fileTreeData, parentFolderId, entity.name)) {
@@ -877,12 +878,12 @@ function validateRename(
   found: { parentFolderId: string; path: string[]; type: string },
   newName: string
 ) {
-  if (!isCleanFilename(newName)) {
-    return new InvalidFilenameError()
+  if (isFilenameTooLong(newName) && !hasInvalidFilenameChars(newName)) {
+    return new FilenameTooLongError()
   }
 
-  if (isFilenameTooLong(newName)) {
-    return new FilenameTooLongError()
+  if (!isCleanFilename(newName)) {
+    return new InvalidFilenameError()
   }
 
   if (!isNameUniqueInFolder(fileTreeData, found.parentFolderId, newName)) {

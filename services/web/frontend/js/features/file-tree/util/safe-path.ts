@@ -70,13 +70,16 @@ function hasEncodedTraversal(filename: string): boolean {
 
 const MAX_PATH = 1024 // Maximum path length, in characters. This is fairly arbitrary.
 
-export function isCleanFilename(filename: string): boolean {
-  return (
-    isAllowedLength(filename) &&
-    !filename.match(BADCHAR_RX) &&
-    !filename.match(BADFILE_RX) &&
-    !hasEncodedTraversal(filename)
+export function hasInvalidFilenameChars(filename: string): boolean {
+  return Boolean(
+    filename.match(BADCHAR_RX) ||
+    filename.match(BADFILE_RX) ||
+    hasEncodedTraversal(filename)
   )
+}
+
+export function isCleanFilename(filename: string): boolean {
+  return isAllowedLength(filename) && !hasInvalidFilenameChars(filename)
 }
 
 export function isBlockedFilename(filename: string): boolean {

@@ -14,7 +14,10 @@ import {
   FileTreeSelectableProvider,
   useFileTreeSelectable,
 } from '@/features/file-tree/contexts/file-tree-selectable'
-import { FilenameTooLongError } from '@/features/file-tree/errors'
+import {
+  FilenameTooLongError,
+  InvalidFilenameError,
+} from '@/features/file-tree/errors'
 import FileTreeFolder from '@/features/file-tree/components/file-tree-folder'
 import { useEditorManagerContext } from '@/features/ide-react/context/editor-manager-context'
 import { useProjectContext } from '@/shared/context/project-context'
@@ -361,5 +364,39 @@ describe('FileTreeActionableProvider names and folders', function () {
 
     expect(api.current!.error).to.be.instanceOf(FilenameTooLongError)
     expect(fetchMock.callHistory.calls('too-long')).to.have.length(0)
+  })
+
+  it('reports too long instead of invalid characters past 1024 characters', async function () {
+    fetchMock.post(`/project/${PROJECT_ID}/doc/intro-id/rename`, 400, {
+      name: 'over-max-path',
+    })
+    fetchMock.post(`/project/${PROJECT_ID}/folder`, 400, {
+      name: 'folder-over-max-path',
+    })
+    renderHarness('intro-id')
+
+    await act(async () => {
+      await api.current!.finishRenaming('a'.repeat(1025))
+    })
+    expect(api.current!.error).to.be.instanceOf(FilenameTooLongError)
+    expect(fetchMock.callHistory.calls('over-max-path')).to.have.length(0)
+
+    await act(async () => {
+      await api.current!.finishCreatingFolder('a'.repeat(1025))
+    })
+    expect(api.current!.error).to.be.instanceOf(FilenameTooLongError)
+    expect(fetchMock.callHistory.calls('folder-over-max-path')).to.have.length(
+      0
+    )
+  })
+
+  it('reports invalid characters when a long name also has a slash', async function () {
+    renderHarness('intro-id')
+
+    await act(async () => {
+      await api.current!.finishRenaming(`${'a'.repeat(149)}/b`)
+    })
+
+    expect(api.current!.error).to.be.instanceOf(InvalidFilenameError)
   })
 })

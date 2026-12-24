@@ -5,6 +5,7 @@ import { useFileTreeActionable } from '../../contexts/file-tree-actionable'
 import { useErrorForName } from '../../hooks/use-error-for-name'
 import { DuplicateFilenameError } from '../../errors'
 import {
+  hasInvalidFilenameChars,
   isCleanFilename,
   isFilenameTooLong,
   MAX_FILENAME_LENGTH,
@@ -50,9 +51,11 @@ function FileTreeModalCreateFolder() {
     finishCreatingFolder(name)
   }
 
-  const invalidNameMessage = isFilenameTooLong(name.trim())
-    ? t('file_name_too_long', { max: MAX_FILENAME_LENGTH })
-    : t('files_cannot_include_invalid_characters')
+  const trimmedName = name.trim()
+  const invalidNameMessage =
+    isFilenameTooLong(trimmedName) && !hasInvalidFilenameChars(trimmedName)
+      ? t('file_name_too_long', { max: MAX_FILENAME_LENGTH })
+      : t('files_cannot_include_invalid_characters')
 
   function errorMessage() {
     switch (nameError.constructor) {

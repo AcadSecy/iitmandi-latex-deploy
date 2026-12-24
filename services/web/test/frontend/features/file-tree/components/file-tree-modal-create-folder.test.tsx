@@ -82,6 +82,40 @@ describe('<FileTreeModalCreateFolder/>', function () {
     expect(create.disabled).to.be.false
   })
 
+  it('reports invalid characters instead of too long when both apply', function () {
+    render(
+      <SplitTestProvider>
+        <FileTreeActionableContext.Provider
+          value={
+            {
+              isCreatingFolder: true,
+              inFlight: false,
+              finishCreatingFolder: sinon.stub(),
+              cancel: sinon.stub(),
+              error: null,
+            } as any
+          }
+        >
+          <FileTreeModalCreateFolder />
+        </FileTreeActionableContext.Provider>
+      </SplitTestProvider>
+    )
+    const type = (value: string) =>
+      fireEvent.change(screen.getByLabelText('Folder name'), {
+        target: { value },
+      })
+
+    type(`${'a'.repeat(149)}/b`)
+    expect(screen.getByRole('alert').textContent).to.equal(
+      'File name is empty or contains invalid characters'
+    )
+
+    type('😀'.repeat(76))
+    expect(screen.getByRole('alert').textContent).to.equal(
+      'File name is empty or contains invalid characters'
+    )
+  })
+
   it('clears the invalid-name state after closing and reopening the modal', function () {
     const ui = (isCreatingFolder: boolean) => (
       <SplitTestProvider>

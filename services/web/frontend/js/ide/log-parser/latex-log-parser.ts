@@ -416,8 +416,8 @@ export default class LatexParser {
   // Check if we're entering or leaving a new file in this line
 
   parseParensForFilenames() {
-    const pos = this.currentLine.search(/[()]/)
-    if (pos !== -1) {
+    let pos: number
+    while ((pos = this.currentLine.search(/[()]/)) !== -1) {
       const token = this.currentLine[pos]
       this.currentLine = this.currentLine.slice(pos + 1)
       if (token === '(') {
@@ -447,11 +447,6 @@ export default class LatexParser {
           }
         }
       }
-      // else {
-      //		 Something has gone wrong but all we can do now is ignore it :(
-      // }
-      // Process the rest of the line
-      this.parseParensForFilenames()
     }
   }
 

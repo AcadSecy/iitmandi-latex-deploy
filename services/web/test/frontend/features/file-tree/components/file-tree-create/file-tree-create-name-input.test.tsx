@@ -47,6 +47,26 @@ describe('<FileTreeCreateNameInput/> errors', function () {
     expect(screen.queryByText(/too long/)).to.be.null
   })
 
+  it('counts Hindi UTF-16 units and reports invalid characters before length', function () {
+    renderInput('main.tex')
+    // 76 × "कि" = 152 UTF-16 code units; 75 × "कि" = 150 UTF-16 code units
+    type('क\u093F'.repeat(76))
+    screen.getByText(
+      'This name is too long. A name can have at most 150 characters.'
+    )
+    type('क\u093F'.repeat(75))
+    expect(screen.queryByText(/too long/)).to.be.null
+
+    // 76 emoji = 152 UTF-16 code units, but surrogates are invalid characters
+    type('😀'.repeat(76))
+    screen.getByText(INVALID_NAME)
+    expect(screen.queryByText(/too long/)).to.be.null
+
+    type(`${'a'.repeat(149)}/b`)
+    screen.getByText(INVALID_NAME)
+    expect(screen.queryByText(/too long/)).to.be.null
+  })
+
   it('shows the error again when the next attempt fails too', function () {
     const { failWith } = renderInput('main.tex')
     failWith(new DuplicateFilenameError())

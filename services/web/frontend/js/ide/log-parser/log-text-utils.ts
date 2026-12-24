@@ -111,8 +111,27 @@ export function isMissingFileInLog(
 
 const BARE_FILENAME_REGEX =
   /^[A-Za-z0-9._-]+\.(?:tex|sty|cls|def|clo|cfg|ltx|bbl|aux|inc)(?=[\s()[\]]|$)/
-// The rest of a name like "chapter (copy).tex", from its first bracket
-const BRACKETS_IN_NAME_REGEX = /^ ?\([^()]*\)[^()]*?\.[a-z]\w*(?=[\s()[\]]|$)/i
+// The rest of a name like "chapter (copy).tex", from its first bracket.
+// Allow multiple bracket pairs, but never one containing "/" (a new path).
+const BRACKETS_IN_NAME_REGEX =
+  /^(?: ?\((?![^()]*\/)[^()]*\)[^()]*?)+?\.[a-z]\w*(?=[\s()[\]]|$)/i
+
+function endsWithExtension(text: string, end: number): boolean {
+  let i = end
+  while (i > 0 && /\w/.test(text[i - 1])) i--
+  return i < end && i > 0 && text[i - 1] === '.'
+}
+
+function isSpaceOrDelim(ch: string): boolean {
+  return (
+    ch === ' ' ||
+    ch === '"' ||
+    ch === '(' ||
+    ch === ')' ||
+    ch === '[' ||
+    ch === ']'
+  )
+}
 
 /**
  * Splits what follows a "(" into the path of the file that TeX opened there and
@@ -130,31 +149,33 @@ export function splitFilePath(rest: string): [string | null, string] {
   let endOfFilePath = rest.search(/[ ()\\]/)
 
   // handle the case where there is a space or a pair of brackets in a filename
-  while (endOfFilePath !== -1 && /[ (]/.test(rest[endOfFilePath])) {
+  while (
+    endOfFilePath !== -1 &&
+    (rest[endOfFilePath] === ' ' || rest[endOfFilePath] === '(')
+  ) {
     // consider the file matching done if we have a file extension (e.g. ".tex")
-    if (/\.\w+$/.test(rest.slice(0, endOfFilePath))) {
+    if (endsWithExtension(rest, endOfFilePath)) {
       break
     }
-    const brackets = rest.slice(endOfFilePath).match(BRACKETS_IN_NAME_REGEX)
-    if (brackets) {
-      endOfFilePath += brackets[0].length
-      break
+    if (rest[endOfFilePath] === '(' || rest[endOfFilePath + 1] === '(') {
+      const brackets = rest.slice(endOfFilePath).match(BRACKETS_IN_NAME_REGEX)
+      if (brackets) {
+        endOfFilePath += brackets[0].length
+        break
+      }
     }
     if (rest[endOfFilePath] === '(') {
       break
     }
     // advance to next space or ) or end of line
-    const remainingPath = rest.slice(endOfFilePath + 1)
+    let next = endOfFilePath + 1
+    while (next < rest.length && /\s/.test(rest[next])) next++
     // consider file matching done if current path is followed by any of "()[]
-    if (/^\s*["()[\]]/.test(remainingPath)) {
+    if (next < rest.length && isSpaceOrDelim(rest[next])) {
       break
     }
-    const nextEndOfPath = remainingPath.search(/[ "()[\]]/)
-    if (nextEndOfPath === -1) {
-      endOfFilePath = -1
-    } else {
-      endOfFilePath += nextEndOfPath + 1
-    }
+    while (next < rest.length && !isSpaceOrDelim(rest[next])) next++
+    endOfFilePath = next === rest.length ? -1 : next
   }
   if (endOfFilePath === -1) {
     return [rest, '']
@@ -164,7 +185,7 @@ export function splitFilePath(rest: string): [string | null, string] {
 
 const BOX_MESSAGE_REGEX = /^(?:Over|Under)full \\[hv]box/
 const MESSAGE_AFTER_BOX_REGEX =
-  /^(?:\s*$|!|[./].*:\d+: |(?:LaTeX|Package|Class|Module) .*Warning: )/
+  /^(?:\s*$|!|[./].*:\d+: |(?:LaTeX|Package|Class|Module) .*Warning: |(?:Over|Under)full \\[hv]box |Missing character: |Runaway argument\??|\[\\[a-z]+\]:\d+: |\[string "[^"]*"\]:\d+: )/
 
 /**
  * The index of the last line of a message about an overfull or underfull box.
@@ -183,11 +204,11 @@ export function endOfBoxMessage(lines: string[], start: number): number {
 }
 
 // Lines where the names of images are printed: they can hold a single bracket
+const PDFTEX_WARNING_PREFIX = 'pdfTeX warning: '
 const IMAGE_NAMES_REGEX = new RegExp(
   [
     /^File: .* Graphic file \(type [^()]*\)/,
     /^Package \S+\.def Info: .* used on input line \d+\./,
-    /^pdfTeX warning: .*? \(file .*?\): /,
     /^(?:run)?system\(.*?\)(?:\.\.\.| )(?=executed|disabled|failed|quotation)/,
     /<[^<>]*>/,
     /<\.?\/[^<>]*$/,
@@ -197,21 +218,67 @@ const IMAGE_NAMES_REGEX = new RegExp(
   'g'
 )
 
+function stripPdfTexWarning(line: string): string {
+  if (!line.startsWith(PDFTEX_WARNING_PREFIX)) return line
+  const fileStart = line.indexOf(' (file ', PDFTEX_WARNING_PREFIX.length)
+  if (fileStart === -1) return line
+  const fileEnd = line.indexOf('): ', fileStart + 7)
+  if (fileEnd === -1) return line
+  return line.slice(fileEnd + 3)
+}
+
 export function removeImageNames(line: string): string {
-  return line.replace(IMAGE_NAMES_REGEX, '')
+  return stripPdfTexWarning(line).replace(IMAGE_NAMES_REGEX, '')
 }
 
 // Where Lua code comes from: a command, a named piece of code or a file
-const LUA_SOURCE_REGEX =
-  /(?:\[\\[a-z]+\]|\[string ".*?"\]|[^()[\]{}"]*\.lua):(\d+): /
+// Keep each pattern separate so long lines cannot trigger quadratic backtracking
+const LUA_COMMAND_SOURCE_REGEX = /\[\\[a-z]+\]:(\d+): /
+const LUA_STRING_SOURCE_REGEX = /\[string "[^"]*"\]:(\d+): /
+const LUA_FILE_SOURCE_REGEX = /(?:^|[()[\]{}"])([^()[\]{}"]*\.lua):(\d+): /
 const LUA_LOCATION_REGEX = /(?:\]|\.lua):\d+: /
 const LUA_TRACEBACK = 'stack traceback:'
 const LUA_ERROR_END = 'remainder of this lua chunk will be ignored.'
 const LUA_ERROR_MAX_LINES = 100
-// What can stand in front of a Lua error on the same line: brackets, and the
-// path of a file that has only just been opened
+// What can stand in front of a Lua error on the same line: page markers,
+// brackets, and the path of a file that has only just been opened
 const BEFORE_LUA_ERROR_REGEX =
-  /^(?:.*\(\.?\/[^()]*?\.(?:tex|ltx|sty|cls|def|clo|cfg|bbl|aux|inc|tikz|pgf|txt))?[\])}\s]*/
+  /^(?:.*\(\.?\/(?:[^()]|\([^()]*\))*?\.(?:tex|ltx|sty|cls|def|clo|cfg|bbl|aux|inc|tikz|pgf|txt))?(?:\[\d+\]|[\])}\s])*/
+
+type LuaSourceMatch = {
+  index: number
+  length: number
+  lineNo: string
+  inFile: boolean
+}
+
+function matchLuaSource(line: string): LuaSourceMatch | null {
+  let best: LuaSourceMatch | null = null
+  const pick = (
+    index: number,
+    length: number,
+    lineNo: string,
+    inFile: boolean
+  ) => {
+    if (best === null || index < best.index) {
+      best = { index, length, lineNo, inFile }
+    }
+  }
+  const cmd = line.match(LUA_COMMAND_SOURCE_REGEX)
+  if (cmd?.index !== undefined) {
+    pick(cmd.index, cmd[0].length, cmd[1], false)
+  }
+  const str = line.match(LUA_STRING_SOURCE_REGEX)
+  if (str?.index !== undefined) {
+    pick(str.index, str[0].length, str[1], false)
+  }
+  const file = line.match(LUA_FILE_SOURCE_REGEX)
+  if (file?.index !== undefined) {
+    const offset = file[0].length - `${file[1]}:${file[2]}: `.length
+    pick(file.index + offset, file[0].length - offset, file[2], true)
+  }
+  return best
+}
 
 export type LuaError = {
   /** The part of the first line that does not belong to the error */
@@ -231,7 +298,7 @@ export type LuaError = {
 export function findLuaError(lines: string[], start: number): LuaError | null {
   const firstLine = lines[start]
   const source = LUA_LOCATION_REGEX.test(firstLine)
-    ? firstLine.match(LUA_SOURCE_REGEX)
+    ? matchLuaSource(firstLine)
     : null
   if (
     !source &&
@@ -254,8 +321,8 @@ export function findLuaError(lines: string[], start: number): LuaError | null {
   }
 
   const sourceStart = source?.index ?? 0
-  const sourceEnd = source ? sourceStart + source[0].length : 0
-  const inFile = source !== null && !source[0].startsWith('[')
+  const sourceEnd = source ? sourceStart + source.length : 0
+  const inFile = source !== null && source.inFile
   const before =
     source && !inFile
       ? firstLine.slice(0, sourceStart)
@@ -280,7 +347,7 @@ export function findLuaError(lines: string[], start: number): LuaError | null {
     // The other paths are those of the packages, or cut off at the front
     if (/^(?!\/(?!compile\/)|\.\.\.)/.test(file)) {
       error.file = file
-      error.line = parseInt(source[1], 10)
+      error.line = parseInt(source.lineNo, 10)
     }
   }
   return error
