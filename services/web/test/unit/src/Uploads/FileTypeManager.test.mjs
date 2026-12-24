@@ -240,7 +240,7 @@ describe('FileTypeManager', function () {
         encoding.should.equal('utf-8')
       })
 
-      it("should return 'latin1' for non-unicode encodings", async function (ctx) {
+      it("should return 'windows-1252' for non-unicode encodings", async function (ctx) {
         const { encoding } = await ctx.FileTypeManager.promises.getType(
           '/file.tex',
           'latin1.tex',
@@ -249,7 +249,18 @@ describe('FileTypeManager', function () {
 
         sinon.assert.calledOnce(ctx.isUtf8)
         ctx.isUtf8.returned(false).should.equal(true)
-        encoding.should.equal('latin1')
+        encoding.should.equal('windows-1252')
+      })
+
+      it('should keep curly quotes and dashes of Windows files', function (ctx) {
+        // “hi” – ok
+        const bytes = Buffer.from('936869942096206f6b', 'hex')
+        expect(ctx.FileTypeManager.decode(bytes, 'windows-1252')).to.equal(
+          '“hi” – ok'
+        )
+        expect(
+          ctx.FileTypeManager.decode(Buffer.from('é', 'latin1'), 'windows-1252')
+        ).to.equal('é')
       })
 
       it('should classify utf16 with BOM as utf-16', async function (ctx) {
