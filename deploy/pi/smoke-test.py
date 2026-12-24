@@ -101,10 +101,15 @@ def step(name, ok, detail=""):
 
 def compile_any(project):
     """Compile, whatever comes of it: (the answer, its files by name)."""
-    code, body = call("POST", f"/project/{project}/compile?auto_compile=false",
-                      {"check": "silent", "draft": False, "incrementalCompilesEnabled": True, "stopOnFirstError": False},
-                      timeout=600)
-    result = json.loads(body) if code == 200 else {"status": f"HTTP {code} {body[:300]!r}"}
+    for _ in range(5):
+        code, body = call("POST", f"/project/{project}/compile?auto_compile=false",
+                          {"check": "silent", "draft": False, "incrementalCompilesEnabled": True, "stopOnFirstError": False},
+                          timeout=600)
+        result = json.loads(body) if code == 200 else {"status": f"HTTP {code} {body[:300]!r}"}
+        if result.get("status") != "too-recently-compiled":
+            break
+        # The app refuses a second compile of a project within a second of the first
+        time.sleep(2)
     return result, {f.get("path"): f for f in result.get("outputFiles", [])}
 
 
