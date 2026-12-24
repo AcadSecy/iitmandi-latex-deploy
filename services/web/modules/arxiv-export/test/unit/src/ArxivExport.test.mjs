@@ -42,20 +42,77 @@ describe('ArxivExport', function () {
     ctx.ArxivExport = (await import(modulePath)).default
   })
 
-  describe('bblPathFor', function () {
-    it('names the .bbl after the main file, next to it', function (ctx) {
-      expect(ctx.ArxivExport.bblPathFor('/main.tex')).toBe('main.bbl')
-      expect(ctx.ArxivExport.bblPathFor('/paper/my paper.tex')).toBe(
-        'paper/my paper.bbl'
+  describe('listCompiledFiles', function () {
+    const list = (ctx, rootDocPath, workDir, ...inputs) =>
+      Object.fromEntries(
+        ctx.ArxivExport.listCompiledFiles(
+          [`PWD ${workDir}`, ...inputs.map(input => `INPUT ${input}`)].join(
+            '\n'
+          ),
+          rootDocPath
+        ).map(({ path, name }) => [path, name])
       )
+
+    it('names the main .bbl after the main file, next to it', function (ctx) {
+      expect(
+        list(ctx, '/main.tex', '/compile', 'main.tex', '/compile/output.bbl')
+      ).toEqual({ 'output.bbl': 'main.bbl' })
+      expect(
+        list(
+          ctx,
+          '/v1.2/my paper.final.tex',
+          '/compile/v1.2',
+          '/compile/output.bbl'
+        )
+      ).toEqual({ 'output.bbl': 'v1.2/my paper.final.bbl' })
+      expect(list(ctx, '/main', '/compile', 'output.bbl')).toEqual({
+        'output.bbl': 'main.bbl',
+      })
     })
 
-    it('replaces only the last extension', function (ctx) {
-      expect(ctx.ArxivExport.bblPathFor('/v1.2/paper.final.tex')).toBe(
-        'v1.2/paper.final.bbl'
-      )
-      expect(ctx.ArxivExport.bblPathFor('/main.ltx')).toBe('main.bbl')
-      expect(ctx.ArxivExport.bblPathFor('/main')).toBe('main.bbl')
+    it('finds more bibliographies, indexes, glossaries and lists of symbols', function (ctx) {
+      expect(
+        list(
+          ctx,
+          '/src/main.tex',
+          '/compile/src',
+          '/usr/share/texmf/article.cls',
+          '/compile/ch/one.bbl',
+          '/compile/S.bbl',
+          '/compile/output.ind',
+          '/compile/output.ind',
+          '/compile/people.ind',
+          '/compile/output.gls',
+          '/compile/output.nls',
+          // \\newglossary[nlg]{notation}{not}{ntn}{Notation}
+          '/compile/output.not'
+        )
+      ).toEqual({
+        'ch/one.bbl': 'src/ch/one.bbl',
+        'S.bbl': 'src/S.bbl',
+        'output.ind': 'src/main.ind',
+        'people.ind': 'src/people.ind',
+        'output.gls': 'src/main.gls',
+        'output.nls': 'src/main.nls',
+        'output.not': 'src/main.not',
+      })
+    })
+
+    it('leaves out what arXiv makes itself, and files from elsewhere', function (ctx) {
+      expect(
+        list(
+          ctx,
+          '/main.tex',
+          '/compile',
+          '/compile/output.aux',
+          '/compile/output.toc',
+          '/compile/output.out',
+          '/compile/figure.pdf',
+          '/compile/../etc/x.bbl',
+          '/usr/share/x.bbl',
+          '../x.bbl'
+        )
+      ).toEqual({})
     })
   })
 
@@ -79,7 +136,7 @@ describe('ArxivExport', function () {
     it('lists documents and files by name, without the leading slash', function (ctx) {
       const docs = { '/main.tex': doc('a'), '/sections/intro.tex': doc('b') }
       const files = { '/figures/plot.pdf': { hash: 'h1' } }
-      const entries = ctx.ArxivExport.listEntries(docs, files, null)
+      const entries = ctx.ArxivExport.listEntries(docs, files)
       expect(entries.map(entry => entry.name)).toEqual([
         'figures/plot.pdf',
         'main.tex',
@@ -100,7 +157,7 @@ describe('ArxivExport', function () {
         '/results.out': { hash: 'h6' },
       }
       expect(
-        ctx.ArxivExport.listEntries(docs, files, null).map(entry => entry.name)
+        ctx.ArxivExport.listEntries(docs, files).map(entry => entry.name)
       ).toEqual(['main.ind', 'main.tex', 'refs.bib', 'results.out'])
     })
 
@@ -111,12 +168,12 @@ describe('ArxivExport', function () {
         '/chapter1.bbl': { hash: 'unit' },
       }
       expect(
-        ctx.ArxivExport.listEntries(docs, files, 'main.bbl').map(
+        ctx.ArxivExport.listEntries(docs, files, ['main.bbl']).map(
           entry => entry.name
         )
       ).toEqual(['chapter1.bbl', 'main.tex'])
       expect(
-        ctx.ArxivExport.listEntries(docs, files, null).map(entry => entry.name)
+        ctx.ArxivExport.listEntries(docs, files).map(entry => entry.name)
       ).toEqual(['chapter1.bbl', 'main.bbl', 'main.tex'])
     })
 
@@ -129,54 +186,75 @@ describe('ArxivExport', function () {
         '/ok.tex': doc('e'),
       }
       expect(
-        ctx.ArxivExport.listEntries(docs, {}, null).map(entry => entry.name)
+        ctx.ArxivExport.listEntries(docs, {}).map(entry => entry.name)
       ).toEqual(['ok.tex'])
     })
   })
 
-  describe('getCompiledBbl', function () {
-    it('reads output.bbl of the build', async function (ctx) {
-      ctx.ClsiManager.promises.getOutputFileStream.resolves(
-        streamOf('\\begin{thebibliography}{1}')
-      )
-      const bbl = await ctx.ArxivExport.getCompiledBbl(
+  describe('getCompiledFiles', function () {
+    const get = (ctx, projectPaths = []) =>
+      ctx.ArxivExport.getCompiledFiles(
         'project-1',
         'user-1',
         'clsi-1',
-        '18f-1a2'
+        '18f-1a2',
+        '/main.tex',
+        projectPaths
       )
-      expect(bbl.toString()).toBe('\\begin{thebibliography}{1}')
+    const build = (ctx, files) =>
+      ctx.ClsiManager.promises.getOutputFileStream.callsFake(
+        async (projectId, userId, clsiServerId, buildId, path) => {
+          if (!(path in files)) {
+            throw new Errors.OutputFileFetchFailedError('failed', {
+              status: 404,
+            })
+          }
+          return streamOf(files[path])
+        }
+      )
+
+    it('reads the files that LaTeX read in the build', async function (ctx) {
+      build(ctx, {
+        'output.fls':
+          'PWD /compile\nINPUT main.tex\nINPUT /compile/output.bbl\nINPUT /compile/output.gls\n',
+        'output.bbl': '\\begin{thebibliography}{1}',
+        'output.gls': '\\glossarysection',
+      })
+      const files = await get(ctx)
+      expect(files.map(({ name, content }) => [name, `${content}`])).toEqual([
+        ['main.bbl', '\\begin{thebibliography}{1}'],
+        ['main.gls', '\\glossarysection'],
+      ])
       expect(
         ctx.ClsiManager.promises.getOutputFileStream.firstCall.args
-      ).toEqual(['project-1', 'user-1', 'clsi-1', '18f-1a2', 'output.bbl'])
+      ).toEqual(['project-1', 'user-1', 'clsi-1', '18f-1a2', 'output.fls'])
     })
 
-    it('gives null when the build has no .bbl or is gone', async function (ctx) {
-      ctx.ClsiManager.promises.getOutputFileStream.rejects(
-        new Errors.OutputFileFetchFailedError('failed', { status: 404 })
-      )
-      expect(
-        await ctx.ArxivExport.getCompiledBbl('project-1', null, undefined, 'b')
-      ).toBe(null)
+    it("leaves the project's own files to the sources", async function (ctx) {
+      build(ctx, { 'output.fls': 'PWD /compile\nINPUT old/part.bbl\n' })
+      expect(await get(ctx, ['/main.tex', '/old/part.bbl'])).toEqual([])
+    })
+
+    it('gives null when the build is gone, wholly or in part', async function (ctx) {
+      build(ctx, {})
+      expect(await get(ctx)).toBe(null)
+      build(ctx, { 'output.fls': 'PWD /compile\nINPUT /compile/output.bbl\n' })
+      expect(await get(ctx)).toBe(null)
     })
 
     it('passes on other failures of the compile server', async function (ctx) {
       ctx.ClsiManager.promises.getOutputFileStream.rejects(
         new Errors.OutputFileFetchFailedError('failed', { status: 500 })
       )
-      await expect(
-        ctx.ArxivExport.getCompiledBbl('project-1', null, undefined, 'b')
-      ).to.be.rejectedWith('failed')
+      await expect(get(ctx)).to.be.rejectedWith('failed')
     })
 
-    it('refuses a file far too big to be a .bbl', async function (ctx) {
+    it('refuses a file far too big to be one of these', async function (ctx) {
       const megabyte = Buffer.alloc(1024 * 1024, 'x')
       ctx.ClsiManager.promises.getOutputFileStream.resolves(
         Readable.from(Array.from({ length: 17 }, () => megabyte))
       )
-      await expect(
-        ctx.ArxivExport.getCompiledBbl('project-1', null, undefined, 'b')
-      ).to.be.rejectedWith('too large')
+      await expect(get(ctx)).to.be.rejectedWith('too large')
     })
   })
 
@@ -184,11 +262,10 @@ describe('ArxivExport', function () {
     it('zips the documents, the files and the compiled .bbl', async function (ctx) {
       const docs = { '/main.tex': doc('a', '\\documentclass{article}', 'x') }
       const files = { '/fig/plot.png': { hash: 'h1' } }
-      const entries = ctx.ArxivExport.listEntries(docs, files, 'main.bbl')
-      const archive = ctx.ArxivExport.createArchive('project-1', entries, {
-        name: 'main.bbl',
-        content: Buffer.from('bibliography'),
-      })
+      const entries = ctx.ArxivExport.listEntries(docs, files, ['main.bbl'])
+      const archive = ctx.ArxivExport.createArchive('project-1', entries, [
+        { name: 'main.bbl', content: Buffer.from('bibliography') },
+      ])
       expect(await readZip(await collect(archive))).toEqual({
         'fig/plot.png': 'blob h1',
         'main.tex': '\\documentclass{article}\nx',
@@ -199,10 +276,9 @@ describe('ArxivExport', function () {
     it('zips the sources alone without a .bbl', async function (ctx) {
       const entries = ctx.ArxivExport.listEntries(
         { '/main.tex': doc('a', 'x') },
-        {},
-        null
+        {}
       )
-      const archive = ctx.ArxivExport.createArchive('project-1', entries, null)
+      const archive = ctx.ArxivExport.createArchive('project-1', entries, [])
       expect(await readZip(await collect(archive))).toEqual({ 'main.tex': 'x' })
     })
 
@@ -213,10 +289,9 @@ describe('ArxivExport', function () {
       )
       const entries = ctx.ArxivExport.listEntries(
         {},
-        { '/big.pdf': { hash: 'h1' } },
-        null
+        { '/big.pdf': { hash: 'h1' } }
       )
-      const archive = ctx.ArxivExport.createArchive('project-1', entries, null)
+      const archive = ctx.ArxivExport.createArchive('project-1', entries, [])
       archive.resume()
       await new Promise(resolve => setImmediate(resolve))
       archive.destroy()
@@ -230,10 +305,9 @@ describe('ArxivExport', function () {
       )
       const entries = ctx.ArxivExport.listEntries(
         { '/main.tex': doc('a', 'x') },
-        { '/fig.png': { hash: 'h1' } },
-        null
+        { '/fig.png': { hash: 'h1' } }
       )
-      const archive = ctx.ArxivExport.createArchive('project-1', entries, null)
+      const archive = ctx.ArxivExport.createArchive('project-1', entries, [])
       await expect(collect(archive)).to.be.rejectedWith('blob missing')
     })
   })

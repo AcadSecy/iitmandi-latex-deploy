@@ -18,7 +18,7 @@ import ArxivExport from './ArxivExport.mjs'
 const { z, zz, parseReq } = Validation
 
 // Without buildId the ZIP has the sources only: the editor asks for that when
-// the latest compile made no .bbl and the user chose to go on without one.
+// the latest compile made no .bbl or other list, and the user chose to go on.
 const downloadSchema = z.object({
   params: z.object({
     Project_id: zz.objectId(),
@@ -63,7 +63,7 @@ async function download(req, res) {
     ProjectEntityHandler.promises.getAllFiles(projectId),
   ])
 
-  let bbl = null
+  let compiled = []
   if (query.buildId) {
     const rootDocPath = ArxivExport.findDocPath(
       docs,
@@ -72,20 +72,26 @@ async function download(req, res) {
     if (!rootDocPath) {
       return refuse(res, NO_MAIN_DOCUMENT)
     }
-    const content = await ArxivExport.getCompiledBbl(
+    const found = await ArxivExport.getCompiledFiles(
       projectId,
       CompileController._getUserIdForCompile(req),
       query.clsiserverid,
-      query.buildId
+      query.buildId,
+      rootDocPath,
+      [...Object.keys(docs), ...Object.keys(files)]
     )
-    if (!content) {
+    if (!found) {
       return refuse(res, BUILD_GONE)
     }
-    bbl = { name: ArxivExport.bblPathFor(rootDocPath), content }
+    compiled = found
   }
 
-  const entries = ArxivExport.listEntries(docs, files, bbl?.name)
-  const archive = ArxivExport.createArchive(projectId, entries, bbl)
+  const entries = ArxivExport.listEntries(
+    docs,
+    files,
+    compiled.map(file => file.name)
+  )
+  const archive = ArxivExport.createArchive(projectId, entries, compiled)
   const chunks = archive[Symbol.asyncIterator]()
   let first
   try {

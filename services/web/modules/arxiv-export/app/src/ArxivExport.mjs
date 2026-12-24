@@ -1,5 +1,5 @@
-// The ZIP that arXiv takes: the project's sources and the .bbl file that
-// BibTeX or Biber made in a compile, since arXiv runs neither of them.
+// The ZIP that arXiv takes: the project's sources and the files that BibTeX,
+// Biber and MakeIndex made in a compile, since arXiv runs none of them.
 import Path from 'node:path'
 import { finished } from 'node:stream/promises'
 import { promisify } from 'node:util'
@@ -15,30 +15,71 @@ import Errors from '../../../../app/src/Features/Errors/Errors.js'
 const BUILD_OUTPUT =
   /\.(aux|bcf|blg|fdb_latexmk|fls|lof|log|lot|run\.xml|synctex|synctex\.gz|synctex\(busy\)|toc)$/i
 
-// latexmk runs with -jobname=output, so this is the .bbl of the main file
-const COMPILED_BBL = 'output.bbl'
+// The files that LaTeX read and wrote in a compile, a line for each time.
+// latexmk runs with -jobname=output, so "output" is the main file's name.
+const FILE_LIST = 'output.fls'
 
-// A .bbl is text of a few hundred kB at most; anything far bigger is not one.
-const MAX_BBL_BYTES = 16 * 1024 * 1024
+// What the other programs make for LaTeX to read: bibliographies, indexes,
+// glossaries, lists of symbols
+const PRINTED_LIST = /\.(acr|bbl|gls|ind|nls|sls)$/i
+
+// What LaTeX makes itself. Any other output.* file that it read is a list with
+// an extension the document chose, as \newglossary can.
+const LATEX_OUTPUT =
+  /\.(aux|bcf|ist|loa|lof|log|lol|lot|maf|mtc\d*|nav|out|pdf|pre|run\.xml|snm|synctex.*|tdo|thm|toc|vrb|w18|xdy)$/i
+
+// These are text of a few hundred kB at most
+const MAX_OUTPUT_BYTES = 16 * 1024 * 1024
+// A bibliography per chapter makes one for each
+const MAX_LISTS = 200
 
 const getFileStream = promisify(ProjectZipStreamManager.getFileStream)
 
 /**
  * @typedef {{ name: string, doc: { lines: string[] } } | { name: string, file: object }} Entry
- * @typedef {{ name: string, content: Buffer }} Bbl
+ * @typedef {{ name: string, content: Buffer }} CompiledFile
  */
 
 /**
- * The name arXiv looks for the bibliography under: the main file's, next to
- * it, with .bbl for its extension.
+ * The files of BibTeX, Biber and MakeIndex that a compile read, from its list
+ * of files: their paths in the compile's output, and the ZIP entry names where
+ * arXiv looks for them, with the main file's name in place of "output".
  *
+ * @param {string} fileList the text of output.fls
  * @param {string} rootDocPath a project path, e.g. '/paper/main.tex'
- * @returns {string} a ZIP entry name, e.g. 'paper/main.bbl'
+ * @returns {{ path: string, name: string }[]}
  */
-function bblPathFor(rootDocPath) {
-  const path = rootDocPath.replace(/^\/+/, '')
-  const extension = Path.posix.extname(path)
-  return `${path.slice(0, path.length - extension.length)}.bbl`
+function listCompiledFiles(fileList, rootDocPath) {
+  const lines = fileList.split(/\r?\n/)
+  // LaTeX runs in the main file's folder; the output goes to the top one
+  const rootFolder = Path.posix.dirname(rootDocPath)
+  const workDir = lines[0].replace(/^PWD /, '')
+  const outputDir = workDir.endsWith(rootFolder)
+    ? workDir.slice(0, workDir.length - rootFolder.length)
+    : workDir
+  const rootName = Path.posix.basename(
+    rootDocPath,
+    Path.posix.extname(rootDocPath)
+  )
+
+  const found = new Map()
+  for (const line of lines) {
+    if (!line.startsWith('INPUT ')) continue
+    const path = Path.posix.relative(
+      outputDir || '/',
+      Path.posix.resolve(workDir, line.slice('INPUT '.length))
+    )
+    const isList =
+      PRINTED_LIST.test(path) ||
+      (path.startsWith('output.') && !LATEX_OUTPUT.test(path))
+    // entryName refuses files that are not in the output folder
+    if (!isList || found.has(path) || !entryName(path)) continue
+    const name = entryName(
+      Path.posix.join(rootFolder, path.replace(/^output\./, `${rootName}.`))
+    )
+    if (name && found.size < MAX_LISTS) found.set(path, name)
+  }
+  return Array.from(found, ([path, name]) => ({ path, name }))
 }
 
 /**
@@ -76,14 +117,14 @@ function entryName(projectPath) {
 }
 
 /**
- * What goes into the ZIP besides the compiled .bbl, sorted by name.
+ * What goes into the ZIP besides the compiled files, sorted by name.
  *
  * @param {Record<string, { lines: string[] }>} docs by project path
  * @param {Record<string, object>} files by project path
- * @param {string | null | undefined} bblName the name the compiled .bbl gets
+ * @param {string[]} [compiledNames] the names the compiled files get
  * @returns {Entry[]}
  */
-function listEntries(docs, files, bblName) {
+function listEntries(docs, files, compiledNames = []) {
   /** @type {Entry[]} */
   const entries = []
   for (const [path, doc] of Object.entries(docs)) {
@@ -97,23 +138,24 @@ function listEntries(docs, files, bblName) {
   return (
     entries
       .filter(({ name }) => !isBuildOutput(name))
-      // the compiled .bbl replaces an uploaded one of the same name
-      .filter(({ name }) => name !== bblName)
+      // a compiled file replaces an uploaded one of the same name
+      .filter(({ name }) => !compiledNames.includes(name))
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
   )
 }
 
 /**
- * The .bbl a build made, or null when it made none or the compile server no
+ * A file that a build made, or null when it made none or the compile server no
  * longer has it (it keeps builds for a short time only).
  *
  * @param {string} projectId
  * @param {string | null} userId the user of the compile directory
  * @param {string | undefined} clsiServerId
  * @param {string} buildId
+ * @param {string} path
  * @returns {Promise<Buffer | null>}
  */
-async function getCompiledBbl(projectId, userId, clsiServerId, buildId) {
+async function getOutputFile(projectId, userId, clsiServerId, buildId, path) {
   let stream
   try {
     stream = await ClsiManager.promises.getOutputFileStream(
@@ -121,7 +163,7 @@ async function getCompiledBbl(projectId, userId, clsiServerId, buildId) {
       userId,
       clsiServerId,
       buildId,
-      COMPILED_BBL
+      path
     )
   } catch (error) {
     if (
@@ -138,12 +180,53 @@ async function getCompiledBbl(projectId, userId, clsiServerId, buildId) {
   let size = 0
   for await (const chunk of stream) {
     size += chunk.length
-    if (size > MAX_BBL_BYTES) {
-      throw new OError('compiled .bbl is too large', { projectId, buildId })
+    if (size > MAX_OUTPUT_BYTES) {
+      throw new OError('compiled file is too large', {
+        projectId,
+        buildId,
+        path,
+      })
     }
     chunks.push(chunk)
   }
   return Buffer.concat(chunks)
+}
+
+/**
+ * The files a build made for arXiv, or null when the compile server no longer
+ * has the build.
+ *
+ * @param {string} projectId
+ * @param {string | null} userId the user of the compile directory
+ * @param {string | undefined} clsiServerId
+ * @param {string} buildId
+ * @param {string} rootDocPath the main document of the compile
+ * @param {string[]} projectPaths the project's own files, which are not these
+ * @returns {Promise<CompiledFile[] | null>}
+ */
+async function getCompiledFiles(
+  projectId,
+  userId,
+  clsiServerId,
+  buildId,
+  rootDocPath,
+  projectPaths
+) {
+  const getFile = path =>
+    getOutputFile(projectId, userId, clsiServerId, buildId, path)
+  const fileList = await getFile(FILE_LIST)
+  if (!fileList) return null
+  const compiled = []
+  for (const { path, name } of listCompiledFiles(
+    fileList.toString(),
+    rootDocPath
+  )) {
+    if (projectPaths.includes(`/${path}`)) continue
+    const content = await getFile(path)
+    if (!content) return null
+    compiled.push({ name, content })
+  }
+  return compiled
 }
 
 /**
@@ -152,17 +235,17 @@ async function getCompiledBbl(projectId, userId, clsiServerId, buildId) {
  *
  * @param {string} projectId
  * @param {Entry[]} entries
- * @param {Bbl | null} bbl
+ * @param {CompiledFile[]} compiled
  * @returns {import('archiver').Archiver}
  */
-function createArchive(projectId, entries, bbl) {
+function createArchive(projectId, entries, compiled) {
   const archive = archiver('zip')
   // errors can come after the response is gone and nothing else listens;
   // unheard, they would bring the process down
   archive.on('error', error => {
     logger.warn({ err: error, projectId }, 'arXiv ZIP stopped')
   })
-  addEntries(archive, projectId, entries, bbl).catch(error => {
+  addEntries(archive, projectId, entries, compiled).catch(error => {
     if (!archive.destroyed) {
       archive.destroy(error)
     }
@@ -170,7 +253,7 @@ function createArchive(projectId, entries, bbl) {
   return archive
 }
 
-async function addEntries(archive, projectId, entries, bbl) {
+async function addEntries(archive, projectId, entries, compiled) {
   let current = null
   // the download stopped: stop fetching the file being added
   archive.once('close', () => current?.destroy())
@@ -188,18 +271,17 @@ async function addEntries(archive, projectId, entries, bbl) {
     // one file at a time, so that a large project holds one request open
     await finished(current)
   }
-  if (bbl) {
-    archive.append(bbl.content, { name: bbl.name })
+  for (const { name, content } of compiled) {
+    archive.append(content, { name })
   }
   await archive.finalize()
 }
 
 export default {
-  COMPILED_BBL,
-  bblPathFor,
+  listCompiledFiles,
   findDocPath,
   isBuildOutput,
   listEntries,
-  getCompiledBbl,
+  getCompiledFiles,
   createArchive,
 }
