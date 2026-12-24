@@ -200,6 +200,74 @@ describe('<ShareProjectModal/>', function () {
     )
   })
 
+  describe('getting a new share link', function () {
+    const tokensUrl = `/project/${shareModalProjectDefaults._id}/tokens`
+    const renewUrl = `${tokensUrl}/renew`
+    const oldLink = 'https://www.test-overleaf.com/read/oldoldoldold#aaaaaa'
+    const newLink = 'https://www.test-overleaf.com/read/newnewnewnew#bbbbbb'
+
+    beforeEach(async function () {
+      fetchMock.getOnce(tokensUrl, {
+        readOnly: 'oldoldoldold',
+        readOnlyHashPrefix: 'aaaaaa',
+      })
+      renderWithEditorContext(
+        <ShareProjectModal {...modalProps} />,
+        createContextProps({ publicAccessLevel: 'tokenBased' })
+      )
+      await screen.findByText(oldLink)
+    })
+
+    it('asks first, and Cancel changes nothing', async function () {
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Get a new link' })
+      )
+      screen.getByText(/The old link stops working/)
+      expect(fetchMock.callHistory.called(renewUrl)).to.be.false
+
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(screen.queryByText(/The old link stops working/)).to.be.null
+      expect(document.activeElement).to.equal(
+        screen.getByRole('button', { name: 'Get a new link' })
+      )
+      expect(fetchMock.callHistory.called(renewUrl)).to.be.false
+      screen.getByText(oldLink)
+    })
+
+    it('shows the new link in place of the old one', async function () {
+      fetchMock.postOnce(renewUrl, 204)
+      fetchMock.getOnce(
+        tokensUrl,
+        { readOnly: 'newnewnewnew', readOnlyHashPrefix: 'bbbbbb' },
+        { name: 'new tokens' }
+      )
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Get a new link' })
+      )
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Get a new link' })
+      )
+      await screen.findByText(newLink)
+      expect(screen.queryByText(oldLink)).to.be.null
+      screen.getByText('This is the new link. The old one no longer works.')
+    })
+
+    it('keeps the old link on screen when the request fails', async function () {
+      fetchMock.postOnce(renewUrl, 500)
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Get a new link' })
+      )
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Get a new link' })
+      )
+      await screen.findByText(/something went wrong/i)
+      screen.getByText(oldLink)
+      expect(
+        screen.queryByText('This is the new link. The old one no longer works.')
+      ).to.be.null
+    })
+  })
+
   it('handles legacy access level "readAndWrite"', async function () {
     renderWithEditorContext(
       <ShareProjectModal {...modalProps} />,

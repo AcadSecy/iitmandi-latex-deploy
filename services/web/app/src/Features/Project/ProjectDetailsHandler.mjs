@@ -27,6 +27,7 @@ export default {
   generateUniqueName: callbackify(generateUniqueName),
   setPublicAccessLevel: callbackify(setPublicAccessLevel),
   ensureTokensArePresent: callbackify(ensureTokensArePresent),
+  renewTokens: callbackify(renewTokens),
   clearTokens: callbackify(clearTokens),
   fixProjectName,
   promises: {
@@ -38,6 +39,7 @@ export default {
     generateUniqueName,
     setPublicAccessLevel,
     ensureTokensArePresent,
+    renewTokens,
     clearTokens,
   },
 }
@@ -233,6 +235,29 @@ async function ensureTokensArePresent(projectId) {
     { _id: projectId },
     { $set: { tokens: project.tokens } }
   ).exec()
+}
+
+/**
+ * Replace the share links, and forget who came in through the old ones.
+ * People who were invited by name keep their access.
+ */
+async function renewTokens(projectId) {
+  const project = { tokens: {} }
+  await _generateTokens(project)
+  const { publicAccesLevel } = await Project.findOneAndUpdate(
+    { _id: projectId },
+    {
+      $set: {
+        tokens: project.tokens,
+        tokenAccessReadOnly_refs: [],
+        tokenAccessReadAndWrite_refs: [],
+      },
+    },
+    { new: true, projection: { publicAccesLevel: 1 } }
+  )
+    .orFail(new Errors.NotFoundError('project not found'))
+    .exec()
+  return publicAccesLevel
 }
 
 async function clearTokens(projectId) {
