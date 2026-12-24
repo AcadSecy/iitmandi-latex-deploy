@@ -11,10 +11,10 @@ import {
   decodeEncodedUploadMetadata,
   finalizeChunkedUpload,
 } from '../../../../app/src/infrastructure/UploadBypass.mjs'
-import StorageQuotaController from '../../../storage-quota/app/src/StorageQuotaController.mjs'
 
 /**
- * Routes of the Word import; only applied when ENABLE_WORD_IMPORT=true.
+ * Routes of the Word import; only applied when ENABLE_WORD_IMPORT=true and
+ * SANDBOXED_COMPILES=true.
  *
  * @param {ReturnType<import('./WordImportController.mjs').createController>} controller
  * @param {import('./WordImportStore.mjs').WordImportStore} store
@@ -46,11 +46,10 @@ export function createRouter(controller, store) {
         controller.convert,
         multerErrorHandler
       )
-      // An import counts against the storage quota once it is a project
+      // Storage quota is checked in the controller against the converted archive size
       webRouter.post(
         '/word-import/:importId/project',
         login,
-        StorageQuotaController.checkProjectUpload,
         controller.createProject
       )
       webRouter.post(

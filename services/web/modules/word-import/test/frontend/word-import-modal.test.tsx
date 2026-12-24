@@ -143,6 +143,28 @@ describe('<WordImportModal />', function () {
     screen.getByRole('button', { name: 'Convert' })
   })
 
+  it('shows a single-word message from the server', async function () {
+    fetchMock.post('express:/word-import', {
+      status: 422,
+      body: { error: 'protected', message: 'Locked.' },
+    })
+    choose()
+    await screen.findByText('Locked.')
+  })
+
+  it('hides raw upload error codes from the user', async function () {
+    fetchMock.post('express:/word-import', {
+      status: 400,
+      body: { success: false, error: 'invalid_upload_request' },
+    })
+    choose()
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).to.not.include(
+        'invalid_upload_request'
+      )
+    )
+  })
+
   it('does not send an empty file', async function () {
     fetchMock.post('express:/word-import', 500)
     choose('My thesis.docx', '')

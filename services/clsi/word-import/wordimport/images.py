@@ -321,6 +321,8 @@ def read_gif(data):
 
 
 def lzw_gif(data, code_size, wanted):
+    if not 1 <= code_size <= 8:
+        raise PictureProblem('picture-damaged')
     clear = 1 << code_size
     end = clear + 1
     base = [bytes([i]) for i in range(min(clear, 256))] + [b''] * (max(0, clear - 256) + 2)
@@ -530,6 +532,8 @@ def read_tiff(data):
     compression = first(259, 1)
     photo = first(262, 1)
     samples = first(277, 1)
+    if samples not in (1, 2, 3, 4):
+        raise PictureProblem('picture-format')
     rows_per_strip = first(278, height) or height
     if 322 in tags or first(284, 1) != 1 and samples > 1:
         raise PictureProblem('picture-format')
@@ -540,10 +544,12 @@ def read_tiff(data):
     offsets, counts = tags.get(273, ()), tags.get(279, ())
     pixels = bytearray()
     for index, offset in enumerate(offsets):
+        rows = min(rows_per_strip, height - index * rows_per_strip)
+        if rows <= 0:
+            break
         size = counts[index] if index < len(counts) else len(data) - offset
         raw = data[offset:offset + size]
-        rows = min(rows_per_strip, height - index * rows_per_strip)
-        wanted = line * max(rows, 0)
+        wanted = line * rows
         if compression == 1:
             strip = raw
         elif compression in (8, 32946):

@@ -1331,12 +1331,6 @@ module.exports = {
         '../modules/github-sync/frontend/js/components/import-from-github-menu.tsx'
       ),
     ],
-    newProjectWordImportModal: [
-      Path.resolve(
-        __dirname,
-        '../modules/word-import/frontend/js/components/word-import-modal.tsx'
-      ),
-    ],
     newProjectConversionMenu: [
       Path.resolve(
         __dirname,
@@ -1549,7 +1543,7 @@ module.exports = {
     'ask-ai',
     'support',
     'conversion-pilot', // off unless CONVERSION_PILOT_ENABLED=true
-    'word-import', // off unless ENABLE_WORD_IMPORT=true
+    'word-import', // off unless ENABLE_WORD_IMPORT=true and SANDBOXED_COMPILES=true
   ],
   viewIncludes: {},
 
@@ -1579,8 +1573,10 @@ module.exports = {
   enablePandocConversions: process.env.ENABLE_PANDOC_CONVERSIONS === 'true',
 
   // Import of Word files as LaTeX projects (modules/word-import). CLSI reads
-  // the same variable and converts the files.
-  enableWordImport: process.env.ENABLE_WORD_IMPORT === 'true',
+  // the same variables and converts the files in a sandboxed container.
+  enableWordImport:
+    process.env.ENABLE_WORD_IMPORT === 'true' &&
+    process.env.SANDBOXED_COMPILES === 'true',
 
   oauthProviders: {
     ...(process.env.EXTERNAL_AUTH && process.env.EXTERNAL_AUTH.includes('oidc') && {

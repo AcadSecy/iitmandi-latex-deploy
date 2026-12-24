@@ -7,6 +7,7 @@ import AnalyticsManager from '../../../../app/src/Features/Analytics/AnalyticsMa
 import ProjectOptionsHandler from '../../../../app/src/Features/Project/ProjectOptionsHandler.mjs'
 import ProjectUploadManager from '../../../../app/src/Features/Uploads/ProjectUploadManager.mjs'
 import { parseReq, z } from '../../../../app/src/infrastructure/Validation.mjs'
+import StorageQuotaController from '../../../storage-quota/app/src/StorageQuotaController.mjs'
 import { convertWordFile, WordImportRefusedError } from './WordImportClient.mjs'
 
 const importIdSchema = z.strictObject({ importId: z.string().uuid() })
@@ -73,21 +74,30 @@ export function createController(store) {
     }
     let project
     try {
+      const { size } = await fs.stat(taken.archive)
+      if (await StorageQuotaController.refuseIfExceeds(req, res, userId, size)) {
+        await store.release(userId, importId)
+        return
+      }
+      const compiler = ProjectOptionsHandler.promises.normalizeCompiler(
+        taken.details.engine
+      )
       ;({ project } =
         await ProjectUploadManager.promises.createProjectFromZipArchiveWithName(
           userId,
           body.name,
-          taken.archive
+          taken.archive,
+          { compiler }
         ))
     } catch (err) {
       await store.release(userId, importId)
       throw err
     }
-    await ProjectOptionsHandler.promises.setCompiler(
-      project._id,
-      taken.details.engine
-    )
-    await store.remove(userId, importId)
+    await store
+      .remove(userId, importId)
+      .catch(err =>
+        logger.warn({ err, userId, importId }, 'could not remove Word import')
+      )
     record(req, 'success')
     res.json({ project_id: project._id })
   }

@@ -17,8 +17,9 @@ import zlib
 from .errors import ImportRefused
 
 MAX_ENTRIES = 20_000
-MAX_XML_BYTES = 80 * 1024 * 1024
-MAX_XML_TOTAL = 160 * 1024 * 1024
+MAX_XML_BYTES = 32 * 1024 * 1024
+MAX_XML_TOTAL = 48 * 1024 * 1024
+MAX_XML_ELEMENTS = 1_500_000
 MAX_MEDIA_BYTES = 60 * 1024 * 1024
 MAX_MEDIA_TOTAL = 250 * 1024 * 1024
 MAX_DEPTH = 400
@@ -129,6 +130,7 @@ class Package:
             self.infos[name] = info
             self.lower.setdefault(name.lower(), name)
         self.xml_total = 0
+        self.xml_elements = 0
         self.media_total = 0
         self.trees = {}
         self.rels = {}
@@ -234,7 +236,8 @@ class Package:
             self.xml_total += len(data)
             if self.xml_total > MAX_XML_TOTAL:
                 raise ImportRefused('too-large', 'xml')
-            tree = parse_xml(data)
+            tree, count = _parse_xml(data, MAX_XML_ELEMENTS - self.xml_elements)
+            self.xml_elements += count
         except ImportRefused as refused:
             if required or refused.code != 'damaged':
                 raise
@@ -284,6 +287,10 @@ class Relationship:
 
 
 def parse_xml(data):
+    return _parse_xml(data, MAX_XML_ELEMENTS)[0]
+
+
+def _parse_xml(data, max_elements):
     head = data[:4]
     if head[:2] in (b'\xff\xfe', b'\xfe\xff') or b'\x00' in head:
         # Re-encode UTF-16, so that the check below sees every byte
@@ -301,6 +308,7 @@ def parse_xml(data):
             data = data.replace(strict, usual)
     parser = ET.XMLPullParser(('start', 'end'))
     depth = 0
+    elements = 0
     root = None
     try:
         for start in range(0, len(data), 1 << 18):
@@ -309,6 +317,9 @@ def parse_xml(data):
                 if event == 'start':
                     if root is None:
                         root = element
+                    elements += 1
+                    if elements > max_elements:
+                        raise ImportRefused('too-large', 'xml')
                     depth += 1
                     if depth > MAX_DEPTH:
                         raise ImportRefused('too-complex', 'nesting')
@@ -319,12 +330,12 @@ def parse_xml(data):
         repaired = repair(data)
         if repaired is None:
             raise ImportRefused('damaged', str(error)) from None
-        return parse_xml(repaired)
+        return _parse_xml(repaired, max_elements)
     except (ValueError, LookupError) as error:
         raise ImportRefused('damaged', str(error)) from None
     if root is None:
         raise ImportRefused('damaged', 'no XML')
-    return root
+    return root, elements
 
 
 CONTROL = re.compile(

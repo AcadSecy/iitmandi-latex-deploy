@@ -6,6 +6,7 @@ curves, text and bitmaps. What a file asks for beyond that is skipped, and a
 file from which nothing could be drawn is refused.
 """
 
+import heapq
 import math
 import struct
 import zlib
@@ -821,6 +822,30 @@ def multiply(m, n):
 
 # ------------------------------------------------------------------- WMF
 
+class SlotTable(dict):
+    def __init__(self):
+        super().__init__()
+        self._next = 0
+        self._free = []
+
+    def store(self, thing):
+        while self._free:
+            index = heapq.heappop(self._free)
+            if index not in self:
+                self[index] = thing
+                return
+        index = self._next
+        self._next += 1
+        self[index] = thing
+
+    def pop(self, key, default=None):
+        if key in self:
+            value = super().pop(key)
+            heapq.heappush(self._free, key)
+            return value
+        return default
+
+
 def wmf_to_pdf(data, png):
     size = None
     window = None
@@ -863,7 +888,7 @@ def wmf_to_pdf(data, png):
     canvas.state.window = window[:2]
     canvas.state.extent = window[2:]
     canvas.state.view_extent = (1, 1)
-    slots = {}
+    slots = SlotTable()
     for function, body in records:
         try:
             wmf_record(canvas, slots, function, body)
@@ -879,10 +904,7 @@ def wmf_record(c, slots, function, body):
         return struct.unpack(f'<{count}h', body[start:start + 2 * count])
 
     def store(thing):
-        index = 0
-        while index in slots:
-            index += 1
-        slots[index] = thing
+        slots.store(thing)
 
     if function == 0x020B:
         y, x = words(2)

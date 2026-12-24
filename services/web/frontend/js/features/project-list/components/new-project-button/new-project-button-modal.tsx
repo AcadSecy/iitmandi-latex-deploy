@@ -11,6 +11,9 @@ import { Tag } from '../../../../../../app/src/Features/Tags/types'
 
 const UploadProjectModal = lazy(() => import('./upload-project-modal'))
 const ImportDocumentModal = lazy(() => import('./import-document-modal'))
+const WordImportModal = lazy(
+  () => import('@modules/word-import/frontend/js/components/word-import-modal')
+)
 
 export type NewProjectButtonModalVariant =
   | 'blank_project'
@@ -48,15 +51,6 @@ function NewProjectButtonModal({
     openProject: (projectId: string) => void
   }> = newProjectConversionModal?.import.default
 
-  // Word files, when the portal's own import is on (ENABLE_WORD_IMPORT)
-  const [newProjectWordImportModal] = !getMeta('ol-ExposedSettings').wordImport
-    ? []
-    : importOverleafModules('newProjectWordImportModal')
-  const WordImportModal: JSXElementConstructor<{
-    onHide: () => void
-    openProject: (projectId: string) => void
-  }> = newProjectWordImportModal?.import.default
-
   const location = useLocation()
 
   const openProject = useCallback(
@@ -86,8 +80,10 @@ function NewProjectButtonModal({
         <ImportFromOverleafModal onHide={onHide} openProject={openProject} />
       )
     case 'import_docx':
-      return WordImportModal ? (
-        <WordImportModal onHide={onHide} openProject={openProject} />
+      return getMeta('ol-ExposedSettings').wordImport ? (
+        <Suspense fallback={<FullSizeLoadingSpinner delay={500} />}>
+          <WordImportModal onHide={onHide} openProject={openProject} />
+        </Suspense>
       ) : (
         <Suspense fallback={<FullSizeLoadingSpinner delay={500} />}>
           <ImportDocumentModal

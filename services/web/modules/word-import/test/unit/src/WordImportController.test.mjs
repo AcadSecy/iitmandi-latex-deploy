@@ -32,15 +32,20 @@ describe('WordImportController', function () {
         this.code = code
       }
     }
-    ctx.createProject = vi.fn(async (userId, name, archive) => {
+    ctx.createProject = vi.fn(async (userId, name, archive, attributes) => {
       ctx.archived = await fs.readFile(archive, 'utf8')
+      ctx.attributes = attributes
       return { project: { _id: 'project-id' } }
     })
-    ctx.setCompiler = vi.fn().mockResolvedValue()
+    ctx.normalizeCompiler = vi.fn(compiler => compiler)
+    ctx.refuseIfExceeds = vi.fn().mockResolvedValue(false)
     const features = '../../../../../app/src/Features'
     vi.doMock('../../../app/src/WordImportClient.mjs', () => ({
       convertWordFile: ctx.convertWordFile,
       WordImportRefusedError: ctx.WordImportRefusedError,
+    }))
+    vi.doMock('../../../../storage-quota/app/src/StorageQuotaController.mjs', () => ({
+      default: { refuseIfExceeds: ctx.refuseIfExceeds },
     }))
     vi.doMock(`${features}/Authentication/SessionManager.mjs`, () => ({
       default: { getLoggedInUserId: () => ctx.userId },
@@ -49,7 +54,7 @@ describe('WordImportController', function () {
       default: { recordEventForSession: vi.fn() },
     }))
     vi.doMock(`${features}/Project/ProjectOptionsHandler.mjs`, () => ({
-      default: { promises: { setCompiler: ctx.setCompiler } },
+      default: { promises: { normalizeCompiler: ctx.normalizeCompiler } },
     }))
     vi.doMock(`${features}/Uploads/ProjectUploadManager.mjs`, () => ({
       default: {
@@ -133,8 +138,12 @@ describe('WordImportController', function () {
       'Thesis',
     ])
     expect(ctx.archived).to.equal('project')
-    expect(ctx.setCompiler.mock.calls).to.deep.equal([
-      ['project-id', 'lualatex'],
+    expect(ctx.attributes).to.deep.equal({ compiler: 'lualatex' })
+    expect(ctx.normalizeCompiler.mock.calls).to.deep.equal([['lualatex']])
+    expect(ctx.refuseIfExceeds).toHaveBeenCalledOnce()
+    expect(ctx.refuseIfExceeds.mock.calls[0].slice(2)).to.deep.equal([
+      USER,
+      Buffer.byteLength('project'),
     ])
     expect(await ctx.waiting()).to.deep.equal([])
     // a second click finds nothing
@@ -173,6 +182,42 @@ describe('WordImportController', function () {
     ctx.createProject.mockRejectedValueOnce(new Error('no database'))
     expect((await ctx.post(url, { name: 'x' })).status).to.equal(500)
     expect((await ctx.post(url, { name: 'x' })).status).to.equal(200)
+  })
+
+  it('releases the import when the compiler is invalid', async function (ctx) {
+    const { body } = await ctx.convert()
+    const url = `/word-import/${body.import.id}/project`
+    ctx.normalizeCompiler.mockImplementationOnce(() => {
+      throw new Error('invalid compiler')
+    })
+    expect((await ctx.post(url, { name: 'x' })).status).to.equal(500)
+    expect(ctx.createProject.mock.calls).to.deep.equal([])
+    expect((await ctx.post(url, { name: 'x' })).status).to.equal(200)
+  })
+
+  it('releases the import when quota refuses the archive', async function (ctx) {
+    const { body } = await ctx.convert()
+    const url = `/word-import/${body.import.id}/project`
+    ctx.refuseIfExceeds.mockImplementationOnce(async (req, res) => {
+      res.status(422).json({ success: false, error: 'quota' })
+      return true
+    })
+    expect(await ctx.post(url, { name: 'x' })).to.deep.equal({
+      status: 422,
+      body: { success: false, error: 'quota' },
+    })
+    expect(ctx.createProject.mock.calls).to.deep.equal([])
+    expect((await ctx.post(url, { name: 'x' })).status).to.equal(200)
+  })
+
+  it('still returns the project if removing the waiting import fails', async function (ctx) {
+    const { body } = await ctx.convert()
+    const url = `/word-import/${body.import.id}/project`
+    vi.spyOn(ctx.store, 'remove').mockRejectedValueOnce(new Error('busy'))
+    expect(await ctx.post(url, { name: 'x' })).to.deep.equal({
+      status: 200,
+      body: { project_id: 'project-id' },
+    })
   })
 
   for (const [code, status] of [

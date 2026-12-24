@@ -15,7 +15,10 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
+import tracemalloc
 import unittest
+from unittest import mock
 import zipfile
 import zlib
 
@@ -28,7 +31,10 @@ from docx import (SPACES, build, caption, cell, field, fence, frac, item, link, 
                   math_para, matrix, mr, note, p, picture, png, r, section, shape, styles, sup, table)
 from wordimport.convert import convert  # noqa: E402
 from wordimport.errors import MESSAGES, ImportRefused  # noqa: E402
+from wordimport.images import PictureProblem, lzw_gif, read_gif, read_tiff  # noqa: E402
 from wordimport.krutidev import to_unicode  # noqa: E402
+from wordimport.metafile import SlotTable, wmf_to_pdf  # noqa: E402
+from wordimport.package import Package  # noqa: E402
 
 CONVERT = os.path.join(os.path.dirname(HERE), 'convert.py')
 
@@ -493,6 +499,121 @@ class Hostile(Case):
                 + chunk(b'IDAT', zlib.compress(b'')) + chunk(b'IEND', b''))
         tex = self.text(p('Text ', picture('one')), media={'one': ('media/image1.png', huge)})
         self.assertIn(r'\missingpicture', tex)
+
+    def test_gif_with_invalid_code_size_is_refused(self):
+        for bad in (0, 9, 255):
+            with self.subTest(code_size=bad):
+                with self.assertRaises(PictureProblem) as caught:
+                    lzw_gif(b'', bad, 1)
+                self.assertEqual(caught.exception.code, 'picture-damaged')
+        gif = (b'GIF89a' + struct.pack('<HHBBB', 1, 1, 0x80, 0, 0)
+               + b'\x00\x00\x00\xff\xff\xff'
+               + b'\x2c' + struct.pack('<HHHHB', 0, 0, 1, 1, 0)
+               + b'\x09\x00\x3b')
+        with self.assertRaises(PictureProblem) as caught:
+            read_gif(gif)
+        self.assertEqual(caught.exception.code, 'picture-damaged')
+
+    def _tiff(self, entries, extra=b''):
+        data = bytearray(b'II*\x00' + struct.pack('<IH', 8, len(entries)))
+        offset_base = 8 + 2 + len(entries) * 12 + 4
+        tail = bytearray()
+        for tag, kind, values in entries:
+            raw = struct.pack(f'<{len(values)}{"H" if kind == 3 else "I"}', *values)
+            if len(raw) <= 4:
+                data += struct.pack('<HHI', tag, kind, len(values)) + raw.ljust(4, b'\x00')
+            else:
+                data += struct.pack('<HHII', tag, kind, len(values), offset_base + len(tail))
+                tail += raw
+        data += b'\x00\x00\x00\x00' + tail + extra
+        return bytes(data)
+
+    def test_tiff_with_huge_samples_is_refused_without_allocating(self):
+        tiff = self._tiff([
+            (256, 4, (1,)), (257, 4, (1,)), (258, 3, (8,)),
+            (259, 3, (1,)), (262, 3, (2,)), (273, 4, (0,)),
+            (277, 4, (10_000_000,)),
+            (279, 4, (0,)),
+        ])
+        tracemalloc.start()
+        try:
+            with self.assertRaises(PictureProblem) as caught:
+                read_tiff(tiff)
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(caught.exception.code, 'picture-format')
+        self.assertLess(peak, 256 * 1024)
+
+    def test_tiff_stops_reading_strips_after_last_row(self):
+        tiff = self._tiff([
+            (256, 4, (1,)), (257, 4, (1,)), (258, 3, (8,)),
+            (259, 3, (32773,)), (262, 3, (1,)),
+            (273, 4, (0,) * 5_000), (278, 4, (1,)), (279, 4, (0,) * 5_000),
+        ])
+        calls = 0
+
+        def counting_packbits(raw, wanted):
+            nonlocal calls
+            calls += 1
+            return b'\x00' * wanted
+
+        with mock.patch('wordimport.images.packbits', side_effect=counting_packbits):
+            read_tiff(tiff)
+        self.assertEqual(calls, 1)
+
+    def test_large_xml_parts_are_refused_as_too_large(self):
+        pad = b' ' * (28 * 1024 * 1024)
+        with open(self.path, 'wb') as file:
+            file.write(self.archive({
+                '[Content_Types].xml': '<Types/>',
+                'word/document.xml': (
+                    f'<w:document {SPACES}><w:body><w:p><w:r><w:t>ok</w:t></w:r></w:p>'
+                    '</w:body></w:document>').encode() + pad,
+                'word/styles.xml': b'<w:styles/>' + pad,
+            }))
+        with self.assertRaises(ImportRefused) as caught:
+            package = Package(self.path)
+            package.xml(package.main, required=True)
+            package.xml('word/styles.xml')
+        self.assertEqual(caught.exception.code, 'too-large')
+
+        many = (f'<w:document {SPACES}><w:body>'.encode()
+                + b'<w:p/>' * 1_600_000 + b'</w:body></w:document>')
+        with open(self.path, 'wb') as file:
+            file.write(self.archive({
+                '[Content_Types].xml': '<Types/>',
+                'word/document.xml': many,
+            }))
+        with self.assertRaises(ImportRefused) as caught:
+            package = Package(self.path)
+            package.xml(package.main, required=True)
+        self.assertEqual(caught.exception.code, 'too-large')
+
+    def test_wmf_many_created_objects_stay_fast(self):
+        header = (b'\xd7\xcd\xc6\x9a\x00\x00'
+                  + struct.pack('<4hH', 0, 0, 100, 100, 1440) + b'\x00' * 6)
+        wmf_hdr = struct.pack('<HHHIII', 1, 9, 0x0300, 0, 0, 0)
+        pen = struct.pack('<IHhhhI', 8, 0x02FA, 0, 1, 0, 0)
+        rect = struct.pack('<IH4h', 7, 0x041B, 50, 50, 0, 0)
+        eof = struct.pack('<IH', 3, 0)
+        data = header + wmf_hdr + pen * 10_000 + rect + eof
+        start = time.monotonic()
+        kind, _, pdf = wmf_to_pdf(data, lambda d: None)
+        elapsed = time.monotonic() - start
+        self.assertEqual(kind, 'pdf')
+        self.assertTrue(pdf.startswith(b'%PDF-'))
+        self.assertLess(elapsed, 0.5)
+
+        slots = SlotTable()
+        slots.store('a')
+        slots.store('b')
+        slots.store('c')
+        self.assertEqual(slots.pop(1), 'b')
+        self.assertIsNone(slots.pop(99))
+        slots.store('b2')
+        slots.store('d')
+        self.assertEqual(slots, {0: 'a', 1: 'b2', 2: 'c', 3: 'd'})
 
 
 class CommandLine(Case):

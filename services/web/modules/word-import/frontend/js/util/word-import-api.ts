@@ -63,12 +63,19 @@ export async function convertWordFile(
     getResponseHeader: (name: string) => response.headers.get(name),
   } as unknown as XMLHttpRequest
   // The app's own refusals of an upload put the text for the user in `error`
-  const text = data.message ?? (data.success === false ? data.error : undefined)
+  const message =
+    typeof data.message === 'string' && data.message.trim()
+      ? data.message.trim()
+      : data.success === false &&
+          typeof data.error === 'string' &&
+          / /.test(data.error)
+        ? data.error
+        : undefined
   return {
     ok: false,
     status: response.status,
     refusal: getUploadRefusal(response.status, request),
-    message: typeof text === 'string' && / /.test(text) ? text : undefined,
+    message,
   }
 }
 
