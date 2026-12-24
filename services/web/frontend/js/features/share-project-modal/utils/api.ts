@@ -132,6 +132,10 @@ export function setPublicAccessLevel(
   })
 }
 
+export function renewShareLinks(projectId: string) {
+  return postJSON(`/project/${projectId}/tokens/renew`)
+}
+
 export function listProjectMembers(projectId: string) {
   return getJSON(`/project/${projectId}/members`)
 }

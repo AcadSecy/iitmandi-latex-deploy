@@ -939,6 +939,50 @@ describe('EditorController', function () {
     })
   })
 
+  describe('renewShareLinks', function () {
+    for (const level of ['tokenBased', 'private']) {
+      describe(`when the access level is "${level}"`, function () {
+        beforeEach(async function (ctx) {
+          ctx.ProjectDetailsHandler.renewTokens = sinon
+            .stub()
+            .yields(null, level)
+          await ctx.EditorController.promises.renewShareLinks(ctx.project_id)
+        })
+
+        it('renews the links', function (ctx) {
+          expect(
+            ctx.ProjectDetailsHandler.renewTokens
+          ).to.have.been.calledOnceWith(ctx.project_id)
+        })
+
+        it('tells the open editors only when the links are in use', function (ctx) {
+          if (level === 'private') {
+            expect(ctx.EditorRealTimeController.emitToRoom).not.to.have.been
+              .called
+          } else {
+            expect(
+              ctx.EditorRealTimeController.emitToRoom
+            ).to.have.been.calledOnceWith(
+              ctx.project_id,
+              'project:publicAccessLevel:changed',
+              { newAccessLevel: 'tokenBased', linksRenewed: true }
+            )
+          }
+        })
+      })
+    }
+
+    it('passes an error on and tells nobody', async function (ctx) {
+      ctx.ProjectDetailsHandler.renewTokens = sinon
+        .stub()
+        .yields(new Error('oops'))
+      await expect(
+        ctx.EditorController.promises.renewShareLinks(ctx.project_id)
+      ).to.be.rejectedWith('oops')
+      expect(ctx.EditorRealTimeController.emitToRoom).not.to.have.been.called
+    })
+  })
+
   describe('setRootDoc', function () {
     beforeEach(function (ctx) {
       ctx.newRootDocID = '21312321321'

@@ -640,6 +640,26 @@ const EditorController = {
     )
   },
 
+  renewShareLinks(projectId, callback) {
+    ProjectDetailsHandler.renewTokens(
+      projectId,
+      function (err, publicAccessLevel) {
+        if (err) {
+          return callback(err)
+        }
+        if (publicAccessLevel === PublicAccessLevels.TOKEN_BASED) {
+          // Whoever came in through the old link leaves the editor
+          EditorRealTimeController.emitToRoom(
+            projectId,
+            'project:publicAccessLevel:changed',
+            { newAccessLevel: publicAccessLevel, linksRenewed: true }
+          )
+        }
+        callback()
+      }
+    )
+  },
+
   setRootDoc(projectId, newRootDocID, callback) {
     ProjectEntityUpdateHandler.setRootDoc(
       projectId,
@@ -755,6 +775,7 @@ EditorController.promises = {
   setPng2pdf: promisify(EditorController.setPng2pdf),
   setSpellCheckLanguage: promisify(EditorController.setSpellCheckLanguage),
   setPublicAccessLevel: promisify(EditorController.setPublicAccessLevel),
+  renewShareLinks: promisify(EditorController.renewShareLinks),
   setRootDoc: promisify(EditorController.setRootDoc),
   setMainBibliographyDoc: promisify(EditorController.setMainBibliographyDoc),
   setReferenceFormat: promisify(EditorController.setReferenceFormat),

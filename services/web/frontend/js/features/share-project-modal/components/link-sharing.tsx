@@ -1,7 +1,7 @@
 import { useCallback, useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShareProjectContext } from './share-project-modal'
-import { setPublicAccessLevel } from '../utils/api'
+import { renewShareLinks, setPublicAccessLevel } from '../utils/api'
 import { CopyToClipboard } from '@/shared/components/copy-to-clipboard'
 import { useProjectContext } from '@/shared/context/project-context'
 import * as eventTracking from '../../../infrastructure/event-tracking'
@@ -149,7 +149,8 @@ function PrivateSharing({
   )
 }
 
-function useProjectTokens() {
+// Another generation loads the links again
+function useProjectTokens(generation = 0) {
   const { projectId } = useProjectContext()
   const [tokens, setTokens] = useState<Tokens | null>(null)
   const { signal } = useAbortController()
@@ -158,7 +159,7 @@ function useProjectTokens() {
     getJSON(`/project/${projectId}/tokens`, { signal })
       .then(data => setTokens(data))
       .catch(debugConsole.error)
-  }, [projectId, signal])
+  }, [projectId, signal, generation])
 
   return tokens
 }
@@ -175,7 +176,8 @@ function TokenBasedSharing({
   showLinks: boolean
 }) {
   const { t } = useTranslation()
-  const tokens = useProjectTokens()
+  const [generation, setGeneration] = useState(0)
+  const tokens = useProjectTokens(generation)
 
   return (
     <OLRow className="public-access-level">
@@ -206,9 +208,77 @@ function TokenBasedSharing({
         <OLCol xs={12} className="access-token-display-area">
           <AccessTokenEditDisplayArea tokens={tokens} />
           <AccessTokenViewDisplayArea tokens={tokens} />
+          <RenewLinks onRenewed={() => setGeneration(current => current + 1)} />
         </OLCol>
       )}
     </OLRow>
+  )
+}
+
+// The button that was pressed is gone, so the focus goes to the one after it
+function takeFocus(button: HTMLButtonElement | null) {
+  button?.focus()
+}
+
+function RenewLinks({ onRenewed }: { onRenewed: () => void }) {
+  const { t } = useTranslation()
+  const { projectId } = useProjectContext()
+  const { monitorRequest, inFlight } = useShareProjectContext()
+  const [step, setStep] = useState<'offer' | 'confirm' | 'cancelled' | 'done'>(
+    'offer'
+  )
+
+  const renew = () => {
+    monitorRequest(() => renewShareLinks(projectId))
+      .then(() => {
+        setStep('done')
+        onRenewed()
+      })
+      .catch(debugConsole.error) // the dialog shows the error
+  }
+
+  if (step === 'confirm') {
+    return (
+      <div className="share-link-renew">
+        <p id="share-link-renew-info">{t('share_link_renew_info')}</p>
+        <div className="share-link-renew-buttons">
+          <OLButton
+            variant="secondary"
+            size="sm"
+            onClick={() => setStep('cancelled')}
+            disabled={inFlight}
+            aria-describedby="share-link-renew-info"
+            ref={takeFocus}
+          >
+            {t('cancel')}
+          </OLButton>
+          <OLButton
+            variant="danger"
+            size="sm"
+            onClick={renew}
+            disabled={inFlight}
+            aria-describedby="share-link-renew-info"
+          >
+            {t('share_link_renew')}
+          </OLButton>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="share-link-renew">
+      <OLButton
+        variant="link"
+        className="btn-inline-link"
+        onClick={() => setStep('confirm')}
+        disabled={inFlight}
+        ref={step === 'offer' ? undefined : takeFocus}
+      >
+        {t('share_link_renew')}
+      </OLButton>
+      <span role="status">{step === 'done' && t('share_link_renew_done')}</span>
+    </div>
   )
 }
 

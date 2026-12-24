@@ -6,6 +6,7 @@ import CollaboratorsGetter from './CollaboratorsGetter.mjs'
 import CollaboratorsInviteHandler from './CollaboratorsInviteHandler.mjs'
 import OwnershipTransferHandler from './OwnershipTransferHandler.mjs'
 import SessionManager from '../Authentication/SessionManager.mjs'
+import EditorController from '../Editor/EditorController.mjs'
 import EditorRealTimeController from '../Editor/EditorRealTimeController.mjs'
 import TagsHandler from '../Tags/TagsHandler.mjs'
 import Errors from '../Errors/Errors.js'
@@ -34,6 +35,7 @@ export default {
   setCollaboratorInfo: expressify(setCollaboratorInfo),
   transferOwnership: expressify(transferOwnership),
   getShareTokens: expressify(getShareTokens),
+  renewShareTokens: expressify(renewShareTokens),
   getAccessRequests: expressify(getAccessRequests),
   requestAccess: expressify(requestAccess),
   declineAccessRequest: expressify(declineAccessRequest),
@@ -261,7 +263,7 @@ async function transferOwnership(req, res, next) {
         allowTransferToNonCollaborators: hasAdminAccess(sessionUser),
         sessionUserId: new ObjectId(sessionUser._id),
         ipAddress: req.ip,
-        skipEmails: body.skipEmails
+        skipEmails: body.skipEmails,
       }
     )
     res.sendStatus(204)
@@ -629,6 +631,24 @@ const getShareTokensSchema = z.object({
     Project_id: zz.objectId(),
   }),
 })
+
+async function renewShareTokens(req, res) {
+  const { params } = parseReq(req, getShareTokensSchema, { logOnly: true })
+  const projectId = params.Project_id
+
+  if (!Features.hasFeature('link-sharing')) {
+    return res.sendStatus(403) // return Forbidden if link sharing is not enabled
+  }
+
+  await EditorController.promises.renewShareLinks(projectId)
+  await ProjectAuditLogHandler.promises.addEntry(
+    projectId,
+    'sharing-link-updated',
+    SessionManager.getLoggedInUserId(req.session),
+    req.ip
+  )
+  res.sendStatus(204)
+}
 
 async function getShareTokens(req, res) {
   const { params } = parseReq(req, getShareTokensSchema, { logOnly: true })

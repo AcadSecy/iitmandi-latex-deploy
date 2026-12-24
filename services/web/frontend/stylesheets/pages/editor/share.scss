@@ -45,6 +45,19 @@
       }
     }
 
+    .share-link-renew {
+      margin-top: var(--spacing-04);
+
+      .btn-inline-link {
+        margin-right: var(--spacing-04);
+      }
+
+      .share-link-renew-buttons {
+        display: flex;
+        gap: var(--spacing-04);
+      }
+    }
+
     .btn-chevron {
       padding: 0 calc(var(--line-height-03) / 2);
       text-decoration: none;

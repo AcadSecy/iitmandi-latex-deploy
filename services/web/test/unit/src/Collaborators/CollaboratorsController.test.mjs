@@ -113,6 +113,11 @@ describe('CollaboratorsController', function () {
 
     ctx.ProjectAuditLogHandler = {
       addEntryInBackground: sinon.stub(),
+      promises: { addEntry: sinon.stub().resolves() },
+    }
+
+    ctx.EditorController = {
+      promises: { renewShareLinks: sinon.stub().resolves() },
     }
 
     ctx.ProjectGetter = {
@@ -163,6 +168,13 @@ describe('CollaboratorsController', function () {
       '../../../../app/src/Features/Collaborators/OwnershipTransferHandler.mjs',
       () => ({
         default: ctx.OwnershipTransferHandler,
+      })
+    )
+
+    vi.doMock(
+      '../../../../app/src/Features/Editor/EditorController.mjs',
+      () => ({
+        default: ctx.EditorController,
       })
     )
 
@@ -461,6 +473,45 @@ describe('CollaboratorsController', function () {
       ).should.be.rejectedWith(InvalidParamsError)
       expect(ctx.CollaboratorsGetter.promises.getAllInvitedMembers).to.not.have
         .been.called
+    })
+  })
+
+  describe('renewShareTokens', function () {
+    beforeEach(function (ctx) {
+      ctx.req.params = { Project_id: ctx.projectId.toString() }
+      ctx.next = sinon.stub()
+    })
+
+    it('renews the links and records who did it', async function (ctx) {
+      await ctx.CollaboratorsController.renewShareTokens(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+      expect(
+        ctx.EditorController.promises.renewShareLinks
+      ).to.have.been.calledOnceWith(ctx.projectId.toString())
+      expect(
+        ctx.ProjectAuditLogHandler.promises.addEntry
+      ).to.have.been.calledOnceWith(
+        ctx.projectId.toString(),
+        'sharing-link-updated',
+        ctx.user._id,
+        ctx.req.ip
+      )
+      expect(ctx.res.statusCode).to.equal(204)
+    })
+
+    it('refuses when the portal has no link sharing', async function (ctx) {
+      ctx.Features.hasFeature.withArgs('link-sharing').returns(false)
+      await ctx.CollaboratorsController.renewShareTokens(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+      expect(ctx.res.statusCode).to.equal(403)
+      expect(ctx.EditorController.promises.renewShareLinks).not.to.have.been
+        .called
     })
   })
 

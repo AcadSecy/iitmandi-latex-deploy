@@ -316,6 +316,7 @@ jobs:
           modules/track-changes/test/unit
           modules/github-sync/test/unit
           test/unit/src/Email
+          test/unit/src/Editor/EditorController.test.mjs
           test/unit/src/Spelling
           test/unit/src/Downloads/ProjectDownloadsController.test.mjs
           test/unit/src/Tags

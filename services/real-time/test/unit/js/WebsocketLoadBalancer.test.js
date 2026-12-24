@@ -186,6 +186,31 @@ describe('WebsocketLoadBalancer', function () {
         })
       })
 
+      describe('when the links were renewed', function () {
+        const message = {
+          message: messageName,
+          payload: [{ newAccessLevel: 'tokenBased', linksRenewed: true }],
+        }
+
+        it('should keep an invited member', function (ctx) {
+          expect(
+            ctx.WebsocketLoadBalancer.shouldDisconnectClient(
+              { ol_context: { is_invited_member: true } },
+              message
+            )
+          ).to.equal(false)
+        })
+
+        it('should disconnect whoever came in through the old link', function (ctx) {
+          expect(
+            ctx.WebsocketLoadBalancer.shouldDisconnectClient(
+              { ol_context: { is_invited_member: false } },
+              message
+            )
+          ).to.equal(true)
+        })
+      })
+
       describe('when the new access level is "tokenBased"', function () {
         const message = {
           message: messageName,
