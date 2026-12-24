@@ -1,6 +1,7 @@
 import AuthorizationManager from './AuthorizationManager.mjs'
 import logger from '@overleaf/logger'
 
+import Errors from '../Errors/Errors.js'
 import HttpErrorHandler from '../Errors/HttpErrorHandler.mjs'
 import AuthenticationController from '../Authentication/AuthenticationController.mjs'
 import SessionManager from '../Authentication/SessionManager.mjs'
@@ -107,6 +108,20 @@ async function ensureUserCanReadProject(req, res, next) {
   }
   logger.debug({ userId, projectId }, 'denying user read access to project')
   HttpErrorHandler.forbidden(req, res)
+}
+
+/**
+ * The answer for nginx, which asks before it serves an output file from disk.
+ * It passes on only 401 and 403, and makes a server error of any other refusal,
+ * so a project that is gone gets a 403 too.
+ */
+async function checkOutputAccess(req, res) {
+  try {
+    await ensureUserCanReadProject(req, res, () => res.sendStatus(204))
+  } catch (err) {
+    if (!(err instanceof Errors.NotFoundError)) throw err
+    HttpErrorHandler.forbidden(req, res)
+  }
 }
 
 async function ensureUserCanWriteProjectSettings(req, res, next) {
@@ -346,6 +361,7 @@ export default {
   ),
   blockRestrictedUserFromProject: expressify(blockRestrictedUserFromProject),
   ensureUserCanReadProject: expressify(ensureUserCanReadProject),
+  checkOutputAccess: expressify(checkOutputAccess),
   ensureUserCanWriteProjectSettings: expressify(
     ensureUserCanWriteProjectSettings
   ),
