@@ -67,6 +67,10 @@ module.exports = class RedisLocker {
     this.MAX_LOCK_WAIT_TIME = 10000 // 10s maximum time to spend trying to get the lock
     this.LOCK_TTL = lockTTLSeconds // seconds. Time until lock auto expires in redis.
 
+    // Everyone in this process who waits for a lock, by redis key, in the order
+    // they asked. Only the first in a queue asks redis for the lock.
+    this.queues = new Map()
+
     // read-only copy for unit tests
     this.unlockScript = UNLOCK_SCRIPT
 
@@ -145,6 +149,13 @@ module.exports = class RedisLocker {
   }
 
   /**
+   * Wait for the lock, up to MAX_LOCK_WAIT_TIME.
+   *
+   * Requests from this process take turns: the next one is woken up as soon as
+   * the lock is released here. If they all polled redis on their own, each would
+   * back off to MAX_TEST_INTERVAL, the lock would lie unused between two polls,
+   * and with many people opening a project at once some would run out of time.
+   *
    * @param {string} id
    * @param {function(Error, string): void} callback
    */
@@ -152,31 +163,89 @@ module.exports = class RedisLocker {
     if (callback == null) {
       callback = function () {}
     }
-    const startTime = Date.now()
-    let testInterval = this.LOCK_TEST_INTERVAL
-    const attempt = () => {
-      if (Date.now() - startTime > this.MAX_LOCK_WAIT_TIME) {
-        const e = this.wrapTimeoutError(new Error('Timeout'), id)
-        return callback(e)
-      }
+    const key = this.getKey(id)
+    let queue = this.queues.get(key)
+    if (queue == null) {
+      queue = []
+      this.queues.set(key, queue)
+    }
 
-      this.tryLock(id, (error, gotLock, lockValue) => {
-        if (error != null) {
-          return callback(error)
-        }
-        if (gotLock) {
-          return callback(null, lockValue)
+    const waiter = {
+      testInterval: this.LOCK_TEST_INTERVAL,
+      asking: false, // a request to redis is under way
+      askAgain: false, // the lock was released during that request
+      pollTimer: null,
+      expired: false,
+    }
+
+    const finish = (error, lockValue) => {
+      clearTimeout(waiter.pollTimer)
+      clearTimeout(waiter.expiryTimer)
+      const wasFirst = queue[0] === waiter
+      queue.splice(queue.indexOf(waiter), 1)
+      if (queue.length === 0) {
+        this.queues.delete(key)
+      } else if (wasFirst) {
+        // With the lock given out, the next one starts to poll in case it
+        // expires; releaseLock() wakes it up before that.
+        if (error == null) {
+          queue[0].poll()
         } else {
-          setTimeout(attempt, testInterval)
-          // back off when the lock is taken to avoid overloading
-          return (testInterval = Math.min(
-            testInterval * 2,
-            this.MAX_TEST_INTERVAL
-          ))
+          queue[0].attempt()
+        }
+      }
+      callback(error, lockValue)
+    }
+
+    const timeout = () =>
+      finish(this.wrapTimeoutError(new Error('Timeout'), id))
+
+    waiter.poll = () => {
+      waiter.pollTimer = setTimeout(waiter.attempt, waiter.testInterval)
+      // back off when the lock is taken to avoid overloading
+      waiter.testInterval = Math.min(
+        waiter.testInterval * 2,
+        this.MAX_TEST_INTERVAL
+      )
+    }
+
+    waiter.attempt = () => {
+      clearTimeout(waiter.pollTimer)
+      if (waiter.asking) {
+        waiter.askAgain = true
+        return
+      }
+      waiter.asking = true
+      waiter.askAgain = false
+      this.tryLock(id, (error, gotLock, lockValue) => {
+        waiter.asking = false
+        if (error != null) {
+          finish(error)
+        } else if (gotLock) {
+          finish(null, lockValue)
+        } else if (waiter.expired) {
+          timeout()
+        } else if (waiter.askAgain) {
+          waiter.attempt()
+        } else {
+          waiter.poll()
         }
       })
     }
-    attempt()
+
+    waiter.expiryTimer = setTimeout(() => {
+      if (waiter.asking) {
+        // redis may still give us the lock, wait for its answer
+        waiter.expired = true
+      } else {
+        timeout()
+      }
+    }, this.MAX_LOCK_WAIT_TIME)
+
+    queue.push(waiter)
+    if (queue[0] === waiter) {
+      waiter.attempt()
+    }
   }
 
   /**
@@ -251,6 +320,7 @@ module.exports = class RedisLocker {
   releaseLock(id, lockValue, callback) {
     const key = this.getKey(id)
     this.rclient.eval(UNLOCK_SCRIPT, 1, key, lockValue, (err, result) => {
+      this.queues.get(key)?.[0].attempt()
       if (err != null) {
         return callback(err)
       } else if (result != null && result !== 1) {
