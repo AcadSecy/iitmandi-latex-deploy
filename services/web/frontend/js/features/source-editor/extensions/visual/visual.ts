@@ -20,6 +20,7 @@ import { listItemMarker } from './list-item-marker'
 import { pasteHtml } from './paste-html'
 import { commandTooltip } from '../command-tooltip'
 import { tableGeneratorTheme } from './table-generator'
+import { documentChanges } from '../../components/table-generator/document-changes'
 import { debugConsole } from '@/utils/debugging'
 import { getFileExtension } from '../../utils/file'
 
@@ -203,6 +204,7 @@ const latexVisualExtensions = (): Extension => [
   commandTooltip,
   pasteHtml,
   tableGeneratorTheme,
+  documentChanges,
 ]
 
 // Returns the visual-mode extensions provided by a module for the active document
