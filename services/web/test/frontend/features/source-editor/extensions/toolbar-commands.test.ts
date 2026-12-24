@@ -1,0 +1,132 @@
+import { expect } from 'chai'
+import fs from 'fs'
+import path from 'path'
+import { EditorState } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
+import {
+  autocompletion,
+  closeBrackets,
+  completionStatus,
+  currentCompletions,
+} from '@codemirror/autocomplete'
+import { LaTeXLanguage } from '../../../../../frontend/js/features/source-editor/languages/latex/latex-language'
+import { openAutocomplete } from '../../../../../frontend/js/features/source-editor/languages/latex/open-autocomplete'
+import {
+  argumentCompletionSources,
+  beginEnvironmentCompletionSource,
+  explicitCommandCompletionSource,
+  inCommandCompletionSource,
+} from '../../../../../frontend/js/features/source-editor/languages/latex/complete'
+import { metadataState } from '../../../../../frontend/js/features/source-editor/extensions/language'
+import {
+  insertCite,
+  insertRef,
+} from '../../../../../frontend/js/features/source-editor/extensions/toolbar/commands'
+
+const allSources = [
+  ...argumentCompletionSources,
+  inCommandCompletionSource,
+  explicitCommandCompletionSource,
+  beginEnvironmentCompletionSource,
+]
+
+const labReportTex = fs.readFileSync(
+  path.resolve(
+    __dirname,
+    '../../../../../modules/iitmandi-templates/templates/lab-report/main.tex'
+  ),
+  'utf8'
+)
+
+const waitFor = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
+describe('toolbar insertRef and insertCite commands', function () {
+  let view: EditorView | undefined
+
+  afterEach(function () {
+    view?.destroy()
+    view = undefined
+  })
+
+  const createLatexView = (doc: string, anchor: number) => {
+    view = new EditorView({
+      state: EditorState.create({
+        doc,
+        selection: { anchor },
+        extensions: [
+          LaTeXLanguage,
+          ...allSources.map(source =>
+            LaTeXLanguage.data.of({ autocomplete: source })
+          ),
+          metadataState.init(
+            () =>
+              ({
+                labels: new Set(['eq:cutoff', 'tab:observations']),
+                referenceKeys: new Set(['smith2020', 'jones2021']),
+                commands: [],
+                packageNames: new Set(),
+              }) as any
+          ),
+          autocompletion({
+            icons: false,
+            defaultKeymap: false,
+            interactionDelay: 0,
+          }),
+          closeBrackets(),
+          openAutocomplete(),
+        ],
+      }),
+      parent: document.body,
+    })
+    return view
+  }
+
+  it('opens label completions after insertRef in a short document', async function () {
+    const doc = '\\label{eq:cutoff}\nSee '
+    const v = createLatexView(doc, doc.length)
+
+    insertRef(v)
+    expect(v.state.doc.toString()).to.equal('\\label{eq:cutoff}\nSee \\ref{}')
+    expect(v.state.selection.main.anchor).to.equal(doc.length + 5)
+    expect(completionStatus(v.state)).to.equal('pending')
+
+    await waitFor(100)
+    expect(completionStatus(v.state)).to.equal('active')
+    expect(
+      currentCompletions(v.state).map(item => item.label)
+    ).to.include.members(['eq:cutoff', 'tab:observations'])
+  })
+
+  it('opens label completions after insertRef past the initial synchronous parse limit', async function () {
+    // lab-report/main.tex is > 3002 bytes, so \end{document} is initially unparsed
+    const anchor = labReportTex.indexOf('\\end{document}')
+    const v = createLatexView(labReportTex, anchor)
+
+    insertRef(v)
+    expect(v.state.doc.sliceString(anchor, anchor + 6)).to.equal('\\ref{}')
+    expect(v.state.selection.main.anchor).to.equal(anchor + 5)
+    expect(completionStatus(v.state)).to.equal('pending')
+
+    await waitFor(100)
+    expect(completionStatus(v.state)).to.equal('active')
+    expect(
+      currentCompletions(v.state).map(item => item.label)
+    ).to.include.members(['eq:cutoff', 'tab:observations'])
+  })
+
+  it('opens reference completions after insertCite past the initial synchronous parse limit', async function () {
+    const anchor = labReportTex.indexOf('\\end{document}')
+    const v = createLatexView(labReportTex, anchor)
+
+    insertCite(v)
+    expect(v.state.doc.sliceString(anchor, anchor + 7)).to.equal('\\cite{}')
+    expect(v.state.selection.main.anchor).to.equal(anchor + 6)
+    expect(completionStatus(v.state)).to.equal('pending')
+
+    await waitFor(100)
+    expect(completionStatus(v.state)).to.equal('active')
+    expect(
+      currentCompletions(v.state).map(item => item.label)
+    ).to.include.members(['smith2020', 'jones2021'])
+  })
+})

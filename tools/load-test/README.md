@@ -41,7 +41,7 @@ you):
 
 ```
 LOAD_TEST_ADMIN_PASSWORD='...' node create-accounts.mjs \
-  --url http://172.19.17.79:8080 --admin ADMIN_EMAIL --count 15 --out accounts.txt
+  --url http://SERVER:8080 --admin ADMIN_EMAIL --count 15 --out accounts.txt
 ```
 
 That makes `loadtest01@loadtest.invalid` to `loadtest15@loadtest.invalid`.
@@ -59,7 +59,7 @@ directly on port 8080, so that the Institute proxy is not part of what is
 measured.
 
 ```
-node load-test.mjs --url http://172.19.17.79:8080 --accounts accounts.txt \
+node load-test.mjs --url http://SERVER:8080 --accounts accounts.txt \
   --users 10 --ramp 120 --duration 300
 ```
 

@@ -9,23 +9,45 @@ import PdfBookmarksPanel from './pdf-bookmarks-panel'
 
 type PdfBookmarksButtonProps = {
   pdfJsWrapper: PDFJSWrapper
+  panelId?: string
+  open?: boolean
+  onToggle?: () => void
+  onClose?: () => void
 }
 
 // Opens and closes the bookmarks panel, which lies over the left of the PDF
 export default function PdfBookmarksButton({
   pdfJsWrapper,
+  panelId: externalPanelId,
+  open: controlledOpen,
+  onToggle,
+  onClose,
 }: PdfBookmarksButtonProps) {
   const { t } = useTranslation()
-  const panelId = useId()
-  const [open, setOpen] = useState(false)
+  const generatedPanelId = useId()
+  const panelId = externalPanelId ?? generatedPanelId
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement | null>(null)
 
-  const toggle = useCallback(() => setOpen(value => !value), [])
+  const isControlled = controlledOpen !== undefined
+  const open = isControlled ? controlledOpen : uncontrolledOpen
+
+  const toggle = useCallback(() => {
+    if (onToggle) {
+      onToggle()
+    } else {
+      setUncontrolledOpen(value => !value)
+    }
+  }, [onToggle])
 
   const close = useCallback(() => {
-    setOpen(false)
+    if (onClose) {
+      onClose()
+    } else {
+      setUncontrolledOpen(false)
+    }
     buttonRef.current?.focus()
-  }, [])
+  }, [onClose])
 
   // the element that holds the PDF's scroll container
   const viewerElement = pdfJsWrapper.container.parentElement

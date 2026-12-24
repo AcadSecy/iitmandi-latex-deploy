@@ -22,13 +22,17 @@ describe('<TagsList />', function () {
     ])
     window.metaAttributesCache.set('ol-ExposedSettings', { isOverleaf: true })
 
-    fetchMock.post('/tag', {
-      _id: 'eee888eee888',
-      name: 'New tag',
-      project_ids: [],
-    })
+    fetchMock.post(
+      '/tag',
+      {
+        _id: 'eee888eee888',
+        name: 'New tag',
+        project_ids: [],
+      },
+      { name: 'create tag' }
+    )
     fetchMock.post('express:/tag/:tagId/projects', 200)
-    fetchMock.post('express:/tag/:tagId/edit', 200)
+    fetchMock.post('express:/tag/:tagId/edit', 200, { name: 'edit tag' })
     fetchMock.delete('express:/tag/:tagId', 200, { name: 'delete tag' })
 
     renderWithProjectListContext(<TagsList />)
@@ -138,6 +142,64 @@ describe('<TagsList />', function () {
       screen.getByText('Tag "Tag 1" already exists')
     })
 
+    it('rejects duplicate tag names ignoring case and outer spaces and blocks Enter submit', async function () {
+      const modal = screen.getAllByRole('dialog', { hidden: false })[0]
+      const input = within(modal).getByRole('textbox')
+      fireEvent.change(input, {
+        target: { value: '  tag 1  ' },
+      })
+
+      const createButton = within(modal).getByRole('button', { name: 'Create' })
+      expect(createButton.hasAttribute('disabled')).to.be.true
+      within(modal).getByText('Tag "Tag 1" already exists')
+
+      fireEvent.submit(input.closest('form')!)
+      expect(fetchMock.callHistory.called('/tag')).to.be.false
+      expect(screen.getAllByRole('dialog', { hidden: false })).to.have.length(1)
+    })
+
+    it('keeps the dialog open and shows a message if the server answers 409 for a duplicate', async function () {
+      fetchMock.modifyRoute('create tag', {
+        response: {
+          status: 409,
+          body: {
+            message: {
+              key: 'tag_name_is_already_used',
+              text: 'Tag "Brand new" already exists',
+            },
+          },
+        },
+      })
+      const modal = screen.getAllByRole('dialog', { hidden: false })[0]
+      const input = within(modal).getByRole('textbox')
+      fireEvent.change(input, { target: { value: 'Brand new' } })
+      fireEvent.click(within(modal).getByRole('button', { name: 'Create' }))
+
+      await within(modal).findByText('Tag "Brand new" already exists')
+      expect(screen.getAllByRole('dialog', { hidden: false })).to.have.length(1)
+    })
+
+    it('keeps the dialog open and shows a message if the server returns an existing tag', async function () {
+      fetchMock.modifyRoute('create tag', {
+        response: {
+          status: 200,
+          body: { _id: 'abc123def456', name: 'Tag 1', project_ids: [] },
+        },
+      })
+      const modal = screen.getAllByRole('dialog', { hidden: false })[0]
+      const input = within(modal).getByRole('textbox')
+      fireEvent.change(input, { target: { value: 'Brand new' } })
+      fireEvent.click(within(modal).getByRole('button', { name: 'Create' }))
+
+      await within(modal).findByText('Tag "Tag 1" already exists')
+      expect(screen.getAllByRole('dialog', { hidden: false })).to.have.length(1)
+    })
+
+    it('gives the custom color button an accessible name', function () {
+      const modal = screen.getAllByRole('dialog', { hidden: false })[0]
+      within(modal).getByRole('button', { name: 'Choose a custom color' })
+    })
+
     it('filling the input and clicking Create sends a request', async function () {
       const modal = screen.getAllByRole('dialog', { hidden: false })[0]
       const input = within(modal).getByRole('textbox')
@@ -233,6 +295,63 @@ describe('<TagsList />', function () {
       screen.getByText('Tag "Another tag" already exists')
     })
 
+    it('rejects duplicate names ignoring case and spaces and blocks Enter submit when editing', async function () {
+      const modal = screen.getAllByRole('dialog', { hidden: false })[0]
+      const input = within(modal).getByRole('textbox')
+      fireEvent.change(input, { target: { value: '  ANOTHER TAG  ' } })
+
+      const saveButton = within(modal).getByRole('button', { name: 'Save' })
+      expect(saveButton.hasAttribute('disabled')).to.be.true
+      within(modal).getByText('Tag "Another tag" already exists')
+
+      fireEvent.submit(input.closest('form')!)
+      expect(fetchMock.callHistory.called('/tag/abc123def456/edit')).to.be.false
+      expect(screen.getAllByRole('dialog', { hidden: false })).to.have.length(1)
+    })
+
+    it('allows changing the case of the tag being edited', function () {
+      const modal = screen.getAllByRole('dialog', { hidden: false })[0]
+      const input = within(modal).getByRole('textbox')
+      fireEvent.change(input, { target: { value: 'tag 1' } })
+
+      const saveButton = within(modal).getByRole('button', { name: 'Save' })
+      expect(saveButton.hasAttribute('disabled')).to.be.false
+    })
+
+    it('keeps the edit dialog open and shows a message if the server answers 409', async function () {
+      fetchMock.modifyRoute('edit tag', {
+        response: {
+          status: 409,
+          body: {
+            message: {
+              key: 'tag_name_is_already_used',
+              text: 'Tag "Clash" already exists',
+            },
+          },
+        },
+      })
+      const modal = screen.getAllByRole('dialog', { hidden: false })[0]
+      const input = within(modal).getByRole('textbox')
+      fireEvent.change(input, { target: { value: 'Clash' } })
+      fireEvent.click(within(modal).getByRole('button', { name: 'Save' }))
+
+      await within(modal).findByText('Tag "Clash" already exists')
+      expect(screen.getAllByRole('dialog', { hidden: false })).to.have.length(1)
+    })
+
+    it('returns focus to the tag menu button after editing a tag', async function () {
+      const modal = screen.getAllByRole('dialog', { hidden: false })[0]
+      const input = within(modal).getByRole('textbox')
+      fireEvent.change(input, { target: { value: 'Renamed Tag' } })
+      fireEvent.click(within(modal).getByRole('button', { name: 'Save' }))
+
+      await waitFor(() => {
+        expect(document.activeElement).to.equal(
+          document.getElementById('abc123def456-dropdown-toggle')
+        )
+      })
+    })
+
     it('filling the input and clicking Save sends a request', async function () {
       const modal = screen.getAllByRole('dialog', { hidden: false })[0]
       const input = within(modal).getByRole('textbox')
@@ -303,6 +422,11 @@ describe('<TagsList />', function () {
           name: 'Another Tag (2)',
         })
       ).to.be.null
+      await waitFor(() => {
+        expect(document.activeElement).to.equal(
+          screen.getByRole('button', { name: 'Another tag (2)' })
+        )
+      })
     })
 
     it('a failed request displays an error message', async function () {

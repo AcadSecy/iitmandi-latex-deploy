@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Tag } from '../../../../../../app/src/Features/Tags/types'
 import useAsync from '../../../../shared/hooks/use-async'
 import { deleteTag } from '../../util/api'
+import { findTagFocusTarget, scheduleFocus } from '../../util/focus'
 import { debugConsole } from '@/utils/debugging'
 import {
   OLModal,
@@ -32,11 +33,25 @@ export default function DeleteTagModal({
   const { isLoading, isError, runAsync } = useAsync()
   const themed = useFeatureFlag('themed-modals')
 
+  const handleClose = useCallback(() => {
+    const tagId = tag?._id
+    onClose()
+    if (tagId) {
+      scheduleFocus(() => findTagFocusTarget(tagId, false))
+    }
+  }, [onClose, tag?._id])
+
   const runDeleteTag = useCallback(
     (tagId: string) => {
       runAsync(deleteTag(tagId))
         .then(() => {
+          const nextTarget = findTagFocusTarget(tagId, true)
           onDelete(tagId)
+          scheduleFocus(() =>
+            nextTarget?.isConnected
+              ? nextTarget
+              : findTagFocusTarget(tagId, true)
+          )
         })
         .catch(debugConsole.error)
     },
@@ -51,7 +66,7 @@ export default function DeleteTagModal({
     <OLModal
       show
       animation
-      onHide={onClose}
+      onHide={handleClose}
       id={id}
       backdrop="static"
       themed={themed}
@@ -74,7 +89,11 @@ export default function DeleteTagModal({
       </OLModalBody>
 
       <OLModalFooter>
-        <OLButton variant="secondary" onClick={onClose} disabled={isLoading}>
+        <OLButton
+          variant="secondary"
+          onClick={handleClose}
+          disabled={isLoading}
+        >
           {t('cancel')}
         </OLButton>
         <OLButton

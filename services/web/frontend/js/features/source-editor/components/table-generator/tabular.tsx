@@ -38,7 +38,10 @@ export type ColumnDefinition = {
   cellSpacingLeft: string
   cellSpacingRight: string
   customCellDefinition: string
+  postCellDefinition?: string
   isParagraphColumn: boolean
+  isSiunitxColumn?: boolean
+  preserveSpec?: boolean
   size?: WidthSelection
 }
 

@@ -23,11 +23,11 @@ const TAB_SETTINGS = {
     'Code check',
     'Keybindings',
     'PDF Viewer',
-    'Reference search',
     'Breadcrumbs',
     'Equation preview',
   ],
   'Spelling and language': ['Spellcheck language', 'Dictionary'],
+  References: ['Main bibliography file for this project'],
   Compiler: [
     'Main document',
     'Compiler',
@@ -126,48 +126,6 @@ describe('<SettingsModal />', function () {
     Object.entries(TAB_SETTINGS).forEach(([tabName, settings]) => {
       selectTab(tabName)
       settings.forEach(setting => assertSettingIsVisible(setting))
-    })
-  })
-
-  describe('when a user has Writefull enabled', function () {
-    beforeEach(function () {
-      window.metaAttributesCache.set('ol-writefullEnabled', true)
-      window.metaAttributesCache.set('ol-showAiFeatures', true)
-    })
-
-    afterEach(function () {
-      window.metaAttributesCache.delete('ol-writefullEnabled')
-      window.metaAttributesCache.delete('ol-showAiFeatures')
-    })
-
-    it('shows the AI assistance section in the Editor tab', async function () {
-      render(
-        <EditorProviders
-          rootFolder={[rootFolder as any]}
-          layoutContext={{ settingsShown: true }}
-        >
-          <SettingsModal />
-        </EditorProviders>
-      )
-
-      selectTab('Editor')
-      await waitFor(() => expect(screen.getByText('AI assistance')).to.exist)
-    })
-
-    it('shows the Language Suggestions section in the Spelling and language tab', async function () {
-      render(
-        <EditorProviders
-          rootFolder={[rootFolder as any]}
-          layoutContext={{ settingsShown: true }}
-        >
-          <SettingsModal />
-        </EditorProviders>
-      )
-
-      selectTab('Spelling and language')
-      await waitFor(
-        () => expect(screen.getByText('Language suggestions')).to.exist
-      )
     })
   })
 

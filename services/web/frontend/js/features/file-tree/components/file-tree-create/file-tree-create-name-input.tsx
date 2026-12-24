@@ -1,6 +1,7 @@
 import { useRef, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useFileTreeCreateName } from '../../contexts/file-tree-create-name'
+import { useErrorForName } from '../../hooks/use-error-for-name'
 import {
   BlockedFilenameError,
   DuplicateFilenameError,
@@ -36,6 +37,7 @@ export default function FileTreeCreateNameInput({
 
   // the value is stored in a context provider, so it's available elsewhere in the form
   const { name, setName, touchedName, validName } = useFileTreeCreateName()
+  const nameError = useErrorForName(error, name)
   const touchedNameRef = useRef(touchedName)
   touchedNameRef.current = touchedName
 
@@ -80,7 +82,7 @@ export default function FileTreeCreateNameInput({
         ref={inputRef}
         disabled={inFlight}
       />
-      {touchedName && !validName && (
+      {touchedName && !validName ? (
         <div className="notification-list">
           <Notification
             type="error"
@@ -88,8 +90,9 @@ export default function FileTreeCreateNameInput({
             content={t('files_cannot_include_invalid_characters')}
           />
         </div>
+      ) : (
+        nameError && <ErrorMessage error={nameError} />
       )}
-      {error && <ErrorMessage error={error} />}
     </OLFormGroup>
   )
 }

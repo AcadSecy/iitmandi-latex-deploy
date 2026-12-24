@@ -23,6 +23,11 @@ function ExampleProjectModal({
       backdrop="static"
       themed={themed}
       className="project-list-modal"
+      initialFocus={() =>
+        document.querySelector<HTMLElement>(
+          '#example-project-modal #project-name'
+        ) ?? undefined
+      }
     >
       <ModalContentNewProjectForm
         onCancel={onHide}

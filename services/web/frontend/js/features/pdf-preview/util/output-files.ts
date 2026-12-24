@@ -1,8 +1,10 @@
 import HumanReadableLogs from '../../../ide/human-readable-logs/HumanReadableLogs'
+import { findPackageOptionLine } from '../../../ide/human-readable-logs/HumanReadableLogsEnhancements'
 import BibLogParser, {
   BibLogEntry,
 } from '../../../ide/log-parser/bib-log-parser'
 import { parseMissingBibFiles } from '../../../ide/log-parser/latexmk-output-parser'
+import { selectActiveBlgFiles } from './bibliography-log-files'
 import { enablePdfCaching } from './pdf-caching-flags'
 import { debugConsole } from '@/utils/debugging'
 import { dirname, findEntityByPath } from '@/features/file-tree/util/path'
@@ -10,7 +12,10 @@ import '@/utils/readable-stream-async-iterator-polyfill'
 import { EDITOR_SESSION_ID } from '@/features/pdf-preview/util/metrics'
 import { LogEntry } from './types'
 import { CompileResponseData, PDFFile } from '@ol-types/compile'
-import { LatexLogEntry } from '@/ide/log-parser/latex-log-parser'
+import {
+  findRunawayArgumentLine,
+  LatexLogEntry,
+} from '@/ide/log-parser/latex-log-parser'
 import { Annotation } from '@ol-types/annotation'
 import { Folder } from '@ol-types/folder'
 
@@ -79,7 +84,8 @@ type LogResult = {
 export async function handleLogFiles(
   outputFiles: Map<string, PDFFile>,
   data: CompileResponseData,
-  signal: AbortSignal
+  signal: AbortSignal,
+  getSource?: (file: string) => string | undefined
 ): Promise<LogResult> {
   const result: LogResult = {
     log: null,
@@ -141,6 +147,22 @@ export async function handleLogFiles(
       }
 
       accumulateResults({ errors, warnings, typesetting })
+
+      if (getSource) {
+        for (const entry of result.logEntries.errors) {
+          if (entry.line == null && entry.file) {
+            const source = getSource(entry.file)
+            if (source) {
+              const line =
+                findRunawayArgumentLine(entry, source) ??
+                findPackageOptionLine(entry, source)
+              if (line !== null) {
+                entry.line = line
+              }
+            }
+          }
+        }
+      }
     } catch (e) {
       debugConsole.warn(e) // ignore failure to parse the log file, but log a warning
     }
@@ -156,13 +178,7 @@ export async function handleLogFiles(
     accumulateResults({ errors: parseMissingBibFiles(output) }, 'BibTeX:')
   }
 
-  const blgFiles: PDFFile[] = []
-
-  for (const [filename, file] of outputFiles) {
-    if (filename.endsWith('.blg')) {
-      blgFiles.push(file)
-    }
-  }
+  const blgFiles = selectActiveBlgFiles(outputFiles, result.log, MAX_LOG_SIZE)
   for (const blgFile of blgFiles) {
     const log = await fetchFileWithSizeLimit(
       buildURL(blgFile, data.pdfDownloadDomain),
@@ -209,10 +225,11 @@ export function buildLogEntryAnnotations(
           logEntryAnnotations[entity._id] = []
         }
 
+        const line = parseLineNumber(entry.line)
         const annotation: Annotation = {
           id: entry.key,
           entryIndex: logEntryAnnotations[entity._id].length, // used for maintaining the order of items on the same line
-          row: (entry.line || 1) - 1,
+          row: line !== null ? line - 1 : -1,
           type: entry.level === 'error' ? 'error' : 'warning',
           text: entry.message ?? '',
           source: 'compile', // NOTE: this is used in Ace for filtering the annotations
@@ -221,10 +238,10 @@ export function buildLogEntryAnnotations(
         }
 
         // set firstOnLine for the first non-typesetting annotation on a line
-        if (entry.level !== 'typesetting') {
-          if (!seenLine[entry.line || 0]) {
+        if (entry.level !== 'typesetting' && line !== null) {
+          if (!seenLine[line]) {
             annotation.firstOnLine = true
-            seenLine[entry.line || 0] = true
+            seenLine[line] = true
           }
         }
 
@@ -295,6 +312,23 @@ export function normalizeFilePath(
   }
 
   return path
+}
+
+function parseLineNumber(
+  line: string | number | null | undefined
+): number | null {
+  if (line === null || line === undefined || line === '') {
+    return null
+  }
+  if (typeof line === 'string') {
+    const trimmed = line.trim()
+    if (!/^\d+$/.test(trimmed)) {
+      return null
+    }
+    const parsed = Number(trimmed)
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null
+  }
+  return Number.isInteger(line) && line > 0 ? line : null
 }
 
 function isTransientWarning(warning: LatexLogEntry): boolean {

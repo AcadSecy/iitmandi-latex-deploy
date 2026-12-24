@@ -17,7 +17,16 @@ function LeaveModal({ isOpen, handleClose }: LeaveModalProps) {
   }, [handleClose, inFlight])
 
   return (
-    <OLModal animation show={isOpen} onHide={handleHide} id="leave-modal">
+    <OLModal
+      animation
+      show={isOpen}
+      onHide={handleHide}
+      id="leave-modal"
+      initialFocus={() =>
+        document.querySelector<HTMLElement>('#leave-modal #email-input') ??
+        undefined
+      }
+    >
       <LeaveModalContent
         handleHide={handleHide}
         inFlight={inFlight}

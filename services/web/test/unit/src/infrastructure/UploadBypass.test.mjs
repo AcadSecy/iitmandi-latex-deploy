@@ -728,6 +728,46 @@ describe('UploadBypass', function () {
       expect(fs.existsSync(Path.join(uploadDir, 'chunks', uploadId))).toBe(false)
     })
 
+    it('refuses an upload that does not fit in the storage, by its whole size', async function () {
+      const uploadId = crypto.randomUUID()
+      const parts = [Buffer.alloc(3000, 0x61), Buffer.alloc(500, 0x62)]
+      for (const [index, part] of parts.entries()) {
+        await UploadBypass.receiveUploadChunk(
+          makeReq({
+            headers: {
+              [UPLOAD_CHUNK_ID_HEADER]: uploadId,
+              [UPLOAD_CHUNK_INDEX_HEADER]: String(index),
+              [UPLOAD_CHUNK_TOTAL_HEADER]: String(parts.length),
+            },
+            file: makeTempFile(part),
+          }),
+          makeRes(),
+          vi.fn()
+        )
+      }
+      const placeholder = makeTempFile('x')
+      const refusal = { success: false, error: 'storage-quota-exceeded' }
+      const refuseUploadOf = vi.fn().mockResolvedValue(refusal)
+      const req = makeReq({
+        headers: {
+          [UPLOAD_CHUNK_FINALIZE_HEADER]: uploadId,
+          [UPLOAD_CHUNK_TOTAL_HEADER]: String(parts.length),
+        },
+        file: placeholder,
+      })
+      req.refuseUploadOf = refuseUploadOf
+      const res = makeRes()
+      const next = vi.fn()
+      await UploadBypass.finalizeChunkedUpload(req, res, next)
+
+      expect(refuseUploadOf).toHaveBeenCalledExactlyOnceWith(3500)
+      expect(res.statusCode).toBe(422)
+      expect(res.body).toEqual(refusal)
+      expect(next).not.toHaveBeenCalled()
+      expect(fs.existsSync(placeholder.path)).toBe(false)
+      expect(fs.existsSync(Path.join(uploadDir, 'chunks', uploadId))).toBe(false)
+    })
+
     it('rejects oversized chunk above UPLOAD_CHUNK_RAW_BYTES if placed on disk', async function () {
       const uploadId = crypto.randomUUID()
       const huge = makeTempFile(Buffer.alloc(UPLOAD_CHUNK_RAW_BYTES + 1, 0x61))

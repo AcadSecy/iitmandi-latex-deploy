@@ -60,6 +60,7 @@ function DeleteProjectButton({ project, children }: DeleteProjectButtonProps) {
 const DeleteProjectButtonTooltip = memo(function DeleteProjectButtonTooltip({
   project,
 }: Pick<DeleteProjectButtonProps, 'project'>) {
+  const { t } = useTranslation()
   return (
     <DeleteProjectButton project={project}>
       {(text, handleOpenModal) => (
@@ -73,7 +74,10 @@ const DeleteProjectButtonTooltip = memo(function DeleteProjectButtonTooltip({
             <OLIconButton
               onClick={handleOpenModal}
               variant="link"
-              accessibilityLabel={text}
+              accessibilityLabel={t('action_for_project', {
+                action: text,
+                project: project.name,
+              })}
               className="action-btn"
               icon="block"
             />

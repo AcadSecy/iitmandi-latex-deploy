@@ -1,8 +1,10 @@
+import { debugConsole } from '@/utils/debugging'
 import LatexLogParser, {
   LatexLogEntry,
   LatexParserOptions,
   ParseResult,
 } from '../log-parser/latex-log-parser'
+import { enhanceParsedLogs } from './HumanReadableLogsEnhancements'
 import ruleset from './HumanReadableLogsRules'
 
 export default {
@@ -91,6 +93,11 @@ export default {
       }
     }
     promoteMissingFileWarnings(parsedLogEntries)
+    try {
+      enhanceParsedLogs(parsedLogEntries, rawLog)
+    } catch (error) {
+      debugConsole.error(error) // the entries are readable without it
+    }
 
     return parsedLogEntries
   },

@@ -29,14 +29,14 @@ const ItemWithContent = withContent(Item)
 
 function SortByDropdown() {
   const { t } = useTranslation()
-  const [title, setTitle] = useState(() => t('last_modified'))
   const { sort } = useProjectListContext()
-  const { handleSort } = useSort()
   const sortByTranslations = useRef<Record<Sort['by'], string>>({
     title: t('title'),
     owner: t('owner'),
     lastUpdated: t('last_modified'),
   })
+  const [title, setTitle] = useState(() => sortByTranslations.current[sort.by])
+  const { handleSort } = useSort()
 
   const handleClick = (by: Sort['by']) => {
     setTitle(sortByTranslations.current[by])

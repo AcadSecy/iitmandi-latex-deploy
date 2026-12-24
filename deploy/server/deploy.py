@@ -2,7 +2,8 @@
 """Deploy a tested, commit-tagged amd64 image; poll staging from a systemd timer.
 
 Only the public staging branch is followed automatically. A candidate can be
-installed explicitly with --commit after its GitHub Actions checks pass.
+installed explicitly with --commit after its GitHub Actions checks pass; only
+the automatic path asks for the signature of the staging build.
 --hold stops the timer from following staging until --resume; explicit
 --commit deployments, such as a rollback, still run during the hold.
 """
@@ -23,6 +24,13 @@ REPO = "https://github.com/AcadSecy/iitmandi-latex-deploy.git"
 IMAGE = "ghcr.io/acadsecy/iitmandi-latex-server"
 COMPOSE = ROOT / "compose"
 STATE = ROOT / "deploy"
+# Images are signed by the workflow run that built them, with GitHub's own proof
+# of which workflow and branch that was. A run on any other branch gets another
+# name, so only what went through the review of staging is accepted.
+SIGNER = "https://github.com/AcadSecy/iitmandi-latex-deploy/.github/workflows/pi-image.yml@"
+SIGNER_ISSUER = "https://token.actions.githubusercontent.com"
+COSIGN = ("ghcr.io/sigstore/cosign/cosign:v2.6.3"
+          "@sha256:4bedb8de1c5c1abd8dea60de704ba449402d238623fa8bb33d2ccaa9beffcbf5")
 
 
 def run(*args, cwd=None, capture=False):
@@ -36,6 +44,17 @@ def env(path):
         return {}
     return dict(line.split("=", 1) for line in path.read_text().splitlines()
                 if line and not line.startswith("#") and "=" in line)
+
+
+def verify_signature(digest, ref="refs/heads/staging"):
+    """Raise unless the workflow run on `ref` signed this image."""
+    try:
+        run("docker", "run", "--rm", COSIGN, "verify", "--output", "text",
+            "--certificate-identity", SIGNER + ref,
+            "--certificate-oidc-issuer", SIGNER_ISSUER, IMAGE + "@" + digest, capture=True)
+    except subprocess.CalledProcessError:
+        raise RuntimeError("the image is not signed by the build of " + ref + "; to install it all the same, "
+                           "for example after a sigstore outage, check it and use --commit") from None
 
 
 def held(commit):
@@ -233,6 +252,10 @@ def deploy(commit=None):
         labels = info["Config"].get("Labels") or {}
         if info["Architecture"] != "amd64" or labels.get("com.overleaf.ce.revision") != sha:
             raise RuntimeError("image architecture or source revision does not match")
+        if not commit:
+            # What was pulled, whatever the tag points to by now
+            digest = next(d.split("@")[1] for d in info["RepoDigests"] if d.startswith(IMAGE + "@"))
+            verify_signature(digest)
         base = labels.get("org.iitmandi.compile-image", "")
         if not (base.startswith("ghcr.io/acadsecy/iitmandi-latex-server-base:")
                 or base.startswith("ghcr.io/acadsecy/iitmandi-latex-server-base@sha256:")):

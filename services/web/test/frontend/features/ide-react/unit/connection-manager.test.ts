@@ -149,4 +149,198 @@ describe('ConnectionManager', function () {
 
     expect(fakeSocket.disconnectTransportSpy).to.not.have.been.called
   })
+
+  it('reaches unable-to-connect without resetting retries via the auto-reconnect countdown', function () {
+    const manager = new ConnectionManager()
+
+    // Space failures far enough apart that the old 3-9s auto-reconnect
+    // countdown would fire and reset connectionAttempt back to 0.
+    for (let i = 0; i < 6; i++) {
+      fakeSocket.trigger('error', new Event('error'))
+      clock.tick(10_000)
+    }
+
+    expect(manager.state.error).to.equal('unable-to-connect')
+    expect(manager.state.readyState).to.equal(WebSocket.CLOSED)
+    expect(manager.state.reconnectAt).to.equal(null)
+  })
+
+  it('keeps unable-to-connect visible before joining even if disconnect fires synchronously', function () {
+    fakeSocket.disconnect = () => {
+      fakeSocket.disconnectSpy()
+      fakeSocket.trigger('disconnect')
+    }
+
+    const manager = new ConnectionManager()
+
+    for (let i = 0; i <= 5; i++) {
+      fakeSocket.trigger('error', new Event('error'))
+    }
+
+    expect(manager.state.error).to.equal('unable-to-connect')
+    expect(manager.state.readyState).to.equal(WebSocket.CLOSED)
+    expect(manager.state.reconnectAt).to.equal(null)
+
+    const connectCallsAfterFailure = fakeSocket.connectSpy.callCount
+    clock.tick(60_000)
+
+    expect(manager.state.error).to.equal('unable-to-connect')
+    expect(fakeSocket.connectSpy.callCount).to.equal(connectCallsAfterFailure)
+  })
+
+  it('cancels a pending retry timeout when joining or retrying manually', function () {
+    const manager = new ConnectionManager()
+    fakeSocket.connectSpy.resetHistory()
+
+    // Move past USER_ACTIVITY_RECONNECT_NOW_DELAY (1s) so tryReconnectNow()
+    // calls tryReconnect() immediately rather than scheduling a countdown.
+    clock.tick(1_500)
+    // Schedules an onConnectError retry timeout in 1-2s.
+    fakeSocket.trigger('error', new Event('error'))
+    manager.tryReconnectNow()
+    const callsAfterManualRetry = fakeSocket.connectSpy.callCount
+    expect(callsAfterManualRetry).to.equal(1)
+
+    clock.tick(20_000)
+    expect(fakeSocket.connectSpy.callCount).to.equal(callsAfterManualRetry)
+
+    fakeSocket.trigger('error', new Event('error'))
+    fakeSocket.trigger('joinProjectResponse', {
+      protocolVersion: 2,
+      publicId: 'P.1',
+    })
+    clock.tick(20_000)
+    expect(fakeSocket.connectSpy.callCount).to.equal(callsAfterManualRetry)
+  })
+
+  it('retries immediately from unable-to-connect when tryReconnectNow is called', function () {
+    const manager = new ConnectionManager()
+
+    for (let i = 0; i <= 5; i++) {
+      fakeSocket.trigger('error', new Event('error'))
+    }
+
+    expect(manager.state.error).to.equal('unable-to-connect')
+    const callsBeforeRetry = fakeSocket.connectSpy.callCount
+
+    // Called within USER_ACTIVITY_RECONNECT_NOW_DELAY (1s) of the initial attempt.
+    manager.tryReconnectNow()
+
+    expect(manager.state.error).to.equal('')
+    expect(manager.state.readyState).to.equal(WebSocket.CONNECTING)
+    expect(fakeSocket.connectSpy.callCount).to.equal(callsBeforeRetry + 1)
+  })
+
+  it('still auto-reconnects after unable-to-connect once a project was already joined', function () {
+    const manager = new ConnectionManager()
+    fakeSocket.trigger('joinProjectResponse', {
+      protocolVersion: 2,
+      publicId: 'P.1',
+    })
+    fakeSocket.trigger('disconnect')
+    clock.tick(15_000)
+
+    for (let i = 0; i <= 5; i++) {
+      fakeSocket.trigger('error', new Event('error'))
+    }
+
+    expect(manager.state.error).to.equal('unable-to-connect')
+    expect(manager.state.reconnectAt).to.be.a('number')
+
+    const callsBeforeCountdown = fakeSocket.connectSpy.callCount
+    clock.tick(15_000)
+
+    expect(fakeSocket.connectSpy.callCount).to.be.greaterThan(
+      callsBeforeCountdown
+    )
+    expect(fakeSocket.socket.transports).to.deep.equal(['websocket'])
+  })
+
+  it('removes the online listener when forcefully disconnected', function () {
+    const manager = new ConnectionManager()
+    manager.close('out-of-sync')
+    clock.tick(10_000)
+
+    const stateChanges = sinon.spy()
+    manager.addEventListener('statechange', stateChanges)
+
+    window.dispatchEvent(new Event('online'))
+
+    expect(stateChanges).to.not.have.been.called
+  })
+
+  it('keeps offline backoff when disconnect fires synchronously after unable-to-connect post-join', function () {
+    sinon.stub(navigator, 'onLine').value(false)
+    sinon.stub(Math, 'random').returns(0)
+    fakeSocket.disconnect = () => {
+      fakeSocket.disconnectSpy()
+      fakeSocket.trigger('disconnect')
+    }
+
+    const manager = new ConnectionManager()
+    fakeSocket.trigger('joinProjectResponse', {
+      protocolVersion: 2,
+      publicId: 'P.1',
+    })
+    fakeSocket.trigger('disconnect')
+    clock.tick(15_000)
+
+    for (let i = 0; i <= 5; i++) {
+      fakeSocket.trigger('error', new Event('error'))
+    }
+
+    expect(manager.state.error).to.equal('unable-to-connect')
+    expect(manager.state.reconnectAt).to.equal(performance.now() + 5000 + 3000)
+  })
+
+  it('disconnects as inactive instead of scheduling reconnect when idle past 24h on unable-to-connect', function () {
+    const manager = new ConnectionManager()
+    fakeSocket.trigger('joinProjectResponse', {
+      protocolVersion: 2,
+      publicId: 'P.1',
+    })
+    fakeSocket.trigger('disconnect')
+    clock.tick(15_000)
+
+    // Advance just past 24h from lastUserActivity without crossing the 25h interval tick
+    clock.tick(24 * 60 * 60 * 1000 - 15_000)
+    clock.tick(1)
+
+    for (let i = 0; i <= 5; i++) {
+      fakeSocket.trigger('error', new Event('error'))
+    }
+
+    expect(manager.state.inactiveDisconnect).to.equal(true)
+    expect(manager.state.reconnectAt).to.equal(null)
+  })
+
+  it('replaces and cleans up reconnect listeners across repeated retries and connect_failed exhaustion', function () {
+    const counts = { error: 0, connect: 0 }
+    const origOn = fakeSocket.on.bind(fakeSocket)
+    const origRemoveListener = fakeSocket.removeListener.bind(fakeSocket)
+    fakeSocket.on = (event, callback) => {
+      if (event === 'error' || event === 'connect') counts[event]++
+      origOn(event, callback)
+    }
+    fakeSocket.removeListener = (event, callback) => {
+      if (event === 'error' || event === 'connect') counts[event]--
+      origRemoveListener(event, callback)
+    }
+
+    const manager = new ConnectionManager()
+    // Constructor registers 1 permanent error + 1 permanent connect listener,
+    // and tryReconnect() registers 1 temporary pair.
+    expect(counts).to.deep.equal({ error: 2, connect: 2 })
+
+    clock.tick(10_000)
+    manager.tryReconnectNow()
+    expect(counts).to.deep.equal({ error: 2, connect: 2 })
+
+    for (let i = 0; i <= 5; i++) {
+      fakeSocket.trigger('connect_failed')
+    }
+
+    expect(manager.state.error).to.equal('unable-to-connect')
+    expect(counts).to.deep.equal({ error: 1, connect: 1 })
+  })
 })

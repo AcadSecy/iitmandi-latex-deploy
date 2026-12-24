@@ -19,7 +19,10 @@ export default function LoadingBranded({
       </div>
 
       {!hasError && (
-        <div className="h3 loading-screen-label" aria-live="polite">
+        <div
+          className="h3 loading-screen-label text-center px-3"
+          aria-live="polite"
+        >
           {label}
           <span className="loading-screen-ellip" aria-hidden="true">
             .

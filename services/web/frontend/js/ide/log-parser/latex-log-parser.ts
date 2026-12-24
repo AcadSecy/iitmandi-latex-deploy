@@ -213,17 +213,51 @@ export default class LatexParser {
       content: '',
       raw: this.currentLine + '\n',
     }
-    this.currentError.content += this.log
-      .linesUpToNextWhitespaceLine()
-      .join('\n')
-    this.currentError.content += '\n'
-    this.currentError.content += this.log
-      .linesUpToNextWhitespaceLine()
-      .join('\n')
+    const firstBlock = this.log.linesUpToNextWhitespaceLine().join('\n')
+    const secondBlock = this.log.linesUpToNextWhitespaceLine().join('\n')
+    this.currentError.content = firstBlock + '\n' + secondBlock
     this.currentError.raw += this.currentError.content
-    const lineNo = this.currentError.raw.match(/l\.([0-9]+)/)
-    if (lineNo) {
-      this.currentError.line = parseInt(lineNo[1], 10)
+
+    const errorLines = firstBlock.split('\n')
+    let errorLineIndex = -1
+    let fallbackErrorLineIndex = -1
+    for (let i = 0; i < errorLines.length; i++) {
+      const line = errorLines[i]
+      if (/^(?:! |[./].*:\d+: )/.test(line)) {
+        fallbackErrorLineIndex = i
+        if (
+          /^(?:! |[./].*:\d+: )(?:File ended while scanning|Paragraph ended before|Forbidden control sequence found while scanning)/.test(
+            line
+          )
+        ) {
+          errorLineIndex = i
+        }
+      }
+    }
+    const startIndex =
+      errorLineIndex !== -1 ? errorLineIndex : fallbackErrorLineIndex
+    if (startIndex !== -1) {
+      const errorLine = errorLines[startIndex]
+      const errorText = errorLines.slice(startIndex).join('\n')
+      const fileLineMatch = errorLine.match(FILE_LINE_ERROR_REGEX)
+      const isFileEnded = /^(?:! |[./].*:\d+: )File ended while scanning/.test(
+        errorLine
+      )
+      const lineNo = errorText.match(/^l\.([0-9]+)/m)
+      if (lineNo) {
+        const parsed = parseInt(lineNo[1], 10)
+        if (parsed > 0) {
+          this.currentError.line = parsed
+        }
+      } else if (fileLineMatch && !isFileEnded) {
+        const parsed = parseInt(fileLineMatch[2], 10)
+        if (parsed > 0) {
+          this.currentError.line = parsed
+        }
+      }
+      if (fileLineMatch && !isFileEnded) {
+        this.currentError.file = fileLineMatch[1]
+      }
     }
     return this.data.push(this.currentError)
   }
@@ -551,4 +585,216 @@ class LogText {
 
     return lines
   }
+}
+
+const RUNAWAY_ARGUMENT_HEADER_REGEX = /^Runaway argument/
+const RUNAWAY_ARGUMENT_FILE_ENDED_REGEX =
+  /^(?:! |[./].*:\d+: )File ended while scanning use of /m
+const TEX_HEX_SEQUENCE_REGEX = /(?:\^\^[89a-f][0-9a-f])+/g
+const RUNAWAY_TOKEN_REGEX =
+  /\s+|\\?\^\^M|\\par(?![a-zA-Z@])|\\[a-zA-Z@]+|\\[^a-zA-Z@\s]|[^\s\\]+/g
+const utf8Decoder = new TextDecoder('utf-8', { fatal: true })
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function decodeTexHexEscapes(text: string): string {
+  return text.replace(TEX_HEX_SEQUENCE_REGEX, match => {
+    const bytes = new Uint8Array(match.length / 4)
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = parseInt(match.slice(i * 4 + 2, i * 4 + 4), 16)
+    }
+    try {
+      return utf8Decoder.decode(bytes)
+    } catch {
+      return match
+    }
+  })
+}
+
+function buildRunawayPattern(text: string): RegExp | null {
+  if (!text) return null
+  let pattern = ''
+  let nonWhitespaceLength = 0
+  let hasToken = false
+  let pendingSpace = false
+  let emittedWhitespace = false
+  let prevWasControlWord = false
+
+  RUNAWAY_TOKEN_REGEX.lastIndex = 0
+  let match: RegExpExecArray | null
+  while ((match = RUNAWAY_TOKEN_REGEX.exec(text)) !== null) {
+    const token = match[0]
+    if (/^\s+$/.test(token)) {
+      pendingSpace = true
+      continue
+    }
+    if (/^\\?\^\^M$/.test(token)) {
+      if (hasToken && !emittedWhitespace) {
+        pattern += '\\s+'
+        emittedWhitespace = true
+      }
+      pendingSpace = false
+      prevWasControlWord = false
+      continue
+    }
+    if (/^\\par$/.test(token)) {
+      if (hasToken && !emittedWhitespace) {
+        pattern += '(?:\\s*\\\\par(?![a-zA-Z@])\\s*|\\s*\\n[ \\t]*\\n\\s*)'
+      } else {
+        pattern += '(?:\\\\par(?![a-zA-Z@])\\s*|\\n[ \\t]*\\n\\s*)'
+      }
+      nonWhitespaceLength += token.length
+      hasToken = true
+      pendingSpace = false
+      emittedWhitespace = true
+      prevWasControlWord = false
+      continue
+    }
+
+    if (hasToken && !emittedWhitespace) {
+      if (prevWasControlWord && !/^[a-zA-Z@]/.test(token)) {
+        // TeX adds a space after control words in token dumps (e.g. "\end {document}")
+        pattern += '\\s*'
+      } else if (pendingSpace) {
+        pattern += '\\s+'
+      }
+    }
+
+    pattern += escapeRegExp(token)
+    nonWhitespaceLength += token.length
+    hasToken = true
+    pendingSpace = false
+    emittedWhitespace = false
+    prevWasControlWord = /^\\[a-zA-Z@]+$/.test(token)
+  }
+
+  // Skip trivial snippets such as a lone brace that would match everywhere
+  if (!hasToken || nonWhitespaceLength < 2) {
+    return null
+  }
+  return new RegExp(pattern, 'g')
+}
+
+function isInsideComment(source: string, index: number): boolean {
+  const lineStart = source.lastIndexOf('\n', index - 1) + 1
+  let backslashes = 0
+  for (let i = lineStart; i < index; i++) {
+    const ch = source[i]
+    if (ch === '\\') {
+      backslashes++
+    } else if (ch === '%' && backslashes % 2 === 0) {
+      return true
+    } else {
+      backslashes = 0
+    }
+  }
+  return false
+}
+
+function isUnclosedBrace(source: string, openBraceIndex: number): boolean {
+  let depth = 0
+  for (let i = openBraceIndex; i < source.length; i++) {
+    const ch = source[i]
+    if (ch === '\\') {
+      i++
+      continue
+    }
+    if (ch === '%') {
+      while (i < source.length && source[i] !== '\n') {
+        i++
+      }
+      continue
+    }
+    if (ch === '{') {
+      depth++
+    } else if (ch === '}') {
+      depth--
+      if (depth === 0) {
+        return false
+      }
+    }
+  }
+  return depth > 0
+}
+
+function findUniqueUnclosedLine(
+  source: string,
+  pattern: RegExp | null,
+  requireUnclosedBrace: boolean
+): number | null {
+  if (!pattern) return null
+
+  let matchIndex = -1
+  let match: RegExpExecArray | null
+  while ((match = pattern.exec(source)) !== null) {
+    if (!isInsideComment(source, match.index)) {
+      if (matchIndex !== -1) {
+        return null
+      }
+      matchIndex = match.index
+    }
+    if (match[0].length === 0) {
+      pattern.lastIndex++
+    }
+  }
+  if (matchIndex === -1) {
+    return null
+  }
+  if (requireUnclosedBrace && !isUnclosedBrace(source, matchIndex)) {
+    return null
+  }
+  let line = 1
+  for (let i = 0; i < matchIndex; i++) {
+    if (source.charCodeAt(i) === 10) {
+      line++
+    }
+  }
+  return line
+}
+
+export function findRunawayArgumentLine(
+  entry: Pick<LatexLogEntry, 'raw' | 'content'> & {
+    line?: LatexLogEntry['line']
+  },
+  source: string
+): number | null {
+  if (!source || entry.line != null) return null
+  if (!RUNAWAY_ARGUMENT_HEADER_REGEX.test(entry.raw)) return null
+  const content = entry.content ?? ''
+  const fileEndedMatch = content.match(RUNAWAY_ARGUMENT_FILE_ENDED_REGEX)
+  if (!fileEndedMatch || fileEndedMatch.index === undefined) return null
+
+  const snippet = decodeTexHexEscapes(
+    content
+      .slice(0, fileEndedMatch.index)
+      .replace(/\s*ETC\.\s*$/, '')
+      .trim()
+  )
+  if (!snippet) return null
+
+  const requireUnclosedBrace = snippet[0] === '{'
+  const normalizedSource = source.replace(/(\r\n)|\r/g, '\n')
+
+  const fullMatch = findUniqueUnclosedLine(
+    normalizedSource,
+    buildRunawayPattern(snippet),
+    requireUnclosedBrace
+  )
+  if (fullMatch !== null) {
+    return fullMatch
+  }
+
+  const firstSegment = snippet
+    .split(/\\?\^\^M|\\par(?![a-zA-Z@])|\\end\s*\{document\}/)[0]
+    .trim()
+  if (firstSegment === snippet) {
+    return null
+  }
+  return findUniqueUnclosedLine(
+    normalizedSource,
+    buildRunawayPattern(firstSegment),
+    requireUnclosedBrace
+  )
 }

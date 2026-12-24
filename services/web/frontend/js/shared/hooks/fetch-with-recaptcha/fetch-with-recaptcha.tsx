@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import getMeta from '@/utils/meta'
 import { withCaptchaRetry, type FetchMethod } from './with-retry'
 import { OLModal, OLModalBody } from '@/shared/components/ol/ol-modal'
@@ -36,6 +37,7 @@ export const useFetchWithRecaptcha = <R, M extends FetchMethod<R>>(
   method: M,
   { action }: { action: string }
 ) => {
+  const { t } = useTranslation()
   const [isRetrying, setIsRetrying] = useState(false)
 
   const run = useCallback(
@@ -71,6 +73,7 @@ export const useFetchWithRecaptcha = <R, M extends FetchMethod<R>>(
           animation
           backdrop
           className="m-5"
+          aria-label={t('recaptcha_verification')}
           onHide={() => {}}
         >
           <OLSpinner size="lg" className="m-auto mt-3" />
@@ -79,7 +82,7 @@ export const useFetchWithRecaptcha = <R, M extends FetchMethod<R>>(
           </OLModalBody>
         </OLModal>
       ) : null,
-    [isRetrying]
+    [isRetrying, t]
   )
 
   return { run, renderRecaptcha }

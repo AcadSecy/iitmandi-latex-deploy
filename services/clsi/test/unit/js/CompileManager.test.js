@@ -46,6 +46,7 @@ describe('CompileManager', () => {
     ctx.LatexRunner = {
       promises: {
         runLatex: sinon.stub().resolves({}),
+        killLatexNow: sinon.stub().resolves(),
         suspendLatex: sinon.stub().resolves(),
         resumeLatex: sinon.stub().resolves(),
       },
@@ -178,6 +179,18 @@ describe('CompileManager', () => {
 
     vi.doMock('../../../app/js/LatexRunner', () => ({
       default: ctx.LatexRunner,
+    }))
+
+    ctx.sizeWatch = { exceeded: false, stop: sinon.stub() }
+    ctx.CompileDirGuard = {
+      promises: {
+        removeSpecialFiles: sinon.stub().resolves(0),
+        resetOversized: sinon.stub().resolves(),
+      },
+      watchSize: sinon.stub().returns(ctx.sizeWatch),
+    }
+    vi.doMock('../../../app/js/CompileDirGuard', () => ({
+      default: ctx.CompileDirGuard,
     }))
 
     vi.doMock('../../../app/js/ResourceWriter', () => ({
@@ -632,6 +645,99 @@ describe('CompileManager', () => {
       })
     })
 
+    describe('what a document leaves in its directory', () => {
+      const lastCallBefore = (first, second) =>
+        first.lastCall.calledBefore(second.firstCall)
+
+      it('is checked before the resources are written, and after the run', async ctx => {
+        await ctx.CompileManager.promises.doCompileWithLock(ctx.request, {}, {})
+        const { removeSpecialFiles } = ctx.CompileDirGuard.promises
+        sinon.assert.calledTwice(removeSpecialFiles)
+        sinon.assert.alwaysCalledWithExactly(removeSpecialFiles, ctx.compileDir)
+        sinon.assert.callOrder(
+          removeSpecialFiles,
+          ctx.ResourceWriter.promises.syncResourcesToDisk,
+          ctx.LatexRunner.promises.runLatex,
+          removeSpecialFiles,
+          ctx.OutputFileFinder.promises.findOutputFiles
+        )
+      })
+
+      it('is checked before files from the history are written', async ctx => {
+        ctx.request.isCompileFromHistory = true
+        await ctx.CompileManager.promises.doCompileWithLock(ctx.request, {}, {})
+        sinon.assert.callOrder(
+          ctx.CompileDirGuard.promises.removeSpecialFiles,
+          ctx.HistoryResourceWriter.syncResourcesToDisk
+        )
+      })
+
+      it('is checked after a compile that failed', async ctx => {
+        const error = Object.assign(new Error('timeout'), { timedout: true })
+        ctx.LatexRunner.promises.runLatex.rejects(error)
+        await expect(
+          ctx.CompileManager.promises.doCompileWithLock(ctx.request, {}, {})
+        ).to.be.rejectedWith(error)
+        const { removeSpecialFiles } = ctx.CompileDirGuard.promises
+        sinon.assert.calledTwice(removeSpecialFiles)
+        sinon.assert.calledOnce(ctx.sizeWatch.stop)
+        expect(
+          lastCallBefore(
+            removeSpecialFiles,
+            ctx.OutputFileFinder.promises.findOutputFiles
+          )
+        ).to.equal(true)
+      })
+
+      it('stops the compile if the check fails', async ctx => {
+        const error = new Error('EACCES')
+        ctx.CompileDirGuard.promises.removeSpecialFiles.rejects(error)
+        await expect(
+          ctx.CompileManager.promises.doCompileWithLock(ctx.request, {}, {})
+        ).to.be.rejectedWith(error)
+        sinon.assert.notCalled(ctx.ResourceWriter.promises.syncResourcesToDisk)
+      })
+    })
+
+    describe('when the compile takes too much disk space', () => {
+      beforeEach(ctx => {
+        ctx.Settings.maxCompileDirMB = 1024
+        ctx.LatexRunner.promises.runLatex.callsFake(async () => {
+          ctx.sizeWatch.exceeded = true
+          const [, , stopCompile] = ctx.CompileDirGuard.watchSize.firstCall.args
+          await stopCompile()
+          throw Object.assign(new Error('terminated'), { terminated: true })
+        })
+      })
+
+      it('ends like a compile with an error, with only the log left', async ctx => {
+        const stats = {}
+        const result = await ctx.CompileManager.promises.doCompileWithLock(
+          ctx.request,
+          stats,
+          {}
+        )
+        const maxBytes = 1024 * 1024 * 1024
+        sinon.assert.calledOnceWithExactly(
+          ctx.CompileDirGuard.watchSize,
+          ctx.compileDir,
+          maxBytes,
+          sinon.match.func
+        )
+        sinon.assert.calledOnceWithExactly(
+          ctx.LatexRunner.promises.killLatexNow,
+          `${ctx.projectId}-${ctx.userId}`
+        )
+        sinon.assert.calledOnceWithExactly(
+          ctx.CompileDirGuard.promises.resetOversized,
+          ctx.compileDir,
+          maxBytes
+        )
+        expect(stats['latexmk-errors']).to.equal(1)
+        expect(result.outputFiles).to.equal(ctx.buildFiles)
+      })
+    })
+
     describe('when the compile times out', () => {
       beforeEach(async ctx => {
         const error = new Error('timed out!')
@@ -690,9 +796,7 @@ describe('CompileManager', () => {
       })
 
       it('should keep the compile directory for the next compile', ctx => {
-        expect(ctx.fsPromises.rmdir).not.to.have.been.calledWith(
-          ctx.compileDir
-        )
+        expect(ctx.fsPromises.rmdir).not.to.have.been.calledWith(ctx.compileDir)
         expect(ctx.fsPromises.unlink).not.to.have.been.calledWith(
           ctx.compileDir + '/main.tex'
         )
@@ -928,10 +1032,7 @@ describe('CompileManager', () => {
       expect(ctx.LatexRunner.promises.suspendLatex).to.have.been.calledWith(
         `${ctx.projectId}-${ctx.userId}`
       )
-      await ctx.CompileManager.promises.resumeCompile(
-        ctx.projectId,
-        ctx.userId
-      )
+      await ctx.CompileManager.promises.resumeCompile(ctx.projectId, ctx.userId)
       expect(ctx.LatexRunner.promises.resumeLatex).to.have.been.calledWith(
         `${ctx.projectId}-${ctx.userId}`
       )
