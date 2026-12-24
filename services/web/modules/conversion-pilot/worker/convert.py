@@ -1,52 +1,61 @@
 #!/usr/bin/env python3
-"""Conversion pilot worker (#143): read one uploaded PDF or photo for a LaTeX draft.
+"""PDF to LaTeX worker: read one PDF or photo and describe it for a LaTeX draft.
 
-The web module (app/src/ConversionJobManager.mjs) runs this once per job in a
-child process, with a scratch directory of the job's own, and deletes that
-directory afterwards whatever the outcome:
+It runs only inside the container that CLSI makes for each file
+(services/clsi/app/js/PdfToLatexSandbox.js): no network, nothing mounted, an
+unprivileged user, a read-only root, and limits on memory, CPU, processes, time
+and output. That container is what keeps a hostile file away from everything
+else. The limits here only make a difficult file end with a clear message.
 
-    python3 -I -B convert.py INPUT SCRATCH [--max-bytes N] [--max-pages N] ...
+    python3 -I -B convert.py --input-bytes N [--max-pages N] ... < FILE
 
-It prints one JSON object on standard output. {"ok": true, ...} describes every
-page: its route from page_routing.py (#132), the text in reading order, the
-areas that need recognition, review warnings and a preview image in SCRATCH.
-{"ok": false, "code": ..., "message": ...} refuses the file, with exit status 2.
+The file comes in on standard input. Standard output is a series of frames,
+each one line of JSON, followed by "bytes" bytes of data where that is given:
 
-Bounds. The file type comes from the first bytes, never from the name. Size,
-page count, page size and pixel limits are checked before any page is read.
-This process and the Poppler tools it starts run under soft limits on memory,
-CPU time and the size of files they write, and every Poppler call has its own
-timeout. The web module kills the job at its timeout or when the user cancels:
-SIGTERM makes this process stop the tool it is waiting for, then SIGKILL
-follows. An audit hook refuses every socket, so nothing here can send a
-document anywhere. Standard library and Poppler only.
+    {"type": "progress", "step": "reading", "done": 3, "total": 20}
+    {"type": "preview", "page": 3, "width": 778, "height": 1100, "bytes": 81234}
+    {"type": "result", "bytes": 5678}
 
-Recognition. No recognizer is approved yet (#131), so scanned pages, image
-areas without a text layer and photos are reported as needing recognition and
-are left out of the draft. --recognizer names a local process that speaks
-#131's worker protocol: it prints {"ready": true, ...} once loaded, then answers
-each {"image": "/path.png"} line with {"tex": ...} or {"error": ...}. Only an
-approved recognizer belongs there.
+The data of the result is JSON. {"ok": true, ...} lists the blocks of each page
+(see layout.py), notes on what to check, and what could not be read.
+{"ok": false, "code": ..., "message": ...} refuses the file.
+
+Text comes from the PDF's own characters (glyphs.py) or, for scans, photos and
+Devanagari, whose text layer is seldom in reading order, from Tesseract
+(ocr.py). Formulas become LaTeX only when typesetting that LaTeX gives the same
+picture (verify.py).
 """
 
 import argparse
 import json
 import os
 from pathlib import Path
+import re
 import resource
-import selectors
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import page_routing  # noqa: E402  (the #132 router, beside this file)
+import page_routing  # noqa: E402  (page limits and ink detection, from #132)
 
 MIB = 1024 * 1024
 PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
 # JPEG start-of-frame markers carry the image size; C4, C8 and CC are other segments
 JPEG_FRAMES = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}
+MAX_IMAGE_PIXELS = 120_000_000  # one image; an A3 page at 600 dpi is 70 million
+MAX_GLYPHS = 900_000  # all pages; later pages are shown as pictures
+PAGE_SECONDS = 25  # reading the characters of one page
+TOOL_SECONDS = 30  # one run of a Poppler tool
+OCR_SECONDS = 60  # one page
+HANDWRITING_SECONDS = 90  # one page
+OCR_MAX_PIXELS = 12_000_000
+PREVIEW_PIXELS = 1100
+FINISH_SECONDS = 8  # kept back at the end for building the result
+SURE_PAGE = 82  # confidence (0 to 100) below which a page may stand on its head
+DEVANAGARI_SHARE = 0.12
 
 
 class Refusal(Exception):
@@ -57,56 +66,174 @@ class Refusal(Exception):
         self.code = code
 
 
+class TooSlow(Exception):
+    """One step took longer than it may."""
+
+
+def log_trouble():
+    """One line on standard error for whoever runs the server. It says nothing about what the file holds."""
+    kind, _, trace = sys.exc_info()
+    while trace and trace.tb_next:
+        trace = trace.tb_next
+    where = f'{Path(trace.tb_frame.f_code.co_filename).name}:{trace.tb_lineno}' if trace else '?'
+    print(f'{kind.__name__} at {where}', file=sys.stderr)
+
+
 # --------------------------------------------------------------------------
-# Isolation
+# Bounds
 
 
-def forbid_network():
-    """Refuse every socket in this process. Audit hooks cannot be removed once added."""
-
-    def hook(event, _args):
-        if event.startswith('socket.'):
-            raise PermissionError(f'the conversion worker may not use the network ({event})')
-
-    sys.addaudithook(hook)
-
-
-def limit_resources(memory_mb, cpu_seconds, file_mb):
-    """Soft limits for this process and the Poppler tools it starts, which inherit them.
-
-    Only the soft limits are set, so that a recognizer can be given its own (see Recognizer).
-    """
-    for limit, value in ((resource.RLIMIT_AS, memory_mb * MIB), (resource.RLIMIT_CPU, cpu_seconds),
-                         (resource.RLIMIT_FSIZE, file_mb * MIB), (resource.RLIMIT_CORE, 0)):
+def limit_resources(memory_mb, file_mb=256):
+    """Limits for this process and the tools it starts, below the container's own."""
+    for limit, value in ((resource.RLIMIT_AS, memory_mb * MIB), (resource.RLIMIT_FSIZE, file_mb * MIB), (resource.RLIMIT_CORE, 0)):
         _, hard = resource.getrlimit(limit)
         if hard != resource.RLIM_INFINITY:
             value = min(value, hard)
         resource.setrlimit(limit, (value, hard))
-    try:
-        os.nice(10)  # leave the CPU to the editor and compiles first
-    except OSError:
-        pass
+    sys.setrecursionlimit(2000)
 
 
-def stop_on_sigterm():
-    """Turn SIGTERM into SystemExit.
+def memory_limit_mb():
+    """The container's memory limit, or 1024 outside one."""
+    for path in ('/sys/fs/cgroup/memory.max', '/sys/fs/cgroup/memory/memory.limit_in_bytes'):
+        try:
+            value = int(Path(path).read_text())
+        except (OSError, ValueError):
+            continue
+        if value < 1 << 45:
+            return value // MIB
+    return 1024
 
-    page_routing.run() kills the process group of the tool it is waiting for on any exception,
-    so a cancelled or timed-out job leaves no Poppler process behind.
+
+class Clock:
+    """The time left for the whole file."""
+
+    def __init__(self, seconds):
+        self.end = time.monotonic() + seconds
+
+    def left(self):
+        return self.end - time.monotonic() - FINISH_SECONDS
+
+    def allow(self, seconds):
+        """At most this many seconds for one step; raises TooSlow when the time is up."""
+        left = self.left()
+        if left < 1:
+            raise TooSlow('no time left')
+        return min(seconds, left)
+
+
+class alarm:
+    """Interrupt Python code that runs too long, such as pdfminer in a loop.
+
+    A thread keeps the time, since the container's seccomp profile has no
+    interval timers. The signal reaches the main thread between two bytecodes.
     """
 
-    def handler(signum, _frame):
-        raise SystemExit(128 + signum)
+    def __init__(self, seconds):
+        self.seconds = seconds
+        self.done = threading.Event()
+        self.active = False
 
-    signal.signal(signal.SIGTERM, handler)
+    def __enter__(self):
+        def stop(_signal, _frame):
+            if self.active:
+                raise TooSlow('took too long')
+
+        self.previous = signal.signal(signal.SIGUSR1, stop)
+        self.active = True
+        target = threading.get_ident()
+
+        def wait():
+            if not self.done.wait(self.seconds):
+                signal.pthread_kill(target, signal.SIGUSR1)
+
+        threading.Thread(target=wait, daemon=True).start()
+
+    def __exit__(self, *_exc):
+        self.active = False
+        self.done.set()
+
+
+def watch(output, seconds):
+    """Last resort: end the process with a clear answer when even the steps' own limits did not."""
+
+    def wait():
+        time.sleep(seconds)
+        output.result({'ok': False, 'code': 'timeout', 'message': f'not finished after {seconds:.0f} s'}, wait=False)
+        os._exit(3)
+
+    threading.Thread(target=wait, daemon=True).start()
+
+
+def run(args, timeout=TOOL_SECONDS, stdin=None):
+    """Run one tool and return what it prints. Its errors become a RouteError or TooSlow."""
+    name = Path(args[0]).name
+    try:
+        done = subprocess.run(args, stdin=stdin or subprocess.DEVNULL, capture_output=True, timeout=timeout, check=False)
+    except subprocess.TimeoutExpired:
+        raise TooSlow(f'{name} took longer than {timeout:.0f} s') from None
+    if done.returncode:
+        detail = (done.stderr.decode('utf-8', 'replace').strip().splitlines() or [''])[-1][:300]
+        code = 'encrypted' if 'password' in detail.lower() else 'memory' if done.returncode == -9 else 'unreadable'
+        raise page_routing.RouteError(f'{name} exited {done.returncode}: {detail}', code)
+    return done.stdout
+
+
+page_routing.run = run  # its own starts a session for each tool, which the container's seccomp profile refuses
 
 
 # --------------------------------------------------------------------------
-# File type and size
+# Input and output
+
+
+class Output:
+    def __init__(self, stream):
+        self.stream = stream
+        self.lock = threading.Lock()
+        self.finished = False
+
+    def frame(self, header, data=None):
+        with self.lock:
+            if self.finished:
+                return
+            self.write(header, data)
+
+    def write(self, header, data):
+        if data is not None:
+            header = {**header, 'bytes': len(data)}
+        self.stream.write(json.dumps(header).encode() + b'\n')
+        if data is not None:
+            self.stream.write(data)
+        self.stream.flush()
+
+    def progress(self, step, done, total):
+        self.frame({'type': 'progress', 'step': step, 'done': done, 'total': total})
+
+    def result(self, result, wait=True):
+        if not self.lock.acquire(timeout=-1 if wait else 2):
+            return
+        try:
+            if not self.finished:
+                self.write({'type': 'result'}, json.dumps(result, ensure_ascii=False).encode('utf-8', 'replace'))
+                self.finished = True
+        finally:
+            self.lock.release()
+
+
+def receive(stream, count, path):
+    """Copy exactly count bytes of standard input to path."""
+    left = count
+    with open(path, 'wb') as target:
+        while left:
+            chunk = stream.read(min(left, MIB))
+            if not chunk:
+                raise Refusal('malformed', 'the file did not arrive whole')
+            target.write(chunk)
+            left -= len(chunk)
 
 
 def sniff(path):
-    """'pdf', 'png' or 'jpeg' from the first bytes, as the router checks for PDFs."""
+    """'pdf', 'png' or 'jpeg' from the first bytes, never from the name."""
     with open(path, 'rb') as handle:
         head = handle.read(1024)
     if b'%PDF-' in head:
@@ -153,238 +280,588 @@ def image_size(data, kind):
 
 
 # --------------------------------------------------------------------------
-# Recognizer
+# Reading pages
 
 
-class Recognizer:
-    """A persistent local recognizer process that speaks #131's worker protocol.
+class Languages:
+    """Which language Tesseract reads. A page that reads badly as English is tried as Hindi with English."""
 
-    It runs in its own process group with its own memory limit, no network
-    variables and SCRATCH as its home and working directory. It is stopped when
-    this process finishes, fails or is cancelled.
-    """
+    def __init__(self):
+        self.current = 'eng'
 
-    def __init__(self, argv, scratch, timeout, ready_timeout, memory_mb):
-        self.argv, self.scratch, self.timeout, self.ready_timeout = argv, scratch, timeout, ready_timeout
-        self.memory_mb, self.process, self.buffer, self.details = memory_mb, None, b'', {}
-        self.failure = None
+    def order(self, hint):
+        if hint:
+            return [hint]
+        return [self.current, *(name for name in ('eng', 'hin+eng') if name != self.current)]
 
-    def __enter__(self):
-        """Start the recognizer. If it does not start, every region fails with the reason; text still converts."""
+
+class WayBack:
+    """From the straightened picture that a page was read from to the original page."""
+
+    def __init__(self, straight, points):
+        self.straight = straight
+        height, width = straight.text.shape
+        pixels = straight.size
+        self.photo = points is None
+        self.points = points or (595.0, 595.0 * pixels[1] / pixels[0])
+        if self.photo:
+            self.scale = min(width, height) / 595.0  # pixels for each point
+        else:
+            corner = straight.matrix @ [width / 2, height / 2, 1.0]
+            ahead = straight.matrix @ [width / 2 + 100, height / 2, 1.0]
+            corner, ahead = corner / corner[2], ahead / ahead[2]
+            step = float(((ahead - corner) ** 2).sum() ** 0.5) / 100
+            self.scale = pixels[0] / self.points[0] / max(step, 1e-3)
+        self.is_plain = straight.turn == 0 and abs(straight.matrix[0, 1]) + abs(straight.matrix[1, 0]) < 1e-9
+
+    def box(self, box):
+        shares = self.straight.back([value * self.scale for value in box])
+        return [round(share * side, 1) for share, side in zip(shares, (*self.points, *self.points))]
+
+
+class Converter:
+    def __init__(self, args, output, clock, work):
+        self.args, self.output, self.clock, self.work = args, output, clock, work
+        self.languages = Languages()
+        self.notes = {}  # page number: [(code, details)]
+        self.shown = set()  # pages that Poppler could draw, or had no time to
+
+    def note(self, page, code, **details):
+        self.notes.setdefault(page, []).append({'code': code, **details})
+
+    # -- scans
+
+    def raster(self, source, number, width, height):
+        """A grey picture of a page of a PDF."""
+        import ocr
+        dpi = min(ocr.DPI, 72 * (OCR_MAX_PIXELS / max(1, width * height)) ** 0.5)
+        stem = self.work / 'scan'
+        run(['pdftoppm', '-r', f'{dpi:.2f}', '-gray', '-cropbox', '-f', str(number), '-l', str(number), '-singlefile', str(source), str(stem)],
+            self.clock.allow(TOOL_SECONDS))
+        return stem.with_suffix('.pgm')
+
+    def recognise(self, path, hint=None):
+        """(confidence, words) of a picture in the language that fits best."""
+        import ocr
+        best = None
+        for language in self.languages.order(hint):
+            output = run(['tesseract', str(path), 'stdout', '-l', language, '--oem', '1', '--psm', '3', '--dpi', '300', 'tsv'],
+                         self.clock.allow(OCR_SECONDS))
+            words = ocr.read_tsv(output)
+            score = ocr.confidence(words)
+            if best is None or score > best[0] + 4 and len(words) > 0.5 * len(best[1]):
+                best = (score, words, language)
+            if score > 78 and len(words) > 3:
+                break
+        self.languages.current = best[2]
+        return best[0], best[1]
+
+    def upright(self, straight, path, score, words, hint):
+        """Turn a page that stands on its head or lies on its side, if it is then read better."""
+        import picture
         try:
-            self.start()
-        except Exception as error:
-            self.stop()
-            self.failure = f'the recognizer did not start: {error}'
-            self.details = {'failed': self.failure}
-        except BaseException:
-            self.stop()
-            raise
-        return self
+            answer = run(['tesseract', str(path), 'stdout', '--psm', '0'], self.clock.allow(OCR_SECONDS)).decode('utf-8', 'replace')
+        except page_routing.RouteError:
+            answer = ''  # too few characters to tell
+        degrees = re.search(r'Rotate: (\d+)', answer)
+        quarters = [4 - int(degrees.group(1)) // 90] if degrees and degrees.group(1) != '0' else []
+        for quarter in quarters or [2]:
+            other = straight.turned(quarter)
+            picture.save(other.text, path)
+            other_score, other_words = self.recognise(path, hint)
+            if other_score > score + 5 and sum(len(w.text) for w in other_words) > 0.5 * sum(len(w.text) for w in words):
+                return other, other_score, other_words
+        return straight, score, words
 
-    def start(self):
-        memory = self.memory_mb * MIB
+    def scan(self, path, number, points, hint=None, original=None):
+        """Read a page from its picture: (Page, areas shown as pictures, handwritten blocks, way back).
 
-        def limits():
-            _, hard = resource.getrlimit(resource.RLIMIT_AS)
-            resource.setrlimit(resource.RLIMIT_AS, (memory if hard == resource.RLIM_INFINITY else min(memory, hard), hard))
-
-        env = {'PATH': os.environ.get('PATH', '/usr/bin:/bin'), 'HOME': str(self.scratch), 'TMPDIR': str(self.scratch),
-               'LANG': 'C.UTF-8', 'OMP_NUM_THREADS': os.environ.get('OMP_NUM_THREADS', '2')}
-        self.process = subprocess.Popen(self.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                        cwd=self.scratch, env=env, start_new_session=True, preexec_fn=limits)
-        self.selector = selectors.DefaultSelector()
-        self.selector.register(self.process.stdout, selectors.EVENT_READ)
-        message = self.receive(self.ready_timeout)
-        if message.get('ready') is not True:
-            raise RuntimeError('the recognizer did not report ready')
-        self.details = {key: value for key, value in message.items() if key != 'ready' and isinstance(value, (str, int, float))}
-
-    def receive(self, timeout):
-        deadline = time.monotonic() + timeout
-        while b'\n' not in self.buffer:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0 or not self.selector.select(remaining):
-                raise TimeoutError(f'the recognizer gave no answer within {timeout:g} s')
-            chunk = os.read(self.process.stdout.fileno(), 65536)
-            if not chunk:
-                raise RuntimeError(f'the recognizer exited with status {self.process.wait()}')
-            self.buffer += chunk
-            if len(self.buffer) > MIB:
-                raise RuntimeError('the recognizer sent an answer over 1 MiB')
-        line, _, self.buffer = self.buffer.partition(b'\n')
+        The first is None when no printed text could be read, and the third
+        when it is not handwriting that could be read either. points is the
+        size of the page in points, or None for a photo, which is taken to be A4.
+        """
+        import ocr
+        import picture
+        straight = picture.straighten(path)
+        if picture.is_empty(straight):
+            return None, [], None, WayBack(straight, points)
+        clean = self.work / 'clean.pgm'
+        picture.save(straight.text, clean)
         try:
-            return json.loads(line)
-        except ValueError:
-            raise RuntimeError('the recognizer sent something that is not JSON') from None
+            score, words = self.recognise(clean, hint)
+            if score < SURE_PAGE or len(words) < 4:
+                straight, score, words = self.upright(straight, clean, score, words, hint)
+        finally:
+            clean.unlink(missing_ok=True)
+        height, width = straight.text.shape
+        way_back = WayBack(straight, points)
+        scale = way_back.scale
 
-    def recognise(self, image):
-        """{'status': 'recognised', 'tex': ...} or {'status': 'failed', 'error': ...}. A timeout ends the recognizer."""
-        if self.process is None:
-            return {'status': 'failed', 'error': self.failure or 'the recognizer stopped after an earlier error'}
-        try:
-            self.process.stdin.write(json.dumps({'image': str(image)}).encode() + b'\n')
-            self.process.stdin.flush()
-            reply = self.receive(self.timeout)
-        except (OSError, RuntimeError, TimeoutError) as error:
-            self.stop()
-            return {'status': 'failed', 'error': str(error)}
-        if isinstance(reply.get('tex'), str):
-            return {'status': 'recognised', 'tex': reply['tex']}
-        return {'status': 'failed', 'error': str(reply.get('error', 'no tex in the answer'))[:300]}
-
-    def stop(self):
-        if self.process is not None:
+        def by_hand():
+            if original is not None and self.usable(original):
+                return None, [], None, way_back
+            picture.save(straight.grey, clean)
             try:
-                os.killpg(self.process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            self.process.wait()
-            if getattr(self, 'selector', None) is not None:
-                self.selector.close()
-            for stream in (self.process.stdin, self.process.stdout):
+                return None, [], self.handwriting(clean, number, width / scale, height / scale), way_back
+            finally:
+                clean.unlink(missing_ok=True)
+
+        if len(words) < 3 or score < ocr.UNSURE_PAGE:
+            return by_hand()
+        if original is not None and hint and way_back.is_plain and not any(g.font.legacy for g in original.glyphs):
+            ocr.correct(words, original, scale)
+        pixels = (width, height, bytearray(straight.text.tobytes()))
+        page, unsure = ocr.to_page(words, pixels, number, width / scale, height / scale, scale)
+        letters = sum(len(g.c) for g in page.glyphs)
+        if letters < 0.35 * sum(len(w.text) for w in words):
+            return by_hand()  # most of it is guesswork, as with handwriting
+        small = shrink(pixels, max(1, round(scale * 72 / 100)))
+        rough = small[0] / (width / scale)
+        page.rules = ocr.find_rules(small, rough)
+        covered = [{'box': (w.x0 / scale, w.y0 / scale, w.x1 / scale, w.y1 / scale)} for w in words]
+        _, areas = page_routing.uncovered_ink(small, covered, rough)
+        import layout
+        gutter = layout.find_gutter([layout.Atom([g]) for g in page.glyphs], page.width)
+        unsure, areas = ocr.join_unsure(page, unsure, [area['box'] for area in areas], gutter)
+        for box in areas:
+            if box[2] - box[0] > 24 and box[3] - box[1] > 24 and not (box[2] - box[0] > 0.93 * page.width and box[3] - box[1] > 0.93 * page.height):
+                page.images.append(box)
+        return page, unsure, None, way_back
+
+    # -- handwriting
+
+    def handwriting(self, path, number, width, height):
+        """The blocks of a handwritten page, from the optional reader handwriting.py, or None.
+
+        path is a grey picture of the page, straightened, width and height its size in points.
+        """
+        try:
+            import handwriting
+        except ImportError:
+            return None
+        try:
+            seconds = self.clock.allow(HANDWRITING_SECONDS)
+            with alarm(seconds):
+                blocks = handwriting.read(str(path), width=width, height=height, seconds=seconds, threads=self.args.threads)
+        except MemoryError:
+            raise
+        except Exception:  # TooSlow included
+            return None
+        if blocks:
+            self.note(number, 'handwriting')
+        return blocks or None
+
+    # -- the whole file
+
+    def pdf(self, path):
+        import glyphs
+        import layout
+        page_routing.MAX_BYTES = 1 << 40  # the size was checked before the upload was taken
+        page_routing.MAX_PAGE_SIDE = 4000  # points; an A0 poster is 3370 high
+        try:
+            pages, _ = page_routing.document_info(path, self.args.max_pages)
+            self.check_images(path, pages)
+        except page_routing.RouteError as error:
+            code = {'unreadable': 'malformed', 'no-pages': 'malformed', 'not-pdf': 'unsupported-type'}.get(error.code, error.code)
+            raise Refusal(code, str(error)) from None
+        sizes = self.page_sizes(path, pages)
+        document = layout.Document()
+        reader, total, results = None, 0, []
+        try:
+            with alarm(self.clock.allow(PAGE_SECONDS)):
+                reader = glyphs.Reader(path)
+        except (Exception, RecursionError):
+            pass  # every page is read from its picture
+        for number in range(1, pages + 1):
+            self.output.progress('reading', number - 1, pages)
+            page = None
+            if reader is not None and total < MAX_GLYPHS:
                 try:
-                    stream.close()
-                except OSError:
-                    pass
-            self.process = None
+                    with alarm(self.clock.allow(PAGE_SECONDS)):
+                        page = reader.next()
+                except MemoryError:
+                    raise
+                except (Exception, RecursionError):
+                    page = None
+                    reader = self.reopen(glyphs, path, number)
+            if page is not None:
+                total += len(page.glyphs)
+            size = sizes.get(number, (0, 0))
+            size = size if min(size) > 1 else (595.0, 842.0)
+            if page is not None and min(page.width, page.height) < 1:
+                page = None
+            results.append(self.page(path, number, page, document, size))
+        self.output.progress('reading', pages, pages)
+        self.previews(path, pages)
+        return self.finish('pdf', document, results)
 
-    def __exit__(self, *_exc):
-        self.stop()
+    def reopen(self, glyphs, path, number):
+        """Go on after a page that pdfminer could not read."""
+        try:
+            with alarm(self.clock.allow(PAGE_SECONDS)):
+                reader = glyphs.Reader(path)
+                for _ in range(number):
+                    next(reader.pages)
+                    reader.number += 1
+                return reader
+        except (Exception, RecursionError):
+            return None
+
+    def check_images(self, path, pages):
+        """Refuse images that would take a very long time or much memory to decode."""
+        listing = run(['pdfimages', '-list', '-f', '1', '-l', str(pages), str(path)]).decode('utf-8', 'replace')
+        total = 0
+        for line in listing.splitlines()[2:]:
+            fields = line.split()
+            if len(fields) >= 14 and fields[3].isdigit() and fields[4].isdigit():
+                pixels = int(fields[3]) * int(fields[4])
+                total += pixels
+                if pixels > MAX_IMAGE_PIXELS or total > self.args.max_pixels:
+                    raise page_routing.RouteError(f'the images hold over {total} pixels', 'too-many-pixels')
+
+    def page_sizes(self, path, pages):
+        """The size of each page as it is shown, from Poppler, for pages that pdfminer cannot read."""
+        text = run(['pdfinfo', '-f', '1', '-l', str(pages), str(path)]).decode('utf-8', 'replace')
+        sizes = {int(n): (float(w), float(h)) for n, w, h in re.findall(r'Page\s+(\d+) size:\s+([\d.e+]+) x ([\d.e+]+)', text)}
+        for number, angle in re.findall(r'Page\s+(\d+) rot:\s+(-?\d+)', text):
+            if int(angle) % 180 and int(number) in sizes:
+                sizes[int(number)] = sizes[int(number)][::-1]
+        return sizes
+
+    def page(self, path, number, page, document, size):
+        """Read one page into the document. Returns how it was read."""
+        width, height = (page.width, page.height) if page else size
+        way, hint = self.choose(page)
+        unsure, written, way_back = [], None, None
+        if way == 'ocr':
+            scanned = picture = None
+            try:
+                picture = self.raster(path, number, width, height)
+                scanned, unsure, written, way_back = self.scan(picture, number, (width, height), hint, page)
+            except TooSlow:
+                self.note(number, 'no-time')
+            except MemoryError:
+                raise
+            except Exception:
+                log_trouble()
+            finally:
+                if picture is not None:
+                    picture.unlink(missing_ok=True)
+            if scanned is not None:
+                images = page.images if page else []
+                page = scanned
+                if way_back.is_plain:
+                    page.images += [box for box in images if (box[2] - box[0]) * (box[3] - box[1]) < 0.5 * width * height]
+                self.note(number, 'recognised')
+            elif page is not None and self.usable(page):
+                way_back = None
+                way = 'text'  # the text layer is better than nothing
+                self.note(number, 'poor-text-layer')
+            else:
+                way = 'handwriting' if written else 'picture'
+        if way == 'blank':
+            self.note(number, 'blank-page')
+        if way in ('picture', 'blank', 'handwriting'):
+            import glyphs
+            page = glyphs.Page(number, width, height, 0)
+            if way == 'picture':
+                self.note(number, 'page-as-picture')
+        if page.truncated:
+            self.note(number, 'too-detailed')
+        if page.sideways > 20 and way == 'text':
+            self.note(number, 'sideways-text', count=page.sideways)
+        try:
+            with alarm(self.clock.allow(PAGE_SECONDS)):
+                entry = document.add(page, recognised=way == 'ocr')
+        except MemoryError:
+            raise
+        except Exception:
+            log_trouble()
+            import glyphs
+            way, unsure, way_back = 'picture', [], None
+            self.note(number, 'page-as-picture')
+            entry = document.add(glyphs.Page(number, width, height, 0))
+        entry['unsure'], entry['way_back'] = unsure, way_back
+        return {'page': number, 'route': way, 'size': [round(width, 2), round(height, 2)], 'written': written}
+
+    @staticmethod
+    def usable(page):
+        letters = [g for g in page.glyphs if g.c != ' ']
+        return len(letters) > 20 and page.unmapped < 0.3 * len(letters)
+
+    def choose(self, page):
+        """('text' | 'ocr' | 'blank', language for Tesseract)."""
+        if page is None:
+            return 'ocr', None
+        letters = [g for g in page.glyphs if g.c != ' ']
+        page_area = max(1.0, page.width * page.height)
+        covered = max(((b[2] - b[0]) * (b[3] - b[1]) for b in page.images), default=0) / page_area
+        if not letters and not page.hidden and not page.images and not page.shapes and not page.frames and not page.sideways:
+            return ('blank', None) if len(page.rules) < 3 else ('ocr', None)
+        if len(letters) < 15 and (covered > 0.2 or page.hidden or page.sideways > 15 or len(page.shapes) > 60):
+            return 'ocr', None
+        if page.hidden > len(letters) and covered > 0.5:
+            return 'ocr', None
+        if letters:
+            indic = sum(1 for g in letters if '\u0900' <= g.c[0] <= '\u097f') / len(letters)
+            legacy = sum(1 for g in letters if g.font.legacy) / len(letters)
+            if indic > DEVANAGARI_SHARE or legacy > 0.2:
+                return 'ocr', 'hin+eng'
+            if page.unmapped > 0.15 * len(letters) or page.sideways > 1.5 * len(letters):
+                return 'ocr', None
+        return 'text', None
+
+    def previews(self, path, pages):
+        """Pictures of the pages for the review screen."""
+        side = PREVIEW_PIXELS if pages <= 20 else 900
+        for first in range(1, pages + 1, 5):
+            self.output.progress('previews', first - 1, pages)
+            last = min(pages, first + 4)
+            try:
+                run(['pdftoppm', '-png', '-cropbox', '-scale-to', str(side), '-f', str(first), '-l', str(last), str(path), str(self.work / 'preview')],
+                    self.clock.allow(TOOL_SECONDS))
+            except TooSlow:
+                self.shown.update(range(first, last + 1))  # not known to be damaged
+            except page_routing.RouteError as error:
+                if error.code == 'tool-timeout':
+                    self.shown.update(range(first, last + 1))
+            for picture in sorted(self.work.glob('preview-*.png')):
+                data = picture.read_bytes()
+                picture.unlink()
+                number = int(picture.stem.rsplit('-', 1)[1])
+                if len(data) > 24 and data.startswith(PNG_SIGNATURE):
+                    self.shown.add(number)
+                    self.output.frame({'type': 'preview', 'page': number, 'width': int.from_bytes(data[16:20], 'big'),
+                                       'height': int.from_bytes(data[20:24], 'big')}, data)
+
+    def photo(self, path, kind):
+        """A photo is one page as wide as A4."""
+        import layout
+        data = path.read_bytes()
+        width, height = image_size(data, kind)
+        if width * height > min(MAX_IMAGE_PIXELS, self.args.max_pixels):
+            raise Refusal('too-many-pixels', f'the image has {width} x {height} pixels')
+        self.output.progress('reading', 0, 1)
+        points = 595.0, 595.0 * height / width
+        document = layout.Document()
+        import glyphs
+        page, unsure, way, written, way_back = None, [], 'ocr', None, None
+        try:
+            page, unsure, written, way_back = self.scan(path, 1, None)
+        except MemoryError:
+            raise
+        except Exception:
+            log_trouble()
+        if page is not None:
+            self.note(1, 'recognised')
+        else:
+            page, way, unsure = glyphs.Page(1, *points, 0), 'handwriting' if written else 'picture', []
+            if not written:
+                self.note(1, 'page-as-picture')
+        entry = document.add(page, recognised=True)
+        entry['unsure'], entry['way_back'] = unsure, way_back
+        return {**self.finish('image', document, [{'page': 1, 'route': way, 'size': [round(value, 2) for value in points], 'written': written}], kind), 'format': kind}
+
+    # -- formulas
+
+    def check_formulas(self, results, equations):
+        """Mark the formulas whose LaTeX gives the original back."""
+        import verify
+        inline = [run for result in results for block in result['blocks'] for runs in all_runs(block) for run in runs if 'source' in run]
+        displayed = [(block, index) for _, block in equations if block['tex'] for index in range(len(block['tex']))]
+        entries = [(block['tex'][index], r'\displaystyle', *block['source'][index]) for block, index in displayed]
+        entries += [(run['m'], r'\textstyle', *run['source']) for run in inline]
+        confirmed = []
+        if entries and self.clock.left() > 3:
+            self.output.progress('formulas', 0, len(entries))
+            try:
+                with alarm(self.clock.allow(90)):
+                    confirmed = verify.confirm(entries, self.work, self.clock.allow(60))
+            except TooSlow:
+                confirmed = []
+        confirmed += [False] * (len(entries) - len(confirmed))
+        for (block, _), good in zip(displayed, confirmed):
+            block['verified'] = block.get('verified', True) and good
+        for run, good in zip(inline, confirmed[len(displayed):]):
+            run['ok'] = good
+            del run['source']
+        for _, block in equations:
+            block.pop('source', None)
+
+    def check_writing(self, pages):
+        """Keep only formulas read from handwriting that can be typeset at all."""
+        import verify
+        inline = [run for blocks in pages for block in blocks for runs in all_runs(block) for run in runs if 'm' in run]
+        displayed = [block for blocks in pages for block in blocks if block.get('tex')]
+        formulas = [run['m'] for run in inline] + [tex for block in displayed for tex in block['tex']]
+        try:
+            good = verify.compiles(formulas, self.work, self.clock.allow(60)) if formulas else []
+        except TooSlow:
+            good = [False] * len(formulas)
+        for run, fine in zip(inline, good):
+            if not fine:
+                del run['m']
+                run['lost'] = 1
+            else:
+                run['ok'] = True  # the note on the page says to check all of it
+        at = len(inline)
+        for block in displayed:
+            block['verified'] = all(good[at:at + len(block['tex'])])
+            at += len(block['tex'])
+
+    def check_pictures(self, kind, results):
+        """Find pages that cannot be shown in the draft: TeX is stricter about damaged files than Poppler."""
+        import verify
+        wanted = []
+        for result in results:
+            blocks = result['blocks']
+            if kind == 'pdf' and result['route'] == 'picture' and result['page'] not in self.shown:
+                result['route'], result['blocks'] = 'blank', []
+                self.notes[result['page']] = [{'code': 'damaged-page'}]
+            elif any(b['type'] in ('figure', 'picture') or b['type'] == 'table' and not b.get('rows') or b['type'] == 'equation' and not b.get('verified')
+                     or any('cut' in run for runs in all_runs(b) for run in runs) for b in blocks):
+                wanted.append(result['page'])
+        if not wanted:
+            return
+        try:
+            good = verify.can_show(self.work / 'input', kind, wanted, self.work, self.clock.allow(TOOL_SECONDS))
+        except TooSlow:
+            return
+        for result in results:
+            if result['page'] in wanted and result['page'] not in good:
+                result['hidden'] = 1
+                self.note(result['page'], 'cannot-show')
+
+    # -- the answer
+
+    def finish(self, kind, document, results, suffix='pdf'):
+        import layout
+        equations = []
+        self.check_writing([result['written'] for result in results if result.get('written')])
+        for index, result in enumerate(results):
+            entry = document.pages[index]
+            number = result['page']
+            written = result.pop('written', None)
+            if result['route'] == 'handwriting':
+                result['blocks'] = written
+            elif result['route'] == 'picture':
+                result['blocks'] = [{'type': 'picture', 'box': [0, 0, *result['size']], 'whole': 1}]
+            else:
+                builder = layout.PageBlocks(document, entry, index)
+                try:
+                    with alarm(max(2, self.clock.left())):
+                        result['blocks'] = builder.build()
+                        layout.add_pictures(result['blocks'], entry)
+                except MemoryError:
+                    raise
+                except Exception:
+                    log_trouble()
+                    result['blocks'] = [{'type': 'picture', 'box': [0, 0, *result['size']], 'whole': 1}]
+                    self.note(number, 'page-as-picture')
+                    builder.left_out = []
+                for block in result['blocks']:
+                    if block['type'] == 'equation':
+                        layout.finish_equation(block, entry['page'])
+                        equations.append((number, block))
+                    elif block['type'] == 'code':
+                        layout.finish_code(block)
+                if builder.left_out:
+                    self.note(number, 'left-out', text='; '.join(builder.left_out)[:200])
+                if entry['columns'] == 2:
+                    self.note(number, 'columns')
+            way_back = entry.get('way_back')
+            if way_back:
+                for block in result['blocks']:
+                    for key in ('box', 'area'):
+                        if block.get(key) and not block.get('whole'):
+                            block[key] = way_back.box(block[key])
+                    for runs in all_runs(block):
+                        for run in runs:
+                            if 'cut' in run:
+                                run['cut'] = way_back.box(run['cut'])
+                result['size'] = [round(value, 2) for value in way_back.points]
+                result['turn'] = way_back.straight.turn
+                if way_back.straight.turn:
+                    self.note(number, 'turned')
+            result['columns'] = entry['columns']
+            entry['rows'] = []
+        self.check_formulas(results, equations)
+        self.check_pictures(suffix, results)
+        result = {'ok': True, 'kind': kind, 'body': document.body_size(), 'pages': results}
+        for page in results:
+            page['notes'] = self.notes.get(page['page'], [])
+        return result
 
 
-class NoRecognizer:
-    details = None
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_exc):
-        pass
-
-    def recognise(self, _image):
-        return {'status': 'unavailable'}
+def all_runs(block):
+    """Every list of runs in a block."""
+    for key in ('runs', 'caption'):
+        if block.get(key):
+            yield block[key]
+    for row in block.get('rows') or []:
+        yield from row
 
 
-# --------------------------------------------------------------------------
-# Converting
+def shrink(raster, factor):
+    """Every factor-th pixel of every factor-th row, keeping dark ones."""
+    width, height, pixels = raster
+    if factor <= 1:
+        return raster
+    rows = []
+    for y in range(0, height - factor + 1, factor):
+        best = None
+        for dy in range(factor):
+            row = bytes(pixels[(y + dy) * width:(y + dy + 1) * width])
+            for dx in range(factor):
+                part = row[dx::factor][:width // factor]
+                best = part if best is None else bytes(map(min, best, part))
+        rows.append(best)
+    return width // factor, len(rows), bytearray(b''.join(rows))
 
 
-def png_size(path):
-    header = Path(path).read_bytes()[:24]
-    return int.from_bytes(header[16:20], 'big'), int.from_bytes(header[20:24], 'big')
-
-
-def preview(pdf, page, directory, longest_side):
-    """Render one page as a PNG whose longest side is longest_side pixels, for the review screen."""
-    stem = directory / f'page-{page}'
-    page_routing.run(['pdftoppm', '-png', '-scale-to', str(longest_side), '-f', str(page), '-l', str(page),
-                      '-singlefile', str(pdf), str(stem)])
-    width, height = png_size(stem.with_suffix('.png'))
-    return {'file': stem.with_suffix('.png').name, 'width': width, 'height': height}
-
-
-def convert_pdf(path, scratch, args, recognizer):
-    page_routing.MAX_BYTES = args.max_bytes
-    page_routing.MAX_IMAGE_PIXELS = args.max_pixels
-    areas = scratch / 'areas' if args.recognizer else None
-    try:
-        routed = page_routing.route(path, max_pages=args.max_pages, raster_dir=areas)
-    except page_routing.RouteError as error:
-        code = {'unreadable': 'malformed', 'no-pages': 'malformed', 'not-pdf': 'unsupported-type'}.get(error.code, error.code)
-        raise Refusal(code, str(error)) from None
-    previews = scratch / 'previews'
-    previews.mkdir()
-    pages = []
-    with recognizer:
-        for result in routed['results']:
-            regions = {region['id']: region for region in result['ocrRegions']}
-            parts = []
-            for part in result['parts']:
-                if 'ocr' in part:
-                    region = regions[part['ocr']]
-                    entry = {'ocr': part['ocr'], 'box': part['box'], 'whole': region['whole']}
-                    image = areas / region['file'] if areas is not None and 'file' in region else None
-                    entry.update(recognizer.recognise(image) if image else {'status': 'unavailable'})
-                    parts.append(entry)
-                else:
-                    parts.append({'text': part['text'], 'box': part['box']})
-            pages.append({
-                'page': result['page'], 'route': result['route'], 'textLayer': result['textLayer'],
-                'size': result['size'], 'rotation': result['rotation'], 'parts': parts,
-                'leftOut': [item['text'] for item in result['leftOut']], 'warnings': result['warnings'],
-                'quality': result['quality'], 'preview': preview(path, result['page'], previews, args.preview_pixels),
-            })
-    return {'kind': 'pdf', 'poppler': routed['poppler'], 'recognizer': recognizer.details, 'pages': pages}
-
-
-def convert_image(path, kind, args, recognizer):
-    data = path.read_bytes()
-    width, height = image_size(data, kind)
-    if width * height > args.max_pixels:
-        raise Refusal('too-many-pixels', f'the image has {width} x {height} = {width * height} pixels, over the '
-                      f'{args.max_pixels} pixel limit')
-    with recognizer:
-        part = {'ocr': 1, 'box': [0, 0, width, height], 'whole': True}
-        part.update(recognizer.recognise(path))
-    page = {'page': 1, 'route': 'photo', 'textLayer': 'none', 'size': [width, height], 'rotation': 0,
-            'parts': [part], 'leftOut': [], 'warnings': [], 'quality': {},
-            'preview': {'file': None, 'width': width, 'height': height}}
-    return {'kind': 'image', 'format': kind, 'recognizer': recognizer.details, 'pages': [page]}
-
-
-def convert(args):
-    path, scratch = Path(args.input), Path(args.scratch)
-    size = path.stat().st_size
-    if size > args.max_bytes:
-        raise Refusal('too-large', f'the file is {size} bytes, over the {args.max_bytes} byte limit')
-    if size == 0:
-        raise Refusal('malformed', 'the file is empty')
+def convert(args, output, stream):
+    clock = Clock(args.seconds)
+    work = Path(args.work)
+    path = work / 'input'
+    receive(stream, args.input_bytes, path)
     kind = sniff(path)
-    if args.recognizer:
-        recognizer = Recognizer(json.loads(args.recognizer), scratch, args.recognizer_timeout,
-                                args.recognizer_ready_timeout, args.recognizer_memory_mb)
-    else:
-        recognizer = NoRecognizer()
-    if kind == 'pdf':
-        return convert_pdf(path, scratch, args, recognizer)
-    return convert_image(path, kind, args, recognizer)
+    converter = Converter(args, output, clock, work)
+    return converter.pdf(path) if kind == 'pdf' else converter.photo(path, kind)
 
 
 def parser():
     options = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    options.add_argument('input')
-    options.add_argument('scratch', help='the job\'s own directory, deleted by the caller afterwards')
-    options.add_argument('--max-bytes', type=int, default=page_routing.MAX_BYTES)
-    options.add_argument('--max-pages', type=int, default=page_routing.MAX_PAGES)
-    options.add_argument('--max-pixels', type=int, default=page_routing.MAX_IMAGE_PIXELS,
-                         help='pixels in a photo, or in all the images of a PDF together')
-    options.add_argument('--preview-pixels', type=int, default=1100, help='longest side of a page preview')
-    options.add_argument('--memory-mb', type=int, default=1024, help='address space of this process and Poppler')
-    options.add_argument('--cpu-seconds', type=int, default=300)
-    options.add_argument('--file-mb', type=int, default=256, help='largest file this process or Poppler may write')
-    options.add_argument('--recognizer', help='JSON list: the command line of a recognizer process (#131 protocol)')
-    options.add_argument('--recognizer-timeout', type=float, default=30, help='seconds for one image')
-    options.add_argument('--recognizer-ready-timeout', type=float, default=120, help='seconds to load the model')
-    options.add_argument('--recognizer-memory-mb', type=int, default=4096)
+    options.add_argument('--input-bytes', type=int, required=True)
+    options.add_argument('--work', default='.', help='an empty directory for temporary files')
+    options.add_argument('--max-pages', type=int, default=50)
+    options.add_argument('--max-pixels', type=int, default=500_000_000, help='pixels of all images together')
+    options.add_argument('--seconds', type=int, default=300, help='for the whole file')
+    options.add_argument('--threads', type=int, default=1)
     return options
 
 
-def main(argv=None):
+def main(argv=None, stdin=None, stdout=None):
     args = parser().parse_args(argv)
-    forbid_network()
-    stop_on_sigterm()
-    limit_resources(args.memory_mb, args.cpu_seconds, args.file_mb)
+    output = Output(stdout or sys.stdout.buffer)
+    memory = memory_limit_mb()
+    limit_resources(max(400, int(memory * 0.75)))
+    os.environ['OMP_THREAD_LIMIT'] = str(args.threads)
+    watch(output, args.seconds)
     try:
-        result = {'ok': True, **convert(args)}
+        result = convert(args, output, stdin or sys.stdin.buffer)
     except Refusal as refusal:
-        print(json.dumps({'ok': False, 'code': refusal.code, 'message': str(refusal)}))
-        return 2
+        result = {'ok': False, 'code': refusal.code, 'message': str(refusal)}
+    except TooSlow as error:
+        result = {'ok': False, 'code': 'timeout', 'message': str(error)}
+    except page_routing.RouteError as error:
+        result = {'ok': False, 'code': 'memory' if error.code == 'memory' else 'malformed', 'message': str(error)}
     except MemoryError:
-        print(json.dumps({'ok': False, 'code': 'memory', 'message': f'the file needs more than {args.memory_mb} MiB'}))
-        return 2
-    print(json.dumps(result, ensure_ascii=False))
-    return 0
+        result = {'ok': False, 'code': 'memory', 'message': f'the file needs more than {memory} MiB'}
+    except Exception as error:
+        log_trouble()
+        result = {'ok': False, 'code': 'unexpected', 'message': type(error).__name__}
+    output.result(result)
+    return 0 if result['ok'] else 2
 
 
 if __name__ == '__main__':

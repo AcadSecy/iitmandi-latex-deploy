@@ -1,393 +1,505 @@
 #!/usr/bin/env python3
-"""Tests for the conversion pilot worker (convert.py). Standard library only.
+"""Tests for the PDF to LaTeX worker.
 
-The tests that run Poppler are skipped when it is missing. The others need
-nothing beyond Python. Every PDF here is written by the test itself or is one
-of the #105 fixtures, so no real document is involved.
+They need what the worker needs: Poppler, Tesseract with English and Hindi,
+pdfminer, NumPy, Pillow and TeX. Tests whose tool is missing are skipped, and
+the last line says so. Every file is made here or is a fixture of the project,
+so no real document is involved.
 
 Run: python3 services/web/modules/conversion-pilot/worker/test_convert.py
 """
 
-import hashlib
+import io
 import json
 import os
-from pathlib import Path
+import random
 import shutil
-import signal
-import struct
 import subprocess
 import sys
+import tempfile
 import time
-from tempfile import TemporaryDirectory
-import textwrap
 import unittest
-import zlib
+from pathlib import Path
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
-WORKER = HERE / 'convert.py'
 FIXTURES = HERE.parents[4] / 'doc/testing/fixtures/recognition-105'
 sys.path.insert(0, str(HERE))
-import convert  # noqa: E402
+sys.path.insert(0, str(HERE.parent / 'test/sandbox'))
+import make_files  # noqa: E402
 
-POPPLER = all(shutil.which(tool) for tool in ('pdfinfo', 'pdftotext', 'pdftohtml', 'pdfimages', 'pdffonts', 'pdftoppm'))
-needs_poppler = unittest.skipUnless(POPPLER, 'Poppler command-line tools are not installed')
+try:
+    import numpy as np
+    import pdfminer  # noqa: F401
+    from PIL import Image
+    PACKAGES = True
+except ImportError:
+    PACKAGES = False
+
+POPPLER = all(shutil.which(tool) for tool in ('pdfinfo', 'pdfimages', 'pdftoppm'))
+TESSERACT = bool(shutil.which('tesseract'))
+TEX = bool(shutil.which('pdflatex'))
+needs_worker = unittest.skipUnless(PACKAGES and POPPLER, 'pdfminer, NumPy, Pillow or Poppler is not installed')
+needs_ocr = unittest.skipUnless(PACKAGES and POPPLER and TESSERACT, 'Tesseract is not installed')
+needs_tex = unittest.skipUnless(PACKAGES and POPPLER and TEX, 'TeX is not installed')
 needs_fixtures = unittest.skipUnless(FIXTURES.is_dir(), 'the #105 fixtures are not in this checkout')
 
 
+def read_frames(output):
+    """The worker's output as [(header, data)]."""
+    frames, stream = [], io.BytesIO(output)
+    while line := stream.readline():
+        header = json.loads(line)
+        frames.append((header, stream.read(header['bytes']) if 'bytes' in header else None))
+    return frames
+
+
+class Conversion:
+    def __init__(self, data, *options, seconds=60):
+        with tempfile.TemporaryDirectory() as work:
+            started = time.monotonic()
+            done = subprocess.run([sys.executable, '-B', str(HERE / 'convert.py'), '--input-bytes', str(len(data)), '--work', work,
+                                   '--seconds', str(seconds), *options],
+                                  input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=work, timeout=seconds + 30, check=False)
+            self.seconds = time.monotonic() - started
+        self.status, self.errors = done.returncode, done.stderr.decode()
+        self.frames = read_frames(done.stdout)
+        self.result = json.loads(self.frames[-1][1])
+        self.code = self.result.get('code')
+
+    @property
+    def pages(self):
+        return self.result['pages']
+
+    def blocks(self, kind=None):
+        return [b for page in self.pages for b in page['blocks'] if kind is None or b['type'] == kind]
+
+    def text(self):
+        return '\n'.join(''.join(run['t'] for run in block.get('runs') or []) for block in self.blocks())
+
+    def notes(self):
+        return [note['code'] for page in self.pages for note in page['notes']]
+
+
+CACHE = {}
+
+
+def typeset(body, preamble='', options='11pt,a4paper', engine='pdflatex'):
+    """The PDF of a LaTeX document. The same document is typeset once."""
+    source = rf'\documentclass[{options}]{{article}}\usepackage{{amsmath,amssymb,graphicx,booktabs}}{preamble}\begin{{document}}{body}\end{{document}}'
+    if source not in CACHE:
+        with tempfile.TemporaryDirectory() as work:
+            Path(work, 'a.tex').write_text(source, 'utf-8')
+            subprocess.run([engine, '-interaction=nonstopmode', '-halt-on-error', 'a.tex'], cwd=work, stdout=subprocess.DEVNULL,
+                           stdin=subprocess.DEVNULL, check=True, timeout=60)
+            CACHE[source] = Path(work, 'a.pdf').read_bytes()
+    return CACHE[source]
+
+
+def picture_of(pdf, dpi=200):
+    with tempfile.TemporaryDirectory() as work:
+        Path(work, 'a.pdf').write_bytes(pdf)
+        subprocess.run(['pdftoppm', '-r', str(dpi), '-gray', '-png', '-singlefile', 'a.pdf', 'a'], cwd=work, check=True)
+        return Image.open(io.BytesIO(Path(work, 'a.png').read_bytes())).convert('L')
+
+
+def saved(image, form='JPEG', **options):
+    data = io.BytesIO()
+    image.save(data, form, **options)
+    return data.getvalue()
+
+
+PROSE = ('The committee met in the second week of March to discuss the plan for the new library building. '
+         'Most members agreed that the reading room should face the garden, because the light there is softer in the afternoon. '
+         'The architect presented three designs and explained how each of them would use the slope of the hill. ')
+WORDS = {word.strip('.,').lower() for word in PROSE.split() if len(word) > 4}
+
+
+def words_found(text):
+    """The share of the words of PROSE that are in text."""
+    found = {word.strip('.,').lower() for word in text.split()}
+    return len(WORDS & found) / len(WORDS)
+
+
 # --------------------------------------------------------------------------
-# PDFs written by hand, including encrypted ones
 
 
-PAD = bytes.fromhex('28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A')
+@needs_worker
+class AwkwardFiles(unittest.TestCase):
+    """Every broken, oversized, encrypted or hostile file ends with a clear answer."""
+
+    CODES = {
+        'not-a-pdf.pdf': 'unsupported-type', 'one-byte.pdf': 'unsupported-type', 'only-a-header.pdf': 'malformed', 'cut-short.pdf': 'malformed',
+        'noise.pdf': 'malformed', 'password.pdf': 'encrypted', 'owner-password.pdf': 'encrypted', 'too-many-pages.pdf': 'too-many-pages',
+        'huge-page.pdf': 'page-too-large', 'image-bomb.pdf': 'too-many-pixels', 'png-bomb.png': 'too-many-pixels',
+        'jpeg-of-nothing.jpg': 'malformed', 'png-cut-short.png': 'malformed', 'wrong-sums.png': 'malformed',
+    }
+    SLOW = {'stream-bomb.pdf', 'text-bomb.pdf'}  # run in the container: test/sandbox/run_files.mjs
+
+    def test_each_file_gets_an_answer(self):
+        for name, (data, outcome) in make_files.files().items():
+            if name in self.SLOW:
+                continue
+            with self.subTest(name):
+                done = Conversion(data, '--max-pages', '50')
+                self.assertNotEqual(done.code, 'unexpected', done.errors)
+                if outcome == 'refused':
+                    self.assertEqual((done.status, done.code), (2, self.CODES[name]))
+                elif outcome == 'done':
+                    self.assertEqual((done.status, done.result['ok']), (0, True))
+                    self.assertTrue(done.blocks())
+                self.assertLess(done.seconds, 20)
+
+    def test_text_that_looks_like_latex_stays_text(self):
+        done = Conversion(make_files.files()['tex-in-text.pdf'][0])
+        self.assertIn(r'\input{/etc/passwd}', done.text())
+        self.assertFalse([run for block in done.blocks() for run in block.get('runs', []) if 'm' in run])
+
+    def test_a_file_that_ends_early(self):
+        whole = make_files.files()['good.pdf'][0]
+        with tempfile.TemporaryDirectory() as work:
+            done = subprocess.run([sys.executable, '-B', str(HERE / 'convert.py'), '--input-bytes', str(len(whole) + 5), '--work', work],
+                                  input=whole, stdout=subprocess.PIPE, cwd=work, check=False)
+        self.assertEqual(json.loads(read_frames(done.stdout)[-1][1])['code'], 'malformed')
+
+    def test_no_time(self):
+        done = Conversion(make_files.files()['good.pdf'][0], seconds=1)
+        self.assertTrue(done.code == 'timeout' or 'no-time' in done.notes(), done.result)
+
+    def test_a_font_that_is_not_where_the_table_says(self):
+        """Without its font, the characters of a line would come out in the wrong order."""
+        whole = make_files.document([b'BT /F1 11 Tf 72 700 Td [(The qu) 40 (ick bro) 40 (wn fox ju) 40 (mps over the la) 40 (zy dog.)] TJ ET'])
+        place = whole.index(b'\n3 0 obj') + 1
+        for wrong in (place + 2, place - 9, len(whole) + 50):
+            with self.subTest(wrong):
+                damaged = whole.replace(b'%010d 00000 n' % place, b'%010d 00000 n' % wrong)
+                self.assertNotEqual(damaged, whole)
+                done = Conversion(damaged)
+                self.assertIn('The quick brown fox jumps over the lazy dog.', done.text())
+                self.assertNotIn('recognised', done.notes())
+
+    def test_random_damage(self):
+        """Files with a few bytes changed never crash the worker."""
+        whole = make_files.document([make_files.text_page(make_files.PROSE)] * 2)
+        random.seed(7)
+        for _ in range(12):
+            data = bytearray(whole)
+            for _ in range(random.randint(1, 30)):
+                data[random.randrange(9, len(data))] = random.randrange(256)
+            done = Conversion(bytes(data))
+            self.assertNotEqual(done.code, 'unexpected', done.errors)
 
 
-def rc4(key, data):
-    state = list(range(256))
-    j = 0
-    for i in range(256):
-        j = (j + state[i] + key[i % len(key)]) % 256
-        state[i], state[j] = state[j], state[i]
-    i = j = 0
-    out = bytearray()
-    for byte in data:
-        i = (i + 1) % 256
-        j = (j + state[i]) % 256
-        state[i], state[j] = state[j], state[i]
-        out.append(byte ^ state[(state[i] + state[j]) % 256])
-    return bytes(out)
+@needs_worker
+class Frames(unittest.TestCase):
+    def test_progress_previews_and_result(self):
+        done = Conversion(make_files.document([make_files.text_page(make_files.PROSE)] * 3))
+        kinds = [header['type'] for header, _ in done.frames]
+        self.assertEqual(kinds[-1], 'result')
+        self.assertEqual(kinds.count('result'), 1)
+        reading = [(h['done'], h['total']) for h, _ in done.frames if h['type'] == 'progress' and h['step'] == 'reading']
+        self.assertEqual(reading, [(0, 3), (1, 3), (2, 3), (3, 3)])
+        previews = [(h['page'], h['height'], data) for h, data in done.frames if h['type'] == 'preview']
+        self.assertEqual([page for page, _, _ in previews], [1, 2, 3])
+        for _, height, data in previews:
+            self.assertEqual(Image.open(io.BytesIO(data)).size[1], height)
+
+    def test_errors_do_not_repeat_what_the_file_says(self):
+        done = Conversion(b'%PDF-1.7 a secret in the file')
+        self.assertNotIn('secret', done.errors)
 
 
-def make_pdf(path, pages, encrypt=None, size=(595, 842)):
-    """Write a PDF with one line of Helvetica text per entry in pages.
+@needs_tex
+class Layout(unittest.TestCase):
+    def test_short_paragraphs_with_space_between_them(self):
+        """Minutes and letters, as Word prints them: more steps between paragraphs than between lines."""
+        lines = ['Date: 12 November', 'Venue: the board room', 'Item one: the calendar', 'Classes begin in January.', 'Feedback opens in April.']
+        done = Conversion(typeset(r'\parskip=14pt\parindent=0pt ' + '\n\n'.join([*lines, PROSE, 'The meeting ended.'])))
+        self.assertEqual(len(done.blocks()), len(lines) + 2, done.text())
 
-    encrypt=(user, owner) protects it with the standard security handler,
-    revision 2 (40-bit RC4): with a user password it cannot be opened without
-    one; with only an owner password it opens but stays encrypted.
-    """
-    objects = {3: b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'}
-    streams = {}
-    kids, number = [], 4
-    for line in pages:
-        streams[number] = b'BT /F1 12 Tf 72 700 Td (%s) Tj ET' % line.encode()
-        objects[number + 1] = (b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] /Resources << /Font << /F1 3 0 R >> >> '
-                               b'/Contents %d 0 R >>' % (size[0], size[1], number))
-        kids.append(number + 1)
-        number += 2
-    file_id = hashlib.md5(str(path).encode()).digest()
-    trailer = b''
-    key = None
-    if encrypt:
-        user, owner = (value.encode() for value in encrypt)
-        permissions = -4
-        owner_value = rc4(hashlib.md5((owner + PAD)[:32]).digest()[:5], (user + PAD)[:32])
-        key = hashlib.md5((user + PAD)[:32] + owner_value + struct.pack('<i', permissions) + file_id).digest()[:5]
-        objects[number] = (b'<< /Filter /Standard /V 1 /R 2 /O <%s> /U <%s> /P %d >>'
-                           % (owner_value.hex().encode(), rc4(key, PAD).hex().encode(), permissions))
-        trailer = b' /Encrypt %d 0 R' % number
-    for object_number, data in streams.items():
-        if key:
-            data = rc4(hashlib.md5(key + object_number.to_bytes(3, 'little') + b'\x00\x00').digest()[:10], data)
-        objects[object_number] = b'<< /Length %d >>\nstream\n' % len(data) + data + b'\nendstream'
-    objects[1] = b'<< /Type /Catalog /Pages 2 0 R >>'
-    objects[2] = b'<< /Type /Pages /Kids [%s] /Count %d >>' % (b' '.join(b'%d 0 R' % kid for kid in kids), len(kids))
-    out = bytearray(b'%PDF-1.4\n')
-    offsets = {}
-    for key_number in sorted(objects):
-        offsets[key_number] = len(out)
-        out += b'%d 0 obj\n' % key_number + objects[key_number] + b'\nendobj\n'
-    start = len(out)
-    count = max(objects) + 1
-    out += b'xref\n0 %d\n0000000000 65535 f \n' % count
-    out += b''.join(b'%010d 00000 n \n' % offsets[key_number] for key_number in range(1, count))
-    out += (b'trailer\n<< /Size %d /Root 1 0 R /ID [<%s> <%s>]%s >>\nstartxref\n%d\n%%%%EOF\n'
-            % (count, file_id.hex().encode(), file_id.hex().encode(), trailer, start))
-    Path(path).write_bytes(bytes(out))
-    return Path(path)
+    def test_structure(self):
+        done = Conversion(typeset(r'\title{A plan for the library}\author{A. Member}\date{}\maketitle\section{First things}' + PROSE +
+                                  r'\begin{itemize}\item the garden\item the hill\end{itemize}\subsection{Costs}' + PROSE + r'Text\footnote{A small note.} ends.'
+                                  r'\begin{enumerate}\item one\item two\end{enumerate}'))
+        headings = [(b['level'], b['number'], ''.join(r['t'] for r in b['runs'])) for b in done.blocks('heading')]
+        self.assertEqual(headings, [(0, None, 'A plan for the library'), (1, '1', 'First things'), (2, '1.1', 'Costs')])
+        self.assertEqual(len(done.blocks('author')), 1)
+        self.assertEqual([''.join(r['t'] for r in b['runs']) for b in done.blocks('item')], ['the garden', 'the hill', 'one', 'two'])
+        self.assertEqual(''.join(r['t'] for r in done.blocks('footnote')[0]['runs']).strip(), 'A small note.')
+        self.assertEqual(words_found(done.text()), 1)
+
+    def test_words_broken_at_the_line_end_are_joined(self):
+        done = Conversion(typeset(r'\hyphenation{char-ac-ter-i-sa-tion}\parbox{4cm}{' + 'The characterisation of materials needs patience. ' * 6 + '}'))
+        self.assertNotRegex(done.text(), r'[a-z]- ?[a-z]')
+        self.assertEqual(done.text().count('characterisation'), 6)
+
+    def test_two_columns_are_read_one_after_the_other(self):
+        done = Conversion(typeset('Start ' + (PROSE + r'\par ') * 9 + 'Finish', options='10pt,twocolumn'))
+        self.assertEqual(done.pages[0]['columns'], 2)
+        self.assertIn('columns', done.notes())
+        self.assertEqual(done.text().count('The committee met in the second week of March'), 9)
+        self.assertGreater(done.text().find('Finish'), done.text().find('Start'))
+
+    def test_tables(self):
+        table = r'\begin{tabular}{lrr}\toprule Metal & Theory & Measured\\ \midrule Copper & 25.0 & 25.4\\ Steel & 24.8 & 25.9\\ \bottomrule\end{tabular}'
+        done = Conversion(typeset(PROSE + r'\begin{table}[h]\centering\caption{Temperatures}' + table + r'\end{table}' + PROSE))
+        [block] = done.blocks('table')
+        self.assertEqual([[''.join(r['t'] for r in cell) for cell in row] for row in block['rows']],
+                         [['Metal', 'Theory', 'Measured'], ['Copper', '25.0', '25.4'], ['Steel', '24.8', '25.9']])
+        self.assertEqual(block['label']['number'], '1')
+        self.assertEqual(''.join(r['t'] for r in block['caption']), 'Temperatures')
+
+    def test_a_frame_around_text_is_not_a_figure(self):
+        done = Conversion(typeset(r'\noindent\fbox{\parbox{12cm}{' + PROSE + r'}}\par ' + PROSE))
+        self.assertFalse(done.blocks('figure'))
+        self.assertEqual(done.text().count('committee'), 2)
+
+    def test_a_drawing_is_shown_as_it_is(self):
+        done = Conversion(typeset(PROSE + r'\par\vbox to 90pt{\vfil\pdfliteral{0 0 m 50 90 100 90 200 10 c S 0 20 m 60 0 90 80 180 60 c S}\hbox to 200pt{}}\par ' + PROSE))
+        self.assertEqual(len(done.blocks('figure')), 1)
+
+    def test_code_keeps_its_indentation(self):
+        done = Conversion(typeset(PROSE + '\\begin{verbatim}\nfor x in y:\n    print(x)\n\\end{verbatim}\n' + PROSE))
+        self.assertEqual(done.blocks('code')[0]['lines'], ['for x in y:', '    print(x)'])
+
+    def test_tightly_set_words_stay_apart(self):
+        done = Conversion(typeset(r'\spaceskip=0.13em ' + PROSE))
+        self.assertGreater(words_found(done.text()), 0.95)
+
+    def test_page_numbers_and_running_titles_are_left_out_and_named(self):
+        body = r'\pagestyle{headings}\section{Long part}' + (PROSE + r'\par ') * 40
+        done = Conversion(typeset(body))
+        self.assertGreater(len(done.pages), 2)
+        self.assertIn('left-out', done.notes())
+        self.assertEqual(sum('LONG PART' in ''.join(r['t'] for r in b['runs']) for b in done.blocks('paragraph')), 0)
 
 
-def make_png(path, width, height):
-    """A plain grey PNG of the given size."""
-    def chunk(kind, data):
-        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
-    rows = b''.join(b'\x00' + b'\x80' * width for _ in range(height))
-    data = (convert.PNG_SIGNATURE + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 0, 0, 0, 0))
-            + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
-    Path(path).write_bytes(data)
-    return Path(path)
+FORMULAS = [
+    r'E=mc^{2}', r'\frac{a+b}{c-d}=e', r'x_{n+1}=x_{n}+h', r'\sum_{k=1}^{n}a_{k}b_{k}\le M', r'\int_{0}^{1}e^{-x^{2}}\,dx', r'\sqrt{b^{2}-4ac}',
+    r'\alpha+\beta\in\Gamma', r'f(x)=\begin{cases}1&x>0\\0&x\le 0\end{cases}', r'A=\begin{pmatrix}a&b\\c&d\end{pmatrix}', r'\lim_{n\to\infty}\sin(nx)=0', r'\max_{0\le t\le 1}|f(t)|\ne 0', r'\hat{x}+\bar{y}+\vec{v}=\dot{z}',
+    r'E(X)=\int_{-\infty}^{\infty}x\frac{1}{\sigma\sqrt{2\pi}}e^{-\frac{(x-\mu)^2}{2\sigma^2}}\,dx',
+    r'\left(\frac{n\pi x}{a}\right)', r'\frac{\partial^{2}T}{\partial x^{2}}=0',
+]
+
+OPENTYPE_FORMULAS = [
+    r'\sum_{n=1}^{\infty}\frac{1}{n^2}=\frac{\pi^2}{6}', r'\bigcup_{n=1}^{\infty}[a-n,a)=(-\infty,a)',
+    r'\sqrt{b^2-4ac}\le\left(\frac{a+b}{2}\right)^2', r'f(x)=\begin{pmatrix}a&b\\c&d\end{pmatrix}\begin{pmatrix}x\\y\end{pmatrix}',
+    r'\int_0^1 x^2\,dx=\frac13', r"(fg)'=f'g+fg',\quad y''\neq 0", r'\hat{x}+\bar{y}+\vec{v}=\dot{z}',
+    r'|x|=\begin{cases}x&\text{if }x\ge 0\\-x&\text{if }x<0\end{cases}',
+]
 
 
-STUB = '''
-import json, sys, time
-mode = sys.argv[1]
-if mode == 'never-ready':
-    time.sleep(60)
-print(json.dumps({"ready": True, "name": "stub-recognizer"}), flush=True)
-for line in sys.stdin:
-    image = json.loads(line)["image"]
-    if mode == 'hang':
-        time.sleep(60)
-    elif mode == 'error':
-        print(json.dumps({"error": "cannot read " + image.rsplit("/", 1)[-1]}), flush=True)
-    else:
-        print(json.dumps({"tex": "x^2 + y^2 = z^2"}), flush=True)
+@needs_tex
+class Formulas(unittest.TestCase):
+    def test_displayed_formulas_come_back(self):
+        """Typeset, read, and typeset again: what is called verified looks the same."""
+        done = Conversion(typeset(''.join(PROSE + r'\[' + tex + r'\]' for tex in FORMULAS)))
+        blocks = done.blocks('equation')
+        self.assertEqual(len(blocks), len(FORMULAS))
+        good = [block for block in blocks if block['verified']]
+        self.assertGreaterEqual(len(good), len(FORMULAS) - 1, [b['tex'] for b in blocks if not b['verified']])
+
+    @unittest.skipUnless(shutil.which('xelatex') and shutil.which('kpsewhich') and
+                         subprocess.run(['kpsewhich', 'latinmodern-math.otf'], stdout=subprocess.DEVNULL, check=False).returncode == 0,
+                         'XeTeX or its maths font is not installed')
+    def test_formulas_in_an_opentype_font_come_back(self):
+        """As Word, LuaLaTeX and XeLaTeX print them: one font with every size of bracket, sum and root."""
+        done = Conversion(typeset(''.join(PROSE + r'\[' + tex + r'\]' for tex in OPENTYPE_FORMULAS),
+                                  r'\usepackage{unicode-math}\setmathfont{latinmodern-math.otf}', engine='xelatex'))
+        blocks = done.blocks('equation')
+        self.assertEqual(len(blocks), len(OPENTYPE_FORMULAS))
+        self.assertEqual([b['tex'] for b in blocks if not b['verified']], [])
+        self.assertIn(r'\sum_{n = 1}^{\infty}', blocks[0]['tex'][0])
+        self.assertIn(r'\begin{pmatrix}', blocks[3]['tex'][0])
+
+    def test_formulas_next_to_lim_and_max_in_words(self):
+        """Only the words lim, max, ... have something under them: not 'minimum' above a line with exponents."""
+        text = r'the minimum supply of information limits a detail of ' * 12
+        body = r'\parbox{6cm}{\lineskiplimit=-9pt\baselineskip=12pt ' + ' '.join(f'{word} $x^{{2}}$' for word in text.split()) + '}'
+        done = Conversion(typeset(body))
+        words = ''.join(run['t'] if 'm' not in run else ' ' for block in done.blocks() for run in block.get('runs') or []).split()
+        self.assertGreater(sum(word in text.split() for word in words), 0.97 * len(text.split()), done.text())
+
+    def test_wrong_readings_are_not_taken_as_right(self):
+        """A reading with a small mistake in it must not be confirmed."""
+        import convert
+        import verify
+        wrong = [
+            (r'E=mc^{2}', r'E=mc2'), (r'E=mc^{2}', r'E=mc_{2}'), (r'E=mc^{2}', r'E=mc^{3}'), (r'\frac{a+b}{c-d}=e', r'\frac{c-d}{a+b}=e'),
+            (r'\frac{a+b}{c-d}=e', r'a+bc-d=e'), (r'x_{n+1}=x_{n}+h', r'x_{n}+1=x_{n}+h'), (r'x_{n+1}=x_{n}+h', r'x_{n+1}=x_{n}-h'),
+            (r'\sqrt{b^{2}-4ac}', r'\sqrt{b^{2}}-4ac'), (r'\sqrt{b^{2}-4ac}', r'b^{2}-4ac'), (r'\sum_{k=1}^{n}a_{k}', r'\sum_{n}^{k=1}a_{k}'),
+            (r'\alpha+\beta', r'a+\beta'), (r'a<b', r'a>b'), (r'\begin{pmatrix}a&b\\c&d\end{pmatrix}', r'\begin{pmatrix}a&c\\b&d\end{pmatrix}'),
+            (r'x+y', r'x+y+z'), (r'x+y+z', r'x+y'), (r'\bar{x}', r'x'),
+        ]
+        with tempfile.TemporaryDirectory() as work:
+            work = Path(work)
+            right = verify.typeset([(tex, r'\displaystyle') for tex, _ in wrong], work, 60)
+            entries = lambda which: [(pair[which], r'\displaystyle', page.glyphs, page.rules, 10.0) for pair, page in zip(wrong, right)]
+            self.assertEqual(verify.confirm(entries(0), work, 60), [True] * len(wrong))
+            confirmed = verify.confirm(entries(1), work, 60)
+        self.assertEqual([pair for pair, good in zip(wrong, confirmed) if good], [])
+        self.assertTrue(convert)
+
+    def test_formulas_that_do_not_compile_are_found(self):
+        import verify
+        with tempfile.TemporaryDirectory() as work:
+            self.assertEqual(verify.compiles([r'x^{2}', r'x^a^b', r'\frac{a}{b}', r'\nosuchcommand', '', 'a}{b', r'\left( x', r'y'], Path(work), 60),
+                             [True, False, True, False, False, False, False, True])
+
+
+@needs_ocr
+@needs_tex
+class Scans(unittest.TestCase):
+    """The same page, photographed in every way that people photograph pages."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.page = picture_of(typeset(r'\section*{Plan}' + (PROSE + r'\par ') * 4))
+
+    def check(self, image, least=0.9, **options):
+        done = Conversion(saved(image, **options))
+        self.assertTrue(done.result['ok'])
+        self.assertEqual(done.pages[0]['route'], 'ocr')
+        self.assertGreaterEqual(words_found(done.text()), least)
+        return done
+
+    def test_flat(self):
+        done = self.check(self.page, quality=80)
+        self.assertEqual(done.pages[0]['turn'], 0)
+        self.assertIn('recognised', done.notes())
+        self.assertEqual(''.join(r['t'] for r in done.blocks('heading')[0]['runs']), 'Plan')
+
+    def test_tilted(self):
+        for degrees in (3.5, -9):
+            with self.subTest(degrees):
+                self.check(self.page.rotate(degrees, expand=True, fillcolor=250, resample=Image.BICUBIC))
+
+    def test_turned(self):
+        for degrees, turn in ((90, 270), (180, 180), (270, 90)):
+            with self.subTest(degrees):
+                done = self.check(self.page.rotate(degrees, expand=True))
+                self.assertEqual(done.pages[0]['turn'], turn)
+                self.assertIn('turned', done.notes())
+
+    def test_as_the_camera_stores_it(self):
+        exif = Image.Exif()
+        exif[0x0112] = 6  # the camera was held upright, its picture lies on its side
+        done = self.check(self.page.rotate(90, expand=True), exif=exif)
+        self.assertEqual(done.pages[0]['turn'], 270)
+
+    def test_dim_and_unevenly_lit(self):
+        width, height = self.page.size
+        light = np.linspace(0.2, 0.7, width)[None, :] * np.linspace(1, 0.6, height)[:, None]
+        self.check(Image.fromarray((np.asarray(self.page) * light).astype('uint8')))
+
+    def test_low_resolution(self):
+        width, height = self.page.size
+        self.check(self.page.resize((width // 2, height // 2), Image.BICUBIC))
+
+    def test_on_a_dark_table_at_an_angle(self):
+        import picture
+        width, height = self.page.size
+        size = int(width * 1.3), int(height * 1.25)
+        corners = [(size[0] * .12, size[1] * .09), (size[0] * .87, size[1] * .06), (size[0] * .93, size[1] * .95), (size[0] * .06, size[1] * .9)]
+        data = tuple((matrix := picture.homography(corners, [(0, 0), (width, 0), (width, height), (0, height)])).ravel()[:8] / matrix[2, 2])
+        sheet = self.page.transform(size, Image.PERSPECTIVE, data, Image.BICUBIC, fillcolor=45)
+        done = self.check(sheet)
+        # Parts are cut from the photo itself, so their places are in the photo
+        for block in done.blocks('paragraph'):
+            x0, y0, x1, y1 = block['area']
+            self.assertTrue(0.06 * 595 < x0 < x1 < 0.95 * 595)
+
+    def test_an_empty_page(self):
+        done = Conversion(saved(Image.new('L', (1200, 1600), 240)))
+        self.assertEqual(done.pages[0]['route'], 'picture')
+
+    def test_unsure_words_are_shown_and_not_guessed(self):
+        page = picture_of(typeset(PROSE + r'The value $\nabla^{2}\psi_{ij}=\frac{\partial}{\partial t}\Omega^{\alpha}$ is then small. ' + PROSE))
+        done = self.check(page)
+        cuts = [run for block in done.blocks() for run in block.get('runs', []) if 'cut' in run]
+        pictures = done.blocks('picture')
+        self.assertTrue(cuts or pictures)
+
+    @needs_fixtures
+    def test_fixtures(self):
+        done = Conversion((FIXTURES / 'phone-photo.jpg').read_bytes())
+        self.assertTrue(done.result['ok'])
+        self.assertEqual(done.result['format'], 'jpeg')
+        done = Conversion((FIXTURES / 'mixed-scan.pdf').read_bytes())
+        self.assertIn('ocr', [page['route'] for page in done.pages])
+
+
+@needs_worker
+class Pictures(unittest.TestCase):
+    def test_boxes_find_their_way_back(self):
+        """A mark on the page is where the way back says, however the page was turned and tilted."""
+        import picture
+        page = Image.new('L', (1240, 1754), 255)
+        random.seed(3)
+        for line in range(30):  # lines of "words", so that there is something to level
+            x = 150
+            while x < 1050:
+                width = random.randint(20, 90)
+                page.paste(0, (x, 200 + line * 45, x + width, 214 + line * 45))
+                x += width + 14
+        mark = (700, 1600, 760, 1640)
+        page.paste(0, mark)
+        for degrees in (0, 4, 90, -86, 180):
+            with self.subTest(degrees), tempfile.TemporaryDirectory() as work:
+                turned = page.rotate(degrees, expand=True, fillcolor=255, resample=Image.BICUBIC)
+                path = Path(work, 'a.png')
+                turned.save(path)
+                straight = picture.straighten(path)
+                rows, columns = straight.text.shape
+                ink = straight.text < 128
+                # The mark is the one tall piece of ink
+                tall = [(x, y) for y in range(0, rows, 6) for x in range(0, columns, 6) if ink[y:y + 40, x:x + 40].mean() > 0.95]
+                self.assertTrue(tall)
+                x, y = tall[len(tall) // 2]
+                box = straight.back((x, y, x + 40, y + 40))
+                part = np.asarray(turned)[int(box[1] * turned.size[1]):int(box[3] * turned.size[1]) or None, int(box[0] * turned.size[0]):int(box[2] * turned.size[0]) or None]
+                self.assertLess(part.mean(), 60)
+
+
+@needs_worker
+class HandwritingHook(unittest.TestCase):
+    """How an optional handwriting.py is called."""
+
+    READER = '''
+def read(path, width, height, seconds, threads):
+    assert open(path, 'rb').read(2) == b'P5' and width > 100 and height > 100 and 0 < seconds <= 90 and threads >= 1
+    {body}
 '''
 
+    def convert(self, body):
+        with tempfile.TemporaryDirectory() as program:
+            for source in HERE.glob('*.py'):
+                shutil.copy(source, program)
+            Path(program, 'handwriting.py').write_text(self.READER.format(body=body))
+            data = saved(Image.effect_noise((900, 1200), 90))
+            with tempfile.TemporaryDirectory() as work:
+                done = subprocess.run([sys.executable, '-B', str(Path(program, 'convert.py')), '--input-bytes', str(len(data)), '--work', work, '--seconds', '60'],
+                                      input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=work, check=False)
+            return json.loads(read_frames(done.stdout)[-1][1])['pages'][0]
 
-class Job:
-    """A scratch directory with one input file, run through the worker as the web module runs it."""
+    @needs_ocr
+    @needs_tex
+    def test_its_blocks_are_used_and_its_formulas_tried(self):
+        page = self.convert("return [{'type': 'paragraph', 'runs': [{'t': 'by hand '}, {'m': 'x^{2}', 't': 'x2'}, {'m': 'x^a^b', 't': 'xab'}]},"
+                            " {'type': 'equation', 'box': [10, 10, 90, 40], 'tex': ['a=b']}]")
+        self.assertEqual(page['route'], 'handwriting')
+        runs = page['blocks'][0]['runs']
+        self.assertEqual([('m' in run, run.get('lost')) for run in runs], [(False, None), (True, None), (False, 1)])
+        self.assertTrue(page['blocks'][1]['verified'])
 
-    def __init__(self, test, source=None, data=None):
-        self.work = TemporaryDirectory(prefix='conversion-test-')
-        test.addCleanup(self.work.cleanup)
-        self.scratch = Path(self.work.name) / 'job'
-        self.scratch.mkdir()
-        self.input = self.scratch / 'input'
-        if source is not None:
-            shutil.copy(source, self.input)
-        else:
-            self.input.write_bytes(data)
-        self.tmp = Path(self.work.name) / 'tmp'
-        self.tmp.mkdir()
-
-    def stub(self, mode):
-        script = Path(self.work.name) / 'stub.py'
-        script.write_text(STUB)
-        return json.dumps([sys.executable, '-I', str(script), mode])
-
-    def run(self, *options, timeout=120):
-        env = {'PATH': os.environ['PATH'], 'LANG': 'C.UTF-8', 'HOME': str(self.scratch), 'TMPDIR': str(self.tmp)}
-        process = subprocess.run([sys.executable, '-I', '-B', str(WORKER), str(self.input), str(self.scratch), *options],
-                                 capture_output=True, text=True, env=env, cwd=self.scratch, timeout=timeout)
-        self.status = process.returncode
-        self.stderr = process.stderr
-        return json.loads(process.stdout)
-
-
-# --------------------------------------------------------------------------
-# Without Poppler
-
-
-class TypeAndSize(unittest.TestCase):
-    def test_type_comes_from_the_first_bytes_not_the_name(self):
-        for data, expected in [(b'%PDF-1.7\n', 'pdf'), (convert.PNG_SIGNATURE + b'rest', 'png'),
-                               (b'\xff\xd8\xff\xe0rest', 'jpeg')]:
-            job = Job(self, data=data)
-            self.assertEqual(convert.sniff(job.input), expected)
-        for data in (b'<html><body>notes.pdf</body></html>', b'PK\x03\x04zip', b'GIF89a'):
-            with self.subTest(data=data[:6]):
-                result = Job(self, data=data).run()
-                self.assertEqual(result, {'ok': False, 'code': 'unsupported-type',
-                                          'message': 'only PDF, PNG and JPEG files can be converted'})
-
-    def test_empty_and_oversized_files(self):
-        self.assertEqual(Job(self, data=b'').run()['code'], 'malformed')
-        job = Job(self, data=b'%PDF-1.4\n' + b'0' * 2000)
-        result = job.run('--max-bytes', '1000')
-        self.assertEqual((job.status, result['code']), (2, 'too-large'))
-
-    @needs_fixtures
-    def test_image_sizes_come_from_the_header(self):
-        jpeg = (FIXTURES / 'phone-photo.jpg').read_bytes()
-        self.assertEqual(convert.image_size(jpeg, 'jpeg'), (1200, 1600))
-        png = (FIXTURES / 'notes-e1.png').read_bytes()
-        self.assertEqual(convert.image_size(png, 'png'), (487, 121))
-
-    @needs_fixtures
-    def test_damaged_images_are_refused(self):
-        jpeg = (FIXTURES / 'phone-photo.jpg').read_bytes()
-        png = (FIXTURES / 'notes-e1.png').read_bytes()
-        for name, data in [('truncated JPEG', jpeg[:len(jpeg) // 2]), ('JPEG without a frame', b'\xff\xd8\xff\xd9'),
-                           ('truncated PNG', png[:len(png) // 2]), ('PNG without IHDR', convert.PNG_SIGNATURE + b'x' * 40)]:
-            with self.subTest(name):
-                result = Job(self, data=data).run()
-                self.assertEqual(result['code'], 'malformed', result)
-
-    def test_pixel_limit_for_photos(self):
-        work = TemporaryDirectory()
-        self.addCleanup(work.cleanup)
-        image = make_png(Path(work.name) / 'grey.png', 400, 300)
-        job = Job(self, source=image)
-        result = job.run('--max-pixels', str(400 * 300 - 1))
-        self.assertEqual(result['code'], 'too-many-pixels')
-        self.assertIn('400 x 300', result['message'])
-        self.assertTrue(Job(self, source=image).run('--max-pixels', str(400 * 300))['ok'])
-
-
-class Photos(unittest.TestCase):
-    def setUp(self):
-        work = TemporaryDirectory()
-        self.addCleanup(work.cleanup)
-        self.image = make_png(Path(work.name) / 'grey.png', 64, 48)
-
-    def test_without_a_recognizer_a_photo_needs_recognition_that_is_unavailable(self):
-        job = Job(self, source=self.image)
-        result = job.run()
-        self.assertTrue(result['ok'])
-        self.assertEqual((result['kind'], result['format'], result['recognizer']), ('image', 'png', None))
-        self.assertEqual(result['pages'][0]['parts'], [{'ocr': 1, 'box': [0, 0, 64, 48], 'whole': True,
-                                                        'status': 'unavailable'}])
-        self.assertEqual(sorted(path.name for path in job.scratch.iterdir()), ['input'])
-
-    def test_a_recognizer_that_speaks_the_131_protocol(self):
-        job = Job(self, source=self.image)
-        result = job.run('--recognizer', job.stub('answer'))
-        self.assertEqual(result['recognizer'], {'name': 'stub-recognizer'})
-        self.assertEqual(result['pages'][0]['parts'][0]['status'], 'recognised')
-        self.assertEqual(result['pages'][0]['parts'][0]['tex'], 'x^2 + y^2 = z^2')
-
-    def test_recognizer_errors_and_hangs_fail_the_region_only(self):
-        job = Job(self, source=self.image)
-        part = job.run('--recognizer', job.stub('error'))['pages'][0]['parts'][0]
-        self.assertEqual(part, {'ocr': 1, 'box': [0, 0, 64, 48], 'whole': True, 'status': 'failed',
-                                'error': 'cannot read input'})
-        job = Job(self, source=self.image)
-        started = time.monotonic()
-        part = job.run('--recognizer', job.stub('hang'), '--recognizer-timeout', '1')['pages'][0]['parts'][0]
-        self.assertLess(time.monotonic() - started, 20)
-        self.assertEqual(part['status'], 'failed')
-        self.assertIn('no answer within 1 s', part['error'])
-
-    def test_a_recognizer_that_never_gets_ready_is_stopped(self):
-        job = Job(self, source=self.image)
-        result = job.run('--recognizer', job.stub('never-ready'), '--recognizer-ready-timeout', '1', timeout=30)
-        part = result['pages'][0]['parts'][0]
-        self.assertEqual(part['status'], 'failed')
-        self.assertIn('did not start', part['error'])
-        self.assertIn('no answer within 1 s', part['error'])
-        stray = subprocess.run(['pgrep', '-f', f'{job.work.name}/stub.py never-ready'], capture_output=True, text=True)
-        self.assertEqual(stray.stdout.strip(), '', 'the recognizer outlived the worker')
-        job = Job(self, source=self.image)
-        part = job.run('--recognizer', json.dumps(['/nonexistent/recognizer']))['pages'][0]['parts'][0]
-        self.assertEqual(part['status'], 'failed')
-
-
-class Isolation(unittest.TestCase):
-    def python(self, code, **options):
-        return subprocess.Popen([sys.executable, '-I', '-B', '-c', f'import sys; sys.path.insert(0, {str(HERE)!r})\n'
-                                 + textwrap.dedent(code)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                **options)
-
-    def test_the_worker_cannot_open_a_socket(self):
-        process = self.python('''
-            import convert, socket, urllib.request
-            convert.forbid_network()
-            for attempt in (lambda: socket.socket(), lambda: socket.create_connection(('127.0.0.1', 9)),
-                            lambda: socket.getaddrinfo('example.org', 443),
-                            lambda: urllib.request.urlopen('http://127.0.0.1:9/')):
-                try:
-                    attempt()
-                    print('opened')
-                except OSError as error:  # urllib wraps the refusal in URLError
-                    print('refused' if 'may not use the network' in str(error) else 'other', error)
-        ''')
-        output, errors = process.communicate(timeout=30)
-        self.assertEqual(output.count('refused'), 4, output + errors)
-        self.assertNotIn('opened', output)
-
-    def test_limits_reach_the_tools_the_worker_starts(self):
-        process = self.python('''
-            import convert, subprocess
-            convert.limit_resources(512, 60, 8)
-            print(subprocess.run(['sh', '-c', 'ulimit -v; ulimit -t; ulimit -f'], capture_output=True, text=True).stdout)
-        ''')
-        output, errors = process.communicate(timeout=30)
-        # ulimit -f counts 512-byte blocks in POSIX sh
-        self.assertEqual(output.split(), [str(512 * 1024), '60', str(8 * 2048)], errors)
-
-    def test_sigterm_stops_the_tool_the_worker_is_waiting_for(self):
-        process = self.python('''
-            import convert, page_routing
-            convert.stop_on_sigterm()
-            page_routing.run(['sleep', '60'])
-        ''')
-        child = None
-        for _ in range(100):
-            children = subprocess.run(['pgrep', '-P', str(process.pid), 'sleep'], capture_output=True, text=True)
-            if children.stdout.strip():
-                child = int(children.stdout.split()[0])
-                break
-            time.sleep(0.05)
-        self.assertIsNotNone(child, 'the tool did not start')
-        process.send_signal(signal.SIGTERM)
-        process.communicate(timeout=10)
-        self.assertEqual(process.returncode, 128 + signal.SIGTERM)
-        time.sleep(0.2)
-        self.assertFalse(Path(f'/proc/{child}').exists() and
-                         Path(f'/proc/{child}/stat').read_text().split()[2] != 'Z', 'the tool is still running')
-
-
-# --------------------------------------------------------------------------
-# With Poppler
-
-
-@needs_poppler
-class Pdfs(unittest.TestCase):
-    def setUp(self):
-        work = TemporaryDirectory()
-        self.addCleanup(work.cleanup)
-        self.directory = Path(work.name)
-
-    def pdf(self, name, pages, **options):
-        return make_pdf(self.directory / name, pages, **options)
-
-    def test_text_pages_with_previews_in_bounds(self):
-        job = Job(self, source=self.pdf('notes.pdf', ['First page of the synthetic notes.', 'Second page, more text.']))
-        result = job.run('--preview-pixels', '500')
-        self.assertTrue(result['ok'])
-        self.assertEqual([page['route'] for page in result['pages']], ['text', 'text'])
-        self.assertEqual(result['pages'][0]['parts'][0]['text'], 'First page of the synthetic notes.')
-        for page in result['pages']:
-            preview = page['preview']
-            self.assertEqual(max(preview['width'], preview['height']), 500)
-            self.assertTrue((job.scratch / 'previews' / preview['file']).is_file())
-        self.assertEqual(sorted(path.name for path in job.tmp.iterdir()), [], 'temporary files left outside scratch')
-
-    def test_page_count_and_page_size_limits(self):
-        result = Job(self, source=self.pdf('long.pdf', ['one', 'two', 'three'])).run('--max-pages', '2')
-        self.assertEqual(result['code'], 'too-many-pages')
-        self.assertIn('3 pages, over the 2 page limit', result['message'])
-        poster = self.pdf('poster.pdf', ['A0 poster'], size=(2384, 3370))
-        self.assertEqual(Job(self, source=poster).run()['code'], 'page-too-large')
-
-    def test_encrypted_pdfs_are_refused(self):
-        for name, encrypt in [('needs a password to open', ('open-sesame', 'owner')),
-                              ('opens but is encrypted', ('', 'owner'))]:
-            with self.subTest(name):
-                pdf = self.pdf('locked.pdf', ['Locked synthetic page.'], encrypt=encrypt)
-                job = Job(self, source=pdf)
-                result = job.run()
-                self.assertEqual((job.status, result['code']), (2, 'encrypted'), result)
-
-    def test_malformed_pdfs_are_refused(self):
-        whole = self.pdf('notes.pdf', ['A page that will be cut short.']).read_bytes()
-        for name, data in [('header then garbage', b'%PDF-1.4\n' + os.urandom(3000)),
-                           ('only the header', b'%PDF-1.7\n%%EOF\n'),
-                           ('cut before the page tree', whole[:60])]:
-            with self.subTest(name):
-                job = Job(self, data=data)
-                result = job.run()
-                self.assertEqual((job.status, result['code']), (2, 'malformed'), result)
-
-    @needs_fixtures
-    def test_fixtures_route_and_leave_recognition_unavailable(self):
-        result = Job(self, source=FIXTURES / 'mixed-scan.pdf').run()
-        self.assertEqual([page['route'] for page in result['pages']], ['text', 'ocr', 'mixed'])
-        statuses = [[part.get('status', 'text') for part in page['parts']] for page in result['pages']]
-        self.assertEqual(statuses, [['text'], ['unavailable'], ['text', 'unavailable', 'unavailable', 'text']])
-        self.assertIn('no-text-layer', [warning['code'] for warning in result['pages'][1]['warnings']])
-        two = Job(self, source=FIXTURES / 'two-column.pdf').run()
-        self.assertIn('columns', [warning['code'] for warning in two['pages'][0]['warnings']])
-
-    @needs_fixtures
-    def test_areas_go_to_the_recognizer_when_one_is_configured(self):
-        job = Job(self, source=FIXTURES / 'mixed-scan.pdf')
-        result = job.run('--recognizer', job.stub('answer'))
-        recognised = [part for page in result['pages'] for part in page['parts'] if 'ocr' in part]
-        self.assertEqual([part['status'] for part in recognised], ['recognised'] * 3)
-        self.assertEqual(sorted(path.name for path in (job.scratch / 'areas').iterdir()),
-                         ['page-2.png', 'page-3-area-1.png', 'page-3-area-2.png'])
+    @needs_ocr
+    def test_when_it_cannot_read_or_fails_the_page_is_a_picture(self):
+        for body in ('return None', 'raise ValueError("no")'):
+            self.assertEqual(self.convert(body)['route'], 'picture')
 
 
 if __name__ == '__main__':
-    unittest.main(verbosity=2)
+    if not (PACKAGES and POPPLER and TESSERACT and TEX):
+        print(f'Some tools are missing: packages {PACKAGES}, Poppler {POPPLER}, Tesseract {TESSERACT}, TeX {TEX}', file=sys.stderr)
+    os.environ.setdefault('OMP_THREAD_LIMIT', '2')
+    unittest.main()
