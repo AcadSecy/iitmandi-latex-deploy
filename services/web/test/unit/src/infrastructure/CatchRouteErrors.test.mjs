@@ -16,8 +16,13 @@ describe('CatchRouteErrors', function () {
     ctx.app = express()
     const router = express.Router()
     ctx.app.use(router)
+    ctx.nonPromiseCatch = vi.fn()
     router.get('/works', async (req, res) => {
       res.send('fine')
+    })
+    router.get('/non-promise-catch', (req, res) => {
+      res.send('not a promise')
+      return { catch: ctx.nonPromiseCatch }
     })
     router.get('/sync', () => {
       throw new Error('sync')
@@ -26,6 +31,8 @@ describe('CatchRouteErrors', function () {
       throw new Error('async')
     })
     router.get('/empty', () => Promise.reject())
+    router.get('/reject-route', () => Promise.reject('route'))
+    router.get('/reject-router', () => Promise.reject('router'))
     router.get(
       '/middleware',
       async () => {
@@ -77,10 +84,21 @@ describe('CatchRouteErrors', function () {
     expect(ctx.onError).not.toHaveBeenCalled()
   })
 
+  it('does not call catch on a non-Promise return value', async function (ctx) {
+    expect(await ctx.get('/non-promise-catch')).to.deep.equal({
+      status: 200,
+      body: 'not a promise',
+    })
+    expect(ctx.nonPromiseCatch).not.toHaveBeenCalled()
+    expect(ctx.onError).not.toHaveBeenCalled()
+  })
+
   for (const [path, message] of [
     ['/sync', 'sync'],
     ['/async', 'async'],
     ['/empty', 'request failed'],
+    ['/reject-route', 'request failed'],
+    ['/reject-router', 'request failed'],
     ['/middleware', 'middleware'],
     ['/error-handler', 'second'],
   ]) {

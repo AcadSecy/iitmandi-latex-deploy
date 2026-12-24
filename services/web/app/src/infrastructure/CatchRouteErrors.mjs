@@ -31,8 +31,17 @@ function catchRouteErrors(layerPrototype = Layer.prototype) {
 function callAndCatch(call, next) {
   try {
     const result = call()
-    if (typeof result?.catch === 'function') {
-      result.catch(err => next(err || new Error('request failed')))
+    if (result instanceof Promise) {
+      result.catch(err =>
+        next(
+          err && err !== 'route' && err !== 'router'
+            ? err
+            : new Error(
+                'request failed',
+                err !== undefined ? { cause: err } : undefined
+              )
+        )
+      )
     }
   } catch (err) {
     next(err)
