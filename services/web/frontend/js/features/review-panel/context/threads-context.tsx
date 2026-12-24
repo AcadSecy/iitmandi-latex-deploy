@@ -42,7 +42,12 @@ export type Threads = Record<ThreadId, ReviewPanelCommentThread>
 export const ThreadsContext = createContext<Threads | undefined>(undefined)
 
 type ThreadsActions = {
-  addComment: (pos: number, text: string, content: string) => Promise<void>
+  // the text can move while the comment is on its way to the server, so where it
+  // is gets asked for after that
+  addComment: (
+    getRange: () => { pos: number; text: string },
+    content: string
+  ) => Promise<void>
   resolveThread: (threadId: ThreadId, docId: string) => Promise<void>
   reopenThread: (threadId: ThreadId, docId: string) => Promise<void>
   deleteThread: (threadId: ThreadId, docId: string) => Promise<void>
@@ -273,7 +278,10 @@ export const ThreadsProvider: FC<React.PropsWithChildren> = ({ children }) => {
     }
 
     const actions = {
-      async addComment(pos: number, text: string, content: string) {
+      async addComment(
+        getRange: () => { pos: number; text: string },
+        content: string
+      ) {
         const threadId = RangesTracker.generateId() as ThreadId
 
         await postJSON(`/project/${projectId}/thread/${threadId}/messages`, {
@@ -285,6 +293,7 @@ export const ThreadsProvider: FC<React.PropsWithChildren> = ({ children }) => {
           'mentions-count': countMentionedUsers(content),
         })
 
+        const { pos, text } = getRange()
         const op: CommentOperation = {
           c: text,
           p: pos,
@@ -355,7 +364,10 @@ export const ThreadsProvider: FC<React.PropsWithChildren> = ({ children }) => {
 
       // TODO: dispatch on view instead?
       Object.assign(actions, {
-        async addComment(pos: number, text: string, content: string) {
+        async addComment(
+          getRange: () => { pos: number; text: string },
+          content: string
+        ) {
           const threadId = RangesTracker.generateId() as ThreadId // TODO
 
           await postJSON(`/project/${projectId}/thread/${threadId}/messages`, {
@@ -368,7 +380,8 @@ export const ThreadsProvider: FC<React.PropsWithChildren> = ({ children }) => {
           })
 
           const trackedDeletes = trackedDeletesFromState(view.state)
-          pos = trackedDeletes.toSnapshot(pos)
+          const { pos: viewPos, text } = getRange()
+          const pos = trackedDeletes.toSnapshot(viewPos)
           const ranges = [new Range(pos, text.length)]
           const op = new AddCommentOperation(threadId, ranges)
           currentDocument.historyOTShareDoc.submitOp([op])
