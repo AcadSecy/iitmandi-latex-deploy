@@ -6,7 +6,10 @@ import {
 import { EditorSelection } from '@codemirror/state'
 import { useTranslation } from 'react-i18next'
 import { useThreadsActionsContext } from '../context/threads-context'
-import { removeNewCommentRangeEffect } from '@/features/source-editor/extensions/add-comment'
+import {
+  newCommentRange,
+  removeNewCommentRangeEffect,
+} from '@/features/source-editor/extensions/add-comment'
 import { ReviewPanelEntry } from './review-panel-entry'
 import { ThreadId } from '../../../../../types/review-panel/review-panel'
 import { useModalsContext } from '@/features/ide-react/context/modals-context'
@@ -48,10 +51,16 @@ export const ReviewPanelAddComment = memo<{
 
       setSubmitting(true)
 
-      const text = view.state.sliceDoc(from, to)
+      // where the commented text is by the time the server has the comment
+      const getRange = () => {
+        const range = newCommentRange(view.state, threadId)
+        return range
+          ? { pos: range.from, text: view.state.sliceDoc(range.from, range.to) }
+          : { pos: Math.min(from, view.state.doc.length), text: '' }
+      }
 
       try {
-        await addComment(from, text, commentContent)
+        await addComment(getRange, commentContent)
         handleClose()
         view.dispatch({
           selection: EditorSelection.cursor(view.state.selection.main.anchor),
@@ -65,7 +74,7 @@ export const ReviewPanelAddComment = memo<{
       }
       setSubmitting(false)
     },
-    [view, from, to, addComment, handleClose, showGenericMessageModal, t]
+    [view, from, threadId, addComment, handleClose, showGenericMessageModal, t]
   )
 
   const handleBlur = useCallback(() => {
