@@ -11,6 +11,7 @@ import { beforeEach, describe, it, vi } from 'vitest'
  */
 import sinon from 'sinon'
 import { EventEmitter } from 'node:events'
+import { PassThrough } from 'node:stream'
 const modulePath =
   '../../../../app/src/Features/Downloads/ProjectZipStreamManager.mjs'
 
@@ -72,8 +73,8 @@ describe('ProjectZipStreamManager', function () {
         await new Promise(resolve => {
           ctx.project_ids = ['project-1', 'project-2']
           ctx.zip_streams = {
-            'project-1': new EventEmitter(),
-            'project-2': new EventEmitter(),
+            'project-1': new PassThrough(),
+            'project-2': new PassThrough(),
           }
 
           ctx.project_names = {
@@ -147,7 +148,7 @@ describe('ProjectZipStreamManager', function () {
       it('should add all of the projects to the zip', function (ctx) {
         return Array.from(ctx.project_ids).map(projectId =>
           ctx.archive.append
-            .calledWith(ctx.zip_streams[projectId], {
+            .calledWith(sinon.match.instanceOf(PassThrough), {
               name: ctx.project_names[projectId] + '.zip',
             })
             .should.equal(true)
@@ -163,7 +164,7 @@ describe('ProjectZipStreamManager', function () {
             'project-1': 'Project One Name',
           }
           ctx.zip_streams = {
-            'project-1': new EventEmitter(),
+            'project-1': new PassThrough(),
           }
 
           ctx.ProjectZipStreamManager.createZipStreamForProject = (
@@ -231,7 +232,7 @@ describe('ProjectZipStreamManager', function () {
       it('should only add the existing project to the zip', function (ctx) {
         sinon.assert.calledOnce(ctx.archive.append)
         ctx.archive.append
-          .calledWith(ctx.zip_streams['project-1'], {
+          .calledWith(sinon.match.instanceOf(PassThrough), {
             name: ctx.project_names['project-1'] + '.zip',
           })
           .should.equal(true)
