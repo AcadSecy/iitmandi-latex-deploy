@@ -14,6 +14,10 @@ const BAD_CHARS_REGEXP = /\0|[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g
 
 const unsupportedCharacterFilteredAnnotation = Annotation.define<boolean>()
 
+/** Documents can't hold NUL or characters outside the BMP, such as emoji */
+export const removeUnsupportedCharacters = (text: string) =>
+  text.replaceAll(BAD_CHARS_REGEXP, '')
+
 /**
  * Removes characters outside the BMP and NUL bytes from local edits before they
  * reach the document, history, or realtime sync, and notifies the user once per

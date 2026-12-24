@@ -38,6 +38,15 @@ const applyShareJsOps = (
 
 describe('full project replace', function () {
   describe('findReplacements', function () {
+    it('puts in only what a document can hold', function () {
+      const inserted = (replace: string, regexp = false) =>
+        findReplacements('a dog', query({ search: 'dog', regexp }), replace)[0]
+          .insert
+      expect(inserted('\u{1f600}!')).to.equal('!')
+      expect(inserted('$&\u{1f600}', true)).to.equal('dog')
+      expect(inserted('x\\r\\ny\\rz', true)).to.equal('x\ny\nz')
+    })
+
     it('replaces every literal match, ignoring case by default', function () {
       const content = 'Figure one.\nsee figure two, FIGURE three'
       const replacements = findReplacements(
