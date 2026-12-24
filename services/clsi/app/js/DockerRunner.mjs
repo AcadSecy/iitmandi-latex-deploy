@@ -263,24 +263,35 @@ const DockerRunner = {
           name,
           timeout,
           options,
-          (error, exitCode, { stoppedCleanly = false } = {}) => {
+          async (
+            error,
+            exitCode,
+            { stoppedCleanly = false, interrupted = false } = {}
+          ) => {
             if (error != null) {
               return callback(error)
             }
+            const memoryLimitReached =
+              options.HostConfig?.Memory && exitCode !== 0 && !interrupted
+                ? await DockerRunner._memoryLimitReached(name, options)
+                : 0
             if (exitCode === 137) {
               // exit status from kill -9
               const err = new Error('terminated')
               err.terminated = true
               err.stoppedCleanly = stoppedCleanly
+              err.memoryLimitReached = memoryLimitReached
               return callback(err)
             }
             if (exitCode === 1) {
               // exit status from chktex
               const err = new Error('exited')
               err.code = exitCode
+              err.memoryLimitReached = memoryLimitReached
               return callback(err)
             }
             output.exitCode = exitCode
+            output.memoryLimitReached = memoryLimitReached
             containerReturned = true
             logger.debug(
               // The seccomp policy is very large. Avoid logging it. _.omit deep clones.
@@ -378,15 +389,13 @@ const DockerRunner = {
       options.Volumes['/home/tex'] = {}
     }
 
-    // Allow per-compile group overriding of individual settings
-    if (
-      Settings.clsi.docker.compileGroupConfig &&
-      Settings.clsi.docker.compileGroupConfig[compileGroup]
-    ) {
-      const override = Settings.clsi.docker.compileGroupConfig[compileGroup]
-      for (const key in override) {
-        _.set(options, key, override[key])
-      }
+    // Allow per-compile group overriding of individual settings. A compile
+    // comes without a group unless ALLOWED_COMPILE_GROUPS is set, and its group
+    // may have no settings: it then gets the ones of the standard group.
+    const groupConfigs = Settings.clsi.docker.compileGroupConfig ?? {}
+    const override = groupConfigs[compileGroup] ?? groupConfigs.standard ?? {}
+    for (const key in override) {
+      _.set(options, key, override[key])
     }
 
     return options
@@ -589,7 +598,10 @@ const DockerRunner = {
         return finish(error)
       }
       logger.debug({ containerId, exitCode }, 'docker container returned')
-      finish(null, exitCode, { stoppedCleanly: entry.stoppedCleanly })
+      finish(null, exitCode, {
+        stoppedCleanly: entry.stoppedCleanly,
+        ...(entry.interrupted && { interrupted: true }),
+      })
     }
 
     const scheduleExitCheck = () => {
@@ -628,6 +640,19 @@ const DockerRunner = {
       }
       entry.exited(res.StatusCode)
     })
+  },
+
+  // Resolves with the memory limit in bytes if the kernel ended a program in
+  // the container, which has exited, for going over it. Otherwise with 0.
+  async _memoryLimitReached(containerId, options) {
+    try {
+      const container = dockerode.getContainer(containerId)
+      const info = await dockerCall(container, 'inspect')
+      return info?.State?.OOMKilled ? options.HostConfig.Memory : 0
+    } catch (err) {
+      logger.debug({ err, containerId }, 'could not inspect container')
+      return 0
+    }
   },
 
   // Resolves with the exit code of a container that has exited, or with null

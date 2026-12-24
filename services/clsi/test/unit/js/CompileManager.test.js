@@ -191,6 +191,7 @@ describe('CompileManager', () => {
       promises: {
         removeSpecialFiles: sinon.stub().resolves(0),
         resetOversized: sinon.stub().resolves(),
+        explainInLog: sinon.stub().resolves(),
       },
       watchSize: sinon.stub().returns(ctx.sizeWatch),
     }
@@ -760,6 +761,84 @@ describe('CompileManager', () => {
         )
         expect(stats['latexmk-errors']).to.equal(1)
         expect(result.outputFiles).to.equal(ctx.buildFiles)
+      })
+    })
+
+    describe('when the compile runs out of memory', () => {
+      const memoryLimitReached = 1536 * 1024 * 1024
+      const reason =
+        'Compile stopped, it ran out of memory (it may use 1536 MB).'
+
+      it('says so in the log when TeX was ended', async ctx => {
+        ctx.LatexRunner.promises.runLatex.resolves({ memoryLimitReached })
+        const stats = {}
+        const result = await ctx.CompileManager.promises.doCompileWithLock(
+          ctx.request,
+          stats,
+          {}
+        )
+        sinon.assert.calledOnceWithExactly(
+          ctx.CompileDirGuard.promises.explainInLog,
+          ctx.compileDir,
+          reason
+        )
+        expect(stats['latexmk-errors']).to.equal(1)
+        expect(result.outputFiles).to.equal(ctx.buildFiles)
+      })
+
+      it('does not say that the user stopped it when latexmk was ended', async ctx => {
+        ctx.LatexRunner.promises.runLatex.rejects(
+          Object.assign(new Error('terminated'), {
+            terminated: true,
+            memoryLimitReached,
+          })
+        )
+        await ctx.CompileManager.promises.doCompileWithLock(ctx.request, {}, {})
+        sinon.assert.calledOnceWithExactly(
+          ctx.CompileDirGuard.promises.explainInLog,
+          ctx.compileDir,
+          reason
+        )
+      })
+    })
+
+    describe('when the main file has a name that TeX cannot read', () => {
+      const stat = ctx =>
+        ctx.fsPromises.stat.withArgs(Path.join(ctx.compileDir, 'output.pdf'))
+
+      for (const name of ['a$b.tex', '100%.tex', 'a~b.tex', 'a"b.tex']) {
+        it(`gives the reason in the log for ${name}`, async ctx => {
+          stat(ctx).rejects(
+            Object.assign(new Error('not found'), { code: 'ENOENT' })
+          )
+          ctx.request.rootResourcePath = `chapters/${name}`
+          await ctx.CompileManager.promises.doCompileWithLock(
+            ctx.request,
+            {},
+            {}
+          )
+          sinon.assert.calledOnceWithExactly(
+            ctx.CompileDirGuard.promises.explainInLog,
+            ctx.compileDir,
+            sinon.match(`a main file with the name ${name}. Rename it`)
+          )
+        })
+      }
+
+      it('adds nothing when there is a PDF', async ctx => {
+        stat(ctx).resolves({})
+        ctx.request.rootResourcePath = 'a~b.tex'
+        await ctx.CompileManager.promises.doCompileWithLock(ctx.request, {}, {})
+        sinon.assert.notCalled(ctx.CompileDirGuard.promises.explainInLog)
+      })
+
+      it('adds nothing for a folder with such a name', async ctx => {
+        stat(ctx).rejects(
+          Object.assign(new Error('not found'), { code: 'ENOENT' })
+        )
+        ctx.request.rootResourcePath = '100% done/main.tex'
+        await ctx.CompileManager.promises.doCompileWithLock(ctx.request, {}, {})
+        sinon.assert.notCalled(ctx.CompileDirGuard.promises.explainInLog)
       })
     })
 

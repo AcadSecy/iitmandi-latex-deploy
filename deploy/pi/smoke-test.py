@@ -50,8 +50,8 @@ Equation \eqref{e}, Figure \ref{f} and \cite{k}.
 
 # What a document leaves in its directory must not reach out of it. The first compile leaves links named
 # like a project file and like a file the service writes; the second must find a plain file again. It also
-# tries to write a file that is too large, and to a place outside of its directory. state.tex is made once
-# per compile, however often TeX runs.
+# tries to write a file that is too large, and to a place outside of its directory, and reads the limits it
+# runs with. state.tex is made once per compile, however often TeX runs.
 LEFTOVERS = r"""\documentclass{article}
 \begin{document}
 \immediate\write18{sh probe.sh}
@@ -68,6 +68,11 @@ report '[ "$(stat -c %s large.bin)" -le 536870912 ]' 'file size'
 rm -f large.bin notes.txt
 report '! touch /usr/local/probe 2> /dev/null' 'read only'
 report '[ "$(date +%z)" = +0530 ]' 'time in India'
+# The limits in COMPILE_GROUP_DOCKER_CONFIGS, for cgroup v2 or v1
+limit() { cat "/sys/fs/cgroup/$1" "/sys/fs/cgroup/$2" 2> /dev/null | head -n 1; }
+report '[ "$(limit memory.max memory/memory.limit_in_bytes)" -le 1610612736 ]' 'memory limit'
+report '[ "$(limit pids.max pids/pids.max)" -le 256 ]' 'process limit'
+report 'grep -qE "^[^ ]+ / [^ ]+ ro[ ,]" /proc/mounts' 'read only system'
 ln -s /var/lib/overleaf/data/leftovers-probe notes.txt
 ln -s /var/lib/overleaf/data/leftovers-probe output.chapter
 mv state.tmp state.tex
@@ -223,6 +228,18 @@ step("it compiles with XeLaTeX on its own, and the editor is told",
      result.get("status") == "success" and (result.get("engineSwitch") or {}).get("to") == "xelatex",
      f"status {result.get('status')}, engineSwitch {result.get('engineSwitch')}")
 
+# LuaLaTeX keeps a cache in memory (/var/lib/overleaf/tmp), which is empty again when the project's container
+# starts for the next compile. It must be able to write there each time, or the fonts do not load.
+project = upload_project("LuaLaTeX check", {"main.tex": "% !TeX program = lualatex\n\\documentclass{article}\n"
+                                           "\\usepackage{fontspec}\n\\begin{document}\nHello\\directlua{}\n\\end{document}\n"})
+for turn in ("first", "second"):
+    started = time.time()
+    result, outputs = compile_any(project)
+    code, log = call("GET", outputs.get("output.log", {}).get("url", "/missing"))
+    step(f"LuaLaTeX loads its fonts, {turn} compile ({int(time.time() - started)} s)",
+         result.get("status") == "success" and b"LuaHBTeX" in log and b"\n! " not in log,
+         f"status {result.get('status')}, log {log[-600:]!r}")
+
 
 # The exports: made in the sandbox as a compile is, and read back here
 project = upload_project("Export probe", {"main.tex": EXPORT})
@@ -245,7 +262,7 @@ for turn in ("first", "second"):
     code, log = call("GET", outputs.get("output.log", {}).get("url", "/missing"))
     found = re.findall(rb"PROBE-(OK|BAD) ([a-z ]+)", log)
     step(f"what a document leaves behind stays harmless, {turn} compile",
-         result.get("status") == "success" and len(found) == 5 and all(r == b"OK" for r, _ in found),
+         result.get("status") == "success" and len(found) == 8 and all(r == b"OK" for r, _ in found),
          f"status {result.get('status')}, " + (", ".join(f"{r.decode()} {w.decode()}" for r, w in found) or f"HTTP {code}, no probe lines"))
 
 started = time.time()
