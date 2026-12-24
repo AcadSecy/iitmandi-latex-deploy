@@ -95,6 +95,7 @@ Keeping everything for ever would fill the disk and keep personal data longer th
 | Deleted projects and accounts | 30 days restorable by an admin, then removed for good | 7 days | `OVERLEAF_PROJECT_HARD_DELETION_DELAY`, `OVERLEAF_USER_HARD_DELETION_DELAY` |
 | Audit logs (logins, sharing, IP addresses) | 365 days | 90 days | `AUDIT_LOG_RETENTION_DAYS` |
 | Compile output of a project | 1 day after its last compile | same | built in |
+| Replaced and deleted parts of project histories | 1 day | same | built in (`server-ce/cron/project-history-delete-replaced.sh`, 22:50 in the container's time zone) |
 | Container logs | 3 × 50 MB per container | 3 × 10 MB per container | `docker-compose.override.yml`; on the server, `docker-compose.yml` |
 | Logs inside the app container | 5 days | same | built in (logrotate) |
 | Backups | 7 days off-host, [`backup/`](backup/README.md) (planned, not installed) | 14 snapshots (daily, plus any taken by hand) on the same filesystem | On the server, [`deploy/server/operations`](../server/operations/README.md) |
