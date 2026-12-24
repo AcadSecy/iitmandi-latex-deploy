@@ -45,6 +45,43 @@ describe('<FileTreeModalCreateFolder/>', function () {
     expect(screen.queryByRole('alert')).to.be.null
   })
 
+  it('says that a name is too long, and lets the longest one through', function () {
+    render(
+      <SplitTestProvider>
+        <FileTreeActionableContext.Provider
+          value={
+            {
+              isCreatingFolder: true,
+              inFlight: false,
+              finishCreatingFolder: sinon.stub(),
+              cancel: sinon.stub(),
+              error: null,
+            } as any
+          }
+        >
+          <FileTreeModalCreateFolder />
+        </FileTreeActionableContext.Provider>
+      </SplitTestProvider>
+    )
+    const type = (value: string) =>
+      fireEvent.change(screen.getByLabelText('Folder name'), {
+        target: { value },
+      })
+    const create = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'Create',
+    })
+
+    type('a'.repeat(151))
+    expect(screen.getByRole('alert').textContent).to.equal(
+      'This name is too long. A name can have at most 150 characters.'
+    )
+    expect(create.disabled).to.be.true
+
+    type('a'.repeat(150))
+    expect(screen.queryByRole('alert')).to.be.null
+    expect(create.disabled).to.be.false
+  })
+
   it('clears the invalid-name state after closing and reopening the modal', function () {
     const ui = (isCreatingFolder: boolean) => (
       <SplitTestProvider>

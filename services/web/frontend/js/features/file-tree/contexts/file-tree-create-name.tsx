@@ -1,5 +1,5 @@
 import { createContext, FC, useContext, useMemo, useReducer } from 'react'
-import { isCleanFilename } from '../util/safe-path'
+import { isCleanFilename, isFilenameTooLong } from '../util/safe-path'
 
 const FileTreeCreateNameContext = createContext<
   | {
@@ -43,7 +43,10 @@ const FileTreeCreateNameProvider: FC<
   )
 
   // validate the file name
-  const validName = useMemo(() => isCleanFilename(state.name.trim()), [state])
+  const validName = useMemo(() => {
+    const name = state.name.trim()
+    return isCleanFilename(name) && !isFilenameTooLong(name)
+  }, [state])
 
   return (
     <FileTreeCreateNameContext.Provider

@@ -33,13 +33,19 @@ import {
 } from '../util/find-file-references'
 import { showFileReferenceWarningToast } from '../components/file-tree-reference-toasts'
 import { isNameUniqueInFolder } from '../util/is-name-unique-in-folder'
-import { isBlockedFilename, isCleanFilename } from '../util/safe-path'
+import {
+  isBlockedFilename,
+  isCleanFilename,
+  isFilenameTooLong,
+} from '../util/safe-path'
+import { expandFolder } from '../util/expand-folder'
 
 import { useProjectContext } from '../../../shared/context/project-context'
 import { useFileTreeData } from '../../../shared/context/file-tree-data-context'
 import { useFileTreeSelectable } from './file-tree-selectable'
 
 import {
+  FilenameTooLongError,
   InvalidFilenameError,
   BlockedFilenameError,
   DuplicateFilenameError,
@@ -591,7 +597,12 @@ export const FileTreeActionableProvider: FC<React.PropsWithChildren> = ({
         return Promise.reject(error)
       }
 
-      return syncCreateEntity(projectId, parentFolderId, entity)
+      return syncCreateEntity(projectId, parentFolderId, entity).then(
+        created => {
+          expandFolder(parentFolderId)
+          return created
+        }
+      )
     },
     [fileTreeData, parentFolderId, projectId]
   )
@@ -845,6 +856,10 @@ function validateCreate(
     return new InvalidFilenameError()
   }
 
+  if (isFilenameTooLong(entity.name)) {
+    return new FilenameTooLongError()
+  }
+
   if (!isNameUniqueInFolder(fileTreeData, parentFolderId, entity.name)) {
     return new DuplicateFilenameError()
   }
@@ -864,6 +879,10 @@ function validateRename(
 ) {
   if (!isCleanFilename(newName)) {
     return new InvalidFilenameError()
+  }
+
+  if (isFilenameTooLong(newName)) {
+    return new FilenameTooLongError()
   }
 
   if (!isNameUniqueInFolder(fileTreeData, found.parentFolderId, newName)) {

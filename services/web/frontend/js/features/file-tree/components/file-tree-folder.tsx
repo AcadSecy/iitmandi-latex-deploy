@@ -15,6 +15,7 @@ import { Doc } from '../../../../../types/doc'
 import { FileRef } from '../../../../../types/file-ref'
 import FileTreeFolderIcons from './file-tree-folder-icons'
 import { useFileTreeFilter } from '../contexts/file-tree-filter'
+import { onExpandFolder } from '../util/expand-folder'
 
 function FileTreeFolder({
   name,
@@ -51,6 +52,11 @@ function FileTreeFolder({
       setExpanded(true)
     }
   }, [id, selectedEntityParentIds, setExpanded])
+
+  useEffect(
+    () => onExpandFolder(id, () => setExpanded(true)),
+    [id, setExpanded]
+  )
 
   const handleExpandCollapseClick = useCallback(() => {
     // while filtering every folder is shown open; leave the saved state alone

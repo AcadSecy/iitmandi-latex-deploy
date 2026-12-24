@@ -35,6 +35,18 @@ describe('<FileTreeCreateNameInput/> errors', function () {
     expect(screen.queryByText(NAME_IN_USE)).to.be.null
   })
 
+  it('says that a name is too long, and not that it has wrong characters', function () {
+    renderInput('main.tex')
+    type(`${'a'.repeat(147)}.tex`)
+    screen.getByText(
+      'This name is too long. A name can have at most 150 characters.'
+    )
+    expect(screen.queryByText(INVALID_NAME)).to.be.null
+
+    type(`${'a'.repeat(146)}.tex`)
+    expect(screen.queryByText(/too long/)).to.be.null
+  })
+
   it('shows the error again when the next attempt fails too', function () {
     const { failWith } = renderInput('main.tex')
     failWith(new DuplicateFilenameError())
