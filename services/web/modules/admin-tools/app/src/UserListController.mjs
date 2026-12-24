@@ -534,11 +534,38 @@ async function _suspendUser(userId, auditLog) {
   }
 }
 
+// What the admin pages can change about a person. Everything else in the user's
+// record has its own page or is set by the server.
+const UPDATABLE_FIELDS = {
+  firstName: 'string',
+  lastName: 'string',
+  email: 'string',
+  isAdmin: 'boolean',
+  suspended: 'boolean',
+}
+
+function _isValidUserUpdate(body) {
+  return (
+    body != null &&
+    typeof body === 'object' &&
+    !Array.isArray(body) &&
+    Object.entries(body).every(
+      ([key, value]) =>
+        Object.hasOwn(UPDATABLE_FIELDS, key) &&
+        typeof value === UPDATABLE_FIELDS[key]
+    )
+  )
+}
+
 async function updateUser(req, res, next) {
   const userId = req.params.userId
   const actorUserId = SessionManager.getLoggedInUserId(req.session)
   req.logger.addFields({ actorUserId })
   const { body } = req
+
+  if (!_isValidUserUpdate(body)) {
+    return HttpErrorHandler.unprocessableEntity(req, res, 'invalid user update')
+  }
 
   const updatesInput = { ...body }
   if ('firstName' in updatesInput) {
