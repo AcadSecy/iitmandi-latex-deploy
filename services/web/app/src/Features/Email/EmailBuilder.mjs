@@ -8,6 +8,12 @@ import SpamSafe from './SpamSafe.mjs'
 import ctaEmailBody from './Bodies/cta-email.mjs'
 import NoCTAEmailBody from './Bodies/NoCTAEmailBody.mjs'
 
+const TIME_ZONE = 'Asia/Kolkata'
+
+function _time(date, timeZone) {
+  return date.toLocaleTimeString('en-GB', { timeZone, timeStyle: 'short' })
+}
+
 function _emailBodyPlainText(content, opts, ctaEmail) {
   let emailBody = `${content.greeting(opts, true)}`
   emailBody += `\r\n\r\n`
@@ -148,9 +154,12 @@ function buildEmail(templateName, opts) {
     ? template.footerMessage(opts)
     : ''
   return {
-    subject: template.subject(opts),
+    // Names in the subject and in the messages are escaped for HTML
+    subject: _.unescape(template.subject(opts)),
     html: template.layout(opts),
-    text: template.plainTextTemplate && template.plainTextTemplate(opts),
+    text:
+      template.plainTextTemplate &&
+      _.unescape(template.plainTextTemplate(opts)),
   }
 }
 
@@ -723,9 +732,7 @@ templates.problemReport = NoCTAEmailTemplate({
   },
   message(opts, isPlainText) {
     const show = text =>
-      isPlainText
-        ? text.replace(/\n/g, '\r\n')
-        : _.escape(text).replace(/\n/g, '<br>')
+      _.escape(text).replace(/\n/g, isPlainText ? '\r\n' : '<br>')
     const { page, version, browser } = opts.details
     return [
       show(
@@ -972,8 +979,12 @@ templates.securityAlert = NoCTAEmailTemplate({
     return opts.action.charAt(0).toUpperCase() + opts.action.slice(1)
   },
   message(opts, isPlainText) {
-    const dateFormatted = moment().format('dddd D MMMM YYYY')
-    const timeFormatted = moment().format('HH:mm')
+    const now = new Date()
+    const dateFormatted = now.toLocaleDateString('en-GB', {
+      timeZone: TIME_ZONE,
+      dateStyle: 'full',
+    })
+    const timeFormatted = _time(now, TIME_ZONE)
     const helpLink = EmailMessageHelper.displayLink(
       'quick guide',
       `${settings.siteUrl}/learn/how-to/Keeping_your_account_secure`,
@@ -993,7 +1004,7 @@ templates.securityAlert = NoCTAEmailTemplate({
     })
 
     return [
-      `We are writing to let you know that ${actionDescribed} on ${dateFormatted} at ${timeFormatted} GMT.`,
+      `We are writing to let you know that ${actionDescribed} on ${dateFormatted} at ${timeFormatted} Indian time (${_time(now, 'UTC')} GMT).`,
       ...message,
       `If this was you, you can ignore this email.`,
       `If this was not you, we recommend getting in touch with our support team at ${settings.adminEmail} to report this as potentially suspicious activity on your account.`,

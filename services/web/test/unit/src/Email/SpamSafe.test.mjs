@@ -79,4 +79,43 @@ describe('SpamSafe', function () {
       SpamSafe.safeEmail('sendME$$$@iAmAprince.com', 'A collaborator')
     ).to.equal('A collaborator')
   })
+
+  it('accepts names in Indian scripts', function () {
+    for (const name of [
+      'थीसिस अध्याय एक',
+      'தமிழ் ஆய்வு',
+      'ગુજરાતી લેખ',
+      'বাংলা প্রবন্ধ',
+      'क्\u200dषेत्र रिपोर्ट',
+    ]) {
+      expect(SpamSafe.isSafeProjectName(name), name).to.equal(true)
+      expect(SpamSafe.isSafeUserName(name), name).to.equal(true)
+    }
+  })
+
+  it('accepts names with initials and long names of people', function () {
+    expect(SpamSafe.isSafeUserName('Dr. A. Kumar')).to.equal(true)
+    expect(
+      SpamSafe.isSafeUserName('Venkata Satyanarayana Ramachandran Iyer')
+    ).to.equal(true)
+    expect(SpamSafe.isSafeUserName('Visit haxx0red.co. in')).to.equal(false)
+  })
+
+  it('accepts course numbers and years, but no long numbers', function () {
+    expect(SpamSafe.isSafeProjectName('CS301 Assignment 2 (2026)')).to.equal(
+      true
+    )
+    expect(SpamSafe.isSafeProjectName('call 98765 43210')).to.equal(false)
+    expect(SpamSafe.isSafeProjectName('group 12-34-56')).to.equal(false)
+  })
+
+  it('refuses a new line in a name', function () {
+    expect(SpamSafe.isSafeProjectName('a\r\nb')).to.equal(false)
+  })
+
+  it('accepts a long address of an institute', function () {
+    expect(
+      SpamSafe.isSafeEmail('firstname_lastname@students.example.ac.in')
+    ).to.equal(true)
+  })
 })
