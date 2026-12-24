@@ -55,7 +55,7 @@ function SortByDropdown() {
         id="projects-sort-dropdown"
         className="pe-0 mb-0 btn-transparent"
         size="sm"
-        aria-label={t('sort_projects')}
+        aria-label={t('sort_users')}
       >
         <span className="text-truncate" aria-hidden>
           {title}

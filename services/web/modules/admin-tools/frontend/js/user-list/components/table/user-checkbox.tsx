@@ -28,7 +28,7 @@ export const UserCheckbox = memo<{ userId: string; userName: string }>(
         onChange={handleCheckboxChange}
         checked={selectedUserIds.has(userId)}
         disabled={isSelf}
-        aria-label={t('select_user', { user: userName })}
+        aria-label={t('select_named_user', { user: userName })}
         data-user-id={userId}
       />
     )
