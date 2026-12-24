@@ -136,7 +136,10 @@ async function getContentAtVersion(req, res, next) {
   try {
     snapshot = await getSnapshotAtVersion(projectId, version)
   } catch (err) {
-    if (err instanceof Chunk.NotFoundError) {
+    if (
+      err instanceof Chunk.NotFoundError &&
+      !(err instanceof Chunk.NotPersistedError)
+    ) {
       return render.notFound(res)
     }
     throw err
@@ -211,7 +214,10 @@ async function getHistory(req, res, next) {
     const chunkResponse = new ChunkResponse(chunk)
     res.json(chunkResponse.toRaw())
   } catch (err) {
-    if (err instanceof Chunk.NotFoundError) {
+    if (
+      err instanceof Chunk.NotFoundError &&
+      !(err instanceof Chunk.NotPersistedError)
+    ) {
       render.notFound(res)
     } else {
       throw err

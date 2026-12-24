@@ -271,6 +271,45 @@ describe('index', function () {
       expect(results[0].reason.message).to.equal('redis is away')
       expect(results[1].status).to.equal('fulfilled')
     })
+
+    it('should not wake queued waiters immediately when releaseLock fails', async function () {
+      this.locker.LOCK_TEST_INTERVAL = 80
+      const lockValue = await this.locker.promises.getLock('id-1')
+      const waiters = Promise.allSettled([
+        this.work('id-1', 0),
+        this.work('id-1', 0),
+      ])
+      await new Promise(resolve => setTimeout(resolve, 15))
+      const setsBefore = this.rclient.set.callCount
+      const workingEval = this.rclient.eval
+      this.rclient.eval = (...args) => {
+        this.rclient.eval = workingEval
+        setImmediate(() => args.at(-1)(new Error('eval failed')))
+      }
+      await assert.rejects(
+        () => this.locker.promises.releaseLock('id-1', lockValue),
+        { message: 'eval failed' }
+      )
+      await new Promise(resolve => setTimeout(resolve, 20))
+      expect(this.rclient.set.callCount).to.equal(setsBefore)
+      this.store.delete('lock:id-1')
+      const results = await waiters
+      expect(results[0].status).to.equal('fulfilled')
+      expect(results[1].status).to.equal('fulfilled')
+    })
+
+    it('should not deadlock the queue when rclient.set throws synchronously', async function () {
+      const working = this.rclient.set
+      this.rclient.set = () => {
+        this.rclient.set = working
+        throw new Error('sync set error')
+      }
+      await assert.rejects(() => this.locker.promises.getLock('id-1'), {
+        message: 'sync set error',
+      })
+      expect(this.locker.queues.size).to.equal(0)
+      await this.work('id-1', 0)
+    })
   })
 
   describe('redis-sentinel', function () {

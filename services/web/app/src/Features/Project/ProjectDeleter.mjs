@@ -190,6 +190,7 @@ async function untrashProject(projectId, userId) {
 }
 
 async function deleteProject(projectId, options = {}) {
+  let blocked = false
   try {
     const project = await Project.findOne({ _id: projectId }).exec()
     if (!project) {
@@ -200,6 +201,7 @@ async function deleteProject(projectId, options = {}) {
     // are back, the project is gone and they say so.
     EditorRealTimeController.emitToRoom(projectId, 'project:deleted')
 
+    blocked = true
     try {
       // flushProjectToMongoAndDelete performs flush to mongo and history.
       // From here on, edits that are still under way are turned down.
@@ -291,6 +293,7 @@ async function deleteProject(projectId, options = {}) {
     )
 
     await Project.deleteOne({ _id: projectId }).exec()
+    blocked = false
 
     // and those who were back before that
     EditorRealTimeController.emitToRoom(projectId, 'project:deleted')
@@ -311,10 +314,14 @@ async function deleteProject(projectId, options = {}) {
     }
   } catch (err) {
     logger.warn({ err }, 'problem deleting project')
-    // The project is still there and can be edited on
-    DocumentUpdaterHandler.promises.unblockProject(projectId).catch(err => {
-      logger.warn({ err, projectId }, 'failed to unblock project')
-    })
+    if (blocked) {
+      // The project is still there and can be edited on
+      try {
+        await DocumentUpdaterHandler.promises.unblockProject(projectId)
+      } catch (unblockErr) {
+        logger.warn({ err: unblockErr, projectId }, 'failed to unblock project')
+      }
+    }
     throw err
   }
 }
@@ -366,9 +373,11 @@ async function undeleteProject(projectId, options = {}) {
 
   await db.projects.insertOne(restored)
   // deleteProject() blocked it, in case it was deleted a moment ago
-  DocumentUpdaterHandler.promises.unblockProject(projectId).catch(err => {
+  try {
+    await DocumentUpdaterHandler.promises.unblockProject(projectId)
+  } catch (err) {
     logger.warn({ err, projectId }, 'failed to unblock project')
-  })
+  }
   await DeletedProject.deleteOne({ _id: deletedProject._id }).exec()
   return restored
 }

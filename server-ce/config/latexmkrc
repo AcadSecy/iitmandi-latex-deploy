@@ -166,13 +166,18 @@ sub copy_font_index {
     return 0 if !-d "$system/$names" || -w "$system/$names" || -d "$own/$names";
     require File::Copy;
     require File::Path;
-    eval {
+    my $copied = eval {
         File::Path::make_path("$own/$names");
         for my $file (glob("'$system/$names'/*")) {
-            File::Copy::copy($file, "$own/$names/");
+            File::Copy::copy($file, "$own/$names/") or die "$file: $!\n";
         }
         1;
-    } or warn "Could not copy the font index: $@";
+    };
+    if (!$copied) {
+        # A part of the index is worse than none: LuaLaTeX then makes its own
+        warn "Could not copy the font index: $@";
+        eval { File::Path::remove_tree("$own/$names") };
+    }
     return 0;
 }
 

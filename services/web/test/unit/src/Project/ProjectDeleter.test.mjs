@@ -437,6 +437,45 @@ describe('ProjectDeleter', function () {
       )
     })
 
+    it('should not unblock a project that was not found', async function (ctx) {
+      ctx.ProjectMock.restore()
+      ctx.ProjectMock = sinon.mock(Project)
+      ctx.ProjectMock.expects('findOne')
+        .withArgs({ _id: ctx.project._id })
+        .chain('exec')
+        .resolves(null)
+
+      await expect(
+        ctx.ProjectDeleter.promises.deleteProject(ctx.project._id)
+      ).to.be.rejectedWith(Errors.NotFoundError, 'project not found')
+      sinon.assert.notCalled(ctx.DocumentUpdaterHandler.promises.unblockProject)
+    })
+
+    it('should wait for unblock before rejecting when deletion fails after blocking', async function (ctx) {
+      ctx.DeletedProjectMock.expects('updateOne').rejects(new Error('no mongo'))
+      let resolveUnblock
+      ctx.DocumentUpdaterHandler.promises.unblockProject.returns(
+        new Promise(resolve => {
+          resolveUnblock = resolve
+        })
+      )
+      let rejected = false
+      const promise = ctx.ProjectDeleter.promises
+        .deleteProject(ctx.project._id)
+        .catch(() => {
+          rejected = true
+        })
+      await new Promise(resolve => setImmediate(resolve))
+      expect(rejected).to.equal(false)
+      sinon.assert.calledWith(
+        ctx.DocumentUpdaterHandler.promises.unblockProject,
+        ctx.project._id
+      )
+      resolveUnblock()
+      await promise
+      expect(rejected).to.equal(true)
+    })
+
     it('should flush docs out of mongo', async function (ctx) {
       ctx.ProjectMock.expects('deleteOne').chain('exec').resolves()
       ctx.DeletedProjectMock.expects('updateOne').resolves()
@@ -970,6 +1009,40 @@ describe('ProjectDeleter', function () {
 
       await ctx.ProjectDeleter.promises.undeleteProject(ctx.project._id)
       ctx.DeletedProjectMock.verify()
+    })
+
+    it('should wait for unblock before finishing restore', async function (ctx) {
+      let resolveUnblock
+      ctx.DocumentUpdaterHandler.promises.unblockProject.returns(
+        new Promise(resolve => {
+          resolveUnblock = resolve
+        })
+      )
+      let done = false
+      const promise = ctx.ProjectDeleter.promises
+        .undeleteProject(ctx.project._id)
+        .then(() => {
+          done = true
+        })
+      await new Promise(resolve => setImmediate(resolve))
+      expect(done).to.equal(false)
+      sinon.assert.calledWith(
+        ctx.DocumentUpdaterHandler.promises.unblockProject,
+        ctx.project._id
+      )
+      resolveUnblock()
+      await promise
+      expect(done).to.equal(true)
+    })
+
+    it('should still restore the project when unblock fails', async function (ctx) {
+      ctx.DocumentUpdaterHandler.promises.unblockProject.rejects(
+        new Error('docupdater down')
+      )
+      const restored = await ctx.ProjectDeleter.promises.undeleteProject(
+        ctx.project._id
+      )
+      expect(restored._id).to.deep.equal(ctx.project._id)
     })
   })
 })

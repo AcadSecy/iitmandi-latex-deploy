@@ -217,20 +217,29 @@ module.exports = class RedisLocker {
       }
       waiter.asking = true
       waiter.askAgain = false
-      this.tryLock(id, (error, gotLock, lockValue) => {
-        waiter.asking = false
-        if (error != null) {
+      try {
+        this.tryLock(id, (error, gotLock, lockValue) => {
+          waiter.asking = false
+          if (error != null) {
+            finish(error)
+          } else if (gotLock) {
+            finish(null, lockValue)
+          } else if (waiter.expired) {
+            timeout()
+          } else if (waiter.askAgain) {
+            waiter.attempt()
+          } else {
+            waiter.poll()
+          }
+        })
+      } catch (error) {
+        if (waiter.asking) {
+          waiter.asking = false
           finish(error)
-        } else if (gotLock) {
-          finish(null, lockValue)
-        } else if (waiter.expired) {
-          timeout()
-        } else if (waiter.askAgain) {
-          waiter.attempt()
         } else {
-          waiter.poll()
+          throw error
         }
-      })
+      }
     }
 
     waiter.expiryTimer = setTimeout(() => {
@@ -320,7 +329,9 @@ module.exports = class RedisLocker {
   releaseLock(id, lockValue, callback) {
     const key = this.getKey(id)
     this.rclient.eval(UNLOCK_SCRIPT, 1, key, lockValue, (err, result) => {
-      this.queues.get(key)?.[0].attempt()
+      if (err == null) {
+        this.queues.get(key)?.[0].attempt()
+      }
       if (err != null) {
         return callback(err)
       } else if (result != null && result !== 1) {

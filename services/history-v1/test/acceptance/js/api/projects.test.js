@@ -14,6 +14,7 @@ const testFiles = require('../storage/support/test_files')
 const {
   zipStore,
   BlobStore,
+  historyStore,
   persistChanges,
   redisBuffer,
 } = require('../../../../storage')
@@ -30,6 +31,7 @@ const {
   File,
   Snapshot,
   Change,
+  Chunk,
   AddFileOperation,
   EditFileOperation,
   TextOperation,
@@ -577,6 +579,49 @@ describe('project controller', function () {
             version: 99,
           })
         ).to.be.rejectedWith('request failed with status 404')
+      })
+
+      it('returns 500 when the chunk file is missing from storage', async function () {
+        const stub = sinon
+          .stub(historyStore, 'loadRaw')
+          .rejects(new Chunk.NotPersistedError(projectId))
+        try {
+          await expect(
+            testServer.basicAuthClient.apis.Project.getContentAtVersion({
+              project_id: projectId,
+              version: 1,
+            })
+          ).to.be.rejectedWith('request failed with status 500')
+        } finally {
+          stub.restore()
+        }
+      })
+    })
+
+    describe('getHistory', function () {
+      it('returns 404 for a version that does not exist', async function () {
+        await expect(
+          testServer.basicAuthClient.apis.Project.getHistory({
+            project_id: projectId,
+            version: 99,
+          })
+        ).to.be.rejectedWith('request failed with status 404')
+      })
+
+      it('returns 500 when the chunk file is missing from storage', async function () {
+        const stub = sinon
+          .stub(historyStore, 'loadRaw')
+          .rejects(new Chunk.NotPersistedError(projectId))
+        try {
+          await expect(
+            testServer.basicAuthClient.apis.Project.getHistory({
+              project_id: projectId,
+              version: 1,
+            })
+          ).to.be.rejectedWith('request failed with status 500')
+        } finally {
+          stub.restore()
+        }
       })
     })
 

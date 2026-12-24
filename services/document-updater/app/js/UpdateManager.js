@@ -82,6 +82,7 @@ const UpdateManager = {
     if (updates.length === 0) {
       return
     }
+    /** @type {Error | undefined} */
     let firstError
     for (const update of updates) {
       const docId = update.doc
@@ -93,7 +94,7 @@ const UpdateManager = {
         }
       } catch (err) {
         logger.debug({ err, projectId, docId }, 'error applying update')
-        firstError ??= err
+        firstError ??= err instanceof Error ? err : new Error(String(err))
       }
       profile.log('applyProjectUpdate')
     }
