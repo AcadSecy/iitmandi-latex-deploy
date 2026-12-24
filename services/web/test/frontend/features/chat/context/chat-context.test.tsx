@@ -16,6 +16,8 @@ import {
   EditorProviders,
   EditorProvidersProps,
 } from '../../../helpers/editor-providers'
+import { useRailContext } from '@/features/ide-react/context/rail-context'
+import { useLayoutContext } from '@/shared/context/layout-context'
 import { User, UserId } from '@ol-types/user'
 import { Socket } from '@/features/ide-react/connection/types/socket'
 
@@ -1063,6 +1065,47 @@ describe('ChatContext', function () {
       result.current.markMessagesAsRead()
 
       expect(result.current.unreadMessageCount).to.equal(0)
+    })
+
+    it('counts a message as read on a phone only while the Chat tab is shown', async function () {
+      const socket = new SocketIOMock()
+      const { result } = renderHook(
+        () => ({
+          chat: useChatContext(),
+          layout: useLayoutContext(),
+          rail: useRailContext(),
+        }),
+        {
+          wrapper: ({ children }) => (
+            <EditorProviders socket={socket as any as Socket}>
+              {children}
+            </EditorProviders>
+          ),
+        }
+      )
+      const receive = (id: string) =>
+        socket.emitToClient('new-chat-message', {
+          id,
+          content: 'new message',
+          timestamp: Date.now(),
+          user,
+        })
+
+      // the chat was left open on a computer, and a phone does not show it
+      act(() => {
+        result.current.rail.openTab('chat')
+        result.current.layout.setMobilePane('code')
+      })
+      act(() => {
+        window.dispatchEvent(new Event('focus'))
+        receive('msg_1')
+      })
+      expect(result.current.chat.unreadMessageCount).to.equal(1)
+
+      act(() => result.current.layout.setMobilePane('chat'))
+      await waitFor(() => {
+        expect(result.current.chat.unreadMessageCount).to.equal(0)
+      })
     })
   })
 })

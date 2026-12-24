@@ -1,7 +1,7 @@
 import { FC, RefObject, useCallback, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Nav, TabContainer } from 'react-bootstrap'
-import { useLayoutContext } from '@/shared/context/layout-context'
+import { MobilePane, useLayoutContext } from '@/shared/context/layout-context'
 import {
   RailTabKey,
   useRailContext,
@@ -13,6 +13,7 @@ import getMeta from '@/utils/meta'
 import classNames from 'classnames'
 import IntegrationsPanel from '@/features/integrations-panel/integrations-panel'
 import { useChatContext } from '@/features/chat/context/chat-context'
+import { useChatAvailable } from '@/features/chat/hooks/use-chat-available'
 import { useEditorAnalytics } from '@/shared/hooks/use-editor-analytics'
 import {
   FullProjectSearchPanel,
@@ -32,7 +33,6 @@ import RailOverflowDropdown from './rail-overflow-dropdown'
 import useRailOverflow from '@/features/ide-react/hooks/use-rail-overflow'
 import importOverleafModules from '../../../../../macros/import-overleaf-module.macro'
 import { shouldIncludeElement } from '@/features/ide-react/util/rail-utils'
-import { useEditorContext } from '@/shared/context/editor-context'
 import useEventListener from '@/shared/hooks/use-event-listener'
 
 const moduleRailEntries = (
@@ -64,16 +64,15 @@ const moduleRailActions = (
 ).map(({ import: { default: action } }) => action)
 
 export const RailLayout = ({
-  mobileLayout = false,
+  mobilePane,
 }: {
-  mobileLayout?: boolean
+  mobilePane?: MobilePane
 }) => {
   const { sendEvent } = useEditorAnalytics()
   const { t } = useTranslation()
   const { selectedTab, openTab, isOpen, setIsOpen, togglePane, selectTab } =
     useRailContext()
   const { features } = useProjectContext()
-  const { isRestrictedTokenMember } = useEditorContext()
   const gitBridgeEnabled = getMeta('ol-gitBridgeEnabled')
   const { isOverleaf, githubSyncEnabled, zoteroEnabled } = getMeta('ol-ExposedSettings')
 
@@ -82,6 +81,11 @@ export const RailLayout = ({
   const { markMessagesAsRead } = useChatContext()
 
   const isHistoryView = view === 'history'
+  const chatAvailable = useChatAvailable()
+
+  // A phone shows one pane at a time, whatever is selected in the hidden rail
+  const mobileTab = mobilePane === 'chat' ? 'chat' : 'file-tree'
+  const activeTab = mobilePane ? mobileTab : selectedTab
 
   useEventListener(
     'ui:select-rail-tab',
@@ -139,9 +143,7 @@ export const RailLayout = ({
         component: <ChatPane />,
         indicator: <ChatIndicator />,
         title: t('chat'),
-        hide:
-          !getMeta('ol-capabilities')?.includes('chat') ||
-          isRestrictedTokenMember,
+        hide: !chatAvailable,
       },
       ...moduleRailEntries,
     ],
@@ -149,7 +151,7 @@ export const RailLayout = ({
       t,
       features.trackChangesVisible,
       view,
-      isRestrictedTokenMember,
+      chatAvailable,
       isOverleaf,
       gitBridgeEnabled,
       githubSyncEnabled,
@@ -269,7 +271,7 @@ export const RailLayout = ({
       mountOnEnter // Only render when necessary (so that we can lazy load tab content)
       unmountOnExit={false} // TODO: Should we unmount the tabs when they're not used?
       transition={false}
-      activeKey={mobileLayout ? 'file-tree' : selectedTab}
+      activeKey={activeTab}
       onSelect={onTabSelect}
       id="ide-rail-tabs"
     >
