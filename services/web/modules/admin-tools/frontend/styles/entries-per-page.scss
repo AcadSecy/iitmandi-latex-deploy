@@ -1,5 +1,8 @@
 .entries-per-page-toggle {
   cursor: pointer;
+  border: 0;
+  color: inherit;
+  font: inherit;
   background-color: var(--bg-light-tertiary);
   padding: 0 var(--spacing-02);
   border-radius: var(--border-radius-medium);

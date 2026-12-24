@@ -34,7 +34,8 @@ export default function ProjectListSummary() {
           <OLDropdown>
 
             <OLDropdownToggle
-              as="span"
+              as="button"
+              type="button"
               className="entries-per-page-toggle"
             >
               {projectsPerPage}

@@ -33,7 +33,8 @@ export default function UserListSummary() {
           <OLDropdown>
 
             <OLDropdownToggle
-              as="span"
+              as="button"
+              type="button"
               className="entries-per-page-toggle"
             >
               {usersPerPage}
