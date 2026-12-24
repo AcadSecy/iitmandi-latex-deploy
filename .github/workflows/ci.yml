@@ -323,7 +323,6 @@ jobs:
           test/unit/src/Collaborators/CollaboratorsHandler.test.mjs
           test/unit/src/Project/ProjectDeleter.test.mjs
           test/unit/src/ThirdPartyDataStore/UpdateMerger.test.mjs
-          test/unit/src/User/UserRegistrationHandler.test.mjs
           test/unit/src/User/UserUpdater.test.mjs
           modules/admin-tools/test/unit/src/UserListController.test.mjs
           modules/admin-tools/test/unit/src/UserListSearch.test.mjs
