@@ -249,8 +249,23 @@ def undo_cut_off_attempt():
         installing = IMAGE + ":" + attempt["commit"]
     except (OSError, ValueError, KeyError, TypeError):
         return None
+    try:
+        last = json.loads((STATE / "last-success.json").read_text())
+    except (OSError, ValueError, TypeError):
+        last = None
+    if (isinstance(last, dict)
+            and last.get("commit") == attempt["commit"]
+            and last.get("config_backup") == attempt["config_backup"]):
+        (STATE / "attempt.json").unlink(missing_ok=True)
+        return None  # finished; cut off only before removing attempt.json
+    if not attempt["config_backup"] or not backup.is_dir():
+        return None
     before = env(backup / ".env").get("LATEX_IMAGE")
-    if not before or env(COMPOSE / ".env").get("LATEX_IMAGE") not in (installing, before):
+    current_image = env(COMPOSE / ".env").get("LATEX_IMAGE")
+    if before:
+        if current_image not in (installing, before):
+            return None  # someone has set up another version by hand since
+    elif current_image not in (installing, None):
         return None  # someone has set up another version by hand since
     print("the last deployment was cut off; starting again from " + backup.parent.name, flush=True)
     restore_configuration(backup)
@@ -371,7 +386,8 @@ def deploy(commit=None):
             cut_off = undo_cut_off_attempt()
             if cut_off:
                 current = env(COMPOSE / ".env")
-                previous_base = cut_off.get("compile_image") or previous_base
+                if isinstance(cut_off.get("compile_image"), str):
+                    previous_base = cut_off["compile_image"]
             backup = Path(tempfile.mkdtemp(prefix=time.strftime("before-%Y%m%d-%H%M%S-"),
                                            dir=STATE)) / "compose"
             shutil.copytree(COMPOSE, backup)

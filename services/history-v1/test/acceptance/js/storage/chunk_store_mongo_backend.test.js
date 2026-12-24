@@ -58,8 +58,9 @@ describe('chunk store Mongo backend', function () {
       const oldChunks = await backend.getOldChunksBatch(100, 0)
       expect(oldChunks).to.deep.equal([{ projectId, chunkId }])
 
-      await expect(backend.confirmCreate(projectId, chunk, chunkId)).to.be
-        .rejected
+      await expect(
+        backend.confirmCreate(projectId, chunk, chunkId)
+      ).to.be.rejectedWith('pending chunk not found')
     })
   })
 

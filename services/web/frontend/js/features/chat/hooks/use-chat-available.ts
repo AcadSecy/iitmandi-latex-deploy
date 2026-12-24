@@ -5,6 +5,7 @@ export function useChatAvailable(): boolean {
   const { isRestrictedTokenMember } = useEditorContext()
   return (
     Boolean(getMeta('ol-capabilities')?.includes('chat')) &&
-    !isRestrictedTokenMember
+    !isRestrictedTokenMember &&
+    !getMeta('ol-anonymous')
   )
 }

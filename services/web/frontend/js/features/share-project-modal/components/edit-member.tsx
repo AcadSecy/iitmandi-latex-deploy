@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { useShareProjectContext } from './share-project-modal'
 import TransferOwnershipModal from './transfer-ownership-modal'
@@ -57,15 +57,26 @@ export default function EditMember({
   const [privilegeChangePending, setPrivilegeChangePending] = useState(false)
   const { t } = useTranslation()
 
-  // update the local state if the member's privileges change externally
-  useEffect(() => {
-    setPrivileges(member.privileges)
-  }, [member.privileges])
-
   const { monitorRequest, setSuccessActionMessage } = useShareProjectContext()
   const { projectId, project, updateProject, features } = useProjectContext()
   const { members, invites } = project || {}
   const user = useUserContext()
+
+  // Keep the latest saved props and request counter so slow or overlapping
+  // requests never revert to stale privileges or clobber a newer change
+  const latestPrivilegesRef = useRef<PermissionsOption>(member.privileges)
+  const latestMembersRef = useRef(members)
+  const latestRequestIdRef = useRef(0)
+
+  // update the local state if the member's privileges change externally
+  useEffect(() => {
+    latestPrivilegesRef.current = member.privileges
+    setPrivileges(member.privileges)
+  }, [member.privileges])
+
+  useEffect(() => {
+    latestMembersRef.current = members
+  }, [members])
 
   // Immediately commit this change if it's lower impact (eg. editor > viewer)
   // but show a confirmation button for removing access
@@ -84,10 +95,12 @@ export default function EditMember({
     }
   }
 
-  // The dialog shows the error, and the person still has the access from before
-  function showSavedPrivileges(error: unknown) {
+  // The dialog shows the error, and the person still has the saved access
+  function showSavedPrivileges(error: unknown, requestId: number) {
     debugConsole.error(error)
-    setPrivileges(member.privileges)
+    if (requestId === latestRequestIdRef.current) {
+      setPrivileges(latestPrivilegesRef.current)
+    }
   }
 
   function shouldWarnMember() {
@@ -98,6 +111,7 @@ export default function EditMember({
   }
 
   function commitPrivilegeChange(newPrivileges: PermissionsOption) {
+    const requestId = ++latestRequestIdRef.current
     setPrivileges(newPrivileges)
     setPrivilegeChangePending(false)
 
@@ -107,7 +121,9 @@ export default function EditMember({
       monitorRequest(() => removeMemberFromProject(projectId, member))
         .then(() => {
           const updatedMembers =
-            members?.filter(existing => existing !== member) || []
+            latestMembersRef.current?.filter(
+              existing => existing._id !== member._id
+            ) || []
           updateProject({
             members: updatedMembers,
           })
@@ -117,7 +133,7 @@ export default function EditMember({
             current_invites_amount: invites?.length || 0,
           })
         })
-        .catch(showSavedPrivileges)
+        .catch(error => showSavedPrivileges(error, requestId))
     } else if (
       newPrivileges === 'readAndWrite' ||
       newPrivileges === 'review' ||
@@ -129,9 +145,14 @@ export default function EditMember({
         })
       )
         .then(() => {
+          // saved, also when a newer change is already on its way
+          latestPrivilegesRef.current = newPrivileges
+          if (requestId !== latestRequestIdRef.current) {
+            return
+          }
           updateProject({
             members:
-              members?.map(
+              latestMembersRef.current?.map(
                 (item): ProjectMember =>
                   item._id === member._id
                     ? { ...item, privileges: newPrivileges }
@@ -140,7 +161,7 @@ export default function EditMember({
           })
           setSuccessActionMessage(t('access_updated'))
         })
-        .catch(showSavedPrivileges)
+        .catch(error => showSavedPrivileges(error, requestId))
     }
   }
 
@@ -341,7 +362,10 @@ export default function EditMember({
             }}
           >
             <ChangePrivilegesActions
-              handleReset={() => setPrivileges(member.privileges)}
+              handleReset={() => {
+                setPrivileges(member.privileges)
+                setPrivilegeChangePending(false)
+              }}
             />
           </form>
         )}
@@ -433,7 +457,10 @@ export default function EditMember({
 
           {confirmRemoval && (
             <ChangePrivilegesActions
-              handleReset={() => setPrivileges(member.privileges)}
+              handleReset={() => {
+                setPrivileges(member.privileges)
+                setPrivilegeChangePending(false)
+              }}
             />
           )}
         </OLCol>

@@ -1,6 +1,7 @@
 // Disable prop type checks for test harnesses
 /* eslint-disable react/prop-types */
 
+import { ReactNode } from 'react'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { expect } from 'chai'
 import sinon from 'sinon'
@@ -10,6 +11,7 @@ import {
   useChatContext,
   ServerMessageEntry,
 } from '@/features/chat/context/chat-context'
+import { useChatAvailable } from '@/features/chat/hooks/use-chat-available'
 import { stubMathJax, tearDownMathJaxStubs } from '../components/stubs'
 import { SocketIOMock } from '@/ide/connection/SocketIoShim'
 import {
@@ -857,6 +859,35 @@ describe('ChatContext', function () {
       ).to.have.length(0)
     })
 
+    it('does not fetch messages or subscribe for an anonymous viewer even without restricted token status', function () {
+      const anonymous: User = { id: null as any, email: '' }
+      const hadAnonymous = window.metaAttributesCache.has('ol-anonymous')
+      const previousAnonymous = window.metaAttributesCache.get('ol-anonymous')
+      window.metaAttributesCache.set('ol-anonymous', true)
+      const onSpy = sinon.spy(socket as any, 'on')
+      try {
+        renderChatContextHook({
+          user: anonymous,
+          socket: socket as any as Socket,
+          isRestrictedTokenMember: false,
+        })
+        // EditorProviders resets ol-capabilities; keep ol-anonymous set to true
+        expect(window.metaAttributesCache.get('ol-anonymous')).to.equal(true)
+        reconnect()
+        expect(
+          fetchMock.callHistory.calls('express:/project/:projectId/messages')
+        ).to.have.length(0)
+        expect(onSpy.calledWith('new-chat-message')).to.equal(false)
+      } finally {
+        onSpy.restore()
+        if (hadAnonymous) {
+          window.metaAttributesCache.set('ol-anonymous', previousAnonymous)
+        } else {
+          window.metaAttributesCache.delete('ol-anonymous')
+        }
+      }
+    })
+
     it('does not duplicate older messages loaded while a refresh is in flight', async function () {
       onServer = range(1, 100)
       const result = await loadChat()
@@ -1106,6 +1137,108 @@ describe('ChatContext', function () {
       await waitFor(() => {
         expect(result.current.chat.unreadMessageCount).to.equal(0)
       })
+
+      // message arriving while the Chat tab is already open on a phone is read
+      act(() => receive('msg_2'))
+      await waitFor(() => {
+        expect(result.current.chat.unreadMessageCount).to.equal(0)
+      })
+
+      // leaving the phone Chat tab for history counts new messages as unread
+      act(() => {
+        result.current.layout.setView('history')
+        receive('msg_3')
+      })
+      expect(result.current.chat.unreadMessageCount).to.equal(1)
+
+      // returning from history to the open Chat tab marks it read
+      act(() => result.current.layout.setMobilePane('chat'))
+      act(() => result.current.layout.setView('editor'))
+      await waitFor(() => {
+        expect(result.current.chat.unreadMessageCount).to.equal(0)
+      })
+
+      // switching from phone with Chat open to wide layout with file tree open
+      act(() => {
+        result.current.layout.setMobilePane('chat')
+        result.current.rail.openTab('file-tree')
+      })
+      act(() => {
+        result.current.layout.setMobilePane(null)
+        receive('msg_4')
+      })
+      expect(result.current.chat.unreadMessageCount).to.equal(1)
+
+      // switching back to phone with Chat remembered clears unread messages
+      act(() => result.current.layout.setMobilePane('chat'))
+      await waitFor(() => {
+        expect(result.current.chat.unreadMessageCount).to.equal(0)
+      })
+    })
+  })
+
+  describe('useChatAvailable', function () {
+    it('hides chat when disabled, restricted, or anonymous', function () {
+      const hadAnonymous = window.metaAttributesCache.has('ol-anonymous')
+      const previousAnonymous = window.metaAttributesCache.get('ol-anonymous')
+      const hadCapabilities = window.metaAttributesCache.has('ol-capabilities')
+      const previousCapabilities =
+        window.metaAttributesCache.get('ol-capabilities')
+
+      const renderAvailable = (isRestrictedTokenMember = false) =>
+        renderHook(() => useChatAvailable(), {
+          // eslint-disable-next-line react/display-name
+          wrapper: ({ children }) => (
+            <EditorProviders isRestrictedTokenMember={isRestrictedTokenMember}>
+              {children}
+            </EditorProviders>
+          ),
+        })
+
+      try {
+        window.metaAttributesCache.set('ol-anonymous', false)
+        expect(renderAvailable(false).result.current).to.equal(true)
+        expect(renderAvailable(true).result.current).to.equal(false)
+
+        window.metaAttributesCache.set('ol-anonymous', true)
+        expect(renderAvailable(false).result.current).to.equal(false)
+
+        window.metaAttributesCache.set('ol-anonymous', false)
+        const SetCapabilities = ({
+          capabilities,
+          children,
+        }: {
+          capabilities: Array<'dropbox' | 'chat' | 'use-ai' | 'link-sharing'>
+          children?: ReactNode
+        }) => {
+          window.metaAttributesCache.set('ol-capabilities', capabilities)
+          return <>{children}</>
+        }
+
+        const disabledResult = renderHook(() => useChatAvailable(), {
+          // eslint-disable-next-line react/display-name
+          wrapper: ({ children }) => (
+            <EditorProviders isRestrictedTokenMember={false}>
+              <SetCapabilities capabilities={[]}>{children}</SetCapabilities>
+            </EditorProviders>
+          ),
+        })
+        expect(disabledResult.result.current).to.equal(false)
+      } finally {
+        if (hadAnonymous) {
+          window.metaAttributesCache.set('ol-anonymous', previousAnonymous)
+        } else {
+          window.metaAttributesCache.delete('ol-anonymous')
+        }
+        if (hadCapabilities) {
+          window.metaAttributesCache.set(
+            'ol-capabilities',
+            previousCapabilities
+          )
+        } else {
+          window.metaAttributesCache.delete('ol-capabilities')
+        }
+      }
     })
   })
 })

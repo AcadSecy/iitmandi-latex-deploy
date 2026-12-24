@@ -480,6 +480,58 @@ class DeploymentSafety(unittest.TestCase):
         with patch.object(m, 'compose', side_effect=self.fake_compose):
             m.deploy(SHA)
         self.assertEqual(json.loads((m.STATE/'last-success.json').read_text())['previous_image'], 'by-hand')
+    def test_a_completed_attempt_cut_off_before_cleanup_is_not_undone(self):
+        with patch.object(m, 'compose', side_effect=self.fake_compose):
+            m.deploy(SHA)
+        success_a = json.loads((m.STATE/'last-success.json').read_text())
+        # Simulate a cut-off between writing last-success.json and removing attempt.json.
+        (m.STATE/'attempt.json').write_text(json.dumps({
+            'commit': SHA, 'config_backup': success_a['config_backup'], 'compile_image': 'sha256:oldbase'}))
+        sha_b = 'b' * 40
+        self.revision = sha_b
+        with patch.object(m, 'compose', side_effect=self.fake_compose), \
+                patch.object(m, 'wait_ready', side_effect=[RuntimeError('bad candidate'), None]), \
+                self.assertRaisesRegex(RuntimeError, 'bad candidate'):
+            m.deploy(sha_b)
+        self.assertEqual(self.container[0], IMAGE)
+        self.assertEqual(m.env(self.compose/'.env')['LATEX_IMAGE'], IMAGE)
+        self.assertFalse((m.STATE/'attempt.json').exists())
+    def test_first_install_without_compile_alias_removes_it_after_cut_off_and_failure(self):
+        self.first_install()
+        with patch.object(m.subprocess, 'run', side_effect=self.candidate_pulled_alias_missing), \
+                patch.object(m, 'compose', side_effect=self.fake_compose), \
+                patch.object(m, 'wait_ready', side_effect=KeyboardInterrupt), \
+                patch.object(m.shutil, 'rmtree'), self.assertRaises(KeyboardInterrupt):
+            m.deploy(SHA)
+        self.assertEqual(json.loads((m.STATE/'attempt.json').read_text())['compile_image'], '')
+        # After the cut-off, docker tag has already created ALIAS pointing to the candidate base.
+        with patch.object(m.subprocess, 'run', return_value=types.SimpleNamespace(returncode=0, stdout='sha256:newbase\n')), \
+                patch.object(m, 'compose', side_effect=self.fake_compose), \
+                patch.object(m, 'wait_ready', side_effect=RuntimeError('failed readiness')), \
+                self.assertRaisesRegex(RuntimeError, 'failed readiness'):
+            m.deploy(SHA)
+        self.assertIn(('docker', 'image', 'rm', ALIAS), self.calls)
+        self.assertNotIn(('docker', 'tag', 'sha256:newbase', ALIAS), self.calls)
+        self.assertFalse((m.STATE/'attempt.json').exists())
+    def test_first_install_without_env_is_undone_after_cut_off(self):
+        (self.compose/'.env').unlink()
+        original_config = (self.compose/'docker-compose.yml').read_text()
+        with patch.object(m.subprocess, 'run', side_effect=self.candidate_pulled_alias_missing), \
+                patch.object(m, 'compose', side_effect=self.fake_compose), \
+                patch.object(m, 'wait_ready', side_effect=KeyboardInterrupt), \
+                patch.object(m.shutil, 'rmtree'), self.assertRaises(KeyboardInterrupt):
+            m.deploy(SHA)
+        self.assertTrue((self.compose/'.env').exists())
+        with patch.object(m.subprocess, 'run', side_effect=self.candidate_pulled_alias_missing), \
+                patch.object(m, 'compose', side_effect=self.fake_compose), \
+                patch.object(m, 'wait_ready', side_effect=RuntimeError('failed readiness')), \
+                self.assertRaisesRegex(RuntimeError, 'failed readiness'):
+            m.deploy(SHA)
+        self.assertFalse((self.compose/'.env').exists())
+        self.assertFalse((self.compose/'server.env').exists())
+        self.assertFalse((self.compose/'mongodb-init-replica-set.js').exists())
+        self.assertEqual((self.compose/'docker-compose.yml').read_text(), original_config)
+        self.assertFalse((m.STATE/'attempt.json').exists())
     def test_configuration_backup_is_private_and_dated(self):
         with patch.object(m, 'compose'), patch.object(m, 'wait_ready'):
             m.deploy(SHA)

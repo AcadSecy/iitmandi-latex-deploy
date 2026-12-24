@@ -61,6 +61,7 @@ async function main() {
   assert.ok(batch.some(({ chunkId }) => chunkId === late.chunkId))
   await assert.rejects(
     backend.confirmCreate(projectId, late.chunk, late.chunkId),
+    /pending chunk not found/,
     'a part that is about to be removed cannot be used any more'
   )
   const saved = await addChunk(30, 'pending', 2)

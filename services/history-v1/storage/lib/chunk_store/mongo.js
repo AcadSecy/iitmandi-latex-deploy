@@ -508,12 +508,17 @@ async function claimPendingChunks(chunks, maxUpdatedAt) {
   const ids = chunks.map(chunk => new ObjectId(chunk.chunkId))
   await mongodb.chunks.updateMany(
     { _id: { $in: ids }, state: 'pending', updatedAt: { $lt: maxUpdatedAt } },
-    { $set: { state: 'deleted' } }
+    { $set: { state: 'deleted' } },
+    { writeConcern: { w: 'majority' } }
   )
   const claimedIds = await mongodb.chunks
     .find(
       { _id: { $in: ids }, state: 'deleted', updatedAt: { $lt: maxUpdatedAt } },
-      { projection: { _id: 1 } }
+      {
+        projection: { _id: 1 },
+        readConcern: { level: 'majority' },
+        readPreference: ReadPreference.primary,
+      }
     )
     .map(record => record._id.toString())
     .toArray()

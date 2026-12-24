@@ -328,7 +328,8 @@ export const ChatContext = createContext<
 export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
   const chatEnabled =
     getMeta('ol-capabilities')?.includes('chat') &&
-    !getMeta('ol-isRestrictedTokenMember')
+    !getMeta('ol-isRestrictedTokenMember') &&
+    !getMeta('ol-anonymous')
 
   const clientId = useRef<string>()
   if (clientId.current === undefined) {

@@ -27,12 +27,25 @@
         min-width: 0;
 
         button {
-          flex: 1;
+          flex: 1 0 auto;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: var(--spacing-01);
           min-width: 44px;
           min-height: 44px;
+          padding: 0 var(--spacing-01);
           border: 0;
           background: transparent;
           color: var(--ide-rail-color);
+          font-size: var(--font-size-02);
+          white-space: nowrap;
+
+          .badge {
+            flex-shrink: 0;
+            padding: 0 var(--spacing-01);
+            border-radius: var(--border-radius-full);
+          }
 
           &[aria-pressed='true'] {
             background: var(--ide-rail-link-active-background);

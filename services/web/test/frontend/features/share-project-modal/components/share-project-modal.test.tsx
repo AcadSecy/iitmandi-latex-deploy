@@ -730,6 +730,256 @@ describe('<ShareProjectModal/>', function () {
     expect(screen.queryByRole('button', { name: 'Confirm' })).to.equal(null)
   })
 
+  it('keeps the latest saved access when an earlier change fails or resolves late', async function () {
+    const member = {
+      _id: 'member-viewer' as UserId,
+      email: 'member-viewer@example.com',
+      privileges: 'readOnly',
+      first_name: 'Member',
+      last_name: 'Viewer',
+    } as ProjectMember
+    let rejectFirst!: () => void
+    let resolveSecond!: () => void
+    const first = new Promise<void>((_resolve, reject) => {
+      rejectFirst = () => reject(new Error('failed'))
+    })
+    const second = new Promise<void>(resolve => {
+      resolveSecond = resolve
+    })
+    let callCount = 0
+    fetchMock.put('express:/project/:projectId/users/:userId', () => {
+      callCount += 1
+      return callCount === 1 ? first.then(() => 500) : second.then(() => 204)
+    })
+
+    renderWithEditorContext(
+      <ShareProjectModal {...modalProps} />,
+      createContextProps({
+        members: [member],
+        features: { collaborators: 10, trackChangesVisible: true },
+      })
+    )
+    await screen.findByText('member-viewer@example.com')
+    const viewerSelect = () =>
+      screen.getByRole('combobox', {
+        name: 'member-viewer@example.com: Select access level',
+      }) as HTMLInputElement
+
+    fireEvent.click(viewerSelect())
+    fireEvent.click(screen.getByRole('option', { name: 'Editor' }))
+    fireEvent.click(viewerSelect())
+    fireEvent.click(screen.getByRole('option', { name: 'Reviewer' }))
+
+    resolveSecond()
+    await waitFor(() => {
+      expect(
+        (screen.getByRole('button', { name: 'Close' }) as HTMLButtonElement)
+          .disabled
+      ).to.be.false
+    })
+    expect(viewerSelect().value).to.equal('Reviewer')
+
+    rejectFirst()
+    await screen.findByText('Sorry, something went wrong')
+    expect(viewerSelect().value).to.equal('Reviewer')
+  })
+
+  it('keeps the latest saved access when an earlier change succeeds late', async function () {
+    const member = {
+      _id: 'member-viewer' as UserId,
+      email: 'member-viewer@example.com',
+      privileges: 'readOnly',
+      first_name: 'Member',
+      last_name: 'Viewer',
+    } as ProjectMember
+    let resolveFirst!: () => void
+    let resolveSecond!: () => void
+    let callCount = 0
+    fetchMock.put('express:/project/:projectId/users/:userId', () => {
+      callCount += 1
+      return callCount === 1
+        ? new Promise<number>(resolve => {
+            resolveFirst = () => resolve(204)
+          })
+        : new Promise<number>(resolve => {
+            resolveSecond = () => resolve(204)
+          })
+    })
+
+    renderWithEditorContext(
+      <ShareProjectModal {...modalProps} />,
+      createContextProps({
+        members: [member],
+        features: { collaborators: 10, trackChangesVisible: true },
+      })
+    )
+    await screen.findByText('member-viewer@example.com')
+    const viewerSelect = () =>
+      screen.getByRole('combobox', {
+        name: 'member-viewer@example.com: Select access level',
+      }) as HTMLInputElement
+
+    fireEvent.click(viewerSelect())
+    fireEvent.click(screen.getByRole('option', { name: 'Editor' }))
+    fireEvent.click(viewerSelect())
+    fireEvent.click(screen.getByRole('option', { name: 'Reviewer' }))
+
+    resolveSecond()
+    await screen.findByDisplayValue('Reviewer')
+    resolveFirst()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(viewerSelect().value).to.equal('Reviewer')
+  })
+
+  it('reverts to the latest saved access after an external update and removes by _id', async function () {
+    const member = {
+      _id: 'member-viewer' as UserId,
+      email: 'member-viewer@example.com',
+      privileges: 'readOnly',
+      first_name: 'Member',
+      last_name: 'Viewer',
+    } as ProjectMember
+    let resolvePut!: (status: number) => void
+    let resolveDelete!: (status: number) => void
+    fetchMock.put(
+      'express:/project/:projectId/users/:userId',
+      () => new Promise<number>(resolve => (resolvePut = resolve))
+    )
+    fetchMock.delete(
+      'express:/project/:projectId/users/:userId',
+      () => new Promise<number>(resolve => (resolveDelete = resolve))
+    )
+
+    let updateProject!: (update: Partial<ProjectMetadata>) => void
+    function ProjectHandle() {
+      updateProject = useProjectContext().updateProject
+      return null
+    }
+
+    renderWithEditorContext(
+      <>
+        <ProjectHandle />
+        <ShareProjectModal {...modalProps} />
+      </>,
+      createContextProps({
+        members: [member],
+        features: { collaborators: 10, trackChangesVisible: true },
+      })
+    )
+    await screen.findByText('member-viewer@example.com')
+
+    await changePrivilegeLevel(screen, { current: 'Viewer', next: 'Editor' })
+    act(() => {
+      updateProject({
+        members: [{ ...member, privileges: 'review' }],
+      })
+    })
+    await screen.findByDisplayValue('Reviewer')
+
+    resolvePut(500)
+    await screen.findByText('Sorry, something went wrong')
+    expect(screen.getByDisplayValue('Reviewer')).to.exist
+
+    await changePrivilegeLevel(screen, {
+      current: 'Reviewer',
+      next: 'Remove access',
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    act(() => {
+      updateProject({
+        members: [{ ...member, privileges: 'review' }],
+      })
+    })
+    resolveDelete(204)
+    await waitFor(() => {
+      expect(screen.queryByText('member-viewer@example.com')).to.equal(null)
+    })
+  })
+
+  it('keeps both updates when two members are changed at the same time', async function () {
+    const alice = {
+      _id: 'member-alice' as UserId,
+      email: 'alice@example.com',
+      privileges: 'readOnly',
+      first_name: 'Alice',
+      last_name: 'A',
+    } as ProjectMember
+    const bob = {
+      _id: 'member-bob' as UserId,
+      email: 'bob@example.com',
+      privileges: 'readOnly',
+      first_name: 'Bob',
+      last_name: 'B',
+    } as ProjectMember
+    let resolveAlice!: (status: number) => void
+    let resolveBob!: (status: number) => void
+    fetchMock.put(
+      'express:/project/:projectId/users/member-alice',
+      () => new Promise<number>(resolve => (resolveAlice = resolve))
+    )
+    fetchMock.put(
+      'express:/project/:projectId/users/member-bob',
+      () => new Promise<number>(resolve => (resolveBob = resolve))
+    )
+
+    renderWithEditorContext(
+      <ShareProjectModal {...modalProps} />,
+      createContextProps({ members: [alice, bob] })
+    )
+    await screen.findByText('alice@example.com')
+
+    const aliceSelect = screen.getByRole('combobox', {
+      name: 'alice@example.com: Select access level',
+    }) as HTMLInputElement
+    fireEvent.click(aliceSelect)
+    fireEvent.click(screen.getByRole('option', { name: 'Editor' }))
+
+    const bobSelect = screen.getByRole('combobox', {
+      name: 'bob@example.com: Select access level',
+    }) as HTMLInputElement
+    fireEvent.click(bobSelect)
+    fireEvent.click(screen.getByRole('option', { name: 'Editor' }))
+
+    resolveBob(204)
+    await waitFor(() => {
+      expect(aliceSelect.value).to.equal('Editor')
+      expect(bobSelect.value).to.equal('Editor')
+    })
+    resolveAlice(204)
+    await waitFor(() => {
+      expect(
+        (screen.getByRole('button', { name: 'Close' }) as HTMLButtonElement)
+          .disabled
+      ).to.be.false
+    })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(aliceSelect.value).to.equal('Editor')
+    expect(bobSelect.value).to.equal('Editor')
+  })
+
+  it('catches a refused link-sharing toggle without an unhandled rejection', async function () {
+    const rejections: unknown[] = []
+    const onRejection = (reason: unknown) => {
+      rejections.push(reason)
+    }
+    process.on('unhandledRejection', onRejection)
+    try {
+      fetchMock.postOnce('express:/project/:projectId/settings/admin', 500)
+      renderWithEditorContext(
+        <ShareProjectModal {...modalProps} />,
+        createContextProps({ publicAccessLevel: 'private' })
+      )
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Turn on link sharing' })
+      )
+      await screen.findByText('Sorry, something went wrong')
+      await new Promise(resolve => setTimeout(resolve, 20))
+      expect(rejections).to.have.length(0)
+    } finally {
+      process.off('unhandledRejection', onRejection)
+    }
+  })
+
   it('changes member privileges to owner with confirmation', async function () {
     fetchMock.get(`/project/${shareModalProjectDefaults._id}/tokens`, {})
     fetchMock.postOnce('express:/project/:projectId/transfer-ownership', 204)

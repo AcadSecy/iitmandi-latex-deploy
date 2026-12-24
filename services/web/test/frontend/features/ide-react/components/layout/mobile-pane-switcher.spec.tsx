@@ -174,9 +174,13 @@ const TestMainLayout = withTestContainerErrorBoundary(function EditorLayout() {
 describe('Chat on a phone', function () {
   const user = { id: 'other', first_name: 'Asha', email: 'asha@example.com' }
 
-  function mountEditor({ isRestrictedTokenMember = false } = {}) {
+  function mountEditor({
+    isRestrictedTokenMember = false,
+    anonymous = false,
+  } = {}) {
     const socket = new SocketIOMock()
     window.metaAttributesCache.set('ol-preventCompileOnLoad', true)
+    window.metaAttributesCache.set('ol-anonymous', anonymous)
     window.metaAttributesCache.set('ol-compileSettings', {
       compileTimeout: 240,
     })
@@ -214,7 +218,7 @@ describe('Chat on a phone', function () {
         }
       })
 
-      // everything in the row can be reached, with the number of new messages
+      // everything in the row can be reached on a single line, even with 99+ unread
       cy.findByRole('button', { name: 'Chat 2' }).should('be.visible')
       cy.get('.mobile-pane-switcher-row button').should(buttons => {
         expect(buttons).to.have.length(5)
@@ -223,20 +227,58 @@ describe('Chat on a phone', function () {
           const rect = button.getBoundingClientRect()
           expect(rect.width).to.be.at.least(44)
           expect(rect.height).to.be.at.least(44)
+          expect(rect.height).to.be.at.most(48)
           expect(rect.left).to.be.at.least(right - 1)
           expect(button.scrollWidth).to.be.at.most(button.clientWidth + 1)
           right = rect.right
         }
         expect(right).to.be.at.most(width)
       })
+      cy.findByRole('button', { name: 'Chat 2' }).then(button => {
+        for (let i = 3; i <= 100; i++) {
+          socket.emitToClient('new-chat-message', {
+            id: `new-${i}`,
+            content: `Message new-${i}`,
+            timestamp: Date.now(),
+            user,
+          })
+        }
+        expect(button).to.exist
+      })
+      cy.findByRole('button', { name: 'Chat 99+' }).should('be.visible')
+      cy.get('.mobile-pane-switcher-row button').should(buttons => {
+        expect(buttons).to.have.length(5)
+        let right = 0
+        for (const button of buttons.toArray()) {
+          const rect = button.getBoundingClientRect()
+          expect(rect.width).to.be.at.least(44)
+          expect(rect.height).to.be.at.least(44)
+          expect(rect.height).to.be.at.most(48)
+          expect(rect.left).to.be.at.least(right - 1)
+          expect(button.scrollWidth).to.be.at.most(button.clientWidth + 1)
+          right = rect.right
+        }
+        expect(right).to.be.at.most(width)
+      })
+      cy.findByRole('button', { name: 'Chat 99+' }).should(([button]) => {
+        const textNode = button.firstChild!
+        const badge = button.querySelector('.badge')!
+        const range = document.createRange()
+        range.selectNodeContents(textNode)
+        const textRect = range.getBoundingClientRect()
+        const badgeRect = badge.getBoundingClientRect()
+        expect(badgeRect.left).to.be.at.least(textRect.right - 1)
+        expect(badgeRect.top).to.be.lessThan(textRect.bottom)
+        expect(badgeRect.bottom).to.be.greaterThan(textRect.top)
+      })
 
-      cy.findByRole('button', { name: 'Chat 2' }).click()
+      cy.findByRole('button', { name: 'Chat 99+' }).click()
       cy.findByRole('button', { name: 'Chat' }).should(
         'have.attr',
         'aria-pressed',
         'true'
       )
-      cy.findByText('Message new-2').should('be.visible')
+      cy.findByText('Message new-100').should('be.visible')
       cy.get('.chat').should(([chat]) => {
         const { left, right, bottom } = chat.getBoundingClientRect()
         expect(right - left).to.be.closeTo(width, 2)
@@ -258,6 +300,13 @@ describe('Chat on a phone', function () {
   it('is left out for people who came by a view link', function () {
     cy.viewport(390, 844)
     mountEditor({ isRestrictedTokenMember: true })
+    cy.findByRole('button', { name: 'Files' }).should('be.visible')
+    cy.findByRole('button', { name: /Chat/ }).should('not.exist')
+  })
+
+  it('is left out for an anonymous viewer even without restricted token status', function () {
+    cy.viewport(390, 844)
+    mountEditor({ isRestrictedTokenMember: false, anonymous: true })
     cy.findByRole('button', { name: 'Files' }).should('be.visible')
     cy.findByRole('button', { name: /Chat/ }).should('not.exist')
   })

@@ -54,6 +54,7 @@ export default function LinkSharing() {
           // project:publicAccessLevel:changed over the websocket connection
           // TODO: eventTracking.sendMB('project-make-token-based') when newPublicAccessLevel is 'tokenBased'
         })
+        .catch(debugConsole.error) // the dialog shows the error
         .finally(() => {
           setInflight(false)
         })

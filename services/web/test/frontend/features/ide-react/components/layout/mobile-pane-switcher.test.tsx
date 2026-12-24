@@ -248,5 +248,8 @@ describe('<MobilePaneSwitcher />', function () {
 
     rerender(switcher(3, true))
     screen.getByRole('button', { name: 'Chat 3' })
+
+    rerender(switcher(150, true))
+    screen.getByRole('button', { name: 'Chat 99+' })
   })
 })
