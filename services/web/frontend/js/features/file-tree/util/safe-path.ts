@@ -83,6 +83,14 @@ export function isBlockedFilename(filename: string): boolean {
   return BLOCKEDFILE_RX.test(filename)
 }
 
+// The longest name the server accepts for one file or folder (see
+// _nameIsAcceptableLength in EditorHttpController and ProjectUploadController)
+export const MAX_FILENAME_LENGTH = 150
+
+export function isFilenameTooLong(filename: string): boolean {
+  return filename.length > MAX_FILENAME_LENGTH
+}
+
 export function isAllowedLength(pathname: string): boolean {
   return pathname.length > 0 && pathname.length <= MAX_PATH
 }

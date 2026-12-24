@@ -4,7 +4,11 @@ import { useRefWithAutoFocus } from '../../../../shared/hooks/use-ref-with-auto-
 import { useFileTreeActionable } from '../../contexts/file-tree-actionable'
 import { useErrorForName } from '../../hooks/use-error-for-name'
 import { DuplicateFilenameError } from '../../errors'
-import { isCleanFilename } from '../../util/safe-path'
+import {
+  isCleanFilename,
+  isFilenameTooLong,
+  MAX_FILENAME_LENGTH,
+} from '../../util/safe-path'
 import {
   OLModal,
   OLModalBody,
@@ -46,6 +50,10 @@ function FileTreeModalCreateFolder() {
     finishCreatingFolder(name)
   }
 
+  const invalidNameMessage = isFilenameTooLong(name.trim())
+    ? t('file_name_too_long', { max: MAX_FILENAME_LENGTH })
+    : t('files_cannot_include_invalid_characters')
+
   function errorMessage() {
     switch (nameError.constructor) {
       case DuplicateFilenameError:
@@ -82,10 +90,10 @@ function FileTreeModalCreateFolder() {
         {!validName ? (
           <div
             role="alert"
-            aria-label={t('files_cannot_include_invalid_characters')}
+            aria-label={invalidNameMessage}
             className="alert alert-danger file-tree-modal-alert"
           >
-            {t('files_cannot_include_invalid_characters')}
+            {invalidNameMessage}
           </div>
         ) : nameError ? (
           <div
@@ -146,7 +154,8 @@ function InputName({
   }
 
   function handleChange(ev: React.ChangeEvent<HTMLInputElement>) {
-    setValidName(isCleanFilename(ev.target.value.trim()))
+    const trimmed = ev.target.value.trim()
+    setValidName(isCleanFilename(trimmed) && !isFilenameTooLong(trimmed))
     setName(ev.target.value)
   }
 

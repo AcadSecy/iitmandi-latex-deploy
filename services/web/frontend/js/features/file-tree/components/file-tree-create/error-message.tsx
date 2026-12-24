@@ -4,6 +4,7 @@ import RedirectToLogin from './redirect-to-login'
 import {
   BlockedFilenameError,
   DuplicateFilenameError,
+  FilenameTooLongError,
   InvalidFilenameError,
 } from '../../errors'
 import DangerMessage from './danger-message'
@@ -174,6 +175,7 @@ export default function ErrorMessage({
 
     // these are handled by the filename input component
     case DuplicateFilenameError:
+    case FilenameTooLongError:
     case InvalidFilenameError:
     case BlockedFilenameError:
       return null

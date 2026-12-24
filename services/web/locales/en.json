@@ -1152,6 +1152,7 @@
   "file_name_figure_modal": "File name",
   "file_name_in_this_project": "File Name In This Project",
   "file_name_in_this_project_figure_modal": "File name in this project",
+  "file_name_too_long": "This name is too long. A name can have at most __max__ characters.",
   "file_or_folder_name_already_exists": "A file or folder with this name already exists",
   "file_outline": "File outline",
   "file_reference_open_file": "Open",

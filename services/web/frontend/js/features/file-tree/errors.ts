@@ -4,6 +4,12 @@ export class InvalidFilenameError extends Error {
   }
 }
 
+export class FilenameTooLongError extends Error {
+  constructor() {
+    super('filename too long')
+  }
+}
+
 export class BlockedFilenameError extends Error {
   constructor() {
     super('blocked filename')
