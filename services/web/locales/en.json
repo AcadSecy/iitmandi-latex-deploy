@@ -3032,6 +3032,7 @@
   "settings": "Settings",
   "setup_another_account_under_a_personal_email_address": "Set up another __appName__ account under a personal email address.",
   "share": "Share",
+  "share_link_load_failed": "The share link couldn’t be loaded.",
   "share_link_renew": "Get a new link",
   "share_link_renew_done": "This is the new link. The old one no longer works.",
   "share_link_renew_info": "The old link stops working, and people who opened the project with it lose access. People you invited by email address keep theirs.",

@@ -700,6 +700,26 @@ describe('<ShareProjectModal/>', function () {
     expect(fetchMock.callHistory.done()).to.be.true
   })
 
+  it('offers to load the share link again when that failed', async function () {
+    fetchMock.getOnce('express:/project/:projectId/tokens', 500)
+    renderWithEditorContext(
+      <ShareProjectModal {...modalProps} />,
+      createContextProps({ publicAccessLevel: 'tokenBased' })
+    )
+    const [button] = await screen.findAllByRole('button', {
+      name: 'Please try again',
+    })
+    expect(screen.queryByText('Loading…')).to.equal(null)
+
+    fetchMock.removeRoutes()
+    fetchMock.get('express:/project/:projectId/tokens', {
+      readOnly: 'readonlytoken',
+      readOnlyHashPrefix: 'abc123',
+    })
+    fireEvent.click(button)
+    await screen.findByText(/\/read\/readonlytoken#abc123$/)
+  })
+
   it('changes member privileges to owner with confirmation', async function () {
     fetchMock.get(`/project/${shareModalProjectDefaults._id}/tokens`, {})
     fetchMock.postOnce('express:/project/:projectId/transfer-ownership', 204)
