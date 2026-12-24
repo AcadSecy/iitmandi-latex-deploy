@@ -116,4 +116,84 @@ describe('word-count', function () {
       textWords: 3,
     })
   })
+
+  describe('counts the words that the PDF shows', function () {
+    const count = (
+      body: string,
+      content = `\\begin{document}\n${body}\n\\end{document}\n`
+    ) => {
+      const data: any = { headers: 0, mathInline: 0, mathDisplay: 0 }
+      for (const part of [
+        'text',
+        'head',
+        'caption',
+        'footnote',
+        'abstract',
+        'other',
+      ]) {
+        data[`${part}Words`] = 0
+        data[`${part}Characters`] = 0
+      }
+      countWordsInFile(
+        data,
+        {
+          locateFile: (path: string) => path,
+          getDocContents: () => content,
+        } as any,
+        'main.tex',
+        '/',
+        createSegmenters('en-US')
+      )
+      return data
+    }
+    const words = (body: string) => count(body).textWords
+
+    it('without lengths, colours, counters and other settings', function () {
+      expect(words('one\\vspace{2cm} two \\hspace*{1em} three')).to.equal(3)
+      expect(
+        words('\\setlength{\\parindent}{0pt}\\setcounter{page}{3}one')
+      ).to.equal(1)
+      expect(
+        words('\\textcolor[rgb]{1,0,0}{one} {\\color{blue} two}')
+      ).to.equal(2)
+      expect(words('\\raisebox{2pt}{one} \\resizebox{3cm}{!}{two}')).to.equal(2)
+      expect(words('\\multirow{2}{*}{one} \\cmidrule(lr){1-2} two')).to.equal(2)
+      expect(words('\\bibitem{rao20} one \\phantom{two}')).to.equal(1)
+    })
+
+    it('without drawings and text that is switched off', function () {
+      expect(
+        words(
+          'one \\begin{tikzpicture}\\draw (0,0) -- (1,1);\\end{tikzpicture} two'
+        )
+      ).to.equal(2)
+      expect(words('one \\iffalse two \\else three \\fi')).to.equal(2)
+    })
+
+    it('with the text of links and the labels of a list', function () {
+      expect(words('see \\href{https://a.b/c}{the site} now')).to.equal(4)
+      expect(
+        words('\\begin{description}\\item[Term] meaning\\end{description}')
+      ).to.equal(2)
+    })
+
+    it('with a word that holds formatting, an accent or a comment as one', function () {
+      expect(words('inter\\textbf{nal}ly good')).to.equal(2)
+      expect(words('na\\"{\\i}ve \\\'{E}cole')).to.equal(2)
+      expect(words('some%\n  thing')).to.equal(1)
+      expect(words('\\textbf{one} {two}\\textit{three }four')).to.equal(3)
+    })
+
+    it('once, also in a file that holds only the abstract', function () {
+      const abstract = '\\begin{abstract}\none two\n\\end{abstract}\n'
+      expect(count('', abstract).abstractWords).to.equal(2)
+      expect(
+        count('', `\\begin{document}${abstract}\\end{document}`).abstractWords
+      ).to.equal(2)
+    })
+
+    it('with repeated spaces and indents as one character', function () {
+      expect(count('ab   cd\n    ef').textCharacters).to.equal(8)
+    })
+  })
 })
