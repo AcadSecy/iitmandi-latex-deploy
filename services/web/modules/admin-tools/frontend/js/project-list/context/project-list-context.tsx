@@ -46,6 +46,19 @@ const filters: FilterMap = {
     project.inactive === true,
 }
 
+function isAdminProjectsResponse(
+  value: unknown
+): value is GetProjectsResponseBody {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'projects' in value &&
+    Array.isArray(value.projects) &&
+    'totalSize' in value &&
+    typeof value.totalSize === 'number'
+  )
+}
+
 export type ProjectListContextValue = {
   error: Error | null
   filter: Filter
@@ -56,7 +69,7 @@ export type ProjectListContextValue = {
   selectFilter: (filter: Filter) => void
   selectedProjectIds: Set<string>
   selectedProjects: Project[]
-  selectOrUnselectAllProjects: React.Dispatch<React.SetStateAction<boolean>>
+  selectOrUnselectAllProjects: (checked: boolean) => void
   searchText: string
   setSearchText: React.Dispatch<React.SetStateAction<string>>
   setSelectedProjectIds: React.Dispatch<React.SetStateAction<Set<string>>>
@@ -89,9 +102,14 @@ export function ProjectListProvider({
 }: ProjectListProviderProps) {
   const { getUserById } = useUserIdentityContext()
 
-  const prefetchedProjectsBlob = projectsOwnerId
+  const rawPrefetchedProjectsBlob: unknown = projectsOwnerId
     ? null
     : getMeta('ol-prefetchedProjectsBlob')
+  const prefetchedProjectsBlob = isAdminProjectsResponse(
+    rawPrefetchedProjectsBlob
+  )
+    ? rawPrefetchedProjectsBlob
+    : null
   const [loadedProjects, setLoadedProjects] = useState<Project[]>(
     prefetchedProjectsBlob?.projects ?? []
   )

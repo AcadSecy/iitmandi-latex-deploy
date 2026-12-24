@@ -37,18 +37,19 @@ type FilterMap = {
   [key in Filter]: Partial<User> | ((user: User) => boolean)
 }
 
+const authMethodFilter = (method: AuthMethods) => (user: User) =>
+  user.authMethods.includes(method) && !user.deleted
+
 const filters: FilterMap = {
   all: { deleted: false },
   admin: { isAdmin: true, deleted: false },
   suspended: { suspended: true, deleted: false },
   inactive: { inactive: true, deleted: false },
+  local: authMethodFilter('local'),
+  ldap: authMethodFilter('ldap'),
+  saml: authMethodFilter('saml'),
+  oidc: authMethodFilter('oidc'),
   deleted: { deleted: true },
-  ...Object.fromEntries(
-    availableAuthMethods.map(method => [
-      method,
-      (user: User) => user.authMethods.includes(method) && !user.deleted,
-    ])
-  ),
 }
 
 // if there is only one authentication source we won't show "users by authentication" lists

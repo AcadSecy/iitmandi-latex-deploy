@@ -63,6 +63,7 @@ export type OLDropdownToggleProps = PropsWithChildren<
     id?: string // necessary for assistive technologies
     variant?: SplitButtonVariants
     as?: ElementType
+    type?: ButtonProps['type']
     size?: 'sm' | 'lg' | undefined
     tabIndex?: number
     role?: string
