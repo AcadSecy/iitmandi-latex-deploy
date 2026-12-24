@@ -129,7 +129,7 @@ export function ManageTagModal({
               onChange={e => setNewTagName(e.target.value)}
             />
           </OLFormGroup>
-          <OLFormGroup aria-hidden="true">
+          <OLFormGroup role="group" aria-label={t('tag_color')}>
             <OLFormLabel>{t('tag_color')}</OLFormLabel>:<br />
             <ColorPicker disableCustomColor />
           </OLFormGroup>

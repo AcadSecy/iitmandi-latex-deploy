@@ -1,7 +1,7 @@
 import { expect } from 'chai'
 import sinon from 'sinon'
 import fetchMock from 'fetch-mock'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import CreateTagModal from '../../../../../../frontend/js/features/project-list/components/modals/create-tag-modal'
 import { EditTagModal } from '../../../../../../frontend/js/features/project-list/components/modals/edit-tag-modal'
 import { ManageTagModal } from '../../../../../../frontend/js/features/project-list/components/modals/manage-tag-modal'
@@ -86,6 +86,21 @@ describe('tag dialogs', function () {
         const save = screen.getByRole('button', { name: /^(Create|Save)$/ })
         expect((save as HTMLButtonElement).disabled).to.equal(true)
         expect(saved()).to.deep.equal([])
+      })
+
+      it('lets a colour be chosen by keyboard, and says which one is', async function () {
+        renderWithProjectListContext(dialog())
+        const colours = within(screen.getByRole('group', { name: 'Tag color' }))
+        const purple = colours.getByRole('button', { name: /^Purple/ })
+        fireEvent.keyDown(purple, { key: ' ' })
+        await waitFor(() =>
+          expect(purple.getAttribute('aria-pressed')).to.equal('true')
+        )
+        expect(
+          colours
+            .getAllByRole('button')
+            .filter(button => button.getAttribute('aria-pressed') === 'true')
+        ).to.have.length(1)
       })
 
       it('sends a good name once, without the spaces around it', async function () {
