@@ -170,6 +170,59 @@ class DeploymentSafety(unittest.TestCase):
                 self.assertFalse(any(args[:2] == ('docker', 'tag') for args in self.calls))
                 self.assertEqual(list(m.STATE.glob('before-*')), [])
                 self.assertFalse((m.STATE/'deployed-commit').exists())
+    def at(self, clock):
+        hour, minute = map(int, clock.split(':'))
+        return patch.object(m, 'now_in_india', return_value=m.datetime.datetime(2026, 12, 24, hour, minute, tzinfo=m.INDIA))
+    def test_hours_let_the_poller_deploy_only_between_the_two_times(self):
+        for hours, clock, deploys in [('03:00-06:00', '02:59', False), ('03:00-06:00', '03:00', True),
+                                      ('03:00-06:00', '05:59', True), ('03:00-06:00', '06:00', False),
+                                      ('03:00-06:00', '15:00', False), ('23:00-05:00', '23:00', True),
+                                      ('23:00-05:00', '00:00', True), ('23:00-05:00', '05:00', False),
+                                      ('23:00-05:00', '12:00', False), ('any', '12:00', True)]:
+            with self.subTest(hours=hours, clock=clock), self.at(clock), \
+                    patch.object(m, 'compose') as activation, patch.object(m, 'wait_ready'):
+                self.start_over('8080', self.status_url)
+                m.set_hours(hours)
+                m.deploy()
+                self.assertEqual(activation.called, deploys)
+                self.assertEqual((m.STATE/'deployed-commit').exists(), deploys)
+                if not deploys:
+                    self.assertEqual([args[:2] for args in self.calls], [('git', 'ls-remote')])
+                    self.assertEqual((self.compose/'.env').read_text(), 'LATEX_IMAGE=old-image\nLATEX_PORT=8080\n')
+    def test_hours_do_not_stop_an_explicit_deployment(self):
+        m.set_hours('03:00-06:00')
+        with self.at('15:00'), patch.object(m, 'compose') as activation, patch.object(m, 'wait_ready'):
+            m.deploy(SHA)
+            activation.assert_called()
+        self.assertEqual((m.STATE/'deployed-commit').read_text().strip(), SHA)
+    def test_hours_that_end_during_the_pull_stop_the_poll_before_any_change(self):
+        m.set_hours('03:00-06:00')
+        clocks = [m.datetime.datetime(2026, 12, 24, 5, 59, tzinfo=m.INDIA), m.datetime.datetime(2026, 12, 24, 6, 1, tzinfo=m.INDIA)]
+        with patch.object(m, 'now_in_india', side_effect=clocks), patch.object(m, 'compose') as activation:
+            m.deploy()
+            activation.assert_not_called()
+        self.assertIn(('docker', 'pull', BASE), self.calls)
+        self.assertEqual(list(m.STATE.glob('before-*')), [])
+    def test_hours_are_checked_when_they_are_set_and_when_they_are_read(self):
+        for wrong in ('', '3-6', '03:00', '03:00-03:00', '0३:00-03:00', '0३:00-06:00',
+                      '24:00-06:00', '03:00-06:60', '03:00-06:00 IST', 'never'):
+            with self.subTest(wrong), self.assertRaisesRegex(ValueError, 'hours are written as'):
+                m.set_hours(wrong)
+        self.assertFalse((m.STATE/'hours').exists())
+        m.STATE.mkdir(exist_ok=True)
+        (m.STATE/'hours').write_text('at night\n')
+        with patch.object(m, 'compose') as activation, self.assertRaisesRegex(ValueError, 'at night'):
+            m.deploy()  # a file with a mistake must not mean any time
+        activation.assert_not_called()
+    def test_set_hours_replaces_the_file_atomically(self):
+        m.set_hours('03:00-06:00')
+        with patch.object(m.os, 'replace', wraps=m.os.replace) as replace:
+            m.set_hours('23:00-05:00')
+        replace.assert_called_once()
+        self.assertEqual((m.STATE/'hours').read_text(), '23:00-05:00\n')
+        self.assertEqual(list(m.STATE.glob('.hours-*')), [])
+    def test_hours_are_those_of_india_whatever_the_server_is_set_to(self):
+        self.assertEqual(m.now_in_india().utcoffset(), m.datetime.timedelta(hours=5, minutes=30))
     def test_explicit_rollback_waits_for_a_running_deployment(self):
         m.STATE.mkdir()
         with (m.STATE/'lock').open('w') as running, patch.object(m, 'compose'), patch.object(m, 'wait_ready'):
@@ -389,6 +442,96 @@ class DeploymentSafety(unittest.TestCase):
         self.assertIn(('docker', 'image', 'rm', ALIAS), self.calls)
         self.assertFalse((m.STATE / 'deployed-commit').exists())
 
+    def cut_off(self):
+        """An attempt that ends while the app starts, as in a power cut: no clean-up runs."""
+        with patch.object(m, 'wait_ready', side_effect=KeyboardInterrupt), \
+                patch.object(m, 'compose', side_effect=self.fake_compose), \
+                patch.object(m.shutil, 'rmtree'), self.assertRaises(KeyboardInterrupt):
+            m.deploy(SHA)
+        self.assertIn('LATEX_IMAGE=' + IMAGE, (self.compose/'.env').read_text())
+    def test_a_deployment_after_one_that_was_cut_off_can_still_go_back(self):
+        self.cut_off()
+        with patch.object(m, 'compose', side_effect=self.fake_compose):
+            m.deploy(SHA)
+        self.assertEqual(self.container[0], IMAGE)
+        success = json.loads((m.STATE/'last-success.json').read_text())
+        self.assertEqual(success['previous_image'], 'old-image')
+        self.assertIn('LATEX_IMAGE=old-image', (Path(success['config_backup'])/'.env').read_text())
+        self.assertFalse((m.STATE/'attempt.json').exists())
+    def test_a_bad_version_that_was_cut_off_does_not_stay(self):
+        self.cut_off()
+        with patch.object(m, 'compose', side_effect=self.fake_compose), \
+                patch.object(m, 'wait_ready', side_effect=[RuntimeError('app keeps restarting'), None]), \
+                self.assertRaisesRegex(RuntimeError, 'keeps restarting'):
+            m.deploy(SHA)
+        self.assertEqual(self.container[0], 'old-image')
+        self.assertEqual((self.compose/'docker-compose.yml').read_text(), 'old configuration\n')
+        self.assertIn(('docker', 'tag', 'sha256:oldbase', ALIAS), self.calls)
+        self.assertFalse((m.STATE/'attempt.json').exists())
+    def test_downloads_of_a_deployment_that_was_cut_off_are_cleared(self):
+        left = m.STATE/'source-left'
+        (left/'source').mkdir(parents=True)
+        with patch.object(m, 'compose', side_effect=self.fake_compose):
+            m.deploy(SHA)
+        self.assertEqual(list(m.STATE.glob('source-*')), [])
+    def test_a_version_set_up_by_hand_after_a_cut_off_is_kept(self):
+        self.cut_off()
+        (self.compose/'.env').write_text('LATEX_IMAGE=by-hand\nLATEX_PORT=8080\n')
+        with patch.object(m, 'compose', side_effect=self.fake_compose):
+            m.deploy(SHA)
+        self.assertEqual(json.loads((m.STATE/'last-success.json').read_text())['previous_image'], 'by-hand')
+    def test_a_completed_attempt_cut_off_before_cleanup_is_not_undone(self):
+        with patch.object(m, 'compose', side_effect=self.fake_compose):
+            m.deploy(SHA)
+        success_a = json.loads((m.STATE/'last-success.json').read_text())
+        # Simulate a cut-off between writing last-success.json and removing attempt.json.
+        (m.STATE/'attempt.json').write_text(json.dumps({
+            'commit': SHA, 'config_backup': success_a['config_backup'], 'compile_image': 'sha256:oldbase'}))
+        sha_b = 'b' * 40
+        self.revision = sha_b
+        with patch.object(m, 'compose', side_effect=self.fake_compose), \
+                patch.object(m, 'wait_ready', side_effect=[RuntimeError('bad candidate'), None]), \
+                self.assertRaisesRegex(RuntimeError, 'bad candidate'):
+            m.deploy(sha_b)
+        self.assertEqual(self.container[0], IMAGE)
+        self.assertEqual(m.env(self.compose/'.env')['LATEX_IMAGE'], IMAGE)
+        self.assertFalse((m.STATE/'attempt.json').exists())
+    def test_first_install_without_compile_alias_removes_it_after_cut_off_and_failure(self):
+        self.first_install()
+        with patch.object(m.subprocess, 'run', side_effect=self.candidate_pulled_alias_missing), \
+                patch.object(m, 'compose', side_effect=self.fake_compose), \
+                patch.object(m, 'wait_ready', side_effect=KeyboardInterrupt), \
+                patch.object(m.shutil, 'rmtree'), self.assertRaises(KeyboardInterrupt):
+            m.deploy(SHA)
+        self.assertEqual(json.loads((m.STATE/'attempt.json').read_text())['compile_image'], '')
+        # After the cut-off, docker tag has already created ALIAS pointing to the candidate base.
+        with patch.object(m.subprocess, 'run', return_value=types.SimpleNamespace(returncode=0, stdout='sha256:newbase\n')), \
+                patch.object(m, 'compose', side_effect=self.fake_compose), \
+                patch.object(m, 'wait_ready', side_effect=RuntimeError('failed readiness')), \
+                self.assertRaisesRegex(RuntimeError, 'failed readiness'):
+            m.deploy(SHA)
+        self.assertIn(('docker', 'image', 'rm', ALIAS), self.calls)
+        self.assertNotIn(('docker', 'tag', 'sha256:newbase', ALIAS), self.calls)
+        self.assertFalse((m.STATE/'attempt.json').exists())
+    def test_first_install_without_env_is_undone_after_cut_off(self):
+        (self.compose/'.env').unlink()
+        original_config = (self.compose/'docker-compose.yml').read_text()
+        with patch.object(m.subprocess, 'run', side_effect=self.candidate_pulled_alias_missing), \
+                patch.object(m, 'compose', side_effect=self.fake_compose), \
+                patch.object(m, 'wait_ready', side_effect=KeyboardInterrupt), \
+                patch.object(m.shutil, 'rmtree'), self.assertRaises(KeyboardInterrupt):
+            m.deploy(SHA)
+        self.assertTrue((self.compose/'.env').exists())
+        with patch.object(m.subprocess, 'run', side_effect=self.candidate_pulled_alias_missing), \
+                patch.object(m, 'compose', side_effect=self.fake_compose), \
+                patch.object(m, 'wait_ready', side_effect=RuntimeError('failed readiness')), \
+                self.assertRaisesRegex(RuntimeError, 'failed readiness'):
+            m.deploy(SHA)
+        self.assertFalse((self.compose/'.env').exists())
+        self.assertFalse((self.compose/'server.env').exists())
+        self.assertFalse((self.compose/'mongodb-init-replica-set.js').exists())
+        self.assertEqual((self.compose/'docker-compose.yml').read_text(), original_config)
+        self.assertFalse((m.STATE/'attempt.json').exists())
     def test_configuration_backup_is_private_and_dated(self):
         with patch.object(m, 'compose'), patch.object(m, 'wait_ready'):
             m.deploy(SHA)

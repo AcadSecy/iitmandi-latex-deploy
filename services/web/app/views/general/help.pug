@@ -182,6 +182,17 @@ block content
 								strong Share
 								|
 								| in the editor and invite them by their IIT Mandi email address as an editor, or turn on the edit link.
+					details.help-question#faq-new-share-link
+						summary A share link reached the wrong people. How do I stop it?
+						p
+							| If you own the project, open
+							|
+							strong Share
+							|
+							| in the editor and click
+							|
+							strong Get a new link
+							| . The old link stops working, and everyone who opened the project with it loses access. People you invited by email address keep theirs.
 					details.help-question#faq-restore-version
 						summary How do I go back to an earlier version?
 						ol
@@ -189,6 +200,13 @@ block content
 							li Click a version in the list to see what the project looked like then.
 							li If you have edit access, to bring back one file, choose it on the left and click <strong>Restore this version</strong>.
 							li With edit access, to bring back the whole project, open the menu (⋮) next to the version and choose <strong>Restore project to this version</strong>.
+					if settings.enablePandocConversions
+						details.help-question#faq-export-word
+							summary Can I give someone a Word file?
+							p
+								| Yes. In the editor, click the project name and choose <strong>Export as Word document (.docx)</strong>. The same menu has a web page (HTML) and Markdown.
+							p
+								| It is a copy to read, comment on and edit, not a second version of your PDF. Headings, equations, tables, figures, drawings and references come across. The page layout, custom title pages, posters and slides do not. Look it through before you send it, and keep working in the LaTeX project: changes in the Word file do not come back.
 					details.help-question#faq-tex-live-year
 						summary Which TeX Live year should I choose?
 						if texLiveChoices.length > 1
@@ -447,13 +465,19 @@ block content
 							li
 								strong Handwriting to LaTeX
 								|
-								| in the editor toolbar of a LaTeX file opens a panel. Write one formula with a pen, finger or mouse. After a short pause the panel shows the LaTeX it recognized and a typeset preview.
+								| in the editor toolbar of a LaTeX file opens a panel. Write a formula, or a few lines of working under each other, with a pen, finger or mouse. After a short pause the panel shows the LaTeX it recognized and a typeset preview. To remove a symbol, scribble over it.
 							li
-								| The recognized LaTeX can be wrong, especially for similar-looking symbols. Check the preview and correct the LaTeX field before inserting. If the preview cannot show the formula, Insert stays off until you fix it.
+								strong Photo
+								|
+								| in the same panel reads a formula from a photo or scan of your notes. Choose the picture and drag a box around the formula. The picture stays in your browser: only the part in the box is sent, to this server, and it is not kept.
+							li
+								| The recognized LaTeX can be wrong, about one formula in four, especially for similar-looking symbols. Symbols it is not sure of are marked, with other possible readings below, but a wrong symbol is not always marked. Compare the preview with what you wrote and correct the LaTeX field before inserting. If the preview cannot show the formula, Insert stays off until you fix it.
+							li
+								| It reads mathematics only, not ordinary sentences in any language.
 							li
 								strong Insert
 								|
-								| puts the LaTeX at the cursor, replacing any selected text. In the text of a LaTeX file it adds #[code \( \)] around the formula; inside math, such as between #[code $ $] or in an #[code equation] environment, it does not. One Undo removes it. Copy puts it on the clipboard instead.
+								| puts the LaTeX at the cursor, replacing any selected text. In the text of a LaTeX file it adds #[code \( \)] around the formula; inside math, such as between #[code $ $] or in an #[code equation] environment, it does not. One Undo removes it. Copy puts it on the clipboard instead. Several lines of working need #[code \usepackage{amsmath}] in the document.
 							li
 								| You can also type LaTeX in the field without writing anything. The panel only opens in projects you can edit.
 

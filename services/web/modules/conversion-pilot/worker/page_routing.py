@@ -128,7 +128,7 @@ def document_info(pdf, max_pages):
     if pages > max_pages:
         raise RouteError(f'the PDF has {pages} pages, over the {max_pages} page limit', 'too-many-pages')
     boxes = run(['pdfinfo', '-f', '1', '-l', str(pages), str(pdf)]).decode('utf-8', 'replace')
-    for page, width, height in re.findall(r'Page\s+(\d+) size:\s+([\d.]+) x ([\d.]+)', boxes):
+    for page, width, height in re.findall(r'Page\s+(\d+) size:\s+([\d.e+]+) x ([\d.e+]+)', boxes):
         if max(float(width), float(height)) > MAX_PAGE_SIDE:
             raise RouteError(f'page {page} is {float(width):.0f} x {float(height):.0f} pt, over the '
                              f'{MAX_PAGE_SIDE} pt limit for a side', 'page-too-large')

@@ -6,41 +6,107 @@ import fsPromises from 'node:fs/promises'
 import Path from 'node:path'
 import { pipeline } from 'node:stream'
 import { callbackify } from 'node:util'
+import isUtf8 from 'utf-8-validate'
 import yauzl from 'yauzl'
 import Settings from '@overleaf/settings'
 import {
   InvalidZipFileError,
   EmptyZipFileError,
+  EncryptedZipFileError,
+  UnsupportedZipCompressionError,
   ZipContentsTooLargeError,
 } from './ArchiveErrors.mjs'
 import FileTypeManager from './FileTypeManager.mjs'
+import SafePath from '../Project/SafePath.mjs'
 
 const MAX_UNCOMPRESSED_BYTES = 6 * Settings.maxUploadSize // 300MB (by default)
 
+const YAUZL_OPTIONS = { lazyEntries: true, decodeStrings: false }
+
+const UTF8_NAME_FLAG = 0x800
+const STORED = 0
+const DEFLATED = 8
+
 /**
- * Check if a zip entry's file path is safe and return the destination path.
- * Returns null for directory entries.
- * Throws for relative or unnormalized paths.
+ * The name of a zip entry, with "/" between folders.
+ *
+ * A name is in UTF-8 when its flag says so, and otherwise in the DOS code page.
+ * But the "Compress" command of macOS and the zip program of Linux write UTF-8
+ * without the flag, so an unmarked name that is valid UTF-8 is read as UTF-8.
+ * macOS also splits letters such as "é" into two characters. These are joined
+ * again, because \includegraphics{résumé} would not find the file otherwise.
  */
-function _checkFilePath(entry, destination) {
+function _getEntryName(entry) {
+  const bytes = entry.fileNameRaw
+  let name
+  let nameChanged = false
+  if (bytes == null) {
+    name = entry.fileName
+  } else if (!(entry.generalPurposeBitFlag & UTF8_NAME_FLAG) && isUtf8(bytes)) {
+    // an extra field may still hold a better name
+    const decoded = yauzl.getFileNameLowLevel(
+      UTF8_NAME_FLAG,
+      bytes,
+      entry.extraFields,
+      false
+    )
+    name = decoded.normalize('NFC')
+    nameChanged = name !== decoded
+  } else {
+    name = yauzl.getFileNameLowLevel(
+      entry.generalPurposeBitFlag,
+      bytes,
+      entry.extraFields,
+      false
+    )
+  }
   // transform backslashes to forwardslashes to accommodate badly-behaved zip archives
-  const transformedFilename = entry.fileName.replace(/\\/g, '/')
-  // check if the entry is a directory
-  if (/\/$/.test(transformedFilename)) {
+  return { entryName: name.replace(/\\/g, '/'), nameChanged }
+}
+
+function _shouldIgnoreEntry(entryName) {
+  return FileTypeManager.shouldIgnore(
+    entryName
+      .split('/')
+      .filter(name => name !== '' && name !== '.')
+      .join('/')
+  )
+}
+
+/**
+ * Check if a zip entry's file path is safe and return its path in the project.
+ * Returns null for directory entries.
+ * Throws for paths that lead out of the archive.
+ *
+ * Characters that the editor does not allow in a file name, such as an emoji,
+ * are replaced: one such file must not stop the import of all the others.
+ */
+function _getProjectPath(entryName) {
+  // spaces around a name go, as in an upload of a single file
+  const rawElements = entryName.split('/').map(name => name.trim())
+  // check if the entry is a directory or has no file name
+  const last = rawElements[rawElements.length - 1]
+  if (last === '' || last === '.') {
+    return null
+  }
+  // "./main.tex", "/main.tex" and "a//b.tex" are fine, some programs write those
+  const elements = rawElements.filter(name => name !== '' && name !== '.')
+  if (elements.length === 0) {
     return null
   }
   // check that the file does not use a relative path
-  for (const dir of transformedFilename.split('/')) {
-    if (dir === '..') {
-      throw new Error('relative path')
-    }
+  if (elements.includes('..')) {
+    throw new Error('relative path')
   }
-  // check that the destination file path is normalized
-  const dest = `${destination}/${transformedFilename}`
-  if (dest !== Path.normalize(dest)) {
-    throw new Error('unnormalized path')
-  }
-  return dest
+  return elements.map(name => SafePath.clean(name)).join('/')
+}
+
+/**
+ * Add a number to the name of a file, "a.tex" to "a_1.tex"
+ */
+function _numberPath(path, number) {
+  const { dir, name, ext } = Path.posix.parse(path)
+  return Path.posix.join(dir, `${name}_${number}${ext}`)
 }
 
 // Kept callback-based: called from event handler in _extractZipFiles
@@ -65,7 +131,7 @@ function _isZipTooLarge(source) {
       else resolve(result)
     }
 
-    yauzl.open(source, { lazyEntries: true }, (err, zipfile) => {
+    yauzl.open(source, YAUZL_OPTIONS, (err, zipfile) => {
       if (err) {
         return done(new InvalidZipFileError().withCause(err))
       }
@@ -87,7 +153,19 @@ function _isZipTooLarge(source) {
       // read all the entries
       zipfile.readEntry()
       zipfile.on('entry', entry => {
-        if (!FileTypeManager.shouldIgnore(entry.fileName)) {
+        const { entryName } = _getEntryName(entry)
+        if (!_shouldIgnoreEntry(entryName)) {
+          if (entry.generalPurposeBitFlag & 1) {
+            zipfile.close()
+            return done(new EncryptedZipFileError())
+          }
+          if (
+            ![undefined, STORED, DEFLATED].includes(entry.compressionMethod)
+          ) {
+            zipfile.close()
+            return done(new UnsupportedZipCompressionError())
+          }
+
           totalSizeInBytes += entry.uncompressedSize
 
           if (totalSizeInBytes > MAX_UNCOMPRESSED_BYTES) {
@@ -134,7 +212,7 @@ function _extractZipFiles(source, destination) {
       else resolve()
     }
 
-    yauzl.open(source, { lazyEntries: true }, (err, zipfile) => {
+    yauzl.open(source, YAUZL_OPTIONS, (err, zipfile) => {
       if (err) return done(err)
 
       zipfile.on('error', err => done(err))
@@ -142,14 +220,36 @@ function _extractZipFiles(source, destination) {
       zipfile.readEntry()
 
       let entryFileCount = 0
+      const paths = new Set()
+      const changedPaths = new Set()
       zipfile.on('entry', entry => {
-        if (FileTypeManager.shouldIgnore(entry.fileName)) {
+        const { entryName, nameChanged } = _getEntryName(entry)
+        if (_shouldIgnoreEntry(entryName)) {
           return zipfile.readEntry()
         }
 
-        let destFile
+        let destFile = null
         try {
-          destFile = _checkFilePath(entry, destination)
+          const wanted = _getProjectPath(entryName)
+          let path = wanted
+          if (path != null) {
+            // a changed name must not replace another file
+            const isChanged =
+              nameChanged || !`/${entryName}`.endsWith(`/${path}`)
+            for (
+              let number = 1;
+              changedPaths.has(path) || (isChanged && paths.has(path));
+              number++
+            ) {
+              path = _numberPath(wanted, number)
+            }
+            paths.add(path)
+            if (isChanged || path !== wanted) {
+              changedPaths.add(path)
+              logger.debug({ source, entryName, path }, 'zip entry renamed')
+            }
+            destFile = `${destination}/${path}`
+          }
         } catch (err) {
           logger.warn({ err, source, destination }, 'skipping bad file path')
           zipfile.readEntry() // bad path, just skip to the next file

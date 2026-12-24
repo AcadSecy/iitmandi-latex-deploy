@@ -1,6 +1,7 @@
 // Disable prop type checks for test harnesses
 /* eslint-disable react/prop-types */
 
+import { ReactNode } from 'react'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { expect } from 'chai'
 import sinon from 'sinon'
@@ -10,12 +11,15 @@ import {
   useChatContext,
   ServerMessageEntry,
 } from '@/features/chat/context/chat-context'
+import { useChatAvailable } from '@/features/chat/hooks/use-chat-available'
 import { stubMathJax, tearDownMathJaxStubs } from '../components/stubs'
 import { SocketIOMock } from '@/ide/connection/SocketIoShim'
 import {
   EditorProviders,
   EditorProvidersProps,
 } from '../../../helpers/editor-providers'
+import { useRailContext } from '@/features/ide-react/context/rail-context'
+import { useLayoutContext } from '@/shared/context/layout-context'
 import { User, UserId } from '@ol-types/user'
 import { Socket } from '@/features/ide-react/connection/types/socket'
 
@@ -636,6 +640,7 @@ describe('ChatContext', function () {
       const { result } = renderChatContextHook({})
 
       result.current.sendMessage('')
+      result.current.sendMessage('  \n ')
 
       expect(result.current.messages).to.be.empty
       expect(
@@ -681,6 +686,373 @@ describe('ChatContext', function () {
     expect(result.current.error).not.to.exist
   })
 
+  describe('after the connection was down', function () {
+    const other: User = {
+      id: 'other_user' as UserId,
+      first_name: 'other',
+      email: 'other@example.com',
+    }
+    const start = Date.now() - 100_000
+    const line = (n: number, from = other, content = `line ${n}`) => ({
+      id: `line_${n}`,
+      content,
+      user: from,
+      timestamp: start + n * 100,
+    })
+    const range = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, i) => line(from + i))
+
+    let socket: SocketIOMock
+    // the messages on the server, oldest first
+    let onServer: ReturnType<typeof line>[]
+
+    beforeEach(function () {
+      socket = new SocketIOMock()
+      fetchMock.get('express:/project/:projectId/messages', ({ url }) => {
+        const before = Number(new URL(url).searchParams.get('before'))
+        return onServer
+          .filter(({ timestamp }) => !before || timestamp < before)
+          .slice(-50)
+          .reverse()
+      })
+    })
+
+    async function loadChat() {
+      const { result } = renderChatContextHook({
+        user,
+        socket: socket as any as Socket,
+      })
+      act(() => result.current.loadInitialMessages())
+      await waitFor(() => expect(result.current.status).to.equal('idle'))
+      return result
+    }
+
+    function reconnect() {
+      act(() => {
+        socket.emitToClient('disconnect')
+        socket.emitToClient('joinProjectResponse', {})
+      })
+    }
+
+    const contents = (result: {
+      current: { messages: { content: string }[] }
+    }) => result.current.messages.map(({ content }) => content)
+
+    it('adds, changes and removes what was missed', async function () {
+      onServer = range(1, 4)
+      const result = await loadChat()
+
+      onServer = [line(1), line(3, other, 'corrected'), line(4), line(5)]
+      reconnect()
+
+      await waitFor(() =>
+        expect(contents(result)).to.deep.equal([
+          'line 1',
+          'corrected',
+          'line 4',
+          'line 5',
+        ])
+      )
+      expect(result.current.unreadMessageCount).to.equal(1)
+    })
+
+    it('counts missed messages before the chat was opened, and keeps their order', async function () {
+      onServer = range(1, 2)
+      const { result } = renderChatContextHook({
+        user,
+        socket: socket as any as Socket,
+      })
+      act(() => socket.emitToClient('new-chat-message', line(2)))
+
+      onServer = range(1, 4)
+      reconnect()
+      await waitFor(() => expect(result.current.unreadMessageCount).to.equal(3))
+
+      act(() => result.current.loadInitialMessages())
+      await waitFor(() => expect(result.current.status).to.equal('idle'))
+      expect(contents(result)).to.deep.equal(range(1, 4).map(m => m.content))
+      expect(result.current.atEnd).to.be.true
+    })
+
+    it('keeps the older messages that were loaded', async function () {
+      onServer = range(1, 120)
+      const result = await loadChat()
+      act(() => result.current.loadMoreMessages())
+      await waitFor(() => expect(result.current.messages).to.have.length(100))
+
+      onServer = range(1, 121)
+      reconnect()
+      await waitFor(() => expect(result.current.messages).to.have.length(101))
+      expect(contents(result)).to.deep.equal(range(21, 121).map(m => m.content))
+
+      act(() => result.current.loadMoreMessages())
+      await waitFor(() => expect(result.current.messages).to.have.length(121))
+      expect(contents(result)).to.deep.equal(range(1, 121).map(m => m.content))
+    })
+
+    it('leaves no gap when more than a page was missed', async function () {
+      onServer = range(1, 10)
+      const result = await loadChat()
+
+      onServer = range(1, 90)
+      reconnect()
+      await waitFor(() => expect(result.current.messages).to.have.length(50))
+      expect(contents(result)).to.deep.equal(range(41, 90).map(m => m.content))
+
+      act(() => result.current.loadMoreMessages())
+      await waitFor(() => expect(result.current.messages).to.have.length(90))
+      expect(contents(result)).to.deep.equal(range(1, 90).map(m => m.content))
+    })
+
+    it('shows an own message once when only the answer to it was lost', async function () {
+      onServer = range(1, 2)
+      const result = await loadChat()
+      fetchMock.post('express:/project/:projectId/messages', 204)
+      act(() => result.current.sendMessage('mine'))
+      expect(result.current.messages.at(-1)!.pending).to.be.true
+
+      onServer = [...range(1, 2), line(3, user, 'mine')]
+      reconnect()
+      await waitFor(
+        () => expect(result.current.messages.at(-1)!.pending).to.not.be.ok
+      )
+      expect(contents(result)).to.deep.equal(['line 1', 'line 2', 'mine'])
+      expect(result.current.unreadMessageCount).to.equal(0)
+    })
+
+    it('does not ask again when the connection was never down', async function () {
+      onServer = range(1, 2)
+      await loadChat()
+      act(() => socket.emitToClient('joinProjectResponse', {}))
+      expect(
+        fetchMock.callHistory.calls('express:/project/:projectId/messages')
+      ).to.have.length(1)
+    })
+
+    it('starts with the latest messages after an error', async function () {
+      onServer = range(1, 120)
+      const result = await loadChat()
+      fetchMock.post('express:/project/:projectId/messages', 500)
+      act(() => result.current.sendMessage('not sent'))
+      await waitFor(() => expect(result.current.status).to.equal('error'))
+
+      act(() => result.current.reset())
+      await waitFor(() => expect(result.current.status).to.equal('idle'))
+      act(() => result.current.loadInitialMessages())
+
+      expect(contents(result)).to.deep.equal(range(71, 120).map(m => m.content))
+      expect(result.current.unsentMessage).to.equal('not sent')
+    })
+
+    it('does not fetch messages for an anonymous or restricted viewer', function () {
+      const anonymous: User = { id: null as any, email: '' }
+      renderChatContextHook({
+        user: anonymous,
+        socket: socket as any as Socket,
+        isRestrictedTokenMember: true,
+      })
+
+      reconnect()
+
+      expect(
+        fetchMock.callHistory.calls('express:/project/:projectId/messages')
+      ).to.have.length(0)
+    })
+
+    it('does not fetch messages or subscribe for an anonymous viewer even without restricted token status', function () {
+      const anonymous: User = { id: null as any, email: '' }
+      const hadAnonymous = window.metaAttributesCache.has('ol-anonymous')
+      const previousAnonymous = window.metaAttributesCache.get('ol-anonymous')
+      window.metaAttributesCache.set('ol-anonymous', true)
+      const onSpy = sinon.spy(socket as any, 'on')
+      try {
+        renderChatContextHook({
+          user: anonymous,
+          socket: socket as any as Socket,
+          isRestrictedTokenMember: false,
+        })
+        // EditorProviders resets ol-capabilities; keep ol-anonymous set to true
+        expect(window.metaAttributesCache.get('ol-anonymous')).to.equal(true)
+        reconnect()
+        expect(
+          fetchMock.callHistory.calls('express:/project/:projectId/messages')
+        ).to.have.length(0)
+        expect(onSpy.calledWith('new-chat-message')).to.equal(false)
+      } finally {
+        onSpy.restore()
+        if (hadAnonymous) {
+          window.metaAttributesCache.set('ol-anonymous', previousAnonymous)
+        } else {
+          window.metaAttributesCache.delete('ol-anonymous')
+        }
+      }
+    })
+
+    it('does not duplicate older messages loaded while a refresh is in flight', async function () {
+      onServer = range(1, 100)
+      const result = await loadChat()
+
+      let resolveRefresh!: (messages: ServerMessageEntry[]) => void
+      let resolveOlder!: (messages: ServerMessageEntry[]) => void
+      fetchMock.removeRoutes()
+      fetchMock.get('express:/project/:projectId/messages', ({ url }) => {
+        const before = new URL(url).searchParams.get('before')
+        return new Promise(resolve => {
+          if (before) resolveOlder = resolve
+          else resolveRefresh = resolve
+        })
+      })
+
+      reconnect()
+      act(() => result.current.loadMoreMessages())
+      await waitFor(() => {
+        expect(resolveRefresh).to.be.a('function')
+        expect(resolveOlder).to.be.a('function')
+      })
+
+      act(() => resolveOlder(range(1, 50).reverse()))
+      await waitFor(() => expect(result.current.messages).to.have.length(100))
+
+      act(() => resolveRefresh(range(52, 101).reverse()))
+      await waitFor(() =>
+        expect(result.current.messages.at(-1)!.content).to.equal('line 101')
+      )
+      expect(contents(result)).to.deep.equal(range(1, 101).map(m => m.content))
+    })
+
+    it('ignores a stale older page that arrives after a long-break refresh', async function () {
+      onServer = range(51, 100)
+      const result = await loadChat()
+
+      let resolveRefresh!: (messages: ServerMessageEntry[]) => void
+      let resolveOlder!: (messages: ServerMessageEntry[]) => void
+      fetchMock.removeRoutes()
+      fetchMock.get('express:/project/:projectId/messages', ({ url }) => {
+        const before = new URL(url).searchParams.get('before')
+        return new Promise(resolve => {
+          if (before) resolveOlder = resolve
+          else resolveRefresh = resolve
+        })
+      })
+
+      reconnect()
+      act(() => result.current.loadMoreMessages())
+      await waitFor(() => {
+        expect(resolveRefresh).to.be.a('function')
+        expect(resolveOlder).to.be.a('function')
+      })
+
+      act(() => resolveRefresh(range(131, 180).reverse()))
+      await waitFor(() =>
+        expect(contents(result)).to.deep.equal(
+          range(131, 180).map(m => m.content)
+        )
+      )
+
+      act(() => resolveOlder(range(1, 50).reverse()))
+      await new Promise(resolve => setTimeout(resolve, 10))
+      expect(contents(result)).to.deep.equal(
+        range(131, 180).map(m => m.content)
+      )
+      expect(result.current.atEnd).to.be.false
+    })
+
+    it('counts missed messages even when a live message arrives during refresh', async function () {
+      onServer = range(1, 2)
+      const result = await loadChat()
+
+      let resolveRefresh!: (messages: ServerMessageEntry[]) => void
+      fetchMock.removeRoutes()
+      fetchMock.get(
+        'express:/project/:projectId/messages',
+        () =>
+          new Promise(resolve => {
+            resolveRefresh = resolve
+          })
+      )
+
+      reconnect()
+      await waitFor(() => expect(resolveRefresh).to.be.a('function'))
+
+      act(() => socket.emitToClient('new-chat-message', line(4)))
+      act(() => resolveRefresh(range(1, 4).reverse()))
+
+      await waitFor(() =>
+        expect(contents(result)).to.deep.equal(range(1, 4).map(m => m.content))
+      )
+      expect(result.current.unreadMessageCount).to.equal(2)
+    })
+
+    it('keeps live edits and deletes received while a refresh is in flight', async function () {
+      onServer = range(1, 3)
+      const result = await loadChat()
+
+      let resolveRefresh!: (messages: ServerMessageEntry[]) => void
+      fetchMock.removeRoutes()
+      fetchMock.get(
+        'express:/project/:projectId/messages',
+        () =>
+          new Promise(resolve => {
+            resolveRefresh = resolve
+          })
+      )
+
+      reconnect()
+      await waitFor(() => expect(resolveRefresh).to.be.a('function'))
+
+      act(() => {
+        socket.emitToClient('edit-global-message', {
+          messageId: 'line_2',
+          userId: other.id,
+          content: 'edited during refresh',
+        })
+        socket.emitToClient('delete-global-message', {
+          messageId: 'line_3',
+          userId: other.id,
+        })
+      })
+
+      act(() => resolveRefresh(range(1, 4).reverse()))
+      await waitFor(() =>
+        expect(contents(result)).to.deep.equal([
+          'line 1',
+          'edited during refresh',
+          'line 4',
+        ])
+      )
+      expect(result.current.messages[1].edited).to.be.true
+      expect(result.current.unreadMessageCount).to.equal(1)
+    })
+
+    it('ignores an older refresh response when two reconnects overlap', async function () {
+      onServer = range(1, 2)
+      const result = await loadChat()
+
+      const resolvers: ((messages: ServerMessageEntry[]) => void)[] = []
+      fetchMock.removeRoutes()
+      fetchMock.get(
+        'express:/project/:projectId/messages',
+        () =>
+          new Promise(resolve => {
+            resolvers.push(resolve)
+          })
+      )
+
+      reconnect()
+      reconnect()
+      await waitFor(() => expect(resolvers).to.have.length(2))
+
+      act(() => resolvers[1](range(1, 4).reverse()))
+      await waitFor(() =>
+        expect(contents(result)).to.deep.equal(range(1, 4).map(m => m.content))
+      )
+
+      act(() => resolvers[0](range(1, 3).reverse()))
+      await new Promise(resolve => setTimeout(resolve, 10))
+      expect(contents(result)).to.deep.equal(range(1, 4).map(m => m.content))
+    })
+  })
+
   describe('unread messages', function () {
     beforeEach(function () {
       // Mock GET messages to return no messages
@@ -724,6 +1096,149 @@ describe('ChatContext', function () {
       result.current.markMessagesAsRead()
 
       expect(result.current.unreadMessageCount).to.equal(0)
+    })
+
+    it('counts a message as read on a phone only while the Chat tab is shown', async function () {
+      const socket = new SocketIOMock()
+      const { result } = renderHook(
+        () => ({
+          chat: useChatContext(),
+          layout: useLayoutContext(),
+          rail: useRailContext(),
+        }),
+        {
+          wrapper: ({ children }) => (
+            <EditorProviders socket={socket as any as Socket}>
+              {children}
+            </EditorProviders>
+          ),
+        }
+      )
+      const receive = (id: string) =>
+        socket.emitToClient('new-chat-message', {
+          id,
+          content: 'new message',
+          timestamp: Date.now(),
+          user,
+        })
+
+      // the chat was left open on a computer, and a phone does not show it
+      act(() => {
+        result.current.rail.openTab('chat')
+        result.current.layout.setMobilePane('code')
+      })
+      act(() => {
+        window.dispatchEvent(new Event('focus'))
+        receive('msg_1')
+      })
+      expect(result.current.chat.unreadMessageCount).to.equal(1)
+
+      act(() => result.current.layout.setMobilePane('chat'))
+      await waitFor(() => {
+        expect(result.current.chat.unreadMessageCount).to.equal(0)
+      })
+
+      // message arriving while the Chat tab is already open on a phone is read
+      act(() => receive('msg_2'))
+      await waitFor(() => {
+        expect(result.current.chat.unreadMessageCount).to.equal(0)
+      })
+
+      // leaving the phone Chat tab for history counts new messages as unread
+      act(() => {
+        result.current.layout.setView('history')
+        receive('msg_3')
+      })
+      expect(result.current.chat.unreadMessageCount).to.equal(1)
+
+      // returning from history to the open Chat tab marks it read
+      act(() => result.current.layout.setMobilePane('chat'))
+      act(() => result.current.layout.setView('editor'))
+      await waitFor(() => {
+        expect(result.current.chat.unreadMessageCount).to.equal(0)
+      })
+
+      // switching from phone with Chat open to wide layout with file tree open
+      act(() => {
+        result.current.layout.setMobilePane('chat')
+        result.current.rail.openTab('file-tree')
+      })
+      act(() => {
+        result.current.layout.setMobilePane(null)
+        receive('msg_4')
+      })
+      expect(result.current.chat.unreadMessageCount).to.equal(1)
+
+      // switching back to phone with Chat remembered clears unread messages
+      act(() => result.current.layout.setMobilePane('chat'))
+      await waitFor(() => {
+        expect(result.current.chat.unreadMessageCount).to.equal(0)
+      })
+    })
+  })
+
+  describe('useChatAvailable', function () {
+    it('hides chat when disabled, restricted, or anonymous', function () {
+      const hadAnonymous = window.metaAttributesCache.has('ol-anonymous')
+      const previousAnonymous = window.metaAttributesCache.get('ol-anonymous')
+      const hadCapabilities = window.metaAttributesCache.has('ol-capabilities')
+      const previousCapabilities =
+        window.metaAttributesCache.get('ol-capabilities')
+
+      const renderAvailable = (isRestrictedTokenMember = false) =>
+        renderHook(() => useChatAvailable(), {
+          // eslint-disable-next-line react/display-name
+          wrapper: ({ children }) => (
+            <EditorProviders isRestrictedTokenMember={isRestrictedTokenMember}>
+              {children}
+            </EditorProviders>
+          ),
+        })
+
+      try {
+        window.metaAttributesCache.set('ol-anonymous', false)
+        expect(renderAvailable(false).result.current).to.equal(true)
+        expect(renderAvailable(true).result.current).to.equal(false)
+
+        window.metaAttributesCache.set('ol-anonymous', true)
+        expect(renderAvailable(false).result.current).to.equal(false)
+
+        window.metaAttributesCache.set('ol-anonymous', false)
+        const SetCapabilities = ({
+          capabilities,
+          children,
+        }: {
+          capabilities: Array<'dropbox' | 'chat' | 'use-ai' | 'link-sharing'>
+          children?: ReactNode
+        }) => {
+          window.metaAttributesCache.set('ol-capabilities', capabilities)
+          return <>{children}</>
+        }
+
+        const disabledResult = renderHook(() => useChatAvailable(), {
+          // eslint-disable-next-line react/display-name
+          wrapper: ({ children }) => (
+            <EditorProviders isRestrictedTokenMember={false}>
+              <SetCapabilities capabilities={[]}>{children}</SetCapabilities>
+            </EditorProviders>
+          ),
+        })
+        expect(disabledResult.result.current).to.equal(false)
+      } finally {
+        if (hadAnonymous) {
+          window.metaAttributesCache.set('ol-anonymous', previousAnonymous)
+        } else {
+          window.metaAttributesCache.delete('ol-anonymous')
+        }
+        if (hadCapabilities) {
+          window.metaAttributesCache.set(
+            'ol-capabilities',
+            previousCapabilities
+          )
+        } else {
+          window.metaAttributesCache.delete('ol-capabilities')
+        }
+      }
     })
   })
 })

@@ -1241,17 +1241,28 @@ describe('UserController', function () {
             ctx.EmailHandler.promises.sendEmail.rejects(anError)
             ctx.res.sendStatus.callsFake(status => {
               status.should.equal(201)
-              expect(ctx.logger.error).toHaveBeenCalledTimes(1)
-              const loggerCall = ctx.logger.error.mock.calls[0]
-              expect(loggerCall[0]).to.deep.equal({
-                error: anError,
-                userId: ctx.user_id,
+              // the error is logged later, as nobody waits for the email
+              setTimeout(() => {
+                expect(ctx.logger.error).toHaveBeenCalledTimes(1)
+                const loggerCall = ctx.logger.error.mock.calls[0]
+                expect(loggerCall[0]).to.deep.equal({
+                  error: anError,
+                  userId: ctx.user_id,
+                })
+                expect(loggerCall[1]).to.contain(
+                  'could not send security alert email when sessions cleared'
+                )
+                resolve()
               })
-              expect(loggerCall[1]).to.contain(
-                'could not send security alert email when sessions cleared'
-              )
-              resolve()
             })
+            ctx.UserController.clearSessions(ctx.req, ctx.res)
+          })
+        })
+
+        it('does not wait for a mail server that does not answer', async function (ctx) {
+          ctx.EmailHandler.promises.sendEmail.returns(new Promise(() => {}))
+          await new Promise(resolve => {
+            ctx.res.sendStatus.callsFake(resolve)
             ctx.UserController.clearSessions(ctx.req, ctx.res)
           })
         })

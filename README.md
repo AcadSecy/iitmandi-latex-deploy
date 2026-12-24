@@ -79,7 +79,7 @@ The image is configured with environment variables, using the upstream names (`O
 | `OVERLEAF_SOURCE_CODE_URL` | `https://github.com/TayalAditya/iitmandi-latex` | Footer "Source code" link (see [License](#license)) |
 | `OVERLEAF_NAV_TITLE` | unset | Show this text in the navbar instead of the logo |
 | `ENABLE_WORD_IMPORT` | unset (off) | `true` adds "Import Word document" to the New project menu: a `.docx` file becomes an editable LaTeX project, after a review of what was kept, changed and left out. Needs sandboxed compiles. What it handles, its limits and its isolation are in [`services/clsi/word-import/README.md`](services/clsi/word-import/README.md) |
-| `CONVERSION_PILOT_ENABLED` | unset (off) | `true` adds "PDF to LaTeX (pilot)" to the New project menu: a PDF with a text layer becomes an editable draft, reviewed beside the original before a project is made. Its limits (`CONVERSION_PILOT_MAX_MB`, `CONVERSION_PILOT_MAX_PAGES` and others) are in [`doc/testing/conversion-pilot-143-144.md`](doc/testing/conversion-pilot-143-144.md) |
+| `CONVERSION_PILOT_ENABLED` | unset (off) | `true` adds "PDF to LaTeX (pilot)" to the New project menu: a PDF, a scan or a photo of a printed page becomes an editable draft, reviewed beside the original before a project is made. Each file is read in a locked-down container made from `CONVERSION_PILOT_IMAGE`, the app's own image, so it needs sandboxed compiles. Its limits (`CONVERSION_PILOT_MAX_MB`, `CONVERSION_PILOT_MAX_PAGES` and others) are in [`doc/testing/conversion-pilot-143-144.md`](doc/testing/conversion-pilot-143-144.md) |
 
 `OVERLEAF_SITE_URL`, `OVERLEAF_ADMIN_EMAIL`, the email (SMTP) settings and the rest are described in [`server-ce/config/settings.js`](server-ce/config/settings.js).
 

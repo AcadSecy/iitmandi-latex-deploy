@@ -10,6 +10,7 @@ import ProjectEntityHandler from './ProjectEntityHandler.mjs'
 import ProjectEntityUpdateHandler from './ProjectEntityUpdateHandler.mjs'
 import ProjectGetter from './ProjectGetter.mjs'
 import DocumentHelper from '../Documents/DocumentHelper.mjs'
+import FileTypeManager from '../Uploads/FileTypeManager.mjs'
 import Path from 'node:path'
 import fs from 'node:fs'
 import pLimit from 'p-limit'
@@ -50,12 +51,37 @@ async function setRootDocAutomatically(projectId) {
   }
 }
 
+// Longer than for a document in the editor: definitions of macros can come
+// before the class
+const MAX_CONTENT_TO_SCAN = 500_000
+
+// A complete document that is only a part of another one, or goes with it
+const PART_CLASS_RX =
+  /^[ \t\uFEFF]*\\documentclass\s*(?:\[[^\]]*\]\s*)?\{\s*(?:subfiles|standalone|letter)\s*\}/m
+
+const INPUT_RX = /\\(?:input|include|subfile)\s*\{([^}]+)\}/g
+
+/**
+ * The names, without folder and extension, of the files that a document reads
+ */
+function _getInputNames(content) {
+  const withoutComments = content
+    .split('\n')
+    .map(line => line.replace(/((?:^|[^\\])(?:\\\\)*)%.*$/, '$1'))
+    .join('\n')
+  const names = []
+  for (const [, path] of withoutComments.matchAll(INPUT_RX)) {
+    names.push(Path.basename(path.trim()).replace(/\.[a-z]+$/i, ''))
+  }
+  return names
+}
+
 async function findRootDocFileFromDirectory(directoryPath) {
-  const unsortedFiles = await globby(['**/*.{tex,Rtex,Rnw}'], {
+  const unsortedFiles = await globby(['**/*.{tex,Rtex,ltx,Rnw}'], {
     cwd: directoryPath,
-    followSymlinkedDirectories: false,
-    onlyFiles: true,
-    case: false,
+    // globby 5 passes these on to node-glob
+    nodir: true,
+    nocase: true,
   })
 
   // the search order is such that we prefer files closer to the project root, then
@@ -65,17 +91,32 @@ async function findRootDocFileFromDirectory(directoryPath) {
 
   const files = await _sortFileList(unsortedFiles, directoryPath)
   let firstFileInRootFolder
-  let doc = null
+  const docs = []
+  const inputNames = new Set()
 
-  while (files.length > 0 && doc == null) {
-    const file = files.shift()
-    const content = await fs.promises.readFile(
-      Path.join(directoryPath, file),
-      'utf8'
+  for (const file of files) {
+    const content = FileTypeManager.toText(
+      await fs.promises.readFile(Path.join(directoryPath, file))
     )
-    const normalizedContent = (content || '').replace(/\r/g, '')
-    if (DocumentHelper.contentHasDocumentclass(normalizedContent)) {
-      doc = { path: file, content: normalizedContent }
+    const normalizedContent = content.replace(/\r\n?/g, '\n')
+    if (
+      DocumentHelper.contentHasDocumentclass(
+        normalizedContent,
+        MAX_CONTENT_TO_SCAN
+      )
+    ) {
+      const doc = { path: file, content: normalizedContent }
+      if (
+        /^main$/i.test(Path.parse(file).name) &&
+        (docs.length === 0 ||
+          file.split('/').length === docs[0].path.split('/').length)
+      ) {
+        return doc
+      }
+      docs.push(doc)
+      for (const name of _getInputNames(normalizedContent)) {
+        inputNames.add(name)
+      }
     }
 
     if (!firstFileInRootFolder && !file.includes('/')) {
@@ -83,10 +124,16 @@ async function findRootDocFileFromDirectory(directoryPath) {
     }
   }
 
-  // if no doc was found, use the first file in the root folder as the main doc
-  if (!doc && firstFileInRootFolder) {
-    doc = firstFileInRootFolder
-  }
+  // a chapter, a figure or a cover letter can be a complete document too, and
+  // is often shorter than the main one
+  const doc =
+    docs.find(
+      ({ path, content }) =>
+        !PART_CLASS_RX.test(content) && !inputNames.has(Path.parse(path).name)
+    ) ??
+    docs[0] ??
+    // if no doc was found, use the first file in the root folder as the main doc
+    firstFileInRootFolder
 
   return { path: doc?.path, content: doc?.content }
 }
@@ -179,11 +226,10 @@ function _rootDocSort(a, b) {
     return a.elements - b.elements
   }
   // ensure main.tex is at the start of each folder
-  if (a.name === 'main.tex' && b.name !== 'main.tex') {
-    return -1
-  }
-  if (a.name !== 'main.tex' && b.name === 'main.tex') {
-    return 1
+  const aIsMain = a.name.toLowerCase() === 'main.tex'
+  const bIsMain = b.name.toLowerCase() === 'main.tex'
+  if (aIsMain !== bIsMain) {
+    return aIsMain ? -1 : 1
   }
   // prefer smaller files
   if (a.size !== b.size) {

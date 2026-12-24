@@ -1,11 +1,14 @@
 import {
+  Annotation,
+  ChangeDesc,
   EditorSelection,
   Range,
   StateEffect,
   StateField,
+  Transaction,
 } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
-import { undo } from '@codemirror/commands'
+import { isolateHistory, undo } from '@codemirror/commands'
 import { ancestorNodeOfType } from '../../utils/tree-operations/ancestors'
 import { createRoot } from 'react-dom/client'
 import { PastedContentMenu } from '../../components/paste-html/pasted-content-menu'
@@ -18,24 +21,86 @@ const pastedContentEffect = StateEffect.define<{
   formatted: boolean
 }>()
 
+type PasteRange = { from: number; to: number }
+
+const pastedContentInsert = Annotation.define<boolean>()
+
+const touchesPaste = (changes: ChangeDesc, ranges: PasteRange[]) => {
+  let touched = false
+  changes.iterChangedRanges((fromA, toA) => {
+    for (const range of ranges) {
+      if (
+        toA > fromA
+          ? fromA < range.to && toA > range.from
+          : fromA >= range.from && fromA < range.to
+      ) {
+        touched = true
+      }
+    }
+  })
+  return touched
+}
+
+const mapPasteRanges = (ranges: PasteRange[], changes: ChangeDesc) =>
+  ranges.map(({ from, to }) => ({
+    from: changes.mapPos(from, 1),
+    to: changes.mapPos(to, -1),
+  }))
+
+const lastPastedRanges = StateField.define<PasteRange[]>({
+  create() {
+    return []
+  },
+  update(ranges, tr) {
+    if (!tr.docChanged) {
+      return ranges
+    }
+    if (tr.annotation(pastedContentInsert)) {
+      const inserted: PasteRange[] = []
+      tr.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => {
+        if (toB > fromB) {
+          inserted.push({ from: fromB, to: toB })
+        }
+      })
+      return inserted
+    }
+    if (tr.annotation(Transaction.remote) && ranges.length > 0) {
+      return touchesPaste(tr.changes, ranges)
+        ? []
+        : mapPasteRanges(ranges, tr.changes)
+    }
+    return []
+  },
+})
+
 export const insertPastedContent = (
   view: EditorView,
   { latex, text }: PastedContent
-) =>
-  view.state.changeByRange(range => {
-    // avoid pasting formatted content into a math container
-    if (ancestorNodeOfType(view.state, range.anchor, '$MathContainer')) {
-      return {
-        range: EditorSelection.cursor(range.from + text.length),
-        changes: { from: range.from, to: range.to, insert: text },
-      }
-    }
+) => {
+  if (view.state.readOnly) {
+    return {}
+  }
 
-    return {
-      range: EditorSelection.cursor(range.from + latex.length),
-      changes: { from: range.from, to: range.to, insert: latex },
-    }
-  })
+  return {
+    ...view.state.changeByRange(range => {
+      // avoid pasting formatted content into a math container
+      if (ancestorNodeOfType(view.state, range.anchor, '$MathContainer')) {
+        return {
+          range: EditorSelection.cursor(range.from + text.length),
+          changes: { from: range.from, to: range.to, insert: text },
+        }
+      }
+
+      return {
+        range: EditorSelection.cursor(range.from + latex.length),
+        changes: { from: range.from, to: range.to, insert: latex },
+      }
+    }),
+    // A step of its own: the menu takes the pasted content back with "undo", which
+    // must not take back what was typed just before it
+    annotations: [isolateHistory.of('full'), pastedContentInsert.of(true)],
+  }
+}
 
 export const storePastedContent = (
   content: PastedContent,
@@ -122,16 +187,29 @@ export const pastedContent = StateField.define<{
     return null
   },
   update(value, tr) {
+    if (tr.state.readOnly) {
+      return null
+    }
     if (tr.docChanged) {
-      // TODO: exclude remote changes (if they don't intersect with changed ranges)?
-      value = null
+      if (value && tr.annotation(Transaction.remote)) {
+        // somebody else's change only moves the menu if it left the pasted text alone
+        value =
+          tr.state.field(lastPastedRanges).length > 0
+            ? { ...value, selection: value.selection.map(tr.changes) }
+            : null
+      } else {
+        value = null
+      }
     } else {
       for (const effect of tr.effects) {
         if (effect.is(pastedContentEffect)) {
-          value = {
-            ...effect.value,
-            selection: tr.state.selection,
-          }
+          value =
+            tr.state.field(lastPastedRanges).length > 0
+              ? {
+                  ...effect.value,
+                  selection: tr.state.selection,
+                }
+              : null
         }
       }
     }
@@ -140,6 +218,7 @@ export const pastedContent = StateField.define<{
   },
   provide(field) {
     return [
+      lastPastedRanges,
       EditorView.decorations.compute([field], state => {
         const value = state.field(field)
 
@@ -193,14 +272,19 @@ class PastedContentMenuWidget extends WidgetType {
     pastedContent: PastedContent,
     formatted: boolean
   ) {
-    undo(view)
+    if (view.state.readOnly || !undo(view)) {
+      return
+    }
+    const prevDoc = view.state.doc
     view.dispatch(
       insertPastedContent(view, {
         latex: formatted ? pastedContent.latex : pastedContent.text,
         text: pastedContent.text,
       })
     )
-    view.dispatch(storePastedContent(pastedContent, formatted))
+    if (view.state.doc !== prevDoc) {
+      view.dispatch(storePastedContent(pastedContent, formatted))
+    }
     view.focus()
   }
 

@@ -62,6 +62,40 @@ function isEditable(content, opts = {}) {
   return true
 }
 
+// Characters outside Unicode's basic plane, such as an emoji or the 𝑥 that comes
+// with a formula copied from a web page
+const ASTRAL_CHARACTER_RX = /[\u{10000}-\u{10ffff}]/gu
+const LATEX_FILENAME_RX = /\.(tex|ltx|rtex|rnw|bib)$/i
+
+/**
+ * @param {string} filename
+ */
+function isLatexFilename(filename) {
+  return LATEX_FILENAME_RX.test(filename)
+}
+
+/**
+ * Write the characters that a doc can't hold in LaTeX: letters of a formula as
+ * plain letters, the others as \symbol{128512}. Without this, one emoji makes
+ * the main file of an imported project a binary file: it can't be edited, and
+ * the project can't be compiled.
+ *
+ * Returns null for files that are not LaTeX or too long for a doc.
+ *
+ * @param {string} text
+ * @param {string} filename
+ */
+function replaceAstralCharacters(text, filename) {
+  if (!isLatexFilename(filename)) {
+    return null
+  }
+  const replaced = text.replace(ASTRAL_CHARACTER_RX, character => {
+    const plain = character.normalize('NFKC')
+    return plain.length === 1 ? plain : `\\symbol{${character.codePointAt(0)}}`
+  })
+  return isEditable(replaced) ? replaced : null
+}
+
 /**
  * Determine whether a file can be stored as an editable doc
  *
@@ -98,12 +132,22 @@ async function getType(name, fsPath, existingFileType) {
  * @param {string} encoding
  */
 function decode(bytes, encoding) {
-  if (encoding === 'windows-1252') {
+  if (encoding === 'windows-1252' || encoding === 'utf-16be') {
     // Buffer has no windows-1252, only latin1, where the bytes for curly
-    // quotes, dashes and the euro sign are invisible control characters
+    // quotes, dashes and the euro sign are invisible control characters. It has
+    // no big-endian UTF-16 either.
     return new TextDecoder(encoding).decode(bytes)
   }
   return bytes.toString(/** @type {BufferEncoding} */ (encoding))
+}
+
+/**
+ * The text of a file in whatever encoding it has
+ *
+ * @param {Buffer<ArrayBufferLike>} bytes
+ */
+function toText(bytes) {
+  return decode(bytes, _detectEncoding(bytes))
 }
 
 /**
@@ -112,6 +156,30 @@ function decode(bytes, encoding) {
 function shouldIgnore(path) {
   // use minimatch file matching to check if the path should be ignored
   return FILE_IGNORE_MATCHER.match(path)
+}
+
+// LaTeX and its helpers also write these, but people keep files of their own
+// with such names, such as a measurement in "run1.log"
+const BUILD_OUTPUT_RX = /\.(log|out|nlo|ind|glo|gls|glg)$/i
+const LATEX_SOURCE_RX = /\.(tex|ltx|rtex|rnw)$/i
+
+/**
+ * Whether a file is left over from compiling a document beside it:
+ * "thesis.log" is when there is a "thesis.tex" in the same folder.
+ *
+ * @param {string} filename
+ * @param {string[]} filenamesInFolder
+ */
+function isBuildOutput(filename, filenamesInFolder) {
+  if (!BUILD_OUTPUT_RX.test(filename)) {
+    return false
+  }
+  const jobName = filename.replace(BUILD_OUTPUT_RX, '')
+  return filenamesInFolder.some(
+    other =>
+      LATEX_SOURCE_RX.test(other) &&
+      other.replace(LATEX_SOURCE_RX, '') === jobName
+  )
 }
 
 /**
@@ -133,9 +201,12 @@ function _detectEncoding(bytes) {
   if (isUtf8(bytes)) {
     return 'utf-8'
   }
-  // check for little-endian unicode bom (nodejs does not support big-endian)
+  // check for the byte order mark of UTF-16
   if (bytes[0] === 0xff && bytes[1] === 0xfe) {
     return 'utf-16le'
+  }
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+    return 'utf-16be'
   }
   // a superset of latin1 in all but control characters
   return 'windows-1252'
@@ -143,8 +214,13 @@ function _detectEncoding(bytes) {
 
 export default {
   shouldIgnore,
+  isBuildOutput,
   isEditable,
+  isLatexFilename,
+  replaceAstralCharacters,
+  MAX_TEXT_FILE_SIZE,
   decode,
+  toText,
   getType: callbackify(getType),
   isDirectory: callbackify(isDirectory),
   promises: {

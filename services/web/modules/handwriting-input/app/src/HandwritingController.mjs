@@ -4,7 +4,11 @@ import { expressify } from '@overleaf/promise-utils'
 
 const MAX_STROKES = 200
 const MAX_POINTS = 20000
+const MAX_COORD = 1e6
 const MAX_LATEX_LENGTH = 2000
+const MAX_PIXELS = 1_200_000
+const MAX_PICTURE_SIDE = 4000
+const MAX_OTHERS = 4
 const TIMEOUT_MS = 10000
 
 function isValidStrokes(strokes) {
@@ -16,29 +20,86 @@ function isValidStrokes(strokes) {
     points += stroke.length
     if (points > MAX_POINTS) return false
     for (const point of stroke) {
-      if (!Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return false
+      if (
+        !Number.isFinite(point?.x) ||
+        !Number.isFinite(point?.y) ||
+        Math.abs(point.x) >= MAX_COORD ||
+        Math.abs(point.y) >= MAX_COORD
+      ) {
+        return false
+      }
     }
   }
   return true
 }
 
 /**
- * Pass the visible strokes to the recognizer configured for the Institute
- * and return its LaTeX. The recognizer answers POST { strokes } with
- * { latex, confidence }.
+ * A picture arrives as bare grey pixels, one byte each, which the browser took
+ * from the photo. So no image file is ever opened on the server.
+ */
+function isValidPicture(picture) {
+  const { width, height, pixels } = picture ?? {}
+  if (!Number.isInteger(width) || !Number.isInteger(height)) return false
+  if (width < 8 || height < 8) return false
+  if (width > MAX_PICTURE_SIDE || height > MAX_PICTURE_SIDE) return false
+  const byteCount = width * height
+  if (byteCount > MAX_PIXELS || typeof pixels !== 'string') return false
+  if (pixels.length !== Math.ceil(byteCount / 3) * 4) return false
+  const rem = byteCount % 3
+  const padCount = rem === 0 ? 0 : 3 - rem
+  const body = padCount ? pixels.slice(0, -padCount) : pixels
+  const pad = padCount ? pixels.slice(-padCount) : ''
+  return pad === '='.repeat(padCount) && /^[A-Za-z0-9+/]+$/.test(body)
+}
+
+/** The recognizer's request for this body, or null when it is not valid. */
+function recognizerRequest(rawBody) {
+  if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+    return null
+  }
+  const { strokes, picture } = rawBody
+  if (picture !== undefined) {
+    if (strokes !== undefined || !isValidPicture(picture)) return null
+    const { width, height, pixels } = picture
+    return { picture: { width, height, pixels } }
+  }
+  if (!isValidStrokes(strokes)) return null
+  return {
+    strokes: strokes.map(stroke => stroke.map(({ x, y }) => ({ x, y }))),
+  }
+}
+
+/** [start, end] of each doubtful part, in order and inside the LaTeX. */
+function validUnsure(unsure, length) {
+  if (!Array.isArray(unsure)) return []
+  let last = 0
+  return unsure.filter(part => {
+    if (!Array.isArray(part) || !part.every(Number.isInteger)) return false
+    const [start, end] = part
+    if (part.length !== 2 || start < last || end <= start || end > length) {
+      return false
+    }
+    last = end
+    return true
+  })
+}
+
+/**
+ * Pass the visible strokes, or the pixels of a photo, to the recognizer
+ * configured for the Institute and return its LaTeX. The recognizer answers
+ * POST { strokes } or { picture } with { latex, confidence } and, when it can,
+ * `unsure` ([start, end] of doubtful parts) and `others` (its next readings).
  */
 async function recognize(req, res) {
   const recognizerUrl = Settings.handwriting?.recognizerUrl
   if (!Settings.handwriting?.enabled || !recognizerUrl) {
     return res.status(503).json({ error: 'unavailable' })
   }
-  const strokes = req.body?.strokes
-  if (!isValidStrokes(strokes)) {
+  const request = recognizerRequest(req.body)
+  if (!request) {
     return res.status(400).json({ error: 'invalid_strokes' })
   }
-  const body = JSON.stringify({
-    strokes: strokes.map(stroke => stroke.map(({ x, y }) => ({ x, y }))),
-  })
+  const body = JSON.stringify(request)
   let data
   try {
     const response = await fetch(recognizerUrl, {
@@ -60,9 +121,15 @@ async function recognize(req, res) {
   if (typeof data?.latex !== 'string') {
     return res.status(502).json({ error: 'unavailable' })
   }
+  const latex = data.latex.slice(0, MAX_LATEX_LENGTH)
+  const others = Array.isArray(data.others) ? data.others : []
   res.json({
-    latex: data.latex.slice(0, MAX_LATEX_LENGTH),
+    latex,
     confidence: Number.isFinite(data.confidence) ? data.confidence : null,
+    unsure: validUnsure(data.unsure, latex.length),
+    others: others
+      .filter(o => typeof o === 'string' && o && o.length <= MAX_LATEX_LENGTH)
+      .slice(0, MAX_OTHERS),
   })
 }
 

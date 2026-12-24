@@ -38,6 +38,7 @@ describe('ConversionController', function () {
     ctx.documentStat = { size: 5678 }
     ctx.Settings = {
       enablePandocConversions: true,
+      enablePandocImports: true,
       enablePdfConversions: true,
       path: {
         compilesDir: '/compiles',
@@ -150,6 +151,7 @@ describe('ConversionController', function () {
     describe('when conversions are disabled', function () {
       beforeEach(async function (ctx) {
         ctx.Settings.enablePandocConversions = false
+        ctx.Settings.enablePandocImports = false
         ctx.req = {
           file: uploadedFile('/path/to/uploaded/file.docx'),
           query: { type: 'docx' },
@@ -168,6 +170,43 @@ describe('ConversionController', function () {
       })
 
       it('should not call the conversion manager', function (ctx) {
+        sinon.assert.notCalled(
+          ctx.ConversionManager.promises.convertToLaTeXWithLock
+        )
+      })
+    })
+
+    describe('when only exports are enabled (ENABLE_PANDOC_CONVERSIONS=export)', function () {
+      it('rejects convertDocumentToLaTeX with 404 and removes the upload', async function (ctx) {
+        ctx.Settings.enablePandocConversions = true
+        ctx.Settings.enablePandocImports = false
+        ctx.req = {
+          file: uploadedFile('/path/to/uploaded/file.docx'),
+          query: { type: 'docx' },
+        }
+        ctx.res.sendStatus = sinon.stub()
+
+        await ctx.ConversionController.convertDocumentToLaTeX(ctx.req, ctx.res)
+
+        sinon.assert.calledWith(ctx.fs.unlink, ctx.req.file.path)
+        sinon.assert.calledWith(ctx.res.sendStatus, 404)
+        sinon.assert.notCalled(
+          ctx.ConversionManager.promises.convertToLaTeXWithLock
+        )
+      })
+
+      it('rejects convertDocxToLaTeX with 404 and removes the upload', async function (ctx) {
+        ctx.Settings.enablePandocConversions = true
+        ctx.Settings.enablePandocImports = false
+        ctx.req = {
+          file: uploadedFile('/path/to/uploaded/file.docx'),
+        }
+        ctx.res.sendStatus = sinon.stub()
+
+        await ctx.ConversionController.convertDocxToLaTeX(ctx.req, ctx.res)
+
+        sinon.assert.calledWith(ctx.fs.unlink, ctx.req.file.path)
+        sinon.assert.calledWith(ctx.res.sendStatus, 404)
         sinon.assert.notCalled(
           ctx.ConversionManager.promises.convertToLaTeXWithLock
         )

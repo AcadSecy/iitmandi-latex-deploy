@@ -402,6 +402,37 @@ describe('CollaboratorsGetter', function () {
     })
   })
 
+  describe('dangerouslyGetAllProjectsUserIsMemberOf', function () {
+    it('should find the projects for each way to be a member', async function (ctx) {
+      const fields = { _id: 1 }
+      const refs = {
+        readAndWrite: 'collaberator_refs',
+        readOnly: 'readOnly_refs',
+        review: 'reviewer_refs',
+        tokenReadAndWrite: 'tokenAccessReadAndWrite_refs',
+        tokenReadOnly: 'tokenAccessReadOnly_refs',
+      }
+      for (const [level, ref] of Object.entries(refs)) {
+        ctx.ProjectMock.expects('find')
+          .withArgs({ [ref]: ctx.userId }, fields)
+          .chain('exec')
+          .resolves([{ _id: level }])
+      }
+      const projects =
+        await ctx.CollaboratorsGetter.promises.dangerouslyGetAllProjectsUserIsMemberOf(
+          ctx.userId,
+          fields
+        )
+      expect(projects).to.deep.equal({
+        readAndWrite: [{ _id: 'readAndWrite' }],
+        readOnly: [{ _id: 'readOnly' }],
+        review: [{ _id: 'review' }],
+        tokenReadAndWrite: [{ _id: 'tokenReadAndWrite' }],
+        tokenReadOnly: [{ _id: 'tokenReadOnly' }],
+      })
+    })
+  })
+
   describe('getAllInvitedMembers', function () {
     beforeEach(async function (ctx) {
       ctx.owningUser = {

@@ -1,8 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-
-// MAX_MESSAGE_LENGTH of the chat service
-const MAX_MESSAGE_LENGTH = 10 * 1024
+import { MAX_MESSAGE_LENGTH } from '../utils/message-list-utils'
 
 type MessageInputProps = {
   resetUnreadMessages: () => void

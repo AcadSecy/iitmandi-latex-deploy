@@ -147,6 +147,7 @@ class ProfileComparison(unittest.TestCase):
             'REDIS_HOST': 'redis', 'SANDBOXED_COMPILES': 'true', 'SANDBOXED_COMPILES_SIBLING_CONTAINERS': 'true',
             'SANDBOXED_COMPILES_HOST_DIR_COMPILES': f'{self.data}/app/data/compiles',
             'SANDBOXED_COMPILES_HOST_DIR_OUTPUT': f'{self.data}/app/data/output',
+            'CONVERSION_PILOT_IMAGE': IMAGE,
             'EDITOR_SESSION_LIMIT': '100', 'EDITOR_SESSION_MAX': '200', 'STORAGE_QUOTA_MB': '500',
             'STORAGE_MAX_MB': '5000', 'STORAGE_DISK_RESERVE_PERCENT': '15', 'COMPILE_QUEUE_SLOTS': '8',
             'COMPILE_QUEUE_MAX_PAUSED': '2'})

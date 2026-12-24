@@ -3,6 +3,10 @@ import getMeta from '@/utils/meta'
 
 let fileIgnoreMatcher: Minimatch
 
+// A folder on someone's computer often holds what LaTeX wrote there. The names
+// of the other files are not known here, see FileTypeManager.isBuildOutput.
+const BUILD_OUTPUT_RX = /\.(log|out|nlo|ind|glo|gls|glg)$/i
+
 export const isAcceptableFile = (name?: string, relativePath?: string) => {
   if (!fileIgnoreMatcher) {
     fileIgnoreMatcher = new Minimatch(
@@ -22,5 +26,8 @@ export const isAcceptableFile = (name?: string, relativePath?: string) => {
   }
 
   // uploading a file in a folder, so exclude unwanted file paths
-  return !fileIgnoreMatcher.match(relativePath + '/' + name)
+  return !(
+    fileIgnoreMatcher.match(relativePath + '/' + name) ||
+    BUILD_OUTPUT_RX.test(name)
+  )
 }

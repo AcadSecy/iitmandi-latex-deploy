@@ -41,7 +41,7 @@ export default WebsocketLoadBalancer = {
     } else if (message?.message === 'project:publicAccessLevel:changed') {
       const [info] = message.payload
       if (
-        info.newAccessLevel === 'private' &&
+        (info.newAccessLevel === 'private' || info.linksRenewed) &&
         !client.ol_context.is_invited_member
       ) {
         return true

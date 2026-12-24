@@ -6,6 +6,7 @@ import UserGetter from '../User/UserGetter.mjs'
 import UserUpdater from '../User/UserUpdater.mjs'
 import UserSessionsManager from '../User/UserSessionsManager.mjs'
 import OError from '@overleaf/o-error'
+import logger from '@overleaf/logger'
 import EmailsHelper from '../Helpers/EmailHelper.mjs'
 import { expressify } from '@overleaf/promise-utils'
 import { z, parseReq } from '../../infrastructure/Validation.mjs'
@@ -165,6 +166,15 @@ async function requestReset(req, res, next) {
       return res.status(403).json({
         message: {
           key: 'no-password-allowed-due-to-sso',
+        },
+      })
+    }
+    if (err.message === 'error sending message') {
+      logger.error({ err }, 'could not send a password reset email')
+      return res.status(500).json({
+        message: {
+          type: 'error',
+          text: 'The email could not be sent. Please try again in a few minutes.',
         },
       })
     }

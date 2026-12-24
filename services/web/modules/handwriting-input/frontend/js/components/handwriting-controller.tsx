@@ -9,6 +9,8 @@ import {
 } from '@/shared/components/ol/ol-modal'
 import OLButton from '@/shared/components/ol/ol-button'
 import OLFormControl from '@/shared/components/ol/ol-form-control'
+import OLToggleButton from '@/shared/components/ol/ol-toggle-button'
+import OLToggleButtonGroup from '@/shared/components/ol/ol-toggle-button-group'
 import OLFormLabel from '@/shared/components/ol/ol-form-label'
 import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
 import { useProjectContext } from '@/shared/context/project-context'
@@ -23,18 +25,26 @@ import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { useCodeMirrorViewContext } from '@/features/source-editor/components/codemirror-context'
-import { loadMathJax } from '@/features/mathjax/load-mathjax'
 import {
   createRecognitionScheduler,
+  Ink,
   Outcome,
+  Picture,
   Recognition,
   Stroke,
 } from '../recognition'
+import PhotoArea from './photo-area'
+import ReadingCheck from './reading-check'
+import TypesetMath from './typeset-math'
 import { wrapMath } from '../../../../equation-editor/frontend/js/equation-target'
 
 export const OPEN_HANDWRITING_EVENT = 'handwriting-input:open'
 
 const LOW_CONFIDENCE = 0.5
+const PAD_HEIGHT = 240
+const PAD_MAX_HEIGHT = 640
+// Room kept below the lowest ink, so that a next line fits
+const PAD_ROOM = 90
 
 type Status =
   | 'idle'
@@ -43,6 +53,11 @@ type Status =
   | 'no_match'
   | 'timeout'
   | 'unavailable'
+
+function requestOf(ink: Ink) {
+  const [first] = ink
+  return first && 'pixels' in first ? { picture: first } : { strokes: ink }
+}
 
 function statusOf(outcome: Outcome): Status {
   if (outcome.status === 'error') {
@@ -54,9 +69,16 @@ function statusOf(outcome: Outcome): Status {
   }
   const { latex, confidence } = outcome.result
   if (!latex.trim()) return 'no_match'
-  if (confidence !== null && confidence < LOW_CONFIDENCE)
+  if (confidence !== null && confidence < LOW_CONFIDENCE) {
     return 'low_confidence'
+  }
   return 'idle'
+}
+
+/** The pad grows with the writing, so several lines of working fit. */
+export function padHeight(strokes: Stroke[]) {
+  const lowest = strokes.flat().reduce((low, { y }) => Math.max(low, y), 0)
+  return Math.min(PAD_MAX_HEIGHT, Math.max(PAD_HEIGHT, lowest + PAD_ROOM))
 }
 
 function draw(canvas: HTMLCanvasElement, strokes: Stroke[]) {
@@ -127,7 +149,7 @@ function HandwritingCanvas({
       style={{
         display: 'block',
         width: '100%',
-        height: 240,
+        height: padHeight(strokes),
         touchAction: 'none',
         cursor: 'crosshair',
         color: 'var(--content-primary-themed)',
@@ -227,67 +249,17 @@ export function insertLatex(view: EditorView, latex: string) {
   })
 }
 
-// Typesets the LaTeX field; reports which text MathJax checked and whether
-// it parsed, so a result for older text never enables Insert
-function HandwritingPreview({
-  latex,
-  onChecked,
-}: {
-  latex: string
-  onChecked: (latex: string, ok: boolean) => void
-}) {
-  const { t } = useTranslation()
-  const ref = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const element = ref.current
-    if (!element) return
-    if (!latex.trim()) {
-      element.textContent = ''
-      onChecked(latex, true)
-      return
-    }
-    let cancelled = false
-    loadMathJax()
-      .then(async MathJax => {
-        MathJax.texReset([0])
-        const math = await MathJax.tex2svgPromise(latex, {
-          ...MathJax.getMetricsFor(element, true),
-          display: true,
-        })
-        if (cancelled) return
-        element.textContent = ''
-        element.append(math)
-        onChecked(latex, !math.querySelector('[data-mml-node="merror"]'))
-      })
-      .catch(() => {
-        if (!cancelled) onChecked(latex, false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [latex, onChecked])
-
-  return (
-    <div
-      ref={ref}
-      className="handwriting-preview my-2"
-      role="group"
-      aria-label={t('preview')}
-      style={{ minHeight: 32, overflowX: 'auto' }}
-    />
-  )
-}
-
 // Rendered inside the editor. The toolbar button opens a panel where a
-// formula is written with a pen, finger or mouse; after a pause the visible
-// strokes are recognized into editable LaTeX.
+// formula is written with a pen, finger or mouse, or a photo of one is opened;
+// after a pause what is on show is recognized into editable LaTeX.
 function HandwritingController() {
   const { t } = useTranslation()
   const { projectId } = useProjectContext()
   const { write } = usePermissionsContext()
   const [show, setShow] = useState(false)
+  const [mode, setMode] = useState<'write' | 'photo'>('write')
   const [strokes, setStrokes] = useState<Stroke[]>([])
+  const [reading, setReading] = useState<Recognition | null>(null)
   const [latex, setLatex] = useState('')
   const [status, setStatus] = useState<Status>('idle')
   const [checked, setChecked] = useState({ latex: '', ok: true })
@@ -300,17 +272,18 @@ function HandwritingController() {
   const scheduler = useMemo(
     () =>
       createRecognitionScheduler(
-        strokes => {
+        ink => {
           setStatus('recognizing')
           return postJSON<Recognition>(
             `/project/${projectId}/handwriting/recognize`,
-            { body: { strokes } }
+            { body: requestOf(ink) }
           )
         },
         outcome => {
           setStatus(statusOf(outcome))
           if (outcome.status === 'result') {
             setLatex(outcome.result.latex)
+            setReading(outcome.result)
             setCopied(false)
           }
         }
@@ -319,13 +292,35 @@ function HandwritingController() {
   )
   useEffect(() => () => scheduler.dispose(), [scheduler])
 
-  const updateStrokes = (next: Stroke[]) => {
-    setStrokes(next)
-    if (next.length === 0) {
+  const inkChanged = (ink: Ink) => {
+    setReading(null)
+    if (ink.length === 0) {
       setLatex('')
       setStatus('idle')
     }
-    scheduler.inkChanged(next)
+    scheduler.inkChanged(ink)
+  }
+
+  const updateStrokes = (next: Stroke[]) => {
+    setStrokes(next)
+    inkChanged(next)
+  }
+
+  const onPicture = (picture: Picture | null) =>
+    inkChanged(picture ? [picture] : [])
+
+  const changeMode = (next: typeof mode) => {
+    if (next === mode) return
+    setMode(next)
+    updateStrokes([])
+  }
+
+  // Typed or picked by hand: a late answer must not replace it
+  const editLatex = (next: string) => {
+    setLatex(next)
+    scheduler.userEdited()
+    setStatus('idle')
+    setCopied(false)
   }
 
   const onChecked = useCallback(
@@ -352,7 +347,10 @@ function HandwritingController() {
   }
 
   const copy = () =>
-    navigator.clipboard.writeText(latex).then(() => setCopied(true))
+    navigator.clipboard
+      .writeText(latex)
+      .then(() => setCopied(true))
+      .catch(() => setCopied(false))
 
   if (!show) return null
 
@@ -363,7 +361,13 @@ function HandwritingController() {
     : invalid
       ? t('handwriting_invalid')
       : status === 'idle'
-        ? t('handwriting_pause_hint')
+        ? t(
+            latex
+              ? 'handwriting_compare_hint'
+              : mode === 'photo'
+                ? 'handwriting_photo_pick'
+                : 'handwriting_pause_hint'
+          )
         : t(`handwriting_${status}`)
 
   return (
@@ -372,29 +376,63 @@ function HandwritingController() {
         <OLModalTitle>{t('handwriting_to_latex')}</OLModalTitle>
       </OLModalHeader>
       <OLModalBody>
-        <HandwritingCanvas
-          strokes={strokes}
-          onStrokeEnd={stroke => updateStrokes([...strokes, stroke])}
-        />
-        <div className="d-flex gap-2 my-2">
-          <OLButton
+        <OLToggleButtonGroup
+          type="radio"
+          name="handwriting-mode"
+          value={mode}
+          onChange={changeMode}
+          aria-label={t('handwriting_to_latex')}
+          className="mb-2"
+        >
+          <OLToggleButton
+            id="handwriting-mode-write"
             variant="secondary"
-            disabled={strokes.length === 0}
-            onClick={() => updateStrokes(strokes.slice(0, -1))}
+            value="write"
           >
-            {t('undo')}
-          </OLButton>
-          <OLButton
+            {t('handwriting_mode_write')}
+          </OLToggleButton>
+          <OLToggleButton
+            id="handwriting-mode-photo"
             variant="secondary"
-            disabled={strokes.length === 0}
-            onClick={() => updateStrokes([])}
+            value="photo"
           >
-            {t('clear')}
-          </OLButton>
-        </div>
+            {t('handwriting_mode_photo')}
+          </OLToggleButton>
+        </OLToggleButtonGroup>
+        {mode === 'photo' ? (
+          <div className="mb-2">
+            <PhotoArea onPicture={onPicture} />
+          </div>
+        ) : (
+          <>
+            <HandwritingCanvas
+              strokes={strokes}
+              onStrokeEnd={stroke => updateStrokes([...strokes, stroke])}
+            />
+            <div className="d-flex gap-2 my-2">
+              <OLButton
+                variant="secondary"
+                disabled={strokes.length === 0}
+                onClick={() => updateStrokes(strokes.slice(0, -1))}
+              >
+                {t('undo')}
+              </OLButton>
+              <OLButton
+                variant="secondary"
+                disabled={strokes.length === 0}
+                onClick={() => updateStrokes([])}
+              >
+                {t('clear')}
+              </OLButton>
+            </div>
+          </>
+        )}
         <p role="status" aria-live="polite" className="mb-2">
           {message}
         </p>
+        {reading && (
+          <ReadingCheck reading={reading} latex={latex} onChoose={editLatex} />
+        )}
         <OLFormLabel
           htmlFor="handwriting-latex"
           style={{ color: 'var(--content-secondary-themed)' }}
@@ -408,14 +446,16 @@ function HandwritingController() {
           spellCheck={false}
           className="font-monospace"
           value={latex}
-          onChange={event => {
-            setLatex(event.target.value)
-            scheduler.userEdited()
-            setStatus('idle')
-            setCopied(false)
-          }}
+          onChange={event => editLatex(event.target.value)}
         />
-        <HandwritingPreview latex={latex} onChecked={onChecked} />
+        <TypesetMath
+          latex={latex}
+          onChecked={onChecked}
+          className="handwriting-preview my-2"
+          role="group"
+          aria-label={t('preview')}
+          style={{ minHeight: 32, overflowX: 'auto' }}
+        />
       </OLModalBody>
       <OLModalFooter>
         {/* the draft stays when another file is opened, so say where it goes */}
@@ -436,11 +476,7 @@ function HandwritingController() {
         </OLButton>
         {/* the clipboard API only exists on https and localhost */}
         {navigator.clipboard && (
-          <OLButton
-            variant="secondary"
-            disabled={!latex.trim()}
-            onClick={copy}
-          >
+          <OLButton variant="secondary" disabled={!latex.trim()} onClick={copy}>
             {t('copy')}
           </OLButton>
         )}

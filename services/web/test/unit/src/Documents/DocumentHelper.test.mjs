@@ -55,10 +55,71 @@ describe('DocumentHelper', function () {
       )
     })
 
-    // NICETOHAVE: Current implementation doesn't do this
-    // it "should keep content that surrounds formatting elements", ->
-    //	document = "\\title{Second Year \\large{LaTeX} Exercise}"
-    //	expect(@DocumentHelper.getTitleFromTexContent(document)).to.equal "Second Year LaTeX Exercise"
+    it('should keep content that surrounds formatting elements', function (ctx) {
+      const document = '\\title{Second Year \\large{LaTeX} Exercise}'
+      expect(ctx.DocumentHelper.getTitleFromTexContent(document)).to.equal(
+        'Second Year LaTeX Exercise'
+      )
+    })
+
+    it('should prefer a title that is not in a comment', function (ctx) {
+      const document = '% \\title{old}\n\\title{100\\% new} % \\title{other}'
+      expect(ctx.DocumentHelper.getTitleFromTexContent(document)).to.equal(
+        '100% new'
+      )
+    })
+
+    it('should read a title over several lines, without its footnote', function (ctx) {
+      const document =
+        '\\title{A Study\n  of Rivers\\thanks{Funded {by} DST}\n \\\\ and Lakes}'
+      expect(ctx.DocumentHelper.getTitleFromTexContent(document)).to.equal(
+        'A Study of Rivers and Lakes'
+      )
+    })
+
+    it('should compose accents', function (ctx) {
+      const document = `\\title{Schr\\"odinger, Poincar\\'{e} \\& \\v{S}ime\\v cek}`
+      expect(ctx.DocumentHelper.getTitleFromTexContent(document)).to.equal(
+        'Schrödinger, Poincaré & Šimeček'
+      )
+    })
+
+    it('should pass over an empty title', function (ctx) {
+      const document = '\\title{}\n\\title{\\mytitle}'
+      expect(ctx.DocumentHelper.getTitleFromTexContent(document)).to.eql(null)
+    })
+
+    it('should prefer the full title over the short title', function (ctx) {
+      expect(
+        ctx.DocumentHelper.getTitleFromTexContent(
+          '\\title[Short]{Full Descriptive Title}'
+        )
+      ).to.equal('Full Descriptive Title')
+      expect(
+        ctx.DocumentHelper.getTitleFromTexContent('\\title[]{Full Title}')
+      ).to.equal('Full Title')
+      expect(
+        ctx.DocumentHelper.getTitleFromTexContent('\\title[Short]{}')
+      ).to.equal('Short')
+    })
+
+    it('should handle line breaks with spacing, accents and escaped characters', function (ctx) {
+      expect(
+        ctx.DocumentHelper.getTitleFromTexContent('\\title{A \\\\[0.5cm] B}')
+      ).to.equal('A B')
+      expect(
+        ctx.DocumentHelper.getTitleFromTexContent('\\title{A \\\\& B}')
+      ).to.equal('A & B')
+      expect(
+        ctx.DocumentHelper.getTitleFromTexContent("\\title{Line1\\\\\\'e}")
+      ).to.equal('Line1 é')
+      expect(
+        ctx.DocumentHelper.getTitleFromTexContent("\\title{A \\\\'e}")
+      ).to.equal("A 'e")
+      expect(
+        ctx.DocumentHelper.getTitleFromTexContent('A \\\\title{Not a Title}')
+      ).to.eql(null)
+    })
 
     it('should collapse whitespace', function (ctx) {
       const document = '\\title{Second    Year  LaTeX     Exercise}'

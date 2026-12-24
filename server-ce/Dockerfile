@@ -6,7 +6,21 @@
 ARG OVERLEAF_BASE_TAG=sharelatex/sharelatex-base:latest
 FROM $OVERLEAF_BASE_TAG
 
+# Handwriting reader: its model and Python packages (about 290 MB)
+# ----------------------------------------------------------------
+COPY services/web/modules/handwriting-input/recognizer/install.sh /tmp/install-handwriting.sh
+RUN /tmp/install-handwriting.sh /opt/handwriting && rm /tmp/install-handwriting.sh
+
 WORKDIR /overleaf
+
+# PDF to LaTeX: what its worker reads files with, besides the base image's
+# Poppler and TeX Live. It runs in containers made from this image, never in
+# the app itself (services/clsi/app/js/PdfToLatexSandbox.js).
+# -------------------------------------------
+RUN apt-get update \
+&&  apt-get install -y --no-install-recommends \
+      tesseract-ocr tesseract-ocr-hin python3-pdfminer python3-numpy python3-pil \
+&&  rm -rf /var/lib/apt/lists/*
 
 # Add required source files for yarn install
 # -------------------------------------------

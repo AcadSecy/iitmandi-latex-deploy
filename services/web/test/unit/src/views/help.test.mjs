@@ -83,6 +83,14 @@ describe('help.pug', () => {
     expect(fallbackHtml).toContain('Every compile has a time limit.')
   })
 
+  it('hides the handwriting section when handwriting is off and shows it when enabled', () => {
+    const offHtml = renderHelp({ handwriting: { enabled: false } })
+    expect(offHtml).not.toContain('id="handwriting"')
+
+    const onHtml = renderHelp({ handwriting: { enabled: true } })
+    expect(onHtml).toContain('id="handwriting"')
+  })
+
   it('renders cleanly signed out with the navbar and thin footer', () => {
     const html = pug.renderFile(path.join(viewsDir, 'general/help.pug'), {
       basedir: viewsDir,

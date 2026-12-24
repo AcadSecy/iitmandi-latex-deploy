@@ -681,6 +681,47 @@ describe('ProjectDetailsHandler', function () {
     })
   })
 
+  describe('renewTokens', function () {
+    beforeEach(function (ctx) {
+      ctx.TokenGenerator.promises.generateUniqueReadOnlyToken.resolves('new')
+      ctx.TokenGenerator.readAndWriteToken.returns({
+        token: '42new',
+        numericPrefix: '42',
+      })
+      ctx.renewQuery = {
+        orFail: sinon.stub().returnsThis(),
+        exec: sinon.stub().resolves({ publicAccesLevel: 'tokenBased' }),
+      }
+      ctx.ProjectModel.findOneAndUpdate = sinon.stub().returns(ctx.renewQuery)
+    })
+
+    it('replaces both links and removes whoever joined with the old ones', async function (ctx) {
+      const level = await ctx.handler.promises.renewTokens(ctx.project._id)
+      expect(level).to.equal('tokenBased')
+      expect(ctx.ProjectModel.findOneAndUpdate).to.have.been.calledOnceWith(
+        { _id: ctx.project._id },
+        {
+          $set: {
+            tokens: {
+              readOnly: 'new',
+              readAndWrite: '42new',
+              readAndWritePrefix: '42',
+            },
+            tokenAccessReadOnly_refs: [],
+            tokenAccessReadAndWrite_refs: [],
+          },
+        }
+      )
+    })
+
+    it('fails when the project is gone', async function (ctx) {
+      ctx.renewQuery.exec.rejects(new Errors.NotFoundError('project not found'))
+      await expect(
+        ctx.handler.promises.renewTokens(ctx.project._id)
+      ).to.be.rejectedWith(Errors.NotFoundError)
+    })
+  })
+
   describe('clearTokens', function () {
     it('clears the tokens from the project', async function (ctx) {
       await ctx.handler.promises.clearTokens(ctx.project._id)

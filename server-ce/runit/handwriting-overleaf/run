@@ -1,0 +1,13 @@
+#!/bin/bash
+# Reads handwriting for the editor's handwriting panel, on this container only.
+# It stays idle unless the panel is on and uses this reader.
+
+if [ "$HANDWRITING_ENABLED" != "true" ] || [ -n "$HANDWRITING_RECOGNIZER_URL" ]; then
+    exec sleep infinity
+fi
+
+export PYTHONPATH=/opt/handwriting/lib
+export PYTHONDONTWRITEBYTECODE=1
+export MALLOC_ARENA_MAX=2
+
+exec nice -n 5 /sbin/setuser www-data /usr/bin/python3 /overleaf/services/web/modules/handwriting-input/recognizer/server.py /opt/handwriting/model >> /var/log/overleaf/handwriting.log 2>&1

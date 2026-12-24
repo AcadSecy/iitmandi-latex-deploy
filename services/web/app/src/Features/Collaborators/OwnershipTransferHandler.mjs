@@ -163,7 +163,14 @@ async function transferOwnership(projectId, newOwnerId, options = {}) {
   // Send confirmation emails
   if (!skipEmails) {
     const previousOwner = await UserGetter.promises.getUser(previousOwnerId)
-    await _sendEmails(project, previousOwner, newOwner)
+    // The project has its new owner by now, so nobody waits for the emails and
+    // a mail server that refuses them does not make the transfer fail
+    _sendEmails(project, previousOwner, newOwner).catch(err => {
+      logger.error(
+        { err, projectId, previousOwnerId, newOwnerId },
+        'could not send ownership transfer emails'
+      )
+    })
   }
 }
 
@@ -252,7 +259,7 @@ async function _sendEmails(project, previousOwner, newOwner) {
     // The previous owner didn't exist. This is not supposed to happen, but
     // since we're changing the owner anyway, we'll just warn
     logger.warn(
-      { projectId: project._id, ownerId: previousOwner._id },
+      { projectId: project._id, ownerId: project.owner_ref },
       'Project owner did not exist before ownership transfer'
     )
   } else {

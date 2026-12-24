@@ -264,6 +264,23 @@ describe('FileSystemImportManager', function () {
             ctx.userId
           )
         })
+
+        it('should not read non-LaTeX binary files into memory', async function (ctx) {
+          const readSpy = sinon.spy(fs.promises, 'readFile')
+          try {
+            await ctx.FileSystemImportManager.promises.addEntity(
+              ctx.userId,
+              ctx.projectId,
+              ctx.folderId,
+              'image.jpg',
+              ctx.fsPath,
+              false
+            )
+            expect(readSpy.called).to.equal(false)
+          } finally {
+            readSpy.restore()
+          }
+        })
       })
 
       describe('with replace set to true', function () {

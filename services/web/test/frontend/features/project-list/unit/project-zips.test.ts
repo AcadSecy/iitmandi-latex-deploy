@@ -32,6 +32,80 @@ describe('project zips', function () {
     ])
   })
 
+  it('finds the projects after the download was packed again', async function () {
+    const file = zipFile(
+      await buildZip([
+        { name: 'Projects (2 items)/Thesis.zip', content: await projectZip() },
+        { name: 'Projects (2 items)/Paper.zip', content: await projectZip() },
+        { name: 'Projects (2 items)/.DS_Store', content: 'x' },
+        { name: '__MACOSX/Projects (2 items)/._Thesis.zip', content: 'x' },
+      ])
+    )
+
+    const zips = await readProjectZips(file)
+
+    expect(zips!.map(zip => zip.name)).to.deep.equal(['Thesis', 'Paper'])
+    expect((await extractedBytes(file, 1)).length).to.be.above(0)
+  })
+
+  it('passes over the note about a project that was not downloaded', async function () {
+    const file = zipFile(
+      await buildZip([
+        { name: 'Thesis.zip', content: await projectZip() },
+        { name: 'Paper - not downloaded.txt', content: 'Sorry' },
+      ])
+    )
+
+    const zips = await readProjectZips(file)
+
+    expect(zips!.map(zip => zip.name)).to.deep.equal(['Thesis'])
+  })
+
+  it('leaves a project alone that has zips in several folders', async function () {
+    const file = zipFile(
+      await buildZip([
+        { name: 'data/a.zip', content: await projectZip() },
+        { name: 'code/b.zip', content: await projectZip() },
+      ])
+    )
+
+    expect(await readProjectZips(file)).to.equal(null)
+  })
+
+  it('leaves zips nested deeper than one folder or with backslashes alone', async function () {
+    const nested = zipFile(
+      await buildZip([
+        { name: 'Projects/Thesis.zip', content: await projectZip() },
+        { name: 'Projects/sub/Paper.zip', content: await projectZip() },
+      ])
+    )
+    expect(await readProjectZips(nested)).to.equal(null)
+
+    const backslashed = await buildZip([
+      { name: 'Projects_Thesis.zip', content: await projectZip() },
+    ])
+    const withBackslash = Buffer.from(
+      backslashed
+        .toString('latin1')
+        .replaceAll('Projects_Thesis', 'Projects\\Thesis'),
+      'latin1'
+    )
+    expect(await readProjectZips(zipFile(withBackslash))).to.equal(null)
+  })
+
+  it('accepts a folder name starting with two dots and ignores uppercase OS junk', async function () {
+    const file = zipFile(
+      await buildZip([
+        { name: '..backup/Thesis.zip', content: await projectZip() },
+        { name: '..backup/THUMBS.DB', content: 'x' },
+        { name: '..backup/Desktop.ini', content: 'x' },
+      ])
+    )
+
+    const zips = await readProjectZips(file)
+    expect(zips!.map(zip => zip.name)).to.deep.equal(['Thesis'])
+  })
+
   it('extracts each project zip byte for byte', async function () {
     const inner = [await projectZip('one'), await projectZip('two')]
     const entries = inner.map(content => ({ name: 'Thesis.zip', content }))

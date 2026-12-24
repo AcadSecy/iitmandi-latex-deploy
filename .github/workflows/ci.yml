@@ -291,14 +291,17 @@ jobs:
             echo "$code" > "$RUNNER_TEMP/tsc.exit"
           ) &
 
-      # The conversion pilot's worker runs Poppler's command-line tools, which
-      # the server image installs (server-ce/Dockerfile-base). Also installs
-      # beside the tests; "Wait for Poppler" reads the result.
-      - name: Start installing Poppler for the conversion pilot
+      # What the conversion pilot's worker reads files with, as in the server
+      # image (server-ce/Dockerfile-base and server-ce/Dockerfile). Ubuntu's own
+      # Python sees the packages. The formula tests need TeX, so they run in the
+      # built image (pi-image.yml). This also installs beside the tests; "Wait
+      # for Poppler and Tesseract" reads the result.
+      - name: Start installing Poppler and Tesseract for the conversion pilot
         run: |
           (
             code=0
-            { sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils; } || code=$?
+            { sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils \
+                tesseract-ocr tesseract-ocr-hin python3-pdfminer python3-numpy python3-pil; } || code=$?
             echo "$code" > "$RUNNER_TEMP/poppler.exit"
           ) > "$RUNNER_TEMP/poppler.log" 2>&1 &
 
@@ -316,6 +319,7 @@ jobs:
           modules/track-changes/test/unit
           modules/github-sync/test/unit
           test/unit/src/Email
+          test/unit/src/Editor/EditorController.test.mjs
           test/unit/src/Spelling
           test/unit/src/Downloads/ProjectDownloadsController.test.mjs
           test/unit/src/Tags
@@ -339,8 +343,12 @@ jobs:
           test/unit/src/Errors/ErrorController.test.mjs
           test/unit/src/Errors/PageValidationErrors.test.mjs
           test/unit/src/Project/ProjectDetailsHandler.test.mjs
+          test/unit/src/Project/ProjectRootDocManager.test.mjs
           test/unit/src/ServerAdmin/AdminController.test.mjs
+          test/unit/src/Templates/TemplatesManager.test.mjs
           test/unit/src/Uploads/ArchiveManager.test.mjs
+          test/unit/src/Uploads/ArchiveManagerNames.test.mjs
+          test/unit/src/Uploads/FileSystemImportManager.test.mjs
           test/unit/src/Uploads/FileTypeManager.test.mjs
           test/unit/src/Uploads/ProjectUploadController.test.mjs
           test/unit/src/infrastructure/PageTitle.test.mjs
@@ -382,6 +390,14 @@ jobs:
           test/frontend/features/pdf-preview/util/pdf-page-image.test.ts
           test/frontend/features/pdf-preview/util/pdf-outline.test.ts
           test/frontend/features/source-editor/extensions/spelling
+          test/frontend/features/ide-react/unit/editor/double-restore.test.ts
+          test/frontend/features/ide-react/unit/editor/doc-changed.test.ts
+          test/frontend/features/share-project-modal/utils/pasted-addresses.test.ts
+          test/frontend/features/source-editor/extensions/context-menu-remote.test.ts
+          test/frontend/features/source-editor/extensions/visual/click-on-title.test.ts
+          test/frontend/features/source-editor/extensions/visual/pasted-content.test.ts
+          test/frontend/features/source-editor/extensions/visual/skip-preamble-cursor.test.ts
+          test/frontend/shared/hooks/use-debounce.test.ts
           test/frontend/features/ide-react/unit/editor/unsaved-snapshot.test.ts
           test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs-recovery.test.tsx
           test/frontend/features/ide-react/components/modals/force-disconnected.test.tsx
@@ -421,17 +437,23 @@ jobs:
           modules/admin-tools/test/unit/src
           test/unit/src/Compile/CompileTelemetry.test.mjs
 
-      - name: Wait for Poppler
+      - name: Wait for Poppler and Tesseract
         timeout-minutes: 5
         run: |
           until [ -s "$RUNNER_TEMP/poppler.exit" ]; do sleep 1; done
           cat "$RUNNER_TEMP/poppler.log"
           exit "$(cat "$RUNNER_TEMP/poppler.exit")"
 
-      - name: Conversion pilot worker tests (page routing, limits, isolation, recognizer protocol)
+      - name: Conversion pilot worker tests (damaged and hostile files, page routing)
         run: |
-          python3 services/web/modules/conversion-pilot/worker/test_convert.py
+          /usr/bin/python3 services/web/modules/conversion-pilot/worker/test_convert.py
+          /usr/bin/python3 services/web/modules/conversion-pilot/worker/test_handwriting.py
           python3 doc/testing/fixtures/page-routing-132-test.py
+
+      - name: Handwriting reader tests (lines, crossed-out ink, service)
+        run: |
+          pip3 install --quiet numpy==2.5.5 pillow==13.0.0
+          python3 services/web/modules/handwriting-input/recognizer/test_recognizer.py
 
       - name: Unit tests (conversion pilot settings, draft, jobs and routes)
         working-directory: services/web
@@ -596,8 +618,11 @@ jobs:
           modules/full-project-search/test/frontend/util
           test/frontend/features/file-tree/util/filter-tree.test.ts
           test/frontend/features/file-tree/util/copy-path.test.ts
+          test/frontend/features/file-tree/util/sanitize-upload-metadata.test.ts
           modules/arxiv-export/test/frontend/arxiv-download.test.tsx
           modules/handwriting-input/test/frontend/insert.test.ts
+          modules/handwriting-input/test/frontend/picture.test.ts
+          modules/handwriting-input/test/frontend/reading-check.test.tsx
           modules/handwriting-input/test/frontend/recognition.test.ts
           modules/paste-table/test/frontend
           modules/bib-tidy/test/frontend
@@ -712,6 +737,10 @@ jobs:
         working-directory: services/clsi
         run: >
           yarn vitest run --config ./vitest.config.unit.cjs
+          test/unit/js/BblManager.test.js
+          test/unit/js/ConversionManager.test.js
+          test/unit/js/PdfToLatexSandbox.test.js
+          test/unit/js/PdfToLatexController.test.js
           test/unit/js/DockerRunner.test.js
           test/unit/js/LatexRunner.test.js
           test/unit/js/CompileManager.test.js
@@ -910,7 +939,7 @@ jobs:
             yarn run cypress:run-ct \
               --browser electron \
               --reporter spec \
-              --spec test/frontend/features/ide-react/components/layout/mobile-history-layout.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pdf-state.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pane-switcher.spec.tsx,test/frontend/components/pdf-preview/pdf-preview.spec.tsx,test/frontend/components/pdf-preview/pdf-preview-hybrid-toolbar.spec.tsx,test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs.spec.tsx,test/frontend/features/source-editor/components/codemirror-editor-spelling-learned-words.spec.tsx,test/frontend/features/file-tree/components/file-tree-filter.spec.tsx,modules/full-project-search/test/frontend/components/full-project-replace.spec.tsx,test/frontend/features/source-editor/components/codemirror-editor-figure-modal.spec.tsx,test/frontend/components/pdf-preview/pdf-compile-file-label.spec.tsx,test/frontend/components/pdf-preview/pdf-follow-cursor.spec.tsx,test/frontend/components/pdf-preview/pdf-save-page-image.spec.tsx,test/frontend/components/pdf-preview/pdf-two-pages.spec.tsx,test/frontend/components/pdf-preview/pdf-bookmarks.spec.tsx,test/frontend/features/file-tree/flows/context-menu.spec.tsx,test/frontend/features/ide-react/components/layout/pdf-below-editor.spec.tsx,test/frontend/components/pdf-preview/presenter-view.spec.tsx \
+              --spec test/frontend/features/ide-react/components/layout/mobile-history-layout.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pdf-state.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pane-switcher.spec.tsx,test/frontend/components/pdf-preview/pdf-preview.spec.tsx,test/frontend/components/pdf-preview/pdf-preview-hybrid-toolbar.spec.tsx,test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs.spec.tsx,test/frontend/features/source-editor/components/codemirror-editor-spelling-learned-words.spec.tsx,test/frontend/features/file-tree/components/file-tree-filter.spec.tsx,modules/full-project-search/test/frontend/components/full-project-replace.spec.tsx,test/frontend/features/source-editor/components/codemirror-editor-figure-modal.spec.tsx,test/frontend/components/pdf-preview/pdf-compile-file-label.spec.tsx,test/frontend/components/pdf-preview/pdf-follow-cursor.spec.tsx,test/frontend/components/pdf-preview/pdf-save-page-image.spec.tsx,test/frontend/components/pdf-preview/pdf-two-pages.spec.tsx,test/frontend/components/pdf-preview/pdf-bookmarks.spec.tsx,test/frontend/features/file-tree/flows/context-menu.spec.tsx,test/frontend/features/ide-react/components/layout/pdf-below-editor.spec.tsx,test/frontend/components/pdf-preview/presenter-view.spec.tsx,modules/handwriting-input/test/frontend/handwriting-panel.spec.tsx \
               --config retries=0 \
               2>&1 | tee artifacts/cypress.log
           status=${PIPESTATUS[0]}

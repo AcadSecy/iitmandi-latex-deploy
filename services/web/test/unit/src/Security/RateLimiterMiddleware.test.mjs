@@ -7,7 +7,8 @@ const require = createRequire(import.meta.url)
 
 const modulePath =
   '../../../../app/src/Features/Security/RateLimiterMiddleware.mjs'
-const rateLimiterModulePath = '../../../../app/src/infrastructure/RateLimiter.mjs'
+const rateLimiterModulePath =
+  '../../../../app/src/infrastructure/RateLimiter.mjs'
 const ldapRouterPath =
   '../../../../modules/authentication/ldap/app/src/LDAPRouter.mjs'
 
@@ -193,6 +194,97 @@ describe('RateLimiterMiddleware', function () {
         },
       }
       expect(loginEmailKey(lockedReq)).to.equal('email:locked@example.com')
+    })
+  })
+
+  describe('passwordPageKey', function () {
+    it('counts for each link, so that people do not share a limit', function (ctx) {
+      const { passwordPageKey } = ctx.RateLimiterMiddleware
+      const ip = '172.18.0.1'
+
+      expect(
+        passwordPageKey({ ip, body: { passwordResetToken: 'one' }, query: {} })
+      ).to.equal('token:one')
+      expect(
+        passwordPageKey({
+          ip,
+          query: { passwordResetToken: 'two', email: 'a@iitmandi.ac.in' },
+        })
+      ).to.equal('token:two')
+      expect(
+        passwordPageKey({ ip, query: {}, session: { resetToken: 'three' } })
+      ).to.equal('token:three')
+    })
+
+    it('counts for the email address when there is no link yet', function (ctx) {
+      const { passwordPageKey } = ctx.RateLimiterMiddleware
+      expect(
+        passwordPageKey({
+          ip: '172.18.0.1',
+          body: { email: 'A@iitmandi.ac.in' },
+        })
+      ).to.equal('email:a@iitmandi.ac.in')
+    })
+
+    it('falls back to the address', function (ctx) {
+      const { passwordPageKey } = ctx.RateLimiterMiddleware
+      expect(
+        passwordPageKey({
+          ip: '172.18.0.1',
+          body: { passwordResetToken: ['one'] },
+        })
+      ).to.equal('172.18.0.1')
+    })
+
+    it('trims whitespace around tokens and ignores whitespace-only tokens', function (ctx) {
+      const { passwordPageKey } = ctx.RateLimiterMiddleware
+      const ip = '172.18.0.1'
+
+      expect(
+        passwordPageKey({
+          ip,
+          method: 'POST',
+          body: { passwordResetToken: '  same-token \t' },
+        })
+      ).to.equal('token:same-token')
+      expect(
+        passwordPageKey({
+          ip,
+          method: 'POST',
+          body: { passwordResetToken: '   ' },
+        })
+      ).to.equal(ip)
+    })
+
+    it('ignores request body fields on GET requests', function (ctx) {
+      const { passwordPageKey } = ctx.RateLimiterMiddleware
+      const ip = '172.18.0.1'
+
+      expect(
+        passwordPageKey({
+          ip,
+          method: 'GET',
+          query: { passwordResetToken: 'real-token' },
+          body: { passwordResetToken: 'fake-token' },
+        })
+      ).to.equal('token:real-token')
+      expect(
+        passwordPageKey({
+          ip,
+          method: 'GET',
+          query: {},
+          body: { email: 'victim@iitmandi.ac.in' },
+        })
+      ).to.equal(ip)
+    })
+  })
+
+  describe('everyoneSharesOneAddress', function () {
+    it('follows the setting for the shared proxy', function (ctx) {
+      const { everyoneSharesOneAddress } = ctx.RateLimiterMiddleware
+      expect(everyoneSharesOneAddress()).to.equal(false)
+      ctx.settings.rateLimit = { login: { byEmail: true } }
+      expect(everyoneSharesOneAddress()).to.equal(true)
     })
   })
 
@@ -437,22 +529,24 @@ describe('RateLimiterMiddleware', function () {
           default: {
             rateLimit: rateLimitSpy,
             loginRateLimitEmail: () => (req, res, next) => next(),
-            loginRateLimitOptions: ctx.RateLimiterMiddleware.loginRateLimitOptions,
+            loginRateLimitOptions:
+              ctx.RateLimiterMiddleware.loginRateLimitOptions,
           },
         })
       )
       vi.doMock(
         '../../../../app/src/Features/Captcha/CaptchaMiddleware.mjs',
-        () => ({ default: { validateCaptcha: () => (req, res, next) => next() } })
+        () => ({
+          default: { validateCaptcha: () => (req, res, next) => next() },
+        })
       )
       vi.doMock(
         '../../../../app/src/Features/Authentication/AuthenticationController.mjs',
         () => ({ default: { passportLogin: (req, res, next) => next() } })
       )
-      vi.doMock(
-        '../../../../app/src/infrastructure/RateLimiter.mjs',
-        () => ({ overleafLoginRateLimiter: loginLimiterSentinel })
-      )
+      vi.doMock('../../../../app/src/infrastructure/RateLimiter.mjs', () => ({
+        overleafLoginRateLimiter: loginLimiterSentinel,
+      }))
       vi.doMock(
         '../../../../modules/authentication/ldap/app/src/LDAPAuthenticationController.mjs',
         () => ({ default: { passportLogin: (req, res, next) => next() } })
@@ -482,6 +576,101 @@ describe('RateLimiterMiddleware', function () {
         loginLimiterSentinel,
         { getUserId: ctx.RateLimiterMiddleware.loginEmailKey },
       ])
+    })
+
+    it('keys password reset requests by email and never by token when behind one proxy', async function (ctx) {
+      vi.resetModules()
+      const settings = { rateLimit: { login: { byEmail: false } } }
+      const rateLimitSpy = sinon.stub().callsFake((limiter, opts) => ({
+        limiter,
+        opts,
+      }))
+      vi.doMock('@overleaf/settings', () => ({ default: settings }))
+      vi.doMock(
+        '../../../../app/src/Features/Security/RateLimiterMiddleware.mjs',
+        () => ({
+          default: {
+            rateLimit: rateLimitSpy,
+            everyoneSharesOneAddress: () =>
+              Boolean(settings.rateLimit?.login?.byEmail),
+            loginEmailKey: ctx.RateLimiterMiddleware.loginEmailKey,
+            passwordPageKey: ctx.RateLimiterMiddleware.passwordPageKey,
+          },
+        })
+      )
+      vi.doMock(
+        '../../../../app/src/Features/PasswordReset/PasswordResetController.mjs',
+        () => ({
+          default: {
+            renderRequestResetForm: () => {},
+            requestReset: () => {},
+            renderSetPasswordForm: () => {},
+            setNewUserPassword: () => {},
+          },
+        })
+      )
+      vi.doMock(
+        '../../../../app/src/Features/Authentication/AuthenticationController.mjs',
+        () => ({ default: { addEndpointToLoginWhitelist: () => {} } })
+      )
+      vi.doMock(
+        '../../../../app/src/Features/Captcha/CaptchaMiddleware.mjs',
+        () => ({ default: { validateCaptcha: () => () => {} } })
+      )
+      vi.doMock('../../../../app/src/infrastructure/RateLimiter.mjs', () => ({
+        RateLimiter: class {
+          constructor(name, opts) {
+            this.name = name
+            this.opts = opts
+          }
+        },
+      }))
+
+      const PasswordResetRouter = (
+        await import('../../../../app/src/Features/PasswordReset/PasswordResetRouter.mjs')
+      ).default
+      const routes = []
+      const fakeWebRouter = {
+        get: (path, ...handlers) => routes.push(['GET', path, handlers]),
+        post: (path, ...handlers) => routes.push(['POST', path, handlers]),
+      }
+
+      settings.rateLimit = { login: { byEmail: false } }
+      PasswordResetRouter.apply(fakeWebRouter)
+      for (const route of routes.filter(
+        r => !(r[0] === 'GET' && r[1] === '/user/password/reset')
+      )) {
+        expect(route[2][0]).to.deep.equal({
+          limiter: PasswordResetRouter.rateLimiter,
+          opts: { ipOnly: true },
+        })
+      }
+
+      routes.length = 0
+      settings.rateLimit = { login: { byEmail: true } }
+      PasswordResetRouter.apply(fakeWebRouter)
+      const middlewareFor = (method, path) =>
+        routes.find(r => r[0] === method && r[1] === path)[2][0]
+
+      for (const path of ['/user/password/reset', '/user/reconfirm']) {
+        const [shared, perPerson] = middlewareFor('POST', path)
+        expect(shared.limiter.name).to.equal('password_reset_shared_address')
+        expect(shared.opts).to.deep.equal({ ipOnly: true })
+        expect(perPerson.limiter.name).to.equal('password_reset_rate_limit')
+        expect(perPerson.opts).to.deep.equal({
+          getUserId: ctx.RateLimiterMiddleware.loginEmailKey,
+        })
+      }
+
+      for (const method of ['GET', 'POST']) {
+        const [shared, perToken] = middlewareFor(method, '/user/password/set')
+        expect(shared.limiter.name).to.equal('password_reset_shared_address')
+        expect(shared.opts).to.deep.equal({ ipOnly: true })
+        expect(perToken.limiter.name).to.equal('password_reset_rate_limit')
+        expect(perToken.opts).to.deep.equal({
+          getUserId: ctx.RateLimiterMiddleware.passwordPageKey,
+        })
+      }
     })
   })
 })

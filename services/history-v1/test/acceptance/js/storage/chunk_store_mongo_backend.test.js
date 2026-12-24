@@ -49,6 +49,19 @@ describe('chunk store Mongo backend', function () {
       oldChunks = await backend.getOldChunksBatch(100, 0)
       expect(oldChunks).to.deep.equal([])
     })
+
+    it('does not let a chunk become active once it is about to be deleted', async function () {
+      const projectId = new ObjectId().toString()
+      const chunk = makeChunk([], 0)
+      const chunkId = await backend.insertPendingChunk(projectId, chunk)
+
+      const oldChunks = await backend.getOldChunksBatch(100, 0)
+      expect(oldChunks).to.deep.equal([{ projectId, chunkId }])
+
+      await expect(
+        backend.confirmCreate(projectId, chunk, chunkId)
+      ).to.be.rejectedWith('pending chunk not found')
+    })
   })
 
   describe('concurrency handling', function () {

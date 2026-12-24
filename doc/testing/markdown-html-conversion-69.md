@@ -5,6 +5,10 @@ and exports a LaTeX project as a Markdown or standalone HTML ZIP. HTML import is
 not supported. Enabling the feature requires separate deployment verification;
 this investigation did not enable institute conversion flags.
 
+**Since 24 December 2026** the exports go through `services/clsi/pandoc/export.lua`
+and run in the compile image: see [`word-export-53.md`](word-export-53.md). What is
+written below on exports was measured before that.
+
 ## Focused correctness changes
 
 Markdown/HTML export now checks that the selected primary source exists and is a

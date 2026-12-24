@@ -1,7 +1,18 @@
 export type Point = { x: number; y: number }
 export type Stroke = Point[]
-export type Recognition = { latex: string; confidence: number | null }
-export type Recognize = (strokes: Stroke[]) => Promise<Recognition>
+// Grey pixels, one byte each, as base64
+export type Picture = { width: number; height: number; pixels: string }
+export type Recognition = {
+  latex: string
+  confidence: number | null
+  // [start, end] of each part of `latex` the recognizer is not sure of
+  unsure?: [number, number][]
+  // Its next readings, best first
+  others?: string[]
+}
+// What is on show: the strokes, or one picture
+export type Ink = Stroke[] | [Picture]
+export type Recognize = (ink: Ink) => Promise<Recognition>
 export type Outcome =
   | { status: 'result'; result: Recognition }
   | { status: 'error'; error: unknown }
@@ -31,10 +42,10 @@ export function createRecognitionScheduler(
   let editedByUser = false
   let timer: unknown
 
-  async function run(strokes: Stroke[], version: number) {
+  async function run(ink: Ink, version: number) {
     let outcome: Outcome
     try {
-      outcome = { status: 'result', result: await recognize(strokes) }
+      outcome = { status: 'result', result: await recognize(ink) }
     } catch (error) {
       outcome = { status: 'error', error }
     }
@@ -43,13 +54,13 @@ export function createRecognitionScheduler(
   }
 
   return {
-    inkChanged(strokes: Stroke[]) {
+    inkChanged(ink: Ink) {
       inkVersion++
       editedByUser = false
       timers.clear(timer)
-      if (strokes.length === 0) return
+      if (ink.length === 0) return
       const version = inkVersion
-      timer = timers.set(() => run(strokes, version), pauseMs)
+      timer = timers.set(() => run(ink, version), pauseMs)
     },
     userEdited() {
       editedByUser = true

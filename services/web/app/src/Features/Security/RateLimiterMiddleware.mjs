@@ -30,6 +30,35 @@ export function loginRateLimitOptions(
 }
 
 /**
+ * Derive a rate-limiter key for the pages that set a password: the link the
+ * person got by email, or the email address they entered.
+ */
+export function passwordPageKey(req) {
+  const { body, query } = getRawReqInput(req)
+  const isGet = req.method === 'GET'
+  const rawToken = isGet
+    ? (query?.passwordResetToken ?? req.session?.resetToken)
+    : (body?.passwordResetToken ??
+      query?.passwordResetToken ??
+      req.session?.resetToken)
+  if (typeof rawToken === 'string') {
+    const token = rawToken.trim()
+    if (token) {
+      return `token:${token.slice(0, 64)}`
+    }
+  }
+  return isGet ? req?.ip : loginEmailKey(req)
+}
+
+/**
+ * Whether everyone reaches the app from one address, as behind the Institute
+ * proxy. A limit for each address is then one limit for the whole campus.
+ */
+export function everyoneSharesOneAddress() {
+  return Boolean(settings.rateLimit?.login?.byEmail)
+}
+
+/**
  * Return a rate limiting middleware
  *
  * Pass an array of opts.params to segment this based on parameters in the
@@ -120,6 +149,8 @@ const RateLimiterMiddleware = {
   loginRateLimitEmail,
   loginEmailKey,
   loginRateLimitOptions,
+  passwordPageKey,
+  everyoneSharesOneAddress,
 }
 
 export default RateLimiterMiddleware

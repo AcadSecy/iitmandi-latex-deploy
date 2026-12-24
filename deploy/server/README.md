@@ -50,12 +50,33 @@ minute more, and users have to reload the page themselves.
 [`doc/testing/deploy-interruption-119.md`](../../doc/testing/deploy-interruption-119.md)
 has the measurements and a proposed deployment window.
 
+The timer installs a new `staging` within about a minute, at any hour, unless
+you give it hours:
+
+```
+python3 /srv/iitmandi-latex/deploy.py --hours 03:00-06:00
+```
+
+The times are India time, whatever the server's own zone is, and they can pass
+midnight (`23:00-05:00`). A merge outside them waits; the timer's log says so
+(`journalctl -u iitmandi-latex-deploy.service`). An installation that has
+begun is finished. `--commit` deploys at any hour, for an urgent fix or a
+rollback. The hours are kept in `/srv/iitmandi-latex/deploy/hours` and stay
+through updates; `--hours any` removes them. The nightly backup starts at 03:15
+IST and holds the same lock, so an update that is due then waits for it. A
+rollback to a commit whose `deploy.py` predates `--hours` ignores them: place a
+hold there, as below.
+
 Before it changes `compose/`, each deployment attempt copies it to
 `/srv/iitmandi-latex/deploy/before-<date>-<time>-<suffix>/compose`. Each copy
 holds `secrets.env` and `ldap.env` too, so after making one the deployment
 deletes all but the newest 14. `last-success.json` records, as
 `config_backup`, the copy taken before the current image went live; that copy
 is kept however old it is.
+
+While an attempt runs, `deploy/attempt.json` names its copy. If a power cut or
+`systemctl stop` cuts the attempt off, the next run first puts that copy back,
+so that the version from before the attempt is still the one to fall back to.
 
 A candidate whose app keeps restarting (at least 3 restarts) fails after 3
 minutes, with the app's last log lines, instead of after the full 15-minute
@@ -117,6 +138,61 @@ redirects there. The login support text says that DCS manages the passwords.
 The address must start with `https://`, or the app refuses to start. Remove
 the setting to bring back the app's own reset page, which sends a reset
 email and so needs a mail server.
+
+## Sending email
+
+Without a mail server the app sends no email: people who are invited see the
+invitation only after they sign in, and **Report a problem** opens the
+reporter's own mail program. To switch email on, the server needs one mail
+address and its login. Nothing of it goes into this repository or a chat.
+
+1. **Get the login.** For a Google Workspace address, turn on 2-Step
+   Verification for that account and make an app password (Google account,
+   Security, App passwords; the Workspace administrator can forbid them). Type
+   it without the spaces that Google shows. The Institute's own relay works the
+   same way with the host, port and login that DCS gives.
+2. **Check it before touching the app**, with
+   [`smtp-check.mjs`](operations/smtp-check.mjs) as described in the
+   [operations README](operations/README.md#mail-relay-check). Its `smtp.env`
+   takes the values below **without** quotes.
+3. **Add these lines to `compose/secrets.env`** (mode 0600; deployments keep
+   it), with the password in single quotes, since Compose changes an unquoted
+   one that holds `$` or ` #`:
+
+   | Setting | Google Workspace address | Notes |
+   | --- | --- | --- |
+   | `OVERLEAF_EMAIL_FROM_ADDRESS` | `'IIT Mandi LaTeX <ADDRESS>'` | the same address as the login; Google replaces any other |
+   | `OVERLEAF_EMAIL_REPLY_TO` | the mailbox that people may answer to | leave out if nobody reads one; invitations are answered to the project's owner |
+   | `OVERLEAF_EMAIL_SMTP_HOST` | `smtp.gmail.com` | |
+   | `OVERLEAF_EMAIL_SMTP_PORT` | `587` | port 25 is blocked from this server |
+   | `OVERLEAF_EMAIL_SMTP_SECURE` | `false` | `false` with 587 (STARTTLS), `true` with 465 |
+   | `OVERLEAF_EMAIL_SMTP_NAME` | `latex.iitmandi.ac.in` | |
+   | `OVERLEAF_EMAIL_SMTP_USER` | the address | |
+   | `OVERLEAF_EMAIL_SMTP_PASS` | `'APP PASSWORD'` | |
+
+4. **Set the support mailbox**, `OVERLEAF_ADMIN_EMAIL`, in
+   `compose/site-url.env`. Problem reports go there and most emails name it.
+   Until it is a real mailbox, reports are lost.
+5. **Recreate only the `sharelatex` container** under the deployment lock, at a
+   quiet time, since that interrupts everyone who is editing.
+6. **Test it:** as an administrator open `/launchpad` and send a test email. If
+   it fails, the page says what the mail server answered. Then invite a second
+   address to a test project and send one problem report.
+
+The password is only sent over an encrypted connection. A relay on a trusted
+network that offers none needs `OVERLEAF_EMAIL_SMTP_IGNORE_TLS=true`.
+
+A mail server that is down or slow does not stop sharing, a change of owner,
+settings or the deletion of an account: these are done at once, and an email
+that could not be sent is logged in `/var/log/overleaf/web.log` as `error
+sending message`. It is not sent again; the owner of a project can use
+**Resend** for an invitation. Pages that exist to send an email say that it
+failed, after 20 seconds at most for each silence of the mail server. One
+person can cause 100 invitation emails in three hours. Google allows 2,000
+messages a day from one Workspace address
+([limits](https://knowledge.workspace.google.com/admin/gmail/send-email-from-a-printer-scanner-or-app)).
+
+To switch email off again, take the lines out and recreate the container.
 
 ## Google sign-in
 
@@ -318,6 +394,48 @@ To turn it off again, set `GITHUB_SYNC_ENABLED=false` in `site-url.env` and
 recreate the container. Stored tokens stay encrypted in MongoDB; to cut off
 access, revoke the app's tokens on GitHub as well.
 
+## Handwriting to LaTeX
+
+The editor's **Handwriting to LaTeX** panel sends pen strokes, or the grey
+pixels of the part of a photo that the user picked, to a reader inside the app
+container (`server-ce/runit/handwriting-overleaf`, port 3067, this container
+only). Nothing leaves the server, no image file is opened on it, and the
+drawings are neither stored nor logged. The image already holds the model and
+its packages, about 290 MB in `/opt/handwriting`; nothing is downloaded when it
+starts. What it can and cannot read:
+[`doc/testing/math-recognition-131.md`](../../doc/testing/math-recognition-131.md).
+
+It is off. To turn it on, add this to `compose/site-url.env` on the server,
+which deployments keep, and recreate the app container (this interrupts
+everyone signed in, like a deployment):
+
+```
+HANDWRITING_ENABLED=true
+```
+
+```bash
+cd /srv/iitmandi-latex/compose && docker compose up -d sharelatex
+docker compose exec sharelatex curl -s http://127.0.0.1:3067/health   # {"ok": true}
+docker compose exec sharelatex tail /var/log/overleaf/handwriting.log
+```
+
+Then open a project, press the handwriting button in the editor toolbar of a
+`.tex` file, write `x^2 + 1`, and photograph a written formula under **Photo**.
+Turning it off is the same with `HANDWRITING_ENABLED=false`: the button goes
+and the reader stops. While it is on it uses 350 to 700 MB of the app
+container's 8 GB and at most two CPUs, for one drawing at a time.
+
+The model is InkTeX v4-Mini by Oscar Laredo, under
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): free for
+non-commercial use, with credit (`/opt/handwriting/NOTICE`). `/opt/handwriting`
+also holds PP-OCRv6 small (PaddleOCR / Baidu via RapidOCR, Apache-2.0) and the
+wordfreq English list (Robyn Speer, CC BY-SA 4.0) for whole handwritten pages;
+all three are credited on `/license` and in `CREDITS.md`. Turn it on only if
+that suits the Institute. To use another reader, set `HANDWRITING_RECOGNIZER_URL`
+to an address that answers `POST {"strokes": …}` and `{"picture": …}` as
+`services/web/modules/handwriting-input/recognizer/server.py` does; the one in
+the image then stays idle.
+
 ## Login limits behind the proxy
 
 All traffic through `https://latex.iitmandi.ac.in` currently reaches the app
@@ -329,7 +447,10 @@ across everyone on campus and block a cohort signing in together (#138 G3).
 `OVERLEAF_LOGIN_RATE_LIMIT_BY_EMAIL=true` in `server.env` keys those limiters
 by the submitted email/username (falling back to the client IP when none is
 given). The existing per-email login limiter (10 attempts per 120 seconds) and
-captcha checks remain unchanged. This is an app-side mitigation only: once DCS
+captcha checks remain unchanged. With the same setting, the pages that set a
+password allow 6 tries a minute for each link or email address and 300 a minute
+for everyone, instead of 6 for the whole campus, and invitations to projects
+count for each person who sends them (100 in 10 minutes). This is an app-side mitigation only: once DCS
 provides the trusted proxy IP(s) and proxy access logs, configure
 `OVERLEAF_TRUSTED_PROXY_IPS` and remove or set
 `OVERLEAF_LOGIN_RATE_LIMIT_BY_EMAIL=false` so per-IP rate limits, web logs,

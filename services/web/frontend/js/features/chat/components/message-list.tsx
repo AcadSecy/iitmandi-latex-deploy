@@ -64,12 +64,15 @@ function groupMessages(messages: MessageType[]) {
 function MessageList({ messages, resetUnreadMessages }: MessageListProps) {
   const user = useUserContext()
 
-  function shouldRenderDate(messageIndex: number) {
-    if (messageIndex === 0) {
+  const messageGroups = groupMessages(messages)
+
+  function shouldRenderDate(groupIndex: number) {
+    if (groupIndex === 0) {
       return true
     } else {
-      const message = messages[messageIndex]
-      const previousMessage = messages[messageIndex - 1]
+      const [message] = messageGroups[groupIndex].messages
+      const previousMessage =
+        messageGroups[groupIndex - 1].messages.slice(-1)[0]
       return (
         message.timestamp &&
         previousMessage.timestamp &&
@@ -77,8 +80,6 @@ function MessageList({ messages, resetUnreadMessages }: MessageListProps) {
       )
     }
   }
-
-  const messageGroups = groupMessages(messages)
 
   return (
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions

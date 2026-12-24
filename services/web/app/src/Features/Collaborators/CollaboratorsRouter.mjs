@@ -24,6 +24,10 @@ const rateLimiters = {
     points: 200,
     duration: 60 * 10,
   }),
+  renewProjectTokens: new RateLimiter('renew-project-tokens', {
+    points: 20,
+    duration: 60 * 10,
+  }),
   viewProjectInvite: new RateLimiter('view-project-invite', {
     points: 20,
     duration: 60,
@@ -117,7 +121,8 @@ export default {
         params: ['Project_id'],
       }),
       RateLimiterMiddleware.rateLimit(rateLimiters.inviteToProjectByIp, {
-        ipOnly: true,
+        // Behind one proxy address, count for each person instead
+        ipOnly: !RateLimiterMiddleware.everyoneSharesOneAddress(),
       }),
       AuthenticationController.requireLogin(),
       AuthorizationMiddleware.ensureUserCanAdminProject,
@@ -239,6 +244,14 @@ export default {
       RateLimiterMiddleware.rateLimit(rateLimiters.getProjectTokens),
       AuthorizationMiddleware.ensureUserCanReadProject,
       CollaboratorsController.getShareTokens
+    )
+
+    webRouter.post(
+      '/project/:Project_id/tokens/renew',
+      AuthenticationController.requireLogin(),
+      RateLimiterMiddleware.rateLimit(rateLimiters.renewProjectTokens),
+      AuthorizationMiddleware.ensureUserCanAdminProject,
+      CollaboratorsController.renewShareTokens
     )
   },
 }

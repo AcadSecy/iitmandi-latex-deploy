@@ -117,6 +117,11 @@ describe('CompileManager', () => {
         checkMainFile: sinon.stub().resolves(false),
       },
     }
+    ctx.BblManager = {
+      promises: {
+        copyReadyMadeBbl: sinon.stub().resolves(),
+      },
+    }
     ctx.lock = {
       release: sinon.stub(),
     }
@@ -242,6 +247,10 @@ describe('CompileManager', () => {
 
     vi.doMock('../../../app/js/TikzManager', () => ({
       default: ctx.TikzManager,
+    }))
+
+    vi.doMock('../../../app/js/BblManager', () => ({
+      default: ctx.BblManager,
     }))
 
     vi.doMock('../../../app/js/LockManager', () => ({
@@ -669,6 +678,22 @@ describe('CompileManager', () => {
         sinon.assert.callOrder(
           ctx.CompileDirGuard.promises.removeSpecialFiles,
           ctx.HistoryResourceWriter.syncResourcesToDisk
+        )
+      })
+
+      it('copies a ready-made .bbl file on history compiles too', async ctx => {
+        ctx.request.isCompileFromHistory = true
+        await ctx.CompileManager.promises.doCompileWithLock(ctx.request, {}, {})
+        sinon.assert.calledOnceWithExactly(
+          ctx.BblManager.promises.copyReadyMadeBbl,
+          ctx.compileDir,
+          ctx.request.rootResourcePath,
+          ctx.resources
+        )
+        sinon.assert.callOrder(
+          ctx.HistoryResourceWriter.syncResourcesToDisk,
+          ctx.BblManager.promises.copyReadyMadeBbl,
+          ctx.LatexRunner.promises.runLatex
         )
       })
 

@@ -187,6 +187,12 @@ jobs:
       - name: Google sign-in in the built image
         run: bash deploy/server/google-signin-test/run.sh "$IMAGE:$GITHUB_SHA"
 
+      # PDF to LaTeX makes a container from this image for every file. Its
+      # reader is tested in the image, with the image's own TeX Live, Tesseract
+      # and Poppler, then under the limits it has on the server.
+      - name: PDF to LaTeX reads files in the built image
+        run: bash services/web/modules/conversion-pilot/test/sandbox/check-image.sh "$IMAGE:$GITHUB_SHA"
+
       # Compile every template in the same sandbox image the server uses.
       - name: Every template compiles in the compile image
         run: |
@@ -201,6 +207,14 @@ jobs:
             printf '%s %s main.tex\n' "$id" "$compiler" >> "$RUNNER_TEMP/templates.txt"
           done
           cp "$RUNNER_TEMP/templates.txt" "$dir/list.txt"
+          # The Word, web page and Markdown exports, with the limits of the sandbox
+          docker run --rm --entrypoint python3 --user www-data --network none --read-only \
+            --tmpfs /tmp:rw,exec,nosuid,nodev,size=512m \
+            --tmpfs /var/lib/overleaf/tmp:rw,exec,nosuid,nodev,size=512m \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --security-opt "seccomp=$PWD/services/clsi/seccomp/clsi-profile.json" \
+            -v "$PWD/services/clsi:/clsi:ro" "$BASE" \
+            /clsi/test/pandoc/export_cases.py
           # With the file system limits that server.env gives the sandbox
           docker run --rm --entrypoint bash -v "$dir:/var/lib/overleaf/data/compiles" \
             --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=512m \
@@ -261,6 +275,13 @@ jobs:
           PASSWORD="$PASSWORD" bash ../pi/create-admin.sh admin@iitmandi-latex.test
           python3 ../pi/smoke-test.py http://127.0.0.1:8080 admin@iitmandi-latex.test "$PASSWORD" \
             $(sed -n 1p "$RUNNER_TEMP/ldap-users.txt") $(sed -n 2p "$RUNNER_TEMP/ldap-users.txt")
+          # The nightly clean-up of replaced project history runs in this image
+          docker exec iitmandi-latex /overleaf/cron/project-history-delete-replaced.sh | tee "$RUNNER_TEMP/history-clean-up.txt"
+          grep -q '^Deleted [0-9]* old chunks' "$RUNNER_TEMP/history-clean-up.txt"
+          # Which files it removes, and which it must never touch
+          docker exec -i iitmandi-latex bash -c 'set -e; source /etc/container_environment.sh; source /etc/overleaf/env.sh
+            export NODE_CONFIG_DIR=/overleaf/services/history-v1/config
+            cd /overleaf/services/history-v1 && /sbin/setuser www-data node -' < history-clean-up-test/check.js
 
       - name: Container logs
         if: failure() && steps.boot.outcome == 'failure'

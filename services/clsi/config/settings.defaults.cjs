@@ -30,7 +30,11 @@ module.exports = {
   conversionTimeoutSeconds:
     parseInt(process.env.CLSI_CONVERSION_TIMEOUT_SECONDS, 10) || 60,
   pandocImage: process.env.PANDOC_IMAGE || 'quay.io/sharelatex/pandoc:3.9',
-  enablePandocConversions: process.env.ENABLE_PANDOC_CONVERSIONS === 'true',
+  // 'export' offers the downloads alone, 'true' the imports as well
+  enablePandocConversions: ['true', 'export'].includes(
+    process.env.ENABLE_PANDOC_CONVERSIONS
+  ),
+  enablePandocImports: process.env.ENABLE_PANDOC_CONVERSIONS === 'true',
   // Import of Word files as LaTeX projects (word-import/README.md). It has its
   // own switch, needs sandboxed compiles and uses the compile image.
   wordImport: {
@@ -48,6 +52,20 @@ module.exports = {
   enablePng2pdfConversions: process.env.ENABLE_PNG2PDF_CONVERSIONS === 'true',
   png2pdfMinFileSizeBytes:
     parseInt(process.env.PNG2PDF_MIN_FILE_SIZE_BYTES, 10) || 1024 * 1024,
+  // PDF to LaTeX: each file is read in a container of its own
+  // (PdfToLatexSandbox.js), made from this image, which holds the worker. In
+  // deploy/server it is the app's own image. Without it nothing is converted.
+  pdfToLatex: {
+    enabled:
+      process.env.CONVERSION_PILOT_ENABLED?.trim().toLowerCase() === 'true',
+    image: process.env.CONVERSION_PILOT_IMAGE,
+    worker: '/overleaf/services/web/modules/conversion-pilot/worker/convert.py',
+    maxContainers: (() => {
+      const raw = process.env.CONVERSION_PILOT_MAX_JOBS?.trim()
+      const value = raw ? Number(raw) : NaN
+      return Number.isInteger(value) && value >= 1 && value <= 16 ? value : 2
+    })(),
+  },
   maxUploadSize: 50 * 1024 * 1024,
   preciousFilePattern: process.env.PRECIOUS_FILE_PATTERN || '',
 
@@ -189,7 +207,14 @@ if ((process.env.DOCKER_RUNNER || process.env.SANDBOXED_COMPILES) === 'true') {
       wordcount: { 'HostConfig.AutoRemove': true },
       synctex: { 'HostConfig.AutoRemove': true },
       'synctex-output': { 'HostConfig.AutoRemove': true },
-      conversions: { 'HostConfig.AutoRemove': true },
+      // A document should not take the machine: as much as a compile may use
+      conversions: {
+        'HostConfig.AutoRemove': true,
+        Memory: 1536 * 1024 * 1024,
+        'HostConfig.Memory': 1536 * 1024 * 1024,
+        'HostConfig.NanoCpus': 1e9,
+        'HostConfig.PidsLimit': 256,
+      },
       // The png2pdf image is built FROM scratch and has no 'tex' user, so run
       // it as the same uid/gid as this clsi process, which owns the cache files
       // it converts in place.

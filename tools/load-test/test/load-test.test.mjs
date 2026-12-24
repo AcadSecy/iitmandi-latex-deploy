@@ -264,3 +264,21 @@ test('a user still in the waiting room when the run ends gives up without an err
   assert.equal(recorder.errors.size, 0)
   assert.equal(recorder.gauges.waiting, 0)
 })
+
+test('compile omits presence-based query flags that the server treats as true', async t => {
+  const requests = []
+  const server = http.createServer((req, res) => {
+    requests.push({ method: req.method, url: req.url })
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify({ status: 'success', outputFiles: [] }))
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  const url = `http://127.0.0.1:${server.address().port}`
+  const recorder = new Recorder()
+  const user = userFor(url, recorder, Date.now() + 60_000)
+  user.docId = 'd1'
+  user.settings.fetchPdf = false
+  await user.compile()
+  assert.deepEqual(requests, [{ method: 'POST', url: '/project/p1/compile' }])
+})

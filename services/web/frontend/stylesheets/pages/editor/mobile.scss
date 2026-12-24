@@ -27,12 +27,25 @@
         min-width: 0;
 
         button {
-          flex: 1;
+          flex: 1 0 auto;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: var(--spacing-01);
           min-width: 44px;
           min-height: 44px;
+          padding: 0 var(--spacing-01);
           border: 0;
           background: transparent;
           color: var(--ide-rail-color);
+          font-size: var(--font-size-02);
+          white-space: nowrap;
+
+          .badge {
+            flex-shrink: 0;
+            padding: 0 var(--spacing-01);
+            border-radius: var(--border-radius-full);
+          }
 
           &[aria-pressed='true'] {
             background: var(--ide-rail-link-active-background);
@@ -139,6 +152,7 @@
     // Override the panel library's inline flex sizes without resizing panels
     // or writing mobile sizes into its saved desktop layouts.
     &[data-mobile-pane='files'] .mobile-files-panel,
+    &[data-mobile-pane='chat'] .mobile-files-panel,
     &[data-mobile-pane='code'] .mobile-editor-and-pdf-panel,
     &[data-mobile-pane='pdf'] .mobile-editor-and-pdf-panel,
     &[data-mobile-pane='code'] .mobile-code-panel,
@@ -487,6 +501,11 @@
       display: none;
     }
 
+    .chat-panel .rail-panel-header-button-subdued {
+      // Override OLIconButton's Bootstrap d-inline-grid utility.
+      display: none !important;
+    }
+
     .ol-cm-toolbar .ol-cm-toolbar-button,
     .ol-cm-toolbar-overflow .ol-cm-toolbar-button,
     .pdf .compile-button,
@@ -681,6 +700,7 @@
 // Safari on a phone zooms the page in when a field with smaller text gets focus.
 @media (pointer: coarse) {
   .ide-redesign-main .file-tree-filter input,
+  .ide-redesign-main .chat textarea,
   .ide-settings-modal-body .form-select {
     font-size: var(--font-size-03);
   }

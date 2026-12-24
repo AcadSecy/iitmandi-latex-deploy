@@ -6,8 +6,11 @@ installed explicitly with --commit after its GitHub Actions checks pass; only
 the automatic path asks for the signature of the staging build.
 --hold stops the timer from following staging until --resume; explicit
 --commit deployments, such as a rollback, still run during the hold.
+--hours 03:00-06:00 lets the timer change the platform only between these
+times in India; --hours any lets it do so at once again, as when never set.
 """
 import argparse
+import datetime
 import fcntl
 import json
 import os
@@ -80,6 +83,58 @@ def resume():
     print("resumed; the next timer run follows staging", flush=True)
 
 
+INDIA = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+
+
+def now_in_india():
+    return datetime.datetime.now(INDIA)
+
+
+def parse_hours(text):
+    """Return "03:00-06:00" as two times; a second time before the first is the next day."""
+    clock = r"([01][0-9]|2[0-3]):([0-5][0-9])"
+    match = re.fullmatch(f"{clock}-{clock}", text.strip())
+    if not match or match[1] + match[2] == match[3] + match[4]:
+        raise ValueError(f'hours are written as 03:00-06:00, not "{text.strip()}"')
+    return (datetime.time(int(match[1]), int(match[2])),
+            datetime.time(int(match[3]), int(match[4])))
+
+
+def set_hours(text):
+    if text == "any":
+        (STATE / "hours").unlink(missing_ok=True)
+        print("staging is installed at any time", flush=True)
+        return
+    parse_hours(text)
+    STATE.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".hours-", dir=STATE)
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w") as handle:
+            handle.write(text.strip() + "\n")
+        os.replace(tmp_path, STATE / "hours")
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+    print(f"staging is installed between {text.strip()} India time; --commit still deploys at once", flush=True)
+
+
+def outside_hours(commit, sha):
+    """Report the hours and return True when a staging poll has to wait for them."""
+    if commit:
+        return False
+    try:
+        text = (STATE / "hours").read_text()
+    except FileNotFoundError:
+        return False
+    start, end = parse_hours(text)
+    now = now_in_india().time()
+    if (start <= now < end) if start < end else (now >= start or now < end):
+        return False
+    print(f"{sha} waits for {text.strip()} India time", flush=True)
+    return True
+
+
 def compose(*args):
     try:
         run("docker", "compose", *args, cwd=COMPOSE)
@@ -137,6 +192,8 @@ def status_urls(published):
     return sorted(urls)
 
 
+# The files of compose/ that come from the deployed commit.
+MANAGED_FILES = ("docker-compose.yml", "server.env", "mongodb-init-replica-set.js")
 # Each deployment attempt copies compose/ to a before-* directory first. Keep
 # the newest ones, and always the copy last-success.json names for a rollback.
 KEEP_CONFIG_COPIES = 14
@@ -166,6 +223,53 @@ def prune_config_copies():
                 shutil.rmtree(old)
             except OSError as error:
                 print(f"could not delete old configuration copy {old.name}: {error}", flush=True)
+
+
+def restore_configuration(backup):
+    """Put back the managed files and .env from a before-* copy."""
+    for name in (*MANAGED_FILES, ".env"):
+        saved = backup / name
+        destination = COMPOSE / name
+        if saved.is_file():
+            shutil.copy2(saved, destination)
+        else:
+            destination.unlink(missing_ok=True)
+
+
+def undo_cut_off_attempt():
+    """Undo an attempt that a reboot or a killed script cut off before its end.
+
+    Its configuration is in place, so without this the version it was
+    installing would count as the one to fall back to. Returns what the attempt
+    wrote down when it started, or None if the last one ended by itself.
+    """
+    try:
+        attempt = json.loads((STATE / "attempt.json").read_text())
+        backup = Path(attempt["config_backup"])
+        installing = IMAGE + ":" + attempt["commit"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    try:
+        last = json.loads((STATE / "last-success.json").read_text())
+    except (OSError, ValueError, TypeError):
+        last = None
+    if (isinstance(last, dict)
+            and last.get("commit") == attempt["commit"]
+            and last.get("config_backup") == attempt["config_backup"]):
+        (STATE / "attempt.json").unlink(missing_ok=True)
+        return None  # finished; cut off only before removing attempt.json
+    if not attempt["config_backup"] or not backup.is_dir():
+        return None
+    before = env(backup / ".env").get("LATEX_IMAGE")
+    current_image = env(COMPOSE / ".env").get("LATEX_IMAGE")
+    if before:
+        if current_image not in (installing, before):
+            return None  # someone has set up another version by hand since
+    elif current_image not in (installing, None):
+        return None  # someone has set up another version by hand since
+    print("the last deployment was cut off; starting again from " + backup.parent.name, flush=True)
+    restore_configuration(backup)
+    return attempt
 
 
 def app_log_tail(lines=15):
@@ -236,7 +340,10 @@ def deploy(commit=None):
         current = env(COMPOSE / ".env")
         if current.get("LATEX_IMAGE") == image and (STATE / "deployed-commit").exists() and (STATE / "deployed-commit").read_text().strip() == sha:
             wait_ready(image)
+            (STATE / "attempt.json").unlink(missing_ok=True)
             print("already running " + sha, flush=True)
+            return
+        if outside_hours(commit, sha):
             return
         # An unpublished commit is still being checked by GitHub Actions.
         published = subprocess.run(["docker", "manifest", "inspect", image], stdout=subprocess.DEVNULL)
@@ -261,19 +368,26 @@ def deploy(commit=None):
                 or base.startswith("ghcr.io/acadsecy/iitmandi-latex-server-base@sha256:")):
             raise RuntimeError("unexpected compile image")
         run("docker", "pull", base)
-        with tempfile.TemporaryDirectory(dir=STATE) as work:
+        for left in STATE.glob("source-*"):  # of an attempt that was cut off
+            shutil.rmtree(left, ignore_errors=True)
+        with tempfile.TemporaryDirectory(prefix="source-", dir=STATE) as work:
             checkout = Path(work) / "source"
             run("git", "init", "-q", str(checkout))
             run("git", "-C", str(checkout), "fetch", "--depth=1", REPO, sha)
             run("git", "-C", str(checkout), "checkout", "--detach", "FETCH_HEAD")
-            if held(commit):  # placed while the images or the source were fetched
-                return
+            if held(commit) or outside_hours(commit, sha):
+                return  # placed, or over, while the images or the source were fetched
             source = checkout / "deploy/server"
             if not (source / "docker-compose.yml").is_file():
                 raise RuntimeError("commit has no server deployment configuration")
             compile_name = env(source / "server.env")["TEX_LIVE_DOCKER_IMAGE"]
             previous_base = subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}}", compile_name],
                                            text=True, capture_output=True).stdout.strip()
+            cut_off = undo_cut_off_attempt()
+            if cut_off:
+                current = env(COMPOSE / ".env")
+                if isinstance(cut_off.get("compile_image"), str):
+                    previous_base = cut_off["compile_image"]
             backup = Path(tempfile.mkdtemp(prefix=time.strftime("before-%Y%m%d-%H%M%S-"),
                                            dir=STATE)) / "compose"
             shutil.copytree(COMPOSE, backup)
@@ -288,11 +402,12 @@ def deploy(commit=None):
                 stderr=subprocess.DEVNULL,
             ).returncode:
                 old_image = None
-            managed_files = ("docker-compose.yml", "server.env", "mongodb-init-replica-set.js")
             tagged = False
             activation_attempted = False
+            (STATE / "attempt.json").write_text(json.dumps({
+                "commit": sha, "config_backup": str(backup), "compile_image": previous_base}) + "\n")
             try:
-                for name in managed_files:
+                for name in MANAGED_FILES:
                     shutil.copy2(source / name, COMPOSE / name)
                 # MongoDB runs this as its own user (999) when it starts on an empty
                 # data directory, as after a restore onto a new host. The checkout is
@@ -312,18 +427,13 @@ def deploy(commit=None):
                     if not old_image and activation_attempted:
                         compose("stop", "sharelatex")
                 finally:
-                    for name in (*managed_files, ".env"):
-                        saved = backup / name
-                        destination = COMPOSE / name
-                        if saved.is_file():
-                            shutil.copy2(saved, destination)
-                        else:
-                            destination.unlink(missing_ok=True)
+                    restore_configuration(backup)
                     if tagged:
                         if previous_base:
                             run("docker", "tag", previous_base, compile_name)
                         else:
                             run("docker", "image", "rm", compile_name)
+                (STATE / "attempt.json").unlink(missing_ok=True)
                 if old_image:
                     compose("up", "-d", "--remove-orphans")
                     wait_ready(old_image)
@@ -335,6 +445,7 @@ def deploy(commit=None):
                 "commit": sha, "image": image, "previous_image": old_image,
                 "config_backup": str(backup), "at": time.time(),
             }, indent=2) + "\n")
+            (STATE / "attempt.json").unlink(missing_ok=True)
             print("live: " + sha, flush=True)
 
 
@@ -344,10 +455,17 @@ if __name__ == "__main__":
     action.add_argument("--commit", help="explicitly deploy a tested full commit SHA")
     action.add_argument("--hold", metavar="REASON", help="stop following staging until --resume")
     action.add_argument("--resume", action="store_true", help="follow staging again")
+    action.add_argument("--hours", metavar="HH:MM-HH:MM",
+                        help='install staging only between these times in India; "any" for no limit')
     args = parser.parse_args()
     if args.hold is not None:
         hold(args.hold)
     elif args.resume:
         resume()
+    elif args.hours is not None:
+        try:
+            set_hours(args.hours)
+        except ValueError as error:
+            parser.error(str(error))
     else:
         deploy(args.commit)

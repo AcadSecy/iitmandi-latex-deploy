@@ -97,7 +97,10 @@ async function addFolderContents(
   }
   const entries = (await fs.promises.readdir(folderPath)) || []
   for (const entry of entries) {
-    if (FileTypeManager.shouldIgnore(entry)) {
+    if (
+      FileTypeManager.shouldIgnore(entry) ||
+      FileTypeManager.isBuildOutput(entry, entries)
+    ) {
       continue
     }
     await addEntity(
@@ -195,6 +198,18 @@ async function importFile(fsPath, projectPath) {
     null
   )
   if (binary) {
+    if (
+      stat.size <= FileTypeManager.MAX_TEXT_FILE_SIZE &&
+      FileTypeManager.isLatexFilename(filename)
+    ) {
+      const content = FileTypeManager.replaceAstralCharacters(
+        FileTypeManager.toText(await fs.promises.readFile(fsPath)),
+        filename
+      )
+      if (content != null) {
+        return new DocImport(projectPath, content.split(/\r\n|\n|\r/))
+      }
+    }
     return new FileImport(projectPath, fsPath)
   } else {
     const content = FileTypeManager.decode(
@@ -231,7 +246,10 @@ async function* _walkDir(dirPath) {
   const entries = await fs.promises.readdir(dirPath)
   for (const entry of entries) {
     const entryPath = Path.join(dirPath, entry)
-    if (FileTypeManager.shouldIgnore(entryPath)) {
+    if (
+      FileTypeManager.shouldIgnore(entryPath) ||
+      FileTypeManager.isBuildOutput(entry, entries)
+    ) {
       continue
     }
 

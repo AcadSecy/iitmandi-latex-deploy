@@ -7,6 +7,7 @@ import { debugConsole } from '@/utils/debugging'
 import { Socket } from '@/features/ide-react/connection/types/socket'
 import { IdeEventEmitter } from '@/features/ide-react/create-ide-event-emitter'
 import { EditorFacade } from '@/features/source-editor/extensions/realtime'
+import { DoubleRestoreTracker } from './double-restore'
 import EditorWatchdogManager from '@/features/ide-react/connection/editor-watchdog-manager'
 import EventEmitter from '@/utils/EventEmitter'
 import {
@@ -134,6 +135,10 @@ export class DocumentContainer extends EventEmitter {
   private offlineBackup?: OfflineDocBackup
 
   ranges?: _RangesTracker | RangesTrackerWithResolvedThreadIds
+
+  // Suggested deletions that somebody else brought back at the same moment
+  private doubleRestores = new DoubleRestoreTracker()
+  private removingDoubleRestores = false
 
   joined = false
 
@@ -837,29 +842,50 @@ export class DocumentContainer extends EventEmitter {
     })
 
     let docChangedTimeout: number | null = null
+    let docChangedWaitingSince: number | null = null
+    const DOC_CHANGED_DELAY = 50
+    const DOC_CHANGED_MAX_DELAY = 500
+    const emitDocChanged = () => {
+      docChangedTimeout = null
+      docChangedWaitingSince = null
+      window.dispatchEvent(
+        new CustomEvent('doc:changed', { detail: { id: this.doc_id } })
+      )
+      this.ideEventEmitter.emit('doc:changed', {
+        doc_id: this.doc_id,
+      })
+    }
     this.doc.on(
       'change',
       (ops: AnyOperation[], oldSnapshot: any, msg: Message) => {
         if (this.getType() === 'sharejs-text-ot') {
           this.applyOpsToRanges(ops, msg)
         }
-        if (docChangedTimeout) {
+        if (!ops.some(isEditOperation)) {
+          return
+        }
+        const now = Date.now()
+        if (docChangedWaitingSince === null || now < docChangedWaitingSince) {
+          docChangedWaitingSince = now
+        }
+        const remaining = Math.max(
+          0,
+          docChangedWaitingSince + DOC_CHANGED_MAX_DELAY - now
+        )
+        if (docChangedTimeout !== null) {
           window.clearTimeout(docChangedTimeout)
         }
-        docChangedTimeout = window.setTimeout(() => {
-          if (ops.some(isEditOperation)) {
-            window.dispatchEvent(
-              new CustomEvent('doc:changed', { detail: { id: this.doc_id } })
-            )
-            this.ideEventEmitter.emit('doc:changed', {
-              doc_id: this.doc_id,
-            })
-          }
-        }, 50)
+        docChangedTimeout = window.setTimeout(
+          emitDocChanged,
+          Math.min(DOC_CHANGED_DELAY, remaining)
+        )
       }
     )
 
+    this.doc.on('acknowledge', () => this.doubleRestores.onSaved())
+
     this.doc.on('flipped_pending_to_inflight', () => {
+      this.doubleRestores.onSent()
       this.rotateTrackChangesIdSeeds()
       return this.trigger('flipped_pending_to_inflight')
     })
@@ -979,12 +1005,26 @@ export class DocumentContainer extends EventEmitter {
     } else if (!remote_op && this.track_changes_as != null) {
       track_changes_as = this.track_changes_as
     }
-    this.ranges!.track_changes = track_changes_as != null
     for (const op of this.filterOps(ops)) {
+      const restoresDeletion = this.restoresDeletion(op)
+      // The first copy took the place of the deletion, and ours goes again as
+      // if it had never been there. Neither is a suggestion.
+      const isDoubleRestore = remote_op
+        ? this.doubleRestores.applyRemote(op, restoresDeletion)
+        : this.removingDoubleRestores
+      if (!remote_op) {
+        this.doubleRestores.applyLocal(op, restoresDeletion)
+      }
+      this.ranges!.track_changes = track_changes_as != null && !isDoubleRestore
       this.ranges!.applyOp(op, { user_id: track_changes_as })
     }
+    this.ranges!.track_changes = track_changes_as != null
     if (old_id_seed != null) {
       this.ranges!.setIdSeed(old_id_seed)
+    }
+    if (remote_op && this.doubleRestores.hasDuplicates()) {
+      // The editor hasn't been updated yet, as below
+      window.setTimeout(() => this.removeDoubleRestores())
     }
     if (remote_op) {
       // With remote ops, the editor hasn't been updated when we receive this
@@ -992,6 +1032,40 @@ export class DocumentContainer extends EventEmitter {
       return window.setTimeout(() => this.emit('ranges:dirty'))
     } else {
       return this.emit('ranges:dirty')
+    }
+  }
+
+  // Whether the ranges tracker will drop a tracked deletion, or its start, for
+  // this insertion
+  private restoresDeletion(op: AnyOperation) {
+    return (
+      isInsertOperation(op) &&
+      !!op.u &&
+      this.ranges!.changes.some(
+        change =>
+          isDeleteOperation(change.op) &&
+          change.op.p === op.p &&
+          change.op.d.startsWith(op.i)
+      )
+    )
+  }
+
+  private removeDoubleRestores() {
+    if (!this.doc) {
+      return
+    }
+    const ops = this.doubleRestores.takeDuplicates()
+    if (ops.length === 0) {
+      return
+    }
+    this.removingDoubleRestores = true
+    try {
+      if (this.cm6 && !this.cm6.cmRemoveDoubleRestores(ops)) {
+        return
+      }
+      this.submitOp(...ops)
+    } finally {
+      this.removingDoubleRestores = false
     }
   }
 

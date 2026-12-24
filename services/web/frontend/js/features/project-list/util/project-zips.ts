@@ -24,13 +24,20 @@ const INFLATE_SLICE_BYTES = 16 * 1024
 const STORED = 0
 const DEFLATED = 8
 
+// Not projects: what macOS and Windows add when someone unpacks the download
+// and packs it again, and the note of createZipStreamForMultipleProjects on a
+// project that it could not read
+const OTHER_ENTRY_RX =
+  /(^|\/)(__MACOSX\/.*|\.DS_Store|\._[^/]*|Thumbs\.db|desktop\.ini)$| - not downloaded\.txt$|\/$/i
+
 async function readView(file: Blob, start: number, end: number) {
   const bytes = await readUploadBytes(file.slice(start, end))
   return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
 }
 
-// Lists the project zips in a download of several projects. Returns null for
-// any other file, such as the .zip of a single project.
+// Lists the project zips in a download of several projects. They can be in one
+// folder, from packing the download again. Returns null for any other file, such
+// as the .zip of a single project.
 export async function readProjectZips(
   file: Blob
 ): Promise<ProjectZip[] | null> {
@@ -56,6 +63,7 @@ export async function readProjectZips(
     directoryOffset + directorySize
   )
   const zips: ProjectZip[] = []
+  const folders = new Set<string>()
   let position = 0
   for (let i = 0; i < entryCount; i++) {
     if (
@@ -74,20 +82,26 @@ export async function readProjectZips(
         nameEnd - nameStart
       )
     )
-    if (!/\.zip$/i.test(fileName)) return null
-    zips.push({
-      name: fileName.slice(0, -'.zip'.length),
-      method: directory.getUint16(position + 10, true),
-      compressedSize: directory.getUint32(position + 20, true),
-      size: directory.getUint32(position + 24, true),
-      headerOffset: directory.getUint32(position + 42, true),
-    })
+    const isProject = !OTHER_ENTRY_RX.test(fileName)
+    if (isProject) {
+      const [, folder, name] =
+        fileName.match(/^((?!\.\.(?:\/|$))[^/\\]+\/)?([^/\\]+)$/s) ?? []
+      if (!/\.zip$/i.test(fileName) || !name) return null
+      zips.push({
+        name: name.slice(0, -'.zip'.length),
+        method: directory.getUint16(position + 10, true),
+        compressedSize: directory.getUint32(position + 20, true),
+        size: directory.getUint32(position + 24, true),
+        headerOffset: directory.getUint32(position + 42, true),
+      })
+      folders.add(folder ?? '')
+    }
     position =
       nameEnd +
       directory.getUint16(position + 30, true) +
       directory.getUint16(position + 32, true)
   }
-  return zips.length > 0 ? zips : null
+  return zips.length > 0 && folders.size === 1 ? zips : null
 }
 
 // Never unpacks more than the size stated in the zip's directory, which the

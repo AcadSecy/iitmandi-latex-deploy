@@ -45,6 +45,53 @@ block content
 						|
 						| and in the license files of its dependencies.
 
+					h2.h3 Third-party models and data
+					p
+						| The server image also includes optional handwriting recognition models and word data (currently switched off):
+					ul
+						li
+							strong InkTeX v4-Mini
+							|
+							| by Oscar Laredo (
+							a(href='https://github.com/Wosca/inktex') github.com/Wosca/inktex
+							| ), unchanged, under
+							|
+							a(href='https://creativecommons.org/licenses/by-nc-sa/4.0/') CC BY-NC-SA 4.0
+							|  (non-commercial use only, with credit; changed versions must keep the same licence). Preprocessing code in
+							|
+							code ink_reader.py
+							|  is adapted from InkTeX under the MIT licence.
+						li
+							strong PP-OCRv6 small
+							|
+							| (detection and recognition) from
+							|
+							a(href='https://github.com/PaddlePaddle/PaddleOCR') PaddleOCR
+							|  by Baidu, as shipped unchanged by
+							|
+							a(href='https://github.com/RapidAI/RapidOCR') RapidOCR 3.10.1
+							| , under
+							|
+							a(href='https://www.apache.org/licenses/LICENSE-2.0') Apache-2.0
+							| .
+						li
+							strong wordfreq 3.1.1
+							|
+							| English word list by Robyn Speer (
+							a(href='https://github.com/rspeer/wordfreq') github.com/rspeer/wordfreq
+							| ), unchanged, under
+							|
+							a(href='https://creativecommons.org/licenses/by-sa/4.0/') CC BY-SA 4.0
+							|  (attribution required; changed versions must keep the same licence).
+					p
+						| Their Python runtime packages (onnxruntime under MIT, numpy under BSD-3-Clause, and Pillow under MIT-CMU) and the bundled notice and licence files are stored in
+						|
+						code /opt/handwriting/NOTICE
+						|  and
+						|
+						code /opt/handwriting/licenses/
+						|  in the server image.
+
 					h2.h3 Trademarks
 					p
 						| Overleaf is a trademark of its owner. #{settings.appName} is not affiliated with or endorsed by Overleaf.

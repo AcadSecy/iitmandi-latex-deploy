@@ -5,14 +5,17 @@ import MaterialIcon from '@/shared/components/material-icon'
 import OLButton from '@/shared/components/ol/ol-button'
 import OLSpinner from '@/shared/components/ol/ol-spinner'
 import { useDetachCompileContext } from '@/shared/context/detach-compile-context'
+import ChatIndicator from '@/features/chat/components/chat-indicator'
 import { MobilePane } from '../../hooks/use-mobile-editor-layout'
 
 export default function MobilePaneSwitcher({
   pane,
   onSelect,
+  showChat = false,
 }: {
   pane: MobilePane
   onSelect: (pane: MobilePane) => void
+  showChat?: boolean
 }) {
   const { t } = useTranslation()
   const {
@@ -72,6 +75,15 @@ export default function MobilePaneSwitcher({
               {value === 'files' ? t('files', 'Files') : t(value)}
             </button>
           ))}
+          {showChat && (
+            <button
+              type="button"
+              aria-pressed={pane === 'chat'}
+              onClick={() => onSelect('chat')}
+            >
+              {t('chat')} <ChatIndicator />
+            </button>
+          )}
         </div>
         {pane === 'code' && (
           <>

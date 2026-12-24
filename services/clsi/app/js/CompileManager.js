@@ -13,6 +13,7 @@ import OutputCacheManager from './OutputCacheManager.js'
 import ClsiMetrics from './Metrics.js'
 import DraftModeManager from './DraftModeManager.js'
 import TikzManager from './TikzManager.js'
+import BblManager from './BblManager.js'
 import LockManager from './LockManager.js'
 import Errors from './Errors.js'
 import CommandRunner from './CommandRunner.js'
@@ -148,6 +149,12 @@ async function doCompile(request, stats, timings) {
         )
       }
     }
+
+    await BblManager.promises.copyReadyMadeBbl(
+      compileDir,
+      request.rootResourcePath,
+      resourceList
+    )
   } catch (error) {
     if (error instanceof Errors.FilesOutOfSyncError) {
       OError.tag(error, 'files out of sync, please retry', {

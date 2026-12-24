@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { expect } from 'chai'
 import sinon from 'sinon'
 import MobilePaneSwitcher from '../../../../../../frontend/js/features/ide-react/components/layout/mobile-pane-switcher'
+import { ChatContext } from '../../../../../../frontend/js/features/chat/context/chat-context'
 import { DetachCompileContext } from '../../../../../../frontend/js/shared/context/detach-compile-context'
 
 function renderSwitcher(
@@ -223,5 +224,32 @@ describe('<MobilePaneSwitcher />', function () {
     expect(
       screen.getByRole('button', { name: 'Code' }).getAttribute('aria-pressed')
     ).to.equal('true')
+  })
+
+  it('has a Chat tab with the number of unread messages where there is a chat', function () {
+    const onSelect = sinon.stub()
+    const switcher = (unreadMessageCount: number, showChat: boolean) => (
+      <DetachCompileContext.Provider value={{} as any}>
+        <ChatContext.Provider value={{ unreadMessageCount } as any}>
+          <MobilePaneSwitcher
+            pane="files"
+            onSelect={onSelect}
+            showChat={showChat}
+          />
+        </ChatContext.Provider>
+      </DetachCompileContext.Provider>
+    )
+    const { rerender } = render(switcher(0, false))
+    expect(screen.queryByRole('button', { name: /Chat/ })).to.equal(null)
+
+    rerender(switcher(0, true))
+    fireEvent.click(screen.getByRole('button', { name: 'Chat' }))
+    expect(onSelect.calledOnceWith('chat')).to.equal(true)
+
+    rerender(switcher(3, true))
+    screen.getByRole('button', { name: 'Chat 3' })
+
+    rerender(switcher(150, true))
+    screen.getByRole('button', { name: 'Chat 99+' })
   })
 })

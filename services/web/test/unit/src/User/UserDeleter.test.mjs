@@ -380,7 +380,7 @@ describe('UserDeleter', function () {
                 .called
             })
 
-            it('should fail when the email service fails', async function (ctx) {
+            it('should delete the account when the email service fails', async function (ctx) {
               ctx.EmailHandler.promises.sendEmail = sinon
                 .stub()
                 .rejects(new Error('email failed'))
@@ -388,21 +388,22 @@ describe('UserDeleter', function () {
                 ctx.UserDeleter.promises.deleteUser(ctx.userId, {
                   ipAddress: ctx.ipAddress,
                 })
-              ).to.be.rejectedWith('email failed')
+              ).to.be.fulfilled
+              ctx.UserMock.verify()
             })
 
-            describe('with "force: true" option', function () {
-              it('should succeed when the email service fails', async function (ctx) {
-                ctx.EmailHandler.promises.sendEmail = sinon
-                  .stub()
-                  .rejects(new Error('email failed'))
-                await expect(
-                  ctx.UserDeleter.promises.deleteUser(ctx.userId, {
-                    ipAddress: ctx.ipAddress,
-                    force: true,
-                  })
-                ).to.be.fulfilled
+            it('should email only once the account is deleted', async function (ctx) {
+              ctx.EmailHandler.promises.sendEmail = sinon
+                .stub()
+                .callsFake(async () => ctx.UserMock.verify())
+              await ctx.UserDeleter.promises.deleteUser(ctx.userId, {
+                ipAddress: ctx.ipAddress,
               })
+              expect(ctx.EmailHandler.promises.sendEmail).to.have.been
+                .calledOnce
+              await expect(
+                ctx.EmailHandler.promises.sendEmail.firstCall.returnValue
+              ).to.be.fulfilled
             })
           })
 

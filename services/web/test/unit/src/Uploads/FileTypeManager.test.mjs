@@ -384,9 +384,30 @@ describe('FileTypeManager', function () {
       ignore.should.equal(true)
     })
 
-    it('should ignore dotfiles', async function (ctx) {
-      const ignore = ctx.FileTypeManager.shouldIgnore('path/.git')
-      ignore.should.equal(true)
+    it('should ignore files of the operating system and of editors', async function (ctx) {
+      for (const path of [
+        'path/.git',
+        '.DS_Store',
+        'path/._main.tex',
+        'Thumbs.db',
+        '.main.tex.swp',
+        'path/.~lock.data.ods#',
+      ]) {
+        expect(ctx.FileTypeManager.shouldIgnore(path), path).to.equal(true)
+      }
+    })
+
+    it('should not ignore files that people made', async function (ctx) {
+      for (const path of [
+        '.gitignore',
+        '.vscode/settings.json',
+        'main.bbl',
+        'notes.docx',
+        'data.csv.gz',
+        'run1.log',
+      ]) {
+        expect(ctx.FileTypeManager.shouldIgnore(path), path).to.equal(false)
+      }
     })
 
     it('should ignore .git directories and contained files', async function (ctx) {
@@ -429,10 +450,79 @@ describe('FileTypeManager', function () {
       ignore.should.equal(false)
     })
 
+    it('should ignore compressed synctex files', async function (ctx) {
+      const ignore = ctx.FileTypeManager.shouldIgnore('file.synctex.gz')
+      ignore.should.equal(true)
+    })
+
     it('should not ignore directories with an ignored extension as full name', async function (ctx) {
       ctx.stats.isDirectory.returns(true)
       const ignore = ctx.FileTypeManager.shouldIgnore('dvi')
       ignore.should.equal(false)
+    })
+  })
+
+  describe('isBuildOutput', function () {
+    it('takes what LaTeX wrote beside a document for build output', function (ctx) {
+      const files = ['thesis.tex', 'thesis.log', 'thesis.out']
+      expect(ctx.FileTypeManager.isBuildOutput('thesis.log', files)).to.equal(
+        true
+      )
+      expect(ctx.FileTypeManager.isBuildOutput('thesis.out', files)).to.equal(
+        true
+      )
+    })
+
+    it('keeps other files with such names', function (ctx) {
+      const files = ['thesis.tex', 'run1.log', 'thesis.bbl', 'thesis.txt']
+      for (const file of files) {
+        expect(ctx.FileTypeManager.isBuildOutput(file, files), file).to.equal(
+          false
+        )
+      }
+    })
+  })
+
+  describe('replaceAstralCharacters', function () {
+    it('reports LaTeX filenames', function (ctx) {
+      expect(ctx.FileTypeManager.isLatexFilename('main.tex')).to.equal(true)
+      expect(ctx.FileTypeManager.isLatexFilename('refs.BIB')).to.equal(true)
+      expect(ctx.FileTypeManager.isLatexFilename('photo.jpg')).to.equal(false)
+    })
+
+    it('writes them in LaTeX', function (ctx) {
+      expect(
+        ctx.FileTypeManager.replaceAstralCharacters(
+          'Good 😀: $𝑥 + 𝛼 = é$',
+          'main.tex'
+        )
+      ).to.equal('Good \\symbol{128512}: $x + α = é$')
+    })
+
+    it('leaves files that are not LaTeX or not text alone', function (ctx) {
+      expect(
+        ctx.FileTypeManager.replaceAstralCharacters('😀', 'data.csv')
+      ).to.equal(null)
+      expect(
+        ctx.FileTypeManager.replaceAstralCharacters('😀\0', 'main.tex')
+      ).to.equal(null)
+    })
+  })
+
+  describe('toText', function () {
+    it('reads UTF-8, both kinds of UTF-16 and Windows files', function (ctx) {
+      const text = 'Étude – नमस्ते'
+      const utf16 = Buffer.from('\ufeff' + text, 'utf16le')
+      expect(ctx.FileTypeManager.toText(Buffer.from(text))).to.equal(text)
+      expect(ctx.FileTypeManager.toText(utf16).replace('\ufeff', '')).to.equal(
+        text
+      )
+      expect(ctx.FileTypeManager.toText(Buffer.from(utf16).swap16())).to.equal(
+        text
+      )
+      expect(
+        ctx.FileTypeManager.toText(Buffer.from([0xc9, 0x74, 0x75, 0x64, 0x65]))
+      ).to.equal('Étude')
     })
   })
 })

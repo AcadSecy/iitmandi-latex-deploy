@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import Path from 'node:path'
 import sinon from 'sinon'
 import { vi, describe, beforeEach, afterEach, it, expect } from 'vitest'
@@ -52,10 +53,9 @@ const LATEX_TO_DOCUMENT_CASES = [
       '--output',
       `${outputId}.docx`,
       '--from',
-      'latex',
+      `${outputId}-reader/export.lua`,
       '--to',
       'docx',
-      '--citeproc',
       '--number-sections',
       '--resource-path=.',
     ],
@@ -70,9 +70,11 @@ const LATEX_TO_DOCUMENT_CASES = [
       '--output',
       'main.md',
       '--from',
-      'latex',
+      `../${outputId}-reader/export.lua`,
       '--to',
-      'markdown',
+      'gfm',
+      '--standalone',
+      '--number-sections',
       '--resource-path=..',
       '--extract-media=.',
     ],
@@ -87,11 +89,12 @@ const LATEX_TO_DOCUMENT_CASES = [
       '--output',
       'main.html',
       '--from',
-      'latex',
+      `../${outputId}-reader/export.lua`,
       '--to',
       'html',
       '--standalone',
       '--mathml',
+      '--number-sections',
       '--resource-path=..',
       '--extract-media=.',
     ],
@@ -377,11 +380,13 @@ describe('ConversionManager', function () {
       sinon.assert.calledOnce(ctx.lock.release)
     })
 
-    for (const warning of [
-      '[WARNING] Could not load include file /private/absent.tex at source line 2',
-      '[WARNING] Could not fetch resource /private/image.png: replacing image with description',
-    ]) {
-      it(`rejects lossy document export: ${warning.split(':')[0]}`, async function (ctx) {
+    for (const [type, warning] of ['markdown', 'docx'].flatMap(type =>
+      [
+        '[WARNING] Could not load include file /private/absent.tex at source line 2',
+        '[WARNING] Could not fetch resource /private/image.png: replacing image with description',
+      ].map(warning => [type, warning])
+    )) {
+      it(`rejects lossy ${type} export: ${warning.split(':')[0]}`, async function (ctx) {
         ctx.CommandRunner.promises.run.resolves({
           exitCode: 0,
           stdout: '',
@@ -392,7 +397,7 @@ describe('ConversionManager', function () {
             ctx.conversionId,
             '/compiles/project',
             'main.tex',
-            'markdown'
+            type
           )
           expect.fail('expected a conversion error')
         } catch (error) {
@@ -406,6 +411,164 @@ describe('ConversionManager', function () {
         sinon.assert.calledOnce(ctx.lock.release)
       })
     }
+
+    it('tells the user that an export took too long', async function (ctx) {
+      ctx.CommandRunner.promises.run.rejects(
+        Object.assign(new Error('container timed out'), { timedout: true })
+      )
+      const error = await ctx.ConversionManager.promises
+        .convertLaTeXToDocumentInDirWithLock(
+          ctx.conversionId,
+          '/compiles/project',
+          'main.tex',
+          'docx'
+        )
+        .then(
+          () => expect.fail('expected a conversion error'),
+          error => error
+        )
+      expect(error.isUserFacing).toBe(true)
+      expect(error.stderr).toBe(
+        'The export took longer than 60 seconds and was stopped.'
+      )
+      sinon.assert.calledOnce(ctx.lock.release)
+    })
+
+    it('tells the user when an export is terminated before finishing', async function (ctx) {
+      ctx.CommandRunner.promises.run.rejects(
+        Object.assign(new Error('terminated'), { terminated: true })
+      )
+      const error = await ctx.ConversionManager.promises
+        .convertLaTeXToDocumentInDirWithLock(
+          ctx.conversionId,
+          '/compiles/project',
+          'main.tex',
+          'docx'
+        )
+        .then(
+          () => expect.fail('expected a conversion error'),
+          error => error
+        )
+      expect(error.isUserFacing).toBe(true)
+      expect(error.exitCode).toBe(99)
+      expect(error.stderr).toBe(
+        'The export was stopped before it finished. It may have used too much memory for this project.'
+      )
+      sinon.assert.calledOnce(ctx.lock.release)
+    })
+
+    it('cleans up reader files, staging dir and partial output when export fails', async function (ctx) {
+      ctx.CommandRunner.promises.run
+        .onFirstCall()
+        .resolves({ stdout: '', stderr: '', exitCode: 0 })
+        .onSecondCall()
+        .resolves({ stdout: '', stderr: 'zip failed', exitCode: 12 })
+
+      await expect(
+        ctx.ConversionManager.promises.convertLaTeXToDocumentInDirWithLock(
+          ctx.conversionId,
+          '/compiles/project',
+          'main.tex',
+          'markdown'
+        )
+      ).to.be.rejectedWith('zip compression of export failed')
+
+      sinon.assert.calledWith(
+        ctx.fs.rm,
+        Path.join('/compiles/project', 'output-uuid-reader'),
+        { recursive: true, force: true }
+      )
+      sinon.assert.calledWith(
+        ctx.fs.rm,
+        Path.join('/compiles/project', 'output-uuid'),
+        { recursive: true, force: true }
+      )
+      sinon.assert.calledWith(
+        ctx.fs.rm,
+        Path.join('/compiles/project', 'output-uuid.zip'),
+        { force: true }
+      )
+    })
+
+    it('cleans up reader files and staging dir after a successful compressed export', async function (ctx) {
+      await ctx.ConversionManager.promises.convertLaTeXToDocumentInDirWithLock(
+        ctx.conversionId,
+        '/compiles/project',
+        'main.tex',
+        'html'
+      )
+
+      sinon.assert.calledWith(
+        ctx.fs.rm,
+        Path.join('/compiles/project', 'output-uuid-reader'),
+        { recursive: true, force: true }
+      )
+      sinon.assert.calledWith(
+        ctx.fs.rm,
+        Path.join('/compiles/project', 'output-uuid'),
+        { recursive: true, force: true }
+      )
+      sinon.assert.neverCalledWith(
+        ctx.fs.rm,
+        Path.join('/compiles/project', 'output-uuid.zip'),
+        { force: true }
+      )
+    })
+
+    it('shares the conversion timeout budget across pandoc and zip', async function (ctx) {
+      const clock = sinon.useFakeTimers({ now: 1_000_000 })
+      try {
+        ctx.CommandRunner.promises.run
+          .onFirstCall()
+          .callsFake(async () => {
+            clock.tick(45_000)
+            return { stdout: '', stderr: '', exitCode: 0 }
+          })
+          .onSecondCall()
+          .resolves({ stdout: '', stderr: '', exitCode: 0 })
+
+        await ctx.ConversionManager.promises.convertLaTeXToDocumentInDirWithLock(
+          ctx.conversionId,
+          '/compiles/project',
+          'main.tex',
+          'markdown'
+        )
+
+        expect(ctx.CommandRunner.promises.run.secondCall.args[4]).toBe(15_000)
+      } finally {
+        clock.restore()
+      }
+    })
+
+    it('does not start zip when pandoc consumed the full timeout budget', async function (ctx) {
+      const clock = sinon.useFakeTimers({ now: 1_000_000 })
+      try {
+        ctx.CommandRunner.promises.run.onFirstCall().callsFake(async () => {
+          clock.tick(60_000)
+          return { stdout: '', stderr: '', exitCode: 0 }
+        })
+
+        const error = await ctx.ConversionManager.promises
+          .convertLaTeXToDocumentInDirWithLock(
+            ctx.conversionId,
+            '/compiles/project',
+            'main.tex',
+            'markdown'
+          )
+          .then(
+            () => expect.fail('expected a timeout error'),
+            error => error
+          )
+
+        expect(error.isUserFacing).toBe(true)
+        expect(error.stderr).toBe(
+          'The export took longer than 60 seconds and was stopped.'
+        )
+        sinon.assert.calledOnce(ctx.CommandRunner.promises.run)
+      } finally {
+        clock.restore()
+      }
+    })
 
     it('allows unrelated Pandoc warnings', async function (ctx) {
       ctx.CommandRunner.promises.run.resolves({
@@ -469,8 +632,7 @@ describe('ConversionManager', function () {
           expect(ctx.CommandRunner.promises.run.firstCall.args[4]).toBe(60_000)
         })
 
-        it('should not create a subdirectory or run zip and should return the document path directly', function (ctx) {
-          sinon.assert.notCalled(ctx.fs.mkdir)
+        it('should not run zip and should return the document path directly', function (ctx) {
           expect(ctx.CommandRunner.promises.run.callCount).toBe(1)
           expect(ctx.result).toBe(Path.join(ctx.compileDir, 'output-uuid.docx'))
         })
@@ -494,6 +656,46 @@ describe('ConversionManager', function () {
           sinon.assert.called(ctx.lock.release)
         })
       })
+    })
+
+    describe('what the sandbox is given', function () {
+      it('should put the reader and its reference styles beside the project', async function (ctx) {
+        await ctx.ConversionManager.promises.convertLaTeXToDocumentInDirWithLock(
+          ctx.conversionId,
+          ctx.compileDir,
+          ctx.rootDocPath,
+          'docx'
+        )
+        const readerDir = Path.join(ctx.compileDir, 'output-uuid-reader')
+        sinon.assert.calledWith(ctx.fs.mkdir, readerDir, { recursive: true })
+        for (const file of [
+          'export.lua',
+          'numeric.csl',
+          'numeric-sorted.csl',
+        ]) {
+          const from = ctx.fs.copyFile
+            .getCalls()
+            .find(call => call.args[1] === Path.join(readerDir, file)).args[0]
+          expect(existsSync(from)).toBe(true)
+        }
+      })
+
+      for (const [type, resourcePath, texInputs] of [
+        ['docx', 'thesis:.', 'thesis:.:'],
+        ['html', '../thesis:..', '../thesis:..:'],
+      ]) {
+        it(`should look for files from the folder of the main document for type=${type}`, async function (ctx) {
+          await ctx.ConversionManager.promises.convertLaTeXToDocumentInDirWithLock(
+            ctx.conversionId,
+            ctx.compileDir,
+            'thesis/main.tex',
+            type
+          )
+          const { args } = ctx.CommandRunner.promises.run.firstCall
+          expect(args[1]).toContain(`--resource-path=${resourcePath}`)
+          expect(args[5]).toEqual({ TEXINPUTS: texInputs })
+        })
+      }
     })
 
     describe('with type=markdown (representative compressing type)', function () {

@@ -602,7 +602,13 @@ async function deleteOldChunks(options = {}) {
 
   const timeoutAfter = Date.now() + timeout * 1000
   let deletedChunksTotal = 0
-  for (const backend of [postgresBackend, mongoBackend]) {
+  // Without a database URL there is no Postgres to ask, and only Mongo has chunks
+  const usesPostgres =
+    config.has('databaseUrl') || config.has('herokuDatabaseUrl')
+  const backends = usesPostgres
+    ? [postgresBackend, mongoBackend]
+    : [mongoBackend]
+  for (const backend of backends) {
     for (let i = 0; i < maxBatches; i++) {
       if (Date.now() > timeoutAfter) {
         break
