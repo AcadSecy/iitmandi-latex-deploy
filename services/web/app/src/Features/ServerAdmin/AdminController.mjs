@@ -69,15 +69,19 @@ const AdminController = {
     let url
     const openSockets = {}
     for (url in http.globalAgent.sockets) {
-      openSockets[`http://${url}`] = http.globalAgent.sockets[url].map(socket => {
-        return socket._httpMessage?.path || '(unknown request)'
-      })
+      openSockets[`http://${url}`] = http.globalAgent.sockets[url].map(
+        socket => {
+          return socket._httpMessage?.path || '(unknown request)'
+        }
+      )
     }
 
     for (url in https.globalAgent.sockets) {
-      openSockets[`https://${url}`] = https.globalAgent.sockets[url].map(socket => {
-        return socket._httpMessage?.path || '(unknown request)'
-      })
+      openSockets[`https://${url}`] = https.globalAgent.sockets[url].map(
+        socket => {
+          return socket._httpMessage?.path || '(unknown request)'
+        }
+      )
     }
 
     const systemMessages =
@@ -150,7 +154,12 @@ const AdminController = {
 
   createMessage(req, res, next) {
     const { body } = parseReq(req, createMessageSchema, { logOnly: true })
-    SystemMessageManager.createMessage(body.content, function (error) {
+    const content = body.content.trim()
+    if (!content) {
+      // an empty message would be an empty bar on everyone's page
+      return res.redirect('/admin#system-messages')
+    }
+    SystemMessageManager.createMessage(content, function (error) {
       if (error) {
         return next(error)
       }
