@@ -18,7 +18,7 @@
 %% Released under the LaTeX Project Public License 1.3c or later.
 
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesClass{iitmandi-thesis}[2026/10/01 v1.0 IIT Mandi thesis and project report]
+\ProvidesClass{iitmandi-thesis}[2026/12/24 v1.1 IIT Mandi thesis and project report]
 
 \newif\if@iitmreport
 \newif\if@iitmcmfont
@@ -272,12 +272,16 @@
   {\clearpage\thispagestyle{empty}\vspace*{0.3\textheight}\begin{center}\itshape}
   {\end{center}\clearpage}
 
-%% PDF metadata and links (loaded last, as hyperref expects).
+%% PDF metadata and links (loaded last, as hyperref expects). A document can
+%% also load hyperref itself, with its own options and its own title and author
+%% for the PDF: these win over the ones here.
+\PassOptionsToPackage{hidelinks}{hyperref}
 \AtEndPreamble{%
-  \RequirePackage[hidelinks]{hyperref}%
+  \RequirePackage{hyperref}%
   % Line breaks between team members become commas in the PDF metadata.
   \pdfstringdefDisableCommands{\def\\{, }}%
-  \hypersetup{pdftitle={\@title}, pdfauthor={\@author}}}
+  \ifx\@pdftitle\@empty\hypersetup{pdftitle={\@title}}\fi
+  \ifx\@pdfauthor\@empty\hypersetup{pdfauthor={\@author}}\fi}
 
 %% Memoize (loaded in main.tex) puts a newly drawn figure on an extra page at
 %% the end of the PDF and saves it as a file on the next run. After a run that

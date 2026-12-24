@@ -85,7 +85,7 @@ RUN apt-get update \
 &&  luaotfload-tool --update --force --quiet
 COPY texmf/ /usr/local/texlive/texmf-local/tex/latex/iitmandi/
 RUN mktexlsr /usr/local/texlive/texmf-local > /dev/null 2>&1 \
-&&  kpsewhich fontspec.cfg
+&&  kpsewhich fontspec.cfg epstopdf.cfg
 
 # The compile service's latexmk settings, which the app image has as well
 # (server-ce/config/latexmkrc, given to the build as "config"). Compiles run

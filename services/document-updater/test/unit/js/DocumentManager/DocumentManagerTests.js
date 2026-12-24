@@ -29,6 +29,7 @@ describe('DocumentManager', function () {
     this.ProjectHistoryRedisManager = {
       promises: {
         queueOps: sinon.stub().resolves(),
+        queueRenameEntity: sinon.stub().resolves(7),
         queueResyncDocContent: sinon.stub().resolves(),
       },
     }
@@ -1476,12 +1477,13 @@ describe('DocumentManager', function () {
 
     describe('successfully', function () {
       beforeEach(async function () {
-        await this.DocumentManager.promises.renameDoc(
+        this.result = await this.DocumentManager.promises.renameDoc(
           this.project_id,
           this.doc_id,
           this.user_id,
           this.update,
-          this.projectHistoryId
+          this.projectHistoryId,
+          'editor'
         )
       })
 
@@ -1496,6 +1498,78 @@ describe('DocumentManager', function () {
           )
           .should.equal(true)
       })
+
+      it('should then tell the history, before the lock is released', function () {
+        this.ProjectHistoryRedisManager.promises.queueRenameEntity.should.have.been.calledWith(
+          this.project_id,
+          this.projectHistoryId,
+          'doc',
+          this.doc_id,
+          this.user_id,
+          this.update,
+          'editor'
+        )
+        this.ProjectHistoryRedisManager.promises.queueRenameEntity.should.have.been.calledAfter(
+          this.RedisManager.promises.renameDoc
+        )
+        expect(this.result).to.equal(7)
+      })
+    })
+  })
+
+  describe('removeDeletedDoc', function () {
+    beforeEach(function () {
+      this.update = { pathname: 'main.tex', newPathname: '' }
+      this.RedisManager.promises.getDoc.resolves({
+        lines: this.lines,
+        version: this.version,
+        ranges: this.ranges,
+        unflushedTime: Date.now(),
+      })
+      this.removeDeletedDoc = () =>
+        this.DocumentManager.promises.removeDeletedDoc(
+          this.project_id,
+          this.doc_id,
+          this.user_id,
+          this.update,
+          this.projectHistoryId,
+          'editor'
+        )
+      this.expectRemoved = () => {
+        this.RedisManager.promises.removeDocFromMemory.should.have.been.calledWith(
+          this.project_id,
+          this.doc_id
+        )
+        this.ProjectHistoryRedisManager.promises.queueRenameEntity.should.have.been.calledWith(
+          this.project_id,
+          this.projectHistoryId,
+          'doc',
+          this.doc_id,
+          this.user_id,
+          this.update,
+          'editor'
+        )
+        this.ProjectHistoryRedisManager.promises.queueRenameEntity.should.have.been.calledAfter(
+          this.RedisManager.promises.removeDocFromMemory
+        )
+      }
+    })
+
+    it('should save the doc, take it out of memory and then tell the history', async function () {
+      expect(await this.removeDeletedDoc()).to.equal(7)
+      this.PersistenceManager.promises.setDoc.should.have.been.calledWith(
+        this.project_id,
+        this.doc_id,
+        this.lines,
+        this.version
+      )
+      this.expectRemoved()
+    })
+
+    it('should tell the history also when the doc cannot be saved', async function () {
+      this.PersistenceManager.promises.setDoc.rejects(new Error('web is away'))
+      expect(await this.removeDeletedDoc()).to.equal(7)
+      this.expectRemoved()
     })
   })
 

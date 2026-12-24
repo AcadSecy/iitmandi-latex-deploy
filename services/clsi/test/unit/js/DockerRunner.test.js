@@ -552,6 +552,74 @@ describe('DockerRunner', () => {
       })
     })
 
+    describe('the limits of a compile', () => {
+      const limits = (ctx, compileGroup) => {
+        const { HostConfig } = ctx.DockerRunner._getContainerOptions(
+          ctx.command,
+          ctx.image,
+          {},
+          ctx.timeout,
+          {},
+          compileGroup,
+          null
+        )
+        return {
+          memory: HostConfig.Memory,
+          processes: HostConfig.PidsLimit,
+          readOnly: HostConfig.ReadonlyRootfs,
+          autoRemove: HostConfig.AutoRemove,
+        }
+      }
+
+      beforeEach(ctx => {
+        ctx.Settings.clsi.docker.compileGroupConfig = {
+          standard: {
+            'HostConfig.Memory': 1536,
+            'HostConfig.PidsLimit': 256,
+            'HostConfig.ReadonlyRootfs': true,
+          },
+          wordcount: { 'HostConfig.AutoRemove': true },
+        }
+      })
+
+      // RequestParser leaves the group out unless ALLOWED_COMPILE_GROUPS is set
+      for (const group of [undefined, '', 'standard', 'priority']) {
+        it(`are the ones of the standard group for the group ${group}`, ctx => {
+          expect(limits(ctx, group)).to.deep.equal({
+            memory: 1536,
+            processes: 256,
+            readOnly: true,
+            autoRemove: undefined,
+          })
+        })
+      }
+
+      it('are not given to a group with settings of its own', ctx => {
+        expect(limits(ctx, 'wordcount')).to.deep.equal({
+          memory: undefined,
+          processes: undefined,
+          readOnly: undefined,
+          autoRemove: true,
+        })
+      })
+
+      it('falls back to the standard group for inherited property names', ctx => {
+        expect(limits(ctx, 'constructor')).to.deep.equal({
+          memory: 1536,
+          processes: 256,
+          readOnly: true,
+          autoRemove: undefined,
+        })
+      })
+
+      it('are left out without the setting', ctx => {
+        ctx.Settings.clsi.docker.compileGroupConfig = { wordcount: {} }
+        expect(limits(ctx, undefined).memory).to.equal(undefined)
+        delete ctx.Settings.clsi.docker.compileGroupConfig
+        expect(limits(ctx, undefined).memory).to.equal(undefined)
+      })
+    })
+
     describe('the processor time a command may use', () => {
       it('is a whole number of seconds, also when little time is left', ctx => {
         const [cpu] = ctx.DockerRunner._getContainerOptions(
@@ -682,6 +750,93 @@ describe('DockerRunner', () => {
 
     it('should call the callback with the output', ctx => {
       ctx.callback.calledWith(null, ctx.output).should.equal(true)
+    })
+  })
+
+  describe('_runAndWaitForContainer with a memory limit', () => {
+    const limit = 1536 * 1024 * 1024
+    const run = (ctx, exit) => {
+      ctx.DockerRunner.startContainer = (options, volumes, onOutput, cb) => {
+        onOutput(null, { stdout: 'mock-output' })
+        cb(null, 'container-id')
+      }
+      ctx.DockerRunner.waitForContainer = sinon
+        .stub()
+        .callsArgWith(3, null, ...exit)
+      return new Promise(resolve => {
+        ctx.DockerRunner._runAndWaitForContainer(
+          { name: 'mock-name', HostConfig: { Memory: limit } },
+          ctx.volumes,
+          ctx.timeout,
+          (error, output) => resolve({ error, output })
+        )
+      })
+    }
+
+    beforeEach(ctx => {
+      ctx.container.inspect = sinon
+        .stub()
+        .yields(null, { State: { OOMKilled: true } })
+    })
+
+    it('tells when a program was ended for its memory', async ctx => {
+      const { error, output } = await run(ctx, [12])
+      expect(error).to.equal(null)
+      expect(output).to.deep.equal({
+        stdout: 'mock-output',
+        exitCode: 12,
+        memoryLimitReached: limit,
+      })
+    })
+
+    it('tells when the first program was ended for its memory', async ctx => {
+      const { error } = await run(ctx, [137])
+      expect(error).to.include({ terminated: true, memoryLimitReached: limit })
+    })
+
+    it('leaves a compile that the user stopped as it is', async ctx => {
+      const { error } = await run(ctx, [137, { interrupted: true }])
+      expect(error).to.include({ terminated: true, memoryLimitReached: 0 })
+    })
+
+    it('leaves an ordinary error and a success as they are', async ctx => {
+      const { output: fine } = await run(ctx, [0])
+      expect(fine).to.include({ exitCode: 0, memoryLimitReached: 0 })
+      ctx.container.inspect.yields(null, { State: { OOMKilled: false } })
+      const { output } = await run(ctx, [12])
+      expect(output).to.include({ exitCode: 12, memoryLimitReached: 0 })
+    })
+
+    it('goes on when the container is gone', async ctx => {
+      ctx.container.inspect.yields(new Error('no such container'))
+      const { output } = await run(ctx, [12])
+      expect(output).to.include({ exitCode: 12, memoryLimitReached: 0 })
+    })
+
+    it('keeps exitCode and memoryLimitReached when the container exits before the stream ends', async ctx => {
+      let emitOutput
+      ctx.DockerRunner.startContainer = (options, volumes, onOutput, cb) => {
+        emitOutput = onOutput
+        cb(null, 'container-id')
+      }
+      ctx.DockerRunner.waitForContainer = (id, timeout, options, cb) => {
+        cb(null, 12)
+        setImmediate(() => emitOutput(null, { stdout: 'mock-output' }))
+      }
+      const { error, output } = await new Promise(resolve => {
+        ctx.DockerRunner._runAndWaitForContainer(
+          { name: 'mock-name', HostConfig: { Memory: limit } },
+          ctx.volumes,
+          ctx.timeout,
+          (error, output) => resolve({ error, output })
+        )
+      })
+      expect(error).to.equal(null)
+      expect(output).to.deep.equal({
+        stdout: 'mock-output',
+        exitCode: 12,
+        memoryLimitReached: limit,
+      })
     })
   })
 

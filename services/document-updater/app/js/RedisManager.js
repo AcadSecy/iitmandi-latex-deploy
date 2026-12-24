@@ -605,6 +605,18 @@ const RedisManager = {
     return true
   },
 
+  /**
+   * Stop docs of a project from being loaded, whether or not some are loaded
+   * already. Those can still be edited until they are flushed and removed.
+   */
+  async blockLoadingDocs(projectId) {
+    await rclient.setex(
+      keys.projectBlock({ project_id: projectId }),
+      PROJECT_BLOCK_TTL_SECS,
+      '1'
+    )
+  },
+
   async unblockProject(projectId) {
     const reply = await rclient.del(
       keys.projectBlock({ project_id: projectId })

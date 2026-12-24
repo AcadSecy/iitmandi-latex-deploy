@@ -190,16 +190,24 @@ async function untrashProject(projectId, userId) {
 }
 
 async function deleteProject(projectId, options = {}) {
+  let blocked = false
   try {
     const project = await Project.findOne({ _id: projectId }).exec()
     if (!project) {
       throw new Errors.NotFoundError('project not found')
     }
 
+    // Disconnect everybody who has the project open. By the time their editors
+    // are back, the project is gone and they say so.
+    EditorRealTimeController.emitToRoom(projectId, 'project:deleted')
+
+    blocked = true
     try {
       // flushProjectToMongoAndDelete performs flush to mongo and history.
+      // From here on, edits that are still under way are turned down.
       await DocumentUpdaterHandler.promises.flushProjectToMongoAndDelete(
-        projectId
+        projectId,
+        { block: true }
       )
     } catch (err) {
       // Try harder at flushing the project.
@@ -217,7 +225,8 @@ async function deleteProject(projectId, options = {}) {
       }
       // Step 4: Try again, this time delete the docs
       await DocumentUpdaterHandler.promises.flushProjectToMongoAndDelete(
-        projectId
+        projectId,
+        { block: true }
       )
     }
 
@@ -284,6 +293,10 @@ async function deleteProject(projectId, options = {}) {
     )
 
     await Project.deleteOne({ _id: projectId }).exec()
+    blocked = false
+
+    // and those who were back before that
+    EditorRealTimeController.emitToRoom(projectId, 'project:deleted')
 
     CollaboratorsInviteHandler.promises
       .cancelInviteNotifications(projectId)
@@ -301,6 +314,14 @@ async function deleteProject(projectId, options = {}) {
     }
   } catch (err) {
     logger.warn({ err }, 'problem deleting project')
+    if (blocked) {
+      // The project is still there and can be edited on
+      try {
+        await DocumentUpdaterHandler.promises.unblockProject(projectId)
+      } catch (unblockErr) {
+        logger.warn({ err: unblockErr, projectId }, 'failed to unblock project')
+      }
+    }
     throw err
   }
 }
@@ -351,6 +372,12 @@ async function undeleteProject(projectId, options = {}) {
   // insert it directly into the collection
 
   await db.projects.insertOne(restored)
+  // deleteProject() blocked it, in case it was deleted a moment ago
+  try {
+    await DocumentUpdaterHandler.promises.unblockProject(projectId)
+  } catch (err) {
+    logger.warn({ err, projectId }, 'failed to unblock project')
+  }
   await DeletedProject.deleteOne({ _id: deletedProject._id }).exec()
   return restored
 }

@@ -148,6 +148,170 @@ describe('index', function () {
     })
   })
 
+  describe('getLock', function () {
+    beforeEach(function () {
+      // a small in-memory redis that knows just what the locker asks of it
+      const store = (this.store = new Map())
+      this.rclient = {
+        set: sinon.spy((key, value, ex, ttl, nx, callback) => {
+          setImmediate(() => {
+            if (store.has(key)) return callback(null, null)
+            store.set(key, value)
+            callback(null, 'OK')
+          })
+        }),
+        eval: sinon.spy((script, numKeys, key, value, callback) => {
+          setImmediate(() => {
+            if (store.get(key) !== value) return callback(null, 0)
+            store.delete(key)
+            callback(null, 1)
+          })
+        }),
+      }
+      this.createLocker = () => {
+        const locker = new this.RedisLocker({
+          rclient: this.rclient,
+          getKey: id => `lock:${id}`,
+          wrapTimeoutError: (err, id) => {
+            err.id = id
+            return err
+          },
+          metricsPrefix: 'test',
+          lockTTLSeconds: 30,
+        })
+        locker.LOCK_TEST_INTERVAL = 10
+        locker.MAX_TEST_INTERVAL = 200
+        locker.MAX_LOCK_WAIT_TIME = 1000
+        return locker
+      }
+      this.locker = this.createLocker()
+      this.work = async (id, ms, onStart = () => {}) => {
+        const lockValue = await this.locker.promises.getLock(id)
+        onStart()
+        await new Promise(resolve => setTimeout(resolve, ms))
+        await this.locker.promises.releaseLock(id, lockValue)
+      }
+    })
+
+    it('should give the lock to everyone when many ask at the same moment', async function () {
+      const results = await Promise.allSettled(
+        Array.from({ length: 100 }, () => this.work('id-1', 2))
+      )
+      const errors = results.filter(result => result.status === 'rejected')
+      expect(errors).to.have.length(0)
+    })
+
+    it('should give the lock in the order it was asked for', async function () {
+      const order = []
+      await Promise.all(
+        Array.from({ length: 10 }, (_, index) =>
+          this.work('id-1', 5, () => order.push(index))
+        )
+      )
+      expect(order).to.deep.equal([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+    })
+
+    it('should not let one id wait for another', async function () {
+      const lockValue = await this.locker.promises.getLock('id-1')
+      const waiting = this.work('id-1', 0)
+      await this.work('id-2', 0)
+      expect(this.store.get('lock:id-1')).to.equal(lockValue)
+      await this.locker.promises.releaseLock('id-1', lockValue)
+      await waiting
+    })
+
+    it('should wait for a lock held by another process', async function () {
+      const other = this.createLocker()
+      const lockValue = await other.promises.getLock('id-1')
+      const waiting = this.work('id-1', 0)
+      await new Promise(resolve => setTimeout(resolve, 50))
+      await other.promises.releaseLock('id-1', lockValue)
+      await waiting
+      expect(this.store.size).to.equal(0)
+    })
+
+    it('should stop waiting after the maximum time, for everyone in the queue', async function () {
+      this.locker.MAX_LOCK_WAIT_TIME = 100
+      this.store.set('lock:id-1', 'held by another process')
+      const results = await Promise.allSettled([
+        this.locker.promises.getLock('id-1'),
+        this.locker.promises.getLock('id-1'),
+        this.locker.promises.getLock('id-1'),
+      ])
+      for (const result of results) {
+        expect(result.status).to.equal('rejected')
+        expect(result.reason.message).to.equal('Timeout')
+        expect(result.reason.id).to.equal('id-1')
+      }
+
+      // and the next one can have the lock as soon as it is free
+      this.store.delete('lock:id-1')
+      await this.work('id-1', 0)
+    })
+
+    it('should ask redis for one waiter only, not for the whole queue', async function () {
+      const lockValue = await this.locker.promises.getLock('id-1')
+      const waiting = Array.from({ length: 50 }, () => this.work('id-1', 0))
+      await new Promise(resolve => setTimeout(resolve, 25))
+      expect(this.rclient.set.callCount).to.be.below(10)
+      await this.locker.promises.releaseLock('id-1', lockValue)
+      await Promise.all(waiting)
+    })
+
+    it('should pass on a redis error and carry on with the next one', async function () {
+      const working = this.rclient.set
+      this.rclient.set = (...args) => {
+        this.rclient.set = working
+        args.at(-1)(new Error('redis is away'))
+      }
+      const results = await Promise.allSettled([
+        this.locker.promises.getLock('id-1'),
+        this.work('id-1', 0),
+      ])
+      expect(results[0].reason.message).to.equal('redis is away')
+      expect(results[1].status).to.equal('fulfilled')
+    })
+
+    it('should not wake queued waiters immediately when releaseLock fails', async function () {
+      this.locker.LOCK_TEST_INTERVAL = 80
+      const lockValue = await this.locker.promises.getLock('id-1')
+      const waiters = Promise.allSettled([
+        this.work('id-1', 0),
+        this.work('id-1', 0),
+      ])
+      await new Promise(resolve => setTimeout(resolve, 15))
+      const setsBefore = this.rclient.set.callCount
+      const workingEval = this.rclient.eval
+      this.rclient.eval = (...args) => {
+        this.rclient.eval = workingEval
+        setImmediate(() => args.at(-1)(new Error('eval failed')))
+      }
+      await assert.rejects(
+        () => this.locker.promises.releaseLock('id-1', lockValue),
+        { message: 'eval failed' }
+      )
+      await new Promise(resolve => setTimeout(resolve, 20))
+      expect(this.rclient.set.callCount).to.equal(setsBefore)
+      this.store.delete('lock:id-1')
+      const results = await waiters
+      expect(results[0].status).to.equal('fulfilled')
+      expect(results[1].status).to.equal('fulfilled')
+    })
+
+    it('should not deadlock the queue when rclient.set throws synchronously', async function () {
+      const working = this.rclient.set
+      this.rclient.set = () => {
+        this.rclient.set = working
+        throw new Error('sync set error')
+      }
+      await assert.rejects(() => this.locker.promises.getLock('id-1'), {
+        message: 'sync set error',
+      })
+      expect(this.locker.queues.size).to.equal(0)
+      await this.work('id-1', 0)
+    })
+  })
+
   describe('redis-sentinel', function () {
     it('should throw an error when creating a client', function () {
       const redisSentinelOptions = {

@@ -242,10 +242,11 @@ async function doCompile(request, stats, timings) {
   // to collect latexmk -time stats.
   enableLatexMkMetrics(stats)
 
+  let terminatedByOom = false
   try {
     const forceRebuild =
       (await _readChapterMarker(compileDir)) !== (request.includeOnly || '')
-    await _runLatexGuarded(compileName, {
+    ;({ terminatedByOom } = await _runLatexGuarded(compileName, {
       directory: compileDir,
       mainFile: request.rootResourcePath,
       compiler: request.compiler,
@@ -259,7 +260,7 @@ async function doCompile(request, stats, timings) {
       forceRebuild,
       stats,
       timings,
-    })
+    }))
     if (forceRebuild && !stats['latexmk-errors']) {
       await _writeChapterMarker(compileDir, request.includeOnly)
     }
@@ -359,13 +360,22 @@ async function doCompile(request, stats, timings) {
   // the editor keeps the last good PDF.
   await _removeUnfinishedPdf(compileDir)
 
-  const { outputFiles, buildId } = await _saveOutputFiles({
+  const { outputFiles, allEntries, buildId } = await _saveOutputFiles({
     request,
     compileDir,
     resourceList,
     stats,
     timings,
   })
+  // Restore cleanup that was skipped when _runLatexGuarded caught the OOM
+  // termination so half-written files do not stay for the next compile.
+  if (terminatedByOom) {
+    await clearProjectWithListing(
+      request.project_id,
+      request.user_id,
+      allEntries
+    )
+  }
   timings.compileE2E = Date.now() - e2eCompileStart
 
   const status = stats['latexmk-errors'] ? 'error' : 'success'
@@ -414,19 +424,29 @@ async function doCompile(request, stats, timings) {
   return { outputFiles, buildId, baseHistoryVersion }
 }
 
+// latexmk refuses a main file with one of these characters in its name, or the
+// shell that starts the engine reads them as its own. There is no log then.
+const UNREADABLE_NAME_REGEX = /^[&-]|[$%~\\"`]/
+
 // Runs a compile and leaves its directory safe for this service to work in,
 // however the compile ended. One that fills the disk is stopped and then ends
-// like a compile with an error, so that the log can say why.
+// like a compile with an error, so that the log can say why. So does one that
+// ran out of memory, and one whose main file has a name TeX cannot read.
 async function _runLatexGuarded(compileName, options) {
-  const { directory, stats } = options
+  const { directory, mainFile, stats } = options
+  let memoryLimitReached = 0
+  let terminatedByOom = false
   const maxBytes = (Settings.maxCompileDirMB || 0) * 1024 * 1024
   const watch = CompileDirGuard.watchSize(directory, maxBytes, () =>
     LatexRunner.promises.killLatexNow(compileName)
   )
   try {
-    await LatexRunner.promises.runLatex(compileName, options)
+    const output = await LatexRunner.promises.runLatex(compileName, options)
+    memoryLimitReached = output?.memoryLimitReached
   } catch (err) {
-    if (!watch.exceeded) throw err
+    memoryLimitReached = err?.memoryLimitReached
+    terminatedByOom = Boolean(err?.terminated && memoryLimitReached)
+    if (!watch.exceeded && !memoryLimitReached) throw err
   } finally {
     watch.stop()
     await CompileDirGuard.promises.removeSpecialFiles(directory)
@@ -434,6 +454,34 @@ async function _runLatexGuarded(compileName, options) {
   if (watch.exceeded) {
     await CompileDirGuard.promises.resetOversized(directory, maxBytes)
     stats['latexmk-errors'] = 1
+  } else if (memoryLimitReached) {
+    const maxMB = Math.round(memoryLimitReached / 1024 / 1024)
+    await CompileDirGuard.promises.explainInLog(
+      directory,
+      `Compile stopped, it ran out of memory (it may use ${maxMB} MB).`
+    )
+    stats['latexmk-errors'] = 1
+  } else if (
+    UNREADABLE_NAME_REGEX.test(Path.basename(mainFile)) &&
+    !(await _hasPdf(directory))
+  ) {
+    await CompileDirGuard.promises.explainInLog(
+      directory,
+      `LaTeX cannot read a main file with the name ${Path.basename(mainFile)}. ` +
+        'Rename it without the characters $ % ~ \\ " and `, and without & or - at the start.'
+    )
+    stats['latexmk-errors'] = 1
+  }
+  return { terminatedByOom: !watch.exceeded && terminatedByOom }
+}
+
+async function _hasPdf(compileDir) {
+  try {
+    await fsPromises.stat(Path.join(compileDir, 'output.pdf'))
+    return true
+  } catch (err) {
+    if (err.code === 'ENOENT') return false
+    throw err
   }
 }
 

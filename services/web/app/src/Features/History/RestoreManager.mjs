@@ -127,6 +127,15 @@ const RestoreManager = {
       // root directory
       dirname = '/'
     }
+    const snapshotFile = projectSnapshotAtVersion.getFile(pathname)
+    if (!snapshotFile) {
+      throw new Errors.NotFoundError('file not found in snapshot', {
+        projectId,
+        version,
+        pathname,
+      })
+    }
+
     const parentFolderId = await RestoreManager._findOrCreateFolder(
       projectId,
       dirname,
@@ -138,15 +147,6 @@ const RestoreManager = {
         path: pathname,
       })
       .catch(() => null)
-
-    const snapshotFile = projectSnapshotAtVersion.getFile(pathname)
-    if (!snapshotFile) {
-      throw new OError('file not found in snapshot', {
-        projectId,
-        version,
-        pathname,
-      })
-    }
 
     let hadDeletedRootFile = false
     if (file) {
@@ -437,10 +437,21 @@ const RestoreManager = {
     const url = `${
       Settings.apis.project_history.url
     }/project/${projectId}/version/${version}/${encodeURIComponent(pathname)}`
-    return await FileWriter.promises.writeUrlToDisk(
-      projectId + '_restore-manager-version',
-      url
-    )
+    try {
+      return await FileWriter.promises.writeUrlToDisk(
+        projectId + '_restore-manager-version',
+        url
+      )
+    } catch (err) {
+      if (err.info?.statusCode === 404) {
+        throw new Errors.NotFoundError('file not found in the history', {
+          projectId,
+          version,
+          pathname,
+        }).withCause(err)
+      }
+      throw err
+    }
   },
 
   async _writeSnapshotFileToDisk(historyId, file) {

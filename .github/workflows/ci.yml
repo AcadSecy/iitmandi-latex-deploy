@@ -54,6 +54,7 @@ jobs:
       git_bridge: ${{ steps.areas.outputs.git_bridge }}
       zip_portability: ${{ steps.areas.outputs.zip_portability }}
       load_test: ${{ steps.areas.outputs.load_test }}
+      saving: ${{ steps.areas.outputs.saving }}
       base: ${{ steps.areas.outputs.base }}
     steps:
       - id: areas
@@ -63,7 +64,7 @@ jobs:
           ALL: ${{ inputs.all }}
           ZIP_ONLY: ${{ inputs.zip_only }}
         run: |
-          AREAS="branding templates web clsi git_bridge zip_portability load_test"
+          AREAS="branding templates web clsi git_bridge zip_portability load_test saving"
           if [ "$ZIP_ONLY" = true ]; then
             for area in $AREAS; do
               if [ "$area" = zip_portability ]; then value=true; else value=false; fi
@@ -108,6 +109,7 @@ jobs:
           area git_bridge '^services/git-bridge/'
           area zip_portability '^doc/testing/'
           area load_test '^tools/load-test/'
+          area saving "^(services/(document-updater|real-time|project-history)/|$deps)"
 
   zip-portability:
     name: ZIP portability verification
@@ -739,6 +741,7 @@ jobs:
         run: >
           yarn vitest run --config ./vitest.config.unit.cjs
           test/unit/js/BblManager.test.js
+          test/unit/js/CompileDirGuard.test.js
           test/unit/js/ConversionManager.test.js
           test/unit/js/PdfToLatexSandbox.test.js
           test/unit/js/PdfToLatexController.test.js
@@ -785,6 +788,47 @@ jobs:
           SANDBOXED_COMPILES_HOST_DIR_COMPILES="$PWD/compiles" \
           LOG_LEVEL=warn \
           yarn vitest run test/docker --maxConcurrency=2
+
+  # The services between the editor and the database: what people type goes
+  # through them. Left out: ten upstream tests of the document updater's
+  # HttpController, which fail in this setup with and without our changes.
+  saving:
+    name: Saving and history
+    needs: changes
+    if: needs.changes.outputs.saving == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: corepack enable
+      - uses: actions/cache@v6
+        with:
+          path: .yarn/cache
+          key: yarn-saving-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-saving-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: yarn workspaces focus @overleaf/document-updater @overleaf/project-history @overleaf/real-time @overleaf/redis-wrapper
+
+      - name: Unit tests (locks)
+        working-directory: libraries/redis-wrapper
+        run: yarn mocha --exit test/unit/src/test.js
+
+      - name: Unit tests (applying and saving what people type)
+        working-directory: services/document-updater
+        run: yarn mocha --recursive --exit --ignore 'test/unit/js/HttpController/**' test/unit/js
+
+      - name: Unit tests (passing changes on to every editor)
+        working-directory: services/real-time
+        run: yarn vitest run --config ./vitest.config.unit.cjs test/unit/js/WebsocketLoadBalancer.test.js
+
+      - name: Unit tests (history service client)
+        working-directory: services/project-history
+        run: yarn mocha --loader=esmock --recursive --exit test/unit/js/HistoryStoreManager
 
   git-bridge:
     name: Git bridge

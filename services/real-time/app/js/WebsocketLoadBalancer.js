@@ -49,6 +49,9 @@ export default WebsocketLoadBalancer = {
     } else if (message?.message === 'project:collaboratorAccessLevel:changed') {
       const changedUserId = message.payload[0].userId
       return userId === changedUserId
+    } else if (message?.message === 'project:deleted') {
+      // the editor connects again, finds no project and says that it was deleted
+      return true
     }
     return false
   },
@@ -209,7 +212,9 @@ export default WebsocketLoadBalancer = {
                 'disconnecting client'
               )
               if (
-                message?.message !== 'project:collaboratorAccessLevel:changed'
+                message?.message !==
+                  'project:collaboratorAccessLevel:changed' &&
+                message?.message !== 'project:deleted'
               ) {
                 client.emit('project:access:revoked')
               }

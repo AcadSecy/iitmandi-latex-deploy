@@ -17,7 +17,7 @@ The CLSI can be configured through the following environment variables:
 - `ALLOWED_COMPILE_GROUPS` - Space separated list of allowed compile groups
 - `ALLOWED_IMAGES` - Space separated list of allowed Docker TeX Live images
 - `CATCH_ERRORS` - Set to `true` to log uncaught exceptions
-- `COMPILE_GROUP_DOCKER_CONFIGS` - JSON string of Docker configs for compile groups
+- `COMPILE_GROUP_DOCKER_CONFIGS` - JSON string of Docker configs for compile groups. A compile without a group, or in a group without a config, gets the one of `standard`
 - `SANDBOXED_COMPILES` - Set to true to use sibling containers
 - `SANDBOXED_COMPILES_HOST_DIR_COMPILES` - Working directory for LaTeX compiles
 - `SANDBOXED_COMPILES_HOST_DIR_OUTPUT` - Output directory for LaTeX compiles

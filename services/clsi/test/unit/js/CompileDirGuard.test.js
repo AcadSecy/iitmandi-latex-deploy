@@ -169,6 +169,41 @@ describe('CompileDirGuard', () => {
     })
   })
 
+  describe('explainInLog', () => {
+    const readLog = ctx => fs.readFile(Path.join(ctx.dir, 'output.log'), 'utf8')
+
+    it('adds the reason to the end of the log and leaves the files', async ctx => {
+      await fs.writeFile(Path.join(ctx.dir, 'output.log'), '(./main.tex [1')
+      await ctx.guard.promises.explainInLog(ctx.dir, 'It ended.')
+      expect(await readLog(ctx)).to.equal(
+        '(./main.tex [1\n\n! LaTeX Error: It ended.\n\n'
+      )
+      expect((await fs.readdir(ctx.dir)).sort()).to.deep.equal([
+        'chapters',
+        'main.tex',
+        'output.log',
+      ])
+    })
+
+    it('makes the log when there is none', async ctx => {
+      await ctx.guard.promises.explainInLog(ctx.dir, 'It ended.')
+      expect(await readLog(ctx)).to.contain('\n! LaTeX Error: It ended.\n')
+    })
+
+    it('does not write through a link or into a directory', async ctx => {
+      const secret = Path.join(ctx.outside, 'secret')
+      await fs.symlink(secret, Path.join(ctx.dir, 'output.log'))
+      await ctx.guard.promises.explainInLog(ctx.dir, 'It ended.')
+      expect(await readLog(ctx)).to.contain('It ended.')
+      expect(await fs.readFile(secret, 'utf8')).to.equal('untouched')
+
+      await fs.rm(Path.join(ctx.dir, 'output.log'))
+      await fs.mkdir(Path.join(ctx.dir, 'output.log'))
+      await ctx.guard.promises.explainInLog(ctx.dir, 'It ended.')
+      expect(await readLog(ctx)).to.contain('It ended.')
+    })
+  })
+
   describe('resetOversized', () => {
     it('leaves only the log, with the reason at its end', async ctx => {
       await fs.writeFile(Path.join(ctx.dir, 'output.log'), 'This is pdfTeX')

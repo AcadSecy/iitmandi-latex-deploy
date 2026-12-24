@@ -132,7 +132,18 @@ async function getContentAtVersion(req, res, next) {
   const projectId = params.project_id
   const version = params.version
   const blobStore = new BlobStore(projectId)
-  const snapshot = await getSnapshotAtVersion(projectId, version)
+  let snapshot
+  try {
+    snapshot = await getSnapshotAtVersion(projectId, version)
+  } catch (err) {
+    if (
+      err instanceof Chunk.NotFoundError &&
+      !(err instanceof Chunk.NotPersistedError)
+    ) {
+      return render.notFound(res)
+    }
+    throw err
+  }
   await snapshot.loadFiles('eager', blobStore)
   res.json(snapshot.toRaw())
 }
@@ -203,7 +214,10 @@ async function getHistory(req, res, next) {
     const chunkResponse = new ChunkResponse(chunk)
     res.json(chunkResponse.toRaw())
   } catch (err) {
-    if (err instanceof Chunk.NotFoundError) {
+    if (
+      err instanceof Chunk.NotFoundError &&
+      !(err instanceof Chunk.NotPersistedError)
+    ) {
       render.notFound(res)
     } else {
       throw err

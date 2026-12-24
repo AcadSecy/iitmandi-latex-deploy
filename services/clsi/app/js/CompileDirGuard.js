@@ -187,7 +187,39 @@ async function resetOversized(dir, maxBytes) {
   )
 }
 
+/**
+ * Adds an error to the end of a compile's log, for a compile that ended
+ * without saying why. There may be no log yet.
+ *
+ * Call it only while no compile is running in the directory.
+ *
+ * @param {string} dir
+ * @param {string} reason
+ */
+async function explainInLog(dir, reason) {
+  const logPath = Path.join(dir, 'output.log')
+  const text = `\n\n! LaTeX Error: ${reason}\n\n`
+  try {
+    try {
+      await fsPromises.writeFile(logPath, text, {
+        flag:
+          fsConstants.O_WRONLY |
+          fsConstants.O_APPEND |
+          fsConstants.O_CREAT |
+          fsConstants.O_NOFOLLOW |
+          fsConstants.O_NONBLOCK,
+      })
+    } catch {
+      // the document left something else under this name
+      await fsPromises.rm(logPath, { recursive: true, force: true })
+      await fsPromises.writeFile(logPath, text)
+    }
+  } catch (err) {
+    logger.warn({ err, dir, reason }, 'could not add the reason to a log')
+  }
+}
+
 export default {
-  promises: { getDirSize, removeSpecialFiles, resetOversized },
+  promises: { explainInLog, getDirSize, removeSpecialFiles, resetOversized },
   watchSize,
 }

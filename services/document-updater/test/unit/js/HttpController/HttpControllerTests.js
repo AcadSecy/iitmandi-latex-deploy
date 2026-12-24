@@ -649,6 +649,20 @@ describe('HttpController', function () {
       })
     })
 
+    describe('with the block=true option from web', function () {
+      beforeEach(async function () {
+        this.req.query = { block: 'true' }
+        await this.HttpController.deleteProject(this.req, this.res, this.next)
+      })
+
+      it('should delete the project and block it', function () {
+        this.ProjectManager.promises.flushAndDeleteProjectWithLocks.should.have.been.calledWith(
+          this.project_id,
+          { block: true }
+        )
+      })
+    })
+
     describe('with the background=true option from realtime', function () {
       beforeEach(async function () {
         this.req.query = { background: 'true', shutdown: 'true' }

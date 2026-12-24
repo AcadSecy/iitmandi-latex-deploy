@@ -397,6 +397,35 @@ describe('HistoryStoreManager', function () {
     })
   })
 
+  describe('getChunkAtVersion', function () {
+    beforeEach(function () {
+      this.getError = async status => {
+        this.FetchUtils.fetchString.rejects(
+          new RequestFailedError('http://example.com', {}, { status })
+        )
+        try {
+          await this.HistoryStoreManager.promises.getChunkAtVersion(
+            this.projectId,
+            this.historyId,
+            99
+          )
+        } catch (err) {
+          return err
+        }
+      }
+    })
+
+    it('should say so when the version does not exist', async function () {
+      expect(await this.getError(404)).to.be.instanceof(Errors.NotFoundError)
+    })
+
+    it('should pass on any other error', async function () {
+      const err = await this.getError(500)
+      expect(err).to.be.instanceof(Error)
+      expect(err).not.to.be.instanceof(Errors.NotFoundError)
+    })
+  })
+
   describe('_requestHistoryService error handling', function () {
     function itCallsBackWithTheHistoryServiceError(statusCode) {
       it('should call the callback with an error naming the status code', function () {
