@@ -11,6 +11,7 @@ import {
   completeAddress,
   hasInviteEmailDomains,
 } from '../utils/complete-address'
+import { pastedAddresses } from '../utils/pasted-addresses'
 import OLFormLabel from '@/shared/components/ol/ol-form-label'
 import OLSpinner from '@/shared/components/ol/ol-spinner'
 import OLFormFeedback from '@/shared/components/ol/ol-form-feedback'
@@ -488,18 +489,18 @@ export default function SelectCollaborators({
                         window.clipboardData?.getData('text')
 
                       if (data) {
-                        const emails = data
-                          .split(/[\r\n,; ]+/)
-                          .filter(item => item.includes('@'))
-                          .map(email => email.replace(matchAllSpaces, ''))
+                        const emails = pastedAddresses(data)
 
                         if (emails.length) {
                           // pasted comma-separated email addresses
                           event.preventDefault()
 
                           // dedupe emails in pasted content and previously-entered items
-                          const uniqueEmails = [...new Set(emails)].filter(
-                            email => !selectedEmails.includes(email)
+                          const known = selectedEmails.map(email =>
+                            email.toLowerCase()
+                          )
+                          const uniqueEmails = emails.filter(
+                            email => !known.includes(email.toLowerCase())
                           )
 
                           for (const email of uniqueEmails) {
