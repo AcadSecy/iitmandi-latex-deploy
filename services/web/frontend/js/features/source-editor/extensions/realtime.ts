@@ -186,6 +186,47 @@ export class EditorFacade extends EventEmitter {
   }
 }
 
+export type ShareJsTextComponent = {
+  p: number
+  i?: string
+  d?: string
+  // undoes an earlier change
+  u?: boolean
+}
+
+/**
+ * The changes of a ShareJS text operation, whose components apply one after
+ * another, as one change of the document it starts from. Null without any.
+ */
+export const changeSetFromComponents = (
+  components: ShareJsTextComponent[],
+  doc: Text
+): ChangeSet | null => {
+  let length = doc.length
+  const changeSets: ChangeSet[] = []
+  for (const { p, i, d } of components) {
+    if (i) {
+      changeSets.push(
+        ChangeSet.of({ from: p, insert: Text.of(i.split('\n')) }, length)
+      )
+      length += i.length
+    } else if (d) {
+      changeSets.push(ChangeSet.of({ from: p, to: p + d.length }, length))
+      length -= d.length
+    }
+  }
+
+  // joining neighbours first keeps this fast for thousands of components
+  const compose = (from: number, to: number): ChangeSet => {
+    if (to - from === 1) {
+      return changeSets[from]
+    }
+    const middle = (from + to) >> 1
+    return compose(from, middle).compose(compose(middle, to))
+  }
+  return changeSets.length > 0 ? compose(0, changeSets.length) : null
+}
+
 class ShareLatexOTAdapter {
   constructor(
     public editor: EditorFacade,
@@ -219,24 +260,22 @@ class ShareLatexOTAdapter {
       }, 0)
     }
 
-    const onInsert = (pos: number, text: string) => {
-      this.editor.cmInsert(pos, text, 'remote')
-      check()
-    }
-
-    const onDelete = (pos: number, text: string) => {
-      this.editor.cmDelete(pos, text, 'remote')
-      check()
+    // One transaction for the whole operation. A "Replace All" by someone else
+    // has thousands of components, and the page stopped while each was drawn.
+    const onRemoteOp = (op: ShareJsTextComponent[]) => {
+      const changes = changeSetFromComponents(op, this.editor.view.state.doc)
+      if (changes) {
+        this.editor.cmChange(changes, 'remote')
+        check()
+      }
     }
 
     check()
 
-    shareDoc.on('insert', onInsert)
-    shareDoc.on('delete', onDelete)
+    shareDoc.on('remoteop', onRemoteOp)
 
     shareDoc.detach_cm6 = () => {
-      shareDoc.removeListener('insert', onInsert)
-      shareDoc.removeListener('delete', onDelete)
+      shareDoc.removeListener('remoteop', onRemoteOp)
       delete shareDoc.detach_cm6
       this.editor.detachShareJs()
     }
@@ -276,40 +315,35 @@ class ShareLatexOTAdapter {
           return
         }
 
-        let positionShift = 0
+        const undo = origin === 'undo' || origin === 'reject' ? { u: true } : {}
+        const op: ShareJsTextComponent[] = []
+        const changeDescription: ChangeDescription = {
+          origin,
+          inserted: false,
+          removed: false,
+        }
 
+        // The components apply one after another. Where a change starts in the
+        // new document (fromB) is where it starts once those before it are made.
         transaction.changes.iterChanges(
           (fromA, toA, fromB, toB, insertedText) => {
-            const fromUndo = origin === 'undo' || origin === 'reject'
-
-            const insertedLength = insertedText.length
-            const removedLength = toA - fromA
-
-            const inserted = insertedLength > 0
-            const removed = removedLength > 0
-
-            const pos = fromA + positionShift
-
-            if (removed) {
-              shareDoc.del(pos, removedLength, fromUndo)
+            if (toA > fromA) {
+              const deleted = transaction.startState.doc.sliceString(fromA, toA)
+              op.push({ p: fromB, d: deleted, ...undo })
+              changeDescription.removed = true
             }
 
-            if (inserted) {
-              shareDoc.insert(pos, insertedText.toString(), fromUndo)
+            if (insertedText.length > 0) {
+              op.push({ p: fromB, i: insertedText.toString(), ...undo })
+              changeDescription.inserted = true
             }
-
-            // TODO: mapPos instead?
-            positionShift = positionShift - removedLength + insertedLength
-
-            const changeDescription: ChangeDescription = {
-              origin,
-              inserted,
-              removed,
-            }
-
-            this.editor.emit('change', this.editor, changeDescription)
           }
         )
+
+        if (op.length > 0) {
+          shareDoc.submitOp(op)
+          this.editor.emit('change', this.editor, changeDescription)
+        }
       }
     }
   }
