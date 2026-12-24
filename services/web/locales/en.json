@@ -455,6 +455,8 @@
   "characters": "Characters",
   "chat": "Chat",
   "chat_error": "Could not load chat messages, please try again.",
+  "chat_message_not_sent": "Your message could not be sent. It will be back in the box when the chat is open again.",
+  "chat_message_too_long": "This message has __length__ characters, and the chat takes at most __max__. Please shorten it.",
   "chat_explanation": "Disable chat features",
   "check_your_email": "Check your email",
   "check_your_inbox": "Check your inbox",

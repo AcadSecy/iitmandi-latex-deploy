@@ -55,6 +55,7 @@ type State = {
   atEnd: boolean
   unreadMessageCount: number
   error?: Error | null
+  unsentMessage?: string
   uniqueMessageIds: string[]
   idOfMessageBeingEdited: Message['id'] | null
 }
@@ -108,6 +109,7 @@ type Action =
   | {
       type: 'ERROR'
       error: any
+      unsentMessage?: string
     }
 
 let nextChatMessageId = 1
@@ -147,6 +149,7 @@ function chatReducer(state: State, action: Action): State {
     case 'SEND_MESSAGE':
       return {
         ...state,
+        unsentMessage: undefined,
         ...appendMessage(
           state.messages,
           {
@@ -212,13 +215,17 @@ function chatReducer(state: State, action: Action): State {
       }
 
     case 'CLEAR':
-      return { ...initialState }
+      return { ...initialState, unsentMessage: state.unsentMessage }
 
     case 'ERROR':
       return {
         ...state,
         status: 'error',
         error: action.error,
+        unsentMessage:
+          [state.unsentMessage, action.unsentMessage]
+            .filter(Boolean)
+            .join('\n') || undefined,
       }
 
     default:
@@ -256,6 +263,7 @@ export const ChatContext = createContext<
       editMessage: (messageId: Message['id'], content: string) => void
       reset: () => void
       error?: Error | null
+      unsentMessage?: string
     }
   | undefined
 >(undefined)
@@ -374,6 +382,7 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
         dispatch({
           type: 'ERROR',
           error,
+          unsentMessage: content,
         })
       })
     },
@@ -561,6 +570,7 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
       cancelMessageEdit,
       editMessage,
       error: state.error,
+      unsentMessage: state.unsentMessage,
     }),
     [
       loadInitialMessages,
@@ -574,6 +584,7 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
       sendMessage,
       state.atEnd,
       state.error,
+      state.unsentMessage,
       state.initialMessagesLoaded,
       state.messages,
       state.status,
