@@ -1,12 +1,15 @@
 import sinon from 'sinon'
 import { expect } from 'chai'
 import { EventEmitter } from 'events'
-import { EditorFacade } from '../../../../../frontend/js/features/source-editor/extensions/realtime'
+import {
+  EditorFacade,
+  ShareJsTextComponent,
+} from '../../../../../frontend/js/features/source-editor/extensions/realtime'
 import {
   historyOT,
   rangesState,
 } from '../../../../../frontend/js/features/source-editor/extensions/history-ot'
-import { EditorView } from '@codemirror/view'
+import { EditorView, ViewUpdate } from '@codemirror/view'
 import { EditorState } from '@codemirror/state'
 import {
   AddCommentOperation,
@@ -72,11 +75,109 @@ describe('CodeMirror EditorFacade', function () {
     // @ts-ignore
     editor.attachShareJs(shareDoc)
 
-    expect(shareDoc.on.callCount).to.equal(2)
-    expect(shareDoc.on).to.have.been.calledWith('insert')
-    expect(shareDoc.on).to.have.been.calledWith('delete')
+    expect(shareDoc.on.callCount).to.equal(1)
+    expect(shareDoc.on).to.have.been.calledWith('remoteop')
 
     expect(shareDoc.detach_cm6).to.be.a('function')
+  })
+})
+
+describe('CodeMirror EditorFacade with a ShareJS text document', function () {
+  const apply = (text: string, op: ShareJsTextComponent[]) => {
+    for (const { p, i, d } of op) {
+      text = text.slice(0, p) + (i ?? '') + text.slice(p + (d?.length ?? 0))
+    }
+    return text
+  }
+
+  const setup = (text: string) => {
+    const shareDoc = Object.assign(new EventEmitter(), {
+      otType: 'sharejs-text-ot',
+      snapshot: text,
+      getText: () => shareDoc.snapshot,
+      submitOp: sinon.spy((op: ShareJsTextComponent[]) => {
+        shareDoc.snapshot = apply(shareDoc.snapshot, op)
+      }),
+    })
+    const errors: unknown[] = []
+    shareDoc.on('error', (error: unknown) => errors.push(error))
+    // like `_otApply` of vendor/libs/sharejs.js
+    const applyRemote = (op: ShareJsTextComponent[]) => {
+      shareDoc.snapshot = apply(shareDoc.snapshot, op)
+      shareDoc.emit('remoteop', op)
+    }
+    const updates: ViewUpdate[] = []
+    let editor: EditorFacade | null = null
+    const view = new EditorView({
+      doc: text,
+      extensions: EditorView.updateListener.of(update => {
+        updates.push(update)
+        editor?.handleUpdateFromCM(update.transactions)
+      }),
+    })
+    editor = new EditorFacade(view)
+    editor.attachShareJs(shareDoc as any)
+    // the editor and ShareJS compare their texts in a timeout
+    const errorsLater = async () => {
+      await new Promise(resolve => setTimeout(resolve, 0))
+      return errors
+    }
+    return { view, shareDoc, updates, applyRemote, errorsLater }
+  }
+
+  it('applies all components of a remote operation in one update', async function () {
+    const { view, shareDoc, updates, applyRemote, errorsLater } =
+      setup('cat, cat\nand cat')
+
+    // positions count the components before them
+    applyRemote([
+      { p: 0, d: 'cat' },
+      { p: 0, i: 'horse' },
+      { p: 7, d: 'cat' },
+      { p: 7, i: 'horse' },
+      { p: 12, i: '\nor\n' },
+      { p: 0, i: 'a ' },
+    ])
+
+    expect(view.state.doc.toString()).to.equal('a horse, horse\nor\n\nand cat')
+    expect(updates).to.have.length(1)
+    expect(shareDoc.submitOp).not.to.have.been.called
+    expect(await errorsLater()).to.deep.equal([])
+  })
+
+  it('leaves the document alone when only a comment is added', function () {
+    const { view, shareDoc, updates } = setup('cat')
+    shareDoc.emit('remoteop', [{ p: 0, c: 'cat', t: 'thread-id' }])
+    expect(view.state.doc.toString()).to.equal('cat')
+    expect(updates).to.be.empty
+  })
+
+  it('sends all changes of an edit as one operation', async function () {
+    const { view, shareDoc, errorsLater } = setup('cat, cat\nand cat')
+
+    view.dispatch({
+      changes: [
+        { from: 0, to: 3, insert: 'horse' },
+        { from: 5, to: 9 },
+        { from: 16, insert: 's' },
+      ],
+    })
+
+    expect(shareDoc.submitOp).to.have.been.calledOnceWith([
+      { p: 0, d: 'cat' },
+      { p: 0, i: 'horse' },
+      { p: 7, d: 'cat\n' },
+      { p: 14, i: 's' },
+    ])
+    expect(await errorsLater()).to.deep.equal([])
+  })
+
+  it('marks what an undo sends', function () {
+    const { view, shareDoc } = setup('cat')
+    view.dispatch({ changes: { from: 0, to: 3 }, userEvent: 'undo' })
+    expect(shareDoc.submitOp).to.have.been.calledOnceWith([
+      { p: 0, d: 'cat', u: true },
+    ])
   })
 })
 

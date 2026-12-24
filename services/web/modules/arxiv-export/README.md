@@ -1,10 +1,10 @@
 # Download for arXiv
 
-arXiv compiles a submission from its LaTeX sources but runs neither BibTeX nor
-Biber, so a paper with a bibliography must bring the `.bbl` file they made,
-named after the main `.tex` file. This module adds a download that gives
-exactly that: a ZIP of the project's sources plus the `.bbl` of the latest
-successful compile.
+arXiv compiles a submission from its LaTeX sources but runs neither BibTeX,
+Biber nor MakeIndex, so a paper with a bibliography, an index, a glossary or a
+list of symbols must bring the files they made, named after the main `.tex`
+file. This module adds a download that gives exactly that: a ZIP of the
+project's sources plus those files from the latest successful compile.
 
 ## Where users find it
 
@@ -16,7 +16,7 @@ successful compile.
 When the latest successful compile made a `.bbl`, the download starts at once.
 When it made none (no bibliography, no compile yet, or the latest compile
 failed), the editor says so and offers **Download without .bbl**, which gives
-the sources alone.
+the sources, with the index or glossary of that compile if it made one.
 
 ## What the ZIP holds
 
@@ -27,6 +27,11 @@ the sources alone.
   `paper/thesis.bbl`. When the compile used another main file than the
   project's (an open file with its own `\documentclass`), the `.bbl` is named
   after that file. An uploaded `.bbl` of the same name is replaced.
+- The other bibliographies, indexes, glossaries and lists of symbols that the
+  compile made (`chapter1.bbl` of `chapterbib`, `main.ind`, `main.gls`, ...),
+  where LaTeX looks for them from the main file's folder. They are the files
+  that `output.fls`, LaTeX's list of the files it read, names in the compile's
+  output.
 - Not: LaTeX, BibTeX and Biber run files that were uploaded with the sources
   (`.aux`, `.bcf`, `.blg`, `.fdb_latexmk`, `.fls`, `.lof`, `.log`, `.lot`,
   `.run.xml`, `.synctex*`, `.toc`). arXiv makes its own. Other `.bbl` files
@@ -42,15 +47,15 @@ the one of the latest compile, not of later edits.
 
 | Query          | Meaning                                                          |
 | -------------- | ---------------------------------------------------------------- |
-| `buildId`      | The compile whose `output.bbl` to add. Without it: sources only. |
+| `buildId`      | The compile whose files to add. Without it: sources only.        |
 | `clsiserverid` | The compile server of that build, if there are several.          |
 | `rootDocId`    | The main document of that compile, if not the project's.         |
 
 - Same checks as the source ZIP: `ensureUserCanReadProject`, and a rate limit
   of 10 downloads a minute per project (`arxiv-zip-download`).
-- The ZIP only holds entries of the project's own file tree. The `.bbl` is
-  always the build's `output.bbl` (latexmk runs with `-jobname=output`);
-  nothing in the request is used as a path. `buildId`, `clsiserverid` and
+- The ZIP only holds entries of the project's own file tree, and files of the
+  build that its `output.fls` names (latexmk runs with `-jobname=output`), by
+  a path inside the compile's folder; nothing in the request is used as a path. `buildId`, `clsiserverid` and
   `rootDocId` are validated, and `rootDocId` must name a document of the
   project.
 - **409** (plain text) when the compile server no longer has that build (it
@@ -62,8 +67,8 @@ the one of the latest compile, not of later edits.
 
 ## Code
 
-- `app/src/ArxivExport.mjs`: naming the `.bbl`, choosing the entries,
-  fetching the `.bbl` from the compile server, streaming the ZIP.
+- `app/src/ArxivExport.mjs`: finding and naming the compiled files, choosing
+  the entries, fetching the files from the compile server, streaming the ZIP.
 - `app/src/ArxivExportController.mjs`, `app/src/ArxivExportRouter.mjs`: the
   endpoint.
 - `frontend/js/hooks/use-arxiv-download.ts`: picks the `.bbl` of the latest

@@ -36,6 +36,7 @@ const DownloadProjectButtonTooltip = memo(
   function DownloadProjectButtonTooltip({
     project,
   }: Pick<DownloadProjectButtonProps, 'project'>) {
+    const { t } = useTranslation()
     return (
       <DownloadProjectButton project={project}>
         {(text, downloadProject) => (
@@ -49,7 +50,10 @@ const DownloadProjectButtonTooltip = memo(
               <OLIconButton
                 onClick={downloadProject}
                 variant="link"
-                accessibilityLabel={text}
+                accessibilityLabel={t('action_for_project', {
+                  action: text,
+                  project: project.name,
+                })}
                 className="action-btn"
                 icon="download"
               />

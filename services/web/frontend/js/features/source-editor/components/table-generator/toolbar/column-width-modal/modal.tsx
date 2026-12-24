@@ -140,6 +140,7 @@ const ColumnWidthModalBody = () => {
       onHide={closeColumnWidthModal}
       className="table-generator-width-modal"
       themed={themed}
+      initialFocus={() => inputRef.current ?? undefined}
     >
       <OLModalHeader>
         <OLModalTitle>{t('set_column_width')}</OLModalTitle>

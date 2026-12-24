@@ -1,4 +1,4 @@
-import { GetUsersResponseBody, Sort } from '../../../../types/user/api'
+import { GetUsersResponseBody, Sort, User } from '../../../../types/user/api'
 import { deleteJSON, getJSON, postJSON } from '@/infrastructure/fetch-json'
 
 export function getUsers(sortBy: Sort): Promise<GetUsersResponseBody> {

@@ -1,0 +1,157 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as path from 'node:path'
+import sinon from 'sinon'
+import mongodb from 'mongodb-legacy'
+import MockRequest from '../../../../../test/unit/src/helpers/MockRequest.mjs'
+import MockResponse from '../../../../../test/unit/src/helpers/MockResponse.mjs'
+
+const { ObjectId } = mongodb
+const APP = '../../../../../app/src'
+const modulePath = path.join(
+  import.meta.dirname,
+  '../../../app/src/UserListController.mjs'
+)
+
+const USER_ID = '507f1f77bcf86cd799439012'
+const NEW_OWNER_ID = '507f1f77bcf86cd799439013'
+
+// Every module the controller loads, so that nothing opens a connection
+const OTHER_MODULES = [
+  'models/DeletedProject',
+  'Features/Security/OneTimeTokenHandler',
+  'Features/User/UserGetter',
+  'Features/User/UserUpdater',
+  'Features/User/UserSessionsManager',
+  'Features/Project/UserSettingsHelper',
+  'Features/Project/ProjectDeleter',
+  'Features/Project/ProjectGetter',
+  'Features/Editor/EditorRealTimeController',
+  'Features/Errors/ErrorController',
+]
+
+describe('UserListController', function () {
+  beforeEach(async function (ctx) {
+    ctx.projectIds = [new ObjectId(), new ObjectId()]
+    ctx.Transfer = {
+      promises: {
+        transferAllProjectsToUser: sinon.stub().resolves(),
+        transferOwnership: sinon.stub().resolves(),
+      },
+    }
+    ctx.UserDeleter = {
+      promises: {
+        deleteUser: sinon.stub().resolves(),
+        expireDeletedUser: sinon.stub().resolves(),
+      },
+    }
+    ctx.user = { email: 'old@example.com', save: sinon.stub().resolves() }
+    ctx.User = {
+      findById: () => ({ exec: async () => ctx.user }),
+      updateOne: sinon.stub().returns({ exec: async () => {} }),
+    }
+    ctx.Registration = { promises: { registerNewUser: sinon.stub() } }
+    ctx.HttpErrorHandler = { unprocessableEntity: sinon.stub() }
+    ctx.find = sinon.stub().returns({
+      toArray: async () => ctx.projectIds.map(_id => ({ _id })),
+    })
+
+    const mock = (name, value) =>
+      vi.doMock(path.join(import.meta.dirname, APP, `${name}.mjs`), () => value)
+    for (const name of OTHER_MODULES) {
+      mock(name, { default: {}, DeletedProject: {} })
+    }
+    mock('infrastructure/mongodb', {
+      db: { projects: { find: ctx.find } },
+      ObjectId,
+    })
+    mock('models/User', { User: ctx.User })
+    mock('models/DeletedUser', {
+      DeletedUser: {
+        findOne: () => ({
+          lean: async () => ({ deleterData: { deletedAt: 'today' } }),
+        }),
+      },
+    })
+    mock('Features/Email/EmailHandler', {
+      default: { promises: { sendEmail: sinon.stub().resolves() } },
+    })
+    mock('Features/User/UserRegistrationHandler', { default: ctx.Registration })
+    mock('Features/User/UserDeleter', { default: ctx.UserDeleter })
+    mock('Features/Collaborators/OwnershipTransferHandler', {
+      default: ctx.Transfer,
+    })
+    mock('Features/Errors/HttpErrorHandler', { default: ctx.HttpErrorHandler })
+    mock('Features/Authentication/SessionManager', {
+      default: { getLoggedInUserId: () => 'admin-1' },
+    })
+
+    ctx.Controller = (await import(modulePath)).default
+    ctx.req = new MockRequest(vi)
+    ctx.req.params = { userId: USER_ID }
+    ctx.res = new MockResponse(vi)
+    ctx.next = sinon.stub()
+  })
+
+  describe('deleting an account that cannot be deleted', function () {
+    beforeEach(async function (ctx) {
+      ctx.UserDeleter.promises.deleteUser.rejects(new Error('boom'))
+      ctx.req.body = { toUserId: NEW_OWNER_ID }
+      await ctx.Controller.deleteUser(ctx.req, ctx.res, ctx.next)
+    })
+
+    it('says so', async function (ctx) {
+      sinon.assert.notCalled(ctx.next)
+      sinon.assert.calledOnce(ctx.HttpErrorHandler.unprocessableEntity)
+    })
+
+    it('gives back the projects it had handed over, and no others', async function (ctx) {
+      sinon.assert.calledOnce(ctx.Transfer.promises.transferAllProjectsToUser)
+      const calls = ctx.Transfer.promises.transferOwnership.args
+      expect(
+        calls.map(([projectId, owner]) => [projectId, owner])
+      ).to.deep.equal(ctx.projectIds.map(id => [id, USER_ID]))
+    })
+  })
+
+  it('leaves the projects with their new owner once the account is deleted', async function (ctx) {
+    ctx.req.body = { toUserId: NEW_OWNER_ID }
+    await ctx.Controller.deleteUser(ctx.req, ctx.res, ctx.next)
+    expect(JSON.parse(ctx.res.body)).to.deep.equal({ deletedAt: 'today' })
+    sinon.assert.notCalled(ctx.Transfer.promises.transferOwnership)
+  })
+
+  it('says so when an account cannot be purged', async function (ctx) {
+    ctx.UserDeleter.promises.expireDeletedUser.rejects(new Error('boom'))
+    await ctx.Controller.purgeDeletedUser(ctx.req, ctx.res, ctx.next)
+    sinon.assert.notCalled(ctx.next)
+    sinon.assert.calledOnce(ctx.HttpErrorHandler.unprocessableEntity)
+  })
+
+  it('says that a new address is not an email address', async function (ctx) {
+    ctx.req.logger = { addFields: sinon.stub() }
+    ctx.req.i18n = { translate: key => key }
+    ctx.req.body = { email: 'someone@localhost' }
+    await ctx.Controller.updateUser(ctx.req, ctx.res, ctx.next)
+    sinon.assert.calledOnceWithExactly(
+      ctx.HttpErrorHandler.unprocessableEntity,
+      ctx.req,
+      ctx.res,
+      'email_address_is_invalid'
+    )
+  })
+
+  it('stores the address of a new account in the form used to look it up', async function (ctx) {
+    ctx.Registration.promises.registerNewUser.resolves({
+      _id: new ObjectId(),
+      id: 'new-user',
+      email: 'new.person@example.com',
+    })
+    ctx.req.body = { email: ' New.Person@Example.com ', isExternal: true }
+    await ctx.Controller.registerNewUser(ctx.req, ctx.res, ctx.next)
+    const { $set } = ctx.User.updateOne.firstCall.args[1]
+    expect($set.emails[0].email).to.equal('new.person@example.com')
+    expect(JSON.parse(ctx.res.body).user.email).to.equal(
+      'new.person@example.com'
+    )
+  })
+})

@@ -4,12 +4,14 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import * as eventTracking from '../../../../infrastructure/event-tracking'
 import { Project } from '../../../../../../types/project/dashboard/api'
 import { renameProject } from '../../util/api'
+import { findProjectFocusTarget, scheduleFocus } from '../../util/focus'
 import useAsync from '../../../../shared/hooks/use-async'
 import { useProjectListContext } from '../../context/project-list-context'
 import { getUserFacingMessage } from '../../../../infrastructure/fetch-json'
@@ -43,6 +45,7 @@ function RenameProjectModal({
 }: RenameProjectModalProps) {
   const { t } = useTranslation()
   const [newProjectName, setNewProjectName] = useState(project.name)
+  const inputRef = useRef<HTMLInputElement>(null)
   const { error, isError, isLoading, runAsync } = useAsync()
   const { toggleSelectedProject, updateProjectViewData } =
     useProjectListContext()
@@ -81,6 +84,7 @@ function RenameProjectModal({
             name: newProjectName,
           })
           handleCloseModal()
+          scheduleFocus(() => findProjectFocusTarget(project.id))
         })
         .catch(debugConsole.error)
     },
@@ -108,6 +112,7 @@ function RenameProjectModal({
       backdrop="static"
       themed={themed}
       className="project-list-modal"
+      initialFocus={() => inputRef.current ?? undefined}
     >
       <OLModalHeader>
         <OLModalTitle>{t('rename_project')}</OLModalTitle>
@@ -125,6 +130,7 @@ function RenameProjectModal({
           <OLFormGroup controlId="rename-project-form-name">
             <OLFormLabel>{t('new_name')}</OLFormLabel>
             <OLFormControl
+              ref={inputRef}
               type="text"
               required
               value={newProjectName}

@@ -44,6 +44,19 @@ const createTagFallbackSchema = z.object({
   }),
 })
 
+function sendDuplicateTagResponse(req, res, error, fallbackName) {
+  const tagName = error.info?.existingName || fallbackName
+  const text =
+    req.i18n?.translate?.('tag_name_is_already_used', { tagName }) ??
+    `Tag "${tagName}" already exists`
+  return res.status(409).json({
+    message: {
+      key: 'tag_name_is_already_used',
+      text,
+    },
+  })
+}
+
 async function createTag(req, res) {
   const { body } = parseReq(req, createTagSchema, {
     fallbackSchema: createTagFallbackSchema,
@@ -53,9 +66,25 @@ async function createTag(req, res) {
     logFields: ['body.color'],
   })
   const { name, color } = body
+  const trimmedName = name.trim()
+  if (!trimmedName) {
+    return res.status(400).end()
+  }
   const userId = SessionManager.getLoggedInUserId(req.session)
-  const tag = await TagsHandler.promises.createTag(userId, name, color)
-  res.json(tag)
+  try {
+    const tag = await TagsHandler.promises.createTag(
+      userId,
+      trimmedName,
+      color,
+      { rejectDuplicates: true }
+    )
+    res.json(tag)
+  } catch (error) {
+    if (error instanceof Errors.DuplicateNameError) {
+      return sendDuplicateTagResponse(req, res, error, trimmedName)
+    }
+    throw error
+  }
 }
 
 const addProjectToTagSchema = z.object({
@@ -190,11 +219,21 @@ async function renameTag(req, res) {
   const userId = SessionManager.getLoggedInUserId(req.session)
   const { tagId } = params
   const { name } = body
-  if (!name) {
+  const trimmedName = name?.trim()
+  if (!trimmedName) {
     return res.status(400).end()
   }
-  await TagsHandler.promises.renameTag(userId, tagId, name)
-  res.status(204).end()
+  try {
+    await TagsHandler.promises.renameTag(userId, tagId, trimmedName, {
+      rejectDuplicates: true,
+    })
+    res.status(204).end()
+  } catch (error) {
+    if (error instanceof Errors.DuplicateNameError) {
+      return sendDuplicateTagResponse(req, res, error, trimmedName)
+    }
+    throw error
+  }
 }
 
 const editTagSchema = z.object({
@@ -227,11 +266,21 @@ async function editTag(req, res) {
   const { tagId } = params
   const { name, color } = body
   const userId = SessionManager.getLoggedInUserId(req.session)
-  if (!name) {
+  const trimmedName = name?.trim()
+  if (!trimmedName) {
     return res.status(400).end()
   }
-  await TagsHandler.promises.editTag(userId, tagId, name, color)
-  res.status(204).end()
+  try {
+    await TagsHandler.promises.editTag(userId, tagId, trimmedName, color, {
+      rejectDuplicates: true,
+    })
+    res.status(204).end()
+  } catch (error) {
+    if (error instanceof Errors.DuplicateNameError) {
+      return sendDuplicateTagResponse(req, res, error, trimmedName)
+    }
+    throw error
+  }
 }
 
 export default {

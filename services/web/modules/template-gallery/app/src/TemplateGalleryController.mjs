@@ -73,10 +73,12 @@ async function deleteTemplate(req, res, next) {
   try {
     await TemplateGalleryManager.deleteTemplate({
       templateId: req.params.template_id,
-      version: req.body.version
     })
     res.sendStatus(200)
   } catch (error) {
+    if (error instanceof Errors.NotFoundError || error.info?.status === 404) {
+      return res.status(404).json({ message: t('not_found') })
+    }
     logger.error({ error }, 'Failure deleting template')
     return res.status(500).json({ message: t('something_went_wrong_server') })
   }
@@ -90,6 +92,8 @@ async function getTemplatePreview(req, res, next) {
     const { stream, contentType } = await TemplateGalleryManager.fetchTemplatePreview({ templateId, version, style })
 
     res.setHeader('Content-Type', contentType)
+    // A new version of a template has a new address
+    res.setHeader('Cache-Control', 'private, max-age=604800')
     stream.pipe(res)
   } catch (error) {
     if (error.info?.status == 404) {
@@ -107,6 +111,9 @@ async function templatesCategoryPage(req, res, next) {
     const result = await TemplateGalleryManager.getTemplatesPageData(category)
 
     let title
+    if (category && category !== 'all' && !result.categoryName) {
+      return ErrorController.notFound(req, res, next)
+    }
     if (result.categoryName) {
       title = t('latex_templates') + ' — ' + result.categoryName
     } else {
@@ -129,6 +136,7 @@ async function templateDetailsPage(req, res, next) {
     const template = await TemplateGalleryManager.getTemplate('_id', req.params.template_id)
     res.render(Path.resolve(__dirname, '../views/template_gallery/template'), {
       title: `${t('template')}: ${template.name}`,
+      titleIsName: true,
       template: JSON.stringify(template),
       languages: Settings.languages,
       userIsTemplatesManager: Boolean(Settings.templates?.user_id && Settings.templates.user_id === userId)

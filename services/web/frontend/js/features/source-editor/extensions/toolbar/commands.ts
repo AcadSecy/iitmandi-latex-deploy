@@ -8,16 +8,12 @@ import {
 import { sendMB } from '@/infrastructure/event-tracking'
 import { toggleRanges, wrapRanges } from '../../commands/ranges'
 import {
-  ancestorListType,
+  decreaseListIndent,
+  increaseListIndent,
   toggleListForRanges,
-  unwrapBulletList,
-  unwrapDescriptionList,
-  unwrapNumberedList,
-  wrapInBulletList,
-  wrapInDescriptionList,
-  wrapInNumberedList,
 } from './lists'
-import { snippet } from '@codemirror/autocomplete'
+import { snippet, startCompletion } from '@codemirror/autocomplete'
+import { ensureSyntaxTree } from '@codemirror/language'
 import { snippets } from './snippets'
 import { minimumListDepthForSelection } from '../../utils/tree-operations/ancestors'
 import { isVisual } from '../visual/visual'
@@ -93,11 +89,28 @@ ${(
   return true
 }
 
+const openArgumentCompletion = (
+  view: EditorView,
+  previousState: EditorState
+) => {
+  // Skip fake single-dispatch targets (such as slash-insert's replaceQuery),
+  // where view.state does not advance and a second dispatch would overwrite the snippet.
+  if (view.state === previousState) {
+    return
+  }
+  const cursor = view.state.selection.main.anchor
+  // Ensure the newly inserted \ref{} / \cite{} is parsed past the ~3KB
+  // initial synchronous parse window before opening completions.
+  ensureSyntaxTree(view.state, Math.min(cursor + 1, view.state.doc.length), 100)
+  startCompletion(view)
+}
+
 export const insertCite: Command = view => {
   const { state, dispatch } = view
   const pos = state.selection.main.anchor
   const template = snippets.cite
   snippet(template)({ state, dispatch }, { label: 'Cite' }, pos, pos)
+  openArgumentCompletion(view, state)
   return true
 }
 
@@ -111,6 +124,7 @@ export const insertRef: Command = view => {
   const pos = state.selection.main.anchor
   const template = snippets.ref
   snippet(template)({ state, dispatch }, { label: 'Ref' }, pos, pos)
+  openArgumentCompletion(view, state)
   return true
 }
 
@@ -118,16 +132,7 @@ export const indentDecrease: Command = view => {
   if (minimumListDepthForSelection(view.state) < 2) {
     return false
   }
-  switch (ancestorListType(view.state)) {
-    case 'itemize':
-      return unwrapBulletList(view)
-    case 'enumerate':
-      return unwrapNumberedList(view)
-    case 'description':
-      return unwrapDescriptionList(view)
-    default:
-      return false
-  }
+  return decreaseListIndent(view)
 }
 
 export const cursorIsAtStartOfListItem = (state: EditorState) => {
@@ -142,16 +147,7 @@ export const indentIncrease: Command = view => {
   if (minimumListDepthForSelection(view.state) < 1) {
     return false
   }
-  switch (ancestorListType(view.state)) {
-    case 'itemize':
-      return wrapInBulletList(view)
-    case 'enumerate':
-      return wrapInNumberedList(view)
-    case 'description':
-      return wrapInDescriptionList(view)
-    default:
-      return false
-  }
+  return increaseListIndent(view)
 }
 
 export const toggleSearch: Command = view => {

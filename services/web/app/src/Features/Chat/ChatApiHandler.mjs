@@ -4,6 +4,31 @@ import { fetchJson, fetchNothing } from '@overleaf/fetch-utils'
 
 import settings from '@overleaf/settings'
 import { callbackify } from 'node:util'
+import Errors from '../Errors/Errors.js'
+
+/**
+ * Waits for a request about one message. When the chat service refuses it, as
+ * for an empty or very long text, or has no such message, that is what the
+ * sender is told.
+ *
+ * @template T
+ * @param {Promise<T>} request
+ * @returns {Promise<T>}
+ */
+async function messageRequest(request) {
+  try {
+    return await request
+  } catch (/** @type {any} */ error) {
+    const status = error.response?.status
+    if (status === 400) {
+      throw new Errors.InvalidError('The message is empty or too long')
+    }
+    if (status === 404) {
+      throw new Errors.NotFoundError('no such message')
+    }
+    throw error
+  }
+}
 
 /**
  * @param {any} projectId
@@ -19,8 +44,12 @@ async function getThread(projectId, threadId) {
  * @param {any} messageId
  */
 async function getThreadMessage(projectId, threadId, messageId) {
-  return await fetchJson(
-    chatApiUrl(`/project/${projectId}/thread/${threadId}/messages/${messageId}`)
+  return await messageRequest(
+    fetchJson(
+      chatApiUrl(
+        `/project/${projectId}/thread/${threadId}/messages/${messageId}`
+      )
+    )
   )
 }
 
@@ -44,12 +73,11 @@ async function destroyProject(projectId) {
  * @param {any} content
  */
 async function sendGlobalMessage(projectId, userId, content) {
-  const message = await fetchJson(
-    chatApiUrl(`/project/${projectId}/messages`),
-    {
+  const message = await messageRequest(
+    fetchJson(chatApiUrl(`/project/${projectId}/messages`), {
       method: 'POST',
       json: { user_id: userId, content },
-    }
+    })
   )
   return message
 }
@@ -88,12 +116,11 @@ async function getGlobalMessage(projectId, messageId) {
  * @param {any} content
  */
 async function sendComment(projectId, threadId, userId, content) {
-  const comment = await fetchJson(
-    chatApiUrl(`/project/${projectId}/thread/${threadId}/messages`),
-    {
+  const comment = await messageRequest(
+    fetchJson(chatApiUrl(`/project/${projectId}/thread/${threadId}/messages`), {
       method: 'POST',
       json: { user_id: userId, content },
-    }
+    })
   )
   return comment
 }
@@ -142,14 +169,16 @@ async function deleteThread(projectId, threadId) {
  * @param {any} content
  */
 async function editMessage(projectId, threadId, messageId, userId, content) {
-  await fetchNothing(
-    chatApiUrl(
-      `/project/${projectId}/thread/${threadId}/messages/${messageId}/edit`
-    ),
-    {
-      method: 'POST',
-      json: { content, userId },
-    }
+  await messageRequest(
+    fetchNothing(
+      chatApiUrl(
+        `/project/${projectId}/thread/${threadId}/messages/${messageId}/edit`
+      ),
+      {
+        method: 'POST',
+        json: { content, userId },
+      }
+    )
   )
 }
 
@@ -160,12 +189,14 @@ async function editMessage(projectId, threadId, messageId, userId, content) {
  * @param {any} content
  */
 async function editGlobalMessage(projectId, messageId, userId, content) {
-  await fetchNothing(
-    chatApiUrl(`/project/${projectId}/messages/${messageId}/edit`),
-    {
-      method: 'POST',
-      json: { content, userId },
-    }
+  await messageRequest(
+    fetchNothing(
+      chatApiUrl(`/project/${projectId}/messages/${messageId}/edit`),
+      {
+        method: 'POST',
+        json: { content, userId },
+      }
+    )
   )
 }
 

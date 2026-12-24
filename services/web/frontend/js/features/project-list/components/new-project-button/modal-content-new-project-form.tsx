@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useAsync from '../../../../shared/hooks/use-async'
 import {
@@ -52,6 +52,7 @@ function ModalContentNewProjectForm({
   const [projectName, setProjectName] = useState('')
   const [projectTags, setProjectTags] = useState<Tag[]>(initialTags)
   const [redirecting, setRedirecting] = useState(false)
+  const submittingRef = useRef(false)
   const { isLoading, isError, error, runAsync } = useAsync<NewProjectData>()
   const location = useLocation()
   const themed = useFeatureFlag('themed-modals')
@@ -61,6 +62,10 @@ function ModalContentNewProjectForm({
   }, [])
 
   const createNewProject = () => {
+    // Enter in the name field sends the form whatever the button says: twice
+    // in a row, it made two projects
+    if (isLoading || redirecting || submittingRef.current) return
+    submittingRef.current = true
     runAsync(
       postJSON('/project/new', {
         body: {
@@ -81,9 +86,13 @@ function ModalContentNewProjectForm({
             }
           }
           location.assign(`/project/${data.project_id}`)
+        } else {
+          submittingRef.current = false
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        submittingRef.current = false
+      })
   }
 
   const handleChangeName = (e: React.ChangeEvent<HTMLInputElement>) => {

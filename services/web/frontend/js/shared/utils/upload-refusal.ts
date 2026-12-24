@@ -21,7 +21,7 @@ export type UploadRefusal =
 
 export function getUploadRefusal(
   status: number | undefined,
-  request?: XMLHttpRequest | null
+  request?: Pick<XMLHttpRequest, 'getResponseHeader'> | null
 ): UploadRefusal | null {
   switch (status) {
     case 401:
@@ -47,7 +47,9 @@ export function getUploadRequest(error: unknown): XMLHttpRequest | null {
     : null
 }
 
-function isHtmlResponse(request?: XMLHttpRequest | null) {
+function isHtmlResponse(
+  request?: Pick<XMLHttpRequest, 'getResponseHeader'> | null
+) {
   const contentType = request?.getResponseHeader?.('Content-Type') ?? ''
   return /^\s*text\/html\b/i.test(contentType)
 }

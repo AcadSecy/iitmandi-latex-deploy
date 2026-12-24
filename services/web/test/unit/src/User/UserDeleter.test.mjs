@@ -168,6 +168,16 @@ describe('UserDeleter', function () {
       })
     )
 
+    ctx.Tag = {
+      deleteMany: sinon.stub().returns({ exec: sinon.stub().resolves() }),
+    }
+    ctx.db = { notifications: { deleteMany: sinon.stub().resolves() } }
+    vi.doMock('../../../../app/src/models/Tag', () => ({ Tag: ctx.Tag }))
+    vi.doMock('../../../../app/src/infrastructure/mongodb', () => ({
+      db: ctx.db,
+      ObjectId,
+    }))
+
     vi.doMock('../../../../app/src/models/UserAuditLogEntry', () => ({
       UserAuditLogEntry: ctx.UserAuditLogEntry,
     }))
@@ -798,6 +808,29 @@ describe('UserDeleter', function () {
     it('should save the record to mongo', async function (ctx) {
       await ctx.UserDeleter.promises.expireDeletedUser(ctx.userId)
       ctx.mockedDeletedUser.verify()
+    })
+
+    it('should remove the tags and the notifications', async function (ctx) {
+      await ctx.UserDeleter.promises.expireDeletedUser(ctx.userId)
+      expect(ctx.Tag.deleteMany).to.have.been.calledWith({
+        user_id: ctx.userId.toString(),
+      })
+      expect(ctx.db.notifications.deleteMany).to.have.been.calledWith({
+        user_id: ctx.userId,
+      })
+    })
+
+    it('should keep the tags of an account that is not deleted', async function (ctx) {
+      ctx.DeletedUserMock.restore()
+      ctx.DeletedUserMock = sinon.mock(DeletedUser)
+      ctx.DeletedUserMock.expects('findOne').chain('exec').resolves(null)
+      await expect(ctx.UserDeleter.promises.expireDeletedUser(ctx.userId)).to.be
+        .rejected
+      expect(ctx.Tag.deleteMany).not.to.have.been.called
+      expect(ctx.db.notifications.deleteMany).not.to.have.been.called
+      expect(ctx.Modules.promises.hooks.fire).not.to.have.been.called
+      expect(ctx.OnboardingDataCollectionManager.deleteOnboardingDataCollection)
+        .not.to.have.been.called
     })
 
     it('should fire the expireDeletedUser hook for modules', async function (ctx) {

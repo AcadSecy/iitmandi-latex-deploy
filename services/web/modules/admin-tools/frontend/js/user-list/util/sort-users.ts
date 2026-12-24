@@ -6,12 +6,13 @@ const order = (order: SortingOrder, users: User[]) => {
   return order === 'asc' ? [...users] : users.reverse()
 }
 
-function cmp(a, b) {
-  const aEmpty = a == null || a === ""
-  const bEmpty = b == null || b === ""
-  if (aEmpty && bEmpty) return Compare.SORT_KEEP_ORDER
-  if (aEmpty) return Compare.SORT_A_AFTER_B
-  if (bEmpty) return Compare.SORT_A_BEFORE_B
+function cmp(a: string | null | undefined, b: string | null | undefined) {
+  if (a == null || a === "") {
+    return b == null || b === ""
+      ? Compare.SORT_KEEP_ORDER
+      : Compare.SORT_A_AFTER_B
+  }
+  if (b == null || b === "") return Compare.SORT_A_BEFORE_B
   return a.localeCompare(b)
 }
 

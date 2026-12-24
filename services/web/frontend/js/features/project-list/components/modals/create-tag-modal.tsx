@@ -1,12 +1,16 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Tag } from '../../../../../../app/src/Features/Tags/types'
+import {
+  FetchError,
+  getUserFacingMessage,
+} from '../../../../infrastructure/fetch-json'
 import useAsync from '../../../../shared/hooks/use-async'
 import { useProjectListContext } from '../../context/project-list-context'
 import { useRefWithAutoFocus } from '../../../../shared/hooks/use-ref-with-auto-focus'
 import useSelectColor from '../../hooks/use-select-color'
 import { createTag } from '../../util/api'
-import { MAX_TAG_LENGTH } from '../../util/tag'
+import { getTagNameError } from '../../util/tag'
 import { ColorPicker } from '../color-picker/color-picker'
 import { debugConsole } from '@/utils/debugging'
 import {
@@ -42,20 +46,59 @@ export default function CreateTagModal({
   const { tags } = useProjectListContext()
   const { selectedColor } = useSelectColor()
   const { t } = useTranslation()
-  const { isLoading, isError, runAsync, status } = useAsync<Tag>()
+  const { isLoading, runAsync, status } = useAsync<Tag>()
   const { autoFocusedRef } = useRefWithAutoFocus<HTMLInputElement>()
   const themed = useFeatureFlag('themed-modals')
 
-  const [tagName, setTagName] = useState<string>()
-  const [validationError, setValidationError] = useState<string>()
+  const [tagName, setTagName] = useState('')
+  const [serverError, setServerError] = useState<string>()
+  const inFlightRef = useRef(false)
+
+  useEffect(() => {
+    if (!show) {
+      setTagName('')
+      setServerError(undefined)
+    }
+  }, [show])
+
+  const trimmedName = tagName.trim()
+  const validationError = getTagNameError(t, tags, tagName)
+  const canSubmit =
+    status !== 'pending' && Boolean(trimmedName) && !validationError
 
   const runCreateTag = useCallback(() => {
-    if (tagName) {
-      runAsync(createTag(tagName, selectedColor))
-        .then(tag => onCreate(tag))
-        .catch(debugConsole.error)
+    if (!canSubmit || inFlightRef.current) {
+      return
     }
-  }, [runAsync, tagName, selectedColor, onCreate])
+    inFlightRef.current = true
+    setServerError(undefined)
+    runAsync(createTag(trimmedName, selectedColor))
+      .then(tag => {
+        if (tags.some(existing => existing._id === tag._id)) {
+          setServerError(
+            t('tag_name_is_already_used', {
+              tagName: tag.name || trimmedName,
+            })
+          )
+          return
+        }
+        onCreate(tag)
+      })
+      .catch(err => {
+        debugConsole.error(err)
+        if (err instanceof FetchError && err.response?.status === 409) {
+          setServerError(
+            getUserFacingMessage(err) ??
+              t('tag_name_is_already_used', { tagName: trimmedName })
+          )
+        } else {
+          setServerError(t('generic_something_went_wrong'))
+        }
+      })
+      .finally(() => {
+        inFlightRef.current = false
+      })
+  }, [canSubmit, trimmedName, runAsync, selectedColor, tags, t, onCreate])
 
   const handleSubmit = useCallback(
     (e: React.FormEvent) => {
@@ -64,18 +107,6 @@ export default function CreateTagModal({
     },
     [runCreateTag]
   )
-
-  useEffect(() => {
-    if (tagName && tagName.length > MAX_TAG_LENGTH) {
-      setValidationError(
-        t('tag_name_cannot_exceed_characters', { maxLength: MAX_TAG_LENGTH })
-      )
-    } else if (tagName && tags.find(tag => tag.name === tagName)) {
-      setValidationError(t('tag_name_is_already_used', { tagName }))
-    } else if (validationError) {
-      setValidationError(undefined)
-    }
-  }, [tagName, tags, t, validationError])
 
   if (!show) {
     return null
@@ -90,6 +121,7 @@ export default function CreateTagModal({
       backdrop="static"
       themed={themed}
       className="project-list-modal"
+      initialFocus={() => autoFocusedRef.current ?? undefined}
     >
       <OLModalHeader>
         <OLModalTitle>{t('create_new_tag')}</OLModalTitle>
@@ -101,13 +133,19 @@ export default function CreateTagModal({
             <OLFormLabel>{t('new_tag_name')}</OLFormLabel>
             <OLFormControl
               name="new-tag-form-name"
-              onChange={e => setTagName(e.target.value)}
+              value={tagName}
+              onChange={e => {
+                setTagName(e.target.value)
+                if (serverError) {
+                  setServerError(undefined)
+                }
+              }}
               ref={autoFocusedRef}
               required
               type="text"
             />
           </OLFormGroup>
-          <OLFormGroup aria-hidden="true">
+          <OLFormGroup>
             <OLFormLabel>{t('tag_color')}</OLFormLabel>:{' '}
             <div>
               <ColorPicker disableCustomColor={disableCustomColor} />
@@ -117,11 +155,8 @@ export default function CreateTagModal({
         {validationError && (
           <Notification type="error" content={validationError} />
         )}
-        {isError && (
-          <Notification
-            type="error"
-            content={t('generic_something_went_wrong')}
-          />
+        {!validationError && serverError && (
+          <Notification type="error" content={serverError} />
         )}
       </OLModalBody>
 
@@ -136,9 +171,7 @@ export default function CreateTagModal({
         <OLButton
           onClick={() => runCreateTag()}
           variant="primary"
-          disabled={
-            status === 'pending' || !tagName?.length || !!validationError
-          }
+          disabled={!canSubmit}
           isLoading={isLoading}
           loadingLabel={t('creating')}
         >

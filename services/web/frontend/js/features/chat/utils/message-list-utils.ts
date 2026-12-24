@@ -66,7 +66,13 @@ export function confirmMessage(
     message => message.pending && message.content === updatedMessage.content
   )
   if (ownMessageIndex === -1) {
-    throw new Error("Couldn't find own message in local state")
+    // The list was loaded again since, after the reply to it was lost. It did
+    // arrive, so it belongs there.
+    return appendMessage(
+      messageList,
+      updatedMessage,
+      messageList.map(message => message.id)
+    )
   }
   const messageWithOldId = messageList[ownMessageIndex]
 
@@ -92,8 +98,10 @@ export function deleteMessage(messageId: string, messageList: Message[]) {
   const messageIndex = messageList.findIndex(
     message => message.id === messageId
   )
+  // The list holds the latest messages only, and none before the chat is
+  // opened, while others can delete or edit any of theirs
   if (messageIndex === -1) {
-    throw new Error(`Message with id ${messageId} not found in message list`)
+    return { messages: messageList }
   }
 
   const newMessageList = [...messageList]
@@ -117,7 +125,7 @@ export function editMessage(
     message => message.id === messageId
   )
   if (messageIndex === -1) {
-    throw new Error(`Message with id ${messageId} not found in message list`)
+    return { messages: messageList }
   }
 
   const newMessageList = [...messageList]

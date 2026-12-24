@@ -549,6 +549,14 @@ describe('ArchiveManager', function () {
       )
     })
 
+    it('should say the ZIP is not valid when it names a file outside itself', async function (ctx) {
+      const promise = ctx.ArchiveManager._isZipTooLarge(ctx.source)
+      ctx.zipfile.emit('error', new Error('invalid relative path: ../a.tex'))
+      await expect(promise).to.be.rejectedWith(
+        ArchiveErrors.InvalidZipFileError
+      )
+    })
+
     it('should reject upfront when entryCount far exceeds the limit', async function (ctx) {
       ctx.Settings.maxEntitiesPerProject = 10
       ctx.zipfile.entryCount = 1_000_000_000

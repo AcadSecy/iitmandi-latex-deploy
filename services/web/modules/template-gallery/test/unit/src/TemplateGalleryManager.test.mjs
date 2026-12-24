@@ -46,7 +46,9 @@ describe('TemplateGalleryManager', function () {
       renderTemplateHtmlFields: vi.fn(),
       validateTemplateInput: vi.fn(),
     }))
-    vi.doMock('../../../app/src/CleanHtml.mjs', () => ({}))
+    vi.doMock('../../../app/src/CleanHtml.mjs', () => ({
+      cleanHtml: value => value,
+    }))
 
     ctx.Manager = (await import(MODULE_PATH)).default
   })
@@ -133,6 +135,31 @@ describe('TemplateGalleryManager', function () {
     })
   })
 
+  describe('getCategoryTemplates', function () {
+    it('projects and returns each template category for gallery search', async function (ctx) {
+      ctx.Template.find = vi.fn(() => ({
+        exec: async () => [
+          {
+            _id: TEMPLATE_ID,
+            version: 1,
+            name: 'IIT Mandi Resume',
+            author: 'IIT Mandi LaTeX',
+            description: 'One-page resume for placements.',
+            category: '/templates/cv',
+            lastUpdated: new Date('2026-01-01T00:00:00.000Z'),
+          },
+        ],
+      }))
+
+      const result = await ctx.Manager.getCategoryTemplates({ category: 'all' })
+      expect(ctx.Template.find).toHaveBeenCalledWith(
+        {},
+        expect.objectContaining({ category: 1 })
+      )
+      expect(result.templates[0].category).to.equal('/templates/cv')
+    })
+  })
+
   describe('createTemplateFromProject', function () {
     it('rejects a build ID that is a path', async function (ctx) {
       await expect(
@@ -194,8 +221,8 @@ describe('TemplateGalleryManager', function () {
   })
 
   describe('deleteTemplate', function () {
-    it('deletes the files of a numeric version', async function (ctx) {
-      await ctx.Manager.deleteTemplate({ templateId: TEMPLATE_ID, version: 2 })
+    it('deletes the files of the current version, whatever the page says', async function (ctx) {
+      await ctx.Manager.deleteTemplate({ templateId: TEMPLATE_ID, version: 1 })
       expect(ctx.deleteTemplateAssets).toHaveBeenCalledWith(
         TEMPLATE_ID,
         2,
@@ -203,13 +230,35 @@ describe('TemplateGalleryManager', function () {
       )
     })
 
-    for (const ids of INVALID_IDS) {
-      it(`rejects ${JSON.stringify(ids)} without deleting`, async function (ctx) {
-        await expect(ctx.Manager.deleteTemplate(ids)).to.be.rejectedWith(
-          'Invalid template ID or version'
-        )
+    it('says that a template is not there any more', async function (ctx) {
+      ctx.Template.findById.mockResolvedValue(null)
+      const error = await ctx.Manager.deleteTemplate({
+        templateId: TEMPLATE_ID,
+      }).catch(err => err)
+      expect(error.constructor.name).to.equal('NotFoundError')
+      expect(ctx.deleteTemplateAssets).not.toHaveBeenCalled()
+    })
+
+    for (const { templateId } of INVALID_IDS.slice(0, 3)) {
+      it(`rejects ${JSON.stringify(templateId)} without deleting`, async function (ctx) {
+        await expect(
+          ctx.Manager.deleteTemplate({ templateId })
+        ).to.be.rejectedWith('Invalid template ID or version')
         expect(ctx.deleteTemplateAssets).not.toHaveBeenCalled()
       })
     }
+  })
+
+  describe('getCategoryTemplates', function () {
+    it('answers an unknown order with a user error', async function (ctx) {
+      ctx.Template.find = () => ({ exec: async () => [] })
+      for (const query of [{ by: 'owner' }, { order: 'up' }]) {
+        const error = await ctx.Manager.getCategoryTemplates({
+          category: 'all',
+          ...query,
+        }).catch(err => err)
+        expect(error.constructor.name).to.equal('InvalidError')
+      }
+    })
   })
 })

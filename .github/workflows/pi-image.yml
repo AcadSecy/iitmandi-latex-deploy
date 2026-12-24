@@ -32,6 +32,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write # to sign the published image
     steps:
       - uses: actions/checkout@v5
 
@@ -114,7 +115,11 @@ jobs:
       - name: Pin the compile image digest
         run: |
           ref=$(docker image inspect --format '{{if .RepoDigests}}{{index .RepoDigests 0}}{{end}}' "$BASE")
-          if [ -n "$ref" ]; then echo "BASE=$ref" >> "$GITHUB_ENV"; fi
+          # A pull request that changes the base builds it without publishing it,
+          # and a build cannot find an unpublished image by its digest.
+          if [ -n "$ref" ] && docker manifest inspect "$ref" > /dev/null; then
+            echo "BASE=$ref" >> "$GITHUB_ENV"
+          fi
 
       # AGPL-3.0: the image carries the source of this commit, served at /source
       - name: Source archive
@@ -196,7 +201,10 @@ jobs:
             printf '%s %s main.tex\n' "$id" "$compiler" >> "$RUNNER_TEMP/templates.txt"
           done
           cp "$RUNNER_TEMP/templates.txt" "$dir/list.txt"
+          # With the file system limits that server.env gives the sandbox
           docker run --rm --entrypoint bash -v "$dir:/var/lib/overleaf/data/compiles" \
+            --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=512m \
+            --tmpfs /var/lib/overleaf/tmp:rw,exec,nosuid,nodev,size=512m --ulimit fsize=536870912 \
             -v "$PWD/deploy/pi/check-tex.sh:/check-tex.sh:ro" "$BASE" \
             -c 'chown -R www-data:www-data /var/lib/overleaf/data/compiles && bash /check-tex.sh /var/lib/overleaf/data/compiles/list.txt'
 
@@ -269,6 +277,17 @@ jobs:
         if: env.PUBLISH == 'true'
         run: |
           docker push -q "$IMAGE:$GITHUB_SHA"
+          # Sign it as this workflow on this branch, and check the signature the
+          # way the server does. The server installs only what staging signed.
+          digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:$GITHUB_SHA" \
+            | sed -n "s#^$IMAGE@##p" | head -n 1)
+          cosign=$(python3 -c 'import sys; sys.path.insert(0, "deploy/server"); import deploy; print(deploy.COSIGN)')
+          docker run --rm -v "$HOME/.docker/config.json:/config.json:ro" -e DOCKER_CONFIG=/ \
+            -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            "$cosign" sign --yes "$IMAGE@$digest"
+          python3 -c 'import sys; sys.path.insert(0, "deploy/server"); import deploy; deploy.verify_signature(*sys.argv[1:])' \
+            "$digest" "$GITHUB_REF"
+          echo "signed $IMAGE@$digest"
           if [ "$GITHUB_REF" = refs/heads/staging ]; then
             docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:staging"
             docker push -q "$IMAGE:staging"

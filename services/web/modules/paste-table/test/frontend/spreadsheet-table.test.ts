@@ -1,7 +1,7 @@
 import { expect } from 'chai'
+import { escapeLatex } from '@/features/source-editor/utils/escape-latex'
 import {
   columnAlignments,
-  escapeLatex,
   isNumber,
   parseSpreadsheetText,
   tableToLatex,
@@ -93,9 +93,22 @@ describe('paste table: escaping', function () {
     )
   })
 
+  it('writes signs that pdfLaTeX has no character for', function () {
+    expect(escapeLatex('p<0.05')).to.equal('p\\textless{}0.05')
+    expect(escapeLatex('|x|>3')).to.equal(
+      '\\textbar{}x\\textbar{}\\textgreater{}3'
+    )
+    expect(escapeLatex('−3.5')).to.equal('$-$3.5')
+    expect(escapeLatex('x ≤ 5')).to.equal('x $\\leq$ 5')
+    expect(escapeLatex('σ₁ (m s⁻¹)')).to.equal('$\\sigma$$_{1}$ (m s$^{-1}$)')
+    // every font has these, and longer runs of Greek are words
+    expect(escapeLatex('m² ± 1 µm')).to.equal('m² ± 1 µm')
+    expect(escapeLatex('λόγος')).to.equal('λόγος')
+  })
+
   it('leaves other text alone', function () {
-    expect(escapeLatex('R and D: 50 (approx.) <ok> "q" é')).to.equal(
-      'R and D: 50 (approx.) <ok> "q" é'
+    expect(escapeLatex('R and D: 50 (approx.) ok "q" é')).to.equal(
+      'R and D: 50 (approx.) ok "q" é'
     )
   })
 
@@ -115,6 +128,8 @@ describe('paste table: alignment', function () {
     '.5',
     '1,234',
     '1,234.56',
+    '1,23,456',
+    '₹12,34,567.50',
     '1 234',
     '3,14',
     '$12',
@@ -129,7 +144,18 @@ describe('paste table: alignment', function () {
     })
   }
 
-  for (const text of ['', 'abc', '12 apples', '1.2.3', '-', '%', '1-2', 'x1']) {
+  for (const text of [
+    '',
+    'abc',
+    '12 apples',
+    '1.2.3',
+    '1,23,45',
+    '123,45,678',
+    '-',
+    '%',
+    '1-2',
+    'x1',
+  ]) {
     it(`does not read ${JSON.stringify(text)} as a number`, function () {
       expect(isNumber(text)).to.equal(false)
     })

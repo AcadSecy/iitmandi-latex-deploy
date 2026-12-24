@@ -10,7 +10,24 @@ import {
   WidthSelection,
 } from './toolbar/column-width-modal/column-width'
 
-const COMMIT_CHARACTERS = ['c', 'l', 'r', 'p', 'm', 'b', '>']
+const COMMIT_CHARACTERS = [
+  'c',
+  'l',
+  'r',
+  'p',
+  'm',
+  'b',
+  'S',
+  'X',
+  'L',
+  'C',
+  'R',
+  '>',
+]
+
+const MAX_REPEAT_COUNT = 1000
+const MAX_REPEAT_EXPANSIONS = 1000
+const MAX_EXPANDED_SPEC_LENGTH = 10_000
 
 // A cell accepts LaTeX, including macros and math. Escape only the characters
 // that would create another cell or comment out the row. Keep the existing
@@ -46,15 +63,28 @@ export type RowPosition = {
   hlines: { from: number; to: number }[]
 }
 
+function skipWhitespace(spec: string, startIndex: number): number {
+  let i = startIndex
+  while (i < spec.length && /[\s\r\n\t]/.test(spec.charAt(i))) {
+    i++
+  }
+  return i
+}
+
 function parseArgument(spec: string, startIndex: number): number {
   if (spec.charAt(startIndex) !== '{') {
     throw new Error('Missing opening brace')
   }
   let depth = 0
   for (let i = startIndex; i < spec.length; i++) {
-    if (spec.charAt(i) === '{') {
+    const ch = spec.charAt(i)
+    if (ch === '\\') {
+      i++
+      continue
+    }
+    if (ch === '{') {
       depth++
-    } else if (spec.charAt(i) === '}') {
+    } else if (ch === '}') {
       depth--
     }
     if (depth === 0) {
@@ -64,10 +94,119 @@ function parseArgument(spec: string, startIndex: number): number {
   throw new Error('Missing closing brace')
 }
 
+function parseOptionalBracketArgument(
+  spec: string,
+  startIndex: number
+): number {
+  if (spec.charAt(startIndex) !== '[') {
+    throw new Error('Missing opening bracket')
+  }
+  let bracketDepth = 0
+  let braceDepth = 0
+  for (let i = startIndex; i < spec.length; i++) {
+    const ch = spec.charAt(i)
+    if (ch === '\\') {
+      i++
+      continue
+    }
+    if (ch === '{') {
+      braceDepth++
+    } else if (ch === '}') {
+      braceDepth--
+      if (braceDepth < 0) {
+        throw new Error('Unexpected closing brace')
+      }
+    } else if (braceDepth === 0) {
+      if (ch === '[') {
+        bracketDepth++
+      } else if (ch === ']') {
+        bracketDepth--
+        if (bracketDepth === 0) {
+          return i
+        }
+      }
+    }
+  }
+  throw new Error(
+    braceDepth > 0 ? 'Missing closing brace' : 'Missing closing bracket'
+  )
+}
+
+function alignmentFromCustomCellDefinition(
+  customCellDefinition: string
+): ColumnDefinition['alignment'] | undefined {
+  const match = customCellDefinition.match(
+    />\{\s*\\(raggedleft|raggedright|centering)\s*\\arraybackslash\s*\}/
+  )
+  if (!match) {
+    return undefined
+  }
+  switch (match[1]) {
+    case 'raggedleft':
+      return 'right'
+    case 'raggedright':
+      return 'left'
+    case 'centering':
+      return 'center'
+  }
+}
+
+export function isWrappedInSingleBraceGroup(text: string): boolean {
+  if (text.length < 2 || text[0] !== '{' || text[text.length - 1] !== '}') {
+    return false
+  }
+  let depth = 0
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (ch === '\\') {
+      i++
+      continue
+    }
+    if (ch === '{') {
+      depth++
+    } else if (ch === '}') {
+      depth--
+      if (depth === 0) {
+        return i === text.length - 1
+      }
+    }
+  }
+  return false
+}
+
+export function displayTableCellContent(
+  content: string,
+  column: ColumnDefinition
+): string {
+  const trimmed = content.trim()
+  if (column.isSiunitxColumn && isWrappedInSingleBraceGroup(trimmed)) {
+    return trimmed.slice(1, -1)
+  }
+  return trimmed
+}
+
+export function formatTableCellContentForWrite(
+  newContent: string,
+  previousRawContent: string,
+  column: ColumnDefinition
+): string {
+  if (
+    column.isSiunitxColumn &&
+    isWrappedInSingleBraceGroup(previousRawContent.trim()) &&
+    newContent.trim() !== '' &&
+    !isWrappedInSingleBraceGroup(newContent.trim())
+  ) {
+    return `{${newContent}}`
+  }
+  return newContent
+}
+
 export function parseColumnSpecifications(
   specification: string
 ): ColumnDefinition[] {
   const columns: ColumnDefinition[] = []
+  let spec = specification
+  let repeatExpansions = 0
   let currentAlignment: ColumnDefinition['alignment'] | undefined
   let currentBorderLeft = 0
   let currentBorderRight = 0
@@ -75,7 +214,10 @@ export function parseColumnSpecifications(
   let currentCellSpacingLeft = ''
   let currentCellSpacingRight = ''
   let currentCustomCellDefinition = ''
+  let currentPostCellDefinition = ''
   let currentIsParagraphColumn = false
+  let currentIsSiunitxColumn = false
+  let currentPreserveSpec = false
   let currentSize: WidthSelection | undefined
   function maybeCommit() {
     if (currentAlignment !== undefined) {
@@ -87,7 +229,10 @@ export function parseColumnSpecifications(
         cellSpacingLeft: currentCellSpacingLeft,
         cellSpacingRight: currentCellSpacingRight,
         customCellDefinition: currentCustomCellDefinition,
+        postCellDefinition: currentPostCellDefinition,
         isParagraphColumn: currentIsParagraphColumn,
+        isSiunitxColumn: currentIsSiunitxColumn,
+        preserveSpec: currentPreserveSpec,
         size: currentSize,
       })
       currentAlignment = undefined
@@ -97,16 +242,19 @@ export function parseColumnSpecifications(
       currentCellSpacingLeft = ''
       currentCellSpacingRight = ''
       currentCustomCellDefinition = ''
+      currentPostCellDefinition = ''
       currentIsParagraphColumn = false
+      currentIsSiunitxColumn = false
+      currentPreserveSpec = false
       currentSize = undefined
     }
   }
-  for (let i = 0; i < specification.length; i++) {
-    if (COMMIT_CHARACTERS.includes(specification.charAt(i))) {
+  for (let i = 0; i < spec.length; i++) {
+    if (COMMIT_CHARACTERS.includes(spec.charAt(i))) {
       maybeCommit()
     }
     const hasAlignment = currentAlignment !== undefined
-    const char = specification.charAt(i)
+    const char = spec.charAt(i)
     switch (char) {
       case '|': {
         if (hasAlignment) {
@@ -128,33 +276,52 @@ export function parseColumnSpecifications(
         currentAlignment = 'right'
         currentContent += 'r'
         break
+      case 'S': {
+        currentAlignment = 'right'
+        currentIsSiunitxColumn = true
+        currentPreserveSpec = true
+        currentContent += 'S'
+        const optionStart = skipWhitespace(spec, i + 1)
+        if (spec.charAt(optionStart) === '[') {
+          const bracketEnd = parseOptionalBracketArgument(spec, optionStart)
+          currentContent += spec.slice(i + 1, bracketEnd + 1)
+          i = bracketEnd
+        }
+        break
+      }
+      case 'X': {
+        currentAlignment =
+          alignmentFromCustomCellDefinition(currentCustomCellDefinition) ??
+          'paragraph'
+        currentPreserveSpec = true
+        currentContent += 'X'
+        break
+      }
+      case 'L':
+      case 'C':
+      case 'R': {
+        currentAlignment =
+          char === 'L' ? 'left' : char === 'C' ? 'center' : 'right'
+        currentPreserveSpec = true
+        currentContent += char
+        const argStart = skipWhitespace(spec, i + 1)
+        if (spec.charAt(argStart) === '{') {
+          const argumentEnd = parseArgument(spec, argStart)
+          currentContent += spec.slice(i + 1, argumentEnd + 1)
+          i = argumentEnd
+        }
+        break
+      }
       case 'p':
       case 'm':
       case 'b': {
         currentIsParagraphColumn = true
-        currentAlignment = 'paragraph'
-        if (currentCustomCellDefinition !== '') {
-          // Maybe we have another alignment hidden in here
-          const match = currentCustomCellDefinition.match(
-            />\{\s*\\(raggedleft|raggedright|centering)\s*\\arraybackslash\s*\}/
-          )
-          if (match) {
-            switch (match[1]) {
-              case 'raggedleft':
-                currentAlignment = 'right'
-                break
-              case 'raggedright':
-                currentAlignment = 'left'
-                break
-              case 'centering':
-                currentAlignment = 'center'
-                break
-            }
-          }
-        }
+        currentAlignment =
+          alignmentFromCustomCellDefinition(currentCustomCellDefinition) ??
+          'paragraph'
         currentContent += char
-        const argumentEnd = parseArgument(specification, i + 1)
-        const columnDefinition = specification.slice(i, argumentEnd + 1)
+        const argumentEnd = parseArgument(spec, i + 1)
+        const columnDefinition = spec.slice(i, argumentEnd + 1)
         const absoluteSizeMatch = columnDefinition.match(ABSOLUTE_SIZE_REGEX)
         const relativeSizeMatch = columnDefinition.match(RELATIVE_SIZE_REGEX)
         if (absoluteSizeMatch) {
@@ -182,31 +349,73 @@ export function parseColumnSpecifications(
       }
       case '@':
       case '!': {
-        const argumentEnd = parseArgument(specification, i + 1)
+        const argumentEnd = parseArgument(spec, i + 1)
         // Include the @/!
-        const argument = specification.slice(i, argumentEnd + 1)
+        const argument = spec.slice(i, argumentEnd + 1)
         i = argumentEnd
-        if (currentAlignment) {
+        if (currentAlignment !== undefined) {
           // We have a cell, so this is right cell spacing
-          currentCellSpacingRight = argument
+          currentCellSpacingRight += argument
         } else {
-          currentCellSpacingLeft = argument
+          currentCellSpacingLeft += argument
         }
         break
       }
       case '>': {
-        const argumentEnd = parseArgument(specification, i + 1)
+        const argumentEnd = parseArgument(spec, i + 1)
         // Include the >
-        const argument = specification.slice(i, argumentEnd + 1)
+        const argument = spec.slice(i, argumentEnd + 1)
         i = argumentEnd
-        currentCustomCellDefinition = argument
+        currentCustomCellDefinition += argument
+        break
+      }
+      case '<': {
+        if (!hasAlignment) {
+          throw new Error('Unexpected <{...} before column specification')
+        }
+        const argumentEnd = parseArgument(spec, i + 1)
+        // Include the <
+        const argument = spec.slice(i, argumentEnd + 1)
+        i = argumentEnd
+        currentPostCellDefinition += argument
+        break
+      }
+      case '*': {
+        repeatExpansions++
+        if (repeatExpansions > MAX_REPEAT_EXPANSIONS) {
+          throw new Error('Too many repeated column specifications')
+        }
+        const countEnd = parseArgument(spec, i + 1)
+        const countRaw = spec.slice(i + 2, countEnd).trim()
+        if (!/^\d+$/.test(countRaw)) {
+          throw new Error(
+            `Invalid repeat count in column specification: ${countRaw}`
+          )
+        }
+        const count = parseInt(countRaw, 10)
+        if (count > MAX_REPEAT_COUNT) {
+          throw new Error(`Repeat count too large: ${count}`)
+        }
+        const bodyStart = skipWhitespace(spec, countEnd + 1)
+        const bodyEnd = parseArgument(spec, bodyStart)
+        const body = spec.slice(bodyStart + 1, bodyEnd)
+        const expanded = body.repeat(count)
+        const nextSpec = spec.slice(0, i) + expanded + spec.slice(bodyEnd + 1)
+        if (nextSpec.length > MAX_EXPANDED_SPEC_LENGTH) {
+          throw new Error('Expanded column specification is too long')
+        }
+        spec = nextSpec
+        i--
         break
       }
       case ' ':
       case '\n':
+      case '\r':
       case '\t':
         currentContent += char
         break
+      default:
+        throw new Error(`Unsupported column specification character: ${char}`)
     }
   }
   maybeCommit()
@@ -389,8 +598,6 @@ function parseTabularBody(
       lastCell.content = cellContent
       lastCell.position.from = tabularArgument.from
       lastCell.position.to = tabularArgument.to
-      // Don't update position at the end of the loop
-      continue
     } else if (
       currentChild.type.is('NewLine') ||
       currentChild.type.is('Whitespace') ||

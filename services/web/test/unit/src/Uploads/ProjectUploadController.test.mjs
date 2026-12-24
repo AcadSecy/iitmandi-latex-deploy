@@ -208,6 +208,14 @@ describe('ProjectUploadController', function () {
           .should.equal(true)
       })
 
+      it('should leave out an ending in capitals too', function (ctx) {
+        ctx.req.body.name = 'Lab report.ZIP'
+        ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+        ctx.ProjectUploadManager.createProjectFromZipArchive
+          .calledWith(sinon.match.any, 'Lab report', sinon.match.any)
+          .should.equal(true)
+      })
+
       it('should create a project from the zip archive', function (ctx) {
         ctx.ProjectUploadManager.createProjectFromZipArchive
           .calledWith(sinon.match.any, sinon.match.any, ctx.path)

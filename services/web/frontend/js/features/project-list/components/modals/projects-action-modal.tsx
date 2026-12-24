@@ -2,6 +2,11 @@ import { memo, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Project } from '../../../../../../types/project/dashboard/api'
 import { getUserFacingMessage } from '../../../../infrastructure/fetch-json'
+import {
+  findNextProjectFocusTarget,
+  getMainHeadingFocusTarget,
+  scheduleFocus,
+} from '../../util/focus'
 import useIsMounted from '../../../../shared/hooks/use-is-mounted'
 import * as eventTracking from '../../../../infrastructure/event-tracking'
 import { isSmallDevice } from '../../../../infrastructure/event-tracking'
@@ -43,6 +48,10 @@ function ProjectsActionModal({
 
   async function handleActionForProjects(projects: Array<Project>) {
     const errored = []
+    const nextFocusTarget =
+      action === 'archive' || action === 'trash'
+        ? findNextProjectFocusTarget(projects.map(project => project.id))
+        : null
     setIsProcessing(true)
     setErrors([])
 
@@ -60,6 +69,13 @@ function ProjectsActionModal({
 
     if (errored.length === 0) {
       handleCloseModal()
+      if (nextFocusTarget) {
+        scheduleFocus(() =>
+          nextFocusTarget.isConnected
+            ? nextFocusTarget
+            : getMainHeadingFocusTarget()
+        )
+      }
     } else {
       setErrors(errored)
     }

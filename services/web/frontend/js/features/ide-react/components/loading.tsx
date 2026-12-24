@@ -4,10 +4,16 @@ import useWaitForI18n from '@/shared/hooks/use-wait-for-i18n'
 import getMeta from '@/utils/meta'
 import { useConnectionContext } from '../context/connection-context'
 import { useIdeReactContext } from '@/features/ide-react/context/ide-react-context'
-import { LoadingError, LoadingErrorProps } from './loading-error'
+import {
+  isHandledLoadingError,
+  LoadingError,
+  LoadingErrorProps,
+} from './loading-error'
 import useThemedPage from '@/shared/hooks/use-themed-page'
 
 type Part = 'initial' | 'render' | 'connection' | 'translations' | 'project'
+
+const STILL_CONNECTING_DELAY_MS = 15_000
 
 const initialParts = new Set<Part>(['initial'])
 
@@ -23,6 +29,7 @@ export const Loading: FC<{
   setLoaded: (value: boolean) => void
 }> = ({ setLoaded }) => {
   const [loadedParts, setLoadedParts] = useState(initialParts)
+  const [isSlowConnecting, setIsSlowConnecting] = useState(false)
   useThemedPage()
   const progress = (loadedParts.size / totalParts.size) * 100
 
@@ -30,7 +37,8 @@ export const Loading: FC<{
     setLoaded(progress === 100)
   }, [progress, setLoaded])
 
-  const { connectionState, isConnected } = useConnectionContext()
+  const { connectionState, isConnected, tryReconnectNow } =
+    useConnectionContext()
   const i18n = useWaitForI18n()
   const { projectJoined } = useIdeReactContext()
 
@@ -56,33 +64,62 @@ export const Loading: FC<{
     }
   }, [projectJoined])
 
+  const errorCode = connectionState.error || (i18n.error ? 'i18n-error' : '')
+  const isWaitingForConnection = !isConnected || !projectJoined
+
+  useEffect(() => {
+    if (errorCode || !isWaitingForConnection) {
+      setIsSlowConnecting(false)
+      return
+    }
+    const timer = window.setTimeout(() => {
+      setIsSlowConnecting(true)
+    }, STILL_CONNECTING_DELAY_MS)
+    return () => window.clearTimeout(timer)
+  }, [errorCode, isWaitingForConnection])
+
   // Use loading text from the server, because i18n will not be ready initially
-  const label = getMeta('ol-loadingText')
+  const label = isSlowConnecting
+    ? getMeta('ol-translationStillConnecting') || 'Still trying to connect'
+    : getMeta('ol-loadingText') || 'Loading'
+  const onRetry =
+    errorCode === 'unable-to-connect' && !i18n.error
+      ? tryReconnectNow
+      : undefined
 
-  const errorCode = connectionState.error ?? (i18n.error ? 'i18n-error' : '')
-
-  return <LoadingUI progress={progress} label={label} errorCode={errorCode} />
+  return (
+    <LoadingUI
+      progress={progress}
+      label={label}
+      errorCode={errorCode}
+      onRetry={onRetry}
+    />
+  )
 }
 
 type LoadingUiProps = {
   progress: number
   label: string
   errorCode: LoadingErrorProps['errorCode']
+  onRetry?: () => void
 }
 
 export const LoadingUI: FC<LoadingUiProps> = ({
   progress,
   label,
   errorCode,
+  onRetry,
 }) => {
   return (
     <div className="loading-screen">
       <LoadingBranded
         loadProgress={progress}
         label={label}
-        hasError={Boolean(errorCode)}
+        hasError={isHandledLoadingError(errorCode)}
       />
-      {Boolean(errorCode) && <LoadingError errorCode={errorCode} />}
+      {Boolean(errorCode) && (
+        <LoadingError errorCode={errorCode} onRetry={onRetry} />
+      )}
     </div>
   )
 }

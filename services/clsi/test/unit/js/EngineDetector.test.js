@@ -4,8 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import { detectEngine, chooseCompiler } from '../../../app/js/EngineDetector.js'
 
-const doc = (preamble, body = 'Hello') =>
-  `\\documentclass{article}\n${preamble}\n\\begin{document}\n${body}\n\\end{document}\n`
+const doc = (preamble, body = 'Hello') => `\\documentclass{article}\n${preamble}\n\\begin{document}\n${body}\n\\end{document}\n`
 
 describe('EngineDetector', () => {
   describe('detectEngine', () => {
@@ -14,15 +13,33 @@ describe('EngineDetector', () => {
     })
 
     it('picks XeLaTeX for fontspec, polyglossia and unicode-math, and names the package', () => {
-      expect(detectEngine(doc('\\usepackage{fontspec}'))).toEqual({ engine: 'xelatex', reason: 'fontspec' })
-      expect(detectEngine(doc('\\usepackage[english]{polyglossia}'))).toEqual({ engine: 'xelatex', reason: 'polyglossia' })
-      expect(detectEngine(doc('\\usepackage{amsmath,unicode-math}'))).toEqual({ engine: 'xelatex', reason: 'unicode-math' })
-      expect(detectEngine(doc('\\RequirePackage { fontspec }'))).toEqual({ engine: 'xelatex', reason: 'fontspec' })
+      expect(detectEngine(doc('\\usepackage{fontspec}'))).toEqual({
+        engine: 'xelatex',
+        reason: 'fontspec',
+      })
+      expect(detectEngine(doc('\\usepackage[english]{polyglossia}'))).toEqual({
+        engine: 'xelatex',
+        reason: 'polyglossia',
+      })
+      expect(detectEngine(doc('\\usepackage{amsmath,unicode-math}'))).toEqual({
+        engine: 'xelatex',
+        reason: 'unicode-math',
+      })
+      expect(detectEngine(doc('\\RequirePackage { fontspec }'))).toEqual({
+        engine: 'xelatex',
+        reason: 'fontspec',
+      })
     })
 
     it('picks LuaLaTeX for Lua code', () => {
-      expect(detectEngine(doc('\\usepackage{luacode}'))).toEqual({ engine: 'lualatex', reason: 'luacode' })
-      expect(detectEngine(doc('\\directlua{tex.print("x")}'))).toEqual({ engine: 'lualatex', reason: '\\directlua' })
+      expect(detectEngine(doc('\\usepackage{luacode}'))).toEqual({
+        engine: 'lualatex',
+        reason: 'luacode',
+      })
+      expect(detectEngine(doc('\\directlua{tex.print("x")}'))).toEqual({
+        engine: 'lualatex',
+        reason: '\\directlua',
+      })
     })
 
     it('ignores packages that are commented out', () => {
@@ -35,11 +52,83 @@ describe('EngineDetector', () => {
     })
 
     it('follows a magic comment', () => {
-      expect(detectEngine(`% !TEX program = lualatex\n${doc('')}`)).toEqual({ engine: 'lualatex', reason: 'magic-comment' })
-      expect(detectEngine(`%!TEX TS-program = XeLaTeX\n${doc('')}`)).toEqual({ engine: 'xelatex', reason: 'magic-comment' })
-      expect(detectEngine(`% !TEX program = pdflatex\n${doc('\\usepackage{fontspec}')}`)).toEqual({ engine: 'pdflatex', reason: 'magic-comment' })
+      expect(detectEngine(`% !TEX program = lualatex\n${doc('')}`)).toEqual({
+        engine: 'lualatex',
+        reason: 'magic-comment',
+      })
+      expect(detectEngine(`%!TEX TS-program = XeLaTeX\n${doc('')}`)).toEqual({
+        engine: 'xelatex',
+        reason: 'magic-comment',
+      })
+      expect(detectEngine(`% !TEX program = pdflatex\n${doc('\\usepackage{fontspec}')}`)).toEqual({
+        engine: 'pdflatex',
+        reason: 'magic-comment',
+      })
       expect(detectEngine(`% !TEX program = word\n${doc('')}`)).toBe(null)
     })
+  })
+
+  describe('a preamble that knows about several engines', () => {
+    const staysWithPdfLatex = preamble => expect(detectEngine(doc(preamble))).toBe(null)
+
+    it('is read as pdfLaTeX reads it', () => {
+      staysWithPdfLatex('\\ifxetex\n\\usepackage{fontspec}\n\\else\n\\usepackage[T1]{fontenc}\n\\fi')
+      // the preamble that pandoc writes
+      staysWithPdfLatex('\\ifPDFTeX\n\\usepackage[T1]{fontenc}\n\\else\n\\usepackage{unicode-math}\n\\fi')
+      staysWithPdfLatex('\\ifluatex\\usepackage{fontspec}\\else\\ifxetex\\usepackage{fontspec}\\fi\\fi')
+      staysWithPdfLatex('\\unless\\ifxetex\\else\\usepackage{fontspec}\\fi')
+      staysWithPdfLatex('\\ifdefined\\directlua\\usepackage{fontspec}\\fi')
+      staysWithPdfLatex('\\ifx\\XeTeXversion\\undefined\\else\\usepackage{fontspec}\\fi')
+      staysWithPdfLatex('\\ifthenelse{\\boolean{xetex}}{\\usepackage{fontspec}}{\\usepackage[T1]{fontenc}}')
+      staysWithPdfLatex('\\ifpdf\\usepackage[T1]{fontenc}\\else\\usepackage{fontspec}\\fi')
+      staysWithPdfLatex('\\ifdefined\\pdftexversion\\usepackage[T1]{fontenc}\\else\\usepackage{fontspec}\\fi')
+      staysWithPdfLatex('\\ifx\\pdftexversion\\undefined\\usepackage{fontspec}\\else\\usepackage[T1]{fontenc}\\fi')
+      staysWithPdfLatex('\\ifdef{\\Umathcode}{\\usepackage{unicode-math}}{\\usepackage{amsmath}}')
+    })
+
+    it('keeps skipping engine branches when the preamble uses other \\if commands', () => {
+      staysWithPdfLatex(
+        '\\ifPDFTeX\\usepackage[T1]{fontenc}\\else\\usepackage{unicode-math}\\fi\n' +
+          '\\ifdefequal{\\a}{\\b}{}{}\n\\ifclassloaded{book}{}{}\n\\newcommand{\\myiff}{\\iff}'
+      )
+      staysWithPdfLatex('\\let\\myif\\ifxetex\n\\ifPDFTeX\\usepackage[T1]{fontenc}\\else\\usepackage{fontspec}\\fi')
+    })
+
+    it('leaves out what LaTeX does not run', () => {
+      staysWithPdfLatex('\\iffalse\n\\usepackage{fontspec}\n\\fi')
+      staysWithPdfLatex('\\begin{comment}\n\\usepackage{fontspec}\n\\end{comment}')
+      staysWithPdfLatex('\\begin{filecontents}[overwrite]{a.sty}\n\\usepackage{fontspec}\n\\end{filecontents}')
+      staysWithPdfLatex('\\newcommand{\\x}{a\\\\% \\usepackage{fontspec}\n}')
+      staysWithPdfLatex('\\DeclareOption{xetex}{\\RequirePackage{fontspec}}')
+      staysWithPdfLatex('\\providecommand{\\directlua}[1]{}')
+      staysWithPdfLatex('\\newcommand{\\myfont}{\\babelfont{rm}{Noto Serif}}')
+      staysWithPdfLatex('\\DeclareOption{xetex}{\\RequireXeTeX}')
+    })
+
+    it('still finds a package that every engine reads', () => {
+      const needsXeLatex = preamble => expect(detectEngine(doc(preamble))?.engine).toBe('xelatex')
+      needsXeLatex('\\ifxetex\\else\\typeout{x}\\fi\\usepackage{fontspec}')
+      needsXeLatex('\\newif\\ifdraft\\draftfalse\\ifdraft\\usepackage{showkeys}\\fi\\usepackage{fontspec}')
+      needsXeLatex('\\ifdraft\\usepackage{showkeys}\\else\\usepackage{fontspec}\\fi')
+      needsXeLatex('\\newcommand\\pc{\\%}\\usepackage{fontspec}')
+      // the \\fi is missing
+      needsXeLatex('\\ifxetex\\usepackage{fontspec}')
+    })
+  })
+
+  it('knows more packages, classes and commands that need another engine', () => {
+    const engine = preamble => detectEngine(doc(preamble))?.engine
+    expect(engine('\\usepackage{xeCJK}')).toBe('xelatex')
+    expect(engine('\\usepackage{mathspec}')).toBe('xelatex')
+    expect(engine('\\usepackage[hindi]{babel}\\babelfont{rm}{Baloo 2}')).toBe('xelatex')
+    expect(engine('\\usepackage{emoji}')).toBe('lualatex')
+    expect(engine('\\usepackage{luatexja}')).toBe('lualatex')
+    expect(engine('\\usepackage{tikz}\\usegdlibrary{trees}')).toBe('lualatex')
+    expect(detectEngine('\\documentclass{ctexart}\\begin{document}')).toEqual({
+      engine: 'xelatex',
+      reason: 'ctexart',
+    })
+    expect(engine('\\usepackage{graphicx,amsmath,hyperref,babel,fontawesome5}')).toBe(undefined)
   })
 
   describe('chooseCompiler', () => {
@@ -54,17 +143,114 @@ describe('EngineDetector', () => {
     })
 
     it('switches the default pdfLaTeX to the engine the document needs', async ctx => {
-      expect(await chooseCompiler(ctx.main, 'pdflatex')).toEqual({ compiler: 'xelatex', reason: 'fontspec' })
+      expect(await chooseCompiler(ctx.main, 'pdflatex')).toEqual({
+        compiler: 'xelatex',
+        reason: 'fontspec',
+      })
+    })
+
+    describe('with the files that the preamble loads', () => {
+      const choose = async (ctx, files, main = 'main.tex') => {
+        for (const [name, text] of Object.entries(files)) {
+          const path = Path.join(ctx.dir, 'project', name)
+          fs.mkdirSync(Path.dirname(path), { recursive: true })
+          fs.writeFileSync(path, text)
+        }
+        const project = Path.join(ctx.dir, 'project')
+        return await chooseCompiler(Path.join(project, main), 'pdflatex', project)
+      }
+      const fontspec = { compiler: 'xelatex', reason: 'fontspec' }
+      const none = { compiler: 'pdflatex' }
+
+      it('reads \\input files, packages and classes of the project', async ctx => {
+        expect(
+          await choose(ctx, {
+            'main.tex': doc('\\input{setup/fonts}'),
+            'setup/fonts.tex': '\\input{setup/more.tex}',
+            'setup/more.tex': '\\usepackage{fontspec}',
+          })
+        ).toEqual(fontspec)
+        expect(
+          await choose(ctx, {
+            'main.tex': doc('\\usepackage{style/thesis}'),
+            'style/thesis.sty': '\\RequirePackage{fontspec}',
+          })
+        ).toEqual(fontspec)
+        expect(
+          await choose(ctx, {
+            'main.tex': '\\documentclass{iitm}\\begin{document}',
+            'iitm.cls': '\\LoadClass{article}\\RequirePackage{fontspec}',
+          })
+        ).toEqual(fontspec)
+        expect(
+          await choose(ctx, {
+            'main.tex': doc('\\import{setup/}{fonts2}'),
+            'setup/fonts2.tex': '\\usepackage{fontspec}',
+          })
+        ).toEqual(fontspec)
+        expect(
+          await choose(
+            ctx,
+            {
+              'thesis/main.tex': doc('\\input{../shared}'),
+              'shared.tex': '\\usepackage{fontspec}',
+            },
+            'thesis/main.tex'
+          )
+        ).toEqual(fontspec)
+      })
+
+      it('leaves alone files that are not loaded in the preamble', async ctx => {
+        expect(
+          await choose(ctx, {
+            'main.tex': doc('', '\\input{chapter}'),
+            'chapter.tex': '\\usepackage{fontspec}',
+            'other.sty': '\\RequirePackage{fontspec}',
+          })
+        ).toEqual(none)
+        expect(
+          await choose(ctx, {
+            'main.tex': doc('\\DeclareOption{xetex}{\\input{xe-fonts}}\n\\inputencoding{utf8}'),
+            'xe-fonts.tex': '\\usepackage{fontspec}',
+            'encoding.tex': '\\usepackage{fontspec}',
+          })
+        ).toEqual(none)
+      })
+
+      it('ends when files load each other', async ctx => {
+        expect(
+          await choose(ctx, {
+            'main.tex': doc('\\input{a}'),
+            'a.tex': '\\input{b}',
+            'b.tex': '\\input{a}',
+          })
+        ).toEqual(none)
+      })
+
+      it('reads nothing outside the project', async ctx => {
+        fs.writeFileSync(Path.join(ctx.dir, 'outside.tex'), '\\usepackage{fontspec}')
+        expect(await choose(ctx, { 'main.tex': doc('\\input{../outside}') })).toEqual(none)
+        fs.symlinkSync(Path.join(ctx.dir, 'outside.tex'), Path.join(ctx.dir, 'project', 'link.tex'))
+        expect(await choose(ctx, { 'main.tex': doc('\\input{link}') })).toEqual(none)
+      })
     })
 
     it('keeps a compiler the owner chose', async ctx => {
-      expect(await chooseCompiler(ctx.main, 'lualatex')).toEqual({ compiler: 'lualatex' })
-      expect(await chooseCompiler(ctx.main, 'latex')).toEqual({ compiler: 'latex' })
+      expect(await chooseCompiler(ctx.main, 'lualatex')).toEqual({
+        compiler: 'lualatex',
+      })
+      expect(await chooseCompiler(ctx.main, 'latex')).toEqual({
+        compiler: 'latex',
+      })
     })
 
     it('keeps pdfLaTeX when the root file cannot be read or is not TeX', async ctx => {
-      expect(await chooseCompiler(Path.join(ctx.dir, 'missing.tex'), 'pdflatex')).toEqual({ compiler: 'pdflatex' })
-      expect(await chooseCompiler(Path.join(ctx.dir, 'main.Rtex'), 'pdflatex')).toEqual({ compiler: 'pdflatex' })
+      expect(await chooseCompiler(Path.join(ctx.dir, 'missing.tex'), 'pdflatex')).toEqual({
+        compiler: 'pdflatex',
+      })
+      expect(await chooseCompiler(Path.join(ctx.dir, 'main.Rtex'), 'pdflatex')).toEqual({
+        compiler: 'pdflatex',
+      })
     })
   })
 })

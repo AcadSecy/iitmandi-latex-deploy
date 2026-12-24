@@ -74,6 +74,8 @@ export type ExposedSettings = {
     appId: string
   }
   enablePandocConversions: boolean
+  // added to a name in the invite box; unset completes nothing
+  inviteEmailDomains?: string[]
   // set only when the conversion pilot is enabled (CONVERSION_PILOT_ENABLED)
   conversionPilot?: {
     maxBytes: number

@@ -35,10 +35,7 @@ function SidebarDsNav() {
         },
       })}
     >
-      <nav
-        className="flex-grow flex-shrink"
-        aria-label={t('user_categories')}
-      >
+      <nav className="flex-grow flex-shrink" aria-label={t('user_categories')}>
         <CreateAccountButton
           id="create-account-button-sidebar"
           className={scrolledDown ? 'show-shadow' : undefined}
@@ -51,14 +48,14 @@ function SidebarDsNav() {
           <SidebarFilters />
         </div>
       </nav>
-      <div
+      <aside
         className={classnames(
           'ds-nav-sidebar-lower',
           scrolledUp && 'show-shadow'
         )}
       >
         <SidebarLowerSection showThemeToggle />
-      </div>
+      </aside>
       <div
         {...getHandleProps({
           style: {

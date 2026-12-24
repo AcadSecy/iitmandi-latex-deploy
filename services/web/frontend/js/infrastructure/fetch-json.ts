@@ -116,23 +116,29 @@ const RISKY_STRING_COMMAND_PATTERN = new RegExp(
   `(?:^|[\\r\\n"=:]|;)\\s*(?:${RISKY_SHELL_COMMANDS.join('|')})\\s|;\\s*rm\\s`,
   'im'
 )
+const RISKY_ADJACENT_PARENS_PATTERN = /\)\s*\(/
+const RISKY_ADJACENT_PARENS_PRECHECK = /\)(?:\s|\(|\\[tnrfv]|\\u)/i
 const JSON_STRING_LITERAL_PATTERN = /"((?:[^"\\]|\\.)*)"/g
 const BASE64_CHUNK_SIZE = 0x4000
 
 /**
- * Returns true when serialized JSON would trigger the Institute proxy's 403
- * rules: `${...}`, `$(...)`, `; <cmd>` / `; ` anywhere, or a shell command
- * word followed by whitespace at the start of a JSON string value or after a
- * delimiter (`"`, `:`, `=`, `;`, newline).
+ * Returns true when serialized JSON would trigger the proxy's 403 rules:
+ * `${...}`, `$(...)`, `) (` (with optional whitespace), `; <cmd>` / `; `
+ * anywhere, or a shell command word followed by whitespace at the start of a
+ * JSON string value or after a delimiter (`"`, `:`, `=`, `;`, newline).
  */
 export function isRiskyBody(json: string): boolean {
   if (
     RISKY_TEMPLATE_PATTERN.test(json) ||
-    RISKY_SEMICOLON_PATTERN.test(json)
+    RISKY_SEMICOLON_PATTERN.test(json) ||
+    RISKY_ADJACENT_PARENS_PATTERN.test(json)
   ) {
     return true
   }
-  if (!RISKY_COMMAND_PRECHECK.test(json)) {
+  if (
+    !RISKY_COMMAND_PRECHECK.test(json) &&
+    !RISKY_ADJACENT_PARENS_PRECHECK.test(json)
+  ) {
     return false
   }
   JSON_STRING_LITERAL_PATTERN.lastIndex = 0
@@ -146,6 +152,7 @@ export function isRiskyBody(json: string): boolean {
     }
     if (
       RISKY_SEMICOLON_PATTERN.test(decoded) ||
+      RISKY_ADJACENT_PARENS_PATTERN.test(decoded) ||
       RISKY_STRING_COMMAND_PATTERN.test(decoded)
     ) {
       return true
@@ -166,6 +173,10 @@ function encodeBase64Utf8(text: string): string {
   }
   return btoa(chunks.join(''))
 }
+
+// The same words as `session_error` in the locales
+const SESSION_MESSAGE =
+  'Your session may have ended. Load the page again and sign in. If this keeps happening, check that your browser allows cookies for this site.'
 
 type FetchPath = string
 // Custom config types are merged with `fetch`s RequestInit type
@@ -246,7 +257,8 @@ export class FetchError extends OError {
 
     const statusCodes: { readonly [K: number]: string } = {
       400: 'Invalid Request. Please correct the data and try again.',
-      403: 'Session error. Please check you have cookies enabled. If the problem persists, try clearing your cache and cookies.',
+      401: SESSION_MESSAGE,
+      403: SESSION_MESSAGE,
       429: 'Too many attempts. Please wait for a while and try again.',
     }
 
@@ -284,8 +296,8 @@ function fetchJSON<T>(
   if (body !== undefined) {
     const json = JSON.stringify(body)
     if (json !== undefined && isRiskyBody(json)) {
-      // The Institute's ModSecurity proxy returns 403 for request bodies
-      // containing `${...}`, `$(...)`, `; <cmd>`, or shell command prefixes.
+      // The proxy returns 403 for request bodies containing `${...}`,
+      // `$(...)`, `) (`, `; <cmd>`, or shell command prefixes.
       requestHeaders[BODY_ENCODING_HEADER] = BODY_ENCODING_BASE64
       options.body = JSON.stringify({ payload: encodeBase64Utf8(json) })
     } else {

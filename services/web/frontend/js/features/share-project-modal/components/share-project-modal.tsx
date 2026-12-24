@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from 'react'
 import ShareProjectModalContent from './share-project-modal-content'
@@ -46,6 +47,7 @@ export type ShareProjectContextValue = {
   >
   sharingLinkData: SharingLinkData | null
   setSharingLinkData: (data: SharingLinkData | null) => void
+  emailInputRef: React.RefObject<HTMLInputElement>
 }
 
 const SHOW_MODAL_COOLDOWN_PERIOD = 24 * 60 * 60 * 1000 // 24 hours
@@ -90,6 +92,7 @@ const ShareProjectModal = React.memo(function ShareProjectModal({
   const [successActionMessage, setSuccessActionMessage] = useState<
     string | undefined
   >()
+  const emailInputRef = useRef<HTMLInputElement>(null)
 
   const { project, projectId } = useProjectContext()
   const { isProjectOwner } = useEditorContext()
@@ -255,6 +258,7 @@ const ShareProjectModal = React.memo(function ShareProjectModal({
         setProjectAccess,
         sharingLinkData,
         setSharingLinkData,
+        emailInputRef,
       }}
     >
       <ShareProjectModalContent

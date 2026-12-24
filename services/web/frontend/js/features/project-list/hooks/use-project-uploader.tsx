@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Uppy, { ErrorResponse } from '@uppy/core'
 import XHRUpload from '@uppy/xhr-upload'
 import getMeta from '@/utils/meta'
 import { registerUploadEncodingPreProcessor } from '@/shared/utils/upload-encoding'
 import { uploadRequestHeaders } from '@/shared/utils/upload-refusal'
+import useIsMounted from '@/shared/hooks/use-is-mounted'
 
 type UploaderConfig = {
   endpoint: string
@@ -12,6 +13,9 @@ type UploaderConfig = {
   onError?: (response: ErrorResponse | undefined, error: unknown) => void
   onFileAdded?: () => void
   onFileRemoved?: () => void
+  maxFileSize?: number
+  // Resolves to false when the file must not be uploaded as it is
+  shouldUpload?: (file: Blob) => Promise<boolean>
 }
 
 type ImportResponse = {
@@ -25,16 +29,20 @@ export function useProjectUploader({
   onError,
   onFileAdded,
   onFileRemoved,
+  maxFileSize,
+  shouldUpload,
 }: UploaderConfig) {
   const { maxUploadSize, projectUploadTimeout } = getMeta('ol-ExposedSettings')
   const [ableToUpload, setAbleToUpload] = useState(false)
+  const isMounted = useIsMounted()
+  const removingFailedRef = useRef(false)
 
   const [uppy] = useState(() => {
     const instance = new Uppy({
       allowMultipleUploadBatches: false,
       restrictions: {
         maxNumberOfFiles: 1,
-        maxFileSize: maxUploadSize,
+        maxFileSize: maxFileSize ?? maxUploadSize,
         allowedFileTypes,
       },
     })
@@ -45,12 +53,16 @@ export function useProjectUploader({
         fieldName: 'qqfile',
         timeout: projectUploadTimeout,
       })
-      .on('file-added', () => {
+      .on('file-added', async file => {
         // this function can be invoked multiple times depending on maxNumberOfFiles
         // in this case, since have maxNumberOfFiles = 1, this function will be invoked
         // once if the correct file were added
         // if user dragged more files than the maxNumberOfFiles allow,
         // the rest of the files will appear on the 'restriction-failed' event callback
+        if (shouldUpload && !(await shouldUpload(file.data))) {
+          instance.removeFile(file.id)
+          return
+        }
         setAbleToUpload(true)
       })
       .on('upload-error', (_file, error, response) => {
@@ -81,7 +93,9 @@ export function useProjectUploader({
         onFileAdded?.()
       })
       .on('file-removed', () => {
-        onFileRemoved?.()
+        if (!removingFailedRef.current) {
+          onFileRemoved?.()
+        }
       })
     registerUploadEncodingPreProcessor(instance)
     return instance
@@ -89,9 +103,27 @@ export function useProjectUploader({
 
   useEffect(() => {
     if (ableToUpload) {
-      uppy.upload()
+      const cleanupFailed = () => {
+        if (!isMounted.current) {
+          return
+        }
+        setAbleToUpload(false)
+        // With allowMultipleUploadBatches false, Uppy refuses new files until
+        // a failed file is removed. Remove it only after upload() has settled.
+        removingFailedRef.current = true
+        try {
+          for (const file of uppy.getFiles()) {
+            if (file.error) {
+              uppy.removeFile(file.id)
+            }
+          }
+        } finally {
+          removingFailedRef.current = false
+        }
+      }
+      uppy.upload().then(cleanupFailed, cleanupFailed)
     }
-  }, [ableToUpload, uppy])
+  }, [ableToUpload, isMounted, uppy])
 
   return uppy
 }

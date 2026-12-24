@@ -331,14 +331,15 @@ describe('message-list-utils', function () {
       expect(result.messages[1]).to.deep.equal(list[1])
     })
 
-    it('should throw an error if message is not found', function () {
+    it('should leave the list alone if the message is not in it', function () {
       const list = createTestMessageList()
-      const nonExistentId = 'non_existent_id'
-      const newContent = 'edited content'
 
-      expect(() => {
-        editMessage(nonExistentId, newContent, list)
-      }).to.throw(`Message with id ${nonExistentId} not found in message list`)
+      expect(
+        editMessage('non_existent_id', 'edited content', list).messages
+      ).to.deep.equal(list)
+      expect(
+        editMessage('non_existent_id', 'edited content', []).messages
+      ).to.deep.equal([])
     })
   })
 
@@ -360,13 +361,13 @@ describe('message-list-utils', function () {
       expect(result.messages[1]).to.deep.equal(list[1])
     })
 
-    it('should throw an error if message is not found', function () {
+    it('should leave the list alone if the message is not in it', function () {
       const list = createTestMessageList()
-      const nonExistentId = 'non_existent_id'
 
-      expect(() => {
-        deleteMessage(nonExistentId, list)
-      }).to.throw(`Message with id ${nonExistentId} not found in message list`)
+      expect(deleteMessage('non_existent_id', list).messages).to.deep.equal(
+        list
+      )
+      expect(deleteMessage('non_existent_id', []).messages).to.deep.equal([])
     })
   })
 
@@ -412,18 +413,22 @@ describe('message-list-utils', function () {
       expect(result.uniqueMessageIds).to.deep.equal(['msg_1', 'server_id'])
     })
 
-    it('should throw an error if pending message is not found', function () {
+    it('should add the message if it is not in the list any more', function () {
       const list = createTestMessageList() // No pending messages
       const updatedMessage: Message = {
         id: 'server_id',
-        content: 'non-existent pending message',
+        content: 'the reply to this one was lost',
         timestamp: new Date().getTime(),
         user: testUser,
       }
 
-      expect(() => {
-        confirmMessage(updatedMessage, list)
-      }).to.throw("Couldn't find own message in local state")
+      const { messages } = confirmMessage(updatedMessage, list)
+      expect(messages.slice(0, -1)).to.deep.equal(list)
+      expect(messages.at(-1)).to.deep.include(updatedMessage)
+      // and only once
+      expect(confirmMessage(updatedMessage, messages).messages).to.have.length(
+        messages.length
+      )
     })
   })
 })

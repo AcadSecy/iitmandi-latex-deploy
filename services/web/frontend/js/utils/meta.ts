@@ -25,7 +25,8 @@ import {
 } from '../../../types/project/dashboard/notification'
 import { Survey } from '../../../types/project/dashboard/survey'
 import { GetProjectsResponseBody } from '../../../types/project/dashboard/api'
-import { GetTemplatesResponseBody } from '../../../types/template/dashboard/api'
+import { GetUsersResponseBody } from '../../../modules/admin-tools/types/user/api'
+import { GetTemplatesResponseBody } from '../../../modules/template-gallery/frontend/js/features/template-gallery/types/api'
 import { Tag } from '../../../app/src/Features/Tags/types'
 import { Institution } from '../../../types/institution'
 import {
@@ -83,6 +84,7 @@ export interface Meta {
   'ol-allInReconfirmNotificationPeriods': UserEmailData[]
   'ol-allowedExperiments': string[]
   'ol-anonymous': boolean
+  'ol-availableAuthMethods': Array<'local' | 'ldap' | 'saml' | 'oidc'>
   'ol-baseAssetPath': string
   'ol-brandVariation': Record<string, any>
   'ol-canUseAddSeatsFeature': boolean
@@ -258,6 +260,7 @@ export interface Meta {
   'ol-postUrl': string
   'ol-prefetchedProjectsBlob': GetProjectsResponseBody | undefined
   'ol-prefetchedTemplatesBlob': GetTemplatesResponseBody | undefined
+  'ol-prefetchedUsersBlob': GetUsersResponseBody | undefined
   'ol-preventCompileOnLoad'?: boolean
   'ol-primaryEmail': { email: string; confirmed: boolean }
   'ol-project': any // TODO
@@ -367,6 +370,13 @@ export interface Meta {
   'ol-translationIoNotLoaded': string
   'ol-translationLoadErrorMessage': string
   'ol-translationMaintenance': string
+  'ol-translationNotLoggedIn': string
+  'ol-translationProjectDeleted': string
+  'ol-translationProtocolChanged': string
+  'ol-translationRateLimited': string
+  'ol-translationStillConnecting': string
+  'ol-translationTryAgain': string
+  'ol-translationUnableToConnect': string
   'ol-translationUnableToJoin': string
   'ol-trialDisabledReason': string | undefined
   'ol-usGovBannerVariant': USGovBannerVariant

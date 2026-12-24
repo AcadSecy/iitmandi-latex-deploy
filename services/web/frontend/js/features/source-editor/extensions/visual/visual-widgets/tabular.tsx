@@ -37,6 +37,7 @@ export class TabularWidget extends WidgetType {
         tabularNode={this.tabularNode}
         parsedTableData={this.parsedTableData}
         tableNode={this.tableNode}
+        doc={view.state.doc}
         directTableChild={this.isDirectChildOfTableEnvironment}
       />,
       element
@@ -62,6 +63,7 @@ export class TabularWidget extends WidgetType {
         tabularNode={this.tabularNode}
         parsedTableData={this.parsedTableData}
         tableNode={this.tableNode}
+        doc={view.state.doc}
         directTableChild={this.isDirectChildOfTableEnvironment}
       />,
       element

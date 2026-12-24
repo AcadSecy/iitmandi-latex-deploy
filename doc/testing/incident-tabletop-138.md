@@ -45,7 +45,7 @@ Nothing was run against the Institute server.
 
 | Owner | Release area (#94) | Can do on the server today |
 | --- | --- | --- |
-| Aditya | Hosting, accounts, rollback, recovery, capacity | SSH (port 2200, `latexiitm_user`) from campus: hold, revert, restart, read logs. Site admin. |
+| Aditya | Hosting, accounts, rollback, recovery, capacity | SSH from campus: hold, revert, restart, read logs. Site admin. |
 | Aryan | Compile/PDF stability, onboarding, support | To confirm in the tabletop |
 | Ayush | Collaboration, browser checks, release email | To confirm in the tabletop |
 | DCS | Institute proxy, TLS, host network, campus LDAP (#140) | Everything in front of the app |
@@ -216,7 +216,7 @@ confirms the proxy's address (G3).
 ### A4. The Institute proxy or certificate fails
 
 Users get the proxy's error page or a browser certificate warning. The app
-and the campus address `http://172.19.17.79:8080` keep working. Only DCS can
+and the campus address `http://SERVER:8080` keep working. Only DCS can
 fix this (#140); the team's part is to notice, tell users and escalate.
 
 ### Questions for scenario A

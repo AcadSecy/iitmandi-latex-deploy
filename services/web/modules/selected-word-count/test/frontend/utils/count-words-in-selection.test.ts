@@ -331,6 +331,79 @@ describe('selected-text word count', function () {
     expect(countSelection(content, 0, content.length)).to.equal(2)
   })
 
+  it('counts the text of boxes, not their size or colour', function () {
+    const count = (content: string) =>
+      countSelection(content, 0, content.length)
+
+    expect(count('\\raisebox{2pt}{one two} \\scalebox{1.5}{three}')).to.equal(3)
+    expect(count('\\resizebox{3cm}{!}{one} \\parbox[t]{5cm}{two}')).to.equal(2)
+    expect(count('\\multirow{2}{*}{one two} & three')).to.equal(3)
+    expect(count('\\textcolor[rgb]{1,0,0}{one two} three')).to.equal(3)
+    expect(count('\\uline{one} \\hl{two} text\\marginpar{note}')).to.equal(4)
+    expect(count('one \\hspace*{1em} two \\cmidrule(lr){1-2} three')).to.equal(
+      3
+    )
+  })
+
+  it('does not count drawings and text that is switched off', function () {
+    const count = (content: string) =>
+      countSelection(content, 0, content.length)
+
+    expect(
+      count(
+        'one \\begin{tikzpicture}\\draw (0,0) -- (1,1);\\end{tikzpicture} two'
+      )
+    ).to.equal(2)
+    expect(
+      count('one \\iffalse two \\ifnum1=1 x\\fi \\else three\\fi')
+    ).to.equal(2)
+  })
+
+  it('does not count the options of a code listing', function () {
+    const count = (content: string) =>
+      countSelection(content, 0, content.length)
+
+    expect(
+      count(
+        '\\begin{lstlisting}[language=Python, caption={x}]\none two\n\\end{lstlisting}'
+      )
+    ).to.equal(2)
+    expect(
+      count(
+        '\\begin{lstlisting}[caption={array [0]}]\none two\n\\end{lstlisting}'
+      )
+    ).to.equal(2)
+    expect(
+      count('\\begin{minted}[linenos]{python}\none two\n\\end{minted}')
+    ).to.equal(2)
+    expect(
+      count('\\begin{minted}[linenos]{c++}\none two\n\\end{minted}')
+    ).to.equal(2)
+    expect(
+      count('\\begin{minted}[linenos]\n{python}\none two\n\\end{minted}')
+    ).to.equal(2)
+  })
+
+  it('keeps an accent on a letter in braces inside its word', function () {
+    const content = 'na\\"{\\i}ve \\\'{E}cole G\\"{o}del'
+
+    expect(countSelection(content, 0, content.length)).to.equal(3)
+  })
+
+  it('stops expanding a simple macro after it is redefined with arguments or markup', function () {
+    const parameterized =
+      '\\newcommand{\\course}{Data Science}' +
+      '\\renewcommand{\\course}[1]{Course #1}' +
+      '\\begin{document}\\course{CS101}\\end{document}'
+    const formatted =
+      '\\newcommand{\\course}{Data Science}' +
+      '\\renewcommand{\\course}{\\textbf{New}}' +
+      '\\begin{document}\\course\\end{document}'
+
+    expect(countSelection(parameterized, 0, parameterized.length)).to.equal(1)
+    expect(countSelection(formatted, 0, formatted.length)).to.equal(0)
+  })
+
   it('does not count phantom text', function () {
     const content = 'Before \\phantom{hidden words} after.'
 
@@ -424,12 +497,20 @@ describe('selected-text word count', function () {
     expect(countSelection(content, 0, content.length)).to.equal(2)
   })
 
-  it('skips parameterized custom macros conservatively', function () {
+  it('counts the text in the arguments of other commands', function () {
+    const content =
+      '\\block{Key result}{It is \\added{much} faster.}' +
+      '\\entry{Intern}{2025}{Team or project}'
+
+    expect(countSelection(content, 0, content.length)).to.equal(11)
+  })
+
+  it('counts only the arguments of parameterized custom macros', function () {
     const content =
       '\\newcommand{\\greet}[1]{Hello #1}' +
       '\\begin{document}Before \\greet{World} after.\\end{document}'
 
-    expect(countSelection(content, 0, content.length)).to.equal(2)
+    expect(countSelection(content, 0, content.length)).to.equal(3)
   })
 
   it('does not count macro definitions as rendered text', function () {

@@ -6,7 +6,7 @@ import {
   ViewPlugin,
   WidgetType,
 } from '@codemirror/view'
-import { SyntaxNode, Tree } from '@lezer/common'
+import { NodeType, SyntaxNode, Tree } from '@lezer/common'
 import { syntaxTree } from '@codemirror/language'
 import {
   hasMouseDownEffect,
@@ -65,6 +65,7 @@ import { parseTheoremArguments } from '../../utils/tree-operations/theorems'
 import { IndicatorWidget } from './visual-widgets/indicator'
 import { TabularWidget } from './visual-widgets/tabular'
 import { nextSnippetField, pickedCompletion } from '@codemirror/autocomplete'
+import { currentAtomicRanges } from './current-atomic-ranges'
 import { skipPreambleWithCursor } from './skip-preamble-cursor'
 import { TableRenderingErrorWidget } from './visual-widgets/table-rendering-error'
 import { GraphicsWidget } from './visual-widgets/graphics'
@@ -145,6 +146,12 @@ function decorateArgumentBraces(
 const hasClosingBrace = (node: SyntaxNode) =>
   node.getChild('EnvNameGroup')?.getChild('CloseBrace')
 
+// The types of nodes that createDecorations has no use for: most of the nodes
+// in a document. Whether it has depends only on the type, and asking a node's
+// type for each name again, for every node after every key, is slow in a long
+// document.
+const undecoratedTypes = new WeakSet<NodeType>()
+
 const createDecorations = (
   state: EditorState,
   tree: Tree
@@ -189,7 +196,12 @@ const createDecorations = (
 
   tree.iterate({
     enter(nodeRef) {
-      if (nodeRef.node.type.is('Maketitle')) {
+      if (undecoratedTypes.has(nodeRef.type)) {
+        return
+      }
+
+      let matched = true
+      if (nodeRef.type.is('Maketitle')) {
         // end the preamble at \maketitle, if it's directly inside the document environment
         const parentEnvironment = ancestorOfNodeWithType(
           nodeRef.node,
@@ -198,35 +210,34 @@ const createDecorations = (
         if (parentEnvironment?.type.is('DocumentEnvironment')) {
           preamble.to = nodeRef.node.from
         }
-      } else if (nodeRef.node.type.is('DocumentEnvironment')) {
+      } else if (nodeRef.type.is('DocumentEnvironment')) {
         // only count the first instance of DocumentEnvironment
         if (!seenDocumentEnvironment) {
           preamble.to =
             nodeRef.node.getChild('Content')?.from ?? nodeRef.node.from
           seenDocumentEnvironment = true
         }
-      } else if (nodeRef.node.type.is('Title')) {
+      } else if (nodeRef.type.is('Title')) {
         const node = nodeRef.node.getChild('TextArgument')
         if (node) {
           const content = state.sliceDoc(node.from, node.to)
           preamble.title = { node, content }
           preamble.to = nodeRef.node.to
         }
-      } else if (nodeRef.node.type.is('Author')) {
+      } else if (nodeRef.type.is('Author')) {
         const node = nodeRef.node.getChild('TextArgument')
         if (node) {
           const content = state.sliceDoc(node.from, node.to)
           preamble.authors.push({ node, content })
           preamble.to = nodeRef.node.to
         }
-      } else if (
-        nodeRef.node.type.is('Affil') ||
-        nodeRef.node.type.is('Affiliation')
-      ) {
+      } else if (nodeRef.type.is('Affil') || nodeRef.type.is('Affiliation')) {
         const node = nodeRef.node.getChild('TextArgument')
         if (node) {
           preamble.to = nodeRef.node.to
         }
+      } else {
+        matched = false
       }
 
       if (nodeRef.type.is('$Environment')) {
@@ -561,7 +572,9 @@ const createDecorations = (
               return false
             }
             const sectionCtrlSeqNode = ancestorNode.getChild('$CtrlSeq')
-            if (!sectionCtrlSeqNode) {
+            // a sectioning command inside the title of another one, as in
+            // \section{One\subsection{Two}}, is not the start of that section
+            if (sectionCtrlSeqNode?.from !== nodeRef.from) {
               return false
             }
             const titleNode = argumentNode.getChild('LongArg')
@@ -1186,6 +1199,8 @@ const createDecorations = (
             }
           }
         }
+      } else if (!matched) {
+        undecoratedTypes.add(nodeRef.type)
       }
     },
   })
@@ -1295,6 +1310,12 @@ export const atomicDecorations: Extension = [
           preamble,
           previousTree: tree,
         }
+      } else if (tr.docChanged) {
+        // somebody else changed the text while the mouse is making a selection
+        value = {
+          ...value,
+          decorations: value.decorations.map(tr.changes),
+        }
       }
 
       return value
@@ -1302,7 +1323,7 @@ export const atomicDecorations: Extension = [
     provide(field) {
       return [
         EditorView.decorations.from(field, field => field.decorations),
-        EditorView.atomicRanges.from(field, value => () => value.decorations),
+        currentAtomicRanges(view => view.state.field(field).decorations),
         ViewPlugin.define(view => {
           return {
             update(update) {

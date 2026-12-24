@@ -20,7 +20,9 @@ describe('<UntrashProjectButton />', function () {
     renderWithProjectListContext(
       <UntrashProjectButtonTooltip project={trashedProject} />
     )
-    const btn = screen.getByRole('button', { name: 'Restore' })
+    const btn = screen.getByRole('button', {
+      name: `Restore: ${trashedProject.name}`,
+    })
     fireEvent.mouseOver(btn)
     await screen.findByRole('tooltip', { name: 'Restore' })
   })
@@ -29,7 +31,11 @@ describe('<UntrashProjectButton />', function () {
     renderWithProjectListContext(
       <UntrashProjectButtonTooltip project={archiveableProject} />
     )
-    expect(screen.queryByRole('button', { name: 'Restore' })).to.be.null
+    expect(
+      screen.queryByRole('button', {
+        name: `Restore: ${archiveableProject.name}`,
+      })
+    ).to.be.null
   })
 
   it('untrashes the project and updates the view data', async function () {
@@ -44,7 +50,9 @@ describe('<UntrashProjectButton />', function () {
     renderWithProjectListContext(
       <UntrashProjectButtonTooltip project={project} />
     )
-    const btn = screen.getByRole('button', { name: 'Restore' })
+    const btn = screen.getByRole('button', {
+      name: `Restore: ${project.name}`,
+    })
     fireEvent.click(btn)
 
     await waitFor(

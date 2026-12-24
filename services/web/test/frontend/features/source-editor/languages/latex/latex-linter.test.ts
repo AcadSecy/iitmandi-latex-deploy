@@ -814,4 +814,96 @@ describe('LatexLinter', function () {
       },
     ])
   })
+
+  describe('text that LaTeX does not read', function () {
+    const valid: Record<string, string> = {
+      'a comment environment':
+        '\\begin{comment}\n$ { \\begin{x}\n\\end{comment}\na',
+      'code in an environment of its own':
+        '\\lstnewenvironment{py}{}{}\n\\begin{py}\nd = {"a_b": 1  # $\n\\end{py}',
+      '\\newenvironment around \\verbatim':
+        '\\newenvironment{out}{\\verbatim}{\\endverbatim}\n\\begin{out}\n$ {\n\\end{out}',
+      'a file written with filecontents':
+        '\\begin{filecontents*}{a.csv}\nx_1,$\n\\end{filecontents*}',
+      '\\lstinline and \\verb': '\\lstinline|a_b{| and \\verb|50% {$|',
+      '\\iffalse up to its own \\fi':
+        '\\iffalse $ \\ifx a b { \\fi \\begin{x} \\fi\n\\section{A}',
+      'notes after the end of the document':
+        '\\begin{document}\na\n\\end{document}\n$ { \\begin{x}',
+      'LaTeX3 names':
+        '\\ExplSyntaxOn\n\\tl_new:N \\l_my_tl\n\\ExplSyntaxOff\na',
+      '_ with the underscore package': '\\usepackage[strings]{underscore}\na_b',
+      'a column in maths': '\\begin{tabular}{>{$}c<{$}}x_1\\end{tabular}',
+      '\\NewDocumentEnvironment':
+        '\\NewDocumentEnvironment{q}{O{} m}\n{\\begin{quote}#2}\n{\\end{quote}}',
+    }
+    for (const [name, text] of Object.entries(valid)) {
+      it(`should accept ${name}`, function () {
+        assert.deepEqual(Parse(text).errors, [])
+      })
+    }
+
+    it('should still find mistakes after it, in the right place', function () {
+      const text = '\\begin{comment}\n$ {\n\\end{comment}\n\\verb|%| a_b'
+      const { errors } = Parse(text)
+      assert.equal(errors.length, 1)
+      assert.equal(errors[0].startPos, text.indexOf('_'))
+      assert.equal(errors[0].row, 3)
+    })
+
+    it('should report an environment that is not closed', function () {
+      const { errors } = Parse('\\begin{lstlisting}\na = {}')
+      assert.equal(errors.length, 1)
+    })
+
+    it('should accept \\newenvironment and \\NewDocumentEnvironment wrapping \\begin{verbatim}', function () {
+      assert.deepEqual(
+        Parse(
+          '\\newenvironment{out}{\\begin{verbatim}}{\\end{verbatim}}\n\\begin{out}\n$ {\n\\end{out}'
+        ).errors,
+        []
+      )
+      assert.deepEqual(
+        Parse(
+          '\\NewDocumentEnvironment{out}{}{\\begin{verbatim}}{\\end{verbatim}}\n\\begin{out}\n$ {\n\\end{out}'
+        ).errors,
+        []
+      )
+    })
+
+    it('should not treat \\end{document} inside a definition as the end of the document', function () {
+      const text =
+        '\\newcommand{\\stopnow}{\\end{document}}\n\\begin{document}\na_b\n\\end{document}'
+      const { errors } = Parse(text)
+      assert.equal(errors.length, 1)
+      assert.equal(errors[0].startPos, text.indexOf('_'))
+    })
+
+    it('should ignore a commented-out \\ExplSyntaxOff', function () {
+      const text =
+        '\\ExplSyntaxOn\n% \\ExplSyntaxOff\n\\tl_new:N \\l_my_tl\n\\ExplSyntaxOff\na'
+      assert.deepEqual(Parse(text).errors, [])
+    })
+
+    it('should still check text after \\lstinline or \\mintinline delimited by %', function () {
+      for (const snippet of [
+        '\\lstinline%a_b% c_d',
+        '\\mintinline{python}%a_b% c_d',
+      ]) {
+        const { errors } = Parse(snippet)
+        assert.equal(errors.length, 1, snippet)
+        assert.equal(errors[0].startPos, snippet.lastIndexOf('_'), snippet)
+      }
+    })
+
+    it('should ignore a commented-out underscore package or verbatim definition', function () {
+      assert.equal(Parse('% \\usepackage{underscore}\na_b').errors.length, 1)
+      assert.equal(
+        Parse(
+          '% \\lstnewenvironment{center}{}{}\n\\begin{center}a_b\\end{center}'
+        ).errors.length,
+        1
+      )
+    })
+  })
 })

@@ -280,10 +280,14 @@ export function findEquationTarget(state: EditorState): EquationTarget {
     : newTarget(state, head, head)
 }
 
+// A trailing lone backslash (a space, "\ ") would turn what follows it, such as
+// the closing delimiter, into another command
+const closed = (latex: string) =>
+  /(^|[^\\])(\\\\)*\\$/.test(latex) ? `${latex} ` : latex
+
 /** Wrap LaTeX in inline \( \) or display \[ \] delimiters */
 export function wrapMath(latex: string, style: MathStyle) {
-  // A trailing lone backslash would turn the closing delimiter into "\\"
-  const body = /(^|[^\\])(\\\\)*\\$/.test(latex) ? `${latex} ` : latex
+  const body = closed(latex)
   return style === 'display' ? `\\[${body}\\]` : `\\(${body}\\)`
 }
 
@@ -298,6 +302,7 @@ export function equationChange(
     target.kind === 'math' ||
     (target.kind === 'container' && style === target.style)
   if (inPlace) {
+    latex = closed(latex)
     const shift = latex.length - (target.contentTo - target.contentFrom)
     return {
       from: target.contentFrom,
@@ -319,18 +324,4 @@ export function equationChange(
     insert,
     cursor: target.from + insert.length - after.length,
   }
-}
-
-/**
- * MathLive marks the empty slots of a fraction, root, etc. with
- * \placeholder{}, which is not LaTeX. Drop them; after ^ or _ an empty group
- * keeps the LaTeX valid. Pairs of backslashes (line breaks) are skipped so
- * that only real commands match.
- */
-export function withoutPlaceholders(latex: string) {
-  return latex.replace(
-    /\\\\|([\^_]?)\\placeholder\{\}/g,
-    (match, script: string | undefined) =>
-      match === '\\\\' ? match : script ? `${script}{}` : ''
-  )
 }

@@ -4,6 +4,7 @@ import {
   forwardRef,
   useState,
   useCallback,
+  useRef,
 } from 'react'
 import {
   OverlayTrigger,
@@ -53,14 +54,31 @@ function OLTooltip({
 }: OLTooltipProps) {
   const [show, setShow] = useState(false)
 
+  // Once the button is pressed the tooltip stays away, also when a dialog that
+  // it opened gives the focus back, until the pointer or the Tab key returns.
+  const dismissedRef = useRef(false)
+
+  const handleToggle = useCallback((nextShow: boolean) => {
+    if (!nextShow || !dismissedRef.current) {
+      setShow(nextShow)
+    }
+  }, [])
+
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
-      if (show && e.key === 'Escape') {
-        setShow(false)
-        e.stopPropagation()
+      if (e.key === 'Tab') {
+        dismissedRef.current = false
+      } else if (e.key === 'Escape') {
+        if (overlayProps?.trigger !== 'click') {
+          dismissedRef.current = true
+        }
+        if (show) {
+          setShow(false)
+          e.stopPropagation()
+        }
       }
     },
-    [show, setShow]
+    [show, overlayProps?.trigger]
   )
 
   useEffect(() => {
@@ -78,7 +96,12 @@ function OLTooltip({
     if (e.currentTarget instanceof HTMLElement) {
       e.currentTarget.blur()
     }
+    dismissedRef.current = true
     setShow(false)
+  }
+
+  const handleMouseEnter = () => {
+    dismissedRef.current = false
   }
 
   const delay = overlayProps?.delay
@@ -104,12 +127,16 @@ function OLTooltip({
       delay={{ show: delayShow, hide: delayHide }}
       placement={overlayProps?.placement || 'top'}
       show={hidden ? false : show}
-      onToggle={hidden ? undefined : setShow}
+      onToggle={hidden ? undefined : handleToggle}
     >
       {overlayProps?.trigger === 'click'
         ? children
         : cloneElement(children, {
             onClick: callFnsInSequence(children.props.onClick, hideTooltip),
+            onMouseEnter: callFnsInSequence(
+              children.props.onMouseEnter,
+              handleMouseEnter
+            ),
           })}
     </OverlayTrigger>
   )

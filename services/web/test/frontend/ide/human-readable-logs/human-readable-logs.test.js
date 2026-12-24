@@ -228,4 +228,10 @@ describe('HumanReadableLogs', function () {
         .to.exist
     })
   })
+
+  describe('Runaway argument', function () {
+    it('Explains the runaway argument error', function () {
+      expect(HumanReadableLogsHints.hint_runaway).to.exist
+    })
+  })
 })

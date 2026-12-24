@@ -73,9 +73,8 @@ $text-page-width: 60ch;
 
   @include media-breakpoint-up(lg) {
     display: grid;
-    grid-template-columns: 256px minmax(0, $text-page-width);
+    grid-template-columns: 256px minmax(0, 1fr);
     column-gap: var(--spacing-13);
-    justify-content: center;
     max-width: none;
   }
 
@@ -160,6 +159,33 @@ $text-page-width: 60ch;
 }
 
 .help-article {
+  // Each section runs in two columns under its heading, to keep lines short
+  @include media-breakpoint-up(xxl) {
+    columns: 2;
+    column-gap: var(--spacing-11);
+
+    > h1,
+    > h2,
+    > h1 + p,
+    > .help-question {
+      column-span: all;
+    }
+
+    > .help-question > :not(summary) {
+      max-width: $text-page-width;
+    }
+
+    > h3 {
+      break-after: avoid;
+    }
+
+    p,
+    li,
+    pre {
+      break-inside: avoid;
+    }
+  }
+
   li + li {
     margin-top: var(--spacing-03);
   }

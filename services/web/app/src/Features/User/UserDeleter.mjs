@@ -3,6 +3,7 @@ import logger from '@overleaf/logger'
 import Settings from '@overleaf/settings'
 import { User } from '../../models/User.mjs'
 import { DeletedUser } from '../../models/DeletedUser.mjs'
+import { Tag } from '../../models/Tag.mjs'
 import { UserAuditLogEntry } from '../../models/UserAuditLogEntry.mjs'
 import ProjectDeleter from '../Project/ProjectDeleter.mjs'
 import SubscriptionHandler from '../Subscription/SubscriptionHandler.mjs'
@@ -12,6 +13,7 @@ import UserMembershipsHandler from '../UserMembership/UserMembershipsHandler.mjs
 import UserSessionsManager from './UserSessionsManager.mjs'
 import UserAuditLogHandler from './UserAuditLogHandler.mjs'
 import InstitutionsAPI from '../Institutions/InstitutionsAPI.mjs'
+import { db, ObjectId } from '../../infrastructure/mongodb.mjs'
 import Modules from '../../infrastructure/Modules.mjs'
 import Errors from '../Errors/Errors.js'
 import OnboardingDataCollectionManager from '../OnboardingDataCollection/OnboardingDataCollectionManager.mjs'
@@ -93,14 +95,20 @@ async function deleteMongoUser(userId) {
 async function expireDeletedUser(userId) {
   logger.info({ userId }, 'expiring deleted user')
   try {
+    const deletedUser = await DeletedUser.findOne({
+      'deleterData.deletedUserId': userId,
+    }).exec()
+    if (!deletedUser) {
+      throw new Errors.NotFoundError('no deleted user found')
+    }
     logger.info({ userId }, 'firing expireDeletedUser hook')
     await Modules.promises.hooks.fire('expireDeletedUser', userId)
     logger.info({ userId }, 'removing deleted user onboarding data')
     await OnboardingDataCollectionManager.deleteOnboardingDataCollection(userId)
+    logger.info({ userId }, 'removing tags and notifications of deleted user')
+    await Tag.deleteMany({ user_id: userId.toString() }).exec()
+    await db.notifications.deleteMany({ user_id: new ObjectId(userId) })
     logger.info({ userId }, 'redacting PII from the deleted user record')
-    const deletedUser = await DeletedUser.findOne({
-      'deleterData.deletedUserId': userId,
-    }).exec()
     deletedUser.user = undefined
     deletedUser.deleterData.deleterIpAddress = undefined
     await deletedUser.save()

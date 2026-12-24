@@ -6,6 +6,7 @@ import {
   storePastedContent,
 } from './pasted-content'
 import { debugConsole } from '@/utils/debugging'
+import { escapeLatex } from '../../utils/escape-latex'
 import {
   isBlockContainingElement,
   isBlockElement,
@@ -126,13 +127,8 @@ const findCodeContainingElement = (documentElement: HTMLElement) => {
     return result
   }
 
-  // a pre element with "monospace" somewhere in the font family
-  result = documentElement.querySelector<HTMLPreElement>('pre')
-  if (result?.style.fontFamily.includes('monospace')) {
-    return result
-  }
-
-  return null
+  // text that is laid out already, such as a .bib or .tex file in a browser
+  return documentElement.querySelector<HTMLPreElement>('pre')
 }
 
 // return true if the text content of the first <code> element
@@ -170,6 +166,11 @@ const htmlToLaTeX = (bodyElement: HTMLElement) => {
   let before: string | null = null
   let after: string | null = null
 
+  processFormulas(bodyElement)
+
+  // formatting can't go across paragraphs in LaTeX
+  splitFormattingAtBlocks(bodyElement)
+
   // repeat until the content stabilises
   do {
     before = bodyElement.textContent
@@ -183,11 +184,17 @@ const htmlToLaTeX = (bodyElement: HTMLElement) => {
     after = bodyElement.textContent
   } while (before !== after)
 
+  // pre-process what a table cell can't hold
+  processTableCells(bodyElement)
+
   // pre-process table elements
   processTables(bodyElement)
 
   // pre-process lists
   processLists(bodyElement)
+
+  // keep the text of neighbouring blocks apart
+  separateBlocks(bodyElement)
 
   // protect special characters in non-LaTeX text nodes
   protectSpecialCharacters(bodyElement)
@@ -252,7 +259,7 @@ const processWhitespaceInBlocks = (documentElement: HTMLElement) => {
     documentElement,
     NodeFilter.SHOW_ELEMENT,
     node =>
-      isElementNode(node) && isElementContainingCode(node)
+      isElementNode(node) && isFinishedText(node)
         ? NodeFilter.FILTER_REJECT
         : NodeFilter.FILTER_ACCEPT
   )
@@ -282,14 +289,15 @@ const processWhitespaceInBlocks = (documentElement: HTMLElement) => {
 const normaliseWhitespace = (documentElement: HTMLElement) => {
   const walker = document.createTreeWalker(
     documentElement,
-    NodeFilter.SHOW_TEXT,
+    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
     node =>
-      isElementNode(node) && isElementContainingCode(node)
+      isElementNode(node) && isFinishedText(node)
         ? NodeFilter.FILTER_REJECT
         : NodeFilter.FILTER_ACCEPT
   )
 
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!isTextNode(node)) continue
     const text = node.textContent
     if (text !== null) {
       if (/^\s+$/.test(text)) {
@@ -303,32 +311,20 @@ const normaliseWhitespace = (documentElement: HTMLElement) => {
   }
 }
 
-// TODO: negative lookbehind once Safari supports it
-const specialCharacterRegExp = /(^|[^\\])([#$%&~_^\\{}])/g
-
-const specialCharacterReplacer = (
-  _match: string,
-  prefix: string,
-  char: string
-) => {
-  if (char === '\\') {
-    // convert `\` to `\textbackslash{}`, preserving subsequent whitespace
-    char = 'textbackslash{}'
-  }
-
-  return `${prefix}\\${char}`
-}
-
 const isElementContainingCode = (element: HTMLElement) =>
   element.nodeName === 'CODE' ||
   (element.nodeName === 'PRE' && element.style.fontFamily.includes('monospace'))
+
+// code, and formulas that are LaTeX already
+const isFinishedText = (element: HTMLElement) =>
+  isElementContainingCode(element) || !!element.dataset.olFormula
 
 const protectSpecialCharacters = (documentElement: HTMLElement) => {
   const walker = document.createTreeWalker(
     documentElement,
     NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
     node =>
-      isElementNode(node) && isElementContainingCode(node)
+      isElementNode(node) && isFinishedText(node)
         ? NodeFilter.FILTER_REJECT
         : NodeFilter.FILTER_ACCEPT
   )
@@ -337,11 +333,7 @@ const protectSpecialCharacters = (documentElement: HTMLElement) => {
     if (isTextNode(node)) {
       const text = node.textContent
       if (text) {
-        // replace non-backslash-prefixed characters
-        node.textContent = text.replaceAll(
-          specialCharacterRegExp,
-          specialCharacterReplacer
-        )
+        node.textContent = escapeLatex(text)
       }
     }
   }
@@ -410,11 +402,216 @@ const protectUrlCharacters = (url: string) => {
   })
 }
 
+const isSingleBraceGroup = (text: string) => {
+  if (!text.startsWith('{') || !text.endsWith('}')) return false
+  let depth = 0
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]
+    if (char === '\\') {
+      i++
+    } else if (char === '{') {
+      depth++
+    } else if (char === '}') {
+      depth--
+      if (depth === 0) return i === text.length - 1
+    }
+  }
+  return false
+}
+
+const stripFormulaComments = (latex: string) =>
+  latex
+    .split('\n')
+    .map(line => {
+      for (let i = 0; i < line.length; i++) {
+        if (line[i] === '\\') {
+          i++
+        } else if (line[i] === '%') {
+          return line.slice(0, i)
+        }
+      }
+      return line
+    })
+    .join('\n')
+
+/**
+ * A formula of KaTeX, MathJax or Wikipedia holds the same formula several
+ * times, for the eye and for screen readers, and often the LaTeX it was
+ * written in. Only the LaTeX is wanted here.
+ */
+const processFormulas = (documentElement: HTMLElement) => {
+  for (const source of documentElement.querySelectorAll(
+    'annotation[encoding="application/x-tex"]'
+  )) {
+    const raw = source.textContent?.trim() ?? ''
+    const unwrapped = isSingleBraceGroup(raw)
+      ? raw.replace(/^\{\\(?:displaystyle|textstyle) ([^]*)\}$/, '$1')
+      : raw
+    // comments and empty lines break a formula once flattened onto one line
+    const latex = stripFormulaComments(unwrapped)
+      .replace(/\s*\n\s*/g, ' ')
+      .trim()
+    const inline =
+      source.closest('.katex, mjx-container, .mwe-math-element') ??
+      source.closest('math')
+    if (!latex || !inline) continue
+    const formula = inline.closest('.katex-display') ?? inline
+    const isDisplay =
+      formula.matches(
+        '.katex-display, mjx-container[display="true"], .mwe-math-element-block'
+      ) || source.closest('math')?.getAttribute('display') === 'block'
+    const text = document.createElement('span')
+    text.dataset.olFormula = 'true'
+    if (/^\\begin\{(align|alignat|equation|gather|multline)\*?\}/.test(latex)) {
+      text.textContent = latex
+    } else {
+      text.textContent = isDisplay ? `\\[${latex}\\]` : `\\(${latex}\\)`
+    }
+    formula.replaceWith(text)
+  }
+}
+
+const formattingSelector = 'a,b,em,i,span,strong,sub,sup'
+
+const isBreak = (node: Node) => isBlockElement(node) || node.nodeName === 'BR'
+
+/**
+ * Closes formatting before each block or line break inside it and opens it
+ * again after, so that <b><p>one</p><p>two</p></b> becomes
+ * <p><b>one</b></p><p><b>two</b></p>.
+ */
+const splitFormattingAtBlocks = (documentElement: HTMLElement) => {
+  // Bold or italic set in the style of a block that holds other blocks
+  for (const element of documentElement.querySelectorAll<HTMLElement>(
+    '[style]'
+  )) {
+    if (isBlockElement(element) && [...element.childNodes].some(isBreak)) {
+      const { fontWeight, fontStyle } = element.style
+      const isBold = fontWeight === 'bold' || parseInt(fontWeight) >= 700
+      const isItalic = fontStyle === 'italic'
+      if (!isBold && !isItalic) continue
+      const formatting = document.createElement('span')
+      if (isBold) {
+        formatting.style.fontWeight = fontWeight
+        element.style.fontWeight = ''
+      }
+      if (isItalic) {
+        formatting.style.fontStyle = fontStyle
+        element.style.fontStyle = ''
+      }
+      formatting.append(...element.childNodes)
+      element.append(formatting)
+    }
+  }
+
+  const split = (element: HTMLElement) => {
+    const isSplit = [...element.childNodes].some(isBreak)
+    if (!isSplit) return
+    let run: HTMLElement | null = null
+    for (const child of [...element.childNodes]) {
+      if (child.nodeName === 'BR' || child.nodeName === 'PRE') {
+        run = null
+        element.before(child)
+      } else if (isBlockElement(child)) {
+        run = null
+        const inner = element.cloneNode(false) as HTMLElement
+        inner.append(...child.childNodes)
+        child.append(inner)
+        element.before(child)
+        split(inner)
+      } else {
+        if (!run) {
+          run = element.cloneNode(false) as HTMLElement
+          element.before(run)
+        }
+        run.append(child)
+      }
+    }
+    element.remove()
+  }
+
+  // the innermost first, so that a break moves out one level at a time
+  const elements = [
+    ...documentElement.querySelectorAll<HTMLElement>(formattingSelector),
+  ].reverse()
+  for (const element of elements) {
+    if (!element.closest('pre')) split(element)
+  }
+}
+
+/** Writes what is a block in a cell as text: a cell holds one paragraph */
+const processTableCells = (documentElement: HTMLElement) => {
+  for (const table of [
+    ...documentElement.querySelectorAll('td table, th table'),
+  ].reverse()) {
+    const text = document.createElement('span')
+    for (const cell of table.querySelectorAll('caption, td, th')) {
+      if (text.hasChildNodes()) text.append(' ')
+      text.append(...cell.childNodes)
+    }
+    table.replaceWith(' ', text, ' ')
+  }
+  for (const list of [
+    ...documentElement.querySelectorAll('td ol, td ul, th ol, th ul'),
+  ].reverse()) {
+    const text = document.createElement('span')
+    const items = [...list.children].filter(child => child.nodeName === 'LI')
+    items.forEach((item, index) => {
+      if (index > 0) text.append(' ')
+      if (items.length > 1) {
+        text.append(list.nodeName === 'OL' ? `${index + 1}. ` : '• ')
+      }
+      text.append(...item.childNodes)
+    })
+    list.replaceWith(' ', text, ' ')
+  }
+  for (const lineBreak of documentElement.querySelectorAll(
+    'caption br, td br, th br, h1 br, h2 br, h3 br, h4 br, h5 br'
+  )) {
+    lineBreak.replaceWith(' ')
+  }
+}
+
+// blocks that are written without anything around them
+const plainBlockSelector =
+  'address,article,aside,dd,div,dt,figcaption,figure,footer,header,main,p,pre,section'
+
+const siblingWithContent = (
+  element: HTMLElement,
+  direction: 'previousSibling' | 'nextSibling'
+) => {
+  let sibling = element[direction]
+  while (sibling && !sibling.textContent?.trim()) sibling = sibling[direction]
+  return sibling
+}
+
+/** Separates blocks from the text before and after them */
+const separateBlocks = (documentElement: HTMLElement) => {
+  for (const element of documentElement.querySelectorAll<HTMLElement>(
+    plainBlockSelector
+  )) {
+    if (!hasContent(element) || element.dataset.olListItem) continue
+    const separator = element.closest('caption,td,th') ? ' ' : '\n\n'
+    const previous = siblingWithContent(element, 'previousSibling')
+    // loose text with a space before a paragraph stays on its line
+    const isApart =
+      element.nodeName === 'P' && /\s$/.test(previous?.textContent ?? '')
+    if (previous && !(isTextNode(previous) && isApart)) {
+      element.before(separator)
+    }
+    const next = siblingWithContent(element, 'nextSibling')
+    if (next && !isBlockElement(next)) {
+      element.after(separator)
+    }
+  }
+}
+
 const processLists = (element: HTMLElement) => {
   for (const list of element.querySelectorAll('ol,ul')) {
     // if the list has only one item, replace the list with an element containing the contents of the item
     if (list.childElementCount === 1) {
       const div = document.createElement('div')
+      div.dataset.olListItem = 'true'
       div.append(...list.firstElementChild!.childNodes)
       list.before('\n', div, '\n')
       list.remove()
@@ -686,6 +883,49 @@ const isListOrListItemElement = (
 
 const listNodeNames = ['OL', 'UL']
 
+// Characters to put around \\verb, the first that is not in the code is used
+const verbDelimiters = ['|', '!', '+', '/', '"', '=', '@']
+
+const verbDelimiter = (code: string) =>
+  /[\r\n]/.test(code)
+    ? undefined
+    : verbDelimiters.find(char => !code.includes(char))
+
+const inlineCode = (element: HTMLElement) => {
+  const delimiter = verbDelimiter(element.textContent ?? '')!
+  return { start: `\\verb${delimiter}`, end: delimiter }
+}
+
+// \\verb can't be used in the argument of another command
+const isInsideArgument = (element: HTMLElement) => {
+  if (
+    element.parentElement?.closest(
+      'a,b,caption,em,h1,h2,h3,h4,h5,h6,i,strong,sub,sup,[style*="font-weight"],[style*="font-style"],[colspan],[rowspan]'
+    )
+  ) {
+    return true
+  }
+  for (
+    let ancestor = element.parentElement;
+    ancestor;
+    ancestor = ancestor.parentElement
+  ) {
+    const { verticalAlign } = ancestor.style
+    if (verticalAlign === 'super' || verticalAlign === 'sub') {
+      return true
+    }
+  }
+  return false
+}
+
+const useTexttt = (element: HTMLElement) =>
+  isInsideArgument(element) ||
+  verbDelimiter(element.textContent ?? '') === undefined
+
+/** An optional argument is read after \\item and \\\\, unless a group is first */
+const protectStart = (element: HTMLElement) =>
+  /^\s*[[*]/.test(element.textContent ?? '') ? '{}' : ''
+
 const selectors = [
   createSelector({
     selector: 'b',
@@ -760,7 +1000,13 @@ const selectors = [
   }),
   createSelector({
     selector: 'a',
-    match: element => !!element.href && hasContent(element),
+    // a link to a place in the page it was copied from leads nowhere, and
+    // code/verbatim blocks cannot contain \href
+    match: element =>
+      !!element.href &&
+      !element.getAttribute('href')?.startsWith('#') &&
+      !element.closest('code,pre') &&
+      hasContent(element),
     start: (element: HTMLAnchorElement) => {
       const url = protectUrlCharacters(element.href)
       return `\\href{${url}}{`
@@ -806,9 +1052,26 @@ const selectors = [
   createSelector({
     selector: 'code',
     match: element =>
-      element.parentElement?.nodeName !== 'PRE' && hasContent(element),
-    start: () => `\\verb|`,
-    end: () => `|`,
+      element.parentElement?.nodeName !== 'PRE' &&
+      useTexttt(element) &&
+      hasContent(element),
+    start: element => {
+      element.dataset.olTexttt = 'true'
+      const text = (element.textContent ?? '').replace(/\s*\n\s*/g, ' ')
+      element.textContent = escapeLatex(text)
+      return '\\texttt{'
+    },
+    end: () => '}',
+  }),
+  createSelector({
+    selector: 'code',
+    match: element =>
+      element.parentElement?.nodeName !== 'PRE' &&
+      !element.dataset.olTexttt &&
+      !useTexttt(element) &&
+      hasContent(element),
+    start: element => inlineCode(element).start,
+    end: element => inlineCode(element).end,
   }),
   createSelector({
     selector: 'pre > code',
@@ -866,10 +1129,11 @@ const selectors = [
   createSelector({
     selector: 'tr > td, tr > th',
     start: (element: HTMLTableCellElement) => {
-      let output = ''
+      let output = element.previousElementSibling ? '' : protectStart(element)
       const colspan = element.getAttribute('colspan')
       if (colspan && Number(colspan) > 1) {
-        output += startMulticolumn(element)
+        // it has to be the first thing in the cell
+        output = startMulticolumn(element)
       }
       // NOTE: multirow is nested inside multicolumn
       const rowspan = element.getAttribute('rowspan')
@@ -922,7 +1186,7 @@ const selectors = [
   createSelector({
     selector: 'li',
     start: element => {
-      return `\n${listIndent(element.parentElement)}${indentUnit}\\item `
+      return `\n${listIndent(element.parentElement)}${indentUnit}\\item ${protectStart(element)}`
     },
   }),
   createSelector({
@@ -933,8 +1197,13 @@ const selectors = [
         return false
       }
 
-      // inside lists and tables, must precede another paragraph
-      if (element.closest('li') || element.closest('table')) {
+      // inside tables, a cell holds one paragraph
+      if (element.closest('table')) {
+        return false
+      }
+
+      // inside lists, must precede another paragraph
+      if (element.closest('li')) {
         return element.nextElementSibling?.nodeName === 'P'
       }
 

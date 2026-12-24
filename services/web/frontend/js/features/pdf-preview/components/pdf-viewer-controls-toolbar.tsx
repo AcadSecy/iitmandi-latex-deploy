@@ -1,9 +1,8 @@
-import { memo, useCallback, useState } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import PdfPageNumberControl from './pdf-page-number-control'
 import PdfZoomButtons from './pdf-zoom-buttons'
 import PdfZoomDropdown from './pdf-zoom-dropdown'
-import { useResizeObserver } from '@/shared/hooks/use-resize-observer'
 import PdfViewerControlsMenuButton from './pdf-viewer-controls-menu-button'
 import { useDetachCompileContext as useCompileContext } from '../../../shared/context/detach-compile-context'
 import { useCommandProvider } from '@/features/ide-react/hooks/use-command-provider'
@@ -11,6 +10,8 @@ import { useTranslation } from 'react-i18next'
 import { useLayoutContext } from '@/shared/context/layout-context'
 import { PdfHybridThemeButton } from './pdf-hybrid-theme-button'
 import PdfBookmarksButton from './pdf-bookmarks-button'
+import PdfBookmarksPanel from './pdf-bookmarks-panel'
+import { usePdfToolbarContext } from './pdf-preview-provider'
 import type PDFJSWrapper from '../util/pdf-js-wrapper'
 
 type PdfViewerControlsToolbarProps = {
@@ -37,23 +38,91 @@ function PdfViewerControlsToolbar({
   pdfJsWrapper,
 }: PdfViewerControlsToolbarProps) {
   const { t } = useTranslation()
-  const { showLogs } = useCompileContext()
+  const {
+    showLogs,
+    activeOverallTheme,
+    pdfViewer,
+    darkModePdf,
+    setDarkModePdf,
+  } = useCompileContext()
+  const {
+    toolbarMode,
+    useSmallControls,
+    controlsContainer,
+    overflowTriggerRef,
+    setViewerControls,
+  } = usePdfToolbarContext()
+  const [bookmarksOpen, setBookmarksOpen] = useState(false)
+  const bookmarksPanelId = useId()
 
-  const toolbarControlsElement = document.querySelector('#toolbar-pdf-controls')
+  useEffect(() => {
+    if (!pdfJsWrapper) {
+      setBookmarksOpen(false)
+    }
+  }, [pdfJsWrapper])
 
-  const [availableWidth, setAvailableWidth] = useState<number>(1000)
-
-  const handleResize = useCallback(
-    (element: Element) => {
-      setAvailableWidth((element as HTMLElement).offsetWidth)
-    },
-    [setAvailableWidth]
+  const toggleBookmarks = useCallback(
+    () => setBookmarksOpen(value => !value),
+    []
   )
-
-  const { elementRef: pdfControlsRef } = useResizeObserver(handleResize)
+  const closeBookmarks = useCallback(() => {
+    setBookmarksOpen(false)
+    if (toolbarMode !== 'full') {
+      overflowTriggerRef.current?.focus()
+    }
+  }, [overflowTriggerRef, toolbarMode])
+  const toggleDarkMode = useCallback(
+    () => setDarkModePdf(!darkModePdf),
+    [darkModePdf, setDarkModePdf]
+  )
+  const canInvertColors = activeOverallTheme === 'dark' && pdfViewer === 'pdfjs'
 
   const { view: ideView, pdfLayout } = useLayoutContext()
   const editorOnly = ideView !== 'pdf' && pdfLayout === 'flat'
+
+  const overflowState = useMemo(
+    () => ({
+      hasBookmarks: Boolean(pdfJsWrapper),
+      bookmarksOpen,
+      bookmarksPanelId,
+      toggleBookmarks,
+      canInvertColors,
+      darkModePdf: Boolean(darkModePdf),
+      toggleDarkMode,
+      requestPresentationMode,
+      setZoom,
+      rawScale,
+      setPage,
+      page,
+      totalPages,
+      savePageImage,
+    }),
+    [
+      pdfJsWrapper,
+      bookmarksOpen,
+      bookmarksPanelId,
+      toggleBookmarks,
+      canInvertColors,
+      darkModePdf,
+      toggleDarkMode,
+      requestPresentationMode,
+      setZoom,
+      rawScale,
+      setPage,
+      page,
+      totalPages,
+      savePageImage,
+    ]
+  )
+
+  useEffect(() => {
+    if (showLogs) {
+      setViewerControls(null)
+      return
+    }
+    setViewerControls(overflowState)
+    return () => setViewerControls(null)
+  }, [overflowState, setViewerControls, showLogs])
 
   useCommandProvider(() => {
     if (editorOnly) {
@@ -89,22 +158,63 @@ function PdfViewerControlsToolbar({
     ]
   }, [t, requestPresentationMode, setZoom, editorOnly])
 
-  if (!toolbarControlsElement) {
+  if (!controlsContainer || showLogs) {
     return null
   }
 
-  if (showLogs) {
-    return null
+  const viewerElement = pdfJsWrapper?.container.parentElement
+  const bookmarksPanelPortal =
+    toolbarMode !== 'full' &&
+    bookmarksOpen &&
+    pdfJsWrapper &&
+    viewerElement &&
+    createPortal(
+      <PdfBookmarksPanel
+        id={bookmarksPanelId}
+        pdfJsWrapper={pdfJsWrapper}
+        onClose={closeBookmarks}
+      />,
+      viewerElement
+    )
+
+  if (toolbarMode === 'narrow') {
+    return <>{bookmarksPanelPortal}</>
   }
 
-  const InnerControlsComponent =
-    availableWidth >= 360
-      ? PdfViewerControlsToolbarFull
-      : PdfViewerControlsToolbarSmall
+  if (toolbarMode === 'compact') {
+    return (
+      <>
+        {createPortal(
+          <div className="pdfjs-viewer-controls">
+            <PdfZoomDropdown
+              requestPresentationMode={requestPresentationMode}
+              rawScale={rawScale}
+              setZoom={setZoom}
+              savePageImage={savePageImage}
+            />
+          </div>,
+          controlsContainer
+        )}
+        {bookmarksPanelPortal}
+      </>
+    )
+  }
+
+  const InnerControlsComponent = useSmallControls
+    ? PdfViewerControlsToolbarSmall
+    : PdfViewerControlsToolbarFull
 
   return createPortal(
-    <div className="pdfjs-viewer-controls" ref={pdfControlsRef}>
-      {pdfJsWrapper && <PdfBookmarksButton pdfJsWrapper={pdfJsWrapper} />}
+    <div className="pdfjs-viewer-controls">
+      {pdfJsWrapper && (
+        <PdfBookmarksButton
+          pdfJsWrapper={pdfJsWrapper}
+          panelId={bookmarksPanelId}
+          open={bookmarksOpen}
+          onToggle={toggleBookmarks}
+          onClose={closeBookmarks}
+        />
+      )}
       <InnerControlsComponent
         requestPresentationMode={requestPresentationMode}
         setZoom={setZoom}
@@ -116,8 +226,7 @@ function PdfViewerControlsToolbar({
         savePageImage={savePageImage}
       />
     </div>,
-
-    toolbarControlsElement
+    controlsContainer
   )
 }
 

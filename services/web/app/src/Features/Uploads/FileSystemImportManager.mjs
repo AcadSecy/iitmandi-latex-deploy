@@ -197,7 +197,10 @@ async function importFile(fsPath, projectPath) {
   if (binary) {
     return new FileImport(projectPath, fsPath)
   } else {
-    const content = await fs.promises.readFile(fsPath, encoding)
+    const content = FileTypeManager.decode(
+      await fs.promises.readFile(fsPath),
+      encoding
+    )
     // Handle Unix, DOS and classic Mac newlines
     const lines = content.split(/\r\n|\n|\r/)
     return new DocImport(projectPath, lines)

@@ -38,10 +38,20 @@ const SPACING_COMMANDS: Record<Spacing, string> = {
   double: 'doublespacing',
 }
 
+// memoir has its own commands and keeps setspace from being loaded
+const MEMOIR_SPACING_COMMANDS: Record<Spacing, string> = {
+  single: 'SingleSpacing',
+  onehalf: 'OnehalfSpacing',
+  double: 'DoubleSpacing',
+}
+
 const SPACING_BY_COMMAND: Record<string, Spacing> = {
   singlespacing: 'single',
   onehalfspacing: 'onehalf',
   doublespacing: 'double',
+  SingleSpacing: 'single',
+  OnehalfSpacing: 'onehalf',
+  DoubleSpacing: 'double',
 }
 
 // geometry options that set the margins or the size of the text area
@@ -157,6 +167,8 @@ type Macro = {
   end: number
   opt: Arg | null
   args: Arg[]
+  /** Whether it is in one branch of a conditional, so it may not run */
+  conditional: boolean
 }
 
 // How many mandatory arguments to read for each command the parser looks at
@@ -173,6 +185,9 @@ const ARG_COUNTS: Record<string, number> = {
   singlespacing: 0,
   onehalfspacing: 0,
   doublespacing: 0,
+  SingleSpacing: 0,
+  OnehalfSpacing: 0,
+  DoubleSpacing: 0,
 }
 
 /**
@@ -251,7 +266,11 @@ function readGroup(
   }
 }
 
-function parseMacro(masked: string, name: string, start: number): Macro | null {
+function parseMacro(
+  masked: string,
+  name: string,
+  start: number
+): Omit<Macro, 'conditional'> | null {
   let pos = start + 1 + name.length
   let opt: Arg | null = null
   const args: Arg[] = []
@@ -293,7 +312,90 @@ type Parsed = {
   masked: string
   /** Where \begin{document} starts */
   preambleEnd: number
+  /** The commands at the top level, not those inside braces */
   macros: Macro[]
+  /** Every package load, also inside braces */
+  packageLoads: Macro[]
+  blocks: Block[]
+}
+
+/** A command's arguments or a conditional: nothing may be inserted inside */
+type Block = { start: number; end: number; type: 'braces' | 'conditional' }
+
+// The outermost braces and conditionals of the preamble. Braces that follow
+// one another, as the two parts of \newenvironment do, are one block.
+function findBlocks(masked: string, preambleEnd: number): Block[] {
+  const braces: Block[] = []
+  const conditionals: Block[] = []
+  const ifs: number[] = []
+  const token = /\\([a-zA-Z@]+)|\\[^]|[{}]/g
+  let depth = 0
+  let open = 0
+  let match: RegExpExecArray | null
+  while ((match = token.exec(masked)) && match.index < preambleEnd) {
+    const { index } = match
+    const name = match[1]
+    if (match[0] === '{') {
+      if (depth++ === 0) open = index
+    } else if (match[0] === '}') {
+      if (depth > 0 && --depth === 0) {
+        const previous = braces[braces.length - 1]
+        if (
+          previous &&
+          /^(?:\s|\[[^\]{}]*\])*$/.test(masked.slice(previous.end, open))
+        ) {
+          previous.end = index + 1
+        } else {
+          braces.push({ start: open, end: index + 1, type: 'braces' })
+        }
+      }
+    } else if (depth === 0 && name === 'newif') {
+      // \newif\ifdraft declares a conditional, it does not start one
+      const declared = /\s*\\[a-zA-Z@]+/y
+      declared.lastIndex = token.lastIndex
+      if (declared.test(masked)) token.lastIndex = declared.lastIndex
+    } else if (depth === 0 && name === 'let') {
+      // \let\ifdraft\iftrue aliases a conditional, it does not start one
+      const alias = /\s*\\[a-zA-Z@]+\s*=?\s*(?:\\[a-zA-Z@]+)?/y
+      alias.lastIndex = token.lastIndex
+      if (alias.test(masked)) token.lastIndex = alias.lastIndex
+    } else if (
+      depth === 0 &&
+      name?.startsWith('if') &&
+      // \ifthenelse{..}{..}{..} and the like take arguments instead of \fi
+      masked[skipSpace(masked, token.lastIndex)] !== '{'
+    ) {
+      ifs.push(index)
+    } else if (depth === 0 && name === 'fi' && ifs.length > 0) {
+      const start = ifs.pop()!
+      if (ifs.length === 0) {
+        conditionals.push({
+          start,
+          end: token.lastIndex,
+          type: 'conditional',
+        })
+      }
+    }
+  }
+  return [...braces, ...conditionals]
+}
+
+function blockAround(blocks: Block[], pos: number, type?: Block['type']) {
+  return blocks.find(
+    block =>
+      block.start <= pos && pos < block.end && (!type || block.type === type)
+  )
+}
+
+// The first line start after `pos` that is not inside a block, or -1
+function nextFreeLine({ text, blocks, preambleEnd }: Parsed, pos: number) {
+  for (;;) {
+    const newline = text.indexOf('\n', pos)
+    if (newline === -1 || newline >= preambleEnd) return -1
+    const block = blockAround(blocks, newline)
+    if (!block) return newline + 1
+    pos = block.end
+  }
 }
 
 function parse(text: string): Parsed | null {
@@ -301,19 +403,29 @@ function parse(text: string): Parsed | null {
   const begin = /\\begin\s*\{document\}/.exec(masked)
   if (!begin) return null
   const preambleEnd = begin.index
+  const blocks = findBlocks(masked, preambleEnd)
   const macros: Macro[] = []
+  const packageLoads: Macro[] = []
   const re = /\\([a-zA-Z@]+)/g
   let match: RegExpExecArray | null
   while ((match = re.exec(masked)) && match.index < preambleEnd) {
     const name = match[1]
     if (!(name in ARG_COUNTS)) continue
-    const macro = parseMacro(masked, name, match.index)
-    if (macro && macro.end <= preambleEnd) {
-      macros.push(macro)
+    const found = parseMacro(masked, name, match.index)
+    if (found && found.end <= preambleEnd) {
+      const macro: Macro = {
+        ...found,
+        conditional: Boolean(blockAround(blocks, found.start, 'conditional')),
+      }
+      // A command inside braces belongs to a definition or a hook, such as
+      // \AtBeginEnvironment{quote}{\singlespacing}: it does not set up the
+      // page, and changing it would change what the definition does.
+      if (!blockAround(blocks, found.start, 'braces')) macros.push(macro)
+      if (isPackageLoad(macro)) packageLoads.push(macro)
       re.lastIndex = macro.end
     }
   }
-  return { text, masked, preambleEnd, macros }
+  return { text, masked, preambleEnd, macros, packageLoads, blocks }
 }
 
 /** Split an option or package list at top-level commas */
@@ -705,7 +817,9 @@ function insertLines(
   if (!parsed) return text
   const anchor =
     after ??
-    parsed.macros.filter(isSetupMacro).pop() ??
+    [...parsed.macros.filter(isSetupMacro), ...parsed.packageLoads]
+      .sort((a, b) => a.start - b.start)
+      .pop() ??
     documentClassMacro(parsed)
   if (!anchor) return text
   const block = lines.join('\n') + '\n'
@@ -714,11 +828,11 @@ function insertLines(
     const end = parsed.preambleEnd
     return splice(text, end, end, text[end - 1] === '\n' ? block : `\n${block}`)
   }
-  const newline = text.indexOf('\n', anchor.end)
-  if (newline === -1 || newline >= parsed.preambleEnd) {
+  const line = nextFreeLine(parsed, anchor.end)
+  if (line === -1) {
     return splice(text, parsed.preambleEnd, parsed.preambleEnd, `\n${block}`)
   }
-  return splice(text, newline + 1, newline + 1, block)
+  return splice(text, line, line, block)
 }
 
 function editClassOptions(
@@ -777,7 +891,7 @@ export function setPaper(text: string, paper: string | null) {
 function marginTarget(parsed: Parsed) {
   const ownMargins = ownMarginsEnd(parsed)
   const lists = geometryLists(parsed).filter(
-    ({ macro }) => macro.start >= ownMargins
+    ({ macro }) => !macro.conditional && macro.start >= ownMargins
   )
   return (
     lists.find(({ macro }) => isPackageLoad(macro)) ??
@@ -803,7 +917,9 @@ export function setMargin(text: string, margin: string | null) {
   })
   const parsed = parse(text)
   if (!parsed) return text
-  const geometryLoads = parsed.macros.filter(macro => loads(macro, 'geometry'))
+  const geometryLoads = parsed.macros.filter(
+    macro => !macro.conditional && loads(macro, 'geometry')
+  )
   const usesGeometry = /\\(?:new|restore|save|load)?geometry(?![a-zA-Z@])/.test(
     parsed.masked
   )
@@ -876,9 +992,14 @@ export function setSpacing(text: string, spacing: Spacing | null) {
     return null
   })
   if (!spacing) return text
-  const command = `\\${SPACING_COMMANDS[spacing]}`
   const parsed = parse(text)
-  const setspace = parsed?.macros.find(macro => loads(macro, 'setspace'))
+  if (parsed && documentClassMacro(parsed)?.args[0]?.text.trim() === 'memoir') {
+    return insertLines(text, [`\\${MEMOIR_SPACING_COMMANDS[spacing]}`])
+  }
+  const command = `\\${SPACING_COMMANDS[spacing]}`
+  const setspace = parsed?.macros.find(
+    macro => !macro.conditional && loads(macro, 'setspace')
+  )
   if (setspace) return insertLines(text, [command], setspace)
   return insertLines(text, ['\\usepackage{setspace}', command])
 }
@@ -943,7 +1064,9 @@ export function ensurePackage(
   const parsed = parse(text)
   if (!parsed || !documentClassMacro(parsed)) return text
   const names = new Set([pkg, ...alternatives])
-  if (parsed.macros.some(macro => packagesOf(macro).some(n => names.has(n)))) {
+  // a package loaded in one branch of a conditional may not be loaded at all
+  const certain = parsed.macros.filter(macro => !macro.conditional)
+  if (certain.some(macro => packagesOf(macro).some(n => names.has(n)))) {
     return text
   }
   return insertLines(text, [`\\usepackage{${pkg}}`])

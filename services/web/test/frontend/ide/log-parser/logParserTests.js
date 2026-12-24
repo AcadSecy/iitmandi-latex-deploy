@@ -1,6 +1,9 @@
 import { expect } from 'chai'
-import LatexLogParser from '../../../../frontend/js/ide/log-parser/latex-log-parser'
+import LatexLogParser, {
+  findRunawayArgumentLine,
+} from '../../../../frontend/js/ide/log-parser/latex-log-parser'
 import BibLogParser from '../../../../frontend/js/ide/log-parser/bib-log-parser'
+import { parseMissingBibFiles } from '../../../../frontend/js/ide/log-parser/latexmk-output-parser'
 
 const fixturePath = '../../helpers/fixtures/logs/'
 const fs = require('fs')
@@ -284,6 +287,295 @@ describe('logParser', function () {
     ])
   })
 
+  it('should parse line number for Paragraph ended runaway arguments without matching runaway text', function () {
+    const log = [
+      'This is pdfTeX',
+      '(./main.tex',
+      'Runaway argument?',
+      '{See vol.5 l.2 for details ',
+      '! Paragraph ended before \\@citex was complete.',
+      '<to be read again> ',
+      '                   \\par ',
+      'l.14 ',
+      '    ',
+      "I suspect you've forgotten a `}', causing me to apply this",
+      'control sequence to too much text.',
+      ')',
+    ].join('\n')
+    const { errors } = new LatexLogParser(log).parse()
+    expect(errors.map(e => [e.line, e.message, e.file])).to.deep.equal([
+      [14, 'Runaway argument?', './main.tex'],
+    ])
+  })
+
+  it('should find a unique source line for File ended runaway arguments', function () {
+    const { errors } = parseLatexLog('runaway-arguments.log')
+    const source = [
+      '\\documentclass{article}',
+      '\\begin{document}',
+      '\\section{Introduction',
+      '\\end{document}',
+    ].join('\n')
+
+    expect(findRunawayArgumentLine(errors[0], source)).to.equal(3)
+  })
+
+  it('should parse line number for Paragraph ended with file-line-error format', function () {
+    const log = [
+      'This is pdfTeX',
+      '(./main.tex',
+      'Runaway argument?',
+      '{bold text ',
+      './main.tex:14: Paragraph ended before \\textbf  was complete.',
+      '<to be read again> ',
+      '                   \\par ',
+      'l.14 ',
+      '    ',
+      "I suspect you've forgotten a `}',",
+      ')',
+    ].join('\n')
+    const { errors } = new LatexLogParser(log).parse()
+    expect(errors.map(e => [e.line, e.message, e.file])).to.deep.equal([
+      [14, 'Runaway argument?', './main.tex'],
+    ])
+  })
+
+  it('should parse line number from file-line-error when l.NN is absent for Paragraph ended', function () {
+    const log = [
+      'This is pdfTeX',
+      '(./main.tex',
+      'Runaway argument?',
+      '{bold text ',
+      './chapter.tex:9: Paragraph ended before \\textbf  was complete.',
+      '<to be read again> ',
+      '                   \\par ',
+      '',
+      ')',
+    ].join('\n')
+    const { errors } = new LatexLogParser(log).parse()
+    expect(errors.map(e => [e.line, e.message, e.file])).to.deep.equal([
+      [9, 'Runaway argument?', './chapter.tex'],
+    ])
+  })
+
+  it('should not trust file-line-error EOF line number for File ended runaway arguments', function () {
+    const log = [
+      'This is pdfTeX',
+      '(./main.tex',
+      'Runaway argument?',
+      '{bold text \\end {document} ',
+      './main.tex:20: File ended while scanning use of \\textbf .',
+      '<inserted text> ',
+      '                \\par ',
+      '<*> main.tex',
+      '            ',
+      ')',
+    ].join('\n')
+    const { errors } = new LatexLogParser(log).parse()
+    expect(errors.map(e => [e.line, e.message, e.file])).to.deep.equal([
+      [null, 'Runaway argument?', './main.tex'],
+    ])
+  })
+
+  it('should ignore fake error and l.NN lines inside runaway argument text', function () {
+    const log = [
+      'This is pdfTeX',
+      '(./main.tex',
+      'Runaway argument?',
+      '{See',
+      '! not an error',
+      'l.2 fake line',
+      '! File ended while scanning use of \\textbf .',
+      '<inserted text> ',
+      '                \\par ',
+      '<*> main.tex',
+      '            ',
+      ')',
+    ].join('\n')
+    const { errors } = new LatexLogParser(log).parse()
+    expect(errors.map(e => [e.line, e.message, e.file])).to.deep.equal([
+      [null, 'Runaway argument?', './main.tex'],
+    ])
+  })
+
+  it('should not match a closed brace in main.tex when the unclosed brace is in an input file', function () {
+    const entry = {
+      line: null,
+      raw: 'Runaway argument?\n{bold text \\end {document} \n! File ended while scanning use of \\textbf .',
+      content:
+        '{bold text \\end {document} \n! File ended while scanning use of \\textbf .',
+    }
+    const mainSource = [
+      '\\documentclass{article}',
+      '\\begin{document}',
+      '\\textbf{bold text}',
+      '\\input{chapter}',
+      '\\end{document}',
+    ].join('\n')
+
+    expect(findRunawayArgumentLine(entry, mainSource)).to.equal(null)
+  })
+
+  it('should find a File ended runaway argument truncated with ETC.', function () {
+    const entry = {
+      line: null,
+      raw: 'Runaway argument?\n{This is a very long bold text sentence that gets cut off midwETC.\n! File ended while scanning use of \\textbf .',
+      content:
+        '{This is a very long bold text sentence that gets cut off midwETC.\n! File ended while scanning use of \\textbf .',
+    }
+    const source = [
+      '\\documentclass{article}',
+      '\\begin{document}',
+      '\\textbf{This is a very long bold text sentence that gets cut off midword',
+      '\\end{document}',
+    ].join('\n')
+
+    expect(findRunawayArgumentLine(entry, source)).to.equal(3)
+  })
+
+  it('should find non-ASCII and TeX hex-escaped runaway arguments', function () {
+    const hindiEntry = {
+      line: null,
+      raw: 'Runaway argument?\n{नमस्ते दुनिया \\end {document} \n! File ended while scanning use of \\textbf .',
+      content:
+        '{नमस्ते दुनिया \\end {document} \n! File ended while scanning use of \\textbf .',
+    }
+    const hindiSource = [
+      '\\documentclass{article}',
+      '\\begin{document}',
+      '\\textbf{नमस्ते दुनिया',
+      '\\end{document}',
+    ].join('\n')
+    expect(findRunawayArgumentLine(hindiEntry, hindiSource)).to.equal(3)
+
+    const hexEntry = {
+      line: null,
+      raw: 'Runaway argument?\n{caf^^c3^^a9 text \\end {document} \n! File ended while scanning use of \\textbf .',
+      content:
+        '{caf^^c3^^a9 text \\end {document} \n! File ended while scanning use of \\textbf .',
+    }
+    const hexSource = [
+      '\\documentclass{article}',
+      '\\begin{document}',
+      '\\textbf{café text',
+      '\\end{document}',
+    ].join('\n')
+    expect(findRunawayArgumentLine(hexEntry, hexSource)).to.equal(3)
+  })
+
+  it('should match adjacent control words with or without space and ignore commented matches', function () {
+    const entry = {
+      line: null,
+      raw: 'Runaway argument?\n{\\alpha \\beta \\end {document} \n! File ended while scanning use of \\textbf .',
+      content:
+        '{\\alpha \\beta \\end {document} \n! File ended while scanning use of \\textbf .',
+    }
+    const source = [
+      '\\documentclass{article}',
+      '\\begin{document}',
+      '% \\textbf{\\alpha \\beta',
+      '\\textbf{\\alpha \\beta',
+      '\\end{document}',
+    ].join('\n')
+
+    expect(findRunawayArgumentLine(entry, source)).to.equal(4)
+  })
+
+  it('should not match literal \\par runaway text against a plain space', function () {
+    const entry = {
+      line: null,
+      raw: 'Runaway argument?\n{hello \\par world \\end {document} \n! File ended while scanning use of \\foo .',
+      content:
+        '{hello \\par world \\end {document} \n! File ended while scanning use of \\foo .',
+    }
+    const wrongSource = [
+      '\\documentclass{article}',
+      '\\begin{document}',
+      '\\foo{hello world}',
+      '\\input{chapter}',
+      '\\end{document}',
+    ].join('\n')
+    expect(findRunawayArgumentLine(entry, wrongSource)).to.equal(null)
+
+    const blankLineSource = [
+      '\\documentclass{article}',
+      '\\begin{document}',
+      '\\foo{hello',
+      '',
+      'world',
+      '\\end{document}',
+    ].join('\n')
+    expect(findRunawayArgumentLine(entry, blankLineSource)).to.equal(3)
+  })
+
+  it('should not return false line for nested braces closed later', function () {
+    const entry = {
+      line: null,
+      raw: 'Runaway argument?\n{outer \\emph {inner} end \\end {document} \n! File ended while scanning use of \\textbf .',
+      content:
+        '{outer \\emph {inner} end \\end {document} \n! File ended while scanning use of \\textbf .',
+    }
+    const source = [
+      '\\documentclass{article}',
+      '\\begin{document}',
+      '\\textbf{outer \\emph{inner} end',
+      '\\end{document}',
+    ].join('\n')
+    expect(findRunawayArgumentLine(entry, source)).to.equal(3)
+
+    const commentBraceSource = [
+      '\\documentclass{article}',
+      '\\begin{document}',
+      '\\textbf{outer \\emph{inner} end % }',
+      '\\end{document}',
+    ].join('\n')
+    expect(findRunawayArgumentLine(entry, commentBraceSource)).to.equal(3)
+  })
+
+  it('should leave File ended runaway argument line unknown when text matches more than once or is trivial', function () {
+    const entry = {
+      line: null,
+      raw: 'Runaway argument?\n{bold text \n! File ended while scanning use of \\text@command.',
+      content:
+        '{bold text \n! File ended while scanning use of \\text@command.',
+    }
+    const duplicated = [
+      '\\documentclass{article}',
+      '\\begin{document}',
+      '\\textbf{bold text}',
+      '\\textbf{bold text',
+      '\\end{document}',
+    ].join('\n')
+
+    expect(findRunawayArgumentLine(entry, duplicated)).to.equal(null)
+    expect(findRunawayArgumentLine(entry, '')).to.equal(null)
+
+    const trivial = {
+      line: null,
+      raw: 'Runaway argument?\n{\n! File ended while scanning use of \\textbf.',
+      content: '{\n! File ended while scanning use of \\textbf.',
+    }
+    expect(findRunawayArgumentLine(trivial, duplicated)).to.equal(null)
+  })
+
+  it('should distinguish an unclosed runaway argument from an earlier closed one when end document follows', function () {
+    const entry = {
+      line: null,
+      raw: 'Runaway argument?\n{bold text \\end {document} \n! File ended while scanning use of \\textbf.',
+      content:
+        '{bold text \\end {document} \n! File ended while scanning use of \\textbf.',
+    }
+    const source = [
+      '\\documentclass{article}',
+      '\\begin{document}',
+      '\\textbf{bold text}',
+      '\\textbf{bold text',
+      '\\end{document}',
+    ].join('\n')
+
+    expect(findRunawayArgumentLine(entry, source)).to.equal(4)
+  })
+
   it('should parse filenames', function () {
     const { errors, warnings, typesetting } = parseLatexLog('filenames.log')
 
@@ -514,6 +806,128 @@ describe('logParser', function () {
     expect(warnings).to.be.empty
     expect(errors.map(x => [x.line, x.message, x.file])).to.deep.equal([
       [102, 'Undefined control sequence.', './main.tex'],
+    ])
+  })
+
+  it('should not join a message to a line of 79 characters before it', function () {
+    const { warnings } = new LatexLogParser(
+      [
+        'This is pdfTeX',
+        'File: '.padEnd(79, 'a'),
+        "LaTeX Warning: Reference `fig:x' on page 1 undefined on input line 9.",
+      ].join('\n')
+    ).parse()
+    expect(warnings.map(x => [x.line, x.message])).to.deep.equal([
+      [9, "Reference `fig:x' on page 1 undefined on input line 9."],
+    ])
+  })
+
+  it('should read package errors that go on over several lines', function () {
+    const { errors } = new LatexLogParser(
+      [
+        'This is XeTeX',
+        '! Package fontspec Error: ',
+        '(fontspec)                The font "Nofont Sans" cannot be found; this may',
+        '(fontspec)                be but usually is not a fontspec bug.',
+        '',
+        'For immediate help type H <return>.',
+        ' ...                                              ',
+        '                                                  ',
+        'l.4 \\begin',
+        '          {document}',
+        '',
+      ].join('\n')
+    ).parse()
+    expect(errors.map(x => [x.line, x.message])).to.deep.equal([
+      [
+        4,
+        'Package fontspec Error: The font "Nofont Sans" cannot be found; this may be but usually is not a fontspec bug.',
+      ],
+    ])
+  })
+
+  it('should name the .bib file of a Biber syntax error', function () {
+    const { errors } = new BibLogParser(
+      [
+        '[0] Config.pm:329> INFO - This is Biber 2.22',
+        "[108] Biber.pm:4680> INFO - Looking for bibtex file 'my-refs.bib' for section 0",
+        "[110] bibtex.pm:1519> INFO - Found BibTeX data source 'my-refs.bib'",
+        '[113] Utils.pm:469> ERROR - BibTeX subsystem: /tmp/biber_tmp_qljJ/8fe4c9854184545302f21ebf0d47516c_12.utf8, line 3, syntax error: found "title"',
+        "[120] bibtex.pm:1519> INFO - Found BibTeX data source 'bib/more.bib'",
+        '[121] Utils.pm:469> ERROR - BibTeX subsystem: /tmp/biber_tmp_qljJ/01f4c9854184545302f21ebf0d47516c_12.utf8, line 8, syntax error: found "}"',
+      ].join('\n')
+    ).parse()
+    expect(errors.map(x => [x.file, x.line, x.message])).to.deep.equal([
+      ['my-refs.bib', '3', 'syntax error: found "title"'],
+      ['bib/more.bib', '8', 'syntax error: found "}"'],
+    ])
+  })
+
+  it('should say when BibTeX found no style or no citation', function () {
+    const { errors, warnings } = new BibLogParser(
+      [
+        'This is BibTeX, Version 0.99d (TeX Live 2026)',
+        'The top-level auxiliary file: output.aux',
+        'I found no \\citation commands---while reading file output.aux',
+        'I found no \\bibstyle command---while reading file output.aux',
+        '(There were 2 error messages)',
+      ].join('\n')
+    ).parse()
+    expect(errors).to.have.length(1)
+    expect(errors[0].message).to.include('\\bibliographystyle')
+    expect(warnings).to.have.length(1)
+    expect(warnings[0].message).to.include('\\nocite{*}')
+  })
+
+  it('should list the .bib files that latexmk did not find last', function () {
+    const run = names =>
+      [
+        'Latexmk: Found bibliography file(s):',
+        '  ./refs.bib',
+        'Bib file(s) not found in search path:',
+        ...names.map(name => `  ${name}`),
+        "Latexmk: applying rule 'pdflatex'...",
+      ].join('\n')
+    const files = output => parseMissingBibFiles(output).map(x => x.message)
+    expect(files(run(['a.bib', 'b.bib']))).to.have.length(2)
+    const last = files(run(['a.bib', 'b.bib']) + '\n' + run(['b.bib', 'b.bib']))
+    expect(last).to.have.length(1)
+    expect(last[0]).to.include('b.bib')
+    expect(files('Latexmk: All targets () are up-to-date')).to.be.empty
+    const resolved =
+      run(['gen.bib']) +
+      '\nLatexmk: Found bibliography file(s):\n  ./refs.bib\n  ./gen.bib\n'
+    expect(files(resolved)).to.be.empty
+  })
+
+  it('should omit blank continuation lines in package errors', function () {
+    const { errors } = new LatexLogParser(
+      [
+        'This is XeTeX',
+        '! Package fontspec Error: ',
+        '(fontspec)                First line.',
+        '(fontspec)                ',
+        '(fontspec)                Second line.',
+        '',
+        'l.4 \\begin{document}',
+        '',
+      ].join('\n')
+    ).parse()
+    expect(errors.map(x => [x.line, x.message])).to.deep.equal([
+      [4, 'Package fontspec Error: First line. Second line.'],
+    ])
+  })
+
+  it('should not join Missing character to a line of 79 characters before it', function () {
+    const { warnings } = new LatexLogParser(
+      [
+        'This is XeTeX',
+        'File: '.padEnd(79, 'a'),
+        'Missing character: There is no अ (U+0905) in font nullfont!',
+      ].join('\n')
+    ).parse()
+    expect(warnings.map(x => x.message)).to.deep.equal([
+      'Missing character: There is no अ (U+0905) in font nullfont!',
     ])
   })
 })

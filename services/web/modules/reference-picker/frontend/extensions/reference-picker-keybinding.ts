@@ -1,8 +1,9 @@
 import { keymap } from '@codemirror/view'
-import { Prec, Extension } from '@codemirror/state'
+import { ChangeSet, EditorState, Prec, Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { startCompletion } from '@codemirror/autocomplete'
 import { getBibkeyArgumentNode } from '@/features/source-editor/utils/tree-operations/ancestors'
+import { modalInsertion } from '../../../slash-insert/frontend/completions/transactions'
 
 /**
  * Parse cite-argument text into non-separator tokens with their
@@ -19,6 +20,51 @@ function parseTokens(
     tokens.push({ value: m[0], start: m.index, end: m.index + m[0].length })
   }
   return tokens
+}
+
+function touchesRange(changes: ChangeSet, from: number, to: number) {
+  let touched = false
+  changes.iterChangedRanges((fromA, toA) => {
+    if (fromA < to && toA > from) {
+      touched = true
+    }
+  })
+  return touched
+}
+
+/**
+ * Reject a citation insertion if a collaborator removed its braces, edited
+ * the selected citation text being replaced, or emptied the citation when the
+ * picker was opened to append after an existing key.
+ */
+function canApplyCiteInsertion(
+  braceFrom: number,
+  braceTo: number,
+  hadContent: boolean,
+  replacedRange?: { from: number; to: number }
+) {
+  return (others: ChangeSet, current: EditorState) => {
+    if (
+      touchesRange(others, braceFrom - 1, braceFrom) ||
+      touchesRange(others, braceTo, braceTo + 1)
+    ) {
+      return false
+    }
+    if (
+      replacedRange &&
+      touchesRange(others, replacedRange.from, replacedRange.to)
+    ) {
+      return false
+    }
+    if (hadContent && !replacedRange) {
+      const innerFrom = others.mapPos(braceFrom - 1, 1) + 1
+      const innerTo = others.mapPos(braceTo + 1, -1) - 1
+      if (current.doc.sliceString(innerFrom, innerTo).trim() === '') {
+        return false
+      }
+    }
+    return true
+  }
 }
 
 export function openPickerIfInCite(view: EditorView): boolean {
@@ -80,6 +126,19 @@ export function openPickerIfInCite(view: EditorView): boolean {
               insertFrom: braceFrom + expandedFrom,
               insertTo: braceFrom + expandedTo,
               selectedTokens: selectedTokenValues,
+              insert: modalInsertion(
+                view,
+                undefined,
+                canApplyCiteInsertion(
+                  braceFrom,
+                  braceTo,
+                  fullContent.trim().length > 0,
+                  {
+                    from: braceFrom + expandedFrom,
+                    to: braceFrom + expandedTo,
+                  }
+                )
+              ),
             },
           })
         )
@@ -105,6 +164,15 @@ export function openPickerIfInCite(view: EditorView): boolean {
               insertFrom: insertPos,
               insertTo: insertPos,
               selectedTokens: [],
+              insert: modalInsertion(
+                view,
+                undefined,
+                canApplyCiteInsertion(
+                  braceFrom,
+                  braceTo,
+                  fullContent.trim().length > 0
+                )
+              ),
             },
           })
         )

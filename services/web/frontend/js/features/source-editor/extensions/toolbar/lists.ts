@@ -1,8 +1,9 @@
-import { EditorView } from '@codemirror/view'
+import { Command, EditorView } from '@codemirror/view'
 import {
   ChangeSpec,
   EditorSelection,
   EditorState,
+  Line,
   SelectionRange,
 } from '@codemirror/state'
 import {
@@ -14,7 +15,6 @@ import {
 import {
   ancestorNodeOfType,
   ancestorOfNodeWithType,
-  ancestorWithType,
   descendantsOfNodeWithType,
   wrappedNodeOfType,
 } from '../../utils/tree-operations/ancestors'
@@ -22,19 +22,11 @@ import { getEnvironmentName } from '../../utils/tree-operations/environments'
 import { ListEnvironment } from '../../lezer-latex/latex.terms.mjs'
 import { SyntaxNode } from '@lezer/common'
 
-export const ancestorListType = (state: EditorState): string | null => {
-  const ancestorNode = ancestorWithType(state, ListEnvironment)
-  if (!ancestorNode) {
-    return null
-  }
-  return getEnvironmentName(ancestorNode, state)
-}
-
 const wrapRangeInList = (
   state: EditorState,
   range: SelectionRange,
   environment: string,
-  prefix = ''
+  prefix: string
 ) => {
   const cx = new IndentContext(state)
   const columns = cx.lineIndent(range.from)
@@ -82,110 +74,221 @@ const wrapRangeInList = (
   }
 }
 
-const wrapRangesInList =
-  (environment: string) =>
-  (view: EditorView): boolean => {
-    view.dispatch(
-      view.state.changeByRange(range =>
-        wrapRangeInList(view.state, range, environment)
-      ),
-      { scrollIntoView: true }
-    )
-    return true
-  }
-
-const unwrapRangeFromList = (
+// The lines of the list items a range touches, and the list they belong to.
+// Lists nested in those items are only part of it when the range reaches them,
+// or when `withNested` is set.
+const findListItemLines = (
   state: EditorState,
   range: SelectionRange,
-  environment: string
+  withNested: boolean
 ) => {
-  const node = syntaxTree(state).resolveInner(range.from)
-  const list = ancestorOfNodeWithType(node, ListEnvironment)
-  if (!list) {
+  const tree = syntaxTree(state)
+  let list = ancestorOfNodeWithType(
+    tree.resolveInner(range.from),
+    ListEnvironment
+  )
+  while (list && list.to < range.to) {
+    list = ancestorOfNodeWithType(list.parent, ListEnvironment)
+  }
+
+  const beginEnv = list?.getChild('BeginEnv')
+  const endEnv = list?.getChild('EndEnv')
+  if (!list || !beginEnv || !endEnv) {
+    return null
+  }
+
+  const items: SyntaxNode[] = []
+  const nestedLists: SyntaxNode[] = []
+  const { from, to } = list
+  list.cursor().iterate(nodeRef => {
+    if (nodeRef.type.is('Item')) {
+      items.push(nodeRef.node)
+    } else if (
+      nodeRef.type.is(ListEnvironment) &&
+      (nodeRef.from !== from || nodeRef.to !== to)
+    ) {
+      nestedLists.push(nodeRef.node)
+      return false
+    }
+  })
+
+  const rangeFromLine = state.doc.lineAt(range.from)
+  const firstIndex = items.findLastIndex(item => item.from <= rangeFromLine.to)
+  if (firstIndex === -1) {
+    return null
+  }
+
+  // a nested list that the range ends in moves as a whole
+  const lastNested = nestedLists.find(
+    nested => nested.from <= range.to && nested.to >= range.to
+  )
+  const rangeEnd = state.doc.lineAt(Math.max(range.to, lastNested?.to ?? 0)).to
+
+  const nextItem = items.find(item => item.from > rangeEnd)
+  const nextNested = nestedLists.find(nested => nested.from > rangeEnd)
+  const end = Math.min(
+    nextItem?.from ?? endEnv.from,
+    withNested ? endEnv.from : (nextNested?.from ?? endEnv.from)
+  )
+
+  const firstLine = state.doc.lineAt(items[firstIndex].from)
+  const minimumLastLine = state.doc.lineAt(rangeEnd)
+  let lastLine = state.doc.lineAt(end)
+  while (
+    lastLine.number > minimumLastLine.number &&
+    (lastLine.to >= end || lastLine.text.trim() === '')
+  ) {
+    lastLine = state.doc.line(lastLine.number - 1)
+  }
+
+  const beginLine = state.doc.lineAt(beginEnv.from)
+  const endLine = state.doc.lineAt(endEnv.from)
+  if (
+    beginLine.number >= firstLine.number ||
+    endLine.number <= lastLine.number
+  ) {
+    // the items share a line with \begin or \end
+    return null
+  }
+
+  return {
+    list,
+    beginLine,
+    endLine,
+    firstLine,
+    lastLine,
+    nestedLists,
+    isFirstItem: firstIndex === 0,
+    isLastItem: !nextItem,
+  }
+}
+
+const isAloneOnLine = (line: Line, command: 'begin' | 'end') =>
+  new RegExp(`^\\s*\\\\${command}\\s*\\{[^{}]*}\\s*(\\[[^\\]]*]\\s*)?$`).test(
+    line.text
+  )
+
+const indentListItems = (state: EditorState, range: SelectionRange) => {
+  const found = findListItemLines(state, range, false)
+  // LaTeX needs an item before a nested list, so the first one stays
+  if (!found || found.isFirstItem) {
     return { range }
   }
 
-  const fromLine = state.doc.lineAt(range.from)
-  const toLine = state.doc.lineAt(range.to)
+  const { list, firstLine, lastLine, nestedLists } = found
+  const { doc } = state
 
-  const listFromLine = state.doc.lineAt(list.from)
-  const listToLine = state.doc.lineAt(list.to)
+  const unit = indentString(state, getIndentUnit(state))
+  const indent = /^\s*/.exec(firstLine.text)![0]
 
-  const cx = new IndentContext(state)
-  const columns = cx.lineIndent(range.from)
-  const unit = getIndentUnit(state)
-  const indent = indentString(state, columns - unit) // decrease indent depth
+  // join the nested list just above, so that its numbering goes on
+  let previousLine = doc.line(firstLine.number - 1)
+  while (previousLine.text.trim() === '') {
+    previousLine = doc.line(previousLine.number - 1)
+  }
+  const previousList = nestedLists.find(
+    ({ to }) => to >= previousLine.from && to <= previousLine.to
+  )
+  const joinsPrevious =
+    previousList !== undefined && isAloneOnLine(previousLine, 'end')
 
-  // TODO: only move lines that are list items
+  // and the nested list just below, which belongs to the last of these items
+  let nextLine = doc.line(lastLine.number + 1)
+  while (nextLine.text.trim() === '') {
+    nextLine = doc.line(nextLine.number + 1)
+  }
+  const nextList = nestedLists.find(
+    ({ from }) => from >= nextLine.from && from <= nextLine.to
+  )
+  const joinsNext =
+    nextList !== undefined &&
+    isAloneOnLine(nextLine, 'begin') &&
+    (!joinsPrevious ||
+      (getEnvironmentName(previousList, state) ===
+        getEnvironmentName(nextList, state) &&
+        !nextLine.text.includes('[')))
+
+  const environment = getEnvironmentName(list, state) ?? 'itemize'
 
   const changes: ChangeSpec[] = []
 
-  if (listFromLine.number === fromLine.number - 1) {
-    // remove \begin if there are no items before this one
-    changes.push({
-      from: listFromLine.from,
-      to: listFromLine.to + 1,
-      insert: '',
-    })
+  if (joinsPrevious) {
+    changes.push({ from: previousLine.from, to: previousLine.to + 1 })
   } else {
-    // finish the previous list for the previous items
-    changes.push({
-      from: fromLine.from,
-      insert: `${indent}\\end{${environment}}\n`,
-    })
+    const begin = joinsNext ? nextLine.text : `${indent}\\begin{${environment}}`
+    changes.push({ from: firstLine.from, insert: `${begin}\n` })
   }
 
-  const ensureSpace = (state: EditorState, from: number, to: number) => {
-    return /^\s*$/.test(state.doc.sliceString(from, to))
-  }
-
-  for (
-    let lineNumber = fromLine.number;
-    lineNumber <= toLine.number;
-    lineNumber++
-  ) {
-    const line = state.doc.line(lineNumber)
-    const to = line.from + unit
-
-    if (to <= line.to && ensureSpace(state, line.from, to)) {
-      // remove indent
-      changes.push({
-        from: line.from,
-        to,
-        insert: '',
-      })
+  for (let number = firstLine.number; number <= lastLine.number; number++) {
+    const line = doc.line(number)
+    if (line.text.trim() !== '') {
+      changes.push({ from: line.from, insert: unit })
     }
   }
 
-  if (listToLine.number === toLine.number + 1) {
-    // remove \end if there are no items after this one
-    changes.push({
-      from: listToLine.from,
-      to: listToLine.to + 1,
-      insert: '',
-    })
+  if (joinsNext) {
+    changes.push({ from: nextLine.from, to: nextLine.to + 1 })
   } else {
-    // start a new list for the remaining items
-    changes.push({
-      from: toLine.to,
-      insert: `\n${indent}\\begin{${environment}}`,
-    })
+    const end = joinsPrevious
+      ? previousLine.text
+      : `${indent}\\end{${environment}}`
+    changes.push({ from: lastLine.to, insert: `\n${end}` })
   }
 
-  // map the range through these changes
-  range = range.map(state.changes(changes), -1)
-
-  return { range, changes }
+  const changeSet = state.changes(changes)
+  return { range: range.map(changeSet, 1), changes: changeSet }
 }
 
-const unwrapRangesFromList =
-  (environment: string) =>
-  (view: EditorView): boolean => {
+const outdentListItems = (state: EditorState, range: SelectionRange) => {
+  const found = findListItemLines(state, range, true)
+  if (!found) {
+    return { range }
+  }
+
+  const { beginLine, endLine, firstLine, lastLine } = found
+
+  if (!isAloneOnLine(beginLine, 'begin') || !isAloneOnLine(endLine, 'end')) {
+    return { range }
+  }
+
+  const changes: ChangeSpec[] = []
+
+  if (found.isFirstItem) {
+    // no items are left before these
+    changes.push({ from: beginLine.from, to: beginLine.to + 1 })
+  } else {
+    // finish the list of the previous items
+    changes.push({ from: firstLine.from, insert: `${endLine.text}\n` })
+  }
+
+  const unit = getIndentUnit(state)
+  for (let number = firstLine.number; number <= lastLine.number; number++) {
+    const line = state.doc.line(number)
+    const whitespace = /^(\t| *)/.exec(line.text)![0]
+    const remove = whitespace === '\t' ? 1 : Math.min(whitespace.length, unit)
+    if (remove > 0) {
+      changes.push({ from: line.from, to: line.from + remove })
+    }
+  }
+
+  if (found.isLastItem) {
+    // no items are left after these
+    changes.push({ from: endLine.from - 1, to: endLine.to })
+  } else {
+    // start a list for the remaining items
+    changes.push({ from: lastLine.to, insert: `\n${beginLine.text}` })
+  }
+
+  const changeSet = state.changes(changes)
+  return { range: range.map(changeSet, 1), changes: changeSet }
+}
+
+const changeListItems =
+  (change: typeof indentListItems): Command =>
+  view => {
     view.dispatch(
-      view.state.changeByRange(range =>
-        unwrapRangeFromList(view.state, range, environment)
-      ),
-      { scrollIntoView: true }
+      view.state.changeByRange(range => change(view.state, range)),
+      { scrollIntoView: true, userEvent: 'input' }
     )
     return true
   }
@@ -341,9 +444,5 @@ export const toggleListForRanges =
     )
   }
 
-export const wrapInBulletList = wrapRangesInList('itemize')
-export const wrapInNumberedList = wrapRangesInList('enumerate')
-export const wrapInDescriptionList = wrapRangesInList('description')
-export const unwrapBulletList = unwrapRangesFromList('itemize')
-export const unwrapNumberedList = unwrapRangesFromList('enumerate')
-export const unwrapDescriptionList = unwrapRangesFromList('description')
+export const increaseListIndent = changeListItems(indentListItems)
+export const decreaseListIndent = changeListItems(outdentListItems)

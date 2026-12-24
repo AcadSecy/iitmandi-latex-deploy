@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useState } from 'react'
+import React, { memo, useCallback, useRef, useState } from 'react'
 import CloneProjectModalContent from './clone-project-modal-content'
 import { OLModal } from '@/shared/components/ol/ol-modal'
 import { ClonedProject } from '../../../../../types/project/dashboard/api'
@@ -21,6 +21,7 @@ function CloneProjectModal({
   projectTags: Tag[]
 }) {
   const [inFlight, setInFlight] = useState(false)
+  const nameInputRef = useRef<HTMLInputElement>(null)
   const themed = useFeatureFlag('themed-modals')
 
   const onHide = useCallback(() => {
@@ -40,8 +41,11 @@ function CloneProjectModal({
       backdrop={inFlight ? 'static' : undefined}
       themed={themed}
       className="clone-project-modal"
+      initialFocus={() => nameInputRef.current ?? undefined}
     >
       <CloneProjectModalContent
+        show={show}
+        nameInputRef={nameInputRef}
         handleHide={onHide}
         inFlight={inFlight}
         setInFlight={setInFlight}

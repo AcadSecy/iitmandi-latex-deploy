@@ -18,6 +18,10 @@ import { useConnectionContext } from '@/features/ide-react/context/connection-co
 import useSocketListener from '@/features/ide-react/hooks/use-socket-listener'
 import { UserId } from '../../../../../types/user'
 import { deleteJSON, getJSON, postJSON } from '@/infrastructure/fetch-json'
+import {
+  MAX_COMMENTS,
+  TOO_MANY_RANGES,
+} from '@/features/source-editor/utils/tracked-changes-limit'
 import RangesTracker from '@overleaf/ranges-tracker'
 import { CommentOperation } from '../../../../../types/change'
 import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
@@ -37,12 +41,20 @@ import { useEditorAnalytics } from '@/shared/hooks/use-editor-analytics'
 import { useReviewPanelViewContext } from './review-panel-view-context'
 import { countMentionedUsers } from '@/shared/utils/parse-mentions'
 
+/** The file has as many comments as it can hold; the user has been told */
+export class TooManyCommentsError extends Error {}
+
 export type Threads = Record<ThreadId, ReviewPanelCommentThread>
 
 export const ThreadsContext = createContext<Threads | undefined>(undefined)
 
 type ThreadsActions = {
-  addComment: (pos: number, text: string, content: string) => Promise<void>
+  // the text can move while the comment is on its way to the server, so where it
+  // is gets asked for after that
+  addComment: (
+    getRange: () => { pos: number; text: string },
+    content: string
+  ) => Promise<void>
   resolveThread: (threadId: ThreadId, docId: string) => Promise<void>
   reopenThread: (threadId: ThreadId, docId: string) => Promise<void>
   deleteThread: (threadId: ThreadId, docId: string) => Promise<void>
@@ -273,18 +285,36 @@ export const ThreadsProvider: FC<React.PropsWithChildren> = ({ children }) => {
     }
 
     const actions = {
-      async addComment(pos: number, text: string, content: string) {
+      async addComment(
+        getRange: () => { pos: number; text: string },
+        content: string
+      ) {
+        // The server passes a comment over the limit on to everyone before it
+        // refuses it, and then disconnects everyone who has the file open
+        const ensureRoomForComment = () => {
+          const comments = currentDocument.ranges?.comments.length ?? 0
+          if (comments >= MAX_COMMENTS) {
+            currentDocument.trigger('error', TOO_MANY_RANGES)
+            throw new TooManyCommentsError()
+          }
+        }
+        ensureRoomForComment()
+
         const threadId = RangesTracker.generateId() as ThreadId
 
         await postJSON(`/project/${projectId}/thread/${threadId}/messages`, {
           body: { content },
         })
 
+        // Another collaborator may have filled the file while saving the message
+        ensureRoomForComment()
+
         sendEvent('rp-new-comment', {
           size: content.length,
           'mentions-count': countMentionedUsers(content),
         })
 
+        const { pos, text } = getRange()
         const op: CommentOperation = {
           c: text,
           p: pos,
@@ -355,7 +385,10 @@ export const ThreadsProvider: FC<React.PropsWithChildren> = ({ children }) => {
 
       // TODO: dispatch on view instead?
       Object.assign(actions, {
-        async addComment(pos: number, text: string, content: string) {
+        async addComment(
+          getRange: () => { pos: number; text: string },
+          content: string
+        ) {
           const threadId = RangesTracker.generateId() as ThreadId // TODO
 
           await postJSON(`/project/${projectId}/thread/${threadId}/messages`, {
@@ -368,7 +401,8 @@ export const ThreadsProvider: FC<React.PropsWithChildren> = ({ children }) => {
           })
 
           const trackedDeletes = trackedDeletesFromState(view.state)
-          pos = trackedDeletes.toSnapshot(pos)
+          const { pos: viewPos, text } = getRange()
+          const pos = trackedDeletes.toSnapshot(viewPos)
           const ranges = [new Range(pos, text.length)]
           const op = new AddCommentOperation(threadId, ranges)
           currentDocument.historyOTShareDoc.submitOp([op])

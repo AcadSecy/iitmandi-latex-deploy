@@ -17,12 +17,9 @@ import OLToggleButtonGroup from '@/shared/components/ol/ol-toggle-button-group'
 import LoadingSpinner from '@/shared/components/loading-spinner'
 import Notification from '@/shared/components/notification'
 import { debugConsole } from '@/utils/debugging'
-import {
-  EquationTarget,
-  MathStyle,
-  withoutPlaceholders,
-} from '../equation-target'
+import { EquationTarget, MathStyle } from '../equation-target'
 import { loadMathLive } from '../load-mathlive'
+import { DOCUMENT_MACROS, fromMathLive, toMathLive } from '../mathlive-latex'
 
 type FieldState = 'loading' | 'ready' | 'failed'
 
@@ -67,10 +64,18 @@ export default function EquationEditorModal({
         mathfield.addEventListener('input', () => {
           // "latex-expanded" writes MathLive's own shorthands (such as
           // \differentialD) as standard LaTeX
-          setLatex(withoutPlaceholders(mathfield.getValue('latex-expanded')))
+          setLatex(
+            fromMathLive(
+              mathfield.getValue('latex-expanded'),
+              initialLatex.current
+            )
+          )
         })
         container.append(mathfield)
-        mathfield.setValue(initialLatex.current, { silenceNotifications: true })
+        mathfield.macros = { ...mathfield.macros, ...DOCUMENT_MACROS }
+        mathfield.setValue(toMathLive(initialLatex.current), {
+          silenceNotifications: true,
+        })
         fieldRef.current = mathfield
         setFieldState('ready')
         mathfield.focus()
@@ -92,7 +97,9 @@ export default function EquationEditorModal({
     const value = event.target.value
     setLatex(value)
     // silenced, so the field does not send the change back as an input event
-    fieldRef.current?.setValue(value, { silenceNotifications: true })
+    fieldRef.current?.setValue(toMathLive(value), {
+      silenceNotifications: true,
+    })
   }, [])
 
   const empty = latex.trim() === ''

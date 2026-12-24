@@ -1,5 +1,11 @@
-/* eslint-disable jsx-a11y/no-autofocus */
-import { FormEvent, useCallback, useMemo, useState } from 'react'
+import {
+  FormEvent,
+  RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { postJSON, FetchError } from '@/infrastructure/fetch-json.ts'
 import { CloneProjectTag } from './clone-project-tag'
@@ -20,6 +26,8 @@ import getMeta from '@/utils/meta.ts'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
 
 export default function CloneProjectModalContent({
+  show,
+  nameInputRef,
   handleHide,
   inFlight,
   setInFlight,
@@ -28,6 +36,8 @@ export default function CloneProjectModalContent({
   projectName,
   projectTags,
 }: {
+  show: boolean
+  nameInputRef: RefObject<HTMLInputElement>
   handleHide: () => void
   inFlight: boolean
   setInFlight: (inFlight: boolean) => void
@@ -53,11 +63,17 @@ export default function CloneProjectModalContent({
     [clonedProjectName]
   )
 
+  useEffect(() => {
+    if (show) {
+      nameInputRef.current?.select()
+    }
+  }, [show, nameInputRef])
+
   // form submission: clone the project if the name is valid
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
-    if (!valid) {
+    if (!valid || inFlight) {
       return
     }
 
@@ -98,11 +114,11 @@ export default function CloneProjectModalContent({
           <OLFormGroup controlId="clone-project-form-name">
             <OLFormLabel>{t('new_name')}</OLFormLabel>
             <OLFormControl
+              ref={nameInputRef}
               type="text"
               required
               value={clonedProjectName}
               onChange={event => setClonedProjectName(event.target.value)}
-              autoFocus
             />
           </OLFormGroup>
 

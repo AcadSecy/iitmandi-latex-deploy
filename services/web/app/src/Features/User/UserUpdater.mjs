@@ -131,6 +131,15 @@ async function addEmailAddress(userId, newEmail, affiliationOptions, auditLog) {
       update
     )
   } catch (error) {
+    if (
+      error?.code === 11000 &&
+      (!error.keyPattern ||
+        'email' in error.keyPattern ||
+        'emails.email' in error.keyPattern)
+    ) {
+      // someone else took the address after the check above
+      throw new Errors.EmailExistsError().withCause(error)
+    }
     throw OError.tag(error, 'problem updating users emails')
   }
 
@@ -633,6 +642,23 @@ async function suspendUser(userId, auditLog = {}) {
   )
 }
 
+async function unsuspendUser(userId, auditLog = {}) {
+  const res = await updateUser(
+    { _id: userId, suspended: true },
+    { $set: { suspended: false } }
+  )
+  if (res.matchedCount !== 1) {
+    throw new Errors.NotFoundError('user id not found or not suspended')
+  }
+  await UserAuditLogHandler.promises.addEntry(
+    userId,
+    'account-suspension-lifted',
+    auditLog.initiatorId,
+    auditLog.ip,
+    auditLog.info || {}
+  )
+}
+
 function _securityAlertPrimaryEmailChangedExtraRecipients(
   emailsData,
   oldEmail,
@@ -689,6 +715,7 @@ export default {
   migrateDefaultEmailAddress: callbackify(migrateDefaultEmailAddress),
   updateUser: callbackify(updateUser),
   suspendUser: callbackify(suspendUser),
+  unsuspendUser: callbackify(unsuspendUser),
   promises: {
     addAffiliationForNewUser,
     addEmailAddress,
@@ -702,5 +729,6 @@ export default {
     migrateDefaultEmailAddress,
     updateUser,
     suspendUser,
+    unsuspendUser,
   },
 }

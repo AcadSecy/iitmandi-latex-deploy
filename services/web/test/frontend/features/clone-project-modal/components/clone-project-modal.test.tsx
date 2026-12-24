@@ -4,6 +4,7 @@ import sinon from 'sinon'
 import fetchMock from 'fetch-mock'
 import EditorCloneProjectModalWrapper from '../../../../../frontend/js/features/clone-project-modal/components/editor-clone-project-modal-wrapper'
 import { renderWithEditorContext } from '../../../helpers/render-with-context'
+import { withModalFocusTestEnv } from '../../../helpers/modal-focus'
 
 describe('<EditorCloneProjectModalWrapper />', function () {
   beforeEach(function () {
@@ -34,6 +35,81 @@ describe('<EditorCloneProjectModalWrapper />', function () {
     )
 
     await screen.findByText('Copy project')
+  })
+
+  it('starts focused in the name box with the text selected and copies on submit', async function () {
+    await withModalFocusTestEnv(async () => {
+      fetchMock.postOnce('express:/project/:projectId/clone', {
+        status: 200,
+        body: { project_id: 'cloned-project' },
+      })
+
+      const handleHide = sinon.stub()
+      const openProject = sinon.stub()
+
+      renderWithEditorContext(
+        <EditorCloneProjectModalWrapper
+          handleHide={handleHide}
+          openProject={openProject}
+          show
+        />,
+        contextProps
+      )
+
+      const input = screen.getByLabelText(/New name/i) as HTMLInputElement
+      expect(
+        document.activeElement === input,
+        `expected focus on name input, got ${document.activeElement?.outerHTML}`
+      ).to.be.true
+      expect(input.value).to.equal('Test Project (Copy)')
+      expect(input.selectionStart).to.equal(0)
+      expect(input.selectionEnd).to.equal('Test Project (Copy)'.length)
+
+      fireEvent.submit(input)
+      await fetchMock.callHistory.flush(true)
+
+      expect(handleHide).not.to.be.called
+      expect(fetchMock.callHistory.done('express:/project/:projectId/clone')).to
+        .be.true
+      await waitFor(() => {
+        expect(openProject).to.be.calledOnceWith('cloned-project')
+      })
+    })
+  })
+
+  it('does not submit again while a copy is already in flight', async function () {
+    fetchMock.postOnce(
+      'express:/project/:projectId/clone',
+      {
+        status: 200,
+        body: { project_id: 'cloned-project' },
+      },
+      { delay: 20 }
+    )
+
+    const handleHide = sinon.stub()
+    const openProject = sinon.stub()
+
+    renderWithEditorContext(
+      <EditorCloneProjectModalWrapper
+        handleHide={handleHide}
+        openProject={openProject}
+        show
+      />,
+      contextProps
+    )
+
+    const input = screen.getByLabelText(/New name/i) as HTMLInputElement
+    fireEvent.submit(input)
+    fireEvent.submit(input)
+    await fetchMock.callHistory.flush(true)
+
+    expect(
+      fetchMock.callHistory.calls('express:/project/:projectId/clone')
+    ).to.have.length(1)
+    await waitFor(() => {
+      expect(openProject).to.be.calledOnceWith('cloned-project')
+    })
   })
 
   it('posts the generated project name', async function () {

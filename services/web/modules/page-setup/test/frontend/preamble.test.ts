@@ -530,6 +530,97 @@ describe('Page setup preamble', function () {
     })
   })
 
+  describe('definitions and conditionals', function () {
+    const DEFINITIONS = [
+      '\\documentclass{article}',
+      '\\usepackage{setspace}',
+      '\\AtBeginEnvironment{quote}{\\singlespacing}',
+      '\\newenvironment{tight}{%',
+      '  \\singlespacing',
+      '}{}',
+    ]
+
+    it('leaves commands inside a definition or a hook alone', function () {
+      const text = doc(DEFINITIONS.join('\n'))
+      expect(readPageSetup(text)!.setup.spacing).to.equal(null)
+      expect(applyPageSetup(text, { spacing: 'double' })).to.equal(
+        doc(
+          [
+            ...DEFINITIONS.slice(0, 2),
+            '\\doublespacing',
+            ...DEFINITIONS.slice(2),
+          ].join('\n')
+        )
+      )
+    })
+
+    it('adds lines after a definition or a conditional, not inside', function () {
+      for (const block of [
+        '\\newcommand{\\maths}{%\n  \\usepackage{amsmath}%\n}',
+        '\\newif\\ifdraft\n\\ifdraft\n\\usepackage{lineno}\n\\fi',
+        '\\ifPDFTeX\n  \\usepackage[T1]{fontenc}\n\\else\n  \\usepackage{fontspec}\n\\fi',
+      ]) {
+        const preamble = `\\documentclass{article}\n${block}`
+        expect(applyPageSetup(doc(preamble), { margin: '2cm' })).to.equal(
+          doc(`${preamble}\n\\usepackage{geometry}\n\\geometry{margin=2cm}`)
+        )
+      }
+    })
+
+    it('does not count on a package that a conditional loads', function () {
+      const preamble =
+        '\\documentclass{article}\n\\ifdefined\\draft\n\\usepackage{graphicx}\n\\fi'
+      expect(ensurePackage(doc(preamble), 'graphicx')).to.equal(
+        doc(`${preamble}\n\\usepackage{graphicx}`)
+      )
+    })
+
+    it("uses memoir's own line spacing commands", function () {
+      const after = applyPageSetup(doc('\\documentclass{memoir}'), {
+        spacing: 'double',
+      })
+      expect(after).to.equal(doc('\\documentclass{memoir}\n\\DoubleSpacing'))
+      expect(readPageSetup(after)!.setup.spacing).to.equal('double')
+    })
+
+    it('is not confused by \\let aliasing a conditional', function () {
+      const preamble =
+        '\\documentclass{article}\n\\let\\ifdraft\\iftrue\n\\ifPDFTeX\n  \\usepackage{graphicx}\n\\fi'
+      expect(ensurePackage(doc(preamble), 'graphicx')).to.equal(
+        doc(`${preamble}\n\\usepackage{graphicx}`)
+      )
+      expect(applyPageSetup(doc(preamble), { margin: '2cm' })).to.equal(
+        doc(`${preamble}\n\\usepackage{geometry}\n\\geometry{margin=2cm}`)
+      )
+    })
+
+    it('loads setspace and geometry unconditionally when only a conditional loads them', function () {
+      const setspacePreamble =
+        '\\documentclass{article}\n\\ifdefined\\draft\n  \\usepackage{setspace}\n\\fi'
+      expect(
+        applyPageSetup(doc(setspacePreamble), { spacing: 'double' })
+      ).to.equal(
+        doc(`${setspacePreamble}\n\\usepackage{setspace}\n\\doublespacing`)
+      )
+      const geometryPreamble =
+        '\\documentclass{article}\n\\ifdefined\\draft\n  \\usepackage{geometry}\n\\fi'
+      expect(applyPageSetup(doc(geometryPreamble), { margin: '2cm' })).to.equal(
+        doc(
+          `${geometryPreamble}\n\\usepackage{geometry}\n\\geometry{margin=2cm}`
+        )
+      )
+      const geometryOptPreamble =
+        '\\documentclass{article}\n\\ifdefined\\draft\n  \\usepackage[margin=1in]{geometry}\n\\fi'
+      expect(
+        applyPageSetup(doc(geometryOptPreamble), { margin: '2cm' })
+      ).to.equal(
+        doc(
+          '\\documentclass{article}\n\\ifdefined\\draft\n  \\usepackage{geometry}\n\\fi\n\\usepackage{geometry}\n\\geometry{margin=2cm}'
+        )
+      )
+    })
+  })
+
   describe('ensurePackage', function () {
     it('loads a missing package after the others', function () {
       expect(

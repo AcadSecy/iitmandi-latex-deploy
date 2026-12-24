@@ -20,6 +20,7 @@ SHA = 'a' * 40
 BASE = 'ghcr.io/acadsecy/iitmandi-latex-server-base@sha256:' + 'c' * 64
 IMAGE = 'ghcr.io/acadsecy/iitmandi-latex-server:' + SHA
 call = unittest.mock.call
+DIGEST = 'ghcr.io/acadsecy/iitmandi-latex-server@sha256:' + 'd' * 64
 ALIAS = 'iitmandi/texlive-pi:2026.1'
 CONFIG = call('config', '--quiet')
 UP = call('up', '-d', '--remove-orphans')
@@ -120,7 +121,7 @@ class DeploymentSafety(unittest.TestCase):
                     .replace('{{.Config.Image}}', image).replace('{{.State.Running}}', 'true')
                     .replace('{{json .NetworkSettings.Ports}}', json.dumps(ports)) + '\n')
         if args[:3] == ('docker', 'image', 'inspect'):
-            return json.dumps([{'Architecture':self.arch, 'Config':{'Labels':{
+            return json.dumps([{'Architecture':self.arch, 'RepoDigests':['elsewhere/copy@sha256:'+'e'*64, DIGEST], 'Config':{'Labels':{
                 'com.overleaf.ce.revision':self.revision, 'org.iitmandi.compile-image':BASE}}}])
         if args[:2] == ('git', 'init'):
             checkout = Path(args[-1]); checkout.mkdir()
@@ -242,6 +243,31 @@ class DeploymentSafety(unittest.TestCase):
         self.assertEqual((self.compose/'docker-compose.yml').read_text(), 'old configuration\n')
         self.assertEqual(m.env(self.compose/'.env')['LATEX_IMAGE'], 'old-image')
         self.assertFalse((m.STATE/'deployed-commit').exists())
+    def signature_checks(self):
+        return [args for args in self.calls if m.COSIGN in args]
+    def test_poll_installs_only_what_the_staging_build_signed(self):
+        with patch.object(m, 'compose'), patch.object(m, 'wait_ready'):
+            m.deploy()
+        [check] = self.signature_checks()
+        self.assertEqual(check[-1], DIGEST)
+        self.assertIn('https://github.com/AcadSecy/iitmandi-latex-deploy/.github/workflows/pi-image.yml@refs/heads/staging', check)
+        self.assertLess(self.calls.index(check), self.calls.index(('docker', 'pull', BASE)))
+        self.assertEqual((m.STATE/'deployed-commit').read_text().strip(), SHA)
+    def test_unsigned_image_changes_nothing(self):
+        def unsigned(*args, **kwargs):
+            if m.COSIGN in args:
+                raise m.subprocess.CalledProcessError(10, args)
+            return self.fake_run(*args, **kwargs)
+        with patch.object(m, 'run', side_effect=unsigned), patch.object(m, 'compose') as activation:
+            with self.assertRaisesRegex(RuntimeError, 'not signed by the build of refs/heads/staging'):
+                m.deploy()
+            activation.assert_not_called()
+        self.assertEqual((self.compose/'.env').read_text(), 'LATEX_IMAGE=old-image\nLATEX_PORT=8080\n')
+        self.assertFalse((m.STATE/'deployed-commit').exists())
+    def test_explicit_rollback_needs_no_signature(self):
+        with patch.object(m, 'compose'), patch.object(m, 'wait_ready'):
+            m.deploy(SHA)
+        self.assertEqual(self.signature_checks(), [])
     def test_wrong_revision_does_not_touch_config_or_start_containers(self):
         self.revision = 'b'*40
         with patch.object(m, 'compose') as activation:

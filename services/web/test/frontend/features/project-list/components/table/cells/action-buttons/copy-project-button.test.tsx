@@ -21,7 +21,9 @@ describe('<CopyProjectButton />', function () {
     renderWithProjectListContext(
       <CopyProjectButtonTooltip project={copyableProject} />
     )
-    const btn = screen.getByRole('button', { name: 'Copy' })
+    const btn = screen.getByRole('button', {
+      name: `Copy: ${copyableProject.name}`,
+    })
     fireEvent.mouseOver(btn)
     await screen.findByRole('tooltip', { name: 'Copy' })
   })
@@ -30,14 +32,18 @@ describe('<CopyProjectButton />', function () {
     renderWithProjectListContext(
       <CopyProjectButtonTooltip project={archivedProject} />
     )
-    expect(screen.queryByRole('button', { name: 'Copy' })).to.be.null
+    expect(
+      screen.queryByRole('button', { name: `Copy: ${archivedProject.name}` })
+    ).to.be.null
   })
 
   it('does not render the button when project is trashed', function () {
     renderWithProjectListContext(
       <CopyProjectButtonTooltip project={trashedProject} />
     )
-    expect(screen.queryByRole('button', { name: 'Copy' })).to.be.null
+    expect(
+      screen.queryByRole('button', { name: `Copy: ${trashedProject.name}` })
+    ).to.be.null
   })
 
   it('opens the modal and copies the project', async function () {
@@ -52,15 +58,17 @@ describe('<CopyProjectButton />', function () {
       <CopyProjectButtonTooltip project={copyableProject} />
     )
 
-    const btn = screen.getByRole('button', { name: 'Copy' })
+    const btn = screen.getByRole('button', {
+      name: `Copy: ${copyableProject.name}`,
+    })
 
     fireEvent.click(btn)
     screen.getByText('Copy project')
     screen.getByLabelText(/New name/i)
     screen.getByDisplayValue(`${copyableProject.name} (Copy)`)
-    const copyBtn = screen.getAllByRole<HTMLButtonElement>('button', {
+    const copyBtn = screen.getByRole<HTMLButtonElement>('button', {
       name: 'Copy',
-    })[1]
+    })
     fireEvent.click(copyBtn)
     expect(copyBtn.disabled).to.be.true
 

@@ -19,6 +19,7 @@ import {
 } from '@codemirror/view'
 import {
   Annotation,
+  ChangeDesc,
   Compartment,
   EditorSelection,
   EditorState,
@@ -26,11 +27,27 @@ import {
   SelectionRange,
   StateEffect,
   StateField,
+  Transaction,
   TransactionSpec,
 } from '@codemirror/state'
 import { sendSearchEvent } from '@/features/event-tracking/search-events'
 import { isVisual } from '@/features/source-editor/extensions/visual/visual'
 import { beforeChangeDocEffect } from '@/features/source-editor/extensions/before-change-doc'
+
+// Marks that belong to the letter before them but are not letters themselves:
+// the virama of Indian scripts, and accents written as a character of their
+// own. Without them "Whole word" finds a word inside a longer one.
+const createMarks = () => {
+  let marks = '\u200c\u200d' // the joiners of Indian and Persian scripts
+  for (let code = 0x0300; code < 0x3100; code++) {
+    const char = String.fromCharCode(code)
+    if (/\p{M}/u.test(char) && !/\p{Alphabetic}/u.test(char)) {
+      marks += char
+    }
+  }
+  return marks
+}
+const wordCharacters = [{ wordChars: createMarks() }]
 
 const restoreSearchQueryAnnotation = Annotation.define<boolean>()
 
@@ -39,12 +56,12 @@ const selectNextMatch = (query: SearchQuery, state: EditorState) => {
     return false
   }
 
-  let cursor = query.getCursor(state.doc, state.selection.main.from)
+  let cursor = query.getCursor(state, state.selection.main.from)
 
   let result = cursor.next()
 
   if (result.done) {
-    cursor = query.getCursor(state.doc)
+    cursor = query.getCursor(state)
     result = cursor.next()
   }
 
@@ -53,25 +70,49 @@ const selectNextMatch = (query: SearchQuery, state: EditorState) => {
 
 const storedSelectionEffect = StateEffect.define<EditorSelection | null>()
 
+// Follow the text of the stored selection. A match that is replaced at its start
+// or end stays part of it, while text inserted right at either edge stays
+// outside; it is gone once none of its text is left.
+const mapStoredSelection = (
+  selection: EditorSelection,
+  changes: ChangeDesc
+): EditorSelection | null => {
+  const ranges = selection.ranges
+    .map(({ from, to }) => ({
+      from: changes.mapPos(from, 1),
+      to: changes.mapPos(to, -1),
+      deleted: changes.touchesRange(from, to) === 'cover',
+    }))
+    .filter(({ from, to, deleted }) => from < to && !deleted)
+    .map(({ from, to }) => EditorSelection.range(from, to))
+
+  return ranges.length > 0 ? EditorSelection.create(ranges) : null
+}
+
+const updateStoredSelection = (
+  value: EditorSelection | null,
+  tr: Pick<Transaction, 'changes' | 'docChanged' | 'effects'>
+) => {
+  if (value && tr.docChanged) {
+    value = mapStoredSelection(value, tr.changes)
+  }
+
+  for (const effect of tr.effects) {
+    if (effect.is(storedSelectionEffect)) {
+      value = effect.value
+    } else if (effect.is(togglePanel) && effect.value === false) {
+      value = null // clear the stored selection when closing the search panel
+    }
+  }
+
+  return value
+}
+
 const storedSelectionState = StateField.define<EditorSelection | null>({
   create() {
     return null
   },
-  update(value, tr) {
-    if (value) {
-      value = value.map(tr.changes)
-    }
-
-    for (const effect of tr.effects) {
-      if (effect.is(storedSelectionEffect)) {
-        value = effect.value
-      } else if (effect.is(togglePanel) && effect.value === false) {
-        value = null // clear the stored selection when closing the search panel
-      }
-    }
-
-    return value
-  },
+  update: updateStoredSelection,
   provide(f) {
     return [
       EditorView.decorations.from(f, selection => {
@@ -105,6 +146,53 @@ export const setStoredSelection = (selection: EditorSelection | null) => {
     ],
   }
 }
+
+const withScope = (query: SearchQuery, scope: SearchQuery['scope']) =>
+  new SearchQuery({
+    search: query.search,
+    replace: query.replace,
+    caseSensitive: query.caseSensitive,
+    regexp: query.regexp,
+    literal: query.literal,
+    wholeWord: query.wholeWord,
+    scope,
+  })
+
+// The search query holds the stored selection as positions. Move them with the
+// text, or a match outside the selection would be found and replaced once the
+// text before it has changed; and drop them when the search panel is closed.
+const keepSearchWithinStoredSelection = EditorState.transactionExtender.of(
+  tr => {
+    const { startState } = tr
+    const selection = startState.field(storedSelectionState, false)
+    if (!selection || tr.effects.some(effect => effect.is(setSearchQuery))) {
+      return null
+    }
+    const updated = updateStoredSelection(selection, tr)
+    if (
+      updated === selection ||
+      tr.effects.some(effect => effect.is(storedSelectionEffect))
+    ) {
+      return null
+    }
+    const effects: StateEffect<unknown>[] = []
+    const query = getSearchQuery(startState)
+    if (query.scope) {
+      effects.push(setSearchQuery.of(withScope(query, updated?.ranges)))
+    }
+    if (!updated) {
+      effects.push(
+        highlightSelectionMatchesConf.reconfigure(
+          highlightSelectionMatchesExtension
+        )
+      )
+    }
+    return {
+      effects,
+      annotations: restoreSearchQueryAnnotation.of(true),
+    }
+  }
+)
 
 const highlightSelectionMatchesConf = new Compartment()
 
@@ -155,6 +243,8 @@ export const search = (initialSearchQuery: SearchQuery | null) => {
   let open = false
 
   return [
+    EditorState.languageData.of(() => wordCharacters),
+
     // keymap for search events
     Prec.high(keymap.of(searchEventKeymap)),
 
@@ -166,6 +256,7 @@ export const search = (initialSearchQuery: SearchQuery | null) => {
 
     // a stored selection for use in "within selection" searches
     storedSelectionState,
+    keepSearchWithinStoredSelection,
 
     /**
      * The CodeMirror `search` extension, configured to create a custom panel element
@@ -219,7 +310,10 @@ export const search = (initialSearchQuery: SearchQuery | null) => {
           for (const tr of update.transactions) {
             for (const effect of tr.effects) {
               if (effect.is(beforeChangeDocEffect)) {
-                const searchQuery = open ? getSearchQuery(view.state) : null
+                // without the selection, which belongs to this document
+                const searchQuery = open
+                  ? withScope(getSearchQuery(view.state), undefined)
+                  : null
                 window.dispatchEvent(
                   new CustomEvent('search-panel-before-doc-change', {
                     detail: searchQuery,

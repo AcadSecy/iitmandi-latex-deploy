@@ -38,6 +38,28 @@ const applyShareJsOps = (
 
 describe('full project replace', function () {
   describe('findReplacements', function () {
+    it('puts in only what a document can hold', function () {
+      const inserted = (replace: string, regexp = false) =>
+        findReplacements('a dog', query({ search: 'dog', regexp }), replace)[0]
+          .insert
+      expect(inserted('\u{1f600}!')).to.equal('!')
+      expect(inserted('$&\u{1f600}', true)).to.equal('dog')
+      expect(inserted('x\\r\\ny\\rz', true)).to.equal('x\ny\nz')
+    })
+
+    it('skips zero-length matches whose replacement becomes empty', function () {
+      expect(
+        findReplacements(
+          'a\nb',
+          query({ search: '^', regexp: true, literal: false }),
+          '\u{1f600}'
+        )
+      ).to.deep.equal([])
+      expect(
+        findReplacements('a dog', query({ search: 'dog' }), '\u{1f600}')
+      ).to.deep.equal([{ from: 2, to: 5, insert: '' }])
+    })
+
     it('replaces every literal match, ignoring case by default', function () {
       const content = 'Figure one.\nsee figure two, FIGURE three'
       const replacements = findReplacements(
@@ -73,6 +95,22 @@ describe('full project replace', function () {
       expect(applyReplacements(content, replacements)).to.equal(
         'dog concat dog.\ncats'
       )
+    })
+
+    it('knows whole words in every script', function () {
+      const replaceWord = (content: string, search: string, regexp = false) =>
+        applyReplacements(
+          content,
+          findReplacements(
+            content,
+            query({ search, regexp, wholeWord: true }),
+            'x'
+          )
+        )
+      // a longer word, a vowel sign and an accented letter
+      expect(replaceWord('कमल कमला कमलम्', 'कमल')).to.equal('x कमला कमलम्')
+      expect(replaceWord('कमल कमला', 'कमल', true)).to.equal('x कमला')
+      expect(replaceWord('caf café Cafés', 'caf')).to.equal('x café Cafés')
     })
 
     it('expands groups in regular expression mode', function () {

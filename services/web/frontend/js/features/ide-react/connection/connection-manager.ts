@@ -52,6 +52,9 @@ export class ConnectionManager extends EventTarget {
   private protocolVersion = -1
   private readonly idleDisconnectInterval: number
   private reconnectCountdownInterval = 0
+  private connectRetryTimeout: number | null = null
+  private cleanupReconnectListeners: (() => void) | null = null
+  private readonly handleOnline = () => this.onOnline()
   readonly socket: Socket
   private userIsLeavingPage = false
   private externalHeartbeatInterval?: number
@@ -69,7 +72,7 @@ export class ConnectionManager extends EventTarget {
       this.disconnectIfIdleSince(DISCONNECT_AFTER_MS)
     }, ONE_HOUR_IN_MS)
 
-    window.addEventListener('online', () => this.onOnline())
+    window.addEventListener('online', this.handleOnline)
     window.addEventListener('beforeunload', () => {
       // Websockets close automatically on page unload.
       this.userIsLeavingPage = true
@@ -140,6 +143,13 @@ export class ConnectionManager extends EventTarget {
   }
 
   tryReconnectNow() {
+    if (
+      this.state.readyState === WebSocket.CLOSED &&
+      this.state.error === 'unable-to-connect'
+    ) {
+      this.tryReconnect()
+      return
+    }
     this.tryReconnectWithBackoff(USER_ACTIVITY_RECONNECT_NOW_DELAY)
   }
 
@@ -225,11 +235,20 @@ export class ConnectionManager extends EventTarget {
     }
   }
 
+  private clearConnectRetryTimeout() {
+    if (this.connectRetryTimeout !== null) {
+      window.clearTimeout(this.connectRetryTimeout)
+      this.connectRetryTimeout = null
+    }
+  }
+
   private onConnectError() {
-    if (this.connectionAttempt === null) return // ignore errors once connected.
+    if (this.connectionAttempt === null || this.state.forceDisconnected) return // ignore errors once connected or force-disconnected.
     if (this.connectionAttempt++ < MAX_RETRY_CONNECT) {
-      setTimeout(
+      this.clearConnectRetryTimeout()
+      this.connectRetryTimeout = window.setTimeout(
         () => {
+          this.connectRetryTimeout = null
           if (this.canReconnect()) this.socket.socket.connect()
         },
         // slow down when potentially offline
@@ -241,16 +260,33 @@ export class ConnectionManager extends EventTarget {
       )
     } else {
       if (!this.switchToWsFallbackIfPossible()) {
-        this.disconnect()
+        this.clearConnectRetryTimeout()
+        window.clearTimeout(this.reconnectCountdownInterval)
+        this.cleanupReconnectListeners?.()
+        this.connectionAttempt = null
+        // Set error state before disconnecting so a synchronous disconnect
+        // event does not start an auto-reconnect countdown before initial join.
         this.changeState({
           ...this.state,
+          readyState: WebSocket.CLOSED,
+          reconnectAt: null,
           error: 'unable-to-connect',
         })
+        this.socket.disconnect()
+        if (
+          this.protocolVersion !== -1 &&
+          !this.disconnectIfIdleSince(DISCONNECT_AFTER_MS)
+        ) {
+          this.startAutoReconnectCountdown(
+            navigator.onLine ? 0 : BACK_OFF_RECONNECT_OFFLINE
+          )
+        }
       }
     }
   }
 
   private onConnect() {
+    this.clearConnectRetryTimeout()
     if (externalSocketHeartbeat) {
       if (this.externalHeartbeatInterval) {
         window.clearInterval(this.externalHeartbeatInterval)
@@ -266,6 +302,7 @@ export class ConnectionManager extends EventTarget {
   }
 
   private onDisconnect() {
+    this.clearConnectRetryTimeout()
     this.connectionAttempt = null
     if (this.externalHeartbeatInterval) {
       window.clearInterval(this.externalHeartbeatInterval)
@@ -275,6 +312,9 @@ export class ConnectionManager extends EventTarget {
       ...this.state,
       readyState: WebSocket.CLOSED,
     })
+    if (this.state.error === 'unable-to-connect') {
+      return
+    }
     if (this.disconnectIfIdleSince(DISCONNECT_AFTER_MS)) return
     if (this.state.error === 'rate-limited') {
       this.tryReconnectWithBackoff(JOIN_PROJECT_RATE_LIMITED_DELAY)
@@ -287,9 +327,12 @@ export class ConnectionManager extends EventTarget {
     delay: number,
     error: ConnectionError = 'maintenance'
   ) {
-    clearInterval(this.idleDisconnectInterval)
-    clearTimeout(this.reconnectCountdownInterval)
-    window.removeEventListener('online', this.onOnline)
+    this.connectionAttempt = null
+    window.clearInterval(this.idleDisconnectInterval)
+    window.clearTimeout(this.reconnectCountdownInterval)
+    this.clearConnectRetryTimeout()
+    this.cleanupReconnectListeners?.()
+    window.removeEventListener('online', this.handleOnline)
 
     window.setTimeout(() => this.disconnect(), 1000 * delay)
 
@@ -317,6 +360,8 @@ export class ConnectionManager extends EventTarget {
     }
     this.protocolVersion = protocolVersion
     this.socket.publicId = publicId
+    this.clearConnectRetryTimeout()
+    window.clearTimeout(this.reconnectCountdownInterval)
     this.connectionAttempt = null
     this.changeState({
       ...this.state,
@@ -401,7 +446,7 @@ export class ConnectionManager extends EventTarget {
       ...this.state,
       reconnectAt: performance.now() + ms,
     })
-    clearTimeout(this.reconnectCountdownInterval)
+    window.clearTimeout(this.reconnectCountdownInterval)
     this.reconnectCountdownInterval = window.setTimeout(() => {
       if (this.isReconnectingSoon(0)) {
         this.tryReconnect()
@@ -411,6 +456,8 @@ export class ConnectionManager extends EventTarget {
 
   private tryReconnect() {
     this.gracefullyReconnectUntil = 0
+    this.clearConnectRetryTimeout()
+    window.clearTimeout(this.reconnectCountdownInterval)
     this.changeState({
       ...this.state,
       reconnectAt: null,
@@ -439,8 +486,16 @@ export class ConnectionManager extends EventTarget {
   }
 
   private addReconnectListeners() {
+    this.cleanupReconnectListeners?.()
     const handleFailure = () => {
       removeSocketListeners()
+      if (
+        this.connectionAttempt !== null ||
+        (this.protocolVersion === -1 &&
+          this.state.error === 'unable-to-connect')
+      ) {
+        return
+      }
       this.startAutoReconnectCountdown(
         // slow down when potentially offline
         navigator.onLine ? 0 : BACK_OFF_RECONNECT_OFFLINE
@@ -452,7 +507,11 @@ export class ConnectionManager extends EventTarget {
     const removeSocketListeners = () => {
       this.socket.removeListener('error', handleFailure)
       this.socket.removeListener('connect', handleSuccess)
+      if (this.cleanupReconnectListeners === removeSocketListeners) {
+        this.cleanupReconnectListeners = null
+      }
     }
+    this.cleanupReconnectListeners = removeSocketListeners
     this.socket.on('error', handleFailure)
     this.socket.on('connect', handleSuccess)
   }

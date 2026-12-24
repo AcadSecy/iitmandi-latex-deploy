@@ -15,6 +15,7 @@ import { useFileTreeActionable } from './file-tree-actionable'
 import { useFileTreeData } from '@/shared/context/file-tree-data-context'
 import { useFileTreeSelectable } from '../contexts/file-tree-selectable'
 import { isAcceptableFile } from '@/features/file-tree/util/is-acceptable-file'
+import { sanitizeUploadMetadata } from '@/features/file-tree/util/sanitize-upload-metadata'
 import { FileTreeFindResult } from '@/features/ide-react/types/file-tree'
 
 const DRAGGABLE_TYPE = 'ENTITY'
@@ -124,10 +125,14 @@ export function useDroppable(targetEntityId: string) {
       // native file(s) dragged in from outside
       getDroppedFiles(item as unknown as DataTransfer)
         .then(files =>
-          files.filter(file =>
+          files.filter(file => {
             // note: getDroppedFiles normalises webkitRelativePath to relativePath
-            isAcceptableFile(file.name, (file as any).relativePath)
-          )
+            const { name, relativePath } = sanitizeUploadMetadata(
+              file.name,
+              (file as any).relativePath
+            )
+            return isAcceptableFile(name, relativePath)
+          })
         )
         .then(files => {
           setDroppedFiles({ files, targetFolderId: targetEntityId })

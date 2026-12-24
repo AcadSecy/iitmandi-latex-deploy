@@ -2,7 +2,15 @@ import logger from '@overleaf/logger'
 import { expressify } from '@overleaf/promise-utils'
 import SessionManager from '../../../../app/src/Features/Authentication/SessionManager.mjs'
 import ProjectGetter from '../../../../app/src/Features/Project/ProjectGetter.mjs'
+import { UPLOAD_CHUNK_FINALIZE_HEADER } from '../../../../shared/upload-bypass.mjs'
 import StorageQuota from './StorageQuota.mjs'
+
+function isExceeded({ usedBytes, limitBytes }, incomingBytes) {
+  if (limitBytes == null) return false
+  return incomingBytes > 0
+    ? usedBytes + incomingBytes > limitBytes
+    : usedBytes >= limitBytes
+}
 
 /**
  * Whether adding `incomingBytes` would take the user past what they may use
@@ -13,12 +21,17 @@ import StorageQuota from './StorageQuota.mjs'
  */
 async function wouldExceed(userId, incomingBytes) {
   try {
-    const { usedBytes, limitBytes } = await StorageQuota.getStatus(userId)
-    const exceeded =
-      limitBytes != null &&
-      (incomingBytes > 0
-        ? usedBytes + incomingBytes > limitBytes
-        : usedBytes >= limitBytes)
+    let exceeded = isExceeded(
+      await StorageQuota.getStatus(userId),
+      incomingBytes
+    )
+    if (exceeded) {
+      // The figure can be some minutes old, from before the user made room
+      exceeded = isExceeded(
+        await StorageQuota.getStatus(userId, { fresh: true }),
+        incomingBytes
+      )
+    }
     if (!exceeded) {
       await StorageQuota.addToUsage(userId, incomingBytes)
     }
@@ -32,6 +45,18 @@ async function wouldExceed(userId, incomingBytes) {
 // Close to the size of an upload, available before the body is read
 function contentLength(req) {
   return Number(req.headers['content-length']) || 0
+}
+
+// A large upload arrives in parts, and this request only puts them together.
+// Its size is known once that is done, so finalizeChunkedUpload calls
+// `refuseUploadOf` with it; until then, refuse only a user at the limit.
+async function uploadWouldExceed(req, userId, answer) {
+  if (req.headers[UPLOAD_CHUNK_FINALIZE_HEADER.toLowerCase()] === undefined) {
+    return await wouldExceed(userId, contentLength(req))
+  }
+  req.refuseUploadOf = async bytes =>
+    (await wouldExceed(userId, bytes)) ? answer : null
+  return await wouldExceed(userId, 0)
 }
 
 async function getOwnerId(projectId) {
@@ -50,20 +75,22 @@ function quotaExceededText(req) {
 async function checkFileUpload(req, res, next) {
   if (!StorageQuota.enabled()) return next()
   const ownerId = await getOwnerId(req.params.Project_id)
-  if (!ownerId || !(await wouldExceed(ownerId, contentLength(req)))) {
+  const answer = { success: false, error: 'storage-quota-exceeded' }
+  if (!ownerId || !(await uploadWouldExceed(req, ownerId, answer))) {
     return next()
   }
-  res.status(422).json({ success: false, error: 'storage-quota-exceeded' })
+  res.status(422).json(answer)
 }
 
 // A new project uploaded as a zip file
 async function checkProjectUpload(req, res, next) {
   if (!StorageQuota.enabled()) return next()
   const userId = SessionManager.getLoggedInUserId(req.session)
-  if (!userId || !(await wouldExceed(userId, contentLength(req)))) {
+  const answer = { success: false, error: quotaExceededText(req) }
+  if (!userId || !(await uploadWouldExceed(req, userId, answer))) {
     return next()
   }
-  res.status(422).json({ success: false, error: quotaExceededText(req) })
+  res.status(422).json(answer)
 }
 
 // A copy of a project counts against the quota of the user who makes it

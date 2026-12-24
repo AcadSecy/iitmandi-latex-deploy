@@ -56,6 +56,11 @@ function ResendConfirmationCodeModal({
           onHide={() => setModalVisible(false)}
           id="action-project-modal"
           backdrop="static"
+          initialFocus={() =>
+            document.querySelector<HTMLElement>(
+              '#action-project-modal #one-time-code'
+            ) ?? undefined
+          }
         >
           <OLModalHeader>
             <OLModalTitle>{t('confirm_your_email')}</OLModalTitle>

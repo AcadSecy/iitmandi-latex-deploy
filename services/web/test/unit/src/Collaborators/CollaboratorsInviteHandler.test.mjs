@@ -24,7 +24,9 @@ describe('CollaboratorsInviteHandler', function () {
     }
     ctx.ProjectInvite.prototype.save = sinon.stub()
     ctx.ProjectInvite.findOne = sinon.stub()
-    ctx.ProjectInvite.find = sinon.stub()
+    ctx.ProjectInvite.find = sinon
+      .stub()
+      .returns({ exec: sinon.stub().resolves([]) })
     ctx.ProjectInvite.deleteOne = sinon.stub()
     ctx.ProjectInvite.findOneAndDelete = sinon.stub()
     ctx.ProjectInvite.countDocuments = sinon.stub()
@@ -244,6 +246,32 @@ describe('CollaboratorsInviteHandler', function () {
         ctx.CollaboratorsInviteHelper.hashInviteToken.callCount.should.equal(1)
       })
 
+      it('should take back older invitations to the same address', async function (ctx) {
+        ctx.CollaboratorsInviteHandler.promises.revokeInvite = sinon
+          .stub()
+          .resolves()
+        ctx.ProjectInvite.find.returns({
+          exec: sinon.stub().resolves([{ _id: 'older-1' }, { _id: 'older-2' }]),
+        })
+        const invite = await ctx.call()
+        sinon.assert.calledWith(ctx.ProjectInvite.find, {
+          projectId: ctx.projectId,
+          email: ctx.email,
+          _id: { $lt: invite._id },
+        })
+        const { revokeInvite } = ctx.CollaboratorsInviteHandler.promises
+        expect(revokeInvite.args).to.deep.equal([
+          [ctx.projectId, 'older-1'],
+          [ctx.projectId, 'older-2'],
+        ])
+      })
+
+      it('should not remove other invites when email is missing', async function (ctx) {
+        ctx.email = undefined
+        await ctx.call()
+        expect(ctx.ProjectInvite.find).not.to.have.been.called
+      })
+
       it('should have called ProjectInvite.save', async function (ctx) {
         await ctx.call()
         ctx.ProjectInvite.prototype.save.callCount.should.equal(1)
@@ -456,6 +484,57 @@ describe('CollaboratorsInviteHandler', function () {
       it('should produce an error', async function (ctx) {
         await expect(ctx.call()).to.be.rejectedWith(Error)
       })
+    })
+  })
+
+  describe('cancelInviteNotifications', function () {
+    it('marks the notice of every open invitation as read', async function (ctx) {
+      const ids = [new ObjectId(), new ObjectId()]
+      ctx.CollaboratorsInviteGetter.promises.getAllInvites
+        .withArgs(ctx.projectId)
+        .resolves(ids.map(_id => ({ _id })))
+      const read = sinon.stub().resolves()
+      ctx.NotificationsBuilder.promises.projectInvite = sinon
+        .stub()
+        .returns({ read })
+
+      await ctx.CollaboratorsInviteHandler.promises.cancelInviteNotifications(
+        ctx.projectId
+      )
+
+      expect(
+        ctx.NotificationsBuilder.promises.projectInvite.args.map(
+          ([invite]) => invite._id
+        )
+      ).to.deep.equal(ids)
+      expect(read.callCount).to.equal(2)
+    })
+
+    it('cancels the remaining notices when one fails', async function (ctx) {
+      const ids = [new ObjectId(), new ObjectId()]
+      ctx.CollaboratorsInviteGetter.promises.getAllInvites
+        .withArgs(ctx.projectId)
+        .resolves(ids.map(_id => ({ _id })))
+      const read = sinon
+        .stub()
+        .onFirstCall()
+        .rejects(new Error('notifications timeout'))
+        .onSecondCall()
+        .resolves()
+      ctx.NotificationsBuilder.promises.projectInvite = sinon
+        .stub()
+        .returns({ read })
+
+      await ctx.CollaboratorsInviteHandler.promises.cancelInviteNotifications(
+        ctx.projectId
+      )
+
+      expect(
+        ctx.NotificationsBuilder.promises.projectInvite.args.map(
+          ([invite]) => invite._id
+        )
+      ).to.deep.equal(ids)
+      expect(read.callCount).to.equal(2)
     })
   })
 

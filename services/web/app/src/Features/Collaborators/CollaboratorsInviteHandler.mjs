@@ -48,6 +48,25 @@ const CollaboratorsInviteHandler = {
       .read()
   },
 
+  /**
+   * Take the notices about a project's open invitations off the project lists
+   * of the people invited. The invitations stay, in case it is restored.
+   */
+  async cancelInviteNotifications(projectId) {
+    const invites =
+      await CollaboratorsInviteGetter.promises.getAllInvites(projectId)
+    for (const { _id } of invites) {
+      try {
+        await CollaboratorsInviteHandler._tryCancelInviteNotification(_id)
+      } catch (err) {
+        logger.err(
+          { err, projectId, inviteId: _id },
+          'failed to cancel invite notification'
+        )
+      }
+    }
+  },
+
   async _sendMessages(projectId, sendingUser, invite) {
     const { email } = invite
     logger.debug(
@@ -90,6 +109,18 @@ const CollaboratorsInviteHandler = {
     })
     invite = await invite.save()
     invite = invite.toObject()
+
+    // Someone who is invited again keeps one invitation, the newest, as after
+    // "Resend". Only older ones go, so that two at once don't remove each other.
+    if (email) {
+      const olderInvites = await ProjectInvite.find(
+        { projectId, email, _id: { $lt: invite._id } },
+        { _id: 1 }
+      ).exec()
+      for (const { _id } of olderInvites) {
+        await CollaboratorsInviteHandler.revokeInvite(projectId, _id)
+      }
+    }
 
     // Send notification and email
     await CollaboratorsInviteHandler._sendMessages(projectId, sendingUser, {

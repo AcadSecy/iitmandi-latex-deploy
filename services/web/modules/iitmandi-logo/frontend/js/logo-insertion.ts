@@ -140,7 +140,11 @@ function outsideBlocks(doc: string, from: number, at: number) {
       const isArgument =
         start === nextArgument ||
         /(?:\\[a-zA-Z@]+\*?|[\]}])$/.test(before) ||
-        (token === '[' && /\\\\\*?$/.test(before))
+        (token === '[' && /\\\\\*?$/.test(before)) ||
+        // after a space, [ may be text: only options when ]{ ends them
+        (token === '[' &&
+          /\\[a-zA-Z@]+\*?[^\S\n]*\n?[^\S\n]*$/.test(before) &&
+          isOptionsBeforeBrace(doc, start))
       if (token === '[' && !isArgument) continue
       open.push({
         start,
@@ -155,6 +159,35 @@ function outsideBlocks(doc: string, from: number, at: number) {
     }
   }
   return result
+}
+
+// Whether the `[` at `start` closes with `]{`, allowing escaped characters,
+// nested braces and comments, and stopping at a blank line or unmatched bracket
+function isOptionsBeforeBrace(doc: string, start: number) {
+  let depth = 0
+  for (let i = start + 1; i < doc.length; i++) {
+    const ch = doc[i]
+    if (ch === '\\') {
+      i++
+    } else if (ch === '%') {
+      const newline = doc.indexOf('\n', i + 1)
+      if (newline === -1) return false
+      i = newline - 1
+    } else if (ch === '{') {
+      depth++
+    } else if (ch === '}') {
+      if (depth === 0) return false
+      depth--
+    } else if (ch === '\n') {
+      const next = doc.indexOf('\n', i + 1)
+      const rest = doc.slice(i + 1, next === -1 ? doc.length : next)
+      if (/^[^\S\n]*$/.test(rest)) return false
+    } else if (depth === 0) {
+      if (ch === '[') return false
+      if (ch === ']') return doc[i + 1] === '{'
+    }
+  }
+  return false
 }
 
 // The end of a \verb whose delimiter is at `pos`

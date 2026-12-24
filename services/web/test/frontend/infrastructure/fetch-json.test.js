@@ -7,6 +7,7 @@ import {
   FetchError,
   getUserFacingMessage,
   getJSON,
+  isRiskyBody,
   postJSON,
   putJSON,
 } from '../../../frontend/js/infrastructure/fetch-json'
@@ -258,6 +259,8 @@ describe('fetchJSON', function () {
         { name: 'rm x' },
         { name: 'a | b' },
         { name: '`id`' },
+        { name: 'a (v1) b (final)' },
+        { first: 'a)', second: '(b' },
       ]) {
         fetchMock.once('/test', { status: 200, body: { result: 'ok' } })
 
@@ -280,12 +283,23 @@ describe('fetchJSON', function () {
       ['${...} in an object key', { '${key}': 'value' }],
       ['$(...) nested in an array', { items: ['safe', '$(whoami)'] }],
       ['shell command zip prefix', { name: 'zip foo.zip' }],
-      ['shell command tar prefix with leading space', { name: '  tar xvf a.tar' }],
+      [
+        'shell command tar prefix with leading space',
+        { name: '  tar xvf a.tar' },
+      ],
       ['shell command after = delimiter', { cmd: 'x=curl http://example.com' }],
       ['semicolon command', { name: 'a; ls' }],
       ['safe; rm -rf /', { name: 'safe; rm -rf /' }],
       ['shell command in an object key', { 'bash -c': 'x' }],
       ['shell command nested in an array', { items: ['safe', 'grep foo bar'] }],
+      ['adjacent parentheses )( in a value', { name: 'Report (v1)(final)' }],
+      ['adjacent parentheses ) ( in a value', { name: 'Report (v1) (final)' }],
+      ['copied project name X (Copy) (Copy)', { projectName: 'X (Copy) (Copy)' }],
+      ['comment (1) (2)', { content: '(1) (2)' }],
+      ['parentheses separated by newline', { content: 'a)\n(b' }],
+      ['parentheses separated by tab', { content: 'a)\t(b' }],
+      ['parentheses separated by non-breaking space', { content: 'a)\u00a0(b' }],
+      ['adjacent parentheses in an object key', { 'a) (b': 'value' }],
     ]) {
       it(`base64-encodes bodies containing ${label}`, async function () {
         fetchMock.once(
@@ -312,6 +326,15 @@ describe('fetchJSON', function () {
       })
     }
 
+    it('checks raw JSON and decoded strings for adjacent parentheses', function () {
+      expect(isRiskyBody('["a)","(b"]')).to.be.false
+      expect(isRiskyBody('{"a)":"(b"}')).to.be.false
+      expect(isRiskyBody('a) (b')).to.be.true
+      expect(isRiskyBody('{"name":"Report (v1) (final)"}')).to.be.true
+      expect(isRiskyBody('{"name":"a)\\n(b"}')).to.be.true
+      expect(isRiskyBody('{"name":"a (v1) b (final)"}')).to.be.false
+    })
+
     it('round-trips non-ASCII text in encoded payloads', async function () {
       const body = {
         hindi: 'नमस्ते',
@@ -325,9 +348,9 @@ describe('fetchJSON', function () {
       })
 
       const call = fetchMock.callHistory.lastCall('/test')
-      expect(
-        call.options.headers[BODY_ENCODING_HEADER.toLowerCase()]
-      ).to.equal(BODY_ENCODING_BASE64)
+      expect(call.options.headers[BODY_ENCODING_HEADER.toLowerCase()]).to.equal(
+        BODY_ENCODING_BASE64
+      )
       expect(decodeSentPayload('/test')).to.deep.equal(body)
     })
 
@@ -367,9 +390,8 @@ describe('fetchJSON', function () {
     })
 
     it('works with putJSON and deleteJSON when methodOverride is enabled', async function () {
-      const exposedSettings = window.metaAttributesCache.get(
-        'ol-ExposedSettings'
-      )
+      const exposedSettings =
+        window.metaAttributesCache.get('ol-ExposedSettings')
       window.metaAttributesCache.set('ol-ExposedSettings', {
         ...exposedSettings,
         methodOverride: true,
@@ -380,7 +402,9 @@ describe('fetchJSON', function () {
           { method: 'POST', url: '/test?_method=PUT' },
           { status: 200, body: { ok: true } }
         )
-        await expect(putJSON('/test', { body: putBody })).to.eventually.deep.equal({
+        await expect(
+          putJSON('/test', { body: putBody })
+        ).to.eventually.deep.equal({
           ok: true,
         })
         const putCall = fetchMock.callHistory.lastCall('/test?_method=PUT')
@@ -421,7 +445,19 @@ describe('fetchJSON', function () {
         { status: 403 }
       )
       expect(getUserFacingMessage(error)).to.equal(
-        'Session error. Please check you have cookies enabled. If the problem persists, try clearing your cache and cookies.'
+        'Your session may have ended. Load the page again and sign in. If this keeps happening, check that your browser allows cookies for this site.'
+      )
+    })
+
+    it('returns the error facing message for FetchError instances', function () {
+      const error = new FetchError(
+        '401 error',
+        'http:/example.com',
+        {},
+        { status: 401 }
+      )
+      expect(getUserFacingMessage(error)).to.equal(
+        'Your session may have ended. Load the page again and sign in. If this keeps happening, check that your browser allows cookies for this site.'
       )
     })
 

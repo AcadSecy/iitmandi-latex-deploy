@@ -28,23 +28,35 @@ type FilterMap = {
 }
 
 const filters: FilterMap = {
-  owned: (project) =>
+  owned: project =>
     project.deleted === false &&
     project.trashed === false &&
     project.owner != null,
 
-  trashed: (project) =>
+  trashed: project =>
     project.deleted === false &&
     project.trashed === true &&
     project.owner != null,
 
-  deleted: (project) =>
-    project.deleted === true,
+  deleted: project => project.deleted === true,
 
-  inactive: (project) =>
+  inactive: project =>
     project.deleted === false &&
     project.trashed === false &&
     project.inactive === true,
+}
+
+function isAdminProjectsResponse(
+  value: unknown
+): value is GetProjectsResponseBody {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'projects' in value &&
+    Array.isArray(value.projects) &&
+    'totalSize' in value &&
+    typeof value.totalSize === 'number'
+  )
 }
 
 export type ProjectListContextValue = {
@@ -57,7 +69,7 @@ export type ProjectListContextValue = {
   selectFilter: (filter: Filter) => void
   selectedProjectIds: Set<string>
   selectedProjects: Project[]
-  selectOrUnselectAllProjects: React.Dispatch<React.SetStateAction<boolean>>
+  selectOrUnselectAllProjects: (checked: boolean) => void
   searchText: string
   setSearchText: React.Dispatch<React.SetStateAction<string>>
   setSelectedProjectIds: React.Dispatch<React.SetStateAction<Set<string>>>
@@ -71,8 +83,8 @@ export type ProjectListContextValue = {
   currentPage: number
   setCurrentPage: React.Dispatch<React.SetStateAction<number>>
   totalPages: number
-  projectsPerPage: number,
-  setProjectsPerPage: React.Dispatch<React.SetStateAction<number>>,
+  projectsPerPage: number
+  setProjectsPerPage: React.Dispatch<React.SetStateAction<number>>
 }
 
 export const ProjectListContext = createContext<
@@ -84,10 +96,20 @@ type ProjectListProviderProps = {
   children: ReactNode
 }
 
-export function ProjectListProvider({ projectsOwnerId, children }: ProjectListProviderProps) {
+export function ProjectListProvider({
+  projectsOwnerId,
+  children,
+}: ProjectListProviderProps) {
   const { getUserById } = useUserIdentityContext()
 
-  const prefetchedProjectsBlob = projectsOwnerId ? null : getMeta('ol-prefetchedProjectsBlob')
+  const rawPrefetchedProjectsBlob: unknown = projectsOwnerId
+    ? null
+    : getMeta('ol-prefetchedProjectsBlob')
+  const prefetchedProjectsBlob = isAdminProjectsResponse(
+    rawPrefetchedProjectsBlob
+  )
+    ? rawPrefetchedProjectsBlob
+    : null
   const [loadedProjects, setLoadedProjects] = useState<Project[]>(
     prefetchedProjectsBlob?.projects ?? []
   )
@@ -108,33 +130,35 @@ export function ProjectListProvider({ projectsOwnerId, children }: ProjectListPr
     by: filter === 'deleted' ? 'deletedAt' : 'lastUpdated',
     order: 'desc',
   })
-  const prevSortRef = useRef<Sort>(sort)
 
   const [searchText, setSearchTextState] = useState('')
+  const searchTextRef = useRef(searchText)
   const lastNonSearchPageRef = useRef(1)
   const isSearchingRef = useRef(false)
 
   const [currentPage, setCurrentPage] = useState(1)
 
   const setSearchText: React.Dispatch<React.SetStateAction<string>> = value => {
-    setSearchTextState(prev => {
-      const nextValue =
-        typeof value === 'function' ? value(prev) : value
+    const prev = searchTextRef.current
+    const nextValue = typeof value === 'function' ? value(prev) : value
+    searchTextRef.current = nextValue
 
-      const wasSearching = isSearchingRef.current
-      const willSearch = nextValue.length > 0
+    const wasSearching = isSearchingRef.current
+    const nextTrimmed = nextValue.trim()
+    const willSearch = nextTrimmed.length > 0
 
-      if (!wasSearching && willSearch) {
-        lastNonSearchPageRef.current = currentPage
-        isSearchingRef.current = true
-        setCurrentPage(1)
-      } else if (wasSearching && !willSearch) {
-        isSearchingRef.current = false
-        setCurrentPage(lastNonSearchPageRef.current)
-      }
+    if (!wasSearching && willSearch) {
+      lastNonSearchPageRef.current = currentPage
+      isSearchingRef.current = true
+      setCurrentPage(1)
+    } else if (wasSearching && !willSearch) {
+      isSearchingRef.current = false
+      setCurrentPage(lastNonSearchPageRef.current)
+    } else if (nextTrimmed !== prev.trim()) {
+      setCurrentPage(1)
+    }
 
-      return nextValue
-    })
+    setSearchTextState(nextValue)
   }
 
   const {
@@ -153,7 +177,9 @@ export function ProjectListProvider({ projectsOwnerId, children }: ProjectListPr
     if (prefetchedProjectsBlob) return
 
     setLoadProgress(40)
-    runAsync(getProjects({ userId: projectsOwnerId, by: 'lastUpdated', order: 'desc' }))
+    runAsync(
+      getProjects({ userId: projectsOwnerId, by: 'lastUpdated', order: 'desc' })
+    )
       .then(data => {
         setLoadedProjects(data.projects)
         setTotalProjectsCount(data.totalSize)
@@ -164,34 +190,24 @@ export function ProjectListProvider({ projectsOwnerId, children }: ProjectListPr
       })
   }, [projectsOwnerId, runAsync, prefetchedProjectsBlob])
 
-  const sortedProjects = useMemo(() => {
-    if (
-      prevSortRef.current.by === sort.by &&
-      prevSortRef.current.order === sort.order
-    ) {
-      return loadedProjects
-    }
-
-    const sorted = sortProjects(loadedProjects, sort, getUserById)
-    prevSortRef.current = sort
-    return sorted
-  }, [loadedProjects, sort, getUserById])
+  const sortedProjects = useMemo(
+    () => sortProjects(loadedProjects, sort, getUserById),
+    [loadedProjects, sort, getUserById]
+  )
 
   const filteredProjects = useMemo(() => {
     const predicate = filters[filter]
-    const hasSearch = searchText.length > 0
-    const lower = hasSearch ? searchText.toLowerCase() : null
+    const lower = searchText.trim().toLowerCase()
+    const hasSearch = lower.length > 0
 
     return sortedProjects.filter(project => {
       if (hasSearch) {
-        if (!project.name.toLowerCase().includes(lower!)) {
+        if (!project.name.toLowerCase().includes(lower)) {
           return false
         }
       }
 
-      return typeof predicate === 'function'
-        ? predicate(project)
-        : true
+      return typeof predicate === 'function' ? predicate(project) : true
     })
   }, [sortedProjects, searchText, filter])
 
@@ -210,6 +226,14 @@ export function ProjectListProvider({ projectsOwnerId, children }: ProjectListPr
   }, [projectsPerPage])
 
   const totalPages = Math.ceil(filteredProjects.length / projectsPerPage)
+
+  // The last page can empty when its projects are deleted or leave the filter
+  useEffect(() => {
+    if (totalPages > 0 && currentPage > totalPages) {
+      setCurrentPage(totalPages)
+    }
+  }, [currentPage, totalPages])
+
   const startIndex = (currentPage - 1) * projectsPerPage
 
   const visibleProjects = useMemo(() => {
@@ -265,24 +289,22 @@ export function ProjectListProvider({ projectsOwnerId, children }: ProjectListPr
     [visibleProjects]
   )
 
-  const selectFilter = useCallback(
-    (filter: Filter) => {
-      setFilter(filter)
-      selectOrUnselectAllProjects(false)
-      setCurrentPage(1)
+  const selectFilter = useCallback((filter: Filter) => {
+    setFilter(filter)
+    // Also those on other pages, which would be chosen again on returning
+    setSelectedProjectIds(new Set())
+    setCurrentPage(1)
 
-      setSort(prev => {
-        if (filter === 'deleted' && prev.by === 'lastUpdated') {
-          return { ...prev, by: 'deletedAt' }
-        }
-        if (filter !== 'deleted' && prev.by === 'deletedAt') {
-          return { ...prev, by: 'lastUpdated' }
-        }
-        return prev
-      })
-    },
-    [selectOrUnselectAllProjects]
-  )
+    setSort(prev => {
+      if (filter === 'deleted' && prev.by === 'lastUpdated') {
+        return { ...prev, by: 'deletedAt' }
+      }
+      if (filter !== 'deleted' && prev.by === 'deletedAt') {
+        return { ...prev, by: 'lastUpdated' }
+      }
+      return prev
+    })
+  }, [])
 
   const updateProjectViewData = useCallback((newProjectData: Project) => {
     setLoadedProjects(loadedProjects => {
@@ -324,7 +346,7 @@ export function ProjectListProvider({ projectsOwnerId, children }: ProjectListPr
       setCurrentPage,
       totalPages,
       projectsPerPage,
-      setProjectsPerPage
+      setProjectsPerPage,
     }),
     [
       error,
@@ -351,7 +373,7 @@ export function ProjectListProvider({ projectsOwnerId, children }: ProjectListPr
       setCurrentPage,
       totalPages,
       projectsPerPage,
-      setProjectsPerPage
+      setProjectsPerPage,
     ]
   )
 

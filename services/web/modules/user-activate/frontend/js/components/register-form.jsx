@@ -35,6 +35,10 @@ function RegisterForm({
     const failingEmails = []
     setIsLoading(true)
     for (const email of emails) {
+      if (!email.includes('@')) {
+        failingEmails.push(email)
+        continue
+      }
       try {
         const result = await registerUser(email)
         registeredEmails.push(result)
@@ -92,11 +96,8 @@ function RegisterForm({
 }
 
 function parseEmails(emailsText) {
-  const regexBySpaceOrComma = /[\s,]+/
-  let emails = emailsText.split(regexBySpaceOrComma)
-  emails.map(email => email.trim())
-  emails = emails.filter(email => email.indexOf('@') !== -1)
-  return emails
+  const regexBySpaceOrComma = /[\s,;]+/
+  return emailsText.split(regexBySpaceOrComma).filter(Boolean)
 }
 
 RegisterForm.propTypes = {

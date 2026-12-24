@@ -19,7 +19,7 @@ import { parser } from '../../lezer-latex/latex.mjs'
 import { useTableContext } from './contexts/table-context'
 import { CellInput, CellInputRef } from './cell-input'
 import { useCodeMirrorViewContext } from '../codemirror-context'
-import { filterTableCellInput } from './utils'
+import { displayTableCellContent, filterTableCellInput } from './utils'
 
 export const Cell: FC<{
   cellData: CellData
@@ -166,7 +166,10 @@ export const Cell: FC<{
   }, [isFocused, editing])
 
   useEffect(() => {
-    const toDisplay = cellData.content.trim()
+    const toDisplay = displayTableCellContent(
+      cellData.content,
+      columnSpecification
+    )
     if (renderDiv.current && !editing) {
       const tree = parser.parse(toDisplay)
       const node = tree.topNode
@@ -187,7 +190,7 @@ export const Cell: FC<{
         })
         .catch(() => {})
     }
-  }, [cellData.content, editing, view])
+  }, [cellData.content, columnSpecification, editing, view])
 
   const onInput = useCallback(
     (e: React.FormEvent<HTMLTextAreaElement>) => {
@@ -227,9 +230,9 @@ export const Cell: FC<{
 
   const onDoubleClick = useCallback(() => {
     if (!view.state.readOnly) {
-      startEditing(rowIndex, columnIndex, cellData.content)
+      startEditing(rowIndex, columnIndex)
     }
-  }, [columnIndex, rowIndex, startEditing, cellData.content, view])
+  }, [columnIndex, rowIndex, startEditing, view])
 
   return (
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions

@@ -21,7 +21,8 @@ function SystemMessage({ id, children }: SystemMessageProps) {
       {id !== 'protected' ? (
         <Close onDismiss={() => setHidden(true)} variant="dark" />
       ) : null}
-      {children}
+      {/* read out when it appears on a page that is already open */}
+      <div role="alert">{children}</div>
     </li>
   )
 }

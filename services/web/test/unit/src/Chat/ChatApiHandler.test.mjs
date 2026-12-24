@@ -2,6 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import path from 'node:path'
 import sinon from 'sinon'
 import { RequestFailedError } from '@overleaf/fetch-utils'
+import Errors from '../../../../app/src/Features/Errors/Errors.js'
+
+// the test and the module must share the error classes for instanceof
+vi.mock('../../../../app/src/Features/Errors/Errors.js', () =>
+  vi.importActual('../../../../app/src/Features/Errors/Errors.js')
+)
 
 const MODULE_PATH = path.join(
   import.meta.dirname,
@@ -84,6 +90,30 @@ describe('ChatApiHandler', function () {
         ).to.be.rejectedWith(ctx.error)
       })
     })
+  })
+
+  it('says so when the chat service refuses a message or has no such one', async function (ctx) {
+    const { sendGlobalMessage, sendComment, editMessage, getThreadMessage } =
+      ctx.ChatApiHandler.promises
+    const fail = status => {
+      const error = new RequestFailedError('some-url', {}, { status })
+      ctx.FetchUtils.fetchJson.rejects(error)
+      ctx.FetchUtils.fetchNothing.rejects(error)
+    }
+    fail(400)
+    await expect(sendGlobalMessage('p', 'u', '')).to.be.rejectedWith(
+      Errors.InvalidError
+    )
+    await expect(sendComment('p', 't', 'u', '')).to.be.rejectedWith(
+      Errors.InvalidError
+    )
+    fail(404)
+    await expect(editMessage('p', 't', 'm', 'u', 'x')).to.be.rejectedWith(
+      Errors.NotFoundError
+    )
+    await expect(getThreadMessage('p', 't', 'm')).to.be.rejectedWith(
+      Errors.NotFoundError
+    )
   })
 
   describe('getGlobalMessages', function () {

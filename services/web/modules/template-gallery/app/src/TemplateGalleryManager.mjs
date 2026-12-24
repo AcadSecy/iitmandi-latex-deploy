@@ -2,7 +2,7 @@ import _ from 'lodash'
 import logger from '@overleaf/logger'
 import { Readable } from 'stream'
 import settings from '@overleaf/settings'
-import { OError } from '../../../../app/src/Features/Errors/Errors.js'
+import Errors, { OError } from '../../../../app/src/Features/Errors/Errors.js'
 import { Template } from './models/Template.mjs'
 import {
   validateTemplateInput,
@@ -54,9 +54,15 @@ function assertTemplateFileIds(templateId, version) {
   }
 }
 
-async function deleteTemplate({ templateId, version }) {
-  assertTemplateFileIds(templateId, version)
-  await deleteTemplateAssets(templateId, version, true)
+async function deleteTemplate({ templateId }) {
+  // The version comes from the template: the page asking may be out of date,
+  // and the files of the current version would be left behind.
+  assertTemplateFileIds(templateId, '1')
+  const template = await Template.findById(templateId)
+  if (!template) {
+    throw new Errors.NotFoundError('Template not found')
+  }
+  await deleteTemplateAssets(templateId, template.version, true)
 }
 
 async function createTemplateFromProject({ projectId, userId, templateSource }) {
@@ -164,7 +170,7 @@ async function getCategoryTemplates(reqQuery) {
   } = reqQuery || {}
 
   const query = (category === 'all') ? {} : { category : '/templates/' + category }
-  const projection = { _id : 1, version : 1, name : 1, author : 1, description : 1, lastUpdated : 1 }
+  const projection = { _id : 1, version : 1, name : 1, author : 1, description : 1, category : 1, lastUpdated : 1 }
   const allTemplates = await Template.find(query, projection).exec()
   const formattedTemplates = allTemplates.map(_formatTemplateForList)
   const sortedTemplates = _sortTemplates(formattedTemplates, { by, order })
@@ -180,7 +186,7 @@ function _sortTemplates(templates, sort) {
     (sort.by && !['lastUpdated', 'name'].includes(sort.by)) ||
     (sort.order && !['asc', 'desc'].includes(sort.order))
   ) {
-    throw new OError('Invalid sorting criteria', { status: 400, sort })
+    throw new Errors.InvalidError('Invalid sorting criteria')
   }
   const sortedTemplates = _.orderBy(
     templates,
@@ -197,6 +203,7 @@ function _formatTemplateForList(template) {
     name: template.name,
     author: cleanHtml(template.author, "plainText"),
     description: cleanHtml(template.description, "plainText"),
+    category: template.category,
     lastUpdated: template.lastUpdated,
   }
 }

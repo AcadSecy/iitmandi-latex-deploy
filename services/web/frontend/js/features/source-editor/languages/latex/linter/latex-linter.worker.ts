@@ -1,3 +1,8 @@
+import {
+  maskColumnMaths,
+  maskLiteralText,
+  stripComments,
+} from '../mask-literal-text'
 import { LintError } from './errors-to-diagnostics'
 
 type ControlSymbolToken = [
@@ -1039,6 +1044,18 @@ const InterpretTokens = function (
         if (newPos === null) {
           /* do nothing */
         } else {
+          i = newPos
+        }
+      } else if (
+        typeof seq === 'string' &&
+        seq.match(/^(New|Renew|Provide|Declare)DocumentEnvironment$/)
+      ) {
+        // \NewDocumentEnvironment{name}{arguments}{open}{close}
+        for (let n = 0; n < 4; n++) {
+          const newPos = readDefinition(TokeniseResult, i)
+          if (newPos === null) {
+            break
+          }
           i = newPos
         }
       } else if (seq === 'verb') {
@@ -2283,12 +2300,27 @@ const ErrorReporter: ErrorReporterConstructor = function (
   } satisfies ErrorReporterInstance['EnvErrorFrom']
 } as unknown as ErrorReporterConstructor
 
+// The text without the parts that are right in LaTeX but that the checks
+// below can't read, with every position the same
+function readableText(text: string) {
+  let result = maskColumnMaths(maskLiteralText(text))
+  // this package allows _ in text
+  if (
+    /\\usepackage\s*(\[[^\]]*\]\s*)?\{([^{}]*,)?\s*underscore\s*[,}]/.test(
+      stripComments(result)
+    )
+  ) {
+    result = result.replace(/_/g, 'x')
+  }
+  return result
+}
+
 type ParseResult = {
   errors: TokenError[]
   contexts: Context[]
 }
 const Parse = function (text: string): ParseResult {
-  const TokeniseResult = Tokenise(text)
+  const TokeniseResult = Tokenise(readableText(text))
   if (!isValidTokeniseResult(TokeniseResult)) {
     return { errors: [], contexts: [] }
   }

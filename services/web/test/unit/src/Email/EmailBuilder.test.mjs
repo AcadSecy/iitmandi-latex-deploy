@@ -727,6 +727,60 @@ describe('EmailBuilder', function () {
       })
     })
 
+    describe('names with & and an apostrophe', function () {
+      it('stand as they were written in the subject and the text', function (ctx) {
+        for (const name of ['R&D plan', "Asha's thesis"]) {
+          const project = { name, _id: 'project-1' }
+          const requester = {
+            first_name: 'Seán',
+            last_name: "O'Brien",
+            email: 'sean@example.com',
+          }
+          const request = ctx.EmailBuilder.buildEmail('accessRequest', {
+            to: 'asha@example.com',
+            project,
+            requester,
+            privilegeLevel: 'review',
+          })
+          expect(request.subject).to.contain(
+            `Seán O'Brien (sean@example.com) requested reviewer access to ${name} -`
+          )
+          expect(request.text).to.contain(`reviewer access to ${name}.`)
+          const invite = ctx.EmailBuilder.buildEmail('projectInvite', {
+            to: 'asha@example.com',
+            project,
+            owner: { email: 'sean@example.com' },
+            inviteUrl: 'https://www.example.com/invite',
+          })
+          expect(invite.text).to.contain(name)
+          expect(cheerio.load(invite.html)('b').first().text()).to.equal(name)
+        }
+      })
+
+      it('keeps literal HTML entity text unchanged in unescaped subjects', function (ctx) {
+        const report = ctx.EmailBuilder.buildEmail('problemReport', {
+          to: 'admin@example.com',
+          reporter: 'a&lt;b@example.com',
+          loggedIn: true,
+          message: 'Use &amp; and &lt;tag&gt; here',
+          details: { page: '', version: '1', browser: 'Test' },
+        })
+        expect(report.subject).to.contain('a&lt;b@example.com')
+        expect(report.text).to.contain('Use &amp; and &lt;tag&gt; here')
+        expect(report.html).to.contain(
+          'Use &amp;amp; and &amp;lt;tag&amp;gt; here'
+        )
+
+        const alert = ctx.EmailBuilder.buildEmail('securityAlert', {
+          to: 'asha@example.com',
+          action: 'change &lt;test&gt;',
+          actionDescribed: 'your account changed',
+          message: [],
+        })
+        expect(alert.subject).to.contain('change &lt;test&gt;')
+      })
+    })
+
     describe('no CTA', function () {
       describe('securityAlert', function () {
         beforeEach(function (ctx) {
@@ -750,6 +804,14 @@ describe('EmailBuilder', function () {
         it('should build the email', function (ctx) {
           expect(ctx.email.html != null).to.equal(true)
           expect(ctx.email.text != null).to.equal(true)
+        })
+
+        it('gives the time in India and in GMT', function (ctx) {
+          const [, hour, minute, gmtHour, gmtMinute] = ctx.email.text.match(
+            / at (\d\d):(\d\d) Indian time \((\d\d):(\d\d) GMT\)/
+          )
+          const minutes = (hour - gmtHour) * 60 + (minute - gmtMinute) + 24 * 60
+          expect(minutes % (24 * 60)).to.equal(330)
         })
 
         describe('HTML email', function () {

@@ -685,6 +685,15 @@ export function createFinalizeChunkedUpload(options = {}) {
         return await fail(tooLargeStatus, tooLargeBody)
       }
 
+      // Set by the storage quota module, which cannot know the size earlier
+      const refusal = await req.refuseUploadOf?.(expectedSize)
+      if (refusal) {
+        await fsPromises
+          .rm(chunkDir, { recursive: true, force: true })
+          .catch(() => {})
+        return await fail(422, refusal)
+      }
+
       const assembledFilename = crypto.randomUUID()
       assembledPath = Path.join(uploadFolder, assembledFilename)
       const outHandle = await fsPromises.open(assembledPath, 'wx', 0o600)

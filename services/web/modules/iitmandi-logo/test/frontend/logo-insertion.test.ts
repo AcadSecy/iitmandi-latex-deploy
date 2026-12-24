@@ -190,6 +190,15 @@ describe('IIT Mandi logo insertion', function () {
       'an optional argument with brackets in braces',
       '\\includegraphics[alt={a[1]}, wi|dth=3cm]{a.png}^\nText',
     ],
+    ['an optional argument after a space', '\\section [A|B]{Title}^\nText'],
+    [
+      'an optional argument after a space with nested braces',
+      '\\includegraphics [alt={\\textbf{a}}, wi|dth=3cm]{a.png}^\nText',
+    ],
+    [
+      'an optional argument on the line after its command',
+      '\\includegraphics*\n  [alt={a[1]}, wi|dth=3cm]{a.png}^\nText',
+    ],
     [
       'the options of an environment',
       '\\begin{minipage}[t|]{3cm}^\nA\n\\end{minipage}',
@@ -235,6 +244,10 @@ describe('IIT Mandi logo insertion', function () {
       'A [see B|^\nC] D',
       'A \\\\{\\large B|^\nC}',
       '\\cite{a}[0, 1)\n\nA|^\nB [c]',
+      'see [1,|^\n2] and [0, 1)',
+      '\\LaTeX [1,|^\n2] A',
+      '\\noindent [1,|^\n2] {\\bfseries A}',
+      '\\textbf{A} [1,|^\n2] B',
     ]) {
       expectLogo(body)
     }

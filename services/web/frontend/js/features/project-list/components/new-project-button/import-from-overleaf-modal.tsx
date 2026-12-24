@@ -12,6 +12,8 @@ import { FullSizeLoadingSpinner } from '@/shared/components/loading-spinner'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
 import { maxUploadSizeInMB } from '@/shared/utils/upload-refusal'
 import getMeta from '@/utils/meta'
+import { ProjectZip } from '../../util/project-zips'
+import ImportProjectsModal from './import-projects-modal'
 
 const UploadProjectModal = lazy(() => import('./upload-project-modal'))
 
@@ -25,7 +27,8 @@ type ImportFromOverleafModalProps = {
 }
 
 // Explains how to download a project from overleaf.com as a .zip file, then
-// hands over to the Upload Zipped Project dialog. Nothing is fetched from
+// hands over to the Upload Zipped Project dialog, or to ImportProjectsModal
+// when the file is a download of several projects. Nothing is fetched from
 // Overleaf: the user downloads the file and uploads it here.
 function ImportFromOverleafModal({
   onHide,
@@ -34,12 +37,24 @@ function ImportFromOverleafModal({
   const { t } = useTranslation()
   const themed = useFeatureFlag('themed-modals')
   const [showUpload, setShowUpload] = useState(false)
+  const [download, setDownload] = useState<{
+    file: Blob
+    zips: ProjectZip[]
+  } | null>(null)
   const maxSize = maxUploadSizeInMB(getMeta('ol-ExposedSettings').maxUploadSize)
+
+  if (download) {
+    return <ImportProjectsModal {...download} onHide={onHide} />
+  }
 
   if (showUpload) {
     return (
       <Suspense fallback={<FullSizeLoadingSpinner delay={500} />}>
-        <UploadProjectModal onHide={onHide} openProject={openProject} />
+        <UploadProjectModal
+          onHide={onHide}
+          openProject={openProject}
+          onProjectZips={(file, zips) => setDownload({ file, zips })}
+        />
       </Suspense>
     )
   }
