@@ -410,6 +410,7 @@ export default function EditMember({
             )}
 
             <SelectPrivilege
+              email={member.email}
               value={privileges}
               handleChange={value => {
                 if (value) {
@@ -433,6 +434,7 @@ export default function EditMember({
 }
 
 type SelectPrivilegeProps = {
+  email: string
   value: string
   handleChange: (item: Privilege | null | undefined) => void
   hasBeenDowngraded: boolean
@@ -440,6 +442,7 @@ type SelectPrivilegeProps = {
 }
 
 function SelectPrivilege({
+  email,
   value,
   handleChange,
   hasBeenDowngraded,
@@ -511,6 +514,7 @@ function SelectPrivilege({
           : privileges.find(item => item.key === value)
       }
       name="privileges"
+      ariaLabel={`${email}: ${t('select_access_level')}`}
       onSelectedItemChanged={handleChange}
       selectedIcon
     />
