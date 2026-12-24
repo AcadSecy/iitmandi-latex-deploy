@@ -85,8 +85,14 @@ export const setSectionHeadingLevel = (view: EditorView, level: string) => {
             ]),
             1
           )
+          // the closing brace goes too, so a cursor after it moves to the end of
+          // the title
+          const end = info.command.from + content.length
           return {
-            range: changedRange,
+            range: EditorSelection.range(
+              Math.min(changedRange.anchor, end),
+              Math.min(changedRange.head, end)
+            ),
             changes: [
               {
                 from: info.command.from,
