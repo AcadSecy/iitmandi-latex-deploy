@@ -225,7 +225,11 @@ BibtexParser.prototype.processEntry_ = function () {
 
       // Convert Latex/Bibtex special characters to UTF-8 equivalents
       // (every pattern starts with a backslash)
-      for (let i = 0; i < this.CHARCONV_.length && raw.indexOf('\\') !== -1; i++) {
+      for (
+        let i = 0;
+        i < this.CHARCONV_.length && raw.indexOf('\\') !== -1;
+        i++
+      ) {
         const re = this.CHARCONV_[i][0]
         const rep = this.CHARCONV_[i][1]
         raw = raw.replace(re, rep)
@@ -376,7 +380,7 @@ BibtexParser.prototype.processCharacter_ = function (c) {
           this.SKIPCOMMENT_ = true
           break
         }
-        if (/[,%\s]/.test(c)) {
+        if (/[,%\s]/.test(c) || (c == '}' && this.BRACETYPE_ == '{')) {
           if (this.DATA_.EntryKey.length < 1) {
             // Skip comments and whitespace before entry key
             this.SKIPWS_ = true
@@ -394,7 +398,7 @@ BibtexParser.prototype.processCharacter_ = function (c) {
               this.SKIPCOMMENT_ = true
               AnotherIteration = true
               this.STATE_ = this.STATES_.KV_KEY
-              this.PARSETMP_.Key = ''
+              this.PARSETMP_ = { Key: '' }
               this.DATA_.Fields = {}
             }
           }
@@ -419,6 +423,22 @@ BibtexParser.prototype.processCharacter_ = function (c) {
           this.SKIPWS_ = true
           this.SKIPCOMMENT_ = true
           this.STATE_ = this.STATES_.ENTRY_OR_JUNK
+          break
+        }
+        if (c == '#' && this.PARSETMP_.Previous && !this.PARSETMP_.Key) {
+          // The value goes on: title = {One } # {two}
+          // NEXT_STATE:    KV_VALUE
+          this.PARSETMP_ = {
+            Key: this.PARSETMP_.Previous.Key,
+            Joined: this.PARSETMP_.Previous.Value,
+            Value: [],
+            Tail: [],
+          }
+          this.SKIPKVPAIR_ = this.PARSETMP_.Joined === null
+          this.VALBRACES_ = { '"': [], '{': [] }
+          this.SKIPWS_ = true
+          this.SKIPCOMMENT_ = true
+          this.STATE_ = this.STATES_.KV_VALUE
           break
         }
         if (/[\-A-Za-z:]/.test(c)) {
@@ -501,8 +521,20 @@ BibtexParser.prototype.processCharacter_ = function (c) {
         const tail = this.PARSETMP_.Tail
         let doneParsingValue = false
 
+        if (c == '#' && delim['"'].length + delim['{'].length === 0) {
+          // The value starts with a macro and goes on: month = jan # {~5}
+          const macro = this.PARSETMP_.Value.join('').trim()
+          this.PARSETMP_.Joined =
+            (this.PARSETMP_.Joined ?? '') + (this.MACROS_[macro] ?? macro)
+          this.PARSETMP_.Value = []
+          this.PARSETMP_.Tail = []
+          this.SKIPWS_ = true
+          this.SKIPCOMMENT_ = true
+          break
+        }
+
         // Test for special characters
-        if (c == '"' || c == '{' || c == '}' || c == ',') {
+        if (c == '"' || c == '{' || c == '}' || c == ',' || c == ')') {
           if (c == ',') {
             // This comma can mean:
             // (1) just another comma literal
@@ -555,7 +587,12 @@ BibtexParser.prototype.processCharacter_ = function (c) {
               // literal, add to value
             }
           }
-          if (c == '}') {
+          if (
+            c == '}' ||
+            (c == ')' &&
+              this.BRACETYPE_ == '(' &&
+              delim['"'].length + delim['{'].length === 0)
+          ) {
             // This brace can mean:
             // (1) closing delimiter
             // (2) closing stacked verbatim delimiter
@@ -616,11 +653,19 @@ BibtexParser.prototype.processCharacter_ = function (c) {
           this.SKIPWS_ = true
           this.SKIPCOMMENT_ = true
           this.STATE_ = this.STATES_.KV_KEY
+          const value =
+            (this.PARSETMP_.Joined ?? '') + this.PARSETMP_.Value.join('')
           if (!this.SKIPKVPAIR_) {
-            this.DATA_.Fields[this.PARSETMP_.Key] =
-              this.PARSETMP_.Value.join('')
+            this.DATA_.Fields[this.PARSETMP_.Key] = value
           }
-          this.PARSETMP_ = { Key: '' }
+          this.PARSETMP_ = {
+            Key: '',
+            // what a # after this value adds to
+            Previous: {
+              Key: this.PARSETMP_.Key,
+              Value: this.SKIPKVPAIR_ ? null : value,
+            },
+          }
           this.VALBRACES_ = null
         } else {
           // Track the last 2 raw characters regardless of the storage cap
