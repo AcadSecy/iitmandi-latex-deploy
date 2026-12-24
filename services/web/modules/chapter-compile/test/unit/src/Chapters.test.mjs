@@ -38,6 +38,34 @@ describe('listChapters', function () {
     expect(listChapters('\\input{a}\n\\input{b}')).toEqual([])
   })
 
+  it('reads the files that the root file inputs', function () {
+    const files = {
+      body: '\\include{one}\n\\input{more}\n\\include{three}',
+      more: '\\include{two}\n\\input{body}',
+      plain: '\\include{four}',
+    }
+    const text =
+      '\\inputencoding{utf8}\\input{body}\n\\input plain\n\\input{none}'
+    expect(listChapters(text, name => files[name])).toEqual([
+      'one',
+      'two',
+      'three',
+      'four',
+    ])
+  })
+
+  it('leaves out chapters that LaTeX skips', function () {
+    const text = [
+      '\\iffalse \\include{off} \\else \\include{on} \\fi',
+      '\\begin{comment}',
+      '\\include{commented}',
+      '\\end{comment}',
+      '\\end{document}',
+      '\\include{after-the-end}',
+    ].join('\n')
+    expect(listChapters(text)).toEqual(['on'])
+  })
+
   it('leaves out unsafe names', function () {
     expect(listChapters('\\include{../secret}\n\\include{a\\b}')).toEqual([])
   })

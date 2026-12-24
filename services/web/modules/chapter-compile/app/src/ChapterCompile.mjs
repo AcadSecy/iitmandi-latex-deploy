@@ -5,8 +5,8 @@ import ProjectEntityHandler from '../../../../app/src/Features/Project/ProjectEn
 import { listChapters } from './Chapters.mjs'
 
 /**
- * The chapters of a project: the \include arguments of its root document that
- * name an existing .tex document.
+ * The chapters of a project: the \include arguments of its root document, and
+ * of files this \inputs, that name an existing .tex document.
  *
  * @param {string} projectId
  * @param {string} [rootDocId] the root document of the compile, if overridden
@@ -27,9 +27,13 @@ async function getChapters(projectId, rootDocId) {
     path => docs[path]._id.toString() === rootDocId.toString()
   )
   if (!rootPath) return []
-  // latexmk runs with -cd, so \include paths start at the root file's folder
+  // latexmk runs with -cd, so paths start at the root file's folder
   const rootFolder = Path.posix.dirname(rootPath)
-  return listChapters(docs[rootPath].lines.join('\n')).filter(
+  const readInput = name => {
+    const path = Path.posix.join(rootFolder, name)
+    return (docs[`${path}.tex`] ?? docs[path])?.lines.join('\n')
+  }
+  return listChapters(docs[rootPath].lines.join('\n'), readInput).filter(
     chapter => docs[Path.posix.join(rootFolder, `${chapter}.tex`)] != null
   )
 }
