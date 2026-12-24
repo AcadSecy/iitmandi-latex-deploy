@@ -378,15 +378,13 @@ const DockerRunner = {
       options.Volumes['/home/tex'] = {}
     }
 
-    // Allow per-compile group overriding of individual settings
-    if (
-      Settings.clsi.docker.compileGroupConfig &&
-      Settings.clsi.docker.compileGroupConfig[compileGroup]
-    ) {
-      const override = Settings.clsi.docker.compileGroupConfig[compileGroup]
-      for (const key in override) {
-        _.set(options, key, override[key])
-      }
+    // Allow per-compile group overriding of individual settings. A compile
+    // comes without a group unless ALLOWED_COMPILE_GROUPS is set, and its group
+    // may have no settings: it then gets the ones of the standard group.
+    const groupConfigs = Settings.clsi.docker.compileGroupConfig ?? {}
+    const override = groupConfigs[compileGroup] ?? groupConfigs.standard ?? {}
+    for (const key in override) {
+      _.set(options, key, override[key])
     }
 
     return options

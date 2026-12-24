@@ -552,6 +552,65 @@ describe('DockerRunner', () => {
       })
     })
 
+    describe('the limits of a compile', () => {
+      const limits = (ctx, compileGroup) => {
+        const { HostConfig } = ctx.DockerRunner._getContainerOptions(
+          ctx.command,
+          ctx.image,
+          {},
+          ctx.timeout,
+          {},
+          compileGroup,
+          null
+        )
+        return {
+          memory: HostConfig.Memory,
+          processes: HostConfig.PidsLimit,
+          readOnly: HostConfig.ReadonlyRootfs,
+          autoRemove: HostConfig.AutoRemove,
+        }
+      }
+
+      beforeEach(ctx => {
+        ctx.Settings.clsi.docker.compileGroupConfig = {
+          standard: {
+            'HostConfig.Memory': 1536,
+            'HostConfig.PidsLimit': 256,
+            'HostConfig.ReadonlyRootfs': true,
+          },
+          wordcount: { 'HostConfig.AutoRemove': true },
+        }
+      })
+
+      // RequestParser leaves the group out unless ALLOWED_COMPILE_GROUPS is set
+      for (const group of [undefined, '', 'standard', 'priority']) {
+        it(`are the ones of the standard group for the group ${group}`, ctx => {
+          expect(limits(ctx, group)).to.deep.equal({
+            memory: 1536,
+            processes: 256,
+            readOnly: true,
+            autoRemove: undefined,
+          })
+        })
+      }
+
+      it('are not given to a group with settings of its own', ctx => {
+        expect(limits(ctx, 'wordcount')).to.deep.equal({
+          memory: undefined,
+          processes: undefined,
+          readOnly: undefined,
+          autoRemove: true,
+        })
+      })
+
+      it('are left out without the setting', ctx => {
+        ctx.Settings.clsi.docker.compileGroupConfig = { wordcount: {} }
+        expect(limits(ctx, undefined).memory).to.equal(undefined)
+        delete ctx.Settings.clsi.docker.compileGroupConfig
+        expect(limits(ctx, undefined).memory).to.equal(undefined)
+      })
+    })
+
     describe('the processor time a command may use', () => {
       it('is a whole number of seconds, also when little time is left', ctx => {
         const [cpu] = ctx.DockerRunner._getContainerOptions(
