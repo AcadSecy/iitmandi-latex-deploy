@@ -43,7 +43,17 @@ async function handleError(error, req, res, next) {
     req.logger.addFields({ user })
     req.logger.setLevel('warn')
     if (shouldSendErrorResponse) {
-      res.sendStatus(403)
+      // A form on a page, such as Log out, shows the answer as a page
+      if (req.accepts(['json', 'html']) === 'html') {
+        res.status(403)
+        res.render('general/400', {
+          title: 'Client Error',
+          message:
+            'This page is out of date: it was open for a long time, or you have logged out since.',
+        })
+      } else {
+        res.sendStatus(403)
+      }
     }
   } else if (error instanceof Errors.NotFoundError) {
     req.logger.setLevel('warn')
