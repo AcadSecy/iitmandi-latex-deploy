@@ -4,6 +4,7 @@ import { debugConsole } from '@/utils/debugging'
 import { findPreambleExtent } from '@/features/word-count-modal/utils/find-preamble-extent'
 import { Segmenters } from './segmenters'
 import { maskUnprinted } from './mask-unprinted'
+import { readSimpleMacro } from './simple-macro'
 import { LaTeXLanguage } from '@/features/source-editor/languages/latex/latex-language'
 import {
   IncludedFile,
@@ -106,10 +107,10 @@ const replacementsMap: Map<string, string> = new Map([
   ['textbackslash', '\\'],
 ])
 
-// What can stand inside a word: braces, formatting, a comment up to the text
-// on the next line
+// What can stand inside a word: braces, but not between two arguments,
+// formatting, a comment up to the text on the next line
 const JOINED =
-  /^(?:[{}]|\\(?:emph|mbox|text(?:bf|it|md|normal|rm|sc|sf|sl|subscript|superscript|tt|up)|underline)\s*(?=\{)|%.*\n[ \t]*)*$/
+  /^(?:\{|\}(?!\{)|\\(?:emph|mbox|text(?:bf|it|md|normal|rm|sc|sf|sl|subscript|superscript|tt|up)|underline)\s*(?=\{)|%.*\n[ \t]*)*$/
 
 type TextNode = {
   from: number
@@ -125,8 +126,11 @@ export const countWordsInFile = (
   basePath: string,
   segmenters: Segmenters
 ) => {
+  // the text of commands such as \newcommand{\course}{Data Science}, which the
+  // files that are included after them use too
+  const macros = new Map<string, string>()
   walkIncludedFiles(projectSnapshot, relativePath, basePath, (file, recurse) =>
-    countWordsInParsedFile(data, file, recurse, segmenters)
+    countWordsInParsedFile(data, file, recurse, segmenters, macros)
   )
 }
 
@@ -134,7 +138,8 @@ const countWordsInParsedFile = (
   data: WordCountData,
   { docPath, content: source }: IncludedFile,
   recurse: (includePath: string) => void,
-  segmenters: Segmenters
+  segmenters: Segmenters,
+  macros: Map<string, string>
 ) => {
   debugConsole.log(`Counting words in ${docPath}`)
 
@@ -157,12 +162,23 @@ const countWordsInParsedFile = (
     currentContext = previousContext
   }
 
+  const handleMacroDefinition = (nodeRef: SyntaxNodeRef) => {
+    const macro = readSimpleMacro(content, nodeRef.node)
+    if (macro) {
+      macros.set(macro.name, macro.text)
+    }
+    return false
+  }
+
   const headMatcher = NodeType.match<
     (nodeRef: SyntaxNodeRef) => boolean | void
   >({
     Comment(nodeRef) {
       handleComment(nodeRef)
       return false
+    },
+    'NewCommand RenewCommand Def'(nodeRef) {
+      return handleMacroDefinition(nodeRef)
     },
     Title(nodeRef) {
       data.headers++
@@ -180,6 +196,9 @@ const countWordsInParsedFile = (
     Comment(nodeRef) {
       handleComment(nodeRef)
       return false
+    },
+    'NewCommand RenewCommand Def'(nodeRef) {
+      return handleMacroDefinition(nodeRef)
     },
     Normal(nodeRef) {
       textNodes.push({
@@ -215,11 +234,10 @@ const countWordsInParsedFile = (
           return false
       }
 
-      if (!replacementsMap.has(commandName)) return
+      const text = macros.get(commandName) ?? replacementsMap.get(commandName)
+      if (text === undefined) return
 
       // TODO: handle commands like \egrave and \eacute
-
-      const text = replacementsMap.get(commandName)!
 
       textNodes.push({
         from: nodeRef.from,
