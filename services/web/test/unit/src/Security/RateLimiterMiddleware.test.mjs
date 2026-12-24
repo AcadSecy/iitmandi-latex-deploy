@@ -7,7 +7,8 @@ const require = createRequire(import.meta.url)
 
 const modulePath =
   '../../../../app/src/Features/Security/RateLimiterMiddleware.mjs'
-const rateLimiterModulePath = '../../../../app/src/infrastructure/RateLimiter.mjs'
+const rateLimiterModulePath =
+  '../../../../app/src/infrastructure/RateLimiter.mjs'
 const ldapRouterPath =
   '../../../../modules/authentication/ldap/app/src/LDAPRouter.mjs'
 
@@ -193,6 +194,55 @@ describe('RateLimiterMiddleware', function () {
         },
       }
       expect(loginEmailKey(lockedReq)).to.equal('email:locked@example.com')
+    })
+  })
+
+  describe('passwordPageKey', function () {
+    it('counts for each link, so that people do not share a limit', function (ctx) {
+      const { passwordPageKey } = ctx.RateLimiterMiddleware
+      const ip = '172.18.0.1'
+
+      expect(
+        passwordPageKey({ ip, body: { passwordResetToken: 'one' }, query: {} })
+      ).to.equal('token:one')
+      expect(
+        passwordPageKey({
+          ip,
+          query: { passwordResetToken: 'two', email: 'a@iitmandi.ac.in' },
+        })
+      ).to.equal('token:two')
+      expect(
+        passwordPageKey({ ip, query: {}, session: { resetToken: 'three' } })
+      ).to.equal('token:three')
+    })
+
+    it('counts for the email address when there is no link yet', function (ctx) {
+      const { passwordPageKey } = ctx.RateLimiterMiddleware
+      expect(
+        passwordPageKey({
+          ip: '172.18.0.1',
+          body: { email: 'A@iitmandi.ac.in' },
+        })
+      ).to.equal('email:a@iitmandi.ac.in')
+    })
+
+    it('falls back to the address', function (ctx) {
+      const { passwordPageKey } = ctx.RateLimiterMiddleware
+      expect(
+        passwordPageKey({
+          ip: '172.18.0.1',
+          body: { passwordResetToken: ['one'] },
+        })
+      ).to.equal('172.18.0.1')
+    })
+  })
+
+  describe('everyoneSharesOneAddress', function () {
+    it('follows the setting for the shared proxy', function (ctx) {
+      const { everyoneSharesOneAddress } = ctx.RateLimiterMiddleware
+      expect(everyoneSharesOneAddress()).to.equal(false)
+      ctx.settings.rateLimit = { login: { byEmail: true } }
+      expect(everyoneSharesOneAddress()).to.equal(true)
     })
   })
 
@@ -437,22 +487,24 @@ describe('RateLimiterMiddleware', function () {
           default: {
             rateLimit: rateLimitSpy,
             loginRateLimitEmail: () => (req, res, next) => next(),
-            loginRateLimitOptions: ctx.RateLimiterMiddleware.loginRateLimitOptions,
+            loginRateLimitOptions:
+              ctx.RateLimiterMiddleware.loginRateLimitOptions,
           },
         })
       )
       vi.doMock(
         '../../../../app/src/Features/Captcha/CaptchaMiddleware.mjs',
-        () => ({ default: { validateCaptcha: () => (req, res, next) => next() } })
+        () => ({
+          default: { validateCaptcha: () => (req, res, next) => next() },
+        })
       )
       vi.doMock(
         '../../../../app/src/Features/Authentication/AuthenticationController.mjs',
         () => ({ default: { passportLogin: (req, res, next) => next() } })
       )
-      vi.doMock(
-        '../../../../app/src/infrastructure/RateLimiter.mjs',
-        () => ({ overleafLoginRateLimiter: loginLimiterSentinel })
-      )
+      vi.doMock('../../../../app/src/infrastructure/RateLimiter.mjs', () => ({
+        overleafLoginRateLimiter: loginLimiterSentinel,
+      }))
       vi.doMock(
         '../../../../modules/authentication/ldap/app/src/LDAPAuthenticationController.mjs',
         () => ({ default: { passportLogin: (req, res, next) => next() } })

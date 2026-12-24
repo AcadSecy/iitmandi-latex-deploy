@@ -401,7 +401,10 @@ across everyone on campus and block a cohort signing in together (#138 G3).
 `OVERLEAF_LOGIN_RATE_LIMIT_BY_EMAIL=true` in `server.env` keys those limiters
 by the submitted email/username (falling back to the client IP when none is
 given). The existing per-email login limiter (10 attempts per 120 seconds) and
-captcha checks remain unchanged. This is an app-side mitigation only: once DCS
+captcha checks remain unchanged. With the same setting, the pages that set a
+password allow 6 tries a minute for each link or email address and 300 a minute
+for everyone, instead of 6 for the whole campus, and invitations to projects
+count for each person who sends them (100 in 10 minutes). This is an app-side mitigation only: once DCS
 provides the trusted proxy IP(s) and proxy access logs, configure
 `OVERLEAF_TRUSTED_PROXY_IPS` and remove or set
 `OVERLEAF_LOGIN_RATE_LIMIT_BY_EMAIL=false` so per-IP rate limits, web logs,

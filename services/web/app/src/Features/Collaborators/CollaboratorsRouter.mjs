@@ -121,7 +121,8 @@ export default {
         params: ['Project_id'],
       }),
       RateLimiterMiddleware.rateLimit(rateLimiters.inviteToProjectByIp, {
-        ipOnly: true,
+        // Behind one proxy address, count for each person instead
+        ipOnly: !RateLimiterMiddleware.everyoneSharesOneAddress(),
       }),
       AuthenticationController.requireLogin(),
       AuthorizationMiddleware.ensureUserCanAdminProject,
