@@ -384,9 +384,9 @@ export function jobView(job) {
   const view = {
     id: job.id,
     status: job.status,
-    target: job.target,
     fileName: job.fileName,
   }
+  if (job.target === 'word') view.target = 'word'
   if (job.status === 'running' && job.progress) view.progress = job.progress
   if (job.failure) view.code = job.failure
   if (job.kind) view.kind = job.kind

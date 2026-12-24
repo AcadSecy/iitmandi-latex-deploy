@@ -72,7 +72,7 @@ describe('ConversionPilotRouter', function () {
       getJob: handler('getJob'),
       getPreview: handler('getPreview'),
       getOriginal: handler('getOriginal'),
-      getWord: handler('getOriginal'),
+      getWord: handler('getWord'),
       deleteJob: handler('deleteJob'),
     }
     const webRouter = express.Router()

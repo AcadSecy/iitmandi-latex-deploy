@@ -3,17 +3,17 @@ import {
   useCallback,
   useRef,
   useState,
-} from 'react'
-import classnames from 'classnames'
-import { useTranslation } from 'react-i18next'
-import getMeta from '../../../utils/meta'
+} from "react";
+import classnames from "classnames";
+import { useTranslation } from "react-i18next";
+import getMeta from "../../../utils/meta";
 import NewProjectButtonModal, {
   NewProjectButtonModalVariant,
-} from './new-project-button/new-project-button-modal'
-import AddAffiliation, { useAddAffiliation } from './add-affiliation'
-import { Nullable } from '../../../../../types/utils'
-import { sendMB } from '../../../infrastructure/event-tracking'
-import importOverleafModules from '../../../../macros/import-overleaf-module.macro'
+} from "./new-project-button/new-project-button-modal";
+import AddAffiliation, { useAddAffiliation } from "./add-affiliation";
+import { Nullable } from "../../../../../types/utils";
+import { sendMB } from "../../../infrastructure/event-tracking";
+import importOverleafModules from "../../../../macros/import-overleaf-module.macro";
 import {
   OLDropdown,
   OLDropdownDivider,
@@ -21,38 +21,38 @@ import {
   OLDropdownItem,
   OLDropdownMenu,
   OLDropdownToggle,
-} from '@/shared/components/ol/ol-dropdown-menu'
-import type { OLDropdownProps } from '@/shared/components/types/dropdown-menu-props'
-import { useSendProjectListMB } from '@/features/project-list/components/project-list-events'
-import type { PortalTemplate } from '../../../../../types/portal-template'
-import { useFeatureFlag } from '@/shared/context/split-test-context'
-import { useProjectListContext } from '@/features/project-list/context/project-list-context'
-import { NestableDropdownContextProvider } from '@/shared/context/nestable-dropdown-context'
-import { NestedMenuBarDropdown } from '@/shared/components/menu-bar/menu-bar-dropdown'
+} from "@/shared/components/ol/ol-dropdown-menu";
+import type { OLDropdownProps } from "@/shared/components/types/dropdown-menu-props";
+import { useSendProjectListMB } from "@/features/project-list/components/project-list-events";
+import type { PortalTemplate } from "../../../../../types/portal-template";
+import { useFeatureFlag } from "@/shared/context/split-test-context";
+import { useProjectListContext } from "@/features/project-list/context/project-list-context";
+import { NestableDropdownContextProvider } from "@/shared/context/nestable-dropdown-context";
+import { NestedMenuBarDropdown } from "@/shared/components/menu-bar/menu-bar-dropdown";
 
 type SendTrackingEvent = {
-  dropdownMenu: string
-  dropdownOpen: boolean
-  institutionTemplateName?: string
-}
+  dropdownMenu: string;
+  dropdownOpen: boolean;
+  institutionTemplateName?: string;
+};
 
 type Segmentation = SendTrackingEvent & {
-  'welcome-page-redesign': 'default'
-}
+  "welcome-page-redesign": "default";
+};
 
 type ModalMenuClickOptions = {
-  modalVariant: NewProjectButtonModalVariant
-  dropdownMenuEvent: string
-}
+  modalVariant: NewProjectButtonModalVariant;
+  dropdownMenuEvent: string;
+};
 
 type NewProjectButtonProps = {
-  id: string
-  buttonText?: string
-  className?: string
-  trackingKey?: string
-  showAddAffiliationWidget?: boolean
-  align?: OLDropdownProps['align']
-}
+  id: string;
+  buttonText?: string;
+  className?: string;
+  trackingKey?: string;
+  showAddAffiliationWidget?: boolean;
+  align?: OLDropdownProps["align"];
+};
 
 function NewProjectButton({
   id,
@@ -60,30 +60,30 @@ function NewProjectButton({
   className,
   trackingKey,
   showAddAffiliationWidget,
-  align = 'start',
+  align = "start",
 }: NewProjectButtonProps) {
-  const { t } = useTranslation()
+  const { t } = useTranslation();
   const { templateLinks, githubSyncEnabled, conversionPilot, isOverleaf } =
-    getMeta('ol-ExposedSettings')
+    getMeta("ol-ExposedSettings");
   const [modal, setModal] =
-    useState<Nullable<NewProjectButtonModalVariant>>(null)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const toggleRef = useRef<HTMLButtonElement>(null)
-  const portalTemplates = getMeta('ol-portalTemplates') || []
-  const { show: enableAddAffiliationWidget } = useAddAffiliation()
-  const sendProjectListMB = useSendProjectListMB()
+    useState<Nullable<NewProjectButtonModalVariant>>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const portalTemplates = getMeta("ol-portalTemplates") || [];
+  const { show: enableAddAffiliationWidget } = useAddAffiliation();
+  const sendProjectListMB = useSendProjectListMB();
   const pandocImportEnabled =
-    useFeatureFlag('import-docx') &&
-    getMeta('ol-ExposedSettings').enablePandocConversions
+    useFeatureFlag("import-docx") &&
+    getMeta("ol-ExposedSettings").enablePandocConversions;
   const docxImportEnabled =
-    getMeta('ol-ExposedSettings').wordImport || pandocImportEnabled
+    getMeta("ol-ExposedSettings").wordImport || pandocImportEnabled;
   const markdownImportEnabled =
-    useFeatureFlag('import-markdown') &&
-    getMeta('ol-ExposedSettings').enablePandocConversions
-  const { selectedTagId, tags } = useProjectListContext()
+    useFeatureFlag("import-markdown") &&
+    getMeta("ol-ExposedSettings").enablePandocConversions;
+  const { selectedTagId, tags } = useProjectListContext();
   const initialTags = selectedTagId
-    ? tags.filter(tag => tag._id === selectedTagId)
-    : []
+    ? tags.filter((tag) => tag._id === selectedTagId)
+    : [];
   const sendTrackingEvent = useCallback(
     ({
       dropdownMenu,
@@ -92,118 +92,118 @@ function NewProjectButton({
     }: SendTrackingEvent) => {
       if (trackingKey) {
         let segmentation: Segmentation = {
-          'welcome-page-redesign': 'default',
+          "welcome-page-redesign": "default",
           dropdownMenu,
           dropdownOpen,
-        }
+        };
 
         if (institutionTemplateName) {
           segmentation = {
             ...segmentation,
             institutionTemplateName,
-          }
+          };
         }
 
-        sendMB(trackingKey, segmentation)
+        sendMB(trackingKey, segmentation);
       }
     },
-    [trackingKey]
-  )
+    [trackingKey],
+  );
 
   const handleMainButtonClick = useCallback(
     (dropdownOpen: boolean) => {
       sendTrackingEvent({
-        dropdownMenu: 'main-button',
+        dropdownMenu: "main-button",
         dropdownOpen,
-      })
+      });
     },
-    [sendTrackingEvent]
-  )
+    [sendTrackingEvent],
+  );
 
   const handleModalMenuClick = useCallback(
     (
       e: React.MouseEvent,
-      { modalVariant, dropdownMenuEvent }: ModalMenuClickOptions
+      { modalVariant, dropdownMenuEvent }: ModalMenuClickOptions,
     ) => {
       // avoid invoking the "onClick" callback on the main dropdown button
-      e.stopPropagation()
+      e.stopPropagation();
 
       sendTrackingEvent({
         dropdownMenu: dropdownMenuEvent,
         dropdownOpen: true,
-      })
-      sendProjectListMB('new-project-click', { item: dropdownMenuEvent })
+      });
+      sendProjectListMB("new-project-click", { item: dropdownMenuEvent });
 
       // the dialog gives the focus back to the element that had it
-      toggleRef.current?.focus()
-      setMenuOpen(false)
-      setModal(modalVariant)
+      toggleRef.current?.focus();
+      setMenuOpen(false);
+      setModal(modalVariant);
     },
-    [sendProjectListMB, sendTrackingEvent]
-  )
+    [sendProjectListMB, sendTrackingEvent],
+  );
 
   const handlePortalTemplateClick = useCallback(
     (e: React.MouseEvent, template: PortalTemplate) => {
       // avoid invoking the "onClick" callback on the main dropdown button
-      e.stopPropagation()
+      e.stopPropagation();
 
       sendTrackingEvent({
-        dropdownMenu: 'institution-template',
+        dropdownMenu: "institution-template",
         dropdownOpen: true,
         institutionTemplateName: template.name,
-      })
-      sendProjectListMB('new-project-click', {
+      });
+      sendProjectListMB("new-project-click", {
         item: template.name,
         destinationURL: template.url,
-      })
+      });
     },
-    [sendProjectListMB, sendTrackingEvent]
-  )
+    [sendProjectListMB, sendTrackingEvent],
+  );
 
   const handleStaticTemplateClick = useCallback(
     (e: React.MouseEvent, template: { trackingKey: string; url: string }) => {
       // avoid invoking the "onClick" callback on the main dropdown button
-      e.stopPropagation()
+      e.stopPropagation();
 
       sendTrackingEvent({
         dropdownMenu: template.trackingKey,
         dropdownOpen: true,
-      })
-      sendProjectListMB('new-project-click', {
+      });
+      sendProjectListMB("new-project-click", {
         item: template.trackingKey,
         destinationURL: template.url,
-      })
+      });
     },
-    [sendProjectListMB, sendTrackingEvent]
-  )
+    [sendProjectListMB, sendTrackingEvent],
+  );
 
   const [importProjectFromGithubMenu] = !githubSyncEnabled
     ? []
-    : importOverleafModules('importProjectFromGithubMenu')
+    : importOverleafModules("importProjectFromGithubMenu");
 
   const ImportProjectFromGithubMenu: JSXElementConstructor<{
-    onClick: (e: React.MouseEvent) => void
-  }> = importProjectFromGithubMenu?.import.default
+    onClick: (e: React.MouseEvent) => void;
+  }> = importProjectFromGithubMenu?.import.default;
 
   // PDF to LaTeX (#144) and PDF to Word, each only when it is enabled
   const [newProjectConversionMenu] = !conversionPilot
     ? []
-    : importOverleafModules('newProjectConversionMenu')
+    : importOverleafModules("newProjectConversionMenu");
   const ConversionMenu: JSXElementConstructor<{
-    onClick: (e: React.MouseEvent) => void
-    target?: 'latex' | 'word'
-  }> = newProjectConversionMenu?.import.default
+    onClick: (e: React.MouseEvent) => void;
+    target?: "latex" | "word";
+  }> = newProjectConversionMenu?.import.default;
 
   return (
     <>
       <OLDropdown
         align={align}
-        className={classnames('new-project-dropdown', className)}
+        className={classnames("new-project-dropdown", className)}
         show={menuOpen}
         onSelect={handleMainButtonClick}
-        onToggle={nextShow => {
-          setMenuOpen(nextShow)
-          if (nextShow) sendProjectListMB('new-project-expand', undefined)
+        onToggle={(nextShow) => {
+          setMenuOpen(nextShow);
+          if (nextShow) sendProjectListMB("new-project-expand", undefined);
         }}
       >
         <OLDropdownToggle
@@ -212,87 +212,87 @@ function NewProjectButton({
           className="new-project-button"
           variant="primary"
         >
-          {buttonText || t('new_project')}
+          {buttonText || t("new_project")}
         </OLDropdownToggle>
         <OLDropdownMenu>
           <NestableDropdownContextProvider id={id}>
             <li role="none">
               <OLDropdownItem
-                onClick={e =>
+                onClick={(e) =>
                   handleModalMenuClick(e, {
-                    modalVariant: 'blank_project',
-                    dropdownMenuEvent: 'blank-project',
+                    modalVariant: "blank_project",
+                    dropdownMenuEvent: "blank-project",
                   })
                 }
               >
-                {t('blank_project')}
+                {t("blank_project")}
               </OLDropdownItem>
             </li>
             <OLDropdownDivider />
             <OLDropdownHeader aria-hidden="true">
-              {t('import')}
+              {t("import")}
             </OLDropdownHeader>
             <li role="none">
               <OLDropdownItem
-                onClick={e =>
+                onClick={(e) =>
                   handleModalMenuClick(e, {
-                    modalVariant: 'upload_project',
-                    dropdownMenuEvent: 'upload-project',
+                    modalVariant: "upload_project",
+                    dropdownMenuEvent: "upload-project",
                   })
                 }
               >
-                {t('existing_project_zip')}
+                {t("existing_project_zip")}
               </OLDropdownItem>
             </li>
             {!isOverleaf && (
               <li role="none">
                 <OLDropdownItem
-                  onClick={e =>
+                  onClick={(e) =>
                     handleModalMenuClick(e, {
-                      modalVariant: 'import_from_overleaf',
-                      dropdownMenuEvent: 'import-from-overleaf',
+                      modalVariant: "import_from_overleaf",
+                      dropdownMenuEvent: "import-from-overleaf",
                     })
                   }
                 >
-                  {t('import_from_overleaf')}
+                  {t("import_from_overleaf")}
                 </OLDropdownItem>
               </li>
             )}
             {docxImportEnabled && (
               <li role="none">
                 <OLDropdownItem
-                  onClick={e =>
+                  onClick={(e) =>
                     handleModalMenuClick(e, {
-                      modalVariant: 'import_docx',
-                      dropdownMenuEvent: 'import-docx',
+                      modalVariant: "import_docx",
+                      dropdownMenuEvent: "import-docx",
                     })
                   }
                 >
-                  {t('word_document')}
+                  {t("word_document")}
                 </OLDropdownItem>
               </li>
             )}
             {markdownImportEnabled && (
               <li role="none">
                 <OLDropdownItem
-                  onClick={e =>
+                  onClick={(e) =>
                     handleModalMenuClick(e, {
-                      modalVariant: 'import_markdown',
-                      dropdownMenuEvent: 'import-markdown',
+                      modalVariant: "import_markdown",
+                      dropdownMenuEvent: "import-markdown",
                     })
                   }
                 >
-                  {t('markdown_document')}
+                  {t("markdown_document")}
                 </OLDropdownItem>
               </li>
             )}
             {ImportProjectFromGithubMenu && (
               <li role="none">
                 <ImportProjectFromGithubMenu
-                  onClick={e =>
+                  onClick={(e) =>
                     handleModalMenuClick(e, {
-                      modalVariant: 'import_from_github',
-                      dropdownMenuEvent: 'import-from-github',
+                      modalVariant: "import_from_github",
+                      dropdownMenuEvent: "import-from-github",
                     })
                   }
                 />
@@ -301,10 +301,10 @@ function NewProjectButton({
             {ConversionMenu && conversionPilot?.latex && (
               <li role="none">
                 <ConversionMenu
-                  onClick={e =>
+                  onClick={(e) =>
                     handleModalMenuClick(e, {
-                      modalVariant: 'conversion_pilot',
-                      dropdownMenuEvent: 'conversion-pilot',
+                      modalVariant: "conversion_pilot",
+                      dropdownMenuEvent: "conversion-pilot",
                     })
                   }
                 />
@@ -314,10 +314,10 @@ function NewProjectButton({
               <li role="none">
                 <ConversionMenu
                   target="word"
-                  onClick={e =>
+                  onClick={(e) =>
                     handleModalMenuClick(e, {
-                      modalVariant: 'pdf_to_word',
-                      dropdownMenuEvent: 'pdf-to-word',
+                      modalVariant: "pdf_to_word",
+                      dropdownMenuEvent: "pdf-to-word",
                     })
                   }
                 />
@@ -325,26 +325,26 @@ function NewProjectButton({
             )}
             <OLDropdownDivider />
             <OLDropdownHeader aria-hidden="true">
-              {t('templates')}
+              {t("templates")}
             </OLDropdownHeader>
             <li role="none">
               <OLDropdownItem
-                onClick={e =>
+                onClick={(e) =>
                   handleModalMenuClick(e, {
-                    modalVariant: 'example_project',
-                    dropdownMenuEvent: 'example-project',
+                    modalVariant: "example_project",
+                    dropdownMenuEvent: "example-project",
                   })
                 }
               >
-                {t('example_project')}
+                {t("example_project")}
               </OLDropdownItem>
             </li>
             {portalTemplates.map((portalTemplate, index) => (
               <li role="none" key={`portal-template-${index}`}>
                 <OLDropdownItem
                   href={`${portalTemplate.url}#templates`}
-                  onClick={e => handlePortalTemplateClick(e, portalTemplate)}
-                  aria-label={`${portalTemplate.name} ${t('template')}`}
+                  onClick={(e) => handlePortalTemplateClick(e, portalTemplate)}
+                  aria-label={`${portalTemplate.name} ${t("template")}`}
                 >
                   {portalTemplate.name}
                 </OLDropdownItem>
@@ -353,18 +353,18 @@ function NewProjectButton({
             {templateLinks && templateLinks.length > 0 && (
               <NestedMenuBarDropdown
                 id="more-templates"
-                title={t('more_templates')}
-                drop={align === 'end' ? 'start' : 'end'}
+                title={t("more_templates")}
+                drop={align === "end" ? "start" : "end"}
               >
                 {templateLinks.map((template, i) => (
                   <li role="none" key={`more-template-${i}`}>
                     <OLDropdownItem
                       href={template.url}
-                      onClick={e => handleStaticTemplateClick(e, template)}
-                      aria-label={`${template.name === 'view_all' ? t('view_all') : template.name} ${t('template')}`}
+                      onClick={(e) => handleStaticTemplateClick(e, template)}
+                      aria-label={`${template.name === "view_all" ? t("view_all") : template.name} ${t("template")}`}
                     >
-                      {template.name === 'view_all'
-                        ? t('view_all')
+                      {template.name === "view_all"
+                        ? t("view_all")
                         : template.name}
                     </OLDropdownItem>
                   </li>
@@ -388,7 +388,7 @@ function NewProjectButton({
         initialTags={initialTags}
       />
     </>
-  )
+  );
 }
 
-export default NewProjectButton
+export default NewProjectButton;

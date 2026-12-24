@@ -9,6 +9,7 @@ import {
 } from '../../../app/src/ConversionJobManager.mjs'
 import { readConversionPilotSettings } from '../../../app/src/ConversionPilotSettings.mjs'
 import { createSandboxClient } from '../../../app/src/SandboxClient.mjs'
+import { WordError } from '../../../app/src/WordClient.mjs'
 import { startFakeClsi } from '../fixtures/fake-clsi.mjs'
 
 async function waitFor(check, ms = 5000) {
@@ -263,6 +264,52 @@ describe('ConversionJobManager', function () {
     fs.utimesSync(Path.join(scratchRoot, 'job-old'), old, old)
     await makeManager('text')
     expect(scratchEntries()).to.deep.equal(['job-recent'])
+  })
+
+  describe('for Word', function () {
+    async function convert(makeWord) {
+      await makeManager('text')
+      manager.makeWord = makeWord
+      const uploadPath = Path.join(uploads, 'word-upload')
+      fs.writeFileSync(uploadPath, '%PDF-1.4 synthetic')
+      const job = await manager.start({
+        userId: 'user-a',
+        uploadPath,
+        fileName: 'notes.pdf',
+        target: 'word',
+      })
+      await job.settled
+      return job
+    }
+
+    it('keeps the Word file for the download, and shows no draft', async function () {
+      let sent
+      const job = await convert(async options => {
+        sent = options
+        fs.writeFileSync(options.output, 'docx')
+      })
+      expect(job.status).to.equal('done')
+      expect(sent.originalName).to.equal('original.pdf')
+      expect(sent.draft).to.contain('\\begin{document}')
+      expect(fs.readFileSync(manager.wordPath(job), 'utf8')).to.equal('docx')
+      const view = jobView(job)
+      expect(view.target).to.equal('word')
+      expect(view).to.not.have.any.keys('draft', 'original')
+      expect(manager.previewPath(job, 1)).to.equal(null)
+    })
+
+    it.each([
+      [new WordError('timeout'), 'timeout'],
+      [new WordError('worker-error'), 'worker-error'],
+      [new Error('no answer'), 'worker-error'],
+    ])('keeps nothing when it fails: %s', async function (error, failure) {
+      const job = await convert(async () => {
+        throw error
+      })
+      expect(job).to.include({ status: 'failed', failure, dir: null })
+      expect(manager.wordPath(job)).to.equal(null)
+      expect(fs.readdirSync(scratchRoot)).to.deep.equal([])
+    })
   })
 
   it('stops every job on shutdown', async function () {

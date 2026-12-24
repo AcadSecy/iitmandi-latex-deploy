@@ -1,36 +1,36 @@
-import BlankProjectModal from './blank-project-modal'
-import ExampleProjectModal from './example-project-modal'
-import ImportFromOverleafModal from './import-from-overleaf-modal'
-import importOverleafModules from '../../../../../macros/import-overleaf-module.macro'
-import { JSXElementConstructor, lazy, Suspense, useCallback } from 'react'
-import getMeta from '@/utils/meta'
-import { Nullable } from '../../../../../../types/utils'
-import { FullSizeLoadingSpinner } from '@/shared/components/loading-spinner'
-import { useLocation } from '@/shared/hooks/use-location'
-import { Tag } from '../../../../../../app/src/Features/Tags/types'
+import BlankProjectModal from "./blank-project-modal";
+import ExampleProjectModal from "./example-project-modal";
+import ImportFromOverleafModal from "./import-from-overleaf-modal";
+import importOverleafModules from "../../../../../macros/import-overleaf-module.macro";
+import { JSXElementConstructor, lazy, Suspense, useCallback } from "react";
+import getMeta from "@/utils/meta";
+import { Nullable } from "../../../../../../types/utils";
+import { FullSizeLoadingSpinner } from "@/shared/components/loading-spinner";
+import { useLocation } from "@/shared/hooks/use-location";
+import { Tag } from "../../../../../../app/src/Features/Tags/types";
 
-const UploadProjectModal = lazy(() => import('./upload-project-modal'))
-const ImportDocumentModal = lazy(() => import('./import-document-modal'))
+const UploadProjectModal = lazy(() => import("./upload-project-modal"));
+const ImportDocumentModal = lazy(() => import("./import-document-modal"));
 const WordImportModal = lazy(
-  () => import('@modules/word-import/frontend/js/components/word-import-modal')
-)
+  () => import("@modules/word-import/frontend/js/components/word-import-modal"),
+);
 
 export type NewProjectButtonModalVariant =
-  | 'blank_project'
-  | 'example_project'
-  | 'upload_project'
-  | 'import_from_overleaf'
-  | 'import_from_github'
-  | 'import_docx'
-  | 'import_markdown'
-  | 'conversion_pilot'
-  | 'pdf_to_word'
+  | "blank_project"
+  | "example_project"
+  | "upload_project"
+  | "import_from_overleaf"
+  | "import_from_github"
+  | "import_docx"
+  | "import_markdown"
+  | "conversion_pilot"
+  | "pdf_to_word";
 
 type NewProjectButtonModalProps = {
-  modal: Nullable<NewProjectButtonModalVariant>
-  onHide: () => void
-  initialTags?: Tag[]
-}
+  modal: Nullable<NewProjectButtonModalVariant>;
+  onHide: () => void;
+  initialTags?: Tag[];
+};
 
 function NewProjectButtonModal({
   modal,
@@ -38,51 +38,51 @@ function NewProjectButtonModal({
   initialTags,
 }: NewProjectButtonModalProps) {
   const [importProjectFromGithubModalWrapper] = importOverleafModules(
-    'importProjectFromGithubModalWrapper'
-  )
+    "importProjectFromGithubModalWrapper",
+  );
   const ImportProjectFromGithubModalWrapper: JSXElementConstructor<{
-    onHide: () => void
-  }> = importProjectFromGithubModalWrapper?.import.default
+    onHide: () => void;
+  }> = importProjectFromGithubModalWrapper?.import.default;
 
   const [newProjectConversionModal] = importOverleafModules(
-    'newProjectConversionModal'
-  )
+    "newProjectConversionModal",
+  );
   const ConversionModal: JSXElementConstructor<{
-    onHide: () => void
-    openProject: (projectId: string) => void
-    target?: 'latex' | 'word'
-  }> = newProjectConversionModal?.import.default
+    onHide: () => void;
+    openProject: (projectId: string) => void;
+    target?: "latex" | "word";
+  }> = newProjectConversionModal?.import.default;
 
-  const location = useLocation()
+  const location = useLocation();
 
   const openProject = useCallback(
     (projectId: string, convertedFrom?: string) => {
       const url = convertedFrom
         ? `/project/${projectId}?converted-from=${convertedFrom}`
-        : `/project/${projectId}`
+        : `/project/${projectId}`;
 
-      location.assign(url)
+      location.assign(url);
     },
-    [location]
-  )
+    [location],
+  );
 
   switch (modal) {
-    case 'blank_project':
-      return <BlankProjectModal onHide={onHide} initialTags={initialTags} />
-    case 'example_project':
-      return <ExampleProjectModal onHide={onHide} initialTags={initialTags} />
-    case 'upload_project':
+    case "blank_project":
+      return <BlankProjectModal onHide={onHide} initialTags={initialTags} />;
+    case "example_project":
+      return <ExampleProjectModal onHide={onHide} initialTags={initialTags} />;
+    case "upload_project":
       return (
         <Suspense fallback={<FullSizeLoadingSpinner delay={500} />}>
           <UploadProjectModal onHide={onHide} openProject={openProject} />
         </Suspense>
-      )
-    case 'import_from_overleaf':
+      );
+    case "import_from_overleaf":
       return (
         <ImportFromOverleafModal onHide={onHide} openProject={openProject} />
-      )
-    case 'import_docx':
-      return getMeta('ol-ExposedSettings').wordImport ? (
+      );
+    case "import_docx":
+      return getMeta("ol-ExposedSettings").wordImport ? (
         <Suspense fallback={<FullSizeLoadingSpinner delay={500} />}>
           <WordImportModal onHide={onHide} openProject={openProject} />
         </Suspense>
@@ -94,8 +94,8 @@ function NewProjectButtonModal({
             openProject={openProject}
           />
         </Suspense>
-      )
-    case 'import_markdown':
+      );
+    case "import_markdown":
       return (
         <Suspense fallback={<FullSizeLoadingSpinner delay={500} />}>
           <ImportDocumentModal
@@ -104,24 +104,24 @@ function NewProjectButtonModal({
             openProject={openProject}
           />
         </Suspense>
-      )
-    case 'import_from_github':
-      return <ImportProjectFromGithubModalWrapper onHide={onHide} />
-    case 'conversion_pilot':
+      );
+    case "import_from_github":
+      return <ImportProjectFromGithubModalWrapper onHide={onHide} />;
+    case "conversion_pilot":
       return ConversionModal ? (
         <ConversionModal onHide={onHide} openProject={openProject} />
-      ) : null
-    case 'pdf_to_word':
+      ) : null;
+    case "pdf_to_word":
       return ConversionModal ? (
         <ConversionModal
           onHide={onHide}
           openProject={openProject}
           target="word"
         />
-      ) : null
+      ) : null;
     default:
-      return null
+      return null;
   }
 }
 
-export default NewProjectButtonModal
+export default NewProjectButtonModal;
