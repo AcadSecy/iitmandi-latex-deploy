@@ -753,6 +753,16 @@ class CommandLine(Case):
         self.assertFalse(os.path.exists(target))
 
 
+class HindiFonts(Case):
+    def test_sans_hindi_has_a_font_of_every_tex_live_to_fall_back_on(self):
+        samples.ALL['notice'](self.path)
+        self.converted()
+        main = self.files['main.tex']
+        first, second = main.split('\\IfFontExistsTF{Noto Sans Devanagari}{%')[1].split('}{% where that font is missing')
+        self.assertEqual(first.count('{Noto Sans Devanagari}'), 3)
+        self.assertEqual(second.split('\n}')[0].count('{Shobhika-Regular.otf}'), 3)
+
+
 @unittest.skipUnless(os.environ.get('COMPILE') and shutil.which('latexmk'), 'COMPILE=1 needs latexmk')
 class Compile(Case):
     def test_samples_compile_without_errors(self):

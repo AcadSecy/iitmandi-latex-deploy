@@ -35,6 +35,8 @@ FONTS = [
     (r'latin modern|computer modern|cmu|lm ?roman', MODERN),
 ]
 
+SHOBHIKA = r'\babelfont[hindi]{%s}[Renderer=HarfBuzz, BoldFont=Shobhika-Bold.otf]{Shobhika-Regular.otf}'
+
 # babel's name, serif font, sans font. Shobhika is in every TeX Live.
 SCRIPT_FONTS = {
     'Devanagari': ('hindi', 'Shobhika', 'Noto Sans Devanagari'),
@@ -108,7 +110,7 @@ def font_setup(font, escape, body):
         out.append(f'\\babelprovide[import, onchar=ids fonts]{{{language}}}')
         chosen = with_serifs if serif else without
         if chosen == 'Shobhika':
-            line = r'\babelfont[hindi]{%s}[Renderer=HarfBuzz, BoldFont=Shobhika-Bold.otf]{Shobhika-Regular.otf}'
+            line = SHOBHIKA
         elif script == 'Korean':
             line = f'\\babelfont[{language}]{{%s}}[BoldFont={chosen}Bold.ttf]{{{chosen}.ttf}}'
         elif script in ('CJK', 'Japanese'):
@@ -117,5 +119,14 @@ def font_setup(font, escape, body):
             line = f'\\babelfont[{language}]{{%s}}{{{chosen}}}'
         else:
             line = f'\\babelfont[{language}]{{%s}}[Renderer=HarfBuzz]{{{chosen}}}'
-        out += [line % family for family in ('rm', 'sf', 'tt')]
+        lines = [line % family for family in ('rm', 'sf', 'tt')]
+        if script == 'Devanagari' and line != SHOBHIKA:
+            # Not every TeX Live has this font, and the project can be compiled elsewhere
+            out.append(f'\\IfFontExistsTF{{{chosen}}}{{%')
+            out += ['  ' + one for one in lines]
+            out.append('}{% where that font is missing')
+            out += ['  ' + SHOBHIKA % family for family in ('rm', 'sf', 'tt')]
+            out.append('}')
+        else:
+            out += lines
     return out
