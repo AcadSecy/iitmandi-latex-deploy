@@ -211,7 +211,9 @@ function TokenBasedSharing({
     [setError]
   )
   const { tokens, isLoaded, retry } = useProjectTokens(
-    generation, onReloadError)
+    generation,
+    onReloadError
+  )
 
   return (
     <OLRow className="public-access-level">
@@ -478,7 +480,7 @@ function AccessTokenEditDisplayArea({
   if (getMeta('ol-ExposedSettings').shareLinksCanEdit === false) {
     return (
       <div className="access-token-wrapper">
-        <p className="text-muted mb-0">{t('share_links_view_only')}</p>
+        <p className="mb-0">{t('share_links_view_only')}</p>
       </div>
     )
   }
