@@ -174,7 +174,11 @@ const projects = db.collection('projects')
 async function snapshot(query) {
   const user = await users.findOne(query)
   assert.ok(user, `account ${JSON.stringify(query)} exists`)
-  const owned = await projects.find({ owner_ref: user._id }).toArray()
+  // `active` is not the sign-in's: a scheduled job clears it for projects that
+  // have not been opened, and may do so in the middle of a test
+  const owned = await projects
+    .find({ owner_ref: user._id }, { projection: { active: 0 } })
+    .toArray()
   return JSON.stringify({ user, owned })
 }
 const countUsers = query => users.countDocuments(query)
