@@ -108,7 +108,7 @@ The drawn cases are scored by normalised match only, as `strokes` does not rende
 
 ## The reader in the handwriting panel (#90)
 
-The panel uses InkTeX v4-Mini (`inktex-v4-mini-onnx-int8.zip` of the [v0.8.0 release](https://github.com/Wosca/inktex/releases/tag/v0.8.0-inktex-v4-mini), 131,317,798 bytes, SHA-256 `4d9fed161046c1172922e9904e1ca86c77c1a175cd669b74fd9d4b0b6c774c95`). It reads the pen strokes and their drawing together. `recognizer/ink_reader.py` in the module runs it with `onnxruntime`, numpy and Pillow only, and adds what the model does not do: several lines, crossed-out symbols, marks on doubtful symbols and other readings.
+The panel uses InkTeX v4-Mini (`inktex-v4-mini-onnx-int8.zip` of the [v0.8.0 release](https://github.com/Wosca/inktex/releases/tag/v0.8.0-inktex-v4-mini), 131,317,798 bytes, SHA-256 `4d9fed161046c1172922e9904e1ca86c77c1a175cd669b74fd9d4b0b6c774c95`). It reads the pen strokes and their drawing together. `recognizer/ink_reader.py` in the module runs it with `onnxruntime` 1.28.0 (later packages send usage data to Microsoft), numpy and Pillow only, and adds what the model does not do: several lines, crossed-out symbols, marks on doubtful symbols and other readings.
 
 **Licence.** The weights are CC BY-NC-SA 4.0: non-commercial use, with credit. The code is MIT. The candidates above with freer weights read the drawn cases far worse, but this needs a maintainer's yes before the panel is turned on.
 
@@ -117,7 +117,7 @@ Measured on 24 December 2026 on 4 cores of a cloud machine, not the Institute ho
 | Set | Formulas | Exact | At most one symbol wrong |
 | --- | --- | --- | --- |
 | Drawn cases of #106, pen strokes | 30 | 26 | |
-| CROHME 2019 test, real writing the model was not trained on, as pictures | 400 | 307 (76.8%) | 88.0% |
+| CROHME 2019 test, real writing the model was not trained on, as pictures | 400 | 308 (77.0%) | 88.5% |
 | CROHME 2013 test, real pen strokes, probably in the model's training data | 300 | 275 (91.7%) | 93.3% |
 
 For comparison on the same sets, `ink2latex` read 32% of 150 CROHME 2019 pictures and 61% of 150 CROHME 2013 formulas, and the larger InkTeX v4 was within one point of v4-Mini on the 400 pictures, in twice the time.

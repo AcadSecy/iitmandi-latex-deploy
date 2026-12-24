@@ -358,7 +358,6 @@ class Reader:
 
     def __init__(self, bundle, threads=2):
         import onnxruntime as ort
-        ort.disable_telemetry_events()
         bundle = Path(bundle)
         manifest = json.loads((bundle / 'manifest.json').read_text(encoding='utf-8'))
         if manifest['format'] != 'inktex-onnx-v3':

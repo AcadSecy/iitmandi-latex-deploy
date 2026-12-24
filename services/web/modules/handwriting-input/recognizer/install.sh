@@ -15,8 +15,9 @@ get() { # name, sha256, address
 wheels=https://files.pythonhosted.org/packages
 get model.zip 4d9fed161046c1172922e9904e1ca86c77c1a175cd669b74fd9d4b0b6c774c95 \
   https://github.com/Wosca/inktex/releases/download/v0.8.0-inktex-v4-mini/inktex-v4-mini-onnx-int8.zip
-get onnxruntime.whl 99e1074c4b2197accd5073052a465361be17b89c093b8ffb6e6bd8f986c52df8 \
-  $wheels/a3/81/55845186c20cba59f614991f4065dea148e48eeb9749893768c85ce64327/onnxruntime-1.32.0-cp312-cp312-manylinux_2_28_x86_64.whl
+# 1.28.0 on purpose: from 1.29.0 on, onnxruntime's packages send usage data to Microsoft
+get onnxruntime.whl 0a83bdb70d143cede762b677789bf2a7acca54b3fb82565601d5c30695aa933c \
+  $wheels/95/df/5486ab03e9be288d5268867054c8b04bebcf95bfd12e801c05cc67703dab/onnxruntime-1.28.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
 get numpy.whl 704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507 \
   $wheels/99/61/522b973ba38987b22a4a71beaed2ea6ac9fd4f687baaa2bc9a45100625e0/numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
 get pillow.whl 42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca \
@@ -33,3 +34,7 @@ lib/ holds onnxruntime (MIT), numpy (BSD-3-Clause) and Pillow (MIT-CMU), each wi
 NOTICE
 chmod -R a+rX "$to"
 PYTHONPATH="$to/lib" python3 -c 'import onnxruntime, numpy, PIL.Image'
+if grep -q Microsoft12Applications6Events "$to"/lib/onnxruntime/capi/*.so; then
+  echo 'this onnxruntime sends usage data' >&2
+  exit 1
+fi

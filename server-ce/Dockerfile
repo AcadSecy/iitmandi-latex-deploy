@@ -8,7 +8,7 @@ FROM $OVERLEAF_BASE_TAG
 
 WORKDIR /overleaf
 
-# Handwriting reader: its model and Python packages (about 280 MB)
+# Handwriting reader: its model and Python packages (about 260 MB)
 # ----------------------------------------------------------------
 COPY services/web/modules/handwriting-input/recognizer/install.sh /tmp/install-handwriting.sh
 RUN /tmp/install-handwriting.sh /opt/handwriting && rm /tmp/install-handwriting.sh
