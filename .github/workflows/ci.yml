@@ -340,6 +340,7 @@ jobs:
           test/unit/src/Errors/ErrorController.test.mjs
           test/unit/src/Errors/PageValidationErrors.test.mjs
           test/unit/src/Project/ProjectDetailsHandler.test.mjs
+          test/unit/src/Project/ProjectRootDocManager.test.mjs
           test/unit/src/ServerAdmin/AdminController.test.mjs
           test/unit/src/Uploads/ArchiveManager.test.mjs
           test/unit/src/Uploads/ArchiveManagerNames.test.mjs
