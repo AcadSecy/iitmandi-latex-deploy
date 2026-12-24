@@ -221,11 +221,17 @@ export function ProjectListProvider({
   useEffect(() => {
     let filteredProjects = [...loadedProjects]
 
+<<<<<<< HEAD
     // Phone keyboards add a space after a word they complete
     const trimmedSearch = searchText.trim().toLowerCase()
     if (trimmedSearch.length) {
       filteredProjects = filteredProjects.filter(project =>
         project.name.toLowerCase().includes(trimmedSearch)
+=======
+    if (searchText.length) {
+      filteredProjects = filteredProjects.filter(project =>
+        project.name.toLowerCase().includes(searchText.toLowerCase())
+>>>>>>> public/f/lists-tags-and-invites
       )
     }
 
