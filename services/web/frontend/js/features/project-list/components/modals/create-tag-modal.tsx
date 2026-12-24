@@ -107,7 +107,7 @@ export default function CreateTagModal({
               type="text"
             />
           </OLFormGroup>
-          <OLFormGroup role="group" aria-label={t('tag_color')}>
+          <OLFormGroup>
             <OLFormLabel>{t('tag_color')}</OLFormLabel>:{' '}
             <div>
               <ColorPicker disableCustomColor={disableCustomColor} />

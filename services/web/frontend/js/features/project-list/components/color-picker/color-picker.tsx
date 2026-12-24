@@ -160,6 +160,7 @@ export function ColorPicker({
 }: {
   disableCustomColor?: boolean
 }) {
+  const { t } = useTranslation()
   const { selectColor, selectedColor } = useSelectColor()
 
   useEffect(() => {
@@ -171,11 +172,11 @@ export function ColorPicker({
   }, [selectColor, selectedColor])
 
   return (
-    <>
+    <div role="group" aria-label={t('tag_color')}>
       {PRESET_COLORS.map(({ color, name }) => (
         <ColorPickerItem color={color} name={name} key={color} />
       ))}
       {!disableCustomColor && <MoreButton />}
-    </>
+    </div>
   )
 }

@@ -126,7 +126,10 @@ const BASE64_CHUNK_SIZE = 0x4000
  * delimiter (`"`, `:`, `=`, `;`, newline).
  */
 export function isRiskyBody(json: string): boolean {
-  if (RISKY_TEMPLATE_PATTERN.test(json) || RISKY_SEMICOLON_PATTERN.test(json)) {
+  if (
+    RISKY_TEMPLATE_PATTERN.test(json) ||
+    RISKY_SEMICOLON_PATTERN.test(json)
+  ) {
     return true
   }
   if (!RISKY_COMMAND_PRECHECK.test(json)) {
