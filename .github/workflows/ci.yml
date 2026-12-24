@@ -340,6 +340,7 @@ jobs:
           test/unit/src/Collaborators/CollaboratorsInviteHandler.test.mjs
           test/unit/src/Collaborators/OwnershipTransferHandler.test.mjs
           test/unit/src/Documents/DocumentHelper.test.mjs
+          test/unit/src/Editor/EditorHttpController.test.mjs
           test/unit/src/Downloads/ProjectZipStreamManager.test.mjs
           test/unit/src/Downloads/ZipOfSeveralProjects.test.mjs
           test/unit/src/Errors/ErrorController.test.mjs
@@ -384,6 +385,7 @@ jobs:
           --extension js,jsx,mjs,ts,tsx
           --require test/frontend/bootstrap.js
           test/frontend/ide/human-readable-logs/human-readable-logs.test.js
+          test/frontend/ide/human-readable-logs/human-readable-logs-enhancements.test.ts
           test/frontend/ide/log-parser/logParserTests.js
           test/frontend/components/pdf-preview/pdf-failed-compile-banner.test.tsx
           test/frontend/features/pdf-preview/util/synctex-path.test.ts

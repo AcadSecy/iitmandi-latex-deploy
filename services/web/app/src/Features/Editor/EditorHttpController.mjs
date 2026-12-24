@@ -152,7 +152,7 @@ async function _buildJoinProjectView(projectId, userId, token) {
 }
 
 function _nameIsAcceptableLength(name) {
-  return name != null && name.length < 150 && name.length !== 0
+  return name != null && name.length <= 150 && name.length !== 0
 }
 
 const addEntitySchema = z.object({

@@ -2,6 +2,7 @@ import { addMisspelledWords, misspelledWordsField } from './misspelled-words'
 import { addLearnedWordEffect, removeLearnedWordEffect } from './learned-words'
 import { cacheField, addWordToCache } from './cache'
 import { BARE_URL_REGEX, WORD_REGEX } from './helpers'
+import { findLengths } from './latex-settings'
 import OError from '@overleaf/o-error'
 import { EditorView, ViewUpdate } from '@codemirror/view'
 import { ChangeSet, Line, Range, RangeValue } from '@codemirror/state'
@@ -393,12 +394,37 @@ export function* getWordsFromLine(
   lang: string,
   segmenter?: Intl.Segmenter
 ) {
-  const urlRanges = Array.from(line.text.matchAll(BARE_URL_REGEX), match => ({
-    from: line.from + match.index,
-    to: line.from + match.index + match[0].length,
-  }))
-  const overlapsUrl = (from: number, to: number) =>
-    urlRanges.some(range => from < range.to && to > range.from)
+  // links, and lengths like 1.5cm (sorted and merged for linear scanning)
+  const rawSkipped = [
+    ...Array.from(line.text.matchAll(BARE_URL_REGEX), match => ({
+      from: match.index,
+      to: match.index + match[0].length,
+    })),
+    ...findLengths(line.text),
+  ].sort((a, b) => a.from - b.from)
+  const skippedRanges: { from: number; to: number }[] = []
+  for (const range of rawSkipped) {
+    const last = skippedRanges[skippedRanges.length - 1]
+    if (last && range.from <= last.to) {
+      if (range.to > last.to) last.to = range.to
+    } else {
+      skippedRanges.push(range)
+    }
+  }
+  let skipIndex = 0
+  const isSkipped = (from: number, to: number) => {
+    const relFrom = from - line.from
+    const relTo = to - line.from
+    while (
+      skipIndex < skippedRanges.length &&
+      skippedRanges[skipIndex].to <= relFrom
+    ) {
+      skipIndex++
+    }
+    return (
+      skipIndex < skippedRanges.length && skippedRanges[skipIndex].from < relTo
+    )
+  }
 
   for (const span of getNormalTextSpansFromLine(view, line)) {
     if (segmenter) {
@@ -406,7 +432,7 @@ export function* getWordsFromLine(
         if (value.isWordLike) {
           const word = value.segment
           const from = span.from + value.index
-          if (overlapsUrl(from, from + word.length)) continue
+          if (isSkipped(from, from + word.length)) continue
           yield new Word({
             text: word,
             from,
@@ -424,7 +450,7 @@ export function* getWordsFromLine(
           word = word.slice(1)
           from++
         }
-        if (overlapsUrl(from, from + word.length)) continue
+        if (isSkipped(from, from + word.length)) continue
         yield new Word({
           text: word,
           from,

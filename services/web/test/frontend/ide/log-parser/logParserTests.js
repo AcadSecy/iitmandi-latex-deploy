@@ -930,6 +930,375 @@ describe('logParser', function () {
       'Missing character: There is no अ (U+0905) in font nullfont!',
     ])
   })
+
+  describe('the file of an error', function () {
+    const undefinedAt = line => [
+      '! Undefined control sequence.',
+      `l.${line} \\undefined`,
+      '          ',
+      'The control sequence at the end of the top line',
+      "of your error message was never \\def'ed.",
+      '',
+    ]
+    const luaError = (line, code) => [
+      `l.${line} ${code}`,
+      ' '.repeat(12),
+      'The lua interpreter ran into a problem, so the',
+      'remainder of this lua chunk will be ignored.',
+      '',
+    ]
+    // chapters/one.tex holds the lines given, and the next chapter and the
+    // main file each have an error after it
+    const errorsWith = (...chapterOne) =>
+      new LatexLogParser(
+        [
+          'This is pdfTeX',
+          '(./main.tex',
+          `(./chapters/one.tex${chapterOne[0]}`,
+          ...chapterOne.slice(1),
+          ') (./chapters/two.tex',
+          ...undefinedAt(2),
+          ')',
+          ...undefinedAt(9),
+          ')',
+        ].join('\n')
+      )
+        .parse()
+        .errors.map(x => [x.file, x.line, x.message])
+    const afterChapterOne = [
+      ['./chapters/two.tex', 2, 'Undefined control sequence.'],
+      ['./main.tex', 9, 'Undefined control sequence.'],
+    ]
+
+    for (const [name, text] of [
+      ['opening brackets', '\\OT1/cmr/m/n/10 (((((a'],
+      ['closing brackets', '\\OT1/cmr/m/n/10 )))))a'],
+      ['a path', '\\OT1/cmr/m/n/10 (chapters/zero.tex)(./chapters/zero.tex'],
+      ['boxes', '[][](a \\OML/cmm/m/it/10 x \\OT1/cmr/m/n/10 + '],
+    ]) {
+      it(`should not follow ${name} in the text of a box`, function () {
+        for (const message of [
+          'Overfull \\hbox (466.1pt too wide) in paragraph at lines 3--4',
+          'Underfull \\hbox (badness 10000) in paragraph at lines 3--4',
+          'Overfull \\hbox (12.0pt too wide) has occurred while \\output is active',
+        ]) {
+          expect(errorsWith('', message, text, ' []', '')).to.deep.equal(
+            afterChapterOne
+          )
+        }
+      })
+    }
+
+    it('should read an error right after a box', function () {
+      expect(
+        errorsWith(
+          '',
+          'Overfull \\hbox (466.1pt too wide) in paragraph at lines 3--4',
+          '\\OT1/cmr/m/n/10 (((((a',
+          ' []',
+          ...undefinedAt(5)
+        )
+      ).to.deep.equal([
+        ['./chapters/one.tex', 5, 'Undefined control sequence.'],
+        ...afterChapterOne,
+      ])
+    })
+
+    for (const name of ['fig (a', 'fig a)', 'pics/fig (1)']) {
+      it(`should not follow the brackets in an image called ${name}`, function () {
+        const pdf = `${name}-eps-converted-to.pdf`
+        const command = `repstopdf --outfile="${pdf}" "${name}.eps"`
+        for (const system of [
+          `runsystem(${command})...executed.`,
+          `system(${command}) executed.`,
+        ]) {
+          expect(
+            errorsWith(
+              '',
+              `Package epstopdf Info: Source file: <${name}.eps>`,
+              '(epstopdf)                    size: 125 bytes',
+              `(epstopdf)             Command: <${command}>`,
+              '(epstopdf)             \\includegraphics on input line 1.',
+              system,
+              '',
+              `<${pdf}, id=1, 100.375pt x 20.075pt>`,
+              `File: ${pdf} Graphic file (type pdf)`,
+              `<use ${pdf}>`,
+              `Package pdftex.def Info: ${pdf}  used on input line 1.`,
+              '(pdftex.def)             Requested size: 100.4pt x 20.1pt.',
+              ` [1] <./${pdf}`,
+              '',
+              `pdfTeX warning: pdflatex (file ./${pdf}): PDF inclusion: no page (1)`,
+              `>] [2 <./${pdf}>]`
+            )
+          ).to.deep.equal(afterChapterOne)
+        }
+      })
+    }
+
+    it('should read a file name with a pair of brackets', function () {
+      const { errors, files } = new LatexLogParser(
+        [
+          'This is pdfTeX',
+          '(./main (1).tex (./chapters/one (copy).tex',
+          ...undefinedAt(2),
+          ') (./a(b).sty) (./old (2)/two.tex',
+          ...undefinedAt(3),
+          ') (/usr/share/texmf/x (y)',
+          ')',
+          ...undefinedAt(9),
+          ')',
+        ].join('\n')
+      ).parse()
+      expect(errors.map(x => [x.file, x.line])).to.deep.equal([
+        ['./chapters/one (copy).tex', 2],
+        ['./old (2)/two.tex', 3],
+        ['./main (1).tex', 9],
+      ])
+      expect(files[0].files.map(x => x.path)).to.include('./a(b).sty')
+    })
+
+    it('should list an error in the code of a Lua command', function () {
+      expect(
+        errorsWith(
+          '[\\directlua]:1: attempt to perform arithmetic on a nil value (local',
+          'stack traceback:',
+          "\t[C]: in function 'error'",
+          '\t[\\directlua]:1: in main chunk.',
+          ...luaError(2, '\\directlua{local x = nil + 1}'),
+          // A mistake in the code itself has no traceback
+          "[\\directlua]:1: unexpected symbol near '='.",
+          ...luaError(4, '\\directlua{x = = 3}'),
+          '[1]',
+          '[string "my chunk"]:3: named',
+          'stack traceback:',
+          '\t[string "my chunk"]:3: in main chunk.',
+          ...luaError(6, '\\directlua name{my chunk}{')
+        )
+      ).to.deep.equal([
+        [
+          './chapters/one.tex',
+          2,
+          'Lua error: attempt to perform arithmetic on a nil value (local',
+        ],
+        ['./chapters/one.tex', 4, "Lua error: unexpected symbol near '='."],
+        ['./chapters/one.tex', 6, 'Lua error: named'],
+        ...afterChapterOne,
+      ])
+    })
+
+    it('should list an error in a Lua file with the line in that file', function () {
+      expect(
+        errorsWith(
+          "./code/calc.lua:2: attempt to index a nil value (field 'y')",
+          'stack traceback:',
+          "\t./code/calc.lua:2: in function 'f'",
+          '\t[\\directlua]:1: in main chunk.',
+          ...luaError(3, '\\directlua{f({})}'),
+          "calc.lua:3: unexpected symbol near 'end'",
+          'stack traceback:',
+          "\t[C]: in function 'dofile'",
+          '\t[\\directlua]:1: in main chunk.',
+          ...luaError(5, "\\directlua{dofile('calc.lua')}")
+        )
+      ).to.deep.equal([
+        [
+          './code/calc.lua',
+          2,
+          "Lua error: attempt to index a nil value (field 'y')",
+        ],
+        ['calc.lua', 3, "Lua error: unexpected symbol near 'end'"],
+        ...afterChapterOne,
+      ])
+    })
+
+    it("should show a Lua error in a package's file where it was used", function () {
+      for (const file of [
+        '/usr/share/texlive/texmf-dist/tex/luatex/a/a.lua',
+        '...share/texlive/texmf-dist/tex/luatex/long/long.lua',
+      ]) {
+        expect(
+          errorsWith(
+            `${file}:12: no value`,
+            'stack traceback:',
+            `\t${file}:12: in main chunk.`,
+            ...luaError(3, '\\usefunction')
+          )
+        ).to.deep.equal([
+          ['./chapters/one.tex', 3, 'Lua error: no value'],
+          ...afterChapterOne,
+        ])
+      }
+    })
+
+    it('should list a Lua error that does not say where it is', function () {
+      expect(
+        errorsWith(
+          'plain words',
+          'stack traceback:',
+          "\t[C]: in function 'error'",
+          ...luaError(1, "\\directlua{error('plain words', 0)}"),
+          'stack traceback:',
+          "\t[C]: in function 'error'",
+          ...luaError(2, '\\directlua{error()}')
+        )
+      ).to.deep.equal([
+        ['./chapters/one.tex', 1, 'Lua error: plain words'],
+        ['./chapters/one.tex', 2, 'Lua error'],
+        ...afterChapterOne,
+      ])
+    })
+
+    it('should not take other lines about Lua files for errors', function () {
+      expect(
+        errorsWith(
+          '',
+          'Lua module: ./calc.lua:2: loaded',
+          '',
+          ...undefinedAt(4)
+        )
+      ).to.deep.equal([
+        ['./chapters/one.tex', 4, 'Undefined control sequence.'],
+        ...afterChapterOne,
+      ])
+    })
+
+    it('should read a file name with more than one pair of brackets without swallowing the next file', function () {
+      const { errors } = new LatexLogParser(
+        [
+          'This is pdfTeX',
+          '(./main (1).tex (./old (2)/one (copy).tex',
+          ...undefinedAt(2),
+          ') (./chapters/a (1) (2).tex',
+          ...undefinedAt(3),
+          ') (./old (2) (./nested.tex',
+          ...undefinedAt(4),
+          '))',
+          ...undefinedAt(9),
+          ')',
+        ].join('\n')
+      ).parse()
+      expect(errors.map(x => [x.file, x.line])).to.deep.equal([
+        ['./old (2)/one (copy).tex', 2],
+        ['./chapters/a (1) (2).tex', 3],
+        ['./nested.tex', 4],
+        ['./main (1).tex', 9],
+      ])
+    })
+
+    it('should read Hindi file names with spaces and brackets', function () {
+      const { errors } = new LatexLogParser(
+        [
+          'This is XeTeX',
+          '(./मुख्य.tex (./मेरा अध्याय/एक (कॉपी).tex',
+          ...undefinedAt(4),
+          ')',
+          ...undefinedAt(9),
+          ')',
+        ].join('\n')
+      ).parse()
+      expect(errors.map(x => [x.file, x.line])).to.deep.equal([
+        ['./मेरा अध्याय/एक (कॉपी).tex', 4],
+        ['./मुख्य.tex', 9],
+      ])
+    })
+
+    it('should parse a Lua error right after a page marker or a file name with brackets', function () {
+      expect(
+        errorsWith(
+          '',
+          '[1] ./code/calc.lua:2: boom',
+          'stack traceback:',
+          '\t./code/calc.lua:2: in main chunk.',
+          ...luaError(3, '\\directlua{f()}'),
+          '[2] /usr/local/texlive/2026/texmf-dist/tex/luatex/a/a.lua:12: no value',
+          'stack traceback:',
+          '\t/usr/local/texlive/2026/texmf-dist/tex/luatex/a/a.lua:12: in main chunk.',
+          ...luaError(4, '\\usefunction')
+        )
+      ).to.deep.equal([
+        ['./code/calc.lua', 2, 'Lua error: boom'],
+        ['./chapters/one.tex', 4, 'Lua error: no value'],
+        ...afterChapterOne,
+      ])
+
+      const { errors } = new LatexLogParser(
+        [
+          'This is LuaHBTeX',
+          '(./main.tex',
+          '(./chapters/one (copy).tex./code/calc.lua:2: boom',
+          'stack traceback:',
+          '\t./code/calc.lua:2: in main chunk.',
+          ...luaError(1, '\\directlua{f()}'),
+          ...undefinedAt(2),
+          ')',
+          '(./chapters/two (copy).texplain words',
+          'stack traceback:',
+          "\t[C]: in function 'error'",
+          ...luaError(1, "\\directlua{error('plain words', 0)}"),
+          ...undefinedAt(3),
+          ')',
+          ')',
+        ].join('\n')
+      ).parse()
+      expect(errors.map(x => [x.file, x.line, x.message])).to.deep.equal([
+        ['./code/calc.lua', 2, 'Lua error: boom'],
+        ['./chapters/one (copy).tex', 2, 'Undefined control sequence.'],
+        ['./chapters/two (copy).tex', 1, 'Lua error: plain words'],
+        ['./chapters/two (copy).tex', 3, 'Undefined control sequence.'],
+      ])
+    })
+
+    it('should not let a box message without a blank line swallow the next message', function () {
+      const { errors, warnings, typesetting } = new LatexLogParser(
+        [
+          'This is LuaHBTeX',
+          '(./main.tex',
+          'Overfull \\vbox (12.0pt too high) detected at line 10',
+          'Underfull \\vbox (badness 10000) detected at line 12',
+          'Missing character: There is no अ (U+0905) in font nullfont!',
+          '[\\directlua]:1: oops',
+          'stack traceback:',
+          '\t[\\directlua]:1: in main chunk.',
+          ...luaError(15, '\\directlua{error("oops")}'),
+          ')',
+        ].join('\n')
+      ).parse()
+      expect(typesetting).to.have.length(2)
+      expect(warnings).to.have.length(1)
+      expect(errors.map(x => [x.file, x.line, x.message])).to.deep.equal([
+        ['./main.tex', 15, 'Lua error: oops'],
+      ])
+    })
+
+    it('should parse the out-of-memory and unreadable main file messages', function () {
+      for (const msg of [
+        'Compile stopped, it ran out of memory (it may use 1536 MB).',
+        'LaTeX cannot read a main file with the name 100%.tex. Rename it without the characters $ % ~ \\ " and `, and without & or - at the start.',
+      ]) {
+        const { errors } = new LatexLogParser(
+          `\n\n! LaTeX Error: ${msg}\n\n`
+        ).parse()
+        expect(errors.map(x => [x.file, x.line, x.message])).to.deep.equal([
+          [undefined, null, `LaTeX Error: ${msg}`],
+        ])
+      }
+    })
+
+    it('should stay fast on long lines without catastrophic backtracking', function () {
+      const start = Date.now()
+      new LatexLogParser(
+        [
+          'This is LuaHBTeX',
+          'pdfTeX warning: ' + '(file '.repeat(20000),
+          'a'.repeat(100000) + ']:1: boom',
+          '[string "' + 'a'.repeat(100000) + ']:1: boom',
+          '(./dir/' + 'a '.repeat(20000) + ')',
+        ].join('\n')
+      ).parse()
+      expect(Date.now() - start).to.be.below(1000)
+    })
+  })
 })
 
 function readLog(filename) {

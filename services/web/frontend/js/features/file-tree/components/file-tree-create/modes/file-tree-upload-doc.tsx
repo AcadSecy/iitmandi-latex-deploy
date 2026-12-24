@@ -10,6 +10,7 @@ import * as eventTracking from '../../../../../infrastructure/event-tracking'
 import '@uppy/core/dist/style.css'
 import '@uppy/dashboard/dist/style.css'
 import { refreshProjectMetadata } from '../../../util/api'
+import { expandFolder } from '../../../util/expand-folder'
 import ErrorMessage from '../error-message'
 import { debugConsole } from '@/utils/debugging'
 import { isAcceptableFile } from '@/features/file-tree/util/is-acceptable-file'
@@ -232,6 +233,9 @@ export default function FileTreeUploadDoc() {
         if (!result.failed.length) {
           cancel()
         }
+      })
+      .on('upload-success', file => {
+        expandFolder(file?.meta.targetFolderId ?? parentFolderId)
       })
       // broadcast doc metadata after each successful upload
       .on('upload-success', (file, response) => {

@@ -3,11 +3,13 @@ import { Trans, useTranslation } from 'react-i18next'
 import { useFileTreeActionable } from '../../contexts/file-tree-actionable'
 
 import {
+  FilenameTooLongError,
   InvalidFilenameError,
   BlockedFilenameError,
   DuplicateFilenameError,
   DuplicateFilenameMoveError,
 } from '../../errors'
+import { MAX_FILENAME_LENGTH } from '../../util/safe-path'
 import {
   OLModal,
   OLModalBody,
@@ -37,6 +39,7 @@ function FileTreeModalError() {
       case DuplicateFilenameError:
       case DuplicateFilenameMoveError:
         return t('duplicate_file')
+      case FilenameTooLongError:
       case InvalidFilenameError:
       case BlockedFilenameError:
         return t('invalid_file_name')
@@ -59,6 +62,8 @@ function FileTreeModalError() {
             tOptions={{ interpolation: { escapeValue: true } }}
           />
         )
+      case FilenameTooLongError:
+        return t('file_name_too_long', { max: MAX_FILENAME_LENGTH })
       case InvalidFilenameError:
         return t('files_cannot_include_invalid_characters')
       case BlockedFilenameError:

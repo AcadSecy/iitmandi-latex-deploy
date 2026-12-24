@@ -1,3 +1,11 @@
+import {
+  endOfBoxMessage,
+  findLuaError,
+  type LuaError,
+  removeImageNames,
+  splitFilePath,
+} from './log-text-utils'
+
 // Define some constants
 const LOG_WRAP_LIMIT = 79
 // An empty line, or the first line of an error or a warning
@@ -93,7 +101,10 @@ export default class LatexParser {
     while ((nextLine = this.log.nextLine()) !== false) {
       this.currentLine = nextLine
       if (this.state === STATE.NORMAL) {
-        if (this.currentLineIsError()) {
+        const luaError = findLuaError(this.log.lines, this.log.row)
+        if (luaError) {
+          this.parseLuaError(luaError)
+        } else if (this.currentLineIsError()) {
           this.state = STATE.ERROR
           this.currentError = {
             line: null,
@@ -118,6 +129,7 @@ export default class LatexParser {
         } else if (MISSING_CHARACTER_REGEX.test(this.currentLine)) {
           this.parseMissingCharacterLine()
         } else {
+          this.currentLine = removeImageNames(this.currentLine)
           this.parseParensForFilenames()
         }
       }
@@ -190,6 +202,23 @@ export default class LatexParser {
       content: '',
       raw: this.currentLine + '\n',
     }
+  }
+
+  parseLuaError({ before, message, file, line, end }: LuaError) {
+    const firstLine = this.currentLine.slice(before.length)
+    const content = this.log.linesUpTo(end).join('\n')
+    // The error may be the first thing in a file that has just been opened
+    this.currentLine = removeImageNames(before)
+    this.parseParensForFilenames()
+    const lineNo = content.match(/^l\.([0-9]+) /m)
+    this.data.push({
+      line: line ?? (lineNo ? parseInt(lineNo[1], 10) : null),
+      file: file ?? this.currentFilePath,
+      level: 'error',
+      message,
+      content,
+      raw: `${firstLine}\n${content}`,
+    })
   }
 
   // Packages may break a message over lines that start with their own name.
@@ -381,17 +410,19 @@ export default class LatexParser {
       message: this.currentLine,
       raw: this.currentLine,
     })
+    this.log.linesUpTo(endOfBoxMessage(this.log.lines, this.log.row))
   }
 
   // Check if we're entering or leaving a new file in this line
 
   parseParensForFilenames() {
-    const pos = this.currentLine.search(/[()]/)
-    if (pos !== -1) {
+    let pos: number
+    while ((pos = this.currentLine.search(/[()]/)) !== -1) {
       const token = this.currentLine[pos]
       this.currentLine = this.currentLine.slice(pos + 1)
       if (token === '(') {
-        const filePath = this.consumeFilePath()
+        const [filePath, rest] = splitFilePath(this.currentLine)
+        this.currentLine = rest
         if (filePath) {
           this.currentFilePath = filePath
           const newFile = {
@@ -416,54 +447,7 @@ export default class LatexParser {
           }
         }
       }
-      // else {
-      //		 Something has gone wrong but all we can do now is ignore it :(
-      // }
-      // Process the rest of the line
-      this.parseParensForFilenames()
     }
-  }
-
-  consumeFilePath() {
-    // Our heuristic for detecting file names are rather crude
-
-    // To contain a file path this line must have at least one / before any '(', ')' or '\'
-    if (!this.currentLine.match(/^\/?([^ ()\\]+\/)+/)) {
-      return false
-    }
-
-    // A file may not contain a '(', ')' or '\'
-    let endOfFilePath = this.currentLine.search(/[ ()\\]/)
-
-    // handle the case where there is a space in a filename
-    while (endOfFilePath !== -1 && this.currentLine[endOfFilePath] === ' ') {
-      const partialPath = this.currentLine.slice(0, endOfFilePath)
-      // consider the file matching done if the space is preceded by a file extension (e.g. ".tex")
-      if (/\.\w+$/.test(partialPath)) {
-        break
-      }
-      // advance to next space or ) or end of line
-      const remainingPath = this.currentLine.slice(endOfFilePath + 1)
-      // consider file matching done if current path is followed by any of "()[]
-      if (/^\s*["()[\]]/.test(remainingPath)) {
-        break
-      }
-      const nextEndOfPath = remainingPath.search(/[ "()[\]]/)
-      if (nextEndOfPath === -1) {
-        endOfFilePath = -1
-      } else {
-        endOfFilePath += nextEndOfPath + 1
-      }
-    }
-    let path
-    if (endOfFilePath === -1) {
-      path = this.currentLine
-      this.currentLine = ''
-    } else {
-      path = this.currentLine.slice(0, endOfFilePath)
-      this.currentLine = this.currentLine.slice(endOfFilePath)
-    }
-    return path
   }
 
   postProcess(data: LatexLogEntry[]) {
@@ -552,6 +536,13 @@ class LogText {
     let end = this.row + 1
     while (end < this.lines.length && matches(this.lines[end])) end++
     return this.lines.slice(this.row + 1, end)
+  }
+
+  /** The lines after the current one, up to the one with this index */
+  linesUpTo(row: number): string[] {
+    const lines = this.lines.slice(this.row + 1, row + 1)
+    this.row = Math.max(this.row, row)
+    return lines
   }
 
   rewindLine() {

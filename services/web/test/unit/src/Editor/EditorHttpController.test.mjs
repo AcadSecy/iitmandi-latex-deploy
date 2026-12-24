@@ -699,6 +699,25 @@ describe('EditorHttpController', function () {
         expect(ctx.res.sendStatus).toHaveBeenCalledWith(204)
       })
     })
+    describe('with the longest name', function () {
+      it('should rename, like an upload with that name', async function (ctx) {
+        ctx.req.body = { name: 'a'.repeat(150), source: ctx.source }
+        await new Promise(resolve => {
+          ctx.res.sendStatus = vi.fn(resolve)
+          ctx.EditorHttpController.renameEntity(ctx.req, ctx.res)
+        })
+        expect(ctx.res.sendStatus).toHaveBeenCalledWith(204)
+      })
+    })
+
+    describe('with a name one character longer', function () {
+      it('should send back a bad request status code', function (ctx) {
+        ctx.req.body = { name: 'a'.repeat(151), source: ctx.source }
+        ctx.EditorHttpController.renameEntity(ctx.req, ctx.res)
+        expect(ctx.res.statusCode).to.equal(400)
+      })
+    })
+
     describe('with long name', function () {
       beforeEach(function (ctx) {
         ctx.newName = 'long'.repeat(100)

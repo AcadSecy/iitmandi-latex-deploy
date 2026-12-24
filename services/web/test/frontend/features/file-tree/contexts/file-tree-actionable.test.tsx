@@ -1,8 +1,9 @@
 import { expect } from 'chai'
 import sinon from 'sinon'
 import fetchMock from 'fetch-mock'
-import { act, render, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { useEffect } from 'react'
+import { DndProvider } from 'react-dnd'
 import { EditorProviders, PROJECT_ID } from '../../../helpers/editor-providers'
 import { FileTreeMainProvider } from '@/features/file-tree/contexts/file-tree-main'
 import {
@@ -13,6 +14,11 @@ import {
   FileTreeSelectableProvider,
   useFileTreeSelectable,
 } from '@/features/file-tree/contexts/file-tree-selectable'
+import {
+  FilenameTooLongError,
+  InvalidFilenameError,
+} from '@/features/file-tree/errors'
+import FileTreeFolder from '@/features/file-tree/components/file-tree-folder'
 import { useEditorManagerContext } from '@/features/ide-react/context/editor-manager-context'
 import { useProjectContext } from '@/shared/context/project-context'
 import type { Folder } from '../../../../../types/folder'
@@ -231,5 +237,166 @@ describe('FileTreeActionableProvider reference warnings', function () {
         },
       ],
     })
+  })
+})
+
+describe('FileTreeActionableProvider names and folders', function () {
+  type Api = Pick<
+    ReturnType<typeof useFileTreeActionable>,
+    'finishCreatingFolder' | 'finishRenaming' | 'error'
+  >
+  // jsdom has no drag and drop
+  const disconnect = () => {}
+  const noDragging = () => ({
+    setup: () => {},
+    teardown: () => {},
+    connectDragSource: () => disconnect,
+    connectDragPreview: () => disconnect,
+    connectDropTarget: () => disconnect,
+    profile: () => ({}),
+  })
+  const api: { current: Api | null } = { current: null }
+
+  function Harness({ selectedEntityId }: { selectedEntityId: string }) {
+    const { select } = useFileTreeSelectable()
+    api.current = useFileTreeActionable()
+
+    useEffect(() => {
+      select(selectedEntityId)
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+
+    return (
+      <DndProvider backend={noDragging}>
+        <FileTreeFolder
+          id="sub-id"
+          name="chapters"
+          folders={[]}
+          docs={[]}
+          files={[]}
+        />
+      </DndProvider>
+    )
+  }
+
+  const renderHarness = (selectedEntityId: string) =>
+    render(
+      <EditorProviders rootFolder={[makeRootFolder()]} rootDocId="main-id">
+        <FileTreeMainProvider
+          refProviders={{}}
+          setRefProviderEnabled={() => {}}
+          setStartedFreeTrial={() => {}}
+        >
+          <FileTreeSelectableProvider onSelect={() => {}}>
+            <FileTreeActionableProvider>
+              <Harness selectedEntityId={selectedEntityId} />
+            </FileTreeActionableProvider>
+          </FileTreeSelectableProvider>
+        </FileTreeMainProvider>
+      </EditorProviders>
+    )
+
+  const isOpen = () =>
+    screen
+      .getByRole('treeitem', { name: 'chapters' })
+      .getAttribute('aria-expanded') === 'true'
+
+  let originalSettings: typeof window.metaAttributesCache
+
+  beforeEach(function () {
+    localStorage.clear()
+    originalSettings = window.metaAttributesCache.get('ol-ExposedSettings')
+    window.metaAttributesCache.set('ol-ExposedSettings', {
+      validRootDocExtensions: ['tex'],
+    })
+  })
+
+  afterEach(function () {
+    window.metaAttributesCache.set('ol-ExposedSettings', originalSettings)
+    api.current = null
+    localStorage.clear()
+    fetchMock.removeRoutes().clearHistory()
+  })
+
+  it('opens the closed folder in which a folder was made', async function () {
+    fetchMock.post(`/project/${PROJECT_ID}/folder`, { _id: 'new-id' })
+    renderHarness('sub-id')
+    expect(isOpen()).to.be.false
+
+    await act(async () => {
+      await api.current!.finishCreatingFolder('figures')
+    })
+
+    expect(isOpen()).to.be.true
+  })
+
+  it('leaves the folder closed when the new one could not be made', async function () {
+    fetchMock.post(`/project/${PROJECT_ID}/folder`, 500)
+    renderHarness('sub-id')
+
+    await act(async () => {
+      await api.current!.finishCreatingFolder('figures')
+    })
+
+    expect(isOpen()).to.be.false
+  })
+
+  it('leaves another folder closed', async function () {
+    fetchMock.post(`/project/${PROJECT_ID}/folder`, { _id: 'new-id' })
+    renderHarness('main-id')
+
+    await act(async () => {
+      await api.current!.finishCreatingFolder('figures')
+    })
+
+    expect(isOpen()).to.be.false
+  })
+
+  it('does not send a name that is too long', async function () {
+    fetchMock.post(`/project/${PROJECT_ID}/doc/intro-id/rename`, 400, {
+      name: 'too-long',
+    })
+    renderHarness('intro-id')
+
+    await act(async () => {
+      await api.current!.finishRenaming(`${'a'.repeat(147)}.tex`)
+    })
+
+    expect(api.current!.error).to.be.instanceOf(FilenameTooLongError)
+    expect(fetchMock.callHistory.calls('too-long')).to.have.length(0)
+  })
+
+  it('reports too long instead of invalid characters past 1024 characters', async function () {
+    fetchMock.post(`/project/${PROJECT_ID}/doc/intro-id/rename`, 400, {
+      name: 'over-max-path',
+    })
+    fetchMock.post(`/project/${PROJECT_ID}/folder`, 400, {
+      name: 'folder-over-max-path',
+    })
+    renderHarness('intro-id')
+
+    await act(async () => {
+      await api.current!.finishRenaming('a'.repeat(1025))
+    })
+    expect(api.current!.error).to.be.instanceOf(FilenameTooLongError)
+    expect(fetchMock.callHistory.calls('over-max-path')).to.have.length(0)
+
+    await act(async () => {
+      await api.current!.finishCreatingFolder('a'.repeat(1025))
+    })
+    expect(api.current!.error).to.be.instanceOf(FilenameTooLongError)
+    expect(fetchMock.callHistory.calls('folder-over-max-path')).to.have.length(
+      0
+    )
+  })
+
+  it('reports invalid characters when a long name also has a slash', async function () {
+    renderHarness('intro-id')
+
+    await act(async () => {
+      await api.current!.finishRenaming(`${'a'.repeat(149)}/b`)
+    })
+
+    expect(api.current!.error).to.be.instanceOf(InvalidFilenameError)
   })
 })

@@ -5,8 +5,14 @@ import { useErrorForName } from '../../hooks/use-error-for-name'
 import {
   BlockedFilenameError,
   DuplicateFilenameError,
+  FilenameTooLongError,
   InvalidFilenameError,
 } from '../../errors'
+import {
+  hasInvalidFilenameChars,
+  isFilenameTooLong,
+  MAX_FILENAME_LENGTH,
+} from '../../util/safe-path'
 import OLFormGroup from '@/shared/components/ol/ol-form-group'
 import OLFormLabel from '@/shared/components/ol/ol-form-label'
 import OLFormControl from '@/shared/components/ol/ol-form-control'
@@ -70,6 +76,8 @@ export default function FileTreeCreateNameInput({
     }
   }, [focusName])
 
+  const trimmedName = name.trim()
+
   return (
     <OLFormGroup controlId="new-doc-name" className={classes.formGroup}>
       <OLFormLabel>{label || t('file_name')}</OLFormLabel>
@@ -87,7 +95,12 @@ export default function FileTreeCreateNameInput({
           <Notification
             type="error"
             className="row-spaced-small"
-            content={t('files_cannot_include_invalid_characters')}
+            content={
+              isFilenameTooLong(trimmedName) &&
+              !hasInvalidFilenameChars(trimmedName)
+                ? t('file_name_too_long', { max: MAX_FILENAME_LENGTH })
+                : t('files_cannot_include_invalid_characters')
+            }
           />
         </div>
       ) : (
@@ -112,6 +125,17 @@ function ErrorMessage({ error }: { error: string | Record<string, any> }) {
             type="error"
             className="row-spaced-small"
             content={t('file_already_exists')}
+          />
+        </div>
+      )
+
+    case FilenameTooLongError:
+      return (
+        <div className="notification-list">
+          <Notification
+            type="error"
+            className="row-spaced-small"
+            content={t('file_name_too_long', { max: MAX_FILENAME_LENGTH })}
           />
         </div>
       )
