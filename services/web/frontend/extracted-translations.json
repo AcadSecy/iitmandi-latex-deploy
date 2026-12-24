@@ -355,6 +355,8 @@
   "characters": "",
   "chat": "",
   "chat_error": "",
+  "chat_message_not_sent": "",
+  "chat_message_too_long": "",
   "checking_dropbox_status": "",
   "checking_project_github_status": "",
   "checking_your_student_status": "",

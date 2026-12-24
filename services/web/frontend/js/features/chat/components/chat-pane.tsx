@@ -30,6 +30,7 @@ export const ChatPane = () => {
     sendMessage,
     markMessagesAsRead,
     error,
+    unsentMessage,
   } = useChatContext()
 
   useEffect(() => {
@@ -43,7 +44,7 @@ export const ChatPane = () => {
   if (error) {
     // let user try recover from fetch errors
     if (error instanceof FetchError) {
-      return <ChatFallbackError reconnect={reset} />
+      return <ChatFallbackError reconnect={reset} notSent={!!unsentMessage} />
     }
     throw error
   }
@@ -79,6 +80,7 @@ export const ChatPane = () => {
           <MessageInput
             resetUnreadMessages={markMessagesAsRead}
             sendMessage={sendMessage}
+            unsentMessage={unsentMessage}
           />
         </aside>
       </div>
