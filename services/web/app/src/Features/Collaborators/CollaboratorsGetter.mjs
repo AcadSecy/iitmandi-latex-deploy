@@ -618,6 +618,7 @@ async function dangerouslyGetAllProjectsUserIsMemberOf(userId, fields) {
     fields
   ).exec()
   const readOnly = await Project.find({ readOnly_refs: userId }, fields).exec()
+  const review = await Project.find({ reviewer_refs: userId }, fields).exec()
   const tokenReadAndWrite = await Project.find(
     { tokenAccessReadAndWrite_refs: userId },
     fields
@@ -626,7 +627,7 @@ async function dangerouslyGetAllProjectsUserIsMemberOf(userId, fields) {
     { tokenAccessReadOnly_refs: userId },
     fields
   ).exec()
-  return { readAndWrite, readOnly, tokenReadAndWrite, tokenReadOnly }
+  return { readAndWrite, readOnly, review, tokenReadAndWrite, tokenReadOnly }
 }
 
 /**
