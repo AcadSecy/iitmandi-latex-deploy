@@ -1,7 +1,12 @@
 import RangesTracker from '@overleaf/ranges-tracker'
 
-// Keep in step with MAX_CHANGES in document-updater's RangesManager
+// Keep in step with MAX_CHANGES and MAX_COMMENTS in document-updater's
+// RangesManager
 export const MAX_TRACKED_CHANGES = 2000
+export const MAX_COMMENTS = 500
+
+// As the server calls it. The editor has a message for it.
+export const TOO_MANY_RANGES = 'too many comments or tracked changes'
 
 type TextOperation = { p: number; i?: string; d?: string }
 

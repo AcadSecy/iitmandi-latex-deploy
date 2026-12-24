@@ -5,7 +5,14 @@ import {
 } from '@/features/source-editor/components/codemirror-context'
 import { EditorSelection } from '@codemirror/state'
 import { useTranslation } from 'react-i18next'
+<<<<<<< HEAD
 import { useThreadsActionsContext } from '../context/threads-context'
+=======
+import {
+  TooManyCommentsError,
+  useThreadsActionsContext,
+} from '../context/threads-context'
+>>>>>>> public/f/comment-limit
 import {
   newCommentRange,
   removeNewCommentRangeEffect,
@@ -67,10 +74,12 @@ export const ReviewPanelAddComment = memo<{
         })
       } catch (err) {
         debugConsole.error(err)
-        showGenericMessageModal(
-          t('add_comment_error_title'),
-          t('add_comment_error_message')
-        )
+        if (!(err instanceof TooManyCommentsError)) {
+          showGenericMessageModal(
+            t('add_comment_error_title'),
+            t('add_comment_error_message')
+          )
+        }
       }
       setSubmitting(false)
     },

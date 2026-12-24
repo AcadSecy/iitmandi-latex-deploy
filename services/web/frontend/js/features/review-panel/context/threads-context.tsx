@@ -18,6 +18,10 @@ import { useConnectionContext } from '@/features/ide-react/context/connection-co
 import useSocketListener from '@/features/ide-react/hooks/use-socket-listener'
 import { UserId } from '../../../../../types/user'
 import { deleteJSON, getJSON, postJSON } from '@/infrastructure/fetch-json'
+import {
+  MAX_COMMENTS,
+  TOO_MANY_RANGES,
+} from '@/features/source-editor/utils/tracked-changes-limit'
 import RangesTracker from '@overleaf/ranges-tracker'
 import { CommentOperation } from '../../../../../types/change'
 import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
@@ -36,6 +40,9 @@ import { rangesUpdatedEffect } from '@/features/source-editor/extensions/history
 import { useEditorAnalytics } from '@/shared/hooks/use-editor-analytics'
 import { useReviewPanelViewContext } from './review-panel-view-context'
 import { countMentionedUsers } from '@/shared/utils/parse-mentions'
+
+/** The file has as many comments as it can hold; the user has been told */
+export class TooManyCommentsError extends Error {}
 
 export type Threads = Record<ThreadId, ReviewPanelCommentThread>
 
@@ -282,6 +289,17 @@ export const ThreadsProvider: FC<React.PropsWithChildren> = ({ children }) => {
         getRange: () => { pos: number; text: string },
         content: string
       ) {
+<<<<<<< HEAD
+=======
+        // The server passes a comment over the limit on to everyone before it
+        // refuses it, and then disconnects everyone who has the file open
+        const comments = currentDocument.ranges?.comments.length ?? 0
+        if (comments >= MAX_COMMENTS) {
+          currentDocument.trigger('error', TOO_MANY_RANGES)
+          throw new TooManyCommentsError()
+        }
+
+>>>>>>> public/f/comment-limit
         const threadId = RangesTracker.generateId() as ThreadId
 
         await postJSON(`/project/${projectId}/thread/${threadId}/messages`, {
