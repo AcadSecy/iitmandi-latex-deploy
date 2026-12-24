@@ -39,6 +39,7 @@ export function AccountMenuItems({
           {t('subscription')}
         </NavDropdownLinkItem>
       ) : null}
+      <NavDropdownLinkItem href="/learn">{t('help_guide')}</NavDropdownLinkItem>
       {showThemeToggle && hasOverallThemes && (
         <DropdownListItem>
           <ThemeToggle />

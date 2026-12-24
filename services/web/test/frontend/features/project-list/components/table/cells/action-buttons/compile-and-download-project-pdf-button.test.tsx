@@ -33,7 +33,9 @@ describe('<CompileAndDownloadProjectPDFButton />', function () {
   })
 
   it('renders tooltip for button', async function () {
-    const btn = screen.getByRole('button', { name: 'Download PDF' })
+    const btn = screen.getByRole('button', {
+      name: `Download PDF: ${projectsData[0].name}`,
+    })
     fireEvent.mouseOver(btn)
     await screen.findByRole('tooltip', { name: 'Download PDF' })
   })
@@ -56,11 +58,15 @@ describe('<CompileAndDownloadProjectPDFButton />', function () {
       { delay: 10 }
     )
 
-    const btn = screen.getByRole('button', { name: 'Download PDF' })
+    const btn = screen.getByRole('button', {
+      name: `Download PDF: ${projectsData[0].name}`,
+    })
     fireEvent.click(btn)
 
     await waitFor(() => {
-      screen.getByRole('button', { name: 'Compiling…' })
+      screen.getByRole('button', {
+        name: `Compiling…: ${projectsData[0].name}`,
+      })
     })
 
     const assignStub = this.locationWrapperStub.assign
@@ -108,11 +114,15 @@ describe('<CompileAndDownloadProjectPDFButton />', function () {
       { delay: 10 }
     )
 
-    const btn = screen.getByRole('button', { name: 'Download PDF' })
+    const btn = screen.getByRole('button', {
+      name: `Download PDF: ${projectsData[0].name}`,
+    })
     fireEvent.click(btn)
 
     await waitFor(() => {
-      screen.getByRole('button', { name: 'Compiling…' })
+      screen.getByRole('button', {
+        name: `Compiling…: ${projectsData[0].name}`,
+      })
     })
 
     const assignStub = this.locationWrapperStub.assign
@@ -146,11 +156,15 @@ describe('<CompileAndDownloadProjectPDFButton />', function () {
       { delay: 10 }
     )
 
-    const btn = screen.getByRole('button', { name: 'Download PDF' })
+    const btn = screen.getByRole('button', {
+      name: `Download PDF: ${projectsData[0].name}`,
+    })
     fireEvent.click(btn)
 
     await waitFor(() => {
-      screen.getByRole('button', { name: 'Compiling…' })
+      screen.getByRole('button', {
+        name: `Compiling…: ${projectsData[0].name}`,
+      })
     })
 
     const assignStub = this.locationWrapperStub.assign
@@ -178,7 +192,7 @@ describe('<CompileAndDownloadProjectPDFButton />', function () {
     })
 
     const btn = screen.getByRole('button', {
-      name: 'Download PDF',
+      name: `Download PDF: ${projectsData[0].name}`,
     }) as HTMLButtonElement
     fireEvent.click(btn)
 

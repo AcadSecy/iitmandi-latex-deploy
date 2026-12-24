@@ -18,14 +18,35 @@ export function syncRename(
   )
 }
 
+const localDeleteIds = new Set<string>()
+
+export function markLocalDelete(entityId: string) {
+  localDeleteIds.add(entityId)
+}
+
+export function clearLocalDelete(entityId: string) {
+  localDeleteIds.delete(entityId)
+}
+
+export function consumeLocalDelete(entityId: string): boolean {
+  return localDeleteIds.delete(entityId)
+}
+
 export function syncDelete(
   projectId: string,
   entityType: string,
   entityId: string
 ) {
+  markLocalDelete(entityId)
   return deleteJSON(
     `/project/${projectId}/${getEntityPathName(entityType)}/${entityId}`
-  )
+  ).catch(error => {
+    // Keep the marker on 404 because the user already tried to delete it
+    if (error?.info?.statusCode !== 404) {
+      clearLocalDelete(entityId)
+    }
+    throw error
+  })
 }
 
 export function syncMove(

@@ -3,6 +3,7 @@ import sinon from 'sinon'
 import i18n from 'i18next'
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { resetMeta } from '../../../../test/frontend/helpers/reset-meta'
+import { withModalFocusTestEnv } from '../../../../test/frontend/helpers/modal-focus'
 import InsertPlotModal from '../../frontend/js/components/insert-plot-modal'
 
 const t = (key: string, options?: Record<string, string | number>) =>
@@ -168,5 +169,16 @@ describe('InsertPlotModal', function () {
   it('says when the file has no preamble', function () {
     const { screen } = renderModal({ hasPreamble: false })
     screen.getByText(t('plot_no_preamble'))
+  })
+
+  it('starts focused in the expression input', async function () {
+    await withModalFocusTestEnv(() => {
+      const { screen } = renderModal()
+      const input = screen.getByLabelText(t('plot_expression'))
+      expect(
+        document.activeElement === input,
+        `expected focus on expression input, got ${document.activeElement?.outerHTML}`
+      ).to.be.true
+    })
   })
 })

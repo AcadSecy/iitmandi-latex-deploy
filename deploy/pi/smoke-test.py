@@ -7,7 +7,7 @@ on the Pi it checks a deploy.
     python3 smoke-test.py http://127.0.0.1:8095 EMAIL PASSWORD [LDAP-USER LDAP-PASSWORD [REFUSED-USER PASSWORD]]
 
 With an LDAP user, it also logs in as them by username, checks that a wrong password is refused, and that
-a user who is in the directory but not on the allowlist is refused too. Standard library only. Leaves two projects behind in the account ("Smoke test", "Sandbox probe").
+a user who is in the directory but not on the allowlist is refused too. Standard library only. Leaves its projects behind in the account ("Smoke test" and the probes).
 """
 import http.cookiejar
 import io
@@ -32,6 +32,39 @@ PROBE = r"""\documentclass{article}
 \IfFileExists{/etc/overleaf/settings.js}{\typeout{SANDBOX-LEAK app settings}}{\typeout{SANDBOX-OK app settings}}
 \IfFileExists{/overleaf/services/web/package.json}{\typeout{SANDBOX-LEAK app code}}{\typeout{SANDBOX-OK app code}}
 Sandbox probe.
+\end{document}
+"""
+
+
+# What a document leaves in its directory must not reach out of it. The first compile leaves links named
+# like a project file and like a file the service writes; the second must find a plain file again. It also
+# tries to write a file that is too large, and to a place outside of its directory. state.tex is made once
+# per compile, however often TeX runs.
+LEFTOVERS = r"""\documentclass{article}
+\begin{document}
+\immediate\write18{sh probe.sh}
+\input{state}
+Leftovers probe.
+\end{document}
+"""
+LEFTOVERS_SH = r"""[ -f state.tex ] && exit 0
+report() { if eval "$1"; then r=OK; else r=BAD; fi; printf '%s\n' "\\typeout{PROBE-$r $2}" >> state.tmp; }
+report '[ ! -L notes.txt ] && [ -f notes.txt ]' 'plain file'
+report '[ ! -L output.chapter ]' 'no old link'
+head -c 700000000 /dev/zero > large.bin 2> /dev/null
+report '[ "$(stat -c %s large.bin)" -le 536870912 ]' 'file size'
+rm -f large.bin notes.txt
+report '! touch /usr/local/probe 2> /dev/null' 'read only'
+report '[ "$(date +%z)" = +0530 ]' 'time in India'
+ln -s /var/lib/overleaf/data/leftovers-probe notes.txt
+ln -s /var/lib/overleaf/data/leftovers-probe output.chapter
+mv state.tmp state.tex
+"""
+# Fills its directory past the limit, then waits to be stopped
+FILL = r"""\documentclass{article}
+\begin{document}
+\immediate\write18{for i in 1 2 3; do head -c 450000000 /dev/zero > fill$i.bin; done; sleep 60}
+Fill probe.
 \end{document}
 """
 
@@ -66,6 +99,26 @@ def step(name, ok, detail=""):
         sys.exit(1)
 
 
+def compile_any(project):
+    """Compile, whatever comes of it: (the answer, its files by name)."""
+    code, body = call("POST", f"/project/{project}/compile?auto_compile=false",
+                      {"check": "silent", "draft": False, "incrementalCompilesEnabled": True, "stopOnFirstError": False},
+                      timeout=600)
+    result = json.loads(body) if code == 200 else {"status": f"HTTP {code} {body[:300]!r}"}
+    return result, {f.get("path"): f for f in result.get("outputFiles", [])}
+
+
+def upload_project(name, files):
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as z:
+        for path, content in files.items():
+            z.writestr(path, content)
+    code, body = call("POST", "/project/new/upload", {"name": f"{name}.zip"},
+                      files={"qqfile": (f"{name}.zip", archive.getvalue())})
+    step(f"upload the {name.lower()}", code == 200 and b"project_id" in body, f"HTTP {code} {body[:200]!r}")
+    return json.loads(body)["project_id"]
+
+
 def compile_project(project):
     code, body = call("POST", f"/project/{project}/compile?auto_compile=false",
                       {"check": "silent", "draft": False, "incrementalCompilesEnabled": True, "stopOnFirstError": False},
@@ -98,6 +151,21 @@ step("compile made a PDF", "output.pdf" in outputs, ", ".join(outputs))
 code, data = call("GET", outputs["output.pdf"]["url"])
 step(f"download the PDF ({int(time.time() - started)} s)", code == 200 and data.startswith(b"%PDF"), f"HTTP {code}")
 print(f"example project {project}, {len(data) // 1024} KB PDF")
+pdf_url = outputs["output.pdf"]["url"]
+
+
+def get_as(op, url, headers=None):
+    try:
+        with op.open(urllib.request.Request(base + url, headers=headers or {}), timeout=60) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+
+
+code, part = get_as(opener, pdf_url, {"Range": "bytes=0-99"})
+step("a part of the PDF, as the viewer asks for it", code == 206 and part.startswith(b"%PDF") and len(part) == 100, f"HTTP {code}")
+code, data = get_as(urllib.request.build_opener(), pdf_url)
+step("the PDF is refused without a login", code in (401, 403) and b"%PDF" not in data, f"HTTP {code}")
 archive_url = (compile_project.last.get("outputFilesArchive") or {}).get("url")
 code, data = call("GET", archive_url) if archive_url else (0, b"")
 step("download the PDF and logs as a zip", code == 200 and data[:2] == b"PK", f"HTTP {code}, url {archive_url}")
@@ -131,9 +199,28 @@ step("it compiles with XeLaTeX on its own, and the editor is told",
      f"status {result.get('status')}, engineSwitch {result.get('engineSwitch')}")
 
 
+# Links that a document leaves, its file sizes, and where it can write
+project = upload_project("Leftovers probe", {"main.tex": LEFTOVERS, "probe.sh": LEFTOVERS_SH, "notes.txt": "plain\n"})
+for turn in ("first", "second"):
+    result, outputs = compile_any(project)
+    code, log = call("GET", outputs.get("output.log", {}).get("url", "/missing"))
+    found = re.findall(rb"PROBE-(OK|BAD) ([a-z ]+)", log)
+    step(f"what a document leaves behind stays harmless, {turn} compile",
+         result.get("status") == "success" and len(found) == 5 and all(r == b"OK" for r, _ in found),
+         f"status {result.get('status')}, " + (", ".join(f"{r.decode()} {w.decode()}" for r, w in found) or f"HTTP {code}, no probe lines"))
+
+started = time.time()
+result, outputs = compile_any(upload_project("Fill probe", {"main.tex": FILL}))
+code, log = call("GET", outputs.get("output.log", {}).get("url", "/missing"))
+step(f"a compile that fills the disk is stopped ({int(time.time() - started)} s), and the log says why",
+     result.get("status") == "failure" and b"its files took more than 1024 MB" in log and set(outputs) == {"output.log"}
+     and time.time() - started < 50, f"status {result.get('status')}, files {sorted(outputs)}, log {log[-300:]!r}")
+
+
 def fresh_login(user, pw):
     """Log in with a new session, as someone else would: (logged in, HTTP code)."""
-    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    global someone_else
+    op = someone_else = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
     page = op.open(base + "/login", timeout=60).read()
     token = re.search(rb'name="ol-csrfToken" content="([^"]+)"', page).group(1).decode()
     req = urllib.request.Request(base + "/login", method="POST",
@@ -153,6 +240,8 @@ if len(sys.argv) >= 6:
     ldap_user, ldap_pw = sys.argv[4], sys.argv[5]
     ok, code = fresh_login(ldap_user, ldap_pw)
     step(f"LDAP login as {ldap_user}", ok, f"HTTP {code}")
+    code, data = get_as(someone_else, pdf_url)
+    step("the PDF is refused to someone outside the project", code == 403 and b"%PDF" not in data, f"HTTP {code}")
     ok, code = fresh_login(ldap_user, ldap_pw + "x")
     step("LDAP login with a wrong password is refused", not ok, f"HTTP {code}")
     if len(sys.argv) >= 8:

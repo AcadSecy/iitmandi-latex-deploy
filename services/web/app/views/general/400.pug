@@ -20,7 +20,11 @@ block body
 								| #{message}
 						p.error-description
 							| Please go back and try again.
-							| If the problem persists, please contact us at
+							| If the problem persists, please
+							|
+							a(href='/report-problem') report it
+							|
+							| or write to
 							|
 							a(href='mailto:' + settings.adminEmail target='_blank') #{settings.adminEmail}
 							| .

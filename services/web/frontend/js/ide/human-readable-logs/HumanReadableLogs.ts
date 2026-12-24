@@ -1,8 +1,10 @@
+import { debugConsole } from '@/utils/debugging'
 import LatexLogParser, {
   LatexLogEntry,
   LatexParserOptions,
   ParseResult,
 } from '../log-parser/latex-log-parser'
+import { enhanceParsedLogs } from './HumanReadableLogsEnhancements'
 import ruleset from './HumanReadableLogsRules'
 
 export default {
@@ -79,6 +81,8 @@ export default {
       }
     }
 
+    groupUnicodeErrors(parsedLogEntries.errors)
+
     // filter out the suppressed errors (from the array entries in parsedLogEntries)
     for (const type of ['errors', 'warnings', 'typesetting'] as const) {
       const errors = parsedLogEntries[type]
@@ -89,9 +93,43 @@ export default {
       }
     }
     promoteMissingFileWarnings(parsedLogEntries)
+    try {
+      enhanceParsedLogs(parsedLogEntries, rawLog)
+    } catch (error) {
+      debugConsole.error(error) // the entries are readable without it
+    }
 
     return parsedLogEntries
   },
+}
+
+const UNICODE_ERROR = /^LaTeX Error: Unicode character (\S+) \(U\+[0-9A-F]+\)/
+const UNICODE_EXAMPLES = 3
+
+// pdfLaTeX reports every letter of, say, a Hindi sentence as its own error.
+// Show one error per line of the document, naming the first few letters.
+function groupUnicodeErrors(errors: LatexLogEntry[]) {
+  const groups = new Map<string, { first: LatexLogEntry; chars: Set<string> }>()
+  for (const error of errors) {
+    const char = error.message.match(UNICODE_ERROR)?.[1]
+    if (!char) continue
+    const key = `${error.file}\n${error.line}`
+    const group = groups.get(key)
+    if (group) {
+      group.chars.add(char)
+      error.suppressed = true
+    } else {
+      groups.set(key, { first: error, chars: new Set([char]) })
+    }
+  }
+  for (const { first, chars } of groups.values()) {
+    if (chars.size === 1) continue
+    const shown = [...chars].slice(0, UNICODE_EXAMPLES).join(', ')
+    const more = chars.size - UNICODE_EXAMPLES
+    first.message = `LaTeX Error: Unicode characters ${shown}${
+      more > 0 ? ` and ${more} more` : ''
+    } are not set up for use with LaTeX`
+  }
 }
 
 const MISSING_FILE_WARNING = /^File `.+' not found/

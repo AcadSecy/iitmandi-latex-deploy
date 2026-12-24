@@ -16,6 +16,7 @@ import TikzManager from './TikzManager.js'
 import LockManager from './LockManager.js'
 import Errors from './Errors.js'
 import CommandRunner from './CommandRunner.js'
+import CompileDirGuard from './CompileDirGuard.js'
 import ContentCacheMetrics from './ContentCacheMetrics.js'
 import SynctexOutputParser from './SynctexOutputParser.js'
 import CLSICacheHandler from './CLSICacheHandler.js'
@@ -110,6 +111,7 @@ async function doCompile(request, stats, timings) {
 
   let resourceList, baseHistoryVersion
   try {
+    await CompileDirGuard.promises.removeSpecialFiles(compileDir)
     if (request.isCompileFromHistory) {
       ;({ resourceList, baseHistoryVersion } =
         await HistoryResourceWriter.syncResourcesToDisk(
@@ -235,7 +237,7 @@ async function doCompile(request, stats, timings) {
   try {
     const forceRebuild =
       (await _readChapterMarker(compileDir)) !== (request.includeOnly || '')
-    await LatexRunner.promises.runLatex(compileName, {
+    await _runLatexGuarded(compileName, {
       directory: compileDir,
       mainFile: request.rootResourcePath,
       compiler: request.compiler,
@@ -402,6 +404,29 @@ async function doCompile(request, stats, timings) {
     )
   }
   return { outputFiles, buildId, baseHistoryVersion }
+}
+
+// Runs a compile and leaves its directory safe for this service to work in,
+// however the compile ended. One that fills the disk is stopped and then ends
+// like a compile with an error, so that the log can say why.
+async function _runLatexGuarded(compileName, options) {
+  const { directory, stats } = options
+  const maxBytes = (Settings.maxCompileDirMB || 0) * 1024 * 1024
+  const watch = CompileDirGuard.watchSize(directory, maxBytes, () =>
+    LatexRunner.promises.killLatexNow(compileName)
+  )
+  try {
+    await LatexRunner.promises.runLatex(compileName, options)
+  } catch (err) {
+    if (!watch.exceeded) throw err
+  } finally {
+    watch.stop()
+    await CompileDirGuard.promises.removeSpecialFiles(directory)
+  }
+  if (watch.exceeded) {
+    await CompileDirGuard.promises.resetOversized(directory, maxBytes)
+    stats['latexmk-errors'] = 1
+  }
 }
 
 // Remembers which chapter the last compile without errors built; no marker

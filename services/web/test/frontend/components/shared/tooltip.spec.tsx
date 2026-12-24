@@ -99,4 +99,48 @@ describe('<OLTooltip />', function () {
     cy.get('@tooltip-btn').trigger('mouseover')
     cy.findByText(description)
   })
+
+  it('does not re-show when focus returns after closing a dialog opened by click', function () {
+    const description = 'Copy'
+
+    function DialogButton() {
+      const [open, setOpen] = useState(false)
+      return (
+        <>
+          <OLTooltip
+            id="copy-dialog"
+            description={description}
+            overlayProps={{ delay: 0, trigger: ['hover', 'focus'] }}
+          >
+            <span>
+              <button onClick={() => setOpen(true)}>Copy</button>
+            </span>
+          </OLTooltip>
+          {open && <button onClick={() => setOpen(false)}>Close dialog</button>}
+        </>
+      )
+    }
+
+    cy.mount(
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          height: '100vh',
+        }}
+      >
+        <DialogButton />
+      </div>
+    )
+
+    cy.findByRole('button', { name: 'Copy' }).as('copy-btn')
+    cy.get('@copy-btn').trigger('mouseover')
+    cy.findByText(description)
+    cy.get('@copy-btn').click()
+    cy.findByText(description).should('not.exist')
+    cy.findByRole('button', { name: 'Close dialog' }).click()
+    cy.get('@copy-btn').focus()
+    cy.findByText(description).should('not.exist')
+  })
 })

@@ -1,9 +1,15 @@
 import {
   documentBodyStart,
   ensurePackage,
-  lineChanges,
   TextChange,
 } from '../../../page-setup/frontend/js/preamble'
+
+// Environments whose text is not typeset
+const LITERAL = /^(?:[vV]erbatim\*?|lstlisting|minted|comment)$/
+// Environments where the logo does not compile, is not shown, or would become
+// part of a figure, table or list. It stays inside any other, such as titlepage.
+const NO_LOGO =
+  /figure|tab|tblr|array|math|equation|eqnarray|align|gather|multline|tikz|picture|algorithm|verbatim|listing|minted|comment|itemize|enumerate|description|bibliography/i
 
 export function logoBlock(fileName: string) {
   return [
@@ -17,21 +23,31 @@ export function logoBlock(fileName: string) {
  * The edits that insert the logo at the cursor, on lines of its own. In a
  * main file graphicx is loaded if needed, a cursor in the preamble moves to
  * the start of the document body, and a cursor after \end{document} moves to
- * just before it (text after it is never typeset).
+ * just before it (text after it is never typeset). A cursor inside a figure,
+ * formula, comment or the like moves to just after it.
  */
 export function logoInsertion(
   doc: string,
   cursor: number,
   fileName: string
 ): TextChange[] {
-  const changes = lineChanges(
-    doc,
-    ensurePackage(doc, 'graphicx', ['graphics', 'graphbox'])
-  )
+  const withPackage = ensurePackage(doc, 'graphicx', ['graphics', 'graphbox'])
+  const added = withPackage.length - doc.length
+  const changes: TextChange[] = []
+  if (added > 0) {
+    // only the added lines, as a change to a whole line could hold the cursor
+    let from = 0
+    while (from < doc.length && doc[from] === withPackage[from]) from++
+    changes.push({
+      from,
+      to: from,
+      insert: withPackage.slice(from, from + added),
+    })
+  }
 
   let at = cursor
   const bodyStart = documentBodyStart(doc)
-  if (bodyStart !== -1 && cursor <= bodyStart) {
+  if (bodyStart !== -1 && cursor <= doc.indexOf('}', bodyStart)) {
     const newline = doc.indexOf('\n', bodyStart)
     at = newline === -1 ? doc.length : newline + 1
   }
@@ -39,6 +55,11 @@ export function logoInsertion(
   if (end !== -1 && at > end) {
     at = end
   }
+  at = outsideBlocks(
+    end === -1 ? doc : doc.slice(0, end),
+    bodyStart === -1 ? 0 : doc.indexOf('}', bodyStart) + 1,
+    at
+  )
   const lineStart = doc.lastIndexOf('\n', at - 1) + 1
   const newline = doc.indexOf('\n', at)
   const lineEnd = newline === -1 ? doc.length : newline
@@ -52,10 +73,102 @@ export function logoInsertion(
   return [...changes, { from: at, to: at, insert }]
 }
 
+/** The end of the outermost block around `at` that can't hold the logo, or `at` */
+function outsideBlocks(doc: string, from: number, at: number) {
+  const pattern =
+    /%|\n[^\S\n]*\n|\\(begin|end)\s*\{([^{}]*)\}|\\(?:verb\*?|lstinline(?:\[[^\]]*\])?(?![[{]))(?=[^a-zA-Z\s])|\\(?:[a-zA-Z@]+|[^])|\$\$?|[{}[\]]/g
+  pattern.lastIndex = from
+  const closers: Record<string, string> = {
+    '{': '}',
+    '[': ']',
+    '\\[': '\\]',
+    '\\(': '\\)',
+  }
+  let open: { start: number; closer: string; noLogo: boolean }[] = []
+  let result = at
+  let nextArgument = -1
+  for (let match; (match = pattern.exec(doc)); ) {
+    const start = match.index
+    const [token, command, name] = match
+    const closer = command === 'begin' ? `\\end{${name}}` : closers[token]
+    const closing = command === 'end' ? `\\end{${name}}` : token
+    if (token[0] === '\\' && start < at && at < pattern.lastIndex) {
+      // don't split a command from its name or arguments
+      const newline = doc.indexOf('\n', at)
+      at = result = newline === -1 ? doc.length : newline
+    }
+    // a ] in the text or in braces does not end the options around it
+    const opened =
+      token === ']' && open[open.length - 1]?.closer !== ']'
+        ? -1
+        : open.map(block => block.closer).lastIndexOf(closing)
+    if (token === '%') {
+      const newline = doc.indexOf('\n', start)
+      pattern.lastIndex = newline === -1 ? doc.length : newline
+      if (start < at && at < pattern.lastIndex) result = pattern.lastIndex
+    } else if (token[0] === '\n') {
+      // a formula or options can't contain an empty line, so this $ or [ was
+      // not the start of one
+      open = open.filter(block => !/^[$\]]/.test(block.closer))
+      pattern.lastIndex = start + token.length - 1
+    } else if (/^\\(?:verb|lstinline)(?![a-zA-Z])/.test(token)) {
+      pattern.lastIndex = verbEnd(doc, pattern.lastIndex)
+      if (start < at && at < pattern.lastIndex) result = pattern.lastIndex
+    } else if (opened !== -1) {
+      const block = open[opened]
+      open.length = opened
+      if (block.noLogo && block.start < at && at < pattern.lastIndex) {
+        result = pattern.lastIndex
+      }
+      if (block.noLogo && block.start < at && at <= pattern.lastIndex) {
+        // the command goes on when another argument follows; \\[2pt] takes no more
+        const next =
+          token === ']' ? /^[^\S\n]*(?:(?:%[^\n]*)?\n)?[^\S\n]*[[{]/ : /^[[{]/
+        const afterLineBreak = /\\\\\*?$/.test(
+          doc.slice(Math.max(from, block.start - 3), block.start)
+        )
+        const argument =
+          !afterLineBreak && next.exec(doc.slice(pattern.lastIndex))
+        if (argument) {
+          at = pattern.lastIndex + argument[0].length
+          nextArgument = at - 1
+        }
+      }
+    } else if (closer || token[0] === '$') {
+      // braces around the argument of a command, not a group in the text
+      const before = doc.slice(Math.max(from, start - 40), start)
+      const isArgument =
+        start === nextArgument ||
+        /(?:\\[a-zA-Z@]+\*?|[\]}])$/.test(before) ||
+        (token === '[' && /\\\\\*?$/.test(before))
+      if (token === '[' && !isArgument) continue
+      open.push({
+        start,
+        closer: closer ?? token,
+        noLogo: command ? NO_LOGO.test(name) : token !== '{' || isArgument,
+      })
+      if (command && LITERAL.test(name)) {
+        const end = doc.indexOf(closer, start)
+        if (end === -1) return result
+        pattern.lastIndex = end
+      }
+    }
+  }
+  return result
+}
+
+// The end of a \verb whose delimiter is at `pos`
+function verbEnd(doc: string, pos: number) {
+  const end = doc.indexOf(doc[pos], pos + 1)
+  const newline = doc.indexOf('\n', pos)
+  if (end !== -1 && (newline === -1 || end < newline)) return end + 1
+  return newline === -1 ? doc.length : newline + 1
+}
+
 /** Where the first \end{document} outside comments and literal text starts, or -1 */
 export function documentEnd(doc: string, from: number) {
   const pattern =
-    /%|\\(?:begin\{(verbatim\*?|lstlisting|minted|comment)\}|verb\*?(?=[^a-zA-Z\s])|end\{document\})/g
+    /%|\\(?:begin\s*\{([vV]erbatim\*?|lstlisting|minted|comment)\}|verb\*?(?=[^a-zA-Z\s])|end\s*\{document\})/g
   pattern.lastIndex = from
   for (let match; (match = pattern.exec(doc)); ) {
     const lineStart = doc.lastIndexOf('\n', match.index - 1) + 1
@@ -73,15 +186,7 @@ export function documentEnd(doc: string, from: number) {
       if (end === -1) return -1
       pattern.lastIndex = end + closing.length
     } else if (match[0].startsWith('\\verb')) {
-      const delimiter = doc[pattern.lastIndex]
-      const end = doc.indexOf(delimiter, pattern.lastIndex + 1)
-      const newline = doc.indexOf('\n', pattern.lastIndex)
-      pattern.lastIndex =
-        end !== -1 && (newline === -1 || end < newline)
-          ? end + 1
-          : newline === -1
-            ? doc.length
-            : newline + 1
+      pattern.lastIndex = verbEnd(doc, pattern.lastIndex)
     } else {
       return match.index
     }

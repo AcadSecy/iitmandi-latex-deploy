@@ -1,8 +1,8 @@
 # LaTeX on the Institute server
 
 Only IIT Mandi LaTeX moves here. The Pi's other apps and deployment branches
-are unchanged. The campus address is http://172.19.17.79:8080; SSH uses port
-2200 and user `latexiitm_user`. This instance is amd64.
+are unchanged. The server's address, SSH port and login are
+not in this public repository: ask the maintainers. This instance is amd64.
 
 ## HTTPS
 

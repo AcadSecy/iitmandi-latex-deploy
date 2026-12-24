@@ -1,0 +1,130 @@
+import { expect } from 'chai'
+import sinon from 'sinon'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import FileTreeUploadDoc from '@/features/file-tree/components/file-tree-create/modes/file-tree-upload-doc'
+import { FileTreeActionableContext } from '@/features/file-tree/contexts/file-tree-actionable'
+import { FileTreeDataContext } from '@/shared/context/file-tree-data-context'
+import { ProjectContext } from '@/shared/context/project-context'
+import { SplitTestProvider } from '@/shared/context/split-test-context'
+import { UserSettingsProvider } from '@/shared/context/user-settings-context'
+
+type Upload = { url: string; name: string; file: File }
+
+const file = (name: string) => new File(['text'], name)
+
+describe('<FileTreeUploadDoc/>', function () {
+  let xhr: any // missing from sinon's types
+  let uploads: Upload[]
+  let cancel: sinon.SinonStub
+
+  beforeEach(function () {
+    window.metaAttributesCache.set('ol-ExposedSettings', {
+      ...window.metaAttributesCache.get('ol-ExposedSettings'),
+      maxUploadSize: 1024 * 1024,
+      fileIgnorePattern: '**/{.DS_Store,*.aux}',
+    })
+    window.metaAttributesCache.set('ol-csrfToken', 'csrf-token')
+    uploads = []
+    cancel = sinon.stub()
+    xhr = (sinon as any).useFakeXMLHttpRequest()
+    xhr.onCreate = (request: any) => {
+      // answered once it is sent
+      setTimeout(function answer() {
+        if (request.readyState !== 1 || !request.requestBody) {
+          return setTimeout(answer, 5)
+        }
+        const form = request.requestBody as unknown as FormData
+        uploads.push({
+          url: request.url,
+          // encoded for the Institute proxy (upload-encoding.ts)
+          name: Buffer.from(form.get('name') as string, 'base64url').toString(),
+          file: form.get('qqfile') as File,
+        })
+        request.respond(
+          200,
+          { 'Content-Type': 'application/json' },
+          JSON.stringify({
+            success: true,
+            entity_id: 'f1',
+            entity_type: 'file',
+          })
+        )
+      })
+    }
+  })
+
+  afterEach(function () {
+    xhr.restore()
+  })
+
+  // Files dropped on the file tree open the dialog, which uploads them
+  function drop(files: File[], existing: string[] = []) {
+    const actionable = {
+      parentFolderId: 'root-folder',
+      cancel,
+      droppedFiles: { files, targetFolderId: 'root-folder' },
+      setDroppedFiles: sinon.stub(),
+    }
+    const fileTreeData = {
+      _id: 'root-folder',
+      name: 'rootFolder',
+      docs: existing.map((name, i) => ({ _id: `doc-${i}`, name })),
+      fileRefs: [],
+      folders: [],
+    }
+    render(
+      <SplitTestProvider>
+        <UserSettingsProvider>
+          <ProjectContext.Provider value={{ projectId: 'project-1' } as any}>
+            <FileTreeDataContext.Provider value={{ fileTreeData } as any}>
+              <FileTreeActionableContext.Provider value={actionable as any}>
+                <FileTreeUploadDoc />
+              </FileTreeActionableContext.Provider>
+            </FileTreeDataContext.Provider>
+          </ProjectContext.Provider>
+        </UserSettingsProvider>
+      </SplitTestProvider>
+    )
+  }
+
+  const uploadButton = () =>
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Upload' })
+
+  it('uploads the files and closes', async function () {
+    drop([file('b.tex'), file('a.tex')])
+    fireEvent.click(uploadButton())
+    await waitFor(() => expect(cancel).to.have.been.calledOnce)
+    expect(uploads.map(upload => upload.name).sort()).to.deep.equal([
+      'a.tex',
+      'b.tex',
+    ])
+    expect(uploads[0].url).to.contain('/project/project-1/upload')
+    expect(uploads[0].url).to.contain('folder_id=root-folder')
+  })
+
+  it('removes spaces around a name', async function () {
+    drop([file(' notes.tex ')])
+    fireEvent.click(uploadButton())
+    await waitFor(() => expect(cancel).to.have.been.calledOnce)
+    expect(uploads.map(upload => upload.name)).to.deep.equal(['notes.tex'])
+  })
+
+  it('names files that would end up in the same place, and sends none', async function () {
+    drop([file('notes.tex'), file('notes.tex ')])
+    await screen.findByText(/would be saved to the same destination/)
+    expect(
+      screen.getAllByRole('listitem').map(li => li.textContent)
+    ).to.include('notes.tex')
+    expect(uploadButton().disabled).to.equal(true)
+    expect(uploads).to.deep.equal([])
+    expect(cancel).not.to.have.been.called
+  })
+
+  it('asks before it replaces a file', async function () {
+    drop([file('main.tex')], ['main.tex'])
+    fireEvent.click(uploadButton())
+    fireEvent.click(await screen.findByRole('button', { name: 'Overwrite' }))
+    await waitFor(() => expect(cancel).to.have.been.calledOnce)
+    expect(uploads.map(upload => upload.name)).to.deep.equal(['main.tex'])
+  })
+})

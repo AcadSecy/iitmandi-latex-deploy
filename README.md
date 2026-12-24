@@ -110,6 +110,6 @@ The AGPL requires that everyone who uses a modified version over a network can g
 
 ## Institute server deployment
 
-LaTeX runs on the x86_64 instance at http://172.19.17.79:8080.
+LaTeX runs on the Institute server at https://latex.iitmandi.ac.in.
 Pull requests still target `staging`; the checked amd64 image is deployed by the server.
 See [deploy/server](deploy/server/README.md) for migration, updates and rollback.

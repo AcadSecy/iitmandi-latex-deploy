@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   OLDropdown,
@@ -25,14 +26,27 @@ type ActionDropdownProps = {
 
 function ActionsDropdown({ project }: ActionDropdownProps) {
   const { t } = useTranslation()
+  const toggleRef = useRef<HTMLButtonElement>(null)
+
+  const openModalFromMenu = (handleOpenModal: () => void) => {
+    toggleRef.current?.focus()
+    handleOpenModal()
+  }
 
   return (
     <OLDropdown align="end">
       <OLDropdownToggle
+        ref={toggleRef}
         id={`project-actions-dropdown-toggle-btn-${project.id}`}
         bsPrefix="dropdown-table-button-toggle"
       >
-        <MaterialIcon type="more_vert" accessibilityLabel={t('actions')} />
+        <MaterialIcon
+          type="more_vert"
+          accessibilityLabel={t('action_for_project', {
+            action: t('actions'),
+            project: project.name,
+          })}
+        />
       </OLDropdownToggle>
       <OLDropdownMenu flip={false}>
         <RenameProjectButton project={project}>
@@ -41,7 +55,7 @@ function ActionsDropdown({ project }: ActionDropdownProps) {
               <OLDropdownItem
                 as="button"
                 tabIndex={-1}
-                onClick={handleOpenModal}
+                onClick={() => openModalFromMenu(handleOpenModal)}
                 leadingIcon="edit"
               >
                 {text}
@@ -55,7 +69,7 @@ function ActionsDropdown({ project }: ActionDropdownProps) {
               <OLDropdownItem
                 as="button"
                 tabIndex={-1}
-                onClick={handleOpenModal}
+                onClick={() => openModalFromMenu(handleOpenModal)}
                 leadingIcon="file_copy"
               >
                 {text}
@@ -109,7 +123,7 @@ function ActionsDropdown({ project }: ActionDropdownProps) {
               <OLDropdownItem
                 as="button"
                 tabIndex={-1}
-                onClick={handleOpenModal}
+                onClick={() => openModalFromMenu(handleOpenModal)}
                 leadingIcon="inbox"
               >
                 {text}
@@ -123,7 +137,7 @@ function ActionsDropdown({ project }: ActionDropdownProps) {
               <OLDropdownItem
                 as="button"
                 tabIndex={-1}
-                onClick={handleOpenModal}
+                onClick={() => openModalFromMenu(handleOpenModal)}
                 leadingIcon="delete"
               >
                 {text}
@@ -165,7 +179,7 @@ function ActionsDropdown({ project }: ActionDropdownProps) {
               <OLDropdownItem
                 as="button"
                 tabIndex={-1}
-                onClick={handleOpenModal}
+                onClick={() => openModalFromMenu(handleOpenModal)}
                 leadingIcon="logout"
               >
                 {text}
@@ -179,7 +193,7 @@ function ActionsDropdown({ project }: ActionDropdownProps) {
               <OLDropdownItem
                 as="button"
                 tabIndex={-1}
-                onClick={handleOpenModal}
+                onClick={() => openModalFromMenu(handleOpenModal)}
                 leadingIcon="block"
               >
                 {text}

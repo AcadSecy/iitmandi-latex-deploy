@@ -1,3 +1,4 @@
+import extraHints from './HumanReadableLogsExtraHints'
 import {
   packageSuggestionsForCommands,
   packageSuggestionsForEnvironments,
@@ -51,8 +52,7 @@ const hints: { [ruleId: string]: LogHint } = {
       <>
         You have written too many alignment tabs in a table, causing one of them
         to be turned into a line break. Make sure you have specified the correct
-        number of columns in your{' '}
-        <WikiLink url="/learn">table</WikiLink>.
+        number of columns in your <WikiLink url="/learn">table</WikiLink>.
       </>
     ),
   },
@@ -68,7 +68,8 @@ const hints: { [ruleId: string]: LogHint } = {
     ),
   },
   hint_missing_inserted: {
-    extraInfoURL: 'https://tex.stackexchange.com/search?q=Missing%20%24%20inserted',
+    extraInfoURL:
+      'https://tex.stackexchange.com/search?q=Missing%20%24%20inserted',
     formattedContent: () => (
       <>
         <p>
@@ -143,11 +144,7 @@ const hints: { [ruleId: string]: LogHint } = {
         The float specifier 'h' is too strict of a demand for LaTeX to place
         your float in a nice way here. Try relaxing it by using 'ht', or even
         'htbp' if necessary. If you want to try keep the float here anyway,
-        check out the{' '}
-        <WikiLink url="/learn">
-          float package
-        </WikiLink>
-        .
+        check out the <WikiLink url="/learn">float package</WikiLink>.
       </>
     ),
   },
@@ -163,10 +160,7 @@ const hints: { [ruleId: string]: LogHint } = {
         [h]), or remove the square brackets (e.g. \begin
         {'{figure}'}
         ). Find out more about float specifiers{' '}
-        <WikiLink url="/learn">
-          here
-        </WikiLink>
-        .
+        <WikiLink url="/learn">here</WikiLink>.
       </>
     ),
   },
@@ -182,14 +176,8 @@ const hints: { [ruleId: string]: LogHint } = {
                 We think you’ve got a missing package! The{' '}
                 <code>{command}</code> command won't work unless you include
                 <code>{suggestion.command}</code> in your{' '}
-                <WikiLink url="/learn">
-                  document preamble
-                </WikiLink>
-                .{' '}
-                <WikiLink url="/learn">
-                  Learn more about packages
-                </WikiLink>
-                .
+                <WikiLink url="/learn">document preamble</WikiLink>.{' '}
+                <WikiLink url="/learn">Learn more about packages</WikiLink>.
               </p>
             </>
           )
@@ -227,14 +215,8 @@ const hints: { [ruleId: string]: LogHint } = {
                 We think you’ve got a missing package! The{' '}
                 <code>{environment}</code> environment won't work unless you
                 include <code>{suggestion.command}</code> in your{' '}
-                <WikiLink url="/learn">
-                  document preamble
-                </WikiLink>
-                .{' '}
-                <WikiLink url="/learn">
-                  Learn more about packages
-                </WikiLink>
-                .
+                <WikiLink url="/learn">document preamble</WikiLink>.{' '}
+                <WikiLink url="/learn">Learn more about packages</WikiLink>.
               </p>
             </>
           )
@@ -248,11 +230,7 @@ const hints: { [ruleId: string]: LogHint } = {
           the required package for that environment in your preamble, and that
           the environment is spelled correctly.
           <div className="log-entry-content-link">
-            <a
-              href="/learn"
-              target="_blank"
-              rel="noopener"
-            >
+            <a href="/learn" target="_blank" rel="noopener">
               Learn more
             </a>
           </div>
@@ -266,11 +244,7 @@ const hints: { [ruleId: string]: LogHint } = {
     formattedContent: () => (
       <>
         The compiler cannot find the file you want to include. Make sure that
-        you have{' '}
-        <WikiLink url="/learn">
-          uploaded the file
-        </WikiLink>{' '}
-        and{' '}
+        you have <WikiLink url="/learn">uploaded the file</WikiLink> and{' '}
         <WikiLink url="https://tex.stackexchange.com/search?q=File%20not%20found%20on%20input%20line%20.">
           specified the file location correctly
         </WikiLink>
@@ -310,11 +284,7 @@ const hints: { [ruleId: string]: LogHint } = {
       <>
         You have used a float specifier which the compiler does not understand.
         You can learn more about the different float options available for
-        placing figures{' '}
-        <WikiLink url="/learn">
-          here
-        </WikiLink>{' '}
-        .
+        placing figures <WikiLink url="/learn">here</WikiLink> .
       </>
     ),
   },
@@ -397,7 +367,8 @@ const hints: { [ruleId: string]: LogHint } = {
     ),
   },
   hint_no_author_given: {
-    extraInfoURL: 'https://tex.stackexchange.com/search?q=No%20%5Cauthor%20given',
+    extraInfoURL:
+      'https://tex.stackexchange.com/search?q=No%20%5Cauthor%20given',
     formattedContent: () => (
       <>
         You have used the \maketitle command, but have not specified any
@@ -419,7 +390,8 @@ const hints: { [ruleId: string]: LogHint } = {
     ),
   },
   hint_misplaced_noalign: {
-    extraInfoURL: 'https://tex.stackexchange.com/search?q=Misplaced%20%5Cnoalign',
+    extraInfoURL:
+      'https://tex.stackexchange.com/search?q=Misplaced%20%5Cnoalign',
     formattedContent: () => (
       <>
         You have used a \hline command in the wrong place, probably outside a
@@ -454,8 +426,7 @@ const hints: { [ruleId: string]: LogHint } = {
     ),
   },
   hint_illegal_unit_of_measure_pt_inserted: {
-    extraInfoURL:
-      '/learn)',
+    extraInfoURL: '/learn)',
     formattedContent: () => (
       <>
         You have written a length, but have not specified the appropriate units
@@ -474,8 +445,7 @@ const hints: { [ruleId: string]: LogHint } = {
     ),
   },
   hint_missing_begin_document_: {
-    extraInfoURL:
-      '/learn',
+    extraInfoURL: '/learn',
     formattedContent: () => (
       <>
         No \begin
@@ -512,6 +482,15 @@ const hints: { [ruleId: string]: LogHint } = {
       </>
     ),
   },
+  hint_unicode_character: {
+    formattedContent: () => (
+      <>
+        pdfLaTeX cannot print these characters. For Hindi and other scripts, set
+        the compiler to XeLaTeX or LuaLaTeX in the project settings and use a
+        font that supports the script (for example Noto Sans Devanagari).
+      </>
+    ),
+  },
   hint_missing_character_there_is_no_in_font: {
     formattedContent: () => (
       <>
@@ -521,6 +500,15 @@ const hints: { [ruleId: string]: LogHint } = {
       </>
     ),
   },
+  hint_runaway: {
+    formattedContent: () => (
+      <>
+        A command or environment is missing a closing brace {'}'} (or similar
+        delimiter). Check the text shown below to find where it started.
+      </>
+    ),
+  },
+  ...extraHints,
 }
 
 export const ruleIds = Object.keys(hints)

@@ -47,7 +47,7 @@ Gates with **no script in repo yet**: `#21`, `#24`/`#115`, `#94` (decision recor
 
 ### `#94` — Launch decision (`go` / `reduced scope` / `hold`) & `#100` candidate record
 - **State (18 Dec):** [`launch-decision-94.md`](launch-decision-94.md) keeps the 12 Dec `f9143f0` record and now has the 18 Dec **hold** status section for `c70eae02360b94419d1afc4ca0e1bc48ab7c579f`; `## Decision` sign-off remains blank. [`release-candidate-100.md`](release-candidate-100.md) predates `c70eae02` (host digest not yet recorded for `c70eae02`).
-- **Next command/script:** **no script in repo yet** for recording the decision. Capture `#100` commit/digest on host as `latexiitm_user`, then fill `## Decision` in `launch-decision-94.md`:
+- **Next command/script:** **no script in repo yet** for recording the decision. Capture `#100` commit/digest on host as the deploy user, then fill `## Decision` in `launch-decision-94.md`:
   ```sh
   cat /srv/iitmandi-latex/deploy/deployed-commit && grep ^LATEX_IMAGE= /srv/iitmandi-latex/compose/.env && docker inspect -f '{{.Image}}' iitmandi-latex
   docker image inspect --format '{{.Id}} {{index .RepoDigests 0}} {{index .Config.Labels "com.overleaf.ce.revision"}} {{index .Config.Labels "org.iitmandi.compile-image"}}' ghcr.io/acadsecy/iitmandi-latex-server:c70eae02360b94419d1afc4ca0e1bc48ab7c579f
@@ -58,17 +58,17 @@ Gates with **no script in repo yet**: `#21`, `#24`/`#115`, `#94` (decision recor
 
 ### `#25` — Institute deployment acceptance
 - **State (18 Dec):** Host pulls GitHub/`ghcr.io` (`c70eae02` live), capacity override active, `#98` path A rehearsed. Left: mail (`#99`), campus/mobile redirect (`#95`/`#96`), second admin + `sudoers` (`#98`), profile diff, and host-side `#149` smoke with digest on `c70eae02` (off-campus smoke already passed).
-- **Next command/script:** Run [`compare-profile.py`](../../deploy/server/operations/compare-profile.py) from a `c70eae02` checkout as `latexiitm_user` (per [`deploy/server/operations/README.md`](../../deploy/server/operations/README.md)), plus [`deploy/pi/smoke-test.py`](../../deploy/pi/smoke-test.py) if needed:
+- **Next command/script:** Run [`compare-profile.py`](../../deploy/server/operations/compare-profile.py) from a `c70eae02` checkout as the deploy user (per [`deploy/server/operations/README.md`](../../deploy/server/operations/README.md)), plus [`deploy/pi/smoke-test.py`](../../deploy/pi/smoke-test.py) if needed:
   ```sh
   work=$(mktemp -d) && git -C "$work" init -q && git -C "$work" fetch -q --depth 1 https://github.com/AcadSecy/iitmandi-latex-deploy.git "$(cat /srv/iitmandi-latex/deploy/deployed-commit)" && git -C "$work" checkout -q FETCH_HEAD
   python3 "$work/deploy/server/operations/compare-profile.py" --json --strict; rm -rf "$work"
   ```
 - **Evidence to save:** Redacted `compare-profile.py` JSON (`attention`, `notes`, modes, overridden keys; no secrets) and links to `#99`, `#96`, `#98`, `#149` on `#25`.
-- **Dependency:** Aditya (`latexiitm_user`), DCS (`#95`/`#96`/`#99`/`#164`), `root` (`#98`).
+- **Dependency:** Aditya (the deploy user), DCS (`#95`/`#96`/`#99`/`#164`), `root` (`#98`).
 
 ### `#149` — Timed post-deployment smoke check
 - **State (19 Dec):** First and second timed checks ran on `6fb4413d19` (off-campus fails `xhr-polling` POST `403` `#164` and `support` `.test` `#99`; browser deep check passed). Post-deployment off-campus smoke on `c70eae02` at 21:19:49–21:19:58 UTC passed public status (`200`, `258 ms`), logged-out WebSocket, compile+PDF (`2802 ms`, `216 KB`) and release version `c70eae02360b`; editor and support still failed as above. PR #297 (`9f9cdc1138`) switched `smoke-check.py`'s editor row to WebSocket, and the 19 Dec public HTTPS smoke check (`smoke-20261219T075426Z`, 13:24:26–13:24:35 IST / 07:54:26–07:54:35 UTC) on `3b61d5f4429c` passed public status (`200`, `"web is alive (web)"`, `283 ms`, cert valid until `2027-05-19`), logged-out WebSocket (`287 ms` handshake `200`, `376 ms` WebSocket connect, logged-out session refused), test-account editor join/open/edit+undo over WebSocket (`3471 ms` total, opening `117`-line main doc at version `0`, edit+undo to version `2`), compile+PDF (`3096 ms`, `216 KB` in `809 ms`), and release (`3b61d5f4429c`), failing only on `support` (exit `16`, page `200` in `305 ms`, `.test` mailbox `#99`). `.log` and rule `200004`/body-pattern checks are bypassed app-side (#297–#299). The host-side timed run with `--origin` and `--expect-digest` remains because VPN/SSH was unavailable.
-- **Next command/script:** On host as `latexiitm_user` (digest from `#100`; pass test account via `SMOKE_EMAIL`/`SMOKE_PASSWORD` env only):
+- **Next command/script:** On host as the deploy user (digest from `#100`; pass test account via `SMOKE_EMAIL`/`SMOKE_PASSWORD` env only):
   ```sh
   python3 /srv/iitmandi-latex/operations/smoke-check.py --public https://latex.iitmandi.ac.in --origin http://127.0.0.1:8080 \
     --container iitmandi-latex --state /srv/iitmandi-latex/deploy --expect-commit 3b61d5f4429c9d4b215265bbe7bce6023533f668 \
@@ -91,7 +91,7 @@ Gates with **no script in repo yet**: `#21`, `#24`/`#115`, `#94` (decision recor
 ### `#98` — First administrator, recovery path A, and shell access inventory
 - **State (18 Dec):** Path A rehearsed live on 18 Dec (`create-user.mjs --admin`, activation URL, password set, `/admin` `200`, deleted via `POST /admin/user/<id>/delete`, login refused). Left: name a second real-person site admin, and `root` list `/etc/sudoers.d` + record SSH/shell holders (shared gap `#138` G6).
 - **Next command/script:** **no script in repo yet** for `sudoers.d`/SSH audit (run `ls -la /etc/sudoers.d` as `root`); create named second admin via [`create-user.mjs`](../../services/web/modules/server-ce-scripts/scripts/create-user.mjs): `docker exec -w /overleaf/services/web iitmandi-latex node modules/server-ce-scripts/scripts/create-user.mjs --admin --email=<SECOND_ADMIN_EMAIL>`.
-- **Evidence to save:** `ls -la /etc/sudoers.d` output, SSH/shell roster (`latexiitm_user` / `root`), and second admin `/admin` `200` confirmation on `#98` (no passwords/activation URLs).
+- **Evidence to save:** `ls -la /etc/sudoers.d` output, SSH/shell roster (the deploy user / `root`), and second admin `/admin` `200` confirmation on `#98` (no passwords/activation URLs).
 - **Dependency:** `root` (`/etc/sudoers.d`), Aditya + Aryan/Ayush (name second admin & backup SSH holder).
 
 ### `#97` / `#110` / `#111` — Campus LDAP integration
@@ -143,12 +143,12 @@ Gates with **no script in repo yet**: `#21`, `#24`/`#115`, `#94` (decision recor
 
 ### `#22` / `#117` — Load test and launch cohort size
 - **State (18 Dec):** [`load-test-22.md`](load-test-22.md) passed 11 unit tests and local 12-user CE checks (10 Dec). Host override active (`100`/`200` editors, `8` slots, `500` MB, `15%` reserve, `2` paused). **Not yet run on Institute server** (`#117` cohort cap undecided).
-- **Next command/script:** From a campus machine reaching `http://172.19.17.79:8080` directly (announced first), plus [`sample-host.sh`](../../tools/load-test/sample-host.sh) & [`load-check.py`](../../deploy/server/operations/load-check.py) on host:
+- **Next command/script:** From a campus machine reaching `http://SERVER:8080` directly (announced first), plus [`sample-host.sh`](../../tools/load-test/sample-host.sh) & [`load-check.py`](../../deploy/server/operations/load-check.py) on host:
   ```sh
-  LOAD_TEST_ADMIN_PASSWORD='<pw>' node tools/load-test/create-accounts.mjs --url http://172.19.17.79:8080 --admin <ADMIN_EMAIL> --count 50 --out accounts-50.txt
+  LOAD_TEST_ADMIN_PASSWORD='<pw>' node tools/load-test/create-accounts.mjs --url http://SERVER:8080 --admin <ADMIN_EMAIL> --count 50 --out accounts-50.txt
   # Host side during runs: sh tools/load-test/sample-host.sh > host-$(date -u +%Y%m%dT%H%M%SZ).csv
-  node tools/load-test/load-test.mjs --url http://172.19.17.79:8080 --accounts accounts-50.txt --users 15 --ramp 120 --duration 300 --out doc/testing/evidence/load-test-15
-  node tools/load-test/load-test.mjs --url http://172.19.17.79:8080 --accounts accounts-50.txt --users 50 --ramp 240 --duration 300 --out doc/testing/evidence/load-test-50
+  node tools/load-test/load-test.mjs --url http://SERVER:8080 --accounts accounts-50.txt --users 15 --ramp 120 --duration 300 --out doc/testing/evidence/load-test-15
+  node tools/load-test/load-test.mjs --url http://SERVER:8080 --accounts accounts-50.txt --users 50 --ramp 240 --duration 300 --out doc/testing/evidence/load-test-50
   python3 /srv/iitmandi-latex/operations/load-check.py
   ```
   Delete `loadtest*` accounts in `/admin` afterwards.
@@ -157,7 +157,7 @@ Gates with **no script in repo yet**: `#21`, `#24`/`#115`, `#94` (decision recor
 
 ### `#23` / `#161` — Health alerts reach a responder
 - **State (18 Dec):** `#161` drill passed on 12 Dec ([`monitor-alerts-161.md`](monitor-alerts-161.md)). On host (18 Dec): `monitor.py` installed (`alerts: []`, disk `2.8%`, mem `~97%`, backup `19.4–20.4 h`), **but `/srv/iitmandi-latex/operations/alert.env` is absent, no destination exists, and no responder is named.**
-- **Next command/script:** As `latexiitm_user`, copy [`alert.env.example`](../../deploy/server/operations/alert.env.example) to `/srv/iitmandi-latex/operations/alert.env` (`chmod 600`), set `ALERT_WEBHOOK_URL` (`json`/`text`) and/or `ALERT_COMMAND`, then run [`monitor.py`](../../deploy/server/operations/monitor.py):
+- **Next command/script:** As the deploy user, copy [`alert.env.example`](../../deploy/server/operations/alert.env.example) to `/srv/iitmandi-latex/operations/alert.env` (`chmod 600`), set `ALERT_WEBHOOK_URL` (`json`/`text`) and/or `ALERT_COMMAND`, then run [`monitor.py`](../../deploy/server/operations/monitor.py):
   ```sh
   python3 /srv/iitmandi-latex/operations/monitor.py --test-alert && python3 /srv/iitmandi-latex/operations/monitor.py
   journalctl -t iitmandi-latex-monitor --since -15min
@@ -186,7 +186,7 @@ Gates with **no script in repo yet**: `#21`, `#24`/`#115`, `#94` (decision recor
 
 ### `#138` — Incident tabletop & gap G3 (shared login rate limit)
 - **State (19 Dec):** Pack ready ([`incident-tabletop-138.md`](incident-tabletop-138.md)). G1 (`#233`) & G2 (`#232`) fixed; G5 paused-container check merged (verify host `monitor.py` via `compare-profile.py`). **G3 shared 20/min login limit mitigated app-side** in PR #302 (`a09cae821852`): `OVERLEAF_LOGIN_RATE_LIMIT_BY_EMAIL=true` keys login/captcha limiters by email, live-verified on `a09cae821852` (21 requests for email A -> `20`×`200` then `429`; email B -> `200`; [`evidence/live-proxy-residual-bypass-20261219.json`](evidence/live-proxy-residual-bypass-20261219.json)). **60-minute tabletop not run**; G4 (`#23`), G5 (stuck LDAP/queue), G6 (`#98`), G7 (outside channel) open; proxy source IP/logs still with DCS for audit `lastLoginIp`.
-- **Next command/script:** **no script in repo yet**; run read-only G3 probe on host as `latexiitm_user`, then walk through Part 2 of [`incident-tabletop-138.md`](incident-tabletop-138.md):
+- **Next command/script:** **no script in repo yet**; run read-only G3 probe on host as the deploy user, then walk through Part 2 of [`incident-tabletop-138.md`](incident-tabletop-138.md):
   ```sh
   docker exec iitmandi-latex printenv OVERLEAF_TRUSTED_PROXY_IPS
   docker exec iitmandi-latex grep -c '"overleaf-login"' /var/log/overleaf/web.log
@@ -226,7 +226,7 @@ Gates with **no script in repo yet**: `#21`, `#24`/`#115`, `#94` (decision recor
 
 ### `#157` — Host reboot recovery check
 - **State (18 Dec):** [`reboot-check.py`](reboot-recovery-157/reboot-check.py) passed a `docker restart` dry run on 12 Dec ([`reboot-recovery-157/README.md`](reboot-recovery-157/README.md)); **real host reboot not yet run.**
-- **Next command/script:** As `latexiitm_user` or `root` around an agreed reboot (or `#114` second host), run `before`, reboot, then run `after` within 10 minutes: `python3 doc/testing/reboot-recovery-157/reboot-check.py before --out /tmp/reboot-157` -> reboot -> `python3 doc/testing/reboot-recovery-157/reboot-check.py after --out /tmp/reboot-157 --compile`.
+- **Next command/script:** As the deploy user or `root` around an agreed reboot (or `#114` second host), run `before`, reboot, then run `after` within 10 minutes: `python3 doc/testing/reboot-recovery-157/reboot-check.py before --out /tmp/reboot-157` -> reboot -> `python3 doc/testing/reboot-recovery-157/reboot-check.py after --out /tmp/reboot-157 --compile`.
 - **Evidence to save:** `/tmp/reboot-157/before.json`, `after.json`, and `reboot-check.md` (new `boot_id`, timeline, unchanged Mongo/Redis counts, `/status` `200`, compile `success`) on `#157`.
 - **Dependency:** Agreed reboot window (or `#114` replacement host) + `root` / host admin to reboot.
 

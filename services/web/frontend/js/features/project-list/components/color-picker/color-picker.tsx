@@ -75,6 +75,7 @@ function MoreButton() {
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
       if (showCustomPicker) {
         closeCustomPicker()
       } else {
@@ -88,6 +89,8 @@ function MoreButton() {
       {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events,
       jsx-a11y/no-static-element-interactions, jsx-a11y/interactive-supports-focus */}
       <div
+        aria-label={t('choose_a_custom_color')}
+        aria-expanded={showCustomPicker}
         className="color-picker-item more-button"
         role="button"
         onClick={showCustomPicker ? closeCustomPicker : openCustomPicker}

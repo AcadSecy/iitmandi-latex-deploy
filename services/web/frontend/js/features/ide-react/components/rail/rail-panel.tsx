@@ -1,5 +1,8 @@
 import { Panel } from 'react-resizable-panels'
-import { useRailContext } from '@/features/ide-react/context/rail-context'
+import {
+  RailTabKey,
+  useRailContext,
+} from '@/features/ide-react/context/rail-context'
 import classNames from 'classnames'
 import { useCallback, useMemo } from 'react'
 import usePreviousValue from '@/shared/hooks/use-previous-value'
@@ -7,6 +10,25 @@ import { HistorySidebar } from '@/features/ide-react/components/history-sidebar'
 import { Tab } from 'react-bootstrap'
 import { RailElement } from '@/features/ide-react/util/rail-types'
 import { shouldIncludeElement } from '@/features/ide-react/util/rail-utils'
+
+export function getRailPanelSizing(
+  selectedTab: RailTabKey,
+  isHistoryView: boolean
+): { id: string; defaultSize: number; minSize: number } {
+  if (isHistoryView) {
+    return {
+      id: 'ide-redesign-sidebar-panel-file-tree',
+      defaultSize: 15,
+      minSize: 5,
+    }
+  }
+  return {
+    id: `ide-redesign-sidebar-panel-${selectedTab}`,
+    defaultSize:
+      selectedTab === 'chat' ? 25 : selectedTab === 'workbench' ? 20 : 15,
+    minSize: selectedTab === 'chat' ? 15 : 5,
+  }
+}
 
 export default function RailPanel({
   isReviewPanelOpen,
@@ -34,15 +56,17 @@ export default function RailPanel({
     }
   }, [tabHasChanged, handlePaneCollapse])
 
+  const panelSizing = getRailPanelSizing(selectedTab, isHistoryView)
+
   return (
     <Panel
-      id={`ide-redesign-sidebar-panel-${isHistoryView ? 'file-tree' : selectedTab}`}
+      id={panelSizing.id}
       className={classNames('mobile-files-panel', {
         hidden: isReviewPanelOpen || focusMode,
       })}
       order={1}
-      defaultSize={selectedTab === 'workbench' ? 20 : 15}
-      minSize={5}
+      defaultSize={panelSizing.defaultSize}
+      minSize={panelSizing.minSize}
       maxSize={80}
       ref={panelRef}
       collapsible

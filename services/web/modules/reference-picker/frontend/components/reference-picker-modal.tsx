@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
 import {
   OLModal,
   OLModalBody,
@@ -14,6 +15,7 @@ import OLRow from '@/shared/components/ol/ol-row'
 import OLCol from '@/shared/components/ol/ol-col'
 import OLTag from '@/shared/components/ol/ol-tag'
 import MaterialIcon from '@/shared/components/material-icon'
+import Notification from '@/shared/components/notification'
 import { useReferencesContext } from '@/features/ide-react/context/references-context'
 import { useTranslation } from 'react-i18next'
 import {
@@ -64,7 +66,10 @@ export function highlight(text: string, tokens: string[]) {
         while (to < part.length && /[̀-ͯ]/.test(part[to])) to++
         if (from > last) next.push(part.slice(last, from))
         next.push(
-          <span key={`${idx}-${token}-${globalIndex++}`} className="found-token">
+          <span
+            key={`${idx}-${token}-${globalIndex++}`}
+            className="found-token"
+          >
             {part.slice(from, to)}
           </span>
         )
@@ -97,6 +102,7 @@ export default function ReferencePickerModal({
   const [query, setQuery] = useState('')
   const [selectedKeys, setSelectedKeys] = useState<string[]>([])
   const [results, setResults] = useState<ReferenceHit[]>([])
+  const [incomplete, setIncomplete] = useState(false)
   const [knownKeys, setKnownKeys] = useState<Set<string>>(() => new Set())
 
   const requestIdRef = useRef(0)
@@ -129,6 +135,7 @@ export default function ReferencePickerModal({
       if (closed) return
 
       setKnownKeys(new Set(r.hits.map(h => h._source.EntryKey)))
+      setIncomplete(Boolean(r.incomplete))
       // clearing an earlier search starts a request of its own, below
       if (requestId === requestIdRef.current) setResults(r.hits)
     }
@@ -150,6 +157,7 @@ export default function ReferencePickerModal({
 
       if (requestId !== requestIdRef.current) return
 
+      setIncomplete(Boolean(r.incomplete))
       setResults(r.hits)
     }
 
@@ -164,25 +172,41 @@ export default function ReferencePickerModal({
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null)
   const insertButtonRef = useRef<HTMLButtonElement | null>(null)
 
-const scrollToReference = useCallback((key: string) => {
-  const index = results.findIndex(
-    r => r._source.EntryKey === key
-  )
-
-  if (index === -1) return
-
-  const el = document.getElementById(
-    `reference-picker-item-${index}`
-  )
-
-  el?.scrollIntoView({
-    behavior: 'smooth',
-    block: 'nearest',
+  // Only the rows in view are rendered, so a large .bib file stays quick
+  const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null)
+  const virtualizer = useVirtualizer({
+    count: results.length,
+    getScrollElement: () => scrollElement,
+    estimateSize: () => 64,
+    overscan: 10,
+    getItemKey: useCallback(
+      (index: number) => results[index]._source.EntryKey,
+      [results]
+    ),
+    // The focused row stays rendered when scrolled away, so it keeps the focus
+    rangeExtractor: range => {
+      const indexes = defaultRangeExtractor(range)
+      return focusedIndex === null ||
+        focusedIndex >= range.count ||
+        indexes.includes(focusedIndex)
+        ? indexes
+        : [...indexes, focusedIndex].sort((a, b) => a - b)
+    },
   })
 
-  setFocusArea('list')
-  setFocusedIndex(index)
-}, [results])
+  const scrollToReference = useCallback(
+    (key: string) => {
+      const index = results.findIndex(r => r._source.EntryKey === key)
+
+      if (index === -1) return
+
+      virtualizer.scrollToIndex(index)
+
+      setFocusArea('list')
+      setFocusedIndex(index)
+    },
+    [results, virtualizer]
+  )
 
   const removeOne = useCallback((key: string) => {
     setSelectedKeys(prev => {
@@ -232,13 +256,13 @@ const scrollToReference = useCallback((key: string) => {
         if (event.key === 'ArrowDown') {
           event.preventDefault()
           setFocusedIndex(prev =>
-            prev == null ? 0 : Math.min(filteredKeys.length - 1, prev + 1)
+            prev == null
+              ? 0
+              : Math.max(0, Math.min(filteredKeys.length - 1, prev + 1))
           )
         } else if (event.key === 'ArrowUp') {
           event.preventDefault()
-          setFocusedIndex(prev =>
-            prev == null ? 0 : Math.max(0, prev - 1)
-          )
+          setFocusedIndex(prev => (prev == null ? 0 : Math.max(0, prev - 1)))
         } else if (event.key === ' ') {
           event.preventDefault()
           if (focusedIndex !== null) {
@@ -247,7 +271,20 @@ const scrollToReference = useCallback((key: string) => {
           }
         } else if (event.key === 'Enter') {
           event.preventDefault()
-          handleApply()
+          const focusedKey =
+            focusedIndex === null ? undefined : filteredKeys[focusedIndex]
+          // Nothing ticked yet: Enter takes the highlighted reference. When every
+          // key of an existing citation was unticked, Enter applies that.
+          if (
+            initialKeys.length === 0 &&
+            selectedKeys.length === 0 &&
+            focusedKey
+          ) {
+            onApply([focusedKey])
+            onClose()
+          } else {
+            handleApply()
+          }
         }
       }
 
@@ -307,18 +344,36 @@ const scrollToReference = useCallback((key: string) => {
         }
       }
     },
-    [focusArea, filteredKeys, focusedIndex, toggleKey, handleApply]
+    [
+      focusArea,
+      filteredKeys,
+      focusedIndex,
+      toggleKey,
+      handleApply,
+      initialKeys,
+      selectedKeys,
+      onApply,
+      onClose,
+    ]
   )
 
   useEffect(() => {
     if (focusArea === 'list' && focusedIndex !== null) {
-      const el = document.getElementById(`reference-picker-item-${focusedIndex}`)
+      const el = document.getElementById(
+        `reference-picker-item-${focusedIndex}`
+      )
       if (el) el.focus()
     }
   }, [focusArea, focusedIndex])
 
   return (
-    <OLModal show={show} onHide={onClose} size="lg" themed>
+    <OLModal
+      show={show}
+      onHide={onClose}
+      size="lg"
+      themed
+      initialFocus={() => searchRef.current ?? undefined}
+    >
       <OLModalHeader>
         <OLModalTitle>{t('references_picker_title')}</OLModalTitle>
       </OLModalHeader>
@@ -340,49 +395,75 @@ const scrollToReference = useCallback((key: string) => {
               </OLFormGroup>
             </OLRow>
 
-            <OLRow>
-              <div className="selected-key-tags">
-                {selectedKeys.map((key, idx) => (
-                  <span
-                    key={`${key}-${idx}`}
-                    className={
-                      knownKeys.has(key)
-                        ? 'existing-key-tag'
-                        : 'nonexistent-key-tag'
-                    }
-                  >
-                    <OLTag
-                      contentProps={{ onClick: () => scrollToReference(key) }}
-                      closeBtnProps={{ onClick: () => removeOne(key) }}
+            {selectedKeys.length > 0 && (
+              <OLRow>
+                <div className="selected-key-tags">
+                  {selectedKeys.map((key, idx) => (
+                    <span
+                      key={`${key}-${idx}`}
+                      className={
+                        knownKeys.has(key)
+                          ? 'existing-key-tag'
+                          : 'nonexistent-key-tag'
+                      }
                     >
-                      {key}
-                    </OLTag>
-                  </span>
-                ))}
-              </div>
-            </OLRow>
+                      <OLTag
+                        contentProps={{ onClick: () => scrollToReference(key) }}
+                        closeBtnProps={{ onClick: () => removeOne(key) }}
+                      >
+                        {key}
+                      </OLTag>
+                    </span>
+                  ))}
+                </div>
+              </OLRow>
+            )}
+
+            {incomplete && (
+              <Notification
+                type="warning"
+                ariaLive="polite"
+                className="mb-2"
+                content={t('references_picker_incomplete')}
+              />
+            )}
 
             <OLRow className="search-results">
-              <OLCol md={12} className="search-results-scroll-container">
-                <ul className="list-unstyled">
-                  {results.map((hit, index) => {
+              <div
+                className="col-md-12 search-results-scroll-container"
+                ref={setScrollElement}
+              >
+                <ul
+                  className="list-unstyled position-relative"
+                  style={{ height: virtualizer.getTotalSize() }}
+                >
+                  {virtualizer.getVirtualItems().map(({ index, start }) => {
+                    const hit = results[index]
                     const key = hit._source.EntryKey
                     const fields = hit._source.Fields ?? {}
                     const { title = '', author = '', year = '' } = fields
                     const journal =
-                      fields.journal || fields.booktitle || fields.publisher || ''
+                      fields.journal ||
+                      fields.booktitle ||
+                      fields.publisher ||
+                      ''
 
                     return (
                       <li
                         key={key}
                         id={`reference-picker-item-${index}`}
+                        ref={virtualizer.measureElement}
+                        data-index={index}
+                        aria-setsize={results.length}
+                        aria-posinset={index + 1}
+                        style={{ transform: `translateY(${start}px)` }}
                         tabIndex={-1}
                         onClick={() => {
                           setFocusArea('list')
                           setFocusedIndex(index)
                           toggleKey(key)
                         }}
-                        className={`search-result-hit ${
+                        className={`search-result-hit position-absolute top-0 w-100 ${
                           focusedIndex === index ? 'focused' : ''
                         } ${selectedKeys.includes(key) ? 'selected-search-result-hit' : ''}`}
                       >
@@ -405,9 +486,13 @@ const scrollToReference = useCallback((key: string) => {
                               highlight(year, tokens),
                             ]
                               .filter(Boolean)
-                              .reduce<React.ReactNode[]>((acc, val, i) =>
-                                i === 0 ? [val] : acc.concat('\u00A0—\u00A0', val),
-                              [])}
+                              .reduce<React.ReactNode[]>(
+                                (acc, val, i) =>
+                                  i === 0
+                                    ? [val]
+                                    : acc.concat('\u00A0—\u00A0', val),
+                                []
+                              )}
                           </OLCol>
                         </OLRow>
 
@@ -415,12 +500,14 @@ const scrollToReference = useCallback((key: string) => {
                           <OLRow>
                             <OLCol md={12} className="duplicate-key-warning">
                               <MaterialIcon type="warning" />{' '}
-                              {t('reference_key_in_several_files', {
-                                files: hit.files.join(', '),
-                                shown: hit.files[0],
-                              })}
+                              {new Set(hit.files).size > 1
+                                ? t('reference_key_in_several_files', {
+                                    files: [...new Set(hit.files)].join(', '),
+                                    shown: hit.files[0],
+                                  })
+                                : t('bibtex_duplicates_keys')}
                               {hit.copies?.slice(1).map((copy, i) => (
-                                <div key={hit.files?.[i + 1]}>
+                                <div key={i}>
                                   {t('reference_copy_in_file', {
                                     file: hit.files?.[i + 1],
                                     details:
@@ -441,7 +528,7 @@ const scrollToReference = useCallback((key: string) => {
                     )
                   })}
                 </ul>
-              </OLCol>
+              </div>
             </OLRow>
           </div>
         </OLModalBody>
@@ -450,7 +537,11 @@ const scrollToReference = useCallback((key: string) => {
           <OLButton variant="secondary" onClick={onClose} ref={cancelButtonRef}>
             {t('cancel')}
           </OLButton>
-          <OLButton variant="primary" onClick={handleApply} ref={insertButtonRef}>
+          <OLButton
+            variant="primary"
+            onClick={handleApply}
+            ref={insertButtonRef}
+          >
             {initialKeys.length ? t('search_replace') : t('insert')}
           </OLButton>
         </OLModalFooter>

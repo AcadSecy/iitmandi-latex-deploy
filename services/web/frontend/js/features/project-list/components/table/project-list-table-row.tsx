@@ -71,6 +71,7 @@ function ProjectListTableRow({ project, selected }: ProjectListTableRowProps) {
       className={classNames('project-list-row', {
         'table-active': selected,
       })}
+      data-project-id={project.id}
       onClick={handleClick}
       onAuxClick={handleAuxClick}
     >

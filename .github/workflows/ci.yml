@@ -323,6 +323,8 @@ jobs:
           test/unit/src/Email
           test/unit/src/Spelling
           test/unit/src/Downloads/ProjectDownloadsController.test.mjs
+          test/unit/src/Tags
+          test/unit/src/views
           modules/authentication/oidc/test/unit/src
           test/unit/src/User/UserPagesController.test.mjs
           test/unit/src/User/UserController.test.mjs
@@ -438,6 +440,69 @@ jobs:
           test/unit/src/Compile/CompileController.test.mjs
           -t "chapter"
 
+      - name: Frontend tests (dialogs, sharing, uploads, tags, toolbars, phone layout, connection, compile log, visual tables, moved files)
+        working-directory: services/web
+        env:
+          NODE_ENV: test
+          TZ: GMT
+        run: >
+          yarn mocha --timeout 5000 --exit
+          --extension js,jsx,mjs,ts,tsx
+          --require test/frontend/bootstrap.js
+          modules/commutative-diagram/test/frontend/commutative-diagram-modal.test.tsx
+          modules/insert-plot/test/frontend/insert-plot-modal.test.tsx
+          test/frontend/components/pdf-preview/error-logs.test.tsx
+          test/frontend/components/pdf-preview/pdf-compile-button.test.tsx
+          test/frontend/components/pdf-preview/pdf-hybrid-logs-button.test.tsx
+          test/frontend/components/pdf-preview/pdf-preview-hybrid-toolbar-overflow.test.tsx
+          test/frontend/components/pdf-preview/pdf-toolbar-layout.test.ts
+          test/frontend/components/shared/ol-tooltip.test.tsx
+          test/frontend/features/clone-project-modal/components/clone-project-modal.test.tsx
+          test/frontend/features/file-tree/components/file-tree-create/file-tree-create-name-input.test.tsx
+          test/frontend/features/file-tree/components/file-tree-modal-create-folder.test.tsx
+          test/frontend/features/file-tree/components/file-tree-reference-toasts.test.tsx
+          test/frontend/features/file-tree/contexts/file-tree-actionable.test.tsx
+          test/frontend/features/file-tree/util/find-file-references.test.ts
+          test/frontend/features/ide-react/components/layout/mobile-pane-switcher.test.tsx
+          test/frontend/features/ide-react/components/loading-error.test.tsx
+          test/frontend/features/ide-react/components/rail/rail-help-dropdown.test.tsx
+          test/frontend/features/ide-react/components/rail/rail-panel.test.tsx
+          test/frontend/features/ide-react/components/toolbar/mobile-toolbar-actions.test.tsx
+          test/frontend/features/ide-react/context/file-tree-open-context.test.tsx
+          test/frontend/features/ide-react/unit/connection-manager.test.ts
+          test/frontend/features/ide-settings/settings-modal.test.tsx
+          test/frontend/features/ide-settings/settings/root-document-setting.test.tsx
+          test/frontend/features/pdf-preview/util/bibliography-log-files.test.ts
+          test/frontend/features/pdf-preview/util/output-files.test.ts
+          test/frontend/features/project-list/components/new-project-button.test.tsx
+          test/frontend/features/project-list/components/new-project-button/upload-project-modal.test.tsx
+          test/frontend/features/project-list/components/sidebar/tags-list.test.tsx
+          test/frontend/features/project-list/components/table/cells/action-buttons/archive-project-button.test.tsx
+          test/frontend/features/project-list/components/table/cells/action-buttons/compile-and-download-project-pdf-button.test.tsx
+          test/frontend/features/project-list/components/table/cells/action-buttons/copy-project-button.test.tsx
+          test/frontend/features/project-list/components/table/cells/action-buttons/delete-project-button.test.tsx
+          test/frontend/features/project-list/components/table/cells/action-buttons/download-project-button.test.tsx
+          test/frontend/features/project-list/components/table/cells/action-buttons/leave-project-button.test.tsx
+          test/frontend/features/project-list/components/table/cells/action-buttons/trash-project-button.test.tsx
+          test/frontend/features/project-list/components/table/cells/action-buttons/unarchive-project-button.test.tsx
+          test/frontend/features/project-list/components/table/cells/action-buttons/untrash-project-button.test.tsx
+          test/frontend/features/project-list/components/table/cells/actions-dropdown.test.tsx
+          test/frontend/features/project-list/components/table/project-tools/buttons/trash-projects.button.test.tsx
+          test/frontend/features/project-list/components/table/project-tools/rename-project-modal.test.tsx
+          test/frontend/features/project-list/unit/sort-projects.test.ts
+          test/frontend/features/settings/components/leave/modal.test.tsx
+          test/frontend/features/share-project-modal/components/share-project-modal.test.tsx
+          test/frontend/features/share-project-modal/utils/complete-address.test.ts
+          test/frontend/features/source-editor/components/table-generator.test.ts
+          test/frontend/features/source-editor/extensions/filter-characters.test.ts
+          test/frontend/features/source-editor/extensions/toolbar-commands.test.ts
+          test/frontend/features/source-editor/utils/toolbar-overflow.test.ts
+          test/frontend/features/storage-quota/storage-section.test.tsx
+          test/frontend/features/template-gallery/filter-templates.test.ts
+          test/frontend/ide/human-readable-logs/human-readable-logs-enhancements.test.ts
+          test/frontend/shared/components/navbar/account-menu-items.test.tsx
+          test/frontend/shared/components/ol/ol-modal.test.tsx
+
       - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PUT and DELETE as POST, replace in project search, file tree filter, download for arXiv, handwriting, paste spreadsheet as table, tidy .bib file, paste image, equation editor, figure alt text, accessible PDF, .bib folding, \ref in another file, citation details, folder download, whole-document outline, insert plot, commutative diagram, tidy indentation, my snippets, Shift-click selection, project search file filter, copy file path, line numbers and wrapping settings)
         working-directory: services/web
         env:
@@ -459,6 +524,8 @@ jobs:
           modules/chapter-compile/test/frontend/chapter-compile-menu-items.test.tsx
           modules/reference-picker/test/frontend/advanced-reference-index.test.ts
           modules/reference-picker/test/frontend/reindex-on-bib-change.test.ts
+          modules/reference-picker/test/frontend/reference-picker-modal.test.tsx
+          test/frontend/features/file-tree/components/file-tree-create/file-tree-upload-doc.test.tsx
           test/frontend/features/source-editor/components/table-cell-input.test.ts
           test/frontend/ide/log-parser/logParserTests.js
           test/frontend/ide/human-readable-logs/human-readable-logs.test.js

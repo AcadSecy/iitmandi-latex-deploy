@@ -52,6 +52,7 @@ describe('<ProjectListRoot />', function () {
   let sendMBSpy: sinon.SinonSpy
 
   beforeEach(async function () {
+    window.localStorage.clear() // the sorting is kept there
     global.localStorage.clear()
     sendMBSpy = sinon.spy(eventTracking, 'sendMB')
     this.tagId = '999fff999fff'
@@ -654,7 +655,7 @@ describe('<ProjectListRoot />', function () {
 
           const trashBtns = within(screen.getByRole('table')).getAllByRole(
             'button',
-            { name: 'Trash' }
+            { name: /^Trash: / }
           )
           for (const [index, trashBtn] of trashBtns.entries()) {
             fireEvent.click(trashBtn)
@@ -1180,7 +1181,7 @@ describe('<ProjectListRoot />', function () {
           },
         })
         const copyButton = within(tableRows[1]).getAllByRole('button', {
-          name: 'Copy',
+          name: /^Copy: /,
         })[0]
         fireEvent.click(copyButton)
 

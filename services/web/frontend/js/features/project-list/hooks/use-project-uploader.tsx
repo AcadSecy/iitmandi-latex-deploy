@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Uppy, { ErrorResponse } from '@uppy/core'
 import XHRUpload from '@uppy/xhr-upload'
 import getMeta from '@/utils/meta'
 import { registerUploadEncodingPreProcessor } from '@/shared/utils/upload-encoding'
 import { uploadRequestHeaders } from '@/shared/utils/upload-refusal'
+import useIsMounted from '@/shared/hooks/use-is-mounted'
 
 type UploaderConfig = {
   endpoint: string
@@ -33,6 +34,8 @@ export function useProjectUploader({
 }: UploaderConfig) {
   const { maxUploadSize, projectUploadTimeout } = getMeta('ol-ExposedSettings')
   const [ableToUpload, setAbleToUpload] = useState(false)
+  const isMounted = useIsMounted()
+  const removingFailedRef = useRef(false)
 
   const [uppy] = useState(() => {
     const instance = new Uppy({
@@ -90,7 +93,9 @@ export function useProjectUploader({
         onFileAdded?.()
       })
       .on('file-removed', () => {
-        onFileRemoved?.()
+        if (!removingFailedRef.current) {
+          onFileRemoved?.()
+        }
       })
     registerUploadEncodingPreProcessor(instance)
     return instance
@@ -98,9 +103,27 @@ export function useProjectUploader({
 
   useEffect(() => {
     if (ableToUpload) {
-      uppy.upload()
+      const cleanupFailed = () => {
+        if (!isMounted.current) {
+          return
+        }
+        setAbleToUpload(false)
+        // With allowMultipleUploadBatches false, Uppy refuses new files until
+        // a failed file is removed. Remove it only after upload() has settled.
+        removingFailedRef.current = true
+        try {
+          for (const file of uppy.getFiles()) {
+            if (file.error) {
+              uppy.removeFile(file.id)
+            }
+          }
+        } finally {
+          removingFailedRef.current = false
+        }
+      }
+      uppy.upload().then(cleanupFailed, cleanupFailed)
     }
-  }, [ableToUpload, uppy])
+  }, [ableToUpload, isMounted, uppy])
 
   return uppy
 }

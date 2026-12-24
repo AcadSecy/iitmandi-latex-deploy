@@ -46,6 +46,11 @@ describe('Mobile pane selection', function () {
       'aria-pressed',
       'true'
     )
+    cy.findByRole('button', { name: 'Recompile' })
+      .should('be.visible')
+      .then(button => {
+        expect(button[0].getBoundingClientRect().height).to.be.at.least(44)
+      })
     cy.contains('Code content').should('be.visible')
     cy.contains('Files content').should('not.be.visible')
     cy.contains('PDF content').should('not.be.visible')
@@ -56,6 +61,15 @@ describe('Mobile pane selection', function () {
         'aria-pressed',
         'true'
       )
+      if (label === 'Code') {
+        cy.findByRole('button', { name: 'Recompile' })
+          .should('be.visible')
+          .then(button => {
+            expect(button[0].getBoundingClientRect().height).to.be.at.least(44)
+          })
+      } else {
+        cy.findByRole('button', { name: 'Recompile' }).should('not.exist')
+      }
       cy.get('output').should('have.text', label.toLowerCase())
       cy.get('[aria-pressed="true"]').should('have.length', 1)
       cy.contains(`${label} content`).should('be.visible')

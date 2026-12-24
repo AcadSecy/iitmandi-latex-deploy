@@ -77,6 +77,8 @@ const MARGIN_KEYS = new Set([
   'divide',
   'lines',
 ])
+// Packages that set the margins as soon as they are loaded
+const MARGIN_PACKAGES = ['fullpage', 'a4wide']
 
 const PAPER_OPTION =
   /^(?:[abc][0-6]|b[0-6]j|ansi[a-e]|letter|legal|executive)paper$/
@@ -178,11 +180,19 @@ const ARG_COUNTS: Record<string, number> = {
  * commands can be found in the result and edited in the original.
  */
 export function maskComments(text: string) {
+  const commentStart = /\\begin\s*\{comment\}/y
   let result = ''
   let i = 0
   while (i < text.length) {
     const ch = text[i]
-    if (ch === '\\' && i + 1 < text.length) {
+    commentStart.lastIndex = i
+    const commentEnd = commentStart.test(text)
+      ? text.indexOf('\\end{comment}', i)
+      : -1
+    if (commentEnd !== -1) {
+      result += text.slice(i, commentEnd).replace(/[^\n]/g, ' ')
+      i = commentEnd
+    } else if (ch === '\\' && i + 1 < text.length) {
       result += text.slice(i, i + 2)
       i += 2
     } else if (ch === '%') {
@@ -391,10 +401,36 @@ function geometryLists(parsed: Parsed) {
   return lists
 }
 
+// Where the last command that sets the margins without geometry ends, or 0.
+// It overrides any geometry options before it.
+function ownMarginsEnd({ masked, preambleEnd, macros }: Parsed) {
+  let last = 0
+  for (const macro of macros) {
+    if (MARGIN_PACKAGES.some(pkg => loads(macro, pkg))) last = macro.end
+  }
+  const lengths =
+    '\\\\(?:textwidth|textheight|oddsidemargin|evensidemargin|topmargin|hoffset|voffset)(?![a-zA-Z@])'
+  const re = new RegExp(
+    `[{}]|\\\\[^a-zA-Z]|\\\\(?:setlength|addtolength)\\s*(?:\\{\\s*${lengths}\\s*\\}|${lengths})|${lengths}(?=\\s*(?:[-=+.\\d]|by\\b))`,
+    'g'
+  )
+  let depth = 0
+  for (const match of masked.slice(0, preambleEnd).matchAll(re)) {
+    if (match[0] === '{') depth++
+    else if (match[0] === '}') depth--
+    else if (depth === 0 && /^\\[a-z]/.test(match[0])) {
+      last = Math.max(last, match.index! + match[0].length)
+    }
+  }
+  return last
+}
+
 function readMargin(parsed: Parsed): string | null {
   const values: Record<string, string> = {}
   let found = false
-  for (const { arg } of geometryLists(parsed)) {
+  const ownMargins = ownMarginsEnd(parsed)
+  for (const { macro, arg } of geometryLists(parsed)) {
+    if (macro.start < ownMargins) continue
     for (const option of splitList(arg.text)) {
       const key = optionKey(option)
       if (MARGIN_KEYS.has(key)) {
@@ -412,7 +448,7 @@ function readMargin(parsed: Parsed): string | null {
       }
     }
   }
-  if (!found) return null
+  if (!found) return ownMargins ? 'custom' : null
   const sides = ['left', 'right', 'top', 'bottom'].map(side => values[side])
   const others = Object.keys(values).filter(
     key => !['left', 'right', 'top', 'bottom'].includes(key)
@@ -540,7 +576,8 @@ function splice(text: string, from: number, to: number, insert = '') {
   return text.slice(0, from) + insert + text.slice(to)
 }
 
-// Remove a command, and its whole line when nothing else is on it
+// Remove a command, and its whole line when nothing else is on it. Comments
+// inside or after the command stay, on lines of their own.
 function removeMacro(parsed: Parsed, macro: Macro) {
   const { text, masked } = parsed
   const lineStart = text.lastIndexOf('\n', macro.start - 1) + 1
@@ -550,19 +587,78 @@ function removeMacro(parsed: Parsed, macro: Macro) {
     masked.slice(lineStart, macro.start).trim() === '' &&
     masked.slice(macro.end, lineEnd).trim() === ''
   ) {
-    return splice(text, lineStart, newline === -1 ? lineEnd : lineEnd + 1)
+    const comments = text
+      .slice(macro.start, lineEnd)
+      .split('\n')
+      .map(line => line.slice(maskComments(line).trimEnd().length).trim())
+      .filter(comment => comment !== '')
+      .map(comment => `${comment}\n`)
+      .join('')
+    const removeEnd = newline === -1 ? lineEnd : lineEnd + 1
+    return splice(text, lineStart, removeEnd, comments)
   }
   return splice(text, macro.start, macro.end)
 }
 
 // Replace the items of a bracketed or braced list; an empty option list loses
-// its brackets
+// its brackets. A list on several lines is edited in place, because it can hold
+// comments.
 function replaceList(parsed: Parsed, arg: Arg, items: string[]) {
+  if (parsed.text.slice(arg.start, arg.end).includes('\n')) {
+    return replaceMultilineList(parsed, arg, items)
+  }
   const joined = joinList(items, parsed.text.slice(arg.start, arg.end))
   if (items.length === 0 && parsed.text[arg.start - 1] === '[') {
     return splice(parsed.text, arg.start - 1, arg.end + 1)
   }
   return splice(parsed.text, arg.start, arg.end, joined)
+}
+
+function replaceMultilineList(parsed: Parsed, arg: Arg, items: string[]) {
+  const oldItems = splitList(arg.text)
+  const added = items.filter(item => !oldItems.includes(item))
+  let list = parsed.text.slice(arg.start, arg.end)
+  let pos = 0
+  let lastEnd = 0
+  let placed = 0
+  for (const item of oldItems) {
+    const start = maskComments(list).indexOf(item, pos)
+    const end = start + item.length
+    if (items.includes(item)) {
+      pos = lastEnd = end
+      placed++
+    } else if (added.length > 0 && items[placed] === added[0]) {
+      const next = added.shift()!
+      list = splice(list, start, end, next)
+      pos = lastEnd = start + next.length
+      placed++
+    } else {
+      const comma = /^\s*,/.exec(maskComments(list).slice(end))
+      const removeEnd = end + (comma ? comma[0].length : 0)
+      const lineStart = list.lastIndexOf('\n', start) + 1
+      const newline = list.indexOf('\n', removeEnd)
+      const wholeLine =
+        lineStart > 0 &&
+        newline !== -1 &&
+        (
+          list.slice(lineStart, start) + list.slice(removeEnd, newline)
+        ).trim() === ''
+      pos = wholeLine ? lineStart : start
+      list = splice(list, pos, wholeLine ? newline + 1 : removeEnd)
+    }
+  }
+  if (added.length > 0) {
+    list = splice(
+      list,
+      lastEnd,
+      lastEnd,
+      (lastEnd > 0 ? ',' : '') + added.join(',')
+    )
+  }
+  if (list.trim() === '' && parsed.text[arg.start - 1] === '[') {
+    return splice(parsed.text, arg.start - 1, arg.end + 1)
+  }
+  return splice(parsed.text, arg.start, arg.end, list)
 }
 
 // Apply `edit` to the first matching item, re-parsing after each change, until
@@ -597,8 +693,14 @@ function isSetupMacro(macro: Macro) {
 }
 
 // Where new lines go: after the last package or page setup command in the
-// preamble, or after \documentclass when there is none
-function insertLines(text: string, lines: string[], after?: Macro) {
+// preamble, or after \documentclass when there is none, and never before
+// `notBefore`
+function insertLines(
+  text: string,
+  lines: string[],
+  after?: Macro,
+  notBefore = 0
+) {
   const parsed = parse(text)
   if (!parsed) return text
   const anchor =
@@ -606,9 +708,16 @@ function insertLines(text: string, lines: string[], after?: Macro) {
     parsed.macros.filter(isSetupMacro).pop() ??
     documentClassMacro(parsed)
   if (!anchor) return text
-  const newline = text.indexOf('\n', anchor.end)
   const block = lines.join('\n') + '\n'
-  if (newline === -1) return `${text}\n${block}`
+  if (notBefore >= anchor.end) {
+    // What is there may go on over more lines, so use the end of the preamble
+    const end = parsed.preambleEnd
+    return splice(text, end, end, text[end - 1] === '\n' ? block : `\n${block}`)
+  }
+  const newline = text.indexOf('\n', anchor.end)
+  if (newline === -1 || newline >= parsed.preambleEnd) {
+    return splice(text, parsed.preambleEnd, parsed.preambleEnd, `\n${block}`)
+  }
   return splice(text, newline + 1, newline + 1, block)
 }
 
@@ -663,9 +772,13 @@ export function setPaper(text: string, paper: string | null) {
 }
 
 // The geometry option list that gets the margin: the options of the
-// \usepackage that loads geometry, or else the first \geometry
+// \usepackage that loads geometry, or else the first \geometry, unless margins
+// set without geometry come after it
 function marginTarget(parsed: Parsed) {
-  const lists = geometryLists(parsed)
+  const ownMargins = ownMarginsEnd(parsed)
+  const lists = geometryLists(parsed).filter(
+    ({ macro }) => macro.start >= ownMargins
+  )
   return (
     lists.find(({ macro }) => isPackageLoad(macro)) ??
     lists.find(({ macro }) => macro.name === 'geometry')
@@ -691,15 +804,15 @@ export function setMargin(text: string, margin: string | null) {
   const parsed = parse(text)
   if (!parsed) return text
   const geometryLoads = parsed.macros.filter(macro => loads(macro, 'geometry'))
-  const usesGeometry = parsed.macros.some(
-    macro => macro.name === 'geometry' || macro.name === 'newgeometry'
+  const usesGeometry = /\\(?:new|restore|save|load)?geometry(?![a-zA-Z@])/.test(
+    parsed.masked
   )
 
   if (!margin) {
     // A bare \usepackage{geometry} changes the layout by itself, so remove one
     // that is left with nothing to do
     const bare = geometryLoads.find(
-      macro => packagesOf(macro).length === 1 && !macro.opt
+      macro => packagesOf(macro).length === 1 && !macro.opt?.text.trim()
     )
     if (bare && !usesGeometry && geometryLoads.length === 1) {
       return removeMacro(parsed, bare)
@@ -708,6 +821,7 @@ export function setMargin(text: string, margin: string | null) {
   }
 
   const setting = `margin=${margin}`
+  const ownMargins = ownMarginsEnd(parsed)
   const target = marginTarget(parsed)
   if (target) {
     // the new margin takes the place of the first margin option
@@ -725,9 +839,19 @@ export function setMargin(text: string, margin: string | null) {
     return replaceList(parsed, target.arg, options)
   }
   if (geometryLoads.length > 0) {
-    return insertLines(text, [`\\geometry{${setting}}`], geometryLoads[0])
+    return insertLines(
+      text,
+      [`\\geometry{${setting}}`],
+      geometryLoads[0],
+      ownMargins
+    )
   }
-  return insertLines(text, ['\\usepackage{geometry}', `\\geometry{${setting}}`])
+  return insertLines(
+    text,
+    ['\\usepackage{geometry}', `\\geometry{${setting}}`],
+    undefined,
+    ownMargins
+  )
 }
 
 export function setSpacing(text: string, spacing: Spacing | null) {

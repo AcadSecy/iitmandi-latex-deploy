@@ -7,6 +7,7 @@ import {
   OLModal,
   OLModalBody,
   OLModalHeader,
+  OLModalTitle,
 } from '@/shared/components/ol/ol-modal'
 import { Select } from '@/shared/components/select'
 import OLFormGroup from '@/shared/components/ol/ol-form-group'
@@ -95,7 +96,7 @@ export default function PauseSubscriptionModal() {
         />
         {pauseError && <GenericErrorAlert />}
 
-        <h4>{t('why_not_pause_instead')}</h4>
+        <OLModalTitle as="h4">{t('why_not_pause_instead')}</OLModalTitle>
         <p>{t('your_current_plan_gives_you')}</p>
         <span>{t('dont_forget_you_currently_have')}</span>
         <ul>

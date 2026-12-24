@@ -1,6 +1,7 @@
 import { GlobalToastGeneratorEntry } from '@/features/ide-react/components/global-toasts'
 import { useTranslation } from 'react-i18next'
 import { isMac } from '@/shared/utils/os'
+import unsupportedCharacterToastGenerators from './unsupported-character-toast'
 
 const ClipboardPasteErrorToast = ({ shortcut }: { shortcut?: string }) => {
   const { t } = useTranslation()
@@ -30,6 +31,8 @@ const generators: GlobalToastGeneratorEntry[] = [
       isDismissible: true,
     }),
   },
+  // Re-exported here because global-toasts.tsx already registers this list.
+  ...unsupportedCharacterToastGenerators,
 ]
 
 export default generators

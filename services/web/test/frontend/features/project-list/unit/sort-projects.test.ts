@@ -1,5 +1,7 @@
 import { expect } from 'chai'
 import {
+  DEFAULT_SORT,
+  getValidSort,
   ownerNameComparator,
   defaultComparator,
 } from '../../../../../frontend/js/features/project-list/util/sort-projects'
@@ -128,6 +130,36 @@ describe('sort comparators', function () {
       expect(result[7]).to.include(projectsData[5])
       expect(result[8]).to.include(projectsData[1])
       expect(result[9]).to.include(projectsData[3])
+    })
+  })
+
+  describe('getValidSort', function () {
+    it('returns valid stored sort values', function () {
+      expect(getValidSort({ by: 'title', order: 'asc' })).to.deep.equal({
+        by: 'title',
+        order: 'asc',
+      })
+      expect(getValidSort({ by: 'owner', order: 'desc' })).to.deep.equal({
+        by: 'owner',
+        order: 'desc',
+      })
+    })
+
+    it('falls back to DEFAULT_SORT for invalid values', function () {
+      for (const bad of [
+        null,
+        undefined,
+        'title',
+        42,
+        [],
+        {},
+        { by: 'title' },
+        { order: 'asc' },
+        { by: 'unknown', order: 'asc' },
+        { by: 'title', order: 'up' },
+      ]) {
+        expect(getValidSort(bad)).to.deep.equal(DEFAULT_SORT)
+      }
     })
   })
 })

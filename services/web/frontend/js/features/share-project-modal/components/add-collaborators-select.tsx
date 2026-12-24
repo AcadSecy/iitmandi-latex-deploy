@@ -94,7 +94,10 @@ function AddCollaboratorsSelect({
   }, [privileges, readOnly])
 
   const handleSubmit = useCallback(async () => {
-    if (!selectedItems.length) {
+    // text left in the box was not accepted as an email address
+    const text = inputValue?.trim()
+    if (!selectedItems.length || (text && !isValidEmail(text))) {
+      setError('incomplete_email')
       return
     }
 
@@ -240,6 +243,7 @@ function AddCollaboratorsSelect({
     }
   }, [
     currentMemberEmails,
+    inputValue,
     invites,
     isMounted,
     isSharingUpdatesEnabled,

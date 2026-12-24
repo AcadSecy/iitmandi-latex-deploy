@@ -22,7 +22,11 @@ block body
 								| .
 						else
 							p.error-description
-								| If the problem persists, please contact us at
+								| If the problem persists, please
+								|
+								a(href='/report-problem') report it
+								|
+								| or write to
 								|
 								a(href='mailto:' + settings.adminEmail target='_blank') #{settings.adminEmail}
 								| .
