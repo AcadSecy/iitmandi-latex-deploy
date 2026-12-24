@@ -158,37 +158,25 @@ async function updateProjectWithLocks(
         break
       case 'rename-doc':
         if (!update.newPathname) {
-          // an empty newPathname signifies a delete, so there is no need to
-          // update the pathname in redis
+          // an empty newPathname signifies a delete
           projectOpsLength =
-            await ProjectHistoryRedisManager.promises.queueRenameEntity(
+            await DocumentManager.promises.removeDeletedDocWithLock(
               projectId,
-              projectHistoryId,
-              'doc',
               update.id,
               userId,
               update,
+              projectHistoryId,
               source
             )
         } else {
-          // rename the doc in redis before queuing the update
-          await DocumentManager.promises.renameDocWithLock(
+          projectOpsLength = await DocumentManager.promises.renameDocWithLock(
             projectId,
             update.id,
             userId,
             update,
-            projectHistoryId
+            projectHistoryId,
+            source
           )
-          projectOpsLength =
-            await ProjectHistoryRedisManager.promises.queueRenameEntity(
-              projectId,
-              projectHistoryId,
-              'doc',
-              update.id,
-              userId,
-              update,
-              source
-            )
         }
         break
       case 'add-file':
