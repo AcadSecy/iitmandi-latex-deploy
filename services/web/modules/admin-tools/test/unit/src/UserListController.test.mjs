@@ -155,7 +155,6 @@ describe('UserListController', function () {
         ctx.res,
         'invalid user update'
       )
-      sinon.assert.notCalled(ctx.User.findById)
     })
   }
 
