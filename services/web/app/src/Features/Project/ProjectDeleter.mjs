@@ -8,6 +8,7 @@ import Modules from '../../infrastructure/Modules.mjs'
 import { callbackify } from 'node:util'
 import { Project } from '../../models/Project.mjs'
 import { DeletedProject } from '../../models/DeletedProject.mjs'
+import { ProjectInvite } from '../../models/ProjectInvite.mjs'
 import { ProjectAuditLogEntry } from '../../models/ProjectAuditLogEntry.mjs'
 import Errors from '../Errors/Errors.js'
 import logger from '@overleaf/logger'
@@ -17,6 +18,7 @@ import TagsHandler from '../Tags/TagsHandler.mjs'
 import ProjectDetailsHandler from './ProjectDetailsHandler.mjs'
 import CollaboratorsHandler from '../Collaborators/CollaboratorsHandler.mjs'
 import CollaboratorsGetter from '../Collaborators/CollaboratorsGetter.mjs'
+import CollaboratorsInviteHandler from '../Collaborators/CollaboratorsInviteHandler.mjs'
 import DocstoreManager from '../Docstore/DocstoreManager.mjs'
 import EditorRealTimeController from '../Editor/EditorRealTimeController.mjs'
 import HistoryManager from '../History/HistoryManager.mjs'
@@ -244,7 +246,11 @@ async function deleteProject(projectId, options = {}) {
           )
         })
     }
-
+    CollaboratorsInviteHandler.promises
+      .cancelInviteNotifications(projectId)
+      .catch(err => {
+        logger.err({ err, projectId }, 'failed to cancel invite notifications')
+      })
 
     const deleterData = {
       deletedAt: new Date(),
@@ -288,7 +294,10 @@ async function deleteProject(projectId, options = {}) {
       { projectId, userId: project.owner_ref },
       'successfully deleted project'
     )
-    return { deletedAt: deleterData.deletedAt, deleterId: deleterData.deleterId }
+    return {
+      deletedAt: deleterData.deletedAt,
+      deleterId: deleterData.deleterId,
+    }
   } catch (err) {
     logger.warn({ err }, 'problem deleting project')
     throw err
@@ -394,6 +403,7 @@ async function expireDeletedProject(projectId) {
       ),
       ChatApiHandler.promises.destroyProject(deletedProject.project._id),
       ProjectAuditLogEntry.deleteMany({ projectId }),
+      ProjectInvite.deleteMany({ projectId }).exec(),
       Modules.promises.hooks.fire('projectExpired', deletedProject.project._id),
     ])
 

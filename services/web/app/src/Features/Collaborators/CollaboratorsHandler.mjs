@@ -51,7 +51,8 @@ async function removeUserFromProject(projectId, userId) {
           editAccessRequests: { userId },
           tokenAccessReadOnly_refs: userId,
           tokenAccessReadAndWrite_refs: userId,
-          archived: userId,
+          // `archived` has no type in the model, so a string is not converted
+          archived: new ObjectId(userId),
           trashed: userId,
         },
       }

@@ -123,6 +123,26 @@ describe('CollaboratorsHandler', function () {
   })
 
   describe('removeUserFromProject', function () {
+    it('takes the archived mark away when the id is a string', async function (ctx) {
+      let change
+      ctx.ProjectMock.expects('updateOne')
+        .withArgs(
+          { _id: ctx.project._id },
+          sinon.match(value => {
+            change = value
+            return true
+          })
+        )
+        .chain('exec')
+        .resolves()
+      await ctx.CollaboratorsHandler.promises.removeUserFromProject(
+        ctx.project._id,
+        ctx.userId.toString()
+      )
+      expect(change.$pull.archived).to.be.an.instanceof(ObjectId)
+      expect(change.$pull.archived.toString()).to.equal(ctx.userId.toString())
+    })
+
     describe('a non-archived project', function () {
       it('should remove the user from mongo', async function (ctx) {
         ctx.ProjectMock.expects('updateOne')
