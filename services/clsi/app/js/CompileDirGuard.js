@@ -1,3 +1,4 @@
+import { constants as fsConstants } from 'node:fs'
 import fsPromises from 'node:fs/promises'
 import Path from 'node:path'
 import logger from '@overleaf/logger'
@@ -11,13 +12,43 @@ const CHECK_INTERVAL_MS = 2000
 const BLOCK_SIZE = 512 // the unit of stat.blocks, whatever the file system
 const MAX_LOG_BYTES = 1024 * 1024
 
+async function ensureDirAccessible(dir) {
+  let stats
+  try {
+    stats = await fsPromises.lstat(dir)
+  } catch (err) {
+    if (err.code === 'ENOENT') return false
+    throw err
+  }
+  if (!stats.isDirectory()) return false
+  const mode = stats.mode & 0o777
+  const nextMode = mode | 0o700
+  if (mode === nextMode) return false
+  await fsPromises.chmod(dir, nextMode)
+  return true
+}
+
 async function readEntries(dir) {
   try {
     return await fsPromises.readdir(dir, { withFileTypes: true })
   } catch (err) {
     // removed since its parent was read
     if (err.code === 'ENOENT') return []
+    if (err.code === 'EACCES' && (await ensureDirAccessible(dir))) {
+      return await readEntries(dir)
+    }
     throw err
+  }
+}
+
+async function removeEntries(dir) {
+  await ensureDirAccessible(dir)
+  for (const entry of await readEntries(dir)) {
+    const path = Path.join(dir, entry.name)
+    if (entry.isDirectory()) {
+      await removeEntries(path)
+    }
+    await fsPromises.rm(path, { recursive: true, force: true })
   }
 }
 
@@ -32,6 +63,7 @@ async function readEntries(dir) {
  */
 async function removeSpecialFiles(dir) {
   let removed = 0
+  await ensureDirAccessible(dir)
   for (const entry of await readEntries(dir)) {
     const path = Path.join(dir, entry.name)
     if (entry.isDirectory()) {
@@ -52,6 +84,7 @@ async function removeSpecialFiles(dir) {
  */
 async function getDirSize(dir) {
   let size = 0
+  await ensureDirAccessible(dir)
   for (const entry of await readEntries(dir)) {
     const path = Path.join(dir, entry.name)
     if (entry.isDirectory()) {
@@ -125,22 +158,28 @@ function watchSize(dir, maxBytes, stopCompile) {
 async function resetOversized(dir, maxBytes) {
   const logPath = Path.join(dir, 'output.log')
   let log = ''
+  await ensureDirAccessible(dir)
   try {
-    const handle = await fsPromises.open(logPath, 'r')
+    const handle = await fsPromises.open(
+      logPath,
+      fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK
+    )
     try {
-      const { buffer, bytesRead } = await handle.read({
-        buffer: Buffer.alloc(MAX_LOG_BYTES),
-        position: 0,
-      })
-      log = buffer.toString('utf8', 0, bytesRead)
+      if ((await handle.stat()).isFile()) {
+        const { buffer, bytesRead } = await handle.read({
+          buffer: Buffer.alloc(MAX_LOG_BYTES),
+          position: 0,
+        })
+        log = buffer.toString('utf8', 0, bytesRead)
+      }
     } finally {
       await handle.close()
     }
   } catch (err) {
-    if (err.code !== 'ENOENT') throw err
+    if (!['ENOENT', 'ELOOP', 'EISDIR', 'EACCES'].includes(err.code)) throw err
   }
-  await fsPromises.rm(dir, { recursive: true, force: true })
-  await fsPromises.mkdir(dir)
+  await removeEntries(dir)
+  await fsPromises.mkdir(dir, { recursive: true })
   const maxMB = Math.round(maxBytes / 1024 / 1024)
   await fsPromises.writeFile(
     logPath,

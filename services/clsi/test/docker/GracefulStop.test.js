@@ -31,7 +31,7 @@ Hello.
 \end{document}
 `
 
-describe.skipIf(!enabled)('compiles in Docker', () => {
+describe.skipIf(!enabled)('compiles in Docker', { concurrent: true }, () => {
   let Settings, LatexRunner
   let runLatex
   let number = 0

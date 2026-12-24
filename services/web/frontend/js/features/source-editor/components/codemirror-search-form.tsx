@@ -514,7 +514,7 @@ const buildPosition = debounce(
       return setPosition(null)
     }
 
-    const cursor = query.getCursor(state.doc) as SearchCursor
+    const cursor = query.getCursor(state) as SearchCursor
 
     const startTime = Date.now()
 

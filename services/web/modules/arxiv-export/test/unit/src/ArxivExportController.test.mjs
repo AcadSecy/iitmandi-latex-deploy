@@ -59,7 +59,13 @@ describe('ArxivExportController', function () {
       promises: {
         getOutputFileStream: sinon
           .stub()
-          .callsFake(async () => streamOf('compiled bibliography')),
+          .callsFake(async (projectId, userId, clsiServerId, buildId, path) =>
+            streamOf(
+              path === 'output.fls'
+                ? 'PWD /compile\nINPUT /compile/output.bbl\n'
+                : 'compiled bibliography'
+            )
+          ),
       },
     }
     ctx.ProjectZipStreamManager = {

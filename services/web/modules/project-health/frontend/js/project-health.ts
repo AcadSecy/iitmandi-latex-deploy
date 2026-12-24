@@ -35,7 +35,9 @@ const RERUN_REQUESTED =
 
 // BibTeX: Warning--I didn't find a database entry for "key"
 // Biber:  I didn't find a database entry for 'key' (section 0)
-const BIB_NOT_FOUND = /^I didn't find a database entry for ["'](.+?)["']/
+// The key itself may hold an apostrophe (o'brien1999)
+const BIB_NOT_FOUND =
+  /^I didn't find a database entry for (["'])(\S+)\1(?=\s*$|\s+\(section\b)/
 // BibTeX: Repeated entry---line 9 of file refs.bib, then ` : @article{key`
 const BIBTEX_REPEATED = /^Repeated entry\n\s*:\s*@\w+\s*[{(]\s*([^,\s]+)/
 // Biber: Duplicate entry key: 'key' in file 'refs.bib', skipping ...
@@ -316,7 +318,7 @@ export function analyseCompileLog({
     const message = entry.message ?? ''
     let match: RegExpMatchArray | null
     if ((match = message.match(BIB_NOT_FOUND))) {
-      citation(match[1]).notInDatabase = true
+      citation(match[2]).notInDatabase = true
     } else if ((match = message.match(BIBTEX_REPEATED))) {
       addOccurrence(
         bibKey(match[1]).repeats,

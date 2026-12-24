@@ -14,7 +14,7 @@ import ArxivDownloadMenuItem from '../../frontend/js/components/arxiv-download-m
 import ArxivDownloadCommand from '../../frontend/js/components/arxiv-download-command'
 import {
   arxivDownloadUrl,
-  findCompiledBbl,
+  findCompiledLists,
 } from '../../frontend/js/arxiv-download'
 
 const BUILD = '18f2a3b4c5d-1a2b3c4d5e6f7a8b'
@@ -96,6 +96,43 @@ describe('arXiv download', function () {
     )
   })
 
+  it('adds an index or a glossary although there is no .bbl', async function () {
+    renderMenuItem({
+      pdfFile,
+      fileList: { top: [], other: [outputFile('output.gls')] },
+    })
+    fireEvent.click(screen.getByRole('menuitem', MENU_ITEM))
+
+    await screen.findByText(NO_BBL)
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Download without .bbl' })
+    )
+    expect(this.open).to.have.been.calledOnceWith(
+      `/project/${PROJECT_ID}/download/arxiv?buildId=${BUILD}&clsiserverid=clsi-1&rootDocId=_root_doc_id`,
+      '_blank'
+    )
+  })
+
+  it('adds a custom glossary although there is no .bbl', async function () {
+    renderMenuItem({
+      pdfFile,
+      fileList: {
+        top: [],
+        other: [outputFile('output.not'), outputFile('output.stdout')],
+      },
+    })
+    fireEvent.click(screen.getByRole('menuitem', MENU_ITEM))
+
+    await screen.findByText(NO_BBL)
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Download without .bbl' })
+    )
+    expect(this.open).to.have.been.calledOnceWith(
+      `/project/${PROJECT_ID}/download/arxiv?buildId=${BUILD}&clsiserverid=clsi-1&rootDocId=_root_doc_id`,
+      '_blank'
+    )
+  })
+
   it('does not take the .bbl of a compile that failed', async function () {
     // the latest compile failed; the PDF is from an earlier one
     renderMenuItem({
@@ -128,13 +165,31 @@ describe('arXiv download', function () {
     expect(this.open).to.have.been.calledOnce
   })
 
-  describe('findCompiledBbl', function () {
+  describe('findCompiledLists', function () {
+    const paths = (...args: Parameters<typeof findCompiledLists>) =>
+      findCompiledLists(...args).map(file => file.path)
+
     it('ignores a partial PDF and a missing compile', function () {
       const partial = { ...pdfFile, partial: 'timedout' }
-      expect(findCompiledBbl(partial, withBbl)).to.equal(undefined)
-      expect(findCompiledBbl(undefined, withBbl)).to.equal(undefined)
-      expect(findCompiledBbl(pdfFile, undefined)).to.equal(undefined)
-      expect(findCompiledBbl(pdfFile, withBbl)?.path).to.equal('output.bbl')
+      expect(paths(partial, withBbl)).to.deep.equal([])
+      expect(paths(undefined, withBbl)).to.deep.equal([])
+      expect(paths(pdfFile, undefined)).to.deep.equal([])
+      expect(paths(pdfFile, withBbl)).to.deep.equal(['output.bbl'])
+    })
+
+    it('puts the .bbl of the main file first', function () {
+      const other = [
+        'ch/a.bbl',
+        'output.ind',
+        'output.bbl',
+        'output.aux',
+        'output.stdout',
+        'output.stderr',
+        'output.not',
+      ]
+      expect(
+        paths(pdfFile, { top: [], other: other.map(path => outputFile(path)) })
+      ).to.deep.equal(['output.bbl', 'ch/a.bbl', 'output.ind', 'output.not'])
     })
   })
 

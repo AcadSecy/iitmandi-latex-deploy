@@ -1,4 +1,5 @@
 import { SearchQuery } from '@codemirror/search'
+import { hasTooManyTrackedChanges } from '@/features/source-editor/utils/tracked-changes-limit'
 import { FileFilter } from './file-filter'
 import {
   findReplacements,
@@ -46,6 +47,7 @@ export type ReplaceableDoc = {
   on(event: string, callback: (...args: any[]) => void): void
   off(event: string, callback: (...args: any[]) => void): void
   cm6?: unknown
+  ranges?: { changes: any[] }
 }
 
 export type ReplaceTarget = { path: string; docId: string }
@@ -175,8 +177,19 @@ const replaceInClosedDoc = async (
       if (!stillOurs()) {
         throw new ReplaceError('opened in the editor meanwhile')
       }
+      const ops = toShareJsOps(content, replacements)
+      if (
+        trackChangesUserId != null &&
+        hasTooManyTrackedChanges(
+          doc.ranges?.changes ?? [],
+          ops,
+          trackChangesUserId
+        )
+      ) {
+        throw new ReplaceError('too many tracked changes')
+      }
       doc.setTrackChangesUserId(trackChangesUserId)
-      doc.submitOp(...toShareJsOps(content, replacements))
+      doc.submitOp(...ops)
       doc.flush()
       await withTimeout(untilSaved(doc, pollMs), timeoutMs)
     }

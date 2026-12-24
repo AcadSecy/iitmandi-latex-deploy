@@ -10,6 +10,9 @@ describe('TrackChangesController', function () {
       deleteUserMessage: vi.fn().mockResolvedValue(),
     }
     ctx.emitToRoom = vi.fn()
+    ctx.update = vi.fn().mockReturnValue({
+      exec: async () => ({ track_changes: 'as stored' }),
+    })
     const mock = (path, value) =>
       vi.doMock(`${WEB}/${path}.mjs`, () => ({ default: value }))
     mock('Features/Chat/ChatApiHandler', { promises: ctx.chat })
@@ -23,11 +26,27 @@ describe('TrackChangesController', function () {
     mock('Features/User/UserInfoManager', {})
     mock('Features/User/UserInfoController', {})
     mock('Features/Docstore/DocstoreManager', {})
-    mock('Features/DocumentUpdater/DocumentUpdaterHandler', {})
+    ctx.acceptChanges = vi.fn().mockResolvedValue()
+    mock('Features/DocumentUpdater/DocumentUpdaterHandler', {
+      promises: { acceptChanges: ctx.acceptChanges },
+    })
     mock('Features/Collaborators/CollaboratorsGetter', {})
-    vi.doMock(`${WEB}/models/Project.mjs`, () => ({ Project: {} }))
+    vi.doMock(`${WEB}/models/Project.mjs`, () => ({
+      Project: { findOneAndUpdate: ctx.update, updateOne: ctx.update },
+    }))
     const { default: controller } =
       await import('../../../app/src/TrackChangesController.mjs')
+    ctx.post = async (action, body) => {
+      const res = new MockResponse(vi)
+      const next = vi.fn()
+      await controller[action](
+        { params: { project_id: 'p', doc_id: 'd' }, body },
+        res,
+        next
+      )
+      expect(next).not.toHaveBeenCalled()
+      return res.statusCode
+    }
     ctx.deleteAs = async userId => {
       const res = new MockResponse(vi)
       const params = { project_id: 'p', thread_id: 't', message_id: 'm' }
@@ -56,6 +75,56 @@ describe('TrackChangesController', function () {
   it("leaves someone else's message alone, also on the others' screens", async function (ctx) {
     expect(await ctx.deleteAs('someone-else')).to.equal(403)
     expect(ctx.chat.deleteUserMessage).not.toHaveBeenCalled()
+    expect(ctx.emitToRoom).not.toHaveBeenCalled()
+  })
+
+  it('changes the mode of the people that are named, and no one else', async function (ctx) {
+    const user = '507f191e810c19729de860ea'
+    expect(
+      await ctx.post('trackChanges', { on_for: { [user]: true } })
+    ).to.equal(204)
+    const [, [{ $set }]] = ctx.update.mock.calls[0]
+    expect($set.track_changes.$mergeObjects.at(-1)).to.deep.equal({
+      [user]: true,
+    })
+    expect(ctx.emitToRoom).toHaveBeenCalledWith(
+      'p',
+      'toggle-track-changes',
+      'as stored'
+    )
+    expect(await ctx.post('trackChanges', { on_for_guests: true })).to.equal(
+      204
+    )
+  })
+
+  it('refuses a mode or a list of changes that is none', async function (ctx) {
+    for (const body of [
+      {},
+      { on: 'yes' },
+      { on_for: null },
+      { on_for: [] },
+      { on_for: {} },
+      { on_for: 123 },
+      { on_for: { 'a.b': true } },
+      { on_for: { $set: true } },
+      { on_for: { '507f191e810c19729de860ea': 'yes' } },
+    ]) {
+      expect(await ctx.post('trackChanges', body)).to.equal(400)
+    }
+    for (const change_ids of [undefined, 'abc', [1]]) {
+      expect(await ctx.post('acceptChanges', { change_ids })).to.equal(400)
+    }
+    expect(ctx.update).not.toHaveBeenCalled()
+    expect(ctx.acceptChanges).not.toHaveBeenCalled()
+    expect(ctx.emitToRoom).not.toHaveBeenCalled()
+  })
+
+  it('answers 404 when the project is gone while switching mode', async function (ctx) {
+    ctx.update.mockReturnValue({ exec: async () => null })
+    const user = '507f191e810c19729de860ea'
+    expect(
+      await ctx.post('trackChanges', { on_for: { [user]: true } })
+    ).to.equal(404)
     expect(ctx.emitToRoom).not.toHaveBeenCalled()
   })
 })

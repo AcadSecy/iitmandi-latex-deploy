@@ -1,5 +1,6 @@
 import { PassThrough, Readable } from 'node:stream'
 import { buffer } from 'node:stream/consumers'
+import yauzl from 'yauzl'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const MODULE_PATH =
@@ -17,17 +18,48 @@ function namesInZip(zip) {
   return names
 }
 
+// Read the entries (name -> Buffer) of a ZIP buffer
+const readZip = zipBuffer =>
+  new Promise((resolve, reject) => {
+    yauzl.fromBuffer(zipBuffer, { lazyEntries: true }, (error, zip) => {
+      if (error) return reject(error)
+      const entries = {}
+      zip.on('error', reject)
+      zip.on('end', () => resolve(entries))
+      zip.on('entry', entry => {
+        zip.openReadStream(entry, (error, stream) => {
+          if (error) return reject(error)
+          buffer(stream).then(data => {
+            entries[entry.fileName] = data
+            zip.readEntry()
+          }, reject)
+        })
+      })
+      zip.readEntry()
+    })
+  })
+
 describe('A ZIP of several projects', function () {
   beforeEach(async function (ctx) {
     ctx.projects = {}
+    ctx.docs = {}
+    ctx.files = {}
     ctx.HistoryManager = {
       flushProject: vi.fn((projectId, callback) => callback()),
       getLatestZipWithHistoryId: vi.fn((historyId, callback) =>
         callback(null, Readable.from([Buffer.from(`zip of ${historyId}`)]))
       ),
+      requestBlobWithProjectId: vi.fn((projectId, hash, callback) =>
+        callback(null, { stream: Readable.from([Buffer.from(`blob ${hash}`)]) })
+      ),
     }
     vi.doMock('@overleaf/logger', () => ({
-      default: { error: vi.fn(), err: vi.fn(), debug: vi.fn() },
+      default: {
+        error: vi.fn(),
+        err: vi.fn(),
+        warn: vi.fn(),
+        debug: vi.fn(),
+      },
     }))
     vi.doMock(
       '../../../../app/src/Features/History/HistoryManager.mjs',
@@ -46,8 +78,8 @@ describe('A ZIP of several projects', function () {
       '../../../../app/src/Features/Project/ProjectEntityHandler.mjs',
       () => ({
         default: {
-          getAllDocs: (id, callback) => callback(null, {}),
-          getAllFiles: (id, callback) => callback(null, {}),
+          getAllDocs: (id, callback) => callback(null, ctx.docs[id] || {}),
+          getAllFiles: (id, callback) => callback(null, ctx.files[id] || {}),
         },
       })
     )
@@ -177,5 +209,49 @@ describe('A ZIP of several projects', function () {
     expect(names).to.include('First.zip')
     expect(names.filter(n => n === 'Second - not downloaded.txt')).to.have.length(1)
     expect(names).to.include('Third.zip')
+  })
+
+  it('keeps both projects when one has an unreadable file and lists it inside that project ZIP', async function (ctx) {
+    ctx.add('a', 'First')
+    ctx.add('b', 'Second')
+    ctx.docs.a = { '/main.tex': { lines: ['hello'] } }
+    ctx.files.a = {
+      '/figs/चित्र.png': { _id: 'f1', hash: 'missing-hash' },
+      '/ok.png': { _id: 'f2', hash: 'ok-hash' },
+    }
+    ctx.docs.b = { '/main.tex': { lines: ['second'] } }
+    ctx.HistoryManager.requestBlobWithProjectId.mockImplementation(
+      (projectId, hash, callback) =>
+        hash === 'missing-hash'
+          ? callback(new Error('blob missing'))
+          : callback(null, {
+              stream: Readable.from([Buffer.from(`blob ${hash}`)]),
+            })
+    )
+
+    const archive = await new Promise((resolve, reject) =>
+      ctx.manager.createZipStreamForMultipleProjects(
+        ['a', 'b'],
+        false,
+        (error, stream) => (error ? reject(error) : resolve(stream))
+      )
+    )
+    const outer = await readZip(await buffer(archive))
+    expect(Object.keys(outer).sort()).to.deep.equal(['First.zip', 'Second.zip'])
+
+    const first = await readZip(outer['First.zip'])
+    expect(Object.keys(first).sort()).to.deep.equal([
+      'Some files - not downloaded.txt',
+      'main.tex',
+      'ok.png',
+    ])
+    expect(first['main.tex'].toString()).to.equal('hello')
+    expect(first['ok.png'].toString()).to.equal('blob ok-hash')
+    expect(first['Some files - not downloaded.txt'].toString()).to.include(
+      'figs/चित्र.png'
+    )
+
+    const second = await readZip(outer['Second.zip'])
+    expect(Object.keys(second)).to.deep.equal(['main.tex'])
   })
 })

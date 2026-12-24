@@ -257,6 +257,36 @@ describe('UpdateMerger :', function () {
       })
     })
 
+    describe('doc updates with the text that they were made from', function () {
+      beforeEach(async function (ctx) {
+        ctx.FileTypeManager.promises.getType.resolves({
+          binary: false,
+          encoding: 'utf-8',
+        })
+        await ctx.UpdateMerger.promises.mergeUpdate(
+          ctx.userId,
+          ctx.projectId,
+          ctx.existingDocPath,
+          ctx.updateRequest,
+          ctx.source,
+          'The text\r\nbefore\rline'
+        )
+      })
+
+      it('should pass that text on', function (ctx) {
+        expect(
+          ctx.EditorController.promises.upsertDocWithPath
+        ).to.have.been.calledWith(
+          ctx.projectId,
+          ctx.existingDocPath,
+          ctx.docLines,
+          ctx.source,
+          ctx.userId,
+          ['The text', 'before', 'line']
+        )
+      })
+    })
+
     describe('file updates for an existing file', function () {
       beforeEach(async function (ctx) {
         ctx.FileTypeManager.promises.getType.resolves({ binary: true })

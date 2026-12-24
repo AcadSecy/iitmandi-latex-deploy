@@ -78,7 +78,7 @@ function SidebarDsNav({
           <AddAffiliation />
         </div>
       </nav>
-      <div
+      <aside
         className={classnames(
           'ds-nav-sidebar-lower',
           scrolledUp && 'show-shadow'
@@ -120,7 +120,7 @@ function SidebarDsNav({
             <SurveyWidgetDsNav />
           </div>
         </SidebarLowerSection>
-      </div>
+      </aside>
       <div
         {...getHandleProps({
           style: {

@@ -682,4 +682,28 @@ describe('table generator borders and operations (#30)', function () {
       view.destroy()
     }
   })
+
+  it('adds a row below a last row that ends in a merged cell and has no \\\\', function () {
+    const { view, getParsed } = createTableView(
+      '\\begin{tabular}{cc}\na & b \\\\\n\\multicolumn{2}{c}{total}\\end{tabular}'
+    )
+    try {
+      const cur = getParsed()
+      insertRow(
+        view,
+        new TableSelection({ row: 1, cell: 0 }, { row: 1, cell: 1 }),
+        cur.positions,
+        true,
+        cur.parsed.rowSeparators,
+        cur.parsed.table
+      )
+      const { parsed } = getParsed()
+      expect(validateParsedTable(parsed)).to.equal(true)
+      expect(
+        parsed.table.rows.map(row => row.cells.map(cell => cell.content.trim()))
+      ).to.deep.equal([['a', 'b'], ['total'], ['', '']])
+    } finally {
+      view.destroy()
+    }
+  })
 })

@@ -306,9 +306,16 @@ export class SpellChecker {
 
     for (const i of changedLineNumbers) {
       const line = view.state.doc.line(i)
-      wordsToCheck.push(
-        ...getWordsFromLine(view, line, this.language, this.segmenter)
-      )
+      // not push(...words): a line with more than about 100,000 words is more
+      // than a function takes as arguments
+      for (const word of getWordsFromLine(
+        view,
+        line,
+        this.language,
+        this.segmenter
+      )) {
+        wordsToCheck.push(word)
+      }
     }
 
     return wordsToCheck

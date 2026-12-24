@@ -14,7 +14,7 @@ import {
 } from './contexts/editing-context'
 import { EditorView } from '@codemirror/view'
 import { ErrorBoundary } from 'react-error-boundary'
-import { EditorSelection } from '@codemirror/state'
+import { EditorSelection, Text } from '@codemirror/state'
 import {
   CodeMirrorViewContext,
   useCodeMirrorViewContext,
@@ -272,8 +272,17 @@ export const Tabular: FC<{
   view: EditorView
   tableNode: SyntaxNode | null
   parsedTableData: ParsedTableData
+  // the text that the table was read from
+  doc: Text
   directTableChild?: boolean
-}> = ({ tabularNode, view, tableNode, parsedTableData, directTableChild }) => {
+}> = ({
+  tabularNode,
+  view,
+  tableNode,
+  parsedTableData,
+  doc,
+  directTableChild,
+}) => {
   return (
     <ErrorBoundary
       fallbackRender={() => (
@@ -286,6 +295,7 @@ export const Tabular: FC<{
             <TableProvider
               tabularNode={tabularNode}
               tableData={parsedTableData}
+              doc={doc}
               tableNode={tableNode}
               directTableChild={directTableChild}
               view={view}

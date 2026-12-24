@@ -1,3 +1,4 @@
+const { createRequire } = require('node:module')
 const path = require('node:path')
 const { globSync } = require('glob')
 const webpack = require('webpack')
@@ -50,15 +51,23 @@ globSync(
   entryPoints[name] = './' + path.relative(__dirname, page)
 })
 
-function getModuleDirectory(moduleName) {
+// `requiredBy`: a file of the package that depends on it, for a module that
+// isn't a dependency of our own
+function getModuleDirectory(moduleName, requiredBy = __filename) {
   try {
-    return path.dirname(require.resolve(`${moduleName}/package.json`))
+    return path.dirname(
+      createRequire(requiredBy).resolve(`${moduleName}/package.json`)
+    )
   } catch (err) {
     throw new Error(`could not find Node module: ${moduleName}`, { cause: err })
   }
 }
 
 const mathjaxDir = getModuleDirectory('mathjax')
+const mathjaxFontDir = getModuleDirectory(
+  '@mathjax/mathjax-newcm-font',
+  path.join(mathjaxDir, 'package.json')
+)
 const pdfjsDir = getModuleDirectory('pdfjs-dist')
 const dictionariesDir = getModuleDirectory('@overleaf/dictionaries')
 const pyodideDir = getModuleDirectory('pyodide')
@@ -410,6 +419,15 @@ module.exports = {
           to: `js/libs/mathjax-${PackageVersions.version.mathjax}`,
           toType: 'dir',
           context: mathjaxDir,
+        },
+        // tex-svg.js holds the common letters only. It loads the others, such
+        // as \mathbb and \mathcal, when a formula has them: from here, and
+        // not from a public CDN (see load-mathjax.ts)
+        {
+          from: 'svg/dynamic/*.js',
+          to: `js/libs/mathjax-${PackageVersions.version.mathjax}/font`,
+          toType: 'dir',
+          context: mathjaxFontDir,
         },
         {
           from: 'ui/**/*',

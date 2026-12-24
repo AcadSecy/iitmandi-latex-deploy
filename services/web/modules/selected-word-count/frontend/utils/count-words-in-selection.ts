@@ -1,6 +1,13 @@
 import { NodeType, type SyntaxNodeRef } from '@lezer/common'
 import { LaTeXLanguage } from '@/features/source-editor/languages/latex/latex-language'
 import { findPreambleExtent } from '@/features/word-count-modal/utils/find-preamble-extent'
+import { maskUnprinted } from '@/features/word-count-modal/utils/mask-unprinted'
+import {
+  isMacroDefinition,
+  isPlainText,
+  readMacroName,
+  readSimpleMacro,
+} from '@/features/word-count-modal/utils/simple-macro'
 import type { Segmenters } from '@/features/word-count-modal/utils/segmenters'
 import type { SentenceSegmenter } from './sentence-segmenter'
 
@@ -15,7 +22,7 @@ type TextNode = SourceRange & {
 
 type SimpleMacroDefinition = {
   from: number
-  text: string
+  text: string | undefined
 }
 
 export type SelectedWordCountResult = {
@@ -150,15 +157,13 @@ const verbatimEnvironments = new Set([
 
 const plainMathTextCommands = new Set(['mbox', 'mathrm', 'textnormal'])
 
-const isSimpleMacroText = (text: string) =>
-  text.length > 0 && !/[\\{}#$%&_~^]/u.test(text)
-
 export const countWordsInSelection = (
-  content: string,
+  source: string,
   sourceRange: SourceRange,
   segmenters: Segmenters,
   sentenceSegmenter: SentenceSegmenter
 ): SelectedWordCountResult => {
+  const content = maskUnprinted(source)
   const result: SelectedWordCountResult = {
     totalWords: 0,
     sentences: 0,
@@ -201,42 +206,24 @@ export const countWordsInSelection = (
         return false
       }
 
-      const isNewCommand =
-        nodeRef.type.is('NewCommand') || nodeRef.type.is('RenewCommand')
-      const isDef = nodeRef.type.is('Def')
-      if (!isNewCommand && !isDef) {
+      if (!isMacroDefinition(nodeRef)) {
         return
       }
 
-      if (
-        (isNewCommand &&
-          nodeRef.node.getChildren('OptionalArgument').length > 0) ||
-        (isDef && nodeRef.node.getChildren('MacroParameter').length > 0)
-      ) {
-        return false
-      }
-
-      const nameNode =
-        nodeRef.node.getChild('Csname') ??
-        nodeRef.node.getChild('LiteralArgContent')
-      const definitionNode = nodeRef.node.getChild('DefinitionArgument')
-      if (!nameNode || !definitionNode) {
-        return false
-      }
-
-      const nameMatch = /\\([A-Za-z@]+)/u.exec(
-        content.substring(nameNode.from, nameNode.to)
-      )
-      const definitionText = content.substring(
-        definitionNode.from + 1,
-        definitionNode.to - 1
-      )
-
-      if (nameMatch && isSimpleMacroText(definitionText)) {
-        addSimpleMacroDefinition(nameMatch[1], {
+      const macro = readSimpleMacro(content, nodeRef.node)
+      if (macro) {
+        addSimpleMacroDefinition(macro.name, {
           from: nodeRef.to,
-          text: definitionText,
+          text: macro.text,
         })
+      } else {
+        const name = readMacroName(content, nodeRef.node)
+        if (name) {
+          addSimpleMacroDefinition(name, {
+            from: nodeRef.to,
+            text: undefined,
+          })
+        }
       }
 
       return false
@@ -419,7 +406,7 @@ export const countWordsInSelection = (
         )
         if (
           plainMathTextCommands.has(commandName) &&
-          isSimpleMacroText(argumentText)
+          isPlainText(argumentText)
         ) {
           addSourceTextSpan({ from: argument.from + 1, to: argument.to - 1 })
         }
@@ -557,8 +544,15 @@ export const countWordsInSelection = (
 
       const replacement = replacementsMap.get(commandName)
       if (replacement === undefined) {
-        addBoundaryRange(nodeRef)
-        return false
+        // count the text in its arguments, as the count of the document does
+        addBoundaryPositions(nodeRef)
+        return
+      }
+
+      // an accent on a letter in braces, as in \"{o}, stays inside its word
+      const letter = nodeRef.node.parent?.nextSibling
+      if (replacement === '' && letter?.type.is('Group')) {
+        addTransparentRange({ from: macro.from, to: letter.to })
       }
 
       const commandTail = content.substring(macro.to, nodeRef.to)
@@ -676,6 +670,10 @@ export const countWordsInSelection = (
     from: 0,
     to: preambleExtent.to,
     enter(nodeRef: SyntaxNodeRef) {
+      // what starts at the end of the preamble is counted below
+      if (nodeRef.from >= preambleExtent.to) {
+        return false
+      }
       return headMatcher(nodeRef.type)?.(nodeRef)
     },
   })

@@ -256,6 +256,40 @@ describe('analyseCompileLog', function () {
       ])
     })
 
+    it('reads a missing key that holds an apostrophe', function () {
+      const health = analyseCompileLog({
+        rawLog: [
+          'This is pdfTeX',
+          '(./main.tex',
+          "LaTeX Warning: Citation `o'brien' on page 1 undefined on input line 3.",
+          '',
+          ')',
+        ].join('\n'),
+        bibEntries: [
+          { message: 'I didn\'t find a database entry for "o\'brien"' },
+          {
+            message:
+              "I didn't find a database entry for 'd'arc1431' (section 0)",
+          },
+          {
+            message:
+              "I didn't find a database entry for 'o'connor' (section 'main')",
+          },
+          {
+            message: 'I didn\'t find a database entry for "other" -- "note"',
+          },
+        ],
+        resolveFile,
+      })
+      expect(
+        health.citations.map(({ key, notInDatabase }) => [key, notInDatabase])
+      ).to.have.deep.members([
+        ["o'brien", true],
+        ["d'arc1431", true],
+        ["o'connor", true],
+      ])
+    })
+
     it('resolves paths relative to the main document folder', function () {
       const health = analyseCompileLog({
         rawLog: [

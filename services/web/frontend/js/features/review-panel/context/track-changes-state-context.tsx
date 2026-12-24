@@ -99,14 +99,11 @@ export const TrackChangesStateProvider: FC<React.PropsWithChildren> = ({
     async (trackChanges: boolean) => {
       if (user.id) {
         saveTrackChanges({
-          on_for: {
-            ...onForMembers,
-            [user.id]: trackChanges,
-          },
+          on_for: { [user.id]: trackChanges },
         })
       }
     },
-    [onForMembers, user.id, saveTrackChanges]
+    [user.id, saveTrackChanges]
   )
 
   const actions = useMemo(
@@ -123,10 +120,7 @@ export const TrackChangesStateProvider: FC<React.PropsWithChildren> = ({
       if (user.id && features.trackChanges && permissions.write) {
         const value = onForMembers[user.id]
         actions.saveTrackChanges({
-          on_for: {
-            ...onForMembers,
-            [user.id]: !value,
-          },
+          on_for: { [user.id]: !value },
         })
       }
     }, [

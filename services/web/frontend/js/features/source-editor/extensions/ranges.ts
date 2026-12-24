@@ -1,4 +1,10 @@
-import { StateEffect, StateField, TransactionSpec } from '@codemirror/state'
+import {
+  ChangeDesc,
+  SelectionRange,
+  StateEffect,
+  StateField,
+  TransactionSpec,
+} from '@codemirror/state'
 import {
   Decoration,
   type DecorationSet,
@@ -17,10 +23,10 @@ import {
   isCommentOperation,
   isDeleteOperation,
   isInsertOperation,
+  visibleTextLength,
 } from '@/utils/operations'
 import { Ranges } from '@/features/review-panel/context/ranges-context'
 import { Threads } from '@/features/review-panel/context/threads-context'
-import { isSelectionWithinOp } from '@/features/review-panel/utils/is-selection-within-op'
 
 type RangesData = {
   ranges: Ranges
@@ -101,7 +107,10 @@ export const ranges = () => [
 
             for (const effect of transaction.effects) {
               if (effect.is(updateRangesEffect)) {
-                this.decorations = buildChangeDecorations(effect.value)
+                this.decorations = buildChangeDecorations(
+                  effect.value,
+                  transaction.newDoc.length
+                )
               } else if (
                 effect.is(highlightRangesEffect) &&
                 isDeleteOperation(effect.value)
@@ -130,14 +139,14 @@ export const ranges = () => [
             if (transaction.selection) {
               this.decorations = updateDeleteWidgetHighlight(
                 this.decorations,
-                ({ change }) =>
-                  isSelectionWithinOp(change.op, update.state.selection.main),
+                (_widget, position) =>
+                  isWithin(position, transaction.newSelection.main),
                 'focus'
               )
               this.decorations = updateDeleteWidgetHighlight(
                 this.decorations,
-                ({ change }) =>
-                  !isSelectionWithinOp(change.op, update.state.selection.main),
+                (_widget, position) =>
+                  !isWithin(position, transaction.newSelection.main),
                 null
               )
             }
@@ -167,7 +176,8 @@ export const ranges = () => [
               if (effect.is(highlightRangesEffect)) {
                 this.decorations = buildHighlightDecorations(
                   'ol-cm-change-highlight',
-                  effect.value
+                  effect.value,
+                  transaction.newDoc.length
                 )
               } else if (effect.is(clearHighlightRangesEffect)) {
                 this.decorations = Decoration.none
@@ -189,9 +199,23 @@ export const ranges = () => [
     }
   >(
     view => {
+      // The ranges are read again a moment after the text changes. Until then,
+      // move their positions along with the text.
+      let changesSince: ChangeDesc | null = null
+
       return {
         decorations: Decoration.none,
         update(update) {
+          for (const { docChanged, changes, effects } of update.transactions) {
+            if (effects.some(effect => effect.is(updateRangesEffect))) {
+              changesSince = null
+            } else if (docChanged) {
+              changesSince = changesSince
+                ? changesSince.composeDesc(changes.desc)
+                : changes.desc
+            }
+          }
+
           if (
             !update.transactions.some(
               tr =>
@@ -219,12 +243,29 @@ export const ranges = () => [
               )
             : []
 
-          for (const range of [...changes, ...unresolvedComments]) {
-            if (isSelectionWithinOp(range.op, update.state.selection.main)) {
-              this.decorations = buildHighlightDecorations(
-                'ol-cm-change-focus',
-                range.op
-              )
+          const { main } = update.state.selection
+          for (const { op } of [...changes, ...unresolvedComments]) {
+            let from = op.p
+            let to = op.p + visibleTextLength(op)
+            if (changesSince) {
+              if (to > changesSince.length) {
+                continue
+              }
+              from = changesSince.mapPos(from, 1)
+              to = Math.max(from, changesSince.mapPos(to, -1))
+            }
+            if (!isDeleteOperation(op) && from === to) {
+              continue
+            }
+            if (main.to >= from && main.from <= to) {
+              if (!isDeleteOperation(op)) {
+                this.decorations = buildHighlightDecorations(
+                  'ol-cm-change-focus',
+                  op,
+                  update.state.doc.length,
+                  { from, to }
+                )
+              }
               break
             }
           }
@@ -240,7 +281,10 @@ export const ranges = () => [
   trackChangesTheme,
 ]
 
-const buildChangeDecorations = (data: RangesData) => {
+const isWithin = (position: number, range: SelectionRange) =>
+  range.from <= position && range.to >= position
+
+const buildChangeDecorations = (data: RangesData, docLength: number) => {
   if (!data.ranges) {
     return Decoration.none
   }
@@ -251,7 +295,9 @@ const buildChangeDecorations = (data: RangesData) => {
 
   for (const change of changes) {
     try {
-      decorations.push(...createChangeRange(change, data))
+      decorations.push(
+        ...createChangeRange(change, data).filter(({ to }) => to <= docLength)
+      )
     } catch (error) {
       // ignore invalid changes
       debugConsole.debug('invalid change position', error)
@@ -263,15 +309,19 @@ const buildChangeDecorations = (data: RangesData) => {
 
 const updateDeleteWidgetHighlight = (
   decorations: DecorationSet,
-  predicate: (widget: ChangeDeletedWidget) => boolean,
+  predicate: (widget: ChangeDeletedWidget, position: number) => boolean,
   highlightType?: 'focus' | 'highlight' | null
 ) => {
-  const widgetsToReplace: ChangeDeletedWidget[] = []
+  // where each widget is now: its change may still have an older position
+  const widgetsToReplace = new Map<ChangeDeletedWidget, number>()
   const cursor = decorations.iter()
   while (cursor.value) {
     const widget = cursor.value.spec?.widget
-    if (widget instanceof ChangeDeletedWidget && predicate(widget)) {
-      widgetsToReplace.push(cursor.value.spec.widget)
+    if (
+      widget instanceof ChangeDeletedWidget &&
+      predicate(widget, cursor.from)
+    ) {
+      widgetsToReplace.set(widget, cursor.from)
     }
     cursor.next()
   }
@@ -279,38 +329,45 @@ const updateDeleteWidgetHighlight = (
   return decorations.update({
     sort: true,
     filter: (from, to, decoration) => {
-      return !widgetsToReplace.includes(decoration.spec?.widget)
+      return !widgetsToReplace.has(decoration.spec?.widget)
     },
-    add: widgetsToReplace.map(({ change }) =>
+    add: [...widgetsToReplace].map(([{ change }, position]) =>
       Decoration.widget({
         widget: new ChangeDeletedWidget(change, highlightType),
         side: 1,
         opType: 'd',
         id: change.id,
         metadata: change.metadata,
-      }).range(change.op.p, change.op.p)
+      }).range(position, position)
     ),
   })
 }
 
-const buildHighlightDecorations = (className: string, op: AnyOperation) => {
+const buildHighlightDecorations = (
+  className: string,
+  op: AnyOperation,
+  docLength: number,
+  range?: { from: number; to: number }
+) => {
   if (isDeleteOperation(op)) {
     // delete indicators are handled in change decorations
     return Decoration.none
   }
 
-  const opFrom = op.p
   const opLength = isInsertOperation(op) ? op.i.length : op.c.length
   const opType = isInsertOperation(op) ? 'i' : 'c'
 
-  if (opLength === 0) {
+  const { from, to } = range ?? { from: op.p, to: op.p + opLength }
+
+  // the positions of the change may be older than the document
+  if (from === to || to > docLength) {
     return Decoration.none
   }
 
   return Decoration.set(
     Decoration.mark({
       class: `${className} ${className}-${opType}`,
-    }).range(opFrom, opFrom + opLength),
+    }).range(from, to),
     true
   )
 }

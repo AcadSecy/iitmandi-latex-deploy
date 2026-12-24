@@ -99,6 +99,12 @@ describe('ProjectDeleter', function () {
       },
     }
 
+    ctx.CollaboratorsInviteHandler = {
+      promises: {
+        cancelInviteNotifications: sinon.stub().resolves(),
+      },
+    }
+
     ctx.ProjectDetailsHandler = {
       promises: {
         generateUniqueName: sinon.stub().resolves(ctx.project.name),
@@ -191,6 +197,13 @@ describe('ProjectDeleter', function () {
       })
     )
 
+    vi.doMock(
+      '../../../../app/src/Features/Collaborators/CollaboratorsInviteHandler',
+      () => ({
+        default: ctx.CollaboratorsInviteHandler,
+      })
+    )
+
     vi.doMock('../../../../app/src/Features/Docstore/DocstoreManager', () => ({
       default: ctx.DocstoreManager,
     }))
@@ -210,6 +223,13 @@ describe('ProjectDeleter', function () {
 
     vi.doMock('../../../../app/src/Features/History/HistoryManager', () => ({
       default: ctx.HistoryManager,
+    }))
+
+    ctx.ProjectInvite = {
+      deleteMany: sinon.stub().returns({ exec: sinon.stub().resolves() }),
+    }
+    vi.doMock('../../../../app/src/models/ProjectInvite', () => ({
+      ProjectInvite: ctx.ProjectInvite,
     }))
 
     vi.doMock('../../../../app/src/models/ProjectAuditLogEntry', () => ({
@@ -423,6 +443,41 @@ describe('ProjectDeleter', function () {
       )
     })
 
+    it('should take back the notices about open invitations', async function (ctx) {
+      ctx.ProjectMock.expects('deleteOne').chain('exec').resolves()
+      ctx.DeletedProjectMock.expects('updateOne').resolves()
+
+      await ctx.ProjectDeleter.promises.deleteProject(ctx.project._id)
+      sinon.assert.calledWith(
+        ctx.CollaboratorsInviteHandler.promises.cancelInviteNotifications,
+        ctx.project._id
+      )
+    })
+
+    it('should delete the project when the notices cannot be taken back', async function (ctx) {
+      ctx.CollaboratorsInviteHandler.promises.cancelInviteNotifications.rejects(
+        new Error('no notifications service')
+      )
+      ctx.ProjectMock.expects('deleteOne').chain('exec').resolves()
+      ctx.DeletedProjectMock.expects('updateOne').resolves()
+
+      await ctx.ProjectDeleter.promises.deleteProject(ctx.project._id)
+      ctx.ProjectMock.verify()
+    })
+
+    it('should keep the notices about open invitations when deleting the project fails', async function (ctx) {
+      ctx.DeletedProjectMock.expects('updateOne').rejects(
+        new Error('mongo write failed')
+      )
+
+      await expect(
+        ctx.ProjectDeleter.promises.deleteProject(ctx.project._id)
+      ).to.be.rejectedWith('mongo write failed')
+      sinon.assert.notCalled(
+        ctx.CollaboratorsInviteHandler.promises.cancelInviteNotifications
+      )
+    })
+
     it('should remove the project from Mongo', async function (ctx) {
       ctx.ProjectMock.expects('deleteOne')
         .withArgs({ _id: ctx.project._id })
@@ -613,6 +668,12 @@ describe('ProjectDeleter', function () {
         expect(
           ctx.ChatApiHandler.promises.destroyProject
         ).to.have.been.calledWith(ctx.deletedProjects[0].project._id)
+      })
+
+      it('should delete the invitations with their addresses', function (ctx) {
+        expect(ctx.ProjectInvite.deleteMany).to.have.been.calledWith({
+          projectId: ctx.deletedProjects[0].project._id,
+        })
       })
 
       it('should delete audit logs', async function (ctx) {

@@ -446,6 +446,37 @@ describe('DocumentManager', function () {
           .resolves()
       })
 
+      describe('with the text that the lines were made from', function () {
+        beforeEach(async function () {
+          this.baseLines = ['base', 'lines']
+          this.mergedOps = [{ i: 'merged', p: 1 }]
+          this.DiffCodec.mergeAsShareJsOp = sinon
+            .stub()
+            .withArgs(this.baseLines, this.afterLines, this.beforeLines)
+            .returns(this.mergedOps)
+          await this.DocumentManager.promises.setDoc(
+            this.project_id,
+            this.doc_id,
+            this.afterLines,
+            this.source,
+            this.user_id,
+            false,
+            true,
+            false,
+            this.baseLines
+          )
+        })
+
+        it('should apply the change to the text as it is now', function () {
+          sinon.assert.calledWithMatch(
+            this.UpdateManager.promises.applyUpdate,
+            this.project_id,
+            this.doc_id,
+            { op: this.mergedOps, v: this.version }
+          )
+        })
+      })
+
       describe('when not loaded but with the same content', function () {
         beforeEach(async function () {
           this.DiffCodec.diffAsShareJsOp.returns([])

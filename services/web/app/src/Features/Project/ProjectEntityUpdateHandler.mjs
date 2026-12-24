@@ -385,7 +385,17 @@ const addFile = wrapWithLock({
 })
 
 const upsertDoc = wrapWithLock(
-  async function (projectId, folderId, docName, docLines, source, userId) {
+  // baseLines is the text that docLines were made from, if the caller knows it:
+  // what somebody typed in the document since then stays
+  async function (
+    projectId,
+    folderId,
+    docName,
+    docLines,
+    source,
+    userId,
+    baseLines
+  ) {
     if (!SafePath.isCleanFilename(docName)) {
       throw new Errors.InvalidNameError('invalid element name')
     }
@@ -490,7 +500,8 @@ const upsertDoc = wrapWithLock(
         userId,
         docLines,
         source,
-        trackChanges
+        trackChanges,
+        baseLines
       )
       logger.debug(
         { projectId, docId: existingDoc._id },
@@ -705,7 +716,7 @@ const upsertFile = wrapWithLock({
 })
 
 const upsertDocWithPath = wrapWithLock(
-  async function (projectId, elementPath, docLines, source, userId) {
+  async function (projectId, elementPath, docLines, source, userId, baseLines) {
     if (!SafePath.isCleanPath(elementPath)) {
       throw new Errors.InvalidNameError('invalid element name')
     }
@@ -724,7 +735,8 @@ const upsertDocWithPath = wrapWithLock(
         docName,
         docLines,
         source,
-        userId
+        userId,
+        baseLines
       )
 
     return { doc, isNew, newFolders, folder }

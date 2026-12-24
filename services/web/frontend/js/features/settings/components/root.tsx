@@ -40,13 +40,7 @@ function SettingsPageRoot() {
   }, [])
 
   return (
-    <div className="container">
-      <OLRow>
-        <OLCol lg={{ span: 10, offset: 1 }} xl={{ span: 8, offset: 2 }}>
-          {isReady ? <SettingsPageContent /> : null}
-        </OLCol>
-      </OLRow>
-    </div>
+    <div className="container">{isReady ? <SettingsPageContent /> : null}</div>
   )
 }
 
@@ -64,11 +58,11 @@ function SettingsPageContent() {
           <ManagedAccountAlert />
           <EmailsSection />
           <SSOAlert />
-          <OLRow>
-            <OLCol lg={5}>
+          <OLRow className="gx-lg-5">
+            <OLCol lg={6}>
               <AccountInfoSection />
             </OLCol>
-            <OLCol lg={{ span: 5, offset: 1 }} className="mt-4 mt-lg-0">
+            <OLCol lg={6} className="mt-4 mt-lg-0">
               <PasswordSection />
             </OLCol>
           </OLRow>

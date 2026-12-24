@@ -268,8 +268,10 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: .yarn/cache
-          key: yarn-cache-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
-          restore-keys: yarn-cache-${{ runner.os }}-
+          # one key per job: each job installs a different part of the
+          # dependencies, and only the first job to finish saves a key
+          key: yarn-web-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-web-${{ runner.os }}-
 
       - name: Install dependencies
         run: yarn workspaces focus @overleaf/web
@@ -278,39 +280,32 @@ jobs:
       - name: Generate editor parsers
         run: yarn workspace @overleaf/web run lezer-latex:generate
 
-      # Upstream's public repository leaves out some private modules, and the
-      # extended Community Edition (CEP) is not type-clean, so the full type
-      # check always reports errors. Fail only on type errors in files changed
-      # since the last passing run (or since the upstream base when there is
-      # none, or every job was asked for), counting CEP's own files as upstream.
-      - name: Type-check changed files
+      # Runs beside the tests; "Type-check changed files" reads the result
+      - name: Start the type check
+        id: type_check
         working-directory: services/web
-        env:
-          # yu-i-i/overleaf-cep v6.3.0-ext-v5.1; update when merging a newer release
-          CEP_BASE: 738bebb743e6ea8f579a1860e1de1fbfc292f505
-          BASE: ${{ needs.changes.outputs.base }}
         run: |
-          base="${BASE:-upstream-base}"
-          if git merge-base --is-ancestor "$base" "$CEP_BASE" 2>/dev/null &&
-            git merge-base --is-ancestor "$CEP_BASE" HEAD 2>/dev/null; then
-            base="$CEP_BASE"
-          fi
-          yarn tsc --noEmit --pretty false > "$RUNNER_TEMP/tsc.log" || true
-          echo "$(grep -c 'error TS' "$RUNNER_TEMP/tsc.log" || true) type errors in total"
-          git diff --name-only "$base"...HEAD -- . | sed -e 's#^services/web/##' -e '/^$/d' > "$RUNNER_TEMP/changed.txt"
-          grep 'error TS' "$RUNNER_TEMP/tsc.log" \
-            | grep -vE "error TS2307: Cannot find module '([^']*/(modules|stories)/|@wf/|@modules/|[^']*webpack\.config\.dev')" \
-            | grep -F -f "$RUNNER_TEMP/changed.txt" > "$RUNNER_TEMP/errors.txt" || true
-          if [ -s "$RUNNER_TEMP/errors.txt" ]; then
-            cat "$RUNNER_TEMP/errors.txt"
-            exit 1
-          fi
-          echo "No type errors in changed files"
+          (
+            code=0
+            yarn tsc --noEmit --pretty false > "$RUNNER_TEMP/tsc.log" 2>&1 || code=$?
+            echo "$code" > "$RUNNER_TEMP/tsc.exit"
+          ) &
+
+      # The conversion pilot's worker runs Poppler's command-line tools, which
+      # the server image installs (server-ce/Dockerfile-base). Also installs
+      # beside the tests; "Wait for Poppler" reads the result.
+      - name: Start installing Poppler for the conversion pilot
+        run: |
+          (
+            code=0
+            { sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils; } || code=$?
+            echo "$code" > "$RUNNER_TEMP/poppler.exit"
+          ) > "$RUNNER_TEMP/poppler.log" 2>&1 &
 
       # The upstream repository does not publish its ESLint, Stylelint or
       # Prettier configuration, so linting is not part of CI yet.
 
-      - name: Unit tests (rebranded backend code, compile queue, personal dictionary, editor feature flags, chat message author, password reset page, static files for a closed response, folder ZIP download, my snippets, editor settings, Google sign-in)
+      - name: Unit tests (rebranded backend code, compile queue, personal dictionary, editor feature flags, chat message author, password reset page, static files for a closed response, folder ZIP download, my snippets, editor settings, Google sign-in, git push)
         working-directory: services/web
         run: >
           yarn vitest run --project=Parallel
@@ -324,6 +319,11 @@ jobs:
           test/unit/src/Spelling
           test/unit/src/Downloads/ProjectDownloadsController.test.mjs
           test/unit/src/Tags
+          test/unit/src/Chat/ChatApiHandler.test.mjs
+          test/unit/src/Collaborators/CollaboratorsHandler.test.mjs
+          test/unit/src/Project/ProjectDeleter.test.mjs
+          test/unit/src/ThirdPartyDataStore/UpdateMerger.test.mjs
+          test/unit/src/User/UserUpdater.test.mjs
           modules/admin-tools/test/unit/src/UserListController.test.mjs
           modules/admin-tools/test/unit/src/UserListSearch.test.mjs
           modules/retention/test/unit/src/Retention.test.mjs
@@ -359,6 +359,7 @@ jobs:
           test/unit/src/PasswordReset/PasswordResetController.test.mjs
           test/unit/src/Downloads/ProjectFolderZip.test.mjs
           modules/my-snippets/test/unit
+          modules/git-bridge/test/unit/src/GitBridgeHandler.test.mjs
 
       - name: Frontend tests (compile errors, stale PDF banner, SyncTeX paths, spelling, unsaved changes, session ended, focus mode, command palette, chat edit and delete, word count, right-to-left file names)
         working-directory: services/web
@@ -399,7 +400,7 @@ jobs:
           test/unit/src/Compile/CompileController.test.mjs
           --testNamePattern '^CompileController (compile|stopCompile) '
 
-      - name: Unit tests (editor waiting room against Redis, storage, source code, retention, logo, chapter compile, report a problem, download for arXiv, handwriting)
+      - name: Unit tests (editor waiting room against Redis, storage, source code, retention, logo, chapter compile, report a problem, download for arXiv, handwriting, admin capacity readings)
         working-directory: services/web
         env:
           TEST_REDIS_HOST: localhost
@@ -414,20 +415,15 @@ jobs:
           modules/support
           modules/arxiv-export
           modules/handwriting-input
-
-      - name: Unit tests (admin capacity readings, ages and stale states)
-        working-directory: services/web
-        run: >
-          yarn vitest run --project=Parallel
           modules/admin-tools/test/unit/src
           test/unit/src/Compile/CompileTelemetry.test.mjs
 
-      # The conversion pilot's worker runs Poppler's command-line tools, which
-      # the server image installs (server-ce/Dockerfile-base)
-      - name: Install Poppler for the conversion pilot
+      - name: Wait for Poppler
+        timeout-minutes: 5
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends poppler-utils
+          until [ -s "$RUNNER_TEMP/poppler.exit" ]; do sleep 1; done
+          cat "$RUNNER_TEMP/poppler.log"
+          exit "$(cat "$RUNNER_TEMP/poppler.exit")"
 
       - name: Conversion pilot worker tests (page routing, limits, isolation, recognizer protocol)
         run: |
@@ -452,13 +448,8 @@ jobs:
           modules/conversion-pilot/test/frontend/conversion-review.test.tsx
           modules/conversion-pilot/test/frontend/conversion-menu.test.tsx
 
-      - name: Unit tests (chapter option in the compile controller)
-        working-directory: services/web
-        run: >
-          yarn vitest run --project=Parallel
-          test/unit/src/Compile/CompileController.test.mjs
-          -t "chapter"
-
+      # template-gallery-search.test.tsx (#350) and search-spaces.test.tsx (#349)
+      # were removed when those branches deferred search-box changes to #344.
       - name: Frontend tests (dialogs, sharing, uploads, tags, toolbars, phone layout, connection, compile log, visual tables, moved files)
         working-directory: services/web
         env:
@@ -529,13 +520,22 @@ jobs:
           modules/insert-plot/test/frontend/plot-code.test.ts
           modules/paste-table/test/frontend/spreadsheet-table.test.ts
           modules/storage-quota/test/frontend/format-size.test.ts
-          modules/template-gallery/test/frontend/template-gallery-search.test.tsx
           test/frontend/features/project-list/components/modals/tag-modals.test.tsx
           test/frontend/features/project-list/components/new-project-button/modal-content-new-project-form.test.tsx
-          test/frontend/features/project-list/components/search-spaces.test.tsx
           test/frontend/features/source-editor/extensions/cursor-highlights.test.ts
           test/frontend/features/source-editor/extensions/visual/paste-html.test.ts
           test/frontend/features/source-editor/languages/latex/latex-linter.test.ts
+          modules/full-project-search/test/frontend/util/replace-all.test.ts
+          modules/selected-word-count/test/frontend/utils/count-words-in-selection.test.ts
+          test/frontend/features/chat/components/chat.test.tsx
+          test/frontend/features/chat/components/message-input.test.tsx
+          test/frontend/features/chat/context/chat-context.test.tsx
+          test/frontend/features/chat/util/message-list-utils.test.tsx
+          test/frontend/features/project-list/components/color-picker.test.tsx
+          test/frontend/features/project-list/components/system-messages.test.tsx
+          test/frontend/features/source-editor/extensions/realtime.test.ts
+          test/frontend/features/source-editor/extensions/spelling/spellchecker.test.ts
+          test/frontend/features/word-count-modal/utils/count-words-in-file.test.ts
 
       - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PUT and DELETE as POST, replace in project search, file tree filter, download for arXiv, handwriting, paste spreadsheet as table, tidy .bib file, paste image, equation editor, figure alt text, accessible PDF, .bib folding, \ref in another file, citation details, folder download, whole-document outline, insert plot, commutative diagram, tidy indentation, my snippets, Shift-click selection, project search file filter, copy file path, line numbers and wrapping settings)
         working-directory: services/web
@@ -549,6 +549,9 @@ jobs:
           test/frontend/features/project-list/components/project-list-root.test.tsx
           test/frontend/features/project-list/components/welcome-message.test.tsx
           test/frontend/features/project-list/components/table/project-list-table.test.tsx
+          test/frontend/features/project-list/components/new-project-button/import-from-overleaf-modal.test.tsx
+          test/frontend/features/project-list/components/new-project-button/import-projects-modal.test.tsx
+          test/frontend/features/project-list/unit/project-zips.test.ts
           modules/ask-ai/test/frontend/open-assistant.test.ts
           modules/page-setup/test/frontend/preamble.test.ts
           modules/iitmandi-logo/test/frontend/logo-insertion.test.ts
@@ -592,6 +595,73 @@ jobs:
           modules/my-snippets/test/frontend/my-snippets.test.tsx
           test/frontend/features/source-editor/extensions/line-settings.test.ts
 
+      - name: Frontend tests (people list, storage meter, MathJax, tag colours, comments, table edits, editor extensions, label completions, word count macros)
+        working-directory: services/web
+        env:
+          NODE_ENV: test
+          TZ: GMT
+        run: >
+          yarn mocha --timeout 5000 --exit
+          --extension js,jsx,mjs,ts,tsx
+          --require test/frontend/bootstrap.js
+          modules/admin-tools/test/frontend/people-page.test.tsx
+          modules/storage-quota/test/frontend/storage-meter.test.tsx
+          test/frontend/features/mathjax/load-mathjax.test.ts
+          test/frontend/features/project-list/components/modals/tag-colours.test.tsx
+          test/frontend/features/review-panel/context/threads-context.test.tsx
+          test/frontend/features/source-editor/components/table-document-changes.test.tsx
+          test/frontend/features/source-editor/extensions/command-tooltip.test.ts
+          test/frontend/features/source-editor/extensions/insert-symbol.test.ts
+          test/frontend/features/source-editor/extensions/list-indent.test.ts
+          test/frontend/features/source-editor/extensions/ranges.test.ts
+          test/frontend/features/source-editor/extensions/search.test.ts
+          test/frontend/features/source-editor/extensions/section-heading-level.test.ts
+          test/frontend/features/source-editor/extensions/tracked-changes-limit.test.ts
+          test/frontend/features/source-editor/extensions/visual-list-enter.test.ts
+          test/frontend/features/source-editor/extensions/visual/click-out-of-widget.test.ts
+          test/frontend/features/source-editor/extensions/visual/current-atomic-ranges.test.ts
+          test/frontend/features/source-editor/extensions/visual/nested-headings.test.ts
+          test/frontend/features/source-editor/languages/latex/completions/labels.test.ts
+          test/frontend/features/word-count-modal/utils/simple-macro.test.ts
+
+      # Upstream's public repository leaves out some private modules, and the
+      # extended Community Edition (CEP) is not type-clean, so the full type
+      # check always reports errors. Fail only on type errors in files changed
+      # since the last passing run (or since the upstream base when there is
+      # none, or every job was asked for), counting CEP's own files as upstream.
+      - name: Type-check changed files
+        if: ${{ !cancelled() && steps.type_check.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: services/web
+        env:
+          # yu-i-i/overleaf-cep v6.3.0-ext-v5.1; update when merging a newer release
+          CEP_BASE: 738bebb743e6ea8f579a1860e1de1fbfc292f505
+          BASE: ${{ needs.changes.outputs.base }}
+        run: |
+          base="${BASE:-upstream-base}"
+          if git merge-base --is-ancestor "$base" "$CEP_BASE" 2>/dev/null &&
+            git merge-base --is-ancestor "$CEP_BASE" HEAD 2>/dev/null; then
+            base="$CEP_BASE"
+          fi
+          until [ -s "$RUNNER_TEMP/tsc.exit" ]; do sleep 1; done
+          code=$(cat "$RUNNER_TEMP/tsc.exit")
+          # 1 and 2 mean type errors; anything else, or no error listed, is a crash
+          if [ "$code" -gt 2 ] || { [ "$code" -ne 0 ] && ! grep -q 'error TS' "$RUNNER_TEMP/tsc.log"; }; then
+            cat "$RUNNER_TEMP/tsc.log"
+            echo "::error::The type check stopped with exit code $code."
+            exit 1
+          fi
+          echo "$(grep -c 'error TS' "$RUNNER_TEMP/tsc.log" || true) type errors in total"
+          git diff --name-only "$base"...HEAD -- . | sed -e 's#^services/web/##' -e '/^$/d' > "$RUNNER_TEMP/changed.txt"
+          grep 'error TS' "$RUNNER_TEMP/tsc.log" \
+            | grep -vE "error TS2307: Cannot find module '([^']*/(modules|stories)/|@wf/|@modules/|[^']*webpack\.config\.dev')" \
+            | grep -F -f "$RUNNER_TEMP/changed.txt" > "$RUNNER_TEMP/errors.txt" || true
+          if [ -s "$RUNNER_TEMP/errors.txt" ]; then
+            cat "$RUNNER_TEMP/errors.txt"
+            exit 1
+          fi
+          echo "No type errors in changed files"
+
   clsi:
     name: Compile service
     needs: changes
@@ -609,8 +679,8 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: .yarn/cache
-          key: yarn-cache-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
-          restore-keys: yarn-cache-${{ runner.os }}-
+          key: yarn-clsi-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-clsi-${{ runner.os }}-
 
       - name: Install dependencies
         run: yarn workspaces focus @overleaf/clsi
@@ -649,7 +719,7 @@ jobs:
           TEXLIVE_IMAGE_USER="$(id -u):$(id -g)" \
           SANDBOXED_COMPILES_HOST_DIR_COMPILES="$PWD/compiles" \
           LOG_LEVEL=warn \
-          yarn vitest run test/docker
+          yarn vitest run test/docker --maxConcurrency=2
 
   git-bridge:
     name: Git bridge

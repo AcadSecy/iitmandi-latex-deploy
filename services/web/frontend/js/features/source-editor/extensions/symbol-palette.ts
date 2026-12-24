@@ -1,5 +1,5 @@
 import { ViewPlugin } from '@codemirror/view'
-import { EditorSelection } from '@codemirror/state'
+import { insertSymbol } from '../utils/insert-symbol'
 
 /**
  * A custom extension that listens for an `editor:insert-symbol` event and inserts the given content into the document.
@@ -11,20 +11,9 @@ export const symbolPalette = () => {
 
       view.focus()
 
-      const spec = view.state.changeByRange(range => {
-        const changeSet = view.state.changes([
-          {
-            from: range.from,
-            to: range.to,
-            insert: symbol.command,
-          },
-        ])
-
-        return {
-          range: EditorSelection.cursor(changeSet.mapPos(range.to, 1)),
-          changes: changeSet,
-        }
-      })
+      const spec = view.state.changeByRange(range =>
+        insertSymbol(view.state, range, symbol.command)
+      )
 
       view.dispatch(spec, {
         scrollIntoView: true,

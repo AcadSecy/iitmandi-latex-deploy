@@ -1,5 +1,6 @@
 import { Text } from '@codemirror/state'
 import { RegExpCursor, SearchCursor, SearchQuery } from '@codemirror/search'
+import { removeUnsupportedCharacters } from '@/features/source-editor/extensions/filter-characters'
 import { categorizer, regexpWordTest, stringWordTest } from './search'
 
 export type Replacement = { from: number; to: number; insert: string }
@@ -38,6 +39,14 @@ export const expandReplacement = (replace: string, match: RegExpExecArray) =>
   })
 
 /**
+ * The text as the editor would take it. A file that is not open in the editor
+ * is changed without it, and the server disconnects everyone who has the file
+ * open when its copy differs from the sender's.
+ */
+const toDocumentText = (text: string) =>
+  removeUnsupportedCharacters(text.replace(/\r\n?/g, '\n'))
+
+/**
  * Every match of the query in the content, with the text that replaces it.
  * Matching is the same as in the project search results: case, whole word
  * and regular expression options included.
@@ -62,15 +71,16 @@ export const findReplacements = (
     })
     while (!cursor.next().done) {
       const { from, to, match } = cursor.value
-      replacements.push({
-        from,
-        to,
-        insert: expandReplacement(unquoted, match),
-      })
+      const insert = toDocumentText(expandReplacement(unquoted, match))
+      if (from === to && insert === '') {
+        continue
+      }
+      replacements.push({ from, to, insert })
     }
     return replacements
   }
 
+  const insert = toDocumentText(replace)
   const cursor = new SearchCursor(
     text,
     query.search,
@@ -81,7 +91,10 @@ export const findReplacements = (
   )
   while (!cursor.next().done) {
     const { from, to } = cursor.value
-    replacements.push({ from, to, insert: replace })
+    if (from === to && insert === '') {
+      continue
+    }
+    replacements.push({ from, to, insert })
   }
   return replacements
 }

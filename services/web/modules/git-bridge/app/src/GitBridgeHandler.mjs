@@ -1,12 +1,16 @@
 // Helper functions used by GitBridgeController.
 
-import path from 'path'
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import fsPromises from 'node:fs/promises'
+import path from 'node:path'
+import { pipeline } from 'node:stream/promises'
 import settings from '@overleaf/settings'
 import logger from '@overleaf/logger'
-import { fetchJson } from '@overleaf/fetch-utils'
-import { fetchStream } from '@overleaf/fetch-utils'
+import { fetchJson, fetchStream, fetchString } from '@overleaf/fetch-utils'
 
 import ProjectEntityHandler from '../../../../app/src/Features/Project/ProjectEntityHandler.mjs'
+import SafePath from '../../../../app/src/Features/Project/SafePath.mjs'
 import UpdateMerger from '../../../../app/src/Features/ThirdPartyDataStore/UpdateMerger.mjs'
 
 const PROJECT_HISTORY = settings.apis.project_history.url
@@ -27,14 +31,92 @@ function validateFileName(fileName) {
 
 // if normalized path is not acceptable: error
 // if normalized path differs from original: suggest rename
+// if the project can't hold a file of this name: suggest rename
 // otherwise the filename is valid
   if (!normalized) {
     return { file: fileName, state: 'error' }
+  }
+  if (!SafePath.isCleanPath(normalized)) {
+    const cleanFile = normalized.split('/').map(SafePath.clean).join('/')
+    return SafePath.isCleanPath(cleanFile)
+      ? { file: fileName, cleanFile }
+      : { file: fileName, state: 'error' }
   }
   if (normalized !== fileName) {
     return { file: fileName, cleanFile: normalized }
   }
   return null
+}
+
+function getSnapshot(projectId, version) {
+  return fetchJson(`${PROJECT_HISTORY}/project/${projectId}/version/${version}`)
+}
+
+// The hash that Git and the history give to a file with this content
+function gitHash(content) {
+  const data = Buffer.from(content)
+  return crypto
+    .createHash('sha1')
+    .update(`blob ${data.length}\0`)
+    .update(data)
+    .digest('hex')
+}
+
+function hashInSnapshot(file) {
+  if (!file?.data) return null
+  return file.data.content != null
+    ? gitHash(file.data.content)
+    : file.data.hash
+}
+
+async function getTextInSnapshot(projectId, version, snapshot, name) {
+  const data = snapshot.files?.[name]?.data
+  if (!data) return ''
+  if (data.content != null) return data.content
+  const content = await fetchString(
+    `${PROJECT_HISTORY}/project/${projectId}/version/${version}/${encodeURIComponent(name)}`
+  )
+  // A file that was binary in the base snapshot has no text to merge from
+  return content.includes('\0') ? '' : content
+}
+
+// Download all the changed files before anything changes in the project, so a
+// download that fails doesn't leave it half updated, and other people have
+// less time to type between the check of the version and the update.
+async function downloadFiles(update, folder) {
+  const downloads = new Map()
+  for (const [index, { name, url }] of update.entries()) {
+    if (!url) continue
+    const fsPath = path.join(folder, String(index))
+    await pipeline(await fetchStream(url), fs.createWriteStream(fsPath))
+    const content = await fsPromises.readFile(fsPath)
+    downloads.set(name, {
+      fsPath,
+      // a document is stored with \n at the end of its lines
+      hashes: [
+        gitHash(content),
+        gitHash(content.toString('utf8').replace(/\r\n?/g, '\n')),
+      ],
+    })
+  }
+  return downloads
+}
+
+// Whether the project holds something that the push doesn't: what other
+// people typed, added, renamed or deleted while the push went on.
+function hasOtherChanges({ update, downloads, before, after }) {
+  const files = after.files || {}
+  const pushed = new Set(update.map(file => file.name))
+  if (Object.keys(files).some(name => files[name]?.data && !pushed.has(name))) {
+    return true
+  }
+  return update.some(({ name }) => {
+    const hash = hashInSnapshot(files[name])
+    const download = downloads.get(name)
+    return download
+      ? !download.hashes.includes(hash)
+      : hash !== hashInSnapshot(before.files?.[name])
+  })
 }
 
 // Push update to Overleaf.
@@ -44,7 +126,9 @@ function validateFileName(fileName) {
 // Any existing entities whose paths are not present in update must be deleted.
 // Note: entity paths returned by ProjectEntityHandler include a leading '/'
 
-async function pushUpdate(projectId, update, postbackUrl, userId) {
+// baseVersion is the version of the project that the push was made from.
+
+async function pushUpdate(projectId, update, postbackUrl, userId, baseVersion) {
 
   const invalidFiles = []
 
@@ -58,36 +142,91 @@ async function pushUpdate(projectId, update, postbackUrl, userId) {
     return
   }
 
+  const downloadFolder = path.join(
+    settings.path.dumpFolder,
+    `${projectId}_${crypto.randomUUID()}_git-push`
+  )
+
   try {
-    const { docs, files } = await ProjectEntityHandler.promises.getAllEntities(projectId)
+    await fsPromises.mkdir(downloadFolder, { recursive: true })
+    const before = await getSnapshot(projectId, baseVersion)
+    const downloads = await downloadFiles(update, downloadFolder)
 
-    const entityPaths = [...docs.map(d => d.path), ...files.map(f => f.path)]
-    // prepend '/', paths in the entities have it
-    const pathsInUpdate = new Set(update.map(f => '/' + f.name))
+    await applyUpdate({
+      projectId, update, userId, baseVersion, before, downloads
+    })
 
-    // Entities present in the project but missing in the update must be deleted
-    const deletedPaths = entityPaths.filter(p => !pathsInUpdate.has(p))
+    const { version } = await fetchJson(`${PROJECT_HISTORY}/project/${projectId}/version`)
+    const after = await getSnapshot(projectId, version)
 
-    for (const path of deletedPaths) {
-      await UpdateMerger.promises.deleteUpdate(userId, projectId, path, 'git-bridge')
-    }
-
-    // Apply file updates received from git-bridge
-    for (const file of update) {
-      if (!file.url) continue
-
-      const stream = await fetchStream(file.url)
-      const fileName = '/' + file.name
-      await UpdateMerger.promises.mergeUpdate(userId, projectId, fileName, stream, 'git-bridge')
-    }
+    // git-bridge asks for the versions after the one it gets here. With other
+    // changes in the project, it has to see this version as a new one, so that
+    // the next pull brings them.
+    const latestVerId =
+      version > baseVersion && hasOtherChanges({ update, downloads, before, after })
+        ? version - 1
+        : version
+    await postback(postbackUrl, { code: 'upToDate', latestVerId })
 
   } catch (err) {
     await postback(postbackUrl, { code: 'error' })
     throw err
+  } finally {
+    await fsPromises.rm(downloadFolder, { recursive: true, force: true })
+      .catch(err => logger.warn({ err, projectId }, 'error deleting downloads of a push'))
+  }
+}
+
+async function applyUpdate({
+  projectId, update, userId, baseVersion, before, downloads
+}) {
+  const { docs, files, folders } =
+    await ProjectEntityHandler.promises.getAllEntities(projectId)
+
+  const entityPaths = [...docs.map(d => d.path), ...files.map(f => f.path)]
+  // prepend '/', paths in the entities have it
+  const pathsInUpdate = new Set(update.map(f => '/' + f.name))
+
+  // Entities that were there when the push was made and are missing in the
+  // update must be deleted. What others added since then stays.
+  const deletedPaths = entityPaths.filter(
+    p => !pathsInUpdate.has(p) && before.files?.[p.slice(1)]?.data
+  )
+  const deletedPathSet = new Set(deletedPaths)
+  const keptPaths = entityPaths.filter(p => !deletedPathSet.has(p))
+
+  for (const path of deletedPaths) {
+    await UpdateMerger.promises.deleteUpdate(userId, projectId, path, 'git-bridge')
   }
 
-  const { version } = await fetchJson(`${PROJECT_HISTORY}/project/${projectId}/version`)
-  await postback(postbackUrl, { code: 'upToDate', latestVerId: version })
+  // Remove an empty folder in the place of a file of the update, but keep it
+  // if another person added a file inside it meanwhile
+  const keptFolders = new Set()
+  for (const { path } of folders) {
+    if (!pathsInUpdate.has(path)) continue
+    if (keptPaths.some(p => p.startsWith(path + '/'))) {
+      keptFolders.add(path)
+      continue
+    }
+    await UpdateMerger.promises.deleteUpdate(userId, projectId, path, 'git-bridge')
+  }
+
+  // Apply file updates received from git-bridge
+  for (const [name, { fsPath }] of downloads) {
+    if (keptFolders.has('/' + name)) continue
+    const isDoc = docs.some(d => d.path === '/' + name)
+    const baseText = isDoc
+      ? await getTextInSnapshot(projectId, baseVersion, before, name)
+      : undefined
+    await UpdateMerger.promises.mergeUpdate(
+      userId,
+      projectId,
+      '/' + name,
+      fs.createReadStream(fsPath),
+      'git-bridge',
+      baseText
+    )
+  }
 }
 
 /*

@@ -5,6 +5,20 @@ import type {
 
 // latexmk runs with -jobname=output, so this is the main file's .bbl
 const COMPILED_BBL = 'output.bbl'
+// a bibliography per chapter, an index, a glossary or a list of symbols, which
+// arXiv does not make either
+const COMPILED_LIST = /\.(acr|bbl|gls|ind|nls|sls)$/i
+// What LaTeX or the compile service writes itself; any other output.* file
+// can be a custom glossary made with \newglossary.
+const LATEX_OUTPUT =
+  /\.(acn|alg|aux|bcf|blg|brf|cb2?|chapter|dvi|fdb_latexmk|fls|glg|glo|idx|ilg|ist|loa|lof|log|lol|lot|maf|mtc\d*|nav|nlg|nlo|out|pdf|pre|ps|run\.xml|slg|snm|stderr|stdout|synctex.*|tdo|thm|toc|vrb|w18|xdv|xdy|zip)$/i
+
+function isCompiledList(path: string) {
+  return (
+    COMPILED_LIST.test(path) ||
+    (path.startsWith('output.') && !LATEX_OUTPUT.test(path))
+  )
+}
 
 export type ArxivBuild = {
   buildId: string
@@ -13,20 +27,22 @@ export type ArxivBuild = {
 }
 
 /**
- * The .bbl of the latest successful compile, if it made one. The file list
- * is the latest compile's, whatever its result, while the PDF stays from the
- * latest successful one: their builds match only when that is the latest.
+ * The files of the latest successful compile that arXiv does not make: the
+ * main file's .bbl first, if there is one. The file list is the latest
+ * compile's, whatever its result, while the PDF stays from the latest
+ * successful one: their builds match only when that is the latest.
  */
-export function findCompiledBbl(
+export function findCompiledLists(
   pdfFile: Record<string, any> | null | undefined,
   fileList: PdfFileDataList | undefined
-): PdfFileData | undefined {
+): PdfFileData[] {
   if (!pdfFile || pdfFile.partial || !fileList) {
-    return undefined
+    return []
   }
-  return [...fileList.top, ...fileList.other].find(
-    file => file.path === COMPILED_BBL && file.build === pdfFile.build
-  )
+  const isBbl = (file: PdfFileData) => Number(file.path === COMPILED_BBL)
+  return [...fileList.top, ...fileList.other]
+    .filter(file => file.build === pdfFile.build && isCompiledList(file.path))
+    .sort((a, b) => isBbl(b) - isBbl(a))
 }
 
 /**

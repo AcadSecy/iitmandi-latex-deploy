@@ -10,8 +10,9 @@ import { beforeEach, describe, it, vi } from 'vitest'
  * Full docs: https://github.com/decaffeinate/decaffeinate/blob/master/docs/suggestions.md
  */
 import sinon from 'sinon'
-import { EventEmitter } from 'node:events'
-import { PassThrough } from 'node:stream'
+import { PassThrough, Readable } from 'node:stream'
+import { text } from 'node:stream/consumers'
+import { promisify } from 'node:util'
 const modulePath =
   '../../../../app/src/Features/Downloads/ProjectZipStreamManager.mjs'
 
@@ -26,6 +27,7 @@ describe('ProjectZipStreamManager', function () {
     ctx.logger = {
       error: sinon.stub(),
       info: sinon.stub(),
+      warn: sinon.stub(),
       debug: sinon.stub(),
     }
 
@@ -245,10 +247,10 @@ describe('ProjectZipStreamManager', function () {
       beforeEach(function (ctx) {
         ctx.ProjectZipStreamManager.addAllDocsToArchive = sinon
           .stub()
-          .callsArg(2)
+          .callsArg(3)
         ctx.ProjectZipStreamManager.addAllFilesToArchive = sinon
           .stub()
-          .callsArg(2)
+          .callsArg(3)
         ctx.archive.finalize = sinon.stub()
         return ctx.ProjectZipStreamManager.createZipStreamForProject(
           ctx.project_id,
@@ -289,16 +291,20 @@ describe('ProjectZipStreamManager', function () {
       it('should finalise the stream', function (ctx) {
         return ctx.archive.finalize.called.should.equal(true)
       })
+
+      it('should add nothing else to the zip', function (ctx) {
+        ctx.archive.append.should.not.have.been.called
+      })
     })
 
     describe('with an error adding docs', function () {
       beforeEach(function (ctx) {
         ctx.ProjectZipStreamManager.addAllDocsToArchive = sinon
           .stub()
-          .callsArgWith(2, new Error('something went wrong'))
+          .callsArgWith(3, new Error('something went wrong'))
         ctx.ProjectZipStreamManager.addAllFilesToArchive = sinon
           .stub()
-          .callsArg(2)
+          .callsArg(3)
         ctx.archive.finalize = sinon.stub()
         ctx.ProjectZipStreamManager.createZipStreamForProject(
           ctx.project_id,
@@ -323,16 +329,24 @@ describe('ProjectZipStreamManager', function () {
         )
         return ctx.archive.finalize.called.should.equal(true)
       })
+
+      it('should say in the zip that the text files are missing', function (ctx) {
+        ctx.archive.append.should.have.been.calledOnceWith(
+          sinon.match('the text files'),
+          { name: 'Some files - not downloaded.txt' }
+        )
+        ctx.archive.append.calledBefore(ctx.archive.finalize).should.equal(true)
+      })
     })
 
     describe('with an error adding files', function () {
       beforeEach(function (ctx) {
         ctx.ProjectZipStreamManager.addAllDocsToArchive = sinon
           .stub()
-          .callsArg(2)
+          .callsArg(3)
         ctx.ProjectZipStreamManager.addAllFilesToArchive = sinon
           .stub()
-          .callsArgWith(2, new Error('something went wrong'))
+          .callsArgWith(3, new Error('something went wrong'))
         ctx.archive.finalize = sinon.stub()
         return ctx.ProjectZipStreamManager.createZipStreamForProject(
           ctx.project_id,
@@ -356,6 +370,32 @@ describe('ProjectZipStreamManager', function () {
           true
         )
         return ctx.archive.finalize.called.should.equal(true)
+      })
+    })
+
+    describe('with files that can not be read', function () {
+      beforeEach(function (ctx) {
+        ctx.ProjectZipStreamManager.addAllDocsToArchive = sinon
+          .stub()
+          .callsArg(3)
+        ctx.ProjectZipStreamManager.addAllFilesToArchive = sinon
+          .stub()
+          .callsArgWith(3, null, ['figs/a.png', 'b.pdf'])
+        ctx.archive.finalize = sinon.stub()
+        ctx.ProjectZipStreamManager.createZipStreamForProject(
+          ctx.project_id,
+          false,
+          123,
+          ctx.callback
+        )
+      })
+
+      it('should name them in the zip', function (ctx) {
+        ctx.archive.append.should.have.been.calledOnceWith(
+          sinon.match('figs/a.png\nb.pdf\n'),
+          { name: 'Some files - not downloaded.txt' }
+        )
+        ctx.archive.finalize.should.have.been.calledOnce
       })
     })
   })
@@ -414,7 +454,7 @@ describe('ProjectZipStreamManager', function () {
   })
 
   describe('addAllFilesToArchive', function () {
-    beforeEach(function (ctx) {
+    beforeEach(async function (ctx) {
       ctx.files = {
         '/image.png': {
           _id: 'file-id-1',
@@ -426,8 +466,8 @@ describe('ProjectZipStreamManager', function () {
         },
       }
       ctx.streams = {
-        abc: new EventEmitter(),
-        def: new EventEmitter(),
+        abc: Readable.from(['picture 1']),
+        def: Readable.from(['picture 2']),
       }
       ctx.ProjectEntityHandler.getAllFiles = sinon
         .stub()
@@ -440,15 +480,16 @@ describe('ProjectZipStreamManager', function () {
         return callback(null, { stream: ctx.streams[hash] })
       }
       sinon.spy(ctx.HistoryManager, 'requestBlobWithProjectId')
-      ctx.ProjectZipStreamManager.addAllFilesToArchive(
-        ctx.project_id,
-        ctx.archive,
-        ctx.callback
-      )
-      for (const hash in ctx.streams) {
-        const stream = ctx.streams[hash]
-        stream.emit('end')
-      }
+      ctx.archive.append = sinon.spy((stream, { name }) => {
+        ctx.added[name] = text(stream)
+      })
+      ctx.added = {}
+      ctx.addAllFiles = () =>
+        promisify(ctx.ProjectZipStreamManager.addAllFilesToArchive)(
+          ctx.project_id,
+          ctx.archive
+        )
+      ctx.missing = await ctx.addAllFiles()
     })
 
     it('should get the files for the project', function (ctx) {
@@ -467,14 +508,90 @@ describe('ProjectZipStreamManager', function () {
       }
     })
 
-    it('should add each file to the archive', function (ctx) {
-      for (let path in ctx.files) {
-        const file = ctx.files[path]
-        path = path.slice(1) // remove "/"
-        ctx.archive.append.should.have.been.calledWith(ctx.streams[file.hash], {
-          name: path,
-        })
-      }
+    it('should add each file to the archive', async function (ctx) {
+      Object.keys(ctx.added).should.have.members([
+        'image.png',
+        'folder/picture.png',
+      ])
+      ;(await ctx.added['image.png']).should.equal('picture 1')
+      ;(await ctx.added['folder/picture.png']).should.equal('picture 2')
+      ctx.missing.should.deep.equal([])
+    })
+
+    describe('when some files can not be read', function () {
+      beforeEach(function (ctx) {
+        ctx.added = {}
+        for (let i = 1; i <= 8; i++) {
+          ctx.files[`/ok-${i}.png`] = { _id: `ok-${i}`, hash: `ok-${i}` }
+        }
+      })
+
+      it('should add the others when one is not there', async function (ctx) {
+        ctx.HistoryManager.requestBlobWithProjectId = (_id, hash, callback) =>
+          hash === 'abc'
+            ? callback(new Error('not found'))
+            : callback(null, { stream: Readable.from([hash]) })
+
+        const missing = await ctx.addAllFiles()
+
+        missing.should.deep.equal(['image.png'])
+        Object.keys(ctx.added).should.have.length(9)
+      })
+
+      it('should add the others when one breaks off', async function (ctx) {
+        ctx.HistoryManager.requestBlobWithProjectId = (_id, hash, callback) => {
+          const stream = new PassThrough()
+          callback(null, { stream })
+          stream.write(hash)
+          if (hash === 'abc') {
+            setImmediate(() => stream.destroy(new Error('connection lost')))
+          } else {
+            stream.end()
+          }
+        }
+
+        const missing = await ctx.addAllFiles()
+
+        missing.should.deep.equal(['image.png'])
+        Object.keys(ctx.added).should.have.length(10)
+        ;(await ctx.added['ok-8.png']).should.equal('ok-8')
+      })
+
+      it('should add the others when one emits error and keeps writing', async function (ctx) {
+        ctx.HistoryManager.requestBlobWithProjectId = (_id, hash, callback) => {
+          const stream = new PassThrough()
+          callback(null, { stream })
+          stream.write(hash)
+          if (hash === 'abc') {
+            setImmediate(() => {
+              stream.emit('error', new Error('connection reset'))
+              stream.write('late chunk')
+              stream.end()
+            })
+          } else {
+            stream.end()
+          }
+        }
+
+        const missing = await ctx.addAllFiles()
+
+        missing.should.deep.equal(['image.png'])
+        Object.keys(ctx.added).should.have.length(10)
+        ;(await ctx.added['image.png']).should.equal('abc')
+        ;(await ctx.added['ok-8.png']).should.equal('ok-8')
+      })
+
+      it('should add the others when a file stream is missing', async function (ctx) {
+        ctx.HistoryManager.requestBlobWithProjectId = (_id, hash, callback) =>
+          hash === 'abc'
+            ? callback(null, {})
+            : callback(null, { stream: Readable.from([hash]) })
+
+        const missing = await ctx.addAllFiles()
+
+        missing.should.deep.equal(['image.png'])
+        Object.keys(ctx.added).should.have.length(9)
+      })
     })
   })
 })

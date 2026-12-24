@@ -1,4 +1,4 @@
-import { PassThrough } from 'node:stream'
+import { finished, PassThrough } from 'node:stream'
 import archiver from 'archiver'
 import async from 'async'
 import logger from '@overleaf/logger'
@@ -56,6 +56,56 @@ function nameInArchive(projectName, usedNames) {
   }
   usedNames.add(name.toLowerCase())
   return name
+}
+
+/**
+ * Adds all documents and files to the archive, and ends it. What can't be read
+ * does not stop the rest, and a text file in the ZIP says what is missing:
+ * someone may delete the project after downloading it.
+ */
+function fillArchive(projectId, archive, options) {
+  const missing = []
+  ProjectZipStreamManager.addAllDocsToArchive(
+    projectId,
+    archive,
+    options,
+    error => {
+      if (error) {
+        logger.error(
+          { err: error, projectId },
+          'error adding docs to zip stream'
+        )
+        missing.push('the text files (.tex, .bib and others)')
+      }
+      ProjectZipStreamManager.addAllFilesToArchive(
+        projectId,
+        archive,
+        options,
+        (error, missingFiles) => {
+          if (error) {
+            logger.error(
+              { err: error, projectId },
+              'error adding files to zip stream'
+            )
+            missing.push('the pictures and other uploaded files')
+          }
+          missing.push(...(missingFiles ?? []))
+          if (missing.length > 0) {
+            archive.append(
+              [
+                'These could not be added to the ZIP file. Please download it again later.',
+                '',
+                ...missing,
+                '',
+              ].join('\n'),
+              { name: 'Some files - not downloaded.txt' }
+            )
+          }
+          archive.finalize()
+        }
+      )
+    }
+  )
 }
 
 export default ProjectZipStreamManager = {
@@ -175,23 +225,7 @@ export default ProjectZipStreamManager = {
       )
     )
     callback(null, archive)
-    this.addAllDocsToArchive(projectId, archive, error => {
-      if (error) {
-        logger.error(
-          { err: error, projectId },
-          'error adding docs to zip stream'
-        )
-      }
-      this.addAllFilesToArchive(projectId, archive, error => {
-        if (error) {
-          logger.error(
-            { err: error, projectId },
-            'error adding files to zip stream'
-          )
-        }
-        archive.finalize()
-      })
-    })
+    fillArchive(projectId, archive, {})
   },
 
   /**
@@ -208,24 +242,7 @@ export default ProjectZipStreamManager = {
       )
     )
     callback(null, archive)
-    const options = { folderPath }
-    this.addAllDocsToArchive(projectId, archive, options, error => {
-      if (error) {
-        logger.error(
-          { err: error, projectId },
-          'error adding docs to folder zip stream'
-        )
-      }
-      this.addAllFilesToArchive(projectId, archive, options, error => {
-        if (error) {
-          logger.error(
-            { err: error, projectId },
-            'error adding files to folder zip stream'
-          )
-        }
-        archive.finalize()
-      })
-    })
+    fillArchive(projectId, archive, { folderPath })
   },
 
   addAllDocsToArchive(projectId, archive, options, callback) {
@@ -255,12 +272,16 @@ export default ProjectZipStreamManager = {
         if (error) {
           return callback(error)
         }
-        const { stream } = result
+        const stream = result?.stream
+        if (!stream) {
+          return callback(new Error('File stream unavailable'))
+        }
         callback(null, stream)
       }
     )
   },
 
+  /** Calls back with the names of the files that can't be read */
   addAllFilesToArchive(projectId, archive, options, callback) {
     if (typeof options === 'function') {
       callback = options
@@ -271,24 +292,41 @@ export default ProjectZipStreamManager = {
         return callback(error)
       }
       const entries = entriesInArchive(files, options.folderPath)
+      const missing = []
       const jobs = entries.map(([path, file]) => cb => {
+        const skipFile = error => {
+          logger.warn(
+            { err: error, projectId, fileId: file._id },
+            'something went wrong adding file to zip archive'
+          )
+          missing.push(path)
+          cb()
+        }
         ProjectZipStreamManager.getFileStream(
           projectId,
           file,
           (error, stream) => {
             if (error) {
-              logger.warn(
-                { err: error, projectId, fileId: file._id },
-                'something went wrong adding file to zip archive'
-              )
-              return cb(error)
+              return skipFile(error)
             }
-            archive.append(stream, { name: path })
-            stream.on('end', () => cb())
+            // An error in an entry would end the whole archive, so the archive
+            // reads from a stream that only ever ends
+            const entry = new PassThrough()
+            finished(stream, error => {
+              if (error) {
+                stream.unpipe(entry)
+                entry.end()
+                skipFile(error)
+              } else {
+                cb()
+              }
+            })
+            stream.pipe(entry)
+            archive.append(entry, { name: path })
           }
         )
       })
-      async.parallelLimit(jobs, 5, callback)
+      async.parallelLimit(jobs, 5, error => callback(error, missing))
     })
   },
 }

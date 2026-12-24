@@ -178,7 +178,8 @@ async function doCompile(request, stats, timings) {
   // reports the switch, so the web app can keep it and tell the user.
   const choice = await EngineDetector.chooseCompiler(
     Path.join(compileDir, request.rootResourcePath),
-    request.compiler
+    request.compiler,
+    compileDir
   )
   if (choice.compiler !== request.compiler) {
     request.engineSwitch = {

@@ -284,7 +284,6 @@ export default function FileTreeUploadDoc() {
         uppy.setState({ files: sortedFiles })
       }
 
-      setError(undefined)
       rejectDuplicateUploadDestinations(sortedFiles)
     }
 
@@ -304,17 +303,30 @@ export default function FileTreeUploadDoc() {
         autoProceed: false,
       })
       for (const file of droppedFiles.files) {
-        const fileId = uppy.addFile({
-          name: file.name,
-          type: file.type,
-          data: file,
-          source: 'Local',
-          isRemote: false,
-          meta: {
-            relativePath: (file as any).relativePath,
-            targetFolderId: droppedFiles.targetFolderId,
-          },
-        })
+        let fileId: string
+        try {
+          fileId = uppy.addFile({
+            name: file.name,
+            type: file.type,
+            data: file,
+            source: 'Local',
+            isRemote: false,
+            meta: {
+              relativePath: (file as any).relativePath,
+              targetFolderId: droppedFiles.targetFolderId,
+            },
+          })
+        } catch (err) {
+          if (
+            err &&
+            typeof err === 'object' &&
+            'isRestriction' in err &&
+            err.isRestriction
+          ) {
+            continue
+          }
+          throw err
+        }
         const uppyFile = uppy.getFile(fileId)
         uppy.setFileState(fileId, {
           xhrUpload: {

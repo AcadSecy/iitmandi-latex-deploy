@@ -62,7 +62,7 @@ describe('<ImportFromOverleafModal />', function () {
   it('states the upload limit from the settings', function () {
     renderModal()
 
-    screen.getByText('The .zip file can be at most 50 MB.')
+    screen.getByText('Each project’s .zip file can be at most 50 MB.')
   })
 
   it('leaves out the upload limit when none is set', function () {

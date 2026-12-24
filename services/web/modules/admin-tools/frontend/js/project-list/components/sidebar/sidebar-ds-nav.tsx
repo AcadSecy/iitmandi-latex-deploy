@@ -31,9 +31,11 @@ function SidebarDsNav() {
   const { containerRef, scrolledUp } = useScrolled()
 
   const { getUserNameById } = useUserIdentityContext()
-  const { projectsOwnerId } = useProjectListContext() 
+  const { projectsOwnerId } = useProjectListContext()
 
-  const ownerName = projectsOwnerId ? getUserNameById(projectsOwnerId) : t('all_users')
+  const ownerName = projectsOwnerId
+    ? getUserNameById(projectsOwnerId)
+    : t('all_users')
   const handleBack = () => {
     if (history.length > 1) {
       history.back()
@@ -78,14 +80,14 @@ function SidebarDsNav() {
           )}
         </div>
       </nav>
-      <div
+      <aside
         className={classnames(
           'ds-nav-sidebar-lower',
           scrolledUp && 'show-shadow'
         )}
       >
         <SidebarLowerSection showThemeToggle />
-      </div>
+      </aside>
       <div
         {...getHandleProps({
           style: {

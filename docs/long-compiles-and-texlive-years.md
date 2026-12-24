@@ -285,9 +285,21 @@ Host cache-retention/regeneration counts remain unknown. HTTP hashes showed
 193 unchanged / 12 changed-or-new after the small edit; identical content is not
 proof that a file was not regenerated. No timed-out real document was tested.
 
-Still open: the real 126-page thesis (owner consent pending), Institute amd64 and
-physical Pi runs (Track E's isolated window pending), production project counts
-per year, rollback timing and real-document cache reuse after a timeout.
+## Institute server check, 23 December 2026
+
+The maintainer compiled a 210-page thesis made from the template on the Institute
+server, on disposable copies of the live build `e65a0be839` with its limits:
+8 processors, 8 GB, 8 compile slots and one container per compile. These figures
+come from the maintainer's comment on issue #7, not from the scripts above.
+
+| Compile | Time |
+| --- | --- |
+| Whole document | 24.8 s, inside the 120 s limit |
+| One chapter | 7.6 to 12.2 s |
+
+Still open: two or three real theses from their owners (consent pending),
+physical Pi runs, production project counts per year, rollback timing and
+real-document cache reuse after a timeout.
 
 ## TeX Live 2025 versus 2026
 

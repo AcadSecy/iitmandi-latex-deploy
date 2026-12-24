@@ -13,6 +13,7 @@ import importOverleafModules from '../../../../../macros/import-overleaf-module.
 import { EditorView, ViewPlugin } from '@codemirror/view'
 import { visualKeymap } from './visual-keymap'
 import { mousedown, mouseDownEffect } from './selection'
+import { clickOutOfWidget } from './click-out-of-widget'
 import { forceParsing, syntaxTree } from '@codemirror/language'
 import { hasLanguageLoadedEffect } from '../language'
 import { restoreScrollPosition } from '../scroll-position'
@@ -20,6 +21,7 @@ import { listItemMarker } from './list-item-marker'
 import { pasteHtml } from './paste-html'
 import { commandTooltip } from '../command-tooltip'
 import { tableGeneratorTheme } from './table-generator'
+import { documentChanges } from '../../components/table-generator/document-changes'
 import { debugConsole } from '@/utils/debugging'
 import { getFileExtension } from '../../utils/file'
 
@@ -190,6 +192,7 @@ const sharedVisualExtensions = () => [
   visualTheme,
   visualHighlightStyle,
   mousedown,
+  clickOutOfWidget,
   scrollJumpAdjuster,
   showContentWhenParsed,
   EditorView.contentAttributes.of({ 'aria-label': 'Visual Editor editing' }),
@@ -203,6 +206,7 @@ const latexVisualExtensions = (): Extension => [
   commandTooltip,
   pasteHtml,
   tableGeneratorTheme,
+  documentChanges,
 ]
 
 // Returns the visual-mode extensions provided by a module for the active document

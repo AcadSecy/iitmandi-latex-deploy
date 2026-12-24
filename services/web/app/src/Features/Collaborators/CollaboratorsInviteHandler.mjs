@@ -48,6 +48,25 @@ const CollaboratorsInviteHandler = {
       .read()
   },
 
+  /**
+   * Take the notices about a project's open invitations off the project lists
+   * of the people invited. The invitations stay, in case it is restored.
+   */
+  async cancelInviteNotifications(projectId) {
+    const invites =
+      await CollaboratorsInviteGetter.promises.getAllInvites(projectId)
+    for (const { _id } of invites) {
+      try {
+        await CollaboratorsInviteHandler._tryCancelInviteNotification(_id)
+      } catch (err) {
+        logger.err(
+          { err, projectId, inviteId: _id },
+          'failed to cancel invite notification'
+        )
+      }
+    }
+  },
+
   async _sendMessages(projectId, sendingUser, invite) {
     const { email } = invite
     logger.debug(

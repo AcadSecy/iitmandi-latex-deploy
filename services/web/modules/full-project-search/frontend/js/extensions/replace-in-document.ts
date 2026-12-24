@@ -30,10 +30,15 @@ const replaceInDocument = (docId: string | undefined) =>
         // leave `replaced` unset: the file is reported as not changed
         return
       }
-      request.replaced = changes.length
       if (changes.length > 0) {
+        const before = view.state.doc
         view.dispatch({ changes, userEvent: 'input.replace.all' })
+        if (view.state.doc === before) {
+          // refused, such as with too many tracked changes
+          return
+        }
       }
+      request.replaced = changes.length
     }
 
     window.addEventListener(REPLACE_IN_DOCUMENT_EVENT, listener)

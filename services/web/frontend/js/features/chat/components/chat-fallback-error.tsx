@@ -5,9 +5,10 @@ import RailPanelHeader from '@/features/ide-react/components/rail/rail-panel-hea
 
 interface ChatFallbackErrorProps {
   reconnect?: () => void
+  notSent?: boolean
 }
 
-function ChatFallbackError({ reconnect }: ChatFallbackErrorProps) {
+function ChatFallbackError({ reconnect, notSent }: ChatFallbackErrorProps) {
   const { t } = useTranslation()
 
   return (
@@ -17,7 +18,10 @@ function ChatFallbackError({ reconnect }: ChatFallbackErrorProps) {
         <aside className="chat" aria-label={t('chat')}>
           <div className="chat-error">
             <div className="notification-list">
-              <Notification type="error" content={t('chat_error')} />
+              <Notification
+                type="error"
+                content={notSent ? t('chat_message_not_sent') : t('chat_error')}
+              />
             </div>
             {reconnect && (
               <p className="text-center">

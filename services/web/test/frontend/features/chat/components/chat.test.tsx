@@ -2,6 +2,7 @@ import { expect } from 'chai'
 import {
   fireEvent,
   screen,
+  waitFor,
   waitForElementToBeRemoved,
 } from '@testing-library/react'
 import fetchMock from 'fetch-mock'
@@ -82,6 +83,31 @@ describe('<ChatPane />', function () {
     await screen.findByText(
       'Start the conversation by saying hello or sharing an update'
     )
+  })
+
+  it('puts a message that could not be sent back in the box', async function () {
+    fetchMock.get(/messages/, testMessages)
+    fetchMock.post(/messages/, 500)
+
+    renderWithEditorContext(<ChatPane />, { user })
+    await screen.findByText('a message')
+
+    const box = () => screen.getByRole<HTMLTextAreaElement>('textbox')
+    fireEvent.change(box(), { target: { value: 'typed with care' } })
+    fireEvent.keyDown(box(), { key: 'Enter' })
+
+    await screen.findByText(/could not be sent/)
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await screen.findByText('a message')
+    expect(box().value).to.equal('typed with care')
+
+    // once it is sent, the box stays empty
+    fetchMock.removeRoutes()
+    fetchMock.get(/messages/, testMessages)
+    fetchMock.post(/messages/, 204)
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    await screen.findByText('typed with care', { selector: 'p' })
+    await waitFor(() => expect(box().value).to.equal(''))
   })
 
   it('a loading spinner is rendered while the messages are loading, then disappears', async function () {

@@ -55,4 +55,26 @@ describe('<MessageInput />', function () {
     fireEvent.click(input)
     expect(resetUnreadMessages).to.be.calledOnce
   })
+
+  it('keeps a message that is too long, and says why', function () {
+    render(
+      <MessageInput
+        sendMessage={sendMessage}
+        resetUnreadMessages={resetUnreadMessages}
+      />
+    )
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox')
+    const log = 'x'.repeat(10 * 1024 + 1)
+
+    fireEvent.change(input, { target: { value: log } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(sendMessage).not.to.be.called
+    expect(input.value).to.equal(log)
+    expect(screen.getByRole('alert').textContent).to.contain('10241')
+
+    fireEvent.change(input, { target: { value: log.slice(1) } })
+    expect(screen.queryByRole('alert')).to.be.null
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(sendMessage).to.be.calledOnce
+  })
 })
