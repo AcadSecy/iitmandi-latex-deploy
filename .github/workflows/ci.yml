@@ -391,6 +391,10 @@ jobs:
           test/frontend/features/pdf-preview/util/pdf-outline.test.ts
           test/frontend/features/source-editor/extensions/spelling
           test/frontend/features/ide-react/unit/editor/double-restore.test.ts
+          test/frontend/features/share-project-modal/utils/pasted-addresses.test.ts
+          test/frontend/features/source-editor/extensions/context-menu-remote.test.ts
+          test/frontend/features/source-editor/extensions/visual/click-on-title.test.ts
+          test/frontend/shared/hooks/use-debounce.test.ts
           test/frontend/features/ide-react/unit/editor/unsaved-snapshot.test.ts
           test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs-recovery.test.tsx
           test/frontend/features/ide-react/components/modals/force-disconnected.test.tsx
@@ -738,6 +742,7 @@ jobs:
         run: >
           yarn vitest run --config ./vitest.config.unit.cjs
           test/unit/js/BblManager.test.js
+          test/unit/js/ConversionManager.test.js
           test/unit/js/DockerRunner.test.js
           test/unit/js/LatexRunner.test.js
           test/unit/js/CompileManager.test.js
