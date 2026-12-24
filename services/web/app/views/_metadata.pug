@@ -14,10 +14,11 @@ else if typeof title == 'undefined'
 		content=settings.appName + ', ' + translate('online_latex_editor')
 	)
 else
-	title(translate='no')= translate(title) + ' - ' + settings.appName + ', ' + translate('online_latex_editor')
-	//- to do - not translate?
-	meta(name='twitter:title' content=translate(title))
-	meta(name='og:title' content=translate(title))
+	//- a title that is a name, like a project's, stays as it is: "share" is a name there and not a text to translate
+	- const titleText = titleIsName ? title : translate(title)
+	title(translate='no')= titleText + ' - ' + settings.appName + ', ' + translate('online_latex_editor')
+	meta(name='twitter:title' content=titleText)
+	meta(name='og:title' content=titleText)
 
 //- Description
 if metadata && metadata.description

@@ -1101,6 +1101,7 @@ const _ProjectController = {
 
       res.render(template, {
         title: project.name,
+        titleIsName: true,
         priority_title: true,
         bodyClasses: ['editor'],
         project_id: project._id,
