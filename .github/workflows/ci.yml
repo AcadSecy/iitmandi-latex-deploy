@@ -384,6 +384,7 @@ jobs:
           --extension js,jsx,mjs,ts,tsx
           --require test/frontend/bootstrap.js
           test/frontend/ide/human-readable-logs/human-readable-logs.test.js
+          test/frontend/ide/human-readable-logs/human-readable-logs-enhancements.test.ts
           test/frontend/ide/log-parser/logParserTests.js
           test/frontend/components/pdf-preview/pdf-failed-compile-banner.test.tsx
           test/frontend/features/pdf-preview/util/synctex-path.test.ts
