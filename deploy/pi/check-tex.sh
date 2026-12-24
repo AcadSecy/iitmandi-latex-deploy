@@ -121,12 +121,21 @@ for engine in xelatex lualatex; do
     'Termes {\libertinus Libertinus}' '\end{document}'
 done
 
-# Each compile starts afresh from the image, so LuaLaTeX needs the font index
-# built into it; without one it builds its own on every compile
-if ls "$(kpsewhich -var-value TEXMFSYSVAR)"/luatex-cache/generic/names/luaotfload-names.* > /dev/null 2>&1; then
-  echo "ok   lualatex: the image has its font index"
+# Each compile starts afresh from the image, with an empty TeX cache. LuaLaTeX
+# must take over the image's font index there (server-ce/config/latexmkrc);
+# otherwise it goes through every font on every compile
+texmfvar=$TEXMFVAR
+export TEXMFVAR=/var/lib/overleaf/tmp/check-font-index
+check_doc font-index lualatex "" "Hello" "a font is found by its name" \
+  '\documentclass{article}' '\usepackage{fontspec}' '\setmainfont{Libertinus Serif}' \
+  '\begin{document}' 'Hello' '\end{document}'
+export TEXMFVAR=$texmfvar
+if grep -q "Font names database loaded" "$ROOT/font-index-lualatex/output.log" &&
+  ! grep -q "Font names database not found" "$ROOT/font-index-lualatex/output.log"; then
+  echo "ok   lualatex: the compile uses the image's font index"
 else
-  echo "FAIL lualatex: no font index in the image, so every compile builds one"
+  echo "FAIL lualatex: the compile built a font index of its own"
+  grep "luaotfload | db" "$ROOT/font-index-lualatex/output.log"
   status=1
 fi
 
@@ -272,6 +281,64 @@ if [ -s "$dir/output.log" ]; then
   echo "ok   a compile after a failed one runs again and writes its log"
 else
   echo "FAIL a compile after a failed one did not run again"
+  tail -n 20 "$dir/build.log"
+  status=1
+fi
+
+# .eps figures with spaces and brackets in their names, and in the folder's name
+for engine in pdflatex lualatex xelatex; do
+  dir="$ROOT/eps-names-$engine"
+  mkdir -p "$dir/my figures"
+  for name in "figure one" "figure (2)"; do
+    printf '%s\n' '%!PS-Adobe-3.0 EPSF-3.0' '%%BoundingBox: 0 0 100 20' \
+      '/Helvetica findfont 12 scalefont setfont 2 5 moveto (FIGURE) show' 'showpage' > "$dir/my figures/$name.eps"
+  done
+  check_doc eps-names "$engine" "" FIGURE "the name of an .eps figure can have spaces and brackets" \
+    '\documentclass{article}' '\usepackage{graphicx}' '\begin{document}' \
+    '\includegraphics{my figures/figure one.eps}\includegraphics{my figures/figure (2)}' '\end{document}'
+done
+
+# memoize draws a changed figure on an extra page, which must not stay in the PDF
+memoize_doc() { # radius of the second circle
+  printf '%s\n' '\documentclass{article}' '\usepackage{tikz}' '\usepackage{memoize}' '\begin{document}' \
+    'One \begin{tikzpicture}\draw (0,0) circle (1);\end{tikzpicture}\newpage' \
+    "Two \\begin{tikzpicture}\\draw (0,0) circle ($1);\\end{tikzpicture}" '\end{document}'
+}
+for engine in pdflatex lualatex xelatex; do
+  dir="$ROOT/memoize-$engine"
+  mkdir -p "$dir"
+  pages=""
+  for radius in 2 3; do
+    memoize_doc "$radius" > "$dir/main.tex"
+    chown -R www-data:www-data "$dir"
+    compile "$dir" "$engine" main.tex
+    pages="$pages $(pdfinfo "$dir/output.pdf" 2> /dev/null | awk '/^Pages:/ {print $2}')"
+  done
+  if [ "$pages" = " 2 2" ]; then
+    echo "ok   $engine: memoize leaves no extra pages, in the first compile and after a change"
+  else
+    echo "FAIL $engine: memoize left extra pages (pages:$pages, should be 2 2)"
+    grep "memoize" "$dir/output.log" | head -n 5
+    status=1
+  fi
+done
+
+# A document that changes from biblatex to BibTeX keeps its references
+dir="$ROOT/biblatex-to-bibtex"
+mkdir -p "$dir"
+printf '%s\n' '@book{k, author={Ann Author}, title={A Title}, publisher={P}, year=2020}' > "$dir/refs.bib"
+printf '%s\n' '\documentclass{article}' '\usepackage[backend=biber]{biblatex}' '\addbibresource{refs.bib}' \
+  '\begin{document}' '\cite{k}\printbibliography' '\end{document}' > "$dir/main.tex"
+chown -R www-data:www-data "$dir"
+compile "$dir" pdflatex main.tex
+printf '%s\n' '\documentclass{article}' '\begin{document}' '\cite{k}\bibliographystyle{plain}\bibliography{refs}' \
+  '\end{document}' > "$dir/main.tex"
+compile "$dir" pdflatex main.tex
+if ! grep -qE "^! |undefined" "$dir/output.log" && pdftotext "$dir/output.pdf" - | grep -q "Ann Author"; then
+  echo "ok   pdflatex: the references are printed after a change from biblatex to BibTeX"
+else
+  echo "FAIL pdflatex: no references after a change from biblatex to BibTeX"
+  grep -A3 -E "^! " "$dir/output.log" | head -n 20
   tail -n 20 "$dir/build.log"
   status=1
 fi
