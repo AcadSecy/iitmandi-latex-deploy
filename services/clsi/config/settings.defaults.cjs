@@ -31,6 +31,15 @@ module.exports = {
     parseInt(process.env.CLSI_CONVERSION_TIMEOUT_SECONDS, 10) || 60,
   pandocImage: process.env.PANDOC_IMAGE || 'quay.io/sharelatex/pandoc:3.9',
   enablePandocConversions: process.env.ENABLE_PANDOC_CONVERSIONS === 'true',
+  // Import of Word files as LaTeX projects (word-import/README.md). It has its
+  // own switch, needs sandboxed compiles and uses the compile image.
+  wordImport: {
+    enabled: process.env.ENABLE_WORD_IMPORT === 'true',
+    timeoutSeconds: parseInt(process.env.WORD_IMPORT_TIMEOUT_SECONDS, 10) || 90,
+    // More than these wait for a turn, for a while
+    maxConcurrent: parseInt(process.env.WORD_IMPORT_MAX_CONCURRENT, 10) || 2,
+    maxWaitSeconds: 45,
+  },
   pdftocairoImage:
     process.env.PDFTOCAIRO_IMAGE || 'quay.io/sharelatex/pdftocairo:24.02',
   enablePdfConversions: process.env.ENABLE_PDF_CONVERSIONS === 'true',
@@ -187,6 +196,19 @@ if ((process.env.DOCKER_RUNNER || process.env.SANDBOXED_COMPILES) === 'true') {
       png2pdf: {
         'HostConfig.AutoRemove': true,
         User: `${process.getuid()}:${process.getgid()}`,
+      },
+      // Opens files that nobody has checked (WordImportManager.js)
+      'word-import': {
+        'HostConfig.AutoRemove': true,
+        Memory: 768 * 1024 * 1024,
+        'HostConfig.Memory': 768 * 1024 * 1024,
+        'HostConfig.MemorySwap': 768 * 1024 * 1024,
+        'HostConfig.NanoCpus': 1e9,
+        'HostConfig.PidsLimit': 64,
+        'HostConfig.ReadonlyRootfs': true,
+        'HostConfig.Tmpfs': {
+          '/tmp': 'rw,noexec,nosuid,nodev,size=64m',
+        },
       },
     }
     module.exports.clsi.docker.compileGroupConfig = Object.assign(
