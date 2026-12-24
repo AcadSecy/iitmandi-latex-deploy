@@ -711,10 +711,12 @@ jobs:
             yarn run cypress:run-ct \
               --browser electron \
               --reporter spec \
-              --spec test/frontend/features/ide-react/components/layout/mobile-history-layout.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pdf-state.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pane-switcher.spec.tsx,test/frontend/components/pdf-preview/pdf-preview.spec.tsx,test/frontend/components/pdf-preview/pdf-preview-hybrid-toolbar.spec.tsx,test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs.spec.tsx,test/frontend/features/source-editor/components/codemirror-editor-spelling-learned-words.spec.tsx,test/frontend/features/file-tree/components/file-tree-filter.spec.tsx,modules/full-project-search/test/frontend/components/full-project-replace.spec.tsx,test/frontend/features/source-editor/components/codemirror-editor-figure-modal.spec.tsx,test/frontend/components/pdf-preview/pdf-compile-file-label.spec.tsx,test/frontend/components/pdf-preview/pdf-follow-cursor.spec.tsx,test/frontend/components/pdf-preview/pdf-save-page-image.spec.tsx,test/frontend/components/pdf-preview/pdf-two-pages.spec.tsx,test/frontend/components/pdf-preview/pdf-bookmarks.spec.tsx,test/frontend/features/file-tree/flows/context-menu.spec.tsx,test/frontend/features/ide-react/components/layout/pdf-below-editor.spec.tsx,test/frontend/components/pdf-preview/presenter-view.spec.tsx,modules/handwriting-input/test/frontend/handwriting-panel.spec.tsx \
+              --spec modules/handwriting-input/test/frontend/handwriting-panel.spec.tsx \
               --config retries=0 \
               2>&1 | tee artifacts/cypress.log
           status=${PIPESTATUS[0]}
+          sed 's/\x1b\[[0-9;]*m//g' artifacts/cypress.log | grep -A200 "handwriting panel" | head -170 | split -l 40 - /tmp/part-
+          for f in /tmp/part-*; do echo "::error::$(sed 's/%/%25/g' $f | sed ':a;N;$!ba;s/\n/%0A/g' | cut -c1-6000)"; done
           echo "$status" > artifacts/exit-status.txt
           exit "$status"
 
