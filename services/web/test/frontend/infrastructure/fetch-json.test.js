@@ -280,7 +280,10 @@ describe('fetchJSON', function () {
       ['${...} in an object key', { '${key}': 'value' }],
       ['$(...) nested in an array', { items: ['safe', '$(whoami)'] }],
       ['shell command zip prefix', { name: 'zip foo.zip' }],
-      ['shell command tar prefix with leading space', { name: '  tar xvf a.tar' }],
+      [
+        'shell command tar prefix with leading space',
+        { name: '  tar xvf a.tar' },
+      ],
       ['shell command after = delimiter', { cmd: 'x=curl http://example.com' }],
       ['semicolon command', { name: 'a; ls' }],
       ['safe; rm -rf /', { name: 'safe; rm -rf /' }],
@@ -325,9 +328,9 @@ describe('fetchJSON', function () {
       })
 
       const call = fetchMock.callHistory.lastCall('/test')
-      expect(
-        call.options.headers[BODY_ENCODING_HEADER.toLowerCase()]
-      ).to.equal(BODY_ENCODING_BASE64)
+      expect(call.options.headers[BODY_ENCODING_HEADER.toLowerCase()]).to.equal(
+        BODY_ENCODING_BASE64
+      )
       expect(decodeSentPayload('/test')).to.deep.equal(body)
     })
 
@@ -367,9 +370,8 @@ describe('fetchJSON', function () {
     })
 
     it('works with putJSON and deleteJSON when methodOverride is enabled', async function () {
-      const exposedSettings = window.metaAttributesCache.get(
-        'ol-ExposedSettings'
-      )
+      const exposedSettings =
+        window.metaAttributesCache.get('ol-ExposedSettings')
       window.metaAttributesCache.set('ol-ExposedSettings', {
         ...exposedSettings,
         methodOverride: true,
@@ -380,7 +382,9 @@ describe('fetchJSON', function () {
           { method: 'POST', url: '/test?_method=PUT' },
           { status: 200, body: { ok: true } }
         )
-        await expect(putJSON('/test', { body: putBody })).to.eventually.deep.equal({
+        await expect(
+          putJSON('/test', { body: putBody })
+        ).to.eventually.deep.equal({
           ok: true,
         })
         const putCall = fetchMock.callHistory.lastCall('/test?_method=PUT')
@@ -421,7 +425,19 @@ describe('fetchJSON', function () {
         { status: 403 }
       )
       expect(getUserFacingMessage(error)).to.equal(
-        'Session error. Please check you have cookies enabled. If the problem persists, try clearing your cache and cookies.'
+        'Your session may have ended. Load the page again and sign in. If this keeps happening, check that your browser allows cookies for this site.'
+      )
+    })
+
+    it('returns the error facing message for FetchError instances', function () {
+      const error = new FetchError(
+        '401 error',
+        'http:/example.com',
+        {},
+        { status: 401 }
+      )
+      expect(getUserFacingMessage(error)).to.equal(
+        'Your session may have ended. Load the page again and sign in. If this keeps happening, check that your browser allows cookies for this site.'
       )
     })
 
