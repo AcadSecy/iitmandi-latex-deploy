@@ -1,12 +1,11 @@
 import { FormEvent, useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useAsync from '../../../../shared/hooks/use-async'
-import { useProjectListContext } from '../../context/project-list-context'
 import { useRefWithAutoFocus } from '../../../../shared/hooks/use-ref-with-auto-focus'
 import useSelectColor from '../../hooks/use-select-color'
 import { deleteTag, editTag } from '../../util/api'
 import { Tag } from '../../../../../../app/src/Features/Tags/types'
-import { getTagColor, getTagNameError } from '../../util/tag'
+import { getTagColor } from '../../util/tag'
 import { ColorPicker } from '../color-picker/color-picker'
 import { debugConsole } from '@/utils/debugging'
 import {
@@ -39,7 +38,6 @@ export function ManageTagModal({
   onDelete,
   onClose,
 }: ManageTagModalProps) {
-  const { tags } = useProjectListContext()
   const { t } = useTranslation()
   const { autoFocusedRef } = useRefWithAutoFocus<HTMLInputElement>()
   const {
@@ -67,24 +65,15 @@ export function ManageTagModal({
     [runDeleteAsync, onDelete]
   )
 
-  const validationError = getTagNameError(t, tags, newTagName, tag)
-  const canSubmit =
-    !isUpdateLoading &&
-    !isDeleteLoading &&
-    Boolean(newTagName?.trim()) &&
-    !(newTagName === tag?.name && selectedColor === getTagColor(tag)) &&
-    !validationError
-
   const runUpdateTag = useCallback(
     (tagId: string) => {
-      if (newTagName && canSubmit) {
-        const name = newTagName.trim()
-        runEditAsync(editTag(tagId, name, selectedColor))
-          .then(() => onEdit(tagId, name, selectedColor))
+      if (newTagName) {
+        runEditAsync(editTag(tagId, newTagName, selectedColor))
+          .then(() => onEdit(tagId, newTagName, selectedColor))
           .catch(debugConsole.error)
       }
     },
-    [runEditAsync, newTagName, canSubmit, selectedColor, onEdit]
+    [runEditAsync, newTagName, selectedColor, onEdit]
   )
 
   const handleSubmit = useCallback(
@@ -134,9 +123,6 @@ export function ManageTagModal({
             <ColorPicker disableCustomColor />
           </OLFormGroup>
         </OLForm>
-        {validationError && (
-          <Notification type="error" content={validationError} />
-        )}
         {(isDeleteError || isRenameError) && (
           <Notification
             type="error"
@@ -166,7 +152,12 @@ export function ManageTagModal({
         <OLButton
           variant="primary"
           onClick={() => runUpdateTag(tag._id)}
-          disabled={!canSubmit}
+          disabled={Boolean(
+            isUpdateLoading ||
+            isDeleteLoading ||
+            !newTagName?.length ||
+            (newTagName === tag?.name && selectedColor === getTagColor(tag))
+          )}
           isLoading={isUpdateLoading}
           loadingLabel={t('saving')}
         >
