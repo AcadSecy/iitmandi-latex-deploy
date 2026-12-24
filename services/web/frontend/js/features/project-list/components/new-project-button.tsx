@@ -185,12 +185,13 @@ function NewProjectButton({
     onClick: (e: React.MouseEvent) => void
   }> = importProjectFromGithubMenu?.import.default
 
-  // PDF to LaTeX (#144), only when the conversion pilot is enabled
+  // PDF to LaTeX (#144) and PDF to Word, each only when it is enabled
   const [newProjectConversionMenu] = !conversionPilot
     ? []
     : importOverleafModules('newProjectConversionMenu')
   const ConversionMenu: JSXElementConstructor<{
     onClick: (e: React.MouseEvent) => void
+    target?: 'latex' | 'word'
   }> = newProjectConversionMenu?.import.default
 
   return (
@@ -297,13 +298,26 @@ function NewProjectButton({
                 />
               </li>
             )}
-            {ConversionMenu && (
+            {ConversionMenu && conversionPilot?.latex && (
               <li role="none">
                 <ConversionMenu
                   onClick={e =>
                     handleModalMenuClick(e, {
                       modalVariant: 'conversion_pilot',
                       dropdownMenuEvent: 'conversion-pilot',
+                    })
+                  }
+                />
+              </li>
+            )}
+            {ConversionMenu && conversionPilot?.word && (
+              <li role="none">
+                <ConversionMenu
+                  target="word"
+                  onClick={e =>
+                    handleModalMenuClick(e, {
+                      modalVariant: 'pdf_to_word',
+                      dropdownMenuEvent: 'pdf-to-word',
                     })
                   }
                 />

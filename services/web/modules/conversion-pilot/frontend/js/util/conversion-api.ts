@@ -27,13 +27,16 @@ export type ConversionPage = {
 }
 
 export type ConversionProgress = {
-  step: 'reading' | 'previews' | 'formulas'
+  step: 'reading' | 'previews' | 'formulas' | 'word'
   done: number
   total: number
 }
 
+export type ConversionTarget = 'latex' | 'word'
+
 export type ConversionJob = {
   id: string
+  target?: ConversionTarget
   status: 'running' | 'done' | 'refused' | 'failed' | 'unavailable'
   fileName: string
   // while it runs, once the first page is being read
@@ -102,12 +105,21 @@ async function upload<T>(
   }
 }
 
-export function startConversion(file: File, signal?: AbortSignal) {
-  return upload<{ job: ConversionJob }>('/conversion-pilot/jobs', {
+export function startConversion(
+  file: File,
+  target: ConversionTarget,
+  signal?: AbortSignal
+) {
+  const query = target === 'word' ? '?target=word' : ''
+  return upload<{ job: ConversionJob }>(`/conversion-pilot/jobs${query}`, {
     blob: file,
     fileName: file.name,
     signal,
   })
+}
+
+export function wordUrl(jobId: string) {
+  return `/conversion-pilot/jobs/${encodeURIComponent(jobId)}/word`
 }
 
 export function getConversion(jobId: string) {

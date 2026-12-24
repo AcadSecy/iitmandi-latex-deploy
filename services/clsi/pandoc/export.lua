@@ -12,7 +12,8 @@
 -- ConversionManager.js runs it in the sandbox: no network, and no files other
 -- than the project's.
 
-local DRAWINGS = { tikzpicture = true, circuitikz = true, tikzcd = true, forest = true }
+local DRAWINGS = { tikzpicture = true, circuitikz = true, tikzcd = true, forest = true,
+  partoforiginal = true } -- part of a page of a PDF that is made a Word file
 local VERBATIM = { verbatim = true, ['verbatim*'] = true, Verbatim = true,
   lstlisting = true, minted = true, comment = true, filecontents = true,
   ['filecontents*'] = true }

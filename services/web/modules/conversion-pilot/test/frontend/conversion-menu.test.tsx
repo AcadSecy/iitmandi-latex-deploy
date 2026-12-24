@@ -32,6 +32,8 @@ describe('PDF to LaTeX in the New project menu', function () {
     window.metaAttributesCache.set('ol-ExposedSettings', {
       ...exposedSettings,
       conversionPilot: {
+        latex: true,
+        word: false,
         maxBytes: 10 * 1024 * 1024,
         maxPages: 10,
       },
@@ -40,5 +42,57 @@ describe('PDF to LaTeX in the New project menu', function () {
     fireEvent.click(screen.getByRole('menuitem', { name: 'PDF to LaTeX (pilot)' }))
     await screen.findByRole('heading', { name: 'Convert a PDF to LaTeX (pilot)' })
     screen.getByText(/up to 10 MB and 10 pages/)
+  })
+
+  it('offers PDF to Word by itself, and gives the file to download', async function () {
+    window.metaAttributesCache.set('ol-ExposedSettings', {
+      ...exposedSettings,
+      conversionPilot: {
+        latex: false,
+        word: true,
+        maxBytes: 10 * 1024 * 1024,
+        maxPages: 10,
+      },
+    })
+    const job = { id: 'job-1', target: 'word', fileName: 'notes.pdf' }
+    fetchMock.post('/conversion-pilot/jobs?target=word', {
+      job: { ...job, status: 'running' },
+    })
+    fetchMock.get('/conversion-pilot/jobs/job-1', {
+      job: {
+        ...job,
+        status: 'done',
+        pages: [
+          {
+            page: 2,
+            route: 'text',
+            preview: null,
+            notices: [
+              { code: 'formula-unsure', page: 2, message: 'Check page 2.' },
+            ],
+          },
+        ],
+      },
+    })
+    openMenu()
+    expect(screen.queryByText('PDF to LaTeX (pilot)')).to.equal(null)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'PDF to Word' }))
+    await screen.findByRole('heading', { name: 'Convert a PDF to Word' })
+    fireEvent.change(screen.getByLabelText('PDF or photo to convert'), {
+      target: {
+        files: [new File(['%PDF'], 'notes.pdf', { type: 'application/pdf' })],
+      },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Convert' }))
+    await screen.findByText(
+      'The Word file of notes.pdf is ready.',
+      {},
+      { timeout: 3000 }
+    )
+    screen.getByText('Check page 2.')
+    const link = screen.getByRole('link', { name: 'Download Word file' })
+    expect(link.getAttribute('href')).to.equal(
+      '/conversion-pilot/jobs/job-1/word'
+    )
   })
 })

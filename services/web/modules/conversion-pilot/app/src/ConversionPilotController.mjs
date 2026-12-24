@@ -10,8 +10,9 @@ import { ConversionError, jobView } from './ConversionJobManager.mjs'
  * the handlers can be tested without a server.
  *
  * @param {import('./ConversionJobManager.mjs').ConversionJobManager} jobs
+ * @param {{ latex: boolean, word: boolean }} [offered] what is turned on
  */
-export function createController(jobs) {
+export function createController(jobs, offered = { latex: true, word: false }) {
   // The name of the upload, for the draft's first comment and the project name
   function cleanFileName(name) {
     const base = Path.basename(String(name || 'upload'))
@@ -25,11 +26,17 @@ export function createController(jobs) {
     if (!req.file?.path) {
       return res.status(400).json({ error: 'no-file' })
     }
+    const target = req.query?.target === 'word' ? 'word' : 'latex'
+    if (!offered[target]) {
+      await fs.promises.rm(req.file.path, { force: true })
+      return res.status(404).json({ error: 'not-found' })
+    }
     try {
       const job = await jobs.start({
         userId,
         uploadPath: req.file.path,
         fileName: cleanFileName(req.file.originalname),
+        target,
       })
       res.json({ job: jobView(job) })
     } catch (error) {
@@ -84,6 +91,29 @@ export function createController(jobs) {
     sendImage(res, path, job.format === 'jpeg' ? 'image/jpeg' : 'image/png')
   }
 
+  // The finished Word file, named after the upload
+  function getWord(req, res) {
+    const userId = SessionManager.getLoggedInUserId(req.session)
+    const job = jobs.get(userId, req.params.jobId)
+    const path = job && jobs.wordPath(job)
+    if (!path) return res.status(404).json({ error: 'not-found' })
+    const name = job.fileName.replace(/\.(pdf|png|jpe?g)$/i, '') || 'document'
+    res.attachment(`${name}.docx`)
+    res.set({
+      'Content-Type':
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    })
+    fs.createReadStream(path)
+      .on('error', error => {
+        logger.warn({ err: error }, 'converted Word file unavailable')
+        if (!res.headersSent) res.status(404).end()
+        else res.destroy()
+      })
+      .pipe(res)
+  }
+
   // Cancel a running job or discard a finished one. Nothing is created.
   async function deleteJob(req, res) {
     const userId = SessionManager.getLoggedInUserId(req.session)
@@ -96,6 +126,7 @@ export function createController(jobs) {
     getJob,
     getPreview,
     getOriginal,
+    getWord,
     deleteJob: expressify(deleteJob),
     cleanFileName,
   }

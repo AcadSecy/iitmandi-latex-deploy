@@ -11,7 +11,8 @@ import {
 
 // The conversion pilot (#91): turn a PDF, a scan or a photo into an editable
 // LaTeX draft, reviewed beside the original before a project is made from it. Off
-// unless CONVERSION_PILOT_ENABLED=true; see doc/testing/conversion-pilot-143-144.md.
+// unless CONVERSION_PILOT_ENABLED=true. The same draft becomes a Word file when
+// PDF_TO_WORD_ENABLED=true. See doc/testing/conversion-pilot-143-144.md.
 
 const settings = readConversionPilotSettings(process.env, {
   maxUploadSize: Settings.maxUploadSize,
@@ -27,17 +28,20 @@ if (settings.enabled) {
     { createController },
     { createRouter },
     { createSandboxClient },
+    { createWordClient },
   ] = await Promise.all([
     import('./app/src/ConversionJobManager.mjs'),
     import('./app/src/ConversionPilotController.mjs'),
     import('./app/src/ConversionPilotRouter.mjs'),
     import('./app/src/SandboxClient.mjs'),
+    import('./app/src/WordClient.mjs'),
   ])
   const jobs = new ConversionJobManager({
     settings,
     scratchRoot: Path.join(Settings.path.dumpFolder, 'conversion-pilot'),
     appName: Settings.appName,
     convert: createSandboxClient(Settings.apis.clsi.url),
+    makeWord: createWordClient(Settings.apis.clsi.url),
     logger,
   })
   await jobs.prepare()
@@ -47,9 +51,12 @@ if (settings.enabled) {
   )
   Settings.conversionPilot = publicSettings(settings)
   ConversionPilotModule = {
-    router: createRouter(createController(jobs), settings),
+    router: createRouter(createController(jobs, settings), settings),
   }
-  logger.info({}, 'conversion pilot enabled')
+  logger.info(
+    { latex: settings.latex, word: settings.word },
+    'conversion pilot enabled'
+  )
 }
 
 export default ConversionPilotModule

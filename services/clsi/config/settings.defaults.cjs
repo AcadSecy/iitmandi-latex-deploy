@@ -55,9 +55,15 @@ module.exports = {
   // PDF to LaTeX: each file is read in a container of its own
   // (PdfToLatexSandbox.js), made from this image, which holds the worker. In
   // deploy/server it is the app's own image. Without it nothing is converted.
+  // PDF to Word: the reading is that of PDF to LaTeX, the writing pandoc's
+  pdfToWord: {
+    enabled: process.env.PDF_TO_WORD_ENABLED?.trim().toLowerCase() === 'true',
+  },
   pdfToLatex: {
-    enabled:
-      process.env.CONVERSION_PILOT_ENABLED?.trim().toLowerCase() === 'true',
+    enabled: [
+      process.env.CONVERSION_PILOT_ENABLED,
+      process.env.PDF_TO_WORD_ENABLED,
+    ].some(value => value?.trim().toLowerCase() === 'true'),
     image: process.env.CONVERSION_PILOT_IMAGE,
     worker: '/overleaf/services/web/modules/conversion-pilot/worker/convert.py',
     maxContainers: (() => {

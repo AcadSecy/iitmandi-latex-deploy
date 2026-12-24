@@ -258,7 +258,10 @@ const inOrder = numbers =>
 // The draft
 
 class DraftBuilder {
-  constructor(result, { fileName, appName }) {
+  constructor(result, { fileName, appName, forWord = false }) {
+    // The draft is only read by services/clsi/pandoc/export.lua, which makes a
+    // Word file of it and typesets each `partoforiginal` as a picture
+    this.forWord = forWord
     this.kind = result.kind === 'image' ? 'image' : 'pdf'
     this.original =
       this.kind === 'pdf'
@@ -370,8 +373,18 @@ class DraftBuilder {
 
   // -- parts of the original
 
-  /** \includegraphics of a part of a page, never wider than the text */
+  /** A part of a page, never wider than the text */
   clip(box, page, size = null) {
+    return this.asPicture(this.includePart(box, page, size))
+  }
+
+  asPicture(tex) {
+    return this.forWord
+      ? `\\begin{partoforiginal}${tex}\\end{partoforiginal}`
+      : tex
+  }
+
+  includePart(box, page, size) {
     if (page.hidden) return this.missing(page)
     const [x0, y0, x1, y1] = box
     const width = page.turn % 180 ? y1 - y0 : x1 - x0
@@ -403,6 +416,7 @@ class DraftBuilder {
   clipInLine({ cut, width, depth }, page) {
     const size = `width=${Math.max(1, width).toFixed(1)}pt`
     const picture = this.clip(cut, page, size)
+    if (this.forWord) return picture // Word has no such shift
     // A turned picture hangs below the line
     return `\\raisebox{-${depth.toFixed(1)}pt}{${page.turn ? `\\raisebox{\\depth}{${picture}}` : picture}}`
   }
@@ -419,7 +433,9 @@ class DraftBuilder {
     const turn = page.turn
       ? `angle=${page.turn},width=\\linewidth,totalheight=`
       : 'width=\\linewidth,height='
-    return `\\includegraphics[${which}${turn}0.9\\textheight,keepaspectratio]{${this.original}}`
+    return this.asPicture(
+      `\\includegraphics[${which}${turn}0.9\\textheight,keepaspectratio]{${this.original}}`
+    )
   }
 
   // -- blocks
@@ -521,6 +537,7 @@ class DraftBuilder {
       Math.abs(Math.max(width, height) - 792) < 10 ? 'letterpaper' : 'a4paper'
     const name = this.fileName.replace(/[\r\n]+/g, ' ')
     const total = this.pages.length
+    if (this.forWord) this.packages.add('graphicx')
     const lines = []
     if (scripts.length) lines.push('% !TEX program = xelatex')
     lines.push(
@@ -785,6 +802,15 @@ class DraftBuilder {
       ]
     }
     page.unverified++
+    if (this.forWord) {
+      const label = number ? `\\qquad (${this.text(number)})` : ''
+      return [
+        '\\begin{center}',
+        this.clip(block.box, page) + label,
+        '\\end{center}',
+        '',
+      ]
+    }
     const reading = lines
       ? [
           comment(
@@ -941,7 +967,7 @@ class DraftBuilder {
     if (has('cannot-show')) {
       add(
         'cannot-show',
-        `LaTeX cannot show parts of page ${p}, because the original file is damaged. The draft says where they belong.`
+        `Parts of page ${p} cannot be shown, because the original file is damaged. The draft says where they belong.`
       )
     }
     if (has('blank-page'))
@@ -980,7 +1006,7 @@ class DraftBuilder {
       const one = page.unverified === 1
       add(
         'formula-as-picture',
-        `${one ? 'One formula' : `${page.unverified} formulas`} on page ${p} ${one ? 'is' : 'are'} shown as in the original, because ${one ? 'it' : 'they'} could not be turned into LaTeX with certainty.`,
+        `${one ? 'One formula' : `${page.unverified} formulas`} on page ${p} ${one ? 'is' : 'are'} shown as in the original, because ${one ? 'it' : 'they'} could not be ${this.forWord ? 'read' : 'turned into LaTeX'} with certainty.`,
         { count: page.unverified }
       )
     }
@@ -1153,7 +1179,7 @@ const afterBreak = text => (/^[[*]/.test(text) ? `{}${text}` : text)
 
 /**
  * @param {object} result the worker's JSON for a file it accepted
- * @param {{ fileName: string, appName: string }} options
+ * @param {{ fileName: string, appName: string, forWord?: boolean }} options
  */
 export function buildDraft(result, options) {
   return new DraftBuilder(result, options).build()
