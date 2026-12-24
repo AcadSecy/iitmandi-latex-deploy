@@ -104,8 +104,8 @@ RUN tlmgr install --repository ${TEXLIVE_MIRROR} advice collargs \
 &&  tlmgr path add \
 &&  apt-get update \
 &&  apt-get install -y --no-install-recommends libpdf-api2-perl libglut3.12 libgl1 \
-&&  ln -s libglut.so.3.12 /usr/lib/x86_64-linux-gnu/libglut.so.3 \
+&&  ln -s libglut.so.3.12 "/usr/lib/$(uname -m)-linux-gnu/libglut.so.3" \
 &&  ldconfig \
-&&  asy --version \
+&&  { ! command -v asy || asy --version; } \
 &&  rm -rf /var/lib/apt/lists/* /usr/local/texlive/*/tlpkg/backups/*
 
