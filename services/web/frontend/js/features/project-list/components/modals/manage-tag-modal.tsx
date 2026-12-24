@@ -11,7 +11,11 @@ import useSelectColor from '../../hooks/use-select-color'
 import { deleteTag, editTag } from '../../util/api'
 import { findTagFocusTarget, scheduleFocus } from '../../util/focus'
 import { Tag } from '../../../../../../app/src/Features/Tags/types'
+<<<<<<< HEAD
 import { findDuplicateTag, getTagColor, MAX_TAG_LENGTH } from '../../util/tag'
+=======
+import { getTagColor, getTagNameError } from '../../util/tag'
+>>>>>>> public/f/lists-tags-and-invites
 import { ColorPicker } from '../color-picker/color-picker'
 import { debugConsole } from '@/utils/debugging'
 import {
@@ -107,8 +111,17 @@ export function ManageTagModal({
     [runDeleteAsync, onDelete, t]
   )
 
+  const validationError = getTagNameError(t, tags, newTagName, tag)
+  const canSubmit =
+    !isUpdateLoading &&
+    !isDeleteLoading &&
+    Boolean(newTagName?.trim()) &&
+    !(newTagName === tag?.name && selectedColor === getTagColor(tag)) &&
+    !validationError
+
   const runUpdateTag = useCallback(
     (tagId: string) => {
+<<<<<<< HEAD
       if (
         isUpdateLoading ||
         isDeleteLoading ||
@@ -117,6 +130,13 @@ export function ManageTagModal({
         isUnchanged
       ) {
         return
+=======
+      if (newTagName && canSubmit) {
+        const name = newTagName.trim()
+        runEditAsync(editTag(tagId, name, selectedColor))
+          .then(() => onEdit(tagId, name, selectedColor))
+          .catch(debugConsole.error)
+>>>>>>> public/f/lists-tags-and-invites
       }
       setServerError(undefined)
       runEditAsync(editTag(tagId, trimmedName, selectedColor))
@@ -136,6 +156,7 @@ export function ManageTagModal({
           }
         })
     },
+<<<<<<< HEAD
     [
       isUpdateLoading,
       isDeleteLoading,
@@ -147,6 +168,9 @@ export function ManageTagModal({
       onEdit,
       t,
     ]
+=======
+    [runEditAsync, newTagName, canSubmit, selectedColor, onEdit]
+>>>>>>> public/f/lists-tags-and-invites
   )
 
   const handleSubmit = useCallback(
@@ -205,8 +229,16 @@ export function ManageTagModal({
         {validationError && (
           <Notification type="error" content={validationError} />
         )}
+<<<<<<< HEAD
         {!validationError && serverError && (
           <Notification type="error" content={serverError} />
+=======
+        {(isDeleteError || isRenameError) && (
+          <Notification
+            type="error"
+            content={t('generic_something_went_wrong')}
+          />
+>>>>>>> public/f/lists-tags-and-invites
         )}
       </OLModalBody>
 
@@ -231,6 +263,7 @@ export function ManageTagModal({
         <OLButton
           variant="primary"
           onClick={() => runUpdateTag(tag._id)}
+<<<<<<< HEAD
           disabled={Boolean(
             isUpdateLoading ||
             isDeleteLoading ||
@@ -238,6 +271,9 @@ export function ManageTagModal({
             isUnchanged ||
             validationError
           )}
+=======
+          disabled={!canSubmit}
+>>>>>>> public/f/lists-tags-and-invites
           isLoading={isUpdateLoading}
           loadingLabel={t('saving')}
         >

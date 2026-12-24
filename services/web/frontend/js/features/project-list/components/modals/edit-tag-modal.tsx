@@ -10,8 +10,12 @@ import { useProjectListContext } from '../../context/project-list-context'
 import { useRefWithAutoFocus } from '../../../../shared/hooks/use-ref-with-auto-focus'
 import useSelectColor from '../../hooks/use-select-color'
 import { editTag } from '../../util/api'
+<<<<<<< HEAD
 import { findTagFocusTarget, scheduleFocus } from '../../util/focus'
 import { findDuplicateTag, getTagColor, MAX_TAG_LENGTH } from '../../util/tag'
+=======
+import { getTagColor, getTagNameError } from '../../util/tag'
+>>>>>>> public/f/lists-tags-and-invites
 import { ColorPicker } from '../color-picker/color-picker'
 import { debugConsole } from '@/utils/debugging'
 import {
@@ -43,9 +47,13 @@ export function EditTagModal({ id, tag, onEdit, onClose }: EditTagModalProps) {
   const { autoFocusedRef } = useRefWithAutoFocus<HTMLInputElement>()
   const themed = useFeatureFlag('themed-modals')
 
+<<<<<<< HEAD
   const [newTagName, setNewTagName] = useState('')
   const [serverError, setServerError] = useState<string>()
 
+=======
+  const [newTagName, setNewTagName] = useState<string | undefined>()
+>>>>>>> public/f/lists-tags-and-invites
   const { selectedColor } = useSelectColor(getTagColor(tag))
 
   useEffect(() => {
@@ -53,6 +61,7 @@ export function EditTagModal({ id, tag, onEdit, onClose }: EditTagModalProps) {
     setServerError(undefined)
   }, [tag])
 
+<<<<<<< HEAD
   const trimmedName = newTagName.trim()
   const validationError = useMemo(() => {
     if (trimmedName.length > MAX_TAG_LENGTH) {
@@ -90,6 +99,23 @@ export function EditTagModal({ id, tag, onEdit, onClose }: EditTagModalProps) {
         isUnchanged
       ) {
         return
+=======
+  const validationError = getTagNameError(t, tags, newTagName, tag)
+  const canSubmit =
+    status !== 'pending' &&
+    Boolean(newTagName?.trim()) &&
+    !(newTagName === tag?.name && selectedColor === getTagColor(tag)) &&
+    !validationError
+
+  const runEditTag = useCallback(
+    (tagId: string) => {
+      if (newTagName && canSubmit) {
+        const name = newTagName.trim()
+        const color = selectedColor
+        runAsync(editTag(tagId, name, color))
+          .then(() => onEdit(tagId, name, color))
+          .catch(debugConsole.error)
+>>>>>>> public/f/lists-tags-and-invites
       }
       setServerError(undefined)
       const color = selectedColor
@@ -110,6 +136,7 @@ export function EditTagModal({ id, tag, onEdit, onClose }: EditTagModalProps) {
           }
         })
     },
+<<<<<<< HEAD
     [
       isLoading,
       status,
@@ -121,6 +148,9 @@ export function EditTagModal({ id, tag, onEdit, onClose }: EditTagModalProps) {
       onEdit,
       t,
     ]
+=======
+    [runAsync, newTagName, canSubmit, selectedColor, onEdit]
+>>>>>>> public/f/lists-tags-and-invites
   )
 
   const handleSubmit = useCallback(
@@ -197,6 +227,7 @@ export function EditTagModal({ id, tag, onEdit, onClose }: EditTagModalProps) {
         <OLButton
           onClick={() => runEditTag(tag._id)}
           variant="primary"
+<<<<<<< HEAD
           disabled={
             isLoading ||
             status === 'pending' ||
@@ -204,6 +235,9 @@ export function EditTagModal({ id, tag, onEdit, onClose }: EditTagModalProps) {
             isUnchanged ||
             !!validationError
           }
+=======
+          disabled={!canSubmit}
+>>>>>>> public/f/lists-tags-and-invites
           isLoading={isLoading}
           loadingLabel={t('saving')}
         >

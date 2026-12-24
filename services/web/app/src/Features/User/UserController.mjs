@@ -17,6 +17,7 @@ import Errors from '../Errors/Errors.js'
 import HttpErrorHandler from '../Errors/HttpErrorHandler.mjs'
 import OError from '@overleaf/o-error'
 import EmailHandler from '../Email/EmailHandler.mjs'
+import EmailHelper from '../Helpers/EmailHelper.mjs'
 import UrlHelper from '../Helpers/UrlHelper.mjs'
 import { promisify } from 'node:util'
 import { expressify } from '@overleaf/promise-utils'
@@ -559,9 +560,12 @@ async function updateUserSettings(req, res, next) {
       last_name: user.last_name,
     })
     res.sendStatus(200)
-  } else if (newEmail.indexOf('@') === -1) {
-    // email invalid
-    res.sendStatus(400)
+  } else if (EmailHelper.parseEmail(newEmail) == null) {
+    HttpErrorHandler.badRequest(
+      req,
+      res,
+      req.i18n.translate('email_address_is_invalid')
+    )
   } else if (
     Settings.oidc?.enable &&
     !user.isAdmin &&

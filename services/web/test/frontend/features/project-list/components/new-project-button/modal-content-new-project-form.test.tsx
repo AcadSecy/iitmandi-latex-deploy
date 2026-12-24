@@ -57,6 +57,32 @@ describe('<ModalContentNewProjectForm />', function () {
     sinon.assert.calledWith(assignStub, `/project/${projectId}`)
   })
 
+  it('makes one project when Enter is pressed twice', async function () {
+    const newProjectMock = fetchMock.post(
+      '/project/new',
+      { status: 200, body: { project_id: 'ab123' } },
+      { delay: 20 }
+    )
+
+    render(
+      <SplitTestProvider>
+        <ModalContentNewProjectForm onCancel={() => {}} />
+      </SplitTestProvider>
+    )
+
+    const field = screen.getByLabelText('Project name')
+    fireEvent.change(field, { target: { value: 'Test Name' } })
+    const form = field.closest('form')!
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    await waitFor(() => {
+      sinon.assert.called(this.locationWrapperStub.assign)
+    })
+    fireEvent.submit(form)
+
+    expect(newProjectMock.callHistory.calls()).to.have.length(1)
+  })
+
   it('redirects even when adding tags fails', async function () {
     const projectId = 'ab123'
 

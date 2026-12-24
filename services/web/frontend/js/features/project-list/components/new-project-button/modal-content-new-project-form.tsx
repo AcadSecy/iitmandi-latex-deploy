@@ -61,6 +61,9 @@ function ModalContentNewProjectForm({
   }, [])
 
   const createNewProject = () => {
+    // Enter in the name field sends the form whatever the button says: twice
+    // in a row, it made two projects
+    if (isLoading || redirecting) return
     runAsync(
       postJSON('/project/new', {
         body: {
