@@ -906,6 +906,36 @@ async function getChanges(req, res, next) {
 }
 
 /**
+ * The history services answer 404 or 400 to a request for something that does
+ * not exist or makes no sense, like a version from an old link. Answer the same
+ * instead of 500.
+ *
+ * @param {(req: Request, res: Response, next: NextFunction) => Promise<any>} handler
+ * @returns {(req: Request, res: Response, next: NextFunction) => Promise<any>}
+ */
+function passOnRefusals(handler) {
+  return async (req, res, next) => {
+    try {
+      return await handler(req, res, next)
+    } catch (/** @type {any} */ err) {
+      if (err instanceof RequestFailedError) {
+        if (err.response.status === 404) {
+          throw new Errors.NotFoundError('not found in the history').withCause(
+            err
+          )
+        }
+        if (err.response.status === 400) {
+          throw new Errors.InvalidError('invalid history request').withCause(
+            err
+          )
+        }
+      }
+      throw err
+    }
+  }
+}
+
+/**
  * @param {any} err
  */
 function isPrematureClose(err) {
@@ -920,20 +950,20 @@ function isPrematureClose(err) {
 export default {
   getBlob: expressify(getBlob),
   headBlob: expressify(headBlob),
-  proxyToHistoryApi: expressify(proxyToHistoryApi),
+  proxyToHistoryApi: expressify(passOnRefusals(proxyToHistoryApi)),
   proxyToHistoryApiAndInjectUserDetails: expressify(
-    proxyToHistoryApiAndInjectUserDetails
+    passOnRefusals(proxyToHistoryApiAndInjectUserDetails)
   ),
   resyncProjectHistory: expressify(resyncProjectHistory),
   restoreFileFromV2: expressify(restoreFileFromV2),
   revertFile: expressify(revertFile),
   revertProject: expressify(revertProject),
   getLabels: expressify(getLabels),
-  createLabel: expressify(createLabel),
+  createLabel: expressify(passOnRefusals(createLabel)),
   deleteLabel: expressify(deleteLabel),
   downloadZipOfVersion: expressify(downloadZipOfVersion),
   getLatestHistory: expressify(getLatestHistory),
-  getChanges: expressify(getChanges),
+  getChanges: expressify(passOnRefusals(getChanges)),
   _displayNameForUser,
   promises: {
     _pipeHistoryZipToResponse,

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import sinon from 'sinon'
+import OError from '@overleaf/o-error'
 import Errors from '../../../../app/src/Features/Errors/Errors.js'
 import tk from 'timekeeper'
 import moment from 'moment'
@@ -95,6 +96,7 @@ describe('RestoreManager', function () {
 
     vi.doMock('@overleaf/settings', () => ({
       default: {
+        apis: { project_history: { url: 'http://history.example.com' } },
         fileIgnorePattern:
           '**/{{__MACOSX,.git,.texpadtmp,.R,.venv,venv}{,/**},.!(latexmkrc),*.{dvi,aux,log,toc,out,pdfsync,synctex,synctex(busy),fdb_latexmk,fls,nlo,ind,glo,gls,glg,bbl,blg,doc,docx,gz,swp}}',
         textExtensions: [
@@ -259,6 +261,8 @@ describe('RestoreManager', function () {
       },
     ])
 
+    ctx._writeFileVersionToDisk =
+      ctx.RestoreManager.promises._writeFileVersionToDisk
     ctx.RestoreManager.promises._writeFileVersionToDisk = sinon
       .stub()
       .resolves('/tmp/mock-file-path')
@@ -267,6 +271,25 @@ describe('RestoreManager', function () {
   afterEach(function () {
     tk.reset()
     vi.resetModules()
+  })
+
+  describe('_writeFileVersionToDisk', function () {
+    it('should say so when the file or the version is not in the history', async function (ctx) {
+      ctx.FileWriter.promises.writeUrlToDisk = sinon
+        .stub()
+        .rejects(new OError('bad response from url', { statusCode: 404 }))
+      await expect(
+        ctx._writeFileVersionToDisk(ctx.project_id, ctx.version, 'nope.tex')
+      ).to.be.rejectedWith(Errors.NotFoundError)
+    })
+
+    it('should pass on any other error', async function (ctx) {
+      const err = new OError('bad response from url', { statusCode: 500 })
+      ctx.FileWriter.promises.writeUrlToDisk = sinon.stub().rejects(err)
+      await expect(
+        ctx._writeFileVersionToDisk(ctx.project_id, ctx.version, 'foo.tex')
+      ).to.be.rejectedWith(err)
+    })
   })
 
   describe('restoreFileFromV2', function () {
@@ -584,6 +607,23 @@ describe('RestoreManager', function () {
         ctx.EditorController.promises.addDocWithRanges = sinon
           .stub()
           .resolves((ctx.addedFile = { _id: 'mock-doc', type: 'doc' }))
+      })
+
+      describe('when the file did not exist in that version', function () {
+        it('should say so and leave the project as it is', async function (ctx) {
+          await expect(
+            ctx.RestoreManager.promises._revertSingleFile(
+              ctx.user_id,
+              ctx.project_id,
+              ctx.version,
+              'folder/nope.tex',
+              new Map(),
+              { getFile: sinon.stub().returns(undefined) }
+            )
+          ).to.be.rejectedWith(Errors.NotFoundError)
+          expect(ctx.RestoreManager.promises._findOrCreateFolder).not.to.have
+            .been.called
+        })
       })
 
       describe("when reverting a file that doesn't current exist", function () {

@@ -59,6 +59,15 @@ export function getChunkAtVersion(projectId, historyId, version, callback) {
     'getting chunk from history service for version'
   )
   _requestChunk({ path, json: true }, (err, chunk) => {
+    if (err?.info?.statusCode === 404) {
+      return callback(
+        new Errors.NotFoundError('version not found in history store', {
+          projectId,
+          historyId,
+          version,
+        }).withCause(err)
+      )
+    }
     if (err) return callback(OError.tag(err))
     callback(null, chunk)
   })
