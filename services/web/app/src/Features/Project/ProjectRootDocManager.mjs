@@ -57,7 +57,7 @@ const MAX_CONTENT_TO_SCAN = 500_000
 
 // A complete document that is only a part of another one, or goes with it
 const PART_CLASS_RX =
-  /^[ \t]*\\documentclass\s*(?:\[[^\]]*\]\s*)?\{\s*(?:subfiles|standalone|letter)\s*\}/m
+  /^[ \t\uFEFF]*\\documentclass\s*(?:\[[^\]]*\]\s*)?\{\s*(?:subfiles|standalone|letter)\s*\}/m
 
 const INPUT_RX = /\\(?:input|include|subfile)\s*\{([^}]+)\}/g
 
@@ -65,8 +65,12 @@ const INPUT_RX = /\\(?:input|include|subfile)\s*\{([^}]+)\}/g
  * The names, without folder and extension, of the files that a document reads
  */
 function _getInputNames(content) {
+  const withoutComments = content
+    .split('\n')
+    .map(line => line.replace(/((?:^|[^\\])(?:\\\\)*)%.*$/, '$1'))
+    .join('\n')
   const names = []
-  for (const [, path] of content.matchAll(INPUT_RX)) {
+  for (const [, path] of withoutComments.matchAll(INPUT_RX)) {
     names.push(Path.basename(path.trim()).replace(/\.[a-z]+$/i, ''))
   }
   return names
@@ -102,7 +106,11 @@ async function findRootDocFileFromDirectory(directoryPath) {
       )
     ) {
       const doc = { path: file, content: normalizedContent }
-      if (/^main$/i.test(Path.parse(file).name)) {
+      if (
+        /^main$/i.test(Path.parse(file).name) &&
+        (docs.length === 0 ||
+          file.split('/').length === docs[0].path.split('/').length)
+      ) {
         return doc
       }
       docs.push(doc)

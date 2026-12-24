@@ -58,5 +58,74 @@ describe('BblManager', () => {
       )
       expect(await fs.readdir(ctx.dir)).to.deep.equal([])
     })
+
+    it('removes a previously copied output.bbl after a .bib file is added', async ctx => {
+      await fs.writeFile(Path.join(ctx.dir, 'ms.bbl'), 'old references')
+      await BblManager.promises.copyReadyMadeBbl(
+        ctx.dir,
+        'ms.tex',
+        toResources(['ms.tex', 'ms.bbl'])
+      )
+      expect(
+        await fs.readFile(Path.join(ctx.dir, 'output.bbl'), 'utf8')
+      ).to.equal('old references')
+
+      await BblManager.promises.copyReadyMadeBbl(
+        ctx.dir,
+        'ms.tex',
+        toResources(['ms.tex', 'ms.bbl', 'refs.bib'])
+      )
+      expect(await fs.readdir(ctx.dir)).to.deep.equal(['ms.bbl'])
+    })
+
+    it('keeps a BibTeX-generated output.bbl when output.blg exists', async ctx => {
+      await fs.writeFile(Path.join(ctx.dir, 'ms.bbl'), 'same refs')
+      await fs.writeFile(Path.join(ctx.dir, 'output.bbl'), 'same refs')
+      await fs.writeFile(Path.join(ctx.dir, 'output.blg'), 'bibtex log')
+
+      await BblManager.promises.copyReadyMadeBbl(
+        ctx.dir,
+        'ms.tex',
+        toResources(['ms.tex', 'ms.bbl', 'refs.bib'])
+      )
+      expect(
+        await fs.readFile(Path.join(ctx.dir, 'output.bbl'), 'utf8')
+      ).to.equal('same refs')
+    })
+
+    it('does not fail the compile if the ready-made .bbl file is missing on disk', async ctx => {
+      await expect(
+        BblManager.promises.copyReadyMadeBbl(
+          ctx.dir,
+          'ms.tex',
+          toResources(['ms.tex', 'ms.bbl'])
+        )
+      ).to.be.fulfilled
+      expect(await fs.readdir(ctx.dir)).to.deep.equal([])
+    })
+
+    it('removes a previously copied subfolder output.bbl after a .bib file is added', async ctx => {
+      await fs.mkdir(Path.join(ctx.dir, 'paper'), { recursive: true })
+      await fs.writeFile(Path.join(ctx.dir, 'paper/ms.bbl'), 'old references')
+      await BblManager.promises.copyReadyMadeBbl(
+        ctx.dir,
+        'paper/ms.tex',
+        toResources(['paper/ms.tex', 'paper/ms.bbl'])
+      )
+      await BblManager.promises.copyReadyMadeBbl(
+        ctx.dir,
+        'paper/ms.tex',
+        toResources(['paper/ms.tex', 'paper/ms.bbl', 'paper/refs.bib'])
+      )
+      await expect(
+        fs.access(Path.join(ctx.dir, 'output.bbl'))
+      ).to.be.rejectedWith()
+    })
+
+    it('handles an empty rootResourcePath safely', () => {
+      expect(BblManager.findReadyMadeBbl('', toResources(['.bbl']))).to.equal(
+        null
+      )
+    })
   })
 })

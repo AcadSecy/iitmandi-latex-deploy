@@ -347,7 +347,10 @@ function HandwritingController() {
   }
 
   const copy = () =>
-    navigator.clipboard.writeText(latex).then(() => setCopied(true))
+    navigator.clipboard
+      .writeText(latex)
+      .then(() => setCopied(true))
+      .catch(() => setCopied(false))
 
   if (!show) return null
 

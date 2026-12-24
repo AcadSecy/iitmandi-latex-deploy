@@ -220,7 +220,8 @@ class Service(unittest.TestCase):
                      {'strokes': [[point]] * 201}, {'strokes': [[point] * 20001]}, b'[' * 100000,
                      {'picture': None}, {'picture': {'width': 20, 'height': 10, 'pixels': 'AAAA'}},
                      {'picture': {'width': 20, 'height': 10, 'pixels': '*' * 268}},
-                     {'picture': {'width': 4000, 'height': 4000, 'pixels': ''}}, {'picture': {'width': 2.0, 'height': 10, 'pixels': ''}}):
+                     {'picture': {'width': 4000, 'height': 4000, 'pixels': ''}}, {'picture': {'width': 2.0, 'height': 10, 'pixels': ''}},
+                     {'strokes': [[point]], 'picture': {'width': 20, 'height': 10, 'pixels': base64.b64encode(bytes(200)).decode()}}):
             self.assertEqual(self.post(body)[0], 400)
 
     def test_one_failed_drawing_does_not_stop_the_service(self):

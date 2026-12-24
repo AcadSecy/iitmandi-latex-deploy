@@ -423,7 +423,10 @@ container's 8 GB and at most two CPUs, for one drawing at a time.
 
 The model is InkTeX v4-Mini by Oscar Laredo, under
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): free for
-non-commercial use, with credit (`/opt/handwriting/NOTICE`). Turn it on only if
+non-commercial use, with credit (`/opt/handwriting/NOTICE`). `/opt/handwriting`
+also holds PP-OCRv6 small (PaddleOCR / Baidu via RapidOCR, Apache-2.0) and the
+wordfreq English list (Robyn Speer, CC BY-SA 4.0) for whole handwritten pages;
+all three are credited on `/license` and in `CREDITS.md`. Turn it on only if
 that suits the Institute. To use another reader, set `HANDWRITING_RECOGNIZER_URL`
 to an address that answers `POST {"strokes": …}` and `{"picture": …}` as
 `services/web/modules/handwriting-input/recognizer/server.py` does; the one in

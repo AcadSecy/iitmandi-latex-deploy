@@ -34,6 +34,7 @@ module.exports = {
   enablePandocConversions: ['true', 'export'].includes(
     process.env.ENABLE_PANDOC_CONVERSIONS
   ),
+  enablePandocImports: process.env.ENABLE_PANDOC_CONVERSIONS === 'true',
   // Import of Word files as LaTeX projects (word-import/README.md). It has its
   // own switch, needs sandboxed compiles and uses the compile image.
   wordImport: {
@@ -55,10 +56,15 @@ module.exports = {
   // (PdfToLatexSandbox.js), made from this image, which holds the worker. In
   // deploy/server it is the app's own image. Without it nothing is converted.
   pdfToLatex: {
+    enabled:
+      process.env.CONVERSION_PILOT_ENABLED?.trim().toLowerCase() === 'true',
     image: process.env.CONVERSION_PILOT_IMAGE,
-    worker:
-      '/overleaf/services/web/modules/conversion-pilot/worker/convert.py',
-    maxContainers: parseInt(process.env.CONVERSION_PILOT_MAX_JOBS, 10) || 2,
+    worker: '/overleaf/services/web/modules/conversion-pilot/worker/convert.py',
+    maxContainers: (() => {
+      const raw = process.env.CONVERSION_PILOT_MAX_JOBS?.trim()
+      const value = raw ? Number(raw) : NaN
+      return Number.isInteger(value) && value >= 1 && value <= 16 ? value : 2
+    })(),
   },
   maxUploadSize: 50 * 1024 * 1024,
   preciousFilePattern: process.env.PRECIOUS_FILE_PATTERN || '',

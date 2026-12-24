@@ -28,7 +28,7 @@ const DEFLATED = 8
 // and packs it again, and the note of createZipStreamForMultipleProjects on a
 // project that it could not read
 const OTHER_ENTRY_RX =
-  /(^|\/)(__MACOSX\/.*|\.DS_Store|\._[^/]*|Thumbs\.db|desktop\.ini)$| - not downloaded\.txt$|\/$/
+  /(^|\/)(__MACOSX\/.*|\.DS_Store|\._[^/]*|Thumbs\.db|desktop\.ini)$| - not downloaded\.txt$|\/$/i
 
 async function readView(file: Blob, start: number, end: number) {
   const bytes = await readUploadBytes(file.slice(start, end))
@@ -82,18 +82,18 @@ export async function readProjectZips(
         nameEnd - nameStart
       )
     )
-    const [, folder, name] = fileName.match(/^((?!\.\.)[^/\\]+\/)?(.+)$/s) ?? []
     const isProject = !OTHER_ENTRY_RX.test(fileName)
-    if (isProject && !/\.zip$/i.test(fileName)) return null
-    const entry = {
-      name: (name ?? '').slice(0, -'.zip'.length),
-      method: directory.getUint16(position + 10, true),
-      compressedSize: directory.getUint32(position + 20, true),
-      size: directory.getUint32(position + 24, true),
-      headerOffset: directory.getUint32(position + 42, true),
-    }
     if (isProject) {
-      zips.push(entry)
+      const [, folder, name] =
+        fileName.match(/^((?!\.\.(?:\/|$))[^/\\]+\/)?([^/\\]+)$/s) ?? []
+      if (!/\.zip$/i.test(fileName) || !name) return null
+      zips.push({
+        name: name.slice(0, -'.zip'.length),
+        method: directory.getUint16(position + 10, true),
+        compressedSize: directory.getUint32(position + 20, true),
+        size: directory.getUint32(position + 24, true),
+        headerOffset: directory.getUint32(position + 42, true),
+      })
       folders.add(folder ?? '')
     }
     position =

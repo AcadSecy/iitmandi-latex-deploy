@@ -403,7 +403,7 @@ export class SimulatedUser {
     const queue = this.watchQueue(started)
     try {
       const { status, data } = await this.session.postJSON(
-        `/project/${this.projectId}/compile?enable_pdf_caching=false`,
+        `/project/${this.projectId}/compile`,
         {
           rootDoc_id: this.docId,
           draft: false,

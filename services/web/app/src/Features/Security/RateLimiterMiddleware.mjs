@@ -35,14 +35,19 @@ export function loginRateLimitOptions(
  */
 export function passwordPageKey(req) {
   const { body, query } = getRawReqInput(req)
-  const token =
-    body?.passwordResetToken ??
-    query?.passwordResetToken ??
-    req.session?.resetToken
-  if (typeof token === 'string' && token) {
-    return `token:${token.slice(0, 64)}`
+  const isGet = req.method === 'GET'
+  const rawToken = isGet
+    ? (query?.passwordResetToken ?? req.session?.resetToken)
+    : (body?.passwordResetToken ??
+      query?.passwordResetToken ??
+      req.session?.resetToken)
+  if (typeof rawToken === 'string') {
+    const token = rawToken.trim()
+    if (token) {
+      return `token:${token.slice(0, 64)}`
+    }
   }
-  return loginEmailKey(req)
+  return isGet ? req?.ip : loginEmailKey(req)
 }
 
 /**

@@ -240,11 +240,15 @@ export default function SelectCollaborators({
   )
 
   const addNewItem = useCallback(
-    (_email: string, { focus = true, complete = true } = {}) => {
+    (
+      _email: string,
+      { focus = true, complete = true, allowUnfinished = false } = {}
+    ) => {
       const text = _email.replace(matchAllSpaces, '')
       const person = complete ? findPerson(text) : undefined
       const email = person?.email ?? text
       const isUnfinished =
+        !allowUnfinished &&
         !isValidEmail(email) &&
         completeAddress(email, inviteEmailDomains).addresses.length > 0
 
@@ -504,8 +508,13 @@ export default function SelectCollaborators({
                           )
 
                           for (const email of uniqueEmails) {
-                            addNewItem(email)
+                            addNewItem(email, {
+                              focus: false,
+                              complete: false,
+                              allowUnfinished: true,
+                            })
                           }
+                          focusInput()
                         }
                       }
                     },

@@ -48,6 +48,9 @@ const SpamSafe = {
   },
 
   isSafeProjectName(name) {
+    if (typeof name !== 'string') {
+      return false
+    }
     if (SPAM_TAGS_REGEX.test(name) || LONG_NUMBER_REGEX.test(name)) {
       return false
     }

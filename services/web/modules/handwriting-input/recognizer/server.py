@@ -28,6 +28,8 @@ def parse(body):
     data = json.loads(body)
     if not isinstance(data, dict):
         raise ValueError('the body must be an object')
+    if 'picture' in data and 'strokes' in data:
+        raise ValueError('send either strokes or picture')
     return ('picture', parse_picture(data['picture'])) if 'picture' in data else ('strokes', parse_strokes(data.get('strokes')))
 
 

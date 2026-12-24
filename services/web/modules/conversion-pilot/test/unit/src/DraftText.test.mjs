@@ -18,15 +18,24 @@ describe('escapeCharacters', function () {
   })
 
   it('turns commands in the text into text, never into commands', function () {
-    expect(escape('\\input{/etc/passwd} \\write18{rm -rf ~} $x^2$').tex).to.equal(
+    expect(
+      escape('\\input{/etc/passwd} \\write18{rm -rf ~} $x^2$').tex
+    ).to.equal(
       '\\textbackslash{}input\\{/etc/passwd\\} \\textbackslash{}write18\\{rm -rf \\textasciitilde{}\\} \\$x\\textasciicircum{}2\\$'
     )
-    expect(escape('^^5cinput').tex).to.equal('\\textasciicircum{}\\textasciicircum{}5cinput')
+    expect(escape('^^5cinput').tex).to.equal(
+      '\\textasciicircum{}\\textasciicircum{}5cinput'
+    )
   })
 
   it('keeps accented Latin letters and common punctuation', function () {
     const text = 'Café, naïve Größe, Łódź, “quoted” – em—dash… 20 €'
-    expect(escape(text)).to.deep.equal({ tex: text, unreadable: 0, unsupported: new Set(), scripts: new Set() })
+    expect(escape(text)).to.deep.equal({
+      tex: text,
+      unreadable: 0,
+      unsupported: new Set(),
+      scripts: new Set(),
+    })
   })
 
   it('writes maths symbols and Greek letters as maths commands', function () {
@@ -40,12 +49,16 @@ describe('escapeCharacters', function () {
   it('reads ligatures, maths letters, full-width forms and super- and subscripts', function () {
     expect(escape('\ufb01ne').tex).to.equal('fine')
     expect(escape('\u{1d465} \uff21').tex).to.equal('x A')
-    expect(escape('x\u00b2 + y\u2074 + a\u2081').tex).to.equal('x\u00b2 + y\\textsuperscript{4} + a\\textsubscript{1}')
+    expect(escape('x\u00b2 + y\u2074 + a\u2081').tex).to.equal(
+      'x\u00b2 + y\\textsuperscript{4} + a\\textsubscript{1}'
+    )
   })
 
   it('drops invisible characters and keeps spacing characters as LaTeX spacing', function () {
     expect(escape('a\u200bb\ufeffc').tex).to.equal('abc')
-    expect(escape('10\u00a0km, 5\u2009mm, co\u00adop').tex).to.equal('10~km, 5\\,mm, co\\-op')
+    expect(escape('10\u00a0km, 5\u2009mm, co\u00adop').tex).to.equal(
+      '10~km, 5\\,mm, co\\-op'
+    )
   })
 
   it('keeps Hindi and says that it needs another engine', function () {
@@ -53,12 +66,17 @@ describe('escapeCharacters', function () {
     expect(tex).to.equal('यह हिंदी है। क्\u200dष')
     expect([...scripts]).to.deep.equal(['Devanagari'])
     expect(unsupported.size).to.equal(0)
-    expect([...escape('Привет தமிழ்').scripts]).to.deep.equal(['Cyrillic', 'Tamil'])
+    expect([...escape('Привет தமிழ்').scripts]).to.deep.equal([
+      'Cyrillic',
+      'Tamil',
+    ])
   })
 
   it('boxes characters it cannot read or typeset and counts them', function () {
     const result = escape('a\ufffdb\ue000c \u2135 \u4e2d \u2135')
-    expect(result.tex).to.equal('a\\unreadable{?}b\\unreadable{?}c \\unreadable{U+2135} \\unreadable{U+4E2D} \\unreadable{U+2135}')
+    expect(result.tex).to.equal(
+      'a\\unreadable{?}b\\unreadable{?}c \\unreadable{U+2135} \\unreadable{U+4E2D} \\unreadable{U+2135}'
+    )
     expect(result.unreadable).to.equal(2)
     expect([...result.unsupported]).to.deep.equal(['\u2135', '\u4e2d'])
     expect(escape('bell\u0007').tex).to.equal('bell\\unreadable{?}')
@@ -72,6 +90,8 @@ describe('checkFormula', function () {
     '\\int_0^1 \\infty \\, dx',
     '\\{ a \\}',
     '\\left(\\frac{1}{2}\\right)',
+    'a \\% b',
+    'a \\\\\\% b',
     '\\begin{pmatrix}a&b\\\\ c&d\\end{pmatrix}',
     '\\begin{cases}1&x>0\\\\ 0&x\\le 0\\end{cases}',
     'x = 1 \\quad\\text{if } y > 0',
@@ -104,6 +124,11 @@ describe('checkFormula', function () {
     ['x \\) y', 'forbidden'],
     ['$x$', 'forbidden'],
     ['x % y', 'forbidden'],
+    ['\\begin{cases}a\\\\%\\end{cases}', 'forbidden'],
+    ['a \\\\# b', 'forbidden'],
+    ['a \\\\~ b', 'forbidden'],
+    ['a \\\\" b', 'forbidden'],
+    ['a \\\\@ b', 'forbidden'],
     ['a # b', 'forbidden'],
     ['a~b', 'forbidden'],
     ['x\ny', 'forbidden'],

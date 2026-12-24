@@ -416,6 +416,23 @@ describe('ProjectRootDocManager', function () {
           })
         ).to.equal('old.tex')
       })
+
+      it('prefers a root document over main.tex in a subfolder', async function (ctx) {
+        const path = await findRootDoc(ctx, {
+          'paper.tex': document('{article}'),
+          'supplement/main.tex': document('{article}'),
+        })
+        expect(path).to.equal('paper.tex')
+      })
+
+      it('ignores a BOM before a part class and commented-out input commands', async function (ctx) {
+        const path = await findRootDoc(ctx, {
+          'fig.tex': '\ufeff' + document('[tikz]{standalone}'),
+          'paper.tex': document('{article}'),
+          'zhelper.tex': document('{article}', '% \\input{paper}'),
+        })
+        expect(path).to.equal('paper.tex')
+      })
     })
 
     describe('when there is no documentclass', function () {

@@ -72,6 +72,40 @@ describe('project zips', function () {
     expect(await readProjectZips(file)).to.equal(null)
   })
 
+  it('leaves zips nested deeper than one folder or with backslashes alone', async function () {
+    const nested = zipFile(
+      await buildZip([
+        { name: 'Projects/Thesis.zip', content: await projectZip() },
+        { name: 'Projects/sub/Paper.zip', content: await projectZip() },
+      ])
+    )
+    expect(await readProjectZips(nested)).to.equal(null)
+
+    const backslashed = await buildZip([
+      { name: 'Projects_Thesis.zip', content: await projectZip() },
+    ])
+    const withBackslash = Buffer.from(
+      backslashed
+        .toString('latin1')
+        .replaceAll('Projects_Thesis', 'Projects\\Thesis'),
+      'latin1'
+    )
+    expect(await readProjectZips(zipFile(withBackslash))).to.equal(null)
+  })
+
+  it('accepts a folder name starting with two dots and ignores uppercase OS junk', async function () {
+    const file = zipFile(
+      await buildZip([
+        { name: '..backup/Thesis.zip', content: await projectZip() },
+        { name: '..backup/THUMBS.DB', content: 'x' },
+        { name: '..backup/Desktop.ini', content: 'x' },
+      ])
+    )
+
+    const zips = await readProjectZips(file)
+    expect(zips!.map(zip => zip.name)).to.deep.equal(['Thesis'])
+  })
+
   it('extracts each project zip byte for byte', async function () {
     const inner = [await projectZip('one'), await projectZip('two')]
     const entries = inner.map(content => ({ name: 'Thesis.zip', content }))

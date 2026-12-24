@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import { createRequire } from 'node:module'
 import Path from 'node:path'
 import { PassThrough } from 'node:stream'
 import sinon from 'sinon'
@@ -71,6 +72,7 @@ describe('PdfToLatexSandbox', function () {
         docker: { seccomp_profile: '{"defaultAction":"SCMP_ACT_ERRNO"}' },
       },
       pdfToLatex: {
+        enabled: true,
         image: 'example.org/app:1',
         worker: '/worker/convert.py',
         maxContainers: 2,
@@ -289,6 +291,10 @@ describe('PdfToLatexSandbox', function () {
     })
 
     it.each([
+      [
+        'PDF to LaTeX is switched off',
+        () => (Settings.pdfToLatex.enabled = false),
+      ],
       ['Docker is not used', () => (Settings.clsi.dockerRunner = false)],
       ['no image is set', () => (Settings.pdfToLatex.image = undefined)],
     ])('refuses when %s', async function (_name, change) {
@@ -331,10 +337,79 @@ describe('PdfToLatexSandbox', function () {
       expect(docker.getContainer).to.have.been.calledOnce
     })
 
+    it('does not touch Docker when PDF to LaTeX is switched off', async function () {
+      Settings.pdfToLatex.enabled = false
+      await sandbox.removeStaleContainers()
+      expect(docker.listContainers).not.to.have.been.called
+    })
+
     it('does not fail CLSI when Docker is not there', async function () {
       docker.listContainers.rejects(new Error('no Docker'))
       await sandbox.removeStaleContainers()
       expect(logger.warn).to.have.been.calledOnce
+    })
+  })
+
+  describe('settings defaults', function () {
+    const require = createRequire(import.meta.url)
+    const settingsPath = Path.join(
+      import.meta.dirname,
+      '../../../config/settings.defaults.cjs'
+    )
+
+    function loadDefaults(env) {
+      const saved = {
+        CONVERSION_PILOT_ENABLED: process.env.CONVERSION_PILOT_ENABLED,
+        CONVERSION_PILOT_IMAGE: process.env.CONVERSION_PILOT_IMAGE,
+        CONVERSION_PILOT_MAX_JOBS: process.env.CONVERSION_PILOT_MAX_JOBS,
+      }
+      for (const [key, value] of Object.entries(saved)) {
+        if (env[key] === undefined) delete process.env[key]
+        else process.env[key] = env[key]
+      }
+      try {
+        delete require.cache[settingsPath]
+        return require(settingsPath)
+      } finally {
+        for (const [key, value] of Object.entries(saved)) {
+          if (value === undefined) delete process.env[key]
+          else process.env[key] = value
+        }
+        delete require.cache[settingsPath]
+      }
+    }
+
+    it('keeps PDF to LaTeX off unless CONVERSION_PILOT_ENABLED is true, and keeps wordImport and enablePandocConversions', function () {
+      expect(loadDefaults({}).pdfToLatex.enabled).to.equal(false)
+      expect(
+        loadDefaults({
+          CONVERSION_PILOT_ENABLED: 'false',
+          CONVERSION_PILOT_IMAGE: 'example.org/app:1',
+        }).pdfToLatex.enabled
+      ).to.equal(false)
+      expect(
+        loadDefaults({ CONVERSION_PILOT_ENABLED: ' TRUE ' }).pdfToLatex.enabled
+      ).to.equal(true)
+      const defaults = loadDefaults({})
+      expect(defaults).to.have.property('wordImport')
+      expect(defaults).to.have.property('enablePandocConversions')
+    })
+
+    it.each([
+      [undefined, 2],
+      ['', 2],
+      ['4', 4],
+      ['16', 16],
+      ['0', 2],
+      ['-1', 2],
+      ['17', 2],
+      ['2.5', 2],
+      ['abc', 2],
+    ])('reads CONVERSION_PILOT_MAX_JOBS=%j as %d', function (raw, expected) {
+      expect(
+        loadDefaults({ CONVERSION_PILOT_MAX_JOBS: raw }).pdfToLatex
+          .maxContainers
+      ).to.equal(expected)
     })
   })
 })

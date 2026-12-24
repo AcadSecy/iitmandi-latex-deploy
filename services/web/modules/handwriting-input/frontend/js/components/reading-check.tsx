@@ -89,14 +89,16 @@ export default function ReadingCheck({
         <div role="group" aria-label={t('handwriting_other_readings')}>
           <p className="mb-1">{t('handwriting_other_readings')}</p>
           <div className="d-flex flex-wrap gap-2">
-            {[reading.latex, ...others].map(other => (
-              <OtherReading
-                key={other}
-                latex={other}
-                chosen={other === latex}
-                onChoose={() => onChoose(other)}
-              />
-            ))}
+            {[...new Set([reading.latex, ...others])]
+              .filter(Boolean)
+              .map(other => (
+                <OtherReading
+                  key={other}
+                  latex={other}
+                  chosen={other === latex}
+                  onChoose={() => onChoose(other)}
+                />
+              ))}
           </div>
         </div>
       )}

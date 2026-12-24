@@ -12,13 +12,15 @@ export default function TypesetMath({
   onChecked?: (latex: string, ok: boolean) => void
 } & Omit<React.HTMLAttributes<HTMLDivElement>, 'children'>) {
   const ref = useRef<HTMLDivElement>(null)
+  const onCheckedRef = useRef(onChecked)
+  onCheckedRef.current = onChecked
 
   useEffect(() => {
     const element = ref.current
     if (!element) return
     if (!latex.trim()) {
       element.textContent = ''
-      onChecked?.(latex, true)
+      onCheckedRef.current?.(latex, true)
       return
     }
     let cancelled = false
@@ -32,15 +34,18 @@ export default function TypesetMath({
         if (cancelled) return
         element.textContent = ''
         element.append(math)
-        onChecked?.(latex, !math.querySelector('[data-mml-node="merror"]'))
+        onCheckedRef.current?.(
+          latex,
+          !math.querySelector('[data-mml-node="merror"]')
+        )
       })
       .catch(() => {
-        if (!cancelled) onChecked?.(latex, false)
+        if (!cancelled) onCheckedRef.current?.(latex, false)
       })
     return () => {
       cancelled = true
     }
-  }, [latex, onChecked])
+  }, [latex])
 
   return <div ref={ref} {...props} />
 }

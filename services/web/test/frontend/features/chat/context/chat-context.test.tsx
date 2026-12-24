@@ -839,6 +839,185 @@ describe('ChatContext', function () {
       expect(contents(result)).to.deep.equal(range(71, 120).map(m => m.content))
       expect(result.current.unsentMessage).to.equal('not sent')
     })
+
+    it('does not fetch messages for an anonymous or restricted viewer', function () {
+      const anonymous: User = { id: null as any, email: '' }
+      renderChatContextHook({
+        user: anonymous,
+        socket: socket as any as Socket,
+        isRestrictedTokenMember: true,
+      })
+
+      reconnect()
+
+      expect(
+        fetchMock.callHistory.calls('express:/project/:projectId/messages')
+      ).to.have.length(0)
+    })
+
+    it('does not duplicate older messages loaded while a refresh is in flight', async function () {
+      onServer = range(1, 100)
+      const result = await loadChat()
+
+      let resolveRefresh!: (messages: ServerMessageEntry[]) => void
+      let resolveOlder!: (messages: ServerMessageEntry[]) => void
+      fetchMock.removeRoutes()
+      fetchMock.get('express:/project/:projectId/messages', ({ url }) => {
+        const before = new URL(url).searchParams.get('before')
+        return new Promise(resolve => {
+          if (before) resolveOlder = resolve
+          else resolveRefresh = resolve
+        })
+      })
+
+      reconnect()
+      act(() => result.current.loadMoreMessages())
+      await waitFor(() => {
+        expect(resolveRefresh).to.be.a('function')
+        expect(resolveOlder).to.be.a('function')
+      })
+
+      act(() => resolveOlder(range(1, 50).reverse()))
+      await waitFor(() => expect(result.current.messages).to.have.length(100))
+
+      act(() => resolveRefresh(range(52, 101).reverse()))
+      await waitFor(() =>
+        expect(result.current.messages.at(-1)!.content).to.equal('line 101')
+      )
+      expect(contents(result)).to.deep.equal(range(1, 101).map(m => m.content))
+    })
+
+    it('ignores a stale older page that arrives after a long-break refresh', async function () {
+      onServer = range(51, 100)
+      const result = await loadChat()
+
+      let resolveRefresh!: (messages: ServerMessageEntry[]) => void
+      let resolveOlder!: (messages: ServerMessageEntry[]) => void
+      fetchMock.removeRoutes()
+      fetchMock.get('express:/project/:projectId/messages', ({ url }) => {
+        const before = new URL(url).searchParams.get('before')
+        return new Promise(resolve => {
+          if (before) resolveOlder = resolve
+          else resolveRefresh = resolve
+        })
+      })
+
+      reconnect()
+      act(() => result.current.loadMoreMessages())
+      await waitFor(() => {
+        expect(resolveRefresh).to.be.a('function')
+        expect(resolveOlder).to.be.a('function')
+      })
+
+      act(() => resolveRefresh(range(131, 180).reverse()))
+      await waitFor(() =>
+        expect(contents(result)).to.deep.equal(
+          range(131, 180).map(m => m.content)
+        )
+      )
+
+      act(() => resolveOlder(range(1, 50).reverse()))
+      await new Promise(resolve => setTimeout(resolve, 10))
+      expect(contents(result)).to.deep.equal(
+        range(131, 180).map(m => m.content)
+      )
+      expect(result.current.atEnd).to.be.false
+    })
+
+    it('counts missed messages even when a live message arrives during refresh', async function () {
+      onServer = range(1, 2)
+      const result = await loadChat()
+
+      let resolveRefresh!: (messages: ServerMessageEntry[]) => void
+      fetchMock.removeRoutes()
+      fetchMock.get(
+        'express:/project/:projectId/messages',
+        () =>
+          new Promise(resolve => {
+            resolveRefresh = resolve
+          })
+      )
+
+      reconnect()
+      await waitFor(() => expect(resolveRefresh).to.be.a('function'))
+
+      act(() => socket.emitToClient('new-chat-message', line(4)))
+      act(() => resolveRefresh(range(1, 4).reverse()))
+
+      await waitFor(() =>
+        expect(contents(result)).to.deep.equal(range(1, 4).map(m => m.content))
+      )
+      expect(result.current.unreadMessageCount).to.equal(2)
+    })
+
+    it('keeps live edits and deletes received while a refresh is in flight', async function () {
+      onServer = range(1, 3)
+      const result = await loadChat()
+
+      let resolveRefresh!: (messages: ServerMessageEntry[]) => void
+      fetchMock.removeRoutes()
+      fetchMock.get(
+        'express:/project/:projectId/messages',
+        () =>
+          new Promise(resolve => {
+            resolveRefresh = resolve
+          })
+      )
+
+      reconnect()
+      await waitFor(() => expect(resolveRefresh).to.be.a('function'))
+
+      act(() => {
+        socket.emitToClient('edit-global-message', {
+          messageId: 'line_2',
+          userId: other.id,
+          content: 'edited during refresh',
+        })
+        socket.emitToClient('delete-global-message', {
+          messageId: 'line_3',
+          userId: other.id,
+        })
+      })
+
+      act(() => resolveRefresh(range(1, 4).reverse()))
+      await waitFor(() =>
+        expect(contents(result)).to.deep.equal([
+          'line 1',
+          'edited during refresh',
+          'line 4',
+        ])
+      )
+      expect(result.current.messages[1].edited).to.be.true
+      expect(result.current.unreadMessageCount).to.equal(1)
+    })
+
+    it('ignores an older refresh response when two reconnects overlap', async function () {
+      onServer = range(1, 2)
+      const result = await loadChat()
+
+      const resolvers: ((messages: ServerMessageEntry[]) => void)[] = []
+      fetchMock.removeRoutes()
+      fetchMock.get(
+        'express:/project/:projectId/messages',
+        () =>
+          new Promise(resolve => {
+            resolvers.push(resolve)
+          })
+      )
+
+      reconnect()
+      reconnect()
+      await waitFor(() => expect(resolvers).to.have.length(2))
+
+      act(() => resolvers[1](range(1, 4).reverse()))
+      await waitFor(() =>
+        expect(contents(result)).to.deep.equal(range(1, 4).map(m => m.content))
+      )
+
+      act(() => resolvers[0](range(1, 3).reverse()))
+      await new Promise(resolve => setTimeout(resolve, 10))
+      expect(contents(result)).to.deep.equal(range(1, 4).map(m => m.content))
+    })
   })
 
   describe('unread messages', function () {

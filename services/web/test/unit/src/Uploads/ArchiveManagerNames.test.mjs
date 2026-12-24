@@ -137,6 +137,58 @@ describe('ArchiveManager with real zip files', function () {
     ).to.include.members(['b_.tex', 'b__1.tex'])
   })
 
+  it('keeps all three files in a three-way rename collision', async function (ctx) {
+    expect(
+      await ctx.extract([
+        { name: 'b*.tex', content: 'star' },
+        { name: 'b_.tex', content: 'under' },
+        { name: 'b__1.tex', content: 'one' },
+      ])
+    ).to.have.members(['b_.tex', 'b__1.tex', 'b__1_1.tex'])
+    const contents = await Promise.all(
+      ['b_.tex', 'b__1.tex', 'b__1_1.tex'].map(name =>
+        fs.readFile(Path.join(ctx.folder, 'contents', name), 'utf8')
+      )
+    )
+    expect(contents).to.have.members(['star', 'under', 'one'])
+  })
+
+  it('keeps both files when unflagged NFC and NFD names normalize to the same name', async function (ctx) {
+    expect(
+      await ctx.extract([
+        { name: 'résumé.tex'.normalize('NFC'), content: 'nfc' },
+        { name: 'résumé.tex'.normalize('NFD'), content: 'nfd' },
+      ])
+    ).to.have.members([
+      'résumé.tex'.normalize('NFC'),
+      'résumé_1.tex'.normalize('NFC'),
+    ])
+  })
+
+  it('skips entries whose path has no file name or trims to ".."', async function (ctx) {
+    const files = await ctx.extract([
+      { name: 'main.tex' },
+      { name: '.' },
+      { name: '   ' },
+      { name: 'sub/   ' },
+      { name: ' .. /out.tex' },
+    ])
+    expect(files).to.deep.equal(['main.tex'])
+  })
+
+  it('ignores OS junk files even with a leading "./"', async function (ctx) {
+    const files = await ctx.extract([
+      { name: './proj/main.tex' },
+      { name: './.DS_Store' },
+      { name: './__MACOSX/._main.tex' },
+    ])
+    expect(files).to.deep.equal(['proj/main.tex'])
+    const top = await ArchiveManager.promises.findTopLevelDirectory(
+      Path.join(ctx.folder, 'contents')
+    )
+    expect(top).to.equal(Path.join(ctx.folder, 'contents', 'proj'))
+  })
+
   it('says that a zip file has a password', async function (ctx) {
     await expect(
       ctx.extract([

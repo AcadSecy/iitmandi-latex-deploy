@@ -155,4 +155,13 @@ describe('SpamSafe', function () {
     expect(SpamSafe.isSafeUserName(undefined)).to.equal(false)
     expect(SpamSafe.safeUserName(undefined, 'A User')).to.equal('A User')
   })
+
+  it('rejects missing or non-string project names instead of throwing', function () {
+    expect(SpamSafe.isSafeProjectName(null)).to.equal(false)
+    expect(SpamSafe.isSafeProjectName(undefined)).to.equal(false)
+    expect(SpamSafe.isSafeProjectName(123)).to.equal(false)
+    expect(SpamSafe.safeProjectName(undefined, 'A Project')).to.equal(
+      'A Project'
+    )
+  })
 })

@@ -70,17 +70,25 @@ export function refreshMessages(
     knownMessageIds,
     disconnectedAt,
     userId,
+    deletedIds,
+    editedContent,
   }: {
     isWholeChat: boolean
     // the messages that were loaded when the latest ones were asked for
     knownMessageIds: string[]
     disconnectedAt: number
     userId?: string | null
+    // changes received while the latest messages were on the way
+    deletedIds?: ReadonlySet<string>
+    editedContent?: ReadonlyMap<string, string>
   }
 ) {
   const latestIds = new Set(latestMessages.map(message => message.id))
   const loadedIds = new Set(messageList.map(message => message.id))
+  const knownIdSet = new Set(knownMessageIds)
   const sentMessages = messageList.filter(message => !message.pending)
+  const isOwnMessage = (message: ServerMessageEntry) =>
+    Boolean(userId) && message.user?.id === userId
 
   const isConnected =
     isWholeChat || sentMessages.some(message => latestIds.has(message.id))
@@ -90,15 +98,21 @@ export function refreshMessages(
           message => message.timestamp < latestMessages[0].timestamp
         )
       : []
+  const olderIds = new Set(olderMessages.map(message => message.id))
+  const newestLatestTimestamp = latestMessages.at(-1)?.timestamp
   // those that came in after the latest ones were asked for
   const newerMessages = sentMessages.filter(
     message =>
-      !latestIds.has(message.id) && !knownMessageIds.includes(message.id)
+      !latestIds.has(message.id) &&
+      !olderIds.has(message.id) &&
+      !knownIdSet.has(message.id) &&
+      (newestLatestTimestamp === undefined ||
+        message.timestamp >= newestLatestTimestamp)
   )
 
   // A message of one's own that did arrive, although the answer to it was lost
   const arrivedMessages = latestMessages.filter(
-    message => message.user?.id === userId && !loadedIds.has(message.id)
+    message => isOwnMessage(message) && !loadedIds.has(message.id)
   )
   const pendingMessages = messageList.filter(message => {
     if (!message.pending) return false
@@ -110,24 +124,35 @@ export function refreshMessages(
     return false
   })
 
+  // Messages already loaded when the refresh started, so a live message
+  // arriving during the request cannot hide earlier missed messages
+  const knownSentMessages = sentMessages.filter(message =>
+    knownIdSet.has(message.id)
+  )
   const lastSeenTimestamp =
-    sentMessages[sentMessages.length - 1]?.timestamp ?? disconnectedAt
+    knownSentMessages[knownSentMessages.length - 1]?.timestamp ?? disconnectedAt
   const missedMessageCount = latestMessages.filter(
     message =>
-      message.user?.id !== userId &&
+      !isOwnMessage(message) &&
       !loadedIds.has(message.id) &&
+      !deletedIds?.has(message.id) &&
       message.timestamp > lastSeenTimestamp
   ).length
 
   const messages = [
     ...olderMessages,
-    ...latestMessages.map(message => ({
-      id: message.id,
-      user: message.user,
-      timestamp: message.timestamp,
-      content: message.content,
-      edited: Boolean(message.edited_at),
-    })),
+    ...latestMessages
+      .filter(message => !deletedIds?.has(message.id))
+      .map(message => {
+        const edited = editedContent?.get(message.id)
+        return {
+          id: message.id,
+          user: message.user,
+          timestamp: message.timestamp,
+          content: edited ?? message.content,
+          edited: edited !== undefined || Boolean(message.edited_at),
+        }
+      }),
     ...newerMessages,
     ...pendingMessages,
   ]

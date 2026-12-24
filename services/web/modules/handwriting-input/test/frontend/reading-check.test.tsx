@@ -63,6 +63,22 @@ describe('handwriting reading check', function () {
     expect(container.textContent).to.equal('')
   })
 
+  it('deduplicates repeated alternative readings', function () {
+    render(
+      <ReadingCheck
+        reading={{
+          ...reading,
+          others: [reading.latex, 'x^{q}+\\alpha', 'x^{q}+\\alpha', ''],
+        }}
+        latex={reading.latex}
+        onChoose={() => {}}
+      />
+    )
+    expect(
+      screen.getAllByRole('button').map(b => b.getAttribute('aria-label'))
+    ).to.deep.equal([reading.latex, 'x^{q}+\\alpha'])
+  })
+
   it('lets the pad grow with the writing, up to a limit', function () {
     expect(padHeight([])).to.equal(240)
     expect(padHeight([[{ x: 0, y: 100 }]])).to.equal(240)

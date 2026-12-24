@@ -226,12 +226,22 @@ async function convertLaTeXToDocumentInDirWithLock(
       type
     )
   } catch (error) {
-    if (!error.timedout) throw error
-    throw new ConversionError('latex-to-document conversion timed out', {
-      type,
-      exitCode: 99,
-      stderr: `The export took longer than ${Settings.conversionTimeoutSeconds} seconds and was stopped.`,
-    }).withCause(error)
+    if (error.timedout) {
+      throw new ConversionError('latex-to-document conversion timed out', {
+        type,
+        exitCode: 99,
+        stderr: `The export took longer than ${Settings.conversionTimeoutSeconds} seconds and was stopped.`,
+      }).withCause(error)
+    }
+    if (error.terminated) {
+      throw new ConversionError('latex-to-document conversion terminated', {
+        type,
+        exitCode: 99,
+        stderr:
+          'The export was stopped before it finished. It may have used too much memory for this project.',
+      }).withCause(error)
+    }
+    throw error
   } finally {
     lock.release()
   }
@@ -266,42 +276,111 @@ async function convertLaTeXToDocumentInDir(
   }
 
   const timeoutMs = Settings.conversionTimeoutSeconds * 1000
+  const deadline = Date.now() + timeoutMs
   const outputId = crypto.randomUUID()
 
   const readerDir = `${outputId}-reader`
-  await fs.mkdir(Path.join(compileDir, readerDir), { recursive: true })
-  for (const file of EXPORT_READER_FILES) {
-    await fs.copyFile(
-      Path.join(EXPORT_READER_DIR, file),
-      Path.join(compileDir, readerDir, file)
-    )
-  }
+  const readerDirPath = Path.join(compileDir, readerDir)
+  const outputDirPath = config.compressOutput
+    ? Path.join(compileDir, outputId)
+    : null
+  const finalOutputName = config.compressOutput
+    ? `${outputId}.zip`
+    : `${outputId}.${config.fileExtension}`
+  const finalOutputPath = Path.join(compileDir, finalOutputName)
   const reader = Path.join(readerDir, EXPORT_READER)
   // As in a compile, \input and \includegraphics start from the folder of the
   // main document. The project's own folder comes second.
   const rootDir = Path.dirname(rootDocPath)
+  let succeeded = false
 
-  logger.debug(
-    { compileDir, rootDocPath, type },
-    'running pandoc latex-to-document in compile dir'
-  )
+  try {
+    await fs.mkdir(readerDirPath, { recursive: true })
+    for (const file of EXPORT_READER_FILES) {
+      await fs.copyFile(
+        Path.join(EXPORT_READER_DIR, file),
+        Path.join(readerDirPath, file)
+      )
+    }
 
-  if (!config.compressOutput) {
-    const outputName = `${outputId}.${config.fileExtension}`
+    logger.debug(
+      { compileDir, rootDocPath, type },
+      'running pandoc latex-to-document in compile dir'
+    )
+
+    if (!config.compressOutput) {
+      const { exitCode, stdout, stderr } = await CommandRunner.promises.run(
+        conversionId,
+        [
+          'pandoc',
+          rootDocPath,
+          ...config.getPandocArgs({ outputPath: finalOutputName, reader }),
+          `--resource-path=${searchPath('.', rootDir)}`,
+        ],
+        compileDir,
+        Settings.pandocImage,
+        timeoutMs,
+        { TEXINPUTS: `${searchPath('.', rootDir)}:` },
+        'conversions',
+        null
+      )
+
+      if (exitCode !== 0) {
+        throw new ConversionError(
+          'pandoc latex-to-document conversion failed',
+          {
+            type,
+            exitCode,
+            stderr,
+          }
+        )
+      }
+      checkNothingIsMissing(stderr, type)
+
+      logger.debug(
+        { stdout, stderr, exitCode },
+        'pandoc latex-to-document conversion completed'
+      )
+
+      succeeded = true
+      return finalOutputPath
+    }
+
+    // For compressed outputs  we stage everything inside a uuid subdir so
+    // the archive root ends up flat:
+    //   - pandoc runs with cwd=<outputId>, --extract-media=. drops images flat
+    //     alongside main.<ext>, and --resource-path=.. lets it find originals
+    //     in the parent compile dir.
+    //   - zip runs with the same cwd, so `zip -r ../<id>.zip .` produces an
+    //     archive whose root is main.<ext> + the media files (no uuid leak,
+    //     no collision with anything already in compileDir).
+    await fs.mkdir(outputDirPath, { recursive: true })
+
+    const outputName = `main.${config.fileExtension}`
+
     const { exitCode, stdout, stderr } = await CommandRunner.promises.run(
       conversionId,
       [
         'pandoc',
-        rootDocPath,
-        ...config.getPandocArgs({ outputPath: outputName, reader }),
-        `--resource-path=${searchPath('.', rootDir)}`,
+        Path.join('..', rootDocPath),
+        ...config.getPandocArgs({
+          outputPath: outputName,
+          reader: Path.join('..', reader),
+        }),
+        `--resource-path=${searchPath('..', rootDir)}`,
+        '--extract-media=.',
       ],
       compileDir,
       Settings.pandocImage,
       timeoutMs,
-      { TEXINPUTS: `${searchPath('.', rootDir)}:` },
+      {
+        // By default pandoc uses cwd for resolving \input, \include, etc.
+        // Setting TEXINPUTS allows us to override that to look in the actual
+        // compileDir rather than the output directory.
+        TEXINPUTS: `${searchPath('..', rootDir)}:`,
+      },
       'conversions',
-      null
+      outputId
     )
 
     if (exitCode !== 0) {
@@ -311,6 +390,7 @@ async function convertLaTeXToDocumentInDir(
         stderr,
       })
     }
+
     checkNothingIsMissing(stderr, type)
 
     logger.debug(
@@ -318,91 +398,52 @@ async function convertLaTeXToDocumentInDir(
       'pandoc latex-to-document conversion completed'
     )
 
-    return Path.join(compileDir, outputName)
-  }
+    const remainingMs = deadline - Date.now()
+    if (remainingMs <= 0) {
+      throw Object.assign(new Error('container timed out'), { timedout: true })
+    }
 
-  // For compressed outputs  we stage everything inside a uuid subdir so
-  // the archive root ends up flat:
-  //   - pandoc runs with cwd=<outputId>, --extract-media=. drops images flat
-  //     alongside main.<ext>, and --resource-path=.. lets it find originals
-  //     in the parent compile dir.
-  //   - zip runs with the same cwd, so `zip -r ../<id>.zip .` produces an
-  //     archive whose root is main.<ext> + the media files (no uuid leak,
-  //     no collision with anything already in compileDir).
-  await fs.mkdir(Path.join(compileDir, outputId), { recursive: true })
-
-  const outputName = `main.${config.fileExtension}`
-  const finalOutputName = `${outputId}.zip`
-
-  const { exitCode, stdout, stderr } = await CommandRunner.promises.run(
-    conversionId,
-    [
-      'pandoc',
-      Path.join('..', rootDocPath),
-      ...config.getPandocArgs({
-        outputPath: outputName,
-        reader: Path.join('..', reader),
-      }),
-      `--resource-path=${searchPath('..', rootDir)}`,
-      '--extract-media=.',
-    ],
-    compileDir,
-    Settings.pandocImage,
-    timeoutMs,
-    {
-      // By default pandoc uses cwd for resolving \input, \include, etc.
-      // Setting TEXINPUTS allows us to override that to look in the actual
-      // compileDir rather than the output directory.
-      TEXINPUTS: `${searchPath('..', rootDir)}:`,
-    },
-    'conversions',
-    outputId
-  )
-
-  if (exitCode !== 0) {
-    throw new ConversionError('pandoc latex-to-document conversion failed', {
-      type,
-      exitCode,
-      stderr,
-    })
-  }
-
-  checkNothingIsMissing(stderr, type)
-
-  logger.debug(
-    { stdout, stderr, exitCode },
-    'pandoc latex-to-document conversion completed'
-  )
-
-  const {
-    exitCode: zipExitCode,
-    stdout: zipStdout,
-    stderr: zipStderr,
-  } = await CommandRunner.promises.run(
-    conversionId,
-    ['zip', '-r', Path.join('..', finalOutputName), '.'],
-    compileDir,
-    Settings.pandocImage,
-    timeoutMs,
-    {},
-    'conversions',
-    outputId
-  )
-
-  if (zipExitCode !== 0) {
-    throw new OError('zip compression of export failed', {
+    const {
       exitCode: zipExitCode,
       stdout: zipStdout,
       stderr: zipStderr,
-    })
+    } = await CommandRunner.promises.run(
+      conversionId,
+      ['zip', '-r', Path.join('..', finalOutputName), '.'],
+      compileDir,
+      Settings.pandocImage,
+      remainingMs,
+      {},
+      'conversions',
+      outputId
+    )
+
+    if (zipExitCode !== 0) {
+      throw new OError('zip compression of export failed', {
+        exitCode: zipExitCode,
+        stdout: zipStdout,
+        stderr: zipStderr,
+      })
+    }
+
+    logger.debug(
+      { stdout: zipStdout, stderr: zipStderr, exitCode: zipExitCode },
+      'export compressed'
+    )
+
+    succeeded = true
+    return finalOutputPath
+  } finally {
+    await fs.rm(readerDirPath, { recursive: true, force: true }).catch(() => {})
+    if (outputDirPath) {
+      await fs
+        .rm(outputDirPath, { recursive: true, force: true })
+        .catch(() => {})
+    }
+    if (!succeeded) {
+      await fs.rm(finalOutputPath, { force: true }).catch(() => {})
+    }
   }
-
-  logger.debug(
-    { stdout: zipStdout, stderr: zipStderr, exitCode: zipExitCode },
-    'export compressed'
-  )
-
-  return Path.join(compileDir, finalOutputName)
 }
 
 async function convertPDFToJPEGWithLock(conversionId, inputPath, mode) {

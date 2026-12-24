@@ -204,7 +204,8 @@ class DeploymentSafety(unittest.TestCase):
         self.assertIn(('docker', 'pull', BASE), self.calls)
         self.assertEqual(list(m.STATE.glob('before-*')), [])
     def test_hours_are_checked_when_they_are_set_and_when_they_are_read(self):
-        for wrong in ('', '3-6', '03:00', '03:00-03:00', '24:00-06:00', '03:00-06:60', '03:00-06:00 IST', 'never'):
+        for wrong in ('', '3-6', '03:00', '03:00-03:00', '0३:00-03:00', '0३:00-06:00',
+                      '24:00-06:00', '03:00-06:60', '03:00-06:00 IST', 'never'):
             with self.subTest(wrong), self.assertRaisesRegex(ValueError, 'hours are written as'):
                 m.set_hours(wrong)
         self.assertFalse((m.STATE/'hours').exists())
@@ -213,6 +214,13 @@ class DeploymentSafety(unittest.TestCase):
         with patch.object(m, 'compose') as activation, self.assertRaisesRegex(ValueError, 'at night'):
             m.deploy()  # a file with a mistake must not mean any time
         activation.assert_not_called()
+    def test_set_hours_replaces_the_file_atomically(self):
+        m.set_hours('03:00-06:00')
+        with patch.object(m.os, 'replace', wraps=m.os.replace) as replace:
+            m.set_hours('23:00-05:00')
+        replace.assert_called_once()
+        self.assertEqual((m.STATE/'hours').read_text(), '23:00-05:00\n')
+        self.assertEqual(list(m.STATE.glob('.hours-*')), [])
     def test_hours_are_those_of_india_whatever_the_server_is_set_to(self):
         self.assertEqual(m.now_in_india().utcoffset(), m.datetime.timedelta(hours=5, minutes=30))
     def test_explicit_rollback_waits_for_a_running_deployment(self):

@@ -4,6 +4,7 @@ import { expressify } from '@overleaf/promise-utils'
 
 const MAX_STROKES = 200
 const MAX_POINTS = 20000
+const MAX_COORD = 1e6
 const MAX_LATEX_LENGTH = 2000
 const MAX_PIXELS = 1_200_000
 const MAX_PICTURE_SIDE = 4000
@@ -19,7 +20,14 @@ function isValidStrokes(strokes) {
     points += stroke.length
     if (points > MAX_POINTS) return false
     for (const point of stroke) {
-      if (!Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return false
+      if (
+        !Number.isFinite(point?.x) ||
+        !Number.isFinite(point?.y) ||
+        Math.abs(point.x) >= MAX_COORD ||
+        Math.abs(point.y) >= MAX_COORD
+      ) {
+        return false
+      }
     }
   }
   return true
@@ -34,15 +42,22 @@ function isValidPicture(picture) {
   if (!Number.isInteger(width) || !Number.isInteger(height)) return false
   if (width < 8 || height < 8) return false
   if (width > MAX_PICTURE_SIDE || height > MAX_PICTURE_SIDE) return false
-  if (width * height > MAX_PIXELS || typeof pixels !== 'string') return false
-  return (
-    pixels.length === Math.ceil((width * height) / 3) * 4 &&
-    /^[A-Za-z0-9+/]+={0,2}$/.test(pixels)
-  )
+  const byteCount = width * height
+  if (byteCount > MAX_PIXELS || typeof pixels !== 'string') return false
+  if (pixels.length !== Math.ceil(byteCount / 3) * 4) return false
+  const rem = byteCount % 3
+  const padCount = rem === 0 ? 0 : 3 - rem
+  const body = padCount ? pixels.slice(0, -padCount) : pixels
+  const pad = padCount ? pixels.slice(-padCount) : ''
+  return pad === '='.repeat(padCount) && /^[A-Za-z0-9+/]+$/.test(body)
 }
 
 /** The recognizer's request for this body, or null when it is not valid. */
-function recognizerRequest({ strokes, picture } = {}) {
+function recognizerRequest(rawBody) {
+  if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+    return null
+  }
+  const { strokes, picture } = rawBody
   if (picture !== undefined) {
     if (strokes !== undefined || !isValidPicture(picture)) return null
     const { width, height, pixels } = picture

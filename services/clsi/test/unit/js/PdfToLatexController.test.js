@@ -19,9 +19,10 @@ const QUERY = {
 }
 
 describe('PdfToLatexController', function () {
-  let server, base, start, received, SandboxUnavailableError
+  let server, base, start, received, SandboxUnavailableError, Settings
 
   beforeEach(async function () {
+    Settings = { maxUploadSize: 1000, pdfToLatex: { enabled: true } }
     SandboxUnavailableError = class extends Error {
       constructor(reason) {
         super(reason)
@@ -31,7 +32,7 @@ describe('PdfToLatexController', function () {
     start = sinon.stub()
     vi.resetModules()
     vi.doMock('@overleaf/settings', () => ({
-      default: { maxUploadSize: 1000 },
+      default: Settings,
     }))
     vi.doMock('@overleaf/logger', () => ({
       default: { info() {}, warn() {}, error() {}, err() {} },
@@ -41,7 +42,11 @@ describe('PdfToLatexController', function () {
     }))
     const { default: controller } = await import(MODULE_PATH)
     const app = express()
-    app.post('/convert/pdf-to-latex', controller.convertPdfToLatex)
+    app.post(
+      '/convert/pdf-to-latex',
+      controller.requireEnabled,
+      controller.convertPdfToLatex
+    )
     app.use(handleValidationError)
     server = http.createServer(app)
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
@@ -67,10 +72,11 @@ describe('PdfToLatexController', function () {
   }
 
   function post(body, query = QUERY, options = {}) {
-    return fetch(
-      `${base}/convert/pdf-to-latex?${new URLSearchParams(query)}`,
-      { method: 'POST', body, ...options }
-    )
+    return fetch(`${base}/convert/pdf-to-latex?${new URLSearchParams(query)}`, {
+      method: 'POST',
+      body,
+      ...options,
+    })
   }
 
   function frames(data) {
@@ -153,6 +159,40 @@ describe('PdfToLatexController', function () {
     if (value === undefined) delete query[name]
     const response = await post('x', query)
     expect(response.status).to.equal(400)
+    expect(start).not.to.have.been.called
+  })
+
+  it('sets stream headers when the worker prints before start resolves, and does not stop after finishing', async function () {
+    const stop = sinon.stub()
+    start.callsFake(async ({ input, onOutput }) => {
+      input.resume()
+      onOutput(Buffer.from('early'))
+      return {
+        stop,
+        finished: Promise.resolve({
+          outcome: 'exited',
+          exitCode: 0,
+          stderr: '',
+        }),
+      }
+    })
+    const response = await post('x')
+    expect(response.status).to.equal(200)
+    expect(response.headers.get('content-type')).to.equal(
+      'application/octet-stream'
+    )
+    expect(response.headers.get('x-content-type-options')).to.equal('nosniff')
+    expect(frames(Buffer.from(await response.arrayBuffer()))).to.deep.equal([
+      ['O', 'early'],
+      ['E', '{"outcome":"exited","exitCode":0}'],
+    ])
+    expect(stop).not.to.have.been.called
+  })
+
+  it('answers 404 when PDF to LaTeX is switched off', async function () {
+    Settings.pdfToLatex.enabled = false
+    const response = await post('x')
+    expect(response.status).to.equal(404)
     expect(start).not.to.have.been.called
   })
 

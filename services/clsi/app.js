@@ -33,7 +33,9 @@ Metrics.leaked_sockets.monitor(logger)
 
 ProjectPersistenceManager.init()
 OutputCacheManager.init()
-PdfToLatexSandbox.removeStaleContainers()
+if (Settings.pdfToLatex?.enabled) {
+  PdfToLatexSandbox.removeStaleContainers()
+}
 const app = express()
 
 Metrics.injectMetricsRoute(app)
@@ -158,7 +160,11 @@ app.post(
   ConversionController.convertPDFToJPEG
 )
 // The body is the file itself, so there is no upload middleware
-app.post('/convert/pdf-to-latex', PdfToLatexController.convertPdfToLatex)
+app.post(
+  '/convert/pdf-to-latex',
+  PdfToLatexController.requireEnabled,
+  PdfToLatexController.convertPdfToLatex
+)
 
 if (process.env.NODE_ENV === 'development' && global.__coverage__) {
   app.get('/coverage', (req, res) => {

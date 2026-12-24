@@ -34,9 +34,11 @@ function ClickableElementEnhancer<E extends React.ElementType>({
   const restProps = rest as PolymorphicComponentProps<E>
 
   const handleMouseDown = (e: React.MouseEvent) => {
-    isClickedRef.current = true
-    isHandledRef.current = false
-    elRectRef.current = (e.target as HTMLElement).getBoundingClientRect()
+    if (e.button === 0) {
+      isClickedRef.current = true
+      isHandledRef.current = false
+      elRectRef.current = (e.target as HTMLElement).getBoundingClientRect()
+    }
     onMouseDown?.(e)
   }
 

@@ -67,22 +67,41 @@ export default DocumentHelper = {
   },
 
   _findTitle(text) {
-    const TITLE = /\\[tT]itle\*?\s*(?:\[([^\]]+)\]|(?={))/g
+    const TITLE = /\\[tT]itle\*?\s*(?:\[([^\]]*)\]\s*(?={)|\[([^\]]+)\]|(?={))/g
     for (const match of text.matchAll(TITLE)) {
-      const title =
-        match[1] ??
-        DocumentHelper._getArgument(text, match.index + match[0].length) ??
-        ''
-      const detexed = DocumentHelper.detex(
-        composeAccents(DocumentHelper._removeFootnotes(title))
-          // detex takes "\&" and "\%" for commands
-          .replace(/\\([&%#_])/g, '$1')
-          // a title can be over several lines
-          .replace(/\s+/g, ' ')
-          .replace(/\\\\/g, ' ')
-      )
-      if (detexed) {
-        return detexed
+      let backslashes = 0
+      for (let i = match.index - 1; i >= 0 && text[i] === '\\'; i--) {
+        backslashes++
+      }
+      if (backslashes % 2 === 1) {
+        continue
+      }
+      // prefer {full title} over [short title], falling back to [short title]
+      const candidates =
+        match[2] != null
+          ? [match[2]]
+          : [
+              DocumentHelper._getArgument(
+                text,
+                match.index + match[0].length
+              ) ?? '',
+              ...(match[1] != null ? [match[1]] : []),
+            ]
+      for (const title of candidates) {
+        const detexed = DocumentHelper.detex(
+          composeAccents(
+            DocumentHelper._removeFootnotes(title)
+              // handle line breaks before accents and \& so "\\" never runs into what follows
+              .replace(/\\\\(?:\*?\s*\[[^\]]*\])?/g, ' ')
+          )
+            // detex takes "\&" and "\%" for commands
+            .replace(/\\([&%#_])/g, '$1')
+            // a title can be over several lines
+            .replace(/\s+/g, ' ')
+        )
+        if (detexed) {
+          return detexed
+        }
       }
     }
     return null

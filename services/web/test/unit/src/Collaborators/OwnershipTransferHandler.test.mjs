@@ -97,6 +97,17 @@ describe('OwnershipTransferHandler', function () {
       vi.importActual('../../../../app/src/Features/Errors/Errors.js')
     )
 
+    ctx.logger = {
+      debug: sinon.stub(),
+      info: sinon.stub(),
+      warn: sinon.stub(),
+      error: sinon.stub(),
+    }
+
+    vi.doMock('@overleaf/logger', () => ({
+      default: ctx.logger,
+    }))
+
     vi.doMock('../../../../app/src/Features/Project/ProjectGetter.mjs', () => ({
       default: ctx.ProjectGetter,
     }))
@@ -493,11 +504,23 @@ describe('OwnershipTransferHandler', function () {
     })
 
     it('should not fail or wait when the mail server does not answer', async function (ctx) {
-      ctx.EmailHandler.promises.sendEmail = sinon.stub().rejects(new Error('x'))
+      const error = new Error('x')
+      ctx.EmailHandler.promises.sendEmail = sinon.stub().rejects(error)
       await ctx.handler.promises.transferOwnership(
         ctx.project._id,
         ctx.collaborator._id
       )
+      await new Promise(resolve => setImmediate(resolve))
+      expect(ctx.logger.error).to.have.been.calledOnceWith(
+        sinon.match({
+          err: error,
+          projectId: ctx.project._id,
+          previousOwnerId: ctx.user._id,
+          newOwnerId: ctx.collaborator._id,
+        }),
+        'could not send ownership transfer emails'
+      )
+
       ctx.EmailHandler.promises.sendEmail = sinon
         .stub()
         .returns(new Promise(() => {}))
@@ -505,6 +528,20 @@ describe('OwnershipTransferHandler', function () {
         ctx.project._id,
         ctx.collaborator._id
       )
+    })
+
+    it('should warn without crashing when the previous owner does not exist', async function (ctx) {
+      ctx.UserGetter.promises.getUser.withArgs(ctx.user._id).resolves(null)
+      await ctx.handler.promises.transferOwnership(
+        ctx.project._id,
+        ctx.collaborator._id
+      )
+      await new Promise(resolve => setImmediate(resolve))
+      expect(ctx.logger.warn).to.have.been.calledOnceWith(
+        { projectId: ctx.project._id, ownerId: ctx.project.owner_ref },
+        'Project owner did not exist before ownership transfer'
+      )
+      expect(ctx.logger.error).not.to.have.been.called
     })
 
     it('should not send an email notification with the skipEmails option', async function (ctx) {

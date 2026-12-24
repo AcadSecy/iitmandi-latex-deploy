@@ -434,6 +434,142 @@ describe('ConversionManager', function () {
       sinon.assert.calledOnce(ctx.lock.release)
     })
 
+    it('tells the user when an export is terminated before finishing', async function (ctx) {
+      ctx.CommandRunner.promises.run.rejects(
+        Object.assign(new Error('terminated'), { terminated: true })
+      )
+      const error = await ctx.ConversionManager.promises
+        .convertLaTeXToDocumentInDirWithLock(
+          ctx.conversionId,
+          '/compiles/project',
+          'main.tex',
+          'docx'
+        )
+        .then(
+          () => expect.fail('expected a conversion error'),
+          error => error
+        )
+      expect(error.isUserFacing).toBe(true)
+      expect(error.exitCode).toBe(99)
+      expect(error.stderr).toBe(
+        'The export was stopped before it finished. It may have used too much memory for this project.'
+      )
+      sinon.assert.calledOnce(ctx.lock.release)
+    })
+
+    it('cleans up reader files, staging dir and partial output when export fails', async function (ctx) {
+      ctx.CommandRunner.promises.run
+        .onFirstCall()
+        .resolves({ stdout: '', stderr: '', exitCode: 0 })
+        .onSecondCall()
+        .resolves({ stdout: '', stderr: 'zip failed', exitCode: 12 })
+
+      await expect(
+        ctx.ConversionManager.promises.convertLaTeXToDocumentInDirWithLock(
+          ctx.conversionId,
+          '/compiles/project',
+          'main.tex',
+          'markdown'
+        )
+      ).to.be.rejectedWith('zip compression of export failed')
+
+      sinon.assert.calledWith(
+        ctx.fs.rm,
+        Path.join('/compiles/project', 'output-uuid-reader'),
+        { recursive: true, force: true }
+      )
+      sinon.assert.calledWith(
+        ctx.fs.rm,
+        Path.join('/compiles/project', 'output-uuid'),
+        { recursive: true, force: true }
+      )
+      sinon.assert.calledWith(
+        ctx.fs.rm,
+        Path.join('/compiles/project', 'output-uuid.zip'),
+        { force: true }
+      )
+    })
+
+    it('cleans up reader files and staging dir after a successful compressed export', async function (ctx) {
+      await ctx.ConversionManager.promises.convertLaTeXToDocumentInDirWithLock(
+        ctx.conversionId,
+        '/compiles/project',
+        'main.tex',
+        'html'
+      )
+
+      sinon.assert.calledWith(
+        ctx.fs.rm,
+        Path.join('/compiles/project', 'output-uuid-reader'),
+        { recursive: true, force: true }
+      )
+      sinon.assert.calledWith(
+        ctx.fs.rm,
+        Path.join('/compiles/project', 'output-uuid'),
+        { recursive: true, force: true }
+      )
+      sinon.assert.neverCalledWith(
+        ctx.fs.rm,
+        Path.join('/compiles/project', 'output-uuid.zip'),
+        { force: true }
+      )
+    })
+
+    it('shares the conversion timeout budget across pandoc and zip', async function (ctx) {
+      const clock = sinon.useFakeTimers({ now: 1_000_000 })
+      try {
+        ctx.CommandRunner.promises.run
+          .onFirstCall()
+          .callsFake(async () => {
+            clock.tick(45_000)
+            return { stdout: '', stderr: '', exitCode: 0 }
+          })
+          .onSecondCall()
+          .resolves({ stdout: '', stderr: '', exitCode: 0 })
+
+        await ctx.ConversionManager.promises.convertLaTeXToDocumentInDirWithLock(
+          ctx.conversionId,
+          '/compiles/project',
+          'main.tex',
+          'markdown'
+        )
+
+        expect(ctx.CommandRunner.promises.run.secondCall.args[4]).toBe(15_000)
+      } finally {
+        clock.restore()
+      }
+    })
+
+    it('does not start zip when pandoc consumed the full timeout budget', async function (ctx) {
+      const clock = sinon.useFakeTimers({ now: 1_000_000 })
+      try {
+        ctx.CommandRunner.promises.run.onFirstCall().callsFake(async () => {
+          clock.tick(60_000)
+          return { stdout: '', stderr: '', exitCode: 0 }
+        })
+
+        const error = await ctx.ConversionManager.promises
+          .convertLaTeXToDocumentInDirWithLock(
+            ctx.conversionId,
+            '/compiles/project',
+            'main.tex',
+            'markdown'
+          )
+          .then(
+            () => expect.fail('expected a timeout error'),
+            error => error
+          )
+
+        expect(error.isUserFacing).toBe(true)
+        expect(error.stderr).toBe(
+          'The export took longer than 60 seconds and was stopped.'
+        )
+        sinon.assert.calledOnce(ctx.CommandRunner.promises.run)
+      } finally {
+        clock.restore()
+      }
+    })
+
     it('allows unrelated Pandoc warnings', async function (ctx) {
       ctx.CommandRunner.promises.run.resolves({
         exitCode: 0,

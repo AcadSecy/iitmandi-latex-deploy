@@ -202,7 +202,12 @@ function codePoint(char) {
 // Scripts that need XeLaTeX and a font of their own. The fonts are in the
 // platform's compile image (deploy/pi/Dockerfile-texlive, fonts-noto-core).
 export const SCRIPTS = [
-  { name: 'Devanagari', from: 0x0900, to: 0x097f, font: 'Noto Serif Devanagari' },
+  {
+    name: 'Devanagari',
+    from: 0x0900,
+    to: 0x097f,
+    font: 'Noto Serif Devanagari',
+  },
   { name: 'Bengali', from: 0x0980, to: 0x09ff, font: 'Noto Serif Bengali' },
   { name: 'Gurmukhi', from: 0x0a00, to: 0x0a7f, font: 'Noto Serif Gurmukhi' },
   { name: 'Gujarati', from: 0x0a80, to: 0x0aff, font: 'Noto Serif Gujarati' },
@@ -296,7 +301,17 @@ const TEX_COMMANDS = new Set(
   arccos arcsin arctan arg cosh cos coth cot csc deg det dim exp gcd hom inf ker lg liminf limsup lim ln log max min Pr
   sec sinh sin sup tanh tan`.split(/\s+/)
 )
-const TEX_ENVIRONMENTS = new Set(['matrix', 'aligned', 'gathered', 'pmatrix', 'bmatrix', 'Bmatrix', 'vmatrix', 'Vmatrix', 'cases'])
+const TEX_ENVIRONMENTS = new Set([
+  'matrix',
+  'aligned',
+  'gathered',
+  'pmatrix',
+  'bmatrix',
+  'Bmatrix',
+  'vmatrix',
+  'Vmatrix',
+  'cases',
+])
 // Words inside a formula: no command and nothing that could end the formula
 const TEX_TEXT = /^(?:[A-Za-z0-9 ,.:;()/'?!-]{1,120}|`|€)$/
 const MAX_TEX = 6000
@@ -310,13 +325,14 @@ const MAX_TEX = 6000
 export function checkFormula(tex) {
   if (typeof tex !== 'string' || !tex.trim()) return 'empty'
   if (tex.length > MAX_TEX) return 'too-long'
-  if (/[^\x20-\x7e€]|\$|\^\^|(?<!\\)[%#~"@]/.test(tex)) return 'forbidden'
+  if (/[^\x20-\x7e€]|\$|\^\^/.test(tex)) return 'forbidden'
   const environments = []
   let depth = 0
   for (let i = 0; i < tex.length; i++) {
     const char = tex[i]
     if (char === '{') depth++
     if (char === '}' && --depth < 0) return 'unbalanced'
+    if ('%#~"@'.includes(char)) return 'forbidden'
     if (char !== '\\') continue
     const [, name] = /^([a-zA-Z]+)/.exec(tex.slice(i + 1, i + 40)) ?? []
     if (!name) {
@@ -327,7 +343,8 @@ export function checkFormula(tex) {
     }
     i += name.length
     if (name === 'begin' || name === 'end') {
-      const [, environment] = /^\{([a-zA-Z]+)\}/.exec(tex.slice(i + 1, i + 20)) ?? []
+      const [, environment] =
+        /^\{([a-zA-Z]+)\}/.exec(tex.slice(i + 1, i + 20)) ?? []
       if (!TEX_ENVIRONMENTS.has(environment)) return 'forbidden'
       if (name === 'begin') environments.push([environment, depth])
       else {
@@ -335,7 +352,8 @@ export function checkFormula(tex) {
         if (opened !== environment || at !== depth) return 'unbalanced'
       }
     } else if (name === 'text') {
-      const [, content] = /^\{([^{}\\]*)\}/.exec(tex.slice(i + 1, i + 130)) ?? []
+      const [, content] =
+        /^\{([^{}\\]*)\}/.exec(tex.slice(i + 1, i + 130)) ?? []
       if (!TEX_TEXT.test(content ?? '')) return 'forbidden'
     } else if (!TEX_COMMANDS.has(name)) {
       return 'forbidden'

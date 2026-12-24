@@ -17,7 +17,19 @@ const sharedAddressRateLimiter = new RateLimiter(
 
 export default {
   apply(webRouter) {
-    const rateLimit = RateLimiterMiddleware.everyoneSharesOneAddress()
+    const byEmail = RateLimiterMiddleware.everyoneSharesOneAddress()
+    // Reset requests take only an email address, never a reset token
+    const requestRateLimit = byEmail
+      ? [
+          RateLimiterMiddleware.rateLimit(sharedAddressRateLimiter, {
+            ipOnly: true,
+          }),
+          RateLimiterMiddleware.rateLimit(rateLimiter, {
+            getUserId: RateLimiterMiddleware.loginEmailKey,
+          }),
+        ]
+      : RateLimiterMiddleware.rateLimit(rateLimiter, { ipOnly: true })
+    const setPasswordRateLimit = byEmail
       ? [
           RateLimiterMiddleware.rateLimit(sharedAddressRateLimiter, {
             ipOnly: true,
@@ -34,7 +46,7 @@ export default {
     )
     webRouter.post(
       '/user/password/reset',
-      rateLimit,
+      requestRateLimit,
       CaptchaMiddleware.validateCaptcha('passwordReset'),
       PasswordResetController.requestReset
     )
@@ -42,19 +54,19 @@ export default {
 
     webRouter.get(
       '/user/password/set',
-      rateLimit,
+      setPasswordRateLimit,
       PasswordResetController.renderSetPasswordForm
     )
     webRouter.post(
       '/user/password/set',
-      rateLimit,
+      setPasswordRateLimit,
       PasswordResetController.setNewUserPassword
     )
     AuthenticationController.addEndpointToLoginWhitelist('/user/password/set')
 
     webRouter.post(
       '/user/reconfirm',
-      rateLimit,
+      requestRateLimit,
       CaptchaMiddleware.validateCaptcha('passwordReset'),
       PasswordResetController.requestReset
     )

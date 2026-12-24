@@ -148,13 +148,13 @@ async function doCompile(request, stats, timings) {
           request.rootResourcePath
         )
       }
-
-      await BblManager.promises.copyReadyMadeBbl(
-        compileDir,
-        request.rootResourcePath,
-        resourceList
-      )
     }
+
+    await BblManager.promises.copyReadyMadeBbl(
+      compileDir,
+      request.rootResourcePath,
+      resourceList
+    )
   } catch (error) {
     if (error instanceof Errors.FilesOutOfSyncError) {
       OError.tag(error, 'files out of sync, please retry', {

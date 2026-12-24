@@ -52,6 +52,32 @@ The Sign Up page is based on [this code](https://github.com/ayaka-notes/overleaf
 The Python script runner feature is the original Overleaf implementation, which
 [was hidden behind a paywall](https://github.com/overleaf/overleaf/commit/b90a8500d5df763d1a9b00352928a79c7e247de7) in later releases.
 
+## Handwriting recognition models and data
+
+The server image includes optional models, data and Python packages under
+`/opt/handwriting` (with `/opt/handwriting/NOTICE` and `/opt/handwriting/licenses/`).
+Both features that use them are switched off by default:
+
+- **InkTeX v4-Mini** by Oscar Laredo
+  ([github.com/Wosca/inktex](https://github.com/Wosca/inktex)), unchanged,
+  licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+  (non-commercial use only, with credit; changed versions must keep the same
+  licence). The stroke preprocessing and drawing steps in
+  `services/web/modules/handwriting-input/recognizer/ink_reader.py` are ported
+  from InkTeX under the MIT licence.
+- **PP-OCRv6 small** (detection and recognition) from
+  [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) by Baidu, shipped
+  unchanged in [RapidOCR 3.10.1](https://github.com/RapidAI/RapidOCR),
+  licensed under [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)
+  (see also `MODEL_LICENSES.md` in `/opt/handwriting/text/`).
+- **wordfreq 3.1.1** English word list by Robyn Speer
+  ([github.com/rspeer/wordfreq](https://github.com/rspeer/wordfreq)),
+  unchanged, licensed under
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+  (attribution required; changed versions must keep the same licence).
+- Runtime packages: **onnxruntime** (MIT), **numpy** (BSD-3-Clause) and
+  **Pillow** (MIT-CMU).
+
 # Acknowledgments
 
 Thanks to the users of the project for valuable feedback, suggestions,

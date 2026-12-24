@@ -41,21 +41,37 @@ export function frame(type, data) {
  * The worker's output comes from a container that has read an untrusted file:
  * whoever reads it has to check it.
  */
+function requireEnabled(req, res, next) {
+  if (!Settings.pdfToLatex?.enabled) {
+    return res.sendStatus(404)
+  }
+  next()
+}
+
 async function convertPdfToLatex(req, res) {
   const { headers, query } = parseReq(req, pdfToLatexSchema)
   let job
   let closed = false
   res.on('close', () => {
     closed = true
-    job?.stop('cancelled')
+    if (!res.writableEnded) job?.stop('cancelled')
   })
+  const sendHeaders = () => {
+    if (!res.headersSent) {
+      res.setHeader('Content-Type', 'application/octet-stream')
+      res.setHeader('X-Content-Type-Options', 'nosniff')
+    }
+  }
   try {
     job = await PdfToLatexSandbox.start({
       input: req,
       inputBytes: headers['content-length'],
       limits: query,
       onOutput: chunk => {
-        if (!closed) res.write(frame('O', chunk))
+        if (!closed && !res.destroyed) {
+          sendHeaders()
+          res.write(frame('O', chunk))
+        }
       },
     })
   } catch (err) {
@@ -71,18 +87,18 @@ async function convertPdfToLatex(req, res) {
       .json({ error: err.reason === 'busy' ? 'busy' : 'sandbox-unavailable' })
   }
   if (closed) job.stop('cancelled') // while the container was starting
-  res.setHeader('Content-Type', 'application/octet-stream')
-  res.setHeader('X-Content-Type-Options', 'nosniff')
 
   const { outcome, exitCode, stderr } = await job.finished
   if (outcome !== 'exited' || exitCode !== 0) {
     logger.info({ outcome, exitCode, stderr }, 'PDF to LaTeX worker stopped')
   }
   if (closed) return
+  sendHeaders()
   res.end(frame('E', Buffer.from(JSON.stringify({ outcome, exitCode }))))
 }
 
 export default {
+  requireEnabled,
   convertPdfToLatex: (req, res, next) =>
     convertPdfToLatex(req, res).catch(next),
 }

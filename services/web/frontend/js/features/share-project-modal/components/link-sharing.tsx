@@ -1,4 +1,4 @@
-import { useCallback, useState, useEffect } from 'react'
+import { useCallback, useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShareProjectContext } from './share-project-modal'
 import { renewShareLinks, setPublicAccessLevel } from '../utils/api'
@@ -8,7 +8,6 @@ import * as eventTracking from '../../../infrastructure/event-tracking'
 import { useUserContext } from '@/shared/context/user-context'
 import { sendMB } from '../../../infrastructure/event-tracking'
 import { getJSON } from '../../../infrastructure/fetch-json'
-import useAbortController from '@/shared/hooks/use-abort-controller'
 import { debugConsole } from '@/utils/debugging'
 import getMeta from '@/utils/meta'
 import OLRow from '@/shared/components/ol/ol-row'
@@ -150,18 +149,37 @@ function PrivateSharing({
 }
 
 // Another generation loads the links again
-function useProjectTokens(generation = 0) {
+function useProjectTokens(generation = 0, onReloadError?: () => void) {
   const { projectId } = useProjectContext()
-  const [tokens, setTokens] = useState<Tokens | null>(null)
-  const { signal } = useAbortController()
+  const fetchKey = `${projectId}:${generation}`
+  const [state, setState] = useState<{
+    tokens: Tokens | null
+    loadedFor: string | null
+  }>({ tokens: null, loadedFor: null })
 
   useEffect(() => {
-    getJSON(`/project/${projectId}/tokens`, { signal })
-      .then(data => setTokens(data))
-      .catch(debugConsole.error)
-  }, [projectId, signal, generation])
+    const controller = new AbortController()
+    getJSON(`/project/${projectId}/tokens`, { signal: controller.signal })
+      .then(data => {
+        if (!controller.signal.aborted) {
+          setState({ tokens: data, loadedFor: fetchKey })
+        }
+      })
+      .catch(err => {
+        debugConsole.error(err)
+        if (!controller.signal.aborted && generation > 0) {
+          onReloadError?.()
+        }
+      })
 
-  return tokens
+    return () => controller.abort()
+  }, [projectId, generation, fetchKey, onReloadError])
+
+  const isLoaded = state.loadedFor === fetchKey
+  return {
+    tokens: isLoaded ? state.tokens : null,
+    isLoaded,
+  }
 }
 
 function TokenBasedSharing({
@@ -176,8 +194,13 @@ function TokenBasedSharing({
   showLinks: boolean
 }) {
   const { t } = useTranslation()
+  const { inFlight, setError } = useShareProjectContext()
   const [generation, setGeneration] = useState(0)
-  const tokens = useProjectTokens(generation)
+  const onReloadError = useCallback(
+    () => setError('generic_something_went_wrong'),
+    [setError]
+  )
+  const { tokens, isLoaded } = useProjectTokens(generation, onReloadError)
 
   return (
     <OLRow className="public-access-level">
@@ -188,7 +211,7 @@ function TokenBasedSharing({
           variant="link"
           className="btn-inline-link"
           onClick={() => setAccessLevel('private')}
-          disabled={inflight}
+          disabled={inflight || inFlight}
         >
           {t('turn_off_link_sharing')}
         </OLButton>
@@ -208,7 +231,10 @@ function TokenBasedSharing({
         <OLCol xs={12} className="access-token-display-area">
           <AccessTokenEditDisplayArea tokens={tokens} />
           <AccessTokenViewDisplayArea tokens={tokens} />
-          <RenewLinks onRenewed={() => setGeneration(current => current + 1)} />
+          <RenewLinks
+            isNewLinkReady={isLoaded}
+            onRenewed={() => setGeneration(current => current + 1)}
+          />
         </OLCol>
       )}
     </OLRow>
@@ -220,21 +246,35 @@ function takeFocus(button: HTMLButtonElement | null) {
   button?.focus()
 }
 
-function RenewLinks({ onRenewed }: { onRenewed: () => void }) {
+function RenewLinks({
+  isNewLinkReady,
+  onRenewed,
+}: {
+  isNewLinkReady: boolean
+  onRenewed: () => void
+}) {
   const { t } = useTranslation()
   const { projectId } = useProjectContext()
   const { monitorRequest, inFlight } = useShareProjectContext()
   const [step, setStep] = useState<'offer' | 'confirm' | 'cancelled' | 'done'>(
     'offer'
   )
+  const renewingRef = useRef(false)
 
   const renew = () => {
+    if (renewingRef.current) {
+      return
+    }
+    renewingRef.current = true
     monitorRequest(() => renewShareLinks(projectId))
       .then(() => {
         setStep('done')
         onRenewed()
       })
       .catch(debugConsole.error) // the dialog shows the error
+      .finally(() => {
+        renewingRef.current = false
+      })
   }
 
   if (step === 'confirm') {
@@ -277,7 +317,9 @@ function RenewLinks({ onRenewed }: { onRenewed: () => void }) {
       >
         {t('share_link_renew')}
       </OLButton>
-      <span role="status">{step === 'done' && t('share_link_renew_done')}</span>
+      <span role="status">
+        {step === 'done' && isNewLinkReady && t('share_link_renew_done')}
+      </span>
     </div>
   )
 }
@@ -317,7 +359,7 @@ function LegacySharing({
 }
 
 export function ReadAndWriteTokenLinks() {
-  const tokens = useProjectTokens()
+  const { tokens } = useProjectTokens()
 
   return (
     <OLRow className="public-access-level">
@@ -330,7 +372,7 @@ export function ReadAndWriteTokenLinks() {
 }
 
 export function ReadOnlyTokenLink() {
-  const tokens = useProjectTokens()
+  const { tokens } = useProjectTokens()
 
   return (
     <OLRow className="public-access-level">

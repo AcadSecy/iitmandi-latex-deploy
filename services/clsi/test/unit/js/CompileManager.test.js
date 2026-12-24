@@ -681,6 +681,22 @@ describe('CompileManager', () => {
         )
       })
 
+      it('copies a ready-made .bbl file on history compiles too', async ctx => {
+        ctx.request.isCompileFromHistory = true
+        await ctx.CompileManager.promises.doCompileWithLock(ctx.request, {}, {})
+        sinon.assert.calledOnceWithExactly(
+          ctx.BblManager.promises.copyReadyMadeBbl,
+          ctx.compileDir,
+          ctx.request.rootResourcePath,
+          ctx.resources
+        )
+        sinon.assert.callOrder(
+          ctx.HistoryResourceWriter.syncResourcesToDisk,
+          ctx.BblManager.promises.copyReadyMadeBbl,
+          ctx.LatexRunner.promises.runLatex
+        )
+      })
+
       it('is checked after a compile that failed', async ctx => {
         const error = Object.assign(new Error('timeout'), { timedout: true })
         ctx.LatexRunner.promises.runLatex.rejects(error)

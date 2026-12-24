@@ -98,7 +98,7 @@ const convertDocumentToLaTeXSchema = z.object({
 })
 
 async function convertDocumentToLaTeX(req, res) {
-  if (!Settings.enablePandocConversions) {
+  if (!Settings.enablePandocImports) {
     await fs.unlink(req.file.path).catch(() => {})
     return res.sendStatus(404)
   }
@@ -114,7 +114,7 @@ async function convertDocumentToLaTeX(req, res) {
 // during CLSI/web deploy transitions (see app.js): conversionType is fixed to
 // 'docx' rather than read from the query string.
 async function convertDocxToLaTeX(req, res) {
-  if (!Settings.enablePandocConversions) {
+  if (!Settings.enablePandocImports) {
     await fs.unlink(req.file.path).catch(() => {})
     return res.sendStatus(404)
   }

@@ -71,6 +71,7 @@ type Action =
   | {
       type: 'FETCH_MESSAGES_SUCCESS'
       messages: ServerMessageEntry[]
+      before: number | null
     }
   | {
       type: 'REFRESH_MESSAGES'
@@ -78,6 +79,8 @@ type Action =
       knownMessageIds: string[]
       disconnectedAt: number
       userId?: User['id'] | null
+      deletedIds: ReadonlySet<string>
+      editedContent: ReadonlyMap<string, string>
     }
   | {
       type: 'SEND_MESSAGE'
@@ -142,6 +145,9 @@ function chatReducer(state: State, action: Action): State {
       }
 
     case 'FETCH_MESSAGES_SUCCESS':
+      if (action.before !== state.lastTimestamp) {
+        return { ...state, status: 'idle' }
+      }
       return {
         ...state,
         status: 'idle',
@@ -319,7 +325,9 @@ export const ChatContext = createContext<
 >(undefined)
 
 export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
-  const chatEnabled = getMeta('ol-capabilities')?.includes('chat')
+  const chatEnabled =
+    getMeta('ol-capabilities')?.includes('chat') &&
+    !getMeta('ol-isRestrictedTokenMember')
 
   const clientId = useRef<string>()
   if (clientId.current === undefined) {
@@ -338,17 +346,26 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
   } = useBrowserWindow()
 
   const [state, dispatch] = useReducer(chatReducer, initialState)
+  const fetchGenerationRef = useRef(0)
+  const refreshChangesRef = useRef<{
+    deletedIds: Set<string>
+    editedContent: Map<string, string>
+  } | null>(null)
 
   const { loadInitialMessages, loadMoreMessages, reset } = useMemo(() => {
     function fetchMessages(before = state.lastTimestamp) {
+      const generation = fetchGenerationRef.current
       getMessagesPage(projectId, before)
         .then(messages => {
+          if (generation !== fetchGenerationRef.current) return
           dispatch({
             type: 'FETCH_MESSAGES_SUCCESS',
             messages,
+            before,
           })
         })
         .catch(error => {
+          if (generation !== fetchGenerationRef.current) return
           dispatch({
             type: 'ERROR',
             error,
@@ -384,6 +401,7 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
         return
       }
       // start again with the latest messages, whatever was loaded before
+      fetchGenerationRef.current += 1
       dispatch({ type: 'CLEAR' })
       dispatch({ type: 'INITIAL_FETCH_MESSAGES' })
       fetchMessages(null)
@@ -472,6 +490,7 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
       }
       if (!messageId) return
 
+      refreshChangesRef.current?.deletedIds.add(messageId)
       dispatch({
         type: 'DELETE_MESSAGE',
         messageId,
@@ -495,6 +514,7 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
       }
       if (!messageId || !content.trim()) return
 
+      refreshChangesRef.current?.editedContent.set(messageId, content)
       dispatch({
         type: 'RECEIVE_MESSAGE_EDIT',
         messageId,
@@ -540,6 +560,7 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
     }) {
       if (message.userId === user.id) return
 
+      refreshChangesRef.current?.deletedIds.add(message.messageId)
       dispatch({
         type: 'DELETE_MESSAGE',
         messageId: message.messageId,
@@ -553,6 +574,10 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
     }) {
       if (message.userId === user.id) return
 
+      refreshChangesRef.current?.editedContent.set(
+        message.messageId,
+        message.content
+      )
       dispatch({
         type: 'RECEIVE_MESSAGE_EDIT',
         messageId: message.messageId,
@@ -583,7 +608,9 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
     if (!chatEnabled || !socket) return
 
     let disconnectedAt: number | null = null
+    let inFlightSince: number | null = null
     let ignoreResult = false
+    let latestRequest = 0
 
     function handleDisconnect() {
       disconnectedAt ??= Date.now()
@@ -591,22 +618,35 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
 
     function handleJoinProject() {
       if (disconnectedAt === null) return
-      const since = disconnectedAt
+      const since = inFlightSince ?? disconnectedAt
       disconnectedAt = null
+      inFlightSince = since
+      const requestId = ++latestRequest
       const knownMessageIds = messagesRef.current.map(({ id }) => id)
+      const changes = {
+        deletedIds: new Set<string>(),
+        editedContent: new Map<string, string>(),
+      }
+      refreshChangesRef.current = changes
 
       getMessagesPage(projectId)
         .then(messages => {
-          if (ignoreResult) return
+          if (ignoreResult || requestId !== latestRequest) return
+          refreshChangesRef.current = null
+          inFlightSince = null
           dispatch({
             type: 'REFRESH_MESSAGES',
             messages,
             knownMessageIds,
             disconnectedAt: since,
             userId: user.id,
+            deletedIds: changes.deletedIds,
+            editedContent: changes.editedContent,
           })
         })
         .catch(error => {
+          if (ignoreResult || requestId !== latestRequest) return
+          refreshChangesRef.current = null
           // the messages that are there can still be read
           debugConsole.error(error)
           disconnectedAt ??= since
@@ -618,6 +658,7 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
 
     return () => {
       ignoreResult = true
+      refreshChangesRef.current = null
       socket.removeListener('disconnect', handleDisconnect)
       socket.removeListener('joinProjectResponse', handleJoinProject)
     }

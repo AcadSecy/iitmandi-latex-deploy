@@ -266,6 +266,89 @@ describe('<ShareProjectModal/>', function () {
         screen.queryByText('This is the new link. The old one no longer works.')
       ).to.be.null
     })
+
+    it('sends only one request when confirmed twice at once', async function () {
+      let resolveRenew!: () => void
+      const renewDone = new Promise<void>(resolve => {
+        resolveRenew = resolve
+      })
+      fetchMock.postOnce(renewUrl, () => renewDone.then(() => 204))
+      fetchMock.getOnce(
+        tokensUrl,
+        { readOnly: 'newnewnewnew', readOnlyHashPrefix: 'bbbbbb' },
+        { name: 'new tokens' }
+      )
+
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Get a new link' })
+      )
+      const confirm = screen.getByRole('button', { name: 'Get a new link' })
+      // Two clicks before React re-renders with disabled={true}
+      fireEvent.click(confirm)
+      fireEvent.click(confirm)
+
+      expect(fetchMock.callHistory.calls(renewUrl)).to.have.length(1)
+      await waitFor(() => {
+        expect(
+          screen.getByRole('button', { name: 'Turn off link sharing' })
+        ).to.have.property('disabled', true)
+      })
+      resolveRenew()
+      await screen.findByText(newLink)
+    })
+
+    it('hides the old link while loading the new one and confirms only once loaded', async function () {
+      let resolveTokens!: () => void
+      const tokensDone = new Promise<void>(resolve => {
+        resolveTokens = resolve
+      })
+      fetchMock.postOnce(renewUrl, 204)
+      fetchMock.getOnce(
+        tokensUrl,
+        () =>
+          tokensDone.then(() => ({
+            readOnly: 'newnewnewnew',
+            readOnlyHashPrefix: 'bbbbbb',
+          })),
+        { name: 'new tokens' }
+      )
+
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Get a new link' })
+      )
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Get a new link' })
+      )
+
+      await waitFor(() => {
+        expect(screen.queryByText(oldLink)).to.be.null
+      })
+      expect(
+        screen.queryByText('This is the new link. The old one no longer works.')
+      ).to.be.null
+
+      resolveTokens()
+      await screen.findByText(newLink)
+      screen.getByText('This is the new link. The old one no longer works.')
+    })
+
+    it('hides the old link and shows an error when loading the new link fails', async function () {
+      fetchMock.postOnce(renewUrl, 204)
+      fetchMock.getOnce(tokensUrl, 500, { name: 'failed tokens' })
+
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Get a new link' })
+      )
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Get a new link' })
+      )
+
+      await screen.findByText(/something went wrong/i)
+      expect(screen.queryByText(oldLink)).to.be.null
+      expect(
+        screen.queryByText('This is the new link. The old one no longer works.')
+      ).to.be.null
+    })
   })
 
   it('handles legacy access level "readAndWrite"', async function () {
@@ -1814,6 +1897,27 @@ describe('<ShareProjectModal/>', function () {
       return input
     }
 
+    it('keeps pasted unfinished and wrong addresses instead of dropping or completing them', async function () {
+      const input = await openAndLoadContacts()
+      fireEvent.paste(input, {
+        clipboardData: {
+          getData: () =>
+            'asha@, asha@ex, Asha Rao <asha@example.org> ravi@example.org',
+        },
+      })
+
+      await waitFor(() => {
+        expect(
+          screen.getAllByRole('button', { name: /Remove/ })
+        ).to.have.length(4)
+      })
+      screen.getByText('asha@')
+      screen.getByText('asha@ex')
+      screen.getByText('asha@example.org')
+      screen.getByText('ravi@example.org')
+      expect(screen.queryByText('asha@example.edu')).to.be.null
+    })
+
     it('mentions roll numbers in the help text only when domains are configured', async function () {
       const { unmount } = renderWithEditorContext(
         <ShareProjectModal {...modalProps} />,
@@ -2614,6 +2718,46 @@ describe('<ShareProjectModal/>', function () {
       await screen.findByRole('combobox', { name: 'Select access level' })
       await screen.findByRole('combobox', {
         name: 'member-viewer@example.com: Select access level',
+      })
+    })
+
+    it('ignores a right-click on Close', async function () {
+      const handleHide = sinon.stub()
+      renderWithEditorContext(
+        <ShareProjectModal {...modalProps} handleHide={handleHide} />,
+        createContextProps()
+      )
+      const close = await screen.findByRole('button', { name: 'Close' })
+
+      fireEvent.mouseDown(close, { button: 2, clientX: 0, clientY: 0 })
+      fireEvent.mouseUp(document, { button: 2, clientX: 0, clientY: 0 })
+      expect(handleHide.callCount).to.equal(0)
+
+      await userEvent.click(close)
+      expect(handleHide.callCount).to.equal(1)
+    })
+
+    it('pastes 200 addresses without dropping any', async function () {
+      renderWithEditorContext(
+        <ShareProjectModal {...modalProps} />,
+        createContextProps()
+      )
+      const [input] = await screen.findAllByLabelText('Add email address')
+      const list = Array.from(
+        { length: 200 },
+        (_, i) => `Student ${i} <b23${String(i).padStart(3, '0')}@example.com>`
+      ).join(';\n')
+
+      fireEvent.paste(input, {
+        clipboardData: {
+          getData: () => list,
+        },
+      })
+
+      await waitFor(() => {
+        expect(
+          screen.getAllByRole('button', { name: /Remove/ })
+        ).to.have.length(200)
       })
     })
   })

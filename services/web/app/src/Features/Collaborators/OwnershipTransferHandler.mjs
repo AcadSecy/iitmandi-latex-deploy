@@ -259,7 +259,7 @@ async function _sendEmails(project, previousOwner, newOwner) {
     // The previous owner didn't exist. This is not supposed to happen, but
     // since we're changing the owner anyway, we'll just warn
     logger.warn(
-      { projectId: project._id, ownerId: previousOwner._id },
+      { projectId: project._id, ownerId: project.owner_ref },
       'Project owner did not exist before ownership transfer'
     )
   } else {

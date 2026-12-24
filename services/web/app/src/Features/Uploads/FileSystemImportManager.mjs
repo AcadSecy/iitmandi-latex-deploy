@@ -198,7 +198,10 @@ async function importFile(fsPath, projectPath) {
     null
   )
   if (binary) {
-    if (stat.size <= FileTypeManager.MAX_TEXT_FILE_SIZE) {
+    if (
+      stat.size <= FileTypeManager.MAX_TEXT_FILE_SIZE &&
+      FileTypeManager.isLatexFilename(filename)
+    ) {
       const content = FileTypeManager.replaceAstralCharacters(
         FileTypeManager.toText(await fs.promises.readFile(fsPath)),
         filename

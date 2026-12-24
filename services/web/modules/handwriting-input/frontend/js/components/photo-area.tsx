@@ -22,8 +22,15 @@ export default function PhotoArea({
   const [area, setArea] = useState<Area | null>(null)
   const [failed, setFailed] = useState(false)
   const corner = useRef<{ x: number; y: number } | null>(null)
+  const loadVersion = useRef(0)
 
   useEffect(() => () => image?.close(), [image])
+  useEffect(
+    () => () => {
+      loadVersion.current += 1
+    },
+    []
+  )
 
   const redraw = useCallback(() => {
     const canvas = canvasRef.current
@@ -62,14 +69,25 @@ export default function PhotoArea({
 
   const open = async (file: File | undefined) => {
     if (!file) return
+    const version = ++loadVersion.current
     setFailed(false)
+    let opened: ImageBitmap | null = null
     try {
-      const opened = await createImageBitmap(file)
+      opened = await createImageBitmap(file)
+      if (version !== loadVersion.current) {
+        opened.close()
+        return
+      }
+      const { width, height } = opened
+      const picture = readArea(opened, { x: 0, y: 0, width, height })
       setArea(null)
       setImage(opened)
-      const { width, height } = opened
-      onPicture(readArea(opened, { x: 0, y: 0, width, height }))
+      opened = null
+      onPicture(picture)
     } catch {
+      opened?.close()
+      if (version !== loadVersion.current) return
+      setArea(null)
       setImage(null)
       setFailed(true)
       onPicture(null)
@@ -78,7 +96,7 @@ export default function PhotoArea({
 
   const pointAt = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const box = event.currentTarget.getBoundingClientRect()
-    const scale = (image?.width ?? 0) / box.width
+    const scale = box.width > 0 ? (image?.width ?? 0) / box.width : 0
     return {
       x: (event.clientX - box.left) * scale,
       y: (event.clientY - box.top) * scale,
@@ -89,8 +107,10 @@ export default function PhotoArea({
     const from = corner.current
     corner.current = null
     if (!from || !image) return
+    const clientWidth = event.currentTarget.clientWidth
+    if (clientWidth <= 0) return
     const picked = areaBetween(from, pointAt(event), image)
-    const least = (LEAST_DRAG * image.width) / event.currentTarget.clientWidth
+    const least = (LEAST_DRAG * image.width) / clientWidth
     const all = { x: 0, y: 0, width: image.width, height: image.height }
     const tapped = picked.width < least || picked.height < least
     setArea(tapped ? null : picked)

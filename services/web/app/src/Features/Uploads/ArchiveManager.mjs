@@ -39,13 +39,19 @@ const DEFLATED = 8
 function _getEntryName(entry) {
   const bytes = entry.fileNameRaw
   let name
+  let nameChanged = false
   if (bytes == null) {
     name = entry.fileName
   } else if (!(entry.generalPurposeBitFlag & UTF8_NAME_FLAG) && isUtf8(bytes)) {
     // an extra field may still hold a better name
-    name = yauzl
-      .getFileNameLowLevel(UTF8_NAME_FLAG, bytes, entry.extraFields, false)
-      .normalize('NFC')
+    const decoded = yauzl.getFileNameLowLevel(
+      UTF8_NAME_FLAG,
+      bytes,
+      entry.extraFields,
+      false
+    )
+    name = decoded.normalize('NFC')
+    nameChanged = name !== decoded
   } else {
     name = yauzl.getFileNameLowLevel(
       entry.generalPurposeBitFlag,
@@ -55,7 +61,16 @@ function _getEntryName(entry) {
     )
   }
   // transform backslashes to forwardslashes to accommodate badly-behaved zip archives
-  return name.replace(/\\/g, '/')
+  return { entryName: name.replace(/\\/g, '/'), nameChanged }
+}
+
+function _shouldIgnoreEntry(entryName) {
+  return FileTypeManager.shouldIgnore(
+    entryName
+      .split('/')
+      .filter(name => name !== '' && name !== '.')
+      .join('/')
+  )
 }
 
 /**
@@ -67,20 +82,23 @@ function _getEntryName(entry) {
  * are replaced: one such file must not stop the import of all the others.
  */
 function _getProjectPath(entryName) {
-  // check if the entry is a directory
-  if (/\/$/.test(entryName)) {
+  // spaces around a name go, as in an upload of a single file
+  const rawElements = entryName.split('/').map(name => name.trim())
+  // check if the entry is a directory or has no file name
+  const last = rawElements[rawElements.length - 1]
+  if (last === '' || last === '.') {
     return null
   }
   // "./main.tex", "/main.tex" and "a//b.tex" are fine, some programs write those
-  const elements = entryName
-    .split('/')
-    .filter(name => !['', '.'].includes(name))
+  const elements = rawElements.filter(name => name !== '' && name !== '.')
+  if (elements.length === 0) {
+    return null
+  }
   // check that the file does not use a relative path
   if (elements.includes('..')) {
     throw new Error('relative path')
   }
-  // spaces around a name go, as in an upload of a single file
-  return elements.map(name => SafePath.clean(name.trim())).join('/')
+  return elements.map(name => SafePath.clean(name)).join('/')
 }
 
 /**
@@ -135,8 +153,8 @@ function _isZipTooLarge(source) {
       // read all the entries
       zipfile.readEntry()
       zipfile.on('entry', entry => {
-        const entryName = _getEntryName(entry)
-        if (!FileTypeManager.shouldIgnore(entryName)) {
+        const { entryName } = _getEntryName(entry)
+        if (!_shouldIgnoreEntry(entryName)) {
           if (entry.generalPurposeBitFlag & 1) {
             zipfile.close()
             return done(new EncryptedZipFileError())
@@ -205,26 +223,28 @@ function _extractZipFiles(source, destination) {
       const paths = new Set()
       const changedPaths = new Set()
       zipfile.on('entry', entry => {
-        const entryName = _getEntryName(entry)
-        if (FileTypeManager.shouldIgnore(entryName)) {
+        const { entryName, nameChanged } = _getEntryName(entry)
+        if (_shouldIgnoreEntry(entryName)) {
           return zipfile.readEntry()
         }
 
         let destFile = null
         try {
-          let path = _getProjectPath(entryName)
+          const wanted = _getProjectPath(entryName)
+          let path = wanted
           if (path != null) {
             // a changed name must not replace another file
-            const isChanged = !`/${entryName}`.endsWith(`/${path}`)
+            const isChanged =
+              nameChanged || !`/${entryName}`.endsWith(`/${path}`)
             for (
-              let number = 1, wanted = path;
+              let number = 1;
               changedPaths.has(path) || (isChanged && paths.has(path));
               number++
             ) {
               path = _numberPath(wanted, number)
             }
             paths.add(path)
-            if (isChanged) {
+            if (isChanged || path !== wanted) {
               changedPaths.add(path)
               logger.debug({ source, entryName, path }, 'zip entry renamed')
             }

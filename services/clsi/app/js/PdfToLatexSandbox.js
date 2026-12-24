@@ -192,7 +192,11 @@ async function remove(container) {
  * @return {Promise<{ stop: (reason: string) => void, finished: Promise<{ outcome: string, exitCode?: number, stderr: string }> }>}
  */
 export async function start({ input, inputBytes, limits, onOutput }) {
-  if (!Settings.clsi?.dockerRunner || !Settings.pdfToLatex?.image) {
+  if (
+    !Settings.pdfToLatex?.enabled ||
+    !Settings.clsi?.dockerRunner ||
+    !Settings.pdfToLatex?.image
+  ) {
     throw new SandboxUnavailableError('not-configured')
   }
   if (running.size >= Settings.pdfToLatex.maxContainers) {
@@ -296,7 +300,13 @@ export async function start({ input, inputBytes, limits, onOutput }) {
  * older than any job can be, as another CLSI may share this Docker daemon.
  */
 export async function removeStaleContainers() {
-  if (!Settings.clsi?.dockerRunner || !Settings.pdfToLatex?.image) return
+  if (
+    !Settings.pdfToLatex?.enabled ||
+    !Settings.clsi?.dockerRunner ||
+    !Settings.pdfToLatex?.image
+  ) {
+    return
+  }
   try {
     const containers = await dockerode.listContainers({
       all: true,

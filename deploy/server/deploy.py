@@ -92,7 +92,7 @@ def now_in_india():
 
 def parse_hours(text):
     """Return "03:00-06:00" as two times; a second time before the first is the next day."""
-    clock = r"([01]\d|2[0-3]):([0-5]\d)"
+    clock = r"([01][0-9]|2[0-3]):([0-5][0-9])"
     match = re.fullmatch(f"{clock}-{clock}", text.strip())
     if not match or match[1] + match[2] == match[3] + match[4]:
         raise ValueError(f'hours are written as 03:00-06:00, not "{text.strip()}"')
@@ -107,7 +107,15 @@ def set_hours(text):
         return
     parse_hours(text)
     STATE.mkdir(parents=True, exist_ok=True)
-    (STATE / "hours").write_text(text.strip() + "\n")
+    fd, tmp_name = tempfile.mkstemp(prefix=".hours-", dir=STATE)
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w") as handle:
+            handle.write(text.strip() + "\n")
+        os.replace(tmp_path, STATE / "hours")
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
     print(f"staging is installed between {text.strip()} India time; --commit still deploys at once", flush=True)
 
 

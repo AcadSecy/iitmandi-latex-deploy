@@ -484,6 +484,12 @@ describe('FileTypeManager', function () {
   })
 
   describe('replaceAstralCharacters', function () {
+    it('reports LaTeX filenames', function (ctx) {
+      expect(ctx.FileTypeManager.isLatexFilename('main.tex')).to.equal(true)
+      expect(ctx.FileTypeManager.isLatexFilename('refs.BIB')).to.equal(true)
+      expect(ctx.FileTypeManager.isLatexFilename('photo.jpg')).to.equal(false)
+    })
+
     it('writes them in LaTeX', function (ctx) {
       expect(
         ctx.FileTypeManager.replaceAstralCharacters(

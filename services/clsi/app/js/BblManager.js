@@ -8,6 +8,15 @@ import logger from '@overleaf/logger'
 // be a "?". This gives it paper.bbl under that name.
 
 const OUTPUT_BBL = 'output.bbl'
+const OUTPUT_BLG = 'output.blg'
+
+function getSiblingBblPath(rootResourcePath) {
+  if (!rootResourcePath) {
+    return null
+  }
+  const { dir, name } = Path.posix.parse(rootResourcePath)
+  return Path.posix.join(dir, `${name}.bbl`)
+}
 
 /**
  * The .bbl file of the main document, or null when it is not needed: with a
@@ -18,6 +27,9 @@ const OUTPUT_BBL = 'output.bbl'
  * @return {string | null}
  */
 export function findReadyMadeBbl(rootResourcePath, resources) {
+  if (!rootResourcePath || !Array.isArray(resources)) {
+    return null
+  }
   const paths = resources.map(resource => resource.path)
   if (
     paths.includes(OUTPUT_BBL) ||
@@ -25,9 +37,47 @@ export function findReadyMadeBbl(rootResourcePath, resources) {
   ) {
     return null
   }
-  const { dir, name } = Path.posix.parse(rootResourcePath)
-  const bblPath = Path.posix.join(dir, `${name}.bbl`)
-  return paths.includes(bblPath) ? bblPath : null
+  const bblPath = getSiblingBblPath(rootResourcePath)
+  return bblPath != null && paths.includes(bblPath) ? bblPath : null
+}
+
+async function removeStaleCopiedBbl(compileDir, siblingBblPath) {
+  try {
+    await fs.access(Path.join(compileDir, OUTPUT_BLG))
+    return
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+  }
+  const outputBblPath = Path.join(compileDir, OUTPUT_BBL)
+  const sourceBblPath = Path.join(compileDir, siblingBblPath)
+  let outputStat, sourceStat
+  try {
+    ;[outputStat, sourceStat] = await Promise.all([
+      fs.stat(outputBblPath),
+      fs.stat(sourceBblPath),
+    ])
+  } catch (error) {
+    if (error.code === 'ENOENT') return
+    throw error
+  }
+  if (
+    !outputStat.isFile() ||
+    !sourceStat.isFile() ||
+    outputStat.size !== sourceStat.size
+  ) {
+    return
+  }
+  const [outputBytes, sourceBytes] = await Promise.all([
+    fs.readFile(outputBblPath),
+    fs.readFile(sourceBblPath),
+  ])
+  if (outputBytes.equals(sourceBytes)) {
+    logger.debug(
+      { compileDir, siblingBblPath },
+      'removing previously copied output.bbl now that a .bib file is present'
+    )
+    await fs.unlink(outputBblPath)
+  }
 }
 
 /**
@@ -36,15 +86,39 @@ export function findReadyMadeBbl(rootResourcePath, resources) {
  * @param {{ path: string }[]} resources
  */
 async function copyReadyMadeBbl(compileDir, rootResourcePath, resources) {
+  if (!rootResourcePath || !Array.isArray(resources)) {
+    return
+  }
   const bblPath = findReadyMadeBbl(rootResourcePath, resources)
   if (bblPath == null) {
+    const paths = resources.map(resource => resource.path)
+    if (
+      !paths.includes(OUTPUT_BBL) &&
+      paths.some(path => path.toLowerCase().endsWith('.bib'))
+    ) {
+      const siblingBblPath = getSiblingBblPath(rootResourcePath)
+      if (siblingBblPath != null && paths.includes(siblingBblPath)) {
+        await removeStaleCopiedBbl(compileDir, siblingBblPath)
+      }
+    }
     return
   }
   logger.debug({ compileDir, bblPath }, 'using the .bbl file of the project')
-  await fs.copyFile(
-    Path.join(compileDir, bblPath),
-    Path.join(compileDir, OUTPUT_BBL)
-  )
+  try {
+    await fs.copyFile(
+      Path.join(compileDir, bblPath),
+      Path.join(compileDir, OUTPUT_BBL)
+    )
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      logger.warn(
+        { compileDir, bblPath },
+        'ready-made .bbl file is missing on disk'
+      )
+      return
+    }
+    throw error
+  }
 }
 
 export default {

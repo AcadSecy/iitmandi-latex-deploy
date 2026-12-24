@@ -68,6 +68,13 @@ const ASTRAL_CHARACTER_RX = /[\u{10000}-\u{10ffff}]/gu
 const LATEX_FILENAME_RX = /\.(tex|ltx|rtex|rnw|bib)$/i
 
 /**
+ * @param {string} filename
+ */
+function isLatexFilename(filename) {
+  return LATEX_FILENAME_RX.test(filename)
+}
+
+/**
  * Write the characters that a doc can't hold in LaTeX: letters of a formula as
  * plain letters, the others as \symbol{128512}. Without this, one emoji makes
  * the main file of an imported project a binary file: it can't be edited, and
@@ -79,7 +86,7 @@ const LATEX_FILENAME_RX = /\.(tex|ltx|rtex|rnw|bib)$/i
  * @param {string} filename
  */
 function replaceAstralCharacters(text, filename) {
-  if (!LATEX_FILENAME_RX.test(filename)) {
+  if (!isLatexFilename(filename)) {
     return null
   }
   const replaced = text.replace(ASTRAL_CHARACTER_RX, character => {
@@ -209,6 +216,7 @@ export default {
   shouldIgnore,
   isBuildOutput,
   isEditable,
+  isLatexFilename,
   replaceAstralCharacters,
   MAX_TEXT_FILE_SIZE,
   decode,

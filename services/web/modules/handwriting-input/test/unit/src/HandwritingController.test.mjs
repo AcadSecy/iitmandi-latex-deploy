@@ -60,6 +60,20 @@ describe('HandwritingController', function () {
     expect(ctx.res.statusCode).to.equal(400)
   })
 
+  it('refuses malformed bodies and out-of-range coordinates before calling the recognizer', async function (ctx) {
+    for (const body of [
+      null,
+      [],
+      { strokes: [[{ x: 1e6, y: 0 }]] },
+      { strokes: [[{ x: 0, y: -1e7 }]] },
+    ]) {
+      ctx.req.body = body
+      await ctx.Controller.recognize(ctx.req, ctx.res)
+      expect(ctx.res.statusCode).to.equal(400)
+    }
+    expect(ctx.fetch).not.toHaveBeenCalled()
+  })
+
   it('passes only coordinates and returns the LaTeX', async function (ctx) {
     ctx.req.body = { strokes: [[{ x: 1, y: 2, extra: 'drop me' }]] }
     ctx.fetch.mockResolvedValue({
@@ -145,6 +159,10 @@ describe('HandwritingController', function () {
       { width: 5, height: 40, pixels },
       { width: 4000, height: 4000, pixels },
       { width: 20, height: 10, pixels: '*'.repeat(268) },
+      // 8 * 8 = 64 bytes requires '==' padding; single '=' is invalid base64 padding
+      { width: 8, height: 8, pixels: 'A'.repeat(87) + '=' },
+      // 8 * 9 = 72 bytes requires no padding; '==' is invalid
+      { width: 8, height: 9, pixels: 'A'.repeat(94) + '==' },
     ]) {
       ctx.req.body = { picture }
       await ctx.Controller.recognize(ctx.req, ctx.res)
