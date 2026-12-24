@@ -6,6 +6,7 @@ import { debugConsole } from '@/utils/debugging'
 import { Message, useChatContext } from '@/features/chat/context/chat-context'
 import OLButton from '@/shared/components/ol/ol-button'
 import { useTranslation } from 'react-i18next'
+import { MAX_MESSAGE_LENGTH } from '@/features/chat/utils/message-list-utils'
 import AutoExpandingTextArea from '@/shared/components/auto-expanding-text-area'
 
 const MessageContent: FC<{
@@ -19,6 +20,9 @@ const MessageContent: FC<{
   const { idOfMessageBeingEdited, cancelMessageEdit, editMessage } =
     useChatContext()
   const [editedContent, setEditedContent] = useState(content)
+
+  // Number of characters of a text that is too long to save
+  const [excessLength, setExcessLength] = useState<number>()
 
   const editing = idOfMessageBeingEdited === messageId
 
@@ -48,8 +52,18 @@ const MessageContent: FC<{
   }, [content, mounted])
 
   const completeEdit = useCallback(() => {
+    if (editedContent.length > MAX_MESSAGE_LENGTH) {
+      setExcessLength(editedContent.length)
+      return
+    }
     editMessage(messageId, editedContent)
   }, [editMessage, editedContent, messageId])
+
+  const abandonEdit = useCallback(() => {
+    cancelMessageEdit()
+    setEditedContent(content)
+    setExcessLength(undefined)
+  }, [cancelMessageEdit, content])
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -58,16 +72,16 @@ const MessageContent: FC<{
         completeEdit()
       } else if (e.key === 'Escape') {
         e.preventDefault()
-        cancelMessageEdit()
-        setEditedContent(content)
+        abandonEdit()
       }
     },
-    [cancelMessageEdit, completeEdit, content]
+    [abandonEdit, completeEdit]
   )
 
   const handleChange = useCallback(
     (e: React.ChangeEvent<HTMLTextAreaElement>) => {
       setEditedContent(e.target.value)
+      setExcessLength(undefined)
     },
     []
   )
@@ -86,16 +100,19 @@ const MessageContent: FC<{
         onChange={handleChange}
         autoFocus // eslint-disable-line jsx-a11y/no-autofocus
         onAutoFocus={handleAutoFocus}
+        aria-label={t('edit')}
+        aria-invalid={excessLength !== undefined}
       />
+      {excessLength !== undefined && (
+        <div className="message-edit-error" role="alert">
+          {t('chat_message_too_long', {
+            length: excessLength,
+            max: MAX_MESSAGE_LENGTH,
+          })}
+        </div>
+      )}
       <br />
-      <OLButton
-        size="sm"
-        variant="secondary"
-        onClick={() => {
-          cancelMessageEdit()
-          setEditedContent(content)
-        }}
-      >
+      <OLButton size="sm" variant="secondary" onClick={abandonEdit}>
         {t('cancel')}
       </OLButton>
       <OLButton size="sm" variant="secondary" onClick={() => completeEdit()}>

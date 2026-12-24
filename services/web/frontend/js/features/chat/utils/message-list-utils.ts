@@ -1,5 +1,8 @@
 import { Message, ServerMessageEntry } from '../context/chat-context'
 
+// MAX_MESSAGE_LENGTH of the chat service
+export const MAX_MESSAGE_LENGTH = 10 * 1024
+
 export function appendMessage(
   messageList: Message[],
   message: ServerMessageEntry,
@@ -53,6 +56,88 @@ export function prependMessages(
     })
 
   return { messages: listCopy, uniqueMessageIds }
+}
+
+/**
+ * Put the latest messages of the server in the place of those that are loaded:
+ * some may have been added, edited or deleted since.
+ */
+export function refreshMessages(
+  messageList: Message[],
+  latestMessages: ServerMessageEntry[],
+  {
+    isWholeChat,
+    knownMessageIds,
+    disconnectedAt,
+    userId,
+  }: {
+    isWholeChat: boolean
+    // the messages that were loaded when the latest ones were asked for
+    knownMessageIds: string[]
+    disconnectedAt: number
+    userId?: string | null
+  }
+) {
+  const latestIds = new Set(latestMessages.map(message => message.id))
+  const loadedIds = new Set(messageList.map(message => message.id))
+  const sentMessages = messageList.filter(message => !message.pending)
+
+  const isConnected =
+    isWholeChat || sentMessages.some(message => latestIds.has(message.id))
+  const olderMessages =
+    isConnected && !isWholeChat
+      ? sentMessages.filter(
+          message => message.timestamp < latestMessages[0].timestamp
+        )
+      : []
+  // those that came in after the latest ones were asked for
+  const newerMessages = sentMessages.filter(
+    message =>
+      !latestIds.has(message.id) && !knownMessageIds.includes(message.id)
+  )
+
+  // A message of one's own that did arrive, although the answer to it was lost
+  const arrivedMessages = latestMessages.filter(
+    message => message.user?.id === userId && !loadedIds.has(message.id)
+  )
+  const pendingMessages = messageList.filter(message => {
+    if (!message.pending) return false
+    const index = arrivedMessages.findIndex(
+      ({ content }) => content === message.content
+    )
+    if (index === -1) return true
+    arrivedMessages.splice(index, 1)
+    return false
+  })
+
+  const lastSeenTimestamp =
+    sentMessages[sentMessages.length - 1]?.timestamp ?? disconnectedAt
+  const missedMessageCount = latestMessages.filter(
+    message =>
+      message.user?.id !== userId &&
+      !loadedIds.has(message.id) &&
+      message.timestamp > lastSeenTimestamp
+  ).length
+
+  const messages = [
+    ...olderMessages,
+    ...latestMessages.map(message => ({
+      id: message.id,
+      user: message.user,
+      timestamp: message.timestamp,
+      content: message.content,
+      edited: Boolean(message.edited_at),
+    })),
+    ...newerMessages,
+    ...pendingMessages,
+  ]
+
+  return {
+    messages,
+    uniqueMessageIds: messages.map(message => message.id),
+    missedMessageCount,
+    isConnected,
+  }
 }
 
 export function confirmMessage(

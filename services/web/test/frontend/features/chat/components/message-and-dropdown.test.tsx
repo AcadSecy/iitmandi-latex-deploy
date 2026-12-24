@@ -30,12 +30,19 @@ describe('<MessageAndDropdown /> with the chat-edit-delete flag', function () {
 
   let deleteMessage: sinon.SinonStub
   let startedEditingMessage: sinon.SinonStub
+  let editMessage: sinon.SinonStub
 
-  function renderMessage({ fromSelf }: { fromSelf: boolean }) {
+  function renderMessage({
+    fromSelf,
+    editing = false,
+  }: {
+    fromSelf: boolean
+    editing?: boolean
+  }) {
     const chatContextValue = {
-      idOfMessageBeingEdited: null,
+      idOfMessageBeingEdited: editing ? message.id : null,
       cancelMessageEdit: () => {},
-      editMessage: () => {},
+      editMessage,
       deleteMessage,
       startedEditingMessage,
     }
@@ -61,6 +68,7 @@ describe('<MessageAndDropdown /> with the chat-edit-delete flag', function () {
   beforeEach(function () {
     deleteMessage = sinon.stub()
     startedEditingMessage = sinon.stub()
+    editMessage = sinon.stub()
     window.metaAttributesCache.set('ol-user', currentUser)
     window.metaAttributesCache.set('ol-splitTestVariants', {})
     stubMathJax()
@@ -101,6 +109,24 @@ describe('<MessageAndDropdown /> with the chat-edit-delete flag', function () {
       fireEvent.click(screen.getByRole('button', { name: 'OK' }))
 
       sinon.assert.calledOnceWithExactly(deleteMessage, 'msg_1')
+    })
+
+    it('keeps a text that is too long to save, and says so', function () {
+      renderMessage({ fromSelf: true, editing: true })
+      const input = screen.getByRole<HTMLTextAreaElement>('textbox', {
+        name: 'Edit',
+      })
+
+      fireEvent.change(input, { target: { value: 'x'.repeat(10241) } })
+      fireEvent.keyDown(input, { key: 'Enter' })
+      expect(screen.getByRole('alert').textContent).to.contain('10241')
+      expect(input.value).to.have.length(10241)
+      expect(editMessage).to.not.have.been.called
+
+      fireEvent.change(input, { target: { value: 'shorter' } })
+      expect(screen.queryByRole('alert')).to.be.null
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      expect(editMessage).to.have.been.calledOnceWith('msg_1', 'shorter')
     })
 
     it('offers no menu on messages from someone else', function () {
