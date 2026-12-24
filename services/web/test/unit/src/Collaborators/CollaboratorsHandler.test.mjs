@@ -441,6 +441,7 @@ describe('CollaboratorsHandler', function () {
             { _id: 'read-and-write-1' },
           ],
           readOnly: [{ _id: 'read-only-0' }, { _id: 'read-only-1' }],
+          review: [{ _id: 'review-0' }, { _id: 'review-1' }],
           tokenReadAndWrite: [
             { _id: 'token-read-and-write-0' },
             { _id: 'token-read-and-write-1' },
@@ -455,6 +456,8 @@ describe('CollaboratorsHandler', function () {
         'read-and-write-1',
         'read-only-0',
         'read-only-1',
+        'review-0',
+        'review-1',
         'token-read-and-write-0',
         'token-read-and-write-1',
         'token-read-only-0',

@@ -66,7 +66,7 @@ async function removeUserFromProject(projectId, userId) {
 }
 
 async function removeUserFromAllProjects(userId) {
-  const { readAndWrite, readOnly, tokenReadAndWrite, tokenReadOnly } =
+  const { readAndWrite, readOnly, review, tokenReadAndWrite, tokenReadOnly } =
     await CollaboratorsGetter.promises.dangerouslyGetAllProjectsUserIsMemberOf(
       userId,
       {
@@ -75,6 +75,7 @@ async function removeUserFromAllProjects(userId) {
     )
   const allProjects = readAndWrite
     .concat(readOnly)
+    .concat(review)
     .concat(tokenReadAndWrite)
     .concat(tokenReadOnly)
   logger.info(
@@ -82,6 +83,7 @@ async function removeUserFromAllProjects(userId) {
       userId,
       readAndWriteCount: readAndWrite.length,
       readOnlyCount: readOnly.length,
+      reviewCount: review.length,
       tokenReadAndWriteCount: tokenReadAndWrite.length,
       tokenReadOnlyCount: tokenReadOnly.length,
     },
