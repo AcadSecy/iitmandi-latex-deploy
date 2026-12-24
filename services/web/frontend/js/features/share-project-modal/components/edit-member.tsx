@@ -4,6 +4,7 @@ import { useShareProjectContext } from './share-project-modal'
 import TransferOwnershipModal from './transfer-ownership-modal'
 import { removeMemberFromProject, updateMember } from '../utils/api'
 import { useProjectContext } from '@/shared/context/project-context'
+import { debugConsole } from '@/utils/debugging'
 import { sendMB } from '@/infrastructure/event-tracking'
 import { Select } from '@/shared/components/select'
 import type { ProjectMember } from '@/shared/context/types/project-metadata'
@@ -83,6 +84,12 @@ export default function EditMember({
     }
   }
 
+  // The dialog shows the error, and the person still has the access from before
+  function showSavedPrivileges(error: unknown) {
+    debugConsole.error(error)
+    setPrivileges(member.privileges)
+  }
+
   function shouldWarnMember() {
     return (
       hasExceededCollaboratorLimit &&
@@ -97,8 +104,8 @@ export default function EditMember({
     if (newPrivileges === 'owner') {
       setConfirmingOwnershipTransfer(true)
     } else if (newPrivileges === 'removeAccess') {
-      monitorRequest(() => removeMemberFromProject(projectId, member)).then(
-        () => {
+      monitorRequest(() => removeMemberFromProject(projectId, member))
+        .then(() => {
           const updatedMembers =
             members?.filter(existing => existing !== member) || []
           updateProject({
@@ -109,8 +116,8 @@ export default function EditMember({
             current_collaborators_amount: updatedMembers.length,
             current_invites_amount: invites?.length || 0,
           })
-        }
-      )
+        })
+        .catch(showSavedPrivileges)
     } else if (
       newPrivileges === 'readAndWrite' ||
       newPrivileges === 'review' ||
@@ -120,18 +127,20 @@ export default function EditMember({
         updateMember(projectId, member, {
           privilegeLevel: newPrivileges,
         })
-      ).then(() => {
-        updateProject({
-          members:
-            members?.map(
-              (item): ProjectMember =>
-                item._id === member._id
-                  ? { ...item, privileges: newPrivileges }
-                  : item
-            ) || [],
+      )
+        .then(() => {
+          updateProject({
+            members:
+              members?.map(
+                (item): ProjectMember =>
+                  item._id === member._id
+                    ? { ...item, privileges: newPrivileges }
+                    : item
+              ) || [],
+          })
+          setSuccessActionMessage(t('access_updated'))
         })
-        setSuccessActionMessage(t('access_updated'))
-      })
+        .catch(showSavedPrivileges)
     }
   }
 
@@ -410,6 +419,7 @@ export default function EditMember({
             )}
 
             <SelectPrivilege
+              email={member.email}
               value={privileges}
               handleChange={value => {
                 if (value) {
@@ -433,6 +443,7 @@ export default function EditMember({
 }
 
 type SelectPrivilegeProps = {
+  email: string
   value: string
   handleChange: (item: Privilege | null | undefined) => void
   hasBeenDowngraded: boolean
@@ -440,6 +451,7 @@ type SelectPrivilegeProps = {
 }
 
 function SelectPrivilege({
+  email,
   value,
   handleChange,
   hasBeenDowngraded,
@@ -511,6 +523,7 @@ function SelectPrivilege({
           : privileges.find(item => item.key === value)
       }
       name="privileges"
+      ariaLabel={`${email}: ${t('select_access_level')}`}
       onSelectedItemChanged={handleChange}
       selectedIcon
     />

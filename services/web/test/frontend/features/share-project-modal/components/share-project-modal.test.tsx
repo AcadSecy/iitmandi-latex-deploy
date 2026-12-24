@@ -549,6 +549,36 @@ describe('<ShareProjectModal/>', function () {
     expect(fetchMock.callHistory.done()).to.be.true
   })
 
+  it('shows the saved access again when a change or a removal fails', async function () {
+    const member = {
+      _id: 'member-viewer' as UserId,
+      email: 'member-viewer@example.com',
+      privileges: 'readOnly',
+      first_name: 'Member',
+      last_name: 'Viewer',
+    } as ProjectMember
+    fetchMock.put('express:/project/:projectId/users/:userId', 500)
+    fetchMock.delete('express:/project/:projectId/users/:userId', 500)
+
+    renderWithEditorContext(
+      <ShareProjectModal {...modalProps} />,
+      createContextProps({ members: [member] })
+    )
+    await screen.findByText('member-viewer@example.com')
+
+    await changePrivilegeLevel(screen, { current: 'Viewer', next: 'Editor' })
+    await screen.findByText('Sorry, something went wrong')
+    await screen.findByDisplayValue('Viewer')
+
+    await changePrivilegeLevel(screen, {
+      current: 'Viewer',
+      next: 'Remove access',
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    await screen.findByDisplayValue('Viewer')
+    expect(screen.queryByRole('button', { name: 'Confirm' })).to.equal(null)
+  })
+
   it('changes member privileges to owner with confirmation', async function () {
     fetchMock.get(`/project/${shareModalProjectDefaults._id}/tokens`, {})
     fetchMock.postOnce('express:/project/:projectId/transfer-ownership', 204)
@@ -2437,6 +2467,116 @@ describe('<ShareProjectModal/>', function () {
 
       fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' })
       expect(handleHide.callCount).to.equal(2)
+    })
+
+    it('invites a new address and closes with the keyboard alone', async function () {
+      const handleHide = sinon.stub()
+      fetchMock.post('express:/project/:projectId/invite', {
+        invite: { _id: 'invite', email: 'new@example.com' },
+      })
+      renderWithEditorContext(
+        <ShareProjectModal {...modalProps} handleHide={handleHide} />,
+        createContextProps()
+      )
+      const user = userEvent.setup()
+      const [input] = await screen.findAllByLabelText('Add email address')
+      input.focus()
+
+      // Enter takes an address that is not among the contacts
+      await user.keyboard('new@example.com{Enter}')
+      await screen.findByRole('button', { name: /Remove/ })
+      expect(input).to.have.property('value', '')
+      expect(
+        fetchMock.callHistory.calls('express:/project/:projectId/invite')
+      ).to.have.length(0)
+
+      screen.getByRole('button', { name: 'Invite' }).focus()
+      await user.keyboard('{Enter}')
+      await waitFor(() => {
+        expect(
+          fetchMock.callHistory.calls('express:/project/:projectId/invite')
+        ).to.have.length(1)
+      })
+
+      const close = screen.getByRole('button', { name: 'Close' })
+      await waitFor(() => {
+        expect(close).to.have.property('disabled', false)
+      })
+      close.focus()
+      await user.keyboard(' ')
+      expect(handleHide.callCount).to.equal(1)
+    })
+
+    it('invites a person once who was entered twice', async function () {
+      fetchMock.post('express:/project/:projectId/invite', {
+        invite: { _id: 'invite', email: 'new@example.com' },
+      })
+      fetchMock.post('express:/project/:projectId/invite/:inviteId/resend', 201)
+      renderWithEditorContext(
+        <ShareProjectModal {...modalProps} />,
+        createContextProps()
+      )
+      const user = userEvent.setup()
+      const [input] = await screen.findAllByLabelText('Add email address')
+      input.focus()
+      await user.keyboard('new@example.com,New@Example.com,')
+      await user.click(screen.getByRole('button', { name: 'Invite' }))
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Close' })).to.have.property(
+          'disabled',
+          false
+        )
+      })
+      expect(
+        fetchMock.callHistory.calls('express:/project/:projectId/invite')
+      ).to.have.length(1)
+      expect(
+        fetchMock.callHistory.calls(
+          'express:/project/:projectId/invite/:inviteId/resend'
+        )
+      ).to.have.length(0)
+    })
+
+    it('counts one click of the mouse once', async function () {
+      const handleHide = sinon.stub()
+      renderWithEditorContext(
+        <ShareProjectModal {...modalProps} handleHide={handleHide} />,
+        createContextProps()
+      )
+      const user = userEvent.setup()
+      const close = await screen.findByRole('button', { name: 'Close' })
+
+      await user.click(close)
+      expect(handleHide.callCount).to.equal(1)
+
+      // and the keyboard still works right after it
+      close.focus()
+      await user.keyboard('{Enter}')
+      expect(handleHide.callCount).to.equal(2)
+    })
+
+    it('names the drop-downs for access', async function () {
+      renderWithEditorContext(
+        <ShareProjectModal {...modalProps} />,
+        createContextProps({
+          members: [
+            {
+              _id: 'member-viewer',
+              type: 'user',
+              privileges: 'readOnly',
+              email: 'member-viewer@example.com',
+              first_name: 'Viewer',
+              last_name: 'Member',
+            } as unknown as ProjectMetadata['members'][number],
+          ],
+        })
+      )
+
+      await screen.findByRole('combobox', { name: 'Select access level' })
+      await screen.findByRole('combobox', {
+        name: 'member-viewer@example.com: Select access level',
+      })
     })
   })
 })

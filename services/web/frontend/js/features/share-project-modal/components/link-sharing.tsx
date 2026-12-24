@@ -196,6 +196,8 @@ function TokenBasedSharing({
           variant="link"
           className="btn-chevron align-middle"
           onClick={() => setShowLinks(!showLinks)}
+          aria-label={t('link_sharing')}
+          aria-expanded={showLinks}
         >
           <MaterialIcon
             type={showLinks ? 'keyboard_arrow_up' : 'keyboard_arrow_down'}

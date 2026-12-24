@@ -638,6 +638,7 @@ describe('ChatContext', function () {
       const { result } = renderChatContextHook({})
 
       result.current.sendMessage('')
+      result.current.sendMessage('  \n ')
 
       expect(result.current.messages).to.be.empty
       expect(
@@ -681,6 +682,165 @@ describe('ChatContext', function () {
 
     expect(result.current.messages).to.deep.equal([])
     expect(result.current.error).not.to.exist
+  })
+
+  describe('after the connection was down', function () {
+    const other: User = {
+      id: 'other_user' as UserId,
+      first_name: 'other',
+      email: 'other@example.com',
+    }
+    const start = Date.now() - 100_000
+    const line = (n: number, from = other, content = `line ${n}`) => ({
+      id: `line_${n}`,
+      content,
+      user: from,
+      timestamp: start + n * 100,
+    })
+    const range = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, i) => line(from + i))
+
+    let socket: SocketIOMock
+    // the messages on the server, oldest first
+    let onServer: ReturnType<typeof line>[]
+
+    beforeEach(function () {
+      socket = new SocketIOMock()
+      fetchMock.get('express:/project/:projectId/messages', ({ url }) => {
+        const before = Number(new URL(url).searchParams.get('before'))
+        return onServer
+          .filter(({ timestamp }) => !before || timestamp < before)
+          .slice(-50)
+          .reverse()
+      })
+    })
+
+    async function loadChat() {
+      const { result } = renderChatContextHook({
+        user,
+        socket: socket as any as Socket,
+      })
+      act(() => result.current.loadInitialMessages())
+      await waitFor(() => expect(result.current.status).to.equal('idle'))
+      return result
+    }
+
+    function reconnect() {
+      act(() => {
+        socket.emitToClient('disconnect')
+        socket.emitToClient('joinProjectResponse', {})
+      })
+    }
+
+    const contents = (result: {
+      current: { messages: { content: string }[] }
+    }) => result.current.messages.map(({ content }) => content)
+
+    it('adds, changes and removes what was missed', async function () {
+      onServer = range(1, 4)
+      const result = await loadChat()
+
+      onServer = [line(1), line(3, other, 'corrected'), line(4), line(5)]
+      reconnect()
+
+      await waitFor(() =>
+        expect(contents(result)).to.deep.equal([
+          'line 1',
+          'corrected',
+          'line 4',
+          'line 5',
+        ])
+      )
+      expect(result.current.unreadMessageCount).to.equal(1)
+    })
+
+    it('counts missed messages before the chat was opened, and keeps their order', async function () {
+      onServer = range(1, 2)
+      const { result } = renderChatContextHook({
+        user,
+        socket: socket as any as Socket,
+      })
+      act(() => socket.emitToClient('new-chat-message', line(2)))
+
+      onServer = range(1, 4)
+      reconnect()
+      await waitFor(() => expect(result.current.unreadMessageCount).to.equal(3))
+
+      act(() => result.current.loadInitialMessages())
+      await waitFor(() => expect(result.current.status).to.equal('idle'))
+      expect(contents(result)).to.deep.equal(range(1, 4).map(m => m.content))
+      expect(result.current.atEnd).to.be.true
+    })
+
+    it('keeps the older messages that were loaded', async function () {
+      onServer = range(1, 120)
+      const result = await loadChat()
+      act(() => result.current.loadMoreMessages())
+      await waitFor(() => expect(result.current.messages).to.have.length(100))
+
+      onServer = range(1, 121)
+      reconnect()
+      await waitFor(() => expect(result.current.messages).to.have.length(101))
+      expect(contents(result)).to.deep.equal(range(21, 121).map(m => m.content))
+
+      act(() => result.current.loadMoreMessages())
+      await waitFor(() => expect(result.current.messages).to.have.length(121))
+      expect(contents(result)).to.deep.equal(range(1, 121).map(m => m.content))
+    })
+
+    it('leaves no gap when more than a page was missed', async function () {
+      onServer = range(1, 10)
+      const result = await loadChat()
+
+      onServer = range(1, 90)
+      reconnect()
+      await waitFor(() => expect(result.current.messages).to.have.length(50))
+      expect(contents(result)).to.deep.equal(range(41, 90).map(m => m.content))
+
+      act(() => result.current.loadMoreMessages())
+      await waitFor(() => expect(result.current.messages).to.have.length(90))
+      expect(contents(result)).to.deep.equal(range(1, 90).map(m => m.content))
+    })
+
+    it('shows an own message once when only the answer to it was lost', async function () {
+      onServer = range(1, 2)
+      const result = await loadChat()
+      fetchMock.post('express:/project/:projectId/messages', 204)
+      act(() => result.current.sendMessage('mine'))
+      expect(result.current.messages.at(-1)!.pending).to.be.true
+
+      onServer = [...range(1, 2), line(3, user, 'mine')]
+      reconnect()
+      await waitFor(
+        () => expect(result.current.messages.at(-1)!.pending).to.not.be.ok
+      )
+      expect(contents(result)).to.deep.equal(['line 1', 'line 2', 'mine'])
+      expect(result.current.unreadMessageCount).to.equal(0)
+    })
+
+    it('does not ask again when the connection was never down', async function () {
+      onServer = range(1, 2)
+      await loadChat()
+      act(() => socket.emitToClient('joinProjectResponse', {}))
+      expect(
+        fetchMock.callHistory.calls('express:/project/:projectId/messages')
+      ).to.have.length(1)
+    })
+
+    it('starts with the latest messages after an error', async function () {
+      onServer = range(1, 120)
+      const result = await loadChat()
+      fetchMock.post('express:/project/:projectId/messages', 500)
+      act(() => result.current.sendMessage('not sent'))
+      await waitFor(() => expect(result.current.status).to.equal('error'))
+
+      act(() => result.current.reset())
+      await waitFor(() => expect(result.current.status).to.equal('idle'))
+      act(() => result.current.loadInitialMessages())
+
+      expect(contents(result)).to.deep.equal(range(71, 120).map(m => m.content))
+      expect(result.current.unsentMessage).to.equal('not sent')
+    })
   })
 
   describe('unread messages', function () {

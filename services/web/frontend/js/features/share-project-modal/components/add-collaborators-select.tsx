@@ -116,6 +116,8 @@ function AddCollaboratorsSelect({
     // The lists as they grow: `invites` and `members` are those from before
     let newInvites = invites || []
     let newMembers = members || []
+    // A second e-mail would end the link in the first one
+    const handled = new Set(currentMemberEmails)
 
     for (const contact of selectedItems) {
       // unmounting means can't add any more collaborators
@@ -126,9 +128,10 @@ function AddCollaboratorsSelect({
       const email = contact.type === 'user' ? contact.email : contact.display
       const normalisedEmail = email.toLowerCase()
 
-      if (currentMemberEmails.includes(normalisedEmail)) {
+      if (handled.has(normalisedEmail)) {
         continue
       }
+      handled.add(normalisedEmail)
 
       let data
 
@@ -273,6 +276,7 @@ function AddCollaboratorsSelect({
   const permissionComponent = (
     <Select
       dataTestId="add-collaborator-select"
+      ariaLabel={t('select_access_level')}
       items={privilegeOptions}
       itemToKey={item => item.key}
       itemToString={item => item?.label || ''}
