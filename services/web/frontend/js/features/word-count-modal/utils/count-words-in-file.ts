@@ -3,6 +3,8 @@ import { NodeType, SyntaxNodeRef } from '@lezer/common'
 import { debugConsole } from '@/utils/debugging'
 import { findPreambleExtent } from '@/features/word-count-modal/utils/find-preamble-extent'
 import { Segmenters } from './segmenters'
+import { maskUnprinted } from './mask-unprinted'
+import { LaTeXLanguage } from '@/features/source-editor/languages/latex/latex-language'
 import {
   IncludedFile,
   IncludedFileSnapshot,
@@ -104,6 +106,11 @@ const replacementsMap: Map<string, string> = new Map([
   ['textbackslash', '\\'],
 ])
 
+// What can stand inside a word: braces, formatting, a comment up to the text
+// on the next line
+const JOINED =
+  /^(?:[{}]|\\(?:emph|mbox|text(?:bf|it|md|normal|rm|sc|sf|sl|subscript|superscript|tt|up)|underline)\s*(?=\{)|%.*\n[ \t]*)*$/
+
 type TextNode = {
   from: number
   to: number
@@ -125,11 +132,14 @@ export const countWordsInFile = (
 
 const countWordsInParsedFile = (
   data: WordCountData,
-  { docPath, content, tree }: IncludedFile,
+  { docPath, content: source }: IncludedFile,
   recurse: (includePath: string) => void,
   segmenters: Segmenters
 ) => {
   debugConsole.log(`Counting words in ${docPath}`)
+
+  const content = maskUnprinted(source)
+  const tree = LaTeXLanguage.parser.parse(content)
 
   let currentContext: Context = 'text'
 
@@ -207,8 +217,6 @@ const countWordsInParsedFile = (
 
       if (!replacementsMap.has(commandName)) return
 
-      // TODO: handle accented character in braces after a CtrlSym, e.g. \'{a}
-      // TODO: handle markup within words, e.g. inter\textbf{nal}formatting
       // TODO: handle commands like \egrave and \eacute
 
       const text = replacementsMap.get(commandName)!
@@ -239,6 +247,23 @@ const countWordsInParsedFile = (
       return false // TODO: count \text in math nodes?
     },
     'ShortTextArgument ShortOptionalArg'() {
+      return false
+    },
+    HrefCommand(nodeRef) {
+      const label = nodeRef.node.getChild('ShortTextArgument')
+      if (label) {
+        iterateNode(label, currentContext)
+      }
+      return false
+    },
+    Item(nodeRef) {
+      // the label of \item[label] is printed
+      for (const arg of nodeRef.node.getChildren('OptionalArgument')) {
+        const label = arg.getChild('ShortOptionalArg')
+        if (label) {
+          iterateNode(label, currentContext)
+        }
+      }
       return false
     },
     SectioningArgument(nodeRef) {
@@ -326,6 +351,10 @@ const countWordsInParsedFile = (
     from: 0,
     to: preambleExtent.to,
     enter(nodeRef: SyntaxNodeRef) {
+      // what starts at the end of the preamble is counted below
+      if (nodeRef.from >= preambleExtent.to) {
+        return false
+      }
       if (state.skipping && !nodeRef.type.is('Comment')) {
         return
       }
@@ -354,7 +383,7 @@ const countWordsInParsedFile = (
 
   let pos = 0
   for (const textNode of textNodes) {
-    if (textNode.from !== pos) {
+    if (!JOINED.test(content.slice(pos, textNode.from))) {
       texts[textNode.context] += ' '
     }
     texts[textNode.context] += textNode.text
@@ -375,7 +404,7 @@ const countWordsInParsedFile = (
 
     for (const _value of segmenters.character.segment(
       // replace multiple spaces with a single space
-      text.replace(/\s+/, ' ').trim()
+      text.replace(/\s+/g, ' ').trim()
     )) {
       // TODO: option for whether to include whitespace?
       // if (!whiteSpaceRe.test(value.segment)) {

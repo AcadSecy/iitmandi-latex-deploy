@@ -1,6 +1,7 @@
 import { NodeType, type SyntaxNodeRef } from '@lezer/common'
 import { LaTeXLanguage } from '@/features/source-editor/languages/latex/latex-language'
 import { findPreambleExtent } from '@/features/word-count-modal/utils/find-preamble-extent'
+import { maskUnprinted } from '@/features/word-count-modal/utils/mask-unprinted'
 import type { Segmenters } from '@/features/word-count-modal/utils/segmenters'
 import type { SentenceSegmenter } from './sentence-segmenter'
 
@@ -154,11 +155,12 @@ const isSimpleMacroText = (text: string) =>
   text.length > 0 && !/[\\{}#$%&_~^]/u.test(text)
 
 export const countWordsInSelection = (
-  content: string,
+  source: string,
   sourceRange: SourceRange,
   segmenters: Segmenters,
   sentenceSegmenter: SentenceSegmenter
 ): SelectedWordCountResult => {
+  const content = maskUnprinted(source)
   const result: SelectedWordCountResult = {
     totalWords: 0,
     sentences: 0,
@@ -561,6 +563,12 @@ export const countWordsInSelection = (
         return false
       }
 
+      // an accent on a letter in braces, as in \"{o}, stays inside its word
+      const letter = nodeRef.node.parent?.nextSibling
+      if (replacement === '' && letter?.type.is('Group')) {
+        addTransparentRange({ from: macro.from, to: letter.to })
+      }
+
       const commandTail = content.substring(macro.to, nodeRef.to)
       addSyntheticTextNode(
         macro,
@@ -676,6 +684,10 @@ export const countWordsInSelection = (
     from: 0,
     to: preambleExtent.to,
     enter(nodeRef: SyntaxNodeRef) {
+      // what starts at the end of the preamble is counted below
+      if (nodeRef.from >= preambleExtent.to) {
+        return false
+      }
       return headMatcher(nodeRef.type)?.(nodeRef)
     },
   })

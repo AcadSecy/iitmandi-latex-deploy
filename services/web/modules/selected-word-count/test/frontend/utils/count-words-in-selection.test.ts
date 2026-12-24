@@ -331,6 +331,54 @@ describe('selected-text word count', function () {
     expect(countSelection(content, 0, content.length)).to.equal(2)
   })
 
+  it('counts the text of boxes, not their size or colour', function () {
+    const count = (content: string) =>
+      countSelection(content, 0, content.length)
+
+    expect(count('\\raisebox{2pt}{one two} \\scalebox{1.5}{three}')).to.equal(3)
+    expect(count('\\resizebox{3cm}{!}{one} \\parbox[t]{5cm}{two}')).to.equal(2)
+    expect(count('\\multirow{2}{*}{one two} & three')).to.equal(3)
+    expect(count('\\textcolor[rgb]{1,0,0}{one two} three')).to.equal(3)
+    expect(count('\\uline{one} \\hl{two} text\\marginpar{note}')).to.equal(4)
+    expect(count('one \\hspace*{1em} two \\cmidrule(lr){1-2} three')).to.equal(
+      3
+    )
+  })
+
+  it('does not count drawings and text that is switched off', function () {
+    const count = (content: string) =>
+      countSelection(content, 0, content.length)
+
+    expect(
+      count(
+        'one \\begin{tikzpicture}\\draw (0,0) -- (1,1);\\end{tikzpicture} two'
+      )
+    ).to.equal(2)
+    expect(
+      count('one \\iffalse two \\ifnum1=1 x\\fi \\else three\\fi')
+    ).to.equal(2)
+  })
+
+  it('does not count the options of a code listing', function () {
+    const count = (content: string) =>
+      countSelection(content, 0, content.length)
+
+    expect(
+      count(
+        '\\begin{lstlisting}[language=Python, caption={x}]\none two\n\\end{lstlisting}'
+      )
+    ).to.equal(2)
+    expect(
+      count('\\begin{minted}[linenos]{python}\none two\n\\end{minted}')
+    ).to.equal(2)
+  })
+
+  it('keeps an accent on a letter in braces inside its word', function () {
+    const content = 'na\\"{\\i}ve \\\'{E}cole G\\"{o}del'
+
+    expect(countSelection(content, 0, content.length)).to.equal(3)
+  })
+
   it('does not count phantom text', function () {
     const content = 'Before \\phantom{hidden words} after.'
 
