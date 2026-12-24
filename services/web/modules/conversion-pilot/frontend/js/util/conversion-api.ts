@@ -26,14 +26,21 @@ export type ConversionPage = {
   notices: ConversionNotice[]
 }
 
+export type ConversionProgress = {
+  step: 'reading' | 'previews' | 'formulas'
+  done: number
+  total: number
+}
+
 export type ConversionJob = {
   id: string
   status: 'running' | 'done' | 'refused' | 'failed' | 'unavailable'
   fileName: string
+  // while it runs, once the first page is being read
+  progress?: ConversionProgress
   code?: string
   kind?: 'pdf' | 'image'
   pages?: ConversionPage[]
-  recognizer?: boolean
   draft?: string
   original?: string
 }

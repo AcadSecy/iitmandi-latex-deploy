@@ -16,6 +16,7 @@ import getMeta from '@/utils/meta'
 import ConversionReview from './conversion-review'
 import {
   type ConversionJob,
+  type ConversionProgress,
   discardConversion,
   getConversion,
   startConversion,
@@ -36,6 +37,24 @@ type ConversionModalProps = {
   onHide: () => void
   openProject: (projectId: string) => void
   pollInterval?: number
+}
+
+// How far the conversion is. Not announced: it changes every few seconds.
+function ConversionSteps({ progress }: { progress: ConversionProgress }) {
+  const { t } = useTranslation()
+  const { step, done, total } = progress
+  let text
+  if (step === 'reading') {
+    const page = Math.min(done + 1, total)
+    text = t('conversion_pilot_progress_reading', { page, total })
+  } else if (step === 'previews') {
+    text = t('conversion_pilot_progress_previews', { done, total })
+  } else {
+    text = t('conversion_pilot_progress_formulas')
+  }
+  return (
+    <p className="conversion-pilot-quiet conversion-pilot-step">{text}</p>
+  )
 }
 
 // "PDF to LaTeX (pilot)" in the New project menu (#143, #144): upload a file,
@@ -113,6 +132,7 @@ export default function ConversionModal({
         .then(({ job }) => {
           if (!active) return
           if (job.status === 'running') {
+            setStage({ name: 'converting', job })
             timer = window.setTimeout(poll, pollInterval)
           } else if (job.status === 'done') {
             setStage({ name: 'review', job })
@@ -184,11 +204,7 @@ export default function ConversionModal({
                   />
                 )}
                 <p>{t('conversion_pilot_intro')}</p>
-                <p>
-                  {settings?.recognition
-                    ? t('conversion_pilot_recognition_on')
-                    : t('conversion_pilot_recognition_off')}
-                </p>
+                <p>{t('conversion_pilot_what_to_expect')}</p>
                 <label
                   htmlFor="conversion-pilot-file"
                   className="form-label"
@@ -215,12 +231,17 @@ export default function ConversionModal({
                 </p>
               </form>
             ) : (
-              <div className="conversion-pilot-progress" role="status">
-                <OLSpinner size="sm" />
-                {stage.name === 'uploading'
-                  ? t('conversion_pilot_uploading', { name: file?.name })
-                  : t('conversion_pilot_converting', { name: file?.name })}
-              </div>
+              <>
+                <div className="conversion-pilot-progress" role="status">
+                  <OLSpinner size="sm" />
+                  {stage.name === 'uploading'
+                    ? t('conversion_pilot_uploading', { name: file?.name })
+                    : t('conversion_pilot_converting', { name: file?.name })}
+                </div>
+                {stage.name === 'converting' && stage.job.progress && (
+                  <ConversionSteps progress={stage.job.progress} />
+                )}
+              </>
             )}
           </OLModalBody>
           <OLModalFooter>

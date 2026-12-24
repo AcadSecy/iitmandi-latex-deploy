@@ -34,7 +34,6 @@ describe('PDF to LaTeX in the New project menu', function () {
       conversionPilot: {
         maxBytes: 10 * 1024 * 1024,
         maxPages: 10,
-        recognition: false,
       },
     })
     openMenu()

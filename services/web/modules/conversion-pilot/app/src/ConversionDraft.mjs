@@ -1,516 +1,857 @@
 // Turns the worker's result (worker/convert.py) into an editable LaTeX draft
-// with notices for every page (#144).
+// with notes for every page (#144).
 //
-// The draft compiles with pdfLaTeX, the default compiler of a new project:
-// LaTeX's special characters are escaped, characters that pdfLaTeX's T1 and
-// TS1 encodings cover are kept, common maths and Greek symbols become maths
-// commands, and anything else is shown as a boxed placeholder with a notice,
-// never dropped silently. Each page starts with a comment naming its page in
-// the original and what to check on it. Content that needs a recognizer which
-// is not available is left out, with a notice and, for whole pages, a
-// commented \includegraphics line that shows the page from the original.
+// The draft uses ordinary LaTeX: sections, lists, tables, equations and
+// figures. Nothing is dropped silently. A figure, or anything that could not
+// be read with confidence, is shown as it is in the original, by clipping that
+// part of the page from the original PDF, which is in the project as well.
+//
+// It compiles with pdfLaTeX, or with XeLaTeX when it holds Hindi or another
+// script that pdfLaTeX cannot set; the first line then says so, and the
+// compile service follows it (services/clsi/app/js/EngineDetector.js).
+//
+// The result comes from a container that read an untrusted file, so every
+// value is checked here before it is used.
 
-const SPECIAL = {
-  '\\': '\\textbackslash{}',
-  '{': '\\{',
-  '}': '\\}',
-  '#': '\\#',
-  $: '\\$',
-  '%': '\\%',
-  '&': '\\&',
-  _: '\\_',
-  '~': '\\textasciitilde{}',
-  '^': '\\textasciicircum{}',
+import { SCRIPTS, checkFormula, escapeCharacters, newFindings } from './DraftText.mjs'
+
+const MAX_BLOCKS = 4000 // on one page
+const MAX_TEXT = 200_000 // characters in one run
+const SECTIONS = ['section', 'subsection', 'subsubsection']
+const TEXT_WIDTH = 453 // points between 2.5 cm margins on A4
+
+// --------------------------------------------------------------------------
+// Reading the worker's answer
+
+const isNumber = value => typeof value === 'number' && Number.isFinite(value)
+
+function readBox(value, [width, height]) {
+  if (!Array.isArray(value) || value.length !== 4 || !value.every(isNumber)) return null
+  const [x0, y0, x1, y1] = value
+  const box = [Math.max(0, x0), Math.max(0, y0), Math.min(width, x1), Math.min(height, y1)]
+  return box[2] - box[0] >= 1 && box[3] - box[1] >= 1 ? box : null
 }
 
-// Characters that pdfLaTeX with T1 and TS1 typesets as they are, besides
-// printable ASCII: Latin-1, Latin Extended-A except the nine that pdfLaTeX
-// reports as "not set up for use with LaTeX" (checked with TeX Live 2023),
-// and common punctuation.
-const LATIN_EXTENDED_MISSING = new Set([
-  0x0126, 0x0127, 0x0138, 0x013f, 0x0140, 0x0149, 0x0166, 0x0167, 0x017f,
-])
-const PUNCTUATION = new Set('–—‘’‚“”„†‡•…‰‹›€™')
-
-const REPLACE = {
-  '\u00a0': '~',
-  '\u00ad': '\\-',
-  '\u2002': ' ',
-  '\u2003': ' ',
-  '\u2009': '\\,',
-  '\u202f': '\\,',
-  '\u2010': '-',
-  '\u2011': '-',
-  '\u2012': '-',
-  '\u2212': '\\ensuremath{-}',
-}
-
-const MATH = {
-  '≤': '\\le',
-  '≥': '\\ge',
-  '≠': '\\neq',
-  '≈': '\\approx',
-  '≡': '\\equiv',
-  '∼': '\\sim',
-  '≃': '\\simeq',
-  '≅': '\\cong',
-  '∝': '\\propto',
-  '∞': '\\infty',
-  '∑': '\\sum',
-  '∏': '\\prod',
-  '∫': '\\int',
-  '∬': '\\iint',
-  '∮': '\\oint',
-  '√': '\\surd',
-  '∂': '\\partial',
-  '∇': '\\nabla',
-  '∈': '\\in',
-  '∉': '\\notin',
-  '∋': '\\ni',
-  '⊂': '\\subset',
-  '⊃': '\\supset',
-  '⊆': '\\subseteq',
-  '⊇': '\\supseteq',
-  '∪': '\\cup',
-  '∩': '\\cap',
-  '∧': '\\wedge',
-  '∨': '\\vee',
-  '∀': '\\forall',
-  '∃': '\\exists',
-  '∄': '\\nexists',
-  '∅': '\\emptyset',
-  '→': '\\to',
-  '←': '\\leftarrow',
-  '↔': '\\leftrightarrow',
-  '⇒': '\\Rightarrow',
-  '⇐': '\\Leftarrow',
-  '⇔': '\\Leftrightarrow',
-  '↦': '\\mapsto',
-  '⋅': '\\cdot',
-  '∘': '\\circ',
-  '∗': '\\ast',
-  '⊕': '\\oplus',
-  '⊗': '\\otimes',
-  '⊥': '\\perp',
-  '∥': '\\parallel',
-  '∠': '\\angle',
-  '′': '\\prime',
-  '″': '\\prime\\prime',
-  '⟨': '\\langle',
-  '⟩': '\\rangle',
-  '‖': '\\|',
-  '∓': '\\mp',
-  '⌊': '\\lfloor',
-  '⌋': '\\rfloor',
-  '⌈': '\\lceil',
-  '⌉': '\\rceil',
-  ℝ: '\\mathbb{R}',
-  ℕ: '\\mathbb{N}',
-  ℤ: '\\mathbb{Z}',
-  ℚ: '\\mathbb{Q}',
-  ℂ: '\\mathbb{C}',
-  ℏ: '\\hbar',
-  ℓ: '\\ell',
-  '∖': '\\setminus',
-  '≪': '\\ll',
-  '≫': '\\gg',
-  '∣': '\\mid',
-  '⋯': '\\cdots',
-  '⋮': '\\vdots',
-  '⋱': '\\ddots',
-  '∴': '\\therefore',
-  '∵': '\\because',
-  α: '\\alpha',
-  β: '\\beta',
-  γ: '\\gamma',
-  δ: '\\delta',
-  ε: '\\varepsilon',
-  ϵ: '\\epsilon',
-  ζ: '\\zeta',
-  η: '\\eta',
-  θ: '\\theta',
-  ϑ: '\\vartheta',
-  ι: '\\iota',
-  κ: '\\kappa',
-  λ: '\\lambda',
-  μ: '\\mu',
-  ν: '\\nu',
-  ξ: '\\xi',
-  π: '\\pi',
-  ϖ: '\\varpi',
-  ρ: '\\rho',
-  ϱ: '\\varrho',
-  σ: '\\sigma',
-  ς: '\\varsigma',
-  τ: '\\tau',
-  υ: '\\upsilon',
-  φ: '\\varphi',
-  ϕ: '\\phi',
-  χ: '\\chi',
-  ψ: '\\psi',
-  ω: '\\omega',
-  Γ: '\\Gamma',
-  Δ: '\\Delta',
-  Θ: '\\Theta',
-  Λ: '\\Lambda',
-  Ξ: '\\Xi',
-  Π: '\\Pi',
-  Σ: '\\Sigma',
-  Υ: '\\Upsilon',
-  Φ: '\\Phi',
-  Ψ: '\\Psi',
-  Ω: '\\Omega',
-}
-// Greek capitals that look like Latin ones, and omicron
-const LOOKALIKE = {
-  Α: 'A',
-  Β: 'B',
-  Ε: 'E',
-  Ζ: 'Z',
-  Η: 'H',
-  Ι: 'I',
-  Κ: 'K',
-  Μ: 'M',
-  Ν: 'N',
-  Ο: 'O',
-  Ρ: 'P',
-  Τ: 'T',
-  Χ: 'X',
-  ο: 'o',
-}
-
-const INVISIBLE =
-  /[\u200b-\u200f\u2060-\u2064\ufe00-\ufe0f\ufeff]|\udb40[\udd00-\uddef]/g
-
-function isUnreadable(code) {
-  return (
-    code === 0xfffd ||
-    (code >= 0xe000 && code <= 0xf8ff) ||
-    code >= 0xf0000 ||
-    (code < 0x20 && code !== 0x0a) ||
-    (code >= 0x7f && code <= 0x9f)
-  )
-}
-
-function isKept(code) {
-  return (
-    (code >= 0x20 && code < 0x7f) ||
-    (code >= 0xa1 && code <= 0xff) ||
-    (code >= 0x100 && code <= 0x17f && !LATIN_EXTENDED_MISSING.has(code))
-  )
-}
-
-function codePoint(char) {
-  return `U+${char.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`
-}
-
-/**
- * Escape text from a PDF's text layer for pdfLaTeX. Lines are kept, and blank
- * lines between blocks stay paragraph breaks.
- *
- * @param {string} text
- * @returns {{ tex: string, unreadable: number, unsupported: string[] }}
- */
-export function escapeText(text) {
-  let unreadable = 0
-  const unsupported = new Set()
-  const normalized = text
-    .normalize('NFC')
-    .replace(/\r\n?|\u2028|\u2029/g, '\n')
-    .replace(/\t/g, ' ')
-    .replace(INVISIBLE, '')
-
-  const one = char => {
-    const code = char.codePointAt(0)
-    if (char === '\n') return char
-    if (Object.hasOwn(SPECIAL, char)) return SPECIAL[char]
-    if (Object.hasOwn(REPLACE, char)) return REPLACE[char]
-    if (isKept(code) || PUNCTUATION.has(char)) return char
-    if (Object.hasOwn(MATH, char)) return `\\ensuremath{${MATH[char]}}`
-    if (Object.hasOwn(LOOKALIKE, char)) return LOOKALIKE[char]
-    if (isUnreadable(code)) {
-      unreadable++
-      return '\\unreadable{?}'
+function readRuns(value, size) {
+  if (!Array.isArray(value)) return []
+  return value.slice(0, 20_000).flatMap(run => {
+    const cut = run?.cut && readBox(run.cut, size)
+    if (cut) {
+      const within = (number, most) => (isNumber(number) ? Math.min(most, Math.max(0, number)) : 0)
+      return [{ formula: '', text: String(run.t ?? '').slice(0, 500), cut, width: within(run.width, 700), depth: within(run.depth, 100) }]
     }
-    // Ligatures, mathematical italic letters, full-width forms, superscript
-    // and subscript digits: the compatibility form says what they are.
-    const compatible = char.normalize('NFKC')
-    if (compatible !== char && [...compatible].every(c => isKept(c.codePointAt(0)) || Object.hasOwn(MATH, c))) {
-      const inner = [...compatible].map(one).join('')
-      if (code >= 0x2070 && code <= 0x207f) return `\\textsuperscript{${inner}}`
-      if (code >= 0x2080 && code <= 0x209f) return `\\textsubscript{${inner}}`
-      return inner
+    if (typeof run?.m === 'string') return [{ formula: run.m, text: String(run.t ?? ''), verified: Boolean(run.ok) }]
+    if (typeof run?.t !== 'string') return []
+    return [
+      {
+        text: run.t.slice(0, MAX_TEXT),
+        bold: Boolean(run.b),
+        italic: Boolean(run.i),
+        mono: Boolean(run.tt),
+        caps: Boolean(run.sc),
+        sup: Boolean(run.sup),
+        sub: Boolean(run.sub),
+        lost: Boolean(run.lost),
+      },
+    ]
+  })
+}
+
+const readLabel = value =>
+  value && typeof value.number === 'string' ? { number: value.number.slice(0, 12) } : null
+
+const TEXT_BLOCKS = new Set(['paragraph', 'author', 'heading', 'item', 'reference', 'footnote'])
+
+/** One block with only the fields and types that are expected, or null */
+function readBlock(block, size) {
+  const type = block?.type
+  if (TEXT_BLOCKS.has(type)) {
+    const area = readBox(block.area, size)
+    return {
+      type,
+      runs: readRuns(block.runs, size),
+      area,
+      continues: Boolean(block.continues),
+      level: [0, 1, 2, 3].includes(block.level) ? block.level : 1,
+      number: typeof block.number === 'string' ? block.number.slice(0, 20) : null,
+      label: typeof block.label === 'string' ? block.label.slice(0, 20) : '',
+      bullet: Boolean(block.bullet),
+      x: isNumber(block.x) ? block.x : 0,
+      mark: typeof block.mark === 'string' ? block.mark.slice(0, 6) : '',
     }
-    unsupported.add(char)
-    return `\\unreadable{${codePoint(char)}}`
+  }
+  if (type === 'code') {
+    const lines = Array.isArray(block.lines) ? block.lines.slice(0, 2000) : []
+    return { type, lines: lines.map(line => String(line ?? '').slice(0, 1000)) }
+  }
+  if (['equation', 'figure', 'table', 'picture'].includes(type)) {
+    const box = readBox(block.box, size)
+    if (!box) return null
+    const rows = Array.isArray(block.rows) && block.rows.length ? block.rows.slice(0, 200) : null
+    return {
+      type,
+      box,
+      whole: Boolean(block.whole),
+      caption: readRuns(block.caption, size),
+      label: readLabel(block.label),
+      number: typeof block.number === 'string' ? block.number.slice(0, 20) : null,
+      tex: Array.isArray(block.tex) ? block.tex.slice(0, 40) : null,
+      verified: Boolean(block.verified),
+      rows: rows?.map(row => (Array.isArray(row) ? row.slice(0, 30).map(cell => readRuns(cell, size)) : [])),
+      ruled: new Set(Array.isArray(block.ruled) ? block.ruled.filter(Number.isInteger) : []),
+      walls: Boolean(block.walls),
+      align: Array.isArray(block.align) ? block.align : [],
+    }
+  }
+  return null
+}
+
+function readPages(result) {
+  return (Array.isArray(result.pages) ? result.pages : []).slice(0, 500).map((page, index) => {
+    const size =
+      Array.isArray(page?.size) && page.size.length === 2 && page.size.every(value => isNumber(value) && value > 0)
+        ? page.size
+        : [595, 842]
+    return {
+      page: Number.isInteger(page?.page) ? page.page : index + 1,
+      size,
+      // how far the original is turned anticlockwise to stand upright
+      turn: [90, 180, 270].includes(page?.turn) ? page.turn : 0,
+      hidden: Boolean(page?.hidden),
+      route: ['text', 'ocr', 'handwriting', 'picture', 'blank'].includes(page?.route) ? page.route : 'text',
+      notes: (Array.isArray(page?.notes) ? page.notes : []).slice(0, 50),
+      blocks: (Array.isArray(page?.blocks) ? page.blocks : [])
+        .slice(0, MAX_BLOCKS)
+        .map(block => readBlock(block, size))
+        .filter(Boolean),
+    }
+  })
+}
+
+// --------------------------------------------------------------------------
+// Numbers that LaTeX counts by itself
+
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX']
+
+/** How the headings are numbered, or null when LaTeX would count differently */
+function headingScheme(headings) {
+  const numbered = headings.filter(heading => heading.number)
+  if (!numbered.length) return null
+  const clean = heading => heading.number.replace(/[.:)]+$/, '').trim()
+  const schemes = [
+    { top: String, second: (a, b) => `${a}.${b}`, setup: [] },
+    {
+      top: n => ROMAN[n - 1],
+      second: (_a, b) => String.fromCharCode(64 + b),
+      setup: [
+        '\\renewcommand{\\thesection}{\\Roman{section}}',
+        '\\renewcommand{\\thesubsection}{\\Alph{subsection}}',
+      ],
+    },
+  ]
+  for (const scheme of schemes) {
+    const counters = [0, 0, 0]
+    const fits = numbered.every(heading => {
+      const level = heading.level - 1
+      if (level < 0) return false
+      counters[level]++
+      counters.fill(0, level + 1)
+      const expected =
+        level === 0
+          ? scheme.top(counters[0])
+          : level === 1
+            ? scheme.second(counters[0], counters[1])
+            : scheme.setup.length
+              ? null
+              : counters.join('.')
+      return clean(heading) === expected
+    })
+    if (fits) return scheme
+  }
+  return null
+}
+
+const upright = page => (page?.turn % 180 ? [page.size[1], page.size[0]] : page?.size)
+
+const inOrder = numbers => numbers.length > 0 && numbers.every((number, index) => number === String(index + 1))
+
+// --------------------------------------------------------------------------
+// The draft
+
+class DraftBuilder {
+  constructor(result, { fileName, appName }) {
+    this.kind = result.kind === 'image' ? 'image' : 'pdf'
+    this.original =
+      this.kind === 'pdf' ? 'original.pdf' : `original.${result.format === 'jpeg' ? 'jpg' : 'png'}`
+    this.bodySize = isNumber(result.body) ? result.body : 10
+    this.fileName = fileName
+    this.appName = appName
+    this.pages = readPages(result)
+    this.found = newFindings()
+    this.packages = new Set()
+    this.uses = new Set()
+    this.hasContent = false
+    this.lists = []
+    this.counters = { figure: 0, table: 0 }
+
+    const all = this.pages.flatMap(page => page.blocks)
+    this.scheme = headingScheme(all.filter(block => block.type === 'heading' && block.level > 0))
+    const references = all.filter(block => block.type === 'reference')
+    this.countedReferences = inOrder(references.map(block => block.label))
+    this.referenceCount = this.countedReferences ? references.length : 0
+    this.countedEquations = inOrder(
+      all.filter(block => block.type === 'equation' && block.number).map(block => block.number)
+    )
   }
 
-  const tex = [...normalized]
-    .map(one)
-    .join('')
-    .split('\n')
-    .map(line => line.replace(/\s+$/, ''))
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-  return { tex, unreadable, unsupported: [...unsupported] }
+  // -- inline
+
+  text(value) {
+    return escapeCharacters(value, this.found)
+  }
+
+  runs(runs, { page, plain = false } = {}) {
+    let tex = ''
+    for (const run of runs) {
+      if (run.cut) {
+        if (page) {
+          tex += this.clipInLine(run, page)
+          page.unsure++
+        } else {
+          tex += this.text(run.text)
+        }
+        continue
+      }
+      if (run.formula !== undefined) {
+        if (checkFormula(run.formula)) {
+          tex += this.text(run.text || '?')
+          if (page) page.lost++
+        } else {
+          tex += `$${this.formula(run.formula)}$`
+          if (!run.verified && page) page.guessed++
+        }
+        continue
+      }
+      if (run.lost && page) page.lost++
+      const note = run.sup && page && this.footnoteFor(run.text, page)
+      if (note) {
+        tex = tex.trimEnd() + note
+        continue
+      }
+      tex += this.styled(run, plain)
+    }
+    return tex.replace(/ {2,}/g, ' ')
+  }
+
+  styled(run, plain) {
+    const [, before, inner, after] = /^(\s*)([\s\S]*?)(\s*)$/.exec(run.text)
+    if (!inner) return run.text ? ' ' : ''
+    let tex = this.text(inner)
+    if (this.referenceCount && !run.mono) tex = this.citations(tex)
+    if (run.mono) tex = `\\texttt{${tex}}`
+    if (run.caps) tex = `\\textsc{${tex}}`
+    if (run.italic) tex = `\\textit{${tex}}`
+    if (run.bold && !plain) tex = `\\textbf{${tex}}`
+    if (run.sup) tex = `\\textsuperscript{${tex}}`
+    if (run.sub) tex = `\\textsubscript{${tex}}`
+    return (before && ' ') + tex + (after && ' ')
+  }
+
+  // [3] and [1, 4] become \cite when the draft has those references
+  citations(tex) {
+    return tex.replace(/\[(\d{1,3}(?:\s*,\s*\d{1,3})*)\]/g, (whole, list) => {
+      const numbers = list.split(',').map(Number)
+      return numbers.every(number => number >= 1 && number <= this.referenceCount)
+        ? `\\cite{${numbers.map(number => `ref${number}`).join(',')}}`
+        : whole
+    })
+  }
+
+  footnoteFor(text, page) {
+    const note = page.footnotes.find(item => !item.used && item.mark === text.trim())
+    if (!note) return null
+    note.used = true
+    return `\\footnote{${this.runs(note.runs)}}`
+  }
+
+  formula(tex) {
+    if (tex.includes('\\mathscr')) this.packages.add('mathrsfs')
+    return tex.trim()
+  }
+
+  // -- parts of the original
+
+  /** \includegraphics of a part of a page, never wider than the text */
+  clip(box, page, size = null) {
+    if (page.hidden) return this.missing(page)
+    const [x0, y0, x1, y1] = box
+    const width = page.turn % 180 ? y1 - y0 : x1 - x0
+    const angle = page.turn ? `,angle=${page.turn}` : ''
+    const limit = size ? `,${size}` : width > TEXT_WIDTH * 0.95 ? ',width=\\linewidth' : ''
+    if (this.kind === 'image') {
+      // A photo's size in points depends on its resolution, so the part is
+      // given as shares of the width and height
+      this.packages.add('adjustbox')
+      const [w, h] = page.size
+      const share = value => Math.max(0, value).toFixed(4)
+      return (
+        `\\adjustbox{trim={${share(x0 / w)}\\width} {${share(1 - y1 / h)}\\height} {${share(1 - x1 / w)}\\width} {${share(y0 / h)}\\height},` +
+        `clip${angle},${size ?? `width=${(Math.min(1, width / (page.turn % 180 ? h : w)) || 1).toFixed(2)}\\linewidth`}}{\\includegraphics{${this.original}}}`
+      )
+    }
+    const height = page.size[1]
+    const numbers = [x0, height - y1, x1, height - y0].map(value => Math.round(Math.max(0, value)))
+    return `\\includegraphics[page=${page.page},viewport=${numbers.join(' ')},clip${angle}${limit}]{${this.original}}`
+  }
+
+  /** The same inside a line of text, at the size it has in the original */
+  clipInLine({ cut, width, depth }, page) {
+    const size = `width=${Math.max(1, width).toFixed(1)}pt`
+    const picture = this.clip(cut, page, size)
+    // A turned picture hangs below the line
+    return `\\raisebox{-${depth.toFixed(1)}pt}{${page.turn ? `\\raisebox{\\depth}{${picture}}` : picture}}`
+  }
+
+  /** For a page of a damaged file that LaTeX cannot show */
+  missing(page) {
+    return `\\fbox{See page ${page.page} of \\texttt{${this.original}}}`
+  }
+
+  wholePage(page) {
+    if (page.hidden) return this.missing(page)
+    const which = this.kind === 'pdf' ? `page=${page.page},` : ''
+    // A turned page hangs below the line, so that it has no height of its own
+    const turn = page.turn ? `angle=${page.turn},width=\\linewidth,totalheight=` : 'width=\\linewidth,height='
+    return `\\includegraphics[${which}${turn}0.9\\textheight,keepaspectratio]{${this.original}}`
+  }
+
+  // -- blocks
+
+  build() {
+    const views = []
+    const body = []
+    const front = this.frontMatter()
+    for (const page of this.pages) {
+      page.lost = 0
+      page.guessed = 0
+      page.footnotes = page.blocks.filter(block => block.type === 'footnote')
+      page.unsure = 0
+      page.pictures = 0
+      page.unverified = 0
+      const before = {
+        unreadable: this.found.unreadable,
+        unsupported: new Set(this.found.unsupported),
+      }
+      this.found.unsupported = new Set()
+      const lines = []
+      for (let index = 0; index < page.blocks.length; index++) {
+        const block = page.blocks[index]
+        if (front.taken.has(block) || block.type === 'footnote') continue
+        lines.push(...this.closeLists(block), ...this.block(block, page))
+        if (block.type !== 'picture') this.hasContent = true
+      }
+      for (const note of page.footnotes) {
+        if (!note.used) {
+          lines.push(`{\\footnotesize \\textsuperscript{${this.text(note.mark)}} ${this.runs(note.runs)}\\par}`, '')
+        }
+      }
+      const notices = this.notices(page, before)
+      for (const char of before.unsupported) this.found.unsupported.add(char)
+
+      const comments = [
+        `% ==== Page ${page.page} of ${this.pages.length} ====`,
+        ...notices.map(item => comment(`Check: ${item.message}`)),
+      ]
+      const first = page.blocks.find(block => !front.taken.has(block) && block.type !== 'footnote')
+      if (first?.continues && lines.length) {
+        // The paragraph goes on: an empty line would end it
+        while (body.at(-1) === '') body.pop()
+        body.push(...comments, ...lines)
+      } else {
+        if (body.length && body.at(-1) !== '') body.push('')
+        body.push(...comments, '', ...lines)
+      }
+      views.push({ page: page.page, route: page.route, preview: null, notices })
+    }
+    body.push(...this.closeLists(null))
+    return {
+      available: this.hasContent || this.pages.some(page => page.route === 'picture'),
+      reason: this.pages.some(page => page.route !== 'blank') ? null : 'no-content',
+      draft: [...this.preamble(front), ...body, '\\end{document}', ''].join('\n').replace(/\n{3,}/g, '\n\n'),
+      original: this.original,
+      engine: this.found.scripts.size ? 'xelatex' : 'pdflatex',
+      pages: views,
+    }
+  }
+
+  frontMatter() {
+    const taken = new Set()
+    const blocks = this.pages[0]?.blocks ?? []
+    const title = blocks.filter(block => block.type === 'heading' && block.level === 0)
+    const authors = blocks.filter(block => block.type === 'author')
+    if (!title.length) return { taken, lines: [] }
+    for (const block of [...title, ...authors]) taken.add(block)
+    this.hasContent = true
+    return {
+      taken,
+      lines: [
+        `\\title{${title.map(block => afterBreak(this.runs(block.runs, { plain: true }))).join(' \\\\ ')}}`,
+        `\\author{${authors.map(block => afterBreak(this.runs(block.runs, { plain: true }))).join(' \\\\\n  ')}}`,
+        '\\date{}',
+      ],
+    }
+  }
+
+  preamble(front) {
+    const scripts = SCRIPTS.filter(script => this.found.scripts.has(script.name))
+    const size = this.bodySize < 10.45 ? 10 : this.bodySize < 11.5 ? 11 : 12
+    const [width, height] = upright(this.pages[0]) ?? [595, 842]
+    const landscape = width > height * 1.1
+    const paper = Math.abs(Math.max(width, height) - 792) < 10 ? 'letterpaper' : 'a4paper'
+    const name = this.fileName.replace(/[\r\n]+/g, ' ')
+    const total = this.pages.length
+    const lines = []
+    if (scripts.length) lines.push('% !TEX program = xelatex')
+    lines.push(
+      comment(
+        `Draft LaTeX made by ${this.appName} from "${name}" (${total} page${total === 1 ? '' : 's'}).\n` +
+          `Compare it with the original before relying on it: ${this.original} is in this project.\n` +
+          'Each page starts with a comment that says what to check on it.'
+      ),
+      `\\documentclass[${size}pt]{article}`,
+      `\\usepackage[${paper},margin=2.5cm${landscape ? ',landscape' : ''}]{geometry}`
+    )
+    if (scripts.length) {
+      lines.push('\\usepackage{fontspec}')
+      const other = scripts.filter(script => script.name !== 'Cyrillic')
+      if (other.length !== scripts.length) lines.push('\\setmainfont{Noto Serif}')
+      if (other.length) lines.push(...switchFonts(other))
+    } else {
+      lines.push('\\usepackage[T1]{fontenc}', '\\usepackage{lmodern}')
+    }
+    lines.push('\\usepackage{amsmath,amssymb}', '\\usepackage{graphicx}')
+    for (const extra of ['mathrsfs', 'booktabs', 'float', 'adjustbox']) {
+      if (this.packages.has(extra)) lines.push(`\\usepackage{${extra}}`)
+    }
+    if (this.scheme) lines.push(...this.scheme.setup)
+    if (this.uses.has('\\unreadable') || this.found.unreadable || this.found.unsupported.size) {
+      lines.push(
+        '% A character that could not be read or typeset is shown boxed.',
+        '\\newcommand{\\unreadable}[1]{\\fbox{\\texttt{#1}}}'
+      )
+    }
+    lines.push(...front.lines, '\\begin{document}')
+    if (front.lines.length) lines.push('\\maketitle')
+    lines.push('')
+    return lines
+  }
+
+  block(block, page) {
+    switch (block.type) {
+      case 'heading':
+        return this.heading(block, page)
+      case 'author':
+      case 'paragraph':
+        return this.paragraph(block, page)
+      case 'item':
+        return [this.item(block, page)]
+      case 'reference':
+        return [this.reference(block, page)]
+      case 'code':
+        return this.code(block)
+      case 'equation':
+        return this.equation(block, page)
+      case 'figure':
+      case 'table':
+        return this.float(block, page)
+      case 'picture':
+        return this.picture(block, page)
+      default:
+        return []
+    }
+  }
+
+  heading(block, page) {
+    const words = block.runs.map(run => run.text).join('').trim()
+    if (/^(references|bibliography)$/i.test(words) && this.nextIs(block, page, 'reference')) {
+      return [] // thebibliography prints its own heading
+    }
+    const runs = withoutCommonStyle(block.runs) // a heading has its own style
+    const tex = this.runs(runs, { page, plain: true }).trim()
+    if (/^abstract[.:]?$/i.test(words) && this.nextIs(block, page, 'paragraph')) {
+      this.open({ type: 'abstract' })
+      return ['\\begin{abstract}']
+    }
+    const command = SECTIONS[Math.min(2, Math.max(0, block.level - 1))]
+    if (block.number && this.scheme) return [`\\${command}{${tex}}`, '']
+    const number = block.number ? `${this.text(block.number)} ` : ''
+    return [`\\${command}*{${number}${tex}}`, '']
+  }
+
+  nextIs(block, page, type) {
+    const following = page.blocks[page.blocks.indexOf(block) + 1] ?? this.pages[this.pages.indexOf(page) + 1]?.blocks[0]
+    return following?.type === type
+  }
+
+  paragraph(block, page) {
+    // A paper's abstract can start in the line: 'Abstract. We study ...'
+    const first = block.runs[0]
+    const words = block.runs.map(run => run.text).join('')
+    const lead = words.match(/^\s*abstract\s*[.:—–-]+\s*/i)
+    if (lead && (first.bold || first.italic)) {
+      const rest = dropText(block.runs, lead[0].length)
+      const runs = rest.every(run => run.italic || run.bold || run.formula !== undefined)
+        ? rest.map(run => ({ ...run, italic: false, bold: false }))
+        : rest
+      return ['\\begin{abstract}', this.runs(runs, { page }).trim(), '\\end{abstract}', '']
+    }
+    if (this.mostlyUnsupported(block) && block.area) {
+      return this.picture({ box: block.area }, page)
+    }
+    const tex = this.runs(block.runs, { page }).trim()
+    return tex ? [tex, ''] : []
+  }
+
+  mostlyUnsupported(block) {
+    const found = newFindings()
+    const text = block.runs.map(run => run.text ?? '').join('').replace(/\s/g, '')
+    let bad = 0
+    for (const char of text.slice(0, 4000)) {
+      const before = found.unreadable + found.unsupported.size
+      found.unsupported.clear()
+      escapeCharacters(char, found)
+      if (found.unreadable + found.unsupported.size > before - 0 || found.unsupported.size) bad++
+    }
+    return text.length >= 6 && bad > 0.3 * text.length
+  }
+
+  // -- lists
+
+  open(entry) {
+    this.lists.push(entry)
+  }
+
+  end(entry) {
+    if (entry.type === 'abstract') return '\\end{abstract}'
+    if (entry.type === 'references') return '\\end{thebibliography}'
+    return `\\end{${entry.type}}`
+  }
+
+  /** End the lists that do not go on with this block */
+  closeLists(block) {
+    const lines = []
+    while (this.lists.length) {
+      const last = this.lists.at(-1)
+      if (block) {
+        if (last.type === 'abstract' && ['paragraph', 'item', 'equation'].includes(block.type)) break
+        if (last.type === 'references' && block.type === 'reference') break
+        if (['itemize', 'enumerate'].includes(last.type) && block.type === 'item') {
+          const kind = block.bullet ? 'itemize' : 'enumerate'
+          if (block.x > last.x + 6) break // deeper
+          if (Math.abs(block.x - last.x) <= 6 && kind === last.type) break
+        }
+      }
+      lines.push(this.end(this.lists.pop()))
+    }
+    if (lines.length) lines.push('')
+    return lines
+  }
+
+  item(block, page) {
+    const kind = block.bullet ? 'itemize' : 'enumerate'
+    const last = this.lists.at(-1)
+    let start = ''
+    const isList = last && ['itemize', 'enumerate'].includes(last.type)
+    if (!isList || block.x > last.x + 6 || last.type !== kind) {
+      if (this.lists.filter(list => ['itemize', 'enumerate'].includes(list.type)).length >= 4) {
+        return this.runs(block.runs, { page }).trim() + '\n'
+      }
+      start = `\\begin{${kind}}\n`
+      this.open({ type: kind, x: block.x, count: 0 })
+    }
+    const list = this.lists.at(-1)
+    list.count++
+    const usual = ['.', '.', '.', '.'].map((dot, depth) => {
+      const n = list.count
+      return [`${n}.`, `(${String.fromCharCode(96 + n)})`, `${(ROMAN[n - 1] ?? '').toLowerCase()}.`, `${String.fromCharCode(64 + n)}.`][depth]
+    })
+    const depth = this.lists.filter(entry => entry.type === 'enumerate').length - 1
+    const label = block.bullet || block.label === usual[depth] ? '' : `[${this.text(block.label).replace(/([[\]])/g, '{$1}')}]`
+    const text = this.runs(block.runs, { page }).trim()
+    // An item that starts with a bracket would be read as a label
+    return `${start}\\item${label} ${text.startsWith('[') && !label ? '{}' : ''}${text}`
+  }
+
+  reference(block, page) {
+    const start = this.lists.at(-1)?.type === 'references' ? '' : '\\begin{thebibliography}{99}\n'
+    if (start) this.open({ type: 'references' })
+    const key = `ref${block.label.replace(/[^A-Za-z0-9]/g, '')}`
+    const label = this.countedReferences ? '' : `[${this.text(block.label)}]`
+    return `${start}\\bibitem${label}{${key}} ${this.runs(block.runs, { page }).trim()}`
+  }
+
+  // -- formulas, code, tables and pictures
+
+  equation(block, page) {
+    const number = block.number
+    const tag = number && !this.countedEquations ? `\\tag{${this.text(number)}}` : ''
+    const star = number && this.countedEquations ? '' : '*'
+    const lines = block.tex?.every(line => !checkFormula(line)) ? block.tex.map(line => this.formula(line)) : null
+    if (lines && block.verified) {
+      if (lines.length === 1) return [`\\begin{equation${star}}${tag}`, lines[0], `\\end{equation${star}}`, '']
+      const split = lines.map(splitAtRelation)
+      const aligned = split.every(Boolean)
+      const environment = aligned ? 'aligned' : 'gathered'
+      return [
+        `\\begin{equation${star}}${tag}`,
+        `\\begin{${environment}}[c]`, // so that a first row that begins with a bracket is not taken for an option
+        (aligned ? split.map(([a, b]) => `${a}&${b}`) : lines).join(' \\\\\n'),
+        `\\end{${environment}}`,
+        `\\end{equation${star}}`,
+        '',
+      ]
+    }
+    page.unverified++
+    const reading = lines
+      ? [comment(`The formula as it was read, which does not look exactly like the original:\n${lines.join(' \\\\\n')}`)]
+      : []
+    return [
+      ...reading,
+      `\\begin{equation${star}}${tag}`,
+      `\\vcenter{\\hbox{${this.clip(block.box, page)}}}`,
+      `\\end{equation${star}}`,
+      '',
+    ]
+  }
+
+  code(block) {
+    const found = newFindings()
+    const lines = block.lines.map(line =>
+      [...line.normalize('NFC')]
+        .map(char => {
+          const code = char.codePointAt(0)
+          if (code >= 0x20 && code < 0x7f) return char
+          const plain = { '‘': "'", '’': "'", '“': '"', '”': '"', '–': '-', '—': '-', '−': '-', '\u00a0': ' ' }[char]
+          if (plain) return plain
+          escapeCharacters(char, found)
+          return found.unreadable || found.unsupported.size || code > 0xff ? '?' : char
+        })
+        .join('')
+        // Nothing in the listing may end it
+        .replaceAll('\\end{verbatim}', '\\end {verbatim}')
+        .trimEnd()
+    )
+    return ['\\begin{verbatim}', ...lines, '\\end{verbatim}', '']
+  }
+
+  float(block, page) {
+    const kind = block.type
+    const rows = kind === 'table' ? this.tabular(block, page) : null
+    const content = rows ?? [this.clip(block.box, page)]
+    if (!rows) page.pictures++
+    if (!block.label && !block.caption.length) {
+      return ['\\begin{center}', ...content, '\\end{center}', '']
+    }
+    this.packages.add('float')
+    const caption = [`\\caption{${this.runs(withoutCommonStyle(block.caption), { page }).trim()}}`]
+    const number = block.label?.number
+    const counted = Number(number)
+    const setup = []
+    if (Number.isInteger(counted) && counted > 0) {
+      if (counted !== this.counters[kind] + 1) setup.push(`\\setcounter{${kind}}{${counted - 1}}`)
+      this.counters[kind] = counted
+    } else if (number) {
+      setup.push(`\\renewcommand{\\the${kind}}{${this.text(number)}}`)
+    }
+    const inside = [...setup.filter(line => line.startsWith('\\renew')), '\\centering']
+    return [
+      ...setup.filter(line => line.startsWith('\\set')),
+      `\\begin{${kind}}[H]`,
+      ...inside,
+      ...(kind === 'table' ? [...caption, ...content] : [...content, ...caption]),
+      `\\end{${kind}}`,
+      '',
+    ]
+  }
+
+  tabular(block, page) {
+    if (!block.rows) return null
+    const columns = Math.max(...block.rows.map(row => row.length))
+    if (!columns) return null
+    const cells = block.rows.map(row => row.map(cell => this.runs(cell, { page }).trim()))
+    const align = Array.from({ length: columns }, (_, index) => (['l', 'r', 'c'].includes(block.align[index]) ? block.align[index] : 'l'))
+    const width = block.box[2] - block.box[0]
+    const wide = width > TEXT_WIDTH * 0.85
+    const lines = []
+    if (block.walls) {
+      lines.push(`\\begin{tabular}{|${align.join('|')}|}`, '\\hline')
+      cells.forEach((row, index) => {
+        lines.push(`${afterBreak(row.join(' & '))} \\\\`)
+        if (block.ruled.has(index + 1)) lines.push('\\hline')
+      })
+      lines.push('\\hline', '\\end{tabular}')
+    } else {
+      this.packages.add('booktabs')
+      lines.push(`\\begin{tabular}{${align.join('')}}`, '\\toprule')
+      cells.forEach((row, index) => {
+        if (index && block.ruled.has(index)) lines.push('\\midrule')
+        // A bracket at the start of a row would be read as an option of the \\ before it
+        lines.push(`${afterBreak(row.join(' & '))} \\\\`)
+      })
+      lines.push('\\bottomrule', '\\end{tabular}')
+    }
+    if (!wide) return lines
+    this.packages.add('adjustbox')
+    return ['\\begin{adjustbox}{max width=\\linewidth}', ...lines, '\\end{adjustbox}']
+  }
+
+  picture(block, page) {
+    page.pictures++
+    if (block.whole) {
+      return ['\\begin{center}', this.wholePage(page), '\\end{center}', '']
+    }
+    page.unsure++
+    return ['\\begin{center}', this.clip(block.box, page), '\\end{center}', '']
+  }
+
+  // -- notes
+
+  notices(page, before) {
+    const notices = []
+    const add = (code, message, extra = {}) => notices.push({ code, page: page.page, message, ...extra })
+    const has = code => page.notes.some(note => note?.code === code)
+    const p = page.page
+    const areas = count => (count === 1 ? 'One part' : `${count} parts`)
+    if (has('page-as-picture')) {
+      add('page-as-picture', `The text of page ${p} could not be read, for example because it is handwritten or very faint. The page is shown as a picture.`)
+    }
+    if (has('damaged-page')) add('damaged-page', `Page ${p} is damaged and could not be read or shown.`)
+    if (has('cannot-show')) {
+      add('cannot-show', `LaTeX cannot show parts of page ${p}, because the original file is damaged. The draft says where they belong.`)
+    }
+    if (has('blank-page')) add('blank-page', `Page ${p} is empty in the original.`)
+    if (has('no-time')) add('no-time', `There was not enough time to read page ${p}. Convert a shorter part of the file to get its text.`)
+    if (has('recognised') && page.route === 'ocr') {
+      add('recognised', `The text of page ${p} was read from a picture of the page. Check names, numbers and symbols letter by letter.`)
+    }
+    if (page.route === 'handwriting') {
+      add('handwriting', `Page ${p} is handwritten. Check every word and every formula against the original.`)
+    }
+    if (has('turned')) add('turned', `Page ${p} was turned upright to read it.`)
+    if (has('poor-text-layer')) add('poor-text-layer', `Many characters of page ${p} may be wrong: neither its text nor a picture of it could be read well.`)
+    if (page.unsure) {
+      add('unsure-areas', `${areas(page.unsure)} of page ${p} could not be read and ${page.unsure === 1 ? 'is' : 'are'} shown as in the original.`, { count: page.unsure })
+    }
+    if (page.unverified) {
+      const one = page.unverified === 1
+      add('formula-as-picture', `${one ? 'One formula' : `${page.unverified} formulas`} on page ${p} ${one ? 'is' : 'are'} shown as in the original, because ${one ? 'it' : 'they'} could not be turned into LaTeX with certainty.`, { count: page.unverified })
+    }
+    if (page.lost) {
+      add('formula-as-text', `${page.lost === 1 ? 'One formula' : `${page.lost} formulas`} in the text of page ${p} could not be read. Their characters are there, without fractions or roots.`, { count: page.lost })
+    }
+    if (page.guessed) {
+      add('formula-unsure', `${page.guessed === 1 ? 'One formula' : `${page.guessed} formulas`} in the text of page ${p} may be wrong. Compare them with the original.`, { count: page.guessed })
+    }
+    const unreadable = this.found.unreadable - before.unreadable
+    if (unreadable) {
+      add('unreadable-characters', `${unreadable} character(s) on page ${p} could not be read from the PDF and are shown as a boxed question mark.`, { count: unreadable })
+    }
+    if (this.found.unsupported.size) {
+      const characters = [...this.found.unsupported].slice(0, 8).join(' ')
+      add('unsupported-characters', `Some characters on page ${p} cannot be typeset here and are shown as boxed codes: ${characters}`, { count: this.found.unsupported.size, characters })
+    }
+    if (has('columns')) add('columns', `Page ${p} has two columns. The draft has the left column first, then the right, in one column.`)
+    if (has('sideways-text')) add('sideways-text', `Page ${p} has text that runs sideways. It is left out.`)
+    if (has('too-detailed')) add('too-detailed', `Page ${p} is very detailed, and part of it may be missing.`)
+    const left = page.notes.find(note => note?.code === 'left-out')
+    if (left) add('left-out', `Left out as page number or running title: ${String(left.text ?? '').slice(0, 200)}`)
+    return notices
+  }
 }
 
-// A recognizer's answer goes into a display equation in the user's draft. It
-// is refused if it could read or write files, define commands or break out of
-// the equation, as #131's harness does before typesetting predictions.
-const FORBIDDEN_TEX =
-  /\\(?:input|include|includeonly|InputIfFileExists|write|immediate|openin|openout|read|readline|catcode|csname|endcsname|def|edef|gdef|xdef|let|futurelet|expandafter|newcommand|renewcommand|providecommand|DeclareRobustCommand|special|directlua|latelua|pdfprimitive|ShellEscape|usepackage|RequirePackage|documentclass|begin\s*\{document\}|end\s*\{document\}|\[|\])(?![a-zA-Z])|\^\^|\$/
-
-export function checkRecognisedTex(tex) {
-  const text = tex.trim()
-  if (!text) return 'empty'
-  if (text.length > 4000) return 'too-long'
-  if (FORBIDDEN_TEX.test(text)) return 'forbidden'
-  let depth = 0
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === '\\') {
-      i++
-      continue
+// The font of a script is chosen wherever its characters start, so that the
+// text itself needs no commands
+function switchFonts(scripts) {
+  const hex = code => `"${code.toString(16).toUpperCase().padStart(4, '0')}`
+  const lines = ['% Each script gets its own font by itself', '\\XeTeXinterchartokenstate=1']
+  const families = scripts.map(script => ({ ...script, family: `\\${script.name.toLowerCase()}font`, set: `\\${script.name.toLowerCase()}class` }))
+  families.forEach(({ name, font, family, set, from, to }, index) => {
+    lines.push(
+      `\\newfontfamily${family}[Script=${name}]{${font}}`,
+      `\\newXeTeXintercharclass${set}`,
+      `\\count255=${hex(from)} \\loop\\XeTeXcharclass\\count255=${set} \\ifnum\\count255<${hex(to)} \\advance\\count255 by 1 \\repeat`
+    )
+    if (index === 0) {
+      const shared = [0x200c, 0x200d, ...(name === 'Devanagari' ? [] : [0x0964, 0x0965])]
+      lines.push(shared.map(code => `\\XeTeXcharclass${hex(code)}=${set}`).join(' '))
     }
-    if (text[i] === '{') depth++
-    if (text[i] === '}' && --depth < 0) return 'unbalanced'
-  }
-  return depth === 0 ? null : 'unbalanced'
+    lines.push(
+      `\\XeTeXinterchartoks 0 ${set}={${family}} \\XeTeXinterchartoks 4095 ${set}={${family}}`,
+      `\\XeTeXinterchartoks ${set} 0={\\rmfamily} \\XeTeXinterchartoks ${set} 4095={\\rmfamily}`
+    )
+    for (const other of families.slice(0, index)) {
+      lines.push(`\\XeTeXinterchartoks ${other.set} ${set}={${family}} \\XeTeXinterchartoks ${set} ${other.set}={${other.family}}`)
+    }
+  })
+  return lines
 }
 
 function comment(text) {
   return text
-    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '')
+    .replace(/[\u0000-\u0009\u000b-\u001f\u007f\u2028\u2029\u0085]/g, ' ')
     .split('\n')
     .map(line => `% ${line}`.trimEnd())
     .join('\n')
 }
 
-const ROUTER_CODES_REPLACED = new Set(['unmapped-characters'])
-const ORDER = [
-  'page-omitted',
-  'photo-omitted',
-  'areas-omitted',
-  'blank-page',
-  'drawing',
-  'recognition-failed',
-  'recognition-rejected',
-  'recognised',
-  'columns',
-  'side-by-side',
-  'math-as-text',
-  'unreadable-characters',
-  'unsupported-characters',
-  'text-over-image',
-  'low-resolution',
-  'skewed',
-  'left-out',
-]
-
-function rank(code) {
-  const index = ORDER.indexOf(code)
-  return index === -1 ? ORDER.length : index
+/** Drop bold, italic and small capitals where all of the text has them */
+function withoutCommonStyle(runs) {
+  const text = runs.filter(run => run.formula === undefined && run.text.trim())
+  const common = Object.fromEntries(
+    ['bold', 'italic', 'caps'].filter(style => text.length && text.every(run => run[style])).map(style => [style, false])
+  )
+  return runs.map(run => ({ ...run, ...common }))
 }
+
+/** Runs without their first characters */
+function dropText(runs, count) {
+  const rest = []
+  for (const run of runs) {
+    const cut = Math.min(count, run.text.length)
+    count -= cut
+    if (cut < run.text.length || (cut === 0 && run.formula !== undefined)) rest.push({ ...run, text: run.text.slice(cut) })
+  }
+  return rest
+}
+
+// Split 'a = b' before its first relation outside brackets, for aligned rows
+function splitAtRelation(tex) {
+  let depth = 0
+  for (let i = 0; i < tex.length; i++) {
+    const char = tex[i]
+    if (char === '\\') {
+      const [command] = /^\\(?:[a-zA-Z]+|.)/.exec(tex.slice(i)) ?? ['\\']
+      if (command === '\\begin') return null
+      if (depth === 0 && ['\\le', '\\ge', '\\approx', '\\equiv', '\\in', '\\sim', '\\to', '\\neq', '\\ll', '\\gg'].includes(command)) {
+        return [tex.slice(0, i), tex.slice(i)]
+      }
+      i += command.length - 1
+      continue
+    }
+    if (char === '{') depth++
+    if (char === '}') depth--
+    if (depth === 0 && (char === '=' || char === '<' || char === '>')) return [tex.slice(0, i), tex.slice(i)]
+  }
+  return null
+}
+
+/** After a line break, LaTeX takes a bracket for an amount of space and a star for a part of the command */
+const afterBreak = text => (/^[[*]/.test(text) ? `{}${text}` : text)
 
 /**
  * @param {object} result the worker's JSON for a file it accepted
  * @param {{ fileName: string, appName: string }} options
  */
-export function buildDraft(result, { fileName, appName }) {
-  const original =
-    result.kind === 'pdf'
-      ? 'original.pdf'
-      : `original.${result.format === 'jpeg' ? 'jpg' : 'png'}`
-  const total = result.pages.length
-  const pages = []
-  const body = []
-  let hasContent = false
-  let needsRecognition = false
-
-  for (const page of result.pages) {
-    const notices = []
-    const notice = (code, message, params = {}) =>
-      notices.push({ code, page: page.page, message, ...params })
-    const lines = []
-    let unreadable = 0
-    const unsupported = new Set()
-    const omitted = page.parts.filter(
-      part => 'ocr' in part && part.status === 'unavailable'
-    )
-    const failed = page.parts.filter(
-      part => 'ocr' in part && part.status === 'failed'
-    )
-    let recognised = 0
-    let rejected = 0
-    const wholeOmitted = omitted.length > 0 && omitted.every(part => part.whole)
-
-    for (const part of page.parts) {
-      if ('text' in part) {
-        const escaped = escapeText(part.text)
-        unreadable += escaped.unreadable
-        escaped.unsupported.forEach(char => unsupported.add(char))
-        if (escaped.tex) {
-          lines.push(escaped.tex, '')
-          hasContent = true
-        }
-      } else if (part.status === 'recognised') {
-        const problem = checkRecognisedTex(part.tex)
-        if (problem) {
-          rejected++
-          lines.push(
-            comment(
-              `The recognizer's answer for area ${part.ocr} was not used (${problem}):\n${part.tex}`
-            ),
-            ''
-          )
-        } else {
-          recognised++
-          hasContent = true
-          lines.push('\\[', part.tex.trim().replace(/\n\s*\n/g, '\n'), '\\]', '')
-        }
-      } else if (part.status === 'failed') {
-        needsRecognition = true
-        lines.push(
-          comment(`Area ${part.ocr} could not be recognised. Copy it from the original.`),
-          ''
-        )
-      } else if (part.whole && result.kind === 'pdf') {
-        needsRecognition = true
-        lines.push(
-          comment(
-            `Page ${page.page} has no text layer, and recognition of scanned pages is not available yet, so it is left out.\n` +
-              'To show the page as an image instead, remove the % at the start of the next line.'
-          ),
-          `% \\includegraphics[page=${page.page},width=\\linewidth]{${original}}`,
-          ''
-        )
-      } else if (part.whole) {
-        needsRecognition = true
-        lines.push(
-          comment(
-            'Recognition of photos is not available yet, so the photo is not converted.\n' +
-              'To show it as an image, remove the % at the start of the next line.'
-          ),
-          `% \\includegraphics[width=\\linewidth]{${original}}`,
-          ''
-        )
-      } else {
-        needsRecognition = true
-        const [left, top, right, bottom] = part.box.map(Math.round)
-        lines.push(
-          comment(
-            `[Area ${part.ocr} of page ${page.page} is left out: it is an image without a text layer, ` +
-              `at ${left},${top} to ${right},${bottom} pt from the top left. Copy it from the original.]`
-          ),
-          ''
-        )
-      }
-    }
-
-    if (wholeOmitted && result.kind === 'pdf') {
-      notice(
-        'page-omitted',
-        `Page ${page.page} has no text layer. Recognition of scanned pages is not available yet, so it is left out of the draft.`
-      )
-    } else if (wholeOmitted) {
-      notice(
-        'photo-omitted',
-        'Recognition of photos is not available yet, so the photo is not converted.'
-      )
-    } else if (omitted.length) {
-      notice(
-        'areas-omitted',
-        `Page ${page.page} has ${omitted.length} image area(s) without a text layer. They are left out of the draft; copy them from the original.`,
-        { count: omitted.length }
-      )
-    }
-    if (failed.length) {
-      notice(
-        'recognition-failed',
-        `${failed.length} area(s) on page ${page.page} could not be recognised: ${failed[0].error}`,
-        { count: failed.length }
-      )
-    }
-    if (rejected) {
-      notice(
-        'recognition-rejected',
-        `The recognizer's answer for ${rejected} area(s) on page ${page.page} was not used. It is in a comment in the draft.`,
-        { count: rejected }
-      )
-    }
-    if (recognised) {
-      notice(
-        'recognised',
-        `${recognised} area(s) on page ${page.page} were recognised automatically. Check each equation against the original.`,
-        { count: recognised }
-      )
-    }
-    if (unreadable) {
-      notice(
-        'unreadable-characters',
-        `${unreadable} character(s) on page ${page.page} could not be read from the PDF and are shown as a boxed question mark.`,
-        { count: unreadable }
-      )
-    }
-    if (unsupported.size) {
-      const characters = [...unsupported].slice(0, 8).join(' ')
-      notice(
-        'unsupported-characters',
-        `Some characters on page ${page.page} cannot be typeset by pdfLaTeX as they are and are shown as boxed codes: ${characters}`,
-        { count: unsupported.size, characters }
-      )
-    }
-    const replacedByOwn = new Set(ROUTER_CODES_REPLACED)
-    if (wholeOmitted) {
-      // Nothing of the page is in the draft; what the router says about recognising it does not apply yet.
-      ;['no-text-layer', 'low-resolution', 'skewed', 'stray-text', 'drawn-page'].forEach(code => replacedByOwn.add(code))
-    } else if (omitted.length) {
-      ;['partial-text-layer', 'low-resolution'].forEach(code => replacedByOwn.add(code))
-    }
-    for (const warning of page.warnings || []) {
-      if (!replacedByOwn.has(warning.code)) notice(warning.code, warning.message)
-    }
-    notices.sort((a, b) => rank(a.code) - rank(b.code))
-
-    body.push(`% ==== Page ${page.page} of ${total} ====`)
-    for (const item of notices) body.push(comment(`Check: ${item.message}`))
-    body.push('', ...lines)
-    pages.push({
-      page: page.page,
-      route: page.route,
-      preview: page.preview
-        ? { width: page.preview.width, height: page.preview.height }
-        : null,
-      notices,
-    })
-  }
-
-  const safeName = fileName.replace(/[\r\n]+/g, ' ')
-  const draft = [
-    comment(
-      `Draft LaTeX made by ${appName} from "${safeName}" (${total} page${total === 1 ? '' : 's'}).\n` +
-        `Compare it with the original before relying on it: ${original} is in this project.\n` +
-        'Each page starts with a comment that says what to check on it.'
-    ),
-    '\\documentclass{article}',
-    '\\usepackage[T1]{fontenc}',
-    '\\usepackage{amsmath,amssymb}',
-    '\\usepackage{graphicx}',
-    '% A character that could not be read or typeset is shown boxed.',
-    '\\newcommand{\\unreadable}[1]{\\fbox{\\texttt{#1}}}',
-    '\\begin{document}',
-    '',
-    ...body,
-    '\\end{document}',
-    '',
-  ].join('\n')
-
-  return {
-    available: hasContent,
-    reason: hasContent ? null : needsRecognition ? 'needs-recognition' : 'no-content',
-    draft,
-    original,
-    pages,
-  }
+export function buildDraft(result, options) {
+  return new DraftBuilder(result, options).build()
 }

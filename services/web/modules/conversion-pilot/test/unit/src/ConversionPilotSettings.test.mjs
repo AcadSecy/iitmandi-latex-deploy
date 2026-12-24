@@ -20,16 +20,15 @@ describe('readConversionPilotSettings', function () {
     const { settings, warnings } = read({})
     expect(settings).to.deep.equal({
       enabled: false,
-      maxBytes: 10 * MIB,
-      maxPages: 10,
-      maxPixels: 100_000_000,
-      timeoutSeconds: 120,
+      maxBytes: 20 * MIB,
+      maxPages: 50,
+      maxPixels: 500_000_000,
+      timeoutSeconds: 300,
       maxJobs: 2,
-      memoryMb: 1024,
+      memoryMb: 1536,
+      cpus: 2,
       reviewMinutes: 30,
-      recognizer: null,
-      recognizerMemoryMb: 4096,
-      python: 'python3',
+      maxOutputMb: 256,
     })
     expect(warnings).to.deep.equal([])
   })
@@ -64,13 +63,13 @@ describe('readConversionPilotSettings', function () {
   })
 
   it.each([
-    ['CONVERSION_PILOT_MAX_PAGES', '0', 'maxPages', 10],
-    ['CONVERSION_PILOT_MAX_PAGES', '500', 'maxPages', 10],
-    ['CONVERSION_PILOT_MAX_PAGES', '2.5', 'maxPages', 10],
-    ['CONVERSION_PILOT_MAX_PAGES', 'ten', 'maxPages', 10],
-    ['CONVERSION_PILOT_TIMEOUT_SECONDS', '5', 'timeoutSeconds', 120],
-    ['CONVERSION_PILOT_TIMEOUT_SECONDS', '-1', 'timeoutSeconds', 120],
-    ['CONVERSION_PILOT_MAX_MB', '1e3', 'maxBytes', 10 * MIB],
+    ['CONVERSION_PILOT_MAX_PAGES', '0', 'maxPages', 50],
+    ['CONVERSION_PILOT_MAX_PAGES', '5000', 'maxPages', 50],
+    ['CONVERSION_PILOT_MAX_PAGES', '2.5', 'maxPages', 50],
+    ['CONVERSION_PILOT_MAX_PAGES', 'ten', 'maxPages', 50],
+    ['CONVERSION_PILOT_TIMEOUT_SECONDS', '5', 'timeoutSeconds', 300],
+    ['CONVERSION_PILOT_TIMEOUT_SECONDS', '-1', 'timeoutSeconds', 300],
+    ['CONVERSION_PILOT_MAX_MB', '1e3', 'maxBytes', 20 * MIB],
   ])('falls back from %s=%s with a warning', function (name, value, key, fallback) {
     const { settings, warnings } = read({ [name]: value })
     expect(settings[key]).to.equal(fallback)
@@ -85,32 +84,17 @@ describe('readConversionPilotSettings', function () {
     )
     expect(settings.maxBytes).to.equal(11 * MIB)
     expect(warnings[0]).to.contain('MAX_UPLOAD_SIZE')
-    // the default already fits under the Institute's 12 MiB limit
-    expect(read({}, { maxUploadSize: 12 * MIB }).settings.maxBytes).to.equal(10 * MIB)
+    // the default gives way without a warning: nobody asked for it
+    const quiet = read({}, { maxUploadSize: 12 * MIB })
+    expect(quiet.settings.maxBytes).to.equal(11 * MIB)
+    expect(quiet.warnings).to.deep.equal([])
   })
 
-  it('takes a recognizer only as a JSON list of strings', function () {
-    expect(
-      read({ CONVERSION_PILOT_RECOGNIZER: '["/opt/recognizer/run", "--threads", "2"]' }).settings
-        .recognizer
-    ).to.deep.equal(['/opt/recognizer/run', '--threads', '2'])
-    for (const value of ['/opt/recognizer/run --threads 2', '[]', '["ok", 2]', '{"run": "x"}', '[""]']) {
-      const { settings, warnings } = read({ CONVERSION_PILOT_RECOGNIZER: value })
-      expect(settings.recognizer).to.equal(null)
-      expect(warnings[0]).to.contain('recognition stays unavailable')
-    }
-  })
-
-  it('tells the browser only the limits and whether recognition is on', function () {
-    const { settings } = read({
-      CONVERSION_PILOT_ENABLED: 'true',
-      CONVERSION_PILOT_RECOGNIZER: '["/opt/recognizer/run"]',
-    })
+  it('tells the browser only the limits', function () {
+    const { settings } = read({ CONVERSION_PILOT_ENABLED: 'true' })
     expect(publicSettings(settings)).to.deep.equal({
-      maxBytes: 10 * MIB,
-      maxPages: 10,
-      recognition: true,
+      maxBytes: 20 * MIB,
+      maxPages: 50,
     })
-    expect(publicSettings(read({}).settings).recognition).to.equal(false)
   })
 })

@@ -9,8 +9,8 @@ import {
 
 /** @import { WebModule } from "../../types/web-module" */
 
-// The conversion pilot (#91): turn a PDF or a photo into an editable LaTeX
-// draft, reviewed beside the original before a project is made from it. Off
+// The conversion pilot (#91): turn a PDF, a scan or a photo into an editable
+// LaTeX draft, reviewed beside the original before a project is made from it. Off
 // unless CONVERSION_PILOT_ENABLED=true; see doc/testing/conversion-pilot-143-144.md.
 
 const settings = readConversionPilotSettings(process.env, {
@@ -26,19 +26,22 @@ if (settings.enabled) {
     { ConversionJobManager },
     { createController },
     { createRouter },
+    { createSandboxClient },
   ] = await Promise.all([
     import('./app/src/ConversionJobManager.mjs'),
     import('./app/src/ConversionPilotController.mjs'),
     import('./app/src/ConversionPilotRouter.mjs'),
+    import('./app/src/SandboxClient.mjs'),
   ])
   const jobs = new ConversionJobManager({
     settings,
     scratchRoot: Path.join(Settings.path.dumpFolder, 'conversion-pilot'),
     appName: Settings.appName,
+    convert: createSandboxClient(Settings.apis.clsi.url),
     logger,
   })
   await jobs.prepare()
-  // Stop running workers and delete every job's scratch when the app stops
+  // Stop running conversions and delete every job's scratch when the app stops
   addOptionalCleanupHandlerAfterDrainingConnections('conversion pilot jobs', () =>
     jobs.shutdown()
   )
@@ -46,10 +49,7 @@ if (settings.enabled) {
   ConversionPilotModule = {
     router: createRouter(createController(jobs), settings),
   }
-  logger.info(
-    { recognition: Boolean(settings.recognizer) },
-    'conversion pilot enabled'
-  )
+  logger.info({}, 'conversion pilot enabled')
 }
 
 export default ConversionPilotModule
