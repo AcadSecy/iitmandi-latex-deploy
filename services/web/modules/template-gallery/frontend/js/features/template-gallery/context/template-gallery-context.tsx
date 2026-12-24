@@ -69,6 +69,7 @@ export function TemplateGalleryProvider({
   useEffect(() => {
     let filteredTemplates = [...loadedTemplates]
 
+<<<<<<< HEAD
     const exposedSettings = getMeta('ol-ExposedSettings')
     const templateLinks = Array.isArray(exposedSettings?.templateLinks)
       ? exposedSettings.templateLinks
@@ -78,6 +79,14 @@ export function TemplateGalleryProvider({
       searchText,
       templateLinks
     )
+=======
+    if (searchText.length) {
+      filteredTemplates = filteredTemplates.filter(template =>
+        template.name.toLowerCase().includes(searchText.toLowerCase()) ||
+        template.description.toLowerCase().includes(searchText.toLowerCase())
+      )
+    }
+>>>>>>> public/f/template-gallery-search
 
     if (prevSortRef.current !== sort) {
       filteredTemplates = sortTemplates(filteredTemplates, sort)
