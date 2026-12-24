@@ -55,6 +55,14 @@ Text of section \the\pageno.
 \end{document}
 `
 
+// Asks for more and more memory until it is stopped
+const EATS_MEMORY = String.raw`\documentclass{article}
+\begin{document}
+Page one.
+\directlua{local t = {} for i = 1, 1e9 do t[i] = string.rep(tostring(i), 9) end}
+\end{document}
+`
+
 describe.skipIf(!enabled)('failed compiles in Docker', () => {
   let Settings, CompileManager, RequestParser
   let number = 0
@@ -79,7 +87,13 @@ describe.skipIf(!enabled)('failed compiles in Docker', () => {
     return projectId
   }
 
-  async function request(projectId, compiler, content, timeout = 60) {
+  async function request(
+    projectId,
+    compiler,
+    content,
+    timeout = 60,
+    mainFile = 'main.tex'
+  ) {
     const parsed = await RequestParser.promises.parse({
       compile: {
         options: {
@@ -88,8 +102,8 @@ describe.skipIf(!enabled)('failed compiles in Docker', () => {
           imageName: Settings.clsi.docker.image,
           compileGroup: 'standard',
         },
-        rootResourcePath: 'main.tex',
-        resources: [{ path: 'main.tex', content }],
+        rootResourcePath: mainFile,
+        resources: [{ path: mainFile, content }],
       },
     })
     parsed.project_id = projectId
@@ -131,6 +145,20 @@ describe.skipIf(!enabled)('failed compiles in Docker', () => {
     )
     expect(written).not.toBeNull()
     return Number(written[2])
+  }
+
+  async function logOf(projectId, outputFiles) {
+    const { build } = outputFiles.find(file => file.path === 'output.log')
+    return await fs.readFile(
+      Path.join(
+        Settings.path.outputDir,
+        projectId,
+        'generated-files',
+        build,
+        'output.log'
+      ),
+      'latin1'
+    )
   }
 
   it('returns a valid multi-page PDF, drops the XeLaTeX stub on a missing image and keeps the earlier build', async () => {
@@ -223,4 +251,50 @@ describe.skipIf(!enabled)('failed compiles in Docker', () => {
     const pages = await pagesOfPdf(projectId, pdfOf(outputFiles))
     expect(pages).toBeGreaterThan(0)
   }, 180_000)
+
+  it('says in the log that the memory ran out, and compiles again afterwards', async () => {
+    const { compileGroupConfig } = Settings.clsi.docker
+    Settings.clsi.docker.compileGroupConfig = {
+      ...compileGroupConfig,
+      standard: { 'HostConfig.Memory': 256 * 1024 * 1024 },
+    }
+    try {
+      const projectId = await newProject()
+      const { error, outputFiles } = await compile(
+        projectId,
+        'lualatex',
+        EATS_MEMORY
+      )
+      expect(error).toBeUndefined()
+      expect(pdfOf(outputFiles)).toBeUndefined()
+      expect(await logOf(projectId, outputFiles)).toContain(
+        '\n! LaTeX Error: Compile stopped, it ran out of memory (it may use 256 MB).'
+      )
+
+      const fixed = await compile(projectId, 'lualatex', THREE_PAGES)
+      expect(fixed.error).toBeUndefined()
+      expect(await pagesOfPdf(projectId, pdfOf(fixed.outputFiles))).toBe(3)
+      expect(await logOf(projectId, fixed.outputFiles)).not.toContain(
+        'memory ('
+      )
+    } finally {
+      Settings.clsi.docker.compileGroupConfig = compileGroupConfig
+    }
+  }, 180_000)
+
+  it('says in the log when TeX cannot read the name of the main file', async () => {
+    const projectId = await newProject()
+    const { error, outputFiles } = await compile(
+      projectId,
+      'pdflatex',
+      THREE_PAGES,
+      60,
+      'part/100%.tex'
+    )
+    expect(error).toBeUndefined()
+    expect(pdfOf(outputFiles)).toBeUndefined()
+    expect(await logOf(projectId, outputFiles)).toContain(
+      '! LaTeX Error: LaTeX cannot read a main file with the name 100%.tex.'
+    )
+  }, 60_000)
 })

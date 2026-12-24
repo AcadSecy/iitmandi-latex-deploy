@@ -738,6 +738,7 @@ jobs:
         run: >
           yarn vitest run --config ./vitest.config.unit.cjs
           test/unit/js/BblManager.test.js
+          test/unit/js/CompileDirGuard.test.js
           test/unit/js/ConversionManager.test.js
           test/unit/js/PdfToLatexSandbox.test.js
           test/unit/js/PdfToLatexController.test.js

@@ -744,6 +744,67 @@ describe('DockerRunner', () => {
     })
   })
 
+  describe('_runAndWaitForContainer with a memory limit', () => {
+    const limit = 1536 * 1024 * 1024
+    const run = (ctx, exit) => {
+      ctx.DockerRunner.startContainer = (options, volumes, onOutput, cb) => {
+        onOutput(null, { stdout: 'mock-output' })
+        cb(null, 'container-id')
+      }
+      ctx.DockerRunner.waitForContainer = sinon
+        .stub()
+        .callsArgWith(3, null, ...exit)
+      return new Promise(resolve => {
+        ctx.DockerRunner._runAndWaitForContainer(
+          { name: 'mock-name', HostConfig: { Memory: limit } },
+          ctx.volumes,
+          ctx.timeout,
+          (error, output) => resolve({ error, output })
+        )
+      })
+    }
+
+    beforeEach(ctx => {
+      ctx.container.inspect = sinon
+        .stub()
+        .yields(null, { State: { OOMKilled: true } })
+    })
+
+    it('tells when a program was ended for its memory', async ctx => {
+      const { error, output } = await run(ctx, [12])
+      expect(error).to.equal(null)
+      expect(output).to.deep.equal({
+        stdout: 'mock-output',
+        exitCode: 12,
+        memoryLimitReached: limit,
+      })
+    })
+
+    it('tells when the first program was ended for its memory', async ctx => {
+      const { error } = await run(ctx, [137])
+      expect(error).to.include({ terminated: true, memoryLimitReached: limit })
+    })
+
+    it('leaves a compile that the user stopped as it is', async ctx => {
+      const { error } = await run(ctx, [137, { interrupted: true }])
+      expect(error).to.include({ terminated: true, memoryLimitReached: 0 })
+    })
+
+    it('leaves an ordinary error and a success as they are', async ctx => {
+      const { output: fine } = await run(ctx, [0])
+      expect(fine).to.include({ exitCode: 0, memoryLimitReached: 0 })
+      ctx.container.inspect.yields(null, { State: { OOMKilled: false } })
+      const { output } = await run(ctx, [12])
+      expect(output).to.include({ exitCode: 12, memoryLimitReached: 0 })
+    })
+
+    it('goes on when the container is gone', async ctx => {
+      ctx.container.inspect.yields(new Error('no such container'))
+      const { output } = await run(ctx, [12])
+      expect(output).to.include({ exitCode: 12, memoryLimitReached: 0 })
+    })
+  })
+
   describe('startContainer', () => {
     beforeEach(ctx => {
       ctx.attachStreamHandler = sinon.stub()
