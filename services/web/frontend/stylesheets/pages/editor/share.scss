@@ -41,7 +41,30 @@
           display: flex;
           align-items: center;
           justify-content: space-between;
+
+          // On a phone a long link takes two lines, so that Copy stays in the window
+          code {
+            min-width: 0;
+            overflow-wrap: anywhere;
+          }
+
+          .copy-button {
+            flex-shrink: 0;
+          }
         }
+      }
+    }
+
+    .share-link-renew {
+      margin-top: var(--spacing-04);
+
+      .btn-inline-link {
+        margin-right: var(--spacing-04);
+      }
+
+      .share-link-renew-buttons {
+        display: flex;
+        gap: var(--spacing-04);
       }
     }
 
