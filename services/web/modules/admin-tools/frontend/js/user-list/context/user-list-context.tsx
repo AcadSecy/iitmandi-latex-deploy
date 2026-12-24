@@ -148,6 +148,8 @@ export function UserListProvider({ children }: UserListProviderProps) {
       } else if (wasSearching && !willSearch) {
         isSearchingRef.current = false
         setCurrentPage(lastNonSearchPageRef.current)
+      } else if (nextValue !== prev) {
+        setCurrentPage(1)
       }
 
       return nextValue
@@ -190,12 +192,15 @@ export function UserListProvider({ children }: UserListProviderProps) {
   const filteredUsers = useMemo(() => {
     let users = loadedUsers
 
-    if (searchText.length) {
-      const searchTextLowerCase = searchText.toLowerCase()
+    const searchTextLowerCase = searchText.trim().toLowerCase()
+    if (searchTextLowerCase.length) {
       users = users.filter(user =>
         user.email?.toLowerCase().includes(searchTextLowerCase) ||
-        user.firstName?.toLowerCase().includes(searchTextLowerCase) ||
-        user.lastName?.toLowerCase().includes(searchTextLowerCase)
+        [user.firstName, user.lastName]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+          .includes(searchTextLowerCase)
       )
     }
 
@@ -230,6 +235,14 @@ export function UserListProvider({ children }: UserListProviderProps) {
     () => Math.ceil(processedUsers.length / usersPerPage),
     [processedUsers.length, usersPerPage]
   )
+
+  // The last page can empty when its users are deleted or leave the filter
+  useEffect(() => {
+    if (totalPages > 0 && currentPage > totalPages) {
+      setCurrentPage(totalPages)
+    }
+  }, [currentPage, totalPages])
+
   const startIndex = (currentPage - 1) * usersPerPage
 
   const visibleUsers = useMemo(() => {
@@ -307,10 +320,11 @@ export function UserListProvider({ children }: UserListProviderProps) {
         return prev
       })
 
-      selectOrUnselectAllUsers(false)
+      // Also those on other pages: actions must not reach users out of sight
+      setSelectedUserIds(new Set())
       setCurrentPage(1)
     },
-    [selectOrUnselectAllUsers]
+    []
   )
 
   const updateUserViewData = useCallback((newUserData: User) => {
