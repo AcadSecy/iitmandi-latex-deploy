@@ -57,4 +57,14 @@ Welcome to \\course, by \\teacher. We like \\course.
       }).text
     ).to.equal(2)
   })
+
+  it('counts the last and the first word of two arguments as two', function () {
+    expect(
+      count({
+        'main.tex': `\\begin{document}
+\\block{Key result}{It is faster.} The {G}\\textbf{od}el number
+\\end{document}`,
+      }).text
+    ).to.equal(8)
+  })
 })

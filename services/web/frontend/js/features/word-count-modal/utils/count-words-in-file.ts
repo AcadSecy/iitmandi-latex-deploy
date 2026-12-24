@@ -107,10 +107,10 @@ const replacementsMap: Map<string, string> = new Map([
   ['textbackslash', '\\'],
 ])
 
-// What can stand inside a word: braces, formatting, a comment up to the text
-// on the next line
+// What can stand inside a word: braces, but not between two arguments,
+// formatting, a comment up to the text on the next line
 const JOINED =
-  /^(?:[{}]|\\(?:emph|mbox|text(?:bf|it|md|normal|rm|sc|sf|sl|subscript|superscript|tt|up)|underline)\s*(?=\{)|%.*\n[ \t]*)*$/
+  /^(?:\{|\}(?!\{)|\\(?:emph|mbox|text(?:bf|it|md|normal|rm|sc|sf|sl|subscript|superscript|tt|up)|underline)\s*(?=\{)|%.*\n[ \t]*)*$/
 
 type TextNode = {
   from: number
