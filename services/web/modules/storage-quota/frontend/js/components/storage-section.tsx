@@ -4,6 +4,8 @@ import { getJSON } from '@/infrastructure/fetch-json'
 import LoadingSpinner from '@/shared/components/loading-spinner'
 import Notification from '@/shared/components/notification'
 import OLBadge from '@/shared/components/ol/ol-badge'
+import OLCol from '@/shared/components/ol/ol-col'
+import OLRow from '@/shared/components/ol/ol-row'
 import {
   formatSize,
   ProjectSize,
@@ -33,7 +35,7 @@ function LargestProjects() {
 
   return (
     <>
-      <h3 className="h5 mt-3">{t('storage_largest_projects')}</h3>
+      <h3 className="h5 mt-3 mt-lg-0">{t('storage_largest_projects')}</h3>
       <table className="table table-sm">
         <tbody>
           {largest.map(project => (
@@ -92,37 +94,41 @@ function StorageSection() {
     const flexible =
       status.maxBytes != null && status.maxBytes > status.quotaBytes
     body = (
-      <>
-        <p>
-          {t('storage_used_of_quota', {
-            used: formatSize(status.usedBytes),
-            quota: formatSize(status.limitBytes),
-          })}
-        </p>
-        <StorageBar share={usedShare(status) ?? 0} label={t('storage')} />
-        {flexible && !status.serverLowOnSpace && (
-          <p className="mt-2 mb-0">
-            {t('storage_flexible_explanation', {
-              quota: formatSize(status.quotaBytes),
-              max: formatSize(status.maxBytes!),
+      <OLRow className="gx-lg-5">
+        <OLCol lg={6}>
+          <p>
+            {t('storage_used_of_quota', {
+              used: formatSize(status.usedBytes),
+              quota: formatSize(status.limitBytes),
             })}
           </p>
-        )}
-        {status.serverLowOnSpace && (
-          <Notification
-            type="warning"
-            className="mt-2"
-            content={t('storage_server_low_on_space', {
-              quota: formatSize(status.quotaBytes),
-            })}
-          />
-        )}
-        <p className="small mt-2">
-          {t('storage_quota_explanation')}{' '}
-          <a href="/learn#storage">{t('learn_more')}</a>
-        </p>
-        <LargestProjects />
-      </>
+          <StorageBar share={usedShare(status) ?? 0} label={t('storage')} />
+          {flexible && !status.serverLowOnSpace && (
+            <p className="mt-2 mb-0">
+              {t('storage_flexible_explanation', {
+                quota: formatSize(status.quotaBytes),
+                max: formatSize(status.maxBytes!),
+              })}
+            </p>
+          )}
+          {status.serverLowOnSpace && (
+            <Notification
+              type="warning"
+              className="mt-2"
+              content={t('storage_server_low_on_space', {
+                quota: formatSize(status.quotaBytes),
+              })}
+            />
+          )}
+          <p className="small mt-2">
+            {t('storage_quota_explanation')}{' '}
+            <a href="/learn#storage">{t('learn_more')}</a>
+          </p>
+        </OLCol>
+        <OLCol lg={6}>
+          <LargestProjects />
+        </OLCol>
+      </OLRow>
     )
   }
 
