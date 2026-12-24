@@ -500,5 +500,43 @@ describe('HumanReadableLogs enhancements', function () {
         message: 'Files include each other in a loop: b.tex -> a.tex -> b.tex',
       })
     })
+
+    it('shows the cycle after a box with brackets, an image and a Lua error', function () {
+      const log = [
+        'This is LuaHBTeX',
+        '(./main.tex',
+        '(./a.tex[\\directlua]:1: no (value',
+        'stack traceback:',
+        '\t[\\directlua]:1: in main chunk.',
+        "l.1 \\directlua{error('no (value')}",
+        '            ',
+        'The lua interpreter ran into a problem, so the',
+        'remainder of this lua chunk will be ignored.',
+        '',
+        'Overfull \\hbox (466.1pt too wide) in paragraph at lines 3--4',
+        '\\OT1/cmr/m/n/10 )))) (./c.tex a',
+        ' []',
+        '',
+        'File: fig a).pdf Graphic file (type pdf)',
+        '<use fig a).pdf>',
+        '(./b (1).tex',
+        '(./a.tex',
+        '! TeX capacity exceeded, sorry [text input levels=15].',
+        'l.1 \\input{b}',
+        ')',
+        ')',
+        ')',
+        ')',
+      ].join('\n')
+
+      const result = HumanReadableLogs.parse(log, { ignoreDuplicates: true })
+
+      expect(result.errors[1]).to.include({
+        file: './a.tex',
+        ruleId: 'hint_recursive_input',
+        message:
+          'Files include each other in a loop: a.tex -> b (1).tex -> a.tex',
+      })
+    })
   })
 })

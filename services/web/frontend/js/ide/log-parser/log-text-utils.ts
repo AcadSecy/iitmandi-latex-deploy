@@ -111,38 +111,188 @@ export function isMissingFileInLog(
 
 const BARE_FILENAME_REGEX =
   /^[A-Za-z0-9._-]+\.(?:tex|sty|cls|def|clo|cfg|ltx|bbl|aux|inc)(?=[\s()[\]]|$)/
+// The rest of a name like "chapter (copy).tex", from its first bracket
+const BRACKETS_IN_NAME_REGEX = /^ ?\([^()]*\)[^()]*?\.[a-z]\w*(?=[\s()[\]]|$)/i
 
-function consumeFilePathFromRest(rest: string): [string | null, string] {
-  if (rest.match(/^\/?([^ ()\\]+\/)+/)) {
-    let endOfFilePath = rest.search(/[ ()\\]/)
-    while (endOfFilePath !== -1 && rest[endOfFilePath] === ' ') {
-      const partialPath = rest.slice(0, endOfFilePath)
-      if (/\.\w+$/.test(partialPath)) {
-        break
-      }
-      const remainingPath = rest.slice(endOfFilePath + 1)
-      if (/^\s*["()[\]]/.test(remainingPath)) {
-        break
-      }
-      const nextEndOfPath = remainingPath.search(/[ "()[\]]/)
-      if (nextEndOfPath === -1) {
-        endOfFilePath = -1
-      } else {
-        endOfFilePath += nextEndOfPath + 1
-      }
-    }
-    if (endOfFilePath === -1) {
-      return [rest, '']
-    }
-    return [rest.slice(0, endOfFilePath), rest.slice(endOfFilePath)]
+/**
+ * Splits what follows a "(" into the path of the file that TeX opened there and
+ * the rest of the line. The path is null when the bracket opens something else.
+ */
+export function splitFilePath(rest: string): [string | null, string] {
+  // Our heuristic for detecting file names are rather crude
+
+  // To contain a file path this line must have at least one / before any '(', ')' or '\'
+  if (!rest.match(/^\/?([^ ()\\]+\/)+/)) {
+    return [null, rest]
   }
 
-  const bareMatch = rest.match(BARE_FILENAME_REGEX)
-  if (bareMatch) {
-    return [bareMatch[0], rest.slice(bareMatch[0].length)]
+  // A file may not contain a ')' or '\', nor a '(' that is not closed in its name
+  let endOfFilePath = rest.search(/[ ()\\]/)
+
+  // handle the case where there is a space or a pair of brackets in a filename
+  while (endOfFilePath !== -1 && /[ (]/.test(rest[endOfFilePath])) {
+    // consider the file matching done if we have a file extension (e.g. ".tex")
+    if (/\.\w+$/.test(rest.slice(0, endOfFilePath))) {
+      break
+    }
+    const brackets = rest.slice(endOfFilePath).match(BRACKETS_IN_NAME_REGEX)
+    if (brackets) {
+      endOfFilePath += brackets[0].length
+      break
+    }
+    if (rest[endOfFilePath] === '(') {
+      break
+    }
+    // advance to next space or ) or end of line
+    const remainingPath = rest.slice(endOfFilePath + 1)
+    // consider file matching done if current path is followed by any of "()[]
+    if (/^\s*["()[\]]/.test(remainingPath)) {
+      break
+    }
+    const nextEndOfPath = remainingPath.search(/[ "()[\]]/)
+    if (nextEndOfPath === -1) {
+      endOfFilePath = -1
+    } else {
+      endOfFilePath += nextEndOfPath + 1
+    }
+  }
+  if (endOfFilePath === -1) {
+    return [rest, '']
+  }
+  return [rest.slice(0, endOfFilePath), rest.slice(endOfFilePath)]
+}
+
+const BOX_MESSAGE_REGEX = /^(?:Over|Under)full \\[hv]box/
+const MESSAGE_AFTER_BOX_REGEX =
+  /^(?:\s*$|!|[./].*:\d+: |(?:LaTeX|Package|Class|Module) .*Warning: )/
+
+/**
+ * The index of the last line of a message about an overfull or underfull box.
+ * TeX prints the text of the box after the first line, up to an empty line, and
+ * brackets in that text say nothing about files.
+ */
+export function endOfBoxMessage(lines: string[], start: number): number {
+  let end = start
+  while (
+    end + 1 < lines.length &&
+    !MESSAGE_AFTER_BOX_REGEX.test(lines[end + 1])
+  ) {
+    end++
+  }
+  return end
+}
+
+// Lines where the names of images are printed: they can hold a single bracket
+const IMAGE_NAMES_REGEX = new RegExp(
+  [
+    /^File: .* Graphic file \(type [^()]*\)/,
+    /^Package \S+\.def Info: .* used on input line \d+\./,
+    /^pdfTeX warning: .*? \(file .*?\): /,
+    /^(?:run)?system\(.*?\)(?:\.\.\.| )(?=executed|disabled|failed|quotation)/,
+    /<[^<>]*>/,
+    /<\.?\/[^<>]*$/,
+  ]
+    .map(regex => regex.source)
+    .join('|'),
+  'g'
+)
+
+export function removeImageNames(line: string): string {
+  return line.replace(IMAGE_NAMES_REGEX, '')
+}
+
+// Where Lua code comes from: a command, a named piece of code or a file
+const LUA_SOURCE_REGEX =
+  /(?:\[\\[a-z]+\]|\[string ".*?"\]|[^()[\]{}"]*\.lua):(\d+): /
+const LUA_LOCATION_REGEX = /(?:\]|\.lua):\d+: /
+const LUA_TRACEBACK = 'stack traceback:'
+const LUA_ERROR_END = 'remainder of this lua chunk will be ignored.'
+const LUA_ERROR_MAX_LINES = 100
+// What can stand in front of a Lua error on the same line: brackets, and the
+// path of a file that has only just been opened
+const BEFORE_LUA_ERROR_REGEX =
+  /^(?:.*\(\.?\/[^()]*?\.(?:tex|ltx|sty|cls|def|clo|cfg|bbl|aux|inc|tikz|pgf|txt))?[\])}\s]*/
+
+export type LuaError = {
+  /** The part of the first line that does not belong to the error */
+  before: string
+  message: string
+  /** The project's own Lua file with the error, if it is in one */
+  file?: string
+  line?: number
+  /** The index of the last line of the error */
+  end: number
+}
+
+/**
+ * LuaTeX prints an error in Lua code with no "!", on the line where the log
+ * happens to be, and says afterwards that the interpreter ran into a problem.
+ */
+export function findLuaError(lines: string[], start: number): LuaError | null {
+  const firstLine = lines[start]
+  const source = LUA_LOCATION_REGEX.test(firstLine)
+    ? firstLine.match(LUA_SOURCE_REGEX)
+    : null
+  if (
+    !source &&
+    !firstLine.endsWith(LUA_TRACEBACK) &&
+    lines[start + 1] !== LUA_TRACEBACK
+  ) {
+    return null
   }
 
-  return [null, rest]
+  const following = lines.slice(start + 1, start + LUA_ERROR_MAX_LINES)
+  const context = following.findIndex(line => /^l\.\d+ /.test(line))
+  const length = following.indexOf(LUA_ERROR_END, context)
+  if (
+    context === -1 ||
+    length === -1 ||
+    following.slice(0, context).includes('') ||
+    following.slice(0, length).some(line => line.startsWith('!'))
+  ) {
+    return null
+  }
+
+  const sourceStart = source?.index ?? 0
+  const sourceEnd = source ? sourceStart + source[0].length : 0
+  const inFile = source !== null && !source[0].startsWith('[')
+  const before =
+    source && !inFile
+      ? firstLine.slice(0, sourceStart)
+      : (firstLine
+          .slice(0, source ? sourceEnd : undefined)
+          .match(BEFORE_LUA_ERROR_REGEX)?.[0] ?? '')
+  const messageStart = source ? sourceEnd : before.length
+  const message = firstLine
+    .slice(messageStart)
+    .replace(LUA_TRACEBACK, '')
+    .replace(/:$/, '')
+  const error: LuaError = {
+    before,
+    message: message ? `Lua error: ${message}` : 'Lua error',
+    end: start + 1 + length,
+  }
+
+  if (source && inFile) {
+    const file = firstLine
+      .slice(before.length, sourceEnd)
+      .replace(/:\d+: $/, '')
+    // The other paths are those of the packages, or cut off at the front
+    if (/^(?!\/(?!compile\/)|\.\.\.)/.test(file)) {
+      error.file = file
+      error.line = parseInt(source[1], 10)
+    }
+  }
+  return error
+}
+
+function splitFilePathOrName(rest: string): [string | null, string] {
+  const [filePath, remaining] = splitFilePath(rest)
+  if (filePath) {
+    return [filePath, remaining]
+  }
+  const name = rest.match(BARE_FILENAME_REGEX)?.[0]
+  return name ? [name, rest.slice(name.length)] : [null, rest]
 }
 
 const NON_FILENAME_LINE_REGEX = /^(?:!|\*\*\* |LaTeX(?:3| Font)? Warning: )/
@@ -158,13 +308,23 @@ export function getFileStackAtLine(
   for (let i = 0; i < limit; i++) {
     let rest = lines[i]
     if (NON_FILENAME_LINE_REGEX.test(rest)) continue
+    if (BOX_MESSAGE_REGEX.test(rest)) {
+      i = endOfBoxMessage(lines, i)
+      continue
+    }
+    const luaError = findLuaError(lines, i)
+    if (luaError) {
+      rest = luaError.before
+      i = luaError.end
+    }
+    rest = removeImageNames(rest)
     while (rest.length > 0) {
       const pos = rest.search(/[()]/)
       if (pos === -1) break
       const token = rest[pos]
       rest = rest.slice(pos + 1)
       if (token === '(') {
-        const [filePath, remaining] = consumeFilePathFromRest(rest)
+        const [filePath, remaining] = splitFilePathOrName(rest)
         rest = remaining
         if (filePath) {
           fileStack.push(filePath)
