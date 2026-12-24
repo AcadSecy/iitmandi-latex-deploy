@@ -255,6 +255,9 @@ if len(sys.argv) >= 6:
     step(f"LDAP login as {ldap_user}", ok, f"HTTP {code}")
     code, data = get_as(someone_else, pdf_url)
     step("the PDF is refused to someone outside the project", code == 403 and b"%PDF" not in data, f"HTTP {code}")
+    # nginx makes a server error of any refusal but 401 and 403
+    code, data = get_as(someone_else, pdf_url.replace(project, "0" * 24, 1))
+    step("the PDF of a deleted project is refused, not a server error", code == 403, f"HTTP {code}")
     ok, code = fresh_login(ldap_user, ldap_pw + "x")
     step("LDAP login with a wrong password is refused", not ok, f"HTTP {code}")
     if len(sys.argv) >= 8:
