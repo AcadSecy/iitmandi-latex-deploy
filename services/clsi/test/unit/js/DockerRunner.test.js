@@ -552,6 +552,21 @@ describe('DockerRunner', () => {
       })
     })
 
+    describe('the processor time a command may use', () => {
+      it('is a whole number of seconds, also when little time is left', ctx => {
+        const [cpu] = ctx.DockerRunner._getContainerOptions(
+          ctx.command,
+          ctx.image,
+          {},
+          59483,
+          {},
+          ctx.compileGroup,
+          null
+        ).HostConfig.Ulimits
+        expect(cpu).to.deep.equal({ Name: 'cpu', Soft: 75, Hard: 80 })
+      })
+    })
+
     describe('the largest file a compile may write', () => {
       const ulimits = ctx =>
         ctx.DockerRunner._getContainerOptions(

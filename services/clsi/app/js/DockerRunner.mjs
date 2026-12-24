@@ -303,7 +303,8 @@ const DockerRunner = {
     compileGroup,
     cwd
   ) {
-    const timeoutInSeconds = timeout / 1000
+    // Docker refuses a limit that is not a whole number of seconds
+    const timeoutInSeconds = Math.ceil(timeout / 1000)
     const gracePeriodSeconds = Math.ceil(gracePeriodMs() / 1000)
 
     for (const hostVol in volumes) {
