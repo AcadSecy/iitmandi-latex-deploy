@@ -67,6 +67,40 @@ describe('<OLModal />', function () {
     )
   })
 
+  it('gives the focus back to the editor when the menu entry that opened it is gone', async function () {
+    const editor = document.createElement('div')
+    editor.className = 'cm-content'
+    editor.tabIndex = -1
+    const button = document.createElement('button')
+    document.body.append(editor, button)
+    const modal = (show: boolean) => (
+      <OLModal show={show} onHide={() => {}} animation={false}>
+        <OLModalBody>
+          <button>Inside</button>
+        </OLModalBody>
+      </OLModal>
+    )
+    try {
+      for (const gone of [false, true]) {
+        document.body.append(button)
+        button.focus()
+        const { rerender, unmount } = render(modal(true))
+        await waitFor(() =>
+          expect(document.activeElement?.textContent).to.equal('Inside')
+        )
+        if (gone) button.remove()
+        rerender(modal(false))
+        await waitFor(() =>
+          expect(document.activeElement).to.equal(gone ? editor : button)
+        )
+        unmount()
+      }
+    } finally {
+      editor.remove()
+      button.remove()
+    }
+  })
+
   it('does not set a dangling aria-labelledby when there is no OLModalTitle', function () {
     render(
       <OLModal show onHide={() => {}} aria-label="No title dialog">

@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { useProjectContext } from '@/shared/context/project-context'
 import { type ProjectSettings, saveUserSettings } from '../utils/api'
 import useSaveProjectSettings from './use-save-project-settings'
+import { debugConsole } from '@/utils/debugging'
 
 export default function useSetSpellCheckLanguage() {
   const { project } = useProjectContext()
@@ -17,11 +18,15 @@ export default function useSetSpellCheckLanguage() {
       if (allowUpdate) {
         // Save project settings is created from hooks because it will save the value on
         // both server-side and client-side (project context)
-        saveProjectSettings('spellCheckLanguage', newSpellCheckLanguage)
+        saveProjectSettings('spellCheckLanguage', newSpellCheckLanguage).catch(
+          debugConsole.error
+        )
 
         // For user settings, we only need to save it on server-side,
         // so we import the function directly without hooks
-        saveUserSettings('spellCheckLanguage', newSpellCheckLanguage)
+        saveUserSettings('spellCheckLanguage', newSpellCheckLanguage).catch(
+          debugConsole.error
+        )
       }
     },
     [spellCheckLanguage, saveProjectSettings]

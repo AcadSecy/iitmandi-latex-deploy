@@ -3030,6 +3030,7 @@
   "set_up_single_sign_on": "Set up single sign-on (SSO)",
   "set_up_sso": "Set up SSO",
   "set_up_sso_for_your_account": "Set up SSO for your account",
+  "setting_not_saved": "The setting was not saved. Check your connection and try again.",
   "settings": "Settings",
   "setup_another_account_under_a_personal_email_address": "Set up another __appName__ account under a personal email address.",
   "share": "Share",

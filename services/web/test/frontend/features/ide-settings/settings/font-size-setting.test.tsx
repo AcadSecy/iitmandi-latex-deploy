@@ -1,4 +1,4 @@
-import { screen, within, render } from '@testing-library/react'
+import { screen, waitFor, within, render } from '@testing-library/react'
 import { expect } from 'chai'
 import fetchMock from 'fetch-mock'
 import { SettingsModalProvider } from '@/features/ide-settings/context/settings-modal-context'
@@ -41,6 +41,33 @@ describe('<FontSizeSetting />', function () {
           body: { fontSize: Number(size) },
         })
       ).to.be.true
+    }
+  })
+
+  it('goes back to the saved size and says so when saving fails', async function () {
+    const toasts: string[] = []
+    const onToast = (event: Event) =>
+      toasts.push((event as CustomEvent).detail.key)
+    window.addEventListener('ide:show-toast', onToast)
+    try {
+      render(
+        <EditorProviders>
+          <SettingsModalProvider>
+            <FontSizeSetting />
+          </SettingsModalProvider>
+        </EditorProviders>
+      )
+      const select = screen.getByLabelText(
+        'Editor font size'
+      ) as HTMLSelectElement
+      const saved = select.value
+      fetchMock.post('express:/user/settings', 500)
+
+      await userEvent.selectOptions(select, ['24'])
+      await waitFor(() => expect(toasts).to.deep.equal(['settings:not-saved']))
+      expect(select.value).to.equal(saved)
+    } finally {
+      window.removeEventListener('ide:show-toast', onToast)
     }
   })
 })
