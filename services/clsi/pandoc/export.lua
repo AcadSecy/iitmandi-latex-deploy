@@ -12,7 +12,8 @@
 -- ConversionManager.js runs it in the sandbox: no network, and no files other
 -- than the project's.
 
-local DRAWINGS = { tikzpicture = true, circuitikz = true, tikzcd = true, forest = true }
+local DRAWINGS = { tikzpicture = true, circuitikz = true, tikzcd = true, forest = true,
+  partoforiginal = true } -- part of a page of a PDF that is made a Word file
 local VERBATIM = { verbatim = true, ['verbatim*'] = true, Verbatim = true,
   lstlisting = true, minted = true, comment = true, filecontents = true,
   ['filecontents*'] = true }
@@ -637,7 +638,13 @@ local function read_project(whole, options)
         if not from then break end
         local stop = DRAWINGS[name] and end_of_environment(tex, name, from)
         if stop then
-          drawings:insert(tex:sub(from, stop))
+          local body_text = tex:sub(from, stop)
+          if name == 'partoforiginal' then
+            -- Not a real LaTeX environment; typeset only its contents
+            local open_end = tex:find('}', from, true)
+            body_text = tex:sub(open_end + 1, stop - #'\\end{partoforiginal}')
+          end
+          drawings:insert(body_text)
           out[#out + 1] = tex:sub(at, from - 1)
           out[#out + 1] = '\\includegraphics{drawing-' .. #drawings .. '.png}'
           at = stop + 1

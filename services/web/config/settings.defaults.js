@@ -881,8 +881,7 @@ module.exports = {
     maxWaitMs: intFromEnv('COMPILE_QUEUE_MAX_WAIT_SECONDS', 300) * 1000,
     turnMs: intFromEnv('COMPILE_QUEUE_TURN_SECONDS', 0) * 1000,
     maxPaused: intFromEnv('COMPILE_QUEUE_MAX_PAUSED', 0),
-    maxRequestMs:
-      intFromEnv('COMPILE_QUEUE_MAX_REQUEST_SECONDS', 540) * 1000,
+    maxRequestMs: intFromEnv('COMPILE_QUEUE_MAX_REQUEST_SECONDS', 540) * 1000,
   },
 
   // At most `limit` users can have the editor open at once; the others wait in
@@ -1406,7 +1405,7 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/git-bridge/frontend/js/widget/components/git-integration-widget.tsx'
-      )
+      ),
     ],
     managedGroupSubscriptionEnrollmentNotification: [],
     managedGroupEnrollmentInvite: [],
@@ -1549,7 +1548,7 @@ module.exports = {
     'arxiv-export',
     'ask-ai',
     'support',
-    'conversion-pilot', // off unless CONVERSION_PILOT_ENABLED=true
+    'conversion-pilot', // off unless CONVERSION_PILOT_ENABLED=true or PDF_TO_WORD_ENABLED=true
     'word-import', // off unless ENABLE_WORD_IMPORT=true and SANDBOXED_COMPILES=true
   ],
   viewIncludes: {},
@@ -1579,7 +1578,9 @@ module.exports = {
 
   // 'export' offers the downloads as Word, web page and Markdown alone, 'true'
   // the imports as well
-  enablePandocConversions: ['true', 'export'].includes(process.env.ENABLE_PANDOC_CONVERSIONS),
+  enablePandocConversions: ['true', 'export'].includes(
+    process.env.ENABLE_PANDOC_CONVERSIONS
+  ),
   enablePandocImports: process.env.ENABLE_PANDOC_CONVERSIONS === 'true',
 
   // Import of Word files as LaTeX projects (modules/word-import). CLSI reads
@@ -1589,16 +1590,21 @@ module.exports = {
     process.env.SANDBOXED_COMPILES === 'true',
 
   oauthProviders: {
-    ...(process.env.EXTERNAL_AUTH && process.env.EXTERNAL_AUTH.includes('oidc') && {
-      [process.env.OVERLEAF_OIDC_PROVIDER_ID || 'oidc']: {
-        name: process.env.OVERLEAF_OIDC_PROVIDER_NAME || 'OIDC Provider',
-        descriptionKey: process.env.OVERLEAF_OIDC_PROVIDER_DESCRIPTION,
-        descriptionOptions: { link: process.env.OVERLEAF_OIDC_PROVIDER_INFO_LINK },
-        hideWhenNotLinked: process.env.OVERLEAF_OIDC_PROVIDER_HIDE_NOT_LINKED ?
-          process.env.OVERLEAF_OIDC_PROVIDER_HIDE_NOT_LINKED.toLowerCase() === 'true' : undefined,
-        linkPath: '/oidc/login',
-      },
-    }),
+    ...(process.env.EXTERNAL_AUTH &&
+      process.env.EXTERNAL_AUTH.includes('oidc') && {
+        [process.env.OVERLEAF_OIDC_PROVIDER_ID || 'oidc']: {
+          name: process.env.OVERLEAF_OIDC_PROVIDER_NAME || 'OIDC Provider',
+          descriptionKey: process.env.OVERLEAF_OIDC_PROVIDER_DESCRIPTION,
+          descriptionOptions: {
+            link: process.env.OVERLEAF_OIDC_PROVIDER_INFO_LINK,
+          },
+          hideWhenNotLinked: process.env.OVERLEAF_OIDC_PROVIDER_HIDE_NOT_LINKED
+            ? process.env.OVERLEAF_OIDC_PROVIDER_HIDE_NOT_LINKED.toLowerCase() ===
+              'true'
+            : undefined,
+          linkPath: '/oidc/login',
+        },
+      }),
   },
 
   splitTestOverrides: {
@@ -1610,22 +1616,27 @@ module.exports = {
     'command-palette': 'enabled',
     'chat-edit-delete': 'enabled',
     'word-count-client': 'enabled',
-    ...(process.env.ENABLE_PANDOC_CONVERSIONS === 'true' ? {
-      'import-docx': 'enabled',
-      'import-markdown': 'enabled',
-    } : {}),
-    ...(['true', 'export'].includes(process.env.ENABLE_PANDOC_CONVERSIONS) ? {
-      'export-docx': 'enabled',
-      'export-html': 'enabled',
-      'export-markdown': 'enabled',
-    } : {}),
-    ...(process.env.OVERLEAF_HISTORY_RESTORE?.toLowerCase() === 'true' ? {
-      'history-ranges-support': 'enabled',
-      'revert-file': 'enabled',
-      'revert-project': 'enabled',
-    } : {}),
+    ...(process.env.ENABLE_PANDOC_CONVERSIONS === 'true'
+      ? {
+          'import-docx': 'enabled',
+          'import-markdown': 'enabled',
+        }
+      : {}),
+    ...(['true', 'export'].includes(process.env.ENABLE_PANDOC_CONVERSIONS)
+      ? {
+          'export-docx': 'enabled',
+          'export-html': 'enabled',
+          'export-markdown': 'enabled',
+        }
+      : {}),
+    ...(process.env.OVERLEAF_HISTORY_RESTORE?.toLowerCase() === 'true'
+      ? {
+          'history-ranges-support': 'enabled',
+          'revert-file': 'enabled',
+          'revert-project': 'enabled',
+        }
+      : {}),
   },
-
 }
 
 module.exports.mergeWith = function (overrides) {

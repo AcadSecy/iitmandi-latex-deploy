@@ -258,7 +258,7 @@ def timeline(args, since, until):
             stamp, _, text = line.partition(' ')
             for service, marker, label in MARKERS:
                 if service == c['service'] and marker in text:
-                    rows.append((parse_time(stamp[:26] + 'Z') or 0, name + ' log', label))
+                    rows.append((parse_time(stamp) or 0, name + ' log', label))
     script = ('for f in /var/log/overleaf/*.log; do grep -h "listening on" "$f" | tail -3; done')
     code, out, _ = run(['docker', 'exec', args.app, 'sh', '-c', script])
     for line in out.splitlines():

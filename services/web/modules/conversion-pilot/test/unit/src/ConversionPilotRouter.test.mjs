@@ -28,18 +28,21 @@ describe('ConversionPilotRouter', function () {
     vi.doMock('@overleaf/logger', () => ({
       default: { debug: vi.fn(), warn: vi.fn(), info: vi.fn(), error: vi.fn() },
     }))
-    vi.doMock(`${WEB}/Features/Authentication/AuthenticationController.mjs`, () => ({
-      default: {
-        requireLogin: () => (req, res, next) => {
-          const user = req.get('X-Test-User')
-          if (user) {
-            req.session = { userId: user }
-            return next()
-          }
-          res.status(401).end()
+    vi.doMock(
+      `${WEB}/Features/Authentication/AuthenticationController.mjs`,
+      () => ({
+        default: {
+          requireLogin: () => (req, res, next) => {
+            const user = req.get('X-Test-User')
+            if (user) {
+              req.session = { userId: user }
+              return next()
+            }
+            res.status(401).end()
+          },
         },
-      },
-    }))
+      })
+    )
     vi.doMock(`${WEB}/Features/Authentication/SessionManager.mjs`, () => ({
       default: {
         getLoggedInUserId: session => session?.userId ?? null,
@@ -55,7 +58,8 @@ describe('ConversionPilotRouter', function () {
         }
       },
     }))
-    const { createRouter } = await import('../../../app/src/ConversionPilotRouter.mjs')
+    const { createRouter } =
+      await import('../../../app/src/ConversionPilotRouter.mjs')
     const handler = name => (req, res) => {
       calls.push({
         name,
@@ -72,6 +76,7 @@ describe('ConversionPilotRouter', function () {
       getJob: handler('getJob'),
       getPreview: handler('getPreview'),
       getOriginal: handler('getOriginal'),
+      getWord: handler('getWord'),
       deleteJob: handler('deleteJob'),
     }
     const webRouter = express.Router()
@@ -89,7 +94,10 @@ describe('ConversionPilotRouter', function () {
     fs.rmSync(uploads, { recursive: true, force: true })
   })
 
-  function send(path, { method = 'GET', body, user = true, headers = {} } = {}) {
+  function send(
+    path,
+    { method = 'GET', body, user = true, headers = {} } = {}
+  ) {
     return fetch(base + path, {
       method,
       body,
@@ -107,7 +115,11 @@ describe('ConversionPilotRouter', function () {
     const response = await upload('%PDF-1.4 small')
     expect(response.status).to.equal(200)
     expect(calls).to.deep.equal([
-      { name: 'startJob', params: {}, file: { name: 'notes.pdf', content: '%PDF-1.4 small' } },
+      {
+        name: 'startJob',
+        params: {},
+        file: { name: 'notes.pdf', content: '%PDF-1.4 small' },
+      },
     ])
   })
 
@@ -119,7 +131,11 @@ describe('ConversionPilotRouter', function () {
     })
     expect(response.status).to.equal(200)
     expect(calls).to.deep.equal([
-      { name: 'startJob', params: {}, file: { name: 'risky.pdf', content: raw } },
+      {
+        name: 'startJob',
+        params: {},
+        file: { name: 'risky.pdf', content: raw },
+      },
     ])
     expect(fs.readdirSync(uploads)).to.have.lengthOf(1)
   })
@@ -145,7 +161,11 @@ describe('ConversionPilotRouter', function () {
     })
     expect(response.status).to.equal(200)
     expect(calls).to.deep.equal([
-      { name: 'startJob', params: {}, file: { name: fileName, content: '%PDF-1.4 content' } },
+      {
+        name: 'startJob',
+        params: {},
+        file: { name: fileName, content: '%PDF-1.4 content' },
+      },
     ])
     expect(fs.readdirSync(uploads)).to.have.lengthOf(1)
   })
@@ -182,7 +202,11 @@ describe('ConversionPilotRouter', function () {
     })
     expect(response.status).to.equal(200)
     expect(calls).to.deep.equal([
-      { name: 'startJob', params: {}, file: { name: 'zip notes.pdf', content: '%PDF-1.4 body' } },
+      {
+        name: 'startJob',
+        params: {},
+        file: { name: 'zip notes.pdf', content: '%PDF-1.4 body' },
+      },
     ])
     expect(fs.existsSync(chunkDir)).to.equal(false)
 
@@ -213,15 +237,17 @@ describe('ConversionPilotRouter', function () {
     expect(fs.readdirSync(uploads)).to.deep.equal([])
   })
 
-  it('routes reading, previews, the original and discarding, once each', async function () {
+  it('routes reading, previews, the original, the Word file and discarding, once each', async function () {
     await send('/conversion-pilot/jobs/job-1')
     await send('/conversion-pilot/jobs/job-1/pages/2')
     await send('/conversion-pilot/jobs/job-1/original')
+    await send('/conversion-pilot/jobs/job-1/word')
     await send('/conversion-pilot/jobs/job-1', { method: 'DELETE' })
     expect(calls.map(call => [call.name, call.params])).to.deep.equal([
       ['getJob', { jobId: 'job-1' }],
       ['getPreview', { jobId: 'job-1', page: '2' }],
       ['getOriginal', { jobId: 'job-1' }],
+      ['getWord', { jobId: 'job-1' }],
       ['deleteJob', { jobId: 'job-1' }],
     ])
   })
@@ -232,16 +258,22 @@ describe('ConversionPilotRouter', function () {
       ['/conversion-pilot/jobs/job-1', 'GET'],
       ['/conversion-pilot/jobs/job-1/pages/1', 'GET'],
       ['/conversion-pilot/jobs/job-1/original', 'GET'],
+      ['/conversion-pilot/jobs/job-1/word', 'GET'],
       ['/conversion-pilot/jobs/job-1', 'DELETE'],
     ]) {
-      expect((await send(path, { method, user: false })).status, path).to.equal(401)
+      expect((await send(path, { method, user: false })).status, path).to.equal(
+        401
+      )
     }
     expect(calls).to.deep.equal([])
   })
 
   it('limits uploads to 30 an hour', function () {
     expect(limiters).to.deep.equal([
-      { name: 'conversion-pilot-upload', options: { points: 30, duration: 3600 } },
+      {
+        name: 'conversion-pilot-upload',
+        options: { points: 30, duration: 3600 },
+      },
     ])
   })
 })

@@ -19,6 +19,7 @@ Run it as the owner of operations/ (the deploy user, whose crontab runs it).
 import datetime
 import fcntl
 import json
+import math
 import os
 from pathlib import Path
 import pwd
@@ -149,7 +150,8 @@ def backup_problems(store, data, now):
         data['backup_age_hours'] = round((now - backup['created_at']) / 3600, 2)
         if data['backup_age_hours'] > 30:
             problems['backup'] = 'backup older than 30 hours'
-        if not (Path(backup['snapshot']) / 'manifest.json').is_file():
+        snapshot = backup['snapshot']
+        if not isinstance(snapshot, str) or not snapshot or not (Path(snapshot) / 'manifest.json').is_file():
             problems['backup-snapshot'] = 'last successful backup snapshot is missing'
     except (OSError, ValueError, KeyError, TypeError):
         problems['backup'] = 'no successful scheduled backup recorded'
@@ -223,10 +225,13 @@ def collect(now, problems=None):
             name = c['Name'].lstrip('/')
             if name == CONTAINERS[0]:
                 data['app_image'] = c.get('Config', {}).get('Image')
-            health = c['State'].get('Health', {}).get('Status', 'healthy')
-            # Docker keeps Running true while a container is paused; a paused
-            # app or database answers nothing, so it counts as not running.
-            running = c['State']['Running'] and not c['State'].get('Paused')
+            health = (c['State'].get('Health') or {}).get('Status', 'healthy')
+            # Docker keeps Running true while a container is paused or
+            # restarting; neither answers requests normally, so both count as
+            # not running.
+            running = (c['State']['Running'] and not c['State'].get('Paused')
+                       and not c['State'].get('Restarting')
+                       and c['State'].get('Status') != 'restarting')
             if not running or health == 'unhealthy':
                 shown = health if running else c['State']['Status']
                 problems['container:' + name] = '%s is not healthy (%s)' % (name, shown)
@@ -322,7 +327,7 @@ def load_config(path):
                            ('ALERT_REPEAT_HOURS', 0, float)):
         try:
             config[key] = kind(config[key])
-            if config[key] < low:
+            if not math.isfinite(config[key]) or config[key] < low:
                 raise ValueError
         except ValueError:
             print('%s: %s must be a number of at least %d; using %s' % (path, key, low, SETTINGS[key]))
@@ -637,7 +642,9 @@ def send_test(state_dir, config, data, now):
 def load_state(path):
     try:
         state = read_json(path)
-        if isinstance(state, dict):
+        if (isinstance(state, dict)
+                and isinstance(state.get('problems', {}), dict)
+                and isinstance(state.get('outbox', []), list)):
             return state
     except FileNotFoundError:
         return {}

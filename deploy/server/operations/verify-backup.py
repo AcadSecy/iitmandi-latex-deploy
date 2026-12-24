@@ -198,6 +198,7 @@ def main():
     suffix=str(os.getpid())
     mongo='latex-restore-check-'+suffix
     redis='latex-redis-check-'+suffix
+    redis_check=redis+'-rdb'
     try:
         run('docker','run','-d','--rm','--network','none','--memory','1g','--cpus','1',
             '--name',mongo,'--tmpfs','/data/db:size=2g','mongo:8.0',
@@ -213,7 +214,7 @@ def main():
         counts=sp.check_output(['docker','exec',mongo,'mongosh','--quiet','sharelatex','--eval',
             'print(JSON.stringify({users:db.users.countDocuments({}),projects:db.projects.countDocuments({}),docs:db.docs.countDocuments({})}))'],text=True)
         run('docker','run','--rm','--network','none','--memory','128m','--cpus','0.5',
-            '--name',redis,'--mount',f'type=bind,src={snap},dst=/backup,readonly',
+            '--name',redis_check,'--mount',f'type=bind,src={snap},dst=/backup,readonly',
             '--entrypoint','redis-check-rdb','redis:7.4-alpine','/backup/redis.rdb',stdout=sp.DEVNULL)
         restored_counts=json.loads(counts)
         if (snap/'counts.json').exists():
@@ -232,13 +233,16 @@ def main():
         redis_keys=int(sp.check_output(['docker','exec',redis,'redis-cli','DBSIZE'],text=True))
         result={'ok':config['ok'],'at':time.time(),'snapshot':str(snap),'restored_counts':restored_counts,
                 'redis_keys':redis_keys,'config':{k:config[k] for k in ('service_user','problems')}}
-        (ROOT/'operations/last-restore-test.json').write_text(json.dumps(result,indent=2)+'\n')
+        result_path=ROOT/'operations/last-restore-test.json'
+        tmp_path=result_path.with_name(result_path.name+'.tmp')
+        tmp_path.write_text(json.dumps(result,indent=2)+'\n')
+        tmp_path.replace(result_path)
         print(json.dumps(result))
         if not config['ok']:
             raise RuntimeError('saved configuration would not start under the deploy unit: '
                                + '; '.join(config['problems']))
     finally:
-        for container in [mongo,redis]:
+        for container in [mongo,redis,redis_check]:
             sp.run(['docker','rm','-f',container],stdout=sp.DEVNULL,stderr=sp.DEVNULL)
 
 if __name__=='__main__':

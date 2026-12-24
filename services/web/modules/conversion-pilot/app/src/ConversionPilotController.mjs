@@ -10,8 +10,9 @@ import { ConversionError, jobView } from './ConversionJobManager.mjs'
  * the handlers can be tested without a server.
  *
  * @param {import('./ConversionJobManager.mjs').ConversionJobManager} jobs
+ * @param {{ latex: boolean, word: boolean }} [offered] what is turned on
  */
-export function createController(jobs) {
+export function createController(jobs, offered = { latex: true, word: false }) {
   // The name of the upload, for the draft's first comment and the project name
   function cleanFileName(name) {
     const base = Path.basename(String(name || 'upload'))
@@ -25,11 +26,26 @@ export function createController(jobs) {
     if (!req.file?.path) {
       return res.status(400).json({ error: 'no-file' })
     }
+    const rawTarget = req.query?.target
+    if (
+      rawTarget !== undefined &&
+      rawTarget !== 'latex' &&
+      rawTarget !== 'word'
+    ) {
+      await fs.promises.rm(req.file.path, { force: true })
+      return res.status(400).json({ error: 'invalid-target' })
+    }
+    const target = rawTarget === 'word' ? 'word' : 'latex'
+    if (!offered[target]) {
+      await fs.promises.rm(req.file.path, { force: true })
+      return res.status(404).json({ error: 'not-found' })
+    }
     try {
       const job = await jobs.start({
         userId,
         uploadPath: req.file.path,
         fileName: cleanFileName(req.file.originalname),
+        target,
       })
       res.json({ job: jobView(job) })
     } catch (error) {
@@ -70,7 +86,8 @@ export function createController(jobs) {
     const userId = SessionManager.getLoggedInUserId(req.session)
     const job = jobs.get(userId, req.params.jobId)
     const page = Number(req.params.page)
-    const path = job && Number.isInteger(page) ? jobs.previewPath(job, page) : null
+    const path =
+      job && Number.isInteger(page) ? jobs.previewPath(job, page) : null
     if (!path) return res.status(404).json({ error: 'not-found' })
     sendImage(res, path, 'image/png')
   }
@@ -82,6 +99,41 @@ export function createController(jobs) {
     const path = job?.kind === 'image' ? jobs.originalPath(job) : null
     if (!path) return res.status(404).json({ error: 'not-found' })
     sendImage(res, path, job.format === 'jpeg' ? 'image/jpeg' : 'image/png')
+  }
+
+  // The finished Word file, named after the upload
+  async function getWord(req, res) {
+    const userId = SessionManager.getLoggedInUserId(req.session)
+    const job = jobs.get(userId, req.params.jobId)
+    const path = job && jobs.wordPath(job)
+    if (!path) return res.status(404).json({ error: 'not-found' })
+    let stat
+    try {
+      stat = await fs.promises.stat(path)
+      if (!stat.isFile()) return res.status(404).json({ error: 'not-found' })
+    } catch (error) {
+      logger.warn({ err: error }, 'converted Word file unavailable')
+      return res.status(404).json({ error: 'not-found' })
+    }
+    const name =
+      job.fileName.replace(/\.(pdf|png|jpe?g)$/i, '').trim() || 'document'
+    res.attachment(`${name}.docx`)
+    res.set({
+      'Content-Type':
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'Content-Length': stat.size,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    })
+    const stream = fs.createReadStream(path)
+    res.once('close', () => stream.destroy())
+    stream
+      .on('error', error => {
+        logger.warn({ err: error }, 'converted Word file unavailable')
+        if (!res.headersSent) res.status(404).end()
+        else res.destroy()
+      })
+      .pipe(res)
   }
 
   // Cancel a running job or discard a finished one. Nothing is created.
@@ -96,6 +148,7 @@ export function createController(jobs) {
     getJob,
     getPreview,
     getOriginal,
+    getWord: expressify(getWord),
     deleteJob: expressify(deleteJob),
     cleanFileName,
   }

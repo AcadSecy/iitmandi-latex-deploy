@@ -707,6 +707,15 @@ What it converts and what it does not is in
 how it was tested in
 [`doc/testing/word-import-92.md`](../../doc/testing/word-import-92.md).
 
+## PDF to Word
+
+**New project › PDF to Word** makes a Word file of a PDF, a scan or a photo of
+a printed page. `PDF_TO_WORD_ENABLED=true` in `server.env` turns it on and
+`false` off, each with a restart of the app container. It installs nothing: the
+file is read as for PDF to LaTeX, and written as for the Word download of a
+project. What comes out well and what does not is in
+[`doc/testing/pdf-to-word.md`](../../doc/testing/pdf-to-word.md).
+
 ## Compile log
 
 The proxy answers 403 to every URL that ends in `.log`, as the Core Rule Set

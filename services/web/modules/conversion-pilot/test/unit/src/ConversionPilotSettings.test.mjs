@@ -20,6 +20,8 @@ describe('readConversionPilotSettings', function () {
     const { settings, warnings } = read({})
     expect(settings).to.deep.equal({
       enabled: false,
+      latex: false,
+      word: false,
       maxBytes: 20 * MIB,
       maxPages: 50,
       maxPixels: 500_000_000,
@@ -41,7 +43,9 @@ describe('readConversionPilotSettings', function () {
     ['false', false],
     ['', false],
   ])('CONVERSION_PILOT_ENABLED=%j turns it on: %s', function (value, enabled) {
-    expect(read({ CONVERSION_PILOT_ENABLED: value }).settings.enabled).to.equal(enabled)
+    expect(read({ CONVERSION_PILOT_ENABLED: value }).settings.enabled).to.equal(
+      enabled
+    )
   })
 
   it('takes limits within their ranges', function () {
@@ -70,12 +74,15 @@ describe('readConversionPilotSettings', function () {
     ['CONVERSION_PILOT_TIMEOUT_SECONDS', '5', 'timeoutSeconds', 300],
     ['CONVERSION_PILOT_TIMEOUT_SECONDS', '-1', 'timeoutSeconds', 300],
     ['CONVERSION_PILOT_MAX_MB', '1e3', 'maxBytes', 20 * MIB],
-  ])('falls back from %s=%s with a warning', function (name, value, key, fallback) {
-    const { settings, warnings } = read({ [name]: value })
-    expect(settings[key]).to.equal(fallback)
-    expect(warnings).to.have.length(1)
-    expect(warnings[0]).to.contain(name)
-  })
+  ])(
+    'falls back from %s=%s with a warning',
+    function (name, value, key, fallback) {
+      const { settings, warnings } = read({ [name]: value })
+      expect(settings[key]).to.equal(fallback)
+      expect(warnings).to.have.length(1)
+      expect(warnings[0]).to.contain(name)
+    }
+  )
 
   it('leaves room for the original under the upload limit', function () {
     const { settings, warnings } = read(
@@ -90,9 +97,17 @@ describe('readConversionPilotSettings', function () {
     expect(quiet.warnings).to.deep.equal([])
   })
 
-  it('tells the browser only the limits', function () {
+  it('turns PDF to Word on by itself, without PDF to LaTeX', function () {
+    const { settings } = read({ PDF_TO_WORD_ENABLED: 'true' })
+    expect(settings).to.include({ enabled: true, latex: false, word: true })
+    expect(read({ PDF_TO_WORD_ENABLED: '1' }).settings.enabled).to.equal(false)
+  })
+
+  it('tells the browser only what is offered and the limits', function () {
     const { settings } = read({ CONVERSION_PILOT_ENABLED: 'true' })
     expect(publicSettings(settings)).to.deep.equal({
+      latex: true,
+      word: false,
       maxBytes: 20 * MIB,
       maxPages: 50,
     })
