@@ -306,6 +306,7 @@ function _sortAndPaginate(users, sort, page) {
           }],
           [sort.order || 'desc']
         )
+  if (sort.by === 'name' && sort.order === 'desc') sortedUsers.reverse()
   return sortedUsers
 }
 
@@ -342,12 +343,14 @@ function _formatUserInfo(user, maxDate) {
 }
 
 function _matchesFilters(user, filters) {
-  if (
-    filters.search?.length &&
-    user.email.toLowerCase().indexOf(filters.search.toLowerCase()) === -1 &&
-    user.firstName?.toLowerCase().indexOf(filters.search.toLowerCase()) === -1 &&
-    user.lastName?.toLowerCase().indexOf(filters.search.toLowerCase()) === -1
-  ) { return false }
+  if (filters.search?.length) {
+    // someone without a name yet is found by their address only
+    const search = filters.search.toLowerCase()
+    const found = [user.email, user.firstName, user.lastName].some(text =>
+      text?.toLowerCase().includes(search)
+    )
+    if (!found) return false
+  }
   // Deleted users only match the 'deleted' filter
   if (user.deleted) return Boolean(filters.deleted)
   if (filters.all) return true
