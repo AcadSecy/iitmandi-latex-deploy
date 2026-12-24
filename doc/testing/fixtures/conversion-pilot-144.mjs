@@ -2,7 +2,7 @@
 // loopback test stack started with CONVERSION_PILOT_ENABLED=true. It converts
 // the #105 fixtures through the New project menu, edits and accepts one draft,
 // compiles the project Accept made, cancels one, closes one on a phone-sized
-// screen and has a photo refused. After each it lists the job directories left
+// screen and converts a photo of a printed page. After each it lists the job directories left
 // in the container. Results go to LATEX_PREVIEW_OUT; the password is never
 // printed.
 //
@@ -102,7 +102,7 @@ const projectIds = async page =>
   const pageImages = await page.locator('.modal.show img').count()
   check(id, 'the review shows the pages of the original', pageImages >= 3, `${pageImages} images`)
   const notes = await page.locator('.modal.show').innerText()
-  check(id, 'the review says page 2 is a scan left out of the draft', /Page 2/.test(notes) && /scan/i.test(notes))
+  check(id, 'the review says page 2 was read from a picture', /The text of page 2 was read from a picture of the page/.test(notes))
   await shot(page, '2-review')
   const draftText = await run.draft.inputValue()
   await run.draft.fill(`${MARK}\n${draftText}`)
@@ -172,17 +172,25 @@ const projectIds = async page =>
   await context.close()
 }
 
-// ------------------------------------------------------------ a photo is refused
+// ------------------------------------------------------------ a photo is read
 {
   const id = 'photo'
   const { context, page } = await signedIn({ width: 1366, height: 900 })
   await openDialog(page)
   const run = await convert(page, 'phone-photo.jpg')
   const text = await page.locator('.modal.show').innerText()
-  check(id, 'a photo is refused as needing recognition', !run.done && /no text layer/.test(text), text.replace(/\s+/g, ' ').slice(0, 200))
-  await shot(page, '5-photo-refused')
-  check(id, 'nothing is kept for a refused photo', jobDirs().length === 0, JSON.stringify(jobDirs()))
+  check(id, 'a photo of a page converts and asks for its text to be checked', run.done && /was read from a picture|shown as a picture/.test(text), `${run.ms} ms`)
+  await shot(page, '5-photo')
+  await page.locator('.modal.show').getByRole('button', { name: 'Cancel', exact: true }).click()
+  await delay(1500)
+  check(id, 'nothing is kept after Cancel', jobDirs().length === 0, JSON.stringify(jobDirs()))
   await context.close()
+}
+
+// ------------------------------------------------------------ containers
+{
+  const left = execFileSync('docker', ['ps', '-aq', '--filter', 'label=org.iitmandi.pdf-to-latex=job'], { encoding: 'utf8' }).trim()
+  check('containers', 'no conversion container is left', left === '', left)
 }
 
 await browser.close()

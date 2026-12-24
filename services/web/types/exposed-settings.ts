@@ -82,6 +82,5 @@ export type ExposedSettings = {
   conversionPilot?: {
     maxBytes: number
     maxPages: number
-    recognition: boolean
   }
 }

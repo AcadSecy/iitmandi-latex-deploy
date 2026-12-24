@@ -291,14 +291,17 @@ jobs:
             echo "$code" > "$RUNNER_TEMP/tsc.exit"
           ) &
 
-      # The conversion pilot's worker runs Poppler's command-line tools, which
-      # the server image installs (server-ce/Dockerfile-base). Also installs
-      # beside the tests; "Wait for Poppler" reads the result.
-      - name: Start installing Poppler for the conversion pilot
+      # What the conversion pilot's worker reads files with, as in the server
+      # image (server-ce/Dockerfile-base and server-ce/Dockerfile). Ubuntu's own
+      # Python sees the packages. The formula tests need TeX, so they run in the
+      # built image (pi-image.yml). This also installs beside the tests; "Wait
+      # for Poppler and Tesseract" reads the result.
+      - name: Start installing Poppler and Tesseract for the conversion pilot
         run: |
           (
             code=0
-            { sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils; } || code=$?
+            { sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils \
+                tesseract-ocr tesseract-ocr-hin python3-pdfminer python3-numpy python3-pil; } || code=$?
             echo "$code" > "$RUNNER_TEMP/poppler.exit"
           ) > "$RUNNER_TEMP/poppler.log" 2>&1 &
 
@@ -427,23 +430,36 @@ jobs:
           modules/admin-tools/test/unit/src
           test/unit/src/Compile/CompileTelemetry.test.mjs
 
-      - name: Wait for Poppler
+      - name: Wait for Poppler and Tesseract
         timeout-minutes: 5
         run: |
           until [ -s "$RUNNER_TEMP/poppler.exit" ]; do sleep 1; done
           cat "$RUNNER_TEMP/poppler.log"
           exit "$(cat "$RUNNER_TEMP/poppler.exit")"
 
-      - name: Conversion pilot worker tests (page routing, limits, isolation, recognizer protocol)
+      - name: Conversion pilot worker tests (damaged and hostile files, page routing)
         run: |
-          python3 services/web/modules/conversion-pilot/worker/test_convert.py
+          /usr/bin/python3 services/web/modules/conversion-pilot/worker/test_convert.py
+          /usr/bin/python3 services/web/modules/conversion-pilot/worker/test_handwriting.py
           python3 doc/testing/fixtures/page-routing-132-test.py
+
+      - name: Handwriting reader tests (lines, crossed-out ink, service)
+        run: |
+          pip3 install --quiet numpy==2.5.5 pillow==13.0.0
+          python3 services/web/modules/handwriting-input/recognizer/test_recognizer.py
 
       - name: Unit tests (conversion pilot settings, draft, jobs and routes)
         working-directory: services/web
         run: >
           yarn vitest run --project=Parallel
           modules/conversion-pilot
+
+      - name: Unit tests (container for each PDF to LaTeX conversion)
+        working-directory: services/clsi
+        run: >
+          yarn vitest run --config vitest.config.unit.cjs
+          test/unit/js/PdfToLatexSandbox.test.js
+          test/unit/js/PdfToLatexController.test.js
 
       - name: Frontend tests (PDF to LaTeX review)
         working-directory: services/web
@@ -605,6 +621,8 @@ jobs:
           test/frontend/features/file-tree/util/sanitize-upload-metadata.test.ts
           modules/arxiv-export/test/frontend/arxiv-download.test.tsx
           modules/handwriting-input/test/frontend/insert.test.ts
+          modules/handwriting-input/test/frontend/picture.test.ts
+          modules/handwriting-input/test/frontend/reading-check.test.tsx
           modules/handwriting-input/test/frontend/recognition.test.ts
           modules/paste-table/test/frontend
           modules/bib-tidy/test/frontend
@@ -918,7 +936,7 @@ jobs:
             yarn run cypress:run-ct \
               --browser electron \
               --reporter spec \
-              --spec test/frontend/features/ide-react/components/layout/mobile-history-layout.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pdf-state.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pane-switcher.spec.tsx,test/frontend/components/pdf-preview/pdf-preview.spec.tsx,test/frontend/components/pdf-preview/pdf-preview-hybrid-toolbar.spec.tsx,test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs.spec.tsx,test/frontend/features/source-editor/components/codemirror-editor-spelling-learned-words.spec.tsx,test/frontend/features/file-tree/components/file-tree-filter.spec.tsx,modules/full-project-search/test/frontend/components/full-project-replace.spec.tsx,test/frontend/features/source-editor/components/codemirror-editor-figure-modal.spec.tsx,test/frontend/components/pdf-preview/pdf-compile-file-label.spec.tsx,test/frontend/components/pdf-preview/pdf-follow-cursor.spec.tsx,test/frontend/components/pdf-preview/pdf-save-page-image.spec.tsx,test/frontend/components/pdf-preview/pdf-two-pages.spec.tsx,test/frontend/components/pdf-preview/pdf-bookmarks.spec.tsx,test/frontend/features/file-tree/flows/context-menu.spec.tsx,test/frontend/features/ide-react/components/layout/pdf-below-editor.spec.tsx,test/frontend/components/pdf-preview/presenter-view.spec.tsx \
+              --spec test/frontend/features/ide-react/components/layout/mobile-history-layout.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pdf-state.spec.tsx,test/frontend/features/ide-react/components/layout/mobile-pane-switcher.spec.tsx,test/frontend/components/pdf-preview/pdf-preview.spec.tsx,test/frontend/components/pdf-preview/pdf-preview-hybrid-toolbar.spec.tsx,test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs.spec.tsx,test/frontend/features/source-editor/components/codemirror-editor-spelling-learned-words.spec.tsx,test/frontend/features/file-tree/components/file-tree-filter.spec.tsx,modules/full-project-search/test/frontend/components/full-project-replace.spec.tsx,test/frontend/features/source-editor/components/codemirror-editor-figure-modal.spec.tsx,test/frontend/components/pdf-preview/pdf-compile-file-label.spec.tsx,test/frontend/components/pdf-preview/pdf-follow-cursor.spec.tsx,test/frontend/components/pdf-preview/pdf-save-page-image.spec.tsx,test/frontend/components/pdf-preview/pdf-two-pages.spec.tsx,test/frontend/components/pdf-preview/pdf-bookmarks.spec.tsx,test/frontend/features/file-tree/flows/context-menu.spec.tsx,test/frontend/features/ide-react/components/layout/pdf-below-editor.spec.tsx,test/frontend/components/pdf-preview/presenter-view.spec.tsx,modules/handwriting-input/test/frontend/handwriting-panel.spec.tsx \
               --config retries=0 \
               2>&1 | tee artifacts/cypress.log
           status=${PIPESTATUS[0]}

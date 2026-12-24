@@ -3,351 +3,247 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import Path from 'node:path'
-import {
-  buildDraft,
-  checkRecognisedTex,
-  escapeText,
-} from '../../../app/src/ConversionDraft.mjs'
+import { buildDraft } from '../../../app/src/ConversionDraft.mjs'
 
 const OPTIONS = { fileName: 'notes.pdf', appName: 'IIT Mandi LaTeX' }
+const SIZE = [595, 842]
 
-function textPage(page, text, warnings = []) {
-  return {
-    page,
-    route: 'text',
-    parts: [{ text, box: [72, 72, 500, 100] }],
-    leftOut: [],
-    warnings,
-    preview: { file: `page-${page}.png`, width: 778, height: 1100 },
-  }
-}
-
-function pdf(...pages) {
-  return { ok: true, kind: 'pdf', recognizer: null, pages }
-}
-
-function codes(page) {
-  return page.notices.map(notice => notice.code)
-}
-
-function pdflatex() {
-  try {
-    execFileSync('pdflatex', ['--version'], { stdio: 'ignore' })
-    return true
-  } catch {
-    return false
-  }
-}
-
-describe('escapeText', function () {
-  it("escapes each of LaTeX's special characters", function () {
-    expect(escapeText('\\ { } # $ % & _ ~ ^').tex).to.equal(
-      '\\textbackslash{} \\{ \\} \\# \\$ \\% \\& \\_ \\textasciitilde{} \\textasciicircum{}'
-    )
-  })
-
-  it('turns commands in the text layer into text, never into commands', function () {
-    const { tex } = escapeText('\\input{/etc/passwd} \\write18{rm -rf ~} $x^2$')
-    expect(tex).to.equal(
-      '\\textbackslash{}input\\{/etc/passwd\\} \\textbackslash{}write18\\{rm -rf \\textasciitilde{}\\} \\$x\\textasciicircum{}2\\$'
-    )
-  })
-
-  it('keeps accented Latin letters and common punctuation', function () {
-    const text = 'Café, naïve Größe, Łódź, “quoted” – em—dash… 20 €'
-    expect(escapeText(text)).to.deep.equal({ tex: text, unreadable: 0, unsupported: [] })
-  })
-
-  it('writes maths symbols and Greek letters as maths commands', function () {
-    expect(escapeText('α ≤ β → ∞').tex).to.equal(
-      '\\ensuremath{\\alpha} \\ensuremath{\\le} \\ensuremath{\\beta} \\ensuremath{\\to} \\ensuremath{\\infty}'
-    )
-    expect(escapeText('Α Β Ο').tex).to.equal('A B O')
-    expect(escapeText('5 \u2212 3').tex).to.equal('5 \\ensuremath{-} 3')
-  })
-
-  it('reads ligatures, maths letters, full-width forms and super- and subscripts', function () {
-    expect(escapeText('\ufb01ne').tex).to.equal('fine')
-    expect(escapeText('\u{1d465} \uff21').tex).to.equal('x A')
-    expect(escapeText('x\u00b2 + y\u2074 + a\u2081').tex).to.equal(
-      'x\u00b2 + y\\textsuperscript{4} + a\\textsubscript{1}'
-    )
-  })
-
-  it('drops invisible characters and keeps spacing characters as LaTeX spacing', function () {
-    expect(escapeText('a\u200bb\ufeffc').tex).to.equal('abc')
-    expect(escapeText('10\u00a0km, 5\u2009mm, co\u00adop').tex).to.equal('10~km, 5\\,mm, co\\-op')
-  })
-
-  it('boxes characters it cannot read or typeset and counts them', function () {
-    const result = escapeText('a\ufffdb\ue000c \u2135 \u0126 \u2135')
-    expect(result.tex).to.equal(
-      'a\\unreadable{?}b\\unreadable{?}c \\unreadable{U+2135} \\unreadable{U+0126} \\unreadable{U+2135}'
-    )
-    expect(result.unreadable).to.equal(2)
-    expect(result.unsupported).to.deep.equal(['\u2135', '\u0126'])
-    expect(escapeText('bell\u0007').tex).to.equal('bell\\unreadable{?}')
-  })
-
-  it('keeps lines and paragraph breaks, without trailing space', function () {
-    expect(escapeText('one  \r\ntwo\t2\u2028\n\n\n\nthree\n').tex).to.equal('one\ntwo 2\n\nthree')
-  })
-})
-
-describe('checkRecognisedTex', function () {
-  it.each(['E = mc^2', 'x^{2} + \\frac{a}{b}', '\\int_0^1 \\infty \\, dx', '\\{ a \\}'])(
-    'accepts %j',
-    function (tex) {
-      expect(checkRecognisedTex(tex)).to.equal(null)
-    }
-  )
-
-  it.each([
-    ['', 'empty'],
-    ['  \n ', 'empty'],
-    ['x'.repeat(4001), 'too-long'],
-    ['\\input{secret}', 'forbidden'],
-    ['\\input {secret}', 'forbidden'],
-    ['\\include{secret}', 'forbidden'],
-    ['\\immediate\\write18{id}', 'forbidden'],
-    ['\\def\\x{y}', 'forbidden'],
-    ['\\newcommand{\\x}{y}', 'forbidden'],
-    ['\\catcode`\\@=11', 'forbidden'],
-    ['\\csname x\\endcsname', 'forbidden'],
-    ['x \\] \\input{secret} \\[', 'forbidden'],
-    ['$x$', 'forbidden'],
-    ['^^5cinput', 'forbidden'],
-    ['\\end{document}', 'forbidden'],
-    ['\\usepackage{x}', 'forbidden'],
-    ['{a', 'unbalanced'],
-    ['a}{', 'unbalanced'],
-  ])('refuses %j: %s', function (tex, problem) {
-    expect(checkRecognisedTex(tex)).to.equal(problem)
-  })
-})
+const t = (text, flags = {}) => ({ t: text, ...flags })
+const paragraph = (...runs) => ({ type: 'paragraph', runs: runs.map(run => (typeof run === 'string' ? t(run) : run)) })
+const heading = (level, number, text) => ({ type: 'heading', level, number, runs: [t(text)] })
+const page = (number, blocks, more = {}) => ({ page: number, route: 'text', size: SIZE, columns: 1, blocks, notes: [], ...more })
+const pdf = (...pages) => ({ ok: true, kind: 'pdf', body: 10, pages })
+const build = (...pages) => buildDraft(pdf(...pages), OPTIONS)
+const codes = view => view.notices.map(notice => notice.code)
+/** What stands between \begin{document} and \end{document}, without the comments */
+const body = built =>
+  built.draft
+    .slice(built.draft.indexOf('\\begin{document}') + 16, built.draft.indexOf('\\end{document}'))
+    .replace(/^%.*\n/gm, '')
+    .trim()
 
 describe('buildDraft', function () {
   it('makes a pdfLaTeX document with a marked section for each page', function () {
-    const built = buildDraft(
-      pdf(
-        textPage(1, 'First page: 100% done', [{ code: 'columns', message: 'Page 1 has two columns.' }]),
-        textPage(2, 'Second page')
-      ),
-      OPTIONS
-    )
-    expect(built.available).to.equal(true)
-    expect(built.reason).to.equal(null)
-    expect(built.original).to.equal('original.pdf')
+    const built = build(page(1, [paragraph('First page: 100% done')], { notes: [{ code: 'columns' }] }), page(2, [paragraph('Second page')]))
+    expect(built).to.include({ available: true, reason: null, original: 'original.pdf', engine: 'pdflatex' })
     const lines = built.draft.split('\n')
     expect(lines[0]).to.equal('% Draft LaTeX made by IIT Mandi LaTeX from "notes.pdf" (2 pages).')
     expect(lines).to.include.members([
-      '\\documentclass{article}',
+      '\\documentclass[10pt]{article}',
       '\\usepackage[T1]{fontenc}',
-      '\\newcommand{\\unreadable}[1]{\\fbox{\\texttt{#1}}}',
       '\\begin{document}',
       '% ==== Page 1 of 2 ====',
-      '% Check: Page 1 has two columns.',
       'First page: 100\\% done',
       '% ==== Page 2 of 2 ====',
       'Second page',
       '\\end{document}',
     ])
-    expect(lines.indexOf('% ==== Page 1 of 2 ====')).to.be.below(lines.indexOf('% ==== Page 2 of 2 ===='))
-    expect(built.pages).to.deep.equal([
-      {
-        page: 1,
-        route: 'text',
-        preview: { width: 778, height: 1100 },
-        notices: [{ code: 'columns', page: 1, message: 'Page 1 has two columns.' }],
-      },
-      { page: 2, route: 'text', preview: { width: 778, height: 1100 }, notices: [] },
+    expect(lines.indexOf('First page: 100\\% done')).to.be.below(lines.indexOf('% ==== Page 2 of 2 ===='))
+    expect(built.pages.map(view => [view.page, view.route, codes(view)])).to.deep.equal([
+      [1, 'text', ['columns']],
+      [2, 'text', []],
     ])
   })
 
-  it("replaces the router's character warning with its own, and sorts notices", function () {
-    const built = buildDraft(
-      pdf(
-        textPage(1, 'a\ufffd \u2135', [
-          { code: 'left-out', message: 'Left out: 3' },
-          { code: 'unmapped-characters', message: 'router says' },
-          { code: 'math-as-text', message: 'maths as text' },
+  it('keeps the name of the file inside its comment', function () {
+    const { draft } = buildDraft(pdf(page(1, [paragraph('x')])), { ...OPTIONS, fileName: 'a\n\\input{x}\r\u2028b.pdf' })
+    expect(draft.split('\n').filter(line => line.includes('\\input'))).to.satisfy(lines => lines.every(line => line.startsWith('%')))
+  })
+
+  it('writes headings, and leaves numbers to LaTeX only when it counts the same way', function () {
+    const counted = body(build(page(1, [heading(1, '1', 'One'), heading(2, '1.1', 'Part'), heading(1, '2', 'Two')])))
+    expect(counted).to.contain('\\section{One}').and.contain('\\subsection{Part}').and.contain('\\section{Two}')
+    const other = body(build(page(1, [heading(1, '4', 'Four'), heading(1, '7', 'Seven')])))
+    expect(other).to.contain('\\section*{4').and.contain('\\section*{7')
+  })
+
+  it('writes styles, lists, footnotes, references and code', function () {
+    const text = body(
+      build(
+        page(1, [
+          paragraph('Plain ', t('bold', { b: 1 }), ' ', t('slanted', { i: 1 }), ' ', t('type', { tt: 1 }), t('1', { sup: 1 })),
+          { type: 'item', label: '•', bullet: 1, x: 80, runs: [t('first')] },
+          { type: 'item', label: '•', bullet: 1, x: 80, runs: [t('second')] },
+          paragraph('See [1].'),
+          { type: 'code', lines: ['if x:', '    y = "\\end{verbatim}"'] },
+          { type: 'reference', label: '1', runs: [t('A. Author, Title.')] },
+          { type: 'footnote', mark: '1', runs: [t('A note.')] },
         ])
-      ),
-      OPTIONS
+      )
     )
-    expect(codes(built.pages[0])).to.deep.equal([
-      'math-as-text',
-      'unreadable-characters',
-      'unsupported-characters',
-      'left-out',
-    ])
-    const unsupported = built.pages[0].notices.find(notice => notice.code === 'unsupported-characters')
-    expect(unsupported).to.include({ count: 1, characters: '\u2135' })
+    expect(text).to.contain('Plain \\textbf{bold} \\textit{slanted} \\texttt{type}\\footnote{A note.}')
+    expect(text).to.contain('\\begin{itemize}\n\\item first\n\\item second\n\\end{itemize}')
+    expect(text).to.contain('See \\cite{ref1}.')
+    expect(text).to.contain('\\begin{verbatim}\nif x:\n    y = "\\end {verbatim}"\n\\end{verbatim}')
+    expect(text).to.contain('\\bibitem{ref1} A. Author, Title.')
   })
 
-  it('leaves out a scanned page, says why and offers the page as an image', function () {
-    const built = buildDraft(
-      pdf(textPage(1, 'Typed page'), {
-        page: 2,
-        route: 'ocr',
-        parts: [{ ocr: 1, box: [0, 0, 595, 842], whole: true, status: 'unavailable' }],
-        leftOut: [],
-        warnings: [
-          { code: 'no-text-layer', message: 'no text' },
-          { code: 'low-resolution', message: 'low' },
-          { code: 'blank-page', message: 'blank?' },
-        ],
-        preview: { file: 'page-2.png', width: 778, height: 1100 },
-      }),
-      OPTIONS
+  it('writes a formula as LaTeX only when it was checked, and else shows the original', function () {
+    const good = build(page(1, [{ type: 'equation', box: [100, 200, 300, 240], tex: ['a=b^{2}'], verified: true, number: '1' }]))
+    expect(body(good)).to.contain('a=b^{2}').and.not.contain('includegraphics')
+    const unsure = build(page(3, [{ type: 'equation', box: [100, 200, 300, 240], tex: ['a=b^{2}'], verified: false }]))
+    expect(body(unsure)).to.contain('\\includegraphics[page=3,viewport=100 602 300 642,clip]{original.pdf}')
+    expect(unsure.draft).to.contain('% a=b^{2}') // the reading, as a comment
+    expect(codes(unsure.pages[0])).to.deep.equal(['formula-as-picture'])
+  })
+
+  it('never lets a formula bring in a command that is not on the list', function () {
+    const built = build(
+      page(1, [
+        { type: 'equation', box: [100, 200, 300, 240], tex: ['\\input{/etc/passwd}'], verified: true },
+        paragraph('Inline ', { m: '\\write18{id}', t: 'w18', ok: true }, ' and ', { m: 'x^{2}', t: 'x2', ok: true }),
+      ])
     )
+    expect(built.draft).not.to.match(/\\(input|write)/)
+    expect(body(built)).to.contain('Inline w18 and $x^{2}$')
+    expect(codes(built.pages[0])).to.include.members(['formula-as-picture', 'formula-as-text'])
+  })
+
+  it('writes tables as tabular, or shows them when they could not be read', function () {
+    const rows = [[[t('A')], [t('1 & 2')]], [[t('B')], [t('3')]]]
+    const read = build(page(1, [{ type: 'table', box: [100, 200, 300, 240], rows, ruled: [1], align: ['l', 'r'], caption: [t('Data')], label: { number: '1' } }]))
+    expect(body(read)).to.contain('\\begin{tabular}{lr}').and.contain('A & 1 \\& 2 \\\\\n\\midrule').and.contain('\\caption{Data}')
+    const shown = build(page(1, [{ type: 'table', box: [100, 200, 300, 240], rows: null, caption: [], label: null }]))
+    expect(body(shown)).to.contain('viewport=100 602 300 642')
+  })
+
+  it('shows a page that could not be read as a whole, and says so', function () {
+    const built = build(page(1, [paragraph('Typed')]), page(2, [{ type: 'picture', box: [0, 0, ...SIZE], whole: 1 }], { route: 'picture', notes: [{ code: 'page-as-picture' }] }))
     expect(built.available).to.equal(true)
-    expect(codes(built.pages[1])).to.deep.equal(['page-omitted', 'blank-page'])
-    expect(built.draft).to.contain('% \\includegraphics[page=2,width=\\linewidth]{original.pdf}')
+    expect(body(built)).to.contain('\\includegraphics[page=2,width=\\linewidth')
+    expect(codes(built.pages[1])).to.deep.equal(['page-as-picture'])
   })
 
-  it('leaves out image areas of a mixed page with a count', function () {
+  it('keeps a bracket or a star at the start of a line from being taken as an option', function () {
+    const rows = [[[t('[a]')], [t('1')]], [[t('*b')], [t('2')]], [[t('[c]')], [t('3')]]]
+    const built = build(
+      page(1, [
+        { type: 'heading', level: 0, runs: [t('Title')] },
+        { type: 'author', runs: [t('First author')] },
+        { type: 'author', runs: [t('[Second] author')] },
+        { type: 'item', label: '•', bullet: 1, runs: [t('[x] first')] },
+        { type: 'equation', box: [1, 1, 50, 50], tex: ['[a,b)', '[c,d)'], verified: true },
+        { type: 'table', box: [100, 200, 300, 240], rows, ruled: [], align: ['l', 'r'], caption: [], label: null },
+      ])
+    )
+    expect(built.draft).to.contain('\\\\\n  {}[Second] author').and.contain('\\item {}[x] first').and.contain('\\begin{gathered}[c]\n[a,b)')
+    expect(built.draft).to.contain('\n{}[a] & 1').and.contain('\n{}*b & 2').and.contain('\n{}[c] & 3')
+  })
+
+  it('has nothing to offer for a file of empty pages', function () {
+    expect(build(page(1, [], { route: 'blank', notes: [{ code: 'blank-page' }] }))).to.include({ available: false, reason: 'no-content' })
+  })
+
+  it('puts unsure parts of a scanned line into the line as they are', function () {
+    const cut = { m: '', t: 'V?T=0', cut: [100, 200, 140, 212], width: 40, depth: 2.5 }
+    const built = build(page(1, [paragraph('reduces to ', cut, ' in the interior')], { route: 'ocr', notes: [{ code: 'recognised' }] }))
+    expect(body(built)).to.equal(
+      'reduces to \\raisebox{-2.5pt}{\\includegraphics[page=1,viewport=100 630 140 642,clip,width=40.0pt]{original.pdf}} in the interior'
+    )
+    expect(codes(built.pages[0])).to.deep.equal(['recognised', 'unsure-areas'])
+  })
+
+  it('shows parts of a turned page upright', function () {
+    const built = build(page(1, [{ type: 'figure', box: [100, 200, 140, 400], caption: [], label: null }], { route: 'ocr', turn: 90 }))
+    expect(body(built)).to.contain('clip,angle=90]{original.pdf}')
+    // 45 is not a quarter turn, and is ignored
+    expect(body(build(page(1, [{ type: 'figure', box: [100, 200, 140, 400] }], { turn: 45 })))).not.to.contain('angle')
+  })
+
+  it('cuts parts out of a photo by its width and height', function () {
     const built = buildDraft(
-      pdf({
-        page: 3,
-        route: 'mixed',
-        parts: [
-          { text: 'Before', box: [0, 0, 100, 10] },
-          { ocr: 1, box: [72.4, 200.6, 300, 260], whole: false, status: 'unavailable' },
-          { ocr: 2, box: [72, 300, 300, 360], whole: false, status: 'unavailable' },
-          { text: 'After', box: [0, 400, 100, 410] },
-        ],
-        leftOut: [],
-        warnings: [{ code: 'partial-text-layer', message: 'partial' }],
-        preview: null,
-      }),
+      { ok: true, kind: 'image', format: 'jpeg', body: 10, pages: [page(1, [paragraph('Text'), { type: 'picture', box: [59.5, 84.2, 535.5, 421] }], { route: 'ocr' })] },
       OPTIONS
     )
-    expect(built.pages[0].notices).to.deep.equal([
-      {
-        code: 'areas-omitted',
-        page: 3,
-        count: 2,
-        message:
-          'Page 3 has 2 image area(s) without a text layer. They are left out of the draft; copy them from the original.',
-      },
-    ])
-    expect(built.pages[0].preview).to.equal(null)
-    const body = built.draft.slice(built.draft.indexOf('Before'))
-    expect(body).to.match(/^Before\n\n% \[Area 1 of page 3 is left out: .* at 72,201 to 300,260 pt .*\]\n\n% \[Area 2 .*\n\nAfter\n/)
-  })
-
-  it('has nothing to offer for a photo without a recognizer', function () {
-    const built = buildDraft(
-      {
-        ok: true,
-        kind: 'image',
-        format: 'jpeg',
-        recognizer: null,
-        pages: [
-          {
-            page: 1,
-            route: 'photo',
-            parts: [{ ocr: 1, box: [0, 0, 1200, 1600], whole: true, status: 'unavailable' }],
-            leftOut: [],
-            warnings: [],
-            preview: { file: null, width: 1200, height: 1600 },
-          },
-        ],
-      },
-      OPTIONS
+    expect(built.original).to.equal('original.jpg')
+    expect(body(built)).to.contain(
+      '\\adjustbox{trim={0.1000\\width} {0.5000\\height} {0.1000\\width} {0.1000\\height},clip,width=0.80\\linewidth}{\\includegraphics{original.jpg}}'
     )
-    expect(built).to.include({ available: false, reason: 'needs-recognition', original: 'original.jpg' })
-    expect(codes(built.pages[0])).to.deep.equal(['photo-omitted'])
   })
 
-  it('says when a PDF has no content at all', function () {
-    const built = buildDraft(
-      pdf({ ...textPage(1, '  \n '), warnings: [{ code: 'blank-page', message: 'Page 1 looks blank.' }] }),
-      OPTIONS
+  it('names a page that LaTeX cannot show instead of failing to compile', function () {
+    const built = build(page(2, [{ type: 'figure', box: [100, 200, 300, 240], caption: [], label: null }], { hidden: 1, notes: [{ code: 'cannot-show' }] }))
+    expect(body(built)).to.contain('\\fbox{See page 2 of \\texttt{original.pdf}}').and.not.contain('includegraphics')
+    expect(codes(built.pages[0])).to.deep.equal(['cannot-show'])
+  })
+
+  it('uses XeLaTeX and a font for Hindi, and says so on the first line', function () {
+    const built = build(page(1, [paragraph('जल जीवन का आधार है।')]))
+    expect(built.engine).to.equal('xelatex')
+    expect(built.draft.split('\n')[0]).to.equal('% !TEX program = xelatex')
+    expect(built.draft).to.contain('Noto Serif Devanagari').and.not.contain('fontenc')
+  })
+
+  it('reports handwriting, unreadable characters and what was left out', function () {
+    const built = build(
+      page(1, [paragraph('a\ufffd \u4e2d')], { notes: [{ code: 'left-out', text: '3; Running title' }] }),
+      page(2, [paragraph('by hand')], { route: 'handwriting' })
     )
-    expect(built).to.include({ available: false, reason: 'no-content' })
+    expect(codes(built.pages[0])).to.deep.equal(['unreadable-characters', 'unsupported-characters', 'left-out'])
+    expect(codes(built.pages[1])).to.deep.equal(['handwriting'])
+    expect(built.draft).to.contain('\\newcommand{\\unreadable}')
   })
 
-  function recognisedPhoto(...parts) {
-    return {
-      ok: true,
-      kind: 'image',
-      format: 'png',
-      recognizer: { name: 'stub' },
-      pages: [{ page: 1, route: 'photo', parts, leftOut: [], warnings: [], preview: null }],
+  it.each([
+    ['no pages', { pages: undefined }],
+    ['pages that are not a list', { pages: { length: 4 } }],
+    ['pages without anything', { pages: [null, 7, 'x', {}] }],
+    ['blocks of the wrong kind', { pages: [page('1; rm', [null, 5, { type: 'constructor' }, { type: 'paragraph', runs: 'x' }, { type: 'paragraph', runs: [null, { t: 5 }, { m: {} }] }])] }],
+    ['boxes outside the page', { pages: [page(1, [{ type: 'figure', box: [-1e9, -5, 1e9, 1e9] }, { type: 'figure', box: ['0', 0, 9, NaN] }])] }],
+    ['sizes that are not numbers', { pages: [page(1, [paragraph('x')], { size: ['a}', -1] })], body: '10pt}\\input{x' }],
+    ['numbers with commands in them', { pages: [page(1, [heading(1, '1}\\input{x', 'A'), { type: 'equation', box: [1, 1, 50, 50], tex: ['x'], verified: true, number: '}\\input{x}' }])] }],
+    ['labels with commands in them', { pages: [page(1, [{ type: 'item', label: ']\\input{x}[', runs: [t('a')] }, { type: 'reference', label: '}\\input{x}', runs: [t('b')] }])] }],
+    ['a caption number with commands in it', { pages: [page(1, [{ type: 'figure', box: [1, 1, 50, 50], caption: [t('c')], label: { number: '1}\\input{x' } }])] }],
+    ['notes with line ends', { pages: [page(1, [paragraph('x')], { notes: [{ code: 'left-out', text: 'a\n\\input{x}' }] })] }],
+  ])('survives a forged result: %s', function (_name, forged) {
+    const { draft } = buildDraft({ ok: true, kind: 'pdf', body: 10, ...forged }, OPTIONS)
+    for (const line of draft.split('\n')) {
+      if (!line.startsWith('%')) expect(line).not.to.match(/(?<!\\textbackslash\{\})\\(input|include|write|openin)\b/)
+    }
+    expect(draft.match(/\\begin\{document\}/g)).to.have.length(1)
+    expect(draft.trimEnd().endsWith('\\end{document}')).to.equal(true)
+  })
+
+  function has(command) {
+    try {
+      execFileSync(command, ['--version'], { stdio: 'ignore' })
+      return true
+    } catch {
+      return false
     }
   }
 
-  it("puts a recognizer's answer in a display equation and asks for it to be checked", function () {
-    const built = buildDraft(
-      recognisedPhoto({ ocr: 1, box: [0, 0, 1, 1], whole: true, status: 'recognised', tex: ' a^2 + b^2\n\n= c^2 ' }),
-      OPTIONS
+  it.runIf(has('pdflatex'))('compiles', { timeout: 30_000 }, function () {
+    const everything = build(
+      page(1, [
+        { type: 'heading', level: 0, runs: [t('A title')] },
+        { type: 'author', runs: [t('An author')] },
+        heading(1, '1', 'One & only'),
+        paragraph('\\input{x} ^^5c % # $ {', t('b', { b: 1, i: 1 }), { m: '\\frac{a}{b}', t: 'ab', ok: true }, t('2', { sup: 1 })),
+        { type: 'item', label: 'a)', runs: [t('one')] },
+        { type: 'equation', box: [1, 1, 50, 50], tex: ['a&=b'.replace('&', ''), 'c=d'], verified: true, number: '1' },
+        { type: 'table', box: [1, 1, 50, 50], rows: [[[t('a')], [t('b')]]], ruled: [], align: ['c', 'c'], walls: 1, caption: [t('T')], label: { number: '2' } },
+        { type: 'code', lines: ['x = 1  # \\end{verbatim} é ☃'] },
+        { type: 'footnote', mark: '2', runs: [t('note')] },
+        { type: 'reference', label: '1', runs: [t('ref')] },
+      ])
     )
-    expect(built).to.include({ available: true, original: 'original.png' })
-    expect(built.draft).to.contain('\\[\na^2 + b^2\n= c^2\n\\]')
-    expect(codes(built.pages[0])).to.deep.equal(['recognised'])
-  })
-
-  it("keeps a refused or failed answer out of the document, in comments only", function () {
-    const built = buildDraft(
-      recognisedPhoto(
-        { ocr: 1, box: [0, 0, 1, 1], status: 'recognised', tex: 'x\n\\input{/etc/passwd}\n\u0007' },
-        { ocr: 2, box: [0, 0, 1, 1], status: 'failed', error: 'timed out' },
-        { ocr: 3, box: [0, 0, 1, 1], status: 'recognised', tex: 'y = 1' }
-      ),
-      OPTIONS
+    // Pages turned upright, as wholes and in part
+    const whole = { type: 'picture', box: [0, 0, ...SIZE], whole: 1 }
+    const turned = build(
+      ...[90, 180, 270].map(turn => page(1, [whole, { type: 'figure', box: [100, 200, 140, 400], caption: [], label: null }], { route: 'picture', turn }))
     )
-    expect(codes(built.pages[0])).to.deep.equal(['recognition-failed', 'recognition-rejected', 'recognised'])
-    expect(built.pages[0].notices[0].message).to.contain('timed out')
-    const document = built.draft.split('\n').filter(line => !line.startsWith('%'))
-    expect(document.join('\n')).not.to.contain('\\input')
-    expect(built.draft).to.contain('% \\input{/etc/passwd}')
-    expect(built.draft).not.to.contain('\u0007')
-  })
-
-  it('cannot be broken out of by the file name', function () {
-    const built = buildDraft(pdf(textPage(1, 'x')), {
-      ...OPTIONS,
-      fileName: 'a.pdf\n\\input{/etc/passwd}\r.pdf',
-    })
-    const lines = built.draft.split('\n')
-    expect(lines[0]).to.equal('% Draft LaTeX made by IIT Mandi LaTeX from "a.pdf \\input{/etc/passwd} .pdf" (1 page).')
-    expect(lines.filter(line => line.includes('\\input'))).to.have.length(1)
-  })
-
-  it.runIf(pdflatex())('compiles with pdfLaTeX, whatever the text layer holds', function () {
     const dir = fs.mkdtempSync(Path.join(os.tmpdir(), 'conversion-draft-'))
+    const typeset = file => execFileSync('pdflatex', ['-interaction=nonstopmode', '-halt-on-error', file], { cwd: dir, stdio: 'ignore' })
     try {
-      const nasty =
-        '\\ { } # $ % & _ ~ ^ \\input{x} \\end{document}\n' +
-        'Café Łódź Œuvre ß ŉ Ħ ſ “q” – — … € ™ ‰ • † ¶ § © ® ° ± × ÷ µ ¿ ¡\n' +
-        'α β Γ Δ ≤ ≥ ≠ ≈ ∞ ∑ ∫ √ ∂ ∇ ∈ ⊂ ∪ ∩ → ⇒ ⟨x⟩ ℝ ℕ ℏ ℓ ′ ″ ⋯ \u2212\n' +
-        '\ufb01 \ufb02 \u{1d465} \uff21 x\u2074 a\u2081 \u00a0 \u2009 \u00ad \u200b \ufffd \ue000 \u2135 \u4e2d \u{1f600}\n\n\n'
-      const built = buildDraft(
-        {
-          ...pdf(textPage(1, nasty), {
-            page: 2,
-            route: 'ocr',
-            parts: [{ ocr: 1, box: [0, 0, 595, 842], whole: true, status: 'unavailable' }],
-            leftOut: [],
-            warnings: [{ code: 'stray-text', message: 'A line\nwith a break and a % sign' }],
-            preview: null,
-          }),
-        },
-        { ...OPTIONS, fileName: 'scan_#1 & 100%.pdf' }
-      )
-      fs.writeFileSync(Path.join(dir, 'main.tex'), built.draft)
-      execFileSync(
-        'pdflatex',
-        ['-interaction=nonstopmode', '-halt-on-error', '-no-shell-escape', 'main.tex'],
-        { cwd: dir, stdio: 'pipe', timeout: 60_000 }
-      )
-      const log = fs.readFileSync(Path.join(dir, 'main.log'), 'latin1')
-      expect(log).not.to.match(/^! /m)
-      expect(fs.statSync(Path.join(dir, 'main.pdf')).size).to.be.above(0)
+      fs.writeFileSync(Path.join(dir, 'main.tex'), everything.draft)
+      typeset('main.tex')
+      fs.writeFileSync(Path.join(dir, 'original.tex'), '\\documentclass{article}\\begin{document}Original\\end{document}')
+      typeset('original.tex')
+      fs.writeFileSync(Path.join(dir, 'turned.tex'), turned.draft)
+      typeset('turned.tex')
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
-  }, 60_000)
+  })
 })

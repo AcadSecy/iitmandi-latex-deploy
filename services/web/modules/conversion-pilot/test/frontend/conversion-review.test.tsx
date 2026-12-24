@@ -35,7 +35,6 @@ const JOB: ConversionJob = {
   status: 'done',
   fileName: 'lecture notes.pdf',
   kind: 'pdf',
-  recognizer: false,
   original: 'original.pdf',
   draft: DRAFT,
   pages: [
@@ -53,9 +52,9 @@ const JOB: ConversionJob = {
       preview: { width: 778, height: 1100 },
       notices: [
         {
-          code: 'page-omitted',
+          code: 'recognised',
           page: 2,
-          message: 'Page 2 has no text layer.',
+          message: 'The text of page 2 was read from a picture of the page.',
         },
       ],
     },
@@ -153,7 +152,7 @@ describe('<ConversionReview/>', function () {
     ).to.equal('Page 1 has two columns.')
     expect(
       screen.getByRole('list', { name: 'What to check on page 2' }).textContent
-    ).to.equal('Page 2 has no text layer.')
+    ).to.equal('The text of page 2 was read from a picture of the page.')
     const draft = screen.getByRole('textbox', {
       name: 'LaTeX draft, which you can edit',
     }) as HTMLTextAreaElement
@@ -342,7 +341,6 @@ describe('<ConversionModal/>', function () {
       conversionPilot: {
         maxBytes: 1.5 * 1024 * 1024,
         maxPages: 10,
-        recognition: false,
       },
     })
   })
@@ -374,9 +372,10 @@ describe('<ConversionModal/>', function () {
     fireEvent.click(screen.getByRole('button', { name: 'Convert' }))
   }
 
-  it('says that recognition is not available and what the limits are', function () {
+  it('says what to expect and what the limits are', function () {
     renderModal()
-    screen.getByText(/recognition is not available on/)
+    screen.getByText(/from a PDF, a scan or a photo/)
+    screen.getByText(/Handwriting in English is read too/)
     screen.getByText(/up to 1\.5 MB and 10 pages/)
   })
 
@@ -402,6 +401,53 @@ describe('<ConversionModal/>', function () {
     )
     expect(callsTo(JOB_URL, 'GET')).to.have.length(3)
   })
+
+  it('says how far the conversion is', async function () {
+    const running = (progress: object) => ({
+      job: { id: 'job-1', status: 'running', fileName: 'long.pdf', progress },
+    })
+    fetchMock.post('/conversion-pilot/jobs', running({}))
+    let answer = running({ step: 'reading', done: 2, total: 20 })
+    fetchMock.get(JOB_URL, () => answer)
+    fetchMock.delete(JOB_URL, 204)
+    renderModal()
+    choose(new File([PDF], 'long.pdf'))
+    await screen.findByText('Reading page 3 of 20')
+    answer = running({ step: 'reading', done: 20, total: 20 })
+    await screen.findByText('Reading page 20 of 20')
+    answer = running({ step: 'previews', done: 5, total: 20 })
+    await screen.findByText('Making page previews: 5 of 20')
+    answer = running({ step: 'formulas', done: 0, total: 9 })
+    await screen.findByText('Checking formulas…')
+    // Only that it is converting is announced, not every page
+    expect(screen.getByRole('status').textContent).to.match(/^Converting/)
+  })
+
+  const failures: [string, string, RegExp][] = [
+    ['failed', 'timeout', /took too long/],
+    ['failed', 'memory', /more memory than is allowed/],
+    ['failed', 'output-too-large', /too complex to convert/],
+    ['failed', 'sandbox-unavailable', /cannot be converted right now/],
+    ['failed', 'busy', /Too many files are being converted/],
+    ['failed', 'worker-error', /The conversion failed/],
+    ['refused', 'malformed', /damaged or is not a valid/],
+    ['unavailable', 'no-content', /No text was found/],
+  ]
+  for (const [status, code, message] of failures) {
+    it(`explains ${code}, and lets the user choose another file`, async function () {
+      fetchMock.post('/conversion-pilot/jobs', {
+        job: { id: 'job-1', status: 'running', fileName: 'a.pdf' },
+      })
+      fetchMock.get(JOB_URL, {
+        job: { id: 'job-1', status, fileName: 'a.pdf', code },
+      })
+      renderModal()
+      choose(new File([PDF], 'a.pdf'))
+      await screen.findByText(message)
+      screen.getByText(/Nothing was kept and no project was made/)
+      screen.getByLabelText('PDF or photo to convert')
+    })
+  }
 
   it('discards the job when the dialog is closed during the conversion', async function () {
     fetchMock.post('/conversion-pilot/jobs', {
@@ -478,7 +524,6 @@ describe('<ConversionModal/>', function () {
       conversionPilot: {
         maxBytes: 10 * 1024 * 1024,
         maxPages: 10,
-        recognition: false,
       },
     })
     fetchMock.post(UPLOAD_CHUNK_ENDPOINT, {

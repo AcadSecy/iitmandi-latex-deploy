@@ -37,15 +37,16 @@ export function useConversionMessages() {
           return t('conversion_pilot_error_malformed')
         case 'memory':
           return t('conversion_pilot_error_memory')
+        case 'output-too-large':
+          return t('conversion_pilot_error_too_complex')
         case 'timeout':
-        case 'tool-timeout':
           return t('conversion_pilot_error_timeout')
         case 'in-progress':
           return t('conversion_pilot_error_in_progress')
         case 'busy':
           return t('conversion_pilot_error_busy')
-        case 'needs-recognition':
-          return t('conversion_pilot_error_needs_recognition')
+        case 'sandbox-unavailable':
+          return t('conversion_pilot_error_unavailable')
         case 'no-content':
           return t('conversion_pilot_error_no_content')
         case 'not-found':

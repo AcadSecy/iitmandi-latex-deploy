@@ -1,29 +1,32 @@
-// Runs conversion jobs (#143): one worker process per job, in a scratch
-// directory of its own that is deleted whatever happens.
+// Conversion jobs (#143): each uploaded file is sent to CLSI, which converts it
+// in a container of its own (SandboxClient.mjs), and the draft made from the
+// answer is kept while the user reviews it.
 //
 // - A user has at most one running job; a second upload is refused while it
 //   runs. Starting a new job discards that user's finished one.
 // - At most `maxJobs` jobs run on the server at once.
-// - The worker runs in its own process group. At the timeout, on cancel and on
-//   shutdown it gets SIGTERM, which stops the Poppler tool it is waiting for,
-//   then SIGKILL two seconds later.
-// - A finished job keeps its scratch (the original and page previews) only
-//   while the user reviews it, for `reviewMinutes`. Refused, failed and
-//   unavailable jobs keep nothing.
+// - Cancelling, the timeout and shutdown close the request, which makes CLSI
+//   remove the container.
+// - A job has a scratch directory with the original and the page previews. It
+//   is kept only while the user reviews a finished job, for `reviewMinutes`.
+//   Refused, failed and unavailable jobs keep nothing.
+// - Nothing here reads the uploaded file, and what the container answers is
+//   checked before it is used (WorkerOutput.mjs, ConversionDraft.mjs).
 // - Nothing here creates a project. An accepted draft becomes a project only
 //   through the browser's ZIP upload to /project/new/upload.
 //
 // Jobs live in this process's memory, as Server CE runs one web process.
 
-import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import Path from 'node:path'
 import { buildDraft } from './ConversionDraft.mjs'
+import { SandboxError } from './SandboxClient.mjs'
+import { createOutputReader } from './WorkerOutput.mjs'
 
-const WORKER = Path.join(import.meta.dirname, '../../worker/convert.py')
-const MAX_OUTPUT = 8 * 1024 * 1024
-const KILL_GRACE_MS = 2000
+// CLSI stops the container at the timeout and says so; this is for when it
+// does not answer. Starting and removing a container takes a few seconds.
+const TIMEOUT_MARGIN_MS = 20_000
 const STALE_SCRATCH_MS = 60 * 60 * 1000
 
 // Refusal codes the worker sends; anything else is reported as malformed
@@ -36,7 +39,7 @@ export const REFUSALS = new Set([
   'encrypted',
   'malformed',
   'memory',
-  'tool-timeout',
+  'timeout',
 ])
 
 export class ConversionError extends Error {
@@ -47,51 +50,21 @@ export class ConversionError extends Error {
   }
 }
 
-/** The worker's command line for one job */
-export function workerCommand(settings, input, scratch) {
-  const args = [
-    '-I',
-    '-B',
-    WORKER,
-    input,
-    scratch,
-    '--max-bytes',
-    String(settings.maxBytes),
-    '--max-pages',
-    String(settings.maxPages),
-    '--max-pixels',
-    String(settings.maxPixels),
-    '--memory-mb',
-    String(settings.memoryMb),
-    '--cpu-seconds',
-    String(Math.ceil(settings.timeoutSeconds) + 30),
-  ]
-  if (settings.recognizer) {
-    args.push(
-      '--recognizer',
-      JSON.stringify(settings.recognizer),
-      '--recognizer-memory-mb',
-      String(settings.recognizerMemoryMb)
-    )
-  }
-  return [settings.python, args]
-}
-
 export class ConversionJobManager {
   /**
    * @param {object} options
    * @param {ReturnType<import('./ConversionPilotSettings.mjs').readConversionPilotSettings>} options.settings
    * @param {string} options.scratchRoot
    * @param {string} options.appName
-   * @param {(settings: object, input: string, scratch: string) => [string, string[]]} [options.command]
+   * @param {ReturnType<import('./SandboxClient.mjs').createSandboxClient>} options.convert
    * @param {{ info: Function, warn: Function, error: Function }} [options.logger]
    * @param {() => number} [options.now]
    */
-  constructor({ settings, scratchRoot, appName, command, logger, now }) {
+  constructor({ settings, scratchRoot, appName, convert, logger, now }) {
     this.settings = settings
     this.scratchRoot = scratchRoot
     this.appName = appName
-    this.command = command || workerCommand
+    this.convert = convert
     this.logger = logger || { info() {}, warn() {}, error() {} }
     this.now = now || Date.now
     /** @type {Map<string, any>} */
@@ -145,7 +118,9 @@ export class ConversionJobManager {
       status: 'running',
       createdAt: this.now(),
       dir: null,
-      process: null,
+      abort: null,
+      progress: null,
+      previews: new Map(),
     }
     job.settled = new Promise(resolve => (job.resolveSettled = resolve))
     if (previous) this.#forget(previous)
@@ -161,8 +136,15 @@ export class ConversionJobManager {
         await fs.promises.copyFile(uploadPath, input)
         await fs.promises.rm(uploadPath, { force: true })
       })
-      if (job.discarded) throw new Error('cancelled before the worker started')
-      this.#run(job, input)
+      if (job.discarded) throw new Error('cancelled before the conversion started')
+      const { size } = await fs.promises.stat(input)
+      if (size === 0) {
+        await this.#cleanup(job)
+        Object.assign(job, { status: 'refused', failure: 'malformed', finishedAt: this.now() })
+        job.resolveSettled()
+        return job
+      }
+      this.#run(job, input, size)
     } catch (error) {
       await fs.promises.rm(uploadPath, { force: true })
       this.#forget(job)
@@ -173,102 +155,111 @@ export class ConversionJobManager {
     return job
   }
 
-  #run(job, input) {
-    const [file, args] = this.command(this.settings, input, job.dir)
-    const child = spawn(file, args, {
-      cwd: job.dir,
-      detached: true, // its own process group, so the whole group can be stopped
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        PATH: process.env.PATH || '/usr/local/bin:/usr/bin:/bin',
-        LANG: 'C.UTF-8',
-        HOME: job.dir,
-        TMPDIR: job.dir,
-      },
-    })
-    job.process = child
-    const output = []
-    let outputBytes = 0
-    let errors = ''
-    child.stdout.on('data', chunk => {
-      outputBytes += chunk.length
-      if (outputBytes > MAX_OUTPUT) {
-        this.#stop(job, 'output-too-large')
-      } else {
-        output.push(chunk)
-      }
-    })
-    child.stderr.on('data', chunk => {
-      errors = (errors + chunk.toString('utf8')).slice(-4000)
-    })
+  #run(job, input, bytes) {
+    job.abort = new AbortController()
     job.timer = setTimeout(
       () => this.#stop(job, 'timeout'),
-      this.settings.timeoutSeconds * 1000
+      this.settings.timeoutSeconds * 1000 + TIMEOUT_MARGIN_MS
     )
-    child.on('error', error => {
-      // spawn failed (no Python): 'close' follows
-      errors += String(error)
-    })
-    child.on('close', (code, signal) => {
-      clearTimeout(job.timer)
-      clearTimeout(job.killTimer)
-      job.process = null
-      this.#finish(job, { code, signal, stdout: Buffer.concat(output), stderr: errors })
-        .catch(error => this.logger.error({ err: error, jobId: job.id }, 'conversion job cleanup failed'))
-        .finally(() => job.resolveSettled())
-    })
+    this.#convert(job, input, bytes)
+      .catch(error => {
+        this.logger.error({ err: error, jobId: job.id }, 'conversion job failed')
+        return { status: 'failed', failure: 'worker-error' }
+      })
+      .then(async outcome => {
+        clearTimeout(job.timer)
+        job.abort = null
+        job.finishedAt = this.now()
+        if (job.discarded || outcome.status !== 'done') await this.#cleanup(job)
+        // Last, so that whoever sees the new status finds the files gone or complete
+        Object.assign(job, outcome)
+      })
+      .catch(error =>
+        this.logger.error({ err: error, jobId: job.id }, 'conversion job cleanup failed')
+      )
+      .finally(() => job.resolveSettled())
   }
 
   #stop(job, reason) {
-    if (!job.process || job.stopReason) return
+    if (!job.abort || job.stopReason) return
     job.stopReason = reason
-    const signalGroup = signal => {
-      try {
-        process.kill(-job.process.pid, signal)
-      } catch {}
-    }
-    signalGroup('SIGTERM')
-    job.killTimer = setTimeout(() => job.process && signalGroup('SIGKILL'), KILL_GRACE_MS)
+    job.abort.abort()
   }
 
-  async #finish(job, { code, signal, stdout, stderr }) {
-    job.finishedAt = this.now()
-    if (job.discarded) {
-      await this.#cleanup(job)
-      return
-    }
-    const fail = async (status, failure) => {
-      Object.assign(job, { status, failure })
-      await this.#cleanup(job)
-    }
-    if (job.stopReason === 'timeout') {
-      this.logger.warn({ jobId: job.id }, 'conversion job timed out')
-      return fail('failed', 'timeout')
-    }
-    if (job.stopReason) {
-      return fail('failed', job.stopReason)
-    }
-    let result
+  /** Convert the file. Returns what to set on the job. */
+  async #convert(job, input, bytes) {
+    const failed = failure => ({ status: 'failed', failure })
+    const previewDir = Path.join(job.dir, 'previews')
+    await fs.promises.mkdir(previewDir)
+    const writes = []
+    const reader = createOutputReader({
+      maxPages: this.settings.maxPages,
+      onProgress: progress => (job.progress = progress),
+      onPreview: ({ page, width, height, data }) => {
+        job.previews.set(page, { width, height })
+        const write = fs.promises.writeFile(Path.join(previewDir, `page-${page}.png`), data)
+        write.catch(() => {}) // reported below
+        writes.push(write)
+      },
+    })
+
+    let end
     try {
-      result = JSON.parse(stdout.toString('utf8'))
-    } catch {
-      this.logger.warn({ jobId: job.id, code, signal, stderr }, 'conversion worker failed')
-      return fail('failed', signal === 'SIGKILL' || signal === 'SIGXCPU' ? 'timeout' : 'worker-error')
+      end = await this.convert({
+        path: input,
+        bytes,
+        settings: this.settings,
+        signal: job.abort.signal,
+        onOutput: chunk => reader.write(chunk),
+      })
+    } catch (error) {
+      await Promise.allSettled(writes)
+      if (job.discarded) return failed('cancelled')
+      if (job.stopReason) {
+        this.logger.warn({ jobId: job.id }, 'conversion job got no answer in time')
+        return failed(job.stopReason)
+      }
+      this.logger.error({ err: error, jobId: job.id }, 'conversion job failed')
+      return failed(error instanceof SandboxError && error.code !== 'incomplete' ? error.code : 'worker-error')
+    }
+    await Promise.all(writes)
+    if (job.discarded) return failed('cancelled')
+    if (end.outcome !== 'exited') {
+      this.logger.warn({ jobId: job.id, outcome: end.outcome }, 'conversion job stopped')
+      return failed(['timeout', 'memory', 'output-too-large'].includes(end.outcome) ? end.outcome : 'worker-error')
+    }
+    const result = reader.result()
+    if (!result) {
+      this.logger.warn({ jobId: job.id, exitCode: end.exitCode }, 'conversion worker gave no result')
+      return failed('worker-error')
+    }
+    if (result.ok !== true && result.code === 'unexpected') {
+      this.logger.warn({ jobId: job.id }, 'conversion worker met something unexpected')
+      return failed('worker-error')
     }
     if (result.ok !== true) {
-      return fail('refused', REFUSALS.has(result.code) ? result.code : 'malformed')
+      return {
+        status: 'refused',
+        failure: REFUSALS.has(result.code) ? result.code : 'malformed',
+      }
     }
     const built = buildDraft(result, { fileName: job.fileName, appName: this.appName })
-    job.kind = result.kind
-    job.format = result.kind === 'pdf' ? 'pdf' : result.format
-    job.recognizer = Boolean(result.recognizer && !result.recognizer.failed)
-    job.pages = built.pages
+    const pages = built.pages.map(page => ({
+      ...page,
+      preview: job.previews.get(page.page) ?? null,
+    }))
+    const kind = result.kind === 'image' ? 'image' : 'pdf'
     if (!built.available) {
-      return fail('unavailable', built.reason)
+      return { status: 'unavailable', failure: built.reason, kind, pages }
     }
-    job.draft = built.draft
-    job.original = built.original
-    job.status = 'done'
+    return {
+      status: 'done',
+      kind,
+      format: kind === 'pdf' ? 'pdf' : result.format === 'jpeg' ? 'jpeg' : 'png',
+      pages,
+      draft: built.draft,
+      original: built.original,
+    }
   }
 
   /** The job if it belongs to this user and has not expired */
@@ -278,7 +269,7 @@ export class ConversionJobManager {
     return job && job.userId === userId ? job : null
   }
 
-  /** Cancel or discard a job. Resolves once its process has stopped and its scratch is gone. */
+  /** Cancel or discard a job. Resolves once its container is told to stop and its scratch is gone. */
   async cancel(userId, jobId) {
     const job = this.get(userId, jobId)
     if (!job) return false
@@ -328,7 +319,7 @@ export class ConversionJobManager {
   }
 
   async #remove(job) {
-    if (job.process) {
+    if (job.abort) {
       this.#stop(job, 'cancelled')
       await job.settled
     } else {
@@ -351,11 +342,11 @@ export function jobView(job) {
     status: job.status,
     fileName: job.fileName,
   }
+  if (job.status === 'running' && job.progress) view.progress = job.progress
   if (job.failure) view.code = job.failure
   if (job.kind) view.kind = job.kind
   if (job.status === 'done' || job.status === 'unavailable') {
     view.pages = job.pages
-    view.recognizer = job.recognizer
   }
   if (job.status === 'done') {
     view.draft = job.draft

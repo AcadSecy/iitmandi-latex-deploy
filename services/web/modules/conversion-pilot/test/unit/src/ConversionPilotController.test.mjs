@@ -3,8 +3,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import Path from 'node:path'
 import { Writable } from 'node:stream'
+import { startFakeClsi } from '../fixtures/fake-clsi.mjs'
 
-const FAKE = Path.join(import.meta.dirname, '../fixtures/fake-worker.mjs')
 const MODULE = Path.join(import.meta.dirname, '../../..')
 const WEB = '../../../../../app/src'
 
@@ -44,7 +44,7 @@ function response() {
 }
 
 describe('ConversionPilotController', function () {
-  let controller, jobs, work, uploads, projectCreation, mode
+  let controller, jobs, clsi, work, uploads, projectCreation, mode
 
   beforeEach(async function () {
     work = fs.mkdtempSync(Path.join(os.tmpdir(), 'conversion-controller-'))
@@ -71,17 +71,24 @@ describe('ConversionPilotController', function () {
     vi.doMock(`${WEB}/Features/Project/ProjectCreationHandler.mjs`, () => ({
       default: { promises: projectCreation, ...projectCreation },
     }))
-    const [{ ConversionJobManager }, { readConversionPilotSettings }, { createController }] =
+    const [
+      { ConversionJobManager },
+      { readConversionPilotSettings },
+      { createController },
+      { createSandboxClient },
+    ] =
       await Promise.all([
         import('../../../app/src/ConversionJobManager.mjs'),
         import('../../../app/src/ConversionPilotSettings.mjs'),
         import('../../../app/src/ConversionPilotController.mjs'),
+        import('../../../app/src/SandboxClient.mjs'),
       ])
+    clsi = await startFakeClsi(() => mode)
     jobs = new ConversionJobManager({
       settings: readConversionPilotSettings({}),
       scratchRoot: Path.join(work, 'scratch'),
       appName: 'IIT Mandi LaTeX',
-      command: (_settings, input, scratch) => [process.execPath, [FAKE, mode, input, scratch]],
+      convert: createSandboxClient(clsi.url),
     })
     await jobs.prepare()
     controller = createController(jobs)
@@ -89,6 +96,7 @@ describe('ConversionPilotController', function () {
 
   afterEach(async function () {
     await jobs.shutdown()
+    await clsi.close()
     vi.doUnmock('@overleaf/logger')
     fs.rmSync(work, { recursive: true, force: true })
   })
@@ -148,7 +156,7 @@ describe('ConversionPilotController', function () {
     const { id } = (await startJob()).data.job
     await jobs.get('user-a', id).settled
     const res = await call(controller.getPreview, 'user-a', { jobId: id, page: '1' })
-    expect(res.body.toString()).to.equal('png')
+    expect(res.body.subarray(0, 8).toString('latin1')).to.equal('\x89PNG\r\n\x1a\n')
     expect(res.headers).to.include({
       'Content-Type': 'image/png',
       'X-Content-Type-Options': 'nosniff',
@@ -179,7 +187,7 @@ describe('ConversionPilotController', function () {
     expect(empty.statusCode).to.equal(400)
     expect(empty.data).to.deep.equal({ error: 'no-file' })
 
-    mode = 'sleep'
+    mode = 'hang'
     expect((await startJob()).statusCode).to.equal(200)
     const second = uploaded()
     const refused = await startJob('user-a', second)
@@ -194,7 +202,7 @@ describe('ConversionPilotController', function () {
   })
 
   it('cancels a running job: nothing is kept and no project is made', async function () {
-    mode = 'child'
+    mode = 'hang'
     const { id } = (await startJob()).data.job
     const res = await call(controller.deleteJob, 'user-a', { jobId: id })
     expect(res.statusCode).to.equal(204)

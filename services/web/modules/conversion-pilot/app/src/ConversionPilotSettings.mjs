@@ -8,14 +8,14 @@ const MIB = 1024 * 1024
 
 // name: [default, min, max]
 const NUMBERS = {
-  CONVERSION_PILOT_MAX_MB: [10, 1, 50],
-  CONVERSION_PILOT_MAX_PAGES: [10, 1, 50],
-  CONVERSION_PILOT_MAX_PIXELS: [100_000_000, 1_000_000, 500_000_000],
-  CONVERSION_PILOT_TIMEOUT_SECONDS: [120, 10, 1800],
+  CONVERSION_PILOT_MAX_MB: [20, 1, 50],
+  CONVERSION_PILOT_MAX_PAGES: [50, 1, 200],
+  CONVERSION_PILOT_MAX_PIXELS: [500_000_000, 1_000_000, 2_000_000_000],
+  CONVERSION_PILOT_TIMEOUT_SECONDS: [300, 30, 1800],
   CONVERSION_PILOT_MAX_JOBS: [2, 1, 16],
-  CONVERSION_PILOT_MEMORY_MB: [1024, 256, 16384],
+  CONVERSION_PILOT_MEMORY_MB: [1536, 768, 16384],
+  CONVERSION_PILOT_CPUS: [2, 1, 8],
   CONVERSION_PILOT_REVIEW_MINUTES: [30, 5, 1440],
-  CONVERSION_PILOT_RECOGNIZER_MEMORY_MB: [4096, 256, 65536],
 }
 
 /**
@@ -39,27 +39,9 @@ export function readConversionPilotSettings(env, options = {}) {
   // original inside it, so the original must leave room under that limit.
   if (options.maxUploadSize && maxBytes > options.maxUploadSize - MIB) {
     maxBytes = Math.max(MIB, options.maxUploadSize - MIB)
-    warn(
-      `CONVERSION_PILOT_MAX_MB is lowered to ${(maxBytes / MIB).toFixed(1)} MiB to stay 1 MiB under MAX_UPLOAD_SIZE`
-    )
-  }
-
-  let recognizer = null
-  const command = env.CONVERSION_PILOT_RECOGNIZER?.trim()
-  if (command) {
-    try {
-      const argv = JSON.parse(command)
-      if (
-        Array.isArray(argv) &&
-        argv.length > 0 &&
-        argv.every(part => typeof part === 'string' && part.length > 0)
-      ) {
-        recognizer = argv
-      }
-    } catch {}
-    if (!recognizer) {
+    if (env.CONVERSION_PILOT_MAX_MB?.trim()) {
       warn(
-        'CONVERSION_PILOT_RECOGNIZER must be a JSON list of strings, such as ["/opt/recognizer/run", "--threads", "2"]; recognition stays unavailable'
+        `CONVERSION_PILOT_MAX_MB is lowered to ${(maxBytes / MIB).toFixed(1)} MiB to stay 1 MiB under MAX_UPLOAD_SIZE`
       )
     }
   }
@@ -73,9 +55,9 @@ export function readConversionPilotSettings(env, options = {}) {
     maxJobs: number('CONVERSION_PILOT_MAX_JOBS'),
     memoryMb: number('CONVERSION_PILOT_MEMORY_MB'),
     reviewMinutes: number('CONVERSION_PILOT_REVIEW_MINUTES'),
-    recognizer,
-    recognizerMemoryMb: number('CONVERSION_PILOT_RECOGNIZER_MEMORY_MB'),
-    python: env.CONVERSION_PILOT_PYTHON?.trim() || 'python3',
+    cpus: number('CONVERSION_PILOT_CPUS'),
+    // What the container may print: a preview of each page and the result
+    maxOutputMb: 256,
   }
 }
 
@@ -84,6 +66,5 @@ export function publicSettings(settings) {
   return {
     maxBytes: settings.maxBytes,
     maxPages: settings.maxPages,
-    recognition: Boolean(settings.recognizer),
   }
 }

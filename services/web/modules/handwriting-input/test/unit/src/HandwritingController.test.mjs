@@ -75,7 +75,88 @@ describe('HandwritingController', function () {
     expect(JSON.parse(ctx.res.body)).to.deep.equal({
       latex: '\\frac{a}{b}',
       confidence: 0.8,
+      unsure: [],
+      others: [],
     })
+  })
+
+  it('passes on what is doubtful and the other readings', async function (ctx) {
+    ctx.fetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        latex: 'x^{2}',
+        confidence: 0.4,
+        unsure: [
+          [0, 1],
+          [3, 4],
+        ],
+        others: ['X^{2}', '', 7, 'a', 'b', 'c', 'd'],
+      }),
+    })
+    await ctx.Controller.recognize(ctx.req, ctx.res)
+    expect(JSON.parse(ctx.res.body)).to.deep.equal({
+      latex: 'x^{2}',
+      confidence: 0.4,
+      unsure: [
+        [0, 1],
+        [3, 4],
+      ],
+      others: ['X^{2}', 'a', 'b', 'c'],
+    })
+  })
+
+  it('drops doubtful parts that lie outside the LaTeX', async function (ctx) {
+    ctx.fetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        latex: 'xy',
+        unsure: [[1, 1], [0, 1], [0, 2], [1, 9], ['1', 2], [1, 2, 3], null],
+      }),
+    })
+    await ctx.Controller.recognize(ctx.req, ctx.res)
+    expect(JSON.parse(ctx.res.body).unsure).to.deep.equal([[0, 1]])
+  })
+
+  it('passes on the pixels of a photo', async function (ctx) {
+    const picture = {
+      width: 20,
+      height: 10,
+      pixels: Buffer.alloc(200, 255).toString('base64'),
+    }
+    ctx.req.body = { picture: { ...picture, name: 'drop me' } }
+    ctx.fetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({ latex: 'x' }),
+    })
+    await ctx.Controller.recognize(ctx.req, ctx.res)
+    expect(JSON.parse(ctx.fetch.mock.calls[0][1].body)).to.deep.equal({
+      picture,
+    })
+    expect(JSON.parse(ctx.res.body).latex).to.equal('x')
+  })
+
+  it('refuses a picture whose size and pixels do not agree', async function (ctx) {
+    const pixels = Buffer.alloc(200).toString('base64')
+    for (const picture of [
+      null,
+      { width: 20, height: 10 },
+      { width: 20, height: 11, pixels },
+      { width: 20.5, height: 10, pixels },
+      { width: 5, height: 40, pixels },
+      { width: 4000, height: 4000, pixels },
+      { width: 20, height: 10, pixels: '*'.repeat(268) },
+    ]) {
+      ctx.req.body = { picture }
+      await ctx.Controller.recognize(ctx.req, ctx.res)
+      expect(ctx.res.statusCode).to.equal(400)
+    }
+    ctx.req.body = {
+      strokes: STROKES,
+      picture: { width: 20, height: 10, pixels },
+    }
+    await ctx.Controller.recognize(ctx.req, ctx.res)
+    expect(ctx.res.statusCode).to.equal(400)
+    expect(ctx.fetch).not.toHaveBeenCalled()
   })
 
   it('returns 504 when the recognizer times out', async function (ctx) {

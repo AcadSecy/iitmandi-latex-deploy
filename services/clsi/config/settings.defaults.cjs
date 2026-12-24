@@ -51,6 +51,15 @@ module.exports = {
   enablePng2pdfConversions: process.env.ENABLE_PNG2PDF_CONVERSIONS === 'true',
   png2pdfMinFileSizeBytes:
     parseInt(process.env.PNG2PDF_MIN_FILE_SIZE_BYTES, 10) || 1024 * 1024,
+  // PDF to LaTeX: each file is read in a container of its own
+  // (PdfToLatexSandbox.js), made from this image, which holds the worker. In
+  // deploy/server it is the app's own image. Without it nothing is converted.
+  pdfToLatex: {
+    image: process.env.CONVERSION_PILOT_IMAGE,
+    worker:
+      '/overleaf/services/web/modules/conversion-pilot/worker/convert.py',
+    maxContainers: parseInt(process.env.CONVERSION_PILOT_MAX_JOBS, 10) || 2,
+  },
   maxUploadSize: 50 * 1024 * 1024,
   preciousFilePattern: process.env.PRECIOUS_FILE_PATTERN || '',
 

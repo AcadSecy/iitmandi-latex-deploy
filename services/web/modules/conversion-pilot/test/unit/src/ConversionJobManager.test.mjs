@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import Path from 'node:path'
@@ -7,34 +6,10 @@ import {
   ConversionError,
   ConversionJobManager,
   jobView,
-  workerCommand,
 } from '../../../app/src/ConversionJobManager.mjs'
 import { readConversionPilotSettings } from '../../../app/src/ConversionPilotSettings.mjs'
-
-const FAKE = Path.join(import.meta.dirname, '../fixtures/fake-worker.mjs')
-const WORKER_DIR = Path.join(import.meta.dirname, '../../../worker')
-const FIXTURES = Path.join(import.meta.dirname, '../../../../../../../doc/testing/fixtures/recognition-105')
-
-function has(command, args = ['-v']) {
-  try {
-    execFileSync(command, args, { stdio: 'ignore' })
-    return true
-  } catch {
-    return false
-  }
-}
-const REAL_WORKER = has('python3', ['--version']) && has('pdftotext') && fs.existsSync(FIXTURES)
-
-function alive(pid) {
-  try {
-    process.kill(pid, 0)
-  } catch {
-    return false
-  }
-  // a zombie is dead but not yet reaped
-  const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8')
-  return stat.split(') ')[1]?.[0] !== 'Z'
-}
+import { createSandboxClient } from '../../../app/src/SandboxClient.mjs'
+import { startFakeClsi } from '../fixtures/fake-clsi.mjs'
 
 async function waitFor(check, ms = 5000) {
   const deadline = Date.now() + ms
@@ -45,25 +20,19 @@ async function waitFor(check, ms = 5000) {
 }
 
 describe('ConversionJobManager', function () {
-  let work, scratchRoot, uploads, manager, now
-
-  function settings(overrides = {}) {
-    return { ...readConversionPilotSettings({}), ...overrides }
-  }
+  let work, scratchRoot, uploads, manager, clsi, now, logged
 
   async function makeManager(mode, overrides = {}) {
+    clsi = await startFakeClsi(mode)
+    logged = []
+    const log = (fields, message) => logged.push({ ...fields, message })
     manager = new ConversionJobManager({
-      settings: settings(overrides),
+      settings: { ...readConversionPilotSettings({}), ...overrides },
       scratchRoot,
       appName: 'IIT Mandi LaTeX',
       now: () => now,
-      command:
-        mode === 'real'
-          ? workerCommand
-          : (_settings, input, scratch) => [
-              process.execPath,
-              [FAKE, mode, input, scratch],
-            ],
+      convert: createSandboxClient(clsi.url),
+      logger: { info: log, warn: log, error: log },
     })
     await manager.prepare()
     return manager
@@ -94,7 +63,8 @@ describe('ConversionJobManager', function () {
 
   afterEach(async function () {
     await manager?.shutdown()
-    manager = null
+    await clsi?.close()
+    manager = clsi = null
     fs.rmSync(work, { recursive: true, force: true })
   })
 
@@ -107,19 +77,37 @@ describe('ConversionJobManager', function () {
     await job.settled
 
     expect(job.status).to.equal('done')
-    expect(fs.readFileSync(Path.join(job.dir, 'seen-input'), 'utf8')).to.equal('synthetic input')
+    expect(clsi.requests[0].body.toString()).to.equal('synthetic input')
     expect(job.draft).to.contain('50\\% of x\\_1 \\& \\{y\\}.')
     expect(job.original).to.equal('original.pdf')
-    expect(fs.existsSync(manager.previewPath(job, 1))).to.equal(true)
+    expect(fs.readFileSync(manager.previewPath(job, 1)).subarray(1, 4).toString()).to.equal('PNG')
     expect(manager.previewPath(job, 2)).to.equal(null)
     const view = jobView(job)
     expect(view).to.include({ status: 'done', fileName: 'notes.pdf', kind: 'pdf' })
+    expect(view.pages[0].preview).to.deep.equal({ width: 77, height: 110 })
     expect(view.pages[0].notices.map(notice => notice.code)).to.deep.equal(['columns'])
-    expect(view).not.to.have.property('dir')
+    expect(view).not.to.have.any.keys('dir', 'progress', 'abort')
 
     expect(await manager.cancel('user-a', job.id)).to.equal(true)
     expect(scratchEntries()).to.deep.equal([])
     expect(manager.get('user-a', job.id)).to.equal(null)
+  })
+
+  it('sends the size and every limit to CLSI', async function () {
+    await makeManager('text', { timeoutSeconds: 60, maxPages: 7 })
+    await (await start('user-a', upload('12345'))).settled
+    const [{ url, headers, method }] = clsi.requests
+    expect(method).to.equal('POST')
+    expect(url.pathname).to.equal('/convert/pdf-to-latex')
+    expect(headers['content-length']).to.equal('5')
+    expect(Object.fromEntries(url.searchParams)).to.deep.equal({
+      timeoutSeconds: '60',
+      memoryMb: '1536',
+      cpus: '2',
+      maxPages: '7',
+      maxPixels: '500000000',
+      maxOutputMb: '256',
+    })
   })
 
   it('keeps each job to its owner', async function () {
@@ -131,8 +119,20 @@ describe('ConversionJobManager', function () {
     expect(manager.get('user-a', job.id)).to.equal(job)
   })
 
+  it('says how far a running job is', async function () {
+    await makeManager('hang')
+    const job = await start()
+    await waitFor(() => job.progress)
+    expect(jobView(job)).to.deep.equal({
+      id: job.id,
+      status: 'running',
+      fileName: 'notes.pdf',
+      progress: { step: 'reading', done: 2, total: 7 },
+    })
+  })
+
   it('runs one job per user and refuses a second upload while it runs', async function () {
-    await makeManager('sleep', { maxJobs: 2 })
+    await makeManager('hang', { maxJobs: 2 })
     const first = await start('user-a')
     const second = upload()
     const refused = await start('user-a', second).catch(error => error)
@@ -164,51 +164,49 @@ describe('ConversionJobManager', function () {
     expect(manager.get('user-a', second.id).status).to.equal('done')
   })
 
-  it('cancels a running job: the whole process group stops and the scratch is deleted', async function () {
-    await makeManager('child')
+  it('cancels a running job: the request is closed, which stops the container, and the scratch is deleted', async function () {
+    await makeManager('hang')
     const job = await start()
-    const pidFile = Path.join(job.dir, 'child.pid')
-    await waitFor(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, 'utf8'))
-    const child = Number(fs.readFileSync(pidFile, 'utf8'))
-    expect(alive(child)).to.equal(true)
-
+    await waitFor(() => job.progress)
+    expect(clsi.requests[0].closed).to.equal(false)
     expect(await manager.cancel('user-a', job.id)).to.equal(true)
-    await waitFor(() => !alive(child))
+    await waitFor(() => clsi.requests[0].closed)
     expect(scratchEntries()).to.deep.equal([])
     expect(manager.get('user-a', job.id)).to.equal(null)
     expect(manager.running()).to.equal(0)
   })
 
-  it('stops a job at its timeout, deletes its scratch and says why', async function () {
-    await makeManager('sleep', { timeoutSeconds: 0.3 })
+  it('gives up on a CLSI that does not answer in time', async function () {
+    await makeManager('hang', { timeoutSeconds: -19.7 }) // and 20 seconds of margin
     const job = await start()
     await job.settled
-    expect(job.status).to.equal('failed')
     expect(jobView(job)).to.include({ status: 'failed', code: 'timeout' })
+    await waitFor(() => clsi.requests[0].closed)
     expect(scratchEntries()).to.deep.equal([])
-    // the user can start again
-    expect(manager.running()).to.equal(0)
+    expect(manager.running()).to.equal(0) // the user can start again
   })
-
-  it('kills a worker that ignores SIGTERM two seconds later', async function () {
-    await makeManager('stubborn', { timeoutSeconds: 0.3 })
-    const job = await start()
-    const started = Date.now()
-    await job.settled
-    expect(Date.now() - started).to.be.within(2000, 6000)
-    expect(job.status).to.equal('failed')
-    expect(job.failure).to.equal('timeout')
-    expect(scratchEntries()).to.deep.equal([])
-  }, 10_000)
 
   it.each([
     ['refuse:encrypted', 'refused', 'encrypted'],
     ['refuse:malformed', 'refused', 'malformed'],
     ['refuse:too-many-pages', 'refused', 'too-many-pages'],
+    ['refuse:timeout', 'refused', 'timeout'],
     ['refuse:something-new', 'refused', 'malformed'],
+    ['refuse:unexpected', 'failed', 'worker-error'],
+    ['outcome:timeout', 'failed', 'timeout'],
+    ['outcome:memory', 'failed', 'memory'],
+    ['outcome:output-too-large', 'failed', 'output-too-large'],
+    ['outcome:failed', 'failed', 'worker-error'],
+    ['outcome:nonsense', 'failed', 'worker-error'],
     ['garbage', 'failed', 'worker-error'],
-    ['flood', 'failed', 'output-too-large'],
-    ['scan', 'unavailable', 'needs-recognition'],
+    ['no-result', 'failed', 'worker-error'],
+    ['forged-preview', 'failed', 'worker-error'],
+    ['cut-off', 'failed', 'worker-error'],
+    ['not-frames', 'failed', 'worker-error'],
+    ['broken', 'failed', 'worker-error'],
+    ['busy', 'failed', 'busy'],
+    ['sandbox-unavailable', 'failed', 'sandbox-unavailable'],
+    ['blank', 'unavailable', 'no-content'],
   ])('%s ends as %s (%s) and keeps no scratch', async function (mode, status, code) {
     await makeManager(mode)
     const job = await start()
@@ -218,13 +216,31 @@ describe('ConversionJobManager', function () {
     expect(scratchEntries()).to.deep.equal([])
   })
 
-  it('shows a photo only once a recognizer has read it', async function () {
+  it('refuses an empty file without sending it', async function () {
+    await makeManager('text')
+    const job = await start('user-a', upload(''))
+    await job.settled
+    expect(jobView(job)).to.include({ status: 'refused', code: 'malformed' })
+    expect(clsi.requests).to.have.length(0)
+    expect(scratchEntries()).to.deep.equal([])
+  })
+
+  it('fails without another way to convert when CLSI is not there', async function () {
+    await makeManager('text')
+    await clsi.close()
+    const job = await start()
+    await job.settled
+    expect(jobView(job)).to.include({ status: 'failed', code: 'worker-error' })
+    expect(scratchEntries()).to.deep.equal([])
+  })
+
+  it('shows a photo as it was uploaded', async function () {
     await makeManager('photo')
     const job = await start()
     await job.settled
     expect(job.status).to.equal('done')
+    expect(job.format).to.equal('jpeg')
     expect(job.original).to.equal('original.jpg')
-    expect(job.draft).to.contain('\\[\nE = mc^2\n\\]')
     expect(manager.originalPath(job)).to.equal(Path.join(job.dir, 'input'))
     expect(manager.previewPath(job, 1)).to.equal(null)
   })
@@ -250,116 +266,20 @@ describe('ConversionJobManager', function () {
   })
 
   it('stops every job on shutdown', async function () {
-    await makeManager('sleep')
+    await makeManager('hang')
     await start('user-a')
     await start('user-b')
+    await waitFor(() => clsi.requests.length === 2)
     await manager.shutdown()
+    await waitFor(() => clsi.requests.every(request => request.closed))
     expect(scratchEntries()).to.deep.equal([])
     expect(manager.running()).to.equal(0)
   })
 
-  it('passes the limits to the worker', function () {
-    const [python, args] = workerCommand(
-      settings({ recognizer: ['/opt/recognizer', '--threads', '2'] }),
-      '/scratch/input',
-      '/scratch'
-    )
-    expect(python).to.equal('python3')
-    expect(args.slice(0, 2)).to.deep.equal(['-I', '-B'])
-    expect(args).to.include.members(['--max-bytes', String(10 * 1024 * 1024), '--max-pages', '10'])
-    expect(args[args.indexOf('--recognizer') + 1]).to.equal('["/opt/recognizer","--threads","2"]')
-    expect(args[args.indexOf('--cpu-seconds') + 1]).to.equal('150')
-  })
-
-  describe.runIf(REAL_WORKER)('with the real worker, Python and Poppler', function () {
-    function pythonPdf(path, encrypt) {
-      execFileSync('python3', [
-        '-I',
-        '-c',
-        'import sys; sys.path.insert(0, sys.argv[1]); import test_convert; ' +
-          'test_convert.make_pdf(sys.argv[2], ["Synthetic page for the job manager."], ' +
-          'encrypt=(sys.argv[3], "owner") if sys.argv[3] != "-" else None)',
-        WORKER_DIR,
-        path,
-        encrypt ?? '-',
-      ])
-      return path
-    }
-
-    it('converts the two-column fixture', async function () {
-      await makeManager('real')
-      const path = upload()
-      fs.copyFileSync(Path.join(FIXTURES, 'two-column.pdf'), path)
-      const job = await start('user-a', path)
-      await job.settled
-      expect(job.status).to.equal('done')
-      expect(job.draft).to.contain('\\begin{document}')
-      expect(job.draft).to.contain('% ==== Page 1 of 1 ====')
-      expect(job.pages[0].notices.map(notice => notice.code)).to.include('columns')
-      expect(fs.existsSync(manager.previewPath(job, 1))).to.equal(true)
-    }, 30_000)
-
-    it('refuses encrypted and malformed PDFs with their own codes', async function () {
-      await makeManager('real')
-      for (const [content, code] of [
-        [pythonPdf(Path.join(work, 'locked.pdf'), 'secret'), 'encrypted'],
-        [pythonPdf(Path.join(work, 'owner-only.pdf'), ''), 'encrypted'],
-        ['%PDF-1.4\nnot really a PDF', 'malformed'],
-        ['<html>not a PDF</html>', 'unsupported-type'],
-      ]) {
-        const path = upload()
-        if (content.startsWith('/')) fs.copyFileSync(content, path)
-        else fs.writeFileSync(path, content)
-        const job = await start('user-a', path)
-        await job.settled
-        expect(jobView(job)).to.include({ status: 'refused', code })
-        expect(scratchEntries()).to.deep.equal([])
-      }
-    }, 30_000)
-
-    it('leaves the scanned fixture unavailable without a recognizer', async function () {
-      await makeManager('real')
-      const path = upload()
-      fs.copyFileSync(Path.join(FIXTURES, 'phone-photo.jpg'), path)
-      const job = await start('user-a', path)
-      await job.settled
-      expect(jobView(job)).to.include({ status: 'unavailable', code: 'needs-recognition' })
-      expect(job.pages[0].notices.map(notice => notice.code)).to.deep.equal(['photo-omitted'])
-      expect(scratchEntries()).to.deep.equal([])
-    }, 30_000)
-
-    it('times out the real worker without leaving processes or scratch', async function () {
-      await makeManager('real', { timeoutSeconds: 0.2 })
-      const path = upload()
-      fs.copyFileSync(Path.join(FIXTURES, 'mixed-scan.pdf'), path)
-      const job = await start('user-a', path)
-      const pid = job.process.pid
-      await job.settled
-      expect(jobView(job)).to.include({ status: 'failed', code: 'timeout' })
-      expect(alive(pid)).to.equal(false)
-      const left = execFileSync('ps', ['-eo', 'pgid=,args='], { encoding: 'utf8' })
-        .split('\n')
-        .filter(line => line.includes(job.id) || line.includes(scratchRoot))
-      expect(left).to.deep.equal([])
-      expect(scratchEntries()).to.deep.equal([])
-    }, 30_000)
-
-    it('cancels the real worker while a Poppler tool runs, leaving no processes or scratch', async function () {
-      await makeManager('real')
-      const path = upload()
-      fs.copyFileSync(Path.join(FIXTURES, 'mixed-scan.pdf'), path)
-      const job = await start('user-a', path)
-      const dir = job.dir
-      const processes = () =>
-        execFileSync('ps', ['-eo', 'args='], { encoding: 'utf8' })
-          .split('\n')
-          .filter(line => line.includes(dir))
-      // Poppler's tools run in process groups of their own, under the worker
-      await waitFor(() => processes().some(line => /^pdf\w+ /.test(line)))
-      expect(await manager.cancel('user-a', job.id)).to.equal(true)
-      expect(manager.get('user-a', job.id)).to.equal(null)
-      expect(processes()).to.deep.equal([])
-      expect(scratchEntries()).to.deep.equal([])
-    }, 30_000)
+  it('never logs the name or the content of a file', async function () {
+    await makeManager('garbage')
+    await (await start()).settled
+    expect(logged.length).to.be.greaterThan(0)
+    expect(JSON.stringify(logged)).not.to.contain('notes.pdf')
   })
 })

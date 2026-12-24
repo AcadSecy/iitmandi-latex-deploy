@@ -465,13 +465,19 @@ block content
 							li
 								strong Handwriting to LaTeX
 								|
-								| in the editor toolbar of a LaTeX file opens a panel. Write one formula with a pen, finger or mouse. After a short pause the panel shows the LaTeX it recognized and a typeset preview.
+								| in the editor toolbar of a LaTeX file opens a panel. Write a formula, or a few lines of working under each other, with a pen, finger or mouse. After a short pause the panel shows the LaTeX it recognized and a typeset preview. To remove a symbol, scribble over it.
 							li
-								| The recognized LaTeX can be wrong, especially for similar-looking symbols. Check the preview and correct the LaTeX field before inserting. If the preview cannot show the formula, Insert stays off until you fix it.
+								strong Photo
+								|
+								| in the same panel reads a formula from a photo or scan of your notes. Choose the picture and drag a box around the formula. The picture stays in your browser: only the part in the box is sent, to this server, and it is not kept.
+							li
+								| The recognized LaTeX can be wrong, about one formula in four, especially for similar-looking symbols. Symbols it is not sure of are marked, with other possible readings below, but a wrong symbol is not always marked. Compare the preview with what you wrote and correct the LaTeX field before inserting. If the preview cannot show the formula, Insert stays off until you fix it.
+							li
+								| It reads mathematics only, not ordinary sentences in any language.
 							li
 								strong Insert
 								|
-								| puts the LaTeX at the cursor, replacing any selected text. In the text of a LaTeX file it adds #[code \( \)] around the formula; inside math, such as between #[code $ $] or in an #[code equation] environment, it does not. One Undo removes it. Copy puts it on the clipboard instead.
+								| puts the LaTeX at the cursor, replacing any selected text. In the text of a LaTeX file it adds #[code \( \)] around the formula; inside math, such as between #[code $ $] or in an #[code equation] environment, it does not. One Undo removes it. Copy puts it on the clipboard instead. Several lines of working need #[code \usepackage{amsmath}] in the document.
 							li
 								| You can also type LaTeX in the field without writing anything. The panel only opens in projects you can edit.
 
