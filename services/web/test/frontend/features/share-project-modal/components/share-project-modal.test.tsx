@@ -660,6 +660,26 @@ describe('<ShareProjectModal/>', function () {
     )
   })
 
+  it('offers to load the share link again when that failed', async function () {
+    fetchMock.getOnce('express:/project/:projectId/tokens', 500)
+    renderWithEditorContext(
+      <ShareProjectModal {...modalProps} />,
+      createContextProps({ publicAccessLevel: 'tokenBased' })
+    )
+    const [button] = await screen.findAllByRole('button', {
+      name: 'Please try again',
+    })
+    expect(screen.queryByText('Loading…')).to.equal(null)
+
+    fetchMock.removeRoutes()
+    fetchMock.get('express:/project/:projectId/tokens', {
+      readOnly: 'readonlytoken',
+      readOnlyHashPrefix: 'abc123',
+    })
+    fireEvent.click(button)
+    await screen.findByText(/\/read\/readonlytoken#abc123$/)
+  })
+
   it('removes a member from the project', async function () {
     fetchMock.get(`/project/${shareModalProjectDefaults._id}/tokens`, {})
     fetchMock.deleteOnce('express:/project/:projectId/users/:userId', 204)

@@ -152,7 +152,9 @@ function PrivateSharing({
 // Another generation loads the links again
 function useProjectTokens(generation = 0, onReloadError?: () => void) {
   const { projectId } = useProjectContext()
-  const fetchKey = `${projectId}:${generation}`
+  const [attempt, setAttempt] = useState(0)
+  const [failedFor, setFailedFor] = useState<string | null>(null)
+  const fetchKey = `${projectId}:${generation}:${attempt}`
   const [state, setState] = useState<{
     tokens: Tokens | null
     loadedFor: string | null
@@ -168,8 +170,11 @@ function useProjectTokens(generation = 0, onReloadError?: () => void) {
       })
       .catch(err => {
         debugConsole.error(err)
-        if (!controller.signal.aborted && generation > 0) {
-          onReloadError?.()
+        if (!controller.signal.aborted) {
+          setFailedFor(fetchKey)
+          if (generation > 0) {
+            onReloadError?.()
+          }
         }
       })
 
@@ -180,6 +185,11 @@ function useProjectTokens(generation = 0, onReloadError?: () => void) {
   return {
     tokens: isLoaded ? state.tokens : null,
     isLoaded,
+    // only when the links could not be loaded
+    retry:
+      failedFor === fetchKey
+        ? () => setAttempt(current => current + 1)
+        : undefined,
   }
 }
 
@@ -201,7 +211,10 @@ function TokenBasedSharing({
     () => setError('generic_something_went_wrong'),
     [setError]
   )
-  const { tokens, isLoaded } = useProjectTokens(generation, onReloadError)
+  const { tokens, isLoaded, retry } = useProjectTokens(
+    generation,
+    onReloadError
+  )
 
   return (
     <OLRow className="public-access-level">
@@ -232,8 +245,8 @@ function TokenBasedSharing({
       </OLCol>
       {showLinks && (
         <OLCol xs={12} className="access-token-display-area">
-          <AccessTokenEditDisplayArea tokens={tokens} />
-          <AccessTokenViewDisplayArea tokens={tokens} />
+          <AccessTokenEditDisplayArea tokens={tokens} retry={retry} />
+          <AccessTokenViewDisplayArea tokens={tokens} retry={retry} />
           <RenewLinks
             isNewLinkReady={isLoaded}
             onRenewed={() => setGeneration(current => current + 1)}
@@ -362,25 +375,25 @@ function LegacySharing({
 }
 
 export function ReadAndWriteTokenLinks() {
-  const { tokens } = useProjectTokens()
+  const { tokens, retry } = useProjectTokens()
 
   return (
     <OLRow className="public-access-level">
       <OLCol className="access-token-display-area">
-        <AccessTokenEditDisplayArea tokens={tokens} />
-        <AccessTokenViewDisplayArea tokens={tokens} />
+        <AccessTokenEditDisplayArea tokens={tokens} retry={retry} />
+        <AccessTokenViewDisplayArea tokens={tokens} retry={retry} />
       </OLCol>
     </OLRow>
   )
 }
 
 export function ReadOnlyTokenLink() {
-  const { tokens } = useProjectTokens()
+  const { tokens, retry } = useProjectTokens()
 
   return (
     <OLRow className="public-access-level">
       <OLCol className="access-token-display-area">
-        <AccessTokenViewDisplayArea tokens={tokens} />
+        <AccessTokenViewDisplayArea tokens={tokens} retry={retry} />
       </OLCol>
     </OLRow>
   )
@@ -391,14 +404,27 @@ function AccessToken({
   tokenHashPrefix,
   path,
   tooltipId,
+  retry,
 }: {
   token?: string
   tokenHashPrefix?: string
   path: string
   tooltipId: string
+  retry?: () => void
 }) {
   const { t } = useTranslation()
   const { isAdmin } = useUserContext()
+
+  if (!token && retry) {
+    return (
+      <div role="alert">
+        {t('share_link_load_failed')}{' '}
+        <OLButton variant="link" className="btn-inline-link" onClick={retry}>
+          {t('try_again')}
+        </OLButton>
+      </div>
+    )
+  }
 
   if (!token) {
     return (
@@ -444,14 +470,20 @@ function LinkSharingInfo() {
   )
 }
 
-function AccessTokenEditDisplayArea({ tokens }: { tokens: Tokens | null }) {
+function AccessTokenEditDisplayArea({
+  tokens,
+  retry,
+}: {
+  tokens: Tokens | null
+  retry?: () => void
+}) {
   const { t } = useTranslation()
 
   // Share links can be set to give view access only
   if (getMeta('ol-ExposedSettings').shareLinksCanEdit === false) {
     return (
       <div className="access-token-wrapper">
-        <p className="text-muted mb-0">{t('share_links_view_only')}</p>
+        <p className="mb-0">{t('share_links_view_only')}</p>
       </div>
     )
   }
@@ -466,12 +498,19 @@ function AccessTokenEditDisplayArea({ tokens }: { tokens: Tokens | null }) {
         tokenHashPrefix={tokens?.readAndWriteHashPrefix}
         path="/"
         tooltipId="tooltip-copy-link-rw"
+        retry={retry}
       />
     </div>
   )
 }
 
-function AccessTokenViewDisplayArea({ tokens }: { tokens: Tokens | null }) {
+function AccessTokenViewDisplayArea({
+  tokens,
+  retry,
+}: {
+  tokens: Tokens | null
+  retry?: () => void
+}) {
   const { t } = useTranslation()
 
   return (
@@ -484,6 +523,7 @@ function AccessTokenViewDisplayArea({ tokens }: { tokens: Tokens | null }) {
         tokenHashPrefix={tokens?.readOnlyHashPrefix}
         path="/read/"
         tooltipId="tooltip-copy-link-ro"
+        retry={retry}
       />
     </div>
   )
