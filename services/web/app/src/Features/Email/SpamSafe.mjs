@@ -17,9 +17,15 @@ const SAFE_REGEX = XRegExp(
 )
 const EMAIL_REGEX = XRegExp('^[\\p{L}\\p{N}.+_-]+@[\\w.-]+$')
 const SPAM_TAGS_REGEX = /qun|jiaqun|jia|jnd/i
-// Six digits or more, also with spaces, dashes or brackets between them, may be
-// the number of a phone or of a chat group
-const LONG_NUMBER_REGEX = /\d(?:[\s\-_()]*\d){5}/
+// Signs that are common in the names of projects, as in "Lab 3: Optics", "Report,
+// final", "Thesis v2.1" or "C++ notes". None of them may join two words, since
+// mail programs turn "site.example" into a link: a dot, colon, comma or semicolon
+// only counts between two digits, or before a space or the end
+const PROJECT_NAME_SIGNS_REGEX =
+  /(?<=\d)[.:,](?=\d)|(?<=[^\s.:,;])[.:,;](?=\s|$)|[#+]/g
+// Six digits or more, also with spaces, dashes or other signs between them, may
+// be the number of a phone or of a chat group
+const LONG_NUMBER_REGEX = /\d(?:[\s\-_().:,;+#]*\d){5}/
 // As in "Dr. A. Kumar": a dot at the end of a word is not part of a web address
 const INITIAL_REGEX = /\.(?=\s|$)/g
 
@@ -49,7 +55,10 @@ const SpamSafe = {
     if (HAN_REGEX.test(name)) {
       return SAFE_REGEX.test(name) && name.length <= 10
     }
-    return SAFE_REGEX.test(name) && name.length <= 100
+    return (
+      SAFE_REGEX.test(name.replace(PROJECT_NAME_SIGNS_REGEX, '')) &&
+      name.length <= 100
+    )
   },
 
   isSafeEmail(email) {

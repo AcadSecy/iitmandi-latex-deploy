@@ -20,7 +20,7 @@ describe('SpamSafe', function () {
       SpamSafe.isSafeProjectName(
         'Neural Networks: good for your health and will solve all your problems'
       )
-    ).to.equal(false)
+    ).to.equal(true)
     expect(
       SpamSafe.isSafeProjectName(
         'An analysis of the questions of the universe!'
@@ -107,6 +107,37 @@ describe('SpamSafe', function () {
     )
     expect(SpamSafe.isSafeProjectName('call 98765 43210')).to.equal(false)
     expect(SpamSafe.isSafeProjectName('group 12-34-56')).to.equal(false)
+  })
+
+  it('accepts the signs that are common in names of projects', function () {
+    for (const name of [
+      'Lab 3: Optics',
+      'Report, final',
+      'Thesis v2.1',
+      'Assignment #4',
+      'C++ notes',
+      'प्रयोग ३: प्रकाश',
+      'Quiz (set A); answers',
+      'Notes of 24.12.',
+    ]) {
+      expect(SpamSafe.isSafeProjectName(name), name).to.equal(true)
+    }
+  })
+
+  it('refuses names that a mail program would turn into a link', function () {
+    for (const name of [
+      'visit evil.example now',
+      'evil.example.',
+      'http://evil',
+      'mailto:someone',
+      'evil,example',
+      '..',
+      'call 98765.43210',
+      'call 98765:43210',
+      'a@evil.example',
+    ]) {
+      expect(SpamSafe.isSafeProjectName(name), name).to.equal(false)
+    }
   })
 
   it('refuses a new line in a name', function () {

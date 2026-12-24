@@ -492,6 +492,21 @@ describe('OwnershipTransferHandler', function () {
       )
     })
 
+    it('should not fail or wait when the mail server does not answer', async function (ctx) {
+      ctx.EmailHandler.promises.sendEmail = sinon.stub().rejects(new Error('x'))
+      await ctx.handler.promises.transferOwnership(
+        ctx.project._id,
+        ctx.collaborator._id
+      )
+      ctx.EmailHandler.promises.sendEmail = sinon
+        .stub()
+        .returns(new Promise(() => {}))
+      await ctx.handler.promises.transferOwnership(
+        ctx.project._id,
+        ctx.collaborator._id
+      )
+    })
+
     it('should not send an email notification with the skipEmails option', async function (ctx) {
       await ctx.handler.promises.transferOwnership(
         ctx.project._id,

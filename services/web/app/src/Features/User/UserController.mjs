@@ -26,21 +26,21 @@ import { acceptsJson } from '../../infrastructure/RequestContentTypeDetection.mj
 import Modules from '../../infrastructure/Modules.mjs'
 import OneTimeTokenHandler from '../Security/OneTimeTokenHandler.mjs'
 
-async function _sendSecurityAlertClearedSessions(user) {
+function _sendSecurityAlertClearedSessions(user) {
   const emailOptions = {
     to: user.email,
     actionDescribed: `active sessions were cleared on your account ${user.email}`,
     action: 'active sessions cleared',
   }
-  try {
-    await EmailHandler.promises.sendEmail('securityAlert', emailOptions)
-  } catch (error) {
-    // log error when sending security alert email but do not pass back
-    logger.error(
-      { error, userId: user._id },
-      'could not send security alert email when sessions cleared'
-    )
-  }
+  EmailHandler.promises
+    .sendEmail('securityAlert', emailOptions)
+    .catch(error => {
+      // log error when sending security alert email but do not pass back
+      logger.error(
+        { error, userId: user._id },
+        'could not send security alert email when sessions cleared'
+      )
+    })
 }
 
 function _sendSecurityAlertPasswordChanged(user) {
@@ -179,7 +179,8 @@ async function clearSessions(req, res, next) {
     req.sessionID // remove all sessions except the current session
   )
 
-  await _sendSecurityAlertClearedSessions(user)
+  // no need to wait, errors are logged and not passed back
+  _sendSecurityAlertClearedSessions(user)
 
   res.sendStatus(201)
 }
