@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMultipleSelection } from 'downshift'
 import SelectCollaborators, { ContactItem } from './select-collaborators'
@@ -9,12 +9,15 @@ import OLFormText from '@/shared/components/ol/ol-form-text'
 import OLFormGroup from '@/shared/components/ol/ol-form-group'
 import AddCollaboratorsSelect from '@/features/share-project-modal/components/add-collaborators-select'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
+import getMeta from '@/utils/meta'
+import { hasInviteEmailDomains } from '../utils/complete-address'
 
 export default function AddCollaborators({ readOnly }: { readOnly?: boolean }) {
   const isSharingUpdatesEnabled = useFeatureFlag('sharing-updates')
   const { data: contacts } = useUserContacts()
 
   const { t } = useTranslation()
+  const { inviteEmailDomains } = getMeta('ol-ExposedSettings')
 
   const { project } = useProjectContext()
   const { members } = project || {}
@@ -39,6 +42,8 @@ export default function AddCollaborators({ readOnly }: { readOnly?: boolean }) {
     initialSelectedItems: [],
   })
 
+  const [inputValue, setInputValue] = useState('')
+
   return (
     <OLForm className="add-collabs">
       {isSharingUpdatesEnabled ? (
@@ -47,6 +52,8 @@ export default function AddCollaborators({ readOnly }: { readOnly?: boolean }) {
           options={nonMemberContacts || []}
           multipleSelectionProps={multipleSelectionProps}
           currentMemberEmails={currentMemberEmails}
+          inputValue={inputValue}
+          setInputValue={setInputValue}
           readOnly={readOnly}
           size="lg"
         />
@@ -58,10 +65,15 @@ export default function AddCollaborators({ readOnly }: { readOnly?: boolean }) {
               options={nonMemberContacts || []}
               multipleSelectionProps={multipleSelectionProps}
               currentMemberEmails={currentMemberEmails}
+              inputValue={inputValue}
+              setInputValue={setInputValue}
               readOnly={readOnly}
             />
             <OLFormText id="add-collaborator-help-text">
               {t('add_comma_separated_emails_help')}
+              {hasInviteEmailDomains(inviteEmailDomains) && (
+                <> {t('roll_number_or_username_help')}</>
+              )}
             </OLFormText>
           </OLFormGroup>
           <OLFormGroup>
@@ -70,6 +82,7 @@ export default function AddCollaborators({ readOnly }: { readOnly?: boolean }) {
                 readOnly={readOnly}
                 multipleSelectionProps={multipleSelectionProps}
                 currentMemberEmails={currentMemberEmails}
+                inputValue={inputValue}
               />
             </div>
           </OLFormGroup>

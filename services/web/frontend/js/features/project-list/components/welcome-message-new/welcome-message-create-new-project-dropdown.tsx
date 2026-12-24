@@ -1,4 +1,4 @@
-import { useCallback, forwardRef } from 'react'
+import { useCallback, useRef, useState, forwardRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { sendMB } from '../../../../infrastructure/event-tracking'
 import getMeta from '../../../../utils/meta'
@@ -59,6 +59,8 @@ function WelcomeMessageCreateNewProjectDropdown({
   setActiveModal,
 }: WelcomeMessageCreateNewProjectDropdownProps) {
   const { t } = useTranslation()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const toggleRef = useRef<HTMLButtonElement>(null)
   const portalTemplates = getMeta('ol-portalTemplates') || []
   const pandocImportEnabled =
     useFeatureFlag('import-docx') &&
@@ -84,6 +86,9 @@ function WelcomeMessageCreateNewProjectDropdown({
         dropdownOpen: true,
         dropdownMenu: dropdownMenuEvent,
       })
+      // the dialog gives the focus back to the element that had it
+      toggleRef.current?.focus()
+      setMenuOpen(false)
       setActiveModal(modalVariant)
     },
     [setActiveModal]
@@ -104,8 +109,13 @@ function WelcomeMessageCreateNewProjectDropdown({
   )
 
   return (
-    <OLDropdown className="welcome-message-card-item">
+    <OLDropdown
+      className="welcome-message-card-item"
+      show={menuOpen}
+      onToggle={setMenuOpen}
+    >
       <OLDropdownToggle
+        ref={toggleRef}
         as={CustomDropdownToggle}
         id="create-new-project-dropdown-toggle-btn"
       />

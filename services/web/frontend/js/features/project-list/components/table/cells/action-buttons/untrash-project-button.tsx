@@ -37,6 +37,7 @@ function UntrashProjectButton({
 const UntrashProjectButtonTooltip = memo(function UntrashProjectButtonTooltip({
   project,
 }: Pick<UntrashProjectButtonProps, 'project'>) {
+  const { t } = useTranslation()
   return (
     <UntrashProjectButton project={project}>
       {(text, handleUntrashProject) => (
@@ -50,7 +51,10 @@ const UntrashProjectButtonTooltip = memo(function UntrashProjectButtonTooltip({
             <OLIconButton
               onClick={handleUntrashProject}
               variant="link"
-              accessibilityLabel={text}
+              accessibilityLabel={t('action_for_project', {
+                action: text,
+                project: project.name,
+              })}
               className="action-btn"
               icon="restore_page"
             />

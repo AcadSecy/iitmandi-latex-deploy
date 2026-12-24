@@ -62,6 +62,7 @@ function ArchiveProjectButton({
 const ArchiveProjectButtonTooltip = memo(function ArchiveProjectButtonTooltip({
   project,
 }: Pick<ArchiveProjectButtonProps, 'project'>) {
+  const { t } = useTranslation()
   return (
     <ArchiveProjectButton project={project}>
       {(text, handleOpenModal) => (
@@ -75,7 +76,10 @@ const ArchiveProjectButtonTooltip = memo(function ArchiveProjectButtonTooltip({
             <OLIconButton
               onClick={handleOpenModal}
               variant="link"
-              accessibilityLabel={text}
+              accessibilityLabel={t('action_for_project', {
+                action: text,
+                project: project.name,
+              })}
               className="action-btn"
               icon="inbox"
             />

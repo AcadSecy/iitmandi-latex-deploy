@@ -1,7 +1,10 @@
+import { forwardRef } from 'react'
 import { ButtonToolbar, ButtonToolbarProps } from 'react-bootstrap'
 
-function OLButtonToolbar(props: ButtonToolbarProps) {
-  return <ButtonToolbar {...props} />
-}
+const OLButtonToolbar = forwardRef<HTMLDivElement, ButtonToolbarProps>(
+  function OLButtonToolbar(props, ref) {
+    return <ButtonToolbar ref={ref} {...props} />
+  }
+)
 
 export default OLButtonToolbar

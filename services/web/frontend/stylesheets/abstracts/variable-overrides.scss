@@ -21,7 +21,7 @@ $line-height-base: 1.5;
 
 $focus-ring-width: 2px;
 $focus-ring-opacity: 1;
-$focus-ring-color: $blue-30;
+$focus-ring-color: var(--focus-ring-color);
 $focus-ring-blur: 0;
 
 // Buttons
@@ -147,7 +147,7 @@ $form-validation-states: (
     'tooltip-color': #fff,
     'tooltip-bg-color': var(--bs-danger),
     'focus-box-shadow': 0 0 $focus-ring-blur $focus-ring-width
-      rgba($red-30, $focus-ring-opacity),
+      var(--border-danger-themed),
     'border-color': var(--#{$prefix}form-invalid-border-color),
   ),
 );

@@ -170,12 +170,21 @@ describe('<WelcomeMessage />', function () {
     it('offers to import from Overleaf in the create a new project dropdown', function () {
       render(<WelcomeMessage />)
 
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Create a new project' })
-      )
+      const button = screen.getByRole('button', {
+        name: 'Create a new project',
+      })
+      fireEvent.click(button)
       fireEvent.click(screen.getByText('Import from Overleaf'))
 
+      expect(button.getAttribute('aria-expanded')).to.equal('false')
+      expect(
+        screen.queryByRole('menu')?.classList.contains('show')
+      ).to.not.equal(true)
       screen.getByRole('heading', { name: 'Import a project from Overleaf' })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }))
+      expect(screen.queryByRole('dialog')).to.be.null
+      expect(document.activeElement).to.equal(button)
     })
 
     it('does not render the tutorial link when the learn wiki is not configured', function () {

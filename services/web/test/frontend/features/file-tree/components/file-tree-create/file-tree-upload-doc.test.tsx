@@ -13,7 +13,7 @@ type Upload = { url: string; name: string; file: File }
 const file = (name: string) => new File(['text'], name)
 
 describe('<FileTreeUploadDoc/>', function () {
-  let xhr: sinon.SinonFakeXMLHttpRequestStatic
+  let xhr: any // missing from sinon's types
   let uploads: Upload[]
   let cancel: sinon.SinonStub
 
@@ -26,8 +26,8 @@ describe('<FileTreeUploadDoc/>', function () {
     window.metaAttributesCache.set('ol-csrfToken', 'csrf-token')
     uploads = []
     cancel = sinon.stub()
-    xhr = sinon.useFakeXMLHttpRequest()
-    xhr.onCreate = request => {
+    xhr = (sinon as any).useFakeXMLHttpRequest()
+    xhr.onCreate = (request: any) => {
       // answered once it is sent
       setTimeout(function answer() {
         if (request.readyState !== 1 || !request.requestBody) {

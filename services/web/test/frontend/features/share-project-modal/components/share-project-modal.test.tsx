@@ -1,6 +1,6 @@
 import { expect } from 'chai'
 import sinon from 'sinon'
-import { screen, Screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, screen, Screen, fireEvent, waitFor } from '@testing-library/react'
 import fetchMock, { CallLog } from 'fetch-mock'
 import userEvent from '@testing-library/user-event'
 
@@ -20,6 +20,14 @@ import {
 } from '@/shared/context/types/project-metadata'
 import { UserId } from '@ol-types/user'
 import { PublicAccessLevel } from '@ol-types/public-access-level'
+
+// the body of an invitation that was sent
+function inviteBody(index = 0) {
+  const call = fetchMock.callHistory.calls(
+    'express:/project/:projectId/invite'
+  )[index]
+  return JSON.parse((call.args[1] as { body: string }).body)
+}
 
 async function changePrivilegeLevel(
   screen: Screen,
@@ -680,6 +688,45 @@ describe('<ShareProjectModal/>', function () {
     screen.getByText('An email address is invalid')
   })
 
+  it('asks for a full email address when the text is not one', async function () {
+    fetchMock.post('express:/project/:projectId/invite', {
+      invite: { _id: 'invite', email: 'friend@example.com' },
+    })
+    renderWithEditorContext(
+      <ShareProjectModal {...modalProps} />,
+      createContextProps()
+    )
+
+    const user = userEvent.setup()
+    const [input] =
+      await screen.findAllByLabelText<HTMLInputElement>('Add email address')
+    const submitButton = screen.getByRole('button', { name: 'Invite' })
+    await user.type(input, 'friend')
+    await user.click(submitButton)
+
+    screen.getByText('Enter a full email address')
+    expect(input.value).to.equal('friend')
+
+    // the message goes when the text is corrected
+    await user.type(input, '@example.com')
+    expect(screen.queryByText('Enter a full email address')).to.be.null
+
+    // nobody is invited while other text is still in the box
+    await user.type(input, ',other')
+    await user.click(submitButton)
+    screen.getByText('Enter a full email address')
+    expect(fetchMock.callHistory.called('express:/project/:projectId/invite'))
+      .to.be.false
+
+    fireEvent.change(input, { target: { value: '' } })
+    await user.click(submitButton)
+    await waitFor(() => {
+      expect(
+        fetchMock.callHistory.calls('express:/project/:projectId/invite')
+      ).to.have.length(1)
+    })
+  })
+
   it('displays a message when the collaborator limit is reached', async function () {
     fetchMock.get(`/project/${shareModalProjectDefaults._id}/tokens`, {})
     fetchMock.post(
@@ -1298,7 +1345,7 @@ describe('<ShareProjectModal/>', function () {
     })
   })
 
-  it('does not show the "Give feedback" link when the "sharing-updates" feature flag is disabled', async function () {
+  it('does not show the "Give feedback" link', async function () {
     renderWithEditorContext(
       <ShareProjectModal {...modalProps} />,
       createContextProps()
@@ -1648,86 +1695,743 @@ describe('<ShareProjectModal/>', function () {
         () => expect(screen.queryByText('Invitation(s) sent.')).to.be.null
       )
     })
+  })
 
-    it('shows the "Give feedback" link for the project owner', async function () {
+  describe('inviteEmailDomains', function () {
+    const domains = ['example.edu', 'students.example.edu']
+    let savedSettings: Record<string, unknown> | undefined
+
+    const optionText = (option: HTMLElement) =>
+      option.textContent?.replace(/^person/, '')
+
+    beforeEach(function () {
+      savedSettings = window.metaAttributesCache.get('ol-ExposedSettings')
+      window.metaAttributesCache.set('ol-ExposedSettings', {
+        ...savedSettings,
+        inviteEmailDomains: domains,
+      })
+    })
+
+    afterEach(function () {
+      if (savedSettings) {
+        window.metaAttributesCache.set('ol-ExposedSettings', savedSettings)
+      }
+    })
+
+    function setDomains(next: string[] | undefined) {
+      window.metaAttributesCache.set('ol-ExposedSettings', {
+        ...savedSettings,
+        inviteEmailDomains: next,
+      })
+    }
+
+    async function openAndLoadContacts(
+      projectOverrides?: Partial<ProjectMetadata>
+    ) {
       renderWithEditorContext(
+        <ShareProjectModal {...modalProps} />,
+        createContextProps(projectOverrides)
+      )
+      await waitFor(() => {
+        expect(fetchMock.callHistory.called('express:/user/contacts')).to.be
+          .true
+      })
+      const [input] =
+        await screen.findAllByLabelText<HTMLInputElement>('Add email address')
+      return input
+    }
+
+    it('mentions roll numbers in the help text only when domains are configured', async function () {
+      const { unmount } = renderWithEditorContext(
         <ShareProjectModal {...modalProps} />,
         createContextProps()
       )
+      await screen.findByText(/a roll number or username is enough/)
+      unmount()
 
-      await screen.findByRole('link', { name: 'Give feedback' })
+      setDomains(undefined)
+      {
+        const view = renderWithEditorContext(
+          <ShareProjectModal {...modalProps} />,
+          createContextProps()
+        )
+        await screen.findByText(
+          'Separate multiple email addresses using the comma (,) character.'
+        )
+        expect(screen.queryByText(/roll number/i)).to.be.null
+        view.unmount()
+      }
     })
 
-    it('does not show the "Give feedback" link for non-owners', async function () {
-      renderWithEditorContext(<ShareProjectModal {...modalProps} />, {
-        ...createContextProps(),
+    it('completes nothing when no domains, a wildcard alone, or a wildcard beside exact domains is set', async function () {
+      for (const next of [
+        [],
+        ['*.example.edu'],
+        ['example.edu', '*.example.edu'],
+      ]) {
+        setDomains(next)
+        const view = renderWithEditorContext(
+          <ShareProjectModal {...modalProps} />,
+          createContextProps()
+        )
+        await waitFor(() => {
+          expect(fetchMock.callHistory.called('express:/user/contacts')).to.be
+            .true
+        })
+        const [input] =
+          await screen.findAllByLabelText<HTMLInputElement>('Add email address')
+        const user = userEvent.setup()
+
+        await user.type(input, 'b23999')
+        expect(screen.queryByText(/roll number/i)).to.be.null
+        expect(screen.queryAllByRole('option')).to.have.length(0)
+        await user.click(screen.getByRole('button', { name: 'Invite' }))
+        screen.getByText('Enter a full email address')
+        expect(
+          fetchMock.callHistory.called('express:/project/:projectId/invite')
+        ).to.be.false
+
+        fireEvent.change(input, { target: { value: 'ptolemy' } })
+        await user.click(screen.getByRole('button', { name: 'Invite' }))
+        screen.getByText('Enter a full email address')
+        expect(
+          fetchMock.callHistory.called('express:/project/:projectId/invite')
+        ).to.be.false
+        view.unmount()
+        fetchMock.clearHistory()
+      }
+    })
+
+    it('does not guess a fallback domain when a digit has no students domain', async function () {
+      setDomains(['example.edu'])
+      const input = await openAndLoadContacts()
+      const user = userEvent.setup()
+
+      await user.type(input, 'b23999')
+      const options = await screen.findAllByRole('option')
+      expect(options.map(optionText)).to.deep.equal(['b23999@example.edu'])
+
+      await user.click(screen.getByRole('button', { name: 'Invite' }))
+      screen.getByText('Enter a full email address')
+      expect(input.value).to.equal('b23999')
+      expect(fetchMock.callHistory.called('express:/project/:projectId/invite'))
+        .to.be.false
+    })
+
+    it('offers domain completions after matching contacts and excludes existing members, contacts, and selected items', async function () {
+      const input = await openAndLoadContacts({
+        members: [
+          {
+            _id: 'member-1' as UserId,
+            email: 'b23999@example.edu',
+            privileges: 'readOnly',
+            first_name: 'Existing',
+            last_name: 'Member',
+          },
+        ],
+      })
+      const user = userEvent.setup()
+
+      // no '@': contact first, then domains best guess first
+      await user.type(input, 'ptolemy')
+      const options = await screen.findAllByRole('option')
+      expect(options.map(optionText)).to.deep.equal([
+        'Claudius Ptolemy <ptolemy@example.com>',
+        'ptolemy@example.edu',
+        'ptolemy@students.example.edu',
+      ])
+
+      // member email is excluded from suggestions
+      fireEvent.change(input, { target: { value: 'b23999' } })
+      const rollOptions = await screen.findAllByRole('option')
+      expect(rollOptions.map(optionText)).to.deep.equal([
+        'b23999@students.example.edu',
+      ])
+
+      // prefix after '@' filters domains
+      fireEvent.change(input, { target: { value: 'b24001@stu' } })
+      const prefixOptions = await screen.findAllByRole('option')
+      expect(prefixOptions.map(optionText)).to.deep.equal([
+        'b24001@students.example.edu',
+      ])
+
+      // already-selected email is excluded
+      await user.click(prefixOptions[0])
+      await user.type(input, 'b24001')
+      const remainingOptions = await screen.findAllByRole('option')
+      expect(remainingOptions.map(optionText)).to.deep.equal([
+        'b24001@example.edu',
+      ])
+    })
+
+    it('sends one invite to the visible best guess when clicking Invite by mouse', async function () {
+      fetchMock.post('express:/project/:projectId/invite', {
+        invite: { _id: 'invite', email: 'b23999@students.example.edu' },
+      })
+      const input = await openAndLoadContacts()
+      const user = userEvent.setup()
+
+      await user.type(input, 'b23999')
+      await screen.findByRole('option', {
+        name: /b23999@students\.example\.edu/,
+      })
+      await user.click(screen.getByRole('button', { name: 'Invite' }))
+
+      await waitFor(() => {
+        expect(
+          fetchMock.callHistory.calls('express:/project/:projectId/invite')
+        ).to.have.length(1)
+      })
+      const body = inviteBody()
+      expect(body.email).to.equal('b23999@students.example.edu')
+    })
+
+    it('does not guess after Escape or toggling the list closed, for either bare text or an unfinished domain', async function () {
+      const input = await openAndLoadContacts()
+      const user = userEvent.setup()
+      const inviteButton = screen.getByRole('button', { name: 'Invite' })
+
+      // bare text + Escape -> Invite
+      await user.type(input, 'b23999')
+      await screen.findByRole('option', {
+        name: /b23999@students\.example\.edu/,
+      })
+      fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' })
+      await waitFor(() => {
+        expect(screen.queryByRole('option')).to.be.null
+      })
+      await user.click(inviteButton)
+      screen.getByText('Enter a full email address')
+      expect(input.value).to.equal('b23999')
+      expect(fetchMock.callHistory.called('express:/project/:projectId/invite'))
+        .to.be.false
+
+      // unfinished domain + Escape -> Invite
+      fireEvent.change(input, { target: { value: 'b23999@stu' } })
+      await screen.findByRole('option', {
+        name: /b23999@students\.example\.edu/,
+      })
+      fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' })
+      await waitFor(() => {
+        expect(screen.queryByRole('option')).to.be.null
+      })
+      await user.click(inviteButton)
+      screen.getByText('Enter a full email address')
+      expect(input.value).to.equal('b23999@stu')
+      expect(fetchMock.callHistory.called('express:/project/:projectId/invite'))
+        .to.be.false
+
+      // toggle closed by clicking input -> Invite
+      await user.click(input)
+      await screen.findByRole('option', {
+        name: /b23999@students\.example\.edu/,
+      })
+      await user.click(input)
+      await waitFor(() => {
+        expect(screen.queryByRole('option')).to.be.null
+      })
+      await user.click(inviteButton)
+      screen.getByText('Enter a full email address')
+      expect(fetchMock.callHistory.called('express:/project/:projectId/invite'))
+        .to.be.false
+    })
+
+    it('takes the best guess on touch tap outside when the list was open, and not after Escape', async function () {
+      fetchMock.post('express:/project/:projectId/invite', {
+        invite: { _id: 'invite', email: 'b23999@students.example.edu' },
+      })
+      const input = await openAndLoadContacts()
+      const inviteButton = screen.getByRole('button', { name: 'Invite' })
+
+      const tapButton = (button: HTMLElement) => {
+        fireEvent.pointerDown(button)
+        fireEvent.touchStart(button)
+        fireEvent.pointerUp(button)
+        fireEvent.touchEnd(button)
+        fireEvent.mouseDown(button)
+        act(() => button.focus())
+        fireEvent.mouseUp(button)
+        fireEvent.click(button)
+      }
+
+      // closed with Escape first: touch tap must NOT guess
+      await userEvent.type(input, 'b23999')
+      await screen.findByRole('option', {
+        name: /b23999@students\.example\.edu/,
+      })
+      fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' })
+      await waitFor(() => {
+        expect(screen.queryByRole('option')).to.be.null
+      })
+      tapButton(inviteButton)
+      screen.getByText('Enter a full email address')
+      expect(fetchMock.callHistory.called('express:/project/:projectId/invite'))
+        .to.be.false
+
+      // typing reopens list: touch tap closes on touchend then blurs and MUST take the visible guess
+      fireEvent.change(input, { target: { value: 'b24000' } })
+      await screen.findByRole('option', {
+        name: /b24000@students\.example\.edu/,
+      })
+      tapButton(inviteButton)
+      await waitFor(() => {
+        expect(
+          fetchMock.callHistory.calls('express:/project/:projectId/invite')
+        ).to.have.length(1)
+      })
+      const body = inviteBody()
+      expect(body.email).to.equal('b24000@students.example.edu')
+    })
+
+    it('prefers an exact local-part contact match and leaves partial contact matches', async function () {
+      fetchMock.post('express:/project/:projectId/invite', {
+        invite: { _id: 'invite', email: 'ptolemy@example.com' },
+      })
+      const input = await openAndLoadContacts()
+      const user = userEvent.setup()
+
+      // partial contact match: do not guess, show error on Invite
+      await user.type(input, 'pto')
+      await user.click(screen.getByRole('button', { name: 'Invite' }))
+      screen.getByText('Enter a full email address')
+      expect(input.value).to.equal('pto')
+      expect(
+        screen.queryAllByRole('button', { name: /Remove/ })
+      ).to.have.length(0)
+
+      // exact local-part contact match: contact wins, exactly one tag
+      await user.type(input, 'lemy')
+      await user.click(screen.getByRole('button', { name: 'Invite' }))
+      await waitFor(() => {
+        expect(
+          fetchMock.callHistory.calls('express:/project/:projectId/invite')
+        ).to.have.length(1)
+      })
+      const body = inviteBody()
+      expect(body.email).to.equal('ptolemy@example.com')
+    })
+
+    it('completes an unfinished domain with a single match on Invite while the list is open', async function () {
+      fetchMock.post('express:/project/:projectId/invite', {
+        invite: { _id: 'invite', email: 'b23999@students.example.edu' },
+      })
+      const input = await openAndLoadContacts()
+      const user = userEvent.setup()
+
+      await user.type(input, 'b23999@stu')
+      await screen.findByRole('option', {
+        name: /b23999@students\.example\.edu/,
+      })
+      await user.click(screen.getByRole('button', { name: 'Invite' }))
+
+      await waitFor(() => {
+        expect(
+          fetchMock.callHistory.calls('express:/project/:projectId/invite')
+        ).to.have.length(1)
+      })
+      const body = inviteBody()
+      expect(body.email).to.equal('b23999@students.example.edu')
+    })
+
+    it('takes the arrow-highlighted option on Tab and on Invite with mouse, ignoring mouse hover on the way', async function () {
+      fetchMock.post('express:/project/:projectId/invite', {
+        invite: { _id: 'invite', email: 'b23999@example.edu' },
+      })
+      const input = await openAndLoadContacts()
+      const user = userEvent.setup()
+
+      // ArrowDown to second option + Tab takes the highlighted option, not the guess
+      await user.type(input, 'b23999')
+      await screen.findByRole('option', { name: /b23999@example\.edu/ })
+      await user.keyboard('{ArrowDown}')
+      await user.tab()
+      await waitFor(() => {
+        expect(
+          screen.getAllByRole('button', { name: /Remove/ })
+        ).to.have.length(1)
+      })
+      expect(screen.getByText('b23999@example.edu')).to.exist
+      expect(screen.queryByText('b23999@students.example.edu')).to.be.null
+
+      // ArrowDown + hover across option 0 + Invite takes the arrow choice
+      await user.click(input)
+      await user.type(input, 'b24001')
+      const [firstOption] = await screen.findAllByRole('option')
+      await user.keyboard('{ArrowDown}')
+      fireEvent.mouseMove(firstOption)
+      await user.click(screen.getByRole('button', { name: 'Invite' }))
+      await waitFor(() => {
+        expect(
+          fetchMock.callHistory.calls('express:/project/:projectId/invite')
+        ).to.have.length(2)
+      })
+      const calls = fetchMock.callHistory.calls(
+        'express:/project/:projectId/invite'
+      )
+      expect(inviteBody(0).email).to.equal('b23999@example.edu')
+      expect(inviteBody(1).email).to.equal('b24001@example.edu')
+    })
+
+    it('ignores mouse hover without arrow keys when clicking Invite', async function () {
+      fetchMock.post('express:/project/:projectId/invite', {
+        invite: { _id: 'invite', email: 'b23999@students.example.edu' },
+      })
+      const input = await openAndLoadContacts()
+      const user = userEvent.setup()
+
+      await user.type(input, 'b23999')
+      const secondOption = await screen.findByRole('option', {
+        name: /b23999@example\.edu/,
+      })
+      fireEvent.mouseMove(secondOption)
+      await user.click(screen.getByRole('button', { name: 'Invite' }))
+
+      await waitFor(() => {
+        expect(
+          fetchMock.callHistory.calls('express:/project/:projectId/invite')
+        ).to.have.length(1)
+      })
+      const body = inviteBody()
+      expect(body.email).to.equal('b23999@students.example.edu')
+    })
+
+    it('adds exactly one tag on Tab with the list open for exact contacts', async function () {
+      const input = await openAndLoadContacts()
+      const user = userEvent.setup()
+
+      await user.type(input, 'ptolemy')
+      await screen.findByRole('option', {
+        name: /Claudius Ptolemy <ptolemy@example\.com>/,
+      })
+      await user.tab()
+      await waitFor(() => {
+        expect(
+          screen.getAllByRole('button', { name: /Remove/ })
+        ).to.have.length(1)
+      })
+      expect(screen.getByText('Claudius Ptolemy <ptolemy@example.com>')).to
+        .exist
+      expect(screen.queryByText('ptolemy@example.edu')).to.be.null
+      expect(screen.queryByText('ptolemy@students.example.edu')).to.be.null
+    })
+
+    it('adds exactly one tag on Tab with the list closed', async function () {
+      const input = await openAndLoadContacts()
+      const user = userEvent.setup()
+
+      await user.type(input, 'b23999')
+      await screen.findByRole('option', {
+        name: /b23999@students\.example\.edu/,
+      })
+      // close dropdown without clearing text
+      fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' })
+      await waitFor(() => {
+        expect(screen.queryByRole('option')).to.be.null
+      })
+      fireEvent.keyDown(input, { key: 'Tab', code: 'Tab' })
+      await waitFor(() => {
+        expect(
+          screen.getAllByRole('button', { name: /Remove/ })
+        ).to.have.length(1)
+      })
+      expect(screen.getByText('b23999@students.example.edu')).to.exist
+    })
+
+    it('adds the highlighted domain option on ArrowDown and Enter', async function () {
+      const input = await openAndLoadContacts()
+      const user = userEvent.setup()
+
+      await user.type(input, 'b23999')
+      await screen.findByRole('option', { name: /b23999@example\.edu/ })
+      await user.keyboard('{ArrowDown}{Enter}')
+
+      await waitFor(() => {
+        expect(
+          screen.getAllByRole('button', { name: /Remove/ })
+        ).to.have.length(1)
+      })
+      expect(screen.getByText('b23999@example.edu')).to.exist
+      expect(screen.queryByText('b23999@students.example.edu')).to.be.null
+    })
+
+    it('adds one tag on comma, space, and clicking elsewhere', async function () {
+      const input = await openAndLoadContacts()
+      const user = userEvent.setup()
+
+      await user.type(input, 'b23999,')
+      await waitFor(() => {
+        expect(
+          screen.getAllByRole('button', { name: /Remove/ })
+        ).to.have.length(1)
+      })
+      expect(screen.getByText('b23999@students.example.edu')).to.exist
+
+      await user.type(input, 'othername ')
+      await waitFor(() => {
+        expect(
+          screen.getAllByRole('button', { name: /Remove/ })
+        ).to.have.length(2)
+      })
+      expect(screen.getByText('othername@example.edu')).to.exist
+
+      await user.type(input, 'facultyname')
+      await screen.findByRole('option', { name: /facultyname@example\.edu/ })
+      await user.click(screen.getByRole('dialog'))
+      await waitFor(() => {
+        expect(
+          screen.getAllByRole('button', { name: /Remove/ })
+        ).to.have.length(3)
+      })
+      expect(screen.getByText('facultyname@example.edu')).to.exist
+    })
+
+    it('adds nobody when the window loses the focus or the empty box is pressed', async function () {
+      const input = await openAndLoadContacts()
+      const user = userEvent.setup()
+
+      await user.click(input)
+      await screen.findAllByRole('option')
+
+      // the window has lost the focus: the box is still the active element
+      fireEvent.blur(input)
+      expect(screen.queryByRole('button', { name: /Remove/ })).to.be.null
+
+      await user.click(input.parentElement!)
+      expect(screen.queryByRole('button', { name: /Remove/ })).to.be.null
+
+      await user.type(input, 'b23999')
+      fireEvent.blur(input)
+      expect(input.value).to.equal('b23999')
+      expect(screen.queryByRole('button', { name: /Remove/ })).to.be.null
+    })
+
+    it('does not throw on blur when options shrink below the highlighted index', async function () {
+      fetchMock.post('express:/project/:projectId/invite', {
+        invite: { _id: 'invite', email: 'b23999@students.example.edu' },
+      })
+      let updateProject!: ReturnType<typeof useProjectContext>['updateProject']
+      function CaptureUpdate() {
+        updateProject = useProjectContext().updateProject
+        return null
+      }
+      const contextProps = createContextProps()
+      const BaseProvider = contextProps.providers.ProjectProvider
+      renderWithEditorContext(
+        <>
+          <CaptureUpdate />
+          <ShareProjectModal {...modalProps} />
+        </>,
+        {
+          providers: {
+            ProjectProvider: ({ children }) => (
+              <BaseProvider>{children}</BaseProvider>
+            ),
+          },
+        }
+      )
+      await waitFor(() => {
+        expect(fetchMock.callHistory.called('express:/user/contacts')).to.be
+          .true
+      })
+      const [input] =
+        await screen.findAllByLabelText<HTMLInputElement>('Add email address')
+      const user = userEvent.setup()
+
+      await user.type(input, 'b23999')
+      await screen.findByRole('option', { name: /b23999@example\.edu/ })
+      await user.keyboard('{ArrowDown}')
+
+      // Shrink filteredOptions to 1 item while highlightedIndex is still 1
+      act(() => {
+        updateProject({
+          members: [
+            {
+              _id: 'member-1' as UserId,
+              email: 'b23999@example.edu',
+              privileges: 'readOnly',
+              first_name: 'New',
+              last_name: 'Member',
+            },
+          ],
+        })
+      })
+      await waitFor(() => {
+        expect(screen.queryAllByRole('option')).to.have.length(1)
+      })
+
+      const errors: unknown[] = []
+      const onError = (event: ErrorEvent) => {
+        errors.push(event.error ?? event.message)
+      }
+      window.addEventListener('error', onError)
+      try {
+        await user.click(screen.getByRole('button', { name: 'Invite' }))
+      } finally {
+        window.removeEventListener('error', onError)
+      }
+      expect(errors).to.eql([])
+      await waitFor(() => {
+        expect(
+          fetchMock.callHistory.calls('express:/project/:projectId/invite')
+        ).to.have.length(1)
+      })
+      const body = inviteBody()
+      expect(body.email).to.equal('b23999@students.example.edu')
+    })
+
+    it('keeps Invite disabled in sharing-updates until an address is chosen', async function () {
+      window.metaAttributesCache.set('ol-splitTestVariants', {
+        'sharing-updates': 'enabled',
+      })
+      try {
+        renderWithEditorContext(
+          <ShareProjectModal {...modalProps} />,
+          createContextProps()
+        )
+        const [input] = await screen.findAllByLabelText<HTMLInputElement>(
+          'Enter emails separated by commas'
+        )
+        await userEvent.type(input, 'b23999')
+        const inviteButton = screen.getByRole<HTMLButtonElement>('button', {
+          name: 'Invite',
+        })
+        expect(inviteButton.disabled).to.be.true
+      } finally {
+        window.metaAttributesCache.delete('ol-splitTestVariants')
+      }
+    })
+  })
+
+  describe('accessibility and keyboard', function () {
+    // jsdom lays nothing out, so the focus trap takes every element for hidden
+    const originalGetClientRects = HTMLElement.prototype.getClientRects
+
+    beforeEach(function () {
+      HTMLElement.prototype.getClientRects = () =>
+        [{ width: 100, height: 20 }] as unknown as DOMRectList
+    })
+
+    afterEach(function () {
+      HTMLElement.prototype.getClientRects = originalGetClientRects
+    })
+
+    it('names the dialog from its title and focuses the email box on first and later openings', async function () {
+      const { rerender } = renderWithEditorContext(
+        <ShareProjectModal {...modalProps} show />,
+        createContextProps()
+      )
+
+      screen.getByRole('dialog', { name: 'Share Project' })
+      const [input] = await screen.findAllByLabelText('Add email address')
+      await waitFor(() => {
+        expect(document.activeElement).to.equal(input)
+      })
+
+      // close and reopen: this time the content is there from the start
+      rerender(<ShareProjectModal {...modalProps} show={false} />)
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).to.be.null
+      })
+      rerender(<ShareProjectModal {...modalProps} show />)
+      const [reopenedInput] =
+        await screen.findAllByLabelText('Add email address')
+      await waitFor(() => {
+        expect(document.activeElement).to.equal(reopenedInput)
+      })
+    })
+
+    it('keeps default focus when Share has no email box', async function () {
+      renderWithEditorContext(<ShareProjectModal {...modalProps} show />, {
+        ...createContextProps({ publicAccessLevel: 'private' }),
         user: {
           id: 'non-project-owner' as UserId,
           email: 'non-project-owner@example.com',
         },
       })
 
-      expect(screen.queryByRole('link', { name: 'Give feedback' })).to.be.null
+      await screen.findByText(
+        'To add more collaborators or turn on link sharing, please ask the project owner'
+      )
+      const closeButton = screen.getByRole('button', { name: 'Close dialog' })
+      await waitFor(() => {
+        expect(document.activeElement).to.equal(closeButton)
+      })
     })
 
-    describe('"Give feedback" link URL based on subscription plan', function () {
-      it('links to the professional feedback URL when the user has a professional group plan', async function () {
-        renderWithEditorContext(<ShareProjectModal {...modalProps} />, {
-          ...createContextProps(),
-          user: {
-            id: USER_ID,
-            email: USER_EMAIL,
-            isProfessionalGroupPlan: true,
+    it('does not steal focus from the footer Close button when the email box mounts later', async function () {
+      let updateProject!: ReturnType<typeof useProjectContext>['updateProject']
+      function CaptureUpdate() {
+        updateProject = useProjectContext().updateProject
+        return null
+      }
+      const contextProps = createContextProps({
+        publicAccessLevel: 'private',
+        owner: {
+          ...shareModalProjectDefaults.owner!,
+          _id: 'other-owner' as UserId,
+        },
+      })
+      const BaseProvider = contextProps.providers.ProjectProvider
+      renderWithEditorContext(
+        <>
+          <CaptureUpdate />
+          <ShareProjectModal {...modalProps} show />
+        </>,
+        {
+          providers: {
+            ProjectProvider: ({ children }) => (
+              <BaseProvider>{children}</BaseProvider>
+            ),
           },
-        })
+        }
+      )
 
-        const feedbackLink = await screen.findByRole('link', {
-          name: 'Give feedback',
-        })
-        expect(feedbackLink.getAttribute('href')).to.equal(
-          'https://forms.gle/rz1JDMuNajWG4ZY49'
-        )
+      await screen.findByText(
+        'To add more collaborators or turn on link sharing, please ask the project owner'
+      )
+      const footerCloseButton = screen.getByRole('button', { name: 'Close' })
+      footerCloseButton.focus()
+      expect(document.activeElement).to.equal(footerCloseButton)
+
+      // Mount SelectCollaborators while focus is on the footer Close button
+      act(() => {
+        updateProject({ owner: shareModalProjectDefaults.owner })
+      })
+      await screen.findAllByLabelText('Add email address')
+      expect(document.activeElement).to.equal(footerCloseButton)
+    })
+
+    it('closes on one Escape when no list is open, and closes only the list first when open', async function () {
+      const handleHide = sinon.stub()
+      renderWithEditorContext(
+        <ShareProjectModal {...modalProps} handleHide={handleHide} />,
+        createContextProps()
+      )
+
+      await waitFor(() => {
+        expect(fetchMock.callHistory.called('express:/user/contacts')).to.be
+          .true
+      })
+      const [input] = await screen.findAllByLabelText('Add email address')
+      input.focus()
+
+      // list closed, empty box: one Escape closes the dialog
+      fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' })
+      expect(handleHide.callCount).to.equal(1)
+
+      // list open: first Escape closes only the list, second closes the dialog
+      fireEvent.change(input, { target: { value: 'ptolemy' } })
+      await screen.findByRole('option', {
+        name: /ptolemy@example.com/,
+      })
+      fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' })
+      expect(handleHide.callCount).to.equal(1)
+      await waitFor(() => {
+        expect(screen.queryByRole('option')).to.be.null
       })
 
-      it('links to the standard feedback URL when the user does not have a professional group plan', async function () {
-        renderWithEditorContext(<ShareProjectModal {...modalProps} />, {
-          ...createContextProps(),
-          user: {
-            id: USER_ID,
-            email: USER_EMAIL,
-            isProfessionalGroupPlan: false,
-          },
-        })
-
-        const feedbackLink = await screen.findByRole('link', {
-          name: 'Give feedback',
-        })
-        expect(feedbackLink.getAttribute('href')).to.equal(
-          'https://forms.gle/WLEjzG4Ayp8zFscM9'
-        )
-      })
-
-      it('links to the Labs feedback URL when the "sharing-updates" feature is in the Labs phase', async function () {
-        window.metaAttributesCache.set('ol-splitTestInfo', {
-          'sharing-updates': { phase: 'labs' },
-        })
-
-        renderWithEditorContext(<ShareProjectModal {...modalProps} />, {
-          ...createContextProps(),
-          user: {
-            id: USER_ID,
-            email: USER_EMAIL,
-            isProfessionalGroupPlan: false,
-          },
-        })
-
-        const feedbackLink = await screen.findByRole('link', {
-          name: 'Give feedback',
-        })
-        expect(feedbackLink.getAttribute('href')).to.equal(
-          'https://docs.google.com/forms/d/e/1FAIpQLSeOsPzSw8lWLY310ZvR7BCK08v3Puc4JWFdV6K3m9QbsL2OSw/viewform'
-        )
-      })
+      fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' })
+      expect(handleHide.callCount).to.equal(2)
     })
   })
 })

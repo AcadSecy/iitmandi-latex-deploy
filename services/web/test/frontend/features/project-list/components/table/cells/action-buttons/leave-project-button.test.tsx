@@ -22,7 +22,9 @@ describe('<LeaveProjectButtton />', function () {
     renderWithProjectListContext(
       <LeaveProjectButtonTooltip project={trashedAndNotOwnedProject} />
     )
-    const btn = screen.getByRole('button', { name: 'Leave' })
+    const btn = screen.getByRole('button', {
+      name: `Leave: ${trashedAndNotOwnedProject.name}`,
+    })
     fireEvent.mouseOver(btn)
     await screen.findByRole('tooltip', { name: 'Leave' })
   })
@@ -32,7 +34,9 @@ describe('<LeaveProjectButtton />', function () {
     renderWithProjectListContext(
       <LeaveProjectButtonTooltip project={trashedProject} />
     )
-    const btn = screen.queryByRole('button', { name: 'Leave' })
+    const btn = screen.queryByRole('button', {
+      name: `Leave: ${trashedProject.name}`,
+    })
     expect(btn).to.be.null
   })
 
@@ -40,14 +44,20 @@ describe('<LeaveProjectButtton />', function () {
     renderWithProjectListContext(
       <LeaveProjectButtonTooltip project={archivedProject} />
     )
-    expect(screen.queryByRole('button', { name: 'Leave' })).to.be.null
+    expect(
+      screen.queryByRole('button', { name: `Leave: ${archivedProject.name}` })
+    ).to.be.null
   })
 
   it('does not render the button when project is current', function () {
     renderWithProjectListContext(
       <LeaveProjectButtonTooltip project={archiveableProject} />
     )
-    expect(screen.queryByRole('button', { name: 'Leave' })).to.be.null
+    expect(
+      screen.queryByRole('button', {
+        name: `Leave: ${archiveableProject.name}`,
+      })
+    ).to.be.null
   })
 
   it('opens the modal and leaves the project', async function () {
@@ -62,7 +72,9 @@ describe('<LeaveProjectButtton />', function () {
     renderWithProjectListContext(
       <LeaveProjectButtonTooltip project={project} />
     )
-    const btn = screen.getByRole('button', { name: 'Leave' })
+    const btn = screen.getByRole('button', {
+      name: `Leave: ${project.name}`,
+    })
     fireEvent.click(btn)
     screen.getByText('Leave Projects')
     screen.getByText('You are about to leave the following projects:')

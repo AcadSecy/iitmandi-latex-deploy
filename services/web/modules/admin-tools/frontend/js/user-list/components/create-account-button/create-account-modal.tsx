@@ -13,7 +13,12 @@ function CreateAccountModal({ onHide }: CreateAccountModalProps) {
       onHide={onHide}
       id="blank-user-modal"
       backdrop="static"
-      themed="true"
+      themed
+      initialFocus={() =>
+        document.querySelector<HTMLElement>(
+          '#blank-user-modal #email-address'
+        ) ?? undefined
+      }
     >
       <ModalContentNewUserForm handleCloseModal={onHide} />
     </OLModal>

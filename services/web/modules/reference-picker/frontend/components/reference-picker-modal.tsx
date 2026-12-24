@@ -66,7 +66,10 @@ export function highlight(text: string, tokens: string[]) {
         while (to < part.length && /[̀-ͯ]/.test(part[to])) to++
         if (from > last) next.push(part.slice(last, from))
         next.push(
-          <span key={`${idx}-${token}-${globalIndex++}`} className="found-token">
+          <span
+            key={`${idx}-${token}-${globalIndex++}`}
+            className="found-token"
+          >
             {part.slice(from, to)}
           </span>
         )
@@ -191,18 +194,19 @@ export default function ReferencePickerModal({
     },
   })
 
-const scrollToReference = useCallback((key: string) => {
-  const index = results.findIndex(
-    r => r._source.EntryKey === key
+  const scrollToReference = useCallback(
+    (key: string) => {
+      const index = results.findIndex(r => r._source.EntryKey === key)
+
+      if (index === -1) return
+
+      virtualizer.scrollToIndex(index)
+
+      setFocusArea('list')
+      setFocusedIndex(index)
+    },
+    [results, virtualizer]
   )
-
-  if (index === -1) return
-
-  virtualizer.scrollToIndex(index)
-
-  setFocusArea('list')
-  setFocusedIndex(index)
-}, [results, virtualizer])
 
   const removeOne = useCallback((key: string) => {
     setSelectedKeys(prev => {
@@ -258,9 +262,7 @@ const scrollToReference = useCallback((key: string) => {
           )
         } else if (event.key === 'ArrowUp') {
           event.preventDefault()
-          setFocusedIndex(prev =>
-            prev == null ? 0 : Math.max(0, prev - 1)
-          )
+          setFocusedIndex(prev => (prev == null ? 0 : Math.max(0, prev - 1)))
         } else if (event.key === ' ') {
           event.preventDefault()
           if (focusedIndex !== null) {
@@ -357,13 +359,21 @@ const scrollToReference = useCallback((key: string) => {
 
   useEffect(() => {
     if (focusArea === 'list' && focusedIndex !== null) {
-      const el = document.getElementById(`reference-picker-item-${focusedIndex}`)
+      const el = document.getElementById(
+        `reference-picker-item-${focusedIndex}`
+      )
       if (el) el.focus()
     }
   }, [focusArea, focusedIndex])
 
   return (
-    <OLModal show={show} onHide={onClose} size="lg" themed>
+    <OLModal
+      show={show}
+      onHide={onClose}
+      size="lg"
+      themed
+      initialFocus={() => searchRef.current ?? undefined}
+    >
       <OLModalHeader>
         <OLModalTitle>{t('references_picker_title')}</OLModalTitle>
       </OLModalHeader>
@@ -385,27 +395,29 @@ const scrollToReference = useCallback((key: string) => {
               </OLFormGroup>
             </OLRow>
 
-            {selectedKeys.length > 0 && <OLRow>
-              <div className="selected-key-tags">
-                {selectedKeys.map((key, idx) => (
-                  <span
-                    key={`${key}-${idx}`}
-                    className={
-                      knownKeys.has(key)
-                        ? 'existing-key-tag'
-                        : 'nonexistent-key-tag'
-                    }
-                  >
-                    <OLTag
-                      contentProps={{ onClick: () => scrollToReference(key) }}
-                      closeBtnProps={{ onClick: () => removeOne(key) }}
+            {selectedKeys.length > 0 && (
+              <OLRow>
+                <div className="selected-key-tags">
+                  {selectedKeys.map((key, idx) => (
+                    <span
+                      key={`${key}-${idx}`}
+                      className={
+                        knownKeys.has(key)
+                          ? 'existing-key-tag'
+                          : 'nonexistent-key-tag'
+                      }
                     >
-                      {key}
-                    </OLTag>
-                  </span>
-                ))}
-              </div>
-            </OLRow>}
+                      <OLTag
+                        contentProps={{ onClick: () => scrollToReference(key) }}
+                        closeBtnProps={{ onClick: () => removeOne(key) }}
+                      >
+                        {key}
+                      </OLTag>
+                    </span>
+                  ))}
+                </div>
+              </OLRow>
+            )}
 
             {incomplete && (
               <Notification
@@ -431,7 +443,10 @@ const scrollToReference = useCallback((key: string) => {
                     const fields = hit._source.Fields ?? {}
                     const { title = '', author = '', year = '' } = fields
                     const journal =
-                      fields.journal || fields.booktitle || fields.publisher || ''
+                      fields.journal ||
+                      fields.booktitle ||
+                      fields.publisher ||
+                      ''
 
                     return (
                       <li
@@ -471,9 +486,13 @@ const scrollToReference = useCallback((key: string) => {
                               highlight(year, tokens),
                             ]
                               .filter(Boolean)
-                              .reduce<React.ReactNode[]>((acc, val, i) =>
-                                i === 0 ? [val] : acc.concat('\u00A0—\u00A0', val),
-                              [])}
+                              .reduce<React.ReactNode[]>(
+                                (acc, val, i) =>
+                                  i === 0
+                                    ? [val]
+                                    : acc.concat('\u00A0—\u00A0', val),
+                                []
+                              )}
                           </OLCol>
                         </OLRow>
 
@@ -518,7 +537,11 @@ const scrollToReference = useCallback((key: string) => {
           <OLButton variant="secondary" onClick={onClose} ref={cancelButtonRef}>
             {t('cancel')}
           </OLButton>
-          <OLButton variant="primary" onClick={handleApply} ref={insertButtonRef}>
+          <OLButton
+            variant="primary"
+            onClick={handleApply}
+            ref={insertButtonRef}
+          >
             {initialKeys.length ? t('search_replace') : t('insert')}
           </OLButton>
         </OLModalFooter>

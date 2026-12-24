@@ -38,6 +38,7 @@ const UnarchiveProjectButtonTooltip = memo(
   function UnarchiveProjectButtonTooltip({
     project,
   }: Pick<UnarchiveProjectButtonProps, 'project'>) {
+    const { t } = useTranslation()
     return (
       <UnarchiveProjectButton project={project}>
         {(text, handleUnarchiveProject) => (
@@ -51,7 +52,10 @@ const UnarchiveProjectButtonTooltip = memo(
               <OLIconButton
                 onClick={handleUnarchiveProject}
                 variant="link"
-                accessibilityLabel={text}
+                accessibilityLabel={t('action_for_project', {
+                  action: text,
+                  project: project.name,
+                })}
                 className="action-btn"
                 icon="restore_page"
               />

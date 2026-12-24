@@ -173,7 +173,15 @@ export default function CommutativeDiagramModal({
   )
 
   return (
-    <OLModal show onHide={onCancel} size="lg" id="commutative-diagram-modal">
+    <OLModal
+      show
+      onHide={onCancel}
+      size="lg"
+      id="commutative-diagram-modal"
+      initialFocus={() =>
+        document.getElementById('commutative-diagram-cell-0-0') ?? undefined
+      }
+    >
       <OLModalHeader>
         <OLModalTitle>{t('commutative_diagram')}</OLModalTitle>
       </OLModalHeader>

@@ -27,8 +27,9 @@ export default function TemplateGallery() {
 
   const [lastNonSearchPage, setLastNonSearchPage] = useState(1)
   const [isSearching, setIsSearching] = useState(false)
+  const hasSearch = searchText.trim().length > 0
   useEffect(() => {
-    if (searchText.length > 0) {
+    if (hasSearch) {
       if (!isSearching) {
         setLastNonSearchPage(currentPage)
         setIsSearching(true)
@@ -40,16 +41,19 @@ export default function TemplateGallery() {
         setIsSearching(false)
       }
     }
-  }, [searchText])
+  }, [hasSearch])
 
   const startIndex = (currentPage - 1) * templatesPerPage
-  const currentTemplates = visibleTemplates.slice(startIndex, startIndex + templatesPerPage)
+  const currentTemplates = visibleTemplates.slice(
+    startIndex,
+    startIndex + templatesPerPage
+  )
 
   // Not while the list is loading, which would announce an empty gallery
   const nothingFound =
     isLoaded &&
     currentTemplates.length === 0 &&
-    (searchText.length > 0 || totalTemplatesCount === 0)
+    (hasSearch || totalTemplatesCount === 0)
 
   return (
     <>
@@ -67,7 +71,11 @@ export default function TemplateGallery() {
           )
         )}
       </div>
-      <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
+      <Pagination
+        currentPage={currentPage}
+        totalPages={totalPages}
+        onPageChange={setCurrentPage}
+      />
     </>
   )
 }

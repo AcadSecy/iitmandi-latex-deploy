@@ -94,4 +94,28 @@ describe('<RenameProjectModal />', function () {
 
     await screen.findByText('Something went wrong. Please try again.')
   })
+
+  it('names the dialog from its title and starts focus in the name input', async function () {
+    // jsdom elements have zero layout rects, which makes tabbable treat every node as hidden
+    const originalGetClientRects = HTMLElement.prototype.getClientRects
+    HTMLElement.prototype.getClientRects = () =>
+      [{ width: 100, height: 20 }] as unknown as DOMRectList
+    try {
+      renderWithProjectListContext(
+        <RenameProjectModal
+          handleCloseModal={() => {}}
+          showModal
+          project={currentProjects[0]}
+        />
+      )
+
+      screen.getByRole('dialog', { name: 'Rename Project' })
+      const input = screen.getByRole('textbox', { name: /New name/i })
+      await waitFor(() => {
+        expect(document.activeElement).to.equal(input)
+      })
+    } finally {
+      HTMLElement.prototype.getClientRects = originalGetClientRects
+    }
+  })
 })

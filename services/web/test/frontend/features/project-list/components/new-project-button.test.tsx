@@ -96,6 +96,25 @@ describe('<NewProjectButton />', function () {
 
       expect(screen.queryByRole('dialog')).to.be.null
     })
+
+    it('closes the dropdown menu when opening a dialog and returns focus to the button when closed', function () {
+      const newProjectButton = screen.getByRole('button', {
+        name: 'New project',
+      })
+      expect(newProjectButton.getAttribute('aria-expanded')).to.equal('true')
+
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Blank project' }))
+
+      expect(newProjectButton.getAttribute('aria-expanded')).to.equal('false')
+      expect(
+        screen.queryByRole('menu')?.classList.contains('show')
+      ).to.not.equal(true)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+      expect(screen.queryByRole('dialog')).to.be.null
+      expect(document.activeElement).to.equal(newProjectButton)
+    })
   })
 
   describe('on overleaf.com', function () {

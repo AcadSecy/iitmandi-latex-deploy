@@ -7,7 +7,14 @@ import OLTooltip from '@/shared/components/ol/ol-tooltip'
 import OLButton from '@/shared/components/ol/ol-button'
 import OLBadge from '@/shared/components/ol/ol-badge'
 
-const PdfHybridLogsButton = forwardRef<HTMLButtonElement>((_, ref) => {
+type PdfHybridLogsButtonProps = {
+  compact?: boolean
+}
+
+const PdfHybridLogsButton = forwardRef<
+  HTMLButtonElement,
+  PdfHybridLogsButtonProps
+>(({ compact = false }, ref) => {
   const {
     error,
     logEntries,
@@ -27,25 +34,54 @@ const PdfHybridLogsButton = forwardRef<HTMLButtonElement>((_, ref) => {
     toggleLogs()
   }, [toggleLogs, showLogs])
 
-  const errorCount = Number(logEntries?.errors?.length)
-  const warningCount = Number(logEntries?.warnings?.length)
+  const errorCount = logEntries?.errors?.length ?? 0
+  const warningCount = logEntries?.warnings?.length ?? 0
   const totalCount = errorCount + warningCount
 
-  // After a failed compile the last good PDF stays viewable, as does a partial
-  // PDF from the current stopped or timed-out compile. Otherwise there is only
-  // the logs to show.
-  const failed = error === 'failure' || stoppedOnFirstError
-  const onlyLogs = failed
-    ? !pdfFile
+  // After a failed or stopped compile the last good PDF stays viewable, as does
+  // a partial PDF from the current stopped or timed-out compile. Otherwise
+  // there is only the logs to show.
+  const canShowPreviousPdf =
+    error === 'failure' || error === 'terminated' || stoppedOnFirstError
+  // PdfJsViewer clears `error` once it starts loading a partial PDF, so an
+  // empty `error` must not disable returning to that partial PDF.
+  const hasUsablePdf = Boolean(
+    pdfFile?.pdfUrl && (!pdfFile.partial || !error || pdfFile.partial === error)
+  )
+  const onlyLogs = canShowPreviousPdf
+    ? !hasUsablePdf
     : Boolean(error && pdfFile?.partial !== error)
+  const disableBackToPdf = onlyLogs || !hasUsablePdf
 
   if (showLogs) {
+    if (compact) {
+      return (
+        <OLTooltip
+          id="back-to-pdf-tooltip"
+          description={t('back_to_pdf')}
+          overlayProps={{ placement: 'bottom' }}
+        >
+          <OLButton
+            ref={ref}
+            variant="secondary"
+            size="sm"
+            className="pdf-toolbar-btn pdf-back-to-pdf-btn"
+            disabled={disableBackToPdf}
+            onClick={handleClick}
+            aria-label={t('back_to_pdf')}
+          >
+            <MaterialIcon type="arrow_back" />
+          </OLButton>
+        </OLTooltip>
+      )
+    }
     return (
       <OLButton
         ref={ref}
         variant="secondary"
         size="sm"
-        disabled={onlyLogs}
+        className="pdf-back-to-pdf-btn"
+        disabled={disableBackToPdf}
         onClick={handleClick}
       >
         {t('back_to_pdf')}
