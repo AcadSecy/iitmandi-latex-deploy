@@ -51,14 +51,14 @@ function SidebarDsNav() {
           <SidebarFilters />
         </div>
       </nav>
-      <div
+      <aside
         className={classnames(
           'ds-nav-sidebar-lower',
           scrolledUp && 'show-shadow'
         )}
       >
         <SidebarLowerSection showThemeToggle />
-      </div>
+      </aside>
       <div
         {...getHandleProps({
           style: {
