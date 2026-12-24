@@ -75,6 +75,7 @@ export type ExposedSettings = {
   }
   enablePandocConversions: boolean
   enablePandocImports?: boolean
+  enableProjectInspection?: boolean
   // Word files can be imported as projects (ENABLE_WORD_IMPORT)
   wordImport?: boolean
   // added to a name in the invite box; unset completes nothing

@@ -1,0 +1,492 @@
+[data-theme='light'] .project-inspection-panel {
+  --project-inspection-line-guide-color: color-mix(
+    in srgb,
+    var(--border-primary) 24%,
+    transparent
+  );
+}
+
+.project-inspection-panel {
+  --project-inspection-status-missing: var(--red-50);
+  --project-inspection-status-unused: var(--yellow-30);
+  --project-inspection-status-duplicate: var(--yellow-40);
+  --project-inspection-status-circular: var(--red-70);
+  --project-inspection-secondary-text: var(--content-primary);
+  --project-inspection-line-guide-color: var(--border-primary);
+
+  background-color: var(--bg-primary-themed);
+  color: var(--content-primary-themed);
+
+  container-name: project-inspection;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  inset: 0;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  position: absolute;
+
+  > .rail-panel-header {
+    flex: 0 0 auto;
+  }
+
+  .project-inspection-content {
+    flex: 1 1 0;
+    font-size: var(--font-size-02);
+    line-height: var(--line-height-02);
+    min-height: 0;
+    overflow: auto;
+    padding: var(--spacing-04);
+  }
+
+  fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+  }
+
+  legend,
+  h3 {
+    font-size: var(--font-size-02);
+    font-weight: 600;
+    line-height: var(--line-height-02);
+    margin-bottom: var(--spacing-03);
+  }
+
+  .project-inspection-entry-points {
+    max-height: 9rem;
+    margin-bottom: var(--spacing-03);
+    overflow: hidden auto;
+
+    .form-check {
+      padding-left: 2em;
+    }
+    .form-check,
+    .form-check-label {
+      min-width: 0;
+    }
+
+    .form-check-label {
+      display: block;
+      overflow: hidden;
+    }
+  }
+
+  .project-inspection-entry-label {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .project-inspection-timestamp {
+    text-align: center;
+  }
+
+  .project-inspection-timestamp,
+  .project-inspection-note,
+  .project-inspection-totals,
+  .project-inspection-empty {
+    color: var(--project-inspection-secondary-text);
+    font-size: var(--font-size-01);
+    line-height: var(--line-height-01);
+    margin: var(--spacing-03) 0;
+  }
+
+  .project-inspection-overview {
+    margin-top: var(--spacing-03);
+  }
+
+  .project-inspection-divider {
+    margin: var(--spacing-02) 0;
+    border-color: var(--border-primary-themed);
+  }
+
+  .project-inspection-totals {
+    margin-top: 0;
+  }
+
+  .project-inspection-summary-grid {
+    display: grid;
+    gap: var(--spacing-02);
+    grid-auto-rows: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    button {
+      align-items: center;
+      background: var(--bg-primary-themed);
+      color: var(--content-primary-themed);
+      border: 1px solid var(--border-divider-themed);
+      border-radius: var(--border-radius-base);
+      display: grid;
+      font-size: var(--font-size-02);
+      font-weight: normal;
+      gap: var(--spacing-01);
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      height: 100%;
+      line-height: var(--line-height-02);
+      min-width: 0;
+      overflow-wrap: normal;
+      padding: var(--spacing-02);
+      text-align: left;
+    }
+  }
+
+  .project-inspection-section {
+    border-top: 1px solid var(--border-divider-themed);
+    min-width: 0;
+    padding: var(--spacing-03) 0;
+
+    > summary {
+      cursor: pointer;
+      font-weight: 600;
+      max-width: 100%;
+      min-width: 0;
+    }
+
+  }
+
+  .project-inspection-count {
+    white-space: nowrap;
+  }
+
+  .project-inspection-tree,
+  .project-inspection-tree ul,
+  .project-inspection-issue-list {
+    list-style: none;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+  }
+
+  .project-inspection-tree {
+    padding: var(--spacing-03) 0 0 var(--spacing-02);
+
+    .project-inspection-tree-row,
+    details > summary {
+      align-items: center;
+      display: flex;
+      list-style: none;
+      max-width: 100%;
+      min-width: 0;
+    }
+
+    li {
+      max-width: 100%;
+      min-width: 0;
+      overflow-wrap: break-word;
+      padding: var(--spacing-01) 0;
+      word-break: normal;
+    }
+  }
+
+  .project-inspection-tree-type,
+  .project-inspection-category-icon {
+    flex: 0 0 20px;
+    font-size: 20px;
+    line-height: 1;
+    margin-right: var(--spacing-02);
+    width: 20px;
+  }
+
+  .project-inspection-tree-link {
+    background: none;
+    border: 0;
+    color: inherit;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow-wrap: break-word;
+    padding: 0 0 var(--spacing-01) 0;
+    text-align: left;
+    word-break: normal;
+  }
+
+  .project-inspection-tree-status {
+    align-items: center;
+    display: inline-flex;
+    flex: 0 0 auto;
+    font-size: var(--font-size-01);
+    line-height: var(--line-height-01);
+    margin-left: var(--spacing-02);
+    white-space: nowrap;
+  }
+
+  .project-inspection-tree-status-icon {
+    font-size: 1rem;
+    margin-right: var(--spacing-01);
+  }
+
+  .project-inspection-tree-status-icon-only {
+    .project-inspection-tree-status-icon {
+      margin-right: 0;
+    }
+  }
+
+  .project-inspection-tree-status-missing {
+    color: var(--project-inspection-status-missing);
+  }
+
+  .project-inspection-tree-status-unused,
+  .project-inspection-tree-status-unreferenced {
+    color: var(--project-inspection-status-unused);
+  }
+
+  .project-inspection-tree-status-duplicate {
+    color: var(--project-inspection-status-duplicate);
+  }
+
+  .project-inspection-tree-status-circular {
+    color: var(--project-inspection-status-circular);
+  }
+
+  .project-inspection-circular-icon {
+    color: var(--project-inspection-status-circular);
+  }
+
+  .project-inspection-status {
+    background: var(--content-secondary);
+    border-radius: 50%;
+    display: inline-block;
+    height: 0.55rem;
+    margin-right: var(--spacing-02);
+    width: 0.55rem;
+  }
+
+  .project-inspection-status-missing {
+    background: var(--project-inspection-status-missing);
+  }
+
+  .project-inspection-status-unused {
+    background: var(--project-inspection-status-unused);
+  }
+
+  .project-inspection-status-duplicate {
+    background: var(--project-inspection-status-duplicate);
+  }
+
+  .project-inspection-status-circular {
+    background: var(--project-inspection-status-circular);
+  }
+
+  .project-inspection-issue-list li {
+    max-width: 100%;
+    min-width: 0;
+    padding: var(--spacing-02) 0;
+  }
+
+  .project-inspection-issue,
+  .project-inspection-secondary-location {
+    background: none;
+    border: 0;
+    color: inherit;
+    display: flex;
+    padding: 0;
+    text-align: left;
+    width: 100%;
+  }
+
+  .project-inspection-issue {
+    align-items: start;
+    column-gap: var(--spacing-02);
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    max-width: 100%;
+    min-width: 0;
+
+    > .project-inspection-category-icon {
+      align-self: start;
+      margin-right: 0;
+    }
+  }
+
+  .project-inspection-issue-content {
+    min-width: 0;
+  }
+
+  .project-inspection-issue-title {
+    display: block;
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  .project-inspection-secondary-location {
+    color: var(--project-inspection-secondary-text);
+    font-size: var(--font-size-01);
+    line-height: var(--line-height-01);
+  }
+
+  .project-inspection-secondary-location {
+    margin-left: 0;
+    margin-top: var(--spacing-01);
+    padding: var(--spacing-01) 0 var(--spacing-02) calc(20px + var(--spacing-02));
+  }
+}
+
+[data-theme='default'] .project-inspection-panel {
+  --project-inspection-status-missing: var(--red-30);
+  --project-inspection-status-unused: var(--yellow-20);
+  --project-inspection-status-duplicate: var(--yellow-30);
+  --project-inspection-status-circular: var(--red-40);
+  --project-inspection-secondary-text: var(--content-primary-themed);
+
+  .project-inspection-overview h3 {
+    color: var(--content-primary-themed);
+  }
+}
+
+@container project-inspection (max-width: 260px) {
+  .project-inspection-panel {
+    .project-inspection-content {
+      padding: var(--spacing-02);
+    }
+
+    .project-inspection-summary-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .project-inspection-tree {
+      padding-left: 0;
+
+      .project-inspection-tree-row,
+      details > summary {
+        align-items: center;
+        column-gap: var(--spacing-01);
+        display: grid;
+        grid-template-columns: 1rem 20px minmax(0, 1fr);
+      }
+    }
+
+    .project-inspection-tree-type {
+      margin-right: 0;
+    }
+
+    .project-inspection-tree-type {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    .project-inspection-tree-link {
+      grid-column: 3;
+      grid-row: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      width: 100%;
+    }
+
+    .project-inspection-tree-status {
+      grid-column: 3;
+      grid-row: 2;
+      justify-self: start;
+      margin-left: 0;
+      min-width: 0;
+    }
+
+    .project-inspection-tree-status-icon-only {
+      margin-left: 0;
+    }
+
+    .project-inspection-section > summary {
+      column-gap: var(--spacing-01);
+    }
+
+    .project-inspection-issue {
+      column-gap: var(--spacing-01);
+    }
+
+    .project-inspection-issue-title {
+      overflow-wrap: anywhere;
+    }
+
+    .project-inspection-secondary-location {
+      display: block;
+      overflow: hidden;
+      padding-left: calc(20px + var(--spacing-01));
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+}
+
+@container project-inspection (max-width: 190px) {
+  .project-inspection-panel {
+    .project-inspection-content {
+      padding: var(--spacing-01);
+    }
+
+    .project-inspection-section {
+      padding: var(--spacing-02) 0;
+    }
+
+    .project-inspection-tree {
+      .project-inspection-tree-row,
+      details > summary {
+        column-gap: 2px;
+      }
+    }
+
+    .project-inspection-issue {
+      column-gap: 2px;
+    }
+
+    .project-inspection-secondary-location {
+      padding-left: 22px;
+    }
+  }
+}
+
+.project-inspection-panel .project-inspection-section summary {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.25rem;
+  list-style: none;
+}
+.project-inspection-panel .project-inspection-section summary::before,
+.project-inspection-panel .project-inspection-section summary::after {
+  content: none;
+}
+.project-inspection-panel .project-inspection-section summary::-webkit-details-marker {
+  display: none;
+}
+.project-inspection-panel .project-inspection-caret {
+  flex: 0 0 1rem;
+  width: 1rem;
+  font-size: 1rem;
+}
+.project-inspection-panel details[open] > summary > .project-inspection-caret {
+  transform: rotate(90deg);
+}
+.project-inspection-panel .project-inspection-count {
+  margin-inline-start: auto;
+}
+.project-inspection-panel .project-inspection-section .project-inspection-children {
+  margin-inline-start: 0.5rem;
+  padding-inline-start: 0.5rem;
+  border-inline-start: 1px solid var(--project-inspection-line-guide-color);
+}
+
+
+// Match the outline's hover colors for expandable rows and navigation buttons.
+.project-inspection-panel {
+  .project-inspection-section summary,
+  .project-inspection-tree-link,
+  button.project-inspection-issue,
+  .project-inspection-secondary-location,
+  .project-inspection-summary-grid button {
+    &:hover {
+      background-color: var(--bg-secondary-themed);
+    }
+  }
+
+  .project-inspection-tree-link,
+  button.project-inspection-issue,
+  .project-inspection-secondary-location {
+    &:focus {
+      background-color: var(--bg-secondary-themed);
+    }
+  }
+}
+

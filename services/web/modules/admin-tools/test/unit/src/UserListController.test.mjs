@@ -140,6 +140,24 @@ describe('UserListController', function () {
     )
   })
 
+  for (const [what, body] of [
+    ['a field that the page does not have', { hashedPassword: 'x' }],
+    ['one unknown field among others', { firstName: 'A', features: {} }],
+    ['a value of the wrong kind', { isAdmin: 'true' }],
+    ['a list', []],
+  ]) {
+    it(`does not change a person with ${what}`, async function (ctx) {
+      ctx.req.body = body
+      await ctx.Controller.updateUser(ctx.req, ctx.res, ctx.next)
+      sinon.assert.calledOnceWithExactly(
+        ctx.HttpErrorHandler.unprocessableEntity,
+        ctx.req,
+        ctx.res,
+        'invalid user update'
+      )
+    })
+  }
+
   it('stores the address of a new account in the form used to look it up', async function (ctx) {
     ctx.Registration.promises.registerNewUser.resolves({
       _id: new ObjectId(),
