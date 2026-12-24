@@ -306,6 +306,20 @@ class Content(Case):
         self.assertIn("script_blocks['Guru']", self.files['main.tex'])
         self.assertIn("script_blocks['Gujr']", self.files['main.tex'])
 
+    def test_fonts_that_a_plain_tex_live_does_not_have(self):
+        arial = {'styles': samples.styles('Arial', 22)}
+        for text, language, ours, other in (
+                ('सूचना', 'hindi', 'Noto Sans Devanagari', 'Shobhika-Regular.otf'),
+                ('বাংলা', 'bengali', 'Noto Sans Bengali', 'FreeSerif.otf'),
+                ('اردو', 'arabic', 'Noto Sans Arabic', 'Amiri-Regular.ttf'),
+                ('Русский', 'russian', 'Liberation Sans', 'FreeSerif.otf')):
+            with self.subTest(language):
+                self.project(p(text), parts=arial)
+                there, missing = self.files['main.tex'].split(f'\\IfFontExistsTF{{{ours}}}{{%')[1].split('}{%')[:2]
+                self.assertEqual(there.count(f'\\babelfont[{language}]'), 3)
+                self.assertIn(f'{{{ours}}}', there)
+                self.assertEqual(missing.count(f'{{{other}}}'), 3)
+
     def test_the_word_on_an_arrow(self):
         tex = self.text(p(shape('rect', 0, 0, 80, 20, 'Pass?'), shape('rect', 0, 60, 80, 20, 'Done'),
                           shape('straightConnector1', 40, 20, 1, 40, 'Yes', arrow=True)))
