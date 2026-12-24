@@ -187,7 +187,8 @@ const DocumentManager = {
     userId,
     undoing,
     external,
-    trackChanges
+    trackChanges,
+    baseLines
   ) {
     if (newLines == null) {
       throw new Error('No lines were provided to setDoc')
@@ -223,7 +224,9 @@ const DocumentManager = {
         op = [operation.toJSON()]
       }
     } else {
-      op = DiffCodec.diffAsShareJsOp(oldLines, newLines)
+      op = baseLines
+        ? DiffCodec.mergeAsShareJsOp(baseLines, newLines, oldLines)
+        : DiffCodec.diffAsShareJsOp(oldLines, newLines)
       if (undoing) {
         for (const o of op || []) {
           o.u = true
@@ -666,7 +669,8 @@ const DocumentManager = {
     userId,
     undoing,
     external,
-    trackChanges
+    trackChanges,
+    baseLines
   ) {
     const UpdateManager = require('./UpdateManager')
     return await UpdateManager.promises.lockUpdatesAndDo(
@@ -678,7 +682,8 @@ const DocumentManager = {
       userId,
       undoing,
       external,
-      trackChanges
+      trackChanges,
+      baseLines
     )
   },
 

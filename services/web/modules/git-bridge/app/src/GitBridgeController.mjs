@@ -244,7 +244,7 @@ async function postSnapshot(req, res) {
     // So it should be returned when the server has accepted the request but has not finished processing yet.
     res.status(200).json({ code: 'accepted' })
 
-    GitBridgeHandler.pushUpdate(projectId, files, postbackUrl, userId)
+    GitBridgeHandler.pushUpdate(projectId, files, postbackUrl, userId, latestVerId)
       .catch(err => logger.error({ err, projectId }, 'Error pushing update'))
 
   } catch (err) {

@@ -205,14 +205,21 @@ const EditorController = {
     docLines,
     source,
     userId,
+    baseLines,
     callback
   ) {
+    // baseLines may be left out
+    if (typeof baseLines === 'function') {
+      callback = baseLines
+      baseLines = undefined
+    }
     ProjectEntityUpdateHandler.upsertDocWithPath(
       projectId,
       elementPath,
       docLines,
       source,
       userId,
+      baseLines,
       function (err, doc, didAddNewDoc, newFolders, lastFolder) {
         if (err) {
           return callback(err)
