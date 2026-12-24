@@ -283,6 +283,12 @@ async function getContentAtVersion(projectId, version) {
       }
     )
   } catch (err) {
+    if (err instanceof RequestFailedError && err.response.status === 404) {
+      throw new NotFoundError('version not found in the history', {
+        historyId,
+        version,
+      }).withCause(err)
+    }
     throw OError.tag(
       err,
       'failed to load project history snapshot at version',

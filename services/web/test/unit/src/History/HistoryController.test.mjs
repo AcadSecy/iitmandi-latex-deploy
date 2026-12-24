@@ -65,6 +65,7 @@ describe('HistoryController', function () {
       fetchStream: ctx.fetchStream,
       fetchStreamWithResponse: ctx.fetchStreamWithResponse,
       fetchNothing: ctx.fetchNothing,
+      RequestFailedError,
     }))
 
     vi.doMock('../../../../app/src/infrastructure/mongodb.mjs', () => ({
@@ -297,6 +298,54 @@ describe('HistoryController', function () {
     it('should throw an error', function (ctx) {
       ctx.next.should.have.been.calledWith(ctx.err)
     })
+  })
+
+  describe('when the history service refuses a request', function () {
+    beforeEach(function (ctx) {
+      ctx.refuseWith = status => {
+        const err = new RequestFailedError('/mock/url', {}, { status })
+        ctx.fetchJson.rejects(err)
+        ctx.fetchStreamWithResponse.rejects(err)
+        ctx.HistoryManager.promises.getChanges = sinon.stub().rejects(err)
+      }
+      ctx.res = { json: sinon.stub() }
+      ctx.requests = {
+        proxyToHistoryApi: { url: '/mock/url', method: 'GET' },
+        proxyToHistoryApiAndInjectUserDetails: {
+          url: '/mock/url',
+          method: 'GET',
+        },
+        createLabel: { body: { comment: 'a label', version: 99 }, session: {} },
+        getChanges: { query: { since: '99' } },
+      }
+    })
+
+    for (const [name, projectParam] of [
+      ['proxyToHistoryApi', 'Project_id'],
+      ['proxyToHistoryApiAndInjectUserDetails', 'Project_id'],
+      ['createLabel', 'Project_id'],
+      ['getChanges', 'project_id'],
+    ]) {
+      for (const [status, error] of [
+        [404, 'NotFoundError'],
+        [400, 'InvalidError'],
+      ]) {
+        it(`${name} should pass on a ${status}`, async function (ctx) {
+          ctx.refuseWith(status)
+          await ctx.HistoryController[name](
+            {
+              params: { [projectParam]: ctx.project_id },
+              ...ctx.requests[name],
+            },
+            ctx.res,
+            ctx.next
+          )
+          ctx.next.should.have.been.calledOnce
+          expect(ctx.next.firstCall.args[0]).to.be.instanceof(Errors[error])
+          ctx.res.json.should.not.have.been.called
+        })
+      }
+    }
   })
 
   describe('proxyToHistoryApiAndInjectUserDetails (with an invalid request)', function () {

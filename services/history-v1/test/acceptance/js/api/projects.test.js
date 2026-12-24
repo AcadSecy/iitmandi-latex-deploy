@@ -559,6 +559,27 @@ describe('project controller', function () {
       })
     })
 
+    describe('getContentAtVersion', function () {
+      it('returns the snapshot of that version', async function () {
+        const response =
+          await testServer.basicAuthClient.apis.Project.getContentAtVersion({
+            project_id: projectId,
+            version: 1,
+          })
+        expect(response.status).to.equal(HTTPStatus.OK)
+        expect(Snapshot.fromRaw(response.obj).countFiles()).to.equal(1)
+      })
+
+      it('returns 404 for a version that does not exist', async function () {
+        await expect(
+          testServer.basicAuthClient.apis.Project.getContentAtVersion({
+            project_id: projectId,
+            version: 99,
+          })
+        ).to.be.rejectedWith('request failed with status 404')
+      })
+    })
+
     describe('getChanges', function () {
       it('returns all changes when not given a limit', async function () {
         const response =
