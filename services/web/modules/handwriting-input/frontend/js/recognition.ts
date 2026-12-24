@@ -1,6 +1,13 @@
 export type Point = { x: number; y: number }
 export type Stroke = Point[]
-export type Recognition = { latex: string; confidence: number | null }
+export type Recognition = {
+  latex: string
+  confidence: number | null
+  // [start, end] of each part of `latex` the recognizer is not sure of
+  unsure?: [number, number][]
+  // Its next readings, best first
+  others?: string[]
+}
 export type Recognize = (strokes: Stroke[]) => Promise<Recognition>
 export type Outcome =
   | { status: 'result'; result: Recognition }

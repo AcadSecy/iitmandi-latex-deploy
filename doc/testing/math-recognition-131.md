@@ -105,3 +105,37 @@ First results, from a laptop (Ryzen 7 7445HS, CPU only, no container), not the I
 | PP-FormulaNet plus S, 6 threads | 46 | 0.70 s | 895 MiB | 12 |
 
 The drawn cases are scored by normalised match only, as `strokes` does not render. They are synthetic: the #106 cases draw `x` as two crossing strokes, which Pix2Text reads as `\times`. Repeat these runs on the Institute host and on real handwriting before choosing a model.
+
+## The reader in the handwriting panel (#90)
+
+The panel uses InkTeX v4-Mini (`inktex-v4-mini-onnx-int8.zip` of the [v0.8.0 release](https://github.com/Wosca/inktex/releases/tag/v0.8.0-inktex-v4-mini), 130,775,031 bytes, uploaded again on 24 December 2026 with the same weights, SHA-256 `fc4b95b49ff613b8cc383b80b2db237a8e705ef53eac3c4c307fd781788718a2`). It reads the pen strokes and their drawing together. `recognizer/ink_reader.py` in the module runs it with `onnxruntime` 1.28.0 (later packages send usage data to Microsoft), numpy and Pillow only, and adds what the model does not do: several lines, crossed-out symbols, marks on doubtful symbols and other readings.
+
+**Licence.** The weights are CC BY-NC-SA 4.0: non-commercial use, with credit. The code is MIT. The candidates above with freer weights read the drawn cases far worse, but this needs a maintainer's yes before the panel is turned on.
+
+Measured on 24 December 2026 on 4 cores of a cloud machine, not the Institute host. "Exact" means that every symbol is right, after normalising both sides; rendering was not compared.
+
+| Set | Formulas | Exact | At most one symbol wrong |
+| --- | --- | --- | --- |
+| Drawn cases of #106, pen strokes | 30 | 26 | |
+| CROHME 2019 test, real writing the model was not trained on, as pictures | 400 | 308 (77.0%) | 88.5% |
+| CROHME 2013 test, real pen strokes, probably in the model's training data | 300 | 275 (91.7%) | 93.3% |
+
+For comparison on the same sets, `ink2latex` read 32% of 150 CROHME 2019 pictures and 61% of 150 CROHME 2013 formulas, and the larger InkTeX v4 was within one point of v4-Mini on the 400 pictures, in twice the time.
+
+- **Below the bar of 95%.** So the panel stays off by default, and the LaTeX always goes into an editable field with a preview, never straight into the document.
+- **Longer is harder.** 86% of formulas of up to 5 symbols were exact, 79% of 6 to 12, 74% of 13 to 25 and 62% of longer ones.
+- **What it mixes up.** Capital and small letters of the same shape (c, x), n and m, r and x, 9 and q or g, and a and alpha.
+- **Marks.** With the limit of 0.7, 4 of 5 misread formulas have a marked symbol, and so has 1 of 5 right ones. About half of the misread formulas are offered under "It could also be read as".
+- **Lines of working.** 71 of 80 stacks of 2 to 4 real formulas came back with the right number of lines.
+- **Speed and memory.** Strokes: median 0.14 s, slowest 0.72 s on the drawn cases, about 350 MB. Through the web server: p90 0.46 s.
+- **Not read.** Sentences in any language, Hindi, diagrams, tables, chemistry.
+
+Repeat the drawn cases with the panel's reader running:
+
+```bash
+python3 doc/testing/fixtures/math-benchmark-131.py strokes --url http://127.0.0.1:3067/ doc/testing/fixtures/handwriting-106/cases.json
+```
+
+`case_scratch_out` in `handwriting-106.py` was corrected first: it drew the crossed-out digit over the plus sign instead of after it.
+
+Still wanted before turning the panel on for everyone: 30 to 50 formulas written by volunteers on the Institute's own tablets and phones, and the same run on the Institute host.

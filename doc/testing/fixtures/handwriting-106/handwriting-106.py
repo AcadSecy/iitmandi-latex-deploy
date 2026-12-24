@@ -148,7 +148,8 @@ def case_aligned():
 
 def case_scratch_out():
     head, x = row(['x', '+'], 30, BASE)
-    two, x2 = put('2', x, BASE)
+    two, width = put('2', x, BASE)
+    x2 = x + width
     tail, _ = row(['3'], x2 + 14, BASE)
     return head + two + [scribble(x - 4, BASE - S, x2 - x + 8, S)] + tail
 

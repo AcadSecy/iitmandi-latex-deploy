@@ -318,6 +318,44 @@ To turn it off again, set `GITHUB_SYNC_ENABLED=false` in `site-url.env` and
 recreate the container. Stored tokens stay encrypted in MongoDB; to cut off
 access, revoke the app's tokens on GitHub as well.
 
+## Handwriting to LaTeX
+
+The editor's **Handwriting to LaTeX** panel sends pen strokes to a reader
+inside the app container (`server-ce/runit/handwriting-overleaf`, port 3067,
+this container only). Nothing leaves the server, and the drawings are neither
+stored nor logged. The image already holds the model and
+its packages, about 260 MB in `/opt/handwriting`; nothing is downloaded when it
+starts. What it can and cannot read:
+[`doc/testing/math-recognition-131.md`](../../doc/testing/math-recognition-131.md).
+
+It is off. To turn it on, add this to `compose/site-url.env` on the server,
+which deployments keep, and recreate the app container (this interrupts
+everyone signed in, like a deployment):
+
+```
+HANDWRITING_ENABLED=true
+```
+
+```bash
+cd /srv/iitmandi-latex/compose && docker compose up -d sharelatex
+docker compose exec sharelatex curl -s http://127.0.0.1:3067/health   # {"ok": true}
+docker compose exec sharelatex tail /var/log/overleaf/handwriting.log
+```
+
+Then open a project, press the handwriting button in the editor toolbar of a
+`.tex` file, and write `x^2 + 1`.
+Turning it off is the same with `HANDWRITING_ENABLED=false`: the button goes
+and the reader stops. While it is on it uses about 350 MB of the app
+container's 8 GB and at most two CPUs, for one drawing at a time.
+
+The model is InkTeX v4-Mini by Oscar Laredo, under
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): free for
+non-commercial use, with credit (`/opt/handwriting/NOTICE`). Turn it on only if
+that suits the Institute. To use another reader, set `HANDWRITING_RECOGNIZER_URL`
+to an address that answers `POST {"strokes": …}` as
+`services/web/modules/handwriting-input/recognizer/server.py` does; the one in
+the image then stays idle.
+
 ## Login limits behind the proxy
 
 All traffic through `https://latex.iitmandi.ac.in` currently reaches the app

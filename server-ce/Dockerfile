@@ -6,6 +6,11 @@
 ARG OVERLEAF_BASE_TAG=sharelatex/sharelatex-base:latest
 FROM $OVERLEAF_BASE_TAG
 
+# Handwriting reader: its model and Python packages (about 260 MB)
+# ----------------------------------------------------------------
+COPY services/web/modules/handwriting-input/recognizer/install.sh /tmp/install-handwriting.sh
+RUN /tmp/install-handwriting.sh /opt/handwriting && rm /tmp/install-handwriting.sh
+
 WORKDIR /overleaf
 
 # PDF to LaTeX: what its worker reads files with, besides the base image's
