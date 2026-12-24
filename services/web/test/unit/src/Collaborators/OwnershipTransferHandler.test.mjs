@@ -40,7 +40,7 @@ describe('OwnershipTransferHandler', function () {
     ctx.ProjectModel = {
       find: sinon.stub().resolves([]),
       updateOne: sinon.stub().returns({
-        exec: sinon.stub().resolves(),
+        exec: sinon.stub().resolves({ matchedCount: 1 }),
       }),
     }
     ctx.UserGetter = {
@@ -213,7 +213,7 @@ describe('OwnershipTransferHandler', function () {
         ctx.collaborator._id
       )
       expect(ctx.ProjectModel.updateOne).to.have.been.calledWith(
-        { _id: ctx.project._id },
+        { _id: ctx.project._id, owner_ref: ctx.project.owner_ref },
         sinon.match({ $set: { owner_ref: ctx.collaborator._id } })
       )
     })
@@ -419,6 +419,22 @@ describe('OwnershipTransferHandler', function () {
       expect(ctx.ProjectModel.updateOne).not.to.have.been.called
     })
 
+    it('should leave everyone in the project when it got another owner meanwhile', async function (ctx) {
+      ctx.ProjectModel.updateOne.returns({
+        exec: sinon.stub().resolves({ matchedCount: 0 }),
+      })
+      await expect(
+        ctx.handler.promises.transferOwnership(
+          ctx.project._id,
+          ctx.collaborator._id
+        )
+      ).to.be.rejectedWith('just got another owner')
+      expect(ctx.CollaboratorsHandler.promises.removeUserFromProject).not.to
+        .have.been.called
+      expect(ctx.CollaboratorsHandler.promises.addUserIdToProject).not.to.have
+        .been.called
+    })
+
     it("should remove the user from the project's collaborators", async function (ctx) {
       await ctx.handler.promises.transferOwnership(
         ctx.project._id,
@@ -435,7 +451,7 @@ describe('OwnershipTransferHandler', function () {
         ctx.reviewer._id
       )
       expect(ctx.ProjectModel.updateOne).to.have.been.calledWith(
-        { _id: ctx.project._id },
+        { _id: ctx.project._id, owner_ref: ctx.project.owner_ref },
         sinon.match({ $set: { owner_ref: ctx.reviewer._id } })
       )
     })
@@ -688,7 +704,7 @@ describe('OwnershipTransferHandler', function () {
 
         for (const project of projects) {
           expect(ctx.ProjectModel.updateOne).to.have.been.calledWith(
-            { _id: project._id },
+            sinon.match({ _id: project._id }),
             sinon.match({ $set: { owner_ref: toUserId } })
           )
         }
