@@ -598,8 +598,6 @@ function parseTabularBody(
       lastCell.content = cellContent
       lastCell.position.from = tabularArgument.from
       lastCell.position.to = tabularArgument.to
-      // Don't update position at the end of the loop
-      continue
     } else if (
       currentChild.type.is('NewLine') ||
       currentChild.type.is('Whitespace') ||
