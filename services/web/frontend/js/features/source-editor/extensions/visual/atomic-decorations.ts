@@ -561,7 +561,9 @@ const createDecorations = (
               return false
             }
             const sectionCtrlSeqNode = ancestorNode.getChild('$CtrlSeq')
-            if (!sectionCtrlSeqNode) {
+            // a sectioning command inside the title of another one, as in
+            // \section{One\subsection{Two}}, is not the start of that section
+            if (sectionCtrlSeqNode?.from !== nodeRef.from) {
               return false
             }
             const titleNode = argumentNode.getChild('LongArg')
