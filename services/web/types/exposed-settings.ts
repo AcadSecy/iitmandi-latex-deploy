@@ -74,6 +74,8 @@ export type ExposedSettings = {
     appId: string
   }
   enablePandocConversions: boolean
+  // Word files can be imported as projects (ENABLE_WORD_IMPORT)
+  wordImport?: boolean
   // set only when the conversion pilot is enabled (CONVERSION_PILOT_ENABLED)
   conversionPilot?: {
     maxBytes: number
