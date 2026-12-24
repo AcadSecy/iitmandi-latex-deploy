@@ -144,6 +144,36 @@ role, and no direct backend authorization test was performed for this scenario.
 The actual token, endpoint response and full token URL are not recorded here.
 No new screenshot or recording is approved for publication.
 
+## December 23, 2026 — Post-release authorization regression verification
+
+Maintainer-reported deployment observations: `e14251b378` from [PR #330](https://github.com/AcadSecy/iitmandi-latex-deploy/pull/330)
+went live on December 23, 2026, at 15:24 IST. The maintainer compared it with
+`f0fb0189ea` using two test accounts and a disposable project. These observations
+were not independently repeated for this documentation update; the original
+24-case matrix and its historical results above remain unchanged. The distinct
+`AR-01`–`AR-05` cases below record that comparison.
+
+With `SHARE_LINKS_CAN_EDIT=false`, old edit links now behave like view links:
+link-based access ends when the Owner disables sharing. The server allows Viewers
+to start comments but denies moving another person's comment.
+
+| Case | Scenario | Before (`f0fb0189ea`) | After (`e14251b378`) |
+| --- | --- | --- | --- |
+| AR-01 | Join using an old edit link | View-only | View-only |
+| AR-02 | Viewer attempts to move another person's comment | Allowed | Denied |
+| AR-03 | Viewer starts a comment | Allowed | Allowed |
+| AR-04 | Share-link participant opens project after sharing is disabled | HTTP 200 | HTTP 403 |
+| AR-05 | Explicitly invited Editor opens project after sharing is disabled | HTTP 200 | HTTP 200 |
+
+Existing collaborator-access limitation: users who joined through an old edit
+link before this release retain their existing Viewer access until the Owner
+removes them under Share. Disabling sharing revokes link-based access; it does
+not remove an existing collaborator. Explicitly invited Editors retain access.
+
+Sources: [December 23 baseline verification](https://github.com/AcadSecy/iitmandi-latex-deploy/issues/17#issuecomment-7974167528)
+and [post-release comparison and existing-access limitation](https://github.com/AcadSecy/iitmandi-latex-deploy/issues/17#issuecomment-7988117575).
+These are maintainer reports; no new screenshots or recordings are added.
+
 ## Proof and provenance
 
 `E17` denotes the private evidence root outside Git. `E17/index.csv` contains the
