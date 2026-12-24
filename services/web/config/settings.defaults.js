@@ -932,9 +932,12 @@ module.exports = {
   },
 
   // Handwriting-to-LaTeX pilot (modules/handwriting-input). Off by default.
+  // The reader runs in the app container (server-ce/runit/handwriting-overleaf);
+  // HANDWRITING_RECOGNIZER_URL points the panel at another one instead.
   handwriting: {
     enabled: process.env.HANDWRITING_ENABLED === 'true',
-    recognizerUrl: process.env.HANDWRITING_RECOGNIZER_URL || '',
+    recognizerUrl:
+      process.env.HANDWRITING_RECOGNIZER_URL || 'http://127.0.0.1:3067/',
   },
 
   // "Upload from Google Drive" in the upload dialogs. These values are public

@@ -8,6 +8,11 @@ FROM $OVERLEAF_BASE_TAG
 
 WORKDIR /overleaf
 
+# Handwriting reader: its model and Python packages (about 280 MB)
+# ----------------------------------------------------------------
+COPY services/web/modules/handwriting-input/recognizer/install.sh /tmp/install-handwriting.sh
+RUN /tmp/install-handwriting.sh /opt/handwriting && rm /tmp/install-handwriting.sh
+
 # Add required source files for yarn install
 # -------------------------------------------
 COPY --parents libraries/*/package.json .yarn/patches/ services/*/package.json tools/migrations/ package.json yarn.lock .yarnrc.yml .pnp.register.mjs /overleaf/

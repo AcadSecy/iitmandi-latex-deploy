@@ -75,7 +75,46 @@ describe('HandwritingController', function () {
     expect(JSON.parse(ctx.res.body)).to.deep.equal({
       latex: '\\frac{a}{b}',
       confidence: 0.8,
+      unsure: [],
+      others: [],
     })
+  })
+
+  it('passes on what is doubtful and the other readings', async function (ctx) {
+    ctx.fetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        latex: 'x^{2}',
+        confidence: 0.4,
+        unsure: [
+          [0, 1],
+          [3, 4],
+        ],
+        others: ['X^{2}', '', 7, 'a', 'b', 'c', 'd'],
+      }),
+    })
+    await ctx.Controller.recognize(ctx.req, ctx.res)
+    expect(JSON.parse(ctx.res.body)).to.deep.equal({
+      latex: 'x^{2}',
+      confidence: 0.4,
+      unsure: [
+        [0, 1],
+        [3, 4],
+      ],
+      others: ['X^{2}', 'a', 'b', 'c'],
+    })
+  })
+
+  it('drops doubtful parts that lie outside the LaTeX', async function (ctx) {
+    ctx.fetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        latex: 'xy',
+        unsure: [[1, 1], [0, 1], [0, 2], [1, 9], ['1', 2], [1, 2, 3], null],
+      }),
+    })
+    await ctx.Controller.recognize(ctx.req, ctx.res)
+    expect(JSON.parse(ctx.res.body).unsure).to.deep.equal([[0, 1]])
   })
 
   it('returns 504 when the recognizer times out', async function (ctx) {
