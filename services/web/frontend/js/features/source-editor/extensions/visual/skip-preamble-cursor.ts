@@ -15,6 +15,8 @@ export const skipPreambleWithCursor = (
 ) =>
   ViewPlugin.define((view: EditorView) => {
     let checkedOnce = false
+    // a selection that is about to be set, kept up to date with the document
+    let pendingSelection: EditorSelection | null = null
 
     const escapeFromAtomicRanges = (
       selection: EditorSelection,
@@ -43,12 +45,17 @@ export const skipPreambleWithCursor = (
       }
 
       if (force || selection !== originalSelection) {
+        pendingSelection = selection
         // TODO: needs to happen after cursor position is restored?
         window.setTimeout(() => {
-          view.dispatch({
-            selection,
-            scrollIntoView: true,
-          })
+          if (pendingSelection) {
+            const selection = pendingSelection
+            pendingSelection = null
+            view.dispatch({
+              selection,
+              scrollIntoView: true,
+            })
+          }
         })
       }
     }
@@ -65,6 +72,10 @@ export const skipPreambleWithCursor = (
 
     return {
       update(update) {
+        if (pendingSelection && update.docChanged) {
+          pendingSelection = pendingSelection.map(update.changes)
+        }
+
         if (checkedOnce) {
           if (
             update.transactions.some(tr =>
@@ -93,6 +104,9 @@ export const skipPreambleWithCursor = (
             }
           }
         }
+      },
+      destroy() {
+        pendingSelection = null
       },
     }
   })
