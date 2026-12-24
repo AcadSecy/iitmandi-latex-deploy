@@ -100,7 +100,7 @@ function DeleteUserModal({
             name="sendEmail"
             label={t('notify_users_about_account_deletion')}
             checked={sendEmail}
-            area-label={t('notify_users_about_account_deletion')}
+            aria-label={t('notify_users_about_account_deletion')}
           />
         </OLFormGroup>
 
@@ -111,7 +111,7 @@ function DeleteUserModal({
             name="transferProjects"
             label={t('transfer_all_projects_to')}
             checked={transferProjects}
-            area-label={t('transfer_all_projects_to')}
+            aria-label={t('transfer_all_projects_to')}
           />
         </OLFormGroup>
 
