@@ -28,6 +28,15 @@ describe('<SystemMessages />', function () {
     expect(screen.queryByRole('button', { name: /close/i })).to.be.null
   })
 
+  it('is read out by a screen reader when it appears', async function () {
+    fetchMock.get(/\/system\/messages/, [
+      { _id: 'protected', content: 'The server restarts at 5' },
+    ])
+    render(<SystemMessages />)
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).to.equal('The server restarts at 5')
+  })
+
   it('renders and closes dismissable system message', async function () {
     const data = {
       _id: 1,

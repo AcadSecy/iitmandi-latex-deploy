@@ -15,7 +15,6 @@ function StorageMeter() {
     <a
       href="/user/settings#storage"
       className="d-block px-3 py-2 text-reset text-decoration-none small"
-      aria-label={t('storage')}
     >
       <div className="d-flex flex-wrap justify-content-between column-gap-2 mb-1">
         <span>{t('storage')}</span>
@@ -28,7 +27,12 @@ function StorageMeter() {
               })}
         </span>
       </div>
-      {share != null && <StorageBar share={share} label={t('storage')} />}
+      {share != null && (
+        // the numbers above say the same in words
+        <div aria-hidden="true">
+          <StorageBar share={share} label={t('storage')} />
+        </div>
+      )}
     </a>
   )
 }

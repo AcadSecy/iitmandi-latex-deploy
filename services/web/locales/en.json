@@ -2999,7 +2999,7 @@
   "services": "Services",
   "session_created_at": "Session Created At",
   "session_ended": "Your session has ended",
-  "session_error": "Session error. Please check you have cookies enabled. If the problem persists, try clearing your cache and cookies.",
+  "session_error": "Your session may have ended. Load the page again and sign in. If this keeps happening, check that your browser allows cookies for this site.",
   "session_expired_redirecting_to_login": "Session Expired. Redirecting to login page in __seconds__ seconds",
   "sessions": "Sessions",
   "set_as_main_document": "Set as main document",

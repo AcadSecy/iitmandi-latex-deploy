@@ -174,6 +174,10 @@ function encodeBase64Utf8(text: string): string {
   return btoa(chunks.join(''))
 }
 
+// The same words as `session_error` in the locales
+const SESSION_MESSAGE =
+  'Your session may have ended. Load the page again and sign in. If this keeps happening, check that your browser allows cookies for this site.'
+
 type FetchPath = string
 // Custom config types are merged with `fetch`s RequestInit type
 type FetchConfig = {
@@ -253,7 +257,8 @@ export class FetchError extends OError {
 
     const statusCodes: { readonly [K: number]: string } = {
       400: 'Invalid Request. Please correct the data and try again.',
-      403: 'Session error. Please check you have cookies enabled. If the problem persists, try clearing your cache and cookies.',
+      401: SESSION_MESSAGE,
+      403: SESSION_MESSAGE,
       429: 'Too many attempts. Please wait for a while and try again.',
     }
 
