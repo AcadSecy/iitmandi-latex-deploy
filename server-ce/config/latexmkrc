@@ -147,3 +147,70 @@ sub run_asy {
         return ('asy', '-noV', '-quiet', $name);
     });
 }
+
+# LuaLaTeX finds fonts by name in an index of its own. The compile image has
+# one, but luaotfload only reads it from the first cache folder that it can
+# write to, which is empty at the start of a compile. Without a copy there it
+# goes through every font again, each time.
+add_hook('before_xlatex', \&copy_font_index);
+
+my $font_index_copied = 0;
+
+sub copy_font_index {
+    return 0 if $font_index_copied;
+    return 0 unless $pdf_mode == 4 || grep { defined && /lua/ } $latex, $pdflatex, $xelatex;
+    $font_index_copied = 1;
+    my ($system, $own) = split /\n/, `kpsewhich --var-value=TEXMFSYSVAR; kpsewhich --var-value=TEXMFVAR`;
+    return 0 unless defined $own && length $system && length $own;
+    my $names = 'luatex-cache/generic/names';
+    return 0 if !-d "$system/$names" || -w "$system/$names" || -d "$own/$names";
+    require File::Copy;
+    require File::Path;
+    eval {
+        File::Path::make_path("$own/$names");
+        for my $file (glob("'$system/$names'/*")) {
+            File::Copy::copy($file, "$own/$names/");
+        }
+        1;
+    } or warn "Could not copy the font index: $@";
+    return 0;
+}
+
+# biblatex writes a .bcf file for biber in every run. One that is left over from
+# before the document changed to BibTeX makes latexmk go on with biber, and the
+# references never come back.
+add_hook('before_xlatex', \&remove_old_bcf);
+
+sub remove_old_bcf {
+    my %info = @_;
+    my $bcf = $info{aux_main};
+    return 0 unless defined $bcf && $bcf =~ s/\.aux$/.bcf/;
+    unlink $bcf;
+    return 0;
+}
+
+# The memoize package puts each figure that it draws anew on a page of its own at
+# the end of the PDF, and takes these pages out in the next run. Ask for that run.
+# XeLaTeX's PDF is otherwise made only after the last run, so the figures
+# could not be taken out of it: make it here as well.
+add_hook('after_xlatex_analysis', \&run_again_for_memoize);
+
+my $memoize_runs = 0;
+
+sub run_again_for_memoize {
+    our ($Pout_of_date, $Pdest);
+    my %info = @_;
+    # memoize cannot take pages out of a .dvi file
+    return 0 if $memoize_runs >= 3 || !defined $info{log_file} || $$Pdest =~ /\.dvi$/;
+    open(my $log, '<', $info{log_file}) or return 0;
+    my $drawn = grep { /^Package memoize Warning: The compilation produced \d+ new/ } <$log>;
+    close($log);
+    return 0 unless $drawn;
+    $memoize_runs++;
+    if ($$Pdest =~ /\.xdv$/ && -e $$Pdest) {
+        my $pdf = $$Pdest =~ s/\.xdv$/.pdf/r;
+        system('xdvipdfmx', '-q', '-E', '-o', $pdf, $$Pdest);
+    }
+    $$Pout_of_date = 'memoize drew new figures';
+    return 0;
+}
