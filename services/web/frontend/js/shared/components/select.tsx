@@ -66,6 +66,8 @@ export type SelectProps<T> = {
   itemToString: (item: T | null | undefined) => string
   // Caption for the dropdown.
   label?: ReactNode
+  // Name of the dropdown for screen readers, when there is no visible `label`.
+  ariaLabel?: string
   // Attribute used to identify the component inside a Form. This name is used to
   // retrieve FormData when the form is submitted. The value of the FormData entry
   // is the string returned by `itemToString(selectedItem)`.
@@ -116,6 +118,7 @@ export const Select = <T,>({
   items,
   itemToString = item => (item === null ? '' : String(item)),
   label,
+  ariaLabel,
   name,
   defaultText = 'Items',
   defaultItem,
@@ -137,6 +140,8 @@ export const Select = <T,>({
   id,
 }: SelectProps<T>) => {
   const toggleButtonId = id ? { id } : {}
+  const ariaLabelProps =
+    ariaLabel && !label ? { 'aria-label': ariaLabel } : undefined
   const [selectedItem, setSelectedItem] = useState<T | undefined | null>(
     defaultItem
   )
@@ -217,7 +222,10 @@ export const Select = <T,>({
 
   const menu = (
     <ul
-      {...getMenuProps({ disabled }, { suppressRefError: portal })}
+      {...getMenuProps(
+        { disabled, ...ariaLabelProps },
+        { suppressRefError: portal }
+      )}
       className={classNames('dropdown-menu', {
         'w-100': !isCiam,
         'ciam-dropdown-menu': isCiam,
@@ -290,6 +298,7 @@ export const Select = <T,>({
               onKeyDown,
               className: 'select-trigger',
               ...toggleButtonId,
+              ...ariaLabelProps,
             })}
             value={value}
             readOnly
@@ -319,6 +328,7 @@ export const Select = <T,>({
           onKeyDown,
           className: 'select-trigger',
           ...toggleButtonId,
+          ...ariaLabelProps,
         })}
         value={value}
         readOnly

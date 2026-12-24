@@ -273,6 +273,7 @@ function AddCollaboratorsSelect({
   const permissionComponent = (
     <Select
       dataTestId="add-collaborator-select"
+      ariaLabel={t('select_access_level')}
       items={privilegeOptions}
       itemToKey={item => item.key}
       itemToString={item => item?.label || ''}

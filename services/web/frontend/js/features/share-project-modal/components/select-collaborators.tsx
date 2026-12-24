@@ -446,6 +446,10 @@ export default function SelectCollaborators({
                           // Enter: always prevent form submission
                           event.preventDefault()
                           event.stopPropagation()
+                          // an address that is not in the list is new
+                          if (!isOpen || !filteredOptions[highlightedIndex]) {
+                            addNewItem(inputValue)
+                          }
                           break
 
                         case 'Tab':
