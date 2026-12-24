@@ -286,14 +286,18 @@ describe('LaunchpadController', function () {
           .rejects(new Error('woops'))
       })
 
-      it('should call next with an error', async function (ctx) {
-        await new Promise(resolve => {
-          ctx.next = sinon.stub().callsFake(err => {
-            expect(err).to.be.instanceof(Error)
-            ctx.next.callCount.should.equal(1)
-            resolve()
-          })
-          ctx.LaunchpadController.sendTestEmail(ctx.req, ctx.res, ctx.next)
+      it('should show what the mail server said', async function (ctx) {
+        const error = new Error('error sending message')
+        error.cause = new Error('Invalid login: 535 5.7.8 not accepted')
+        ctx.EmailHandler.promises.sendEmail.rejects(error)
+        await ctx.LaunchpadController.sendTestEmail(ctx.req, ctx.res, ctx.next)
+        expect(ctx.next).not.to.have.been.called
+        expect(ctx.res.statusCode).to.equal(500)
+        expect(JSON.parse(ctx.res.body)).to.deep.equal({
+          message: {
+            type: 'error',
+            text: 'The email was not sent: Invalid login: 535 5.7.8 not accepted',
+          },
         })
       })
     })

@@ -182,6 +182,48 @@ describe('EmailSender', function () {
     })
   })
 
+  describe('with SMTP', function () {
+    it('gives up on a mail server that does not answer before the page does', async function (ctx) {
+      vi.resetModules()
+      const createTransport = sinon.stub().returns({})
+      vi.doMock('nodemailer', () => ({ default: { createTransport } }))
+      ctx.Settings.email.parameters = { host: 'mail.example', port: 587 }
+      await import(MODULE_PATH)
+      expect(createTransport).to.have.been.calledOnce
+      const options = createTransport.firstCall.args[0]
+      expect(options).to.include({ host: 'mail.example', port: 587 })
+      for (const limit of [
+        'dnsTimeout',
+        'connectionTimeout',
+        'greetingTimeout',
+        'socketTimeout',
+      ]) {
+        expect(options[limit], limit).to.be.within(5000, 20000)
+      }
+    })
+  })
+
+  describe('with an SMTP login', function () {
+    it('insists on encryption, unless the settings say otherwise', async function (ctx) {
+      const auth = { user: 'portal', pass: 'synthetic' }
+      for (const [parameters, requireTLS] of [
+        [{ host: 'mail.example', auth }, true],
+        [{ host: 'mail.example', auth, secure: true }, false],
+        [{ host: 'mail.example', auth, ignoreTLS: true }, false],
+        [{ host: 'mail.example' }, false],
+      ]) {
+        vi.resetModules()
+        const createTransport = sinon.stub().returns({})
+        vi.doMock('nodemailer', () => ({ default: { createTransport } }))
+        ctx.Settings.email.parameters = parameters
+        await import(MODULE_PATH)
+        expect(createTransport.firstCall.args[0].requireTLS).to.equal(
+          requireTLS
+        )
+      }
+    })
+  })
+
   describe('without a mail server', function () {
     it('logs the subject but never the body, which can hold secret links', async function (ctx) {
       vi.resetModules()

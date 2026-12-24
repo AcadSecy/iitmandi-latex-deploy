@@ -152,6 +152,21 @@ describe('PasswordResetController', function () {
       })
     })
 
+    it('should say so when the mail server does not take the email', async function (ctx) {
+      const error = new Error('error sending message')
+      ctx.PasswordResetHandler.promises.generateAndEmailResetToken.rejects(
+        error
+      )
+      await ctx.PasswordResetController.requestReset(ctx.req, ctx.res)
+      expect(ctx.res.statusCode).to.equal(500)
+      expect(ctx.res.json).toHaveBeenCalledWith({
+        message: {
+          type: 'error',
+          text: 'The email could not be sent. Please try again in a few minutes.',
+        },
+      })
+    })
+
     it("should send a 404 if the email doesn't exist", async function (ctx) {
       ctx.PasswordResetHandler.promises.generateAndEmailResetToken.resolves(
         null

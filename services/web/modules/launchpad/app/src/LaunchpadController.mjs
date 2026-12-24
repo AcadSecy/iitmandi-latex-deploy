@@ -103,10 +103,12 @@ async function sendTestEmail(req, res) {
     logger.debug({ email }, 'sent test email')
     res.json({ message: res.locals.translate('email_sent') })
   } catch (err) {
-    OError.tag(err, 'error sending test email', {
-      email,
+    logger.warn({ err, email }, 'error sending test email')
+    // What the mail server said, for the administrator who sets it up
+    const reason = err.cause?.message || err.message
+    res.status(500).json({
+      message: { type: 'error', text: `The email was not sent: ${reason}` },
     })
-    throw err
   }
 }
 

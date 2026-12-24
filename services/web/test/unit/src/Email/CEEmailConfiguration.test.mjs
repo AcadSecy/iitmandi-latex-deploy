@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import vm from 'node:vm'
 import { createRequire } from 'node:module'
@@ -41,6 +42,24 @@ describe('CE email configuration', function () {
       OVERLEAF_EMAIL_FROM_ADDRESS: 'noreply@iitmandi-latex.test',
     })
     expect(settings.email.replyToAddress).to.equal('')
+  })
+
+  it('reads the SMTP password from a file without the last new line', function () {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smtp-'))
+    try {
+      for (const end of ['', '\n', '\r\n']) {
+        const file = path.join(dir, 'password')
+        fs.writeFileSync(file, 'synthetic pass ' + end)
+        const settings = ceSettings({
+          OVERLEAF_EMAIL_FROM_ADDRESS: 'noreply@iitmandi-latex.test',
+          OVERLEAF_EMAIL_SMTP_USER: 'noreply@iitmandi-latex.test',
+          OVERLEAF_EMAIL_SMTP_PASS_FILE: file,
+        })
+        expect(settings.email.parameters.auth.pass).to.equal('synthetic pass ')
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true })
+    }
   })
 
   it('uses the institutional application name by default', function () {

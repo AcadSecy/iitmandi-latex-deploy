@@ -118,6 +118,61 @@ The address must start with `https://`, or the app refuses to start. Remove
 the setting to bring back the app's own reset page, which sends a reset
 email and so needs a mail server.
 
+## Sending email
+
+Without a mail server the app sends no email: people who are invited see the
+invitation only after they sign in, and **Report a problem** opens the
+reporter's own mail program. To switch email on, the server needs one mail
+address and its login. Nothing of it goes into this repository or a chat.
+
+1. **Get the login.** For a Google Workspace address, turn on 2-Step
+   Verification for that account and make an app password (Google account,
+   Security, App passwords; the Workspace administrator can forbid them). Type
+   it without the spaces that Google shows. The Institute's own relay works the
+   same way with the host, port and login that DCS gives.
+2. **Check it before touching the app**, with
+   [`smtp-check.mjs`](operations/smtp-check.mjs) as described in the
+   [operations README](operations/README.md#mail-relay-check). Its `smtp.env`
+   takes the values below **without** quotes.
+3. **Add these lines to `compose/secrets.env`** (mode 0600; deployments keep
+   it), with the password in single quotes, since Compose changes an unquoted
+   one that holds `$` or ` #`:
+
+   | Setting | Google Workspace address | Notes |
+   | --- | --- | --- |
+   | `OVERLEAF_EMAIL_FROM_ADDRESS` | `'IIT Mandi LaTeX <ADDRESS>'` | the same address as the login; Google replaces any other |
+   | `OVERLEAF_EMAIL_REPLY_TO` | the mailbox that people may answer to | leave out if nobody reads one; invitations are answered to the project's owner |
+   | `OVERLEAF_EMAIL_SMTP_HOST` | `smtp.gmail.com` | |
+   | `OVERLEAF_EMAIL_SMTP_PORT` | `587` | port 25 is blocked from this server |
+   | `OVERLEAF_EMAIL_SMTP_SECURE` | `false` | `false` with 587 (STARTTLS), `true` with 465 |
+   | `OVERLEAF_EMAIL_SMTP_NAME` | `latex.iitmandi.ac.in` | |
+   | `OVERLEAF_EMAIL_SMTP_USER` | the address | |
+   | `OVERLEAF_EMAIL_SMTP_PASS` | `'APP PASSWORD'` | |
+
+4. **Set the support mailbox**, `OVERLEAF_ADMIN_EMAIL`, in
+   `compose/site-url.env`. Problem reports go there and most emails name it.
+   Until it is a real mailbox, reports are lost.
+5. **Recreate only the `sharelatex` container** under the deployment lock, at a
+   quiet time, since that interrupts everyone who is editing.
+6. **Test it:** as an administrator open `/launchpad` and send a test email. If
+   it fails, the page says what the mail server answered. Then invite a second
+   address to a test project and send one problem report.
+
+The password is only sent over an encrypted connection. A relay on a trusted
+network that offers none needs `OVERLEAF_EMAIL_SMTP_IGNORE_TLS=true`.
+
+A mail server that is down or slow does not stop sharing, a change of owner,
+settings or the deletion of an account: these are done at once, and an email
+that could not be sent is logged in `/var/log/overleaf/web.log` as `error
+sending message`. It is not sent again; the owner of a project can use
+**Resend** for an invitation. Pages that exist to send an email say that it
+failed, after 20 seconds at most for each silence of the mail server. One
+person can cause 100 invitation emails in three hours. Google allows 2,000
+messages a day from one Workspace address
+([limits](https://knowledge.workspace.google.com/admin/gmail/send-email-from-a-printer-scanner-or-app)).
+
+To switch email off again, take the lines out and recreate the container.
+
 ## Google sign-in
 
 People sign in with their IIT Mandi Google account instead of LDAP once the

@@ -17,6 +17,15 @@ export default {
   },
 }
 
+// Some pages wait until the mail is sent. nodemailer's own limits, up to ten
+// minutes, are longer than the proxies in front of the app wait for a page.
+const SMTP_TIMEOUTS = {
+  dnsTimeout: 10 * 1000,
+  connectionTimeout: 10 * 1000,
+  greetingTimeout: 10 * 1000,
+  socketTimeout: 20 * 1000,
+}
+
 const client = getClient()
 
 const rateLimiter = new RateLimiter('send_email', {
@@ -61,7 +70,12 @@ function getClient() {
         'logger',
         'name'
       )
-      client = nodemailer.createTransport(smtp)
+      client = nodemailer.createTransport({
+        ...SMTP_TIMEOUTS,
+        ...smtp,
+        // Never send the password over a connection that is not encrypted
+        requireTLS: Boolean(smtp.auth && !smtp.secure && !smtp.ignoreTLS),
+      })
     }
   } else {
     logger.warn(
@@ -107,7 +121,6 @@ async function sendEmail(options, emailType) {
       html: options.html,
       text: options.text,
       replyTo: options.replyTo || EMAIL_SETTINGS.replyToAddress,
-      socketTimeout: 30 * 1000,
     }
     if (options.cc) {
       sendMailOptions.cc = options.cc

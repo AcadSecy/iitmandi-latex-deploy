@@ -66,14 +66,16 @@ async function deleteUser(userId, options) {
     await _createDeletedUser(user, options)
     logger.info({ userId }, 'deleting user projects')
     await ProjectDeleter.promises.deleteUsersProjects(user._id, options)
+    logger.info({ userId }, 'deleting user record')
+    await deleteMongoUser(user._id)
+    // Last, so that trouble with the mail server cannot leave an account
+    // without its projects but still there
     if (options.skipEmail) {
       logger.info({ userId }, 'skipping sending deletion email to user')
     } else {
       logger.info({ userId }, 'sending deletion email to user')
-      await _sendDeleteEmail(user, options.force)
+      await _sendDeleteEmail(user)
     }
-    logger.info({ userId }, 'deleting user record')
-    await deleteMongoUser(user._id)
     logger.info({ userId }, 'user deletion complete')
   } catch (error) {
     logger.warn({ error, userId }, 'something went wrong deleting the user')
@@ -177,7 +179,7 @@ async function ensureCanDeleteUser(user) {
   }
 }
 
-async function _sendDeleteEmail(user, force) {
+async function _sendDeleteEmail(user) {
   const emailOptions = {
     to: user.email,
     action: 'account deleted',
@@ -186,14 +188,11 @@ async function _sendDeleteEmail(user, force) {
   try {
     await EmailHandler.promises.sendEmail('securityAlert', emailOptions)
   } catch (error) {
-    if (force) {
-      logger.error(
-        { error },
-        'error sending account deletion email notification'
-      )
-    } else {
-      throw error
-    }
+    // The account is gone by now: log the error but do not pass it back
+    logger.error(
+      { error, userId: user._id },
+      'error sending account deletion email notification'
+    )
   }
 }
 

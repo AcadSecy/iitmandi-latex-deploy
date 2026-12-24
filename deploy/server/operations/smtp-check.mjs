@@ -76,6 +76,9 @@ const transport = nodemailer.createTransport({
   secure: parameters.secure,
   auth: parameters.auth,
   ignoreTLS: parameters.ignoreTLS,
+  requireTLS: Boolean(
+    parameters.auth && !parameters.secure && !parameters.ignoreTLS
+  ),
   tls: parameters.tls,
   name: parameters.name,
   logger: false,

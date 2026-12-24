@@ -424,7 +424,8 @@ if (process.env.OVERLEAF_EMAIL_FROM_ADDRESS != null) {
   ) {
     settings.email.parameters.auth = {
       user: process.env.OVERLEAF_EMAIL_SMTP_USER,
-      pass: require("fs").readFileSync(process.env.OVERLEAF_EMAIL_SMTP_PASS_FILE, "utf8")
+      // Editors and `echo` end the file with a new line that is not part of the password
+      pass: require("fs").readFileSync(process.env.OVERLEAF_EMAIL_SMTP_PASS_FILE, "utf8").replace(/\r?\n$/, '')
     }
   }
   else if (
