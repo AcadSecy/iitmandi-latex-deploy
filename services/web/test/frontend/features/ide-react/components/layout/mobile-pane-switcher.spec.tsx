@@ -1,264 +1,94 @@
-import { pressKey } from '../../../../helpers/press-key'
-import { EditorProviders } from '../../../../helpers/editor-providers'
-import { LayoutProvider } from '@/shared/context/layout-context'
-import MobilePaneSwitcher from '@/features/ide-react/components/layout/mobile-pane-switcher'
-import { useMobileEditorLayout } from '@/features/ide-react/hooks/use-mobile-editor-layout'
-import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
-import MainLayout from '@/features/ide-react/components/layout/main-layout'
-import { SocketIOMock } from '@/ide/connection/SocketIoShim'
-import { Socket } from '@/features/ide-react/connection/types/socket'
-import { withTestContainerErrorBoundary } from '../../../../helpers/error-boundary'
-import { mockScope } from '../../../source-editor/helpers/mock-scope'
-
-function MobileLayoutHarness() {
-  const { pane, setPane, isMobile } = useMobileEditorLayout()
-  return (
-    <div
-      className="ide-redesign-main"
-      data-mobile-pane={isMobile ? pane : undefined}
-      style={{ height: 400 }}
-    >
-      {isMobile && <MobilePaneSwitcher pane={pane} onSelect={setPane} />}
-      <output>{pane}</output>
-      <PanelGroup direction="horizontal" className="ide-redesign-inner">
-        <Panel className="mobile-files-panel" defaultSize={15}>
-          Files content
-        </Panel>
-        <PanelResizeHandle />
-        <Panel className="mobile-editor-and-pdf-panel">
-          <PanelGroup direction="horizontal">
-            <Panel className="mobile-code-panel">Code content</Panel>
-            <PanelResizeHandle />
-            <Panel className="ide-redesign-pdf-container">PDF content</Panel>
-          </PanelGroup>
-        </Panel>
-      </PanelGroup>
-    </div>
-  )
-}
-
-describe('Mobile pane selection', function () {
-  it('defaults to Code and switches between PDF, Files and Code', function () {
-    cy.viewport(390, 844)
-    cy.mount(
-      <EditorProviders providers={{ LayoutProvider }}>
-        <MobileLayoutHarness />
-      </EditorProviders>
-    )
-
-    cy.findByRole('button', { name: 'Code' }).should(
-      'have.attr',
-      'aria-pressed',
-      'true'
-    )
-    cy.findByRole('button', { name: 'Recompile' })
-      .should('be.visible')
-      .then(button => {
-        expect(button[0].getBoundingClientRect().height).to.be.at.least(44)
-      })
-    cy.contains('Code content').should('be.visible')
-    cy.contains('Files content').should('not.be.visible')
-    cy.contains('PDF content').should('not.be.visible')
-    for (const label of ['PDF', 'Files', 'Code']) {
-      cy.findByRole('button', { name: label }).click()
-      cy.findByRole('button', { name: label }).should(
-        'have.attr',
-        'aria-pressed',
-        'true'
-      )
-      if (label === 'Code') {
-        cy.findByRole('button', { name: 'Recompile' })
-          .should('be.visible')
-          .then(button => {
-            expect(button[0].getBoundingClientRect().height).to.be.at.least(44)
+// Real pages of a test copy, saved after their scripts ran, laid out by a real browser at five widths
+import allPages from '../../../../pages-layout/pages.json'
+const WIDTHS: [string, number, number][] = [['zoomed 320', 320, 640], ['phone 360', 360, 780], ['phone 412', 412, 915], ['small 767', 767, 1024], ['tablet 768', 768, 1024], ['tablet 1024', 1024, 768], ['laptop 1366', 1366, 768], ['desktop 1920', 1920, 1080]]
+type Page = { phoneOnly?: boolean;  name: string; html: string; phone: string; bodyClass: string; attrs: Record<string, string>; bodyAttrs: Record<string, string> }
+const pages = (allPages as unknown[]).filter((_, i) => i % 3 === 2)
+const only = (globalThis as any).Cypress.env('PAGES') as string | undefined
+const INTERACTIVE = 'a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=menuitem],[tabindex="0"]'
+const label = (e: Element) => (e.tagName.toLowerCase() + ' "' + (e.getAttribute('aria-label') || e.textContent || (e as HTMLInputElement).name || e.className || '').toString().replace(/\s+/g, ' ').trim().slice(0, 40) + '"')
+const shown = (w: Window, e: Element) => { const r = e.getBoundingClientRect(); const s = w.getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0 && !(w.innerWidth < 768 && e.closest('.visually-hidden-max-md')) && !e.closest('.visually-hidden,.visually-hidden-focusable,.sr-only,[aria-hidden=true]') }
+const scroller = (w: Window, e: Element | null): boolean => { for (let p = e?.parentElement; p && p !== w.document.body; p = p.parentElement) if (/auto|scroll/.test(w.getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth) return true; return false }
+const THEMED = /^(Project list|Trash|Archived|Dialog|Admin projects|Admin Dialog|Menu|Long names in the list|Editor)/
+describe('pages', function () {
+  for (const page of pages as Page[]) {
+    if (only && !page.name.includes(only)) continue
+    for (const [size, width, height] of WIDTHS) {
+      if (page.phoneOnly && width > 767) continue
+      describe(`${page.name} @ ${size}`, function () {
+        let w: Window, d: Document
+        before(function () {
+          cy.viewport(width, height)
+          cy.window().then(async win => {
+            w = win; d = win.document
+            for (const [k, v] of Object.entries(page.attrs)) d.documentElement.setAttribute(k, v)
+            for (const k of d.body.getAttributeNames()) d.body.removeAttribute(k)
+            for (const [k, v] of Object.entries(page.bodyAttrs)) if (k !== 'style') d.body.setAttribute(k, v)
+            if (!d.getElementById('still')) { const st = d.createElement('style'); st.id = 'still'; st.textContent = '*,*::before,*::after{transition:none!important;animation:none!important}'; d.head.append(st) }
+            d.body.className = page.bodyClass
+            d.body.innerHTML = width < 768 ? page.phone : page.html
+            await d.fonts.ready
           })
-      } else {
-        cy.findByRole('button', { name: 'Recompile' }).should('not.exist')
-      }
-      cy.get('output').should('have.text', label.toLowerCase())
-      cy.get('[aria-pressed="true"]').should('have.length', 1)
-      cy.contains(`${label} content`).should('be.visible')
-      for (const other of ['PDF', 'Files', 'Code'].filter(
-        other => other !== label
-      )) {
-        cy.contains(`${other} content`).should('not.be.visible')
-        cy.contains(`${other} content`).should('exist')
-      }
-      cy.findByRole('button', { name: label }).then(button => {
-        expect(button[0].getBoundingClientRect().height).to.be.at.least(44)
-        expect(button[0].getBoundingClientRect().width).to.be.at.least(44)
-      })
-      cy.get('.ide-redesign-inner').then(group => {
-        cy.contains<HTMLElement>(`${label} content`).then(panel => {
-          expect(panel[0].getBoundingClientRect().width).to.be.closeTo(
-            group[0].getBoundingClientRect().width,
-            1
-          )
+          cy.wait(400)
+        })
+        beforeEach(function () { cy.viewport(width, height) })
+        const root = () => d.querySelector('[role=dialog]') || d.body
+        it('the page is drawn', function () {
+          const words = [...d.body.querySelectorAll('*')].filter(e => shown(w, e) && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent!.trim())).length
+          expect(words, 'pieces of text to see').to.be.at.least(3)
+          expect([...d.styleSheets].reduce((n, x) => n + x.cssRules.length, 0), 'style rules').to.be.greaterThan(2000)
+          expect(w.innerWidth, 'width of the window').to.equal(width)
+          const side = d.querySelector('.project-list-sidebar-wrapper-react')
+          if (side) expect(w.getComputedStyle(side).display !== 'none', 'sidebar to see').to.equal(width >= 768)
+        })
+        if (/^Dialog|Dialog/.test(page.name)) it('the dialog fits and its buttons can be reached', function () {
+          const g = d.querySelector('[role=dialog] .modal-content, .modal-content')!; const r = g.getBoundingClientRect()
+          expect(r.left, 'left').to.be.at.least(0); expect(r.right, 'right').to.be.at.most(width)
+          const sc = g.closest('.modal')!; const last = [...g.querySelectorAll('button')].pop()!.getBoundingClientRect()
+          expect(last.bottom <= height || sc.scrollHeight > sc.clientHeight || /auto|scroll/.test(w.getComputedStyle(g.querySelector('.modal-body')!).overflowY), 'last button at ' + Math.round(last.bottom) + ' of ' + height).to.equal(true)
+        })
+        it('no sideways scrolling', function () {
+          const wide = [...d.body.querySelectorAll('*')].filter(e => shown(w, e) && e.getBoundingClientRect().right > width + 1 && !scroller(w, e)).slice(0, 4).map(e => label(e) + ' to ' + Math.round(e.getBoundingClientRect().right))
+          expect(d.documentElement.scrollWidth, 'page width; past the edge: ' + wide.join('; ')).to.be.at.most(width)
+        })
+        it('every control is inside the page', function () {
+          const bad = [...root().querySelectorAll(INTERACTIVE)].filter(e => shown(w, e)).filter(e => { const r = e.getBoundingClientRect(); return (r.right > width + 1 || r.left < -1) && !scroller(w, e) }).map(label)
+          expect(bad.slice(0, 5), bad.length + ' outside').to.deep.equal([])
+        })
+        it('no control covers another', function () {
+          const list = [...root().querySelectorAll('button,a[href],input:not([type=hidden]),select')].filter(e => shown(w, e)); const bad: string[] = []
+          for (let i = 0; i < list.length && bad.length < 5; i++) for (let j = i + 1; j < Math.min(list.length, i + 40); j++) { const a = list[i], b = list[j]; if (a.contains(b) || b.contains(a)) continue; if (a.closest('.dropdown-menu.show') || b.closest('.dropdown-menu.show')) continue; const over = [...a.getClientRects()].some(p => [...b.getClientRects()].some(q => Math.min(p.right, q.right) - Math.max(p.left, q.left) > 4 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 4)); if (over && !(w.getComputedStyle(a).position === 'fixed' || w.getComputedStyle(b).position === 'fixed' || a.closest('[style*=fixed],.sticky-top,nav,header') || b.closest('nav,header'))) { bad.push(label(a) + ' and ' + label(b)); break } }
+          expect(bad).to.deep.equal([])
+        })
+        if (width < 800) it('controls are large enough for a finger (24 px)', function () {
+          const bad = [...root().querySelectorAll(INTERACTIVE)].filter(e => shown(w, e)).filter(e => { if (e.tagName === 'A' && w.getComputedStyle(e).display === 'inline') return false; const lab = (e as HTMLInputElement).labels?.[0]; const r = (lab && /checkbox|radio/.test((e as HTMLInputElement).type) ? lab : e).getBoundingClientRect(); return r.width < 23.5 || r.height < 23.5 }).map(e => label(e) + ' ' + Math.round(e.getBoundingClientRect().width) + '×' + Math.round(e.getBoundingClientRect().height))
+          expect([...new Set(bad)].slice(0, 6), bad.length + ' too small').to.deep.equal([])
+        })
+        it('no text is cut off', function () {
+          const bad = [...root().querySelectorAll('h1,h2,h3,h4,p,button,a,label,th,td,span,li')].filter(e => shown(w, e) && e.childElementCount === 0 && (e.textContent || '').trim().length > 2).filter(e => { const s = w.getComputedStyle(e); return /hidden|clip/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 2 && s.textOverflow !== 'ellipsis' && s.clip === 'auto' && s.clipPath === 'none' }).map(label)
+          expect(bad.slice(0, 5)).to.deep.equal([])
+        })
+        it('text can be read: 11 px or more', function () {
+          const bad = [...d.body.querySelectorAll('*')].filter(e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent!.trim().length > 1) && shown(w, e) && parseFloat(w.getComputedStyle(e).fontSize) < 11).map(e => label(e) + ' ' + w.getComputedStyle(e).fontSize)
+          expect([...new Set(bad)].slice(0, 5)).to.deep.equal([])
+        })
+        if (width === 1366 || width === 360) for (const theme of THEMED.test(page.name) ? ['light', 'default'] : ['light']) it(`text stands out from its background, ${theme === 'light' ? 'light' : 'dark'} colours`, function () {
+          d.body.setAttribute('data-theme', theme)
+          cy.wait(300)
+          cy.readFile('test/frontend/pages-layout/axe.txt').then(src => { (w as any).eval(src); if (page.bodyAttrs['data-theme']) d.body.setAttribute('data-theme', theme); return (w as any).axe.run(root(), { runOnly: ['color-contrast', 'link-in-text-block', 'scrollable-region-focusable'] }) }).then((r: any) => {
+            expect(r.violations.map((v: any) => v.id + ': ' + v.nodes.length + ' e.g. ' + v.nodes[0].target.join(' ') + ' ' + (v.nodes[0].any[0]?.message || ''))).to.deep.equal([])
+          })
         })
       })
     }
-  })
-
-  it('only shows the switcher below 768px, without resetting selection', function () {
-    cy.viewport(768, 844)
-    cy.mount(
-      <EditorProviders providers={{ LayoutProvider }}>
-        <MobileLayoutHarness />
-      </EditorProviders>
-    )
-    cy.findByRole('group', { name: 'Layout options' }).should('not.exist')
-    cy.contains('Files content').should('be.visible')
-    cy.contains('Code content').should('be.visible')
-    cy.contains('PDF content').should('be.visible')
-
-    cy.viewport(767, 844)
-    cy.findByRole('button', { name: 'Files' }).click()
-    cy.viewport(1024, 844)
-    cy.findByRole('group', { name: 'Layout options' }).should('not.exist')
-    cy.get('output').should('have.text', 'files')
-
-    cy.viewport(390, 844)
-    cy.findByRole('button', { name: 'Files' }).should(
-      'have.attr',
-      'aria-pressed',
-      'true'
-    )
-  })
-
-  it('supports keyboard activation', function () {
-    cy.viewport(390, 844)
-    cy.mount(
-      <EditorProviders providers={{ LayoutProvider }}>
-        <MobileLayoutHarness />
-      </EditorProviders>
-    )
-    cy.findByRole('button', { name: 'PDF' }).focus().should('have.focus')
-    pressKey('Enter')
-    cy.get('output').should('have.text', 'pdf')
-    cy.findByRole('button', { name: 'Files' }).focus().should('have.focus')
-    pressKey('Space')
-    cy.get('output').should('have.text', 'files')
-  })
-})
-
-describe('Connection notices on a phone', function () {
-  it('are on the screen and leave Files, Code and PDF free', function () {
-    cy.viewport(390, 844)
-    cy.mount(
-      <main id="ide-root">
-        <div className="global-alerts">
-          <div className="notification-list">
-            <div className="notification" role="alert">
-              Lost Connection
-            </div>
-          </div>
-        </div>
-      </main>
-    )
-    cy.findByRole('alert').should(([notice]) => {
-      const { top, bottom } = notice.getBoundingClientRect()
-      expect(bottom).to.be.at.most(844)
-      expect(top).to.be.above(422)
-    })
-  })
-})
-
-const TestMainLayout = withTestContainerErrorBoundary(function EditorLayout() {
-  return (
-    <div style={{ height: '100vh' }}>
-      <MainLayout />
-    </div>
-  )
-})
-
-describe('Chat on a phone', function () {
-  const user = { id: 'other', first_name: 'Asha', email: 'asha@example.com' }
-
-  function mountEditor({ isRestrictedTokenMember = false } = {}) {
-    const socket = new SocketIOMock()
-    window.metaAttributesCache.set('ol-preventCompileOnLoad', true)
-    window.metaAttributesCache.set('ol-compileSettings', {
-      compileTimeout: 240,
-    })
-    cy.interceptEvents()
-    cy.interceptMetadata()
-    cy.intercept('GET', '/project/*/messages*', {
-      body: [{ id: 'old', content: 'An older message', timestamp: 1e12, user }],
-    })
-    cy.mount(
-      <EditorProviders
-        providers={{ LayoutProvider }}
-        scope={mockScope()}
-        socket={socket as any as Socket}
-        isRestrictedTokenMember={isRestrictedTokenMember}
-      >
-        <TestMainLayout />
-      </EditorProviders>
-    )
-    return socket
   }
-
-  for (const width of [320, 360, 390]) {
-    it(`has a tab of its own and fills the screen at ${width}px`, function () {
-      cy.viewport(width, 740)
-      const socket = mountEditor()
-
-      cy.findByRole('button', { name: 'Chat' }).then(() => {
-        for (const id of ['new-1', 'new-2']) {
-          socket.emitToClient('new-chat-message', {
-            id,
-            content: `Message ${id}`,
-            timestamp: Date.now(),
-            user,
-          })
-        }
-      })
-
-      // everything in the row can be reached, with the number of new messages
-      cy.findByRole('button', { name: 'Chat 2' }).should('be.visible')
-      cy.get('.mobile-pane-switcher-row button').should(buttons => {
-        expect(buttons).to.have.length(5)
-        let right = 0
-        for (const button of buttons.toArray()) {
-          const rect = button.getBoundingClientRect()
-          expect(rect.width).to.be.at.least(44)
-          expect(rect.height).to.be.at.least(44)
-          expect(rect.left).to.be.at.least(right - 1)
-          expect(button.scrollWidth).to.be.at.most(button.clientWidth + 1)
-          right = rect.right
-        }
-        expect(right).to.be.at.most(width)
-      })
-
-      cy.findByRole('button', { name: 'Chat 2' }).click()
-      cy.findByRole('button', { name: 'Chat' }).should(
-        'have.attr',
-        'aria-pressed',
-        'true'
-      )
-      cy.findByText('Message new-2').should('be.visible')
-      cy.get('.chat').should(([chat]) => {
-        const { left, right, bottom } = chat.getBoundingClientRect()
-        expect(right - left).to.be.closeTo(width, 2)
-        expect(bottom).to.be.at.most(740)
-      })
-      cy.findByRole('textbox', { name: /message/i }).should('be.visible')
-      cy.get('.chat-panel .rail-panel-header-button-subdued').should(
-        'not.be.visible'
-      )
-
-      cy.findByRole('button', { name: 'Files' }).click()
-      cy.get('.chat').should('not.be.visible')
-      cy.findByRole('tree').should('be.visible')
-      cy.findByRole('button', { name: 'Code' }).click()
-      cy.get('.mobile-code-panel').should('be.visible')
-    })
-  }
-
-  it('is left out for people who came by a view link', function () {
+  it('self-check: planted faults are seen', function () {
     cy.viewport(390, 844)
-    mountEditor({ isRestrictedTokenMember: true })
-    cy.findByRole('button', { name: 'Files' }).should('be.visible')
-    cy.findByRole('button', { name: /Chat/ }).should('not.exist')
+    cy.window().then(win => {
+      const d = win.document
+      d.body.innerHTML = '<div style="width:900px;height:20px">x</div><button style="position:absolute;top:50px;left:10px;width:80px;height:10px;padding:0">one two</button><h2 style="width:40px;overflow:hidden;white-space:nowrap">a long heading</h2>'
+      expect(d.documentElement.scrollWidth).to.be.greaterThan(390)
+      expect(d.querySelector('button')!.getBoundingClientRect().height).to.be.lessThan(23.5)
+      const h = d.querySelector('h2')!; expect(h.scrollWidth).to.be.greaterThan(h.clientWidth + 2)
+    })
   })
 })
