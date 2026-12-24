@@ -700,6 +700,36 @@ describe('<ShareProjectModal/>', function () {
     expect(fetchMock.callHistory.done()).to.be.true
   })
 
+  it('shows the saved access again when a change or a removal fails', async function () {
+    const member = {
+      _id: 'member-viewer' as UserId,
+      email: 'member-viewer@example.com',
+      privileges: 'readOnly',
+      first_name: 'Member',
+      last_name: 'Viewer',
+    } as ProjectMember
+    fetchMock.put('express:/project/:projectId/users/:userId', 500)
+    fetchMock.delete('express:/project/:projectId/users/:userId', 500)
+
+    renderWithEditorContext(
+      <ShareProjectModal {...modalProps} />,
+      createContextProps({ members: [member] })
+    )
+    await screen.findByText('member-viewer@example.com')
+
+    await changePrivilegeLevel(screen, { current: 'Viewer', next: 'Editor' })
+    await screen.findByText('Sorry, something went wrong')
+    await screen.findByDisplayValue('Viewer')
+
+    await changePrivilegeLevel(screen, {
+      current: 'Viewer',
+      next: 'Remove access',
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    await screen.findByDisplayValue('Viewer')
+    expect(screen.queryByRole('button', { name: 'Confirm' })).to.equal(null)
+  })
+
   it('changes member privileges to owner with confirmation', async function () {
     fetchMock.get(`/project/${shareModalProjectDefaults._id}/tokens`, {})
     fetchMock.postOnce('express:/project/:projectId/transfer-ownership', 204)
