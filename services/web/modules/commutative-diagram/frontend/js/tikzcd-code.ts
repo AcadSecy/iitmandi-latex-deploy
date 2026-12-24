@@ -1,6 +1,7 @@
 // Writes the tikz-cd code for the commutative diagram dialog: a grid of
 // objects (math) and labelled arrows between them. Nothing here touches the
 // editor.
+import { neededPackageChanges } from '@/features/source-editor/utils/needed-packages'
 import {
   packageChanges,
   TextChange,
@@ -62,9 +63,15 @@ export type Diagram = {
 export const MAX_ROWS = 6
 export const MAX_COLUMNS = 6
 
-/** Loads tikz-cd in a main file unless it, or TikZ's cd library, is loaded */
-export function diagramPreambleChanges(doc: string): TextChange[] {
-  return loadsTikzLibrary(doc, 'cd') ? [] : packageChanges(doc, 'tikz-cd')
+/**
+ * Loads tikz-cd in a main file unless it, or TikZ's cd library, is loaded, and
+ * what the math in the diagram needs
+ */
+export function diagramPreambleChanges(doc: string, code = ''): TextChange[] {
+  return [
+    ...(loadsTikzLibrary(doc, 'cd') ? [] : packageChanges(doc, 'tikz-cd')),
+    ...neededPackageChanges(doc, code),
+  ]
 }
 
 function loadsTikzLibrary(doc: string, library: string) {

@@ -7,6 +7,7 @@ import {
   syntaxTree,
 } from '@codemirror/language'
 import { SyntaxNode } from '@lezer/common'
+import { neededPackageChanges } from '../utils/needed-packages'
 import { ancestorOfNodeWithType } from '../utils/tree-query'
 import { lastAncestorAtEndPosition } from '../utils/tree-operations/ancestors'
 import {
@@ -20,7 +21,8 @@ export const wrapRanges =
     prefix: string,
     suffix: string,
     wrapWholeLine = false,
-    selection?: (range: SelectionRange, view: EditorView) => SelectionRange
+    selection?: (range: SelectionRange, view: EditorView) => SelectionRange,
+    needed = '' // a command whose package is loaded too
   ) =>
   (view: EditorView): boolean => {
     if (view.state.readOnly) {
@@ -71,6 +73,7 @@ export const wrapRanges =
           ],
         }
       }),
+      { changes: neededPackageChanges(view.state.doc.toString(), needed) },
       { scrollIntoView: true }
     )
     return true

@@ -3,6 +3,7 @@ import ReferencePickerModal from './reference-picker-modal'
 import { useEditorViewContext } from '@/features/ide-react/context/editor-view-context'
 import { isolateHistory } from '@codemirror/commands'
 import { getBibkeyArgumentNode } from '@/features/source-editor/utils/tree-operations/ancestors'
+import { focusAfterDialog } from '@/features/source-editor/utils/focus-after-dialog'
 import { openPickerIfInCite } from '../extensions/reference-picker-keybinding'
 import { useReindexOnBibChange } from './reindex-on-bib-change'
 import type {
@@ -26,7 +27,8 @@ export default function ReferencePickerController() {
     insertFromCompletion.current?.cancel()
     insertFromCompletion.current = undefined
     setOpen(false)
-  }, [])
+    if (view) focusAfterDialog(view)
+  }, [view])
 
   const onApply = useCallback(
     (selectedKeys: string[]) => {
@@ -42,7 +44,6 @@ export default function ReferencePickerController() {
           selection: { anchor: pos + cite.length - (selectedKeys.length ? 0 : 1) },
           annotations: isolateHistory.of('full'),
         })
-        view.focus()
         return
       }
 
@@ -80,7 +81,6 @@ export default function ReferencePickerController() {
       } else {
         apply(view)
       }
-      view.focus()
     },
     [view, from, to, braceFrom, braceTo]
   )

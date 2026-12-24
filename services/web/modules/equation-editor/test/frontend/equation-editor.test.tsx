@@ -271,6 +271,27 @@ describe('equation editor insertion', function () {
     expect(view.state.doc.toString()).to.equal('Area $a$ here')
   })
 
+  it('loads the packages that the equation needs, in the same step', function () {
+    const before = '\\documentclass{article}\n'
+    const body = '\\begin{document}\nLet $a$ be\n\\end{document}\n'
+    const cursor = before.length + body.indexOf('a$ be')
+    view = new EditorView({
+      state: cursorState(before + body, cursor, cursor, history()),
+    })
+    const session = startEquationSession(view)!
+    const latex = '\\text{a} \\in \\mathbb{N}'
+    expect(applyEquation(view, session, latex, 'inline')).to.be.true
+    expect(view.state.doc.toString()).to.equal(
+      before +
+        '\\usepackage{amsmath}\n\\usepackage{amssymb}\n' +
+        body.replace('$a$', `$${latex}$`)
+    )
+    const { head } = view.state.selection.main
+    expect(view.state.sliceDoc(head, head + 3)).to.equal(' be')
+    undo(view)
+    expect(view.state.doc.toString()).to.equal(before + body)
+  })
+
   it('follows edits elsewhere and refuses when the expression itself was edited', function () {
     const remote = (from: number, insert: string) =>
       view.dispatch({

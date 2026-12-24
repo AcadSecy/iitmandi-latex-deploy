@@ -372,6 +372,7 @@ export default function ReferencePickerModal({
       onHide={onClose}
       size="lg"
       themed
+      returnFocusOnDeactivate={false}
       initialFocus={() => searchRef.current ?? undefined}
     >
       <OLModalHeader>

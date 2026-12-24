@@ -24,8 +24,13 @@ export const toggleItalic = toggleRanges('\\textit')
 
 // TODO: apply as a snippet?
 // TODO: read URL from clipboard?
-export const wrapInHref = wrapRanges('\\href{}{', '}', false, (range, view) =>
-  isVisual(view) ? range : EditorSelection.cursor(range.from - 2)
+export const wrapInHref = wrapRanges(
+  '\\href{}{',
+  '}',
+  false,
+  (range, view) =>
+    isVisual(view) ? range : EditorSelection.cursor(range.from - 2),
+  '\\href'
 )
 export const toggleBulletList = toggleListForRanges('itemize')
 export const toggleNumberedList = toggleListForRanges('enumerate')

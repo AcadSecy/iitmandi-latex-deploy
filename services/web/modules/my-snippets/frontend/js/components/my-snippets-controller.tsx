@@ -5,6 +5,7 @@ import {
   useCodeMirrorStateContext,
   useCodeMirrorViewContext,
 } from '@/features/source-editor/components/codemirror-context'
+import { focusAfterDialog } from '@/features/source-editor/utils/focus-after-dialog'
 import { useCommandProvider } from '@/features/ide-react/hooks/use-command-provider'
 import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
 import { useLayoutContext } from '@/shared/context/layout-context'
@@ -37,7 +38,7 @@ function MySnippetsController() {
   const open = useCallback(() => setShow(true), [])
   const close = useCallback(() => {
     setShow(false)
-    view.focus()
+    focusAfterDialog(view)
   }, [view])
 
   useEffect(() => {
@@ -63,7 +64,7 @@ function MySnippetsController() {
   const insert = useCallback(
     (snippet: UserSnippet) => {
       setShow(false)
-      view.focus()
+      focusAfterDialog(view)
       if (!view.state.readOnly) insertUserSnippet(view, snippet.body)
     },
     [view]

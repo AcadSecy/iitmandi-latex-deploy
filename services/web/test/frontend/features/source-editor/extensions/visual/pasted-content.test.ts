@@ -41,6 +41,32 @@ describe('formatted text pasted in the visual editor', function () {
     expect(view.state.doc.toString()).to.equal('typed ')
   })
 
+  it('loads the package of a link, which undo takes out again', function () {
+    const before = '\\documentclass{article}\n'
+    const body = '\\begin{document}\nText \n\\end{document}\n'
+    const v = new EditorView({
+      state: EditorState.create({
+        doc: before + body,
+        selection: { anchor: (before + body).indexOf('Text ') + 5 },
+        extensions: [history(), pastedContent],
+      }),
+    })
+    const link = { latex: '\\href{https://a.in}{link}', text: 'link' }
+    v.dispatch(insertPastedContent(v, link))
+    v.dispatch(storePastedContent(link, true))
+    const after = before + '\\usepackage{hyperref}\n' + body
+    expect(v.state.doc.toString()).to.equal(
+      after.replace('Text ', `Text ${link.latex}`)
+    )
+    expect(v.state.selection.main.head).to.equal(
+      v.state.doc.toString().indexOf(link.latex) + link.latex.length
+    )
+    expect(v.state.field(pastedContent)).not.to.equal(null)
+    undo(v)
+    expect(v.state.doc.toString()).to.equal(before + body)
+    v.destroy()
+  })
+
   it('keeps its menu when somebody else types before or after the paste', function () {
     view.dispatch({
       changes: { from: 0, insert: 'new ' },
