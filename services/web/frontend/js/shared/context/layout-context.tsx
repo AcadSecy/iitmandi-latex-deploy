@@ -27,7 +27,7 @@ import { useFeatureFlag } from './split-test-context'
 
 export type IdeLayout = 'sideBySide' | 'flat'
 export type IdeView = 'editor' | 'file' | 'pdf' | 'history'
-export type MobilePane = 'files' | 'code' | 'pdf'
+export type MobilePane = 'files' | 'code' | 'pdf' | 'chat'
 
 export type LayoutContextOwnStates = {
   view: IdeView | null

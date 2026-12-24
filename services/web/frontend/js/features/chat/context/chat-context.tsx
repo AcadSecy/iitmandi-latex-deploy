@@ -29,6 +29,7 @@ import getMeta from '@/utils/meta'
 import { debugConsole } from '@/utils/debugging'
 import { User } from '../../../../../types/user'
 import { useRailContext } from '@/features/ide-react/context/rail-context'
+import { useLayoutContext } from '@/shared/context/layout-context'
 
 const PAGE_SIZE = 50
 
@@ -279,7 +280,12 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
   const { projectId } = useProjectContext()
 
   const { selectedTab: selectedRailTab, isOpen: railIsOpen } = useRailContext()
-  const chatIsOpen = selectedRailTab === 'chat' && railIsOpen
+  const { mobilePane, view } = useLayoutContext()
+  // On a phone the chat is a tab of its own, and the rail is not shown
+  const chatIsOpen =
+    mobilePane !== null
+      ? mobilePane === 'chat' && view !== 'history'
+      : selectedRailTab === 'chat' && railIsOpen
 
   const {
     hasFocus: windowHasFocus,

@@ -9,6 +9,7 @@ import { EditingPausedBanner } from '../toolbar/editing-paused-banner'
 import { useTranslation } from 'react-i18next'
 import { usePdfPane } from '@/features/ide-react/hooks/use-pdf-pane'
 import { useLayoutContext } from '@/shared/context/layout-context'
+import { useChatAvailable } from '@/features/chat/hooks/use-chat-available'
 import { ElementType, useEffect, useState } from 'react'
 import EditorPanel from '../editor/editor-panel'
 import { useRailContext } from '../../context/rail-context'
@@ -45,6 +46,7 @@ export default function MainLayout() {
   } = usePdfPane()
   const { view, pdfLayout } = useLayoutContext()
   const { pane, setPane, isMobile } = useMobileEditorLayout()
+  const chatAvailable = useChatAvailable()
   const mobileLayout = isMobile && view !== 'history'
   const mobileHistoryLayout = isMobile && view === 'history'
   const editorAndPdf = usePdfBelowEditor({
@@ -76,7 +78,13 @@ export default function MainLayout() {
     >
       <Toolbar mobile={isMobile} />
       <EditingPausedBanner />
-      {mobileLayout && <MobilePaneSwitcher pane={pane} onSelect={setPane} />}
+      {mobileLayout && (
+        <MobilePaneSwitcher
+          pane={pane}
+          onSelect={setPane}
+          showChat={chatAvailable}
+        />
+      )}
       {mobileHistoryLayout && (
         <MobileHistoryPaneSwitcher
           pane={mobileHistoryPane}
@@ -91,7 +99,7 @@ export default function MainLayout() {
             'ide-panel-group-resizing': resizing || railResizing,
           })}
         >
-          <RailLayout mobileLayout={mobileLayout} />
+          <RailLayout mobilePane={mobileLayout ? pane : undefined} />
           <Panel
             id="ide-redesign-editor-and-pdf-panel"
             className="mobile-editor-and-pdf-panel"
