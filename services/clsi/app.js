@@ -20,6 +20,8 @@ import net from 'node:net'
 import os from 'node:os'
 import ConversionController from './app/js/ConversionController.js'
 import FileUploadMiddleware from './app/js/FileUploadMiddleware.js'
+import PdfToLatexController from './app/js/PdfToLatexController.js'
+import PdfToLatexSandbox from './app/js/PdfToLatexSandbox.js'
 import { handleValidationError } from '@overleaf/validation-tools'
 logger.initialize('clsi')
 logger.logger.serializers.clsiRequest = LoggerSerializers.clsiRequest
@@ -30,6 +32,7 @@ Metrics.leaked_sockets.monitor(logger)
 
 ProjectPersistenceManager.init()
 OutputCacheManager.init()
+PdfToLatexSandbox.removeStaleContainers()
 const app = express()
 
 Metrics.injectMetricsRoute(app)
@@ -147,6 +150,8 @@ app.post(
   FileUploadMiddleware.multerMiddleware,
   ConversionController.convertPDFToJPEG
 )
+// The body is the file itself, so there is no upload middleware
+app.post('/convert/pdf-to-latex', PdfToLatexController.convertPdfToLatex)
 
 if (process.env.NODE_ENV === 'development' && global.__coverage__) {
   app.get('/coverage', (req, res) => {
