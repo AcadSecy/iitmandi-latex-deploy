@@ -62,9 +62,11 @@ function WelcomeMessageCreateNewProjectDropdown({
   const [menuOpen, setMenuOpen] = useState(false)
   const toggleRef = useRef<HTMLButtonElement>(null)
   const portalTemplates = getMeta('ol-portalTemplates') || []
-  const docxImportEnabled =
+  const pandocImportEnabled =
     useFeatureFlag('import-docx') &&
     getMeta('ol-ExposedSettings').enablePandocConversions
+  const docxImportEnabled =
+    getMeta('ol-ExposedSettings').wordImport || pandocImportEnabled
   const markdownImportEnabled =
     useFeatureFlag('import-markdown') &&
     getMeta('ol-ExposedSettings').enablePandocConversions

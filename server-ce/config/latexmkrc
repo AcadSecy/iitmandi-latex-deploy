@@ -1,3 +1,149 @@
 # equivalent to -gt option. Used to prevent latexmk from skipping recompilation
 # of output.log and output.pdf
 $go_mode = 3;
+
+our ($aux_main, $Pbase, $aux_dir1, @cus_dep_list);
+
+# Run a command inside the directory containing its target file, passing only
+# the base name. With latexmk -cd and a separate -auxdir, openout_any=p refuses
+# writes to paths outside the current directory; changing into the file's
+# directory avoids that and keeps spaces and non-ASCII names intact because
+# system() receives a list of arguments rather than a shell string.
+sub _run_in_dir {
+    my ($target, $make_cmd) = @_;
+    return 256 unless defined $target && length $target;
+    my ($base, $path) = fileparse($target);
+    return 256 unless defined $base && length $base;
+    my $need_cd = defined $path && length $path && $path ne './';
+    if ($need_cd && !-d $path) {
+        warn "Cannot change to directory '$path'\n";
+        return 256;
+    }
+    my $name = $base =~ /^-/ ? "./$base" : $base;
+    my $pushed = 0;
+    my $return = 256;
+    my $ok = eval {
+        if ($need_cd) {
+            pushd($path);
+            $pushed = 1;
+        }
+        my @cmd = $make_cmd->($name);
+        $return = system(@cmd);
+        warn "Could not run $cmd[0]: $!\n" if $return == -1;
+        1;
+    };
+    my $err = $@;
+    popd() if $pushed;
+    die $err unless $ok;
+    return $return;
+}
+
+# Glossaries, lists of acronyms and lists of symbols. The glossaries package
+# writes the entries of each list to a file of its own, and makeglossaries
+# sorts them into the file that is printed. Without this the lists stay empty.
+add_cus_dep('glo', 'gls', 0, 'run_makeglossaries');
+add_cus_dep('acn', 'acr', 0, 'run_makeglossaries');
+
+# A document can have more lists, with file extensions that it chooses. They
+# are named in the .aux file.
+sub find_glossaries {
+    my %info;
+    if (@_ == 1 && ref($_[0]) eq 'HASH') {
+        %info = %{ $_[0] };
+    } elsif (@_ >= 2 && @_ % 2 == 0) {
+        %info = @_;
+    }
+
+    my $aux_dir = defined $aux_dir1 && length $aux_dir1 ? $aux_dir1 : '';
+    $aux_dir .= '/' if length $aux_dir && $aux_dir !~ m{/$};
+
+    # Work whether or not latexmk passes hook arguments: try the hook argument,
+    # then latexmk's globals ($aux_main and $aux_dir1 + $$Pbase), and only if
+    # none of those open, scan *.aux in the auxiliary directory.
+    my @candidates;
+    push @candidates, $info{aux_main} if defined $info{aux_main} && length $info{aux_main};
+    push @candidates, $aux_main if defined $aux_main && length $aux_main;
+    if (ref($Pbase) eq 'SCALAR' && defined $$Pbase && length $$Pbase) {
+        my $pbase = $$Pbase;
+        push @candidates, ($pbase =~ m{^/} ? "$pbase.aux" : "$aux_dir$pbase.aux");
+    }
+
+    my %seen;
+    my $read_one = 0;
+    for my $file (@candidates) {
+        next if $seen{$file}++;
+        next unless _scan_aux_for_glossaries($file);
+        $read_one = 1;
+        last;
+    }
+
+    if (!$read_one) {
+        my $scan_dir = length $aux_dir ? $aux_dir : '.';
+        if (opendir(my $dh, $scan_dir)) {
+            my @aux_files = sort grep { /\.aux$/ } readdir($dh);
+            closedir($dh);
+            for my $entry (@aux_files) {
+                my $file = "$aux_dir$entry";
+                next if $seen{$file}++;
+                next unless -f $file;
+                _scan_aux_for_glossaries($file);
+            }
+        }
+    }
+
+    return 0;
+}
+
+sub _scan_aux_for_glossaries {
+    my ($file) = @_;
+    return 0 unless -f $file;
+    open(my $aux, '<', $file) or return 0;
+    while (my $line = <$aux>) {
+        next unless $line =~ /^\s*\\\@newglossary\{[^{}]*\}\{[A-Za-z0-9_][A-Za-z0-9_.-]*\}\{([A-Za-z0-9_][A-Za-z0-9_.-]*)\}\{([A-Za-z0-9_][A-Za-z0-9_.-]*)\}/;
+        my ($to, $from) = ($1, $2);
+        next if $from eq $to;
+        add_cus_dep($from, $to, 0, 'run_makeglossaries')
+            unless grep { /^\Q$from\E\s+\Q$to\E\s/ } @cus_dep_list;
+    }
+    close($aux);
+    return 1;
+}
+
+add_hook('after_xlatex', \&find_glossaries);
+
+sub run_makeglossaries {
+    return _run_in_dir($_[0], sub {
+        my ($name) = @_;
+        return ('makeglossaries', '-q', $name);
+    });
+}
+
+# The list of symbols of the nomencl package
+add_cus_dep('nlo', 'nls', 0, 'run_nomencl');
+
+sub run_nomencl {
+    return _run_in_dir($_[0], sub {
+        my ($name) = @_;
+        return ('makeindex', '-q', '-s', 'nomencl.ist', '-t', "$name.nlg", '-o', "$name.nls", "$name.nlo");
+    });
+}
+
+# Drawings of the asymptote package, which are programs in files of their own
+add_cus_dep('asy', 'pdf', 0, 'run_asy');
+add_cus_dep('asy', 'eps', 0, 'run_asy');
+add_cus_dep('asy', 'tex', 0, 'run_asy');
+
+sub run_asy {
+    my ($target) = @_;
+    my $asy_home;
+    if ((!defined $ENV{ASYMPTOTE_HOME} || !length $ENV{ASYMPTOTE_HOME})
+        && (!defined $ENV{HOME} || !length $ENV{HOME} || !-w $ENV{HOME})) {
+        require File::Temp;
+        $asy_home = File::Temp->newdir('asy-XXXXXX', TMPDIR => 1);
+    }
+    local $ENV{ASYMPTOTE_HOME} = "$asy_home" if defined $asy_home;
+    return _run_in_dir($target, sub {
+        my ($name) = @_;
+        return ('asy', '-noV', '-quiet', $name);
+    });
+}

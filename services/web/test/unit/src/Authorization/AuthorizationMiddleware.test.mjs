@@ -124,6 +124,61 @@ describe('AuthorizationMiddleware', function () {
     testMiddleware('ensureUserCanReadProject', 'canUserReadProject')
   })
 
+  describe('checkOutputAccess', function () {
+    beforeEach(function (ctx) {
+      ctx.res.sendStatus = sinon.stub()
+      ctx.canRead = ctx.AuthorizationManager.promises.canUserReadProject
+    })
+
+    it('lets someone read the files of their project', async function (ctx) {
+      ctx.canRead.withArgs(ctx.userId, ctx.project_id, ctx.token).resolves(true)
+      await ctx.AuthorizationMiddleware.checkOutputAccess(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+      expect(ctx.res.sendStatus).to.have.been.calledOnceWithExactly(204)
+      expect(ctx.HttpErrorHandler.forbidden).not.to.have.been.called
+    })
+
+    it('refuses someone else', async function (ctx) {
+      ctx.canRead.resolves(false)
+      await ctx.AuthorizationMiddleware.checkOutputAccess(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+      expect(ctx.HttpErrorHandler.forbidden).to.have.been.calledOnce
+      expect(ctx.res.sendStatus).not.to.have.been.called
+    })
+
+    it('refuses when the project is gone', async function (ctx) {
+      const { default: Errors } =
+        await import('../../../../app/src/Features/Errors/Errors.js')
+      ctx.canRead.rejects(new Errors.NotFoundError('no project'))
+      await ctx.AuthorizationMiddleware.checkOutputAccess(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+      expect(ctx.HttpErrorHandler.forbidden).to.have.been.calledOnce
+      expect(ctx.res.sendStatus).not.to.have.been.called
+      expect(ctx.next).not.to.have.been.called
+    })
+
+    it('passes on any other error, and lets nobody in', async function (ctx) {
+      const error = new Error('database is down')
+      ctx.canRead.rejects(error)
+      await ctx.AuthorizationMiddleware.checkOutputAccess(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+      expect(ctx.next).to.have.been.calledOnceWithExactly(error)
+      expect(ctx.res.sendStatus).not.to.have.been.called
+    })
+  })
+
   describe('ensureUserCanWriteProjectContent', function () {
     testMiddleware(
       'ensureUserCanWriteProjectContent',

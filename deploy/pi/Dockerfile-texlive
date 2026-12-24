@@ -97,10 +97,15 @@ COPY --from=config latexmkrc /usr/local/share/latexmk/LatexMk
 # extraction script on the PATH, and Perl's PDF::API2 to read the figures out
 # of the PDF. The package option [extract=tex] stops with "Illegal parameter
 # number" on TeX Live 2026, so the templates use the default extraction.
+# Asymptote's program (asy) does not start without GLUT and OpenGL, although it
+# opens no window here. Ubuntu 24.04 names the same GLUT library libglut.so.3.12.
 ARG TEXLIVE_MIRROR=https://mirror.ox.ac.uk/sites/ctan.org/systems/texlive/tlnet
 RUN tlmgr install --repository ${TEXLIVE_MIRROR} advice collargs \
 &&  tlmgr path add \
 &&  apt-get update \
-&&  apt-get install -y --no-install-recommends libpdf-api2-perl \
+&&  apt-get install -y --no-install-recommends libpdf-api2-perl libglut3.12 libgl1 \
+&&  ln -s libglut.so.3.12 "/usr/lib/$(uname -m)-linux-gnu/libglut.so.3" \
+&&  ldconfig \
+&&  { ! command -v asy || asy --version; } \
 &&  rm -rf /var/lib/apt/lists/* /usr/local/texlive/*/tlpkg/backups/*
 

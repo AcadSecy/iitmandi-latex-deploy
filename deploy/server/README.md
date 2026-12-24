@@ -556,6 +556,36 @@ the Picker's frame from `docs.google.com` and the download from
 pop-up report back. Users whose browser blocks pop-ups for the site are told
 to allow them.
 
+## Word import
+
+**New project › Import Word document** turns a `.docx` file into a LaTeX project
+(#92). The person first sees what was kept, changed and left out; only
+**Create project** makes a project. `ENABLE_WORD_IMPORT=true` in `server.env`
+turns it on.
+
+- **Turn it off:** set `ENABLE_WORD_IMPORT=false` and restart the app container.
+  The menu entry is gone and `/word-import` answers 404. Projects that were
+  already made are ordinary LaTeX projects and stay as they are.
+- **Isolation:** a file is only ever opened in a container of its own, started
+  from the compile image like a compile: no network, read-only system, 768 MB
+  of memory, one processor, 64 processes, 90 seconds. The compile image needs
+  `python3`, which it has; nothing else is installed.
+- **Load:** two files are converted at a time and the next ones wait up to 45
+  seconds, after which the person is asked to try again. Most files take less
+  than two seconds. `WORD_IMPORT_MAX_CONCURRENT` and
+  `WORD_IMPORT_TIMEOUT_SECONDS` change this. One person can convert 40 files
+  an hour.
+- **What is kept:** neither the Word file nor a refused conversion. A converted
+  project waits in `/var/lib/overleaf/tmp/dumpFolder/word-import` for at most an
+  hour, and for less when the person creates or cancels it.
+- **Check:** `deploy/pi/smoke-test.py` imports a small Word file, compiles the
+  project and tries a file that is no Word file.
+
+What it converts and what it does not is in
+[`services/clsi/word-import/README.md`](../../services/clsi/word-import/README.md),
+how it was tested in
+[`doc/testing/word-import-92.md`](../../doc/testing/word-import-92.md).
+
 ## Compile log
 
 The proxy answers 403 to every URL that ends in `.log`, as the Core Rule Set

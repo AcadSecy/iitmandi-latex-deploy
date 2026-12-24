@@ -43,6 +43,7 @@ describe('<NewProjectButton />', function () {
       screen.getByText('Blank project')
       screen.getByText('Existing project (.zip)')
       screen.getByText('Example project')
+      expect(screen.queryByText('Word document')).to.be.null
 
       // "More templates" trigger is present (templateLinks exist in beforeEach)
       screen.getByText('More templates')
@@ -179,6 +180,7 @@ describe('<NewProjectButton />', function () {
       screen.getByText('Blank project')
       screen.getByText('Existing project (.zip)')
       screen.getByText('Example project')
+      expect(screen.queryByText('Word document')).to.be.null
 
       // dynamic menu based on portalTemplates
       const affiliationTemplate = screen.getByRole('menuitem', {

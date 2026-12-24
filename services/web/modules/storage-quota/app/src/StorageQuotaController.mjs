@@ -82,6 +82,14 @@ async function checkFileUpload(req, res, next) {
   res.status(422).json(answer)
 }
 
+// Refuse with 422 when adding `incomingBytes` would take the user past their limit
+async function refuseIfExceeds(req, res, userId, incomingBytes) {
+  if (!StorageQuota.enabled() || !userId) return false
+  if (!(await wouldExceed(userId, incomingBytes))) return false
+  res.status(422).json({ success: false, error: quotaExceededText(req) })
+  return true
+}
+
 // A new project uploaded as a zip file
 async function checkProjectUpload(req, res, next) {
   if (!StorageQuota.enabled()) return next()
@@ -145,6 +153,7 @@ async function getUserProjectSizes(req, res) {
 export default {
   checkFileUpload: expressify(checkFileUpload),
   checkProjectUpload: expressify(checkProjectUpload),
+  refuseIfExceeds,
   checkClone: expressify(checkClone),
   checkLinkedFile: expressify(checkLinkedFile),
   getUserStorage: expressify(getUserStorage),

@@ -687,8 +687,7 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
   // nginx asks this before it serves an output file from disk
   webRouter.get(
     '/project/:Project_id/output-access',
-    AuthorizationMiddleware.ensureUserCanReadProject,
-    (req, res) => res.sendStatus(204)
+    AuthorizationMiddleware.checkOutputAccess
   )
 
   // PDF Download button for specific build

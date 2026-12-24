@@ -323,6 +323,8 @@ jobs:
           test/unit/src/Collaborators/CollaboratorsHandler.test.mjs
           test/unit/src/Project/ProjectDeleter.test.mjs
           test/unit/src/ThirdPartyDataStore/UpdateMerger.test.mjs
+          test/unit/src/DocumentUpdater/DocumentUpdaterHandler.test.mjs
+          test/unit/src/User/UserRegistrationHandler.test.mjs
           test/unit/src/User/UserUpdater.test.mjs
           modules/admin-tools/test/unit/src/UserListController.test.mjs
           modules/admin-tools/test/unit/src/UserListSearch.test.mjs
@@ -351,6 +353,7 @@ jobs:
           test/unit/src/User/UserEmailsController.test.mjs
           test/unit/src/TokenAccess/TokenAccessController.test.mjs
           test/unit/src/infrastructure/MethodOverride.test.mjs
+          test/unit/src/infrastructure/CatchRouteErrors.test.mjs
           test/unit/src/infrastructure/ServeStaticClosedResponse.test.mjs
           test/unit/src/Project/UserSettingsHelper.test.mjs
           test/unit/src/User/UserController.test.mjs
@@ -448,8 +451,28 @@ jobs:
           modules/conversion-pilot/test/frontend/conversion-review.test.tsx
           modules/conversion-pilot/test/frontend/conversion-menu.test.tsx
 
-      # template-gallery-search.test.tsx (#350) and search-spaces.test.tsx (#349)
-      # were removed when those branches deferred search-box changes to #344.
+      - name: Unit tests (Word import)
+        working-directory: services/web
+        run: yarn vitest run --project=Parallel modules/word-import
+
+      - name: Frontend tests (Word import)
+        working-directory: services/web
+        env:
+          NODE_ENV: test
+          TZ: GMT
+        run: >
+          yarn mocha --timeout 5000 --exit
+          --extension js,jsx,mjs,ts,tsx
+          --require test/frontend/bootstrap.js
+          modules/word-import/test/frontend/word-import-modal.test.tsx
+
+      - name: Unit tests (chapter option in the compile controller)
+        working-directory: services/web
+        run: >
+          yarn vitest run --project=Parallel
+          test/unit/src/Compile/CompileController.test.mjs
+          -t "chapter"
+
       - name: Frontend tests (dialogs, sharing, uploads, tags, toolbars, phone layout, connection, compile log, visual tables, moved files)
         working-directory: services/web
         env:
@@ -695,6 +718,11 @@ jobs:
           test/unit/js/RequestParser.test.js
           test/unit/js/Schemas.test.js
           test/unit/js/OutputFileFinder.test.js
+          test/unit/js/WordImportManager.test.js
+          test/unit/js/WordImportController.test.js
+
+      - name: Word import converter tests (refused files, limits, contents)
+        run: python3 services/clsi/word-import/test/test_convert.py
 
       # The TeX Live image the platform compiles in: the first one pinned in
       # deploy/iitmandi/texlive/images.txt, under the same name as on the server
@@ -705,6 +733,13 @@ jobs:
           echo "TEXLIVE_IMAGE=$name" >> "$GITHUB_ENV"
       - name: Check the image as the server does
         run: IMAGES_DIR="$RUNNER_TEMP/images" bash deploy/iitmandi/texlive/texlive-images.sh check "$TEXLIVE_IMAGE"
+
+      # The sample thesis, notice, question paper and others, as Word files
+      - name: Imported Word files compile
+        run: >
+          docker run --rm --network none -e COMPILE=1 -e PYTHONDONTWRITEBYTECODE=1
+          -v "$PWD/services/clsi/word-import:/word-import:ro" -w /word-import
+          "$TEXLIVE_IMAGE" python3 test/test_convert.py Compile
 
       # Real compiles in Docker with the production seccomp profile: a stopped
       # or timed-out compile keeps a valid PDF of the pages already typeset,

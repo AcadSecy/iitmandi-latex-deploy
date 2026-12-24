@@ -110,20 +110,38 @@ async function setDocument(
   trackChanges = false,
   baseLines = undefined
 ) {
-  const maybeJson = await fetchString(
-    `${BASE_URL}/project/${projectId}/doc/${docId}`,
-    {
+  const send = base =>
+    fetchString(`${BASE_URL}/project/${projectId}/doc/${docId}`, {
       method: 'POST',
       json: {
         lines: docLines,
         source,
         user_id: userId,
         trackChanges,
-        baseLines,
+        baseLines: base,
       },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    })
+
+  let maybeJson
+  try {
+    maybeJson = await send(baseLines)
+  } catch (err) {
+    if (
+      baseLines == null ||
+      !(err instanceof RequestFailedError) ||
+      err.response?.status !== 413
+    ) {
+      throw err
     }
-  )
+    // Fall back to sending only lines if document-updater rejects the larger
+    // merged payload (e.g. MAX_JSON_REQUEST_SIZE set below 12+ MiB).
+    logger.warn(
+      { projectId, docId, source },
+      'setDocument payload too large with baseLines; retrying without baseLines'
+    )
+    maybeJson = await send(undefined)
+  }
 
   // The set document endpoint sometimes returns json and sometimes just an
   // empty response

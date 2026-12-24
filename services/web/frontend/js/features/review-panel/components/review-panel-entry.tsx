@@ -11,7 +11,7 @@ import {
   highlightRanges,
 } from '@/features/source-editor/extensions/ranges'
 import { useEditorManagerContext } from '@/features/ide-react/context/editor-manager-context'
-import { EditorSelection } from '@codemirror/state'
+import { cursorAtEntry } from '../utils/cursor-at-entry'
 import { OFFSET_FOR_ENTRIES_ABOVE } from '../utils/position-items'
 import useReviewPanelLayout from '../hooks/use-review-panel-layout'
 import { EntryIndicator } from './review-panel-entry-indicator'
@@ -106,11 +106,15 @@ export const ReviewPanelEntry: FC<
         openDocWithId(docId, { gotoOffset: position, keepCurrentView: true })
       } else {
         setTimeout(() => {
-          const selection = EditorSelection.cursor(position)
+          const selection = cursorAtEntry(view.state, position)
+          const cursorPosition = selection.head
 
           // if the position is outside the viewport, so could be estimated,
           // use EditorView.scrollIntoView (accurate, not smooth)
-          if (position < view.viewport.from || view.viewport.to < position) {
+          if (
+            cursorPosition < view.viewport.from ||
+            view.viewport.to < cursorPosition
+          ) {
             view.dispatch({
               selection,
               effects: EditorView.scrollIntoView(selection, { y: 'center' }),
@@ -124,8 +128,8 @@ export const ReviewPanelEntry: FC<
           view.dispatch({ selection })
 
           // scroll to line (centered)
-          const blockInfo = view.lineBlockAt(position)
-          const coordsAtPos = view.coordsAtPos(position)
+          const blockInfo = view.lineBlockAt(cursorPosition)
+          const coordsAtPos = view.coordsAtPos(cursorPosition)
           const coordsAtLineStart = view.coordsAtPos(blockInfo.from)
           let wrappedLineOffset = 0
           if (coordsAtPos !== null && coordsAtLineStart !== null) {

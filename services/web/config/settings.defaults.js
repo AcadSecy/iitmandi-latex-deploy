@@ -1543,6 +1543,7 @@ module.exports = {
     'ask-ai',
     'support',
     'conversion-pilot', // off unless CONVERSION_PILOT_ENABLED=true
+    'word-import', // off unless ENABLE_WORD_IMPORT=true and SANDBOXED_COMPILES=true
   ],
   viewIncludes: {},
 
@@ -1570,6 +1571,12 @@ module.exports = {
   },
 
   enablePandocConversions: process.env.ENABLE_PANDOC_CONVERSIONS === 'true',
+
+  // Import of Word files as LaTeX projects (modules/word-import). CLSI reads
+  // the same variables and converts the files in a sandboxed container.
+  enableWordImport:
+    process.env.ENABLE_WORD_IMPORT === 'true' &&
+    process.env.SANDBOXED_COMPILES === 'true',
 
   oauthProviders: {
     ...(process.env.EXTERNAL_AUTH && process.env.EXTERNAL_AUTH.includes('oidc') && {

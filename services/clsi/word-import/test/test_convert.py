@@ -1,0 +1,788 @@
+"""Tests of the Word import. They need Python only:
+
+    python3 services/clsi/word-import/test/test_convert.py
+
+With latexmk and TeX Live installed, COMPILE=1 also compiles the samples.
+"""
+
+import io
+import json
+import os
+import re
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import tracemalloc
+import unittest
+from unittest import mock
+import zipfile
+import zlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.dirname(HERE)]
+
+import samples  # noqa: E402
+from samples import CENTER  # noqa: E402
+from docx import (SPACES, build, caption, cell, field, fence, frac, item, link, mark, math,  # noqa: E402
+                  math_para, matrix, mr, note, p, picture, png, r, section, shape, styles, sup, table)
+from wordimport.convert import convert  # noqa: E402
+from wordimport.errors import MESSAGES, ImportRefused  # noqa: E402
+from wordimport.images import (PictureProblem, check_png, lzw_gif, lzw_tiff,  # noqa: E402
+                               read_gif, read_tiff)
+from wordimport.krutidev import to_unicode  # noqa: E402
+from wordimport.metafile import SlotTable, wmf_to_pdf  # noqa: E402
+from wordimport.omml import Omml  # noqa: E402
+from wordimport.package import NS, Package  # noqa: E402
+from wordimport.text import Escaper  # noqa: E402
+
+CONVERT = os.path.join(os.path.dirname(HERE), 'convert.py')
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(prefix='word-import-')
+        self.addCleanup(shutil.rmtree, self.folder)
+        self.path = os.path.join(self.folder, 'test.docx')
+
+    def project(self, *body, **options):
+        build(self.path, ''.join(body), **options)
+        return self.converted()
+
+    def converted(self):
+        project = convert(self.path, 'test.docx')
+        self.report = {item['text']: item for item in project.report.summary()['items']}
+        self.engine = project.engine
+        self.files = project.files
+        return project
+
+    def text(self, *body, **options):
+        """What stands between \\begin{document} and \\end{document}."""
+        self.project(*body, **options)
+        return self.files['main.tex'].split('\\begin{document}')[1].split('\\end{document}')[0]
+
+    def refused(self, data=None):
+        if data is not None:
+            with open(self.path, 'wb') as file:
+                file.write(data)
+        with self.assertRaises(ImportRefused) as caught:
+            convert(self.path, 'test.docx')
+        self.assertIn(caught.exception.code, MESSAGES)
+        return caught.exception.code
+
+    def said(self, words):
+        self.assertTrue(any(words in text for text in self.report),
+                        f'{words!r} is not in {list(self.report)}')
+
+
+class Samples(Case):
+    """Whole documents, as students and offices write them."""
+
+    def sample(self, name):
+        samples.ALL[name](self.path)
+        self.converted()
+        return '\n'.join(v for k, v in sorted(self.files.items()) if k.endswith('.tex'))
+
+    def test_thesis(self):
+        tex = self.sample('thesis')
+        self.assertEqual(self.engine, 'lualatex')
+        for piece in (
+                r'\chapter{Introduction}', r'\section{Aim of the work}', r'\subsection{Numerical details}',
+                r'\tableofcontents', r'\begin{itemize}', r'\pagenumbering{roman}', r'\pagenumbering{arabic}',
+                r'\footnote{The grid had cells of 90', r'\citep{smith2019,muller2015}', r'\bibliography{references}',
+                r'\eqref{', r'Figure~\ref{fig:', r'\caption{Factor of safety for three slopes}',
+                r'\multirow{', r'\multicolumn{2}', r'\sum_{i=1}^{n}', 'सड़क की ढलानों', r'Rock \& scree'):
+            self.assertIn(piece, tex)
+        # the typed contents and numbers are LaTeX's now
+        self.assertNotIn('Chapter 1 Introduction', tex)
+        self.assertNotIn('Figure 2.1', tex)
+        bib = self.files['references.bib']
+        self.assertEqual(bib.count('@'), 2)
+        self.assertIn('Himalaya', bib)
+
+    def test_notice(self):
+        tex = self.sample('notice')
+        self.assertEqual(self.engine, 'lualatex')
+        for piece in ('सूचना', 'INDIAN INSTITUTE OF EXAMPLE', r'\begin{enumerate}', '500', r'\includegraphics'):
+            self.assertIn(piece, tex)
+
+    def test_other_samples(self):
+        for name in ('question-paper', 'report', 'article', 'flowchart'):
+            with self.subTest(name):
+                tex = self.sample(name)
+                self.assertEqual(self.engine, 'pdflatex')
+                self.assertEqual(tex.count(r'\begin{document}'), 1)
+
+    def test_every_picture_has_a_file(self):
+        for name in samples.ALL:
+            with self.subTest(name):
+                tex = self.sample(name)
+                used = set(re.findall(r'\\(?:adj)?includegraphics(?:\[.*?\])?\{([^{}]+)\}', tex))
+                self.assertLessEqual(used, set(self.files))
+
+    def test_groups_and_environments_are_closed(self):
+        for name in samples.ALL:
+            with self.subTest(name):
+                tex = re.sub(r'(?<!\\)%.*', '', self.sample(name)).replace(r'\\', '')
+                bare = re.sub(r'\\[{}]', '', tex)
+                self.assertEqual(bare.count('{'), bare.count('}'))
+                opened = []
+                for kind, environment in re.findall(r'\\(begin|end)\{([a-zA-Z*]+)\}', tex):
+                    if kind == 'begin':
+                        opened.append(environment)
+                    else:
+                        self.assertEqual(opened.pop(), environment)
+                self.assertEqual(opened, [])
+
+
+class Content(Case):
+    def test_characters_that_mean_something_to_latex(self):
+        tex = self.text(p('100% of $5 & #1_a {b} ~ ^ \\ "q" <i>'))
+        self.assertIn(r'100\% of \$5 \& \#1\_a \{b\}', tex)
+
+    def test_text_is_never_a_command(self):
+        tex = self.text(p(r'\write18{rm -rf /} \input{/etc/passwd} \end{document}'),
+                        p(r('x', '<w:b/>'), r'\immediate'), p(r'\catcode`\%=12'))
+        self.assertNotRegex(tex, r'\\(write|input|end\{document|immediate|catcode)')
+        self.assertIn('passwd', tex)
+
+    def test_names_and_addresses_are_never_commands(self):
+        address = 'https://example.org/a_b%20c?d=1&e={x}\\input{y}#z'
+        tex = self.text(p(link('l1', 'the page')), p(link('l2', 'a script')),
+                        p(picture('one', alt='100% \\input{x} [a,b] {')),
+                        links={'l1': address, 'l2': 'javascript:alert(1)'},
+                        media={'one': ('media/a}\\input{b.png', png())})
+        self.assertIn(r'\href{https://example.org/a_b\%2520c' if '%2520' in tex else r'\href{https://example.org/a_b', tex)
+        self.assertNotIn('\\input', tex)
+        self.assertNotIn('javascript', tex)
+        self.assertTrue(all(re.fullmatch(r'[\w./-]+', name) for name in self.files))
+
+    def test_comments_stay_comments(self):
+        self.project(p('Text', '<w:r><w:commentReference w:id="0"/></w:r>'),
+                     comments={0: ('Eve\n\\input{x}', 'one\ntwo\u2028\\input{y}\x85three')})
+        for line in self.files['main.tex'].split('\n'):
+            if '\\input' in line:
+                self.assertTrue(line.lstrip().startswith('%'), line)
+
+    def test_pictures_with_the_same_name(self):
+        body = [p(picture('one'), props=CENTER), caption('Figure', '1', 'First', 'f1'),
+                p(picture('two'), props=CENTER), caption('Figure', '2', 'Second', 'f2'),
+                p(picture('one')), p('See ', field('REF f2 \\h', 'Figure 2'), '.')]
+        first, second = png(9, 9, (1, 2, 3)), png(9, 9, (4, 5, 6))
+        tex = self.text(*body, media={'one': ('media/a/image.png', first), 'two': ('media/b/image.png', second)})
+        self.assertIn('figures/image.png', self.files)
+        self.assertIn('figures/image-2.png', self.files)
+        self.assertEqual(self.files['figures/image.png'], first)
+        self.assertEqual(self.files['figures/image-2.png'], second)
+        # a picture that is used twice is stored once
+        self.assertEqual(tex.count('{figures/image.png}'), 2)
+        label = re.search(r'\\caption\{Second\}\\label\{([^}]+)\}', tex).group(1)
+        self.assertIn(f'\\ref{{{label}}}', tex)
+
+    def test_pictures_whose_names_differ_only_in_case(self):
+        self.project(p(picture('one')), p(picture('two')),
+                     media={'one': ('media/Image.png', png(9, 9, (1, 2, 3))),
+                            'two': ('media/image.PNG', png(9, 9, (4, 5, 6)))})
+        names = [n.lower() for n in self.files if n.startswith('figures/')]
+        self.assertEqual(len(names), 2)
+        self.assertEqual(len(set(names)), 2)
+
+    def test_merged_cells(self):
+        rows = [[cell('A', span=2, width=4000), cell('B', merge='start')],
+                ['C', 'D', cell('', merge='more')], ['E', 'F', 'G']]
+        tex = self.text(table(rows, [2000, 2000, 2000]))
+        self.assertRegex(tex, r'\\multicolumn\{2\}\{[^}]*\}\{A\}')
+        self.assertRegex(tex, r'\\multirow\{2\}\{\*\}\{B\}')
+        self.assertIn(r'\cline{1-2}', tex)
+        for line in tex.split('\n'):
+            if line.rstrip().endswith('\\\\') and 'multicolumn' not in line:
+                self.assertEqual(line.count('&'), 2, line)
+
+    def test_a_row_longer_than_a_page_is_not_cut_off(self):
+        words = 'A long answer that goes on. ' * 400
+        tex = self.text(table([['Question', 'Answer'], ['1', words], ['2', 'short']], [2000, 6000]))
+        self.said('longer than a page')
+        self.assertEqual(tex.count('A long answer'), 400)
+        for part in re.findall(r'\\begin\{tabular\}.*?\\end\{tabular\}', tex, re.S):
+            self.assertNotIn('A long answer', part)
+
+    def test_a_long_table_can_break(self):
+        rows = [['No.', 'Name']] + [[str(n), f'Name {n}'] for n in range(120)]
+        tex = self.text(table(rows, [2000, 4000], header=True))
+        self.assertIn(r'\begin{longtable}', tex)
+        self.assertIn(r'\endhead', tex)
+
+    def test_line_breaks_in_cells(self):
+        tex = self.text(table([['one\ntwo\n\nthree', 'x' * 90]], [2000, 6000]))
+        inside = tex[tex.index('one'):tex.index('three')]
+        self.assertNotIn('\\\\', inside)
+        self.assertIn('\\newline', inside)
+
+    def test_boxes_in_cells(self):
+        tex = self.text(table([[cell(p(shape('rect', 0, 0, 90, 30, 'boxed'))), 'b']], [2000, 2000]))
+        for line in tex.split('\n'):
+            # a % in the middle of a line would hide the rest of it
+            self.assertNotRegex(line, r'(?<!\\)%\s*\\')
+
+    def test_loose_shapes_become_one_drawing(self):
+        tex = self.text(
+            p(shape('rect', 100, 0, 100, 30, 'Start'), shape('straightConnector1', 150, 30, 0, 30, arrow=True)),
+            p(shape('ellipse', 100, 50, 100, 30, 'End')), p(), p(), p('After.'))
+        self.assertEqual(tex.count(r'\begin{tikzpicture}'), 1)
+        self.assertIn('->', tex)
+        self.assertLess(tex.index('End'), tex.index('After.'))
+        self.said('redrawn with TikZ')
+
+    def test_contents_that_the_document_does_not_have(self):
+        entries = [p(f'{n}. Chapter about subject {n}\t{n}', style='TOC1') for n in range(1, 6)]
+        tex = self.text(*entries, p('Only this.'))
+        self.assertNotIn(r'\tableofcontents', tex)
+        self.assertIn('Chapter about subject 3', tex)
+        self.said('kept as text')
+
+    def test_equations(self):
+        tex = self.text(p('Here ', math(sup('x', '2')), ' and'),
+                        p(math_para('A=', fence(matrix([['1', '0'], ['0', '1']]), '[', ']'), '+', frac('a', 'b'))),
+                        p(math(fence(mr('<5%'), '(', ')'))))
+        self.assertIn('$x^{2}$', tex.replace('x^2', 'x^{2}'))
+        self.assertIn(r'\begin{bmatrix}', tex)
+        self.assertIn(r'\frac{a}{b}', tex)
+        self.assertIn(r'\%', tex)
+
+    def test_hindi_and_latin_together(self):
+        tex = self.text(p('नमस्ते duniya १२३ ', r('मोटा', '<w:b/>')))
+        self.assertEqual(self.engine, 'lualatex')
+        self.assertIn(r'\textbf{मोटा}', tex)
+        self.assertIn('fontspec', self.files['main.tex'])
+
+    def test_symbols_are_loaded_before_the_font(self):
+        self.project(p(r('Fees', '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/>')))
+        tex = self.files['main.tex']
+        self.assertLess(tex.index('amssymb'), tex.index('newtxmath'))
+
+    def test_a_break_at_the_start_of_an_item(self):
+        tex = self.text(item('One', 2), item('Two', 2).replace('<w:t', '<w:br w:type="page"/><w:t', 1))
+        self.assertRegex(tex, r'One\s+\\newpage\s+\\item Two')
+
+    def test_contents_that_latex_cannot_make_stay(self):
+        style = '<w:style w:type="paragraph" w:styleId="TOCHeading"><w:name w:val="TOC Heading"/></w:style>'
+        tex = self.text(p('Abstract', style='TOCHeading'), p('Some words.'), parts={'styles': styles(more=style)})
+        self.assertIn('Abstract', tex)
+        tex = self.text(p(field(r'TOC \\o "1-3"', 'Rules of the hostel'), style='TOC1'), p('Some words.'))
+        self.assertIn('Rules of the hostel', tex)
+        self.assertNotIn('tableofcontents', tex)
+
+    def test_japanese_and_korean_have_their_own_fonts(self):
+        self.project(p('日本語のテスト、漢字とカタカナ。'))
+        self.assertIn('日本語のテスト、漢字とカタカナ。', self.files['main.tex'])
+        self.assertIn('HaranoAjiMincho', self.files['main.tex'])
+        self.assertNotIn('Fandol', self.files['main.tex'])
+        self.project(p('한국어 中文'))
+        self.assertIn('UnBatang', self.files['main.tex'])
+        self.assertIn('FandolSong', self.files['main.tex'])
+
+    def test_letters_that_a_listing_cannot_hold(self):
+        code = '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/>'
+        tex = self.text(p(r('for x:', code)), p(r('  Δ = α  + 1', code)))
+        self.assertNotIn('Verbatim', tex)
+        self.assertIn(r'\alpha', tex)
+        self.assertIn('Verbatim', self.text(p(r('for x:', code)), p(r('  d = é', code))))
+
+    def test_a_comment_in_the_last_cell(self):
+        remark = ('<w:commentRangeStart w:id="0"/>' + r('x') + '<w:commentRangeEnd w:id="0"/>'
+                  '<w:r><w:commentReference w:id="0"/></w:r>')
+        tex = self.text(table([['A', p(remark)], ['B', 'C']], [2000, 2000]), comments={0: ('Asha', 'Why?')})
+        for line in tex.split('\n'):
+            self.assertNotRegex(line, r'% Comment.*\\\\')
+
+    def test_a_bracket_after_a_line_break(self):
+        self.assertIn('{}[Encl.]', self.text(p(r('Yours'), '<w:r><w:br/></w:r>', r('[Encl.]'))))
+
+    def test_scripts_that_babel_does_not_know(self):
+        self.project(p('ਪੰਜਾਬੀ'), p('ગુજરાતી'))
+        self.assertIn("script_blocks['Guru']", self.files['main.tex'])
+        self.assertIn("script_blocks['Gujr']", self.files['main.tex'])
+
+    def test_the_word_on_an_arrow(self):
+        tex = self.text(p(shape('rect', 0, 0, 80, 20, 'Pass?'), shape('rect', 0, 60, 80, 20, 'Done'),
+                          shape('straightConnector1', 40, 20, 1, 40, 'Yes', arrow=True)))
+        self.assertRegex(tex, r'\\node\[fill=white[^\]]*\] at \([^)]*\) \{.*Yes')
+
+    def test_how_a_word_is_read(self):
+        ruby = '<w:r><w:ruby><w:rt>' + r('kan') + '</w:rt><w:rubyBase>' + r('KAN') + '</w:rubyBase></w:ruby></w:r>'
+        self.assertIn('KAN (kan)', self.text(p(ruby)))
+
+    def test_prose_in_a_typewriter_font(self):
+        code = '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/>'
+        tex = self.text(p(r('Long words. ' * 30, code)), p(r('More words. ' * 30, code)))
+        self.assertNotIn('Verbatim', tex)
+
+    def test_vietnamese_letters(self):
+        self.assertIn('Mười', self.text(p('Mười')))
+        self.assertEqual(self.engine, 'lualatex')
+
+    def test_kruti_dev_becomes_unicode(self):
+        for typed, meant in {
+                'fgUnh': 'हिन्दी', 'izkS|ksfxdh': 'प्रौद्योगिकी', 'fo\'ofo|ky;': 'विश्वविद्यालय',
+                'deZpkjh': 'कर्मचारी', 'fuekZ.k': 'निर्माण', 'jk"Vªh;': 'राष्ट्रीय', 'fuEufyf[kr': 'निम्नलिखित',
+                'bZ\'oj': 'ईश्वर', ',sfrgkfld': 'ऐतिहासिक', 'iM+rk': 'पड़ता', 'fl)kar': 'सिद्धांत',
+                'la[;k 12@2026 ¼Hkkx&1½A': 'संख्या 12/2026 (भाग-1)।'}.items():
+            self.assertEqual(to_unicode(typed), meant)
+        kruti = '<w:rFonts w:ascii="Kruti Dev 010" w:hAnsi="Kruti Dev 010"/>'
+        # Word cuts words into runs anywhere
+        tex = self.text(p(r('f', kruti), r('gUnh ', kruti + '<w:b w:val="0"/>'), r('Hindi')))
+        self.assertIn('हिन्दी Hindi', tex)
+        self.assertEqual(self.engine, 'lualatex')
+        self.said('Kruti Dev')
+        self.project(p(r('ÖæÚUÌ', '<w:rFonts w:ascii="Chanakya" w:hAnsi="Chanakya"/>')))
+        self.said('Type it again')
+
+    def test_notes_with_several_paragraphs(self):
+        tex = self.text(p('Word', note(1), '.'), notes={1: p('One.') + p('Two.')})
+        self.assertRegex(tex, r'\\footnote\{One\.\s*(?:\\par)?\s*Two\.\}')
+
+    def test_tracked_changes_are_as_if_accepted(self):
+        tex = self.text('<w:p><w:r><w:t xml:space="preserve">Pay </w:t></w:r>'
+                        '<w:del w:id="1" w:author="A"><w:r><w:delText>10</w:delText></w:r></w:del>'
+                        '<w:ins w:id="2" w:author="A"><w:r><w:t>20</w:t></w:r></w:ins></w:p>')
+        self.assertIn('Pay 20', tex)
+        self.assertNotIn('10', tex)
+        self.said('tracked change')
+
+    def test_hidden_text_is_left_out_and_reported(self):
+        tex = self.text(p('Seen ', r('secret', '<w:vanish/>')))
+        self.assertNotIn('secret', tex)
+        self.assertNotIn('secret', self.files['import-notes.txt'])
+        self.said('Hidden text')
+
+    def test_page_layout(self):
+        self.project(p('Text'), last=section(landscape=True, margins=720))
+        self.assertRegex(self.files['main.tex'], r'landscape')
+        self.assertRegex(self.files['main.tex'], r'left=1\.27cm')
+
+    def test_a_broken_picture_leaves_a_frame(self):
+        tex = self.text(p('Before', picture('one', alt='The map')), p('After'),
+                        media={'one': ('media/image1.png', png()[:40])})
+        self.assertIn(r'\missingpicture', tex)
+        self.assertIn('After', tex)
+        self.assertFalse([n for n in self.files if n.startswith('figures/')])
+        self.said('damaged or missing')
+
+    def test_the_report_is_in_the_project(self):
+        self.project(p(r('x', '<w:vanish/>'), 'y'))
+        self.assertIn('Left out', self.files['import-notes.txt'])
+
+
+class Hostile(Case):
+    """Files that were made to do harm, or are broken."""
+
+    def archive(self, files, method=zipfile.ZIP_DEFLATED):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, 'w', method) as archive:
+            for name, content in files.items():
+                archive.writestr(name, content)
+        return data.getvalue()
+
+    def word(self, body, head='', **more):
+        return self.archive({
+            '[Content_Types].xml': '<Types/>',
+            'word/document.xml': f'{head}<w:document {SPACES}><w:body>{body}</w:body></w:document>', **more})
+
+    def compound(self, *names):
+        """The start of an OLE file with some directory names."""
+        return (b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' + bytes(504) + b''.join(
+            n.encode('utf-16-le').ljust(128, b'\0') for n in names))
+
+    def test_what_is_not_a_word_file(self):
+        for code, data in {
+                'empty': b'', 'old-doc': self.compound('Root Entry', 'WordDocument'),
+                'protected': self.compound('EncryptionInfo', 'EncryptedPackage'),
+                'rights-managed': self.compound('DRMEncryptedDataSpace', 'EncryptedPackage'),
+                'excel': self.compound('Workbook'), 'rtf': b'{\\rtf1 x}', 'pdf': b'%PDF-1.7\n',
+                'not-word': b'just text', 'damaged': b'PK\x03\x04' + bytes(60)}.items():
+            with self.subTest(code):
+                self.assertEqual(self.refused(data), code)
+        self.assertEqual(self.refused(self.archive({'xl/workbook.xml': '<a/>'})), 'excel')
+        self.assertEqual(self.refused(self.archive({
+            'mimetype': 'application/vnd.oasis.opendocument.text'})), 'odt')
+        self.assertEqual(self.refused(self.archive({'a.txt': 'x'})), 'not-word')
+
+    def test_a_file_that_was_cut_short(self):
+        samples.ALL['thesis'](self.path)
+        with open(self.path, 'rb') as file:
+            data = file.read()
+        for part in (.2, .5, .9, .99):
+            with self.subTest(part):
+                self.assertEqual(self.refused(data[:int(len(data) * part)]), 'damaged')
+
+    def test_changed_bytes_never_crash_it(self):
+        samples.ALL['report'](self.path)
+        with open(self.path, 'rb') as file:
+            data = file.read()
+        for step in range(60):
+            broken = bytearray(data)
+            at = (step * 7919) % len(data)
+            broken[at:at + 8] = bytes((step * 37 + i) % 256 for i in range(8))
+            with open(self.path, 'wb') as file:
+                file.write(broken)
+            try:
+                convert(self.path)
+            except ImportRefused:
+                pass
+
+    def test_entities_are_refused(self):
+        bomb = '<!DOCTYPE x [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;">]>'
+        outside = '<!DOCTYPE x [<!ENTITY a SYSTEM "file:///etc/passwd">]>'
+        for head in (bomb, outside):
+            data = self.word('<w:p><w:r><w:t>&a;</w:t></w:r></w:p>', head)
+            self.assertEqual(self.refused(data), 'damaged')
+            utf16 = self.archive({
+                '[Content_Types].xml': '<Types/>',
+                'word/document.xml': (f'<?xml version="1.0" encoding="UTF-16"?>{head}<w:document {SPACES}>'
+                                      '<w:body/></w:document>').encode('utf-16')})
+            self.assertIn(self.refused(utf16), ('damaged', 'no-content'))
+
+    def test_a_zip_bomb_is_refused(self):
+        big = b'<w:p/>' * (20 * 1024 * 1024)
+        data = self.word('', **{'word/styles.xml': big})
+        self.assertLess(len(data), 1024 * 1024)
+        self.assertEqual(self.refused(self.archive({
+            '[Content_Types].xml': '<Types/>', 'word/document.xml': big})), 'too-large')
+
+    def test_a_directory_that_lies_about_sizes(self):
+        big = b' ' * (90 * 1024 * 1024)
+        data = bytearray(self.archive({'[Content_Types].xml': '<Types/>', 'word/document.xml': big}))
+        place = data.rindex(b'PK\x01\x02')
+        struct.pack_into('<I', data, place + 24, 100)
+        self.assertIn(self.refused(bytes(data)), ('damaged', 'too-large'))
+
+    def test_very_deep_nesting(self):
+        deep = '<w:tbl><w:tr><w:tc>' * 3000 + '<w:p/>' + '</w:tc></w:tr></w:tbl>' * 3000
+        self.assertIn(self.refused(self.word(deep)), ('too-complex', 'no-content'))
+        maths = '<m:e>' * 5000 + '</m:e>' * 5000
+        self.assertIn(self.refused(self.word(f'<w:p><m:oMath>{maths}</m:oMath></w:p>')),
+                      ('too-complex', 'no-content'))
+
+    def test_too_many_entries(self):
+        files = {f'word/{n}': '' for n in range(20_100)}
+        self.assertEqual(self.refused(self.archive(files, zipfile.ZIP_STORED)), 'too-complex')
+
+    def test_names_that_leave_the_folder(self):
+        relation = ('<Relationship Id="x" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+                    'relationships/image" Target="{}"/>')
+        for target in ('../../../../etc/passwd', '/etc/passwd', 'file:///etc/passwd'):
+            with self.subTest(target):
+                self.project(p('Text ', picture('x')), raw_rels=relation.format(target))
+                self.assertEqual(sorted(self.files), ['import-notes.txt', 'main.tex'])
+                self.assertNotIn('root:', self.files['main.tex'])
+        self.project(p('Text ', picture('one')), media={'one': ('../../evil.png', png())})
+        self.assertTrue(all(not n.startswith(('/', '.')) and '..' not in n for n in self.files))
+
+    def test_nothing_is_fetched(self):
+        def refuse(*args, **more):
+            raise AssertionError('the network was used')
+        relation = ('<Relationship Id="x" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+                    'relationships/image" Target="http://example.org/x.png" TargetMode="External"/>')
+        original = socket.socket.connect, socket.getaddrinfo
+        socket.socket.connect, socket.getaddrinfo = refuse, refuse
+        try:
+            tex = self.text(p('Text ', picture('x')), raw_rels=relation)
+        finally:
+            socket.socket.connect, socket.getaddrinfo = original
+        self.assertIn(r'\missingpicture', tex)
+        self.said('only linked')
+
+    def test_a_picture_that_says_it_is_huge(self):
+        def chunk(kind, body):
+            return struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body))
+        huge = (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 200_000, 200_000, 8, 2, 0, 0, 0))
+                + chunk(b'IDAT', zlib.compress(b'')) + chunk(b'IEND', b''))
+        tex = self.text(p('Text ', picture('one')), media={'one': ('media/image1.png', huge)})
+        self.assertIn(r'\missingpicture', tex)
+
+    def test_gif_with_invalid_code_size_is_refused(self):
+        for bad in (0, 9, 255):
+            with self.subTest(code_size=bad):
+                with self.assertRaises(PictureProblem) as caught:
+                    lzw_gif(b'', bad, 1)
+                self.assertEqual(caught.exception.code, 'picture-damaged')
+        gif = (b'GIF89a' + struct.pack('<HHBBB', 1, 1, 0x80, 0, 0)
+               + b'\x00\x00\x00\xff\xff\xff'
+               + b'\x2c' + struct.pack('<HHHHB', 0, 0, 1, 1, 0)
+               + b'\x09\x00\x3b')
+        with self.assertRaises(PictureProblem) as caught:
+            read_gif(gif)
+        self.assertEqual(caught.exception.code, 'picture-damaged')
+
+    def _tiff(self, entries, extra=b''):
+        data = bytearray(b'II*\x00' + struct.pack('<IH', 8, len(entries)))
+        offset_base = 8 + 2 + len(entries) * 12 + 4
+        tail = bytearray()
+        for tag, kind, values in entries:
+            raw = struct.pack(f'<{len(values)}{"H" if kind == 3 else "I"}', *values)
+            if len(raw) <= 4:
+                data += struct.pack('<HHI', tag, kind, len(values)) + raw.ljust(4, b'\x00')
+            else:
+                data += struct.pack('<HHII', tag, kind, len(values), offset_base + len(tail))
+                tail += raw
+        data += b'\x00\x00\x00\x00' + tail + extra
+        return bytes(data)
+
+    def test_tiff_with_huge_samples_is_refused_without_allocating(self):
+        tiff = self._tiff([
+            (256, 4, (1,)), (257, 4, (1,)), (258, 3, (8,)),
+            (259, 3, (1,)), (262, 3, (2,)), (273, 4, (0,)),
+            (277, 4, (10_000_000,)),
+            (279, 4, (0,)),
+        ])
+        tracemalloc.start()
+        try:
+            with self.assertRaises(PictureProblem) as caught:
+                read_tiff(tiff)
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(caught.exception.code, 'picture-format')
+        self.assertLess(peak, 256 * 1024)
+
+    def test_tiff_stops_reading_strips_after_last_row(self):
+        tiff = self._tiff([
+            (256, 4, (1,)), (257, 4, (1,)), (258, 3, (8,)),
+            (259, 3, (32773,)), (262, 3, (1,)),
+            (273, 4, (0,) * 5_000), (278, 4, (1,)), (279, 4, (0,) * 5_000),
+        ])
+        calls = 0
+
+        def counting_packbits(raw, wanted):
+            nonlocal calls
+            calls += 1
+            return b'\x00' * wanted
+
+        with mock.patch('wordimport.images.packbits', side_effect=counting_packbits):
+            read_tiff(tiff)
+        self.assertEqual(calls, 1)
+
+    def test_large_xml_parts_are_refused_as_too_large(self):
+        pad = b' ' * (28 * 1024 * 1024)
+        with open(self.path, 'wb') as file:
+            file.write(self.archive({
+                '[Content_Types].xml': '<Types/>',
+                'word/document.xml': (
+                    f'<w:document {SPACES}><w:body><w:p><w:r><w:t>ok</w:t></w:r></w:p>'
+                    '</w:body></w:document>').encode() + pad,
+                'word/styles.xml': b'<w:styles/>' + pad,
+            }))
+        with self.assertRaises(ImportRefused) as caught:
+            package = Package(self.path)
+            package.xml(package.main, required=True)
+            package.xml('word/styles.xml')
+        self.assertEqual(caught.exception.code, 'too-large')
+
+        many = (f'<w:document {SPACES}><w:body>'.encode()
+                + b'<w:p/>' * 1_600_000 + b'</w:body></w:document>')
+        with open(self.path, 'wb') as file:
+            file.write(self.archive({
+                '[Content_Types].xml': '<Types/>',
+                'word/document.xml': many,
+            }))
+        with self.assertRaises(ImportRefused) as caught:
+            package = Package(self.path)
+            package.xml(package.main, required=True)
+        self.assertEqual(caught.exception.code, 'too-large')
+
+    def test_wmf_many_created_objects_stay_fast(self):
+        header = (b'\xd7\xcd\xc6\x9a\x00\x00'
+                  + struct.pack('<4hH', 0, 0, 100, 100, 1440) + b'\x00' * 6)
+        wmf_hdr = struct.pack('<HHHIII', 1, 9, 0x0300, 0, 0, 0)
+        pen = struct.pack('<IHhhhI', 8, 0x02FA, 0, 1, 0, 0)
+        rect = struct.pack('<IH4h', 7, 0x041B, 50, 50, 0, 0)
+        eof = struct.pack('<IH', 3, 0)
+        data = header + wmf_hdr + pen * 10_000 + rect + eof
+        start = time.monotonic()
+        kind, _, pdf = wmf_to_pdf(data, lambda d: None)
+        elapsed = time.monotonic() - start
+        self.assertEqual(kind, 'pdf')
+        self.assertTrue(pdf.startswith(b'%PDF-'))
+        self.assertLess(elapsed, 0.5)
+
+        slots = SlotTable()
+        slots.store('a')
+        slots.store('b')
+        slots.store('c')
+        self.assertEqual(slots.pop(1), 'b')
+        self.assertIsNone(slots.pop(99))
+        slots.store('b2')
+        slots.store('d')
+        self.assertEqual(slots, {0: 'a', 1: 'b2', 2: 'c', 3: 'd'})
+
+    def test_bold_hindi_in_equation_keeps_matras_attached(self):
+        import xml.etree.ElementTree as ET
+        m = NS['m']
+        omml = Omml(text=Escaper({'Devanagari'}))
+        element = ET.fromstring(
+            f'<m:oMath xmlns:m="{m}"><m:r><m:rPr><m:sty m:val="b"/></m:rPr>'
+            '<m:t>वेग</m:t></m:r></m:oMath>')
+        self.assertEqual(omml.convert(element), r'\text{वेग}')
+
+    def test_hidden_radical_degree_is_not_printed(self):
+        import xml.etree.ElementTree as ET
+        m = NS['m']
+        element = ET.fromstring(
+            f'<m:oMath xmlns:m="{m}"><m:rad>'
+            '<m:radPr><m:degHide m:val="1"/></m:radPr>'
+            '<m:deg><m:r><m:t>2</m:t></m:r></m:deg>'
+            '<m:e><m:r><m:t>x</m:t></m:r></m:e>'
+            '</m:rad></m:oMath>')
+        self.assertEqual(Omml().convert(element), r'\sqrt{x}')
+
+    def test_comments_in_heading_caption_and_footnote_are_kept_and_separated(self):
+        def mark_comment(cid, word):
+            return (f'<w:commentRangeStart w:id="{cid}"/>{r(word)}'
+                    f'<w:commentRangeEnd w:id="{cid}"/>'
+                    f'<w:r><w:commentReference w:id="{cid}"/></w:r>')
+
+        body = (
+            p(mark_comment(1, 'Intro'), style='Heading1')
+            + p(picture('one'))
+            + p(r('Figure 1: '), mark_comment(2, 'Slope'), style='Caption')
+            + p('Body', note(1))
+        )
+        tex = self.text(
+            body,
+            media={'one': ('media/image1.png', png(10, 10))},
+            notes={1: p(mark_comment(3, 'Source'))},
+            comments={
+                1: ('A', 'heading note'),
+                2: ('B', 'caption note'),
+                3: ('C', 'first line\nsecond line'),
+            },
+        )
+        self.assertIn('% Comment (A): heading note', tex)
+        self.assertIn('% Comment (B): caption note', tex)
+        self.assertIn('% Comment (C): first line second line', tex)
+        self.said('3 comments from Word')
+
+    def test_block_and_paragraph_mark_tracked_changes_are_reported(self):
+        self.project(
+            p('First.', props='<w:rPr><w:del w:id="1" w:author="A"/></w:rPr>')
+            + p('Second.')
+            + '<w:del w:id="2" w:author="A">' + p('Gone.') + '</w:del>'
+        )
+        self.said('2 tracked changes')
+
+    def test_hindi_ref_field_becomes_auto_ref(self):
+        tex = self.text(
+            p(mark('_Ref_t1', r('तालिका 1')), ': मिट्टी', style='Caption'),
+            table([['क', 'ख'], ['1', '2']], [2000, 2000]),
+            p('देखें ', field('REF _Ref_t1 \\h', 'तालिका 1'), '।'),
+        )
+        label = re.search(r'\\caption\{मिट्टी\}\\label\{([^}]+)\}', tex).group(1)
+        self.assertIn(f'तालिका~\\ref{{{label}}}', tex)
+
+    def test_tall_16bit_rgba_png_is_refused_without_huge_allocation(self):
+        def chunk(kind, body):
+            return (struct.pack('>I', len(body)) + kind + body
+                    + struct.pack('>I', zlib.crc32(kind + body)))
+
+        huge = (b'\x89PNG\r\n\x1a\n'
+                + chunk(b'IHDR', struct.pack('>IIBBBBB', 1, 60_000_000, 16, 6, 0, 0, 0))
+                + chunk(b'IDAT', zlib.compress(b'\x00' * 1024))
+                + chunk(b'IEND', b''))
+        with mock.patch('wordimport.images.zlib.decompressobj') as decompressobj:
+            with self.assertRaises(PictureProblem) as caught:
+                check_png(huge)
+            decompressobj.assert_not_called()
+        self.assertEqual(caught.exception.code, 'picture-damaged')
+
+    def test_tiff_lzw_table_stops_growing_at_4096_entries(self):
+        bits = 0
+        count = 0
+        size = 9
+        out = bytearray()
+        table_len = 258
+        for step in range(40_000):
+            bits = (bits << size) | 65
+            count += size
+            while count >= 8:
+                count -= 8
+                out.append((bits >> count) & 0xFF)
+                bits &= (1 << count) - 1
+            if step > 0 and table_len < 4096:
+                table_len += 1
+            length = table_len + 1
+            size = 12 if length > 2047 else 11 if length > 1023 else 10 if length > 511 else 9
+        if count:
+            out.append((bits << (8 - count)) & 0xFF)
+        tracemalloc.start()
+        try:
+            result = lzw_tiff(bytes(out), 40_000)
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(len(result), 40_000)
+        self.assertLess(peak, 2 * 1024 * 1024)
+
+
+class CommandLine(Case):
+    def run_convert(self, source, name='a file.docx'):
+        target, report = (os.path.join(self.folder, n) for n in ('out.zip', 'report.json'))
+        done = subprocess.run([sys.executable, '-I', '-B', CONVERT, source, target, report, name],
+                              capture_output=True, text=True)
+        with open(report, encoding='utf-8') as file:
+            return done, json.load(file), target
+
+    def test_a_project_and_its_report(self):
+        samples.ALL['report'](self.path)
+        done, report, target = self.run_convert(self.path)
+        self.assertEqual((done.returncode, done.stderr), (0, ''))
+        self.assertTrue(report['ok'])
+        with zipfile.ZipFile(target) as archive:
+            self.assertEqual(sorted(archive.namelist()), report['files'])
+            self.assertIn('main.tex', report['files'])
+            self.assertIn('a file.docx', archive.read('import-notes.txt').decode())
+
+    def test_a_refusal(self):
+        with open(self.path, 'wb') as file:
+            file.write(b'%PDF-1.7')
+        done, report, target = self.run_convert(self.path)
+        self.assertEqual(done.returncode, 0)
+        self.assertEqual(report, {'ok': False, 'code': 'pdf', 'message': MESSAGES['pdf']})
+        self.assertFalse(os.path.exists(target))
+
+
+class HindiFonts(Case):
+    def test_sans_hindi_has_a_font_of_every_tex_live_to_fall_back_on(self):
+        samples.ALL['notice'](self.path)
+        self.converted()
+        main = self.files['main.tex']
+        first, second = main.split('\\IfFontExistsTF{Noto Sans Devanagari}{%')[1].split('}{% where that font is missing')
+        self.assertEqual(first.count('{Noto Sans Devanagari}'), 3)
+        self.assertEqual(second.split('\n}')[0].count('{Shobhika-Regular.otf}'), 3)
+
+
+@unittest.skipUnless(os.environ.get('COMPILE') and shutil.which('latexmk'), 'COMPILE=1 needs latexmk')
+class Compile(Case):
+    def test_samples_compile_without_errors(self):
+        for name, make in samples.ALL.items():
+            with self.subTest(name):
+                make(self.path)
+                self.converted()
+                folder = os.path.join(self.folder, name)
+                for file, data in self.files.items():
+                    path = os.path.join(folder, file)
+                    os.makedirs(os.path.dirname(path), exist_ok=True)
+                    with open(path, 'wb') as out:
+                        out.write(data.encode() if isinstance(data, str) else data)
+                engine = '-lualatex' if self.engine == 'lualatex' else '-pdf'
+                subprocess.run(['latexmk', engine, '-interaction=batchmode', '-file-line-error', 'main.tex'],
+                               cwd=folder, capture_output=True)
+                with open(os.path.join(folder, 'main.log'), encoding='utf-8', errors='replace') as log:
+                    self.assertNotRegex(log.read(), r'(?m)^(?:! |[^\s:]+:\d+: )')
+                self.assertTrue(os.path.exists(os.path.join(folder, 'main.pdf')))
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -7,8 +7,9 @@ import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import settings from '@overleaf/settings'
 import logger from '@overleaf/logger'
-import { fetchJson, fetchStream, fetchString } from '@overleaf/fetch-utils'
+import { fetchJson, fetchStream } from '@overleaf/fetch-utils'
 
+import DocumentUpdaterHandler from '../../../../app/src/Features/DocumentUpdater/DocumentUpdaterHandler.mjs'
 import ProjectEntityHandler from '../../../../app/src/Features/Project/ProjectEntityHandler.mjs'
 import SafePath from '../../../../app/src/Features/Project/SafePath.mjs'
 import UpdateMerger from '../../../../app/src/Features/ThirdPartyDataStore/UpdateMerger.mjs'
@@ -66,18 +67,32 @@ function hashInSnapshot(file) {
   if (!file?.data) return null
   return file.data.content != null
     ? gitHash(file.data.content)
-    : file.data.hash
+    : (file.data.hash ?? null)
+}
+
+// Keep a leading UTF-8 BOM because Buffer.toString('utf8') and UpdateMerger do.
+const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+
+function decodeUtf8Text(bytes) {
+  if (bytes.includes(0)) return null
+  try {
+    return UTF8_DECODER.decode(bytes)
+  } catch {
+    return null
+  }
 }
 
 async function getTextInSnapshot(projectId, version, snapshot, name) {
   const data = snapshot.files?.[name]?.data
   if (!data) return ''
   if (data.content != null) return data.content
-  const content = await fetchString(
+  const stream = await fetchStream(
     `${PROJECT_HISTORY}/project/${projectId}/version/${version}/${encodeURIComponent(name)}`
   )
-  // A file that was binary in the base snapshot has no text to merge from
-  return content.includes('\0') ? '' : content
+  const chunks = []
+  for await (const chunk of stream) chunks.push(chunk)
+  // A file that was binary or not valid UTF-8 in the base snapshot has no text to merge from
+  return decodeUtf8Text(Buffer.concat(chunks)) ?? ''
 }
 
 // Download all the changed files before anything changes in the project, so a
@@ -90,14 +105,13 @@ async function downloadFiles(update, folder) {
     const fsPath = path.join(folder, String(index))
     await pipeline(await fetchStream(url), fs.createWriteStream(fsPath))
     const content = await fsPromises.readFile(fsPath)
-    downloads.set(name, {
-      fsPath,
+    const text = decodeUtf8Text(content)
+    const hashes = [gitHash(content)]
+    if (text != null) {
       // a document is stored with \n at the end of its lines
-      hashes: [
-        gitHash(content),
-        gitHash(content.toString('utf8').replace(/\r\n?/g, '\n')),
-      ],
-    })
+      hashes.push(gitHash(text.replace(/\r\n?/g, '\n')))
+    }
+    downloads.set(name, { fsPath, hashes })
   }
   return downloads
 }
@@ -188,12 +202,46 @@ async function applyUpdate({
   const pathsInUpdate = new Set(update.map(f => '/' + f.name))
 
   // Entities that were there when the push was made and are missing in the
-  // update must be deleted. What others added since then stays.
-  const deletedPaths = entityPaths.filter(
+  // update must be deleted, unless somebody changed or deleted them since.
+  // What others added since then stays.
+  const candidateDeletedPaths = entityPaths.filter(
     p => !pathsInUpdate.has(p) && before.files?.[p.slice(1)]?.data
   )
+  const deletedPaths = []
+  const removedElsewhere = new Set()
+  if (candidateDeletedPaths.length > 0) {
+    await DocumentUpdaterHandler.promises.flushProjectToMongo(projectId)
+    const { version: currentVersion } = await fetchJson(
+      `${PROJECT_HISTORY}/project/${projectId}/version`
+    )
+    const current =
+      currentVersion === baseVersion
+        ? before
+        : await getSnapshot(projectId, currentVersion)
+    for (const p of candidateDeletedPaths) {
+      const name = p.slice(1)
+      if (!current.files?.[name]?.data) {
+        removedElsewhere.add(p)
+        continue
+      }
+      const beforeHash = hashInSnapshot(before.files[name])
+      if (
+        beforeHash == null ||
+        hashInSnapshot(current.files[name]) !== beforeHash
+      ) {
+        logger.warn(
+          { projectId, path: p },
+          'Keeping file edited during git push despite deletion'
+        )
+        continue
+      }
+      deletedPaths.push(p)
+    }
+  }
   const deletedPathSet = new Set(deletedPaths)
-  const keptPaths = entityPaths.filter(p => !deletedPathSet.has(p))
+  const keptPaths = entityPaths.filter(
+    p => !deletedPathSet.has(p) && !removedElsewhere.has(p)
+  )
 
   for (const path of deletedPaths) {
     await UpdateMerger.promises.deleteUpdate(userId, projectId, path, 'git-bridge')

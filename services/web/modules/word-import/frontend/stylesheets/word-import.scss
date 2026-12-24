@@ -1,0 +1,34 @@
+.word-import-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-03);
+}
+
+.word-import-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-02) var(--spacing-06);
+
+  > div {
+    display: flex;
+    gap: var(--spacing-02);
+  }
+
+  dt {
+    font-weight: normal;
+
+    &::after {
+      content: ':';
+    }
+  }
+
+  dd {
+    margin: 0;
+    font-weight: bold;
+  }
+}
+
+.word-import-items {
+  padding-left: var(--spacing-06);
+  overflow-wrap: anywhere;
+}

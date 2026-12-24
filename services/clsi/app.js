@@ -19,6 +19,7 @@ import express from 'express'
 import net from 'node:net'
 import os from 'node:os'
 import ConversionController from './app/js/ConversionController.js'
+import WordImportController from './app/js/WordImportController.js'
 import FileUploadMiddleware from './app/js/FileUploadMiddleware.js'
 import { handleValidationError } from '@overleaf/validation-tools'
 logger.initialize('clsi')
@@ -141,6 +142,12 @@ app.post(
   '/project/:project_id/user/:user_id/download/project-to-document',
   express.json({ limit: Settings.compileSizeLimit }),
   ConversionController.convertProjectToDocument
+)
+app.post(
+  '/convert/word-to-project',
+  WordImportController.requireEnabled,
+  FileUploadMiddleware.multerMiddleware,
+  WordImportController.convertWordToProject
 )
 app.post(
   '/convert/pdf-to-jpeg',
