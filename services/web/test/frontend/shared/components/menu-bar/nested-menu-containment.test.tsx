@@ -256,6 +256,8 @@ describe('nested menu and conversion error containment (#285)', function () {
   })
 
   it('compiles containment rules for global toasts, nested menus, and import error notifications', function () {
+    // it compiles the whole stylesheet, beside other tests
+    this.timeout(30_000)
     const stylesheetsDir = path.join(webRoot, 'frontend/stylesheets')
     const bsDir = path.dirname(requireFromWeb.resolve('bootstrap/package.json'))
     const mainCss = sass.compileString(

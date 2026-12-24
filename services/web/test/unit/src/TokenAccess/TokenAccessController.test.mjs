@@ -1280,6 +1280,70 @@ describe('TokenAccessController', function () {
         })
       })
     })
+
+    describe('when share links may only give view access', function () {
+      beforeEach(function (ctx) {
+        ctx.Settings.shareLinksCanEdit = false
+        ctx.LimitationsManager.promises.canAcceptEditCollaboratorInvite.resolves(
+          true
+        )
+      })
+
+      it('moves an uninvited token user to read-only token access instead of promoting them', async function (ctx) {
+        ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject.resolves(
+          false
+        )
+        await new Promise((resolve, reject) => {
+          ctx.res.callback = resolve
+          ctx.TokenAccessController.moveReadWriteToCollaborators(
+            ctx.req,
+            ctx.res,
+            ctx.rejectOnError(reject)
+          )
+        })
+        expect(
+          ctx.ProjectAuditLogHandler.promises.addEntry
+        ).to.have.been.calledWith(
+          ctx.project._id.toString(),
+          'readonly-via-sharing-updates',
+          ctx.user._id,
+          ctx.req.ip
+        )
+        expect(
+          ctx.TokenAccessHandler.promises.moveReadAndWriteUserToReadOnly
+        ).to.have.been.calledWith(ctx.user._id, ctx.project._id.toString())
+        expect(ctx.CollaboratorsHandler.promises.addUserIdToProject).to.not.have
+          .been.called
+        expect(ctx.CollaboratorsHandler.promises.setCollaboratorPrivilegeLevel)
+          .to.not.have.been.called
+        expect(ctx.res.sendStatus).toHaveBeenCalledWith(204)
+      })
+
+      it('drops the read-write token ref without promoting an already-invited member', async function (ctx) {
+        ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject.resolves(
+          true
+        )
+        await new Promise((resolve, reject) => {
+          ctx.res.callback = resolve
+          ctx.TokenAccessController.moveReadWriteToCollaborators(
+            ctx.req,
+            ctx.res,
+            ctx.rejectOnError(reject)
+          )
+        })
+        expect(
+          ctx.TokenAccessHandler.promises.removeReadAndWriteUserFromProject
+        ).to.have.been.calledWith(ctx.user._id, ctx.project._id.toString())
+        expect(
+          ctx.TokenAccessHandler.promises.moveReadAndWriteUserToReadOnly
+        ).to.not.have.been.called
+        expect(ctx.CollaboratorsHandler.promises.setCollaboratorPrivilegeLevel)
+          .to.not.have.been.called
+        expect(ctx.CollaboratorsHandler.promises.addUserIdToProject).to.not.have
+          .been.called
+        expect(ctx.res.sendStatus).toHaveBeenCalledWith(204)
+      })
+    })
   })
 
   describe('moveReadWriteToReadOnly', function () {
