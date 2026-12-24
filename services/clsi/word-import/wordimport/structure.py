@@ -4,7 +4,7 @@ import re
 from collections import Counter
 
 from .model import (Break, Chart, Drawing, Eq, Mark, Missing, Node, Note, Para,
-                    Pic, Section, Seq, Tab, Table, Text, plain, walk)
+                    Pic, Remark, Section, Seq, Tab, Table, Text, plain, walk)
 from .styles import MONO
 
 PICTURES = (Pic, Missing, Drawing, Chart)
@@ -41,7 +41,7 @@ class Item(Node):
 
 
 class Code(Node):
-    __slots__ = ('lines',)
+    __slots__ = ('lines', 'remarks')
 
 
 class References(Node):
@@ -745,15 +745,17 @@ class Structure:
                     last = end
                 end += 1
             lines = []
+            remarks = []
             for block in blocks[index:last + 1]:
                 left = max((block.props.get('left') or 0) + (block.props.get('first') or 0), 0)
                 text = plain(block.kids).replace('\t', '    ')
                 lines += [' ' * min(left // 180, 24) + line for line in text.split('\n')]
+                remarks.extend(n for n in walk(block.kids) if isinstance(n, Remark))
             # Long lines are prose that is set in such a font
             if len([line for line in lines if line.strip()]) < 2 or max(map(len, lines)) > 160:
                 out += blocks[index:last + 1]
             else:
-                out.append(Code(lines=lines))
+                out.append(Code(lines=lines, remarks=remarks))
             index = last + 1
         return out
 

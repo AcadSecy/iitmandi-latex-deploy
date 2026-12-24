@@ -756,6 +756,10 @@ describe('ProjectUploadController', function () {
         expect(ctx.res.statusCode).to.equal(400)
       })
 
+      it('should unlink the uploaded file', function (ctx) {
+        expect(ctx.fsPromises.unlink).to.have.been.calledWith(ctx.req.file.path)
+      })
+
       it('should not call DocumentConversionManager', function (ctx) {
         expect(
           ctx.DocumentConversionManager.promises

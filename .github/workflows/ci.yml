@@ -402,6 +402,7 @@ jobs:
           test/frontend/features/source-editor/extensions/visual/pasted-content.test.ts
           test/frontend/features/source-editor/extensions/visual/skip-preamble-cursor.test.ts
           test/frontend/shared/hooks/use-debounce.test.ts
+          test/frontend/shared/components/menu-bar/nested-menu-containment.test.tsx
           test/frontend/features/ide-react/unit/editor/unsaved-snapshot.test.ts
           test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs-recovery.test.tsx
           test/frontend/features/ide-react/components/modals/force-disconnected.test.tsx

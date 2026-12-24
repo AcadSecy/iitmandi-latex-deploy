@@ -25,7 +25,10 @@ mixin pageField
 			label.form-check-label.text-break(for='include-page') Include a link to the page I was on: #{details.page}
 
 mixin whatElseIsSent
-	p.mb-0 The email also says which version of #{settings.appName} and which browser you use. Nothing from your files is included.
+	if details && details.version && details.version !== 'unknown'
+		p.mb-0 The email also says which version of #{settings.appName} (#[code #{details.version}]) and which browser you use. Nothing from your files is included.
+	else
+		p.mb-0 The email also says which version of #{settings.appName} and which browser you use. Nothing from your files is included.
 
 block content
 	main#main-content.content
@@ -89,6 +92,8 @@ block content
 					else
 						p.alert.alert-warning(role='alert')
 							| Support email is not available yet. Contact the Institute's IT support team to report the problem.
+						if details && details.version && details.version !== 'unknown'
+							p.mb-0 Version of #{settings.appName}: #[code #{details.version}].
 				.col-lg-5
 					if getSessionUser()
 						.border.rounded-3.p-4.mb-4
@@ -100,8 +105,9 @@ block content
 									a(href='/learn#compile-time') Long documents and compile time
 								li.py-2
 									a(href='/learn#sharing') Sharing and collaborating
-								li.py-2
-									a(href='/learn#storage') Storage space
+								if settings.storageQuota && settings.storageQuota.defaultMB > 0
+									li.py-2
+										a(href='/learn#storage') Storage space
 								li.py-2
 									a(href='/learn') All help topics
 					.border.rounded-3.p-4

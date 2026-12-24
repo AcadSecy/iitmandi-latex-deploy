@@ -100,6 +100,36 @@ const NestedDropdownToggle = forwardRef<HTMLAnchorElement, AnchorProps>(
   }
 )
 
+export function getNestedMenuPopperConfig(drop: 'start' | 'end') {
+  return {
+    modifiers: [
+      {
+        name: 'flip',
+        options: {
+          fallbackPlacements: [
+            drop === 'end' ? 'left-start' : 'right-start',
+            'bottom-start',
+            'top-start',
+          ],
+          padding: 8,
+        },
+      },
+      {
+        name: 'preventOverflow',
+        // In Popper, mainAxis runs along the reference edge (y for right/left,
+        // x for bottom/top). altAxis + tether: false also clamp x on side
+        // fallbacks and y on bottom/top fallbacks so submenus stay in view.
+        options: { padding: 8, altAxis: true, tether: false },
+      },
+    ],
+  }
+}
+
+const NESTED_MENU_POPPER_CONFIG = {
+  end: getNestedMenuPopperConfig('end'),
+  start: getNestedMenuPopperConfig('start'),
+}
+
 export const NestedMenuBarDropdown: FC<
   React.PropsWithChildren<{
     id: string
@@ -173,22 +203,7 @@ export const NestedMenuBarDropdown: FC<
             renderOnMount
             id={`${menuId}-${id}`}
             className="nested-menu-bar-menu"
-            popperConfig={{
-              modifiers: [
-                {
-                  name: 'flip',
-                  options: {
-                    fallbackPlacements: [
-                      drop === 'end' ? 'left-start' : 'right-start',
-                      'bottom-start',
-                      'top-start',
-                    ],
-                    padding: 8,
-                  },
-                },
-                { name: 'preventOverflow', options: { padding: 8 } },
-              ],
-            }}
+            popperConfig={NESTED_MENU_POPPER_CONFIG[drop]}
           >
             {children}
           </NestableDropdownMenu>

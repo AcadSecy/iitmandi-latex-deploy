@@ -15,9 +15,13 @@ block content
 			}
 			return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`
 		}
-	- const hasAskAi = settings.askAi && (settings.askAi.url || (settings.askAi.managed && settings.askAi.managed.mode !== 'off'))
+	- const hasAskAi = settings.askAi && (settings.askAi.url || (settings.askAi.managed && ['local', 'api'].includes(settings.askAi.managed.mode)))
 	- const hasHandwriting = settings.handwriting && settings.handwriting.enabled
 	- const hasWaitingRoom = settings.editorPlaces && settings.editorPlaces.limit > 0
+	- const rawAdminEmail = typeof settings.adminEmail === 'string' ? settings.adminEmail.trim() : ''
+	- const supportEmail = rawAdminEmail && rawAdminEmail.length <= 254 && rawAdminEmail.toLowerCase() !== 'placeholder@example.com' && /^([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/.test(rawAdminEmail) ? rawAdminEmail : null
+	- const supportMailto = supportEmail ? 'mailto:' + encodeURIComponent(supportEmail).replace('%40', '@') : null
+	- const hasReportProblem = Boolean(supportEmail && settings.nav && (settings.nav.left_footer || []).some(link => link.url === '/report-problem'))
 	- const texLiveChoices = settings.allowedImageNames || []
 
 	mixin helpContents
@@ -228,24 +232,27 @@ block content
 							li Open the logs next to the PDF.
 							li Find the first error. Later errors often follow from it.
 							li Read the line number it gives and look at that line in your file.
-							if settings.askAi && settings.askAi.url
-								li Click the sparkle button on the error to ask #{settings.askAi.name} what it means. See <a href="#ask-ai">Ask AI</a>.
+							if hasAskAi
+								li Click the sparkle button on the error to ask #{settings.askAi.name || 'AI'} what it means. See <a href="#ask-ai">Ask AI</a>.
 							else
 								li Search the message on <a href="https://tex.stackexchange.com/" target="_blank" rel="noopener noreferrer">TeX Stack Exchange</a>.
 					details.help-question#faq-report-problem
 						summary How do I report a problem?
-						if settings.nav && (settings.nav.left_footer || []).some(link => link.url === '/report-problem')
+						if hasReportProblem
 							p
 								| Open
 								|
 								a(href='/report-problem') Report a problem
 								| . Write what happened, leave out the page link if you prefer, and send it. The page also shows the support address.
-						else
+						else if supportEmail
 							p
 								| Write to
 								|
-								a(href='mailto:' + settings.adminEmail) #{settings.adminEmail}
+								a(href=supportMailto) #{supportEmail}
 								| . Include the address of the page, what you did, and what you expected. Copy the error text if there is one. There is no guaranteed reply time.
+						else
+							p
+								| Contact the Institute's IT support team. Include the address of the page, what you did, and what you expected. Copy the error text if there is one.
 
 					h2.h3#visual-editor Editing without knowing LaTeX
 					ul
@@ -305,18 +312,23 @@ block content
 						li
 							| When many people compile at the same time, your compile waits for a free slot and starts on its own.
 						li
-							| Is the glossary missing from the PDF? Load the package with
+							| Glossaries (
+							code \makeglossaries
+							|  and
 							|
-							code \usepackage[automake]{glossaries}
-							|
-							| or use
-							|
-							code \makenoidxglossaries
-							| . A list made with
+							code \printglossary
+							| ), lists of acronyms, and lists of symbols (
+							code \makenomenclature
+							|  and
 							|
 							code \printnomenclature
+							| ) are built automatically. If a glossary is still empty, check the log for errors from
 							|
-							| is not printed here yet.
+							code makeglossaries
+							|  or
+							|
+							code makeindex
+							| .
 
 					h2.h3#compile-time Long documents and compile time
 					ul
@@ -335,7 +347,7 @@ block content
 							|
 							code \usepackage{memoize}
 							|
-							| before TikZ or pgfplots: each picture is then drawn once and reused until you change it. In our test, a document with eight plots went from 78 seconds for the first compile to 3 seconds for the next ones. After you change a picture, it can appear once more on an extra page at the end of the PDF; the next compile removes it. The IIT Mandi thesis and project report templates already load memoize and compile again by themselves, so they never show that page.
+							| before TikZ or pgfplots: each picture is then drawn once and reused until you change it. In our test, a document with eight plots went from 78 seconds for the first compile to 3 seconds for the next ones. After you change a picture, the compile runs again automatically (with pdfLaTeX, XeLaTeX or LuaLaTeX) so no extra page stays at the end of the PDF. The IIT Mandi thesis and project report templates already load memoize.
 						li
 							| Pictures are saved only when a compile finishes. If a long document stops at its time limit, none of its new pictures are saved: compile part of it first (see the next tip), then the whole document. If a picture looks out of date, or after you change a setting that every picture uses (a font or a pgfplots style), choose
 							|
@@ -444,7 +456,12 @@ block content
 							li
 								| If your work needs more space, for example a thesis with many images,
 								|
-								a(href='/report-problem') write to us
+								if hasReportProblem
+									a(href='/report-problem') write to us
+								else if supportEmail
+									a(href=supportMailto) write to us
+								else
+									| contact the Institute's IT support team
 								| .
 
 					if hasAskAi
@@ -539,15 +556,25 @@ block content
 						| Use a version of Chrome, Firefox, Safari or Edge released in the last year. Older browsers, and Internet Explorer, are not supported.
 
 					h2.h3#contact Contact
-					p
-						| For questions, problems with your account, something that is broken or anything this page doesn't answer,
-						|
-						a(href='/report-problem') write to us
-						| . You see what is sent with your message: your browser and the version of #{settings.appName}. If it is about a project, add the project's link.
-					p
-						| You can also write to
-						|
-						a(href='mailto:' + settings.adminEmail) #{settings.adminEmail}
-						| .
+					if hasReportProblem
+						p
+							| For questions, problems with your account, something that is broken or anything this page doesn't answer,
+							|
+							a(href='/report-problem') write to us
+							| . You see what is sent with your message: your browser and the version of #{settings.appName}. If it is about a project, add the project's link.
+						p
+							| You can also write to
+							|
+							a(href=supportMailto) #{supportEmail}
+							| .
+					else if supportEmail
+						p
+							| For questions, problems with your account, something that is broken or anything this page doesn't answer, write to
+							|
+							a(href=supportMailto) #{supportEmail}
+							| .
+					else
+						p
+							| For questions, problems with your account, something that is broken or anything this page doesn't answer, contact the Institute's IT support team.
 					p.help-back-to-top
 						a(href='#main-content') Back to top

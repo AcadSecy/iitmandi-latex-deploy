@@ -19,11 +19,15 @@
   bottom: 12px;
   left: 50%;
   transform: translateX(-50%);
-  max-width: calc(100vw - 2 * var(--spacing-04));
+  // Bootstrap's toast stylesheet is not imported, so without max-content
+  // left: 50% shrinks the container to half the viewport width.
+  width: max-content;
+  max-width: calc(100% - 2 * var(--spacing-04));
 
   .notification-content-and-cta,
   .notification-content {
     min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .notification-icon,

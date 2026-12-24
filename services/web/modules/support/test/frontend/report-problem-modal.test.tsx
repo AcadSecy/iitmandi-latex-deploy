@@ -31,6 +31,29 @@ describe('<ReportProblemModal/>', function () {
     expect(address.tagName).to.equal('STRONG')
   })
 
+  it('hides placeholder or invalid admin addresses', function () {
+    for (const adminEmail of [
+      'placeholder@example.com',
+      'PLACEHOLDER@EXAMPLE.COM',
+      'not-an-email',
+      'a@example.com, b@example.com',
+      'x'.repeat(250) + '@example.com',
+      '',
+    ]) {
+      window.metaAttributesCache.set('ol-ExposedSettings', {
+        ...window.metaAttributesCache.get('ol-ExposedSettings'),
+        adminEmail,
+      })
+      const { unmount } = render(
+        <ReportProblemModal show handleHide={() => {}} />
+      )
+      expect(screen.queryByText(/You can also write to/i)).to.be.null
+      expect(screen.queryByText(adminEmail || 'placeholder@example.com')).to.be
+        .null
+      unmount()
+    }
+  })
+
   it('closes', function () {
     const handleHide = sinon.stub()
     render(<ReportProblemModal show handleHide={handleHide} />)

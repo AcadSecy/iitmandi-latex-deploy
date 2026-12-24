@@ -331,6 +331,30 @@ describe('ReportProblemController', function () {
       expect(body).toMatch(/^What went wrong/)
     })
 
+    it('handles a POST request with no parsed body', async function (ctx) {
+      ctx.req.method = 'POST'
+      ctx.req.body = undefined
+      const body = (await ctx.send()).searchParams.get('body')
+
+      expect(body).toMatch(/^What went wrong/)
+      expect(body).not.toContain('page:')
+    })
+
+    it('does not split a surrogate pair when trimming a long message', async function (ctx) {
+      ctx.req.method = 'POST'
+      ctx.req.body = { message: 'a'.repeat(999) + '😀' }
+      const body = (await ctx.send()).searchParams.get('body')
+
+      expect(body).toMatch(/^a{999}😀\r\n/)
+      expect(body).not.toContain('\uFFFD')
+
+      ctx.req.body = { message: '😀'.repeat(1001) }
+      const emojiBody = (await ctx.send()).searchParams.get('body')
+
+      expect(emojiBody).not.toContain('\uFFFD')
+      expect(emojiBody).toMatch(/^😀{50,}\.\.\.\r\n/u)
+    })
+
     it('leaves the page out when the student unticks it', async function (ctx) {
       ctx.req.query = { page: '/project/abc123' }
       const body = (await ctx.send()).searchParams.get('body')

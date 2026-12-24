@@ -28,9 +28,16 @@ export function bibChangeFromEvent(
 ) {
   if (event === 'reciveEntityRename') {
     const [entityId, newName] = args as [string, string]
-    const name = lookup(entityId)?.name
-    // The renaming tab updates its tree before the echo, so the old name is gone there.
-    return isBib(newName) || isBib(name) || name === newName
+    const found = lookup(entityId)
+    const name = found?.name
+    // A renamed folder may hold .bib files, and the renaming tab updates its
+    // tree before the echo, so the old name is gone there.
+    return (
+      found?.type === 'folder' ||
+      isBib(newName) ||
+      isBib(name) ||
+      name === newName
+    )
   }
   if (event === 'removeEntity') {
     const found = lookup(args[0] as string)

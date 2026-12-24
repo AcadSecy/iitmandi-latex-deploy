@@ -1,5 +1,6 @@
 import { Trans, useTranslation } from 'react-i18next'
 import getMeta from '@/utils/meta'
+import { isValidEmail } from '@/shared/utils/email'
 import { isSplitTestEnabled } from '@/utils/splitTestUtils'
 import {
   OLModal,
@@ -23,7 +24,14 @@ type Props = {
 // it uses no editor context.
 export default function ReportProblemModal({ show, handleHide }: Props) {
   const { t } = useTranslation()
-  const email = getMeta('ol-ExposedSettings').adminEmail
+  const rawEmail = getMeta('ol-ExposedSettings').adminEmail
+  const trimmedEmail = typeof rawEmail === 'string' ? rawEmail.trim() : ''
+  const email =
+    trimmedEmail.length <= 254 &&
+    isValidEmail(trimmedEmail) &&
+    trimmedEmail.toLowerCase() !== 'placeholder@example.com'
+      ? trimmedEmail
+      : ''
   const reportUrl = `/report-problem?page=${encodeURIComponent(
     window.location.pathname
   )}`

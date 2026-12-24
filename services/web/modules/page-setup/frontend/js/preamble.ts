@@ -107,6 +107,7 @@ const HELVETICA_PACKAGES = new Set(['helvet', 'tgheros', 'uarial'])
 // Fonts set up in ways the dialog can't safely undo
 const OTHER_FONT_PACKAGES = new Set([
   'fontspec',
+  'polyglossia',
   'unicode-math',
   'mathspec',
   'palatino',
@@ -182,6 +183,8 @@ const ARG_COUNTS: Record<string, number> = {
   linespread: 1,
   renewcommand: 2,
   setmainfont: 1,
+  newfontfamily: 0,
+  babelfont: 0,
   singlespacing: 0,
   onehalfspacing: 0,
   doublespacing: 0,
@@ -614,6 +617,12 @@ function readSpacing(parsed: Parsed): Spacing | 'custom' | null {
   return spacing
 }
 
+const MULTILINGUAL_FONT_COMMANDS = new Set([
+  'setmainfont',
+  'newfontfamily',
+  'babelfont',
+])
+
 function readFont(parsed: Parsed): {
   font: FontFamily | 'custom' | null
   editable: boolean
@@ -621,7 +630,7 @@ function readFont(parsed: Parsed): {
   const packages = parsed.macros.flatMap(packagesOf)
   if (
     packages.some(pkg => OTHER_FONT_PACKAGES.has(pkg)) ||
-    parsed.macros.some(macro => macro.name === 'setmainfont')
+    parsed.macros.some(macro => MULTILINGUAL_FONT_COMMANDS.has(macro.name))
   ) {
     return { font: 'custom', editable: false }
   }

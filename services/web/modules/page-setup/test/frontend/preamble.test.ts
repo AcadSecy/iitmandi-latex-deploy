@@ -149,6 +149,48 @@ describe('Page setup preamble', function () {
       expect(info?.fontEditable).to.equal(false)
     })
 
+    it('does not offer to change fonts set with polyglossia and \\newfontfamily', function () {
+      const info = readPageSetup(
+        doc(
+          '\\documentclass{article}\n\\usepackage{polyglossia}\n\\setotherlanguage{hindi}\n\\newfontfamily\\devanagarifont[Script=Devanagari]{Mangal}'
+        )
+      )
+      expect(info?.setup.font).to.equal('custom')
+      expect(info?.fontEditable).to.equal(false)
+    })
+
+    it('does not offer to change fonts set with babel and \\babelfont', function () {
+      const info = readPageSetup(
+        doc(
+          '\\documentclass{article}\n\\usepackage[hindi,bidi=basic]{babel}\n\\babelfont{rm}{Noto Sans Devanagari}'
+        )
+      )
+      expect(info?.setup.font).to.equal('custom')
+      expect(info?.fontEditable).to.equal(false)
+    })
+
+    it('still allows font changes when polyglossia is only in a comment or babel has no \\babelfont', function () {
+      expect(
+        readPageSetup(
+          doc(
+            '\\documentclass{article}\n% \\usepackage{polyglossia}\n\\usepackage[english]{babel}'
+          )
+        )?.fontEditable
+      ).to.equal(true)
+    })
+
+    it('leaves polyglossia and \\newfontfamily intact when changing spacing', function () {
+      const before = doc(
+        '\\documentclass{article}\n\\usepackage{polyglossia}\n\\setotherlanguage{hindi}\n\\newfontfamily\\devanagarifont[Script=Devanagari]{Mangal}'
+      )
+      const after = applyPageSetup(before, { spacing: 'double' })
+      expect(after).to.contain('\\usepackage{polyglossia}')
+      expect(after).to.contain(
+        '\\newfontfamily\\devanagarifont[Script=Devanagari]{Mangal}'
+      )
+      expect(after).to.contain('\\doublespacing')
+    })
+
     it('recognises the sans-serif Helvetica setup', function () {
       const info = readPageSetup(
         doc(

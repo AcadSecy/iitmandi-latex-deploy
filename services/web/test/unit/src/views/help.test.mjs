@@ -91,6 +91,109 @@ describe('help.pug', () => {
     expect(onHtml).toContain('id="handwriting"')
   })
 
+  it('states that glossaries, nomenclature and memoize extra pages are handled automatically', () => {
+    const html = renderHelp({})
+    expect(html).not.toContain('is not printed here yet')
+    expect(html).toContain('\\makenomenclature')
+    expect(html).toContain('\\printnomenclature')
+    expect(html).toContain('runs again automatically')
+    expect(html).not.toContain('the next compile removes it')
+  })
+
+  it('mentions the Ask AI sparkle button only for valid Ask AI modes or a URL', () => {
+    for (const mode of ['local', 'api']) {
+      const html = renderHelp({
+        askAi: { managed: { mode } },
+      })
+      expect(html).toContain('id="ask-ai"')
+      expect(html).toContain('Click the sparkle button on the error to ask AI')
+    }
+
+    for (const mode of ['off', 'enabled', '', undefined]) {
+      const html = renderHelp({
+        askAi: { managed: { mode } },
+      })
+      expect(html).not.toContain('id="ask-ai"')
+      expect(html).not.toContain('Click the sparkle button on the error')
+    }
+  })
+
+  it('gates /report-problem links behind the footer route and valid adminEmail', () => {
+    const noSupportHtml = renderHelp({
+      adminEmail: 'placeholder@example.com',
+      storageQuota: { defaultMB: 500, maxMB: 500 },
+      nav: { left_footer: [], right_footer: [], header_extras: [] },
+    })
+    expect(noSupportHtml).not.toContain('href="/report-problem"')
+    expect(noSupportHtml).not.toContain('placeholder@example.com')
+
+    const routeWithoutEmailHtml = renderHelp({
+      adminEmail: 'placeholder@example.com',
+      storageQuota: { defaultMB: 500, maxMB: 500 },
+      nav: {
+        left_footer: [{ text: 'report_a_problem', url: '/report-problem' }],
+        right_footer: [],
+        header_extras: [],
+      },
+    })
+    expect(routeWithoutEmailHtml).not.toContain('href="/report-problem"')
+    expect(routeWithoutEmailHtml).not.toContain('placeholder@example.com')
+    expect(routeWithoutEmailHtml).not.toContain(
+      'The page also shows the support address.'
+    )
+
+    for (const badEmail of [
+      'a@b.c',
+      'a@b.123',
+      'a@b..com',
+      'a<x>@example.com',
+      'a@example.com?bcc=b@example.com',
+      'a@example.com&bcc=b@example.com',
+      'a@example.com#frag',
+    ]) {
+      const badHtml = renderHelp({
+        adminEmail: badEmail,
+        storageQuota: { defaultMB: 500, maxMB: 500 },
+        nav: {
+          left_footer: [{ text: 'report_a_problem', url: '/report-problem' }],
+          right_footer: [],
+          header_extras: [],
+        },
+      })
+      expect(badHtml).not.toContain('href="mailto:')
+      expect(badHtml).not.toContain('href="/report-problem"')
+    }
+
+    const mailOnlyHtml = renderHelp({
+      adminEmail: 'support@example.edu',
+      storageQuota: { defaultMB: 500, maxMB: 500 },
+      nav: { left_footer: [], right_footer: [], header_extras: [] },
+    })
+    expect(mailOnlyHtml).not.toContain('href="/report-problem"')
+    expect(mailOnlyHtml).toContain('href="mailto:support@example.edu"')
+
+    const queryLocalHtml = renderHelp({
+      adminEmail: 'help?desk+latex@example.com',
+      storageQuota: { defaultMB: 500, maxMB: 500 },
+      nav: { left_footer: [], right_footer: [], header_extras: [] },
+    })
+    expect(queryLocalHtml).toContain(
+      'href="mailto:help%3Fdesk%2Blatex@example.com"'
+    )
+
+    const fullHtml = renderHelp({
+      adminEmail: 'help+latex@example.edu',
+      storageQuota: { defaultMB: 500, maxMB: 500 },
+      nav: {
+        left_footer: [{ text: 'report_a_problem', url: '/report-problem' }],
+        right_footer: [],
+        header_extras: [],
+      },
+    })
+    expect(fullHtml).toContain('href="/report-problem"')
+    expect(fullHtml).toContain('href="mailto:help%2Blatex@example.edu"')
+  })
+
   it('renders cleanly signed out with the navbar and thin footer', () => {
     const html = pug.renderFile(path.join(viewsDir, 'general/help.pug'), {
       basedir: viewsDir,

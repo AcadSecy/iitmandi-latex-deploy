@@ -116,10 +116,9 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
   publicApiRouter.use(addSetContentDisposition)
 
   webRouter.use(function (req, res, next) {
-    req.externalAuthenticationSystemUsed =
-      () => !!req?.user?.externalAuth
-    res.locals.externalAuthenticationSystemUsed =
-      () => !!req?.user?.externalAuth
+    req.externalAuthenticationSystemUsed = () => !!req?.user?.externalAuth
+    res.locals.externalAuthenticationSystemUsed = () =>
+      !!req?.user?.externalAuth
     req.hasFeature = res.locals.hasFeature = Features.hasFeature
     next()
   })
@@ -433,9 +432,11 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
       cioSiteId: Settings.analytics?.cio?.siteId,
       linkedInInsightsPartnerId: Settings.analytics?.linkedIn?.partnerId,
       githubSyncEnabled: Features.hasFeature('github-sync'),
-      zoteroEnabled: !!Settings.zotero?.clientKey && !!Settings.zotero?.clientSecret,
+      zoteroEnabled:
+        !!Settings.zotero?.clientKey && !!Settings.zotero?.clientSecret,
       googleDrivePicker: exposedGoogleDrivePicker(),
       enablePandocConversions: Settings.enablePandocConversions,
+      enablePandocImports: Settings.enablePandocImports,
       conversionPilot: Settings.conversionPilot,
       wordImport: Boolean(Settings.enableWordImport),
       inviteEmailDomains: exposedInviteEmailDomains(),

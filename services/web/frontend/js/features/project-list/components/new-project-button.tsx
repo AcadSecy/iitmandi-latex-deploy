@@ -74,12 +74,12 @@ function NewProjectButton({
   const sendProjectListMB = useSendProjectListMB()
   const pandocImportEnabled =
     useFeatureFlag('import-docx') &&
-    getMeta('ol-ExposedSettings').enablePandocConversions
+    Boolean(getMeta('ol-ExposedSettings').enablePandocImports)
   const docxImportEnabled =
     getMeta('ol-ExposedSettings').wordImport || pandocImportEnabled
   const markdownImportEnabled =
     useFeatureFlag('import-markdown') &&
-    getMeta('ol-ExposedSettings').enablePandocConversions
+    Boolean(getMeta('ol-ExposedSettings').enablePandocImports)
   const { selectedTagId, tags } = useProjectListContext()
   const initialTags = selectedTagId
     ? tags.filter(tag => tag._id === selectedTagId)

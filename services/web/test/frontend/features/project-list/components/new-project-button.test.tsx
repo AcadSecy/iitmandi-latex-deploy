@@ -198,4 +198,56 @@ describe('<NewProjectButton />', function () {
       expect(screen.queryByText('View All')).to.be.null
     })
   })
+
+  describe('Pandoc import gating', function () {
+    let prevVariants: unknown
+    let prevConversions: boolean
+    let prevImports: boolean | undefined
+    let prevWordImport: boolean | undefined
+
+    beforeEach(function () {
+      const settings = getMeta('ol-ExposedSettings')
+      prevVariants = window.metaAttributesCache.get('ol-splitTestVariants')
+      prevConversions = settings.enablePandocConversions
+      prevImports = settings.enablePandocImports
+      prevWordImport = settings.wordImport
+      window.metaAttributesCache.set('ol-splitTestVariants', {
+        'import-docx': 'enabled',
+        'import-markdown': 'enabled',
+      })
+      settings.wordImport = false
+    })
+
+    afterEach(function () {
+      const settings = getMeta('ol-ExposedSettings')
+      window.metaAttributesCache.set('ol-splitTestVariants', prevVariants)
+      settings.enablePandocConversions = prevConversions
+      settings.enablePandocImports = prevImports
+      settings.wordImport = prevWordImport
+    })
+
+    it('hides Pandoc imports when only exports are enabled', function () {
+      const settings = getMeta('ol-ExposedSettings')
+      settings.enablePandocConversions = true
+      settings.enablePandocImports = false
+
+      renderWithProjectListContext(<NewProjectButton id="test" />)
+      fireEvent.click(screen.getByRole('button', { name: 'New project' }))
+
+      expect(screen.queryByText('Word document')).to.be.null
+      expect(screen.queryByText('Markdown document')).to.be.null
+    })
+
+    it('shows Pandoc imports when enablePandocImports is true', function () {
+      const settings = getMeta('ol-ExposedSettings')
+      settings.enablePandocConversions = true
+      settings.enablePandocImports = true
+
+      renderWithProjectListContext(<NewProjectButton id="test" />)
+      fireEvent.click(screen.getByRole('button', { name: 'New project' }))
+
+      screen.getByText('Word document')
+      screen.getByText('Markdown document')
+    })
+  })
 })

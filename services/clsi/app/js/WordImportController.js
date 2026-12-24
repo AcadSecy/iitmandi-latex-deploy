@@ -22,7 +22,7 @@ const convertWordSchema = z.object({
  * X-Report-Length says where the archive starts.
  */
 async function convertWordToProject(req, res) {
-  const upload = req.file.path
+  const upload = req.file?.path
   let directory
   try {
     if (!WordImportManager.isEnabled()) {
@@ -53,7 +53,7 @@ async function convertWordToProject(req, res) {
       if (err.code !== 'ERR_STREAM_PREMATURE_CLOSE') throw err
     }
   } finally {
-    await fs.unlink(upload).catch(() => {})
+    if (upload) await fs.unlink(upload).catch(() => {})
     await WordImportManager.promises.cleanup(directory)
   }
 }

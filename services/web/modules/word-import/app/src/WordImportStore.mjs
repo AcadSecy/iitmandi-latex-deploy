@@ -101,7 +101,7 @@ export class WordImportStore {
     }
     waiting.sort((a, b) => b.time - a.time)
     for (const { id } of waiting.slice(this.maxPerUser)) {
-      await this.remove(userId, id)
+      await this.remove(userId, id, { keepClaimed: true })
     }
   }
 
