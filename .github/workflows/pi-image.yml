@@ -187,6 +187,12 @@ jobs:
       - name: Google sign-in in the built image
         run: bash deploy/server/google-signin-test/run.sh "$IMAGE:$GITHUB_SHA"
 
+      # PDF to LaTeX makes a container from this image for every file. Its
+      # reader is tested in the image, with the image's own TeX Live, Tesseract
+      # and Poppler, then under the limits it has on the server.
+      - name: PDF to LaTeX reads files in the built image
+        run: bash services/web/modules/conversion-pilot/test/sandbox/check-image.sh "$IMAGE:$GITHUB_SHA"
+
       # Compile every template in the same sandbox image the server uses.
       - name: Every template compiles in the compile image
         run: |

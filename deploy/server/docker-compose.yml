@@ -47,6 +47,9 @@ services:
       SANDBOXED_COMPILES_SIBLING_CONTAINERS: "true"
       SANDBOXED_COMPILES_HOST_DIR_COMPILES: ${LATEX_DATA:-/srv/iitmandi-latex/data}/app/data/compiles
       SANDBOXED_COMPILES_HOST_DIR_OUTPUT: ${LATEX_DATA:-/srv/iitmandi-latex/data}/app/data/output
+      # PDF to LaTeX reads each file in a container of its own, made from the
+      # app's image: no network, no mounts, no settings (PdfToLatexSandbox.js)
+      CONVERSION_PILOT_IMAGE: ${LATEX_IMAGE}
     volumes:
       - ${LATEX_DATA:-/srv/iitmandi-latex/data}/app:/var/lib/overleaf
       - ${LATEX_DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
