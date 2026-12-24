@@ -71,6 +71,10 @@ describe('ProjectRootDocManager', function () {
       default: ctx.fs,
     }))
 
+    vi.doMock('../../../../app/src/Features/Uploads/FileTypeManager', () => ({
+      default: { toText: content => content },
+    }))
+
     ctx.ProjectRootDocManager = (await import(modulePath)).default
   })
 
@@ -336,13 +340,81 @@ describe('ProjectRootDocManager', function () {
         expect(content).to.equal(ctx.documentclassContent)
       })
 
-      it('processes main.text first and stops processing when it finds the content', async function (ctx) {
+      it('processes main.text first', async function (ctx) {
         await ctx.ProjectRootDocManager.promises.findRootDocFileFromDirectory(
           '/foo'
         )
-        expect(ctx.fs.promises.readFile).to.be.calledWith('/foo/main.tex')
-        expect(ctx.fs.promises.readFile).to.be.calledWith('/foo/a.tex')
-        expect(ctx.fs.promises.readFile).not.to.be.calledWith('/foo/b.tex')
+        sinon.assert.callOrder(
+          ctx.fs.promises.readFile.withArgs('/foo/main.tex'),
+          ctx.fs.promises.readFile.withArgs('/foo/a.tex')
+        )
+      })
+    })
+
+    describe('when several files are complete documents', function () {
+      const document = (documentClass, body = '') =>
+        `\\documentclass${documentClass}\n\\begin{document}\n${body}\n\\end{document}`
+
+      // in the order in which they are read: by size, then by name
+      async function findRootDoc(ctx, contents) {
+        ctx.globbyFiles.splice(0, ctx.globbyFiles.length)
+        for (const [name, content] of Object.entries(contents)) {
+          ctx.globbyFiles.push(name)
+          ctx.fs.promises.readFile.withArgs(`/foo/${name}`).resolves(content)
+        }
+        const { path } =
+          await ctx.ProjectRootDocManager.promises.findRootDocFileFromDirectory(
+            '/foo'
+          )
+        return path
+      }
+
+      it('passes over chapters and figures of another document', async function (ctx) {
+        const path = await findRootDoc(ctx, {
+          'ch1.tex': document('[thesis]{subfiles}'),
+          'fig.tex': document('[tikz]{standalone}'),
+          'thesis.tex': document('{book}', '\\subfile{ch1}'),
+        })
+        expect(path).to.equal('thesis.tex')
+      })
+
+      it('passes over a cover letter', async function (ctx) {
+        const path = await findRootDoc(ctx, {
+          'letter.tex': document('{letter}'),
+          'paper.tex': document('{article}'),
+        })
+        expect(path).to.equal('paper.tex')
+      })
+
+      it('passes over a document that another one reads', async function (ctx) {
+        const path = await findRootDoc(ctx, {
+          'intro.tex': document('{article}'),
+          'thesis.tex': document('{report}', '\\include{./chapters/intro.tex}'),
+        })
+        expect(path).to.equal('thesis.tex')
+      })
+
+      it('takes a letter when there is nothing else', async function (ctx) {
+        const path = await findRootDoc(ctx, {
+          'a.tex': 'text',
+          'letter.tex': document('{letter}'),
+        })
+        expect(path).to.equal('letter.tex')
+      })
+
+      it('finds main files with other spellings and old line ends', async function (ctx) {
+        expect(
+          await findRootDoc(ctx, {
+            'Main.tex': document('{article}'),
+            'a.tex': document('{article}'),
+          })
+        ).to.equal('Main.tex')
+        expect(
+          await findRootDoc(ctx, {
+            'b.tex': 'text',
+            'old.tex': `% note\r${document('{article}').replaceAll('\n', '\r')}`,
+          })
+        ).to.equal('old.tex')
       })
     })
 

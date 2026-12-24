@@ -55,10 +55,39 @@ describe('DocumentHelper', function () {
       )
     })
 
-    // NICETOHAVE: Current implementation doesn't do this
-    // it "should keep content that surrounds formatting elements", ->
-    //	document = "\\title{Second Year \\large{LaTeX} Exercise}"
-    //	expect(@DocumentHelper.getTitleFromTexContent(document)).to.equal "Second Year LaTeX Exercise"
+    it('should keep content that surrounds formatting elements', function (ctx) {
+      const document = '\\title{Second Year \\large{LaTeX} Exercise}'
+      expect(ctx.DocumentHelper.getTitleFromTexContent(document)).to.equal(
+        'Second Year LaTeX Exercise'
+      )
+    })
+
+    it('should prefer a title that is not in a comment', function (ctx) {
+      const document = '% \\title{old}\n\\title{100\\% new} % \\title{other}'
+      expect(ctx.DocumentHelper.getTitleFromTexContent(document)).to.equal(
+        '100% new'
+      )
+    })
+
+    it('should read a title over several lines, without its footnote', function (ctx) {
+      const document =
+        '\\title{A Study\n  of Rivers\\thanks{Funded {by} DST}\n \\\\ and Lakes}'
+      expect(ctx.DocumentHelper.getTitleFromTexContent(document)).to.equal(
+        'A Study of Rivers and Lakes'
+      )
+    })
+
+    it('should compose accents', function (ctx) {
+      const document = `\\title{Schr\\"odinger, Poincar\\'{e} \\& \\v{S}ime\\v cek}`
+      expect(ctx.DocumentHelper.getTitleFromTexContent(document)).to.equal(
+        'Schrödinger, Poincaré & Šimeček'
+      )
+    })
+
+    it('should pass over an empty title', function (ctx) {
+      const document = '\\title{}\n\\title{\\mytitle}'
+      expect(ctx.DocumentHelper.getTitleFromTexContent(document)).to.eql(null)
+    })
 
     it('should collapse whitespace', function (ctx) {
       const document = '\\title{Second    Year  LaTeX     Exercise}'
