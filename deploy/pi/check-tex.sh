@@ -159,6 +159,24 @@ check_doc minted pdflatex "" hello "minted highlights code" \
   '\documentclass{article}' '\usepackage{minted}' '\begin{document}' \
   '\begin{minted}{python}' 'print("hello")' '\end{minted}' '\end{document}'
 
+# Lists that other programs sort for LaTeX (server-ce/config/latexmkrc)
+check_doc glossary pdflatex "" "the meaning" "a glossary is printed" \
+  '\documentclass{article}' '\usepackage{glossaries}' '\makeglossaries' \
+  '\newglossaryentry{ab}{name={term},description={the meaning}}' \
+  '\begin{document}' '\gls{ab}\printglossary' '\end{document}'
+check_doc acronyms xelatex "" "Indian Institute" "a list of acronyms is printed" \
+  '\documentclass{article}' '\usepackage[acronym]{glossaries}' '\makeglossaries' \
+  '\newacronym{iit}{IIT}{Indian Institute}' \
+  '\begin{document}' '\acrshort{iit}\printglossary[type=\acronymtype]' '\end{document}'
+check_doc own-glossary lualatex "" "speed of light" "a glossary with its own name is printed" \
+  '\documentclass{article}' '\usepackage{glossaries}' \
+  '\newglossary[nlg]{notation}{not}{ntn}{Notation}' '\makeglossaries' \
+  '\newglossaryentry{c}{name={c},type=notation,description={speed of light}}' \
+  '\begin{document}' '\gls{c}\printglossary[type=notation]' '\end{document}'
+check_doc nomenclature pdflatex "" "speed of light" "a list of symbols (nomencl) is printed" \
+  '\documentclass{article}' '\usepackage{nomencl}' '\makenomenclature' \
+  '\begin{document}' 'x\nomenclature{$c$}{speed of light}\printnomenclature' '\end{document}'
+
 # After a failed compile, the next one runs again although no file changed:
 # the compile service deletes the log and the PDF before each compile, so a
 # latexmk that skips the run leaves the editor with neither (server-ce/config/latexmkrc)
