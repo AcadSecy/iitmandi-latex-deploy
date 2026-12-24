@@ -10,14 +10,57 @@ import CollaboratorsGetter from '../../../../app/src/Features/Collaborators/Coll
 import { Project } from '../../../../app/src/models/Project.mjs'
 import pLimit from 'p-limit'
 
+// whom a mode is for: a user, or everyone without an account
+const MODE_KEY = /^(?:[0-9a-f]{24}|__guests__)$/
+
 const TrackChangesController = {
   async trackChanges(req, res, next) {
     try {
       const { project_id } = req.params
-      let state = req.body.on || req.body.on_for
-      if (req.body.on_for_guests && !req.body.on) state.__guests__ = true
-      await Project.updateOne({_id: project_id}, {track_changes: state}).exec()  //do not wait?
-      EditorRealTimeController.emitToRoom(project_id, 'toggle-track-changes', state)
+      const { on, on_for, on_for_guests } = req.body
+      const modes = { ...on_for }
+      if (on_for_guests !== undefined) modes.__guests__ = on_for_guests
+      if (typeof on === 'boolean') {
+        await Project.updateOne({ _id: project_id }, { track_changes: on }).exec()
+        EditorRealTimeController.emitToRoom(project_id, 'toggle-track-changes', on)
+        return res.sendStatus(204)
+      }
+      if (
+        (on_for === undefined && on_for_guests === undefined) ||
+        !Object.entries(modes).every(
+          ([user, mode]) => MODE_KEY.test(user) && typeof mode === 'boolean'
+        )
+      ) {
+        return res.sendStatus(400)
+      }
+      // Only the people that are named change: two can switch at the same time
+      const project = await Project.findOneAndUpdate(
+        { _id: project_id },
+        [
+          {
+            $set: {
+              track_changes: {
+                $mergeObjects: [
+                  {
+                    $cond: [
+                      { $eq: [{ $type: '$track_changes' }, 'object'] },
+                      '$track_changes',
+                      {},
+                    ],
+                  },
+                  modes,
+                ],
+              },
+            },
+          },
+        ],
+        { new: true, projection: { track_changes: 1 } }
+      ).exec()
+      EditorRealTimeController.emitToRoom(
+        project_id,
+        'toggle-track-changes',
+        project.track_changes
+      )
       res.sendStatus(204)
     } catch (err) {
       next(err)
@@ -27,6 +70,12 @@ const TrackChangesController = {
     try {
       const { project_id, doc_id } = req.params
       const change_ids = req.body.change_ids
+      if (
+        !Array.isArray(change_ids) ||
+        !change_ids.every(id => typeof id === 'string')
+      ) {
+        return res.sendStatus(400)
+      }
       EditorRealTimeController.emitToRoom(project_id, 'accept-changes', doc_id, change_ids)
       await DocumentUpdaterHandler.promises.acceptChanges(project_id, doc_id, change_ids)
       res.sendStatus(204)

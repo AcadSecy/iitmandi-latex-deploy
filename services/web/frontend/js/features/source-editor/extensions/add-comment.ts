@@ -1,5 +1,6 @@
 import { Decoration, DecorationSet, EditorView } from '@codemirror/view'
 import {
+  EditorState,
   StateField,
   StateEffect,
   Range,
@@ -53,3 +54,14 @@ export const addCommentRangesField = StateField.define<DecorationSet>({
 
   provide: field => EditorView.decorations.from(field),
 })
+
+/** Where the text of a comment that is being written is now, if any is left */
+export const newCommentRange = (state: EditorState, id: string) => {
+  const ranges = state.field(addCommentRangesField, false)?.iter()
+  for (; ranges?.value; ranges.next()) {
+    if (ranges.value.spec.id === id) {
+      return { from: ranges.from, to: ranges.to }
+    }
+  }
+  return null
+}
