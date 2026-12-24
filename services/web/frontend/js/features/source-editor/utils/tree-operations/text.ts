@@ -4,6 +4,10 @@ import { EditorView } from '@codemirror/view'
 import { SyntaxNodeRef } from '@lezer/common'
 import OError from '@overleaf/o-error'
 import { noSpellCheckProp } from '@/features/source-editor/utils/node-props'
+import {
+  findProseInSettings,
+  isSettingsArgument,
+} from '@/features/source-editor/extensions/spelling/latex-settings'
 
 /* A convenient wrapper around 'Normal' tokens */
 export class NormalTextSpan {
@@ -49,6 +53,19 @@ export const getNormalTextSpansFromLine = (
   const lineEnd = line.to
   const tree = syntaxTree(view.state)
   const normalTextSpans: Array<NormalTextSpan> = []
+  // where the settings argument around the current node ends
+  let settingsEnd = -1
+  const addSpan = (from: number, to: number, node: SyntaxNodeRef) => {
+    normalTextSpans.push(
+      new NormalTextSpan({
+        from,
+        to,
+        text: view.state.doc.sliceString(from, to),
+        lineNumber,
+        node,
+      })
+    )
+  }
   tree?.iterate({
     from: lineStart,
     to: lineEnd,
@@ -61,16 +78,17 @@ export const getNormalTextSpansFromLine = (
         return false
       }
       if (node.type.name === 'Normal') {
-        normalTextSpans.push(
-          new NormalTextSpan({
-            from: node.from,
-            to: node.to,
-            text: view.state.doc.sliceString(node.from, node.to),
-            lineNumber,
-            node,
-          })
-        )
+        if (node.from < settingsEnd) {
+          for (const { from, to } of findProseInSettings(view.state, node)) {
+            addSpan(from, to, node)
+          }
+        } else {
+          addSpan(node.from, node.to, node)
+        }
         return false
+      }
+      if (node.from >= settingsEnd && isSettingsArgument(view.state, node)) {
+        settingsEnd = node.to
       }
       return true
     },
