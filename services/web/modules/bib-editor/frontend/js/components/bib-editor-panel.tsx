@@ -830,7 +830,7 @@ function BibEditorPanel() {
       .map(entry => view.state.doc.sliceString(entry.from, entry.to))
       .join('\n')
 
-    downloadText(text, downloadBibBulkFilename(openDocName))
+    downloadText(text, downloadBibBulkFilename(openDocName ?? 'references.bib'))
   }, [downloadText, openDocName, selectedIds, view])
 
   const handleToggleSelect = useCallback((id: string) => {

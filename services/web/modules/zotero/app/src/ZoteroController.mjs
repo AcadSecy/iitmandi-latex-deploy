@@ -128,9 +128,6 @@ async function getGroups(req, res) {
 }
 
 /**
-<<<<<<< HEAD
- * DELETE /user/zotero/unlink
-=======
  * GET /user/zotero/collections?group_id=<group ID>
  * Returns all collections in the personal library or selected group.
  */
@@ -171,8 +168,7 @@ async function exportReferences(req, res) {
 }
 
 /**
- * DELETE /user/zotero
->>>>>>> 566c41c7c9 (Bib editor: add import from Zotero; improve UI)
+ * DELETE /user/zotero/unlink
  * Unlinks the user's Zotero account.
  */
 async function unlink(req, res) {
@@ -194,10 +190,7 @@ export default {
   oauthCallback,
   getConnectionStatus,
   getGroups,
-<<<<<<< HEAD
-=======
   getCollections,
   exportReferences,
->>>>>>> 566c41c7c9 (Bib editor: add import from Zotero; improve UI)
   unlink
 }

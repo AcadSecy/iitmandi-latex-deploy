@@ -7,6 +7,7 @@
  * instead of a separate sidebar rail panel.
  */
 import React from 'react'
+import getMeta from '@/utils/meta'
 import { getFileExtension } from '@/features/source-editor/utils/file'
 
 /**
@@ -19,7 +20,10 @@ const BibEditorVisual = React.lazy(() => import('./components/bib-editor-panel')
 export const id = 'bib-editor'
 
 export function isVisualEditorAvailable(filename: string): boolean {
-  return getFileExtension(filename) === 'bib'
+  return (
+    Boolean(getMeta('ol-ExposedSettings')?.enableBibEditor) &&
+    getFileExtension(filename) === 'bib'
+  )
 }
 
 export function getVisualEditorComponent(

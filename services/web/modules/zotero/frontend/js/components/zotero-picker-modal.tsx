@@ -48,7 +48,7 @@ type ZoteroPickerModalProps = {
 
 type Step = 'library' | 'items'
 
-function errorMessage(err: unknown, fallback: string) {
+function errorMessage(err: unknown, fallback: string | null) {
   if (err && typeof err === 'object') {
     const data = (err as { data?: { message?: string } }).data
     if (data?.message) return data.message === 'zotero_not_linked' ? 'zotero_not_linked' : data.message

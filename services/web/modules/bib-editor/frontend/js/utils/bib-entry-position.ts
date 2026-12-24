@@ -112,9 +112,10 @@ export function parseBibFile(
       return local.filter(entry =>
         entry.from >= from - trustedWindow.from && entry.from < to - trustedWindow.from
       ).map(entry => {
-        entry.from += trustedWindow.from
-        entry.to = Math.min(to, entry.to + trustedWindow.from)
-        return entry
+        return Object.assign(entry, {
+          from: entry.from + trustedWindow.from,
+          to: Math.min(to, entry.to + trustedWindow.from),
+        })
       })
     }
   }
@@ -174,7 +175,5 @@ export function parseBibEntryInRange(
     return null
   }
   const entry = entries[0]
-  entry.from = from
-  entry.to = to
-  return entry
+  return Object.assign(entry, { from, to })
 }

@@ -441,6 +441,8 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
       wordImport: Boolean(Settings.enableWordImport),
       inviteEmailDomains: exposedInviteEmailDomains(),
       enableProjectInspection: !!Settings.projectInspection?.enable,
+      enableBibEditor: Boolean(Settings.enableBibEditor),
+      enableSymbolRecognition: Boolean(Settings.enableSymbolRecognition),
       mixpanelLabsToken:
         Settings.labs?.enable && Settings.analytics?.mixpanel?.labsToken,
     }

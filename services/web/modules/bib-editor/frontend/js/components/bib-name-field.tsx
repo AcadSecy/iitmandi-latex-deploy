@@ -219,7 +219,7 @@ export default function BibNameField({
           ref={handleTextareaMount}
           id={`${idPrefix}${fieldName}`}
           className={`bibtex-auto-textarea bibtex-name-textarea bibtex-form-input ${error || (!hideBraceErrors && !isAuthorDraftValid(nameDraft)) ? 'is-invalid' : ''}`}
-          maxLength="4096"
+          maxLength={4096}
           autoComplete="off"
           value={nameDraft.value}
           onChange={event => {
@@ -267,7 +267,7 @@ export default function BibNameField({
                     : undefined
                 }
                 className={`bibtex-form-input ${error || (!hideBraceErrors && !hasBalancedCurlyBraces(displayed.value)) ? 'is-invalid' : ''}`}
-                maxLength="128"
+                maxLength={128}
                 type="text"
                 id={inputId(index)}
                 value={displayed.value}

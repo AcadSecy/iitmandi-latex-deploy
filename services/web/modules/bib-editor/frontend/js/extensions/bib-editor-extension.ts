@@ -6,6 +6,7 @@
  * for every entry occurrence. Entry ids are derived from citation key and
  * occurrence index, with explicit remaps for targeted visual edits.
  */
+import getMeta from '@/utils/meta'
 import { Annotation, Extension, Facet, Transaction } from '@codemirror/state'
 import { EditorView, ViewPlugin, ViewUpdate } from '@codemirror/view'
 import { undoDepth, redoDepth } from '@codemirror/commands'
@@ -632,7 +633,7 @@ class BibEditorPlugin {
         expectedDocument,
         historyUserEvent,
         fieldTarget,
-      } = detail as {
+      } = detail as unknown as {
         entry?: BibtexEntry
         entries?: BibtexEntry[]
         mode: 'existing' | 'new'
@@ -980,7 +981,10 @@ export function commitBibKeyOnExit(view: EditorView, entryId: string, draft?: Bi
 
 export const extension = (options?: {
   currentDoc?: { currentDoc?: { doc_id: string } }
-}): Extension => [
-  bibEditorPlugin,
-  bibDocumentId.of(options?.currentDoc?.currentDoc?.doc_id ?? null),
-]
+}): Extension =>
+  getMeta('ol-ExposedSettings')?.enableBibEditor
+    ? [
+        bibEditorPlugin,
+        bibDocumentId.of(options?.currentDoc?.currentDoc?.doc_id ?? null),
+      ]
+    : []

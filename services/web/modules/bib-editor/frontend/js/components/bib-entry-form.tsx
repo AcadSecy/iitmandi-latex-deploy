@@ -716,7 +716,7 @@ export default function BibEntryForm({
         className={`${isAbstractPreview ? '' : 'bibtex-auto-textarea '}${isOptional ? 'bibtex-form-input ' : ''}${
           fieldName === 'abstract' ? 'bibtex-abstract-textarea' : ''
         } ${message || unbalanced ? 'is-invalid' : ''}`}
-        maxLength={fieldName === 'abstract' ? '8192' : '4096'}
+        maxLength={fieldName === 'abstract' ? 8192 : 4096}
         autoComplete="off"
         value={value}
         onChange={e => handleFieldChange(fieldName, e.target.value)}
@@ -728,7 +728,7 @@ export default function BibEntryForm({
         className={`${isOptional ? 'bibtex-form-input ' : ''}${
           message || unbalanced ? 'is-invalid' : ''
         }`}
-        maxLength="512"
+        maxLength={512}
         type="text"
         value={value}
         onChange={e => handleFieldChange(fieldName, e.target.value)}
@@ -807,7 +807,7 @@ export default function BibEntryForm({
               className={`bibtex-form-input ${
                 citationKeyMessage ? 'is-invalid' : ''
               }`}
-              maxLength="128"
+              maxLength={128}
               autoComplete="off"
               type="text"
               id={`${idPrefix}ref-key`}

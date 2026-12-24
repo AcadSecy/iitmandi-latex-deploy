@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import PropTypes from 'prop-types'
 import { matchSorter } from 'match-sorter'
 import symbols from '../data/symbols.json'
+import getMeta from '@/utils/meta'
 import { buildCategorisedSymbols, createCategories } from '../utils/categories'
 import SymbolPaletteSearch from './symbol-palette-search'
 import SymbolPaletteBody from './symbol-palette-body'
@@ -23,6 +24,7 @@ const SymbolPaletteDraw = lazy(() => import('./symbol-palette-draw'))
 // Recognition rasterises strokes on an OffscreenCanvas in a worker, which
 // Safari 15 (still a supported browser) lacks.
 const drawingSupported =
+  Boolean(getMeta('ol-ExposedSettings')?.enableSymbolRecognition) &&
   typeof OffscreenCanvas !== 'undefined' &&
   new OffscreenCanvas(1, 1).getContext('2d') !== null
 
