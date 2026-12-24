@@ -1,9 +1,11 @@
 import {
   getWordsFromLine,
+  SpellChecker,
   buildSpellCheckResult,
   Word,
 } from '@/features/source-editor/extensions/spelling/spellchecker'
 import { expect } from 'chai'
+import { ChangeSet } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { LaTeXLanguage } from '@/features/source-editor/languages/latex/latex-language'
 import { LanguageSupport } from '@codemirror/language'
@@ -11,6 +13,15 @@ import { LanguageSupport } from '@codemirror/language'
 const extensions = [new LanguageSupport(LaTeXLanguage)]
 
 describe('SpellChecker', function () {
+  it('checks a line with very many words', function () {
+    const view = new EditorView({ doc: 'xy '.repeat(200000), extensions })
+    const checker = Object.assign(Object.create(SpellChecker.prototype), {
+      trackedChanges: ChangeSet.empty(0),
+      language: 'en',
+    })
+    expect(checker.getWordsToCheck(view)).to.have.length(200000)
+  })
+
   describe('getWordsFromLine', function () {
     let lang: string
     beforeEach(function () {
@@ -86,7 +97,12 @@ describe('SpellChecker', function () {
         try {
           const getWords = (line: number) =>
             Array.from(
-              getWordsFromLine(view, view.state.doc.line(line), lang, segmenter),
+              getWordsFromLine(
+                view,
+                view.state.doc.line(line),
+                lang,
+                segmenter
+              ),
               word => word.text
             )
           expect(getWords(2)).to.deep.equal(['misspeling'])

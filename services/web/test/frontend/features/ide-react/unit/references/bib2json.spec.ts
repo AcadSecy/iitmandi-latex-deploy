@@ -339,7 +339,54 @@ describe('Bib2JsonTests', function () {
     )
   })
 
+  describe('entries that BibTeX reads and older versions lost', function () {
+    const parse = (text: string) =>
+      BibtexParser(text).entries.map(({ EntryKey, Fields }) => [
+        EntryKey,
+        Fields,
+      ])
+
+    it('reads values that are joined with #', function () {
+      expect(
+        parse(`@string{iit = "IIT Mandi"}
+@article{a, journal = iit # { Letters}, title = {Up } # {10\\% in 2020}, month = "5~" # jan, year = 2020}
+@misc{b, title = "One " # "two"}`)
+      ).to.deep.equal([
+        [
+          'a',
+          {
+            journal: 'IIT Mandi Letters',
+            title: 'Up 10% in 2020',
+            month: '5~January',
+            year: '2020',
+          },
+        ],
+        ['b', { title: 'One two' }],
+      ])
+    })
+
+    it('reads an entry in parentheses that ends in a number or a macro', function () {
+      expect(
+        parse('@misc(a, title = {One (1)}, year = 2020)\n@string{x = "X"}\n')
+      ).to.deep.equal([['a', { title: 'One (1)', year: '2020' }]])
+    })
+
+    it('reads an entry with a key and nothing else, and the next one', function () {
+      expect(parse('@misc{a}\n@misc{b, title = {Two}}')).to.deep.equal([
+        ['a', {}],
+        ['b', { title: 'Two' }],
+      ])
+    })
+  })
+
   return describe('with allowedKeys set', function () {
+    it('should skip an unknown key with a joined value', function () {
+      const text = '@book{ id, Random = "A" # {B x}, title="VALUE" # "S" }'
+      const result = BibtexParser(text, ['title'])
+      expect(result.entries.length).to.equal(1)
+      expect(result.entries[0].Fields).to.deep.equal({ title: 'VALUES' })
+    })
+
     it('should skip the unknown key Random', function () {
       const text = '@book{ id, Random = "ABC", title="VALUE" }'
       const result = BibtexParser(text, ['title'])
