@@ -35,6 +35,7 @@ import {
   startEquationSession,
 } from '../../frontend/js/equation-session'
 import * as loader from '../../frontend/js/load-mathlive'
+import { isCursorOutside } from '../../frontend/js/cursor-outside'
 import EquationEditorModal from '../../frontend/js/components/equation-editor-modal'
 
 const t = (key: string, options?: Record<string, string>) =>
@@ -398,8 +399,10 @@ describe('equation editor slash entry', function () {
   })
 })
 
+type CursorState = Parameters<typeof isCursorOutside>[0]
+
 describe('EquationEditorModal', function () {
-  let field: HTMLElement & { latex: string; setCalls: string[] }
+  let field: HTMLElement & { latex: string; setCalls: string[] } & CursorState
   function FakeMathfieldElement() {
     field = Object.assign(document.createElement('div'), {
       latex: '',
@@ -409,6 +412,9 @@ describe('EquationEditorModal', function () {
         field.setCalls.push(value)
       },
       getValue: () => field.latex,
+      position: 0,
+      lastOffset: 0,
+      selection: { ranges: [[0, 0]] } as CursorState['selection'],
     })
     return field
   }
@@ -458,6 +464,46 @@ describe('EquationEditorModal', function () {
     )
     fireEvent.click(screen.getByRole('button', { name: t('insert') }))
     expect(onInsert).to.have.been.calledOnceWith('\\frac{}{2}', 'display')
+  })
+
+  it('starts a new field when a key leaves the cursor behind the end of the formula', async function () {
+    sinon
+      .stub(loader, 'loadMathLive')
+      .resolves({ MathfieldElement: FakeMathfieldElement } as never)
+    const screen = render(
+      <EquationEditorModal
+        target={target()}
+        failed={false}
+        onInsert={() => {}}
+        onCancel={() => {}}
+      />
+    )
+    const box = () =>
+      screen.getByLabelText(t('equation_editor_latex')) as HTMLTextAreaElement
+    await waitFor(() => expect(field?.isConnected).to.be.true)
+
+    // a key that leaves the cursor where it belongs
+    Object.assign(field, { latex: 'x', position: 1, lastOffset: 1 })
+    field.selection = { ranges: [[1, 1]] }
+    fireEvent.keyDown(field, { key: 'x' })
+    await new Promise(resolve => setTimeout(resolve, 5))
+    expect(box().value).to.equal('x^2')
+    const first = field
+    const container = screen.getByTestId('equation-editor-field')
+    expect([...container.children]).to.deep.equal([first])
+
+    // MathLive fails: no input event, and the old selection stays
+    Object.assign(field, { latex: ']r', position: 4, lastOffset: 2 })
+    field.selection = { ranges: [[3, 4]] }
+    fireEvent.keyDown(field, { key: 'ArrowRight' })
+    await waitFor(() => expect(box().value).to.equal(']r'))
+    expect(field).to.not.equal(first)
+    expect([...container.children]).to.deep.equal([field])
+    expect(field.latex).to.equal(']r')
+
+    field.latex = ']r+1'
+    fireEvent(field, new window.Event('input'))
+    expect(box().value).to.equal(']r+1')
   })
 
   it('still accepts typed LaTeX when MathLive cannot be loaded', async function () {

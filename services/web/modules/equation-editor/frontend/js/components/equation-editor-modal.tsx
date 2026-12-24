@@ -17,6 +17,7 @@ import OLToggleButtonGroup from '@/shared/components/ol/ol-toggle-button-group'
 import LoadingSpinner from '@/shared/components/loading-spinner'
 import Notification from '@/shared/components/notification'
 import { debugConsole } from '@/utils/debugging'
+import { isCursorOutside } from '../cursor-outside'
 import { EquationTarget, MathStyle } from '../equation-target'
 import { loadMathLive } from '../load-mathlive'
 import { DOCUMENT_MACROS, fromMathLive, toMathLive } from '../mathlive-latex'
@@ -49,36 +50,55 @@ export default function EquationEditorModal({
 
   useEffect(() => {
     let cancelled = false
-    let field: MathfieldElement | null = null
     loadMathLive().then(
       ({ MathfieldElement }) => {
         const container = containerRef.current
         if (cancelled || !container) return
-        const mathfield = new MathfieldElement()
-        field = mathfield
-        mathfield.classList.add('form-control', 'equation-editor-field')
-        mathfield.setAttribute(
-          'aria-labelledby',
-          'equation-editor-visual-label'
-        )
-        mathfield.addEventListener('input', () => {
-          // "latex-expanded" writes MathLive's own shorthands (such as
-          // \differentialD) as standard LaTeX
-          setLatex(
-            fromMathLive(
+
+        const showField = (latex: string) => {
+          const mathfield = new MathfieldElement()
+          mathfield.classList.add('form-control', 'equation-editor-field')
+          mathfield.setAttribute(
+            'aria-labelledby',
+            'equation-editor-visual-label'
+          )
+          const readField = () => {
+            // "latex-expanded" writes MathLive's own shorthands (such as
+            // \differentialD) as standard LaTeX
+            const latex = fromMathLive(
               mathfield.getValue('latex-expanded'),
               initialLatex.current
             )
+            setLatex(latex)
+            return latex
+          }
+          mathfield.addEventListener('input', readField)
+          mathfield.addEventListener(
+            'keydown',
+            () => {
+              // after MathLive has handled the key
+              window.setTimeout(() => {
+                if (
+                  fieldRef.current === mathfield &&
+                  isCursorOutside(mathfield)
+                ) {
+                  showField(readField())
+                }
+              })
+            },
+            { capture: true }
           )
-        })
-        container.append(mathfield)
-        mathfield.macros = { ...mathfield.macros, ...DOCUMENT_MACROS }
-        mathfield.setValue(toMathLive(initialLatex.current), {
-          silenceNotifications: true,
-        })
-        fieldRef.current = mathfield
+          container.replaceChildren(mathfield)
+          mathfield.macros = { ...mathfield.macros, ...DOCUMENT_MACROS }
+          mathfield.setValue(toMathLive(latex), {
+            silenceNotifications: true,
+          })
+          fieldRef.current = mathfield
+          mathfield.focus()
+        }
+
+        showField(initialLatex.current)
         setFieldState('ready')
-        mathfield.focus()
       },
       error => {
         debugConsole.error(error)
@@ -87,8 +107,9 @@ export default function EquationEditorModal({
     )
     return () => {
       cancelled = true
-      field?.remove()
+      const field = fieldRef.current
       fieldRef.current = null
+      field?.remove()
       if (field) window.mathVirtualKeyboard?.hide()
     }
   }, [])
