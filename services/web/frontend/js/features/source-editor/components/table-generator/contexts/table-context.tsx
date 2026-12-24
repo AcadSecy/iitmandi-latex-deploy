@@ -8,6 +8,7 @@ import {
   RowSeparator,
   parseTableEnvironment,
 } from '../utils'
+import { Text } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { SyntaxNode } from '@lezer/common'
 
@@ -20,6 +21,7 @@ export type TableEnvironmentData = {
 const TableContext = createContext<
   | {
       table: TableData
+      doc: Text
       cellPositions: CellPosition[][]
       specification: { from: number; to: number }
       rowPositions: RowPosition[]
@@ -37,6 +39,7 @@ const TableContext = createContext<
 export const TableProvider: FC<
   React.PropsWithChildren<{
     tableData: ParsedTableData
+    doc: Text
     tableNode: SyntaxNode | null
     tabularNode: SyntaxNode
     view: EditorView
@@ -44,6 +47,7 @@ export const TableProvider: FC<
   }>
 > = ({
   tableData,
+  doc,
   children,
   tableNode,
   tabularNode,
@@ -66,6 +70,7 @@ export const TableProvider: FC<
       <TableContext.Provider
         value={{
           ...tableData,
+          doc,
           positions,
           tableEnvironment,
           rows: tableData.table.rows.length,

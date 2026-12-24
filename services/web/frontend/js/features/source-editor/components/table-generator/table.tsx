@@ -165,11 +165,7 @@ export const Table: FC = () => {
         if (cellData) {
           commitCellData()
         } else {
-          const initialContent = tableData.getCell(
-            selection.to.row,
-            selection.to.cell
-          ).content
-          startEditing(selection.to.row, selection.to.cell, initialContent)
+          startEditing(selection.to.row, selection.to.cell)
         }
         setSelection(
           new TableSelection(selection.to, selection.to).explode(tableData)
