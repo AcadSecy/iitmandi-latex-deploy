@@ -200,6 +200,13 @@ block content
 							li Click a version in the list to see what the project looked like then.
 							li If you have edit access, to bring back one file, choose it on the left and click <strong>Restore this version</strong>.
 							li With edit access, to bring back the whole project, open the menu (⋮) next to the version and choose <strong>Restore project to this version</strong>.
+					if settings.enablePandocConversions
+						details.help-question#faq-export-word
+							summary Can I give someone a Word file?
+							p
+								| Yes. In the editor, click the project name and choose <strong>Export as Word document (.docx)</strong>. The same menu has a web page (HTML) and Markdown.
+							p
+								| It is a copy to read, comment on and edit, not a second version of your PDF. Headings, equations, tables, figures, drawings and references come across. The page layout, custom title pages, posters and slides do not. Look it through before you send it, and keep working in the LaTeX project: changes in the Word file do not come back.
 					details.help-question#faq-tex-live-year
 						summary Which TeX Live year should I choose?
 						if texLiveChoices.length > 1

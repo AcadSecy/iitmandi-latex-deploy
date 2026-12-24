@@ -30,7 +30,10 @@ module.exports = {
   conversionTimeoutSeconds:
     parseInt(process.env.CLSI_CONVERSION_TIMEOUT_SECONDS, 10) || 60,
   pandocImage: process.env.PANDOC_IMAGE || 'quay.io/sharelatex/pandoc:3.9',
-  enablePandocConversions: process.env.ENABLE_PANDOC_CONVERSIONS === 'true',
+  // 'export' offers the downloads alone, 'true' the imports as well
+  enablePandocConversions: ['true', 'export'].includes(
+    process.env.ENABLE_PANDOC_CONVERSIONS
+  ),
   // Import of Word files as LaTeX projects (word-import/README.md). It has its
   // own switch, needs sandboxed compiles and uses the compile image.
   wordImport: {
@@ -189,7 +192,14 @@ if ((process.env.DOCKER_RUNNER || process.env.SANDBOXED_COMPILES) === 'true') {
       wordcount: { 'HostConfig.AutoRemove': true },
       synctex: { 'HostConfig.AutoRemove': true },
       'synctex-output': { 'HostConfig.AutoRemove': true },
-      conversions: { 'HostConfig.AutoRemove': true },
+      // A document should not take the machine: as much as a compile may use
+      conversions: {
+        'HostConfig.AutoRemove': true,
+        Memory: 1536 * 1024 * 1024,
+        'HostConfig.Memory': 1536 * 1024 * 1024,
+        'HostConfig.NanoCpus': 1e9,
+        'HostConfig.PidsLimit': 256,
+      },
       // The png2pdf image is built FROM scratch and has no 'tex' user, so run
       // it as the same uid/gid as this clsi process, which owns the cache files
       // it converts in place.

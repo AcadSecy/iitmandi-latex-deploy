@@ -59,7 +59,7 @@ export default {
       multerErrorHandler
     )
 
-    if (Settings.enablePandocConversions) {
+    if (Settings.enablePandocImports) {
       webRouter.post(
         '/project/new/import-document',
         AuthenticationController.requireLogin(),

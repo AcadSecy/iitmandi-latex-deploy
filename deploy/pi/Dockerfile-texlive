@@ -109,3 +109,21 @@ RUN tlmgr install --repository ${TEXLIVE_MIRROR} advice collargs \
 &&  { ! command -v asy || asy --version; } \
 &&  rm -rf /var/lib/apt/lists/* /usr/local/texlive/*/tlpkg/backups/*
 
+# Pandoc, and zip for what it makes: "Export as Word document", "as HTML" and
+# "as Markdown" run here like a compile (services/clsi/pandoc). It is the
+# project's own release, checked against its published sum. A newer one goes
+# through services/clsi/test/pandoc/export_cases.py first (CI runs it).
+RUN version=3.9.0.2 \
+&&  arch=$(dpkg --print-architecture) \
+&&  case "$arch" in \
+      amd64) sum=ce4ac48f48aa7eadc1f5dbdf3449a1739f188ecb8c5421c5adc070fe7479e567 ;; \
+      arm64) sum=2e77b311be7d1c3b40b5475c6cd5bd44ba02d7d9683e3eecb3324baebf16e4d8 ;; \
+    esac \
+&&  curl -fsSL -o /tmp/pandoc.deb "https://github.com/jgm/pandoc/releases/download/$version/pandoc-$version-1-$arch.deb" \
+&&  echo "$sum  /tmp/pandoc.deb" | sha256sum -c - \
+&&  dpkg -i /tmp/pandoc.deb \
+&&  rm /tmp/pandoc.deb \
+&&  apt-get update \
+&&  apt-get install -y --no-install-recommends zip \
+&&  rm -rf /var/lib/apt/lists/* \
+&&  pandoc --version | head -n 1

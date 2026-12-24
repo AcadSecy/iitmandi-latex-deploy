@@ -135,47 +135,80 @@ async function convertToLaTeX(
   return Path.join(conversionDir, outputName)
 }
 
+// Reads the project for an export. It adds to pandoc's LaTeX reader what a
+// report or paper needs, and is given to the sandbox with each export.
+const EXPORT_READER_DIR = Path.join(import.meta.dirname, '../../pandoc')
+const EXPORT_READER = 'export.lua'
+const EXPORT_READER_FILES = [EXPORT_READER, 'numeric.csl', 'numeric-sorted.csl']
+
 const LATEX_EXPORT_CONFIGS = {
   docx: {
     fileExtension: 'docx',
     compressOutput: false,
-    getPandocArgs: ({ outputPath }) => [
+    getPandocArgs: ({ outputPath, reader }) => [
       '--output',
       outputPath,
       '--from',
-      'latex',
+      reader,
       '--to',
       'docx',
-      '--citeproc',
       '--number-sections',
     ],
   },
   markdown: {
     fileExtension: 'md',
     compressOutput: true,
-    getPandocArgs: ({ outputPath }) => [
+    getPandocArgs: ({ outputPath, reader }) => [
       '--output',
       outputPath,
       '--from',
-      'latex',
+      reader,
       '--to',
-      'markdown',
+      // the kind that GitHub and most editors show; pandoc's own is full of
+      // attributes such as {reference-type="ref"}
+      'gfm',
+      '--standalone',
+      '--number-sections',
     ],
   },
   html: {
     fileExtension: 'html',
     compressOutput: true,
-    getPandocArgs: ({ outputPath }) => [
+    getPandocArgs: ({ outputPath, reader }) => [
       '--output',
       outputPath,
       '--from',
-      'latex',
+      reader,
       '--to',
       'html',
       '--standalone',
       '--mathml',
+      '--number-sections',
     ],
   },
+}
+
+// The folders to look in, seen from `base`, which leads to the project's folder
+function searchPath(base, rootDir) {
+  return rootDir === '.' ? base : `${Path.join(base, rootDir)}:${base}`
+}
+
+// Pandoc can return success after omitting includes or replacing media.
+// Reject only those demonstrated loss warnings, without forwarding paths.
+function checkNothingIsMissing(stderr, type) {
+  if (
+    /\[WARNING\] Could not load include file\b/.test(stderr) ||
+    /\[WARNING\] Could not fetch resource[^\n]*replacing image with description/.test(
+      stderr
+    )
+  ) {
+    throw new ConversionError('required conversion resource missing', {
+      type,
+      exitCode: 99,
+      stderr:
+        'A required included file or image could not be read. Check the project files and relative paths before exporting.',
+    })
+  }
 }
 
 async function convertLaTeXToDocumentInDirWithLock(
@@ -192,6 +225,13 @@ async function convertLaTeXToDocumentInDirWithLock(
       rootDocPath,
       type
     )
+  } catch (error) {
+    if (!error.timedout) throw error
+    throw new ConversionError('latex-to-document conversion timed out', {
+      type,
+      exitCode: 99,
+      stderr: `The export took longer than ${Settings.conversionTimeoutSeconds} seconds and was stopped.`,
+    }).withCause(error)
   } finally {
     lock.release()
   }
@@ -208,27 +248,38 @@ async function convertLaTeXToDocumentInDir(
   }
   const config = LATEX_EXPORT_CONFIGS[type]
 
-  if (config.compressOutput) {
-    // Check the requested root before handing it to Pandoc, whose IO failures
-    // otherwise lose their classification in the shared command runner.
-    try {
-      const root = await fs.stat(Path.join(compileDir, rootDocPath))
-      if (!root.isFile()) {
-        throw Object.assign(new Error('not a file'), { code: 'ENOENT' })
-      }
-    } catch (error) {
-      if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error
-      throw new ConversionError('missing primary source document', {
-        type,
-        exitCode: 99,
-        stderr:
-          'The primary source document is missing. Select an existing root document and try again.',
-      })
+  // Check the requested root before handing it to Pandoc, whose IO failures
+  // otherwise lose their classification in the shared command runner.
+  try {
+    const root = await fs.stat(Path.join(compileDir, rootDocPath))
+    if (!root.isFile()) {
+      throw Object.assign(new Error('not a file'), { code: 'ENOENT' })
     }
+  } catch (error) {
+    if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error
+    throw new ConversionError('missing primary source document', {
+      type,
+      exitCode: 99,
+      stderr:
+        'The primary source document is missing. Select an existing root document and try again.',
+    })
   }
 
   const timeoutMs = Settings.conversionTimeoutSeconds * 1000
   const outputId = crypto.randomUUID()
+
+  const readerDir = `${outputId}-reader`
+  await fs.mkdir(Path.join(compileDir, readerDir), { recursive: true })
+  for (const file of EXPORT_READER_FILES) {
+    await fs.copyFile(
+      Path.join(EXPORT_READER_DIR, file),
+      Path.join(compileDir, readerDir, file)
+    )
+  }
+  const reader = Path.join(readerDir, EXPORT_READER)
+  // As in a compile, \input and \includegraphics start from the folder of the
+  // main document. The project's own folder comes second.
+  const rootDir = Path.dirname(rootDocPath)
 
   logger.debug(
     { compileDir, rootDocPath, type },
@@ -242,13 +293,13 @@ async function convertLaTeXToDocumentInDir(
       [
         'pandoc',
         rootDocPath,
-        ...config.getPandocArgs({ outputPath: outputName }),
-        '--resource-path=.',
+        ...config.getPandocArgs({ outputPath: outputName, reader }),
+        `--resource-path=${searchPath('.', rootDir)}`,
       ],
       compileDir,
       Settings.pandocImage,
       timeoutMs,
-      {},
+      { TEXINPUTS: `${searchPath('.', rootDir)}:` },
       'conversions',
       null
     )
@@ -260,6 +311,7 @@ async function convertLaTeXToDocumentInDir(
         stderr,
       })
     }
+    checkNothingIsMissing(stderr, type)
 
     logger.debug(
       { stdout, stderr, exitCode },
@@ -287,8 +339,11 @@ async function convertLaTeXToDocumentInDir(
     [
       'pandoc',
       Path.join('..', rootDocPath),
-      ...config.getPandocArgs({ outputPath: outputName }),
-      '--resource-path=..',
+      ...config.getPandocArgs({
+        outputPath: outputName,
+        reader: Path.join('..', reader),
+      }),
+      `--resource-path=${searchPath('..', rootDir)}`,
       '--extract-media=.',
     ],
     compileDir,
@@ -298,7 +353,7 @@ async function convertLaTeXToDocumentInDir(
       // By default pandoc uses cwd for resolving \input, \include, etc.
       // Setting TEXINPUTS allows us to override that to look in the actual
       // compileDir rather than the output directory.
-      TEXINPUTS: '..:',
+      TEXINPUTS: `${searchPath('..', rootDir)}:`,
     },
     'conversions',
     outputId
@@ -312,21 +367,7 @@ async function convertLaTeXToDocumentInDir(
     })
   }
 
-  // Pandoc can return success after omitting includes or replacing media.
-  // Reject only those demonstrated loss warnings, without forwarding paths.
-  if (
-    /\[WARNING\] Could not load include file\b/.test(stderr) ||
-    /\[WARNING\] Could not fetch resource[^\n]*replacing image with description/.test(
-      stderr
-    )
-  ) {
-    throw new ConversionError('required conversion resource missing', {
-      type,
-      exitCode: 99,
-      stderr:
-        'A required included file or image could not be read. Check the project files and relative paths before exporting.',
-    })
-  }
+  checkNothingIsMissing(stderr, type)
 
   logger.debug(
     { stdout, stderr, exitCode },

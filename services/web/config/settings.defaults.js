@@ -1574,7 +1574,10 @@ module.exports = {
     enabled: false,
   },
 
-  enablePandocConversions: process.env.ENABLE_PANDOC_CONVERSIONS === 'true',
+  // 'export' offers the downloads as Word, web page and Markdown alone, 'true'
+  // the imports as well
+  enablePandocConversions: ['true', 'export'].includes(process.env.ENABLE_PANDOC_CONVERSIONS),
+  enablePandocImports: process.env.ENABLE_PANDOC_CONVERSIONS === 'true',
 
   // Import of Word files as LaTeX projects (modules/word-import). CLSI reads
   // the same variables and converts the files in a sandboxed container.
@@ -1607,6 +1610,8 @@ module.exports = {
     ...(process.env.ENABLE_PANDOC_CONVERSIONS === 'true' ? {
       'import-docx': 'enabled',
       'import-markdown': 'enabled',
+    } : {}),
+    ...(['true', 'export'].includes(process.env.ENABLE_PANDOC_CONVERSIONS) ? {
       'export-docx': 'enabled',
       'export-html': 'enabled',
       'export-markdown': 'enabled',
