@@ -349,6 +349,33 @@ describe('<ShareProjectModal/>', function () {
         screen.queryByText('This is the new link. The old one no longer works.')
       ).to.be.null
     })
+
+    it('clears the reload error when retrying the new link succeeds', async function () {
+      fetchMock.postOnce(renewUrl, 204)
+      fetchMock.getOnce(tokensUrl, 500, { name: 'failed tokens' })
+
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Get a new link' })
+      )
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Get a new link' })
+      )
+
+      await screen.findByText(/something went wrong/i)
+      const [retryButton] = await screen.findAllByRole('button', {
+        name: 'Please try again',
+      })
+      fetchMock.getOnce(
+        tokensUrl,
+        { readOnly: 'newnewnewnew', readOnlyHashPrefix: 'bbbbbb' },
+        { name: 'retried tokens' }
+      )
+      await userEvent.click(retryButton)
+
+      await screen.findByText(newLink)
+      screen.getByText('This is the new link. The old one no longer works.')
+      expect(screen.queryByText(/something went wrong/i)).to.be.null
+    })
   })
 
   it('handles legacy access level "readAndWrite"', async function () {
@@ -477,6 +504,29 @@ describe('<ShareProjectModal/>', function () {
     await screen.findByText('Anyone with this link can view this project')
     expect(screen.queryByText('Anyone with this link can edit this project')).to
       .be.null
+  })
+
+  it('offers to load the read-only link again for restricted token members', async function () {
+    window.metaAttributesCache.set('ol-isRestrictedTokenMember', true)
+    try {
+      fetchMock.getOnce('express:/project/:projectId/tokens', 500)
+      renderWithEditorContext(<ShareProjectModal {...modalProps} />, {
+        ...createContextProps({ publicAccessLevel: 'tokenBased' }),
+        isRestrictedTokenMember: true,
+      })
+
+      const retryButton = await screen.findByRole('button', {
+        name: 'Please try again',
+      })
+      fetchMock.getOnce('express:/project/:projectId/tokens', {
+        readOnly: 'readonlytoken',
+        readOnlyHashPrefix: 'abc123',
+      })
+      await userEvent.click(retryButton)
+      await screen.findByText(/\/read\/readonlytoken#abc123$/)
+    } finally {
+      window.metaAttributesCache.delete('ol-isRestrictedTokenMember')
+    }
   })
 
   it('displays project members and invites', async function () {
@@ -658,6 +708,26 @@ describe('<ShareProjectModal/>', function () {
     await waitFor(
       () => expect((closeButton as HTMLButtonElement).disabled).to.be.false
     )
+  })
+
+  it('offers to load the share link again when that failed', async function () {
+    fetchMock.getOnce('express:/project/:projectId/tokens', 500)
+    renderWithEditorContext(
+      <ShareProjectModal {...modalProps} />,
+      createContextProps({ publicAccessLevel: 'tokenBased' })
+    )
+    const [button] = await screen.findAllByRole('button', {
+      name: 'Please try again',
+    })
+    expect(screen.queryByText('Loading…')).to.equal(null)
+
+    fetchMock.removeRoutes()
+    fetchMock.get('express:/project/:projectId/tokens', {
+      readOnly: 'readonlytoken',
+      readOnlyHashPrefix: 'abc123',
+    })
+    fireEvent.click(button)
+    await screen.findByText(/\/read\/readonlytoken#abc123$/)
   })
 
   it('removes a member from the project', async function () {

@@ -20,6 +20,13 @@
     font-size: var(--font-size-02);
     padding: calc(var(--line-height-03) / 2) 0;
     border-bottom: 1px solid var(--neutral-30);
+
+    // The least that a finger can hit without a miss
+    .btn-inline-link,
+    .btn-chevron {
+      min-width: 24px;
+      min-height: 24px;
+    }
   }
 
   .public-access-level {
@@ -41,6 +48,16 @@
           display: flex;
           align-items: center;
           justify-content: space-between;
+
+          // On a phone a long link takes two lines, so that Copy stays in the window
+          code {
+            min-width: 0;
+            overflow-wrap: anywhere;
+          }
+
+          .copy-button {
+            flex-shrink: 0;
+          }
         }
       }
     }

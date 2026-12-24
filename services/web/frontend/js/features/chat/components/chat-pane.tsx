@@ -1,6 +1,7 @@
 import ChatFallbackError from '@/features/chat/components/chat-fallback-error'
 import InfiniteScroll from '@/features/chat/components/infinite-scroll'
 import MessageInput from '@/features/chat/components/message-input'
+import NewMessageAnnouncer from '@/features/chat/components/new-message-announcer'
 import { useChatContext } from '@/features/chat/context/chat-context'
 import { FetchError } from '@/infrastructure/fetch-json'
 import { FullSizeLoadingSpinner } from '@/shared/components/loading-spinner'
@@ -58,6 +59,11 @@ export const ChatPane = () => {
       <RailPanelHeader title={t('collaborator_chat')} />
       <div className="chat-wrapper">
         <aside className="chat" aria-label={t('chat')}>
+          <NewMessageAnnouncer
+            messages={messages}
+            isLoaded={initialMessagesLoaded && status === 'idle'}
+            userId={user.id}
+          />
           <InfiniteScroll
             atEnd={atEnd}
             className="messages"

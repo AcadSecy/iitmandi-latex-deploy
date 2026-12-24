@@ -404,6 +404,7 @@ jobs:
           test/frontend/features/ide-react/unit/focus-mode.test.tsx
           test/frontend/features/command-palette/command-palette-root.test.tsx
           test/frontend/features/chat/components/message-and-dropdown.test.tsx
+          test/frontend/features/chat/components/new-message-announcer.test.tsx
           test/frontend/features/word-count-modal/components/word-count-modal-content.test.tsx
           test/frontend/features/pdf-preview/hooks/use-pdf-spread-mode.test.ts
           test/frontend/features/pdf-preview/util/presenter-view.test.ts
