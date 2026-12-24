@@ -23,11 +23,11 @@ const add = (target: Map<string, number>, count: number, names: string) => {
 // colours
 add(
   COMMANDS,
-  ALL,
-  'color definecolor colorlet pagecolor rowcolor rowcolors columncolor cellcolor arrayrulecolor sethlcolor'
+  1,
+  'color pagecolor rowcolor columncolor cellcolor arrayrulecolor sethlcolor textcolor colorbox'
 )
-add(COMMANDS, 1, 'textcolor colorbox')
-add(COMMANDS, 2, 'fcolorbox')
+add(COMMANDS, 2, 'colorlet fcolorbox')
+add(COMMANDS, 3, 'definecolor rowcolors')
 
 // package set-up
 add(
@@ -59,23 +59,31 @@ add(
   COMMANDS,
   ALL,
   `setmainfont setsansfont setmonofont setmathfont newfontfamily newfontface
-   fontspec fontfamily fontseries fontshape fontsize usefont setCJKmainfont
-   selectlanguage setdefaultlanguage setmainlanguage setotherlanguage
-   setotherlanguages`
+   fontspec fontfamily fontseries fontshape fontsize usefont setCJKmainfont`
 )
-add(COMMANDS, 1, 'foreignlanguage')
+add(
+  COMMANDS,
+  1,
+  `selectlanguage setdefaultlanguage setmainlanguage setotherlanguage
+   setotherlanguages foreignlanguage`
+)
 
 // page styles, counters and lengths
 add(
   COMMANDS,
-  ALL,
-  `pagestyle thispagestyle pagenumbering setcounter addtocounter stepcounter
-   refstepcounter newcounter counterwithin counterwithout numberwithin arabic
-   roman Roman alph Alph fnsymbol value newlength addtolength vspace hspace
-   vskip hskip rule enlargethispage titlespacing`
+  1,
+  `pagestyle thispagestyle pagenumbering stepcounter refstepcounter newcounter
+   arabic roman Roman alph Alph fnsymbol value newlength vspace hspace vskip
+   hskip enlargethispage fancypagestyle settowidth settoheight settodepth`
 )
+add(
+  COMMANDS,
+  2,
+  `setcounter addtocounter counterwithin counterwithout numberwithin addtolength
+   rule`
+)
+add(COMMANDS, 4, 'titlespacing')
 add(COMMANDS, 0, 'fancyhead fancyfoot titleformat')
-add(COMMANDS, 1, 'fancypagestyle settowidth settoheight settodepth')
 
 // definitions
 add(
@@ -97,13 +105,13 @@ add(
 // keys, chemical formulas, numbers and units
 add(
   COMMANDS,
-  ALL,
+  1,
   `gls Gls GLS glspl Glspl GLSpl glsentryshort glsentrylong glsentryname
    glsadd acrshort acrlong acrfull ac Ac acs acl acf acp acsp aclp acfp
-   newglossaryentry ce num ang si unit SI qty SIrange qtyrange`
+   ce num ang si unit glslink bibitem hypertarget hyperlink`
 )
-add(COMMANDS, 2, 'newacronym acro addcontentsline')
-add(COMMANDS, 1, 'glslink bibitem hypertarget hyperlink')
+add(COMMANDS, 2, 'newglossaryentry SI qty newacronym acro addcontentsline')
+add(COMMANDS, 3, 'SIrange qtyrange')
 add(COMMANDS, 0, 'hyperref')
 
 // boxes, tables and drawings
@@ -126,14 +134,44 @@ add(
    frame columns tikzpicture scope axis semilogxaxis semilogyaxis loglogaxis
    tikzcd forest tcolorbox mdframed`
 )
-add(ENVIRONMENTS, 1, 'multicols multicols* adjustbox')
 add(
   ENVIRONMENTS,
-  ALL,
-  `minipage wrapfigure wraptable subfigure subtable column spacing
-   otherlanguage otherlanguage* adjustwidth thebibliography tblr longtblr
-   filecontents filecontents*`
+  1,
+  `multicols multicols* adjustbox minipage subfigure subtable column spacing
+   otherlanguage otherlanguage* thebibliography tblr longtblr filecontents
+   filecontents*`
 )
+add(ENVIRONMENTS, 2, 'wrapfigure wraptable adjustwidth')
+
+// commands and environments whose optional argument is prose, not key=value
+const PROSE_OPTIONAL_PARENTS = new Set([
+  'Caption',
+  'SectioningCommand',
+  'Title',
+  'Author',
+  'Item',
+  'Cite',
+  'Ref',
+])
+const PROSE_OPTIONAL_ENVIRONMENTS = new Set([
+  'theorem',
+  'lemma',
+  'proposition',
+  'corollary',
+  'definition',
+  'remark',
+  'example',
+  'proof',
+  'claim',
+  'conjecture',
+  'assumption',
+  'axiom',
+  'observation',
+  'exercise',
+  'problem',
+  'solution',
+  'fact',
+])
 
 // `[colback=red, title=Example]`, in the options of any command
 const KEY_VALUE_REGEX = /(?:^|,)\s*[A-Za-z][\w ./-]*=/
@@ -142,6 +180,9 @@ const KEY_VALUE_REGEX = /(?:^|,)\s*[A-Za-z][\w ./-]*=/
 const PROSE_KEY = String.raw`(?:pdf)?title|subtitle|caption|description|pdfsubject|[xyz]label`
 const PROSE_GROUP_REGEX = new RegExp(
   String.raw`(?:^|[^\w])(?:${PROSE_KEY})\s*=\s*$`
+)
+const PROSE_UNBRACED_KEY_REGEX = new RegExp(
+  String.raw`^\s*(?:${PROSE_KEY})\s*=`
 )
 const PROSE_VALUE_REGEX = new RegExp(
   String.raw`(?<![^\s,])(?:${PROSE_KEY})\s*=([^,]*)`,
@@ -212,7 +253,9 @@ export const isSettingsArgument = (
   if (
     !optional &&
     nodeRef.name !== 'TextArgument' &&
-    nodeRef.name !== 'ShortTextArgument'
+    nodeRef.name !== 'ShortTextArgument' &&
+    nodeRef.name !== 'SpanArgument' &&
+    nodeRef.name !== 'ColumnArgument'
   ) {
     return isGroup(nodeRef) && isStarredSettingsGroup(state, nodeRef.node)
   }
@@ -222,29 +265,73 @@ export const isSettingsArgument = (
   if (!parent) return false
 
   let count: number | undefined
+  let envName: string | null = null
+  let cmdName: string | null = null
   if (parent.name === 'BeginEnv') {
-    const envName = parent.getChild('EnvNameGroup')
-    if (!envName) return false
-    // without the braces
-    count = ENVIRONMENTS.get(
-      state.sliceDoc(envName.from + 1, envName.to - 1).trim()
-    )
+    const envNameNode = parent.getChild('EnvNameGroup')
+    if (!envNameNode) return false
+    // without the braces (a closing brace may be missing while typing)
+    envName = state
+      .sliceDoc(envNameNode.from + 1, envNameNode.to)
+      .replace(/\}$/, '')
+      .trim()
+    count = ENVIRONMENTS.get(envName)
   } else {
-    const name = commandName(state, parent)
-    count = name === null ? undefined : COMMANDS.get(name)
+    cmdName = commandName(state, parent)
+    count = cmdName === null ? undefined : COMMANDS.get(cmdName)
   }
 
   if (optional) {
-    return (
-      count !== undefined ||
-      KEY_VALUE_REGEX.test(
-        state.sliceDoc(node.from + 1, Math.min(node.to, node.from + 200))
-      )
+    if (count !== undefined) return true
+    if (
+      PROSE_OPTIONAL_PARENTS.has(parent.name) ||
+      (envName !== null &&
+        PROSE_OPTIONAL_ENVIRONMENTS.has(envName.replace(/\*$/, '')))
+    ) {
+      return false
+    }
+    return KEY_VALUE_REGEX.test(
+      state.sliceDoc(node.from + 1, Math.min(node.to, node.from + 200))
     )
+  }
+
+  // \newtcbtheorem[init]{name}{display name}{options}{prefix}
+  if (cmdName === 'newtcbtheorem') {
+    return countBefore(node, isMandatoryArgument) !== 1
   }
 
   return count !== undefined && countBefore(node, isMandatoryArgument) < count
 }
+
+const isInUnbracedProseValue = (
+  state: EditorState,
+  topChild: SyntaxNode
+): boolean => {
+  let steps = 0
+  for (
+    let prev = topChild.prevSibling;
+    prev && steps < 64;
+    prev = prev.prevSibling
+  ) {
+    steps++
+    if (prev.name !== 'Normal') continue
+    const prevText = state.sliceDoc(prev.from, prev.to)
+    const commaIdx = prevText.lastIndexOf(',')
+    const tail = commaIdx === -1 ? prevText : prevText.slice(commaIdx + 1)
+    if (tail.includes('=')) return PROSE_UNBRACED_KEY_REGEX.test(tail)
+    if (commaIdx !== -1) return false
+  }
+  return false
+}
+
+const matchProseValues = (
+  text: string,
+  offset: number
+): { from: number; to: number }[] =>
+  Array.from(text.matchAll(PROSE_VALUE_REGEX), match => {
+    const to = offset + match.index + match[0].length
+    return { from: to - match[1].length, to }
+  })
 
 /**
  * The parts of a piece of text inside a settings argument that are shown to
@@ -254,7 +341,11 @@ export const findProseInSettings = (
   state: EditorState,
   nodeRef: SyntaxNodeRef
 ): { from: number; to: number }[] => {
-  // the value is in braces: look at the key before the outermost ones
+  // the value is in braces: look at the key before the outermost ones;
+  // also track the direct child of the settings argument for unbraced values
+  let grandChild: SyntaxNode = nodeRef.node
+  let child: SyntaxNode = nodeRef.node
+  let foundSettings = false
   for (let node = nodeRef.node.parent; node; node = node.parent) {
     if (isGroup(node)) {
       const before = state.sliceDoc(Math.max(0, node.from - 40), node.from)
@@ -262,15 +353,28 @@ export const findProseInSettings = (
         return [{ from: nodeRef.from, to: nodeRef.to }]
       }
     } else if (isSettingsArgument(state, node)) {
+      foundSettings = true
       break
     }
+    grandChild = child
+    child = node
   }
 
   const text = state.sliceDoc(nodeRef.from, nodeRef.to)
-  return Array.from(text.matchAll(PROSE_VALUE_REGEX), match => {
-    const to = nodeRef.from + match.index + match[0].length
-    return { from: to - match[1].length, to }
-  })
+  if (foundSettings && isInUnbracedProseValue(state, grandChild)) {
+    if (grandChild === nodeRef.node) {
+      const comma = text.indexOf(',')
+      if (comma === -1) return [{ from: nodeRef.from, to: nodeRef.to }]
+      const ranges =
+        comma > 0 ? [{ from: nodeRef.from, to: nodeRef.from + comma }] : []
+      return ranges.concat(
+        matchProseValues(text.slice(comma), nodeRef.from + comma)
+      )
+    }
+    return [{ from: nodeRef.from, to: nodeRef.to }]
+  }
+
+  return matchProseValues(text, nodeRef.from)
 }
 
 /** Lengths and other numbers with a unit in a line, as offsets into it. */

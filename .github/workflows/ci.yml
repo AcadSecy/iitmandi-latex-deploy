@@ -340,6 +340,7 @@ jobs:
           test/unit/src/Collaborators/CollaboratorsInviteHandler.test.mjs
           test/unit/src/Collaborators/OwnershipTransferHandler.test.mjs
           test/unit/src/Documents/DocumentHelper.test.mjs
+          test/unit/src/Editor/EditorHttpController.test.mjs
           test/unit/src/Downloads/ProjectZipStreamManager.test.mjs
           test/unit/src/Downloads/ZipOfSeveralProjects.test.mjs
           test/unit/src/Errors/ErrorController.test.mjs

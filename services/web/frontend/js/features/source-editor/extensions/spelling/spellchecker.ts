@@ -394,18 +394,37 @@ export function* getWordsFromLine(
   lang: string,
   segmenter?: Intl.Segmenter
 ) {
-  // links, and lengths like 1.5cm
-  const skippedRanges = [
+  // links, and lengths like 1.5cm (sorted and merged for linear scanning)
+  const rawSkipped = [
     ...Array.from(line.text.matchAll(BARE_URL_REGEX), match => ({
       from: match.index,
       to: match.index + match[0].length,
     })),
     ...findLengths(line.text),
-  ]
-  const isSkipped = (from: number, to: number) =>
-    skippedRanges.some(
-      range => from < line.from + range.to && to > line.from + range.from
+  ].sort((a, b) => a.from - b.from)
+  const skippedRanges: { from: number; to: number }[] = []
+  for (const range of rawSkipped) {
+    const last = skippedRanges[skippedRanges.length - 1]
+    if (last && range.from <= last.to) {
+      if (range.to > last.to) last.to = range.to
+    } else {
+      skippedRanges.push(range)
+    }
+  }
+  let skipIndex = 0
+  const isSkipped = (from: number, to: number) => {
+    const relFrom = from - line.from
+    const relTo = to - line.from
+    while (
+      skipIndex < skippedRanges.length &&
+      skippedRanges[skipIndex].to <= relFrom
+    ) {
+      skipIndex++
+    }
+    return (
+      skipIndex < skippedRanges.length && skippedRanges[skipIndex].from < relTo
     )
+  }
 
   for (const span of getNormalTextSpansFromLine(view, line)) {
     if (segmenter) {
