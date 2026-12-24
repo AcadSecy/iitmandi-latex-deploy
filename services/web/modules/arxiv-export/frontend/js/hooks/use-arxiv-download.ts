@@ -7,7 +7,7 @@ import { useProjectContext } from '@/shared/context/project-context'
 import {
   arxivDownloadUrl,
   clsiServerIdOf,
-  findCompiledBbl,
+  findCompiledLists,
 } from '../arxiv-download'
 
 // A new tab, like the source ZIP link: it closes once the download starts,
@@ -28,24 +28,23 @@ export function useArxivDownload() {
   const { showGenericConfirmModal } = useModalsContext()
 
   return useCallback(() => {
-    const bbl = findCompiledBbl(pdfFile, fileList)
-    if (bbl) {
-      // the compile may have used another main file than the project's
-      const root = findEntityByPath(lastCompileOptions?.rootResourcePath || '')
-      openDownload(
-        arxivDownloadUrl(projectId, {
-          buildId: bbl.build,
-          clsiServerId: clsiServerIdOf(bbl),
-          rootDocId: root?.type === 'doc' ? root.entity._id : undefined,
-        })
-      )
+    const [list] = findCompiledLists(pdfFile, fileList)
+    // the compile may have used another main file than the project's
+    const root = findEntityByPath(lastCompileOptions?.rootResourcePath || '')
+    const build = list && {
+      buildId: list.build,
+      clsiServerId: clsiServerIdOf(list),
+      rootDocId: root?.type === 'doc' ? root.entity._id : undefined,
+    }
+    if (list?.path.endsWith('.bbl')) {
+      openDownload(arxivDownloadUrl(projectId, build))
       return
     }
     showGenericConfirmModal({
       title: t('download_for_arxiv'),
       message: t('download_for_arxiv_no_bbl'),
       confirmLabel: t('download_without_bbl'),
-      onConfirm: () => openDownload(arxivDownloadUrl(projectId)),
+      onConfirm: () => openDownload(arxivDownloadUrl(projectId, build)),
     })
   }, [
     t,
