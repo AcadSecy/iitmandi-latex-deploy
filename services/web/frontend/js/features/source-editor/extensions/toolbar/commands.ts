@@ -8,14 +8,9 @@ import {
 import { sendMB } from '@/infrastructure/event-tracking'
 import { toggleRanges, wrapRanges } from '../../commands/ranges'
 import {
-  ancestorListType,
+  decreaseListIndent,
+  increaseListIndent,
   toggleListForRanges,
-  unwrapBulletList,
-  unwrapDescriptionList,
-  unwrapNumberedList,
-  wrapInBulletList,
-  wrapInDescriptionList,
-  wrapInNumberedList,
 } from './lists'
 import { snippet, startCompletion } from '@codemirror/autocomplete'
 import { ensureSyntaxTree } from '@codemirror/language'
@@ -137,16 +132,7 @@ export const indentDecrease: Command = view => {
   if (minimumListDepthForSelection(view.state) < 2) {
     return false
   }
-  switch (ancestorListType(view.state)) {
-    case 'itemize':
-      return unwrapBulletList(view)
-    case 'enumerate':
-      return unwrapNumberedList(view)
-    case 'description':
-      return unwrapDescriptionList(view)
-    default:
-      return false
-  }
+  return decreaseListIndent(view)
 }
 
 export const cursorIsAtStartOfListItem = (state: EditorState) => {
@@ -161,16 +147,7 @@ export const indentIncrease: Command = view => {
   if (minimumListDepthForSelection(view.state) < 1) {
     return false
   }
-  switch (ancestorListType(view.state)) {
-    case 'itemize':
-      return wrapInBulletList(view)
-    case 'enumerate':
-      return wrapInNumberedList(view)
-    case 'description':
-      return wrapInDescriptionList(view)
-    default:
-      return false
-  }
+  return increaseListIndent(view)
 }
 
 export const toggleSearch: Command = view => {

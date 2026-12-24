@@ -41,8 +41,8 @@ export const visualKeymap = Prec.highest(
                 if (/^\\item(\[])?$/.test(line.text.trim())) {
                   // no content on this line
 
-                  // outside the end of the current list
-                  const pos = listNode.to + 1
+                  // the line after the end of the current list
+                  const pos = endLine.to + 1
 
                   // delete the current line
                   const deleteCurrentLine = {
@@ -72,15 +72,23 @@ export const visualKeymap = Prec.highest(
                     // place the cursor at the end of the new list item
                     range = EditorSelection.cursor(pos + newListItem.length)
                   } else {
+                    if (pos > state.doc.length) {
+                      // the list ends the file, so make the line first
+                      changes.push({ from: endLine.to, insert: '\n' })
+                    }
+
                     // place the cursor outside the end of the current list
                     range = EditorSelection.cursor(pos)
                   }
 
                   handled = true
 
+                  // the only change in front of the new position
+                  const deletedLength = line.to + 1 - line.from
+
                   return {
                     changes,
-                    range: range.map(state.changes(deleteCurrentLine)),
+                    range: EditorSelection.cursor(range.head - deletedLength),
                   }
                 }
               }
