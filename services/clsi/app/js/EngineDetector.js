@@ -7,28 +7,171 @@
 // web app then makes that the project's compiler and tells the user. A
 // "% !TEX program = xelatex" line (the convention of TeXShop, TeXstudio and
 // VS Code) names the engine outright.
+//
+// The preamble is read as pdfLaTeX would read it: with the project's own
+// files that it loads, and without the parts that are only for other engines.
+// A document that works with every engine stays with pdfLaTeX.
 import fsPromises from 'node:fs/promises'
+import Path from 'node:path'
+import EnginePackages from './EnginePackages.js'
 
-// Only the start of the root file is read: the preamble and the magic comment
-// are there
-const READ_BYTES = 64 * 1024
+const { LUA_CLASSES, LUA_PACKAGES, UNICODE_CLASSES, UNICODE_PACKAGES } = EnginePackages
+
+// Only the start of a file is read: the preamble and the magic comment are
+// there
+const READ_BYTES = 256 * 1024
+// A preamble is spread over a few files at most
+const MAX_FILES = 30
+const MAX_DEPTH = 5
 
 const ENGINES = ['pdflatex', 'latex', 'xelatex', 'lualatex']
 const MAGIC = /^\s*%\s*!\s*TEX\s+(?:TS-)?program\s*=\s*([a-z]+)/im
-const UNICODE_PACKAGES = ['fontspec', 'polyglossia', 'unicode-math', 'xltxtra', 'xunicode']
-const LUA_PACKAGES = ['luacode', 'luatextra', 'luatexbase', 'luaotfload']
+
+const BEGIN_DOCUMENT = /\\begin\s*\{document\}/
+// environments whose content LaTeX does not run
+const UNUSED_ENVIRONMENT = /\\begin\s*\{(comment|filecontents\*?|verbatim\*?)\}[^]*?(?:\\end\s*\{\1\}|$)/g
+
+// \if... commands that take their branches as arguments, without a \fi
+const IF_WITH_ARGUMENTS =
+  /^if(?:blank|bool|boolexpr|boolean|cs(?:def|undef|string|empty|void)|def(?:empty|void|string)?|thenelse|toggle|undef|str(?:equal|empty)|num\w+|dim\w+|packageloaded\w*)$/
+// What pdfTeX makes of the usual checks for the engine
+const TRUE_IN_PDFTEX = /^if(?:true|pdftex|PDFTeX)$/
+const FALSE_IN_PDFTEX = /^if(?:false|(?:xe|lua|luahb|tu)tex|XeTeX|LuaTeX|LuaHBTeX|TUTeX)$/
+const ENGINE_NAME = 'XeTeX\\w*|directlua|luatexversion|Umath\\w*'
+const IF_DEFINED = new RegExp(`^\\s*(?:\\\\(?:${ENGINE_NAME})(?![A-Za-z])|(?:${ENGINE_NAME})\\s*\\\\endcsname)`)
+const IF_UNDEFINED = new RegExp(
+  `^\\s*(?:\\\\(?:${ENGINE_NAME})\\s*\\\\@?undefined|\\\\@?undefined\\s*\\\\(?:${ENGINE_NAME})(?![A-Za-z]))`
+)
+
+// Checks for the engine with their branches as arguments, as in
+// \ifthenelse{\boolean{xetex}}{...}{...}. Such a document knows about both.
+const ENGINE_CHECK_WITH_ARGUMENTS =
+  /\\(?:sys_if_engine_\w+:\w+|(?:ifthenelse|ifbool(?:expr|ean)?|if(?:un)?def|ifcs(?:un)?def|@ifundefined)\s*(?:\\[A-Za-z@]+|\{(?:[^{}]|\{[^{}]*\})*\}))/g
+const ENGINE_MENTION = /xetex|luatex|pdftex|directlua/i
+
+// Definitions: their last argument is only run when something asks for it
+const DEFINITION =
+  /\\(?:DeclareOption\s*\*|(?:DeclareOption|(?:re)?newcommand|providecommand|newrobustcmd)\s*\*?\s*(?:\{[^{}]*\}|\\[A-Za-z@]+)\s*(?:\[[^\]]*\]\s*)*)/g
 
 function stripComments(text) {
-  return text.replace(/(^|[^\\])%.*$/gm, '$1')
+  // in "\%" the percent sign is text, in "\\%" it starts a comment
+  return text.replace(/(^|[^\\])((?:\\\\)*)%.*$/gm, '$1$2')
 }
 
-function loadedPackages(preamble) {
-  const names = []
-  const pattern = /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}/g
-  for (const [, list] of preamble.matchAll(pattern)) {
-    for (const name of list.split(',')) names.push(name.trim())
+/** The end of the group that starts at `from`, or -1 */
+function endOfGroup(text, from) {
+  let depth = 0
+  for (let i = from; i < text.length; i++) {
+    if (text[i] === '\\') i++
+    else if (text[i] === '{') depth++
+    else if (text[i] === '}' && --depth === 0) return i + 1
   }
-  return names
+  return -1
+}
+
+/** The end of the groups that follow `from`, at most `count` of them */
+function endOfGroups(text, from, count) {
+  let end = from
+  for (let i = 0; i < count; i++) {
+    const start = end + text.slice(end).match(/^\s*/)[0].length
+    const groupEnd = text[start] === '{' ? endOfGroup(text, start) : -1
+    if (groupEnd === -1) break
+    end = groupEnd
+  }
+  return end
+}
+
+/** Leaves out what a pattern matches, with the groups that follow it */
+function dropWithGroups(text, pattern, count, check = () => true) {
+  let result = ''
+  let from = 0
+  for (const match of text.matchAll(pattern)) {
+    if (match.index < from) continue
+    const end = endOfGroups(text, match.index + match[0].length, count)
+    if (!check(match[0])) continue
+    result += text.slice(from, match.index)
+    from = end
+  }
+  return result + text.slice(from)
+}
+
+/** Leaves out what pdfTeX skips between \if... and \fi */
+function dropSkippedBranches(text) {
+  const stack = []
+  let result = ''
+  let from = 0
+  let unless = false
+  for (const match of text.matchAll(/\\([a-zA-Z@]+)/g)) {
+    const name = match[1]
+    const end = match.index + match[0].length
+    const isIf =
+      name.startsWith('if') &&
+      !IF_WITH_ARGUMENTS.test(name) &&
+      // \newif\ifdraft and \let\ifdraft\iftrue define a check
+      !/\\(?:newif|let|let\s*\\if[a-zA-Z@]*\s*=?)\s*$/.test(text.slice(Math.max(0, match.index - 60), match.index))
+    if (isIf || name === 'else' || name === 'fi') {
+      if (!stack.some(item => item.skip)) result += text.slice(from, match.index)
+      from = end
+    }
+    if (isIf) {
+      const rest = text.slice(end, end + 80)
+      let value = null
+      if (TRUE_IN_PDFTEX.test(name)) value = true
+      else if (FALSE_IN_PDFTEX.test(name)) value = false
+      else if (/^if(?:defined|csname)$/.test(name) && IF_DEFINED.test(rest)) value = false
+      else if (name === 'ifx' && IF_UNDEFINED.test(rest)) value = true
+      if (unless && value !== null) value = !value
+      stack.push({ value, skip: value === false })
+    } else if (name === 'else' && stack.length > 0) {
+      const item = stack.at(-1)
+      item.skip = item.value === true
+    } else if (name === 'fi') {
+      stack.pop()
+    }
+    unless = name === 'unless'
+  }
+  // a \fi is missing, or is made in a way that is not understood here
+  if (stack.length > 0) return text
+  return result + text.slice(from)
+}
+
+/** The code of a file that pdfTeX runs, up to \begin{document} */
+function activeCode(text) {
+  let code = stripComments(text).replace(UNUSED_ENVIRONMENT, '')
+  const begin = code.search(BEGIN_DOCUMENT)
+  if (begin !== -1) code = code.slice(0, begin)
+  code = dropWithGroups(code, ENGINE_CHECK_WITH_ARGUMENTS, 2, check => ENGINE_MENTION.test(check))
+  return dropSkippedBranches(code)
+}
+
+function names(code, pattern) {
+  return [...code.matchAll(pattern)].flatMap(([, list]) => list.split(',').map(name => name.trim()))
+}
+
+const PACKAGES = /\\(?:usepackage|RequirePackage)\s*(?:\[(?:[^\]{}]|\{[^{}]*\})*\])?\s*\{([^{}]*)\}/g
+const CLASSES = /\\(?:documentclass|LoadClass(?:WithOptions)?)\s*(?:\[(?:[^\]{}]|\{[^{}]*\})*\])?\s*\{([^{}]*)\}/g
+const INPUTS = /\\(?:input|InputIfFileExists|subfileinclude)\s*(?:\{([^{}]*)\}|([\w./-]+))/g
+const IMPORTS = /\\(?:sub)?import\*?\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g
+
+/** What the active code of one file says about the engine */
+function detectInCode(code) {
+  const loaded = dropWithGroups(code, DEFINITION, 1)
+  const packages = names(loaded, PACKAGES)
+  const classes = names(loaded, CLASSES)
+  const lua = packages.find(name => LUA_PACKAGES.has(name)) ?? classes.find(name => LUA_CLASSES.has(name))
+  if (lua) return { engine: 'lualatex', reason: lua }
+  const luaCommand = code.match(/\\(?:directlua|RequireLuaTeX|usegdlibrary)(?![A-Za-z])/)
+  if (luaCommand) return { engine: 'lualatex', reason: luaCommand[0] }
+  const unicode = packages.find(name => UNICODE_PACKAGES.has(name)) ?? classes.find(name => UNICODE_CLASSES.has(name))
+  if (unicode) return { engine: 'xelatex', reason: unicode }
+  const unicodeCommand = code.match(/\\(?:babelfont|RequireXeTeX|RequireTUTeX)(?![A-Za-z])/)
+  if (unicodeCommand) return { engine: 'xelatex', reason: unicodeCommand[0] }
+  return null
+}
+
+function magicEngine(text) {
+  const engine = text.match(MAGIC)?.[1].toLowerCase()
+  return ENGINES.includes(engine) ? { engine, reason: 'magic-comment' } : null
 }
 
 /**
@@ -40,53 +183,92 @@ function loadedPackages(preamble) {
  * @return {{engine: string, reason: string} | null}
  */
 export function detectEngine(text) {
-  const magic = text.match(MAGIC)
-  if (magic && ENGINES.includes(magic[1].toLowerCase())) {
-    return { engine: magic[1].toLowerCase(), reason: 'magic-comment' }
+  return magicEngine(text) ?? detectInCode(activeCode(text))
+}
+
+/** The project files that the active code of a file loads, as paths */
+function loadedFiles(code) {
+  const files = []
+  for (const name of names(code, PACKAGES)) files.push(`${name}.sty`)
+  for (const name of names(code, CLASSES)) files.push(`${name}.cls`)
+  for (const [, braced, plain] of code.matchAll(INPUTS)) {
+    files.push((braced ?? plain).trim())
   }
-  const code = stripComments(text)
-  const begin = code.indexOf('\\begin{document}')
-  const preamble = begin === -1 ? code : code.slice(0, begin)
-  const packages = loadedPackages(preamble)
-  const lua = packages.find(name => LUA_PACKAGES.includes(name))
-  if (lua) {
-    return { engine: 'lualatex', reason: lua }
+  for (const [, folder, name] of code.matchAll(IMPORTS)) {
+    files.push(Path.posix.join(folder.trim(), name.trim()))
   }
-  if (/\\directlua\b/.test(preamble)) {
-    return { engine: 'lualatex', reason: '\\directlua' }
+  return files
+}
+
+/** The start of a file of the project, or null when there is no such file */
+async function readStart(projectDir, path) {
+  // stay in the project, whatever the document asks for
+  if (!path.startsWith(Path.join(projectDir, Path.sep))) return null
+  let handle
+  try {
+    if (!(await fsPromises.lstat(path)).isFile()) return null
+    handle = await fsPromises.open(path, 'r')
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(READ_BYTES), 0, READ_BYTES, 0)
+    return buffer.toString('utf8', 0, bytesRead)
+  } catch {
+    return null
+  } finally {
+    await handle?.close()
   }
-  const unicode = packages.find(name => UNICODE_PACKAGES.includes(name))
-  if (unicode) {
-    return { engine: 'xelatex', reason: unicode }
+}
+
+/** Looks through the files a preamble loads for one that needs an engine */
+async function detectInFiles(projectDir, rootDir, code) {
+  const seen = new Set()
+  let level = loadedFiles(code)
+  let found = null
+  for (let depth = 0; depth < MAX_DEPTH && level.length > 0; depth++) {
+    const next = []
+    for (const name of level) {
+      // latexmk runs in the folder of the root file, and paths start there
+      const candidates = /\.(tex|sty|cls|ltx|def|cfg)$/i.test(name) ? [name] : [`${name}.tex`, name]
+      for (const candidate of candidates) {
+        const path = Path.join(rootDir, candidate)
+        if (seen.has(path)) break
+        if (seen.size >= MAX_FILES) return found
+        const text = await readStart(projectDir, path)
+        if (text === null) continue
+        seen.add(path)
+        const fileCode = activeCode(text)
+        const needs = detectInCode(fileCode)
+        // a package that only LuaTeX runs decides over one that both run
+        if (needs?.engine === 'lualatex') return needs
+        found ??= needs
+        next.push(...loadedFiles(fileCode))
+        break
+      }
+    }
+    level = next
   }
-  return null
+  return found
 }
 
 /**
  * The compiler to use: the requested one, unless that is the default
- * pdfLaTeX and the root file needs another engine.
+ * pdfLaTeX and the document needs another engine.
  *
  * @param {string} rootFilePath
  * @param {string} requested
+ * @param {string} [projectDir] the folder that files are read from, no others
  * @return {Promise<{compiler: string, reason?: string}>}
  */
-export async function chooseCompiler(rootFilePath, requested) {
+export async function chooseCompiler(rootFilePath, requested, projectDir = Path.dirname(rootFilePath)) {
   if (requested !== 'pdflatex' || !rootFilePath.match(/\.tex$/i)) {
     return { compiler: requested }
   }
-  let text
-  try {
-    const handle = await fsPromises.open(rootFilePath, 'r')
-    try {
-      const { buffer, bytesRead } = await handle.read(Buffer.alloc(READ_BYTES), 0, READ_BYTES, 0)
-      text = buffer.subarray(0, bytesRead).toString('utf8')
-    } finally {
-      await handle.close()
-    }
-  } catch {
-    return { compiler: requested }
+  const rootDir = Path.dirname(rootFilePath)
+  const text = await readStart(projectDir, rootFilePath)
+  if (text === null) return { compiler: requested }
+  let found = detectEngine(text)
+  if (found?.reason !== 'magic-comment' && found?.engine !== 'lualatex') {
+    const inFiles = await detectInFiles(projectDir, rootDir, activeCode(text))
+    if (!found || inFiles?.engine === 'lualatex') found = inFiles
   }
-  const found = detectEngine(text)
   return found ? { compiler: found.engine, reason: found.reason } : { compiler: requested }
 }
 
