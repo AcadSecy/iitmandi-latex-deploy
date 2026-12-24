@@ -117,6 +117,11 @@ describe('CompileManager', () => {
         checkMainFile: sinon.stub().resolves(false),
       },
     }
+    ctx.BblManager = {
+      promises: {
+        copyReadyMadeBbl: sinon.stub().resolves(),
+      },
+    }
     ctx.lock = {
       release: sinon.stub(),
     }
@@ -242,6 +247,10 @@ describe('CompileManager', () => {
 
     vi.doMock('../../../app/js/TikzManager', () => ({
       default: ctx.TikzManager,
+    }))
+
+    vi.doMock('../../../app/js/BblManager', () => ({
+      default: ctx.BblManager,
     }))
 
     vi.doMock('../../../app/js/LockManager', () => ({
