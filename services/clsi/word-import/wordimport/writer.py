@@ -1145,15 +1145,17 @@ class Writer:
             return [('raw', self.list(block, ctx))]
         if isinstance(block, Code) and not self.escape.literal(''.join(block.lines)):
             # A listing can only hold letters that the engine sets as they are
+            lead = self.comment_lines(block.remarks or ())
             lines = [re.sub(' (?= )', '~', self.escape(line)).replace(' ', '~', line.startswith(' '))
                      for line in block.lines]
-            return [('raw', '\\noindent\n' + '\\\\\n'.join(
+            return [('raw', lead + '\\noindent\n' + '\\\\\n'.join(
                 f'\\texttt{{{line}}}' if line else '~' for line in lines))]
         if isinstance(block, Code):
             self.need('fvextra')
+            lead = self.comment_lines(block.remarks or ())
             lines = '\n'.join(re.sub(r'\\end\{Verbatim\}', r'\\end {Verbatim}', line)
                               for line in block.lines)
-            return [('raw', f'\\begin{{Verbatim}}[breaklines]\n{lines}\n\\end{{Verbatim}}')]
+            return [('raw', f'{lead}\\begin{{Verbatim}}[breaklines]\n{lines}\n\\end{{Verbatim}}')]
         if isinstance(block, Toc):
             return [('raw', self.contents(block))]
         if isinstance(block, Biblio):
@@ -1244,7 +1246,10 @@ class Writer:
             self.title_look.append(r'\preauthor{}\postauthor{}')
         if not date:
             self.title_look.append(r'\predate{}\postdate{}')
-        return (f'\\title{{{parts}}}\n\\author{{{authors}}}\n\\date{{{date}}}\n\\maketitle\n'
+        lead = self.comment_lines(
+            n for part in (*block.title, *block.subtitle, *block.authors, *block.date)
+            for n in walk(part) if isinstance(n, Remark))
+        return (f'{lead}\\title{{{parts}}}\n\\author{{{authors}}}\n\\date{{{date}}}\n\\maketitle\n'
                 r'\thispagestyle{%TITLESTYLE%}')
 
     # -- equations ----------------------------------------------------------------------
@@ -1466,9 +1471,13 @@ class Writer:
         title = ' '.join(self.inline(block.title, ctx.but(
             moving=True, base=dict(next((n.fmt for n in walk(block.title)
                                          if isinstance(n, Text)), {})))).split())
-        out = [f'\\renewcommand{{\\{name}}}{{{title}}}',
+        lead = self.comment_lines(n for n in walk(block.title) if isinstance(n, Remark))
+        out = [f'{lead}\\renewcommand{{\\{name}}}{{{title}}}',
                f'\\begin{{thebibliography}}{{{len(block.entries)}}}']
         for value, kids, _ in block.entries:
+            entry_lead = self.comment_lines(n for n in walk(kids) if isinstance(n, Remark))
+            if entry_lead:
+                out.append(entry_lead.rstrip('\n'))
             text = one_line(self.inline(kids, ctx.but(lists=1)))
             out.append(f'  \\bibitem{{ref{value}}} {text}')
         out.append('\\end{thebibliography}')

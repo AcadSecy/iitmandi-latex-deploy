@@ -223,7 +223,7 @@ async function sendReport(req, res) {
     res.status(503)
     return showReport(req, res)
   }
-  const fields = req.method === 'POST' ? req.body : req.query
+  const fields = (req.method === 'POST' ? req.body : req.query) || {}
   // Fitted with the page in, as the form was, then the page is left out if the
   // student unticked it
   const details = await reportDetails(req, cleanPage(fields.page), email)
@@ -232,7 +232,11 @@ async function sendReport(req, res) {
     fittedMailtoLink(
       email,
       details,
-      cleanMessage(req.body?.message).slice(0, MAX_MAILTO_MESSAGE_LENGTH)
+      Array.from(
+        cleanMessage(req.body?.message).slice(0, MAX_MAILTO_MESSAGE_LENGTH * 2)
+      )
+        .slice(0, MAX_MAILTO_MESSAGE_LENGTH)
+        .join('')
     )
   )
 }

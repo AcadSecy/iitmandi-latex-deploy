@@ -687,6 +687,68 @@ class Hostile(Case):
         )
         self.said('2 tracked changes')
 
+    def test_inserted_paragraph_mark_and_table_row_changes_are_reported(self):
+        tex = self.text(
+            p('One.', props='<w:rPr><w:ins w:id="1" w:author="A"/></w:rPr>')
+            + p('Two.')
+            + '<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>'
+            + '<w:tr><w:trPr><w:ins w:id="2" w:author="A"/></w:trPr>'
+            + '<w:tc>' + p('Kept row') + '</w:tc></w:tr>'
+            + '<w:tr><w:trPr><w:moveFrom w:id="3" w:author="A"/></w:trPr>'
+            + '<w:tc>' + p('Moved row') + '</w:tc></w:tr>'
+            + '</w:tbl>'
+        )
+        self.assertIn('One.', tex)
+        self.assertIn('Two.', tex)
+        self.assertIn('Kept row', tex)
+        self.assertNotIn('Moved row', tex)
+        self.said('3 tracked changes')
+
+    def test_comments_spanning_paragraphs_and_fields_are_emitted_once(self):
+        body = (
+            p('<w:commentRangeStart w:id="0"/>', r('First para'))
+            + p(r('Second para'), '<w:commentRangeEnd w:id="0"/>'
+                '<w:r><w:commentReference w:id="0"/></w:r>')
+            + '<w:p><w:commentRangeStart w:id="1"/>'
+            '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+            '<w:r><w:instrText> REF x </w:instrText></w:r>'
+            '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+            '<w:r><w:t>Shown</w:t></w:r>'
+            '<w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="1"/></w:r>'
+            '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'
+        )
+        tex = self.text(body, comments={
+            0: ('Alice', 'Spanning note'),
+            1: ('Bob', 'Field note'),
+        })
+        self.assertEqual(tex.count('% Comment (Alice): Spanning note'), 1)
+        self.assertEqual(tex.count('% Comment (Bob): Field note'), 1)
+        self.said('2 comments from Word')
+
+    def test_comments_in_title_code_and_references_are_kept(self):
+        code = '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/>'
+        body = (
+            p('<w:commentRangeStart w:id="0"/>', r('My Title'),
+              '<w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r>',
+              style='Title')
+            + p('<w:commentRangeStart w:id="1"/>', r('x = 1', code),
+                '<w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="1"/></w:r>')
+            + p(r('y = 2', code))
+            + p('References', style='Heading1')
+            + p('<w:commentRangeStart w:id="2"/>', r('[1] A. Smith, 2020.'),
+                '<w:commentRangeEnd w:id="2"/><w:r><w:commentReference w:id="2"/></w:r>')
+            + p('[2] B. Jones, 2021.')
+        )
+        tex = self.text(body, parts={'styles': styles()}, comments={
+            0: ('A', 'Title note'),
+            1: ('B', 'Code note'),
+            2: ('C', 'Ref note'),
+        })
+        self.assertIn('% Comment (A): Title note\n\\title{My Title}', tex)
+        self.assertIn('% Comment (B): Code note\n\\begin{Verbatim}', tex)
+        self.assertIn('% Comment (C): Ref note\n  \\bibitem{ref1}', tex)
+        self.said('3 comments from Word')
+
     def test_hindi_ref_field_becomes_auto_ref(self):
         tex = self.text(
             p(mark('_Ref_t1', r('तालिका 1')), ': मिट्टी', style='Caption'),

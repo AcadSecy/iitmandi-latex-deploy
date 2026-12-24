@@ -135,7 +135,7 @@ async function convert(inputPath, name) {
 async function run(conversionId, directory, name) {
   let container
   const watch = CompileDirGuard.watchSize(directory, MAX_DIR_BYTES, () =>
-    CommandRunner.promises.kill(container)
+    container ? CommandRunner.promises.kill(container) : undefined
   )
   try {
     const { stderr, exitCode } = await new Promise((resolve, reject) => {

@@ -354,3 +354,16 @@
   background-color: var(--notification-ai-paywall-background) !important;
   color: var(--notification-ai-paywall-color) !important;
 }
+
+.import-error-notification {
+  .notification-content-and-cta,
+  .notification-content {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .notification-icon,
+  .notification-close-btn {
+    flex-shrink: 0;
+  }
+}

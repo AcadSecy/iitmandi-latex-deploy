@@ -201,6 +201,17 @@ describe('<WordImportModal />', function () {
     screen.getByRole('button', { name: 'Create project' })
   })
 
+  it('falls back to Upload failed when create returns a non-string error', async function () {
+    await review()
+    fetchMock.post(`express:${CREATE}`, {
+      status: 400,
+      body: { error: { code: 'invalid' } },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
+    await screen.findByText(/upload failed/i)
+    screen.getByRole('button', { name: 'Create project' })
+  })
+
   it('names the project after the file', function () {
     expect(projectName('C:\\files\\शोध.DOCX')).to.equal('शोध')
     expect(projectName('a.b.docm')).to.equal('a.b')

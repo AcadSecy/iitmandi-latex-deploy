@@ -51,6 +51,7 @@ class Reader:
         self.depth = 0
         self.in_note = False
         self.tracked = 0
+        self.emitted_comments = set()
         self.parts = [self.part]
 
     # -- other parts ------------------------------------------------------
@@ -199,10 +200,14 @@ class Reader:
             out.append(paragraph)
         if ppr is not None:
             mark = ppr.find(W + 'rPr')
-            if mark is not None and (mark.find(W + 'del') is not None or
-                                     mark.find(W + 'moveFrom') is not None):
-                self.tracked += 1
-                paragraph.joins = True
+            if mark is not None:
+                if mark.find(W + 'del') is not None or \
+                        mark.find(W + 'moveFrom') is not None:
+                    self.tracked += 1
+                    paragraph.joins = True
+                elif mark.find(W + 'ins') is not None or \
+                        mark.find(W + 'moveTo') is not None:
+                    self.tracked += 1
             section = ppr.find(W + 'sectPr')
             if section is not None:
                 paragraph.joins = False
@@ -361,9 +366,15 @@ class Reader:
             for child in chosen if chosen is not None else ():
                 self.inline(child, kids, paragraph)
         elif tag == W + 'commentRangeStart':
-            remark = self.comments.get(element.get(W + 'id'))
-            if remark is not None and remark.text:
-                kids.append(remark)
+            self._emit_comment(element.get(W + 'id'), kids)
+
+    def _emit_comment(self, identifier, target):
+        if identifier is None or identifier in self.emitted_comments:
+            return
+        remark = self.comments.get(identifier)
+        if remark is not None and remark.text:
+            self.emitted_comments.add(identifier)
+            target.append(remark)
 
     def deleted_fields(self, element, kids, paragraph):
         """Deleted text is gone, but a field that ends in it still ends."""
@@ -468,11 +479,7 @@ class Reader:
             where.append(Note(blocks=blocks, kind=kind))
             self.report.count(kind + 's')
         elif tag == W + 'commentReference':
-            identifier = child.get(W + 'id')
-            remark = self.comments.get(identifier)
-            if remark is not None and remark.text and not any(
-                    node is remark for node in where):
-                where.append(remark)
+            self._emit_comment(child.get(W + 'id'), where)
         elif tag in (W + 'drawing', W + 'pict', W + 'object'):
             where.extend(self.drawings.read(child, paragraph))
         elif tag == MC + 'AlternateContent':
@@ -600,9 +607,13 @@ class Reader:
         before = after = 0
         height = None
         if props is not None:
-            if props.find(W + 'del') is not None:
+            if props.find(W + 'del') is not None or \
+                    props.find(W + 'moveFrom') is not None:
                 self.tracked += 1
                 return None
+            if props.find(W + 'ins') is not None or \
+                    props.find(W + 'moveTo') is not None:
+                self.tracked += 1
             header = bool(on(props.find(W + 'tblHeader')))
             for name in ('gridBefore', 'gridAfter'):
                 child = props.find(W + name)

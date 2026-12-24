@@ -13,7 +13,12 @@ const WelcomeMessage = () => {
 }
 
 describe('<WelcomeMessage />', function () {
+  let prevVariants: unknown
+  let prevExposedSettings: Record<string, unknown>
+
   beforeEach(function () {
+    prevVariants = window.metaAttributesCache.get('ol-splitTestVariants')
+    prevExposedSettings = { ...getMeta('ol-ExposedSettings') }
     window.metaAttributesCache.set('ol-splitTestVariants', {
       'import-docx': 'enabled',
     })
@@ -23,7 +28,13 @@ describe('<WelcomeMessage />', function () {
       wikiEnabled: true,
       templatesEnabled: true,
       enablePandocConversions: true,
+      enablePandocImports: true,
     })
+  })
+
+  afterEach(function () {
+    window.metaAttributesCache.set('ol-splitTestVariants', prevVariants)
+    window.metaAttributesCache.set('ol-ExposedSettings', prevExposedSettings)
   })
 
   it('renders welcome page correctly', function () {
@@ -55,6 +66,7 @@ describe('<WelcomeMessage />', function () {
 
   it('does not show the import from Word document when the feature is disabled', function () {
     getMeta('ol-ExposedSettings').enablePandocConversions = false
+    getMeta('ol-ExposedSettings').enablePandocImports = false
     render(<WelcomeMessage />)
 
     const button = screen.getByRole('button', {
@@ -65,6 +77,30 @@ describe('<WelcomeMessage />', function () {
 
     screen.getByText('Blank project')
     expect(screen.queryByText('Import Word document')).to.not.exist
+  })
+
+  it('hides Pandoc document imports when only exports are enabled', function () {
+    const prevVariants = window.metaAttributesCache.get('ol-splitTestVariants')
+    const settings = getMeta('ol-ExposedSettings')
+    const prevWordImport = settings.wordImport
+    window.metaAttributesCache.set('ol-splitTestVariants', {
+      'import-docx': 'enabled',
+      'import-markdown': 'enabled',
+    })
+    settings.enablePandocConversions = true
+    settings.enablePandocImports = false
+    settings.wordImport = false
+    try {
+      render(<WelcomeMessage />)
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Create a new project' })
+      )
+      expect(screen.queryByText('Import Word document')).to.not.exist
+      expect(screen.queryByText('Import Markdown file')).to.not.exist
+    } finally {
+      window.metaAttributesCache.set('ol-splitTestVariants', prevVariants)
+      settings.wordImport = prevWordImport
+    }
   })
 
   it('show the correct dropdown menu for affiliated users', function () {

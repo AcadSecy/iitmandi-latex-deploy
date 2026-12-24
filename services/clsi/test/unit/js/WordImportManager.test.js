@@ -237,4 +237,22 @@ describe('WordImportManager', function () {
     expect(most).to.equal(1)
     expect((await ctx.convert()).result.ok).to.equal(true)
   })
+
+  it('does not call kill before a container name exists', async function (ctx) {
+    const CompileDirGuard = (await import('../../../app/js/CompileDirGuard.js'))
+      .default
+    const spy = vi
+      .spyOn(CompileDirGuard, 'watchSize')
+      .mockImplementation((dir, maxBytes, stop) => {
+        stop()
+        return { exceeded: false, stop() {} }
+      })
+    try {
+      const { result } = await ctx.convert()
+      expect(result.ok).to.equal(true)
+      expect(ctx.kill).not.toHaveBeenCalled()
+    } finally {
+      spy.mockRestore()
+    }
+  })
 })

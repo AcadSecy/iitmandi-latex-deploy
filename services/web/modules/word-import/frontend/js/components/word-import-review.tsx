@@ -71,7 +71,10 @@ export default function WordImportReview({
         return onExpired()
       }
       setError(
-        (err instanceof FetchError && err.data?.error) || t('upload_failed')
+        (err instanceof FetchError &&
+          typeof err.data?.error === 'string' &&
+          err.data.error) ||
+          t('upload_failed')
       )
       setCreating(false)
     }

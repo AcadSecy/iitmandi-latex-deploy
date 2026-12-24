@@ -4,6 +4,10 @@ block vars
 	- metadata = {title: 'Something went wrong'}
 
 block body
+	- const rawAdminEmail = typeof settings.adminEmail === 'string' ? settings.adminEmail.trim() : ''
+	- const supportEmail = rawAdminEmail && rawAdminEmail.length <= 254 && rawAdminEmail.toLowerCase() !== 'placeholder@example.com' && /^([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/.test(rawAdminEmail) ? rawAdminEmail : null
+	- const supportMailto = supportEmail ? 'mailto:' + encodeURIComponent(supportEmail).replace('%40', '@') : null
+	- const hasReportProblem = Boolean(supportEmail && settings.nav && (settings.nav.left_footer || []).some(link => link.url === '/report-problem'))
 	body.full-height
 		main#main-content.content.content-alt.full-height
 			.container.full-height
@@ -20,13 +24,24 @@ block body
 								| #{message}
 						p.error-description
 							| Please go back and try again.
-							| If the problem persists, please
-							|
-							a(href='/report-problem') report it
-							|
-							| or write to
-							|
-							a(href='mailto:' + settings.adminEmail target='_blank') #{settings.adminEmail}
-							| .
+							if hasReportProblem
+								|
+								| If the problem persists, please
+								|
+								a(href='/report-problem') report it
+								|
+								| or write to
+								|
+								a(href=supportMailto target='_blank') #{supportEmail}
+								| .
+							else if supportEmail
+								|
+								| If the problem persists, please write to
+								|
+								a(href=supportMailto target='_blank') #{supportEmail}
+								| .
+							else
+								|
+								| If the problem persists, please contact the Institute's IT support team.
 						p.error-actions
 							a.btn.btn-primary(href='/') Home

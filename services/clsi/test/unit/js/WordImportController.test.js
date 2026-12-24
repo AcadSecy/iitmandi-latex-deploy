@@ -143,4 +143,23 @@ describe('WordImportController', function () {
     expect(response.status).to.equal(500)
     expect(await ctx.uploadIsGone()).to.equal(true)
   })
+
+  it('rejects a request without an uploaded file as a validation error', async function (ctx) {
+    const Controller = (await import(MODULE_PATH)).default
+    const app = express()
+    app.post('/missing', Controller.convertWordToProject)
+    app.use((err, req, res, next) => res.status(500).send(err.name))
+    const server = http.createServer(app)
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:${server.address().port}/missing`,
+        { method: 'POST' }
+      )
+      expect(await response.text()).to.equal('InvalidRequestError')
+      expect(ctx.Manager.promises.convert.mock.calls).to.deep.equal([])
+    } finally {
+      await new Promise(resolve => server.close(resolve))
+    }
+  })
 })

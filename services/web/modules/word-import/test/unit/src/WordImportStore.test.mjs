@@ -60,6 +60,17 @@ describe('WordImportStore', function () {
     expect(await ctx.store.claim(RAVI, other)).to.not.equal(null)
   })
 
+  it('does not delete an in-flight claimed archive when trimming old imports', async function (ctx) {
+    const oldest = await ctx.add()
+    await ctx.age(ASHA, oldest, 60_000)
+    const taken = await ctx.store.claim(ASHA, oldest)
+    for (let i = 0; i < 3; i++) await ctx.add()
+    expect(await fs.readFile(taken.archive, 'utf8')).to.equal('zip')
+    await expect(
+      fs.access(Path.join(ctx.root, ASHA, `${oldest}.json`))
+    ).to.be.rejectedWith('ENOENT')
+  })
+
   it('forgets an import after an hour', async function (ctx) {
     const id = await ctx.add()
     const fresh = await ctx.add(RAVI)
