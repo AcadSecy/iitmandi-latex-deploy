@@ -166,6 +166,14 @@ for id in thesis project-report; do
       -e 's/^\\end{document}/\\chapter{\\texthindi{परिचय}}\n&/' "$ROOT/$id/main.tex")"
 done
 
+# The thesis class loads hyperref; a document may load it too, with its own options
+for id in thesis project-report; do
+  cp -r "$ROOT/$id" "$ROOT/own-hyperref-$id-pdflatex"
+  rm -f "$ROOT/own-hyperref-$id-pdflatex"/output.*
+  check_doc "own-hyperref-$id" pdflatex "" "" "hyperref with options of its own in the $id template" \
+    "$(sed -e 's/^\\begin{document}/\\usepackage[colorlinks=true]{hyperref}\n&/' "$ROOT/$id/main.tex")"
+done
+
 # .eps figures, which Ghostscript turns into PDF
 for engine in pdflatex xelatex; do
   check_doc eps "$engine" "" FIGURE "an .eps figure is included" \
