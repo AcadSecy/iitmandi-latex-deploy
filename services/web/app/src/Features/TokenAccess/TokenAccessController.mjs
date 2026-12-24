@@ -602,6 +602,26 @@ async function moveReadWriteToCollaborators(req, res, next) {
       userId,
       projectId
     )
+  if (Settings.shareLinksCanEdit === false) {
+    if (isInvitedMember) {
+      await TokenAccessHandler.promises.removeReadAndWriteUserFromProject(
+        userId,
+        projectId
+      )
+    } else {
+      await ProjectAuditLogHandler.promises.addEntry(
+        projectId,
+        'readonly-via-sharing-updates',
+        userId,
+        req.ip
+      )
+      await TokenAccessHandler.promises.moveReadAndWriteUserToReadOnly(
+        userId,
+        projectId
+      )
+    }
+    return res.sendStatus(204)
+  }
   const pendingEditor =
     !(await LimitationsManager.promises.canAcceptEditCollaboratorInvite(
       project._id

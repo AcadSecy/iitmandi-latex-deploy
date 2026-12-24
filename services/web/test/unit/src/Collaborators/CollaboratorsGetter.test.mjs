@@ -69,9 +69,14 @@ describe('CollaboratorsGetter', function () {
     ctx.ProjectEditorHandler = {
       buildUserModelView: sinon.stub(),
     }
+    ctx.Settings = {}
 
     vi.doMock('@overleaf/metrics', () => ({
       default: { inc: sinon.stub() },
+    }))
+
+    vi.doMock('@overleaf/settings', () => ({
+      default: ctx.Settings,
     }))
 
     vi.doMock('mongodb-legacy', () => ({
@@ -275,6 +280,30 @@ describe('CollaboratorsGetter', function () {
         )
 
       expect(level).to.equal('review')
+    })
+
+    it('should downgrade read-write token members to readOnly when share links cannot edit', async function (ctx) {
+      ctx.Settings.shareLinksCanEdit = false
+
+      const level =
+        await ctx.CollaboratorsGetter.promises.getMemberIdPrivilegeLevel(
+          ctx.readWriteTokenRef,
+          ctx.project._id
+        )
+      expect(level).to.equal('readOnly')
+
+      const projectAccess =
+        await ctx.CollaboratorsGetter.promises.getProjectAccess(ctx.project._id)
+      expect(
+        projectAccess.isUserReadWriteTokenMember(ctx.readWriteTokenRef)
+      ).to.equal(false)
+
+      const isReadWriteToken =
+        await ctx.CollaboratorsGetter.promises.userIsReadWriteTokenMember(
+          ctx.readWriteTokenRef,
+          ctx.project._id
+        )
+      expect(isReadWriteToken).to.equal(false)
     })
   })
 
