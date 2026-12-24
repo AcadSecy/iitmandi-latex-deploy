@@ -10,6 +10,7 @@ import {
   Extension,
   StateField,
   StateEffect,
+  Transaction,
   TransactionSpec,
   EditorSelection,
   Prec,
@@ -66,8 +67,16 @@ export const contextMenuStateField = StateField.define<ContextMenuState>({
       return next
     }
 
-    // Close menu on document changes
     if (tr.docChanged && field.tooltip) {
+      // Somebody else's change moves the menu, or nobody could use it while
+      // a co-author is typing
+      if (tr.annotation(Transaction.remote)) {
+        const { tooltip } = field
+        const pos = tr.changes.mapPos(tooltip.pos)
+        return { ...field, tooltip: { ...tooltip, pos } }
+      }
+
+      // Close menu on other document changes
       return { tooltip: null, mousePosition: null }
     }
 
