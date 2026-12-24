@@ -1,12 +1,13 @@
 import { Completion, pickedCompletion } from '@codemirror/autocomplete'
 import { isolateHistory } from '@codemirror/commands'
 import {
+  ChangeSet,
   EditorState,
   StateEffect,
   Transaction,
   TransactionSpec,
 } from '@codemirror/state'
-import { EditorView, ViewPlugin } from '@codemirror/view'
+import { EditorView, ViewPlugin, ViewUpdate } from '@codemirror/view'
 import { isVisual } from '@/features/source-editor/extensions/visual/visual'
 
 export type InsertionTarget = {
@@ -21,12 +22,32 @@ export type ModalInsertion = {
   cancel(): void
 }
 
-const lifecycle = ViewPlugin.define(() => ({
-  alive: true,
+// While a modal is open, collects what other people change in the document. Any
+// other change, such as an undo, makes the modal stale.
+const isOwnEdit = (transaction: Transaction) =>
+  transaction.docChanged && !transaction.annotation(Transaction.remote)
+
+class ModalTracker {
+  alive = true
+  open = new Map<ModalInsertion, ChangeSet>()
+
+  update(update: ViewUpdate) {
+    if (!update.docChanged) return
+    if (update.transactions.some(isOwnEdit)) {
+      this.open.clear()
+      return
+    }
+    for (const [modal, changes] of this.open) {
+      this.open.set(modal, changes.compose(update.changes))
+    }
+  }
+
   destroy() {
     this.alive = false
-  },
-}))
+  }
+}
+
+const modalTracker = ViewPlugin.fromClass(ModalTracker)
 
 // Run an existing command against the state with the query removed, then
 // dispatch its composed changes, snippet effects and selection just once.
@@ -70,33 +91,37 @@ export function replaceQuery(
 
 // A modal confirms the same input event even when the user takes longer than
 // the normal history delay. Keep its event time and isolate it after confirmation.
-// Reject stale targets so sharing/mode changes, undo or concurrent edits cannot
-// apply a modal at obsolete positions or overwrite a new editor selection.
+// What other people type in the meantime moves the insertion to its new place.
+// Reject stale targets so sharing/mode changes cannot apply a modal where it was
+// not meant to go, or overwrite a new editor selection.
+// Without an `opening` transaction, the insertion is an undo step of its own.
 export function modalInsertion(
   view: EditorView,
-  opening: Transaction
+  opening?: Transaction
 ): ModalInsertion {
-  if (!view.plugin(lifecycle)) {
-    view.dispatch({ effects: StateEffect.appendConfig.of(lifecycle) })
+  if (!view.plugin(modalTracker)) {
+    view.dispatch({ effects: StateEffect.appendConfig.of(modalTracker) })
   }
-  const lifetime = view.plugin(lifecycle)!
+  const tracker = view.plugin(modalTracker)!
   const snapshot = view.state
-  const time = opening.annotation(Transaction.time)!
+  const time = opening?.annotation(Transaction.time)
   let used = false
   const apply: ModalInsertion = insert => {
+    const others = tracker.open.get(apply)
     if (
       used ||
-      !lifetime.alive ||
+      !others ||
+      !tracker.alive ||
       view.state.readOnly ||
-      isVisual(view) ||
+      (opening && isVisual(view)) ||
       view.composing ||
       view.compositionStarted ||
-      !view.state.doc.eq(snapshot.doc) ||
-      !view.state.selection.eq(snapshot.selection)
+      !view.state.selection.eq(snapshot.selection.map(others))
     ) {
       return
     }
     used = true
+    tracker.open.delete(apply)
     insert({
       state: snapshot,
       dispatch(
@@ -106,24 +131,27 @@ export function modalInsertion(
         const transaction =
           first instanceof Transaction ? first : snapshot.update(first, ...rest)
         const completion = transaction.annotation(pickedCompletion)
+        const othersAfter = others.map(transaction.changes, true)
         view.dispatch({
-          changes: transaction.changes,
-          selection: transaction.newSelection,
-          effects: transaction.effects,
+          changes: transaction.changes.map(others),
+          selection: transaction.newSelection.map(othersAfter),
+          effects: StateEffect.mapEffects(transaction.effects, othersAfter),
           scrollIntoView: transaction.scrollIntoView,
           annotations: [
             ...(completion ? [pickedCompletion.of(completion)] : []),
-            Transaction.time.of(time),
-            isolateHistory.of('after'),
+            ...(time === undefined ? [] : [Transaction.time.of(time)]),
+            isolateHistory.of(opening ? 'after' : 'full'),
           ],
         })
       },
     })
   }
   apply.cancel = () => {
-    if (used || !lifetime.alive) return
+    if (used || !tracker.alive) return
     used = true
-    view.dispatch({ annotations: isolateHistory.of('after') })
+    tracker.open.delete(apply)
+    if (opening) view.dispatch({ annotations: isolateHistory.of('after') })
   }
+  tracker.open.set(apply, ChangeSet.empty(snapshot.doc.length))
   return apply
 }

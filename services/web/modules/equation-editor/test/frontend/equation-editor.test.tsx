@@ -337,7 +337,7 @@ describe('equation editor slash entry', function () {
     expect(view.state.doc.toString()).to.equal('before\n\\[x^2\\]\nafter')
   })
 
-  it('writes nothing when the document changed while the editor was open', function () {
+  it('writes in the right place when somebody else typed while the editor was open', function () {
     window.addEventListener('equation-editor:available', available)
     view = new EditorView({ state: cursorState('/equ', 4, 4, history()) })
     apply(t('equation_editor'))
@@ -349,8 +349,8 @@ describe('equation editor slash entry', function () {
         Transaction.addToHistory.of(false),
       ],
     })
-    expect(applyEquation(view, session, 'x', 'display')).to.be.false
-    expect(view.state.doc.toString()).to.equal('remote')
+    expect(applyEquation(view, session, 'x', 'display')).to.be.true
+    expect(view.state.doc.toString()).to.match(/^remote\s*\\\[x\\\]$/)
   })
 })
 

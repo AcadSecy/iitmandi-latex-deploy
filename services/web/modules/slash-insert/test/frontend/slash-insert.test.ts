@@ -700,17 +700,6 @@ describe('slash insertion transactions', function () {
     ],
     ['Visual mode', (view: EditorView) => view.dispatch(setVisual(true))],
     [
-      'concurrent editing',
-      (view: EditorView) =>
-        view.dispatch({
-          changes: { from: 0, insert: 'remote' },
-          annotations: [
-            Transaction.remote.of(true),
-            Transaction.addToHistory.of(false),
-          ],
-        }),
-    ],
-    [
       'a new selection',
       (view: EditorView) => view.dispatch({ selection: { anchor: 0 } }),
     ],
@@ -749,6 +738,52 @@ describe('slash insertion transactions', function () {
       }
     })
   }
+
+  const remote = (from: number, to: number, insert: string) => ({
+    changes: { from, to, insert },
+    annotations: [
+      Transaction.remote.of(true),
+      Transaction.addToHistory.of(false),
+    ],
+  })
+
+  it('moves a Figure confirmation with the edits of other people', function () {
+    view = new EditorView({
+      state: cursorState('before\n/Figure\nafter', 14, [
+        history(),
+        editable(),
+        visual('main.tex', false),
+      ]),
+    })
+    view.dispatch(setEditable(true))
+    let detail: any
+    const listener = (event: Event) => {
+      detail = (event as CustomEvent).detail
+    }
+    window.addEventListener('figure-modal:open', listener)
+    try {
+      applyOption(view, 'Figure')
+      view.dispatch(remote(0, 3, 'typed above '))
+      view.dispatch(remote(view.state.doc.length, view.state.doc.length, '!'))
+      detail.insert(({ state, dispatch }: any) => {
+        const { from } = state.selection.main
+        dispatch({
+          changes: { from, insert: 'FIGURE' },
+          selection: { anchor: from + 3 },
+        })
+      })
+      expect(view.state.doc.toString()).to.equal(
+        'typed above ore\nFIGURE\nafter!'
+      )
+      expect(view.state.selection.main.head).to.equal(19)
+      undo(view)
+      expect(view.state.doc.toString()).to.equal(
+        'typed above ore\n/Figure\nafter!'
+      )
+    } finally {
+      window.removeEventListener('figure-modal:open', listener)
+    }
+  })
 
   function renderPicker() {
     // jsdom has no layout, and the picker only renders the visible rows
@@ -868,6 +903,24 @@ describe('slash insertion transactions', function () {
     await screen.findByText('Sample reference')
     fireEvent.click(screen.getByRole('button', { name: 'Replace' }))
     expect(view.state.doc.toString()).to.equal(doc)
+  })
+
+  it('puts a citation in its place when somebody typed above while the picker was open', async function () {
+    const doc = 'First line.\n\\cite{other}.'
+    view = new EditorView({ state: cursorState(doc, 23, history()) })
+    const screen = renderPicker()
+    act(() => openCitationPicker())
+    const option = await screen.findByText('Sample reference')
+    act(() => view.dispatch(remote(0, 5, 'A new first')))
+    fireEvent.click(option)
+    fireEvent.click(screen.getByRole('button', { name: 'Insert' }))
+    expect(view.state.doc.toString()).to.equal(
+      'A new first line.\n\\cite{other, sample2026}.'
+    )
+    undo(view)
+    expect(view.state.doc.toString()).to.equal(
+      'A new first line.\n\\cite{other}.'
+    )
   })
 
   it('leaves the document alone when the toolbar picker is cancelled', async function () {
