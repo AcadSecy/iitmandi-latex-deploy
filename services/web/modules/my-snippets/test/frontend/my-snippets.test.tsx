@@ -87,10 +87,11 @@ const selected = (view: EditorView) => {
 }
 
 describe('snippet templates', function () {
-  it('keeps tab stops and makes every brace literal', function () {
-    expect(toSnippetTemplate('\\caption{${1:caption}} \\{x\\} #{y}')).to.equal(
-      '\\caption\\{${1:caption}\\} \\\\{x\\\\} #\\{y\\}${}'
-    )
+  it('keeps tab stops and hides every other brace', function () {
+    const template = toSnippetTemplate('\\caption{${1:caption}} \\{x\\} #{y}')
+    expect(
+      template.replaceAll('\ufdd0', '<').replaceAll('\ufdd1', '>')
+    ).to.equal('\\caption<${1:caption}> \\<x\\> #<y>${}')
   })
 
   it('adds no tab stop to a body without any', function () {
@@ -104,6 +105,23 @@ describe('snippet templates', function () {
       '\\textbf{word} and \\{braces\\} and $x$'
     )
     expect(selected(view)).to.equal('word')
+    view.destroy()
+  })
+
+  it('selects each tab stop in a line with many braces', function () {
+    const view = createView('')
+    insertUserSnippet(
+      view,
+      '\\newcommand{\\x}[1]{\\frac{${1:num}}{${2:den}}}{{}} \\{${3:end}\\}'
+    )
+    expect(view.state.doc.toString()).to.equal(
+      '\\newcommand{\\x}[1]{\\frac{num}{den}}{{}} \\{end\\}'
+    )
+    expect(selected(view)).to.equal('num')
+    nextSnippetField(view)
+    expect(selected(view)).to.equal('den')
+    nextSnippetField(view)
+    expect(selected(view)).to.equal('end')
     view.destroy()
   })
 
