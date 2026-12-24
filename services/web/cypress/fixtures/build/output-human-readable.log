@@ -16,6 +16,7 @@ LaTeX Warning: Reference `section1' on page 1 undefined on input line 13.
 {/usr/local/texlive/2020/texmf-var/fonts/map/pdftex/updmap/pdftex.map}] (/compi
 le/output.aux)
 
+(./output.bbl)
 LaTeX Warning: There were undefined references.
 
  )
