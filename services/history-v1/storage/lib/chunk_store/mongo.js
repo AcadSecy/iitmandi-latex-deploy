@@ -483,12 +483,41 @@ async function getOldChunksBatch(count, minAgeSecs) {
         projectId: record.projectId.toString(),
       }))
 
-    for await (const record of cursor) {
-      batch.push(record)
-      count -= 1
+    let records = await cursor.toArray()
+    if (state === 'pending') {
+      records = await claimPendingChunks(records, maxUpdatedAt)
     }
+    batch.push(...records)
+    count -= records.length
   }
   return batch
+}
+
+/**
+ * Mark old pending chunks as deleted, before their files are removed.
+ *
+ * Until then a pending chunk can still become the active one, for example when
+ * a save was held up for long or the clock was set forward. This matches only
+ * chunks that are still pending, and activateChunk() does not take deleted
+ * ones. So either the chunk is used or its file is removed, never both.
+ */
+async function claimPendingChunks(chunks, maxUpdatedAt) {
+  if (chunks.length === 0) {
+    return []
+  }
+  const ids = chunks.map(chunk => new ObjectId(chunk.chunkId))
+  await mongodb.chunks.updateMany(
+    { _id: { $in: ids }, state: 'pending', updatedAt: { $lt: maxUpdatedAt } },
+    { $set: { state: 'deleted' } }
+  )
+  const claimedIds = await mongodb.chunks
+    .find(
+      { _id: { $in: ids }, state: 'deleted', updatedAt: { $lt: maxUpdatedAt } },
+      { projection: { _id: 1 } }
+    )
+    .map(record => record._id.toString())
+    .toArray()
+  return chunks.filter(chunk => claimedIds.includes(chunk.chunkId))
 }
 
 /**

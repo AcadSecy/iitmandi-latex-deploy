@@ -278,6 +278,10 @@ jobs:
           # The nightly clean-up of replaced project history runs in this image
           docker exec iitmandi-latex /overleaf/cron/project-history-delete-replaced.sh | tee "$RUNNER_TEMP/history-clean-up.txt"
           grep -q '^Deleted [0-9]* old chunks' "$RUNNER_TEMP/history-clean-up.txt"
+          # Which files it removes, and which it must never touch
+          docker exec -i iitmandi-latex bash -c 'source /etc/container_environment.sh; source /etc/overleaf/env.sh
+            export NODE_CONFIG_DIR=/overleaf/services/history-v1/config
+            cd /overleaf/services/history-v1 && /sbin/setuser www-data node -' < history-clean-up-test/check.js
 
       - name: Container logs
         if: failure() && steps.boot.outcome == 'failure'
