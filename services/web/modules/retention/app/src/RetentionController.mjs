@@ -18,10 +18,13 @@ async function noteTrashed(req, res, next) {
 }
 
 async function noteRestored(req, res, next) {
-  try {
-    await Retention.recordRestored(req.params.project_id)
-  } catch (err) {
-    logger.warn({ err }, 'could not note that a project left the trash')
+  const userId = SessionManager.getLoggedInUserId(req.session)
+  if (userId) {
+    try {
+      await Retention.recordRestored(req.params.project_id, userId)
+    } catch (err) {
+      logger.warn({ err }, 'could not note that a project left the trash')
+    }
   }
   next()
 }
