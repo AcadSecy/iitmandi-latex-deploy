@@ -545,6 +545,7 @@ jobs:
           modules/iitmandi-templates/test/unit/src
           modules/template-gallery/test/unit
           modules/track-changes/test/unit
+          modules/project-inspection/test/unit
           modules/github-sync/test/unit
           test/unit/src/Email
           test/unit/src/Editor/EditorController.test.mjs

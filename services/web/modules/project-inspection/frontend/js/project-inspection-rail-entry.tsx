@@ -5,9 +5,7 @@ import type { RailElement } from '@/features/ide-react/util/rail-types'
 import type { RailTabKey } from '@/features/ide-react/context/rail-context'
 import ProjectInspectionPanel from './components/project-inspection-panel'
 
-const { enableProjectInspection } = getMeta('ol-ExposedSettings') as {
-  enableProjectInspection: bool
-}
+const { enableProjectInspection } = getMeta('ol-ExposedSettings')
 
 const ProjectInspectionIcon: RailElement['icon'] = ({ open, title }) => (
   <FileMagnifyingGlass

@@ -840,7 +840,7 @@ function ProjectInspectionPanel() {
       } catch (error) {
         if (!controller.signal.aborted) {
           debugConsole.error(error)
-          setError(getErrorMessage(error, t))
+          setError(String(getErrorMessage(error, t)))
         }
       } finally {
         if (!controller.signal.aborted) setLoading(false)
