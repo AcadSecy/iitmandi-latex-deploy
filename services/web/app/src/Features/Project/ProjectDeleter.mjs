@@ -17,6 +17,7 @@ import TagsHandler from '../Tags/TagsHandler.mjs'
 import ProjectDetailsHandler from './ProjectDetailsHandler.mjs'
 import CollaboratorsHandler from '../Collaborators/CollaboratorsHandler.mjs'
 import CollaboratorsGetter from '../Collaborators/CollaboratorsGetter.mjs'
+import CollaboratorsInviteHandler from '../Collaborators/CollaboratorsInviteHandler.mjs'
 import DocstoreManager from '../Docstore/DocstoreManager.mjs'
 import EditorRealTimeController from '../Editor/EditorRealTimeController.mjs'
 import HistoryManager from '../History/HistoryManager.mjs'
@@ -244,7 +245,11 @@ async function deleteProject(projectId, options = {}) {
           )
         })
     }
-
+    CollaboratorsInviteHandler.promises
+      .cancelInviteNotifications(projectId)
+      .catch(err => {
+        logger.err({ err, projectId }, 'failed to cancel invite notifications')
+      })
 
     const deleterData = {
       deletedAt: new Date(),
@@ -288,7 +293,10 @@ async function deleteProject(projectId, options = {}) {
       { projectId, userId: project.owner_ref },
       'successfully deleted project'
     )
-    return { deletedAt: deleterData.deletedAt, deleterId: deleterData.deleterId }
+    return {
+      deletedAt: deleterData.deletedAt,
+      deleterId: deleterData.deleterId,
+    }
   } catch (err) {
     logger.warn({ err }, 'problem deleting project')
     throw err

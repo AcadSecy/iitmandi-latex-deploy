@@ -459,6 +459,30 @@ describe('CollaboratorsInviteHandler', function () {
     })
   })
 
+  describe('cancelInviteNotifications', function () {
+    it('marks the notice of every open invitation as read', async function (ctx) {
+      const ids = [new ObjectId(), new ObjectId()]
+      ctx.CollaboratorsInviteGetter.promises.getAllInvites
+        .withArgs(ctx.projectId)
+        .resolves(ids.map(_id => ({ _id })))
+      const read = sinon.stub().resolves()
+      ctx.NotificationsBuilder.promises.projectInvite = sinon
+        .stub()
+        .returns({ read })
+
+      await ctx.CollaboratorsInviteHandler.promises.cancelInviteNotifications(
+        ctx.projectId
+      )
+
+      expect(
+        ctx.NotificationsBuilder.promises.projectInvite.args.map(
+          ([invite]) => invite._id
+        )
+      ).to.deep.equal(ids)
+      expect(read.callCount).to.equal(2)
+    })
+  })
+
   describe('generateNewInvite', function () {
     beforeEach(function (ctx) {
       ctx.fakeInviteToProjectObject = {
