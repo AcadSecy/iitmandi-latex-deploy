@@ -6,7 +6,7 @@
 ARG OVERLEAF_BASE_TAG=sharelatex/sharelatex-base:latest
 FROM $OVERLEAF_BASE_TAG
 
-# Handwriting reader: its model and Python packages (about 260 MB)
+# Handwriting reader: its model and Python packages (about 290 MB)
 # ----------------------------------------------------------------
 COPY services/web/modules/handwriting-input/recognizer/install.sh /tmp/install-handwriting.sh
 RUN /tmp/install-handwriting.sh /opt/handwriting && rm /tmp/install-handwriting.sh

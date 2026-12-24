@@ -325,7 +325,7 @@ pixels of the part of a photo that the user picked, to a reader inside the app
 container (`server-ce/runit/handwriting-overleaf`, port 3067, this container
 only). Nothing leaves the server, no image file is opened on it, and the
 drawings are neither stored nor logged. The image already holds the model and
-its packages, about 260 MB in `/opt/handwriting`; nothing is downloaded when it
+its packages, about 290 MB in `/opt/handwriting`; nothing is downloaded when it
 starts. What it can and cannot read:
 [`doc/testing/math-recognition-131.md`](../../doc/testing/math-recognition-131.md).
 

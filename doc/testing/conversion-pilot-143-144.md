@@ -27,12 +27,13 @@ Turn it on only with an image that has `services/clsi/app/js/PdfToLatexSandbox.j
 | Scan or photo of a printed page, English or Hindi | Text by Tesseract. Pages that are tilted, turned, dim, unevenly lit, on a dark table at an angle, or small are straightened first. Words and formulas it is not sure of stand in the line as they are in the original. Tables and formulas are shown as in the original |
 | PDF from Word | As above. Formulas from its equation editor too: the heights of brackets, sums and roots are read from the embedded font (`outlines.py`) |
 | Hindi PDF | Read from a picture of the page, as Devanagari in PDFs is seldom stored in reading order. The draft uses XeLaTeX, which its first line selects |
-| Page that cannot be read, such as handwriting | The page as a picture, with a note |
+| Handwritten page in English | Lines of text as paragraphs, formulas inside them and on their own as LaTeX, drawings as in the original. Lines it is not sure of stand in the draft as pictures. A note asks to check every word |
+| Page that cannot be read, such as handwriting in Hindi | The page as a picture, with a note |
 | Protected, damaged, too long or too large file | Refused with its reason; nothing is kept |
 
 What it does not do:
 
-- **Handwriting** is not read. `worker/convert.py` calls an optional `worker/handwriting.py` when it is there.
+- **Handwriting** is read by `worker/handwriting.py`, in English only, and always needs checking. On six pages by five writers (two exam answers, four text samples, 372 words) 81% of the words came out right, and 77% of them after ruled lines and shadows were added. The word list was tuned on the same pages, so expect somewhat less. On pages made up of real handwritten formulas (72 formulas) 54% became the right LaTeX, 10% wrong LaTeX, 3% text, and a third stayed pictures. Hindi, Tamil and Telugu handwriting stays a picture: no free reader for it was found that works here.
 - **Formulas in scans** stay pictures. So do tables in scans, because one wrong digit is easy to miss.
 - **Slides** come out mostly as pictures, because their text stands inside drawings.
 - **Tables without lines**, and cells that span rows or columns, may come out as text or as a picture.

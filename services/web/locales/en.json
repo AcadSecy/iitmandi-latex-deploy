@@ -686,7 +686,7 @@
   "conversion_pilot_review_intro": "Compare the draft with the original and correct it. The notes under each page say what to check, and the draft has the same notes as comments. Cancel discards the draft and the file.",
   "conversion_pilot_title": "Convert a PDF to LaTeX (pilot)",
   "conversion_pilot_uploading": "Sending __name__…",
-  "conversion_pilot_what_to_expect": "Headings, text, lists, tables and formulas become LaTeX. Figures, and formulas that could not be read with certainty, are shown as in the original. Handwriting is not read.",
+  "conversion_pilot_what_to_expect": "Headings, text, lists, tables and formulas become LaTeX. Figures, and formulas that could not be read with certainty, are shown as in the original. Handwriting in English is read too, but about one word in five and one formula in four comes out wrong, so compare it with the original.",
   "convert_to_table": "Convert to table",
   "cookie_banner": "Cookie banner",
   "cookie_banner_info": "We use cookies to improve your experience on our site, for analytics, and to support marketing, which may involve the sharing of data. You can find out more in our <0>cookie policy</0>.",

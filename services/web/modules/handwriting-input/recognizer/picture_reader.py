@@ -148,8 +148,8 @@ def picture_glyph_height(mask):
     return float(np.median(sizes)) if sizes else None
 
 
-def fit(ink):
-    """An ink map as the model's image, and the width in use; None when nothing is written."""
+def fit(ink, widest=BUCKETS[-1]):
+    """An ink map as the model's image, at most `widest` wide, and the width in use; None when nothing is written."""
     mask = ink > 0.25
     rows, cols = np.flatnonzero(mask.any(axis=1)), np.flatnonzero(mask.any(axis=0))
     if not len(rows):
@@ -157,7 +157,7 @@ def fit(ink):
     ink = ink[max(0, rows[0] - 2):rows[-1] + 3, max(0, cols[0] - 2):cols[-1] + 3]
     h, w = ink.shape
     glyph = picture_glyph_height(ink > 0.25)
-    scale = min((HEIGHT - 2 * MARGIN) / h, (BUCKETS[-1] - 2 * MARGIN) / w, *([GLYPH / max(glyph, 1.0)] if glyph else []))
+    scale = min((HEIGHT - 2 * MARGIN) / h, (widest - 2 * MARGIN) / w, *([GLYPH / max(glyph, 1.0)] if glyph else []))
     to = max(1, round(w * scale)), max(1, round(h * scale))
     part = np.asarray(Image.fromarray(np.rint(ink * 255).astype(np.uint8)).resize(to, Image.Resampling.LANCZOS)).copy()
     part[part < 6] = 0
@@ -173,6 +173,8 @@ def fit(ink):
 class PictureReader(Reader):
     """A Reader that also takes pictures: `picture(grey array)` answers as `strokes` does."""
 
+    widest = BUCKETS[-1]  # a wide picture costs memory: 350 MB for this width, 120 MB for 1024
+
     def picture(self, gray, seconds=6):
         """Reads a grey picture (rows of 0 to 255) of a formula, or of a few lines of working."""
         ink = ink_of(gray)
@@ -182,5 +184,5 @@ class PictureReader(Reader):
         return self.lines(self.ink(ink), picture_rows(ink), lambda some: self.ink(np.concatenate(some)), seconds)
 
     def ink(self, ink):
-        fitted = fit(ink)
+        fitted = fit(ink, self.widest)
         return NOTHING if fitted is None else self.decode(self.encode(*fitted, None))

@@ -431,6 +431,7 @@ jobs:
       - name: Conversion pilot worker tests (damaged and hostile files, page routing)
         run: |
           /usr/bin/python3 services/web/modules/conversion-pilot/worker/test_convert.py
+          /usr/bin/python3 services/web/modules/conversion-pilot/worker/test_handwriting.py
           python3 doc/testing/fixtures/page-routing-132-test.py
 
       - name: Handwriting reader tests (lines, crossed-out ink, service)

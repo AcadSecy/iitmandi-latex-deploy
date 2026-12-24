@@ -375,7 +375,7 @@ describe('<ConversionModal/>', function () {
   it('says what to expect and what the limits are', function () {
     renderModal()
     screen.getByText(/from a PDF, a scan or a photo/)
-    screen.getByText(/Handwriting is not read/)
+    screen.getByText(/Handwriting in English is read too/)
     screen.getByText(/up to 1\.5 MB and 10 pages/)
   })
 
