@@ -15,7 +15,7 @@ import {
 } from './ArchiveErrors.mjs'
 import FileTypeManager from './FileTypeManager.mjs'
 
-const MAX_UNCOMPRESSED_BYTES = 6 *  Settings.maxUploadSize // 300MB (by default)
+const MAX_UNCOMPRESSED_BYTES = 6 * Settings.maxUploadSize // 300MB (by default)
 
 /**
  * Check if a zip entry's file path is safe and return the destination path.
@@ -82,7 +82,7 @@ function _isZipTooLarge(source) {
 
       let totalSizeInBytes = null
       let projectEntryCount = 0
-      zipfile.on('error', err => done(err))
+      zipfile.on('error', err => done(new InvalidZipFileError().withCause(err)))
 
       // read all the entries
       zipfile.readEntry()
