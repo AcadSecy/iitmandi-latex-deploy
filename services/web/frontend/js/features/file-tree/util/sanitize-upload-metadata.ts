@@ -1,11 +1,13 @@
 export function sanitizeUploadMetadata(name: string, relativePath?: string) {
-  const sanitizedName = name.trim()
+  // macOS can split a letter such as "é" into two characters, and then
+  // \includegraphics{résumé} does not find the file
+  const sanitizedName = name.trim().normalize('NFC')
 
   if (!relativePath || relativePath === 'null') {
     return { name: sanitizedName, relativePath }
   }
 
-  const trimmedPath = relativePath.trim()
+  const trimmedPath = relativePath.trim().normalize('NFC')
   const isAbsolute = trimmedPath.startsWith('/')
   const segments: string[] = []
 

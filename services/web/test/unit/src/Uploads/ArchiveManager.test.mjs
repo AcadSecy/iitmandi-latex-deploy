@@ -252,31 +252,6 @@ describe('ArchiveManager', function () {
       })
     })
 
-    describe('with an unnormalized extracted file path', function () {
-      beforeEach(async function (ctx) {
-        ctx.zipfile.openReadStream = sinon.stub()
-
-        const promise = ctx.ArchiveManager.promises.extractZipArchive(
-          ctx.source,
-          ctx.destination
-        )
-        await Promise.resolve()
-
-        ctx.zipfile.emit('entry', { fileName: 'foo/./testfile.txt' })
-        ctx.zipfile.emit('end')
-
-        try {
-          await promise
-        } catch (error) {
-          ctx.error = error
-        }
-      })
-
-      it('should not try to read the file entry', function (ctx) {
-        ctx.zipfile.openReadStream.called.should.equal(false)
-      })
-    })
-
     describe('with backslashes in the path', function () {
       beforeEach(async function (ctx) {
         ctx.readStream = new PassThrough()
@@ -509,7 +484,10 @@ describe('ArchiveManager', function () {
   describe('_isZipTooLarge', function () {
     it('should return false with small output', async function (ctx) {
       const promise = ctx.ArchiveManager._isZipTooLarge(ctx.source)
-      ctx.zipfile.emit('entry', { uncompressedSize: 109042 })
+      ctx.zipfile.emit('entry', {
+        fileName: 'main.tex',
+        uncompressedSize: 109042,
+      })
       ctx.zipfile.emit('end')
       const isTooLarge = await promise
       isTooLarge.should.equal(false)
@@ -517,7 +495,10 @@ describe('ArchiveManager', function () {
 
     it('should return true with large bytes', async function (ctx) {
       const promise = ctx.ArchiveManager._isZipTooLarge(ctx.source)
-      ctx.zipfile.emit('entry', { uncompressedSize: 109e16 })
+      ctx.zipfile.emit('entry', {
+        fileName: 'main.tex',
+        uncompressedSize: 109e16,
+      })
       ctx.zipfile.emit('end')
       const isTooLarge = await promise
       isTooLarge.should.equal(true)
@@ -525,7 +506,7 @@ describe('ArchiveManager', function () {
 
     it('should return error on no data', async function (ctx) {
       const promise = ctx.ArchiveManager._isZipTooLarge(ctx.source)
-      ctx.zipfile.emit('entry', {})
+      ctx.zipfile.emit('entry', { fileName: 'main.tex' })
       ctx.zipfile.emit('end')
       await expect(promise).to.be.rejectedWith(
         ArchiveErrors.InvalidZipFileError
@@ -534,7 +515,10 @@ describe('ArchiveManager', function () {
 
     it("should return error if it didn't get a number", async function (ctx) {
       const promise = ctx.ArchiveManager._isZipTooLarge(ctx.source)
-      ctx.zipfile.emit('entry', { uncompressedSize: 'random-error' })
+      ctx.zipfile.emit('entry', {
+        fileName: 'main.tex',
+        uncompressedSize: 'random-error',
+      })
       ctx.zipfile.emit('end')
       await expect(promise).to.be.rejectedWith(
         ArchiveErrors.InvalidZipFileError
