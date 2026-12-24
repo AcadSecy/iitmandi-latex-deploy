@@ -338,6 +338,7 @@ jobs:
           test/unit/src/Errors/PageValidationErrors.test.mjs
           test/unit/src/Project/ProjectDetailsHandler.test.mjs
           test/unit/src/ServerAdmin/AdminController.test.mjs
+          test/unit/src/Templates/TemplatesManager.test.mjs
           test/unit/src/Uploads/ArchiveManager.test.mjs
           test/unit/src/Uploads/FileTypeManager.test.mjs
           test/unit/src/Uploads/ProjectUploadController.test.mjs

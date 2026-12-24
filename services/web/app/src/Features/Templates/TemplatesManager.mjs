@@ -45,9 +45,18 @@ const TemplatesManager = {
     }
 
     const zipUrl = `${settings.apis.filestore.url}/template/${templateId}/v/${templateVersionId}/zip`
-    const zipReq = await fetchStreamWithResponse(zipUrl, {
-      signal: AbortSignal.timeout(TIMEOUT),
-    })
+    let zipReq
+    try {
+      zipReq = await fetchStreamWithResponse(zipUrl, {
+        signal: AbortSignal.timeout(TIMEOUT),
+      })
+    } catch (err) {
+      if (err instanceof RequestFailedError && err.response.status === 404) {
+        // the page was opened before the template was deleted or replaced
+        throw new Errors.NotFoundError('template not found').withCause(err)
+      }
+      throw err
+    }
 
     const projectName = ProjectDetailsHandler.fixProjectName(templateName)
     const dumpPath = `${settings.path.dumpFolder}/${crypto.randomUUID()}_templates-manager`

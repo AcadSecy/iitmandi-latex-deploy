@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import sinon from 'sinon'
 import { RequestFailedError } from '@overleaf/fetch-utils'
 import { ReadableString } from '@overleaf/stream-utils'
@@ -114,6 +114,9 @@ describe('TemplatesManager', function () {
         siteUrl: (ctx.siteUrl = 'http://127.0.0.1:3000'),
         defaultLatexCompiler: 'pdflatex',
         apis: {
+          filestore: {
+            url: (ctx.filestoreUrl = 'http://filestore.example.com'),
+          },
           v1: {
             url: (ctx.v1Url = 'http://overleaf.com'),
             user: 'overleaf',
@@ -169,9 +172,9 @@ describe('TemplatesManager', function () {
         )
       })
 
-      it('should fetch zip from v1 based on template id', function (ctx) {
+      it('should fetch the zip of this version of the template', function (ctx) {
         ctx.FetchUtils.fetchStreamWithResponse.should.have.been.calledWith(
-          `${ctx.v1Url}/api/v1/overleaf/templates/${ctx.templateVersionId}`
+          `${ctx.filestoreUrl}/template/${ctx.templateId}/v/${ctx.templateVersionId}/zip`
         )
       })
 
@@ -185,8 +188,6 @@ describe('TemplatesManager', function () {
           ctx.templateName,
           ctx.dumpPath,
           {
-            fromV1TemplateId: ctx.templateId,
-            fromV1TemplateVersionId: ctx.templateVersionId,
             compiler: ctx.compiler,
             imageName: ctx.imageName,
             brandVariationId: ctx.brandVariationId,
@@ -203,6 +204,40 @@ describe('TemplatesManager', function () {
           ctx.project_id,
           ctx.mainFile
         )
+      })
+    })
+
+    describe('when the template is no longer there', function () {
+      async function open(ctx, status) {
+        ctx.FetchUtils.fetchStreamWithResponse.rejects(
+          new RequestFailedError('http://filestore', {}, { status })
+        )
+        try {
+          await ctx.TemplatesManager.createProjectFromV1Template(
+            ctx.brandVariationId,
+            ctx.compiler,
+            ctx.mainFile,
+            ctx.templateId,
+            ctx.templateName,
+            ctx.templateVersionId,
+            ctx.user_id,
+            ctx.imageName
+          )
+        } catch (err) {
+          return err
+        }
+      }
+
+      it('should say that it was not found and create no project', async function (ctx) {
+        const err = await open(ctx, 404)
+        expect(err.name).to.equal('NotFoundError')
+        ctx.ProjectUploadManager.promises.createProjectFromZipArchiveWithName
+          .should.not.have.been.called
+      })
+
+      it('should pass on any other failure as it is', async function (ctx) {
+        const err = await open(ctx, 500)
+        expect(err).to.be.instanceOf(RequestFailedError)
       })
     })
 
@@ -226,10 +261,8 @@ describe('TemplatesManager', function () {
           ctx.templateName,
           ctx.dumpPath,
           {
-            fromV1TemplateId: ctx.templateId,
-            fromV1TemplateVersionId: ctx.templateVersionId,
             compiler: 'pdflatex',
-            imageName: 'wl_texlive:2018.1',
+            imageName: null,
           }
         )
       })
