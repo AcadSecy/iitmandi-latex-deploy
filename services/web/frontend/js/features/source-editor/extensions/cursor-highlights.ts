@@ -1,9 +1,11 @@
 import {
+  EditorState,
   MapMode,
   RangeSet,
   RangeValue,
   StateEffect,
   StateField,
+  Text,
   Transaction,
   TransactionSpec,
 } from '@codemirror/state'
@@ -74,13 +76,54 @@ const cursorHighlightsTheme = EditorView.theme({
 class HighlightRangeValue extends RangeValue {
   mapMode = MapMode.Simple
 
-  constructor(public highlight: Highlight) {
+  constructor(
+    public highlight: Highlight,
+    /** Whether the document has the line and column of the cursor */
+    public isPlaced: boolean
+  ) {
     super()
   }
 
   eq(other: HighlightRangeValue) {
-    return other.highlight === this.highlight
+    return (
+      other.highlight === this.highlight && other.isPlaced === this.isPlaced
+    )
   }
+}
+
+const placeHighlight = (highlight: Highlight, doc: Text) => {
+  const { row, column } = highlight.cursor
+  const pos = findValidPosition(doc, row + 1, column)
+  const line = doc.lineAt(pos)
+  const isPlaced = line.number === row + 1 && pos - line.from === column
+  return new HighlightRangeValue(highlight, isPlaced).range(pos)
+}
+
+/**
+ * A collaborator's cursor can arrive before the text it belongs to. When that
+ * text is shorter, the position found for the cursor is after the end of the
+ * new document, and mapping it through the next change would throw an error:
+ * the editor would then refuse everything that is typed. So a cursor that is
+ * outside, or whose line is not there yet, is placed again after each change.
+ */
+const placeEarlyHighlights = (
+  highlights: RangeSet<HighlightRangeValue>,
+  doc: Text
+) => {
+  const early: HighlightRangeValue[] = []
+  const isEarly = (pos: number, value: HighlightRangeValue) =>
+    pos > doc.length || !value.isPlaced
+  highlights.between(0, Number.MAX_SAFE_INTEGER, (from, to, value) => {
+    if (isEarly(from, value)) early.push(value)
+  })
+  if (early.length === 0) {
+    return highlights
+  }
+  return highlights.update({
+    filter: (from, to, value) => !isEarly(from, value),
+    add: early.map(value => placeHighlight(value.highlight, doc)),
+    sort: true,
+  })
 }
 
 const cursorHighlightsState = StateField.define<RangeSet<HighlightRangeValue>>({
@@ -96,11 +139,7 @@ const cursorHighlightsState = StateField.define<RangeSet<HighlightRangeValue>>({
           // NOTE: other highlight types could be handled here
           if ('cursor' in highlight) {
             try {
-              const { row, column } = highlight.cursor
-              const pos = findValidPosition(tr.state.doc, row + 1, column)
-              highlightRanges.push(
-                new HighlightRangeValue(highlight).range(pos)
-              )
+              highlightRanges.push(placeHighlight(highlight, tr.newDoc))
             } catch (error) {
               // ignore invalid highlights
               debugConsole.debug('invalid highlight position', error)
@@ -112,13 +151,24 @@ const cursorHighlightsState = StateField.define<RangeSet<HighlightRangeValue>>({
       }
     }
 
-    if (tr.docChanged && !tr.annotation(Transaction.remote)) {
-      value = value.map(tr.changes)
+    if (tr.docChanged) {
+      value = tr.annotation(Transaction.remote)
+        ? placeEarlyHighlights(value, tr.newDoc)
+        : value.map(tr.changes)
     }
 
     return value
   },
 })
+
+/** Where the collaborators' cursors are drawn, from the start */
+export const cursorHighlightPositions = (state: EditorState) => {
+  const positions: number[] = []
+  state
+    .field(cursorHighlightsState)
+    .between(0, state.doc.length, from => void positions.push(from))
+  return positions
+}
 
 const cursorTooltip = (view: EditorView, pos: number): Tooltip | null => {
   const highlights: Highlight[] = []
