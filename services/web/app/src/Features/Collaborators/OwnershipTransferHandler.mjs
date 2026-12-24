@@ -230,16 +230,22 @@ async function _determinePrivilegeLevelForPreviousOwner(projectId) {
 
 async function _transferOwnership(projectId, previousOwnerId, newOwnerId) {
   AsyncLocalStorage.removeItem(`projectAccess:${projectId}`)
+  // Update project ownership, unless someone else handed the project over
+  // meanwhile: the person chosen here would lose their access
+  const { matchedCount } = await Project.updateOne(
+    { _id: projectId, owner_ref: previousOwnerId },
+    { $set: { owner_ref: newOwnerId } }
+  ).exec()
+  if (matchedCount === 0) {
+    throw new Errors.InvalidError(
+      'This project has just got another owner. Reload the page to see it.'
+    )
+  }
   // Remove new owner from collaborators list
   await CollaboratorsHandler.promises.removeUserFromProject(
     projectId,
     newOwnerId
   )
-  // Update project ownership
-  await Project.updateOne(
-    { _id: projectId },
-    { $set: { owner_ref: newOwnerId } }
-  ).exec()
 }
 
 async function _sendEmails(project, previousOwner, newOwner) {
