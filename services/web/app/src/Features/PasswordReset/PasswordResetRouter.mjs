@@ -9,11 +9,24 @@ const rateLimiter = new RateLimiter('password_reset_rate_limit', {
   duration: 60,
 })
 
+// For everyone together, when they all come from the address of one proxy.
+const sharedAddressRateLimiter = new RateLimiter(
+  'password_reset_shared_address',
+  { points: 300, duration: 60 }
+)
+
 export default {
   apply(webRouter) {
-    const rateLimit = RateLimiterMiddleware.rateLimit(rateLimiter, {
-      ipOnly: true,
-    })
+    const rateLimit = RateLimiterMiddleware.everyoneSharesOneAddress()
+      ? [
+          RateLimiterMiddleware.rateLimit(sharedAddressRateLimiter, {
+            ipOnly: true,
+          }),
+          RateLimiterMiddleware.rateLimit(rateLimiter, {
+            getUserId: RateLimiterMiddleware.passwordPageKey,
+          }),
+        ]
+      : RateLimiterMiddleware.rateLimit(rateLimiter, { ipOnly: true })
 
     webRouter.get(
       '/user/password/reset',
