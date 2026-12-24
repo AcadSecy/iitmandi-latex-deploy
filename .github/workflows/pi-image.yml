@@ -275,6 +275,9 @@ jobs:
           PASSWORD="$PASSWORD" bash ../pi/create-admin.sh admin@iitmandi-latex.test
           python3 ../pi/smoke-test.py http://127.0.0.1:8080 admin@iitmandi-latex.test "$PASSWORD" \
             $(sed -n 1p "$RUNNER_TEMP/ldap-users.txt") $(sed -n 2p "$RUNNER_TEMP/ldap-users.txt")
+          # The nightly clean-up of replaced project history runs in this image
+          docker exec iitmandi-latex /overleaf/cron/project-history-delete-replaced.sh | tee "$RUNNER_TEMP/history-clean-up.txt"
+          grep -q '^Deleted [0-9]* old chunks' "$RUNNER_TEMP/history-clean-up.txt"
 
       - name: Container logs
         if: failure() && steps.boot.outcome == 'failure'
