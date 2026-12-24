@@ -16,6 +16,7 @@ import {
   HistoryOTShareDoc,
 } from '../../../../../types/share-doc'
 import { debugConsole } from '@/utils/debugging'
+import { DeleteOperation } from '../../../../../types/change'
 import { DocumentContainer } from '@/features/ide-react/editor/document-container'
 import {
   EditOperation,
@@ -154,6 +155,18 @@ export class EditorFacade extends EventEmitter {
 
   cmDelete(position: number, text: string, origin?: string) {
     this.cmChange({ from: position, to: position + text.length }, origin)
+  }
+
+  // Take out our copy of text that somebody else brought back first. It isn't
+  // an edit of the person, so their Undo skips it.
+  cmRemoveDoubleRestores(ops: DeleteOperation[]) {
+    this.view.dispatch({
+      changes: ops.map(({ p, d }) => ({ from: p, to: p + d.length })),
+      annotations: [
+        trackChangesAnnotation.of('reject'),
+        Transaction.addToHistory.of(false),
+      ],
+    })
   }
 
   attachShareJs(shareDoc: ShareDoc, maxDocLength?: number) {
