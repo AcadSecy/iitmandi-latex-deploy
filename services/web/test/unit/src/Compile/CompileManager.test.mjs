@@ -400,6 +400,98 @@ describe('CompileManager', function () {
       expect(ctx.ClsiManager.promises.sendRequest.callCount).to.equal(1)
     })
 
+    describe('when the browser goes away while the compile runs', function () {
+      let abortController
+
+      async function startAndLeave(ctx) {
+        abortController = new AbortController()
+        const compile = ctx.CompileManager.promises.compile(
+          'project-1',
+          'user-1',
+          {},
+          { signal: abortController.signal }
+        )
+        await vi.waitFor(() =>
+          expect(ctx.ClsiManager.promises.sendRequest.callCount).to.equal(1)
+        )
+        abortController.abort()
+        return compile
+      }
+
+      it('stops the compile, and the next one of the same user runs', async function (ctx) {
+        ctx.ClsiManager.promises.stopCompile.callsFake(async () =>
+          finishFirstCompile()
+        )
+        await startAndLeave(ctx)
+        expect(
+          ctx.ClsiManager.promises.stopCompile
+        ).to.have.been.calledOnceWith('project-1', 'user-1')
+        const next = await ctx.CompileManager.promises.compile(
+          'project-2',
+          'user-1',
+          {}
+        )
+        expect(next.status).to.equal('success')
+      })
+
+      it('stops it again when it had not started yet', async function (ctx) {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+        ctx.ClsiManager.promises.stopCompile
+          .onSecondCall()
+          .callsFake(async () => finishFirstCompile())
+        ctx.ClsiManager.promises.stopCompile.onFirstCall().rejects(new Error())
+        const compile = startAndLeave(ctx)
+        await vi.waitFor(() => expect(vi.getTimerCount()).to.be.above(0))
+        await vi.advanceTimersByTimeAsync(5000)
+        await compile
+        expect(ctx.ClsiManager.promises.stopCompile.callCount).to.equal(2)
+      })
+
+      it('leaves a finished compile alone', async function (ctx) {
+        abortController = new AbortController()
+        ctx.ClsiManager.promises.sendRequest
+          .onFirstCall()
+          .resolves({ status: 'success', outputFiles: [] })
+        await ctx.CompileManager.promises.compile(
+          'project-1',
+          'user-1',
+          {},
+          { signal: abortController.signal }
+        )
+        abortController.abort()
+        expect(ctx.ClsiManager.promises.stopCompile.called).to.equal(false)
+      })
+    })
+
+    it('stops the running compile when a second tab waits with one', async function (ctx) {
+      const first = ctx.CompileManager.promises.compile(
+        'project-1',
+        'user-1',
+        {}
+      )
+      await vi.waitFor(() =>
+        expect(ctx.ClsiManager.promises.sendRequest.callCount).to.equal(1)
+      )
+      const second = ctx.CompileManager.promises.compile(
+        'project-1',
+        'user-1',
+        {}
+      )
+      await vi.waitFor(() =>
+        expect(
+          ctx.CompileManager.getCompileQueueStatus('project-1', 'user-1').state
+        ).to.equal('waiting')
+      )
+      await ctx.CompileManager.promises.stopCompile('project-1', 'user-1')
+      expect((await second).status).to.equal('terminated')
+      expect(ctx.ClsiManager.promises.stopCompile).to.have.been.calledWith(
+        'project-1',
+        'user-1'
+      )
+      finishFirstCompile()
+      await first
+    })
+
     it('reports a busy server when a requested compile waits too long', async function (ctx) {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       const { first, second } = await startTwoCompiles(ctx)
@@ -540,8 +632,7 @@ describe('CompileManager', function () {
       )
       await vi.waitFor(() =>
         expect(
-          ctx.CompileManager.getCompileQueueStatus('project-1', 'user-1')
-            .paused
+          ctx.CompileManager.getCompileQueueStatus('project-1', 'user-1').paused
         ).to.equal(true)
       )
 
