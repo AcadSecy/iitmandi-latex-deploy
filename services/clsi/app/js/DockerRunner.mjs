@@ -245,7 +245,7 @@ const DockerRunner = {
       if (error != null) {
         return callback(error)
       }
-      output = _output
+      output = containerReturned ? { ..._output, ...output } : _output
       streamEnded = true
       callbackIfFinished()
     }
@@ -393,7 +393,12 @@ const DockerRunner = {
     // comes without a group unless ALLOWED_COMPILE_GROUPS is set, and its group
     // may have no settings: it then gets the ones of the standard group.
     const groupConfigs = Settings.clsi.docker.compileGroupConfig ?? {}
-    const override = groupConfigs[compileGroup] ?? groupConfigs.standard ?? {}
+    const override =
+      (compileGroup != null && Object.hasOwn(groupConfigs, compileGroup)
+        ? groupConfigs[compileGroup]
+        : undefined) ??
+      groupConfigs.standard ??
+      {}
     for (const key in override) {
       _.set(options, key, override[key])
     }

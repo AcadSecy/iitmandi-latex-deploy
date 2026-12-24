@@ -800,6 +800,25 @@ describe('CompileManager', () => {
           reason
         )
       })
+
+      it('clears the compile directory when a compile was killed for its memory', async ctx => {
+        ctx.LatexRunner.promises.runLatex.rejects(
+          Object.assign(new Error('terminated'), {
+            terminated: true,
+            memoryLimitReached,
+          })
+        )
+        await ctx.CompileManager.promises.doCompileWithLock(ctx.request, {}, {})
+        for (const { path } of ctx.buildFiles) {
+          expect(ctx.fsPromises.unlink).to.have.been.calledWith(
+            ctx.compileDir + '/' + path
+          )
+        }
+        expect(ctx.fsPromises.unlink).to.have.been.calledWith(
+          ctx.compileDir + '/main.tex'
+        )
+        expect(ctx.fsPromises.rmdir).to.have.been.calledWith(ctx.compileDir)
+      })
     })
 
     describe('when the main file has a name that TeX cannot read', () => {

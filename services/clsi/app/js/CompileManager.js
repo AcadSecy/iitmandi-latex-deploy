@@ -242,10 +242,11 @@ async function doCompile(request, stats, timings) {
   // to collect latexmk -time stats.
   enableLatexMkMetrics(stats)
 
+  let terminatedByOom = false
   try {
     const forceRebuild =
       (await _readChapterMarker(compileDir)) !== (request.includeOnly || '')
-    await _runLatexGuarded(compileName, {
+    ;({ terminatedByOom } = await _runLatexGuarded(compileName, {
       directory: compileDir,
       mainFile: request.rootResourcePath,
       compiler: request.compiler,
@@ -259,7 +260,7 @@ async function doCompile(request, stats, timings) {
       forceRebuild,
       stats,
       timings,
-    })
+    }))
     if (forceRebuild && !stats['latexmk-errors']) {
       await _writeChapterMarker(compileDir, request.includeOnly)
     }
@@ -359,13 +360,22 @@ async function doCompile(request, stats, timings) {
   // the editor keeps the last good PDF.
   await _removeUnfinishedPdf(compileDir)
 
-  const { outputFiles, buildId } = await _saveOutputFiles({
+  const { outputFiles, allEntries, buildId } = await _saveOutputFiles({
     request,
     compileDir,
     resourceList,
     stats,
     timings,
   })
+  // Restore cleanup that was skipped when _runLatexGuarded caught the OOM
+  // termination so half-written files do not stay for the next compile.
+  if (terminatedByOom) {
+    await clearProjectWithListing(
+      request.project_id,
+      request.user_id,
+      allEntries
+    )
+  }
   timings.compileE2E = Date.now() - e2eCompileStart
 
   const status = stats['latexmk-errors'] ? 'error' : 'success'
@@ -425,6 +435,7 @@ const UNREADABLE_NAME_REGEX = /^[&-]|[$%~\\"`]/
 async function _runLatexGuarded(compileName, options) {
   const { directory, mainFile, stats } = options
   let memoryLimitReached = 0
+  let terminatedByOom = false
   const maxBytes = (Settings.maxCompileDirMB || 0) * 1024 * 1024
   const watch = CompileDirGuard.watchSize(directory, maxBytes, () =>
     LatexRunner.promises.killLatexNow(compileName)
@@ -433,7 +444,8 @@ async function _runLatexGuarded(compileName, options) {
     const output = await LatexRunner.promises.runLatex(compileName, options)
     memoryLimitReached = output?.memoryLimitReached
   } catch (err) {
-    memoryLimitReached = err.memoryLimitReached
+    memoryLimitReached = err?.memoryLimitReached
+    terminatedByOom = Boolean(err?.terminated && memoryLimitReached)
     if (!watch.exceeded && !memoryLimitReached) throw err
   } finally {
     watch.stop()
@@ -460,6 +472,7 @@ async function _runLatexGuarded(compileName, options) {
     )
     stats['latexmk-errors'] = 1
   }
+  return { terminatedByOom: !watch.exceeded && terminatedByOom }
 }
 
 async function _hasPdf(compileDir) {
