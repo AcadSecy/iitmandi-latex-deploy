@@ -93,16 +93,16 @@ export const changeCase =
         }
 
         const text = view.state.doc.sliceString(range.from, range.to)
+        const insert = upper ? text.toUpperCase() : text.toLowerCase()
 
+        // Keep all of it selected: some letters grow, such as ß to SS
+        const end = range.from + insert.length
         return {
-          range,
-          changes: [
-            {
-              from: range.from,
-              to: range.to,
-              insert: upper ? text.toUpperCase() : text.toLowerCase(),
-            },
-          ],
+          range:
+            range.anchor <= range.head
+              ? EditorSelection.range(range.from, end)
+              : EditorSelection.range(end, range.from),
+          changes: [{ from: range.from, to: range.to, insert }],
         }
       })
     )
