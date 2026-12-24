@@ -209,6 +209,37 @@ function lineEnding(text: string) {
 }
 
 /**
+ * Moves each entry that others name in `crossref` to the end. BibTeX fills
+ * in the fields of such an entry only when it comes after the entries that
+ * refer to it, and drops them without a word when it comes before.
+ */
+function parentsLast(entries: BibEntry[]) {
+  const parentOf = new Map<string, string>()
+  for (const entry of entries) {
+    const crossref = entry.fields.find(
+      field => field.name.toLowerCase() === 'crossref'
+    )
+    if (crossref) {
+      const parent = crossref.value.map(part => part.text).join('')
+      parentOf.set(entry.key.toLowerCase(), parent.trim().toLowerCase())
+    }
+  }
+  // a parent can have a parent of its own, which then goes after it
+  const depth = new Map<string, number>()
+  for (const key of parentOf.keys()) {
+    const seen = new Set([key])
+    let parent = parentOf.get(key)
+    while (parent !== undefined && !seen.has(parent)) {
+      depth.set(parent, Math.max(depth.get(parent) ?? 0, seen.size))
+      seen.add(parent)
+      parent = parentOf.get(parent)
+    }
+  }
+  const depthOf = (entry: BibEntry) => depth.get(entry.key.toLowerCase()) ?? 0
+  return [...entries].sort((a, b) => depthOf(a) - depthOf(b)) // stable
+}
+
+/**
  * Tidies a .bib file. Throws a BibParseError, naming the line, if any part
  * of it cannot be read: then nothing should be changed.
  */
@@ -261,7 +292,10 @@ export function tidyBib(input: string, options: TidyOptions = {}): TidyResult {
       .map(entry => ({ entry, key: entry.key.toLowerCase() }))
       .sort((a, b) => compareKeys(a.key, b.key)) // stable
       .map(({ entry }) => entry)
-    ordered = [...kept.filter(block => block.kind !== 'entry'), ...sorted]
+    ordered = [
+      ...kept.filter(block => block.kind !== 'entry'),
+      ...parentsLast(sorted),
+    ]
   } else {
     ordered = kept
   }

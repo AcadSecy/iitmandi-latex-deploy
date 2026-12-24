@@ -1,5 +1,8 @@
 // Define some constants
 const LOG_WRAP_LIMIT = 79
+// An empty line, or the first line of an error or a warning
+const MESSAGE_START_REGEX =
+  /^(?:$|!|(?:LaTeX|Package|Class|Module) .*Warning: |(?:Over|Under)full \\[vh]box )/
 const LATEX_WARNING_REGEX = /^LaTeX(?:3| Font)? Warning: (.*)$/
 const HBOX_WARNING_REGEX = /^(Over|Under)full \\(v|h)box/
 // A glyph the font lacks; TeX leaves a gap in the PDF and does not stop
@@ -12,6 +15,8 @@ const PACKAGE_WARNING_REGEX = /^((?:Package|Class|Module) \b.+\b Warning:.*)$/
 const LINES_REGEX = /lines? ([0-9]+)/
 // This is used to parse the package name from the package warnings
 const PACKAGE_REGEX = /^(?:Package|Class|Module) (\b.+\b) Warning/
+// This is used to parse the package name from the package errors
+const PACKAGE_ERROR_REGEX = /^(?:Package|Class|Module) (\S+) Error:/
 const FILE_LINE_ERROR_REGEX = /^([./].*):(\d+): (.*)/
 
 const STATE = {
@@ -120,6 +125,7 @@ export default class LatexParser {
         if (!this.currentError) {
           throw new Error('LatexParser Error: currentError is undefined')
         }
+        this.completePackageMessage(this.currentError)
         this.currentError.content += this.log
           .linesUpToNextMatchingLine(/^l\.[0-9]+/)
           .join('\n')
@@ -184,6 +190,18 @@ export default class LatexParser {
       content: '',
       raw: this.currentLine + '\n',
     }
+  }
+
+  // Packages may break a message over lines that start with their own name.
+  // Some, such as fontspec, leave the first line empty.
+  completePackageMessage(error: LatexLogEntry) {
+    const name = error.message.match(PACKAGE_ERROR_REGEX)?.[1]
+    if (!name) return
+    const prefix = `(${name})`
+    const lines = this.log
+      .peekLinesWhile(line => line.startsWith(prefix))
+      .map(line => line.slice(prefix.length).trim())
+    error.message = [error.message.trim(), ...lines].join(' ')
   }
 
   parseRunawayArgumentError() {
@@ -500,15 +518,16 @@ class LogText {
       // append this line to it.
       // Some lines end with ... when LaTeX knows it's hit the limit
       // These shouldn't be wrapped.
-      // If the next line looks like it could be an error (i.e. start with a !),
-      // do not unwrap the line.
+      // If the next line is empty or looks like the start of a message (an
+      // error starts with a !), do not unwrap the line: it is just as long as
+      // the limit.
       const prevLine = wrappedLines[i - 1]
       const currentLine = wrappedLines[i]
 
       if (
         prevLine.length === LOG_WRAP_LIMIT &&
         prevLine.slice(-3) !== '...' &&
-        currentLine.charAt(0) !== '!'
+        !MESSAGE_START_REGEX.test(currentLine)
       ) {
         this.lines[this.lines.length - 1] += currentLine
       } else {
@@ -525,6 +544,13 @@ class LogText {
     } else {
       return this.lines[this.row]
     }
+  }
+
+  /** The lines after the current one that match, without moving on */
+  peekLinesWhile(matches: (line: string) => boolean): string[] {
+    let end = this.row + 1
+    while (end < this.lines.length && matches(this.lines[end])) end++
+    return this.lines.slice(this.row + 1, end)
   }
 
   rewindLine() {

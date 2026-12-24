@@ -11,6 +11,14 @@ const MULTILINE_COMMAND_ERROR_REGEX =
   /^(.*)\n?---line (\d+) of file (.*)\n([^]+?)\nI'm skipping whatever remains of this command$/m
 // Errors hit in BST file have a slightly different format
 const BST_ERROR_REGEX = /^(.*?)\nwhile executing---line (\d+) of file (.*)/m
+// BibTeX can't do anything without these commands
+const NO_STYLE_REGEX =
+  /^I found no \\bibstyle command---while reading file .+$/m
+const NO_CITATION_REGEX =
+  /^I found no \\citation commands---while reading file .+$/m
+// Biber copies each .bib file under another name before it reads it
+const BIBER_SOURCE_REGEX = /^Found BibTeX data source '(.+)'$/
+const BIBER_FILE_ERROR_REGEX = /^BibTeX subsystem: (\/.+), line (\d+), (.+)$/
 
 const MESSAGE_LEVELS = {
   INFO: 'info',
@@ -116,8 +124,34 @@ export default class BibLogParser {
           }
         },
       ],
+      [
+        NO_CITATION_REGEX,
+        function (match) {
+          return {
+            file: '',
+            level: 'warning',
+            message:
+              'The bibliography is empty: nothing is cited yet. Use \\cite, or \\nocite{*} to list every entry.',
+            line: '',
+            raw: match[0],
+          }
+        },
+      ],
     ]
     this.errorParsers = [
+      [
+        NO_STYLE_REGEX,
+        function (match) {
+          return {
+            file: '',
+            level: 'error',
+            message:
+              'No bibliography style is set, so no references are printed. Add a line such as \\bibliographystyle{plain} before \\bibliography.',
+            line: '',
+            raw: match[0],
+          }
+        },
+      ],
       [
         MULTILINE_ERROR_REGEX,
         function (match) {
@@ -206,6 +240,8 @@ export default class BibLogParser {
       files: [], // not used
       typesetting: [], // not used
     }
+    // the .bib file that Biber is reading
+    let source = ''
     this.lines.forEach(function (line) {
       const match = line.match(LINE_SPLITTER_REGEX)
       if (match) {
@@ -219,14 +255,14 @@ export default class BibLogParser {
           line: '',
           raw: fullLine,
         }
+        source = message.match(BIBER_SOURCE_REGEX)?.[1] ?? source
         // try extract file, line-number and the 'real' message from lines like:
         //   BibTeX subsystem: /.../original.bib_123.utf8, line 8, syntax error: it's bad
-        const lineMatch = newEntry.message.match(
-          /^BibTeX subsystem: \/.+\/(\w+\.\w+)_.+, line (\d+), (.+)$/
-        )
+        // or, in newer versions, with a hash in place of the file's name
+        const lineMatch = message.match(BIBER_FILE_ERROR_REGEX)
         if (lineMatch) {
-          const [, fileName, lineNumber, realMessage] = lineMatch
-          newEntry.file = fileName
+          const [, copy, lineNumber, realMessage] = lineMatch
+          newEntry.file = copy.match(/([^/]+\.\w+)_[^/]+$/)?.[1] ?? source
           newEntry.line = lineNumber
           newEntry.message = realMessage
         }

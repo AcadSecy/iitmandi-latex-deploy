@@ -3,7 +3,11 @@ import { findPackageOptionLine } from '../../../ide/human-readable-logs/HumanRea
 import BibLogParser, {
   BibLogEntry,
 } from '../../../ide/log-parser/bib-log-parser'
+<<<<<<< HEAD
 import { selectActiveBlgFiles } from './bibliography-log-files'
+=======
+import { parseMissingBibFiles } from '../../../ide/log-parser/latexmk-output-parser'
+>>>>>>> public/f/bibliography-and-log-messages
 import { enablePdfCaching } from './pdf-caching-flags'
 import { debugConsole } from '@/utils/debugging'
 import { dirname, findEntityByPath } from '@/features/file-tree/util/path'
@@ -167,7 +171,27 @@ export async function handleLogFiles(
     }
   }
 
+<<<<<<< HEAD
   const blgFiles = selectActiveBlgFiles(outputFiles, result.log, MAX_LOG_SIZE)
+=======
+  const latexmkOutputFile = outputFiles.get('output.stdout')
+  if (latexmkOutputFile) {
+    const output = await fetchFileWithSizeLimit(
+      buildURL(latexmkOutputFile, data.pdfDownloadDomain),
+      signal,
+      MAX_LOG_SIZE
+    )
+    accumulateResults({ errors: parseMissingBibFiles(output) }, 'BibTeX:')
+  }
+
+  const blgFiles: PDFFile[] = []
+
+  for (const [filename, file] of outputFiles) {
+    if (filename.endsWith('.blg')) {
+      blgFiles.push(file)
+    }
+  }
+>>>>>>> public/f/bibliography-and-log-messages
   for (const blgFile of blgFiles) {
     const log = await fetchFileWithSizeLimit(
       buildURL(blgFile, data.pdfDownloadDomain),
