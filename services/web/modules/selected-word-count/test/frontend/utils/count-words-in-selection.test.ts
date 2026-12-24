@@ -472,12 +472,20 @@ describe('selected-text word count', function () {
     expect(countSelection(content, 0, content.length)).to.equal(2)
   })
 
-  it('skips parameterized custom macros conservatively', function () {
+  it('counts the text in the arguments of other commands', function () {
+    const content =
+      '\\block{Key result}{It is \\added{much} faster.}' +
+      '\\entry{Intern}{2025}{Team or project}'
+
+    expect(countSelection(content, 0, content.length)).to.equal(11)
+  })
+
+  it('counts only the arguments of parameterized custom macros', function () {
     const content =
       '\\newcommand{\\greet}[1]{Hello #1}' +
       '\\begin{document}Before \\greet{World} after.\\end{document}'
 
-    expect(countSelection(content, 0, content.length)).to.equal(2)
+    expect(countSelection(content, 0, content.length)).to.equal(3)
   })
 
   it('does not count macro definitions as rendered text', function () {
