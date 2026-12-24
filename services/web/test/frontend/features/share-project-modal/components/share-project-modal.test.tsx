@@ -2477,6 +2477,37 @@ describe('<ShareProjectModal/>', function () {
       expect(handleHide.callCount).to.equal(1)
     })
 
+    it('invites a person once who was entered twice', async function () {
+      fetchMock.post('express:/project/:projectId/invite', {
+        invite: { _id: 'invite', email: 'new@example.com' },
+      })
+      fetchMock.post('express:/project/:projectId/invite/:inviteId/resend', 201)
+      renderWithEditorContext(
+        <ShareProjectModal {...modalProps} />,
+        createContextProps()
+      )
+      const user = userEvent.setup()
+      const [input] = await screen.findAllByLabelText('Add email address')
+      input.focus()
+      await user.keyboard('new@example.com,New@Example.com,')
+      await user.click(screen.getByRole('button', { name: 'Invite' }))
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Close' })).to.have.property(
+          'disabled',
+          false
+        )
+      })
+      expect(
+        fetchMock.callHistory.calls('express:/project/:projectId/invite')
+      ).to.have.length(1)
+      expect(
+        fetchMock.callHistory.calls(
+          'express:/project/:projectId/invite/:inviteId/resend'
+        )
+      ).to.have.length(0)
+    })
+
     it('counts one click of the mouse once', async function () {
       const handleHide = sinon.stub()
       renderWithEditorContext(
