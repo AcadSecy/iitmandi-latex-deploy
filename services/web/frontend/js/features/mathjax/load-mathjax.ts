@@ -20,6 +20,12 @@ export const loadMathJax = async (options?: {
         ...options,
       }
 
+      const path = getMeta('ol-mathJaxPath')
+      if (!path) {
+        reject(new Error('No MathJax path found'))
+        return
+      }
+
       const inlineMath = [['\\(', '\\)']]
       if (options.singleDollar) {
         inlineMath.push(['$', '$'])
@@ -54,6 +60,12 @@ export const loadMathJax = async (options?: {
           displayOverflow: 'linebreak',
         },
         loader: {
+          paths: {
+            // where webpack.config.js copies the letters that are loaded when
+            // a formula has them, by default a public CDN
+            'mathjax-newcm': new URL('font', new URL(path, document.baseURI))
+              .href,
+          },
           load: [
             'ui/safe', // https://docs.mathjax.org/en/latest/options/safe.html
           ],
@@ -125,11 +137,6 @@ export const loadMathJax = async (options?: {
       }
 
       const script = document.createElement('script')
-      const path = getMeta('ol-mathJaxPath')
-      if (!path) {
-        reject(new Error('No MathJax path found'))
-        return
-      }
       script.src = path
       script.addEventListener('load', async () => {
         await window.MathJax.startup.promise
