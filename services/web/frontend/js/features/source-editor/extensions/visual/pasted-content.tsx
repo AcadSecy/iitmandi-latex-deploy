@@ -3,9 +3,10 @@ import {
   Range,
   StateEffect,
   StateField,
+  Transaction,
 } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
-import { undo } from '@codemirror/commands'
+import { isolateHistory, undo } from '@codemirror/commands'
 import { ancestorNodeOfType } from '../../utils/tree-operations/ancestors'
 import { createRoot } from 'react-dom/client'
 import { PastedContentMenu } from '../../components/paste-html/pasted-content-menu'
@@ -21,8 +22,8 @@ const pastedContentEffect = StateEffect.define<{
 export const insertPastedContent = (
   view: EditorView,
   { latex, text }: PastedContent
-) =>
-  view.state.changeByRange(range => {
+) => ({
+  ...view.state.changeByRange(range => {
     // avoid pasting formatted content into a math container
     if (ancestorNodeOfType(view.state, range.anchor, '$MathContainer')) {
       return {
@@ -35,7 +36,11 @@ export const insertPastedContent = (
       range: EditorSelection.cursor(range.from + latex.length),
       changes: { from: range.from, to: range.to, insert: latex },
     }
-  })
+  }),
+  // A step of its own: the menu takes the pasted content back with "undo", which
+  // must not take back what was typed just before it
+  annotations: isolateHistory.of('full'),
+})
 
 export const storePastedContent = (
   content: PastedContent,
@@ -123,8 +128,11 @@ export const pastedContent = StateField.define<{
   },
   update(value, tr) {
     if (tr.docChanged) {
-      // TODO: exclude remote changes (if they don't intersect with changed ranges)?
-      value = null
+      // somebody else's change only moves the menu
+      value =
+        value && tr.annotation(Transaction.remote)
+          ? { ...value, selection: value.selection.map(tr.changes) }
+          : null
     } else {
       for (const effect of tr.effects) {
         if (effect.is(pastedContentEffect)) {
