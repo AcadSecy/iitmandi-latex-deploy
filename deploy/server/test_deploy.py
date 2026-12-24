@@ -442,6 +442,44 @@ class DeploymentSafety(unittest.TestCase):
         self.assertIn(('docker', 'image', 'rm', ALIAS), self.calls)
         self.assertFalse((m.STATE / 'deployed-commit').exists())
 
+    def cut_off(self):
+        """An attempt that ends while the app starts, as in a power cut: no clean-up runs."""
+        with patch.object(m, 'wait_ready', side_effect=KeyboardInterrupt), \
+                patch.object(m, 'compose', side_effect=self.fake_compose), \
+                patch.object(m.shutil, 'rmtree'), self.assertRaises(KeyboardInterrupt):
+            m.deploy(SHA)
+        self.assertIn('LATEX_IMAGE=' + IMAGE, (self.compose/'.env').read_text())
+    def test_a_deployment_after_one_that_was_cut_off_can_still_go_back(self):
+        self.cut_off()
+        with patch.object(m, 'compose', side_effect=self.fake_compose):
+            m.deploy(SHA)
+        self.assertEqual(self.container[0], IMAGE)
+        success = json.loads((m.STATE/'last-success.json').read_text())
+        self.assertEqual(success['previous_image'], 'old-image')
+        self.assertIn('LATEX_IMAGE=old-image', (Path(success['config_backup'])/'.env').read_text())
+        self.assertFalse((m.STATE/'attempt.json').exists())
+    def test_a_bad_version_that_was_cut_off_does_not_stay(self):
+        self.cut_off()
+        with patch.object(m, 'compose', side_effect=self.fake_compose), \
+                patch.object(m, 'wait_ready', side_effect=[RuntimeError('app keeps restarting'), None]), \
+                self.assertRaisesRegex(RuntimeError, 'keeps restarting'):
+            m.deploy(SHA)
+        self.assertEqual(self.container[0], 'old-image')
+        self.assertEqual((self.compose/'docker-compose.yml').read_text(), 'old configuration\n')
+        self.assertIn(('docker', 'tag', 'sha256:oldbase', ALIAS), self.calls)
+        self.assertFalse((m.STATE/'attempt.json').exists())
+    def test_downloads_of_a_deployment_that_was_cut_off_are_cleared(self):
+        left = m.STATE/'source-left'
+        (left/'source').mkdir(parents=True)
+        with patch.object(m, 'compose', side_effect=self.fake_compose):
+            m.deploy(SHA)
+        self.assertEqual(list(m.STATE.glob('source-*')), [])
+    def test_a_version_set_up_by_hand_after_a_cut_off_is_kept(self):
+        self.cut_off()
+        (self.compose/'.env').write_text('LATEX_IMAGE=by-hand\nLATEX_PORT=8080\n')
+        with patch.object(m, 'compose', side_effect=self.fake_compose):
+            m.deploy(SHA)
+        self.assertEqual(json.loads((m.STATE/'last-success.json').read_text())['previous_image'], 'by-hand')
     def test_configuration_backup_is_private_and_dated(self):
         with patch.object(m, 'compose'), patch.object(m, 'wait_ready'):
             m.deploy(SHA)

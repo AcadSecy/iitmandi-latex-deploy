@@ -74,6 +74,10 @@ deletes all but the newest 14. `last-success.json` records, as
 `config_backup`, the copy taken before the current image went live; that copy
 is kept however old it is.
 
+While an attempt runs, `deploy/attempt.json` names its copy. If a power cut or
+`systemctl stop` cuts the attempt off, the next run first puts that copy back,
+so that the version from before the attempt is still the one to fall back to.
+
 A candidate whose app keeps restarting (at least 3 restarts) fails after 3
 minutes, with the app's last log lines, instead of after the full 15-minute
 wait for `/status`. After a reboot the app also restarts a few times until

@@ -192,6 +192,8 @@ def status_urls(published):
     return sorted(urls)
 
 
+# The files of compose/ that come from the deployed commit.
+MANAGED_FILES = ("docker-compose.yml", "server.env", "mongodb-init-replica-set.js")
 # Each deployment attempt copies compose/ to a before-* directory first. Keep
 # the newest ones, and always the copy last-success.json names for a rollback.
 KEEP_CONFIG_COPIES = 14
@@ -221,6 +223,38 @@ def prune_config_copies():
                 shutil.rmtree(old)
             except OSError as error:
                 print(f"could not delete old configuration copy {old.name}: {error}", flush=True)
+
+
+def restore_configuration(backup):
+    """Put back the managed files and .env from a before-* copy."""
+    for name in (*MANAGED_FILES, ".env"):
+        saved = backup / name
+        destination = COMPOSE / name
+        if saved.is_file():
+            shutil.copy2(saved, destination)
+        else:
+            destination.unlink(missing_ok=True)
+
+
+def undo_cut_off_attempt():
+    """Undo an attempt that a reboot or a killed script cut off before its end.
+
+    Its configuration is in place, so without this the version it was
+    installing would count as the one to fall back to. Returns what the attempt
+    wrote down when it started, or None if the last one ended by itself.
+    """
+    try:
+        attempt = json.loads((STATE / "attempt.json").read_text())
+        backup = Path(attempt["config_backup"])
+        installing = IMAGE + ":" + attempt["commit"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    before = env(backup / ".env").get("LATEX_IMAGE")
+    if not before or env(COMPOSE / ".env").get("LATEX_IMAGE") not in (installing, before):
+        return None  # someone has set up another version by hand since
+    print("the last deployment was cut off; starting again from " + backup.parent.name, flush=True)
+    restore_configuration(backup)
+    return attempt
 
 
 def app_log_tail(lines=15):
@@ -291,6 +325,7 @@ def deploy(commit=None):
         current = env(COMPOSE / ".env")
         if current.get("LATEX_IMAGE") == image and (STATE / "deployed-commit").exists() and (STATE / "deployed-commit").read_text().strip() == sha:
             wait_ready(image)
+            (STATE / "attempt.json").unlink(missing_ok=True)
             print("already running " + sha, flush=True)
             return
         if outside_hours(commit, sha):
@@ -318,7 +353,9 @@ def deploy(commit=None):
                 or base.startswith("ghcr.io/acadsecy/iitmandi-latex-server-base@sha256:")):
             raise RuntimeError("unexpected compile image")
         run("docker", "pull", base)
-        with tempfile.TemporaryDirectory(dir=STATE) as work:
+        for left in STATE.glob("source-*"):  # of an attempt that was cut off
+            shutil.rmtree(left, ignore_errors=True)
+        with tempfile.TemporaryDirectory(prefix="source-", dir=STATE) as work:
             checkout = Path(work) / "source"
             run("git", "init", "-q", str(checkout))
             run("git", "-C", str(checkout), "fetch", "--depth=1", REPO, sha)
@@ -331,6 +368,10 @@ def deploy(commit=None):
             compile_name = env(source / "server.env")["TEX_LIVE_DOCKER_IMAGE"]
             previous_base = subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}}", compile_name],
                                            text=True, capture_output=True).stdout.strip()
+            cut_off = undo_cut_off_attempt()
+            if cut_off:
+                current = env(COMPOSE / ".env")
+                previous_base = cut_off.get("compile_image") or previous_base
             backup = Path(tempfile.mkdtemp(prefix=time.strftime("before-%Y%m%d-%H%M%S-"),
                                            dir=STATE)) / "compose"
             shutil.copytree(COMPOSE, backup)
@@ -345,11 +386,12 @@ def deploy(commit=None):
                 stderr=subprocess.DEVNULL,
             ).returncode:
                 old_image = None
-            managed_files = ("docker-compose.yml", "server.env", "mongodb-init-replica-set.js")
             tagged = False
             activation_attempted = False
+            (STATE / "attempt.json").write_text(json.dumps({
+                "commit": sha, "config_backup": str(backup), "compile_image": previous_base}) + "\n")
             try:
-                for name in managed_files:
+                for name in MANAGED_FILES:
                     shutil.copy2(source / name, COMPOSE / name)
                 # MongoDB runs this as its own user (999) when it starts on an empty
                 # data directory, as after a restore onto a new host. The checkout is
@@ -369,18 +411,13 @@ def deploy(commit=None):
                     if not old_image and activation_attempted:
                         compose("stop", "sharelatex")
                 finally:
-                    for name in (*managed_files, ".env"):
-                        saved = backup / name
-                        destination = COMPOSE / name
-                        if saved.is_file():
-                            shutil.copy2(saved, destination)
-                        else:
-                            destination.unlink(missing_ok=True)
+                    restore_configuration(backup)
                     if tagged:
                         if previous_base:
                             run("docker", "tag", previous_base, compile_name)
                         else:
                             run("docker", "image", "rm", compile_name)
+                (STATE / "attempt.json").unlink(missing_ok=True)
                 if old_image:
                     compose("up", "-d", "--remove-orphans")
                     wait_ready(old_image)
@@ -392,6 +429,7 @@ def deploy(commit=None):
                 "commit": sha, "image": image, "previous_image": old_image,
                 "config_backup": str(backup), "at": time.time(),
             }, indent=2) + "\n")
+            (STATE / "attempt.json").unlink(missing_ok=True)
             print("live: " + sha, flush=True)
 
 
