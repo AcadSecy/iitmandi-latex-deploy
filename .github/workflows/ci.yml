@@ -458,13 +458,6 @@ jobs:
           yarn vitest run --project=Parallel
           modules/conversion-pilot
 
-      - name: Unit tests (container for each PDF to LaTeX conversion)
-        working-directory: services/clsi
-        run: >
-          yarn vitest run --config vitest.config.unit.cjs
-          test/unit/js/PdfToLatexSandbox.test.js
-          test/unit/js/PdfToLatexController.test.js
-
       - name: Frontend tests (PDF to LaTeX review)
         working-directory: services/web
         env:
@@ -743,6 +736,8 @@ jobs:
           yarn vitest run --config ./vitest.config.unit.cjs
           test/unit/js/BblManager.test.js
           test/unit/js/ConversionManager.test.js
+          test/unit/js/PdfToLatexSandbox.test.js
+          test/unit/js/PdfToLatexController.test.js
           test/unit/js/DockerRunner.test.js
           test/unit/js/LatexRunner.test.js
           test/unit/js/CompileManager.test.js
