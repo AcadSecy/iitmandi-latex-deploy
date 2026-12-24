@@ -19,7 +19,10 @@ function SendRegEmailModal({
   const { selectedUsers, toggleSelectedUser } = useUserListContext()
 
   const localUsers = useMemo(
-    () => users.filter(user => user.authMethods?.includes('local') && !user.suspended),
+    () =>
+      users.filter(
+        user => user.authMethods?.includes('local') && !user.suspended
+      ),
     [users]
   )
 
@@ -54,12 +57,18 @@ function SendRegEmailModal({
       showModal={showModal}
       handleCloseModal={handleCloseModal}
       users={localUsers}
+      actionIsDisabled={localUsers.length === 0}
     >
-      <p>{t('about_to_resend_activation_email')}</p>
-      <UsersList users={localUsers} usersToDisplay={usersToDisplay} />
+      {localUsers.length === 0 ? (
+        <p>{t('no_activation_email_possible')}</p>
+      ) : (
+        <>
+          <p>{t('about_to_resend_activation_email')}</p>
+          <UsersList users={localUsers} usersToDisplay={usersToDisplay} />
+        </>
+      )}
     </UsersActionModal>
   )
 }
 
 export default SendRegEmailModal
-
