@@ -8,6 +8,7 @@ import Modules from '../../infrastructure/Modules.mjs'
 import { callbackify } from 'node:util'
 import { Project } from '../../models/Project.mjs'
 import { DeletedProject } from '../../models/DeletedProject.mjs'
+import { ProjectInvite } from '../../models/ProjectInvite.mjs'
 import { ProjectAuditLogEntry } from '../../models/ProjectAuditLogEntry.mjs'
 import Errors from '../Errors/Errors.js'
 import logger from '@overleaf/logger'
@@ -402,6 +403,7 @@ async function expireDeletedProject(projectId) {
       ),
       ChatApiHandler.promises.destroyProject(deletedProject.project._id),
       ProjectAuditLogEntry.deleteMany({ projectId }),
+      ProjectInvite.deleteMany({ projectId }).exec(),
       Modules.promises.hooks.fire('projectExpired', deletedProject.project._id),
     ])
 

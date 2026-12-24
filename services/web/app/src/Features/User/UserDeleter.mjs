@@ -3,6 +3,7 @@ import logger from '@overleaf/logger'
 import Settings from '@overleaf/settings'
 import { User } from '../../models/User.mjs'
 import { DeletedUser } from '../../models/DeletedUser.mjs'
+import { Tag } from '../../models/Tag.mjs'
 import { UserAuditLogEntry } from '../../models/UserAuditLogEntry.mjs'
 import ProjectDeleter from '../Project/ProjectDeleter.mjs'
 import SubscriptionHandler from '../Subscription/SubscriptionHandler.mjs'
@@ -12,6 +13,7 @@ import UserMembershipsHandler from '../UserMembership/UserMembershipsHandler.mjs
 import UserSessionsManager from './UserSessionsManager.mjs'
 import UserAuditLogHandler from './UserAuditLogHandler.mjs'
 import InstitutionsAPI from '../Institutions/InstitutionsAPI.mjs'
+import { db, ObjectId } from '../../infrastructure/mongodb.mjs'
 import Modules from '../../infrastructure/Modules.mjs'
 import Errors from '../Errors/Errors.js'
 import OnboardingDataCollectionManager from '../OnboardingDataCollection/OnboardingDataCollectionManager.mjs'
@@ -101,6 +103,12 @@ async function expireDeletedUser(userId) {
     const deletedUser = await DeletedUser.findOne({
       'deleterData.deletedUserId': userId,
     }).exec()
+    if (!deletedUser) {
+      throw new Errors.NotFoundError('no deleted user found')
+    }
+    logger.info({ userId }, 'removing tags and notifications of deleted user')
+    await Tag.deleteMany({ user_id: userId.toString() }).exec()
+    await db.notifications.deleteMany({ user_id: new ObjectId(userId) })
     deletedUser.user = undefined
     deletedUser.deleterData.deleterIpAddress = undefined
     await deletedUser.save()

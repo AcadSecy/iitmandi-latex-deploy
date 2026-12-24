@@ -225,6 +225,13 @@ describe('ProjectDeleter', function () {
       default: ctx.HistoryManager,
     }))
 
+    ctx.ProjectInvite = {
+      deleteMany: sinon.stub().returns({ exec: sinon.stub().resolves() }),
+    }
+    vi.doMock('../../../../app/src/models/ProjectInvite', () => ({
+      ProjectInvite: ctx.ProjectInvite,
+    }))
+
     vi.doMock('../../../../app/src/models/ProjectAuditLogEntry', () => ({
       ProjectAuditLogEntry: ctx.ProjectAuditLogEntry,
     }))
@@ -648,6 +655,12 @@ describe('ProjectDeleter', function () {
         expect(
           ctx.ChatApiHandler.promises.destroyProject
         ).to.have.been.calledWith(ctx.deletedProjects[0].project._id)
+      })
+
+      it('should delete the invitations with their addresses', function (ctx) {
+        expect(ctx.ProjectInvite.deleteMany).to.have.been.calledWith({
+          projectId: ctx.deletedProjects[0].project._id,
+        })
       })
 
       it('should delete audit logs', async function (ctx) {
