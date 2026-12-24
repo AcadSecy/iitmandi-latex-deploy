@@ -8,7 +8,10 @@ import PublicAccessLevels from '../Authorization/PublicAccessLevels.mjs'
 import Errors from '../Errors/Errors.js'
 import TokenGenerator from '../TokenGenerator/TokenGenerator.mjs'
 import ProjectHelper from './ProjectHelper.mjs'
-import { sanitizeControlCharacters } from '../../infrastructure/Sanitize.mjs'
+import {
+  hasStrayInvisibleCharacters,
+  sanitizeName,
+} from '../../infrastructure/Sanitize.mjs'
 import settings from '@overleaf/settings'
 import { callbackify } from 'node:util'
 
@@ -122,9 +125,6 @@ async function renameProject(projectId, newName) {
 }
 
 async function validateProjectName(name) {
-  if (name != null) {
-    name = sanitizeControlCharacters(name)
-  }
   if (name == null || name.length === 0) {
     throw new Errors.InvalidNameError('Project name cannot be blank')
   }
@@ -139,6 +139,11 @@ async function validateProjectName(name) {
   if (name.indexOf('\\') > -1) {
     throw new Errors.InvalidNameError(
       'Project name cannot contain \\ characters'
+    )
+  }
+  if (hasStrayInvisibleCharacters(name)) {
+    throw new Errors.InvalidNameError(
+      'Project name cannot contain tabs, line breaks or invisible characters'
     )
   }
   if (name !== name.trim()) {
@@ -172,8 +177,8 @@ async function generateUniqueName(userId, name, suffixes = []) {
 }
 
 function fixProjectName(name) {
-  // Remove any leading or trailing whitespace
-  name = typeof name === 'string' ? name.trim() : ''
+  // Remove invisible characters and any leading or trailing whitespace
+  name = typeof name === 'string' ? sanitizeName(name).trim() : ''
   // Apply a default name if the name is empty
   if (name === '') {
     name = 'Untitled'

@@ -452,6 +452,29 @@ describe('PasswordResetController', function () {
       })
     })
 
+    describe('with a link that lost its end', function () {
+      it('should use the token when the address is missing', async function (ctx) {
+        ctx.req.query = { passwordResetToken: ctx.token }
+        ctx.res.redirect = sinon.stub()
+        await ctx.PasswordResetController.renderSetPasswordForm(
+          ctx.req,
+          ctx.res
+        )
+        sinon.assert.calledWith(ctx.res.redirect, '/user/password/set')
+        ctx.req.session.resetToken.should.equal(ctx.token)
+      })
+
+      it('should offer a new link when the token is missing too', async function (ctx) {
+        ctx.req.query = {}
+        ctx.res.redirect = sinon.stub()
+        await ctx.PasswordResetController.renderSetPasswordForm(
+          ctx.req,
+          ctx.res
+        )
+        sinon.assert.calledWith(ctx.res.redirect, '/user/password/reset')
+      })
+    })
+
     describe('with expired token in query', function () {
       beforeEach(function (ctx) {
         ctx.req.query.email = 'test@example.com'

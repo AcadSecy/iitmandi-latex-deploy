@@ -253,6 +253,21 @@ describe('ProjectDetailsHandler', function () {
       await expect(ctx.handler.promises.validateProjectName('foobar')).to.be
         .fulfilled
     })
+
+    it('should accept joined letters and joined emoji', async function (ctx) {
+      for (const name of ['क्‍षेत्र', 'അവന്‍', 'می‌خواهم', 'Team 👩‍🔬']) {
+        await expect(ctx.handler.promises.validateProjectName(name)).to.be
+          .fulfilled
+      }
+    })
+
+    it('should say what is wrong with a tab or an invisible character', async function (ctx) {
+      for (const name of ['foo\tbar', 'foo\u200bbar', 'foo\u200dbar']) {
+        await expect(
+          ctx.handler.promises.validateProjectName(name)
+        ).to.be.rejectedWith('tabs, line breaks or invisible characters')
+      }
+    })
   })
 
   describe('generateUniqueName', function () {
@@ -531,6 +546,11 @@ describe('ProjectDetailsHandler', function () {
 
     it('should accept normal names', function (ctx) {
       expect(ctx.handler.fixProjectName('foobar')).to.equal('foobar')
+    })
+
+    it('should take out tabs and invisible characters', function (ctx) {
+      expect(ctx.handler.fixProjectName('foo\tbar\u200b')).to.equal('foo bar')
+      expect(ctx.handler.fixProjectName('क्‍षेत्र')).to.equal('क्‍षेत्र')
     })
 
     it('should trim name after truncation', function (ctx) {

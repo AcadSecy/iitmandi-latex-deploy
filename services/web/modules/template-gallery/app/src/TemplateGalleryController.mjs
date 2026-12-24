@@ -136,6 +136,7 @@ async function templateDetailsPage(req, res, next) {
     const template = await TemplateGalleryManager.getTemplate('_id', req.params.template_id)
     res.render(Path.resolve(__dirname, '../views/template_gallery/template'), {
       title: `${t('template')}: ${template.name}`,
+      titleIsName: true,
       template: JSON.stringify(template),
       languages: Settings.languages,
       userIsTemplatesManager: Boolean(Settings.templates?.user_id && Settings.templates.user_id === userId)
