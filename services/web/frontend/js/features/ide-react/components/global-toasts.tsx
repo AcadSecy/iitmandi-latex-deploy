@@ -12,6 +12,7 @@ import deepLinkToastGenerators from '@/features/ide-react/components/deep-link-t
 import deletedDocToastGenerators from '@/features/ide-react/components/deleted-doc-toast'
 import fileTreeCopyToastGenerators from '@/features/file-tree/components/file-tree-copy-toasts'
 import fileTreeReferenceToastGenerators from '@/features/file-tree/components/file-tree-reference-toasts'
+import settingToastGenerators from '@/features/ide-settings/components/setting-toasts'
 
 const moduleGeneratorsImport = importOverleafModules('toastGenerators') as {
   import: { default: GlobalToastGeneratorEntry[] }
@@ -39,6 +40,7 @@ const GENERATOR_LIST: GlobalToastGeneratorEntry[] = [
   ...deletedDocToastGenerators,
   ...fileTreeCopyToastGenerators,
   ...fileTreeReferenceToastGenerators,
+  ...settingToastGenerators,
 ]
 const GENERATOR_MAP: Map<string, GlobalToastGenerator> = new Map(
   GENERATOR_LIST.map(({ key, generator }) => [key, generator])

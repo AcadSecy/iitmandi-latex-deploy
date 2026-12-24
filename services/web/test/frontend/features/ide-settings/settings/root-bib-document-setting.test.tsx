@@ -65,6 +65,22 @@ describe('<RootBibDocumentSetting />', function () {
     expect(within(select).queryByText('main.tex')).to.be.null
   })
 
+  it('shows that no file is chosen yet', function () {
+    render(
+      <EditorProviders rootFolder={[rootFolder as any]}>
+        <SettingsModalProvider>
+          <RootBibDocumentSetting />
+        </SettingsModalProvider>
+      </EditorProviders>
+    )
+
+    const select = screen.getByLabelText(
+      'Main bibliography file for this project'
+    ) as HTMLSelectElement
+    expect(select.value).to.equal('')
+    expect(select.selectedOptions[0].text).to.equal('None')
+  })
+
   it('each option is shown and can be selected', async function () {
     render(
       <EditorProviders rootFolder={[rootFolder as any]}>

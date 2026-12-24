@@ -531,6 +531,8 @@ jobs:
           test/frontend/features/ide-react/context/file-tree-open-context.test.tsx
           test/frontend/features/ide-react/unit/connection-manager.test.ts
           test/frontend/features/ide-settings/settings-modal.test.tsx
+          test/frontend/features/ide-settings/settings/font-size-setting.test.tsx
+          test/frontend/features/ide-settings/settings/root-bib-document-setting.test.tsx
           test/frontend/features/ide-settings/settings/root-document-setting.test.tsx
           test/frontend/features/pdf-preview/util/bibliography-log-files.test.ts
           test/frontend/features/pdf-preview/util/output-files.test.ts

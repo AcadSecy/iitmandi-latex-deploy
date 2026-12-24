@@ -1,20 +1,14 @@
 import { useCallback } from 'react'
 import _ from 'lodash'
-import { saveUserSettings } from '../utils/api'
 import { UserSettings } from '../../../../../types/user-settings'
 import { useUserSettingsContext } from '@/shared/context/user-settings-context'
+import useSaveUserSettings from './use-save-user-settings'
 import getMeta from '@/utils/meta'
 
 export default function useSetOverallTheme() {
-  const { userSettings, setUserSettings } = useUserSettingsContext()
+  const { userSettings } = useUserSettingsContext()
   const { overallTheme } = userSettings
-
-  const setOverallTheme = useCallback(
-    (overallTheme: UserSettings['overallTheme']) => {
-      setUserSettings(settings => ({ ...settings, overallTheme }))
-    },
-    [setUserSettings]
-  )
+  const saveUserSettings = useSaveUserSettings()
 
   return useCallback(
     (newOverallTheme: UserSettings['overallTheme']) => {
@@ -25,11 +19,10 @@ export default function useSetOverallTheme() {
         )
 
         if (chosenTheme) {
-          setOverallTheme(newOverallTheme)
           saveUserSettings('overallTheme', newOverallTheme)
         }
       }
     },
-    [overallTheme, setOverallTheme]
+    [overallTheme, saveUserSettings]
   )
 }

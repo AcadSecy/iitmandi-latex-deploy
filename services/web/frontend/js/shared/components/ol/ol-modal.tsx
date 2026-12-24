@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -20,6 +21,7 @@ import type { Options as FocusTrapOptions } from 'focus-trap'
 import { useTranslation } from 'react-i18next'
 import classNames from 'classnames'
 import { useOutsideDialogOpen } from '@/shared/utils/outside-dialog'
+import { focusEditorIfLost } from '@/shared/utils/focus-editor-if-lost'
 
 type OLModalTitleContextValue = {
   registerTitle: (id: string) => () => void
@@ -43,6 +45,17 @@ type OLModalProps = ModalProps & {
 
 type OLModalHeaderProps = ModalHeaderProps & {
   closeButton?: boolean
+}
+
+// Goes away together with the dialog, after its closing animation
+function FocusEditorAfterwards() {
+  useEffect(
+    () => () => {
+      window.setTimeout(focusEditorIfLost)
+    },
+    []
+  )
+  return null
 }
 
 export function OLModal({
@@ -108,6 +121,7 @@ export function OLModal({
           {children}
         </OLModalTitleContext.Provider>
       </FocusTrap>
+      <FocusEditorAfterwards />
     </Modal>
   )
 }
