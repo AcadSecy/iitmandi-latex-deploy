@@ -1,4 +1,5 @@
 const DMP = require('diff-match-patch')
+const text = require('./sharejs/types/text')
 const dmp = new DMP()
 
 // Do not attempt to produce a diff for more than 100ms
@@ -35,5 +36,22 @@ module.exports = {
       }
     }
     return ops
+  },
+
+  /**
+   * The op that brings a change, made from an older text, into the current
+   * text. What was typed since then stays.
+   *
+   * @param {string[]} base - the text that the change was made from
+   * @param {string[]} changed - the base with the change
+   * @param {string[]} current - the text as it is now
+   */
+  mergeAsShareJsOp(base, changed, current) {
+    if (changed.join('\n') === current.join('\n')) return []
+    return text.transform(
+      this.diffAsShareJsOp(base, changed),
+      this.diffAsShareJsOp(base, current),
+      'left'
+    )
   },
 }

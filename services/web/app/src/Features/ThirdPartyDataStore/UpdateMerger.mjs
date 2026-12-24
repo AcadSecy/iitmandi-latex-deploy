@@ -10,12 +10,21 @@ import crypto from 'node:crypto'
 import Settings from '@overleaf/settings'
 import { pipeline } from 'node:stream/promises'
 
-async function mergeUpdate(userId, projectId, path, updateRequest, source) {
+// baseText is the text that the update was made from, if the caller knows it:
+// what somebody typed in the document since then stays.
+async function mergeUpdate(
+  userId,
+  projectId,
+  path,
+  updateRequest,
+  source,
+  baseText
+) {
   const fsPath = await writeUpdateToDisk(projectId, updateRequest)
 
   try {
     // note: important to await here so file reading finishes before cleaning up below
-    return await _mergeUpdate(userId, projectId, path, fsPath, source)
+    return await _mergeUpdate(userId, projectId, path, fsPath, source, baseText)
   } finally {
     // note: not awaited or thrown
     fsPromises.unlink(fsPath).catch(err => {
@@ -88,7 +97,7 @@ async function _determineFileType(projectId, path, fsPath) {
   }
 }
 
-async function _mergeUpdate(userId, projectId, path, fsPath, source) {
+async function _mergeUpdate(userId, projectId, path, fsPath, source, baseText) {
   const fileType = await _determineFileType(projectId, path, fsPath)
 
   if (fileType === 'file') {
@@ -112,7 +121,8 @@ async function _mergeUpdate(userId, projectId, path, fsPath, source) {
       userId,
       fsPath,
       path,
-      source
+      source,
+      baseText
     )
     return {
       projectId,
@@ -142,7 +152,7 @@ async function deleteUpdate(userId, projectId, path, source) {
   }
 }
 
-async function _processDoc(projectId, userId, fsPath, path, source) {
+async function _processDoc(projectId, userId, fsPath, path, source, baseText) {
   const docLines = await _readFileIntoTextArray(fsPath)
   logger.debug({ docLines }, 'processing doc update from tpds')
   const doc = await EditorController.promises.upsertDocWithPath(
@@ -150,7 +160,8 @@ async function _processDoc(projectId, userId, fsPath, path, source) {
     path,
     docLines,
     source,
-    userId
+    userId,
+    baseText?.split('\n')
   )
   return doc
 }
