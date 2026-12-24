@@ -13,7 +13,7 @@ get() { # name, sha256, address
   echo "$2  $1" | sha256sum -c -
 }
 wheels=https://files.pythonhosted.org/packages
-get model.zip 4d9fed161046c1172922e9904e1ca86c77c1a175cd669b74fd9d4b0b6c774c95 \
+get model.zip fc4b95b49ff613b8cc383b80b2db237a8e705ef53eac3c4c307fd781788718a2 \
   https://github.com/Wosca/inktex/releases/download/v0.8.0-inktex-v4-mini/inktex-v4-mini-onnx-int8.zip
 # 1.28.0 on purpose: from 1.29.0 on, onnxruntime's packages send usage data to Microsoft
 get onnxruntime.whl 0a83bdb70d143cede762b677789bf2a7acca54b3fb82565601d5c30695aa933c \

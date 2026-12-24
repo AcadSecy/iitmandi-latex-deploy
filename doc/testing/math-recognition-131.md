@@ -108,7 +108,7 @@ The drawn cases are scored by normalised match only, as `strokes` does not rende
 
 ## The reader in the handwriting panel (#90)
 
-The panel uses InkTeX v4-Mini (`inktex-v4-mini-onnx-int8.zip` of the [v0.8.0 release](https://github.com/Wosca/inktex/releases/tag/v0.8.0-inktex-v4-mini), 131,317,798 bytes, SHA-256 `4d9fed161046c1172922e9904e1ca86c77c1a175cd669b74fd9d4b0b6c774c95`). It reads the pen strokes and their drawing together. `recognizer/ink_reader.py` in the module runs it with `onnxruntime` 1.28.0 (later packages send usage data to Microsoft), numpy and Pillow only, and adds what the model does not do: several lines, crossed-out symbols, marks on doubtful symbols and other readings.
+The panel uses InkTeX v4-Mini (`inktex-v4-mini-onnx-int8.zip` of the [v0.8.0 release](https://github.com/Wosca/inktex/releases/tag/v0.8.0-inktex-v4-mini), 130,775,031 bytes, uploaded again on 24 December 2026 with the same weights, SHA-256 `fc4b95b49ff613b8cc383b80b2db237a8e705ef53eac3c4c307fd781788718a2`). It reads the pen strokes and their drawing together. `recognizer/ink_reader.py` in the module runs it with `onnxruntime` 1.28.0 (later packages send usage data to Microsoft), numpy and Pillow only, and adds what the model does not do: several lines, crossed-out symbols, marks on doubtful symbols and other readings.
 
 **Licence.** The weights are CC BY-NC-SA 4.0: non-commercial use, with credit. The code is MIT. The candidates above with freer weights read the drawn cases far worse, but this needs a maintainer's yes before the panel is turned on.
 

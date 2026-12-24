@@ -6,6 +6,11 @@
 ARG OVERLEAF_BASE_TAG=sharelatex/sharelatex-base:latest
 FROM $OVERLEAF_BASE_TAG
 
+# Handwriting reader: its model and Python packages (about 260 MB)
+# ----------------------------------------------------------------
+COPY services/web/modules/handwriting-input/recognizer/install.sh /tmp/install-handwriting.sh
+RUN /tmp/install-handwriting.sh /opt/handwriting && rm /tmp/install-handwriting.sh
+
 WORKDIR /overleaf
 
 # Add required source files for yarn install
@@ -19,11 +24,6 @@ COPY server-ce/genScript.js server-ce/services.js /overleaf/
 ENV COREPACK_HOME=/opt/corepack
 RUN corepack enable && corepack install -g yarn@4.18.0
 ENV COREPACK_ENABLE_NETWORK=0
-
-# Handwriting reader: its model and Python packages (about 260 MB)
-# ----------------------------------------------------------------
-COPY services/web/modules/handwriting-input/recognizer/install.sh /tmp/install-handwriting.sh
-RUN /tmp/install-handwriting.sh /opt/handwriting && rm /tmp/install-handwriting.sh
 
 # Install yarn dependencies
 # -------------------------
