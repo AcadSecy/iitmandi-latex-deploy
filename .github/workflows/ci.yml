@@ -342,6 +342,8 @@ jobs:
           test/unit/src/Project/ProjectDetailsHandler.test.mjs
           test/unit/src/ServerAdmin/AdminController.test.mjs
           test/unit/src/Uploads/ArchiveManager.test.mjs
+          test/unit/src/Uploads/ArchiveManagerNames.test.mjs
+          test/unit/src/Uploads/FileSystemImportManager.test.mjs
           test/unit/src/Uploads/FileTypeManager.test.mjs
           test/unit/src/Uploads/ProjectUploadController.test.mjs
           test/unit/src/infrastructure/PageTitle.test.mjs
@@ -598,6 +600,7 @@ jobs:
           modules/full-project-search/test/frontend/util
           test/frontend/features/file-tree/util/filter-tree.test.ts
           test/frontend/features/file-tree/util/copy-path.test.ts
+          test/frontend/features/file-tree/util/sanitize-upload-metadata.test.ts
           modules/arxiv-export/test/frontend/arxiv-download.test.tsx
           modules/handwriting-input/test/frontend/insert.test.ts
           modules/handwriting-input/test/frontend/recognition.test.ts

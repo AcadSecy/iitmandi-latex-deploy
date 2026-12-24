@@ -4034,6 +4034,8 @@
   "youve_upgraded_your_subscription": "You’ve upgraded your subscription",
   "zh-CN": "Chinese",
   "zip_contents_too_large": "Zip contents too large",
+  "zip_file_has_password": "This zip file has a password. Please make it again without one.",
+  "zip_file_unsupported_compression": "This zip file is packed with a method that can’t be opened here. Please make it again with your computer’s own “Compress” command, or choose “Deflate” in the program you used.",
   "zoom_in": "Zoom in",
   "zoom_out": "Zoom out",
   "zoom_to": "Zoom to",

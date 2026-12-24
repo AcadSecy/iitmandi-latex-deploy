@@ -27,8 +27,28 @@ export class ZipContentsTooLargeError extends InvalidZipFileError {
   }
 }
 
+export class EncryptedZipFileError extends InvalidZipFileError {
+  constructor(options) {
+    super({
+      message: 'zip_file_has_password',
+      ...options,
+    })
+  }
+}
+
+export class UnsupportedZipCompressionError extends InvalidZipFileError {
+  constructor(options) {
+    super({
+      message: 'zip_file_unsupported_compression',
+      ...options,
+    })
+  }
+}
+
 export default {
   InvalidZipFileError,
+  EncryptedZipFileError,
+  UnsupportedZipCompressionError,
   EmptyZipFileError,
   ZipContentsTooLargeError,
 }

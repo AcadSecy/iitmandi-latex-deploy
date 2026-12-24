@@ -993,9 +993,13 @@ module.exports = {
   // case-insensitive file names that is editable (doc) in the editor
   editableFilenames: DEFAULT_EDITABLE_FILENAMES.slice(),
 
+  // What an imported project leaves out: files of the operating system and of
+  // editors, and what LaTeX writes again in every compile. Anything else that
+  // is left out here is lost without a word, also when somebody moves a project
+  // out and back in. See also FileTypeManager.isBuildOutput.
   fileIgnorePattern:
     process.env.FILE_IGNORE_PATTERN ||
-    '**/{{__MACOSX,.git,.texpadtmp,.R,.venv,venv}{,/**},.!(latexmkrc),*.{dvi,aux,log,toc,out,pdfsync,synctex,synctex(busy),fdb_latexmk,fls,nlo,ind,glo,gls,glg,bbl,blg,doc,docx,gz,swp}}',
+    '**/{{__MACOSX,.git,.svn,.texpadtmp,.R,.venv,venv}{,/**},.DS_Store,._*,.~lock.*,Icon\r,Thumbs.db,desktop.ini,*.{dvi,aux,toc,pdfsync,synctex,synctex(busy),synctex.gz,fdb_latexmk,fls,blg,swp}}',
 
   validRootDocExtensions: ['tex', 'Rtex', 'ltx', 'Rnw'],
 
