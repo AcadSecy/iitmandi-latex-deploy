@@ -7,10 +7,12 @@ export interface Operation {
 
 export interface InsertOperation extends Operation {
   i: string // inserted text
+  u?: boolean // undoes an earlier change
 }
 
 export interface DeleteOperation extends Operation {
   d: string // deleted text
+  u?: boolean // undoes an earlier change
 }
 
 export interface CommentOperation extends Operation {
