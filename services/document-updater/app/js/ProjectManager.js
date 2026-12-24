@@ -40,6 +40,13 @@ async function flushAndDeleteProjectWithLocks(projectId, options) {
     'projectManager.flushAndDeleteProjectWithLocks'
   )
 
+  if (options?.block) {
+    // The project is about to be deleted. Without this, the next edit of
+    // somebody who is still typing loads the doc again, and what they type
+    // from then on can neither be saved nor removed from memory.
+    await RedisManager.promises.blockLoadingDocs(projectId)
+  }
+
   const docIds = await RedisManager.promises.getDocIdsInProject(projectId)
 
   logger.debug({ projectId, docIds }, 'deleting docs')

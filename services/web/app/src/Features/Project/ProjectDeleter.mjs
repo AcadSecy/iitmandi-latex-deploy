@@ -196,10 +196,16 @@ async function deleteProject(projectId, options = {}) {
       throw new Errors.NotFoundError('project not found')
     }
 
+    // Disconnect everybody who has the project open. By the time their editors
+    // are back, the project is gone and they say so.
+    EditorRealTimeController.emitToRoom(projectId, 'project:deleted')
+
     try {
       // flushProjectToMongoAndDelete performs flush to mongo and history.
+      // From here on, edits that are still under way are turned down.
       await DocumentUpdaterHandler.promises.flushProjectToMongoAndDelete(
-        projectId
+        projectId,
+        { block: true }
       )
     } catch (err) {
       // Try harder at flushing the project.
@@ -217,7 +223,8 @@ async function deleteProject(projectId, options = {}) {
       }
       // Step 4: Try again, this time delete the docs
       await DocumentUpdaterHandler.promises.flushProjectToMongoAndDelete(
-        projectId
+        projectId,
+        { block: true }
       )
     }
 
@@ -285,6 +292,9 @@ async function deleteProject(projectId, options = {}) {
 
     await Project.deleteOne({ _id: projectId }).exec()
 
+    // and those who were back before that
+    EditorRealTimeController.emitToRoom(projectId, 'project:deleted')
+
     CollaboratorsInviteHandler.promises
       .cancelInviteNotifications(projectId)
       .catch(err => {
@@ -301,6 +311,10 @@ async function deleteProject(projectId, options = {}) {
     }
   } catch (err) {
     logger.warn({ err }, 'problem deleting project')
+    // The project is still there and can be edited on
+    DocumentUpdaterHandler.promises.unblockProject(projectId).catch(err => {
+      logger.warn({ err, projectId }, 'failed to unblock project')
+    })
     throw err
   }
 }
@@ -351,6 +365,10 @@ async function undeleteProject(projectId, options = {}) {
   // insert it directly into the collection
 
   await db.projects.insertOne(restored)
+  // deleteProject() blocked it, in case it was deleted a moment ago
+  DocumentUpdaterHandler.promises.unblockProject(projectId).catch(err => {
+    logger.warn({ err, projectId }, 'failed to unblock project')
+  })
   await DeletedProject.deleteOne({ _id: deletedProject._id }).exec()
   return restored
 }

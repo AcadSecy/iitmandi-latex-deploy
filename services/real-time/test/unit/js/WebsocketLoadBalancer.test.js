@@ -123,6 +123,17 @@ describe('WebsocketLoadBalancer', function () {
       })
     })
 
+    describe('project deleted', function () {
+      it('should return true for everybody', function (ctx) {
+        expect(
+          ctx.WebsocketLoadBalancer.shouldDisconnectClient(
+            { ol_context: { user_id: 'abcd' } },
+            { message: 'project:deleted', payload: [] }
+          )
+        ).to.equal(true)
+      })
+    })
+
     describe('user removed from project', function () {
       const messageName = 'userRemovedFromProject'
       const client = {
