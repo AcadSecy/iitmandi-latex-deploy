@@ -448,10 +448,6 @@ jobs:
           modules/conversion-pilot/test/frontend/conversion-review.test.tsx
           modules/conversion-pilot/test/frontend/conversion-menu.test.tsx
 
-<<<<<<< HEAD
-      # template-gallery-search.test.tsx (#350) and search-spaces.test.tsx (#349)
-      # were removed when those branches deferred search-box changes to #344.
-=======
       - name: Unit tests (Word import)
         working-directory: services/web
         run: yarn vitest run --project=Parallel modules/word-import
@@ -474,7 +470,6 @@ jobs:
           test/unit/src/Compile/CompileController.test.mjs
           -t "chapter"
 
->>>>>>> public/f/word-import
       - name: Frontend tests (dialogs, sharing, uploads, tags, toolbars, phone layout, connection, compile log, visual tables, moved files)
         working-directory: services/web
         env:
