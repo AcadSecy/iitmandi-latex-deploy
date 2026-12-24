@@ -60,6 +60,18 @@ describe('ChapterCompile', function () {
     ])
   })
 
+  it('finds chapters that are listed in a file of their own', async function (ctx) {
+    ctx.docs['/thesis/main.tex'].lines = ['\\input{lists/parts}']
+    ctx.docs['/thesis/lists/parts.tex'] = doc('parts', '\\include{my chapter}')
+    expect(await ctx.ChapterCompile.getChapters('project-1')).toEqual([
+      'my chapter',
+    ])
+    ctx.docs['/thesis/main.tex'].lines = ['\\input{lists/parts.tex}']
+    expect(await ctx.ChapterCompile.getChapters('project-1')).toEqual([
+      'my chapter',
+    ])
+  })
+
   it('reads the documents only after flushing open edits', async function (ctx) {
     await ctx.ChapterCompile.getChapters('project-1')
     expect(
