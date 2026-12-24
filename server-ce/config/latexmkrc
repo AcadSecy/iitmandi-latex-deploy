@@ -1,3 +1,53 @@
 # equivalent to -gt option. Used to prevent latexmk from skipping recompilation
 # of output.log and output.pdf
 $go_mode = 3;
+
+# Glossaries, lists of acronyms and lists of symbols. The glossaries package
+# writes the entries of each list to a file of its own, and makeglossaries
+# sorts them into the file that is printed. Without this the lists stay empty.
+add_cus_dep('glo', 'gls', 0, 'run_makeglossaries');
+add_cus_dep('acn', 'acr', 0, 'run_makeglossaries');
+
+# A document can have more lists, with file extensions that it chooses. They
+# are named in the .aux file.
+add_hook('after_xlatex', 'find_glossaries');
+
+sub find_glossaries {
+    my %info = @_;
+    open(my $aux, '<', $info{aux_main}) or return 0;
+    while (<$aux>) {
+        next unless /^\\\@newglossary\{[^{}]*\}\{(\w+)\}\{(\w+)\}\{(\w+)\}/;
+        add_cus_dep($3, $2, 0, 'run_makeglossaries')
+            unless grep { /^\Q$3\E\s+\Q$2\E\s/ } @cus_dep_list;
+    }
+    close($aux);
+    return 0;
+}
+
+sub run_makeglossaries {
+    my ($base, $path) = fileparse($_[0]);
+    pushd($path) if $path;
+    my $return = system('makeglossaries', '-q', $base);
+    popd() if $path;
+    return $return;
+}
+
+# The list of symbols of the nomencl package
+add_cus_dep('nlo', 'nls', 0, 'run_nomencl');
+
+sub run_nomencl {
+    return system('makeindex', '-q', '-s', 'nomencl.ist', '-t', "$_[0].nlg", '-o', "$_[0].nls", "$_[0].nlo");
+}
+
+# Drawings of the asymptote package, which are programs in files of their own
+add_cus_dep('asy', 'pdf', 0, 'run_asy');
+add_cus_dep('asy', 'eps', 0, 'run_asy');
+add_cus_dep('asy', 'tex', 0, 'run_asy');
+
+sub run_asy {
+    my ($base, $path) = fileparse($_[0]);
+    pushd($path) if $path;
+    my $return = system('asy', '-quiet', $base);
+    popd() if $path;
+    return $return;
+}
