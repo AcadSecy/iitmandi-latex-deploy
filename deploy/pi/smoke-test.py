@@ -35,6 +35,18 @@ Sandbox probe.
 \end{document}
 """
 
+# Has what the exports to Word, HTML and Markdown add to pandoc: a drawing, a
+# labelled equation and references to both (services/clsi/pandoc)
+EXPORT = r"""\documentclass{article}
+\usepackage{amsmath,tikz}
+\begin{document}
+\section{Start}
+\begin{equation} a = b \label{e} \end{equation}
+\begin{figure}\begin{tikzpicture}\draw (0,0) circle (1);\end{tikzpicture}\caption{A drawing}\label{f}\end{figure}
+Equation \eqref{e}, Figure \ref{f} and \cite{k}.
+\begin{thebibliography}{1}\bibitem{k} A book.\end{thebibliography}
+\end{document}
+"""
 
 # What a document leaves in its directory must not reach out of it. The first compile leaves links named
 # like a project file and like a file the service writes; the second must find a plain file again. It also
@@ -210,6 +222,20 @@ result = json.loads(body) if code == 200 else {}
 step("it compiles with XeLaTeX on its own, and the editor is told",
      result.get("status") == "success" and (result.get("engineSwitch") or {}).get("to") == "xelatex",
      f"status {result.get('status')}, engineSwitch {result.get('engineSwitch')}")
+
+
+# The exports: made in the sandbox as a compile is, and read back here
+project = upload_project("Export probe", {"main.tex": EXPORT})
+for kind, member, texts in (("docx", "word/document.xml", [b"Figure 1: A drawing", b"References"]),
+                            ("html", "main.html", [b"Figure 1: A drawing", b"<math"]),
+                            ("markdown", "main.md", [b"Figure 1: A drawing", b"# 1 Start"])):
+    code, body = call("GET", f"/project/{project}/download/conversion/{kind}?responseFormat=json", timeout=120)
+    code, data = call("GET", json.loads(body)["downloadUrl"]) if code == 200 else (code, body)
+    files = zipfile.ZipFile(io.BytesIO(data)) if data[:2] == b"PK" else None
+    text = files.read(member) if files else b""
+    pictures = [n for n in files.namelist() if n.endswith(".png")] if files else []
+    step(f"export as {kind}, with a drawing and an equation", all(t in text for t in texts) and pictures,
+         f"HTTP {code}, {len(data)} bytes, pictures {pictures}, {data[:200] if not files else ''}")
 
 
 # Links that a document leaves, its file sizes, and where it can write

@@ -201,6 +201,14 @@ jobs:
             printf '%s %s main.tex\n' "$id" "$compiler" >> "$RUNNER_TEMP/templates.txt"
           done
           cp "$RUNNER_TEMP/templates.txt" "$dir/list.txt"
+          # The Word, web page and Markdown exports, with the limits of the sandbox
+          docker run --rm --entrypoint python3 --user www-data --network none --read-only \
+            --tmpfs /tmp:rw,exec,nosuid,nodev,size=512m \
+            --tmpfs /var/lib/overleaf/tmp:rw,exec,nosuid,nodev,size=512m \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --security-opt "seccomp=$PWD/services/clsi/seccomp/clsi-profile.json" \
+            -v "$PWD/services/clsi:/clsi:ro" "$BASE" \
+            /clsi/test/pandoc/export_cases.py
           # With the file system limits that server.env gives the sandbox
           docker run --rm --entrypoint bash -v "$dir:/var/lib/overleaf/data/compiles" \
             --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=512m \

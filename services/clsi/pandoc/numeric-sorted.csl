@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0" default-locale="en-US">
+  <!-- The numbered reference style of the bibliography styles that number by author, for downloads made by export.lua -->
+  <info>
+    <title>Numbered, by author</title>
+    <id>iitmandi-latex-numeric-sorted</id>
+    <updated>2026-12-24T00:00:00+00:00</updated>
+  </info>
+  <macro name="people">
+    <names variable="author">
+      <name and="text" delimiter-precedes-last="contextual"/>
+      <label form="short" prefix=", "/>
+      <substitute>
+        <names variable="editor"/>
+        <text variable="publisher"/>
+      </substitute>
+    </names>
+  </macro>
+  <macro name="title">
+    <choose>
+      <if type="book thesis report" match="any">
+        <text variable="title" font-style="italic"/>
+      </if>
+      <else>
+        <text variable="title"/>
+      </else>
+    </choose>
+  </macro>
+  <macro name="where">
+    <choose>
+      <if type="chapter paper-conference" match="any">
+        <group delimiter=" ">
+          <text term="in" text-case="capitalize-first"/>
+          <text variable="container-title" font-style="italic"/>
+        </group>
+      </if>
+      <else>
+        <text variable="container-title" font-style="italic"/>
+      </else>
+    </choose>
+  </macro>
+  <macro name="issue">
+    <group>
+      <text variable="volume"/>
+      <text variable="issue" prefix="(" suffix=")"/>
+      <text variable="page" prefix=":"/>
+    </group>
+  </macro>
+  <macro name="published">
+    <group delimiter=", ">
+      <text variable="genre"/>
+      <group delimiter=" ">
+        <number variable="edition" form="ordinal"/>
+        <text term="edition" form="short"/>
+      </group>
+      <text variable="publisher"/>
+      <text variable="publisher-place"/>
+      <date variable="issued"><date-part name="year"/></date>
+    </group>
+  </macro>
+  <citation collapse="citation-number">
+    <sort><key variable="citation-number"/></sort>
+    <layout prefix="[" suffix="]" delimiter=", ">
+      <group delimiter=", ">
+        <text variable="citation-number"/>
+        <group delimiter=" ">
+          <label variable="locator" form="short"/>
+          <text variable="locator"/>
+        </group>
+      </group>
+    </layout>
+  </citation>
+  <bibliography second-field-align="flush">
+    <sort>
+      <key macro="people"/>
+      <key variable="issued"/>
+      <key variable="title"/>
+    </sort>
+    <layout suffix=".">
+      <text variable="citation-number" prefix="[" suffix="]"/>
+      <group delimiter=". ">
+        <text macro="people"/>
+        <text macro="title"/>
+        <group delimiter=", ">
+          <text macro="where"/>
+          <text macro="issue"/>
+          <text macro="published"/>
+        </group>
+        <choose>
+          <if variable="DOI"><text variable="DOI" prefix="https://doi.org/"/></if>
+          <else><text variable="URL"/></else>
+        </choose>
+      </group>
+    </layout>
+  </bibliography>
+</style>
