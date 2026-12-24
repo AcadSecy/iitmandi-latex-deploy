@@ -26,9 +26,9 @@ import slashInsert from '../../../slash-insert/frontend/completions/slash-insert
 import {
   equationChange,
   findEquationTarget,
-  withoutPlaceholders,
   wrapMath,
 } from '../../frontend/js/equation-target'
+import { fromMathLive, toMathLive } from '../../frontend/js/mathlive-latex'
 import {
   applyEquation,
   endEquationSession,
@@ -78,14 +78,50 @@ describe('equation editor LaTeX', function () {
   })
 
   it('drops MathLive placeholders', function () {
-    expect(
-      withoutPlaceholders('\\frac{\\placeholder{}}{\\placeholder{}}')
-    ).to.equal('\\frac{}{}')
-    expect(withoutPlaceholders('x^\\placeholder{}+y_\\placeholder{}')).to.equal(
+    expect(fromMathLive('\\frac{\\placeholder{}}{\\placeholder{}}')).to.equal(
+      '\\frac{}{}'
+    )
+    expect(fromMathLive('x^\\placeholder{}+y_\\placeholder{}')).to.equal(
       'x^{}+y_{}'
     )
-    expect(withoutPlaceholders('a\\\\\\placeholder{}')).to.equal('a\\\\')
-    expect(withoutPlaceholders('\\sqrt{2}')).to.equal('\\sqrt{2}')
+    expect(fromMathLive('a\\\\\\placeholder{}')).to.equal('a\\\\')
+    expect(fromMathLive('\\sqrt{2}')).to.equal('\\sqrt{2}')
+  })
+
+  it('writes LaTeX that amsmath knows', function () {
+    const cases = {
+      'y^{\\doubleprime}': 'y^{\\prime\\prime}',
+      'x\\coloneq y': 'x\\mathrel{:=} y',
+      '90\\degree': '90{}^{\\circ}',
+      'x^{\\degree}': 'x^{\\circ}',
+      'a\\hspace1cm b\\hspace*-2.5em c': 'a\\hspace{1cm} b\\hspace*{-2.5em} c',
+      'a\\mspace3mu': 'a\\mspace{3mu}',
+      '\\left\\{x\\middle{|}y\\right\\}': '\\left\\{x\\middle|y\\right\\}',
+      'a\\middle{\\vert}b': 'a\\middle\\vert b',
+      '\\bm{\\omega}': '\\boldsymbol{\\omega}',
+      // a line break, then the letters "bm"
+      'a\\\\bm': 'a\\\\bm',
+    }
+    for (const [latex, expected] of Object.entries(cases)) {
+      expect(fromMathLive(latex)).to.equal(expected)
+    }
+  })
+
+  it('keeps the commands that the document has', function () {
+    expect(
+      fromMathLive(
+        '\\bm{v}\\coloneqq y^{\\doubleprime}',
+        '\\bm{v} \\coloneqq y'
+      )
+    ).to.equal('\\bm{v}\\coloneqq y^{\\prime\\prime}')
+  })
+
+  it('keeps a slash that is a delimiter', function () {
+    const latex = '\\left. x \\right/ y + \\bigg/ z / 2'
+    expect(toMathLive(latex)).not.to.match(/(?:right|bigg)\s*\//)
+    expect(fromMathLive(toMathLive(latex))).to.equal(
+      '\\left. x \\right/ y + \\bigg/ z / 2'
+    )
   })
 })
 
