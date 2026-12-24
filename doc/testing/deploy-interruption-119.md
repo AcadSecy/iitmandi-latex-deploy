@@ -274,6 +274,8 @@ Proposal:
   from 01:30 to 03:29 UTC). Merges outside the window then wait for the next
   morning. This changes the release flow, so it needs the release
   owner's decision and a reinstall of the timer on the server.
+  Since then `deploy.py --hours 03:00-06:00` does this without a change to the
+  timer, for every day of the week.
 - **Before launch**, set the admin email in `server.env` to the support
   address that the Maintenance page should show.
 - **Re-check the window** after the first launch week with the same hourly

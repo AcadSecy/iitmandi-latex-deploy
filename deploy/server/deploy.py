@@ -6,8 +6,11 @@ installed explicitly with --commit after its GitHub Actions checks pass; only
 the automatic path asks for the signature of the staging build.
 --hold stops the timer from following staging until --resume; explicit
 --commit deployments, such as a rollback, still run during the hold.
+--hours 03:00-06:00 lets the timer change the platform only between these
+times in India; --hours any lets it do so at once again, as when never set.
 """
 import argparse
+import datetime
 import fcntl
 import json
 import os
@@ -78,6 +81,50 @@ def hold(reason):
 def resume():
     (STATE / "hold").unlink(missing_ok=True)
     print("resumed; the next timer run follows staging", flush=True)
+
+
+INDIA = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+
+
+def now_in_india():
+    return datetime.datetime.now(INDIA)
+
+
+def parse_hours(text):
+    """Return "03:00-06:00" as two times; a second time before the first is the next day."""
+    clock = r"([01]\d|2[0-3]):([0-5]\d)"
+    match = re.fullmatch(f"{clock}-{clock}", text.strip())
+    if not match or match[1] + match[2] == match[3] + match[4]:
+        raise ValueError(f'hours are written as 03:00-06:00, not "{text.strip()}"')
+    return (datetime.time(int(match[1]), int(match[2])),
+            datetime.time(int(match[3]), int(match[4])))
+
+
+def set_hours(text):
+    if text == "any":
+        (STATE / "hours").unlink(missing_ok=True)
+        print("staging is installed at any time", flush=True)
+        return
+    parse_hours(text)
+    STATE.mkdir(parents=True, exist_ok=True)
+    (STATE / "hours").write_text(text.strip() + "\n")
+    print(f"staging is installed between {text.strip()} India time; --commit still deploys at once", flush=True)
+
+
+def outside_hours(commit, sha):
+    """Report the hours and return True when a staging poll has to wait for them."""
+    if commit:
+        return False
+    try:
+        text = (STATE / "hours").read_text()
+    except FileNotFoundError:
+        return False
+    start, end = parse_hours(text)
+    now = now_in_india().time()
+    if (start <= now < end) if start < end else (now >= start or now < end):
+        return False
+    print(f"{sha} waits for {text.strip()} India time", flush=True)
+    return True
 
 
 def compose(*args):
@@ -238,6 +285,8 @@ def deploy(commit=None):
             wait_ready(image)
             print("already running " + sha, flush=True)
             return
+        if outside_hours(commit, sha):
+            return
         # An unpublished commit is still being checked by GitHub Actions.
         published = subprocess.run(["docker", "manifest", "inspect", image], stdout=subprocess.DEVNULL)
         if published.returncode:
@@ -266,8 +315,8 @@ def deploy(commit=None):
             run("git", "init", "-q", str(checkout))
             run("git", "-C", str(checkout), "fetch", "--depth=1", REPO, sha)
             run("git", "-C", str(checkout), "checkout", "--detach", "FETCH_HEAD")
-            if held(commit):  # placed while the images or the source were fetched
-                return
+            if held(commit) or outside_hours(commit, sha):
+                return  # placed, or over, while the images or the source were fetched
             source = checkout / "deploy/server"
             if not (source / "docker-compose.yml").is_file():
                 raise RuntimeError("commit has no server deployment configuration")
@@ -344,10 +393,17 @@ if __name__ == "__main__":
     action.add_argument("--commit", help="explicitly deploy a tested full commit SHA")
     action.add_argument("--hold", metavar="REASON", help="stop following staging until --resume")
     action.add_argument("--resume", action="store_true", help="follow staging again")
+    action.add_argument("--hours", metavar="HH:MM-HH:MM",
+                        help='install staging only between these times in India; "any" for no limit')
     args = parser.parse_args()
     if args.hold is not None:
         hold(args.hold)
     elif args.resume:
         resume()
+    elif args.hours is not None:
+        try:
+            set_hours(args.hours)
+        except ValueError as error:
+            parser.error(str(error))
     else:
         deploy(args.commit)

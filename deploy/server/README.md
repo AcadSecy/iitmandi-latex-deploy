@@ -50,6 +50,23 @@ minute more, and users have to reload the page themselves.
 [`doc/testing/deploy-interruption-119.md`](../../doc/testing/deploy-interruption-119.md)
 has the measurements and a proposed deployment window.
 
+The timer installs a new `staging` within about a minute, at any hour, unless
+you give it hours:
+
+```
+python3 /srv/iitmandi-latex/deploy.py --hours 03:00-06:00
+```
+
+The times are India time, whatever the server's own zone is, and they can pass
+midnight (`23:00-05:00`). A merge outside them waits; the timer's log says so
+(`journalctl -u iitmandi-latex-deploy.service`). An installation that has
+begun is finished. `--commit` deploys at any hour, for an urgent fix or a
+rollback. The hours are kept in `/srv/iitmandi-latex/deploy/hours` and stay
+through updates; `--hours any` removes them. The nightly backup starts at 03:15
+IST and holds the same lock, so an update that is due then waits for it. A
+rollback to a commit whose `deploy.py` predates `--hours` ignores them: place a
+hold there, as below.
+
 Before it changes `compose/`, each deployment attempt copies it to
 `/srv/iitmandi-latex/deploy/before-<date>-<time>-<suffix>/compose`. Each copy
 holds `secrets.env` and `ldap.env` too, so after making one the deployment

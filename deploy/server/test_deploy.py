@@ -170,6 +170,51 @@ class DeploymentSafety(unittest.TestCase):
                 self.assertFalse(any(args[:2] == ('docker', 'tag') for args in self.calls))
                 self.assertEqual(list(m.STATE.glob('before-*')), [])
                 self.assertFalse((m.STATE/'deployed-commit').exists())
+    def at(self, clock):
+        hour, minute = map(int, clock.split(':'))
+        return patch.object(m, 'now_in_india', return_value=m.datetime.datetime(2026, 12, 24, hour, minute, tzinfo=m.INDIA))
+    def test_hours_let_the_poller_deploy_only_between_the_two_times(self):
+        for hours, clock, deploys in [('03:00-06:00', '02:59', False), ('03:00-06:00', '03:00', True),
+                                      ('03:00-06:00', '05:59', True), ('03:00-06:00', '06:00', False),
+                                      ('03:00-06:00', '15:00', False), ('23:00-05:00', '23:00', True),
+                                      ('23:00-05:00', '00:00', True), ('23:00-05:00', '05:00', False),
+                                      ('23:00-05:00', '12:00', False), ('any', '12:00', True)]:
+            with self.subTest(hours=hours, clock=clock), self.at(clock), \
+                    patch.object(m, 'compose') as activation, patch.object(m, 'wait_ready'):
+                self.start_over('8080', self.status_url)
+                m.set_hours(hours)
+                m.deploy()
+                self.assertEqual(activation.called, deploys)
+                self.assertEqual((m.STATE/'deployed-commit').exists(), deploys)
+                if not deploys:
+                    self.assertEqual([args[:2] for args in self.calls], [('git', 'ls-remote')])
+                    self.assertEqual((self.compose/'.env').read_text(), 'LATEX_IMAGE=old-image\nLATEX_PORT=8080\n')
+    def test_hours_do_not_stop_an_explicit_deployment(self):
+        m.set_hours('03:00-06:00')
+        with self.at('15:00'), patch.object(m, 'compose') as activation, patch.object(m, 'wait_ready'):
+            m.deploy(SHA)
+            activation.assert_called()
+        self.assertEqual((m.STATE/'deployed-commit').read_text().strip(), SHA)
+    def test_hours_that_end_during_the_pull_stop_the_poll_before_any_change(self):
+        m.set_hours('03:00-06:00')
+        clocks = [m.datetime.datetime(2026, 12, 24, 5, 59, tzinfo=m.INDIA), m.datetime.datetime(2026, 12, 24, 6, 1, tzinfo=m.INDIA)]
+        with patch.object(m, 'now_in_india', side_effect=clocks), patch.object(m, 'compose') as activation:
+            m.deploy()
+            activation.assert_not_called()
+        self.assertIn(('docker', 'pull', BASE), self.calls)
+        self.assertEqual(list(m.STATE.glob('before-*')), [])
+    def test_hours_are_checked_when_they_are_set_and_when_they_are_read(self):
+        for wrong in ('', '3-6', '03:00', '03:00-03:00', '24:00-06:00', '03:00-06:60', '03:00-06:00 IST', 'never'):
+            with self.subTest(wrong), self.assertRaisesRegex(ValueError, 'hours are written as'):
+                m.set_hours(wrong)
+        self.assertFalse((m.STATE/'hours').exists())
+        m.STATE.mkdir(exist_ok=True)
+        (m.STATE/'hours').write_text('at night\n')
+        with patch.object(m, 'compose') as activation, self.assertRaisesRegex(ValueError, 'at night'):
+            m.deploy()  # a file with a mistake must not mean any time
+        activation.assert_not_called()
+    def test_hours_are_those_of_india_whatever_the_server_is_set_to(self):
+        self.assertEqual(m.now_in_india().utcoffset(), m.datetime.timedelta(hours=5, minutes=30))
     def test_explicit_rollback_waits_for_a_running_deployment(self):
         m.STATE.mkdir()
         with (m.STATE/'lock').open('w') as running, patch.object(m, 'compose'), patch.object(m, 'wait_ready'):
