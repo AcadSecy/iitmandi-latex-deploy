@@ -11,6 +11,7 @@ import TokenManager from './TokenManager.mjs'
 import { ObjectId } from '../../../../app/src/infrastructure/mongodb.mjs'
 import LockManager from '../../../../app/src/infrastructure/LockManager.mjs'
 import ProjectEntityHandler from '../../../../app/src/Features/Project/ProjectEntityHandler.mjs'
+import SafePath from '../../../../app/src/Features/Project/SafePath.mjs'
 import UpdateMerger from '../../../../app/src/Features/ThirdPartyDataStore/UpdateMerger.mjs'
 import DocumentUpdaterHandler from '../../../../app/src/Features/DocumentUpdater/DocumentUpdaterHandler.mjs'
 
@@ -45,6 +46,20 @@ async function doGitMergeWithoutLock(userId, projectId, message, claimConflictIs
   await DocumentUpdaterHandler.promises.flushProjectToMongo(projectId)
 
   const currentVersion = await HistoryManager.latestVersion(projectId)
+  if (
+    mergeStatus !== 'conflict' &&
+    (projectSyncState.lastSyncVersion == null ||
+      projectSyncState.lastSyncVersion > currentVersion)
+  ) {
+    throw new Error('Saved sync version is not available in project history')
+  }
+  if (
+    mergeStatus === 'conflict' &&
+    (projectSyncState.conflictVersion == null ||
+      projectSyncState.conflictVersion > currentVersion)
+  ) {
+    throw new Error('Saved conflict version is not available in project history')
+  }
   const defaultBranchHead = await api.getBranchHead(token, repoFullName, defaultBranchName)
 
   let newUnmergedBranchName
@@ -538,20 +553,59 @@ async function applyGitSnapshotToProject({
   if (invalidFiles.length > 0) {
     logger.warn({ projectId, invalidFiles }, 'Invalid file paths detected at Git server')
   }
-  const limit = pLimit(api.maxConcurrency)
-  await Promise.all(
-    updates.map(path => limit(async () => {
-      const stream = await api.getBlobStream(token, repoFullName, lastSyncCommit, path)
-      const baseText = await getTextInSnapshot(projectId, baseVersion, historySnapshot, path)
-      return UpdateMerger.promises.mergeUpdate(userId, projectId, '/' + path, stream, 'github', baseText)
-    }))
-  )
-  const localLimit = pLimit(5)
-  await Promise.all(
-    deletions.map(path => localLimit(() => {
-      return UpdateMerger.promises.deleteUpdate(userId, projectId, '/' + path, 'github')
-    }))
-  )
+  const appliedUpdates = []
+  if (deletions.length > 0 || updates.length > 0) {
+    // Check live changes before deleting or creating files, so a file that
+    // someone edited during the sync is not deleted, and a file and folder
+    // do not end up with the same name.
+    if (deletions.length > 0) {
+      await DocumentUpdaterHandler.promises.flushProjectToMongo(projectId)
+    }
+    const beforeApplyVersion = await HistoryManager.latestVersion(projectId)
+    const beforeApplySnapshot =
+      beforeApplyVersion === baseVersion
+        ? historySnapshot
+        : await HistoryManager.getProjectSnapshot(projectId, beforeApplyVersion)
+
+    const remainingPaths = new Set(
+      Object.keys(beforeApplySnapshot).filter(path => beforeApplySnapshot[path]?.data)
+    )
+    const safeDeletions = []
+    for (const path of deletions) {
+      if (!remainingPaths.has(path)) continue
+      if (getEntryHash(beforeApplySnapshot[path]) !== getEntryHash(historySnapshot[path])) {
+        logger.warn({ projectId, path }, 'Keeping file edited during GitHub sync despite remote deletion')
+        continue
+      }
+      safeDeletions.push(path)
+      remainingPaths.delete(path)
+    }
+
+    const localLimit = pLimit(5)
+    await Promise.all(
+      safeDeletions.map(path => localLimit(() => {
+        return UpdateMerger.promises.deleteUpdate(userId, projectId, '/' + path, 'github')
+      }))
+    )
+
+    const safeUpdates = updates.filter(path => {
+      if (hasPathCollision(remainingPaths, path)) {
+        logger.warn({ projectId, path }, 'Skipping GitHub update that collides with a local file or folder')
+        return false
+      }
+      return true
+    })
+    appliedUpdates.push(...safeUpdates)
+
+    const limit = pLimit(api.maxConcurrency)
+    await Promise.all(
+      safeUpdates.map(path => limit(async () => {
+        const stream = await api.getBlobStream(token, repoFullName, lastSyncCommit, path)
+        const baseText = await getTextInSnapshot(projectId, baseVersion, historySnapshot, path)
+        return UpdateMerger.promises.mergeUpdate(userId, projectId, '/' + path, stream, 'github', baseText)
+      }))
+    )
+  }
 
   const latestVersion = await HistoryManager.latestVersion(projectId)
   if (latestVersion === baseVersion) return latestVersion
@@ -567,18 +621,43 @@ async function applyGitSnapshotToProject({
     version: latestVersion,
     snapshot: latestSnapshot,
     blobMap,
-    updates: new Set(updates),
+    updates: new Set(appliedUpdates),
     blobPaths,
   })
   return otherChanges ? baseVersion : latestVersion
 }
 
+// Keep a leading UTF-8 BOM because Buffer.toString('utf8') and UpdateMerger do.
+const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+
+function decodeUtf8Text(bytes) {
+  if (bytes.includes(0)) return null
+  try {
+    return UTF8_DECODER.decode(bytes)
+  } catch {
+    return null
+  }
+}
+
+function hasPathCollision(existingPaths, targetPath) {
+  const prefix = targetPath + '/'
+  for (const existing of existingPaths) {
+    if (existing.startsWith(prefix)) return true
+  }
+  let slash = targetPath.lastIndexOf('/')
+  while (slash > 0) {
+    if (existingPaths.has(targetPath.slice(0, slash))) return true
+    slash = targetPath.lastIndexOf('/', slash - 1)
+  }
+  return false
+}
+
 async function getTextInSnapshot(projectId, version, snapshot, path) {
   const data = snapshot[path]?.data
-  if (!data) return undefined
+  if (!data) return ''
   if (data.content != null) return data.content
   const buffer = await HistoryManager.getProjectFileBuffer(projectId, version, path)
-  return Buffer.from(buffer, 'base64').toString('utf8')
+  return decodeUtf8Text(Buffer.from(buffer, 'base64')) ?? ''
 }
 
 async function hasOtherChanges({
@@ -592,8 +671,8 @@ async function hasOtherChanges({
   updates,
   blobPaths,
 }) {
-  for (const path of Object.keys(snapshot)) {
-    if (!blobPaths.has(path)) return true
+  for (const [path, entry] of Object.entries(snapshot)) {
+    if (entry?.data && !blobPaths.has(path)) return true
   }
   for (const path of blobPaths) {
     const hash = getEntryHash(snapshot[path])
@@ -603,8 +682,21 @@ async function hasOtherChanges({
     const stream = await api.getBlobStream(token, repoFullName, commit, path)
     const chunks = []
     for await (const chunk of stream) chunks.push(chunk)
-    const text = Buffer.concat(chunks).toString('utf8').replace(/\r\n?/g, '\n')
-    if (text !== await getTextInSnapshot(projectId, version, snapshot, path)) return true
+    const remoteText = decodeUtf8Text(Buffer.concat(chunks))
+    if (remoteText == null) return true
+    const data = snapshot[path]?.data
+    const localText =
+      data?.content != null
+        ? data.content
+        : decodeUtf8Text(
+            Buffer.from(
+              await HistoryManager.getProjectFileBuffer(projectId, version, path),
+              'base64'
+            )
+          )
+    if (localText == null || remoteText.replace(/\r\n?/g, '\n') !== localText) {
+      return true
+    }
   }
   return false
 }
@@ -640,7 +732,7 @@ async function buildDetachedSyncPlan({
     // currentVesion of the file is not known to git server, uploading blob
     if (localHash && localHash !== baseHash && localHash !== remoteHash) {
       let buffer
-      if (localSnapshot[path].data?.content) {
+      if (localSnapshot[path].data?.content != null) {
         buffer = Buffer.from(localSnapshot[path].data.content, 'utf8').toString('base64')
       } else {
         buffer = await HistoryManager.getProjectFileBuffer(projectId, currentVersion, path)
@@ -861,7 +953,9 @@ function validateFileName(name) {
   if (
     normalized !== name ||
     normalized.startsWith('/') ||
-    normalized.startsWith('../')
+    normalized === '..' ||
+    normalized.startsWith('../') ||
+    !SafePath.isCleanPath(name)
   ) return { name }
 
   return null
