@@ -321,8 +321,10 @@ export const commandTooltipStateField = StateField.define<ActiveTooltip>({
       value = null
     } else {
       if (value) {
-        // map the stored range through changes
-        value.range = value.range.map(tr.changes)
+        // Map the stored range through the changes, on a copy: the previous state
+        // still uses this value, and can be updated more than once (when a
+        // transaction is replaced by another one before it is applied)
+        value = { ...value, range: value.range.map(tr.changes) }
       }
       if (tr.docChanged || tr.selection) {
         // create/update the tooltip

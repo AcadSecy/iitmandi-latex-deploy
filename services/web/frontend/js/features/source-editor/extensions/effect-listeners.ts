@@ -22,7 +22,13 @@ export const effectListeners = () => [effectListenersField]
 
 const effectListenersField = StateField.define<EffectListener[]>({
   create: () => [],
-  update(value, transaction) {
+  update(previous, transaction) {
+    if (!transaction.effects.length) {
+      return previous
+    }
+    // Work on a copy: the previous state still uses its own list, and can be
+    // updated more than once
+    let value = [...previous]
     for (const effect of transaction.effects) {
       if (effect.is(addEffectListenerEffect)) {
         value.push(effect.value)
