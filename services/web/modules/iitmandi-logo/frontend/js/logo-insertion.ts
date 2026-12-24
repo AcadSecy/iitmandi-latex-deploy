@@ -140,7 +140,11 @@ function outsideBlocks(doc: string, from: number, at: number) {
       const isArgument =
         start === nextArgument ||
         /(?:\\[a-zA-Z@]+\*?|[\]}])$/.test(before) ||
-        (token === '[' && /\\\\\*?$/.test(before))
+        (token === '[' && /\\\\\*?$/.test(before)) ||
+        // after a space, [ may be text: only options when ]{ ends them
+        (token === '[' &&
+          /\\[a-zA-Z@]+\*?[^\S\n]*\n?[^\S\n]*$/.test(before) &&
+          /^\[(?:[^[\]{}\\]|\\[^]|\{[^{}]*\})*\]\{/.test(doc.slice(start)))
       if (token === '[' && !isArgument) continue
       open.push({
         start,
