@@ -57,6 +57,10 @@ describe('commutative diagram: math', function () {
     for (const text of ['\\mathbb{Z', 'a}', 'a \\\\ b', 'a\\']) {
       expect(isInvalidMath(text), text).to.be.true
     }
+    expect(isInvalidMath('\\left( A \\leftarrow B \\right)')).to.be.false
+    for (const text of ['\\left(A', 'A\\right)', '{\\left(A}\\right)']) {
+      expect(isInvalidMath(text), text).to.be.true
+    }
   })
 
   it('escapes characters that would end a cell or the line', function () {
@@ -76,6 +80,21 @@ describe('commutative diagram: math', function () {
 })
 
 describe('commutative diagram: tikzcd code', function () {
+  it('keeps TikZ from reading an object as options', function () {
+    const cells = [
+      ['[X,Y]', 'A[1]'],
+      ['|G|', '[Y,Z]'],
+    ]
+    expect(tikzcdCode({ cells, arrows: [] }, true)).to.equal(
+      [
+        '\\begin{tikzcd}',
+        '    {[X,Y]} & A[1] \\\\',
+        '    {|G|} & {[Y,Z]}',
+        '\\end{tikzcd}',
+      ].join('\n')
+    )
+  })
+
   it('writes objects A and B with an arrow labelled f', function () {
     expect(
       tikzcdCode({

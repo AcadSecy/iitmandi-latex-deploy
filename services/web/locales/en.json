@@ -2429,6 +2429,8 @@
   "plot_expression_brackets": "Every ( needs a matching ).",
   "plot_expression_character": "__character__ can’t be used in a function.",
   "plot_expression_help": "For example x^2, sqrt(x), exp(-x) or sin(x). Angles are in radians.",
+  "plot_expression_incomplete": "Something is missing next to __text__.",
+  "plot_expression_multiply": "Write * to multiply at __text__, for example 2*x.",
   "plot_expression_name": "Unknown name: __name__. Use x as the variable.",
   "plot_file": "File",
   "plot_file_columns": "This file needs at least two columns.",

@@ -79,23 +79,29 @@ function loadsTikzLibrary(doc: string, library: string) {
 
 /**
  * Whether math typed in a cell or a label would break the diagram: every {
- * needs a matching }, and it can't contain \\ (a new row) or end with a
- * lone backslash.
+ * needs a matching } and every \left a matching \right, and it can't contain
+ * \\ (a new row) or end with a lone backslash.
  */
 export function isInvalidMath(text: string) {
   let depth = 0
+  // the \left commands without a \right yet, in each open group
+  const lefts = [0]
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]
     if (ch === '\\') {
       if (i === text.length - 1 || text[i + 1] === '\\') return true
+      const command = /^[a-zA-Z]*/.exec(text.slice(i + 1))![0]
+      if (command === 'left') lefts[depth]++
+      if (command === 'right' && --lefts[depth] < 0) return true
       i++
     } else if (ch === '{') {
       depth++
+      lefts.push(0)
     } else if (ch === '}') {
-      if (--depth < 0) return true
+      if (--depth < 0 || lefts.pop() !== 0) return true
     }
   }
-  return depth !== 0
+  return depth !== 0 || lefts[0] !== 0
 }
 
 /**
@@ -178,6 +184,13 @@ export function canWriteDiagram({ cells, arrows }: Diagram) {
 
 const INDENT = '    '
 
+// TikZ reads a [ or | at the start of a cell as options for that cell, and a
+// [ after \\ as extra space between the rows
+function cellCode(cell: string) {
+  const math = escapeMath(cell)
+  return /^[[|]/.test(math) ? `{${math}}` : math
+}
+
 /**
  * A tikzcd environment for the diagram, in display math unless `inMath`.
  * Null when the diagram has no objects or something in it is invalid.
@@ -187,7 +200,7 @@ export function tikzcdCode(diagram: Diagram, inMath = false) {
   const rows = diagram.cells.map((row, r) => {
     const cells = row.map((cell, c) =>
       [
-        escapeMath(cell),
+        cellCode(cell),
         ...diagram.arrows
           .filter(arrow => sameCell(arrow.from, { row: r, column: c }))
           .map(arrowCode),

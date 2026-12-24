@@ -57,6 +57,12 @@ describe('insert plot: escaping', function () {
     expect(escapeLabel('$\\sin(\\theta)$')).to.equal('$\\sin(\\theta)$')
   })
 
+  it('writes signs that the default font has no character for', function () {
+    expect(escapeLabel('p < 0.05, |z| > 2')).to.equal(
+      'p \\textless{} 0.05, \\textbar{}z\\textbar{} \\textgreater{} 2'
+    )
+  })
+
   it('escapes dollar signs that are not a pair or would break the document', function () {
     expect(escapeLabel('Cost ($)')).to.equal('Cost (\\$)')
     expect(escapeLabel('$x}$')).to.equal('\\$x\\}\\$')
@@ -96,6 +102,35 @@ describe('insert plot: functions', function () {
     expect(expressionProblem('sinx')).to.deep.equal({
       kind: 'name',
       name: 'sinx',
+    })
+  })
+
+  it('finds expressions that PGF cannot read', function () {
+    const kinds: Record<string, string> = {
+      '2x': 'multiply',
+      '2(x+1)': 'multiply',
+      'x x': 'multiply',
+      '(x)(x)': 'multiply',
+      'x^': 'incomplete',
+      'x+': 'incomplete',
+      '*x': 'incomplete',
+      'sin()': 'incomplete',
+      'sin x': 'incomplete',
+      'pow(x)': 'incomplete',
+      'x, 2': 'incomplete',
+      'x > 0 ? 1': 'incomplete',
+      'x..2': 'incomplete',
+      // LaTeX never finishes with a single argument
+      'max(x)': 'incomplete',
+      // PGF has no code for it in a plot
+      'frac(x)': 'name',
+    }
+    for (const [expression, kind] of Object.entries(kinds)) {
+      expect(expressionProblem(expression)?.kind, expression).to.equal(kind)
+    }
+    expect(expressionProblem('2x')).to.deep.equal({
+      kind: 'multiply',
+      text: '2x',
     })
   })
 
@@ -174,12 +209,30 @@ describe('insert plot: functions', function () {
       })
     ).not.to.include('trig format')
   })
+
+  it('leaves degrees to functions written for PGF', function () {
+    const isRadians = (expression: string) =>
+      functionPlotCode({
+        ...labels,
+        expression,
+        from: 0,
+        to: 1,
+        samples: 2,
+      }).includes('trig format plots=rad,')
+    expect(isRadians('sin(deg(x))')).to.be.false
+    expect(isRadians('x*cos(2*(deg(pi*x)))')).to.be.false
+    expect(isRadians('rad(atan(x))')).to.be.false
+    // the angle in degrees of a slope
+    expect(isRadians('deg(atan(x))')).to.be.true
+    expect(isRadians('sin(rad(x))')).to.be.true
+  })
 })
 
 describe('insert plot: data files', function () {
   it('reads the header row of a .csv file', function () {
     expect(readDataTable('t,v\n0,1\n1,2\n', 'data.csv')).to.deep.equal({
       separator: 'comma',
+      skip: 0,
       columns: [
         { index: 0, name: 't', key: 't' },
         { index: 1, name: 'v', key: 'v' },
@@ -219,6 +272,28 @@ describe('insert plot: data files', function () {
     ])
   })
 
+  it('skips a header or a row of units that pgfplots cannot read', function () {
+    const code = (text: string) => {
+      const table = readDataTable(text, 'data.csv')!
+      return tablePlotCode({
+        ...labels,
+        path: 'data.csv',
+        separator: table.separator,
+        skip: table.skip,
+        x: table.columns[0],
+        y: table.columns[1],
+      })
+    }
+    const units = code('% lab 3\nt,v\ns,V\n0,1\n1,2\n')
+    expect(units).to.include(
+      '[x index=0, y index=1, col sep=comma, skip first n=3, header=false]'
+    )
+    expect(units).to.include('xlabel={t},')
+    expect(code('Run #,v\n1,2\n')).to.include('skip first n=1, header=false]')
+    // a column of text beside the numbers is not a row of units
+    expect(code('t,v\nstart,1\n1,2\n')).not.to.include('skip')
+  })
+
   it('refuses file names LaTeX cannot read', function () {
     expect(isSafePath('data.csv')).to.be.true
     expect(isSafePath('results/run_2-a.csv')).to.be.true
@@ -233,6 +308,7 @@ describe('insert plot: data files', function () {
       ...labels,
       path: 'data.csv',
       separator: table.separator,
+      skip: table.skip,
       x: table.columns[0],
       y: table.columns[1],
     })
@@ -251,6 +327,7 @@ describe('insert plot: data files', function () {
       ylabel: 'Voltage $V$',
       path: 'lab/data.csv',
       separator: table.separator,
+      skip: table.skip,
       x: table.columns[0],
       y: table.columns[1],
     })

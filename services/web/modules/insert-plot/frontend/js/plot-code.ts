@@ -29,11 +29,15 @@ const TEXT_ESCAPES: Record<string, string> = {
   _: '\\_',
   '^': '\\textasciicircum{}',
   '~': '\\textasciitilde{}',
+  // the default font has other characters in place of these three
+  '<': '\\textless{}',
+  '>': '\\textgreater{}',
+  '|': '\\textbar{}',
 }
 
 /** Text with every character that is special to LaTeX escaped */
 export function escapeText(text: string) {
-  return text.replace(/[\\{}$&#%_^~]/g, ch => TEXT_ESCAPES[ch])
+  return text.replace(/[\\{}$&#%_^~<>|]/g, ch => TEXT_ESCAPES[ch])
 }
 
 // Whether math typed between dollar signs can be written as it is: it must
@@ -73,68 +77,65 @@ export function escapeLabel(text: string) {
     .join('')
 }
 
-// Functions and constants of the PGF math parser
-const PGF_NAMES = new Set([
-  'abs',
-  'acos',
-  'add',
-  'and',
-  'asin',
-  'atan',
-  'atan2',
-  'ceil',
-  'cos',
-  'cosec',
-  'cosh',
-  'cot',
-  'deg',
-  'divide',
-  'e',
-  'equal',
-  'exp',
-  'factorial',
-  'false',
-  'floor',
-  'frac',
-  'greater',
-  'ifthenelse',
-  'int',
-  'iseven',
-  'isodd',
-  'isprime',
-  'less',
-  'ln',
-  'log10',
-  'log2',
-  'max',
-  'min',
-  'mod',
-  'Mod',
-  'multiply',
-  'neg',
-  'not',
-  'notequal',
-  'notgreater',
-  'notless',
-  'or',
-  'pi',
-  'pow',
-  'rad',
-  'rand',
-  'real',
-  'rnd',
-  'round',
-  'sec',
-  'sign',
-  'sin',
-  'sinh',
-  'sqrt',
-  'subtract',
-  'tan',
-  'tanh',
-  'true',
-  'veclen',
-  'x',
+// Constants of the PGF math parser, and the variable x
+const PGF_CONSTANTS = new Set(['e', 'false', 'pi', 'rand', 'rnd', 'true', 'x'])
+
+// Functions of the PGF math parser by how many arguments they take. Those
+// that pgfplots can't draw (frac, iseven, isodd, isprime, Mod, real) are left
+// out: they stop with an error.
+const PGF_FUNCTIONS = new Map<string, number>([
+  ...[
+    'abs',
+    'acos',
+    'asin',
+    'atan',
+    'ceil',
+    'cos',
+    'cosec',
+    'cosh',
+    'cot',
+    'deg',
+    'exp',
+    'factorial',
+    'floor',
+    'int',
+    'ln',
+    'log10',
+    'log2',
+    'neg',
+    'not',
+    'rad',
+    'round',
+    'sec',
+    'sign',
+    'sin',
+    'sinh',
+    'sqrt',
+    'tan',
+    'tanh',
+  ].map((name): [string, number] => [name, 1]),
+  ...[
+    'add',
+    'and',
+    'atan2',
+    'divide',
+    'equal',
+    'greater',
+    'less',
+    'mod',
+    'multiply',
+    'notequal',
+    'notgreater',
+    'notless',
+    'or',
+    'pow',
+    'subtract',
+    'veclen',
+  ].map((name): [string, number] => [name, 2]),
+  ['ifthenelse', 3],
+  // two or more: with only one, LaTeX never finishes
+  ['max', Infinity],
+  ['min', Infinity],
 ])
 
 export type ExpressionProblem =
@@ -142,6 +143,95 @@ export type ExpressionProblem =
   | { kind: 'character'; character: string }
   | { kind: 'brackets' }
   | { kind: 'name'; name: string }
+  /** Two values side by side, as in 2x: PGF does not multiply them */
+  | { kind: 'multiply'; text: string }
+  /** Something is missing next to this part, as in x^ or sin() */
+  | { kind: 'incomplete'; text: string }
+
+type Token = { type: 'number' | 'name' | 'symbol'; text: string }
+
+function tokenize(expression: string): Token[] {
+  const token =
+    /((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)|([A-Za-z][A-Za-z0-9]*)|[=!<>]=|[^\s]/g
+  return [...expression.matchAll(token)].map(match => ({
+    type: match[1] ? 'number' : match[2] ? 'name' : 'symbol',
+    text: match[0],
+  }))
+}
+
+const BINARY = new Set([
+  '+',
+  '-',
+  '*',
+  '/',
+  '^',
+  '==',
+  '!=',
+  '<',
+  '>',
+  '<=',
+  '>=',
+])
+
+/** Whether the values and operators follow one another as PGF needs them */
+function structureProblem(tokens: Token[]): ExpressionProblem | null {
+  // open brackets with the function they belong to, and the ? without a :
+  const open: { name: string | null; args: number; choices: number }[] = [
+    { name: null, args: 1, choices: 0 },
+  ]
+  let needsValue = true
+  let previous = ''
+  for (const [i, { type, text }] of tokens.entries()) {
+    const frame = open[open.length - 1]
+    const incomplete: ExpressionProblem = {
+      kind: 'incomplete',
+      text: `${previous}${text}`,
+    }
+    if (type !== 'symbol' || text === '(') {
+      if (!needsValue) {
+        return { kind: 'multiply', text: `${previous}${text}` }
+      }
+      if (text === '(') {
+        const called = i > 0 && PGF_FUNCTIONS.has(previous)
+        open.push({ name: called ? previous : null, args: 1, choices: 0 })
+      } else if (type === 'name' && PGF_FUNCTIONS.has(text)) {
+        if (tokens[i + 1]?.text !== '(') return { kind: 'incomplete', text }
+      } else {
+        needsValue = false
+      }
+    } else if (needsValue) {
+      // only a sign may come before a value
+      if (text !== '+' && text !== '-') return incomplete
+    } else if (BINARY.has(text)) {
+      needsValue = true
+    } else if (text === '?') {
+      frame.choices++
+      needsValue = true
+    } else if (text === ':') {
+      if (--frame.choices < 0) return incomplete
+      needsValue = true
+    } else if (text === ',') {
+      if (!frame.name || frame.choices !== 0) return incomplete
+      frame.args++
+      needsValue = true
+    } else if (text === ')') {
+      const expected = frame.name ? PGF_FUNCTIONS.get(frame.name)! : 1
+      if (
+        frame.choices !== 0 ||
+        (expected === Infinity ? frame.args < 2 : frame.args !== expected)
+      ) {
+        return { kind: 'incomplete', text: frame.name ?? text }
+      }
+      open.pop()
+    } else if (text !== '!') {
+      return incomplete
+    }
+    previous = text
+  }
+  return needsValue || open[0].choices !== 0
+    ? { kind: 'incomplete', text: previous }
+    : null
+}
 
 /** Why a function can't be plotted, or null when it can */
 export function expressionProblem(
@@ -156,12 +246,40 @@ export function expressionProblem(
     if (ch === ')' && --depth < 0) return { kind: 'brackets' }
   }
   if (depth !== 0) return { kind: 'brackets' }
-  // a number's exponent, as in 1e-3, is part of the number
-  const names = expression.replace(/\d+(?:\.\d*)?[eE][+-]?\d+/g, '0')
-  for (const [name] of names.matchAll(/[A-Za-z][A-Za-z0-9]*/g)) {
-    if (!PGF_NAMES.has(name)) return { kind: 'name', name }
+  const tokens = tokenize(expression)
+  for (const { type, text } of tokens) {
+    if (
+      type === 'name' &&
+      !PGF_CONSTANTS.has(text) &&
+      !PGF_FUNCTIONS.has(text)
+    ) {
+      return { kind: 'name', name: text }
+    }
   }
-  return null
+  return structureProblem(tokens)
+}
+
+const TRIG = new Set(['sin', 'cos', 'tan', 'sec', 'cosec', 'cot'])
+const INVERSE_TRIG = new Set(['asin', 'acos', 'atan', 'atan2'])
+
+/**
+ * The unit of the angles in a function. People write sin(x) meaning radians,
+ * but one written for PGF, as in sin(deg(x)) or rad(atan(x)), converts from
+ * or to PGF's own degrees already.
+ */
+function angleUnit(expression: string): 'radians' | 'degrees' | null {
+  const open: string[] = []
+  let previous = ''
+  let hasAngles = false
+  for (const { text } of tokenize(expression)) {
+    if (text === '(') open.push(previous)
+    if (text === ')') open.pop()
+    if (TRIG.has(text) || INVERSE_TRIG.has(text)) hasAngles = true
+    if (text === 'deg' && open.some(name => TRIG.has(name))) return 'degrees'
+    if (INVERSE_TRIG.has(text) && open.includes('rad')) return 'degrees'
+    previous = text
+  }
+  return hasAngles ? 'radians' : null
 }
 
 /** The number in a domain field, or null when it is not a plain number */
@@ -223,8 +341,6 @@ function figure(
   ].join('\n')
 }
 
-const TRIG = /\b(?:a?(?:sin|cos|tan)|atan2|sec|cosec|cot)\s*\(/
-
 export type FunctionPlot = Labels & {
   expression: string
   from: number
@@ -241,8 +357,8 @@ export function functionPlotCode(plot: FunctionPlot) {
       ylabel: label(plot.ylabel),
       caption: label(plot.caption),
     },
-    // people write sin(x) meaning radians; pgfplots uses degrees by default
-    TRIG.test(expression) ? ['trig format plots=rad'] : [],
+    // pgfplots uses degrees by default
+    angleUnit(expression) === 'radians' ? ['trig format plots=rad'] : [],
     `\\addplot[blue, thick, domain=${plot.from}:${plot.to}, samples=${plot.samples}] {${expression}};`
   )
 }
@@ -266,11 +382,16 @@ export type Column = {
 export type DataTable = {
   separator: Separator
   columns: Column[]
+  /** How many lines to skip because pgfplots can't read them; often 0 */
+  skip: number
 }
 
 const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$|^[+-]?(?:nan|inf)$/i
 // Column names that are safe to give pgfplots as they are
 const SAFE_KEY = /^[A-Za-z][A-Za-z0-9_.-]*$/
+
+const isTextRow = (cells: string[]) =>
+  cells.every(cell => !NUMBER.test(cell.trim()))
 
 /**
  * The columns of a data file, from its first row. Like pgfplots, the first
@@ -280,28 +401,44 @@ const SAFE_KEY = /^[A-Za-z][A-Za-z0-9_.-]*$/
 export function readDataTable(text: string, path: string): DataTable | null {
   const bom = text.startsWith('﻿')
   const lines = (bom ? text.slice(1) : text).split(/\r?\n/)
-  const first = lines.find(line => {
+  const rows = [...lines.entries()].filter(([, line]) => {
     const trimmed = line.trim()
     return (
       trimmed !== '' && !trimmed.startsWith('%') && !trimmed.startsWith('#')
     )
   })
-  if (first === undefined) return null
+  if (rows.length === 0) return null
+  const [firstLine, first] = rows[0]
   let separator: Separator = 'comma'
   if (/\.tsv$/i.test(path) || (first.includes('\t') && !first.includes(','))) {
     separator = 'tab'
   } else if (first.includes(';') && !first.includes(',')) {
     separator = 'semicolon'
   }
-  const cells = first.split(SEPARATOR_CHARACTERS[separator])
+  const split = (line: string) => line.split(SEPARATOR_CHARACTERS[separator])
+  const cells = split(first)
   const header = cells.some(cell => !NUMBER.test(cell.trim()))
+  // pgfplots stops at a # in the header, and at a row of units below it
+  let skip = 0
+  if (header) {
+    const isUnits =
+      rows.length > 2 &&
+      isTextRow(split(rows[1][1])) &&
+      !isTextRow(split(rows[2][1]))
+    if (isUnits) skip = rows[1][0] + 1
+    else if (first.includes('#')) skip = firstLine + 1
+  }
   return {
     separator,
+    skip,
     columns: cells.map((cell, index) => ({
       index,
       name: header ? cell.trim().replace(/^"(.*)"$/, '$1') : null,
       // a byte order mark would become part of the first column's name
-      key: header && SAFE_KEY.test(cell) && !(bom && index === 0) ? cell : null,
+      key:
+        header && !skip && SAFE_KEY.test(cell) && !(bom && index === 0)
+          ? cell
+          : null,
     })),
   }
 }
@@ -317,6 +454,7 @@ export function isSafePath(path: string) {
 export type TablePlot = Labels & {
   path: string
   separator: Separator
+  skip: number
   x: Column
   y: Column
 }
@@ -332,6 +470,7 @@ export function tablePlotCode(plot: TablePlot) {
     columnOption('x', plot.x),
     columnOption('y', plot.y),
     `col sep=${plot.separator}`,
+    ...(plot.skip > 0 ? [`skip first n=${plot.skip}`, 'header=false'] : []),
   ].join(', ')
   return figure(
     {
