@@ -246,11 +246,6 @@ async function deleteProject(projectId, options = {}) {
           )
         })
     }
-    CollaboratorsInviteHandler.promises
-      .cancelInviteNotifications(projectId)
-      .catch(err => {
-        logger.err({ err, projectId }, 'failed to cancel invite notifications')
-      })
 
     const deleterData = {
       deletedAt: new Date(),
@@ -289,6 +284,12 @@ async function deleteProject(projectId, options = {}) {
     )
 
     await Project.deleteOne({ _id: projectId }).exec()
+
+    CollaboratorsInviteHandler.promises
+      .cancelInviteNotifications(projectId)
+      .catch(err => {
+        logger.err({ err, projectId }, 'failed to cancel invite notifications')
+      })
 
     logger.info(
       { projectId, userId: project.owner_ref },
@@ -403,7 +404,9 @@ async function expireDeletedProject(projectId) {
       ),
       ChatApiHandler.promises.destroyProject(deletedProject.project._id),
       ProjectAuditLogEntry.deleteMany({ projectId }),
-      ProjectInvite.deleteMany({ projectId }).exec(),
+      ProjectInvite.deleteMany({
+        projectId: deletedProject.project._id,
+      }).exec(),
       Modules.promises.hooks.fire('projectExpired', deletedProject.project._id),
     ])
 

@@ -3,8 +3,10 @@ import RangesTracker from '@overleaf/ranges-tracker'
 import type { DocumentContainer } from '@/features/ide-react/editor/document-container'
 import {
   hasTooManyTrackedChanges,
+  TextOperation,
   TOO_MANY_RANGES,
 } from '../utils/tracked-changes-limit'
+import { trackChangesAnnotation } from './realtime'
 
 /**
  * Leaves out a local edit that would give the file more tracked changes than
@@ -20,19 +22,25 @@ export const trackedChangesLimit = ({
     if (
       !tr.docChanged ||
       tr.annotation(Transaction.remote) ||
+      currentDoc.doc?.getType() === 'history-ot' ||
       !currentDoc.ranges ||
       !currentDoc.getTrackingChanges()
     ) {
       return tr
     }
 
-    const ops: { p: number; i?: string; d?: string }[] = []
+    const undo =
+      tr.annotation(Transaction.userEvent) === 'undo' ||
+      tr.annotation(trackChangesAnnotation) === 'reject'
+        ? { u: true }
+        : {}
+    const ops: TextOperation[] = []
     tr.changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
       if (toA > fromA) {
-        ops.push({ p: fromB, d: tr.startState.sliceDoc(fromA, toA) })
+        ops.push({ p: fromB, d: tr.startState.sliceDoc(fromA, toA), ...undo })
       }
       if (inserted.length > 0) {
-        ops.push({ p: fromB, i: inserted.toString() })
+        ops.push({ p: fromB, i: inserted.toString(), ...undo })
       }
     })
 

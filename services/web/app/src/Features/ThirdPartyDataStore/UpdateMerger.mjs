@@ -161,7 +161,7 @@ async function _processDoc(projectId, userId, fsPath, path, source, baseText) {
     docLines,
     source,
     userId,
-    baseText?.split('\n')
+    baseText?.split(/\r\n|\n|\r/)
   )
   return doc
 }

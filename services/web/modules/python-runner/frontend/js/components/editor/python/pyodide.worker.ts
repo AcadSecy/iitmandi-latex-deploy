@@ -76,17 +76,23 @@ function syncProjectFiles(fs: PyodideFS, files: ProjectFileData[]) {
 // Output is passed on a line at a time. Pass on a last line that has no end,
 // such as that of print('Done', end='')
 function flushOutput(instance: PyodideInterface) {
+  const globals = instance.toPy({})
   try {
     instance.runPython(
       'import os, sys\n' +
         'for stream in (sys.stdout, sys.stderr):\n' +
-        '    stream.flush()\n' +
-        '    os.fsync(stream.fileno())\n',
-      { globals: instance.toPy({}) }
+        '    try:\n' +
+        '        stream.flush()\n' +
+        '        os.fsync(stream.fileno())\n' +
+        '    except (AttributeError, OSError, ValueError):\n' +
+        '        pass\n',
+      { globals }
     )
   } catch (error) {
     // the script may have replaced or closed them
     console.warn('Could not flush the output', error)
+  } finally {
+    globals.destroy()
   }
 }
 

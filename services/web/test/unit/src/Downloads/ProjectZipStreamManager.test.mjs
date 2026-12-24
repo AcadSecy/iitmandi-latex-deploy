@@ -10,14 +10,9 @@ import { beforeEach, describe, it, vi } from 'vitest'
  * Full docs: https://github.com/decaffeinate/decaffeinate/blob/master/docs/suggestions.md
  */
 import sinon from 'sinon'
-import { EventEmitter } from 'node:events'
-<<<<<<< HEAD
-import { PassThrough } from 'node:stream'
-=======
 import { PassThrough, Readable } from 'node:stream'
 import { text } from 'node:stream/consumers'
 import { promisify } from 'node:util'
->>>>>>> public/f/zip-missing-files
 const modulePath =
   '../../../../app/src/Features/Downloads/ProjectZipStreamManager.mjs'
 
@@ -560,6 +555,42 @@ describe('ProjectZipStreamManager', function () {
         missing.should.deep.equal(['image.png'])
         Object.keys(ctx.added).should.have.length(10)
         ;(await ctx.added['ok-8.png']).should.equal('ok-8')
+      })
+
+      it('should add the others when one emits error and keeps writing', async function (ctx) {
+        ctx.HistoryManager.requestBlobWithProjectId = (_id, hash, callback) => {
+          const stream = new PassThrough()
+          callback(null, { stream })
+          stream.write(hash)
+          if (hash === 'abc') {
+            setImmediate(() => {
+              stream.emit('error', new Error('connection reset'))
+              stream.write('late chunk')
+              stream.end()
+            })
+          } else {
+            stream.end()
+          }
+        }
+
+        const missing = await ctx.addAllFiles()
+
+        missing.should.deep.equal(['image.png'])
+        Object.keys(ctx.added).should.have.length(10)
+        ;(await ctx.added['image.png']).should.equal('abc')
+        ;(await ctx.added['ok-8.png']).should.equal('ok-8')
+      })
+
+      it('should add the others when a file stream is missing', async function (ctx) {
+        ctx.HistoryManager.requestBlobWithProjectId = (_id, hash, callback) =>
+          hash === 'abc'
+            ? callback(null, {})
+            : callback(null, { stream: Readable.from([hash]) })
+
+        const missing = await ctx.addAllFiles()
+
+        missing.should.deep.equal(['image.png'])
+        Object.keys(ctx.added).should.have.length(9)
       })
     })
   })

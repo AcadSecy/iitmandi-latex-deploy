@@ -62,12 +62,23 @@ export const visualKeymap = Prec.highest(
                       'ListEnvironment'
                     )
                   ) {
-                    const newListItem = createListItem(state, pos)
+                    const newListItem = createListItem(
+                      state,
+                      Math.min(pos, state.doc.length)
+                    )
 
-                    changes.push({
-                      from: pos,
-                      insert: newListItem + '\n',
-                    })
+                    if (pos > state.doc.length) {
+                      // the nested list ends the file, so add the line first
+                      changes.push({
+                        from: endLine.to,
+                        insert: '\n' + newListItem + '\n',
+                      })
+                    } else {
+                      changes.push({
+                        from: pos,
+                        insert: newListItem + '\n',
+                      })
+                    }
 
                     // place the cursor at the end of the new list item
                     range = EditorSelection.cursor(pos + newListItem.length)

@@ -80,6 +80,18 @@ describe('EngineDetector', () => {
       staysWithPdfLatex('\\ifdefined\\directlua\\usepackage{fontspec}\\fi')
       staysWithPdfLatex('\\ifx\\XeTeXversion\\undefined\\else\\usepackage{fontspec}\\fi')
       staysWithPdfLatex('\\ifthenelse{\\boolean{xetex}}{\\usepackage{fontspec}}{\\usepackage[T1]{fontenc}}')
+      staysWithPdfLatex('\\ifpdf\\usepackage[T1]{fontenc}\\else\\usepackage{fontspec}\\fi')
+      staysWithPdfLatex('\\ifdefined\\pdftexversion\\usepackage[T1]{fontenc}\\else\\usepackage{fontspec}\\fi')
+      staysWithPdfLatex('\\ifx\\pdftexversion\\undefined\\usepackage{fontspec}\\else\\usepackage[T1]{fontenc}\\fi')
+      staysWithPdfLatex('\\ifdef{\\Umathcode}{\\usepackage{unicode-math}}{\\usepackage{amsmath}}')
+    })
+
+    it('keeps skipping engine branches when the preamble uses other \\if commands', () => {
+      staysWithPdfLatex(
+        '\\ifPDFTeX\\usepackage[T1]{fontenc}\\else\\usepackage{unicode-math}\\fi\n' +
+          '\\ifdefequal{\\a}{\\b}{}{}\n\\ifclassloaded{book}{}{}\n\\newcommand{\\myiff}{\\iff}'
+      )
+      staysWithPdfLatex('\\let\\myif\\ifxetex\n\\ifPDFTeX\\usepackage[T1]{fontenc}\\else\\usepackage{fontspec}\\fi')
     })
 
     it('leaves out what LaTeX does not run', () => {
@@ -88,6 +100,9 @@ describe('EngineDetector', () => {
       staysWithPdfLatex('\\begin{filecontents}[overwrite]{a.sty}\n\\usepackage{fontspec}\n\\end{filecontents}')
       staysWithPdfLatex('\\newcommand{\\x}{a\\\\% \\usepackage{fontspec}\n}')
       staysWithPdfLatex('\\DeclareOption{xetex}{\\RequirePackage{fontspec}}')
+      staysWithPdfLatex('\\providecommand{\\directlua}[1]{}')
+      staysWithPdfLatex('\\newcommand{\\myfont}{\\babelfont{rm}{Noto Serif}}')
+      staysWithPdfLatex('\\DeclareOption{xetex}{\\RequireXeTeX}')
     })
 
     it('still finds a package that every engine reads', () => {
@@ -191,6 +206,13 @@ describe('EngineDetector', () => {
             'main.tex': doc('', '\\input{chapter}'),
             'chapter.tex': '\\usepackage{fontspec}',
             'other.sty': '\\RequirePackage{fontspec}',
+          })
+        ).toEqual(none)
+        expect(
+          await choose(ctx, {
+            'main.tex': doc('\\DeclareOption{xetex}{\\input{xe-fonts}}\n\\inputencoding{utf8}'),
+            'xe-fonts.tex': '\\usepackage{fontspec}',
+            'encoding.tex': '\\usepackage{fontspec}',
           })
         ).toEqual(none)
       })

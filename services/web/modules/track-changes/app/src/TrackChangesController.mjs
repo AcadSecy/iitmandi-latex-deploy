@@ -17,16 +17,22 @@ const TrackChangesController = {
   async trackChanges(req, res, next) {
     try {
       const { project_id } = req.params
-      const { on, on_for, on_for_guests } = req.body
-      const modes = { ...on_for }
-      if (on_for_guests !== undefined) modes.__guests__ = on_for_guests
+      const { on, on_for, on_for_guests } = req.body ?? {}
       if (typeof on === 'boolean') {
         await Project.updateOne({ _id: project_id }, { track_changes: on }).exec()
         EditorRealTimeController.emitToRoom(project_id, 'toggle-track-changes', on)
         return res.sendStatus(204)
       }
       if (
-        (on_for === undefined && on_for_guests === undefined) ||
+        on_for !== undefined &&
+        (on_for === null || typeof on_for !== 'object' || Array.isArray(on_for))
+      ) {
+        return res.sendStatus(400)
+      }
+      const modes = { ...on_for }
+      if (on_for_guests !== undefined) modes.__guests__ = on_for_guests
+      if (
+        Object.keys(modes).length === 0 ||
         !Object.entries(modes).every(
           ([user, mode]) => MODE_KEY.test(user) && typeof mode === 'boolean'
         )
@@ -56,6 +62,9 @@ const TrackChangesController = {
         ],
         { new: true, projection: { track_changes: 1 } }
       ).exec()
+      if (!project) {
+        return res.sendStatus(404)
+      }
       EditorRealTimeController.emitToRoom(
         project_id,
         'toggle-track-changes',

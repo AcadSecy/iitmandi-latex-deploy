@@ -44,6 +44,9 @@ describe('insertSymbol', function () {
       ['$x+¦$', '$x+\\alpha¦$'],
       ['$x+¦', '$x+\\alpha¦'],
       ['\\[ ¦ \\]', '\\[ \\alpha¦ \\]'],
+      ['$\\text{if}¦$', '$\\text{if}\\alpha¦$'],
+      ['$\\text{if}¦b$', '$\\text{if}\\alpha ¦b$'],
+      ['$\\text¦{if}$', '$\\text\\alpha¦{if}$'],
       [
         '\\begin{align}a&=¦\\end{align}',
         '\\begin{align}a&=\\alpha¦\\end{align}',
@@ -59,7 +62,15 @@ describe('insertSymbol', function () {
   })
 
   it('inserts only the symbol where nothing is printed as it stands', function () {
-    for (const before of ['% ¦', '\\verb|¦|', '\\newcommand{\\a}{¦}']) {
+    for (const before of [
+      '% ¦',
+      '\\verb|¦|',
+      '\\lstinline|¦|',
+      '\\input foo¦',
+      '\\bibliography{¦}',
+      '\\bibliographystyle{¦}',
+      '\\newcommand{\\a}{¦}',
+    ]) {
       expect(insert(inDocument(before))).to.equal(
         inDocument(before.replace('¦', '\\alpha¦'))
       )

@@ -17,6 +17,7 @@ const rclient = RedisWrapper.client('clsi_recently_compiled')
 const compileQueue = new CompileQueue(Settings.compileQueue)
 
 const STOP_ABANDONED_RETRY_MS = 1000
+const STOP_ABANDONED_WAIT_MS = 5000
 
 function instrumentWithTimer(fn, key) {
   return async (...args) => {
@@ -220,10 +221,18 @@ async function _stopWhenAbandoned(signal, stop, run) {
   }
   let timer
   let finished = false
+  let inFlightStop = null
   const stopNow = async () => {
-    await stop().catch(error => {
+    let pending
+    try {
+      pending = Promise.resolve(stop())
+    } catch (error) {
+      pending = Promise.reject(error)
+    }
+    inFlightStop = pending.catch(error => {
       logger.warn({ err: error }, 'could not stop an abandoned compile')
     })
+    await inFlightStop
     // the CLSI ignores a stop that comes before the compile has started
     if (!finished) {
       timer = setTimeout(stopNow, STOP_ABANDONED_RETRY_MS)
@@ -236,6 +245,19 @@ async function _stopWhenAbandoned(signal, stop, run) {
     finished = true
     clearTimeout(timer)
     signal?.removeEventListener('abort', stopNow)
+    if (inFlightStop) {
+      // Wait for an in-flight stop before releasing the slot so a stale stop
+      // cannot kill the next compile.
+      let waitTimer
+      await Promise.race([
+        inFlightStop,
+        new Promise(resolve => {
+          waitTimer = setTimeout(resolve, STOP_ABANDONED_WAIT_MS)
+          waitTimer.unref?.()
+        }),
+      ])
+      clearTimeout(waitTimer)
+    }
   }
 }
 

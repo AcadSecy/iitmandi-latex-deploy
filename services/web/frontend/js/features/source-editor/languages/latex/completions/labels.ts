@@ -16,17 +16,30 @@ const labelsInDocument = (state: EditorState, pos: number) => {
   const tree = syntaxTree(state)
   let ranges = labelsInTree.get(tree)
   if (!ranges) {
-    ranges = []
-    for (const cursor = tree.cursor(); cursor.next(); ) {
-      if (cursor.type.is('LabelArgument')) {
-        const argument = cursor.node
-          .getChild('ShortTextArgument')
-          ?.getChild('ShortArg')
-        if (argument) {
-          ranges.push({ from: argument.from, to: argument.to })
+    const found: { from: number; to: number }[] = []
+    ranges = found
+    tree.iterate({
+      enter(nodeRef) {
+        if (
+          nodeRef.type.is('NewCommand') ||
+          nodeRef.type.is('RenewCommand') ||
+          nodeRef.type.is('Def') ||
+          nodeRef.type.is('NewEnvironment') ||
+          nodeRef.type.is('RenewEnvironment')
+        ) {
+          return false
         }
-      }
-    }
+        if (nodeRef.type.is('LabelArgument')) {
+          const argument = nodeRef.node
+            .getChild('ShortTextArgument')
+            ?.getChild('ShortArg')
+          if (argument) {
+            found.push({ from: argument.from, to: argument.to })
+          }
+          return false
+        }
+      },
+    })
     labelsInTree.set(tree, ranges)
   }
   return ranges

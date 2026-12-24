@@ -101,6 +101,10 @@ describe('TrackChangesController', function () {
     for (const body of [
       {},
       { on: 'yes' },
+      { on_for: null },
+      { on_for: [] },
+      { on_for: {} },
+      { on_for: 123 },
       { on_for: { 'a.b': true } },
       { on_for: { $set: true } },
       { on_for: { '507f191e810c19729de860ea': 'yes' } },
@@ -112,6 +116,15 @@ describe('TrackChangesController', function () {
     }
     expect(ctx.update).not.toHaveBeenCalled()
     expect(ctx.acceptChanges).not.toHaveBeenCalled()
+    expect(ctx.emitToRoom).not.toHaveBeenCalled()
+  })
+
+  it('answers 404 when the project is gone while switching mode', async function (ctx) {
+    ctx.update.mockReturnValue({ exec: async () => null })
+    const user = '507f191e810c19729de860ea'
+    expect(
+      await ctx.post('trackChanges', { on_for: { [user]: true } })
+    ).to.equal(404)
     expect(ctx.emitToRoom).not.toHaveBeenCalled()
   })
 })

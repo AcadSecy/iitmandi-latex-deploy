@@ -303,7 +303,7 @@ templates.projectInvite = ctaTemplate({
     const safeEmail = SpamSafe.isSafeEmail(opts.owner.email)
 
     if (safeName && safeEmail) {
-      return `"${opts.project.name}" — shared by ${_.escape(opts.owner.email)}`
+      return `"${_.escape(opts.project.name)}" — shared by ${_.escape(opts.owner.email)}`
     }
     if (safeName) {
       return `${settings.appName} project shared with you — "${_.escape(
@@ -725,7 +725,7 @@ templates.testEmail = ctaTemplate({
 // the version was typed or sent by the reporter.
 templates.problemReport = NoCTAEmailTemplate({
   subject(opts) {
-    return `${settings.appName}: message from ${opts.reporter}`
+    return `${settings.appName}: message from ${_.escape(opts.reporter)}`
   },
   title() {
     return 'Problem report'
@@ -973,7 +973,7 @@ templates.userOnboardingEmail = NoCTAEmailTemplate({
 
 templates.securityAlert = NoCTAEmailTemplate({
   subject(opts) {
-    return `${settings.appName} security note: ${opts.action}`
+    return `${settings.appName} security note: ${_.escape(opts.action)}`
   },
   title(opts) {
     return opts.action.charAt(0).toUpperCase() + opts.action.slice(1)

@@ -78,6 +78,8 @@ describe('ArxivExport', function () {
           '/compile/src',
           '/usr/share/texmf/article.cls',
           '/compile/ch/one.bbl',
+          '/compile/src/ch/two.bbl',
+          'ch/three.bbl',
           '/compile/S.bbl',
           '/compile/output.ind',
           '/compile/output.ind',
@@ -89,6 +91,8 @@ describe('ArxivExport', function () {
         )
       ).toEqual({
         'ch/one.bbl': 'src/ch/one.bbl',
+        'src/ch/two.bbl': 'src/ch/two.bbl',
+        'src/ch/three.bbl': 'src/ch/three.bbl',
         'S.bbl': 'src/S.bbl',
         'output.ind': 'src/main.ind',
         'people.ind': 'src/people.ind',
@@ -96,6 +100,36 @@ describe('ArxivExport', function () {
         'output.nls': 'src/main.nls',
         'output.not': 'src/main.not',
       })
+    })
+
+    it('keeps a $ in the main file name', function (ctx) {
+      expect(
+        list(ctx, '/paper$&1.tex', '/compile', '/compile/output.bbl')
+      ).toEqual({ 'output.bbl': 'paper$&1.bbl' })
+    })
+
+    it('ignores output.fls without a PWD header and extra build files', function (ctx) {
+      expect(
+        ctx.ArxivExport.listCompiledFiles(
+          'INPUT /compile/output.bbl\n',
+          '/main.tex'
+        )
+      ).toEqual([])
+      expect(
+        list(
+          ctx,
+          '/main.tex',
+          '/compile',
+          '/compile/output.brf',
+          '/compile/output.dvi',
+          '/compile/output.xdv',
+          '/compile/output.idx',
+          '/compile/output.glo',
+          '/compile/output.acn',
+          '/compile/output.nlo',
+          '/compile/output.stdout'
+        )
+      ).toEqual({})
     })
 
     it('leaves out what arXiv makes itself, and files from elsewhere', function (ctx) {

@@ -17,6 +17,8 @@ const NOT_PROSE = [
   'LabelArgument',
   'RefArgument',
   'BibKeyArgument',
+  'BibliographyArgument',
+  'BibliographyStyleArgument',
   'OptionalArgument',
   'EnvNameGroup',
 ]
@@ -26,7 +28,9 @@ const NOT_PROSE_CONTENT = [
   'Comment',
   'VerbatimContent',
   'VerbContent',
+  'LstInlineContent',
   'LiteralArgContent',
+  'SpaceDelimitedLiteralArgContent',
   'TikzPictureContent',
 ]
 
@@ -45,7 +49,11 @@ function isProse(state: EditorState, pos: number) {
   ) {
     if (node.type.is('CtrlSeq') && pos < node.to) return false
     // \text{…} is normal text again, also inside math
-    if (node.type.is('MathTextCommand')) return true
+    if (node.type.is('MathTextCommand')) {
+      const arg = node.getChild('TextArgument')
+      if (arg && arg.from < pos && pos < arg.to) return true
+      continue
+    }
     if (isOneOf(node, MATH)) {
       const isAfter =
         pos === node.to &&

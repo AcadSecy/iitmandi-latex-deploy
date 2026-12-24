@@ -39,4 +39,25 @@ describe('Enter in an empty last list item', function () {
       `${closed} % note\n|after`
     )
   })
+
+  it('adds a parent item when a nested list ends the file', function () {
+    const nestedAtEnd = [
+      '\\begin{itemize}',
+      '  \\item one',
+      '  \\begin{itemize}',
+      '    \\item two',
+      '    \\item ',
+      '  \\end{itemize}',
+    ].join('\n')
+    expect(enterInEmptyItem(nestedAtEnd)).to.equal(
+      [
+        '\\begin{itemize}',
+        '  \\item one',
+        '  \\begin{itemize}',
+        '    \\item two',
+        '  \\end{itemize}',
+        '  \\item |',
+      ].join('\n') + '\n'
+    )
+  })
 })

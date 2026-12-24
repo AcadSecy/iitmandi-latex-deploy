@@ -170,4 +170,20 @@ describe('indenting list items', function () {
 \\end{itemize}
 `)
   })
+
+  it('uses the list environment name when text with braces precedes \\begin', function () {
+    const doc = `\\textbf{List:} \\begin{enumerate}
+  \\item one
+  \\item two
+\\end{enumerate}
+`
+    expect(run(doc, indentIncrease, 'two').doc).to
+      .equal(`\\textbf{List:} \\begin{enumerate}
+  \\item one
+  \\begin{enumerate}
+    \\item two
+  \\end{enumerate}
+\\end{enumerate}
+`)
+  })
 })

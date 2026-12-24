@@ -197,6 +197,24 @@ describe('UserRegistrationHandler', function () {
         expect(error.message).to.equal('EmailAlreadyRegistered')
         expect(error.info).to.deep.equal({ userId: 'first' })
       })
+
+      it('keeps the original duplicate key error when no user has that email', async function (ctx) {
+        ctx.handler.promises._registrationRequestIsValid = sinon
+          .stub()
+          .returns(true)
+        ctx.UserGetter.promises.getUserByAnyEmail = sinon.stub().resolves(null)
+        const duplicateError = Object.assign(
+          new Error('E11000 duplicate key'),
+          { code: 11000 }
+        )
+        ctx.UserCreator.promises.createNewUser = sinon
+          .stub()
+          .rejects(duplicateError)
+        const error = await ctx.handler.promises
+          .registerNewUser(ctx.passingRequest)
+          .catch(err => err)
+        expect(error).to.equal(duplicateError)
+      })
     })
 
     describe('invalidRequest', function () {

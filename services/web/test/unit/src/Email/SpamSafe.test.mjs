@@ -118,4 +118,10 @@ describe('SpamSafe', function () {
       SpamSafe.isSafeEmail('firstname_lastname@students.example.ac.in')
     ).to.equal(true)
   })
+
+  it('rejects missing or non-string user names instead of throwing', function () {
+    expect(SpamSafe.isSafeUserName(null)).to.equal(false)
+    expect(SpamSafe.isSafeUserName(undefined)).to.equal(false)
+    expect(SpamSafe.safeUserName(undefined, 'A User')).to.equal('A User')
+  })
 })

@@ -111,4 +111,16 @@ describe('marks of suggested changes and comments', function () {
     readRanges([{ id: '4', op: { p: 0, i: 'New' }, metadata: {} }])
     expect(marks()).to.include('i 0-3')
   })
+
+  it('keeps the focus mark of a remaining suggestion when an earlier one was deleted', function () {
+    createView([
+      { id: '1', op: { p: 0, i: 'Some ' }, metadata: {} },
+      { id: '2', op: { p: 5, i: 'words' }, metadata: {} },
+    ])
+    view.dispatch({
+      changes: { from: 0, to: 5 },
+      selection: { anchor: 0 },
+    })
+    expect(marks()).to.include('focus-i 0-5')
+  })
 })

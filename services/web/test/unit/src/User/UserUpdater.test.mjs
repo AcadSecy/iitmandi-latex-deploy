@@ -404,6 +404,26 @@ describe('UserUpdater', function () {
       expect(error).to.have.property('name', 'EmailExistsError')
     })
 
+    it('does not blame the email address for a duplicate key on another field', async function (ctx) {
+      ctx.db.users.updateOne.rejects(
+        Object.assign(new Error('E11000 duplicate key'), {
+          code: 11000,
+          keyPattern: { referal_id: 1 },
+        })
+      )
+      const error = await ctx.UserUpdater.promises
+        .addEmailAddress(
+          ctx.user._id,
+          ctx.newEmail,
+          {},
+          { initiatorId: ctx.user._id, ipAddress: '127:0:0:0' }
+        )
+        .catch(err => err)
+      expect(error).to.not.have.property('name', 'EmailExistsError')
+      expect(error.code).to.equal(11000)
+      expect(error.message).to.equal('E11000 duplicate key')
+    })
+
     it('adds the affiliation', async function (ctx) {
       const affiliationOptions = {
         university: { id: 1 },

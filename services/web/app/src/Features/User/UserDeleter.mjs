@@ -95,20 +95,20 @@ async function deleteMongoUser(userId) {
 async function expireDeletedUser(userId) {
   logger.info({ userId }, 'expiring deleted user')
   try {
-    logger.info({ userId }, 'firing expireDeletedUser hook')
-    await Modules.promises.hooks.fire('expireDeletedUser', userId)
-    logger.info({ userId }, 'removing deleted user onboarding data')
-    await OnboardingDataCollectionManager.deleteOnboardingDataCollection(userId)
-    logger.info({ userId }, 'redacting PII from the deleted user record')
     const deletedUser = await DeletedUser.findOne({
       'deleterData.deletedUserId': userId,
     }).exec()
     if (!deletedUser) {
       throw new Errors.NotFoundError('no deleted user found')
     }
+    logger.info({ userId }, 'firing expireDeletedUser hook')
+    await Modules.promises.hooks.fire('expireDeletedUser', userId)
+    logger.info({ userId }, 'removing deleted user onboarding data')
+    await OnboardingDataCollectionManager.deleteOnboardingDataCollection(userId)
     logger.info({ userId }, 'removing tags and notifications of deleted user')
     await Tag.deleteMany({ user_id: userId.toString() }).exec()
     await db.notifications.deleteMany({ user_id: new ObjectId(userId) })
+    logger.info({ userId }, 'redacting PII from the deleted user record')
     deletedUser.user = undefined
     deletedUser.deleterData.deleterIpAddress = undefined
     await deletedUser.save()

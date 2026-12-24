@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next'
 import { Tag } from '../../../../../app/src/Features/Tags/types'
 import { getHueForId } from '@/shared/utils/colors'
 
@@ -29,7 +30,6 @@ export function getTagColor(tag?: Tag): string | undefined {
   }
   return tag.color || `hsl(${getHueForId(tag._id)}, 70%, 45%)`
 }
-<<<<<<< HEAD
 
 /** What is wrong with a tag name, to show to the user. `tag` is the one being edited. */
 export function getTagNameError(
@@ -49,5 +49,3 @@ export function getTagNameError(
   }
   return undefined
 }
-=======
->>>>>>> public/f/lists-tags-and-invites

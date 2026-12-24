@@ -32,7 +32,7 @@ function SortByDropdown() {
   const [title, setTitle] = useState(() => t('last_modified'))
   const { filter, sort } = useUserListContext()
   const { handleSort } = useSort()
-  const sortByTranslations = useRef<Record<Sort['by'], string>>({
+  const sortByTranslations = useRef<Partial<Record<Sort['by'], string>>>({
     name: t('name'),
     email: t('email'),
     signUpDate: t('signed_up'),
@@ -41,12 +41,12 @@ function SortByDropdown() {
   })
 
   const handleClick = (by: Sort['by']) => {
-    setTitle(sortByTranslations.current[by])
+    setTitle(sortByTranslations.current[by] ?? '')
     handleSort(by)
   }
 
   useEffect(() => {
-    setTitle(sortByTranslations.current[sort.by])
+    setTitle(sortByTranslations.current[sort.by] ?? '')
   }, [sort.by])
 
   return (
@@ -78,7 +78,7 @@ function SortByDropdown() {
           onClick={() => handleClick('email')}
         />
 
-        { filter !== 'deleted' ? (
+        {filter !== 'deleted' ? (
           <ItemWithContent
             column="signUpDate"
             text={t('signed_up')}

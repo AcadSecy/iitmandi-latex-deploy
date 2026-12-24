@@ -57,6 +57,11 @@ describe('listChapters', function () {
   it('leaves out chapters that LaTeX skips', function () {
     const text = [
       '\\iffalse \\include{off} \\else \\include{on} \\fi',
+      '\\iffalse',
+      '\\ifdraft \\include{draft} \\else \\include{nested} \\fi',
+      '\\include{also-off}',
+      '\\fi',
+      'line break\\\\include{after-line-break}',
       '\\begin{comment}',
       '\\include{commented}',
       '\\end{comment}',

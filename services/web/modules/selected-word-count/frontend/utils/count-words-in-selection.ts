@@ -5,6 +5,7 @@ import { maskUnprinted } from '@/features/word-count-modal/utils/mask-unprinted'
 import {
   isMacroDefinition,
   isPlainText,
+  readMacroName,
   readSimpleMacro,
 } from '@/features/word-count-modal/utils/simple-macro'
 import type { Segmenters } from '@/features/word-count-modal/utils/segmenters'
@@ -21,7 +22,7 @@ type TextNode = SourceRange & {
 
 type SimpleMacroDefinition = {
   from: number
-  text: string
+  text: string | undefined
 }
 
 export type SelectedWordCountResult = {
@@ -215,6 +216,14 @@ export const countWordsInSelection = (
           from: nodeRef.to,
           text: macro.text,
         })
+      } else {
+        const name = readMacroName(content, nodeRef.node)
+        if (name) {
+          addSimpleMacroDefinition(name, {
+            from: nodeRef.to,
+            text: undefined,
+          })
+        }
       }
 
       return false

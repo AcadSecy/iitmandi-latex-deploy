@@ -46,4 +46,12 @@ describe('label completions', function () {
       await labelsAt('% \\label{old}\n\\label{}\\label{new}\nSee \\ref{|}')
     ).to.deep.equal(['new'])
   })
+
+  it('leaves out labels inside macro and environment definitions', async function () {
+    expect(
+      await labelsAt(
+        '\\newcommand{\\mylabel}[1]{\\label{#1}}\n\\newenvironment{myenv}[1]{\\label{#1}}{}\n\\label{sec:real}\nSee \\ref{|}'
+      )
+    ).to.deep.equal(['sec:real'])
+  })
 })

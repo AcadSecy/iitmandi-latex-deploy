@@ -58,6 +58,27 @@ Welcome to \\course, by \\teacher. We like \\course.
     ).to.equal(2)
   })
 
+  it('stops expanding a simple macro after it is redefined with arguments or markup', function () {
+    expect(
+      count({
+        'main.tex': `\\newcommand{\\course}{Data Science}
+\\renewcommand{\\course}[1]{Course #1}
+\\begin{document}
+\\course{CS101}
+\\end{document}`,
+      }).text
+    ).to.equal(1)
+    expect(
+      count({
+        'main.tex': `\\newcommand{\\course}{Data Science}
+\\renewcommand{\\course}{\\textbf{New}}
+\\begin{document}
+\\course one
+\\end{document}`,
+      }).text
+    ).to.equal(1)
+  })
+
   it('counts the last and the first word of two arguments as two', function () {
     expect(
       count({

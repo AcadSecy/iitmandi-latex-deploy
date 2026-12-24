@@ -254,6 +254,9 @@ export const ranges = () => [
               from = changesSince.mapPos(from, 1)
               to = Math.max(from, changesSince.mapPos(to, -1))
             }
+            if (!isDeleteOperation(op) && from === to) {
+              continue
+            }
             if (main.to >= from && main.from <= to) {
               if (!isDeleteOperation(op)) {
                 this.decorations = buildHighlightDecorations(

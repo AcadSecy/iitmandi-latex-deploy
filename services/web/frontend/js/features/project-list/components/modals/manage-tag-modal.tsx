@@ -5,12 +5,13 @@ import {
   getUserFacingMessage,
 } from '../../../../infrastructure/fetch-json'
 import useAsync from '../../../../shared/hooks/use-async'
+import { useProjectListContext } from '../../context/project-list-context'
 import { useRefWithAutoFocus } from '../../../../shared/hooks/use-ref-with-auto-focus'
 import useSelectColor from '../../hooks/use-select-color'
 import { deleteTag, editTag } from '../../util/api'
 import { findTagFocusTarget, scheduleFocus } from '../../util/focus'
 import { Tag } from '../../../../../../app/src/Features/Tags/types'
-import { getTagColor } from '../../util/tag'
+import { getTagColor, getTagNameError } from '../../util/tag'
 import { ColorPicker } from '../color-picker/color-picker'
 import { debugConsole } from '@/utils/debugging'
 import {
@@ -43,6 +44,7 @@ export function ManageTagModal({
   onDelete,
   onClose,
 }: ManageTagModalProps) {
+  const { tags } = useProjectListContext()
   const { t } = useTranslation()
   const { autoFocusedRef } = useRefWithAutoFocus<HTMLInputElement>()
   const { isLoading: isDeleteLoading, runAsync: runDeleteAsync } = useAsync()
@@ -58,7 +60,6 @@ export function ManageTagModal({
     setServerError(undefined)
   }, [tag])
 
-<<<<<<< HEAD
   const trimmedName = newTagName.trim()
   const validationError = getTagNameError(t, tags, newTagName, tag)
   const isUnchanged =
@@ -110,14 +111,6 @@ export function ManageTagModal({
     (tagId: string) => {
       if (!canSubmit || inFlightRef.current) {
         return
-=======
-  const runUpdateTag = useCallback(
-    (tagId: string) => {
-      if (newTagName) {
-        runEditAsync(editTag(tagId, newTagName, selectedColor))
-          .then(() => onEdit(tagId, newTagName, selectedColor))
-          .catch(debugConsole.error)
->>>>>>> public/f/lists-tags-and-invites
       }
       inFlightRef.current = true
       setServerError(undefined)
@@ -141,11 +134,7 @@ export function ManageTagModal({
           inFlightRef.current = false
         })
     },
-<<<<<<< HEAD
     [canSubmit, trimmedName, runEditAsync, selectedColor, onEdit, t]
-=======
-    [runEditAsync, newTagName, selectedColor, onEdit]
->>>>>>> public/f/lists-tags-and-invites
   )
 
   const handleSubmit = useCallback(
@@ -201,19 +190,11 @@ export function ManageTagModal({
             <ColorPicker disableCustomColor />
           </OLFormGroup>
         </OLForm>
-<<<<<<< HEAD
         {validationError && (
           <Notification type="error" content={validationError} />
         )}
         {!validationError && serverError && (
           <Notification type="error" content={serverError} />
-=======
-        {(isDeleteError || isRenameError) && (
-          <Notification
-            type="error"
-            content={t('generic_something_went_wrong')}
-          />
->>>>>>> public/f/lists-tags-and-invites
         )}
       </OLModalBody>
 
@@ -238,12 +219,7 @@ export function ManageTagModal({
         <OLButton
           variant="primary"
           onClick={() => runUpdateTag(tag._id)}
-          disabled={Boolean(
-            isUpdateLoading ||
-            isDeleteLoading ||
-            !newTagName?.length ||
-            (newTagName === tag?.name && selectedColor === getTagColor(tag))
-          )}
+          disabled={!canSubmit}
           isLoading={isUpdateLoading}
           loadingLabel={t('saving')}
         >

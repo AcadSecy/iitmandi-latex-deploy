@@ -175,6 +175,45 @@ describe('GitBridgeHandler.pushUpdate', function () {
     expect(ctx.project.part).to.equal('x')
   })
 
+  it('keeps a folder and its new file when a co-author added one meanwhile', async function (ctx) {
+    ctx.folders.push('/part')
+    ctx.project['part/old.tex'] = 'Old'
+    ctx.versions[5] = ctx.snapshot()
+    ctx.texts['part/old.tex'] = 'Old'
+    ctx.meanwhile = () => {
+      ctx.project['part/added.tex'] = 'Added'
+      ctx.version++
+    }
+    await ctx.push({
+      'main.tex': undefined,
+      'notes.tex': undefined,
+      part: 'x',
+    })
+    expect(
+      ctx.UpdateMerger.deleteUpdate.mock.calls.map(c => c[2])
+    ).to.deep.equal(['/part/old.tex'])
+    expect(ctx.UpdateMerger.mergeUpdate).not.toHaveBeenCalled()
+    expect(ctx.project['part/added.tex']).to.equal('Added')
+    expect(ctx.project.part).to.equal(undefined)
+    expect(ctx.postbacks).to.deep.equal([{ code: 'upToDate', latestVerId: 6 }])
+  })
+
+  it('cleans unsafe characters after normalizing a path', async function (ctx) {
+    await ctx.push({ 'a/../a*b.tex': 'x' })
+    expect(ctx.postbacks).to.deep.equal([
+      {
+        code: 'invalidFiles',
+        errors: [{ file: 'a/../a*b.tex', cleanFile: 'a_b.tex' }],
+      },
+    ])
+  })
+
+  it('does not pass binary content as baseText when a file became a doc', async function (ctx) {
+    ctx.texts['main.tex'] = 'PNG\0binary'
+    await ctx.push({ 'main.tex': 'Main two', 'notes.tex': undefined })
+    expect(ctx.updates).to.deep.equal([{ name: '/main.tex', baseText: '' }])
+  })
+
   it('keeps a file that somebody added meanwhile, and leaves it for the next pull', async function (ctx) {
     ctx.meanwhile = () => {
       ctx.project['added.tex'] = 'Added'

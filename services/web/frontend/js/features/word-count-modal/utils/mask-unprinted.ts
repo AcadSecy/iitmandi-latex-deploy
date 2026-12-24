@@ -82,15 +82,55 @@ const PRINTS_AFTER = new Map<string, number>(
   })
 )
 
-const DRAWING =
-  /\\begin\s*\{(circuitikz|forest|picture|pspicture|tikzcd|tikzpicture)\*?\}[^]*?\\end\s*\{\1\*?\}/g
+const DRAWING_ENVS = new Set([
+  'circuitikz',
+  'forest',
+  'picture',
+  'pspicture',
+  'tikzcd',
+  'tikzpicture',
+])
 
-// The options of a code listing, which its content starts with
-const LISTING_OPTIONS =
-  /(?<=\\begin\s*\{(?:lstlisting|minted|tcblisting|Verbatim)\*?\})(?:[ \t]*\[[^\]]*\])?(?:(?<=\{minted\}[^\n]*)\{\w+\})?/g
+const LISTING_ENVS = new Set(['lstlisting', 'minted', 'tcblisting', 'Verbatim'])
+
+// Commands that take optional [...] or (...) after their counted groups before
+// the printed {...} argument
+const OPTIONAL_BEFORE_GROUP = new Set([
+  'framebox',
+  'hyperref',
+  'makebox',
+  'marginpar',
+  'multirow',
+  'raisebox',
+  'scalebox',
+])
+
+// Commands starting with \if that take their branches as arguments (or are the
+// math arrow \iff), without a matching \fi
+const NON_FI_IFS = new Set([
+  'ifblank',
+  'ifbool',
+  'ifboolexpr',
+  'ifcsdef',
+  'ifcsundef',
+  'ifcsvoid',
+  'ifdef',
+  'ifdimcomp',
+  'iff',
+  'ifnotblank',
+  'ifnumcomp',
+  'ifstrempty',
+  'ifstrequal',
+  'ifthenelse',
+  'iftoggle',
+  'ifundef',
+])
 
 // A % that starts a comment, or a command
 const TOKENS = /(?<!\\)(?:\\\\)*%.*|\\([A-Za-z@]+)\*?/g
+const ENV_MARKER = /(?<!\\)(?:\\\\)*%.*|\\(begin|end)\s*\{([A-Za-z*]+)\}/g
+const CONDITIONAL = /(?<!\\)(?:\\\\)*%.*|\\(if[a-z]*|else|fi)(?![A-Za-z])/g
+const ENV_NAME_AT = /\s*\{([A-Za-z*]+)\}/y
 
 const matchAt = (pattern: RegExp, text: string, from: number) => {
   pattern.lastIndex = from
@@ -108,33 +148,85 @@ const endOfGroup = (text: string, from: number) => {
   return -1
 }
 
+/** The end of "[...]" at `from`, respecting nested "{...}" and "[...]", or -1 */
+const endOfBracketGroup = (text: string, from: number) => {
+  let bracketDepth = 0
+  let braceDepth = 0
+  for (let i = from; i < text.length; i++) {
+    const ch = text[i]
+    if (ch === '\\') i++
+    else if (ch === '{') braceDepth++
+    else if (ch === '}' && braceDepth > 0) braceDepth--
+    else if (braceDepth === 0) {
+      if (ch === '[') bracketDepth++
+      else if (ch === ']' && --bracketDepth === 0) return i + 1
+    }
+  }
+  return -1
+}
+
 /** Skips [...] and (...), and `count` groups */
-const endOfArguments = (text: string, from: number, count: number) => {
+const endOfArguments = (
+  text: string,
+  from: number,
+  count: number,
+  allowTrailingOptional = false
+) => {
   let end = from
-  for (let i = 0; i <= count; i++) {
+  for (let i = 0; i < count; i++) {
     end += matchAt(/(?:\s*(?:\[[^\]]*\]|\([^()]*\)))*/y, text, end)
-    if (i === count) break
     const start = end + matchAt(/\s*/y, text, end)
     const groupEnd = text[start] === '{' ? endOfGroup(text, start) : -1
-    if (groupEnd === -1) break
+    if (groupEnd === -1) return end
     end = groupEnd
   }
+  if (allowTrailingOptional) {
+    const optEnd =
+      end + matchAt(/(?:\s*(?:\[[^\]]*\]|\([^()]*\)))*/y, text, end)
+    if (optEnd > end && text[optEnd + matchAt(/\s*/y, text, optEnd)] === '{') {
+      end = optEnd
+    }
+  }
   return end
+}
+
+/** The end of the matching \end{env} starting after \begin{env}, or -1 */
+const endOfDrawing = (
+  text: string,
+  env: string,
+  from: number,
+  unclosed: Set<string>
+) => {
+  if (unclosed.has(env)) return -1
+  let depth = 1
+  let sawEnd = false
+  ENV_MARKER.lastIndex = from
+  let match: RegExpExecArray | null
+  while ((match = ENV_MARKER.exec(text))) {
+    if (match[2] !== env) continue
+    if (match[1] === 'begin') depth++
+    else {
+      sawEnd = true
+      if (--depth === 0) return match.index + match[0].length
+    }
+  }
+  if (!sawEnd) unclosed.add(env)
+  return -1
 }
 
 /** The end of the text between \iffalse and its \fi, or -1 */
 const endOfSkippedBranch = (text: string, from: number) => {
   let depth = 0
-  for (const match of text
-    .slice(from)
-    .matchAll(/\\(if[a-z]*|else|fi)(?![A-Za-z])/g)) {
-    const end = from + match.index! + match[0].length
-    if (match[1] === 'fi' && depth === 0) return end
-    if (match[1] === 'else' && depth === 0) return end
-    if (match[1] === 'fi') depth--
-    // these take their branches as arguments, without a \fi
-    else if (match[1] !== 'else' && !/^if(thenelse|bool|toggle)/.test(match[1]))
-      depth++
+  CONDITIONAL.lastIndex = from
+  let match: RegExpExecArray | null
+  while ((match = CONDITIONAL.exec(text))) {
+    const cmd = match[1]
+    if (!cmd) continue
+    const end = match.index + match[0].length
+    if (cmd === 'fi' && depth === 0) return end
+    if (cmd === 'else' && depth === 0) return end
+    if (cmd === 'fi') depth--
+    else if (cmd !== 'else' && !NON_FI_IFS.has(cmd)) depth++
   }
   return -1
 }
@@ -147,35 +239,64 @@ const endOfSkippedBranch = (text: string, from: number) => {
 export const maskUnprinted = (content: string) => {
   let result = ''
   let from = 0
+  const unclosedDrawings = new Set<string>()
   const blank = (start: number, end: number) => {
     result += content.slice(from, start)
     result += content.slice(start, end).replace(/[^\n]/g, ' ')
     from = end
   }
 
-  const drawings = [...content.matchAll(DRAWING)]
   for (const match of content.matchAll(TOKENS)) {
-    if (match.index! < from) continue
-    while (drawings.length && drawings[0].index! <= match.index!) {
-      const drawing = drawings.shift()!
-      if (drawing.index! >= from) {
-        blank(drawing.index!, drawing.index! + drawing[0].length)
-      }
-    }
     if (match.index! < from) continue
     const name = match[1]
     if (!name) continue
     const end = match.index! + match[0].length
-    if (UNPRINTED.has(name)) {
+    if (name === 'begin') {
+      ENV_NAME_AT.lastIndex = end
+      const envMatch = ENV_NAME_AT.exec(content)
+      if (!envMatch) continue
+      const envName = envMatch[1]
+      const baseEnv = envName.replace(/\*$/, '')
+      const envEnd = end + envMatch[0].length
+      if (DRAWING_ENVS.has(baseEnv)) {
+        const drawingEnd = endOfDrawing(
+          content,
+          envName,
+          envEnd,
+          unclosedDrawings
+        )
+        if (drawingEnd !== -1) blank(match.index!, drawingEnd)
+      } else if (LISTING_ENVS.has(baseEnv)) {
+        let pos = envEnd + matchAt(/[ \t]*/y, content, envEnd)
+        if (content[pos] === '[') {
+          const optEnd = endOfBracketGroup(content, pos)
+          if (optEnd !== -1) pos = optEnd
+        }
+        if (baseEnv === 'minted') {
+          const langStart = pos + matchAt(/\s*/y, content, pos)
+          if (content[langStart] === '{') {
+            const langEnd = endOfGroup(content, langStart)
+            if (langEnd !== -1) pos = langEnd
+          }
+        }
+        if (pos > envEnd) blank(envEnd, pos)
+      }
+    } else if (UNPRINTED.has(name)) {
       blank(match.index!, endOfArguments(content, end, UNPRINTED.get(name)!))
     } else if (PRINTS_AFTER.has(name)) {
-      blank(match.index!, endOfArguments(content, end, PRINTS_AFTER.get(name)!))
+      blank(
+        match.index!,
+        endOfArguments(
+          content,
+          end,
+          PRINTS_AFTER.get(name)!,
+          OPTIONAL_BEFORE_GROUP.has(name)
+        )
+      )
     } else if (name === 'iffalse') {
       const branchEnd = endOfSkippedBranch(content, end)
       if (branchEnd !== -1) blank(match.index!, branchEnd)
     }
   }
-  return (result + content.slice(from)).replace(LISTING_OPTIONS, options =>
-    options.replace(/[^\n]/g, ' ')
-  )
+  return result + content.slice(from)
 }

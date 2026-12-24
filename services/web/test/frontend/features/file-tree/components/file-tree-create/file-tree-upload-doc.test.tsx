@@ -10,12 +10,19 @@ import { UserSettingsProvider } from '@/shared/context/user-settings-context'
 
 type Upload = { url: string; name: string; file: File }
 
-const file = (name: string) => new File(['text'], name)
+const file = (name: string, relativePath?: string) => {
+  const f = new File(['text'], name)
+  if (relativePath !== undefined) {
+    ;(f as any).relativePath = relativePath
+  }
+  return f
+}
 
 describe('<FileTreeUploadDoc/>', function () {
   let xhr: any // missing from sinon's types
   let uploads: Upload[]
   let cancel: sinon.SinonStub
+  let respond: (request: any) => void
 
   beforeEach(function () {
     window.metaAttributesCache.set('ol-ExposedSettings', {
@@ -26,6 +33,16 @@ describe('<FileTreeUploadDoc/>', function () {
     window.metaAttributesCache.set('ol-csrfToken', 'csrf-token')
     uploads = []
     cancel = sinon.stub()
+    respond = request =>
+      request.respond(
+        200,
+        { 'Content-Type': 'application/json' },
+        JSON.stringify({
+          success: true,
+          entity_id: 'f1',
+          entity_type: 'file',
+        })
+      )
     xhr = (sinon as any).useFakeXMLHttpRequest()
     xhr.onCreate = (request: any) => {
       // answered once it is sent
@@ -40,15 +57,7 @@ describe('<FileTreeUploadDoc/>', function () {
           name: Buffer.from(form.get('name') as string, 'base64url').toString(),
           file: form.get('qqfile') as File,
         })
-        request.respond(
-          200,
-          { 'Content-Type': 'application/json' },
-          JSON.stringify({
-            success: true,
-            entity_id: 'f1',
-            entity_type: 'file',
-          })
-        )
+        respond(request)
       })
     }
   })
@@ -126,5 +135,34 @@ describe('<FileTreeUploadDoc/>', function () {
     fireEvent.click(await screen.findByRole('button', { name: 'Overwrite' }))
     await waitFor(() => expect(cancel).to.have.been.calledOnce)
     expect(uploads.map(upload => upload.name)).to.deep.equal(['main.tex'])
+  })
+
+  it('keeps an upload error such as storage full when a file is removed', async function () {
+    respond = request =>
+      request.respond(
+        400,
+        { 'Content-Type': 'application/json' },
+        JSON.stringify({ error: 'storage-quota-exceeded' })
+      )
+    drop([file('large.bin'), file('notes.tex')])
+    fireEvent.click(uploadButton())
+    await screen.findByText(/isn’t enough storage space left/)
+    const removeButtons = screen.getAllByRole('button', {
+      name: /Remove file/i,
+    })
+    fireEvent.click(removeButtons[0])
+    expect(screen.getByText(/isn’t enough storage space left/)).to.not.equal(
+      null
+    )
+  })
+
+  it('skips a dropped ignored file with spaces around its name and uploads the rest', async function () {
+    drop([
+      file(' main.aux ', 'dir/ main.aux '),
+      file('notes.tex', 'dir/notes.tex'),
+    ])
+    fireEvent.click(uploadButton())
+    await waitFor(() => expect(cancel).to.have.been.calledOnce)
+    expect(uploads.map(upload => upload.name)).to.deep.equal(['notes.tex'])
   })
 })

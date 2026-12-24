@@ -828,6 +828,9 @@ describe('UserDeleter', function () {
         .rejected
       expect(ctx.Tag.deleteMany).not.to.have.been.called
       expect(ctx.db.notifications.deleteMany).not.to.have.been.called
+      expect(ctx.Modules.promises.hooks.fire).not.to.have.been.called
+      expect(ctx.OnboardingDataCollectionManager.deleteOnboardingDataCollection)
+        .not.to.have.been.called
     })
 
     it('should fire the expireDeletedUser hook for modules', async function (ctx) {

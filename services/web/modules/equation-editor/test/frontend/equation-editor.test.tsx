@@ -91,6 +91,7 @@ describe('equation editor LaTeX', function () {
   it('writes LaTeX that amsmath knows', function () {
     const cases = {
       'y^{\\doubleprime}': 'y^{\\prime\\prime}',
+      'y^\\doubleprime': 'y^{\\prime\\prime}',
       'x\\coloneq y': 'x\\mathrel{:=} y',
       '90\\degree': '90{}^{\\circ}',
       'x^{\\degree}': 'x^{\\circ}',
@@ -98,9 +99,15 @@ describe('equation editor LaTeX', function () {
       'a\\mspace3mu': 'a\\mspace{3mu}',
       '\\left\\{x\\middle{|}y\\right\\}': '\\left\\{x\\middle|y\\right\\}',
       'a\\middle{\\vert}b': 'a\\middle\\vert b',
+      'a\\middle{\\{}b\\middle{\\}}': 'a\\middle\\{b\\middle\\}',
       '\\bm{\\omega}': '\\boldsymbol{\\omega}',
-      // a line break, then the letters "bm"
+      // a line break, then letters that start with a replaced command
       'a\\\\bm': 'a\\\\bm',
+      'a\\\\degree': 'a\\\\degree',
+      'a\\\\hspace1cm': 'a\\\\hspace1cm',
+      'a\\\\mspace3mu': 'a\\\\mspace3mu',
+      'a\\\\middle{b}': 'a\\\\middle{b}',
+      'a\\\\mvert': 'a\\\\mvert',
     }
     for (const [latex, expected] of Object.entries(cases)) {
       expect(fromMathLive(latex)).to.equal(expected)
@@ -110,10 +117,10 @@ describe('equation editor LaTeX', function () {
   it('keeps the commands that the document has', function () {
     expect(
       fromMathLive(
-        '\\bm{v}\\coloneqq y^{\\doubleprime}',
-        '\\bm{v} \\coloneqq y'
+        '\\bm{v}\\coloneqq y^{\\doubleprime}+90\\degree',
+        '\\bm{v} \\coloneqq y + 90\\degree'
       )
-    ).to.equal('\\bm{v}\\coloneqq y^{\\prime\\prime}')
+    ).to.equal('\\bm{v}\\coloneqq y^{\\prime\\prime}+90\\degree')
   })
 
   it('keeps a slash that is a delimiter', function () {
@@ -122,6 +129,7 @@ describe('equation editor LaTeX', function () {
     expect(fromMathLive(toMathLive(latex))).to.equal(
       '\\left. x \\right/ y + \\bigg/ z / 2'
     )
+    expect(toMathLive('a\\\\left/b')).to.equal('a\\\\left/b')
   })
 })
 

@@ -35,10 +35,7 @@ function SidebarDsNav() {
         },
       })}
     >
-      <nav
-        className="flex-grow flex-shrink"
-        aria-label={t('user_categories')}
-      >
+      <nav className="flex-grow flex-shrink" aria-label={t('user_categories')}>
         <CreateAccountButton
           id="create-account-button-sidebar"
           className={scrolledDown ? 'show-shadow' : undefined}

@@ -269,7 +269,7 @@ describe('UpdateMerger :', function () {
           ctx.existingDocPath,
           ctx.updateRequest,
           ctx.source,
-          'The text\nbefore'
+          'The text\r\nbefore\rline'
         )
       })
 
@@ -282,7 +282,7 @@ describe('UpdateMerger :', function () {
           ctx.docLines,
           ctx.source,
           ctx.userId,
-          ['The text', 'before']
+          ['The text', 'before', 'line']
         )
       })
     })

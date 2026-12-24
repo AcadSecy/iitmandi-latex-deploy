@@ -159,6 +159,11 @@ describe('word-count', function () {
       expect(words('\\raisebox{2pt}{one} \\resizebox{3cm}{!}{two}')).to.equal(2)
       expect(words('\\multirow{2}{*}{one} \\cmidrule(lr){1-2} two')).to.equal(2)
       expect(words('\\bibitem{rao20} one \\phantom{two}')).to.equal(1)
+      expect(
+        words(
+          '\\vspace{1cm} (see note) \\hspace{1em} (two) {\\color{red} [ok]}'
+        )
+      ).to.equal(4)
     })
 
     it('without drawings and text that is switched off', function () {
@@ -167,7 +172,24 @@ describe('word-count', function () {
           'one \\begin{tikzpicture}\\draw (0,0) -- (1,1);\\end{tikzpicture} two'
         )
       ).to.equal(2)
+      expect(
+        words(
+          '% \\begin{tikzpicture}\nreal prose\n\\begin{tikzpicture}\\draw (0,0) -- (1,1);\\end{tikzpicture}'
+        )
+      ).to.equal(2)
+      expect(
+        words(
+          'one \\begin{tikzpicture}\\node{\\begin{tikzpicture}\\draw (0,0);\\end{tikzpicture}};\\draw (0,0);\\end{tikzpicture} two'
+        )
+      ).to.equal(2)
       expect(words('one \\iffalse two \\else three \\fi')).to.equal(2)
+      expect(words('one \\iffalse % \\fi\nhidden\\fi two')).to.equal(2)
+      expect(
+        words('one \\iffalse % \\iftrue\nhidden\\fi two \\iftrue three\\fi')
+      ).to.equal(3)
+      expect(
+        words('one \\iffalse $a \\iff b$ \\ifdef{\\x}{y}{z}\\fi two')
+      ).to.equal(2)
     })
 
     it('with the text of links and the labels of a list', function () {
@@ -181,6 +203,7 @@ describe('word-count', function () {
       expect(words('inter\\textbf{nal}ly good')).to.equal(2)
       expect(words('na\\"{\\i}ve \\\'{E}cole')).to.equal(2)
       expect(words('some%\n  thing')).to.equal(1)
+      expect(words('some% comment\r\n  thing')).to.equal(1)
       expect(words('\\textbf{one} {two}\\textit{three }four')).to.equal(3)
     })
 

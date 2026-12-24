@@ -376,6 +376,30 @@ describe('Bib2JsonTests', function () {
         ['a', {}],
         ['b', { title: 'Two' }],
       ])
+      expect(parse('@misc(a)\n@misc(b, title = {Two})')).to.deep.equal([
+        ['a', {}],
+        ['b', { title: 'Two' }],
+      ])
+    })
+
+    it('does not treat Object prototype names as macros', function () {
+      expect(
+        parse('@article{a, title = toString # { bar}, author = constructor}')
+      ).to.deep.equal([['a', { title: 'toString bar', author: 'constructor' }]])
+    })
+
+    it('does not join # across a comma', function () {
+      expect(parse('@article{a, title = {One}, # {two}}')).to.deep.equal([
+        ['a', { title: 'One' }],
+      ])
+    })
+
+    it('caps the length of values joined with #', function () {
+      const part = 'a'.repeat(20000)
+      const [entry] = BibtexParser(
+        `@article{a, title = "${part}" # "${part}" # "${part}"}`
+      ).entries
+      expect(entry.Fields.title.length).to.equal(20000)
     })
   })
 

@@ -3,13 +3,8 @@ import { findPackageOptionLine } from '../../../ide/human-readable-logs/HumanRea
 import BibLogParser, {
   BibLogEntry,
 } from '../../../ide/log-parser/bib-log-parser'
-<<<<<<< HEAD
 import { selectActiveBlgFiles } from './bibliography-log-files'
 import { parseMissingBibFiles } from '../../../ide/log-parser/latexmk-output-parser'
-=======
-import { parseMissingBibFiles } from '../../../ide/log-parser/latexmk-output-parser'
-import { selectActiveBlgFiles } from './bibliography-log-files'
->>>>>>> public/f/bibliography-and-log-messages
 import { enablePdfCaching } from './pdf-caching-flags'
 import { debugConsole } from '@/utils/debugging'
 import { dirname, findEntityByPath } from '@/features/file-tree/util/path'

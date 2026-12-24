@@ -71,11 +71,11 @@ export const findReplacements = (
     })
     while (!cursor.next().done) {
       const { from, to, match } = cursor.value
-      replacements.push({
-        from,
-        to,
-        insert: toDocumentText(expandReplacement(unquoted, match)),
-      })
+      const insert = toDocumentText(expandReplacement(unquoted, match))
+      if (from === to && insert === '') {
+        continue
+      }
+      replacements.push({ from, to, insert })
     }
     return replacements
   }
@@ -91,6 +91,9 @@ export const findReplacements = (
   )
   while (!cursor.next().done) {
     const { from, to } = cursor.value
+    if (from === to && insert === '') {
+      continue
+    }
     replacements.push({ from, to, insert })
   }
   return replacements

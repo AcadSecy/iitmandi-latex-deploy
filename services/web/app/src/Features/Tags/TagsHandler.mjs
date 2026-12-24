@@ -1,8 +1,5 @@
 import { Tag } from '../../models/Tag.mjs'
-<<<<<<< HEAD
 import Errors from '../Errors/Errors.js'
-=======
->>>>>>> public/f/lists-tags-and-invites
 import { callbackify } from '@overleaf/promise-utils'
 
 const MAX_TAG_LENGTH = 50
@@ -38,7 +35,6 @@ async function getTagsForProject(userId, projectId) {
   return Tag.find({ user_id: userId, project_ids: projectId }, '-project_ids')
 }
 
-<<<<<<< HEAD
 function checkName(name, { truncate = false } = {}) {
   if (typeof name !== 'string') {
     throw new Errors.InvalidError('Tag name is empty')
@@ -96,14 +92,6 @@ async function createTag(userId, name, color, options = {}) {
       throw new Errors.DuplicateNameError('Tag already exists', {
         existingName: existing.name,
       })
-=======
-async function createTag(userId, name, color, options = {}) {
-  if (name.length > MAX_TAG_LENGTH) {
-    if (options.truncate) {
-      name = name.slice(0, MAX_TAG_LENGTH)
-    } else {
-      throw new Error('Exceeded max tag length')
->>>>>>> public/f/lists-tags-and-invites
     }
   }
   try {
@@ -123,7 +111,6 @@ async function createTag(userId, name, color, options = {}) {
   }
 }
 
-<<<<<<< HEAD
 async function renameTag(userId, tagId, name, options = {}) {
   return updateNamedTag(userId, tagId, { name: checkName(name) }, options)
 }
@@ -134,40 +121,6 @@ async function editTag(userId, tagId, name, color, options = {}) {
     tagId,
     { name: checkName(name), color },
     options
-=======
-async function renameTag(userId, tagId, name) {
-  if (name.length > MAX_TAG_LENGTH) {
-    throw new Error('Exceeded max tag length')
-  }
-  return Tag.updateOne(
-    {
-      _id: tagId,
-      user_id: userId,
-    },
-    {
-      $set: {
-        name,
-      },
-    }
-  )
-}
-
-async function editTag(userId, tagId, name, color) {
-  if (name.length > MAX_TAG_LENGTH) {
-    throw new Error('Exceeded max tag length')
-  }
-  return Tag.updateOne(
-    {
-      _id: tagId,
-      user_id: userId,
-    },
-    {
-      $set: {
-        name,
-        color,
-      },
-    }
->>>>>>> public/f/lists-tags-and-invites
   )
 }
 

@@ -33,21 +33,26 @@ const UNUSED_ENVIRONMENT = /\\begin\s*\{(comment|filecontents\*?|verbatim\*?)\}[
 
 // \if... commands that take their branches as arguments, without a \fi
 const IF_WITH_ARGUMENTS =
-  /^if(?:blank|bool|boolexpr|boolean|cs(?:def|undef|string|empty|void)|def(?:empty|void|string)?|thenelse|toggle|undef|str(?:equal|empty)|num\w+|dim\w+|packageloaded\w*)$/
+  /^if(?:f|blank|bool|boolexpr|boolean|classloaded\w*|classwith|cs(?:def|undef|string|empty|void|macro|equal)|def(?:empty|void|string|equal|strequal|macro|param|protected|counter)?|empty|notblank|thenelse|toggle|undef|str(?:equal|empty|start)?|num\w+|dim\w+|packageloaded\w*|packagewith)$/
 // What pdfTeX makes of the usual checks for the engine
-const TRUE_IN_PDFTEX = /^if(?:true|pdftex|PDFTeX)$/
+const TRUE_IN_PDFTEX = /^if(?:true|pdf|pdftex|PDFTeX)$/
 const FALSE_IN_PDFTEX = /^if(?:false|(?:xe|lua|luahb|tu)tex|XeTeX|LuaTeX|LuaHBTeX|TUTeX)$/
 const ENGINE_NAME = 'XeTeX\\w*|directlua|luatexversion|Umath\\w*'
+const PDFTEX_NAME = 'pdftexversion|pdfoutput|pdftexrevision|pdftexbanner'
 const IF_DEFINED = new RegExp(`^\\s*(?:\\\\(?:${ENGINE_NAME})(?![A-Za-z])|(?:${ENGINE_NAME})\\s*\\\\endcsname)`)
 const IF_UNDEFINED = new RegExp(
   `^\\s*(?:\\\\(?:${ENGINE_NAME})\\s*\\\\@?undefined|\\\\@?undefined\\s*\\\\(?:${ENGINE_NAME})(?![A-Za-z]))`
+)
+const IF_PDFTEX_DEFINED = new RegExp(`^\\s*(?:\\\\(?:${PDFTEX_NAME})(?![A-Za-z])|(?:${PDFTEX_NAME})\\s*\\\\endcsname)`)
+const IF_PDFTEX_UNDEFINED = new RegExp(
+  `^\\s*(?:\\\\(?:${PDFTEX_NAME})\\s*\\\\@?undefined|\\\\@?undefined\\s*\\\\(?:${PDFTEX_NAME})(?![A-Za-z]))`
 )
 
 // Checks for the engine with their branches as arguments, as in
 // \ifthenelse{\boolean{xetex}}{...}{...}. Such a document knows about both.
 const ENGINE_CHECK_WITH_ARGUMENTS =
   /\\(?:sys_if_engine_\w+:\w+|(?:ifthenelse|ifbool(?:expr|ean)?|if(?:un)?def|ifcs(?:un)?def|@ifundefined)\s*(?:\\[A-Za-z@]+|\{(?:[^{}]|\{[^{}]*\})*\}))/g
-const ENGINE_MENTION = /xetex|luatex|pdftex|directlua/i
+const ENGINE_MENTION = /xetex|luatex|pdftex|directlua|umath/i
 
 // Definitions: their last argument is only run when something asks for it
 const DEFINITION =
@@ -102,13 +107,16 @@ function dropSkippedBranches(text) {
   let from = 0
   let unless = false
   for (const match of text.matchAll(/\\([a-zA-Z@]+)/g)) {
+    let backslashes = 0
+    for (let i = match.index - 1; i >= 0 && text[i] === '\\'; i--) backslashes++
+    if (backslashes % 2 === 1) continue
     const name = match[1]
     const end = match.index + match[0].length
     const isIf =
       name.startsWith('if') &&
       !IF_WITH_ARGUMENTS.test(name) &&
-      // \newif\ifdraft and \let\ifdraft\iftrue define a check
-      !/\\(?:newif|let|let\s*\\if[a-zA-Z@]*\s*=?)\s*$/.test(text.slice(Math.max(0, match.index - 60), match.index))
+      // \newif\ifdraft and \let\alias\iftrue define a check
+      !/\\(?:newif|let|let\s*\\[a-zA-Z@]+\s*=?)\s*$/.test(text.slice(Math.max(0, match.index - 60), match.index))
     if (isIf || name === 'else' || name === 'fi') {
       if (!stack.some(item => item.skip)) result += text.slice(from, match.index)
       from = end
@@ -118,8 +126,13 @@ function dropSkippedBranches(text) {
       let value = null
       if (TRUE_IN_PDFTEX.test(name)) value = true
       else if (FALSE_IN_PDFTEX.test(name)) value = false
-      else if (/^if(?:defined|csname)$/.test(name) && IF_DEFINED.test(rest)) value = false
-      else if (name === 'ifx' && IF_UNDEFINED.test(rest)) value = true
+      else if (/^if(?:defined|csname)$/.test(name)) {
+        if (IF_DEFINED.test(rest)) value = false
+        else if (IF_PDFTEX_DEFINED.test(rest)) value = true
+      } else if (name === 'ifx') {
+        if (IF_UNDEFINED.test(rest)) value = true
+        else if (IF_PDFTEX_UNDEFINED.test(rest)) value = false
+      }
       if (unless && value !== null) value = !value
       stack.push({ value, skip: value === false })
     } else if (name === 'else' && stack.length > 0) {
@@ -150,7 +163,7 @@ function names(code, pattern) {
 
 const PACKAGES = /\\(?:usepackage|RequirePackage)\s*(?:\[(?:[^\]{}]|\{[^{}]*\})*\])?\s*\{([^{}]*)\}/g
 const CLASSES = /\\(?:documentclass|LoadClass(?:WithOptions)?)\s*(?:\[(?:[^\]{}]|\{[^{}]*\})*\])?\s*\{([^{}]*)\}/g
-const INPUTS = /\\(?:input|InputIfFileExists|subfileinclude)\s*(?:\{([^{}]*)\}|([\w./-]+))/g
+const INPUTS = /\\(?:input|InputIfFileExists|subfileinclude)(?![A-Za-z])\s*(?:\{([^{}]*)\}|([\w./-]+))/g
 const IMPORTS = /\\(?:sub)?import\*?\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g
 
 /** What the active code of one file says about the engine */
@@ -160,11 +173,11 @@ function detectInCode(code) {
   const classes = names(loaded, CLASSES)
   const lua = packages.find(name => LUA_PACKAGES.has(name)) ?? classes.find(name => LUA_CLASSES.has(name))
   if (lua) return { engine: 'lualatex', reason: lua }
-  const luaCommand = code.match(/\\(?:directlua|RequireLuaTeX|usegdlibrary)(?![A-Za-z])/)
+  const luaCommand = loaded.match(/\\(?:directlua|RequireLuaTeX|usegdlibrary)(?![A-Za-z])/)
   if (luaCommand) return { engine: 'lualatex', reason: luaCommand[0] }
   const unicode = packages.find(name => UNICODE_PACKAGES.has(name)) ?? classes.find(name => UNICODE_CLASSES.has(name))
   if (unicode) return { engine: 'xelatex', reason: unicode }
-  const unicodeCommand = code.match(/\\(?:babelfont|RequireXeTeX|RequireTUTeX)(?![A-Za-z])/)
+  const unicodeCommand = loaded.match(/\\(?:babelfont|RequireXeTeX|RequireTUTeX)(?![A-Za-z])/)
   if (unicodeCommand) return { engine: 'xelatex', reason: unicodeCommand[0] }
   return null
 }
@@ -188,13 +201,14 @@ export function detectEngine(text) {
 
 /** The project files that the active code of a file loads, as paths */
 function loadedFiles(code) {
+  const loaded = dropWithGroups(code, DEFINITION, 1)
   const files = []
-  for (const name of names(code, PACKAGES)) files.push(`${name}.sty`)
-  for (const name of names(code, CLASSES)) files.push(`${name}.cls`)
-  for (const [, braced, plain] of code.matchAll(INPUTS)) {
+  for (const name of names(loaded, PACKAGES)) files.push(`${name}.sty`)
+  for (const name of names(loaded, CLASSES)) files.push(`${name}.cls`)
+  for (const [, braced, plain] of loaded.matchAll(INPUTS)) {
     files.push((braced ?? plain).trim())
   }
-  for (const [, folder, name] of code.matchAll(IMPORTS)) {
+  for (const [, folder, name] of loaded.matchAll(IMPORTS)) {
     files.push(Path.posix.join(folder.trim(), name.trim()))
   }
   return files

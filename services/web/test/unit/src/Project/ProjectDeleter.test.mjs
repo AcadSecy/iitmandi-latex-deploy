@@ -465,6 +465,19 @@ describe('ProjectDeleter', function () {
       ctx.ProjectMock.verify()
     })
 
+    it('should keep the notices about open invitations when deleting the project fails', async function (ctx) {
+      ctx.DeletedProjectMock.expects('updateOne').rejects(
+        new Error('mongo write failed')
+      )
+
+      await expect(
+        ctx.ProjectDeleter.promises.deleteProject(ctx.project._id)
+      ).to.be.rejectedWith('mongo write failed')
+      sinon.assert.notCalled(
+        ctx.CollaboratorsInviteHandler.promises.cancelInviteNotifications
+      )
+    })
+
     it('should remove the project from Mongo', async function (ctx) {
       ctx.ProjectMock.expects('deleteOne')
         .withArgs({ _id: ctx.project._id })

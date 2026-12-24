@@ -26,7 +26,7 @@ const PRINTED_LIST = /\.(acr|bbl|gls|ind|nls|sls)$/i
 // What LaTeX makes itself. Any other output.* file that it read is a list with
 // an extension the document chose, as \newglossary can.
 const LATEX_OUTPUT =
-  /\.(aux|bcf|ist|loa|lof|log|lol|lot|maf|mtc\d*|nav|out|pdf|pre|run\.xml|snm|synctex.*|tdo|thm|toc|vrb|w18|xdy)$/i
+  /\.(acn|alg|aux|bcf|blg|brf|cb2?|chapter|dvi|fdb_latexmk|fls|glg|glo|idx|ilg|ist|loa|lof|log|lol|lot|maf|mtc\d*|nav|nlg|nlo|out|pdf|pre|ps|run\.xml|slg|snm|stderr|stdout|synctex.*|tdo|thm|toc|vrb|w18|xdv|xdy|zip)$/i
 
 // These are text of a few hundred kB at most
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024
@@ -51,12 +51,15 @@ const getFileStream = promisify(ProjectZipStreamManager.getFileStream)
  */
 function listCompiledFiles(fileList, rootDocPath) {
   const lines = fileList.split(/\r?\n/)
+  if (!lines[0]?.startsWith('PWD ')) return []
   // LaTeX runs in the main file's folder; the output goes to the top one
   const rootFolder = Path.posix.dirname(rootDocPath)
-  const workDir = lines[0].replace(/^PWD /, '')
-  const outputDir = workDir.endsWith(rootFolder)
-    ? workDir.slice(0, workDir.length - rootFolder.length)
-    : workDir
+  const workDir = lines[0].slice('PWD '.length)
+  const outputDir =
+    rootFolder !== '/' && workDir.endsWith(rootFolder)
+      ? workDir.slice(0, workDir.length - rootFolder.length)
+      : workDir
+  const workPrefix = workDir.endsWith('/') ? workDir : `${workDir}/`
   const rootName = Path.posix.basename(
     rootDocPath,
     Path.posix.extname(rootDocPath)
@@ -65,18 +68,22 @@ function listCompiledFiles(fileList, rootDocPath) {
   const found = new Map()
   for (const line of lines) {
     if (!line.startsWith('INPUT ')) continue
-    const path = Path.posix.relative(
-      outputDir || '/',
-      Path.posix.resolve(workDir, line.slice('INPUT '.length))
-    )
+    const absPath = Path.posix.resolve(workDir, line.slice('INPUT '.length))
+    const path = Path.posix.relative(outputDir || '/', absPath)
     const isList =
       PRINTED_LIST.test(path) ||
       (path.startsWith('output.') && !LATEX_OUTPUT.test(path))
     // entryName refuses files that are not in the output folder
     if (!isList || found.has(path) || !entryName(path)) continue
-    const name = entryName(
-      Path.posix.join(rootFolder, path.replace(/^output\./, `${rootName}.`))
-    )
+    const target = path.startsWith('output.')
+      ? Path.posix.join(
+          rootFolder,
+          path.replace(/^output\./, () => `${rootName}.`)
+        )
+      : absPath.startsWith(workPrefix)
+        ? path
+        : Path.posix.join(rootFolder, path)
+    const name = entryName(target)
     if (name && found.size < MAX_LISTS) found.set(path, name)
   }
   return Array.from(found, ([path, name]) => ({ path, name }))

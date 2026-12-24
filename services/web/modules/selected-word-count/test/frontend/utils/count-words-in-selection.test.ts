@@ -369,7 +369,18 @@ describe('selected-text word count', function () {
       )
     ).to.equal(2)
     expect(
+      count(
+        '\\begin{lstlisting}[caption={array [0]}]\none two\n\\end{lstlisting}'
+      )
+    ).to.equal(2)
+    expect(
       count('\\begin{minted}[linenos]{python}\none two\n\\end{minted}')
+    ).to.equal(2)
+    expect(
+      count('\\begin{minted}[linenos]{c++}\none two\n\\end{minted}')
+    ).to.equal(2)
+    expect(
+      count('\\begin{minted}[linenos]\n{python}\none two\n\\end{minted}')
     ).to.equal(2)
   })
 
@@ -377,6 +388,20 @@ describe('selected-text word count', function () {
     const content = 'na\\"{\\i}ve \\\'{E}cole G\\"{o}del'
 
     expect(countSelection(content, 0, content.length)).to.equal(3)
+  })
+
+  it('stops expanding a simple macro after it is redefined with arguments or markup', function () {
+    const parameterized =
+      '\\newcommand{\\course}{Data Science}' +
+      '\\renewcommand{\\course}[1]{Course #1}' +
+      '\\begin{document}\\course{CS101}\\end{document}'
+    const formatted =
+      '\\newcommand{\\course}{Data Science}' +
+      '\\renewcommand{\\course}{\\textbf{New}}' +
+      '\\begin{document}\\course\\end{document}'
+
+    expect(countSelection(parameterized, 0, parameterized.length)).to.equal(1)
+    expect(countSelection(formatted, 0, formatted.length)).to.equal(0)
   })
 
   it('does not count phantom text', function () {

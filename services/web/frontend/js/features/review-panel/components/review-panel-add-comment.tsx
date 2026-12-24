@@ -5,14 +5,10 @@ import {
 } from '@/features/source-editor/components/codemirror-context'
 import { EditorSelection } from '@codemirror/state'
 import { useTranslation } from 'react-i18next'
-<<<<<<< HEAD
-import { useThreadsActionsContext } from '../context/threads-context'
-=======
 import {
   TooManyCommentsError,
   useThreadsActionsContext,
 } from '../context/threads-context'
->>>>>>> public/f/comment-limit
 import {
   newCommentRange,
   removeNewCommentRangeEffect,

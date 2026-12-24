@@ -756,6 +756,29 @@ describe('EmailBuilder', function () {
           expect(cheerio.load(invite.html)('b').first().text()).to.equal(name)
         }
       })
+
+      it('keeps literal HTML entity text unchanged in unescaped subjects', function (ctx) {
+        const report = ctx.EmailBuilder.buildEmail('problemReport', {
+          to: 'admin@example.com',
+          reporter: 'a&lt;b@example.com',
+          loggedIn: true,
+          message: 'Use &amp; and &lt;tag&gt; here',
+          details: { page: '', version: '1', browser: 'Test' },
+        })
+        expect(report.subject).to.contain('a&lt;b@example.com')
+        expect(report.text).to.contain('Use &amp; and &lt;tag&gt; here')
+        expect(report.html).to.contain(
+          'Use &amp;amp; and &amp;lt;tag&amp;gt; here'
+        )
+
+        const alert = ctx.EmailBuilder.buildEmail('securityAlert', {
+          to: 'asha@example.com',
+          action: 'change &lt;test&gt;',
+          actionDescribed: 'your account changed',
+          message: [],
+        })
+        expect(alert.subject).to.contain('change &lt;test&gt;')
+      })
     })
 
     describe('no CTA', function () {

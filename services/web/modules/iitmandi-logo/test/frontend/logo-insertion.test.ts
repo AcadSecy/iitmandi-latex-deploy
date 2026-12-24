@@ -192,6 +192,10 @@ describe('IIT Mandi logo insertion', function () {
     ],
     ['an optional argument after a space', '\\section [A|B]{Title}^\nText'],
     [
+      'an optional argument after a space with nested braces',
+      '\\includegraphics [alt={\\textbf{a}}, wi|dth=3cm]{a.png}^\nText',
+    ],
+    [
       'an optional argument on the line after its command',
       '\\includegraphics*\n  [alt={a[1]}, wi|dth=3cm]{a.png}^\nText',
     ],

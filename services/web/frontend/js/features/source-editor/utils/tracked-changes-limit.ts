@@ -8,7 +8,7 @@ export const MAX_COMMENTS = 500
 // As the server calls it. The editor has a message for it.
 export const TOO_MANY_RANGES = 'too many comments or tracked changes'
 
-type TextOperation = { p: number; i?: string; d?: string }
+export type TextOperation = { p: number; i?: string; d?: string; u?: boolean }
 
 /**
  * Whether a file would have more tracked changes than the server takes after

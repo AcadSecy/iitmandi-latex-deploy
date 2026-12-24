@@ -289,22 +289,25 @@ export const ThreadsProvider: FC<React.PropsWithChildren> = ({ children }) => {
         getRange: () => { pos: number; text: string },
         content: string
       ) {
-<<<<<<< HEAD
-=======
         // The server passes a comment over the limit on to everyone before it
         // refuses it, and then disconnects everyone who has the file open
-        const comments = currentDocument.ranges?.comments.length ?? 0
-        if (comments >= MAX_COMMENTS) {
-          currentDocument.trigger('error', TOO_MANY_RANGES)
-          throw new TooManyCommentsError()
+        const ensureRoomForComment = () => {
+          const comments = currentDocument.ranges?.comments.length ?? 0
+          if (comments >= MAX_COMMENTS) {
+            currentDocument.trigger('error', TOO_MANY_RANGES)
+            throw new TooManyCommentsError()
+          }
         }
+        ensureRoomForComment()
 
->>>>>>> public/f/comment-limit
         const threadId = RangesTracker.generateId() as ThreadId
 
         await postJSON(`/project/${projectId}/thread/${threadId}/messages`, {
           body: { content },
         })
+
+        // Another collaborator may have filled the file while saving the message
+        ensureRoomForComment()
 
         sendEvent('rp-new-comment', {
           size: content.length,

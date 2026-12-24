@@ -131,7 +131,12 @@ async function addEmailAddress(userId, newEmail, affiliationOptions, auditLog) {
       update
     )
   } catch (error) {
-    if (error?.code === 11000) {
+    if (
+      error?.code === 11000 &&
+      (!error.keyPattern ||
+        'email' in error.keyPattern ||
+        'emails.email' in error.keyPattern)
+    ) {
       // someone else took the address after the check above
       throw new Errors.EmailExistsError().withCause(error)
     }

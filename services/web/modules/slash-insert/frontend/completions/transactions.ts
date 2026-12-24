@@ -97,7 +97,8 @@ export function replaceQuery(
 // Without an `opening` transaction, the insertion is an undo step of its own.
 export function modalInsertion(
   view: EditorView,
-  opening?: Transaction
+  opening?: Transaction,
+  canApply?: (others: ChangeSet, current: EditorState) => boolean
 ): ModalInsertion {
   if (!view.plugin(modalTracker)) {
     view.dispatch({ effects: StateEffect.appendConfig.of(modalTracker) })
@@ -116,7 +117,8 @@ export function modalInsertion(
       (opening && isVisual(view)) ||
       view.composing ||
       view.compositionStarted ||
-      !view.state.selection.eq(snapshot.selection.map(others))
+      !view.state.selection.eq(snapshot.selection.map(others)) ||
+      (canApply && !canApply(others, view.state))
     ) {
       return
     }

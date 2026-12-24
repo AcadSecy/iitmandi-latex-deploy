@@ -152,6 +152,7 @@ const findListItemLines = (
   }
 
   return {
+    list,
     beginLine,
     endLine,
     firstLine,
@@ -174,7 +175,7 @@ const indentListItems = (state: EditorState, range: SelectionRange) => {
     return { range }
   }
 
-  const { firstLine, lastLine, beginLine, nestedLists } = found
+  const { list, firstLine, lastLine, nestedLists } = found
   const { doc } = state
 
   const unit = indentString(state, getIndentUnit(state))
@@ -207,7 +208,7 @@ const indentListItems = (state: EditorState, range: SelectionRange) => {
         getEnvironmentName(nextList, state) &&
         !nextLine.text.includes('[')))
 
-  const environment = /\{([^{}]*)}/.exec(beginLine.text)?.[1] ?? 'itemize'
+  const environment = getEnvironmentName(list, state) ?? 'itemize'
 
   const changes: ChangeSpec[] = []
 

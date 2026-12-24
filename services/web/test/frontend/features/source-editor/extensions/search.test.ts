@@ -93,6 +93,26 @@ describe('search in a file', function () {
       expect(doc()).to.equal('cat cat cat dog dog cat')
     })
 
+    it('keeps text inserted right at either edge outside it', function () {
+      create('cat cat cat cat')
+      find({ search: 'cat', replace: 'dog' }, 4, 11)
+      view.dispatch({ changes: { from: 4, insert: 'cat ' } })
+      replaceAll(view)
+      expect(doc()).to.equal('cat cat dog dog cat')
+
+      view.dispatch({
+        changes: {
+          from: 0,
+          to: view.state.doc.length,
+          insert: 'cat cat cat cat',
+        },
+      })
+      find({ search: 'cat', replace: 'dog' }, 0, 7)
+      view.dispatch({ changes: { from: 7, insert: ' cat' } })
+      replaceAll(view)
+      expect(doc()).to.equal('dog dog cat cat cat')
+    })
+
     it('ends when the text around it is replaced', function () {
       create('a cat b cat')
       find({ search: 'cat' }, 2, 5)

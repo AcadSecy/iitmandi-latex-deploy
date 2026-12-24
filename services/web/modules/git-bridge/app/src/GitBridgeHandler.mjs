@@ -36,14 +36,14 @@ function validateFileName(fileName) {
   if (!normalized) {
     return { file: fileName, state: 'error' }
   }
-  if (normalized !== fileName) {
-    return { file: fileName, cleanFile: normalized }
-  }
-  if (!SafePath.isCleanPath(fileName)) {
-    const cleanFile = fileName.split('/').map(SafePath.clean).join('/')
+  if (!SafePath.isCleanPath(normalized)) {
+    const cleanFile = normalized.split('/').map(SafePath.clean).join('/')
     return SafePath.isCleanPath(cleanFile)
       ? { file: fileName, cleanFile }
       : { file: fileName, state: 'error' }
+  }
+  if (normalized !== fileName) {
+    return { file: fileName, cleanFile: normalized }
   }
   return null
 }
@@ -73,9 +73,11 @@ async function getTextInSnapshot(projectId, version, snapshot, name) {
   const data = snapshot.files?.[name]?.data
   if (!data) return ''
   if (data.content != null) return data.content
-  return await fetchString(
+  const content = await fetchString(
     `${PROJECT_HISTORY}/project/${projectId}/version/${version}/${encodeURIComponent(name)}`
   )
+  // A file that was binary in the base snapshot has no text to merge from
+  return content.includes('\0') ? '' : content
 }
 
 // Download all the changed files before anything changes in the project, so a
@@ -190,20 +192,28 @@ async function applyUpdate({
   const deletedPaths = entityPaths.filter(
     p => !pathsInUpdate.has(p) && before.files?.[p.slice(1)]?.data
   )
+  const deletedPathSet = new Set(deletedPaths)
+  const keptPaths = entityPaths.filter(p => !deletedPathSet.has(p))
 
   for (const path of deletedPaths) {
     await UpdateMerger.promises.deleteUpdate(userId, projectId, path, 'git-bridge')
   }
 
-  // A folder in the place of a file of the update is empty now
+  // Remove an empty folder in the place of a file of the update, but keep it
+  // if another person added a file inside it meanwhile
+  const keptFolders = new Set()
   for (const { path } of folders) {
-    if (pathsInUpdate.has(path)) {
-      await UpdateMerger.promises.deleteUpdate(userId, projectId, path, 'git-bridge')
+    if (!pathsInUpdate.has(path)) continue
+    if (keptPaths.some(p => p.startsWith(path + '/'))) {
+      keptFolders.add(path)
+      continue
     }
+    await UpdateMerger.promises.deleteUpdate(userId, projectId, path, 'git-bridge')
   }
 
   // Apply file updates received from git-bridge
   for (const [name, { fsPath }] of downloads) {
+    if (keptFolders.has('/' + name)) continue
     const isDoc = docs.some(d => d.path === '/' + name)
     const baseText = isDoc
       ? await getTextInSnapshot(projectId, baseVersion, before, name)

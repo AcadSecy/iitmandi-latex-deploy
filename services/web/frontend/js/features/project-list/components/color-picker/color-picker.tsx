@@ -97,8 +97,6 @@ function MoreButton() {
         aria-expanded={showCustomPicker}
         className="color-picker-item more-button"
         role="button"
-        aria-label={t('choose_a_custom_color')}
-        aria-expanded={showCustomPicker}
         onClick={showCustomPicker ? closeCustomPicker : openCustomPicker}
         style={{
           backgroundColor: isCustomColorSelected

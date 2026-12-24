@@ -26,6 +26,21 @@ describe('CompileDirGuard', () => {
 
   afterEach(async ctx => {
     vi.useRealTimers()
+    async function restoreModes(dir) {
+      let entries
+      try {
+        await fs.chmod(dir, 0o700)
+        entries = await fs.readdir(dir, { withFileTypes: true })
+      } catch {
+        return
+      }
+      for (const entry of entries) {
+        if (entry.isDirectory()) {
+          await restoreModes(Path.join(dir, entry.name))
+        }
+      }
+    }
+    await restoreModes(ctx.root)
     await fs.rm(ctx.root, { recursive: true, force: true })
   })
 
@@ -53,6 +68,45 @@ describe('CompileDirGuard', () => {
       const missing = Path.join(ctx.root, 'missing')
       expect(await ctx.guard.promises.removeSpecialFiles(missing)).to.equal(0)
     })
+
+    it('unlocks unreadable directories without deleting files inside them', async ctx => {
+      const secret = Path.join(ctx.outside, 'secret')
+      const locked = Path.join(ctx.dir, 'chapters')
+      const nested = Path.join(ctx.dir, 'locked', 'sub')
+      await fs.mkdir(nested, { recursive: true })
+      await fs.symlink(secret, Path.join(locked, 'badlink'))
+      await fs.symlink(secret, Path.join(nested, 'deep-link'))
+      await fs.writeFile(Path.join(nested, 'keep.txt'), 'keep')
+      await fs.chmod(locked, 0o000)
+      await fs.chmod(nested, 0o000)
+      await fs.chmod(Path.join(ctx.dir, 'locked'), 0o000)
+
+      expect(await ctx.guard.promises.removeSpecialFiles(ctx.dir)).to.equal(2)
+      expect(await fs.readdir(locked)).to.deep.equal(['one.tex'])
+      expect(await fs.readFile(Path.join(locked, 'one.tex'), 'utf8')).to.equal(
+        'one'
+      )
+      expect(await fs.readdir(nested)).to.deep.equal(['keep.txt'])
+      expect(await fs.readFile(secret, 'utf8')).to.equal('untouched')
+    })
+
+    it('unlocks read-only and non-searchable directories', async ctx => {
+      const secret = Path.join(ctx.outside, 'secret')
+      const nonSearchable = Path.join(ctx.dir, 'nosearch')
+      const readOnly = Path.join(ctx.dir, 'readonly')
+      await fs.mkdir(Path.join(nonSearchable, 'child'), { recursive: true })
+      await fs.writeFile(Path.join(nonSearchable, 'child', 'a.tex'), 'a')
+      await fs.mkdir(readOnly)
+      await fs.symlink(secret, Path.join(readOnly, 'link'))
+      await fs.chmod(nonSearchable, 0o444)
+      await fs.chmod(readOnly, 0o555)
+
+      expect(await ctx.guard.promises.removeSpecialFiles(ctx.dir)).to.equal(1)
+      expect(await fs.readdir(readOnly)).to.deep.equal([])
+      expect(
+        await fs.readFile(Path.join(nonSearchable, 'child', 'a.tex'), 'utf8')
+      ).to.equal('a')
+    })
   })
 
   describe('getDirSize', () => {
@@ -63,6 +117,16 @@ describe('CompileDirGuard', () => {
       await fs.writeFile(Path.join(ctx.dir, 'chapters/big'), big)
       const size = await ctx.guard.promises.getDirSize(ctx.dir)
       expect(size).to.be.within(3 * MB, 4 * MB)
+    })
+
+    it('counts files inside unreadable directories', async ctx => {
+      const locked = Path.join(ctx.dir, 'locked')
+      await fs.mkdir(locked)
+      await fs.writeFile(Path.join(locked, 'big'), Buffer.alloc(2 * MB, 1))
+      await fs.chmod(locked, 0o000)
+
+      const size = await ctx.guard.promises.getDirSize(ctx.dir)
+      expect(size).to.be.within(2 * MB, 3 * MB)
     })
   })
 
@@ -120,6 +184,61 @@ describe('CompileDirGuard', () => {
     it('works without a log', async ctx => {
       await ctx.guard.promises.resetOversized(ctx.dir, MB)
       expect(await fs.readdir(ctx.dir)).to.deep.equal(['output.log'])
+    })
+
+    it('recovers when output.log is a directory and keeps the compile directory inode', async ctx => {
+      const before = await fs.stat(ctx.dir)
+      const logDir = Path.join(ctx.dir, 'output.log')
+      await fs.mkdir(logDir)
+      await fs.writeFile(Path.join(logDir, 'junk'), 'x')
+      await ctx.guard.promises.resetOversized(ctx.dir, 1024 * MB)
+      const after = await fs.stat(ctx.dir)
+      expect(after.ino).to.equal(before.ino)
+      expect(await fs.readdir(ctx.dir)).to.deep.equal(['output.log'])
+      const log = await fs.readFile(Path.join(ctx.dir, 'output.log'), 'utf8')
+      expect(log).to.match(
+        /! LaTeX Error: Compile stopped, its files took more than 1024 MB\./
+      )
+    })
+
+    it('recovers when output.log and subdirectories are unreadable', async ctx => {
+      const logDir = Path.join(ctx.dir, 'output.log')
+      const locked = Path.join(ctx.dir, 'locked', 'sub')
+      await fs.mkdir(logDir)
+      await fs.writeFile(Path.join(logDir, 'junk'), 'x')
+      await fs.chmod(logDir, 0o000)
+      await fs.mkdir(locked, { recursive: true })
+      await fs.writeFile(Path.join(locked, 'big'), 'x')
+      await fs.chmod(locked, 0o000)
+      await fs.chmod(Path.join(ctx.dir, 'locked'), 0o555)
+      await fs.chmod(ctx.dir, 0o555)
+
+      await ctx.guard.promises.resetOversized(ctx.dir, MB)
+      expect(await fs.readdir(ctx.dir)).to.deep.equal(['output.log'])
+      const log = await fs.readFile(Path.join(ctx.dir, 'output.log'), 'utf8')
+      expect(log).to.match(
+        /! LaTeX Error: Compile stopped, its files took more than 1 MB\./
+      )
+    })
+
+    it('does not follow a symlink or block on a pipe named output.log', async ctx => {
+      const secret = Path.join(ctx.outside, 'secret')
+      await fs.symlink(secret, Path.join(ctx.dir, 'output.log'))
+      await ctx.guard.promises.resetOversized(ctx.dir, MB)
+      const log = await fs.readFile(Path.join(ctx.dir, 'output.log'), 'utf8')
+      expect(log).not.to.include('untouched')
+      expect(await fs.readFile(secret, 'utf8')).to.equal('untouched')
+
+      await fs.rm(Path.join(ctx.dir, 'output.log'))
+      execFileSync('mkfifo', [Path.join(ctx.dir, 'output.log')])
+      await ctx.guard.promises.resetOversized(ctx.dir, MB)
+      expect(await fs.readdir(ctx.dir)).to.deep.equal(['output.log'])
+    })
+
+    it('works when the directory does not exist yet', async ctx => {
+      const missing = Path.join(ctx.root, 'missing-dir')
+      await ctx.guard.promises.resetOversized(missing, MB)
+      expect(await fs.readdir(missing)).to.deep.equal(['output.log'])
     })
   })
 })

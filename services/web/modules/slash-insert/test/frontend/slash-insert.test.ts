@@ -923,6 +923,46 @@ describe('slash insertion transactions', function () {
     )
   })
 
+  it('writes nothing when somebody deleted the citation while the picker was open', async function () {
+    const doc = 'First line.\n\\cite{other}.'
+    view = new EditorView({ state: cursorState(doc, 23, history()) })
+    const screen = renderPicker()
+    act(() => openCitationPicker())
+    const option = await screen.findByText('Sample reference')
+    act(() => view.dispatch(remote(12, 25, '')))
+    fireEvent.click(option)
+    fireEvent.click(screen.getByRole('button', { name: 'Insert' }))
+    expect(view.state.doc.toString()).to.equal('First line.\n')
+  })
+
+  it('writes nothing when somebody emptied the citation while appending', async function () {
+    const doc = 'First line.\n\\cite{other}.'
+    view = new EditorView({ state: cursorState(doc, 23, history()) })
+    const screen = renderPicker()
+    act(() => openCitationPicker())
+    const option = await screen.findByText('Sample reference')
+    act(() => view.dispatch(remote(18, 23, '')))
+    fireEvent.click(option)
+    fireEvent.click(screen.getByRole('button', { name: 'Insert' }))
+    expect(view.state.doc.toString()).to.equal('First line.\n\\cite{}.')
+  })
+
+  it('writes nothing when somebody edited the selected key while replacing', async function () {
+    const doc = 'First line.\n\\cite{other}.'
+    view = new EditorView({
+      state: cursorState(doc, 18, history()).update({
+        selection: { anchor: 18, head: 23 },
+      }).state,
+    })
+    const screen = renderPicker()
+    act(() => openCitationPicker())
+    const option = await screen.findByText('Sample reference')
+    act(() => view.dispatch(remote(20, 20, 'X')))
+    fireEvent.click(option)
+    fireEvent.click(screen.getByRole('button', { name: 'Replace' }))
+    expect(view.state.doc.toString()).to.equal('First line.\n\\cite{otXher}.')
+  })
+
   it('leaves the document alone when the toolbar picker is cancelled', async function () {
     view = new EditorView({ state: cursorState('Text', 4, history()) })
     const screen = renderPicker()

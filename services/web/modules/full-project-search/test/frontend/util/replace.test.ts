@@ -47,6 +47,19 @@ describe('full project replace', function () {
       expect(inserted('x\\r\\ny\\rz', true)).to.equal('x\ny\nz')
     })
 
+    it('skips zero-length matches whose replacement becomes empty', function () {
+      expect(
+        findReplacements(
+          'a\nb',
+          query({ search: '^', regexp: true, literal: false }),
+          '\u{1f600}'
+        )
+      ).to.deep.equal([])
+      expect(
+        findReplacements('a dog', query({ search: 'dog' }), '\u{1f600}')
+      ).to.deep.equal([{ from: 2, to: 5, insert: '' }])
+    })
+
     it('replaces every literal match, ignoring case by default', function () {
       const content = 'Figure one.\nsee figure two, FIGURE three'
       const replacements = findReplacements(

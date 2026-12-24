@@ -74,10 +74,9 @@ export const setSectionHeadingLevel = (view: EditorView, level: string) => {
         // remove
         const argument = info.command.getChild('SectioningArgument')
         if (argument) {
-          const content = view.state.sliceDoc(
-            argument.from + 1,
-            argument.to - 1
-          )
+          const contentEnd =
+            argument.getChild('CloseBrace')?.from ?? argument.to
+          const content = view.state.sliceDoc(argument.from + 1, contentEnd)
           // map through the prefix only
           const changedRange = range.map(
             view.state.changes([

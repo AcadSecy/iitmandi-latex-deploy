@@ -7,8 +7,7 @@ import OLFormCheckbox from '@/shared/components/ol/ol-form-checkbox'
 export const UserCheckbox = memo<{ userId: string; userName: string }>(
   ({ userId, userName }) => {
     const { t } = useTranslation()
-    const { selectedUserIds, toggleSelectedUser } =
-      useUserListContext()
+    const { selectedUserIds, toggleSelectedUser } = useUserListContext()
 
     const isSelf = useMemo(() => {
       return getMeta('ol-user_id') === userId

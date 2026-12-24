@@ -185,7 +185,25 @@ const DockerRunner = {
   },
 
   killNow(containerId, callback) {
-    DockerRunner._kill(containerId, error => callback(error ?? null))
+    const entry = runningContainers.get(containerId)
+    const kill = () =>
+      DockerRunner._kill(containerId, error => callback(error ?? null))
+    if (!entry?.paused) {
+      return kill()
+    }
+    dockerCall(dockerode.getContainer(containerId), 'unpause').then(
+      () => {
+        entry.paused = false
+        kill()
+      },
+      err => {
+        logger.warn(
+          { err, containerId },
+          'failed to unpause container before killing'
+        )
+        kill()
+      }
+    )
   },
 
   // Calls back with whether the container was running when it was killed.

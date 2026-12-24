@@ -71,15 +71,16 @@ const selectNextMatch = (query: SearchQuery, state: EditorState) => {
 const storedSelectionEffect = StateEffect.define<EditorSelection | null>()
 
 // Follow the text of the stored selection. A match that is replaced at its start
-// or end stays part of it; it is gone once none of its text is left.
+// or end stays part of it, while text inserted right at either edge stays
+// outside; it is gone once none of its text is left.
 const mapStoredSelection = (
   selection: EditorSelection,
   changes: ChangeDesc
 ): EditorSelection | null => {
   const ranges = selection.ranges
     .map(({ from, to }) => ({
-      from: changes.mapPos(from, -1),
-      to: changes.mapPos(to, 1),
+      from: changes.mapPos(from, 1),
+      to: changes.mapPos(to, -1),
       deleted: changes.touchesRange(from, to) === 'cover',
     }))
     .filter(({ from, to, deleted }) => from < to && !deleted)

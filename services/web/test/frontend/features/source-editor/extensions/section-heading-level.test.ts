@@ -40,4 +40,8 @@ describe('making a heading normal text', function () {
   it('works with the cursor before the heading', function () {
     expect(change('|\\section{A title}\nText')).to.equal('|A title\nText')
   })
+
+  it('keeps the full title of an unclosed heading', function () {
+    expect(change('\\section{A title|')).to.equal('A title|')
+  })
 })

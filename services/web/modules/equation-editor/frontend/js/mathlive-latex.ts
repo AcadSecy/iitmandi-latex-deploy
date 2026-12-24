@@ -29,11 +29,13 @@ const SPACE = new RegExp(`(\\\\hspace\\*?|\\\\mspace)\\s*${LENGTH.source}`, 'g')
 // MathLive has no slash as a delimiter and drops it, in \left/ and \big/. This
 // delimiter, which documents do not use, keeps its place.
 const SLASH = '\\mvert '
-const SLASH_DELIMITER = /(\\(?:left|middle|right|[bB]igg?[lrm]?))\s*\//g
+const SLASH_DELIMITER = /\\\\|(\\(?:left|middle|right|[bB]igg?[lrm]?))\s*\//g
 
 /** The LaTeX of the document, for MathLive to load */
 export const toMathLive = (latex: string) =>
-  latex.replace(SLASH_DELIMITER, (_, command: string) => command + SLASH)
+  latex.replace(SLASH_DELIMITER, (match, command: string | undefined) =>
+    match === '\\\\' ? match : `${command}${SLASH}`
+  )
 
 /**
  * MathLive's LaTeX, for the document. A command that the document had before
@@ -43,16 +45,40 @@ export function fromMathLive(latex: string, original = '') {
   const commands = new Set(original.match(/\\[a-zA-Z]+/g))
   return (
     latex
-      .replace(/\\mvert(?![a-zA-Z]) ?/g, '/')
-      .replace(SPACE, '$1{$2}')
-      .replace(/\\middle\{([^{}]*)\}/g, (_, delimiter: string) =>
-        /[a-zA-Z]$/.test(delimiter)
-          ? `\\middle${delimiter} `
-          : `\\middle${delimiter}`
+      // pairs of backslashes (line breaks) are matched throughout to skip them
+      .replace(/\\\\|\\mvert(?![a-zA-Z]) ?/g, match =>
+        match === '\\\\' ? match : '/'
       )
-      // a degree sign is raised by itself, also after another exponent
-      .replace(/\^(?:\\degree(?![a-zA-Z])|\{\\degree\})/g, '^{\\circ}')
-      .replace(/\\degree(?![a-zA-Z])/g, '{}^{\\circ}')
+      .replace(
+        new RegExp(`\\\\\\\\|${SPACE.source}`, 'g'),
+        (match, command: string | undefined, length: string | undefined) =>
+          match === '\\\\' ? match : `${command}{${length}}`
+      )
+      .replace(
+        /\\\\|\\middle\{((?:\\[{}]|[^{}])*)\}/g,
+        (match, delimiter: string | undefined) => {
+          if (match === '\\\\') return match
+          return /[a-zA-Z]$/.test(delimiter ?? '')
+            ? `\\middle${delimiter} `
+            : `\\middle${delimiter}`
+        }
+      )
+      // an unbraced y^\doubleprime would become y^\prime\prime (second prime on
+      // the baseline); brace it unless the document already used \doubleprime
+      .replace(/\\\\|\^\s*\\doubleprime(?![a-zA-Z])/g, match =>
+        match === '\\\\' || commands.has('\\doubleprime')
+          ? match
+          : '^{\\prime\\prime}'
+      )
+      // a degree sign is raised by itself, also after another exponent; keep
+      // \degree if the document already used it
+      .replace(
+        /\\\\|\^(?:\\degree(?![a-zA-Z])|\{\\degree\})|\\degree(?![a-zA-Z])/g,
+        match => {
+          if (match === '\\\\' || commands.has('\\degree')) return match
+          return match.startsWith('^') ? '^{\\circ}' : '{}^{\\circ}'
+        }
+      )
       // the empty slots of a fraction, root, etc. are \placeholder{}: drop
       // them; after ^ or _ an empty group keeps the LaTeX valid
       .replace(
@@ -60,7 +86,6 @@ export function fromMathLive(latex: string, original = '') {
         (match, script: string | undefined) =>
           match === '\\\\' ? match : script ? `${script}{}` : ''
       )
-      // pairs of backslashes (line breaks) are matched to skip them
       .replace(/\\\\|\\[a-zA-Z]+/g, command =>
         commands.has(command) ? command : (REPLACEMENTS[command] ?? command)
       )

@@ -32,6 +32,9 @@ function countDigits(str) {
 
 const SpamSafe = {
   isSafeUserName(name) {
+    if (typeof name !== 'string') {
+      return false
+    }
     return (
       SAFE_REGEX.test(name.replace(INITIAL_REGEX, '')) &&
       name.length <= MAX_USER_NAME_LENGTH

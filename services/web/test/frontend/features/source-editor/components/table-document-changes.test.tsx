@@ -5,6 +5,7 @@ import {
   changesBetween,
   documentChanges,
   followCell,
+  mapCell,
 } from '@/features/source-editor/components/table-generator/document-changes'
 import { TableData } from '@/features/source-editor/components/table-generator/tabular'
 
@@ -92,5 +93,63 @@ describe('table cells and the changes of other people', function () {
     expect(changesBetween(view, before, doc)!.isRemote).to.equal(false)
     expect(changesBetween(view, doc, doc)!.changes.empty).to.equal(true)
     expect(changesBetween(view, Text.of(['other']), doc)).to.equal(null)
+    expect(changesBetween(view, before, Text.of(['other']))).to.equal(null)
+  })
+
+  it('keeps an empty cell separate from a column added beside it', function () {
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: 'a1&a2\nb1&&b3' },
+    })
+    const before = view.state.doc
+    // insert a column right before the empty middle cell (position 9)
+    change(9, 9, 'z&')
+    let after = view.state.doc
+    let since = changesBetween(view, before, after)!
+    expect(mapCell({ from: 9, to: 9 }, since.changes, after)).to.deep.equal({
+      from: 11,
+      to: 11,
+    })
+    expect(
+      followCell(
+        { row: 1, cell: 1 },
+        readTable(before),
+        readTable(after),
+        since.changes,
+        after
+      )
+    ).to.deep.equal({ row: 1, cell: 2 })
+
+    // insert a column right after an empty middle cell
+    const beforeAfter = view.state.doc
+    change(11, 11, '&w')
+    after = view.state.doc
+    since = changesBetween(view, beforeAfter, after)!
+    expect(mapCell({ from: 11, to: 11 }, since.changes, after)).to.deep.equal({
+      from: 11,
+      to: 11,
+    })
+    expect(
+      followCell(
+        { row: 1, cell: 2 },
+        readTable(beforeAfter),
+        readTable(after),
+        since.changes,
+        after
+      )
+    ).to.deep.equal({ row: 1, cell: 2 })
+  })
+
+  it('still follows text typed into an empty cell', function () {
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: 'a1&a2\nb1&&b3' },
+    })
+    const before = view.state.doc
+    change(9, 9, 'hi\\&x')
+    const after = view.state.doc
+    const since = changesBetween(view, before, after)!
+    expect(mapCell({ from: 9, to: 9 }, since.changes, after)).to.deep.equal({
+      from: 9,
+      to: 14,
+    })
   })
 })

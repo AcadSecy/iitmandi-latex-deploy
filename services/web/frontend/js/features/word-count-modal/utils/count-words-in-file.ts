@@ -4,7 +4,7 @@ import { debugConsole } from '@/utils/debugging'
 import { findPreambleExtent } from '@/features/word-count-modal/utils/find-preamble-extent'
 import { Segmenters } from './segmenters'
 import { maskUnprinted } from './mask-unprinted'
-import { readSimpleMacro } from './simple-macro'
+import { readMacroName, readSimpleMacro } from './simple-macro'
 import { LaTeXLanguage } from '@/features/source-editor/languages/latex/latex-language'
 import {
   IncludedFile,
@@ -110,7 +110,7 @@ const replacementsMap: Map<string, string> = new Map([
 // What can stand inside a word: braces, but not between two arguments,
 // formatting, a comment up to the text on the next line
 const JOINED =
-  /^(?:\{|\}(?!\{)|\\(?:emph|mbox|text(?:bf|it|md|normal|rm|sc|sf|sl|subscript|superscript|tt|up)|underline)\s*(?=\{)|%.*\n[ \t]*)*$/
+  /^(?:\{|\}(?!\{)|\\(?:emph|mbox|text(?:bf|it|md|normal|rm|sc|sf|sl|subscript|superscript|tt|up)|underline)\s*(?=\{)|%.*\r?\n[ \t]*)*$/
 
 type TextNode = {
   from: number
@@ -166,6 +166,11 @@ const countWordsInParsedFile = (
     const macro = readSimpleMacro(content, nodeRef.node)
     if (macro) {
       macros.set(macro.name, macro.text)
+    } else {
+      const name = readMacroName(content, nodeRef.node)
+      if (name) {
+        macros.delete(name)
+      }
     }
     return false
   }

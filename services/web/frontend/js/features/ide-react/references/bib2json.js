@@ -380,7 +380,11 @@ BibtexParser.prototype.processCharacter_ = function (c) {
           this.SKIPCOMMENT_ = true
           break
         }
-        if (/[,%\s]/.test(c) || (c == '}' && this.BRACETYPE_ == '{')) {
+        if (
+          /[,%\s]/.test(c) ||
+          (c == '}' && this.BRACETYPE_ == '{') ||
+          (c == ')' && this.BRACETYPE_ == '(')
+        ) {
           if (this.DATA_.EntryKey.length < 1) {
             // Skip comments and whitespace before entry key
             this.SKIPWS_ = true
@@ -424,6 +428,9 @@ BibtexParser.prototype.processCharacter_ = function (c) {
           this.SKIPCOMMENT_ = true
           this.STATE_ = this.STATES_.ENTRY_OR_JUNK
           break
+        }
+        if (c == ',' && !this.PARSETMP_.Key) {
+          this.PARSETMP_.Previous = null
         }
         if (c == '#' && this.PARSETMP_.Previous && !this.PARSETMP_.Key) {
           // The value goes on: title = {One } # {two}
@@ -523,9 +530,18 @@ BibtexParser.prototype.processCharacter_ = function (c) {
 
         if (c == '#' && delim['"'].length + delim['{'].length === 0) {
           // The value starts with a macro and goes on: month = jan # {~5}
-          const macro = this.PARSETMP_.Value.join('').trim()
-          this.PARSETMP_.Joined =
-            (this.PARSETMP_.Joined ?? '') + (this.MACROS_[macro] ?? macro)
+          if (!this.SKIPKVPAIR_) {
+            const macro = this.PARSETMP_.Value.join('').trim()
+            const macroValue = Object.prototype.hasOwnProperty.call(
+              this.MACROS_,
+              macro
+            )
+              ? this.MACROS_[macro]
+              : macro
+            this.PARSETMP_.Joined = (
+              (this.PARSETMP_.Joined ?? '') + macroValue
+            ).slice(0, MAX_FIELD_VALUE_LENGTH)
+          }
           this.PARSETMP_.Value = []
           this.PARSETMP_.Tail = []
           this.SKIPWS_ = true
@@ -542,7 +558,7 @@ BibtexParser.prototype.processCharacter_ = function (c) {
             if (delim['"'].length + delim['{'].length === 0) {
               // end of a macro reference
               const macro = this.PARSETMP_.Value.join('').trim()
-              if (macro in this.MACROS_) {
+              if (Object.prototype.hasOwnProperty.call(this.MACROS_, macro)) {
                 // Successful macro reference
                 this.PARSETMP_.Value = [this.MACROS_[macro]]
               } else {
@@ -600,7 +616,7 @@ BibtexParser.prototype.processCharacter_ = function (c) {
             if (delim['"'].length + delim['{'].length === 0) {
               // end of object definition, after macro
               const macro = this.PARSETMP_.Value.join('').trim()
-              if (macro in this.MACROS_) {
+              if (Object.prototype.hasOwnProperty.call(this.MACROS_, macro)) {
                 // Successful macro reference
                 this.PARSETMP_.Value = [this.MACROS_[macro]]
               } else {
@@ -653,18 +669,22 @@ BibtexParser.prototype.processCharacter_ = function (c) {
           this.SKIPWS_ = true
           this.SKIPCOMMENT_ = true
           this.STATE_ = this.STATES_.KV_KEY
-          const value =
+          const value = (
             (this.PARSETMP_.Joined ?? '') + this.PARSETMP_.Value.join('')
+          ).slice(0, MAX_FIELD_VALUE_LENGTH)
           if (!this.SKIPKVPAIR_) {
             this.DATA_.Fields[this.PARSETMP_.Key] = value
           }
           this.PARSETMP_ = {
             Key: '',
             // what a # after this value adds to
-            Previous: {
-              Key: this.PARSETMP_.Key,
-              Value: this.SKIPKVPAIR_ ? null : value,
-            },
+            Previous:
+              c === ','
+                ? null
+                : {
+                    Key: this.PARSETMP_.Key,
+                    Value: this.SKIPKVPAIR_ ? null : value,
+                  },
           }
           this.VALBRACES_ = null
         } else {

@@ -56,7 +56,14 @@ const CollaboratorsInviteHandler = {
     const invites =
       await CollaboratorsInviteGetter.promises.getAllInvites(projectId)
     for (const { _id } of invites) {
-      await CollaboratorsInviteHandler._tryCancelInviteNotification(_id)
+      try {
+        await CollaboratorsInviteHandler._tryCancelInviteNotification(_id)
+      } catch (err) {
+        logger.err(
+          { err, projectId, inviteId: _id },
+          'failed to cancel invite notification'
+        )
+      }
     }
   },
 

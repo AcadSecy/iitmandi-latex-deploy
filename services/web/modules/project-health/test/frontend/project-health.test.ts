@@ -271,6 +271,13 @@ describe('analyseCompileLog', function () {
             message:
               "I didn't find a database entry for 'd'arc1431' (section 0)",
           },
+          {
+            message:
+              "I didn't find a database entry for 'o'connor' (section 'main')",
+          },
+          {
+            message: 'I didn\'t find a database entry for "other" -- "note"',
+          },
         ],
         resolveFile,
       })
@@ -279,6 +286,7 @@ describe('analyseCompileLog', function () {
       ).to.have.deep.members([
         ["o'brien", true],
         ["d'arc1431", true],
+        ["o'connor", true],
       ])
     })
 

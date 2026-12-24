@@ -1476,6 +1476,49 @@ describe('DockerRunner', () => {
         expect(error?.name).to.equal('NotFoundError')
         expect(ctx.container.pause).not.to.have.been.called
       })
+
+      it('killNow unpauses a paused compile before killing it', async ctx => {
+        const waiting = ctx.waitForContainer(60_000)
+        await ctx.DockerRunner.promises.suspend(ctx.containerId)
+        await new Promise((resolve, reject) =>
+          ctx.DockerRunner.killNow(ctx.containerId, err =>
+            err ? reject(err) : resolve()
+          )
+        )
+        await waiting
+        expect(ctx.container.unpause).to.have.been.calledOnce
+        expect(ctx.container.kill).to.have.been.calledOnce
+        expect(ctx.container.unpause.calledBefore(ctx.container.kill)).to.equal(
+          true
+        )
+        expect(ctx.container.exec).not.to.have.been.called
+      })
+
+      it('killNow still kills a paused compile if unpause fails', async ctx => {
+        const waiting = ctx.waitForContainer(60_000)
+        await ctx.DockerRunner.promises.suspend(ctx.containerId)
+        ctx.container.unpause = sinon.stub().yields(new Error('already active'))
+        await new Promise((resolve, reject) =>
+          ctx.DockerRunner.killNow(ctx.containerId, err =>
+            err ? reject(err) : resolve()
+          )
+        )
+        await waiting
+        expect(ctx.container.unpause).to.have.been.calledOnce
+        expect(ctx.container.kill).to.have.been.calledOnce
+      })
+
+      it('killNow skips unpause when the container is not paused', async ctx => {
+        const waiting = ctx.waitForContainer(60_000)
+        await new Promise((resolve, reject) =>
+          ctx.DockerRunner.killNow(ctx.containerId, err =>
+            err ? reject(err) : resolve()
+          )
+        )
+        await waiting
+        expect(ctx.container.unpause).not.to.have.been.called
+        expect(ctx.container.kill).to.have.been.calledOnce
+      })
     })
   })
 

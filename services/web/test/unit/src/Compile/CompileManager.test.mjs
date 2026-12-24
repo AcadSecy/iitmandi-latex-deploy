@@ -461,6 +461,37 @@ describe('CompileManager', function () {
         abortController.abort()
         expect(ctx.ClsiManager.promises.stopCompile.called).to.equal(false)
       })
+
+      it('waits for an in-flight stop before starting the next compile', async function (ctx) {
+        let finishStop
+        ctx.ClsiManager.promises.stopCompile.returns(
+          new Promise(resolve => {
+            finishStop = resolve
+          })
+        )
+        const first = startAndLeave(ctx)
+        await vi.waitFor(() =>
+          expect(ctx.ClsiManager.promises.stopCompile.callCount).to.equal(1)
+        )
+        const second = ctx.CompileManager.promises.compile(
+          'project-1',
+          'user-1',
+          {}
+        )
+        await vi.waitFor(() =>
+          expect(
+            ctx.CompileManager.getCompileQueueStatus('project-1', 'user-1')
+              .state
+          ).to.equal('waiting')
+        )
+        finishFirstCompile()
+        await new Promise(resolve => setTimeout(resolve, 20))
+        expect(ctx.ClsiManager.promises.sendRequest.callCount).to.equal(1)
+        finishStop()
+        await first
+        expect((await second).status).to.equal('success')
+        expect(ctx.ClsiManager.promises.sendRequest.callCount).to.equal(2)
+      })
     })
 
     it('stops the running compile when a second tab waits with one', async function (ctx) {

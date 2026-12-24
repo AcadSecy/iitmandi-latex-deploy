@@ -1,8 +1,4 @@
-<<<<<<< HEAD
-import { PassThrough } from 'node:stream'
-=======
 import { finished, PassThrough } from 'node:stream'
->>>>>>> public/f/zip-missing-files
 import archiver from 'archiver'
 import async from 'async'
 import logger from '@overleaf/logger'
@@ -43,7 +39,6 @@ function entriesInArchive(entities, folderPath) {
 }
 
 /**
-<<<<<<< HEAD
  * The name of a project's ZIP inside a ZIP of several projects. Windows can't
  * unpack names with characters like ":" or "?", and two projects may share a
  * name, so the second one gets a number. `usedNames` holds the names given so
@@ -61,7 +56,9 @@ function nameInArchive(projectName, usedNames) {
   }
   usedNames.add(name.toLowerCase())
   return name
-=======
+}
+
+/**
  * Adds all documents and files to the archive, and ends it. What can't be read
  * does not stop the rest, and a text file in the ZIP says what is missing:
  * someone may delete the project after downloading it.
@@ -109,7 +106,6 @@ function fillArchive(projectId, archive, options) {
       )
     }
   )
->>>>>>> public/f/zip-missing-files
 }
 
 export default ProjectZipStreamManager = {
@@ -276,7 +272,10 @@ export default ProjectZipStreamManager = {
         if (error) {
           return callback(error)
         }
-        const { stream } = result
+        const stream = result?.stream
+        if (!stream) {
+          return callback(new Error('File stream unavailable'))
+        }
         callback(null, stream)
       }
     )
@@ -315,6 +314,7 @@ export default ProjectZipStreamManager = {
             const entry = new PassThrough()
             finished(stream, error => {
               if (error) {
+                stream.unpipe(entry)
                 entry.end()
                 skipFile(error)
               } else {

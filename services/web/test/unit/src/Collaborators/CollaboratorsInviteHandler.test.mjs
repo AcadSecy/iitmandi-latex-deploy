@@ -509,6 +509,33 @@ describe('CollaboratorsInviteHandler', function () {
       ).to.deep.equal(ids)
       expect(read.callCount).to.equal(2)
     })
+
+    it('cancels the remaining notices when one fails', async function (ctx) {
+      const ids = [new ObjectId(), new ObjectId()]
+      ctx.CollaboratorsInviteGetter.promises.getAllInvites
+        .withArgs(ctx.projectId)
+        .resolves(ids.map(_id => ({ _id })))
+      const read = sinon
+        .stub()
+        .onFirstCall()
+        .rejects(new Error('notifications timeout'))
+        .onSecondCall()
+        .resolves()
+      ctx.NotificationsBuilder.promises.projectInvite = sinon
+        .stub()
+        .returns({ read })
+
+      await ctx.CollaboratorsInviteHandler.promises.cancelInviteNotifications(
+        ctx.projectId
+      )
+
+      expect(
+        ctx.NotificationsBuilder.promises.projectInvite.args.map(
+          ([invite]) => invite._id
+        )
+      ).to.deep.equal(ids)
+      expect(read.callCount).to.equal(2)
+    })
   })
 
   describe('generateNewInvite', function () {

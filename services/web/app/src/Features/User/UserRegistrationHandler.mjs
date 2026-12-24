@@ -72,7 +72,9 @@ const UserRegistrationHandler = {
         const existing = await UserGetter.promises.getUserByAnyEmail(
           userDetails.email
         )
-        throw new OError('EmailAlreadyRegistered', { userId: existing?._id })
+        if (existing) {
+          throw new OError('EmailAlreadyRegistered', { userId: existing._id })
+        }
       }
       throw error
     }
