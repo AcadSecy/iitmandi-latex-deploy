@@ -143,6 +143,20 @@ describe('DocumentUpdaterHandler', function () {
       })
     })
 
+    describe('when no docs may be loaded again', function () {
+      it('should tell the document updater', async function (ctx) {
+        ctx.docUpdaterMock
+          .delete(`/project/${ctx.project_id}`)
+          .query({ block: 'true' })
+          .reply(204)
+        await ctx.handler.promises.flushProjectToMongoAndDelete(
+          ctx.project_id,
+          { block: true }
+        )
+        expect(ctx.docUpdaterMock.isDone()).to.be.true
+      })
+    })
+
     describe('when the document updater API returns an error', function () {
       beforeEach(function (ctx) {
         ctx.docUpdaterMock

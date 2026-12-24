@@ -10,6 +10,7 @@ describe('ProjectManager - flushAndDeleteProject', function () {
 
     this.RedisManager = {
       promises: {
+        blockLoadingDocs: sinon.stub().resolves(),
         getDocIdsInProject: sinon.stub(),
       },
     }
@@ -44,6 +45,24 @@ describe('ProjectManager - flushAndDeleteProject', function () {
     })
   })
 
+  describe('when the project is about to be deleted', function () {
+    it('should first keep docs from being loaded again', async function () {
+      this.RedisManager.promises.getDocIdsInProject.resolves(['doc-id-1'])
+      await this.ProjectManager.promises.flushAndDeleteProjectWithLocks(
+        this.project_id,
+        { block: true }
+      )
+      this.RedisManager.promises.blockLoadingDocs.should.have.been.calledWith(
+        this.project_id
+      )
+      this.RedisManager.promises.blockLoadingDocs.should.have.been.calledBefore(
+        this.RedisManager.promises.getDocIdsInProject
+      )
+      this.DocumentManager.promises.flushAndDeleteDocWithLock.should.have.been
+        .called
+    })
+  })
+
   describe('successfully', function () {
     beforeEach(async function () {
       this.doc_ids = ['doc-id-1', 'doc-id-2', 'doc-id-3']
@@ -52,6 +71,10 @@ describe('ProjectManager - flushAndDeleteProject', function () {
         this.project_id,
         {}
       )
+    })
+
+    it('should not block the project', function () {
+      this.RedisManager.promises.blockLoadingDocs.should.not.have.been.called
     })
 
     it('should get the doc ids in the project', function () {

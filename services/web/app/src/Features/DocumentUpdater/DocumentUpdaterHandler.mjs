@@ -50,8 +50,20 @@ async function flushMultipleProjectsToMongo(projectIds) {
 /**
  * @param {string} projectId
  */
-async function flushProjectToMongoAndDelete(projectId) {
-  await fetchNothing(`${BASE_URL}/project/${projectId}`, {
+/**
+ * Save the docs of a project and remove them from the document updater
+ *
+ * @param {string} projectId
+ * @param {object} [options]
+ * @param {boolean} [options.block] - keep docs from being loaded again, for a
+ *   short time or until `unblockProject()`
+ */
+async function flushProjectToMongoAndDelete(projectId, { block = false } = {}) {
+  const url = new URL(`${BASE_URL}/project/${projectId}`)
+  if (block) {
+    url.searchParams.set('block', 'true')
+  }
+  await fetchNothing(url, {
     method: 'DELETE',
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   })

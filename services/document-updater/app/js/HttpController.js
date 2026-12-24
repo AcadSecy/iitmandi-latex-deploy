@@ -422,6 +422,7 @@ const deleteProjectSchema = z.object({
   params: projectParamsSchema,
   query: z.strictObject({
     background: z.stringbool().default(false),
+    block: z.stringbool().default(false),
     shutdown: z.stringbool().default(false),
   }),
 })
@@ -435,6 +436,7 @@ const deleteProjectFallbackSchema = z.object({
   }),
   query: z.object({
     background: z.stringbool().default(false),
+    block: z.stringbool().default(false),
     shutdown: z.stringbool().default(false),
   }),
 })
@@ -450,6 +452,9 @@ async function deleteProject(req, res) {
   if (query.background) {
     options.background = true
   } // allow non-urgent flushes to be queued
+  if (query.block) {
+    options.block = true
+  } // keep docs from being loaded again while web deletes the project
   if (query.shutdown) {
     options.skip_history_flush = true
   } // don't flush history when realtime shuts down

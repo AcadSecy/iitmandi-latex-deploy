@@ -15,6 +15,7 @@ describe('ProjectManager', function () {
     }
     this.DocumentManager = {
       promises: {
+        removeDeletedDocWithLock: sinon.stub().resolves(),
         renameDocWithLock: sinon.stub().resolves(),
       },
     }
@@ -98,14 +99,16 @@ describe('ProjectManager', function () {
             this.firstDocUpdate.id,
             this.user_id,
             firstDocUpdateWithVersion,
-            this.projectHistoryId
+            this.projectHistoryId,
+            this.source
           )
           this.DocumentManager.promises.renameDocWithLock.should.have.been.calledWith(
             this.project_id,
             this.secondDocUpdate.id,
             this.user_id,
             secondDocUpdateWithVersion,
-            this.projectHistoryId
+            this.projectHistoryId,
+            this.source
           )
         })
 
@@ -187,6 +190,47 @@ describe('ProjectManager', function () {
             .calledWith(this.project_id)
             .should.equal(true)
         })
+      })
+    })
+
+    describe('delete operations', function () {
+      beforeEach(async function () {
+        this.update = {
+          type: 'rename-doc',
+          id: 1,
+          pathname: 'foo',
+          newPathname: '',
+        }
+        this.DocumentManager.promises.removeDeletedDocWithLock.resolves(12)
+        await this.ProjectManager.promises.updateProjectWithLocks(
+          this.project_id,
+          this.projectHistoryId,
+          this.user_id,
+          [this.update],
+          this.version,
+          this.source
+        )
+      })
+
+      it('should remove the doc', function () {
+        this.DocumentManager.promises.removeDeletedDocWithLock.should.have.been.calledWith(
+          this.project_id,
+          this.update.id,
+          this.user_id,
+          { ...this.update, version: `${this.version}.0` },
+          this.projectHistoryId,
+          this.source
+        )
+        this.DocumentManager.promises.renameDocWithLock.should.not.have.been
+          .called
+      })
+
+      it('should check the length of the history queue', function () {
+        this.HistoryManager.shouldFlushHistoryOps.should.have.been.calledWith(
+          this.project_id,
+          12,
+          1
+        )
       })
     })
 

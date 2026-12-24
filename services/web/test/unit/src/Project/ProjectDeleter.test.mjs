@@ -75,6 +75,7 @@ describe('ProjectDeleter', function () {
     ctx.DocumentUpdaterHandler = {
       promises: {
         flushProjectToMongoAndDelete: sinon.stub().resolves(),
+        unblockProject: sinon.stub().resolves(),
       },
     }
     ctx.EditorRealTimeController = {
@@ -400,8 +401,40 @@ describe('ProjectDeleter', function () {
         ipAddress: ctx.ip,
       })
       ctx.DocumentUpdaterHandler.promises.flushProjectToMongoAndDelete
-        .calledWith(ctx.project._id)
+        .calledWith(ctx.project._id, { block: true })
         .should.equal(true)
+    })
+
+    it('should disconnect everybody who has the project open, before and after', async function (ctx) {
+      ctx.ProjectMock.expects('deleteOne').chain('exec').resolves()
+      ctx.DeletedProjectMock.expects('updateOne').resolves()
+
+      await ctx.ProjectDeleter.promises.deleteProject(ctx.project._id)
+      const { emitToRoom } = ctx.EditorRealTimeController
+      sinon.assert.calledTwice(emitToRoom)
+      sinon.assert.alwaysCalledWith(
+        emitToRoom,
+        ctx.project._id,
+        'project:deleted'
+      )
+      sinon.assert.callOrder(
+        emitToRoom,
+        ctx.DocumentUpdaterHandler.promises.flushProjectToMongoAndDelete,
+        emitToRoom
+      )
+      sinon.assert.notCalled(ctx.DocumentUpdaterHandler.promises.unblockProject)
+    })
+
+    it('should let people edit on when the project could not be deleted', async function (ctx) {
+      ctx.DeletedProjectMock.expects('updateOne').rejects(new Error('no mongo'))
+
+      await expect(
+        ctx.ProjectDeleter.promises.deleteProject(ctx.project._id)
+      ).to.be.rejectedWith('no mongo')
+      sinon.assert.calledWith(
+        ctx.DocumentUpdaterHandler.promises.unblockProject,
+        ctx.project._id
+      )
     })
 
     it('should flush docs out of mongo', async function (ctx) {

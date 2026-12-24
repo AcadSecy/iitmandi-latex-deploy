@@ -528,13 +528,58 @@ const DocumentManager = {
     }
   },
 
-  async renameDoc(projectId, docId, userId, update, projectHistoryId) {
+  /**
+   * Rename a doc and tell the history about it. Both have to happen under one
+   * lock: an edit that gets in between carries a path that the history does not
+   * know, and the history can take no more changes of the project after that.
+   *
+   * @return {Promise<number>} the length of the history queue
+   */
+  async renameDoc(projectId, docId, userId, update, projectHistoryId, source) {
     await RedisManager.promises.renameDoc(
       projectId,
       docId,
       userId,
       update,
       projectHistoryId
+    )
+    return await ProjectHistoryRedisManager.promises.queueRenameEntity(
+      projectId,
+      projectHistoryId,
+      'doc',
+      docId,
+      userId,
+      update,
+      source
+    )
+  },
+
+  /**
+   * Remove a deleted doc from memory and tell the history that it is gone,
+   * under one lock for the same reason as in `renameDoc`: web has taken the doc
+   * out of the file tree, so a later edit finds no doc and is turned down.
+   *
+   * @return {Promise<number>} the length of the history queue
+   */
+  async removeDeletedDoc(
+    projectId,
+    docId,
+    userId,
+    update,
+    projectHistoryId,
+    source
+  ) {
+    await DocumentManager.flushAndDeleteDoc(projectId, docId, {
+      ignoreFlushErrors: true,
+    })
+    return await ProjectHistoryRedisManager.promises.queueRenameEntity(
+      projectId,
+      projectHistoryId,
+      'doc',
+      docId,
+      userId,
+      update,
+      source
     )
   },
 
@@ -765,15 +810,43 @@ const DocumentManager = {
     )
   },
 
-  async renameDocWithLock(projectId, docId, userId, update, projectHistoryId) {
+  async renameDocWithLock(
+    projectId,
+    docId,
+    userId,
+    update,
+    projectHistoryId,
+    source
+  ) {
     const UpdateManager = require('./UpdateManager')
-    await UpdateManager.promises.lockUpdatesAndDo(
+    return await UpdateManager.promises.lockUpdatesAndDo(
       DocumentManager.renameDoc,
       projectId,
       docId,
       userId,
       update,
-      projectHistoryId
+      projectHistoryId,
+      source
+    )
+  },
+
+  async removeDeletedDocWithLock(
+    projectId,
+    docId,
+    userId,
+    update,
+    projectHistoryId,
+    source
+  ) {
+    const UpdateManager = require('./UpdateManager')
+    return await UpdateManager.promises.lockUpdatesAndDo(
+      DocumentManager.removeDeletedDoc,
+      projectId,
+      docId,
+      userId,
+      update,
+      projectHistoryId,
+      source
     )
   },
 

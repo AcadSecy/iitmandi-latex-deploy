@@ -167,7 +167,33 @@ describe('UpdateManager', function () {
         })
       })
 
-      describe('when fetchAndApplyProjectUpdates returns an error', function () {
+      describe('when an update cannot be applied', function () {
+        beforeEach(async function () {
+          this.error = new Error('doc not found')
+          this.UpdateManager.promises.fetchAndApplyProjectUpdates = sinon
+            .stub()
+            .resolves(this.error)
+          await expect(
+            this.UpdateManager.promises.processOutstandingUpdatesWithLock(
+              this.project_id
+            )
+          ).to.be.rejectedWith(this.error)
+        })
+
+        it('should free the project lock', function () {
+          this.ProjectLockManager.promises.releaseLock
+            .calledWith(this.project_id, this.projectLockValue)
+            .should.equal(true)
+        })
+
+        it('should continue processing new updates that may have come in', function () {
+          this.UpdateManager.promises.continueProcessingUpdatesWithLock
+            .calledWith(this.project_id)
+            .should.equal(true)
+        })
+      })
+
+      describe('when fetchAndApplyProjectUpdates throws an error', function () {
         beforeEach(async function () {
           this.error = new Error('Something went wrong')
           this.UpdateManager.promises.fetchAndApplyProjectUpdates = sinon
@@ -226,6 +252,43 @@ describe('UpdateManager', function () {
           'doc-2',
           this.updates[1]
         )
+      })
+    })
+
+    describe('with an update that cannot be applied', function () {
+      beforeEach(async function () {
+        this.updates = [
+          { doc: 'doc-1', op: 'a' },
+          { doc: 'deleted-doc', op: 'b' },
+          { doc: 'deleted-doc', op: 'c' },
+          { doc: 'doc-2', op: 'd' },
+        ]
+        this.errors = [new Error('doc not found'), new Error('second error')]
+        this.UpdateManager.promises.applyUpdate
+          .withArgs(this.project_id, 'deleted-doc', this.updates[1])
+          .rejects(this.errors[0])
+          .withArgs(this.project_id, 'deleted-doc', this.updates[2])
+          .rejects(this.errors[1])
+        this.RealTimeRedisManager.promises.getPendingProjectUpdates.resolves(
+          this.updates
+        )
+        this.result =
+          await this.UpdateManager.promises.fetchAndApplyProjectUpdates(
+            this.project_id,
+            new this.Profiler()
+          )
+      })
+
+      it('should still apply the updates after it', function () {
+        this.UpdateManager.promises.applyUpdate.should.have.been.calledWith(
+          this.project_id,
+          'doc-2',
+          this.updates[3]
+        )
+      })
+
+      it('should return the first error', function () {
+        expect(this.result).to.equal(this.errors[0])
       })
     })
 
@@ -986,7 +1049,31 @@ describe('UpdateManager', function () {
       })
     })
 
-    describe('when fetchAndApplyProjectUpdates returns an error', function () {
+    describe('when a pending update cannot be applied', function () {
+      beforeEach(async function () {
+        this.UpdateManager.promises.continueProcessingUpdatesWithLock = sinon
+          .stub()
+          .resolves()
+        this.UpdateManager.promises.fetchAndApplyProjectUpdates = sinon
+          .stub()
+          .resolves(new Error('doc not found'))
+        this.response = await this.UpdateManager.promises.lockUpdatesAndDo(
+          this.method,
+          this.project_id,
+          this.doc_id,
+          this.arg1
+        )
+      })
+
+      it('should run the method all the same', function () {
+        this.method
+          .calledWith(this.project_id, this.doc_id, this.arg1)
+          .should.equal(true)
+        expect(this.response).to.equal(this.methodResult)
+      })
+    })
+
+    describe('when fetchAndApplyProjectUpdates throws an error', function () {
       beforeEach(async function () {
         this.error = new Error('Something went wrong')
         this.UpdateManager.promises.fetchAndApplyProjectUpdates = sinon

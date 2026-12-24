@@ -40,6 +40,13 @@ async function flushAndDeleteProjectWithLocks(projectId, options) {
     'projectManager.flushAndDeleteProjectWithLocks'
   )
 
+  if (options?.block) {
+    // The project is about to be deleted. Without this, the next edit of
+    // somebody who is still typing loads the doc again, and what they type
+    // from then on can neither be saved nor removed from memory.
+    await RedisManager.promises.blockLoadingDocs(projectId)
+  }
+
   const docIds = await RedisManager.promises.getDocIdsInProject(projectId)
 
   logger.debug({ projectId, docIds }, 'deleting docs')
@@ -158,37 +165,25 @@ async function updateProjectWithLocks(
         break
       case 'rename-doc':
         if (!update.newPathname) {
-          // an empty newPathname signifies a delete, so there is no need to
-          // update the pathname in redis
+          // an empty newPathname signifies a delete
           projectOpsLength =
-            await ProjectHistoryRedisManager.promises.queueRenameEntity(
+            await DocumentManager.promises.removeDeletedDocWithLock(
               projectId,
-              projectHistoryId,
-              'doc',
               update.id,
               userId,
               update,
+              projectHistoryId,
               source
             )
         } else {
-          // rename the doc in redis before queuing the update
-          await DocumentManager.promises.renameDocWithLock(
+          projectOpsLength = await DocumentManager.promises.renameDocWithLock(
             projectId,
             update.id,
             userId,
             update,
-            projectHistoryId
+            projectHistoryId,
+            source
           )
-          projectOpsLength =
-            await ProjectHistoryRedisManager.promises.queueRenameEntity(
-              projectId,
-              projectHistoryId,
-              'doc',
-              update.id,
-              userId,
-              update,
-              source
-            )
         }
         break
       case 'add-file':

@@ -42,8 +42,12 @@ const UpdateManager = {
       await ProjectLockManager.promises.getLock(projectId)
     profile.log('getProjectLock')
 
+    let updateError
     try {
-      await UpdateManager.fetchAndApplyProjectUpdates(projectId, profile)
+      updateError = await UpdateManager.fetchAndApplyProjectUpdates(
+        projectId,
+        profile
+      )
       profile.log('fetchAndApplyProjectUpdates')
     } finally {
       await ProjectLockManager.promises.releaseLock(projectId, projectLockValue)
@@ -51,6 +55,9 @@ const UpdateManager = {
     }
 
     await UpdateManager.continueProcessingUpdatesWithLock(projectId)
+    if (updateError) {
+      throw updateError
+    }
   },
 
   /**
@@ -59,8 +66,14 @@ const UpdateManager = {
    * serialises all processing for the project. Each update carries its `doc`
    * id - real-time forces `update.doc = docId` before queueing it.
    *
+   * An update that cannot be applied, say to a file that was just deleted, does
+   * not stop the others: they are off the queue already, belong to other people
+   * and often to other files, and would be lost.
+   *
    * @param {string} projectId
    * @param {Profiler} profile - profile started by the caller
+   * @return {Promise<Error | undefined>} the first error of an update, if any.
+   *   `applyUpdate` has told the people who have the doc open about it.
    */
   async fetchAndApplyProjectUpdates(projectId, profile) {
     const updates =
@@ -69,15 +82,22 @@ const UpdateManager = {
     if (updates.length === 0) {
       return
     }
+    let firstError
     for (const update of updates) {
       const docId = update.doc
-      if (HistoryOTUpdateManager.isHistoryOTEditOperationUpdate(update)) {
-        await HistoryOTUpdateManager.applyUpdate(projectId, docId, update)
-      } else {
-        await UpdateManager.applyUpdate(projectId, docId, update)
+      try {
+        if (HistoryOTUpdateManager.isHistoryOTEditOperationUpdate(update)) {
+          await HistoryOTUpdateManager.applyUpdate(projectId, docId, update)
+        } else {
+          await UpdateManager.applyUpdate(projectId, docId, update)
+        }
+      } catch (err) {
+        logger.debug({ err, projectId, docId }, 'error applying update')
+        firstError ??= err
       }
       profile.log('applyProjectUpdate')
     }
+    return firstError
   },
 
   /**
@@ -329,7 +349,15 @@ const UpdateManager = {
 
     let result
     try {
-      await UpdateManager.fetchAndApplyProjectUpdates(projectId, profile)
+      // A pending update that cannot be applied is a matter for whoever sent it,
+      // it must not keep somebody else from opening or deleting a file.
+      const updateError = await UpdateManager.fetchAndApplyProjectUpdates(
+        projectId,
+        profile
+      )
+      if (updateError) {
+        Metrics.inc('background-processing-updates-error')
+      }
       profile.log('fetchAndApplyProjectUpdates')
 
       await ProjectLockManager.promises.extendLock(projectId, projectLockValue)
