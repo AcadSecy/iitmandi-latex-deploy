@@ -128,6 +128,46 @@ async function getGroups(req, res) {
 }
 
 /**
+ * GET /user/zotero/collections?group_id=<group ID>
+ * Returns all collections in the personal library or selected group.
+ */
+async function getCollections(req, res) {
+  const userId = SessionManager.getLoggedInUserId(req.session)
+  try {
+    const collections = await ZoteroApiClient.getCollectionsForLibrary(
+      userId,
+      req.query.group_id
+    )
+    res.json(collections)
+  } catch (err) {
+    const info = OError.getFullInfo(err)
+    const errStatus = info?.status || 500
+    logger.error(OError.getFullStack(err))
+    logger.error({ info }, 'failed to get Zotero collections')
+    return res.status(errStatus).json({ message: err.message })
+  }
+}
+
+async function exportReferences(req, res) {
+  const userId = SessionManager.getLoggedInUserId(req.session)
+  const { group_id: groupId, collection_key: collectionKey, format } = req.query
+  res.set('Cache-Control', 'private, no-store')
+  if (!['bibtex', 'biblatex'].includes(format) ||
+      (groupId !== undefined && (typeof groupId !== 'string' || !/^\d+$/.test(groupId)))) {
+    return res.status(400).json({ message: 'Invalid Zotero export options' })
+  }
+
+  try {
+    const bibliography = await ZoteroApiClient.getLibraryBibtex(userId, groupId, format, collectionKey)
+    return res.json({ bibliography })
+  } catch (err) {
+    const info = OError.getFullInfo(err)
+    logger.error({ info }, 'failed to export Zotero references')
+    return res.status(info?.status || 500).json({ message: 'Failed to export Zotero references' })
+  }
+}
+
+/**
  * DELETE /user/zotero/unlink
  * Unlinks the user's Zotero account.
  */
@@ -150,5 +190,7 @@ export default {
   oauthCallback,
   getConnectionStatus,
   getGroups,
+  getCollections,
+  exportReferences,
   unlink
 }

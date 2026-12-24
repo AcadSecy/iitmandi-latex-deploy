@@ -1177,6 +1177,10 @@ module.exports = {
         __dirname,
         '../modules/paste-image/frontend/js/extensions/paste-image.ts'
       ),
+      Path.resolve(
+        __dirname,
+        '../modules/bib-editor/frontend/js/extensions/bib-editor-extension.ts'
+      ),
     ],
     sourceEditorVisualExtensions: [],
     sourceEditorComponents: [
@@ -1292,6 +1296,10 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/editor-waiting-room/frontend/js/components/editor-place-keeper.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/bib-editor/frontend/js/context/bib-editor-provider.tsx'
       ),
     ],
     mainEditorLayoutModals: [
@@ -1414,7 +1422,12 @@ module.exports = {
     domainVerificationToken: [],
     v1ImportDataScreen: [],
     snapshotUtils: [],
-    visualEditorProviders: [],
+    visualEditorProviders: [
+      Path.resolve(
+        __dirname,
+        '../modules/bib-editor/frontend/js/bib-editor-visual-provider.ts'
+      ),
+    ],
     usGovBanner: [],
     rollingBuildsUpdatedAlert: [],
     offlineModeToolbarButtons: [],
@@ -1556,6 +1569,7 @@ module.exports = {
     'conversion-pilot', // off unless CONVERSION_PILOT_ENABLED=true or PDF_TO_WORD_ENABLED=true
     'word-import', // off unless ENABLE_WORD_IMPORT=true and SANDBOXED_COMPILES=true
     'project-inspection',
+    'bib-editor',
   ],
   viewIncludes: {},
 
@@ -1584,6 +1598,9 @@ module.exports = {
 
   // 'export' offers the downloads as Word, web page and Markdown alone, 'true'
   // the imports as well
+  // The visual editor of .bib files, and finding a symbol by drawing it
+  enableBibEditor: process.env.BIB_EDITOR_ENABLED === 'true',
+  enableSymbolRecognition: process.env.SYMBOL_RECOGNITION_ENABLED === 'true',
   enablePandocConversions: ['true', 'export'].includes(
     process.env.ENABLE_PANDOC_CONVERSIONS
   ),
