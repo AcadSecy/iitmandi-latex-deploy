@@ -220,6 +220,16 @@ describe('WordImportController', function () {
     })
   })
 
+  it('does not delete a claimed archive when discard arrives during creation', async function (ctx) {
+    const { body } = await ctx.convert()
+    const id = body.import.id
+    const taken = await ctx.store.claim(USER, id)
+    expect(taken).to.not.equal(null)
+    const { status } = await ctx.post(`/word-import/${id}/discard`)
+    expect(status).to.equal(204)
+    expect(await fs.readFile(taken.archive, 'utf8')).to.equal('project')
+  })
+
   for (const [code, status] of [
     ['protected', 422],
     ['busy', 503],

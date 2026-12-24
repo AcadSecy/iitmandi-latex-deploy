@@ -73,8 +73,12 @@ export class WordImportStore {
     })
   }
 
-  async remove(userId, id) {
-    for (const path of Object.values(this._paths(userId, id))) {
+  async remove(userId, id, { keepClaimed = false } = {}) {
+    const paths = this._paths(userId, id)
+    const targets = keepClaimed
+      ? [paths.archive, paths.report]
+      : Object.values(paths)
+    for (const path of targets) {
       await fs.rm(path, { force: true })
     }
   }
@@ -84,10 +88,16 @@ export class WordImportStore {
     for (const name of await fs.readdir(this._folder(userId))) {
       if (!name.endsWith('.json')) continue
       const path = Path.join(this._folder(userId), name)
-      waiting.push({
-        id: Path.basename(name, '.json'),
-        time: (await fs.stat(path)).mtimeMs,
+      const stat = await fs.stat(path).catch(err => {
+        if (err.code === 'ENOENT') return null // removed concurrently
+        throw err
       })
+      if (stat) {
+        waiting.push({
+          id: Path.basename(name, '.json'),
+          time: stat.mtimeMs,
+        })
+      }
     }
     waiting.sort((a, b) => b.time - a.time)
     for (const { id } of waiting.slice(this.maxPerUser)) {

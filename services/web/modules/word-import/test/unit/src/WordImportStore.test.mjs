@@ -80,4 +80,30 @@ describe('WordImportStore', function () {
     await store.expire()
     expect(await ctx.files()).to.deep.equal([])
   })
+
+  it('can remove an import without deleting an in-flight claimed archive', async function (ctx) {
+    const id = await ctx.add()
+    const taken = await ctx.store.claim(ASHA, id)
+    await ctx.store.remove(ASHA, id, { keepClaimed: true })
+    expect(await fs.readFile(taken.archive, 'utf8')).to.equal('zip')
+    await expect(
+      fs.access(Path.join(ctx.root, ASHA, `${id}.json`))
+    ).to.be.rejectedWith('ENOENT')
+    await ctx.store.remove(ASHA, id)
+    expect(await ctx.files()).to.deep.equal([ASHA])
+  })
+
+  it('ignores an entry removed while trimming old imports', async function (ctx) {
+    const first = await ctx.add()
+    await fs.unlink(Path.join(ctx.root, ASHA, `${first}.json`))
+    const { id, archive } = await ctx.store.reserve(ASHA)
+    await fs.writeFile(archive, 'zip')
+    // Inject a dangling symlink so readdir lists a .json whose stat fails with ENOENT
+    await fs.symlink(
+      Path.join(ctx.root, ASHA, 'gone.json'),
+      Path.join(ctx.root, ASHA, 'dangling.json')
+    )
+    await ctx.store.save(ASHA, id, { engine: 'pdflatex' })
+    expect(await ctx.store.claim(ASHA, id)).to.not.equal(null)
+  })
 })

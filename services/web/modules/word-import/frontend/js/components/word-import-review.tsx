@@ -60,6 +60,7 @@ export default function WordImportReview({
 
   async function create(event: React.FormEvent) {
     event.preventDefault()
+    if (!name.trim()) return
     setCreating(true)
     setError(null)
     try {

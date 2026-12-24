@@ -123,6 +123,20 @@ describe('WordImportController', function () {
     expect(await ctx.uploadIsGone()).to.equal(true)
   })
 
+  it('refuses before reading the upload when it is off', async function (ctx) {
+    const Controller = (await import(MODULE_PATH)).default
+    const next = vi.fn()
+    const sendStatus = vi.fn()
+    ctx.Manager.isEnabled.mockReturnValue(false)
+    Controller.requireEnabled({}, { sendStatus }, next)
+    expect(sendStatus.mock.calls).to.deep.equal([[404]])
+    expect(next.mock.calls).to.deep.equal([])
+
+    ctx.Manager.isEnabled.mockReturnValue(true)
+    Controller.requireEnabled({}, { sendStatus }, next)
+    expect(next).toHaveBeenCalledOnce()
+  })
+
   it('removes the upload when the conversion throws', async function (ctx) {
     ctx.Manager.promises.convert.mockRejectedValue(new Error('no docker'))
     const response = await ctx.post()

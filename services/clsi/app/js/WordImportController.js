@@ -58,6 +58,14 @@ async function convertWordToProject(req, res) {
   }
 }
 
+function requireEnabled(req, res, next) {
+  if (!WordImportManager.isEnabled()) {
+    return res.sendStatus(404)
+  }
+  next()
+}
+
 export default {
+  requireEnabled,
   convertWordToProject: expressify(convertWordToProject),
 }

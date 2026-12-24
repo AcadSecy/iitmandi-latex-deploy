@@ -205,4 +205,15 @@ describe('<WordImportModal />', function () {
     expect(projectName('C:\\files\\शोध.DOCX')).to.equal('शोध')
     expect(projectName('a.b.docm')).to.equal('a.b')
   })
+
+  it('does not create a project with a whitespace-only name', async function () {
+    await review()
+    fetchMock.post(`express:${CREATE}`, { project_id: 'project-1' })
+    const input = screen.getByLabelText('Project name') as HTMLInputElement
+    fireEvent.change(input, { target: { value: '   ' } })
+    fireEvent.submit(input.form!)
+    await Promise.resolve()
+    expect(fetchMock.callHistory.called(`express:${CREATE}`)).to.equal(false)
+    expect(openProject.called).to.equal(false)
+  })
 })

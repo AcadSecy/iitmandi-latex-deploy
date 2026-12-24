@@ -145,6 +145,7 @@ app.post(
 )
 app.post(
   '/convert/word-to-project',
+  WordImportController.requireEnabled,
   FileUploadMiddleware.multerMiddleware,
   WordImportController.convertWordToProject
 )

@@ -105,7 +105,7 @@ export function createController(store) {
   async function discard(req, res) {
     const userId = SessionManager.getLoggedInUserId(req.session)
     const { params } = parseReq(req, discardSchema)
-    await store.remove(userId, params.importId)
+    await store.remove(userId, params.importId, { keepClaimed: true })
     res.sendStatus(204)
   }
 

@@ -140,7 +140,7 @@ def check_png(data):
     """Rebuilds a PNG with faults that stop pdfTeX, or refuses it."""
     position = 8
     header = None
-    pixels = b''
+    pixels = bytearray()
     density = None
     good = True
     keep = []
@@ -160,7 +160,7 @@ def check_png(data):
         if kind == b'IHDR':
             header = struct.unpack('>IIBBBBB', body)
         elif kind == b'IDAT':
-            pixels += body
+            pixels.extend(body)
         elif kind == b'pHYs' and length == 9:
             x, y, unit = struct.unpack('>IIB', body)
             if unit == 1 and x and y:
@@ -174,8 +174,10 @@ def check_png(data):
     if not width or not height or width * height > MAX_PIXELS:
         raise PictureProblem('picture-damaged')
     expected = height * (1 + (width * depth * {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color] + 7) // 8)
+    if expected > 240_000_000:
+        raise PictureProblem('picture-damaged')
     try:
-        unpacked = zlib.decompressobj().decompress(pixels, expected * 2 + 1024)
+        unpacked = zlib.decompressobj().decompress(pixels, expected)
     except zlib.error:
         raise PictureProblem('picture-damaged') from None
     if not interlace and len(unpacked) < expected:
@@ -652,7 +654,8 @@ def lzw_tiff(data, wanted):
             entry = table[code]
         else:
             entry = table[code] if code < len(table) else previous + previous[:1]
-            table.append(previous + entry[:1])
+            if len(table) < 4096:
+                table.append(previous + entry[:1])
         out += entry
         previous = entry
         length = len(table) + 1

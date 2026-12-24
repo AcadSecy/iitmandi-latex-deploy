@@ -69,9 +69,16 @@ class Reader:
         found = {}
         for element in tree if tree is not None else ():
             if element.tag == W + 'comment':
-                text = ' '.join(
-                    ''.join(t.text or '' for t in p.iter(W + 't'))
-                    for p in element.iter(W + 'p'))
+                paragraphs = []
+                for p in element.iter(W + 'p'):
+                    parts = []
+                    for node in p.iter():
+                        if node.tag == W + 't':
+                            parts.append(node.text or '')
+                        elif node.tag in (W + 'br', W + 'cr', W + 'tab'):
+                            parts.append(' ')
+                    paragraphs.append(''.join(parts))
+                text = ' '.join(paragraphs)
                 found[element.get(W + 'id')] = Remark(
                     text=' '.join(text.split()), author=element.get(W + 'author') or '')
         return found
@@ -142,7 +149,13 @@ class Reader:
                     for block in inside[:first] if first else ():
                         if not block.field and len(plain(block.kids)) < 80:
                             block.field = 'TOC-title'
-        elif tag in (W + 'ins', W + 'moveTo', W + 'customXml', W + 'smartTag'):
+        elif tag in (W + 'ins', W + 'moveTo'):
+            self.tracked += 1
+            for child in element:
+                self.block(child, out)
+        elif tag in (W + 'del', W + 'moveFrom'):
+            self.tracked += 1
+        elif tag in (W + 'customXml', W + 'smartTag'):
             for child in element:
                 self.block(child, out)
         elif tag in (M + 'oMathPara', M + 'oMath'):
@@ -188,6 +201,7 @@ class Reader:
             mark = ppr.find(W + 'rPr')
             if mark is not None and (mark.find(W + 'del') is not None or
                                      mark.find(W + 'moveFrom') is not None):
+                self.tracked += 1
                 paragraph.joins = True
             section = ppr.find(W + 'sectPr')
             if section is not None:

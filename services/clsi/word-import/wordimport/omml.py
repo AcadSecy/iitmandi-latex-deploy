@@ -192,8 +192,7 @@ class Omml:
             if stripped in OTHER_FUNCTIONS:
                 return r'\operatorname{' + stripped + '}'
         out = []
-        for piece in re.findall(
-                r'[^\W\d_]+|\d+(?:[.,]\d+)*|\s+|.', text, flags=re.S):
+        for piece in tokenize(text):
             # Letters of the mathematical alphabets carry their own style
             letters = piece[0].isalpha() and not any(
                 math_alphabet(c) for c in piece)
@@ -234,7 +233,7 @@ class Omml:
         degree = self.arg(element, 'deg')
         hidden = _on(_find(element, 'radPr', 'degHide'))
         body = group(self.arg(element, 'e'))
-        if degree.strip() and not (hidden and not degree.strip()):
+        if degree.strip() and not hidden:
             return r'\sqrt[' + group(degree) + ']' + body
         return r'\sqrt' + body
 
@@ -472,6 +471,48 @@ def _bracket(latex):
     if latex.startswith('(') and latex.endswith(')'):
         return latex
     return latex
+
+
+def is_script_mark(char):
+    """Combining marks of Indic and other non-Latin scripts (matras, halant, etc.)."""
+    return ord(char) >= 0x0590 and unicodedata.category(char) in ('Mn', 'Mc')
+
+
+def tokenize(text):
+    """Splits a math run into words, numbers, spaces and single symbols while
+    keeping script combining marks attached to their base letters."""
+    out = []
+    index = 0
+    length = len(text)
+    while index < length:
+        char = text[index]
+        if char.isalpha():
+            end = index + 1
+            while end < length and (
+                text[end].isalpha() or is_script_mark(text[end])
+            ):
+                end += 1
+            out.append(text[index:end])
+            index = end
+        elif char.isdigit():
+            end = index + 1
+            while end < length and (
+                text[end].isdigit()
+                or text[end] in '.,' and end + 1 < length and text[end + 1].isdigit()
+            ):
+                end += 1
+            out.append(text[index:end])
+            index = end
+        elif char.isspace():
+            end = index + 1
+            while end < length and text[end].isspace():
+                end += 1
+            out.append(text[index:end])
+            index = end
+        else:
+            out.append(char)
+            index += 1
+    return out
 
 
 def _is_words(piece):

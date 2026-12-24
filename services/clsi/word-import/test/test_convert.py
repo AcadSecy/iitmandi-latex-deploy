@@ -27,14 +27,17 @@ sys.path[:0] = [HERE, os.path.dirname(HERE)]
 
 import samples  # noqa: E402
 from samples import CENTER  # noqa: E402
-from docx import (SPACES, build, caption, cell, field, fence, frac, item, link, math,  # noqa: E402
+from docx import (SPACES, build, caption, cell, field, fence, frac, item, link, mark, math,  # noqa: E402
                   math_para, matrix, mr, note, p, picture, png, r, section, shape, styles, sup, table)
 from wordimport.convert import convert  # noqa: E402
 from wordimport.errors import MESSAGES, ImportRefused  # noqa: E402
-from wordimport.images import PictureProblem, lzw_gif, read_gif, read_tiff  # noqa: E402
+from wordimport.images import (PictureProblem, check_png, lzw_gif, lzw_tiff,  # noqa: E402
+                               read_gif, read_tiff)
 from wordimport.krutidev import to_unicode  # noqa: E402
 from wordimport.metafile import SlotTable, wmf_to_pdf  # noqa: E402
-from wordimport.package import Package  # noqa: E402
+from wordimport.omml import Omml  # noqa: E402
+from wordimport.package import NS, Package  # noqa: E402
+from wordimport.text import Escaper  # noqa: E402
 
 CONVERT = os.path.join(os.path.dirname(HERE), 'convert.py')
 
@@ -614,6 +617,113 @@ class Hostile(Case):
         slots.store('b2')
         slots.store('d')
         self.assertEqual(slots, {0: 'a', 1: 'b2', 2: 'c', 3: 'd'})
+
+    def test_bold_hindi_in_equation_keeps_matras_attached(self):
+        import xml.etree.ElementTree as ET
+        m = NS['m']
+        omml = Omml(text=Escaper({'Devanagari'}))
+        element = ET.fromstring(
+            f'<m:oMath xmlns:m="{m}"><m:r><m:rPr><m:sty m:val="b"/></m:rPr>'
+            '<m:t>वेग</m:t></m:r></m:oMath>')
+        self.assertEqual(omml.convert(element), r'\text{वेग}')
+
+    def test_hidden_radical_degree_is_not_printed(self):
+        import xml.etree.ElementTree as ET
+        m = NS['m']
+        element = ET.fromstring(
+            f'<m:oMath xmlns:m="{m}"><m:rad>'
+            '<m:radPr><m:degHide m:val="1"/></m:radPr>'
+            '<m:deg><m:r><m:t>2</m:t></m:r></m:deg>'
+            '<m:e><m:r><m:t>x</m:t></m:r></m:e>'
+            '</m:rad></m:oMath>')
+        self.assertEqual(Omml().convert(element), r'\sqrt{x}')
+
+    def test_comments_in_heading_caption_and_footnote_are_kept_and_separated(self):
+        def mark_comment(cid, word):
+            return (f'<w:commentRangeStart w:id="{cid}"/>{r(word)}'
+                    f'<w:commentRangeEnd w:id="{cid}"/>'
+                    f'<w:r><w:commentReference w:id="{cid}"/></w:r>')
+
+        body = (
+            p(mark_comment(1, 'Intro'), style='Heading1')
+            + p(picture('one'))
+            + p(r('Figure 1: '), mark_comment(2, 'Slope'), style='Caption')
+            + p('Body', note(1))
+        )
+        tex = self.text(
+            body,
+            media={'one': ('media/image1.png', png(10, 10))},
+            notes={1: p(mark_comment(3, 'Source'))},
+            comments={
+                1: ('A', 'heading note'),
+                2: ('B', 'caption note'),
+                3: ('C', 'first line\nsecond line'),
+            },
+        )
+        self.assertIn('% Comment (A): heading note', tex)
+        self.assertIn('% Comment (B): caption note', tex)
+        self.assertIn('% Comment (C): first line second line', tex)
+        self.said('3 comments from Word')
+
+    def test_block_and_paragraph_mark_tracked_changes_are_reported(self):
+        self.project(
+            p('First.', props='<w:rPr><w:del w:id="1" w:author="A"/></w:rPr>')
+            + p('Second.')
+            + '<w:del w:id="2" w:author="A">' + p('Gone.') + '</w:del>'
+        )
+        self.said('2 tracked changes')
+
+    def test_hindi_ref_field_becomes_auto_ref(self):
+        tex = self.text(
+            p(mark('_Ref_t1', r('तालिका 1')), ': मिट्टी', style='Caption'),
+            table([['क', 'ख'], ['1', '2']], [2000, 2000]),
+            p('देखें ', field('REF _Ref_t1 \\h', 'तालिका 1'), '।'),
+        )
+        label = re.search(r'\\caption\{मिट्टी\}\\label\{([^}]+)\}', tex).group(1)
+        self.assertIn(f'तालिका~\\ref{{{label}}}', tex)
+
+    def test_tall_16bit_rgba_png_is_refused_without_huge_allocation(self):
+        def chunk(kind, body):
+            return (struct.pack('>I', len(body)) + kind + body
+                    + struct.pack('>I', zlib.crc32(kind + body)))
+
+        huge = (b'\x89PNG\r\n\x1a\n'
+                + chunk(b'IHDR', struct.pack('>IIBBBBB', 1, 60_000_000, 16, 6, 0, 0, 0))
+                + chunk(b'IDAT', zlib.compress(b'\x00' * 1024))
+                + chunk(b'IEND', b''))
+        with mock.patch('wordimport.images.zlib.decompressobj') as decompressobj:
+            with self.assertRaises(PictureProblem) as caught:
+                check_png(huge)
+            decompressobj.assert_not_called()
+        self.assertEqual(caught.exception.code, 'picture-damaged')
+
+    def test_tiff_lzw_table_stops_growing_at_4096_entries(self):
+        bits = 0
+        count = 0
+        size = 9
+        out = bytearray()
+        table_len = 258
+        for step in range(40_000):
+            bits = (bits << size) | 65
+            count += size
+            while count >= 8:
+                count -= 8
+                out.append((bits >> count) & 0xFF)
+                bits &= (1 << count) - 1
+            if step > 0 and table_len < 4096:
+                table_len += 1
+            length = table_len + 1
+            size = 12 if length > 2047 else 11 if length > 1023 else 10 if length > 511 else 9
+        if count:
+            out.append((bits << (8 - count)) & 0xFF)
+        tracemalloc.start()
+        try:
+            result = lzw_tiff(bytes(out), 40_000)
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(len(result), 40_000)
+        self.assertLess(peak, 2 * 1024 * 1024)
 
 
 class CommandLine(Case):

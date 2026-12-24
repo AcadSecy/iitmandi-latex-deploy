@@ -1,6 +1,7 @@
 """The LaTeX project: main.tex, chapters, references.bib and pictures."""
 
 import re
+import unicodedata
 
 from .model import (Auto, Box, Break, Cite, Chart, Drawing, Eq, Link, Mark,
                     Missing, Note, Para, Pic, Ref, Remark, Rule, Section, Seq,
@@ -713,15 +714,15 @@ class Writer:
         if node.kind == 'PAGEREF':
             return f'\\pageref{{{label}}}'
         if kind in ('figure', 'table'):
-            match = re.fullmatch(r'(.*?[^\W\d]\.?)?\s*([\d.\-–A-Z]+)', words)
-            if match and number and re.sub(r'[-–]', '.', match.group(2)) == number:
-                word = self.escape((match.group(1) or '').strip())
+            match = split_ref(words)
+            if match and number and re.sub(r'[-–]', '.', match[2]) == number:
+                word = self.escape(match[0])
                 return (word + '~' if word else '') + f'\\ref{{{label}}}'
         if kind == 'equation':
-            match = re.fullmatch(r'(.*?[^\W\d]\.?)?\s*(\(?)([\w.\-–]+)(\)?)', words)
-            if match and re.sub(r'[-–]', '.', match.group(3)) == number:
-                word = self.escape((match.group(1) or '').strip())
-                command = '\\eqref' if match.group(2) else '\\ref'
+            match = split_ref(words, allow_paren=True)
+            if match and re.sub(r'[-–]', '.', match[2]) == number:
+                word = self.escape(match[0])
+                command = '\\eqref' if match[1] else '\\ref'
                 return (word + '~' if word else '') + f'{command}{{{label}}}'
         if kind == 'heading' and number and self.is_numbered(label) and \
                 words.rstrip('.') == number:
@@ -763,8 +764,10 @@ class Writer:
                             base=dict(self.base, size=(kids[0].base or {}).get('size') or 10)
                             if kids else self.base)
         parts = []
+        remarks = []
         for block in node.blocks:
             if isinstance(block, Para):
+                remarks.extend(n for n in walk(block.kids) if isinstance(n, Remark))
                 text = self.inline(block.kids, inner_ctx).strip()
                 if text:
                     parts.append(text)
@@ -773,6 +776,9 @@ class Writer:
         text = '\n\n'.join(parts)
         if not text:
             return ''
+        lead = self.comment_lines(remarks)
+        if lead:
+            text = '%\n' + lead + text
         if node.kind == 'endnote':
             self.endnotes = True
             self.need('endnotes')
@@ -895,17 +901,21 @@ class Writer:
 
     # ==================================================== paragraphs
 
-    def paragraph(self, para, ctx):
-        """[(group, latex)]: one paragraph can hold page breaks."""
-        out = []
-        props = para.props or {}
-        remarks = [n for n in walk(para.kids) if isinstance(n, Remark)]
+    def comment_lines(self, remarks):
         lead = ''
         for remark in remarks:
             self.report.add('comments')
             who = f' ({remark.author})' if remark.author else ''
             text = re.sub(r'[\r\n\x0b\x0c\u0085\u2028\u2029]+', ' ', f'% Comment{who}: {remark.text}')
             lead += text + '\n'
+        return lead
+
+    def paragraph(self, para, ctx):
+        """[(group, latex)]: one paragraph can hold page breaks."""
+        out = []
+        props = para.props or {}
+        remarks = [n for n in walk(para.kids) if isinstance(n, Remark)]
+        lead = self.comment_lines(remarks)
         if props.get('pagebreak') and not ctx.table:
             out.append(('raw', r'\clearpage'))
         kids = [n for n in para.kids if not isinstance(n, Remark)]
@@ -1171,7 +1181,9 @@ class Writer:
         kids = [n for n in block.kids if not isinstance(n, PICTURES + (Box,))]
         text = one_line(self.inline(kids, inner))
         clean = text.replace(r'\footnotemark{}', '')
-        out = ''
+        lead = self.comment_lines(
+            n for n in walk(block.kids) if isinstance(n, Remark))
+        out = lead
         literal = fix == 'literal'
         if fix and not literal:
             out += fix + '\n'
@@ -1278,9 +1290,8 @@ class Writer:
         if notes:
             short = '[' + '{' + text.replace(r'\footnotemark{}', '') + '}]'
         label = f'\\label{{{block.label}}}' if block.label else ''
-        for remark in walk(caption.kids):
-            if isinstance(remark, Remark):
-                self.report.add('comments')
+        lead = self.comment_lines(
+            n for n in walk(caption.kids) if isinstance(n, Remark))
         if not block.content or ctx.table or ctx.bare:
             self.need('caption')
             line = f'\\captionof{{{block.kind}}}{short}{{{text}}}{label}'
@@ -1293,12 +1304,12 @@ class Writer:
                     ctx.notes.extend(notes)
                 return f'{{\\centering {joined}\\par}}'
             out = f'\\begin{{center}}\n{joined}\n\\end{{center}}'
-            return out + ('\n' + self.flush_notes(notes) if notes else '')
+            return lead + out + ('\n' + self.flush_notes(notes) if notes else '')
         line = f'\\caption{short}{{{text}}}{label}'
         if block.kind == 'table' and len(block.content) == 1 and isinstance(block.content[0], Table):
             table = self.tables.tabular(block.content[0], ctx.but(notes=None), line, block.above)
             if isinstance(table, InParts) or 'begin{longtable}' in table[:80]:
-                return table + ('\n' + self.flush_notes(notes) if notes else '')
+                return lead + table + ('\n' + self.flush_notes(notes) if notes else '')
             table, _, after = split_after(table)
             body = [table]
         else:
@@ -1309,7 +1320,7 @@ class Writer:
         self.need('float')
         out = (f'\\begin{{{block.kind}}}[H]\n  \\centering\n{joined}\n\\end{{{block.kind}}}')
         after += self.flush_notes(notes) if notes else ''
-        return out + ('\n' + after if after else '')
+        return lead + out + ('\n' + after if after else '')
 
     def content(self, block, ctx):
         if isinstance(block, Table):
@@ -1593,6 +1604,23 @@ def split_after(table):
         if at >= 0:
             return table[:at], '', table[at + 1:]
     return table, '', ''
+
+
+def split_ref(words, allow_paren=False):
+    """(label word, open paren, number, close paren) for a REF field, or None."""
+    pattern = r'(.*?)(\(?)([\w.\-–]+)(\)?)' if allow_paren else r'(.*?)()([\d.\-–A-Z]+)()'
+    match = re.fullmatch(pattern, words)
+    if not match:
+        return None
+    prefix, opened, number, closed = match.groups()
+    word = prefix.strip()
+    if word:
+        core = word[:-1] if word.endswith('.') else word
+        if not core or not (core[-1].isalpha() or unicodedata.category(core[-1]) in ('Mn', 'Mc')):
+            return None
+        if allow_paren and '(' in word:
+            return None
+    return word, opened, number, closed
 
 
 SCRIPTS = re.compile(r'\\text(?:super|sub)script\{[^{}]*\}')
