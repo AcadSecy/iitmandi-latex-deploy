@@ -61,10 +61,21 @@ const UserRegistrationHandler = {
       throw new OError('EmailAlreadyRegistered', { userId: user._id })
     }
 
-    user = await UserRegistrationHandler._createNewUserIfRequired(
-      user,
-      userDetails
-    )
+    try {
+      user = await UserRegistrationHandler._createNewUserIfRequired(
+        user,
+        userDetails
+      )
+    } catch (error) {
+      if (error?.code === 11000) {
+        // the same address was registered after the check above
+        const existing = await UserGetter.promises.getUserByAnyEmail(
+          userDetails.email
+        )
+        throw new OError('EmailAlreadyRegistered', { userId: existing?._id })
+      }
+      throw error
+    }
 
     await User.updateOne(
       { _id: user._id },
