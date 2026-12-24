@@ -842,25 +842,43 @@ export class DocumentContainer extends EventEmitter {
     })
 
     let docChangedTimeout: number | null = null
+    let docChangedWaitingSince: number | null = null
+    const DOC_CHANGED_DELAY = 50
+    const DOC_CHANGED_MAX_DELAY = 500
+    const emitDocChanged = () => {
+      docChangedTimeout = null
+      docChangedWaitingSince = null
+      window.dispatchEvent(
+        new CustomEvent('doc:changed', { detail: { id: this.doc_id } })
+      )
+      this.ideEventEmitter.emit('doc:changed', {
+        doc_id: this.doc_id,
+      })
+    }
     this.doc.on(
       'change',
       (ops: AnyOperation[], oldSnapshot: any, msg: Message) => {
         if (this.getType() === 'sharejs-text-ot') {
           this.applyOpsToRanges(ops, msg)
         }
-        if (docChangedTimeout) {
+        if (!ops.some(isEditOperation)) {
+          return
+        }
+        const now = Date.now()
+        if (docChangedWaitingSince === null || now < docChangedWaitingSince) {
+          docChangedWaitingSince = now
+        }
+        const remaining = Math.max(
+          0,
+          docChangedWaitingSince + DOC_CHANGED_MAX_DELAY - now
+        )
+        if (docChangedTimeout !== null) {
           window.clearTimeout(docChangedTimeout)
         }
-        docChangedTimeout = window.setTimeout(() => {
-          if (ops.some(isEditOperation)) {
-            window.dispatchEvent(
-              new CustomEvent('doc:changed', { detail: { id: this.doc_id } })
-            )
-            this.ideEventEmitter.emit('doc:changed', {
-              doc_id: this.doc_id,
-            })
-          }
-        }, 50)
+        docChangedTimeout = window.setTimeout(
+          emitDocChanged,
+          Math.min(DOC_CHANGED_DELAY, remaining)
+        )
       }
     )
 
@@ -1033,17 +1051,19 @@ export class DocumentContainer extends EventEmitter {
   }
 
   private removeDoubleRestores() {
+    if (!this.doc) {
+      return
+    }
     const ops = this.doubleRestores.takeDuplicates()
     if (ops.length === 0) {
       return
     }
     this.removingDoubleRestores = true
     try {
-      if (this.cm6) {
-        this.cm6.cmRemoveDoubleRestores(ops)
-      } else {
-        this.submitOp(...ops)
+      if (this.cm6 && !this.cm6.cmRemoveDoubleRestores(ops)) {
+        return
       }
+      this.submitOp(...ops)
     } finally {
       this.removingDoubleRestores = false
     }

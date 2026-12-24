@@ -158,15 +158,32 @@ export class EditorFacade extends EventEmitter {
   }
 
   // Take out our copy of text that somebody else brought back first. It isn't
-  // an edit of the person, so their Undo skips it.
-  cmRemoveDoubleRestores(ops: DeleteOperation[]) {
+  // an edit of the person, so their Undo skips it and local filters such as
+  // trackedChangesLimit do not block it.
+  cmRemoveDoubleRestores(ops: DeleteOperation[]): boolean {
+    const docLength = this.view.state.doc.length
+    for (const { p, d } of ops) {
+      if (
+        p < 0 ||
+        p + d.length > docLength ||
+        this.view.state.sliceDoc(p, p + d.length) !== d
+      ) {
+        return false
+      }
+    }
+    const changes = ops.map(({ p, d }) => ({ from: p, to: p + d.length }))
+    const scrollEffect = this.view
+      .scrollSnapshot()
+      .map(this.view.state.changes(changes))
     this.view.dispatch({
-      changes: ops.map(({ p, d }) => ({ from: p, to: p + d.length })),
+      changes,
       annotations: [
-        trackChangesAnnotation.of('reject'),
+        Transaction.remote.of(true),
         Transaction.addToHistory.of(false),
       ],
+      effects: scrollEffect != null ? scrollEffect : undefined,
     })
+    return true
   }
 
   attachShareJs(shareDoc: ShareDoc, maxDocLength?: number) {

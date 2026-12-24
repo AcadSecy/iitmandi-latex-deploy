@@ -391,6 +391,7 @@ jobs:
           test/frontend/features/pdf-preview/util/pdf-outline.test.ts
           test/frontend/features/source-editor/extensions/spelling
           test/frontend/features/ide-react/unit/editor/double-restore.test.ts
+          test/frontend/features/ide-react/unit/editor/doc-changed.test.ts
           test/frontend/features/share-project-modal/utils/pasted-addresses.test.ts
           test/frontend/features/source-editor/extensions/context-menu-remote.test.ts
           test/frontend/features/source-editor/extensions/visual/click-on-title.test.ts
