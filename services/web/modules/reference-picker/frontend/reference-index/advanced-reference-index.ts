@@ -21,14 +21,27 @@ const FIELDS = [
 // an accented i (\'i, \'{i}) to \"{u} / \'{\i} so they convert as well.
 function normalizeAccents(content: string): string {
   return content
+    // Mendeley writes a literal } as {\}}. The parser would close the field
+    // there and lose the fields after it. A malformed {\} that ends a field
+    // or an entry is left for the parser, which handles it.
+    .replace(
+      /\{\\\}\}(?!\s*,(?:\s|%.*\n)*[^\s=,{}%]+\s*=|\s*,?\s*\}[^@{}]*(?:@|$))/g,
+      '\\}'
+    )
     // These formatting commands otherwise become literal text in the parser.
     // The lookbehind leaves \\ (a line break) followed by the word alone.
     .replace(/(?<!\\)\\relax(?![A-Za-z])\s*/g, '')
-    .replace(/(?<!\\)\\textsc(?=\s*\{)/g, '')
+    .replace(/(?<!\\)\\(?:textsc|emph)(?=\s*\{)/g, '')
     // (?<!\\) keeps \\ (a line break) followed by a quote and letter alone
     .replace(/\{((?<!\\)\\["'`^~=.])([A-Za-z])\}/g, '$1{$2}')
     .replace(/((?<!\\)\\["'`^~=.])([A-Za-z])/g, '$1{$2}')
     .replace(/((?<!\\)\\["'`^~=.])\{i\}/g, '$1{\\i}')
+    // The parser knows these symbols as "\o ", while Mendeley writes {\o}. The
+    // lookbehind also leaves the i of \'{\i} alone.
+    .replace(
+      /(?<!\\|\\.\{|\\["'`^~=.])\\(AA|aa|AE|ae|OE|oe|O|o|L|l|DH|dh|DJ|dj|TH|th|ss|i|ldots)(?:\{\}|(?=\}))/g,
+      '\\$1 '
+    )
 }
 
 // Letters that Unicode does not split into a base letter and an accent
@@ -53,9 +66,10 @@ export function fold(text: string): string {
     .replace(/[øłđðþßæœı]/g, letter => LETTERS[letter])
 }
 
-// A search hit, with every .bib file that defines its key when there is more
-// than one, so the picker can warn that BibTeX may print a different copy.
-// copies[i] is the entry from files[i]; copies[0] is _source.
+// A search hit, with every entry that defines its key when there is more than
+// one, so the picker can warn that BibTeX may print a different copy.
+// copies[i] is the entry from files[i]; copies[0] is _source. A file that
+// repeats the key is in files once per copy.
 export type ReferenceHit = {
   _source: Bib2JsonEntry
   files?: string[]
@@ -113,13 +127,10 @@ export default class AdvancedReferenceIndex extends ReferenceIndex {
       for (const { entry, text } of entries) {
         const files = this.keyFiles.get(entry.EntryKey)
         if (files) {
-          // Files are visited one at a time, so a repeat can only be the last
-          if (files[files.length - 1].path !== path) {
-            files.push({ path, entry })
-            // Search every copy, not only the one shown
-            const shown = this.searchText.get(entry.EntryKey)
-            this.searchText.set(entry.EntryKey, `${shown} ${text}`)
-          }
+          files.push({ path, entry })
+          // Search every copy, not only the one shown
+          const shown = this.searchText.get(entry.EntryKey)
+          this.searchText.set(entry.EntryKey, `${shown} ${text}`)
         } else {
           this.keyFiles.set(entry.EntryKey, [{ path, entry }])
           this.entryIndex.set(entry.EntryKey, entry)

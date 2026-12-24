@@ -74,7 +74,7 @@ function ChapterCompileMenuItems() {
         </OLDropdownItem>
       </li>
       {chapters.map(name => (
-        <li role="none" key={name}>
+        <li role="none" key={name} className="text-break">
           <OLDropdownItem
             as="button"
             onClick={() => choose(name)}

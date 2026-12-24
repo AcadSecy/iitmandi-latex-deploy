@@ -95,6 +95,7 @@ function CopyProjectButton({ project, children }: CopyButtonProps) {
 const CopyProjectButtonTooltip = memo(function CopyProjectButtonTooltip({
   project,
 }: Pick<CopyButtonProps, 'project'>) {
+  const { t } = useTranslation()
   return (
     <CopyProjectButton project={project}>
       {(text, handleOpenModal) => (
@@ -108,7 +109,10 @@ const CopyProjectButtonTooltip = memo(function CopyProjectButtonTooltip({
             <OLIconButton
               onClick={handleOpenModal}
               variant="link"
-              accessibilityLabel={text}
+              accessibilityLabel={t('action_for_project', {
+                action: text,
+                project: project.name,
+              })}
               className="action-btn"
               icon="file_copy"
             />

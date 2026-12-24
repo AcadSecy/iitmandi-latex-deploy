@@ -1,11 +1,17 @@
-import { FormEvent, useCallback, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import {
+  FetchError,
+  getUserFacingMessage,
+} from '../../../../infrastructure/fetch-json'
 import useAsync from '../../../../shared/hooks/use-async'
+import { useProjectListContext } from '../../context/project-list-context'
 import { useRefWithAutoFocus } from '../../../../shared/hooks/use-ref-with-auto-focus'
 import useSelectColor from '../../hooks/use-select-color'
 import { deleteTag, editTag } from '../../util/api'
+import { findTagFocusTarget, scheduleFocus } from '../../util/focus'
 import { Tag } from '../../../../../../app/src/Features/Tags/types'
-import { getTagColor } from '../../util/tag'
+import { findDuplicateTag, getTagColor, MAX_TAG_LENGTH } from '../../util/tag'
 import { ColorPicker } from '../color-picker/color-picker'
 import { debugConsole } from '@/utils/debugging'
 import {
@@ -38,42 +44,109 @@ export function ManageTagModal({
   onDelete,
   onClose,
 }: ManageTagModalProps) {
+  const { tags } = useProjectListContext()
   const { t } = useTranslation()
   const { autoFocusedRef } = useRefWithAutoFocus<HTMLInputElement>()
-  const {
-    isLoading: isDeleteLoading,
-    isError: isDeleteError,
-    runAsync: runDeleteAsync,
-  } = useAsync()
-  const {
-    isLoading: isUpdateLoading,
-    isError: isRenameError,
-    runAsync: runEditAsync,
-  } = useAsync()
-  const [newTagName, setNewTagName] = useState<string | undefined>(tag?.name)
-  const { selectedColor } = useSelectColor(tag?.color)
+  const { isLoading: isDeleteLoading, runAsync: runDeleteAsync } = useAsync()
+  const { isLoading: isUpdateLoading, runAsync: runEditAsync } = useAsync()
+  const [newTagName, setNewTagName] = useState('')
+  const [serverError, setServerError] = useState<string>()
+  const { selectedColor } = useSelectColor(getTagColor(tag))
   const themed = useFeatureFlag('themed-modals')
+
+  useEffect(() => {
+    setNewTagName(tag?.name ?? '')
+    setServerError(undefined)
+  }, [tag])
+
+  const trimmedName = newTagName.trim()
+  const validationError = useMemo(() => {
+    if (trimmedName.length > MAX_TAG_LENGTH) {
+      return t('tag_name_cannot_exceed_characters', {
+        maxLength: MAX_TAG_LENGTH,
+      })
+    }
+    const duplicate = findDuplicateTag(tags, trimmedName, tag?._id)
+    if (duplicate) {
+      return t('tag_name_is_already_used', {
+        tagName: duplicate.name || trimmedName,
+      })
+    }
+    return undefined
+  }, [trimmedName, tags, tag?._id, t])
+
+  const isUnchanged =
+    trimmedName === tag?.name && selectedColor === getTagColor(tag)
+
+  const handleClose = useCallback(() => {
+    const tagId = tag?._id
+    onClose()
+    if (tagId) {
+      scheduleFocus(() => findTagFocusTarget(tagId, false))
+    }
+  }, [onClose, tag?._id])
 
   const runDeleteTag = useCallback(
     (tagId: string) => {
+      setServerError(undefined)
       runDeleteAsync(deleteTag(tagId))
         .then(() => {
+          const nextTarget = findTagFocusTarget(tagId, true)
           onDelete(tagId)
+          scheduleFocus(() =>
+            nextTarget?.isConnected
+              ? nextTarget
+              : findTagFocusTarget(tagId, true)
+          )
         })
-        .catch(debugConsole.error)
+        .catch(err => {
+          debugConsole.error(err)
+          setServerError(t('generic_something_went_wrong'))
+        })
     },
-    [runDeleteAsync, onDelete]
+    [runDeleteAsync, onDelete, t]
   )
 
   const runUpdateTag = useCallback(
     (tagId: string) => {
-      if (newTagName) {
-        runEditAsync(editTag(tagId, newTagName, selectedColor))
-          .then(() => onEdit(tagId, newTagName, selectedColor))
-          .catch(debugConsole.error)
+      if (
+        isUpdateLoading ||
+        isDeleteLoading ||
+        !trimmedName ||
+        validationError ||
+        isUnchanged
+      ) {
+        return
       }
+      setServerError(undefined)
+      runEditAsync(editTag(tagId, trimmedName, selectedColor))
+        .then(() => {
+          onEdit(tagId, trimmedName, selectedColor)
+          scheduleFocus(() => findTagFocusTarget(tagId, false))
+        })
+        .catch(err => {
+          debugConsole.error(err)
+          if (err instanceof FetchError && err.response?.status === 409) {
+            setServerError(
+              getUserFacingMessage(err) ??
+                t('tag_name_is_already_used', { tagName: trimmedName })
+            )
+          } else {
+            setServerError(t('generic_something_went_wrong'))
+          }
+        })
     },
-    [runEditAsync, newTagName, selectedColor, onEdit]
+    [
+      isUpdateLoading,
+      isDeleteLoading,
+      trimmedName,
+      validationError,
+      isUnchanged,
+      runEditAsync,
+      selectedColor,
+      onEdit,
+      t,
+    ]
   )
 
   const handleSubmit = useCallback(
@@ -94,11 +167,12 @@ export function ManageTagModal({
     <OLModal
       show
       animation
-      onHide={onClose}
+      onHide={handleClose}
       id={id}
       backdrop="static"
       themed={themed}
       className="project-list-modal"
+      initialFocus={() => autoFocusedRef.current ?? undefined}
     >
       <OLModalHeader>
         <OLModalTitle>{t('edit_tag')}</OLModalTitle>
@@ -113,21 +187,26 @@ export function ManageTagModal({
               className="form-control"
               type="text"
               name="new-tag-name"
-              value={newTagName === undefined ? (tag.name ?? '') : newTagName}
+              value={newTagName}
               required
-              onChange={e => setNewTagName(e.target.value)}
+              onChange={e => {
+                setNewTagName(e.target.value)
+                if (serverError) {
+                  setServerError(undefined)
+                }
+              }}
             />
           </OLFormGroup>
-          <OLFormGroup aria-hidden="true">
+          <OLFormGroup>
             <OLFormLabel>{t('tag_color')}</OLFormLabel>:<br />
             <ColorPicker disableCustomColor />
           </OLFormGroup>
         </OLForm>
-        {(isDeleteError || isRenameError) && (
-          <Notification
-            type="error"
-            content={t('generic_something_went_wrong')}
-          />
+        {validationError && (
+          <Notification type="error" content={validationError} />
+        )}
+        {!validationError && serverError && (
+          <Notification type="error" content={serverError} />
         )}
       </OLModalBody>
 
@@ -144,7 +223,7 @@ export function ManageTagModal({
         </OLButton>
         <OLButton
           variant="secondary"
-          onClick={onClose}
+          onClick={handleClose}
           disabled={isDeleteLoading || isUpdateLoading}
         >
           {t('save_or_cancel-cancel')}
@@ -155,8 +234,9 @@ export function ManageTagModal({
           disabled={Boolean(
             isUpdateLoading ||
             isDeleteLoading ||
-            !newTagName?.length ||
-            (newTagName === tag?.name && selectedColor === getTagColor(tag))
+            !trimmedName ||
+            isUnchanged ||
+            validationError
           )}
           isLoading={isUpdateLoading}
           loadingLabel={t('saving')}

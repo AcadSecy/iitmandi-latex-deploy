@@ -282,6 +282,9 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
   )
 
   webRouter.get('/account-suspended', UserPagesController.accountSuspended)
+  // Nobody who is sent here is logged in: asking for a login would send them
+  // back to the identity provider, and from there to this page again
+  AuthenticationController.addEndpointToLoginWhitelist('/account-suspended')
 
   webRouter.get(
     '/socket-diagnostics',
@@ -679,6 +682,13 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
     '/download/project/:Project_id/build/:editorBuildId/output/cached/:filename',
     AuthorizationMiddleware.ensureUserCanReadProject,
     ClsiCacheController.downloadFromCache
+  )
+
+  // nginx asks this before it serves an output file from disk
+  webRouter.get(
+    '/project/:Project_id/output-access',
+    AuthorizationMiddleware.ensureUserCanReadProject,
+    (req, res) => res.sendStatus(204)
   )
 
   // PDF Download button for specific build
@@ -1366,6 +1376,7 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
   }
 
   // Help links throughout the UI point here; see tools/branding/rewrite-help-links.mjs
+  AuthenticationController.addEndpointToLoginWhitelist('/learn')
   webRouter.get(['/learn', '/learn/*'], (req, res) => {
     res.render('general/help')
   })

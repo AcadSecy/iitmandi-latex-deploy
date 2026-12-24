@@ -1,0 +1,184 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as path from 'node:path'
+import sinon from 'sinon'
+import MockRequest from '../../../../../test/unit/src/helpers/MockRequest.mjs'
+import MockResponse from '../../../../../test/unit/src/helpers/MockResponse.mjs'
+
+const APP = '../../../../../app/src'
+const modulePath = path.join(
+  import.meta.dirname,
+  '../../../app/src/UserListController.mjs'
+)
+
+const ADMIN_ID = '507f1f77bcf86cd799439011'
+const USER_ID = '507f1f77bcf86cd799439012'
+
+// Every module the controller loads, so that nothing opens a connection
+const OTHER_MODULES = [
+  'models/DeletedUser',
+  'models/DeletedProject',
+  'Features/User/UserRegistrationHandler',
+  'Features/Email/EmailHandler',
+  'Features/Security/OneTimeTokenHandler',
+  'Features/User/UserGetter',
+  'Features/User/UserDeleter',
+  'Features/Project/UserSettingsHelper',
+  'Features/Project/ProjectDeleter',
+  'Features/Collaborators/OwnershipTransferHandler',
+  'Features/Errors/ErrorController',
+  'infrastructure/mongodb',
+]
+
+describe('suspending an account from the admin page', function () {
+  beforeEach(async function (ctx) {
+    ctx.user = { _id: USER_ID, suspended: false, save: sinon.stub().resolves() }
+    ctx.User = {
+      findById: sinon.stub().returns({ exec: async () => ctx.user }),
+    }
+    ctx.UserUpdater = {
+      promises: {
+        suspendUser: sinon.stub().resolves(),
+        changeEmailAddress: sinon.stub().resolves(),
+      },
+    }
+    ctx.UserSessionsManager = {
+      promises: { removeSessionsFromRedis: sinon.stub().resolves(1) },
+    }
+    ctx.ProjectGetter = {
+      promises: {
+        findAllUsersProjects: sinon.stub().resolves({
+          owned: [{ _id: 'project-1' }],
+          readAndWrite: [{ _id: 'project-2' }],
+          readOnly: [],
+        }),
+      },
+    }
+    ctx.EditorRealTimeController = { emitToRoom: sinon.stub() }
+    ctx.HttpErrorHandler = { unprocessableEntity: sinon.stub() }
+
+    for (const name of OTHER_MODULES) {
+      vi.doMock(path.join(import.meta.dirname, APP, `${name}.mjs`), () => ({
+        default: {},
+        db: {},
+        DeletedUser: {},
+        DeletedProject: {},
+      }))
+    }
+    const mock = (name, value) =>
+      vi.doMock(path.join(import.meta.dirname, APP, `${name}.mjs`), () => value)
+    mock('models/User', { User: ctx.User })
+    mock('Features/User/UserUpdater', { default: ctx.UserUpdater })
+    mock('Features/User/UserSessionsManager', {
+      default: ctx.UserSessionsManager,
+    })
+    mock('Features/Project/ProjectGetter', { default: ctx.ProjectGetter })
+    mock('Features/Editor/EditorRealTimeController', {
+      default: ctx.EditorRealTimeController,
+    })
+    mock('Features/Errors/HttpErrorHandler', { default: ctx.HttpErrorHandler })
+    mock('Features/Authentication/SessionManager', {
+      default: {
+        getLoggedInUserId: () => ADMIN_ID,
+        setInSessionUser: sinon.stub(),
+      },
+    })
+
+    // The same copy of the class as the controller, which is loaded afresh
+    ctx.Errors = (await import(`${APP}/Features/Errors/Errors.js`)).default
+    ctx.Controller = (await import(modulePath)).default
+    ctx.req = new MockRequest(vi)
+    ctx.req.ip = '10.0.0.1'
+    ctx.req.logger = { addFields: sinon.stub() }
+    ctx.req.i18n = { translate: key => key }
+    ctx.res = new MockResponse(vi)
+    ctx.update = async (userId, body) => {
+      ctx.req.params = { userId }
+      ctx.req.body = body
+      const next = sinon.stub()
+      await ctx.Controller.updateUser(ctx.req, ctx.res, next)
+      if (next.called) throw next.firstCall.args[0]
+      return ctx.res.body && JSON.parse(ctx.res.body)
+    }
+  })
+
+  it('ends the sessions of the account and records who did it', async function (ctx) {
+    expect(await ctx.update(USER_ID, { suspended: true })).to.deep.equal({
+      suspended: true,
+    })
+    sinon.assert.calledOnceWithExactly(
+      ctx.UserUpdater.promises.suspendUser,
+      USER_ID,
+      { initiatorId: ADMIN_ID, ip: '10.0.0.1' }
+    )
+  })
+
+  it('closes the projects the person has open, after their session', async function (ctx) {
+    await ctx.update(USER_ID, { suspended: true })
+    for (const projectId of ['project-1', 'project-2']) {
+      sinon.assert.calledWithExactly(
+        ctx.EditorRealTimeController.emitToRoom,
+        projectId,
+        'userRemovedFromProject',
+        USER_ID
+      )
+    }
+    sinon.assert.calledTwice(ctx.EditorRealTimeController.emitToRoom)
+    // otherwise the editor would connect again at once
+    sinon.assert.callOrder(
+      ctx.UserUpdater.promises.suspendUser,
+      ctx.EditorRealTimeController.emitToRoom
+    )
+  })
+
+  it('finishes a suspension that stopped half way', async function (ctx) {
+    ctx.user.suspended = true
+    ctx.UserUpdater.promises.suspendUser.rejects(
+      new ctx.Errors.NotFoundError('user id not found or already suspended')
+    )
+    await ctx.update(USER_ID, { suspended: true })
+    sinon.assert.calledOnceWithExactly(
+      ctx.UserSessionsManager.promises.removeSessionsFromRedis,
+      { _id: USER_ID }
+    )
+    sinon.assert.calledTwice(ctx.EditorRealTimeController.emitToRoom)
+  })
+
+  it('reports a suspension that failed', async function (ctx) {
+    ctx.UserUpdater.promises.suspendUser.rejects(new Error('redis is down'))
+    await expect(ctx.update(USER_ID, { suspended: true })).to.be.rejectedWith(
+      'redis is down'
+    )
+    expect(ctx.res.body).to.equal(undefined)
+  })
+
+  it('refuses to suspend your own account', async function (ctx) {
+    await ctx.update(ADMIN_ID, { suspended: true })
+    sinon.assert.calledOnceWithExactly(
+      ctx.HttpErrorHandler.unprocessableEntity,
+      ctx.req,
+      ctx.res,
+      'cannot_suspend_own_account'
+    )
+    sinon.assert.notCalled(ctx.UserUpdater.promises.suspendUser)
+    sinon.assert.notCalled(ctx.user.save)
+  })
+
+  it('lifts a suspension without touching sessions or projects', async function (ctx) {
+    ctx.user.suspended = true
+    expect(await ctx.update(USER_ID, { suspended: false })).to.deep.equal({
+      suspended: false,
+    })
+    expect(ctx.user.suspended).to.equal(false)
+    sinon.assert.calledOnce(ctx.user.save)
+    sinon.assert.notCalled(ctx.UserUpdater.promises.suspendUser)
+    sinon.assert.notCalled(ctx.EditorRealTimeController.emitToRoom)
+  })
+
+  it('leaves other updates as they were', async function (ctx) {
+    ctx.user.first_name = 'Asha'
+    expect(await ctx.update(USER_ID, { firstName: ' Usha ' })).to.deep.equal({
+      firstName: 'Usha',
+    })
+    sinon.assert.notCalled(ctx.UserUpdater.promises.suspendUser)
+  })
+})

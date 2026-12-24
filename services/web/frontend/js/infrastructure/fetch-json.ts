@@ -116,23 +116,29 @@ const RISKY_STRING_COMMAND_PATTERN = new RegExp(
   `(?:^|[\\r\\n"=:]|;)\\s*(?:${RISKY_SHELL_COMMANDS.join('|')})\\s|;\\s*rm\\s`,
   'im'
 )
+const RISKY_ADJACENT_PARENS_PATTERN = /\)\s*\(/
+const RISKY_ADJACENT_PARENS_PRECHECK = /\)(?:\s|\(|\\[tnrfv]|\\u)/i
 const JSON_STRING_LITERAL_PATTERN = /"((?:[^"\\]|\\.)*)"/g
 const BASE64_CHUNK_SIZE = 0x4000
 
 /**
- * Returns true when serialized JSON would trigger the Institute proxy's 403
- * rules: `${...}`, `$(...)`, `; <cmd>` / `; ` anywhere, or a shell command
- * word followed by whitespace at the start of a JSON string value or after a
- * delimiter (`"`, `:`, `=`, `;`, newline).
+ * Returns true when serialized JSON would trigger the proxy's 403 rules:
+ * `${...}`, `$(...)`, `) (` (with optional whitespace), `; <cmd>` / `; `
+ * anywhere, or a shell command word followed by whitespace at the start of a
+ * JSON string value or after a delimiter (`"`, `:`, `=`, `;`, newline).
  */
 export function isRiskyBody(json: string): boolean {
   if (
     RISKY_TEMPLATE_PATTERN.test(json) ||
-    RISKY_SEMICOLON_PATTERN.test(json)
+    RISKY_SEMICOLON_PATTERN.test(json) ||
+    RISKY_ADJACENT_PARENS_PATTERN.test(json)
   ) {
     return true
   }
-  if (!RISKY_COMMAND_PRECHECK.test(json)) {
+  if (
+    !RISKY_COMMAND_PRECHECK.test(json) &&
+    !RISKY_ADJACENT_PARENS_PRECHECK.test(json)
+  ) {
     return false
   }
   JSON_STRING_LITERAL_PATTERN.lastIndex = 0
@@ -146,6 +152,7 @@ export function isRiskyBody(json: string): boolean {
     }
     if (
       RISKY_SEMICOLON_PATTERN.test(decoded) ||
+      RISKY_ADJACENT_PARENS_PATTERN.test(decoded) ||
       RISKY_STRING_COMMAND_PATTERN.test(decoded)
     ) {
       return true
@@ -284,8 +291,8 @@ function fetchJSON<T>(
   if (body !== undefined) {
     const json = JSON.stringify(body)
     if (json !== undefined && isRiskyBody(json)) {
-      // The Institute's ModSecurity proxy returns 403 for request bodies
-      // containing `${...}`, `$(...)`, `; <cmd>`, or shell command prefixes.
+      // The proxy returns 403 for request bodies containing `${...}`,
+      // `$(...)`, `) (`, `; <cmd>`, or shell command prefixes.
       requestHeaders[BODY_ENCODING_HEADER] = BODY_ENCODING_BASE64
       options.body = JSON.stringify({ payload: encodeBase64Utf8(json) })
     } else {

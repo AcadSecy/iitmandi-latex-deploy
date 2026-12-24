@@ -1,10 +1,86 @@
-/* Noto Sans - Regular */
+/* Noto Sans, each style in two files: the Latin letters in a small one, and
+   all other scripts, among them Devanagari, in the full font. The browser loads
+   a file only when the page shows a letter from its unicode-range. */
+
+@font-face {
+  font-family: 'Noto Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: fallback;
+  src: url('NotoSans-Regular-Latin.woff2') format('woff2');
+  unicode-range:
+    U+0000, U+000D, U+0020-007E, U+00A0-024F, U+02B0-036F, U+2010-2027,
+    U+2030-205E, U+20A0-20BF, U+2116, U+2122, U+2212;
+}
+
+@font-face {
+  font-family: 'Noto Sans';
+  font-style: italic;
+  font-weight: 400;
+  font-display: fallback;
+  src: url('NotoSans-Italic-Latin.woff2') format('woff2');
+  unicode-range:
+    U+0000, U+000D, U+0020-007E, U+00A0-024F, U+02B0-036F, U+2010-2027,
+    U+2030-205E, U+20A0-20BF, U+2116, U+2122, U+2212;
+}
+
+@font-face {
+  font-family: 'Noto Sans';
+  font-style: normal;
+  font-weight: 500;
+  font-display: fallback;
+  src: url('NotoSans-Medium-Latin.woff2') format('woff2');
+  unicode-range:
+    U+0000, U+000D, U+0020-007E, U+00A0-024F, U+02B0-036F, U+2010-2027,
+    U+2030-205E, U+20A0-20BF, U+2116, U+2122, U+2212;
+}
+
+@font-face {
+  font-family: 'Noto Sans';
+  font-style: italic;
+  font-weight: 500;
+  font-display: fallback;
+  src: url('NotoSans-MediumItalic-Latin.woff2') format('woff2');
+  unicode-range:
+    U+0000, U+000D, U+0020-007E, U+00A0-024F, U+02B0-036F, U+2010-2027,
+    U+2030-205E, U+20A0-20BF, U+2116, U+2122, U+2212;
+}
+
+@font-face {
+  font-family: 'Noto Sans';
+  font-style: normal;
+  font-weight: 600;
+  font-display: fallback;
+  src: url('NotoSans-SemiBold-Latin.woff2') format('woff2');
+  unicode-range:
+    U+0000, U+000D, U+0020-007E, U+00A0-024F, U+02B0-036F, U+2010-2027,
+    U+2030-205E, U+20A0-20BF, U+2116, U+2122, U+2212;
+}
+
+@font-face {
+  font-family: 'Noto Sans';
+  font-style: italic;
+  font-weight: 600;
+  font-display: fallback;
+  src: url('NotoSans-SemiBoldItalic-Latin.woff2') format('woff2');
+  unicode-range:
+    U+0000, U+000D, U+0020-007E, U+00A0-024F, U+02B0-036F, U+2010-2027,
+    U+2030-205E, U+20A0-20BF, U+2116, U+2122, U+2212;
+}
+
 @font-face {
   font-family: 'Noto Sans';
   font-style: normal;
   font-weight: 400;
   font-display: fallback;
   src: url('NotoSans-Regular.woff2') format('woff2');
+  unicode-range:
+    U+0250-02AF, U+0370-052F, U+0900-097F, U+10FB, U+1AB0-1ACE,
+    U+1C80-1C88, U+1D00-200F, U+2028-202F, U+205F-209C, U+20C0,
+    U+20F0-2115, U+2117-2121, U+2123-215F, U+2183-2189, U+25CC,
+    U+2C60-2C7F, U+2DE0-2E5D, U+A640-A69F, U+A700-A7D9, U+A7F2-A7FF,
+    U+A8FF, U+A92E, U+AB30-AB6B, U+FB00-FB06, U+FE00, U+FE20-FE2F, U+FEFF,
+    U+FFFC-FFFD, U+10780-107BA, U+11AB0-11AB1, U+1DF00-1DF1E;
 }
 
 @font-face {
@@ -13,15 +89,28 @@
   font-weight: 400;
   font-display: fallback;
   src: url('NotoSans-Italic.woff2') format('woff2');
+  unicode-range:
+    U+0250-02AF, U+0370-052F, U+0900-097F, U+10FB, U+1AB0-1ACE,
+    U+1C80-1C88, U+1D00-200F, U+2028-202F, U+205F-209C, U+20C0,
+    U+20F0-2115, U+2117-2121, U+2123-215F, U+2183-2189, U+25CC,
+    U+2C60-2C7F, U+2DE0-2E5D, U+A640-A69F, U+A700-A7D9, U+A7F2-A7FF,
+    U+A8FF, U+A92E, U+AB30-AB6B, U+FB00-FB06, U+FE00, U+FE20-FE2F, U+FEFF,
+    U+FFFC-FFFD, U+10780-107BA, U+11AB0-11AB1, U+1DF00-1DF1E;
 }
 
-/* Noto Sans - Medium */
 @font-face {
   font-family: 'Noto Sans';
   font-style: normal;
   font-weight: 500;
   font-display: fallback;
   src: url('NotoSans-Medium.woff2') format('woff2');
+  unicode-range:
+    U+0250-02AF, U+0370-052F, U+0900-097F, U+10FB, U+1AB0-1ACE,
+    U+1C80-1C88, U+1D00-200F, U+2028-202F, U+205F-209C, U+20C0,
+    U+20F0-2115, U+2117-2121, U+2123-215F, U+2183-2189, U+25CC,
+    U+2C60-2C7F, U+2DE0-2E5D, U+A640-A69F, U+A700-A7D9, U+A7F2-A7FF,
+    U+A8FF, U+A92E, U+AB30-AB6B, U+FB00-FB06, U+FE00, U+FE20-FE2F, U+FEFF,
+    U+FFFC-FFFD, U+10780-107BA, U+11AB0-11AB1, U+1DF00-1DF1E;
 }
 
 @font-face {
@@ -30,15 +119,28 @@
   font-weight: 500;
   font-display: fallback;
   src: url('NotoSans-MediumItalic.woff2') format('woff2');
+  unicode-range:
+    U+0250-02AF, U+0370-052F, U+0900-097F, U+10FB, U+1AB0-1ACE,
+    U+1C80-1C88, U+1D00-200F, U+2028-202F, U+205F-209C, U+20C0,
+    U+20F0-2115, U+2117-2121, U+2123-215F, U+2183-2189, U+25CC,
+    U+2C60-2C7F, U+2DE0-2E5D, U+A640-A69F, U+A700-A7D9, U+A7F2-A7FF,
+    U+A8FF, U+A92E, U+AB30-AB6B, U+FB00-FB06, U+FE00, U+FE20-FE2F, U+FEFF,
+    U+FFFC-FFFD, U+10780-107BA, U+11AB0-11AB1, U+1DF00-1DF1E;
 }
 
-/* Noto Sans - SemiBold */
 @font-face {
   font-family: 'Noto Sans';
   font-style: normal;
   font-weight: 600;
   font-display: fallback;
   src: url('NotoSans-SemiBold.woff2') format('woff2');
+  unicode-range:
+    U+0250-02AF, U+0370-052F, U+0900-097F, U+10FB, U+1AB0-1ACE,
+    U+1C80-1C88, U+1D00-200F, U+2028-202F, U+205F-209C, U+20C0,
+    U+20F0-2115, U+2117-2121, U+2123-215F, U+2183-2189, U+25CC,
+    U+2C60-2C7F, U+2DE0-2E5D, U+A640-A69F, U+A700-A7D9, U+A7F2-A7FF,
+    U+A8FF, U+A92E, U+AB30-AB6B, U+FB00-FB06, U+FE00, U+FE20-FE2F, U+FEFF,
+    U+FFFC-FFFD, U+10780-107BA, U+11AB0-11AB1, U+1DF00-1DF1E;
 }
 
 @font-face {
@@ -47,4 +149,11 @@
   font-weight: 600;
   font-display: fallback;
   src: url('NotoSans-SemiBoldItalic.woff2') format('woff2');
+  unicode-range:
+    U+0250-02AF, U+0370-052F, U+0900-097F, U+10FB, U+1AB0-1ACE,
+    U+1C80-1C88, U+1D00-200F, U+2028-202F, U+205F-209C, U+20C0,
+    U+20F0-2115, U+2117-2121, U+2123-215F, U+2183-2189, U+25CC,
+    U+2C60-2C7F, U+2DE0-2E5D, U+A640-A69F, U+A700-A7D9, U+A7F2-A7FF,
+    U+A8FF, U+A92E, U+AB30-AB6B, U+FB00-FB06, U+FE00, U+FE20-FE2F, U+FEFF,
+    U+FFFC-FFFD, U+10780-107BA, U+11AB0-11AB1, U+1DF00-1DF1E;
 }

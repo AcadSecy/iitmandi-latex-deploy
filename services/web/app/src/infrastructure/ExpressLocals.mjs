@@ -437,6 +437,7 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
       googleDrivePicker: exposedGoogleDrivePicker(),
       enablePandocConversions: Settings.enablePandocConversions,
       conversionPilot: Settings.conversionPilot,
+      inviteEmailDomains: exposedInviteEmailDomains(),
       mixpanelLabsToken:
         Settings.labs?.enable && Settings.analytics?.mixpanel?.labsToken,
     }
@@ -452,4 +453,14 @@ function exposedGoogleDrivePicker() {
     return undefined
   }
   return { apiKey, clientId, appId: String(appId) }
+}
+
+// The domains that the invite box may add to a name. None if one of them is a
+// wildcard, which does not say what the addresses are.
+function exposedInviteEmailDomains() {
+  const domains = Settings.oidc?.allowedOIDCEmailDomains
+  if (!domains?.length || domains.some(domain => domain.includes('*'))) {
+    return undefined
+  }
+  return domains
 }

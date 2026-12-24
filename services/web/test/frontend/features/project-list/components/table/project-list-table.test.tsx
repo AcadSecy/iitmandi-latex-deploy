@@ -11,12 +11,14 @@ const userId = '624333f147cfd8002622a1d3'
 
 describe('<ProjectListTable />', function () {
   beforeEach(function () {
+    global.localStorage.clear()
     window.metaAttributesCache.set('ol-tags', [])
     window.metaAttributesCache.set('ol-user_id', userId)
     fetchMock.removeRoutes().clearHistory()
   })
 
   afterEach(function () {
+    global.localStorage.clear()
     fetchMock.removeRoutes().clearHistory()
   })
 
@@ -112,28 +114,16 @@ describe('<ProjectListTable />', function () {
     within(row5).getByText('Link sharing')
     within(row5).getAllByText('2 years ago')
 
-    // Action Column
-    // temporary count tests until we add filtering for archived/trashed
-    const copyButtons = screen.getAllByRole('button', {
-      name: 'Copy',
+    // Action Column — each button includes its project's name in its accessible name
+    currentProjects.forEach(project => {
+      screen.getByRole('button', { name: `Copy: ${project.name}` })
+      screen.getByRole('button', {
+        name: `Download .zip file: ${project.name}`,
+      })
+      screen.getByRole('button', { name: `Download PDF: ${project.name}` })
+      screen.getByRole('button', { name: `Archive: ${project.name}` })
+      screen.getByRole('button', { name: `Trash: ${project.name}` })
     })
-    expect(copyButtons.length).to.equal(currentProjects.length)
-    const downloadButtons = screen.getAllByRole('button', {
-      name: 'Download .zip file',
-    })
-    expect(downloadButtons.length).to.equal(currentProjects.length)
-    const downloadPDFButtons = screen.getAllByRole('button', {
-      name: 'Download PDF',
-    })
-    expect(downloadPDFButtons.length).to.equal(currentProjects.length)
-    const archiveButtons = screen.getAllByRole('button', {
-      name: 'Archive',
-    })
-    expect(archiveButtons.length).to.equal(currentProjects.length)
-    const trashButtons = screen.getAllByRole('button', {
-      name: 'Trash',
-    })
-    expect(trashButtons.length).to.equal(currentProjects.length)
 
     // TODO to be implemented when the component renders trashed & archived projects
     // const restoreButtons = screen.getAllByLabelText('Restore')
@@ -369,6 +359,147 @@ describe('<ProjectListTable />', function () {
       await fetchMock.callHistory.flush(true)
 
       await screen.findByText('No projects')
+    })
+
+    it('trims leading and trailing spaces when searching without changing searchText', async function () {
+      const target = currentProjects[0]
+      let latestSearchText = ''
+      function Probe() {
+        const { searchText } = useProjectListContext()
+        latestSearchText = searchText
+        return null
+      }
+      renderWithProjectListContext(
+        <>
+          <SetSearchText value={`  ${target.name}  `} />
+          <Probe />
+          <ProjectListTable />
+        </>
+      )
+      await fetchMock.callHistory.flush(true)
+
+      await screen.findByRole('cell', { name: target.name })
+      expect(latestSearchText).to.equal(`  ${target.name}  `)
+    })
+
+    it('shows all projects when search contains only spaces', async function () {
+      window.metaAttributesCache.set('ol-splitTestVariants', {
+        'shared-workspace': 'enabled',
+      })
+      renderWithSearchText('   ')
+      await fetchMock.callHistory.flush(true)
+
+      await waitFor(() =>
+        expect(screen.getAllByRole('row').length).to.equal(
+          currentProjects.length + 1
+        )
+      )
+    })
+  })
+
+  describe('persisted sort', function () {
+    it('loads a valid stored sort and orders rows accordingly on mount', async function () {
+      global.localStorage.setItem(
+        'project-list-sort',
+        JSON.stringify({ by: 'title', order: 'asc' })
+      )
+      renderWithProjectListContext(<ProjectListTable />)
+      await fetchMock.callHistory.flush(true)
+
+      await waitFor(() =>
+        expect(screen.getAllByRole('row').length).to.equal(
+          currentProjects.length + 1
+        )
+      )
+      const titleCol = screen
+        .getByRole('button', { name: /reverse title sort order/i })
+        .closest('th')
+      expect(titleCol?.getAttribute('aria-sort')).to.equal('ascending')
+
+      const expectedFirst = [...currentProjects].sort((a, b) =>
+        a.name.toLowerCase().localeCompare(b.name.toLowerCase())
+      )[0]
+      const firstBodyRow = screen.getAllByRole('row')[1]
+      expect(firstBodyRow.textContent).to.include(expectedFirst.name)
+    })
+
+    it('ignores an invalid stored sort and falls back to lastUpdated desc', async function () {
+      global.localStorage.setItem(
+        'project-list-sort',
+        JSON.stringify({ by: 'invalid', order: 'sideways' })
+      )
+      renderWithProjectListContext(<ProjectListTable />)
+      await fetchMock.callHistory.flush(true)
+
+      const lastModifiedCol = screen
+        .getByRole('button', { name: /reverse last modified sort order/i })
+        .closest('th')
+      expect(lastModifiedCol?.getAttribute('aria-sort')).to.equal('descending')
+    })
+
+    it('saves sort changes to localStorage', function () {
+      renderWithProjectListContext(<ProjectListTable />)
+      fireEvent.click(screen.getByRole('button', { name: 'Sort by Title' }))
+      expect(
+        JSON.parse(global.localStorage.getItem('project-list-sort') || 'null')
+      ).to.deep.equal({ by: 'title', order: 'desc' })
+    })
+  })
+
+  describe('focus after removing rows', function () {
+    it('moves focus to the next row checkbox after archiving a row', async function () {
+      fetchMock.post('express:/project/:projectId/archive', { status: 200 })
+      renderWithProjectListContext(
+        <>
+          <h1 id="main-content" tabIndex={-1}>
+            All projects
+          </h1>
+          <ProjectListTable />
+        </>
+      )
+      await fetchMock.callHistory.flush(true)
+
+      const first = currentProjects[0]
+      const second = currentProjects[1]
+      const archiveBtn = await screen.findByRole('button', {
+        name: `Archive: ${first.name}`,
+      })
+      fireEvent.click(archiveBtn)
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+
+      await waitFor(() => {
+        const secondCheckbox = screen.getByRole('checkbox', {
+          name: `Select ${second.name}`,
+        })
+        expect(document.activeElement).to.equal(secondCheckbox)
+      })
+    })
+
+    it('moves focus to the list heading after trashing the last remaining row', async function () {
+      fetchMock.post('express:/project/:projectId/trash', { status: 200 })
+      const onlyProject = currentProjects[0]
+      renderWithProjectListContext(
+        <>
+          <h1 id="main-content" tabIndex={-1}>
+            All projects
+          </h1>
+          <ProjectListTable />
+        </>,
+        { projects: [onlyProject] }
+      )
+      await fetchMock.callHistory.flush(true)
+
+      const trashBtn = await screen.findByRole('button', {
+        name: `Trash: ${onlyProject.name}`,
+      })
+      fireEvent.click(trashBtn)
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+
+      await waitFor(() => {
+        expect(document.activeElement).to.equal(
+          document.getElementById('main-content')
+        )
+      })
     })
   })
 })

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { memo, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { usePdfPreviewContext } from '@/features/pdf-preview/components/pdf-preview-provider'
 import StopOnFirstErrorPrompt from '@/features/pdf-preview/components/stop-on-first-error-prompt'
 import PdfPreviewError from '@/features/pdf-preview/components/pdf-preview-error'
@@ -15,6 +15,8 @@ import TimeoutUpgradePromptNew from '@/features/pdf-preview/components/timeout-u
 import getMeta from '@/utils/meta'
 import PdfClearCacheButton from '@/features/pdf-preview/components/pdf-clear-cache-button'
 import PdfDownloadFilesButton from '@/features/pdf-preview/components/pdf-download-files-button'
+import { NotificationIcon } from '@/shared/components/notification'
+import { useCompileTimer } from '@/features/pdf-preview/hooks/use-compile-timer'
 import RollingBuildSelectedReminder from './rolling-build-selected-reminder'
 import CheckpointCompilesEnabledReminder from './checkpoint-compiles-enabled-reminder'
 import ErrorAssistantAiPaywallNotification from './error-assistant-ai-paywall-notification'
@@ -25,13 +27,83 @@ type ErrorLogTab = {
   entries: LogEntryData[] | undefined
 }
 
+const AUTO_COMPILE_NOTICE_DELAY_MS = 1500
+
+const CompilingNotice = memo(function CompilingNotice({
+  compiling,
+  autoCompile,
+  previousIssuesNotice,
+}: {
+  compiling: boolean
+  autoCompile: boolean
+  previousIssuesNotice: string | null
+}) {
+  const { t } = useTranslation()
+  const { elapsed } = useCompileTimer(compiling)
+  const [visible, setVisible] = useState(() =>
+    Boolean(compiling && !autoCompile)
+  )
+
+  useEffect(() => {
+    if (!compiling) {
+      setVisible(false)
+      return
+    }
+    if (!autoCompile) {
+      setVisible(true)
+      return
+    }
+    const timer = window.setTimeout(() => {
+      setVisible(true)
+    }, AUTO_COMPILE_NOTICE_DELAY_MS)
+    return () => window.clearTimeout(timer)
+  }, [compiling, autoCompile])
+
+  if (!compiling || !visible) {
+    return null
+  }
+
+  const compilingLabel = `${t('compiling')}…`
+  const statusAnnouncement = previousIssuesNotice
+    ? `${compilingLabel} ${previousIssuesNotice}`
+    : compilingLabel
+
+  return (
+    <div className="notification-list">
+      <div className="notification notification-type-info mb-0">
+        <NotificationIcon notificationType="info" iconPlacement="top" />
+        <div className="notification-content-and-cta">
+          <div className="notification-content">
+            <p>
+              <b>
+                {compilingLabel} {t('elapsed_seconds', { seconds: elapsed })}
+              </b>
+            </p>
+            {previousIssuesNotice}
+          </div>
+        </div>
+      </div>
+      <span className="visually-hidden" role="status" aria-live="polite">
+        {statusAnnouncement}
+      </span>
+    </div>
+  )
+})
+
 function ErrorLogs({
   includeActionButtons,
 }: {
   includeActionButtons?: boolean
 }) {
-  const { error, logEntries, rawLog, validationIssues, stoppedOnFirstError } =
-    useCompileContext()
+  const {
+    autoCompile,
+    compiling,
+    error,
+    logEntries,
+    rawLog,
+    validationIssues,
+    stoppedOnFirstError,
+  } = useCompileContext()
   const { compileTimeout } = getMeta('ol-compileSettings')
   const { t } = useTranslation()
 
@@ -67,6 +139,22 @@ function ErrorLogs({
 
   const includeErrors = activeTab === 'all' || activeTab === 'errors'
   const includeWarnings = activeTab === 'all' || activeTab === 'warnings'
+  const hasValidationIssues = Boolean(
+    validationIssues && Object.keys(validationIssues).length > 0
+  )
+  const hasPreviousErrors = Boolean(
+    (error && error !== 'validation-problems') ||
+    stoppedOnFirstError ||
+    hasValidationIssues ||
+    (logEntries?.errors?.length ?? 0) > 0
+  )
+  const hasPreviousWarnings = (logEntries?.warnings?.length ?? 0) > 0
+  const previousIssuesNotice =
+    includeErrors && hasPreviousErrors
+      ? t('previous_compile_errors_below')
+      : includeWarnings && hasPreviousWarnings
+        ? t('previous_compile_warnings_below')
+        : null
 
   return (
     <TabContainer onSelect={changeTab} defaultActiveKey={activeTab ?? 'all'}>
@@ -78,6 +166,11 @@ function ErrorLogs({
       <ErrorAssistantAiPaywallNotification />
       <TabContent className="error-logs new-error-logs">
         <div className="logs-pane-content">
+          <CompilingNotice
+            compiling={compiling}
+            autoCompile={Boolean(autoCompile)}
+            previousIssuesNotice={previousIssuesNotice}
+          />
           <RollingBuildSelectedReminder />
           <CheckpointCompilesEnabledReminder />
           {stoppedOnFirstError && includeErrors && <StopOnFirstErrorPrompt />}

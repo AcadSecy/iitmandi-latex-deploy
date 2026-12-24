@@ -66,7 +66,6 @@ export const ToolbarMenuBar = ({
 
   const anonymous = getMeta('ol-anonymous')
   const showSupport = getMeta('ol-showSupport')
-  const showDocumentation = getMeta('ol-wikiEnabled')
 
   useCommandProvider(
     () => [
@@ -367,15 +366,13 @@ export const ToolbarMenuBar = ({
             title={t('keyboard_shortcuts')}
             onClick={openKeyboardShortcutsModal}
           />
-          {showDocumentation && (
-            <MenuBarOption
-              title={t('documentation')}
-              eventKey="documentation"
-              href="/learn"
-              target="_blank"
-              rel="noopener noreferrer"
-            />
-          )}
+          <MenuBarOption
+            title={t('help_guide')}
+            eventKey="documentation"
+            href="/learn"
+            target="_blank"
+            rel="noopener noreferrer"
+          />
           {showSupport && (
             <>
               <OLDropdownDivider />

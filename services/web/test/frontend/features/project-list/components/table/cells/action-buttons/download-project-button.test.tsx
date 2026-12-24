@@ -17,14 +17,16 @@ describe('<DownloadProjectButton />', function () {
   })
 
   it('renders tooltip for button', async function () {
-    const btn = screen.getByRole('button', { name: 'Download .zip file' })
+    const btn = screen.getByRole('button', {
+      name: `Download .zip file: ${projectsData[0].name}`,
+    })
     fireEvent.mouseOver(btn)
     await screen.findByRole('tooltip', { name: 'Download .zip file' })
   })
 
   it('downloads the project when clicked', async function () {
     const btn = screen.getByRole('button', {
-      name: 'Download .zip file',
+      name: `Download .zip file: ${projectsData[0].name}`,
     }) as HTMLButtonElement
     fireEvent.click(btn)
 

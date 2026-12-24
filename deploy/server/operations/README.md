@@ -117,7 +117,7 @@ app data directory, and restore the saved Compose config as root with
 `--numeric-owner`, so files go to the deploy account by name even if its uid
 differs on a new host). Run `python3 operations/verify-backup.py --config
 /srv/iitmandi-latex/compose` and fix what it reports before starting anything,
-for example `chown -R latexiitm_user: compose` or `chmod 644
+for example `chown -R DEPLOY_USER: compose` or `chmod 644
 compose/mongodb-init-replica-set.js`. Then restore MongoDB with
 `mongorestore --drop --oplogReplay --gzip --archive`. Restore Redis into a
 fresh, empty data directory: the service runs with `--appendonly yes`, which

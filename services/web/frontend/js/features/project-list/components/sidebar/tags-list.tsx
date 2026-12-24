@@ -54,6 +54,7 @@ export default function TagsList() {
         return (
           <li
             className={`tag ${selectedTagId === tag._id ? 'active' : ''}`}
+            data-tag-id={tag._id}
             key={tag._id}
           >
             <button

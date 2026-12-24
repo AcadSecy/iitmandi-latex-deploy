@@ -73,10 +73,8 @@ $stripe-width: 20px;
 // The file Recompile compiles, beside the button (pdf-compile-file-label.tsx).
 // It is hidden on small screens. In a narrow PDF pane the name gives up its
 // width before the buttons do, and ends in an ellipsis.
-@include media-breakpoint-up(md) {
-  .toolbar-pdf-hybrid .toolbar-pdf-left {
-    min-width: 0;
-  }
+.toolbar-pdf-hybrid .toolbar-pdf-left {
+  min-width: 0;
 }
 
 .toolbar-pdf-compile-file {

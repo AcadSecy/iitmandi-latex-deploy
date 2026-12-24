@@ -77,7 +77,7 @@ function IITMandiLogoController() {
 
   if (!error) return null
   return (
-    <OLModal show onHide={() => setError(false)}>
+    <OLModal show onHide={() => setError(false)} themed>
       <OLModalHeader>
         <OLModalTitle>{t('insert_iitmandi_logo')}</OLModalTitle>
       </OLModalHeader>

@@ -105,6 +105,59 @@ describe('StorageQuotaController', function () {
     })
   })
 
+  // The last request of an upload sent in parts is small, whatever the file is
+  describe('an upload sent in parts', function () {
+    beforeEach(function (ctx) {
+      ctx.req.headers['x-overleaf-upload-finalize'] = 'upload-1'
+      ctx.req.headers['content-length'] = '400'
+      ctx.StorageQuota.getStatus.resolves({
+        usedBytes: 460 * MB,
+        quotaBytes: 500 * MB,
+        limitBytes: 500 * MB,
+      })
+    })
+
+    it("is refused by its own size, against the owner's quota", async function (ctx) {
+      await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
+      expect(ctx.next.calledOnce).to.equal(true)
+      expect(await ctx.req.refuseUploadOf(45 * MB)).to.deep.equal({
+        success: false,
+        error: 'storage-quota-exceeded',
+      })
+      expect(ctx.StorageQuota.getStatus.alwaysCalledWith('owner-1')).to.equal(
+        true
+      )
+    })
+
+    it('counts in full when it fits', async function (ctx) {
+      await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
+      expect(await ctx.req.refuseUploadOf(30 * MB)).to.equal(null)
+      expect(
+        ctx.StorageQuota.addToUsage.lastCall.calledWith('owner-1', 30 * MB)
+      ).to.equal(true)
+    })
+
+    it('is refused at once for a user at the limit', async function (ctx) {
+      ctx.StorageQuota.getStatus.resolves({
+        usedBytes: 500 * MB,
+        limitBytes: 500 * MB,
+      })
+      await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
+      expect(ctx.next.called).to.equal(false)
+      expect(ctx.res.statusCode).to.equal(422)
+    })
+
+    it('is checked for a new project too', async function (ctx) {
+      ctx.req.i18n = { translate: key => key }
+      await ctx.Controller.checkProjectUpload(ctx.req, ctx.res, ctx.next)
+      expect(ctx.next.calledOnce).to.equal(true)
+      expect(await ctx.req.refuseUploadOf(45 * MB)).to.deep.equal({
+        success: false,
+        error: 'storage_quota_exceeded',
+      })
+    })
+  })
+
   describe('checkProjectUpload', function () {
     it("refuses a zip that would go past the user's quota", async function (ctx) {
       ctx.req.headers['content-length'] = String(450 * MB)

@@ -89,6 +89,7 @@ function AddLabelModal({ show, setShow, version }: AddLabelModalProps) {
       onHide={() => setShow(false)}
       id="add-history-label"
       themed={themed}
+      initialFocus={() => autoFocusedRef.current ?? undefined}
     >
       <OLModalHeader>
         <OLModalTitle>{t('history_add_label')}</OLModalTitle>

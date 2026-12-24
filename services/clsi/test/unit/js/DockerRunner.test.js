@@ -552,6 +552,37 @@ describe('DockerRunner', () => {
       })
     })
 
+    describe('the largest file a compile may write', () => {
+      const ulimits = ctx =>
+        ctx.DockerRunner._getContainerOptions(
+          ctx.command,
+          ctx.image,
+          {},
+          ctx.timeout,
+          {},
+          ctx.compileGroup,
+          null
+        ).HostConfig.Ulimits
+
+      it('is set in bytes, next to the time limit', ctx => {
+        ctx.Settings.maxCompileFileMB = 512
+        const bytes = 512 * 1024 * 1024
+        expect(ulimits(ctx).map(limit => limit.Name)).to.deep.equal([
+          'cpu',
+          'fsize',
+        ])
+        expect(ulimits(ctx)[1]).to.deep.equal({
+          Name: 'fsize',
+          Soft: bytes,
+          Hard: bytes,
+        })
+      })
+
+      it('is left out without the setting', ctx => {
+        expect(ulimits(ctx).map(limit => limit.Name)).to.deep.equal(['cpu'])
+      })
+    })
+
     describe('WorkingDir with cwd', () => {
       beforeEach(ctx => {
         ctx.DockerRunner._runAndWaitForContainer = sinon
@@ -1456,7 +1487,9 @@ describe('DockerRunner', () => {
       ])
       ctx.container.unpause = sinon.stub().yields()
       ctx.container.kill = sinon.stub().yields()
-      await new Promise(resolve => ctx.DockerRunner.killPausedContainers(resolve))
+      await new Promise(resolve =>
+        ctx.DockerRunner.killPausedContainers(resolve)
+      )
       expect(ctx.listContainers).to.have.been.calledWith({
         filters: { status: ['paused'] },
       })

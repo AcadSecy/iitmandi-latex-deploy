@@ -24,7 +24,17 @@ export default function FileTreeModalCreateFile() {
 
   return (
     <FileTreeCreateFormProvider>
-      <OLModal size="lg" onHide={cancel} show themed={themed}>
+      <OLModal
+        size="lg"
+        onHide={cancel}
+        show
+        themed={themed}
+        initialFocus={() =>
+          document.querySelector<HTMLElement>(
+            '.modal-new-file-body-doc #new-doc-name, .modal-new-file-body-url #import-from-url'
+          ) ?? undefined
+        }
+      >
         <OLModalHeader>
           <OLModalTitle>{t('add_files')}</OLModalTitle>
         </OLModalHeader>
