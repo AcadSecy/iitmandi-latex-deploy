@@ -553,6 +553,7 @@ jobs:
           test/frontend/features/settings/components/leave/modal.test.tsx
           test/frontend/features/share-project-modal/components/share-project-modal.test.tsx
           test/frontend/features/share-project-modal/utils/complete-address.test.ts
+          test/frontend/features/source-editor/commands/ranges.test.ts
           test/frontend/features/source-editor/components/table-generator.test.ts
           test/frontend/features/source-editor/extensions/filter-characters.test.ts
           test/frontend/features/source-editor/extensions/toolbar-commands.test.ts

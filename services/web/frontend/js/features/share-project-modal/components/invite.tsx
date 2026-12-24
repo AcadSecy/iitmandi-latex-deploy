@@ -154,9 +154,11 @@ function RevokeInvite({ invite }: { invite: ProjectMember }) {
     monitorRequest(() => revokeInvite(projectId, invite)).then(() => {
       const updatedInvites =
         invites?.filter(existing => existing !== invite) || []
-      updateProject({
-        invites: updatedInvites,
-      })
+      updateProject(project => ({
+        invites: project.invites?.filter(
+          existing => existing._id !== invite._id
+        ),
+      }))
       sendMB('collaborator-invite-revoked', {
         project_id: projectId,
         current_invites_amount: updatedInvites.length,
