@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { unescape } from 'lodash'
 import { Template } from '../../../../../types/template'
 import { GetTemplatesResponseBody, Sort } from '../types/api'
 import getMeta, { Meta } from '@/utils/meta'
@@ -69,6 +70,7 @@ export function TemplateGalleryProvider({
   useEffect(() => {
     let filteredTemplates = [...loadedTemplates]
 
+<<<<<<< HEAD
     const exposedSettings = getMeta('ol-ExposedSettings')
     const templateLinks = Array.isArray(exposedSettings?.templateLinks)
       ? exposedSettings.templateLinks
@@ -78,6 +80,17 @@ export function TemplateGalleryProvider({
       searchText,
       templateLinks
     )
+=======
+    const words = searchText.trim().toLowerCase()
+    if (words.length) {
+      filteredTemplates = filteredTemplates.filter(
+        template =>
+          template.name.toLowerCase().includes(words) ||
+          // The description is HTML without tags: "R&amp;D" is R&D
+          unescape(template.description).toLowerCase().includes(words)
+      )
+    }
+>>>>>>> public/f/template-gallery-search
 
     if (prevSortRef.current !== sort) {
       filteredTemplates = sortTemplates(filteredTemplates, sort)
