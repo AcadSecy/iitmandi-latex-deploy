@@ -1,6 +1,6 @@
 import { expect } from 'chai'
 import { act, renderHook } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { StrictMode, type ReactNode } from 'react'
 import {
   UserListProvider,
   useUserListContext,
@@ -75,6 +75,30 @@ describe('admin user list', function () {
     expect(list.current.currentPage).to.equal(2)
   })
 
+  it('returns to the page it was on when the search is cleared under StrictMode', function () {
+    const list = renderHook(() => useUserListContext(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <StrictMode>
+          <UserListProvider>{children}</UserListProvider>
+        </StrictMode>
+      ),
+    }).result
+    act(() => list.current.setCurrentPage(2))
+    act(() => list.current.setSearchText('mail07'))
+    act(() => list.current.setSearchText(''))
+    expect(list.current.currentPage).to.equal(2)
+  })
+
+  it('ignores spaces-only search when keeping track of the page', function () {
+    const list = render()
+    act(() => list.current.setCurrentPage(2))
+    act(() => list.current.setSearchText('   '))
+    expect(list.current.currentPage).to.equal(2)
+    act(() => list.current.setSearchText('mail07'))
+    act(() => list.current.setSearchText('   '))
+    expect(list.current.currentPage).to.equal(2)
+  })
+
   it('finds a person by their full name, with a space after it', function () {
     const list = render()
     act(() => list.current.setSearchText('person number 12 '))
@@ -140,6 +164,24 @@ describe('admin project list', function () {
     expect(list.current.visibleProjects.map(p => p.name)).to.deep.equal([
       'Paper 09',
     ])
+  })
+
+  it('returns to the page it was on when the search is cleared under StrictMode', function () {
+    const list = renderHook(() => useProjectListContext(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <StrictMode>
+          <UserIdentityProvider users={users}>
+            <ProjectListProvider projectsOwnerId={null}>
+              {children}
+            </ProjectListProvider>
+          </UserIdentityProvider>
+        </StrictMode>
+      ),
+    }).result
+    act(() => list.current.setCurrentPage(2))
+    act(() => list.current.setSearchText('paper 09'))
+    act(() => list.current.setSearchText('   '))
+    expect(list.current.currentPage).to.equal(2)
   })
 
   it('shows the last page that is left when a page empties', function () {

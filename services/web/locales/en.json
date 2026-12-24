@@ -1161,6 +1161,7 @@
   "file_tree": "File tree",
   "file_tree_filter_no_matches": "No file names match the filter.",
   "file_tree_filter_placeholder": "Filter files by name",
+  "files": "Files",
   "files_cannot_include_invalid_characters": "File name is empty or contains invalid characters",
   "files_selected": "files selected.",
   "filter_projects": "Filter projects",

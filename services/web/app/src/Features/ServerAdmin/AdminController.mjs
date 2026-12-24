@@ -154,7 +154,8 @@ const AdminController = {
 
   createMessage(req, res, next) {
     const { body } = parseReq(req, createMessageSchema, { logOnly: true })
-    const content = body.content.trim()
+    const content =
+      typeof body.content === 'string' ? body.content.trim() : ''
     if (!content) {
       // an empty message would be an empty bar on everyone's page
       return res.redirect('/admin#system-messages')

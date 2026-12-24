@@ -290,12 +290,13 @@ function _sortAndPaginate(users, sort, page) {
   }
 
   const LAST = '\uffff'
+  const nameKey = value => (value?.trim() ? value : LAST)
   const sortedUsers =
     sort.by === 'name'
       ? [...users].sort((a, b) =>
-          (a.lastName ?? LAST).localeCompare(b.lastName ?? LAST, undefined, { sensitivity: 'base' }) ||
-          (a.firstName ?? LAST).localeCompare(b.firstName ?? LAST, undefined, { sensitivity: 'base' }) ||
-          (a.email ?? LAST).localeCompare(b.email ?? LAST, undefined, { sensitivity: 'base' })
+          nameKey(a.lastName).localeCompare(nameKey(b.lastName), undefined, { sensitivity: 'base' }) ||
+          nameKey(a.firstName).localeCompare(nameKey(b.firstName), undefined, { sensitivity: 'base' }) ||
+          nameKey(a.email).localeCompare(nameKey(b.email), undefined, { sensitivity: 'base' })
         )
       : _.orderBy(
           users,
@@ -343,10 +344,11 @@ function _formatUserInfo(user, maxDate) {
 }
 
 function _matchesFilters(user, filters) {
-  if (filters.search?.length) {
+  const search = filters.search?.trim().toLowerCase()
+  if (search) {
     // someone without a name yet is found by their address only
-    const search = filters.search.toLowerCase()
-    const found = [user.email, user.firstName, user.lastName].some(text =>
+    const fullName = [user.firstName, user.lastName].filter(Boolean).join(' ')
+    const found = [user.email, fullName].some(text =>
       text?.toLowerCase().includes(search)
     )
     if (!found) return false
@@ -376,7 +378,7 @@ function _hasActiveFilter(filters) {
     filters.saml ||
     filters.oidc ||
     filters.ldap ||
-    filters.search?.length
+    filters.search?.trim().length
   )
 }
 

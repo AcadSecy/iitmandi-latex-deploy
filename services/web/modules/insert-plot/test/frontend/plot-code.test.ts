@@ -81,6 +81,7 @@ describe('insert plot: functions', function () {
       'max(x, 0)',
       '1e-3*x',
       'x < 0 ? -x : x',
+      '!(x > 0)',
     ]) {
       expect(expressionProblem(expression), expression).to.be.null
     }
@@ -290,6 +291,12 @@ describe('insert plot: data files', function () {
     )
     expect(units).to.include('xlabel={t},')
     expect(code('Run #,v\n1,2\n')).to.include('skip first n=1, header=false]')
+    expect(code('Yield (%),Time (s)\n50,1\n')).to.include(
+      'skip first n=1, header=false]'
+    )
+    expect(code('Yield (%),Time (s)\n50,1\n')).to.include(
+      'xlabel={Yield (\\%)},'
+    )
     // a column of text beside the numbers is not a row of units
     expect(code('t,v\nstart,1\n1,2\n')).not.to.include('skip')
   })
@@ -332,7 +339,7 @@ describe('insert plot: data files', function () {
       y: table.columns[1],
     })
     expect(code).to.include(
-      '\\addplot table[x index=0, y index=1, col sep=semicolon]{lab/data.csv};'
+      '\\addplot table[x index=0, y index=1, col sep=semicolon, skip first n=1, header=false]{lab/data.csv};'
     )
     expect(code).to.include('xlabel={time (s)},')
     expect(code).to.include('ylabel={Voltage $V$},')

@@ -66,4 +66,20 @@ describe('filterTemplates', function () {
       templates
     )
   })
+
+  it('matches decoded HTML entities in description without matching entity names', function () {
+    const htmlTemplates: Template[] = [
+      { ...templates[0], description: 'For R&amp;D projects' },
+      { ...templates[1], description: undefined as unknown as string },
+    ]
+    expect(
+      filterTemplates(htmlTemplates, 'r&d', templateLinks).map(t => t.id)
+    ).to.deep.equal(['1'])
+    expect(filterTemplates(htmlTemplates, 'amp', templateLinks)).to.deep.equal(
+      []
+    )
+    expect(
+      filterTemplates(htmlTemplates, 'résumé', templateLinks).map(t => t.id)
+    ).to.deep.equal(['1'])
+  })
 })

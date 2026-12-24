@@ -1,7 +1,6 @@
 import { Tag } from '../../models/Tag.mjs'
 import Errors from '../Errors/Errors.js'
 import { callbackify } from '@overleaf/promise-utils'
-import Errors from '../Errors/Errors.js'
 
 const MAX_TAG_LENGTH = 50
 
@@ -36,32 +35,14 @@ async function getTagsForProject(userId, projectId) {
   return Tag.find({ user_id: userId, project_ids: projectId }, '-project_ids')
 }
 
-<<<<<<< HEAD
-async function createTag(userId, name, color, options = {}) {
-  if (options.rejectDuplicates) {
-    name = name.trim()
-    if (!name) {
-      throw new Error('Empty tag name')
-    }
+function checkName(name, { truncate = false } = {}) {
+  if (typeof name !== 'string') {
+    throw new Errors.InvalidError('Tag name is empty')
   }
-  if (name.length > MAX_TAG_LENGTH) {
-    if (options.truncate) {
-      name = name.slice(0, MAX_TAG_LENGTH)
-    } else {
-      throw new Error('Exceeded max tag length')
-    }
-  }
-  if (options.rejectDuplicates) {
-    const existing = await findTagByNormalizedName(userId, name)
-    if (existing) {
-      throw new Errors.DuplicateNameError('Tag already exists', {
-        existingName: existing.name,
-      })
-    }
-  }
-=======
-function checkName(name) {
   name = name.trim()
+  if (truncate && name.length > MAX_TAG_LENGTH) {
+    name = name.slice(0, MAX_TAG_LENGTH).trimEnd()
+  }
   if (name.length === 0) {
     throw new Errors.InvalidError('Tag name is empty')
   }
@@ -72,7 +53,15 @@ function checkName(name) {
 }
 
 // A user has only one tag of each name
-async function updateNamedTag(userId, tagId, fields) {
+async function updateNamedTag(userId, tagId, fields, options = {}) {
+  if (options.rejectDuplicates) {
+    const existing = await findTagByNormalizedName(userId, fields.name, tagId)
+    if (existing) {
+      throw new Errors.DuplicateNameError('Tag already exists', {
+        existingName: existing.name,
+      })
+    }
+  }
   try {
     return await Tag.updateOne(
       { _id: tagId, user_id: userId },
@@ -80,6 +69,15 @@ async function updateNamedTag(userId, tagId, fields) {
     )
   } catch (error) {
     if (error && error.code === 11000) {
+      if (options.rejectDuplicates) {
+        const existing = await Tag.findOne({
+          user_id: userId,
+          name: fields.name,
+        })
+        throw new Errors.DuplicateNameError('Tag already exists', {
+          existingName: existing?.name ?? fields.name,
+        })
+      }
       throw new Errors.DuplicateNameError('Tag name is already used')
     }
     throw error
@@ -87,8 +85,15 @@ async function updateNamedTag(userId, tagId, fields) {
 }
 
 async function createTag(userId, name, color, options = {}) {
-  name = checkName(options.truncate ? name.slice(0, MAX_TAG_LENGTH) : name)
->>>>>>> public/f/lists-tags-and-invites
+  name = checkName(name, { truncate: options.truncate })
+  if (options.rejectDuplicates) {
+    const existing = await findTagByNormalizedName(userId, name)
+    if (existing) {
+      throw new Errors.DuplicateNameError('Tag already exists', {
+        existingName: existing.name,
+      })
+    }
+  }
   try {
     return await Tag.create({ user_id: userId, name, color })
   } catch (error) {
@@ -106,96 +111,17 @@ async function createTag(userId, name, color, options = {}) {
   }
 }
 
-<<<<<<< HEAD
 async function renameTag(userId, tagId, name, options = {}) {
-  if (options.rejectDuplicates) {
-    name = name.trim()
-    if (!name) {
-      throw new Error('Empty tag name')
-    }
-  }
-  if (name.length > MAX_TAG_LENGTH) {
-    throw new Error('Exceeded max tag length')
-  }
-  if (options.rejectDuplicates) {
-    const existing = await findTagByNormalizedName(userId, name, tagId)
-    if (existing) {
-      throw new Errors.DuplicateNameError('Tag already exists', {
-        existingName: existing.name,
-      })
-    }
-  }
-  try {
-    return await Tag.updateOne(
-      {
-        _id: tagId,
-        user_id: userId,
-      },
-      {
-        $set: {
-          name,
-        },
-      }
-    )
-  } catch (error) {
-    if (options.rejectDuplicates && error && error.code === 11000) {
-      const existing = await Tag.findOne({ user_id: userId, name })
-      throw new Errors.DuplicateNameError('Tag already exists', {
-        existingName: existing?.name ?? name,
-      })
-    }
-    throw error
-  }
+  return updateNamedTag(userId, tagId, { name: checkName(name) }, options)
 }
 
 async function editTag(userId, tagId, name, color, options = {}) {
-  if (options.rejectDuplicates) {
-    name = name.trim()
-    if (!name) {
-      throw new Error('Empty tag name')
-    }
-  }
-  if (name.length > MAX_TAG_LENGTH) {
-    throw new Error('Exceeded max tag length')
-  }
-  if (options.rejectDuplicates) {
-    const existing = await findTagByNormalizedName(userId, name, tagId)
-    if (existing) {
-      throw new Errors.DuplicateNameError('Tag already exists', {
-        existingName: existing.name,
-      })
-    }
-  }
-  try {
-    return await Tag.updateOne(
-      {
-        _id: tagId,
-        user_id: userId,
-      },
-      {
-        $set: {
-          name,
-          color,
-        },
-      }
-    )
-  } catch (error) {
-    if (options.rejectDuplicates && error && error.code === 11000) {
-      const existing = await Tag.findOne({ user_id: userId, name })
-      throw new Errors.DuplicateNameError('Tag already exists', {
-        existingName: existing?.name ?? name,
-      })
-    }
-    throw error
-  }
-=======
-async function renameTag(userId, tagId, name) {
-  return updateNamedTag(userId, tagId, { name: checkName(name) })
-}
-
-async function editTag(userId, tagId, name, color) {
-  return updateNamedTag(userId, tagId, { name: checkName(name), color })
->>>>>>> public/f/lists-tags-and-invites
+  return updateNamedTag(
+    userId,
+    tagId,
+    { name: checkName(name), color },
+    options
+  )
 }
 
 async function deleteTag(userId, tagId) {

@@ -77,6 +77,33 @@ describe('TagsHandler', function () {
         )
         expect(resultTag.name).to.equal(ctx.tag.name)
       })
+
+      it('should trim outer spaces before truncating and drop trailing space at the cut', async function (ctx) {
+        const fifty = 'a'.repeat(50)
+        ctx.TagMock.expects('create')
+          .withArgs({ ...ctx.tag, name: fifty })
+          .once()
+          .resolves({ ...ctx.tag, name: fifty })
+        await ctx.TagsHandler.promises.createTag(
+          ctx.tag.user_id,
+          `   ${fifty}`,
+          ctx.tag.color,
+          { truncate: true }
+        )
+
+        const fortyNine = 'a'.repeat(49)
+        ctx.TagMock.expects('create')
+          .withArgs({ ...ctx.tag, name: fortyNine })
+          .once()
+          .resolves({ ...ctx.tag, name: fortyNine })
+        await ctx.TagsHandler.promises.createTag(
+          ctx.tag.user_id,
+          `${fortyNine} b`,
+          ctx.tag.color,
+          { truncate: true }
+        )
+        ctx.TagMock.verify()
+      })
     })
 
     describe('when tag is too long', function () {

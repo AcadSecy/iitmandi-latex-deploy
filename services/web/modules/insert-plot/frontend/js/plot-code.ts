@@ -200,8 +200,8 @@ function structureProblem(tokens: Token[]): ExpressionProblem | null {
         needsValue = false
       }
     } else if (needsValue) {
-      // only a sign may come before a value
-      if (text !== '+' && text !== '-') return incomplete
+      // a sign or logical not may come before a value
+      if (text !== '+' && text !== '-' && text !== '!') return incomplete
     } else if (BINARY.has(text)) {
       needsValue = true
     } else if (text === '?') {
@@ -418,7 +418,7 @@ export function readDataTable(text: string, path: string): DataTable | null {
   const split = (line: string) => line.split(SEPARATOR_CHARACTERS[separator])
   const cells = split(first)
   const header = cells.some(cell => !NUMBER.test(cell.trim()))
-  // pgfplots stops at a # in the header, and at a row of units below it
+  // pgfplots stops at a # or % in the header, and at a row of units below it
   let skip = 0
   if (header) {
     const isUnits =
@@ -426,7 +426,7 @@ export function readDataTable(text: string, path: string): DataTable | null {
       isTextRow(split(rows[1][1])) &&
       !isTextRow(split(rows[2][1]))
     if (isUnits) skip = rows[1][0] + 1
-    else if (first.includes('#')) skip = firstLine + 1
+    else if (/[#%]/.test(first)) skip = firstLine + 1
   }
   return {
     separator,

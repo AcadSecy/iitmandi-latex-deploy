@@ -2,7 +2,7 @@
 const LOG_WRAP_LIMIT = 79
 // An empty line, or the first line of an error or a warning
 const MESSAGE_START_REGEX =
-  /^(?:$|!|(?:LaTeX|Package|Class|Module) .*Warning: |(?:Over|Under)full \\[vh]box )/
+  /^(?:$|!|(?:LaTeX|Package|Class|Module) .*Warning: |(?:Over|Under)full \\[vh]box |Missing character: )/
 const LATEX_WARNING_REGEX = /^LaTeX(?:3| Font)? Warning: (.*)$/
 const HBOX_WARNING_REGEX = /^(Over|Under)full \\(v|h)box/
 // A glyph the font lacks; TeX leaves a gap in the PDF and does not stop
@@ -201,6 +201,7 @@ export default class LatexParser {
     const lines = this.log
       .peekLinesWhile(line => line.startsWith(prefix))
       .map(line => line.slice(prefix.length).trim())
+      .filter(line => line.length > 0)
     error.message = [error.message.trim(), ...lines].join(' ')
   }
 

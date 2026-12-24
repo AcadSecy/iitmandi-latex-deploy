@@ -1,5 +1,6 @@
 import { BibLogEntry } from './bib-log-parser'
 
+const FOUND_BIB_HEADER_REGEX = /^Latexmk: Found bibliography file\(s\):$/gm
 const MISSING_BIB_FILES_REGEX =
   /^Bib file\(s\) not found in search path:\n((?: {2}.+\n?)+)/gm
 
@@ -9,10 +10,11 @@ const MISSING_BIB_FILES_REGEX =
  * output.stdout) says why there are no references.
  */
 export function parseMissingBibFiles(output: string): BibLogEntry[] {
-  // latexmk looks again after each run: the last list is the current one
-  const list = [
-    ...output.replace(/\r\n?/g, '\n').matchAll(MISSING_BIB_FILES_REGEX),
-  ].pop()?.[1]
+  // latexmk looks again after each run: check only the last bibliography scan
+  const normalized = output.replace(/\r\n?/g, '\n')
+  const lastHeader = [...normalized.matchAll(FOUND_BIB_HEADER_REGEX)].pop()
+  const latest = lastHeader ? normalized.slice(lastHeader.index) : normalized
+  const list = [...latest.matchAll(MISSING_BIB_FILES_REGEX)].pop()?.[1]
   const names = new Set(list?.split('\n').map(line => line.trim()))
   names.delete('')
   return [...names].map(name => ({

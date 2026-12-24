@@ -183,7 +183,7 @@ function handleApiError(err, req, res, next) {
  */
 function handlePageValidationError(err, req, res, next) {
   const opensPage =
-    req.method === 'GET' && /\btext\/html\b/.test(req.headers.accept ?? '')
+    req.method === 'GET' && req.accepts(['json', 'html']) === 'html'
   if (opensPage) {
     return next(err)
   }

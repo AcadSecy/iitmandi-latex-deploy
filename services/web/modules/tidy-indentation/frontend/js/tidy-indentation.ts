@@ -1,8 +1,12 @@
 import { SyntaxNode, Tree } from '@lezer/common'
 import { LaTeXLanguage } from '@/features/source-editor/languages/latex/latex-language'
 import {
+  EnvironmentDefinition,
+  environmentDefinitions,
+  isVerbatimDefinition,
   maskColumnMaths,
   maskLiteralText,
+  stripComments,
 } from '@/features/source-editor/languages/latex/mask-literal-text'
 
 export type TidyOptions = {
@@ -42,11 +46,6 @@ const DEFINITIONS = [
   /\\newminted\s*\[\s*([^\]\s]+)\s*\]/g,
 ]
 
-const ENVIRONMENT_DEFINITION =
-  /\\(?:(?:re)?newenvironment|(?:New|Renew|Provide|Declare)DocumentEnvironment)(?![a-zA-Z])\s*\*?/g
-const VERBATIM_IN_DEFINITION =
-  /\\(?:VerbatimEnvironment\b|(?:begin|end)\s*\{(?:B|L|S)?(?:verbatim|Verbatim|lstlisting|minted)\*?\})/
-
 // Text read literally by its command, such as the argument of \url or \verb
 const LITERAL_NODES = new Set([
   'VerbContent',
@@ -59,59 +58,18 @@ const MATH_CLOSERS = new Set(['Dollar', 'CloseBracketMath', 'CloseParenMath'])
 
 const leadingWhitespace = /^[ \t]*/
 
-type Definition = { name: string; from: number; to: number }
-
-// The definitions of environments in the text, with where their arguments are
-function environmentDefinitions(text: string): Definition[] {
-  const definitions: Definition[] = []
-  for (const match of text.matchAll(ENVIRONMENT_DEFINITION)) {
-    const from = match.index + match[0].length
-    const name = /\s*\{\s*([^{}\s]+)\s*\}/y
-    name.lastIndex = from
-    const found = name.exec(text)
-    if (!found) continue
-    let to = name.lastIndex
-    // the arguments that follow: number of arguments, defaults and code
-    for (;;) {
-      const next = /(?:\s|%[^\n]*\n)*(?=[[{])/y
-      next.lastIndex = to
-      if (!next.test(text)) break
-      const end = groupEnd(text, next.lastIndex)
-      if (end === -1) break
-      to = end
-    }
-    definitions.push({ name: found[1], from, to })
-  }
-  return definitions
-}
-
-// Where the group that opens at `from` ends, or -1 when it is not closed
-function groupEnd(text: string, from: number) {
-  const close = text[from] === '[' ? ']' : '}'
-  const token = /\\[^]|%[^\n]*|[{}\]]/g
-  token.lastIndex = from + 1
-  let depth = 0
-  for (let match = token.exec(text); match; match = token.exec(text)) {
-    if (depth === 0 && match[0] === close) return token.lastIndex
-    if (match[0] === '{') depth++
-    if (match[0] === '}' && --depth < 0) return -1
-  }
-  return -1
-}
-
 /**
- * The text to parse, without the parts that TeX does not read as LaTeX. In
- * the definitions that the parser can't read, \begin and \end become
- * commands of the same length without a meaning, as the two are in different
- * arguments there.
+ * The masked text to parse. In the definitions that the parser can't read,
+ * \begin and \end become commands of the same length without a meaning, as
+ * the two are in different arguments there.
  */
-function parsableText(text: string, definitions: Definition[]) {
-  let result = maskColumnMaths(maskLiteralText(text))
+function parsableText(masked: string, definitions: EnvironmentDefinition[]) {
+  let result = masked
   for (const { from, to } of definitions) {
-    const code = text.slice(from, to)
+    const code = masked.slice(from, to)
     if (
-      text.slice(0, from).endsWith('newenvironment') &&
-      !VERBATIM_IN_DEFINITION.test(code)
+      masked.slice(0, from).endsWith('newenvironment') &&
+      !isVerbatimDefinition(code)
     ) {
       continue
     }
@@ -129,15 +87,18 @@ export function customVerbatimNames(
   text: string,
   definitions = environmentDefinitions(text)
 ) {
+  const uncommented = stripComments(text)
   const names = new Set<string>()
   for (const { name, from, to } of definitions) {
-    if (VERBATIM_IN_DEFINITION.test(text.slice(from, to))) names.add(name)
+    if (isVerbatimDefinition(uncommented.slice(from, to))) names.add(name)
   }
   for (const pattern of DEFINITIONS) {
-    for (const match of text.matchAll(pattern)) names.add(match[1])
+    for (const match of uncommented.matchAll(pattern)) names.add(match[1])
   }
   // \newminted{python}{...} defines the environment pythoncode
-  for (const match of text.matchAll(/\\newminted\s*\{\s*([^{}\s]+)\s*\}/g)) {
+  for (const match of uncommented.matchAll(
+    /\\newminted\s*\{\s*([^{}\s]+)\s*\}/g
+  )) {
     names.add(`${match[1]}code`)
   }
   return names
@@ -180,8 +141,9 @@ export function tidyIndentation(
 ): TidyResult {
   const unit = options.indentUnit ?? '    '
   const tabSize = options.tabSize ?? 4
-  const definitions = environmentDefinitions(text)
-  const parsable = parsableText(text, definitions)
+  const masked = maskColumnMaths(maskLiteralText(text))
+  const definitions = environmentDefinitions(masked)
+  const parsable = parsableText(masked, definitions)
   const tree =
     options.tree && parsable === text
       ? options.tree
@@ -220,7 +182,7 @@ export function tidyIndentation(
     if (pos <= checkUpTo) problem = Math.min(problem, pos)
   }
 
-  const keepNames = customVerbatimNames(text, definitions)
+  const keepNames = customVerbatimNames(masked, definitions)
   const depthChange = new Int32Array(count + 1)
   const lastLineDepth = new Int32Array(count)
   const kept = new Uint8Array(count)

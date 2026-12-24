@@ -20,9 +20,10 @@ async function getTrashTimes() {
 }
 
 function isInOwnersTrash(project) {
-  return (project?.trashed || []).some(userId =>
-    userId.equals(project.owner_ref)
-  )
+  const inList = list =>
+    (list || []).some(userId => userId.equals(project.owner_ref))
+  // If a project is in both lists, the project list treats it as archived, not trashed
+  return inList(project?.trashed) && !inList(project?.archived)
 }
 
 /**
@@ -32,7 +33,7 @@ function isInOwnersTrash(project) {
 async function recordTrashed(projectId, userId) {
   const project = await db.projects.findOne(
     { _id: new ObjectId(projectId) },
-    { projection: { owner_ref: 1, trashed: 1 } }
+    { projection: { owner_ref: 1, trashed: 1, archived: 1 } }
   )
   if (!project?.owner_ref?.equals(userId)) return
   const trashTimes = await getTrashTimes()
@@ -99,7 +100,7 @@ async function expireTrashedProjects() {
   for (const { projectId } of due) {
     const project = await db.projects.findOne(
       { _id: projectId },
-      { projection: { owner_ref: 1, trashed: 1 } }
+      { projection: { owner_ref: 1, trashed: 1, archived: 1 } }
     )
     if (isInOwnersTrash(project)) {
       try {

@@ -894,6 +894,41 @@ describe('logParser', function () {
     expect(last).to.have.length(1)
     expect(last[0]).to.include('b.bib')
     expect(files('Latexmk: All targets () are up-to-date')).to.be.empty
+    const resolved =
+      run(['gen.bib']) +
+      '\nLatexmk: Found bibliography file(s):\n  ./refs.bib\n  ./gen.bib\n'
+    expect(files(resolved)).to.be.empty
+  })
+
+  it('should omit blank continuation lines in package errors', function () {
+    const { errors } = new LatexLogParser(
+      [
+        'This is XeTeX',
+        '! Package fontspec Error: ',
+        '(fontspec)                First line.',
+        '(fontspec)                ',
+        '(fontspec)                Second line.',
+        '',
+        'l.4 \\begin{document}',
+        '',
+      ].join('\n')
+    ).parse()
+    expect(errors.map(x => [x.line, x.message])).to.deep.equal([
+      [4, 'Package fontspec Error: First line. Second line.'],
+    ])
+  })
+
+  it('should not join Missing character to a line of 79 characters before it', function () {
+    const { warnings } = new LatexLogParser(
+      [
+        'This is XeTeX',
+        'File: '.padEnd(79, 'a'),
+        'Missing character: There is no अ (U+0905) in font nullfont!',
+      ].join('\n')
+    ).parse()
+    expect(warnings.map(x => x.message)).to.deep.equal([
+      'Missing character: There is no अ (U+0905) in font nullfont!',
+    ])
   })
 })
 

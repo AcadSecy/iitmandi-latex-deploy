@@ -128,6 +128,8 @@ describe('paste table: alignment', function () {
     '.5',
     '1,234',
     '1,234.56',
+    '1,23,456',
+    '₹12,34,567.50',
     '1 234',
     '3,14',
     '$12',
@@ -142,7 +144,18 @@ describe('paste table: alignment', function () {
     })
   }
 
-  for (const text of ['', 'abc', '12 apples', '1.2.3', '-', '%', '1-2', 'x1']) {
+  for (const text of [
+    '',
+    'abc',
+    '12 apples',
+    '1.2.3',
+    '1,23,45',
+    '123,45,678',
+    '-',
+    '%',
+    '1-2',
+    'x1',
+  ]) {
     it(`does not read ${JSON.stringify(text)} as a number`, function () {
       expect(isNumber(text)).to.equal(false)
     })

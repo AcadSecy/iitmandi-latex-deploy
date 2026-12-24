@@ -46,8 +46,8 @@ function entriesInArchive(entities, folderPath) {
  */
 function nameInArchive(projectName, usedNames) {
   const base =
-    // eslint-disable-next-line no-control-regex
-    projectName
+    (projectName || '')
+      // eslint-disable-next-line no-control-regex
       .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
       .replace(/[. ]+$/, '') || 'project'
   let name = base
@@ -91,7 +91,12 @@ export default ProjectZipStreamManager = {
         { name: true, 'overleaf.history.id': true },
         (error, project) => {
           if (error) {
-            return cb(error)
+            return skipProject(
+              projectId,
+              nameInArchive('project', usedNames),
+              error,
+              cb
+            )
           }
           if (!project) {
             logger.debug(
@@ -115,12 +120,18 @@ export default ProjectZipStreamManager = {
               }
               // An error in an entry would end the whole archive, so the
               // archive reads from a stream that only ever ends
+              let settled = false
               const entry = new PassThrough()
               stream.on('error', error => {
+                if (settled) return
+                settled = true
+                stream.unpipe(entry)
                 entry.end()
                 skipProject(projectId, name, error, cb)
               })
               stream.on('end', () => {
+                if (settled) return
+                settled = true
                 logger.debug(
                   { projectId, name: project.name },
                   'zip stream ended'

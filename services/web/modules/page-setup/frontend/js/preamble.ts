@@ -354,6 +354,11 @@ function findBlocks(masked: string, preambleEnd: number): Block[] {
       const declared = /\s*\\[a-zA-Z@]+/y
       declared.lastIndex = token.lastIndex
       if (declared.test(masked)) token.lastIndex = declared.lastIndex
+    } else if (depth === 0 && name === 'let') {
+      // \let\ifdraft\iftrue aliases a conditional, it does not start one
+      const alias = /\s*\\[a-zA-Z@]+\s*=?\s*(?:\\[a-zA-Z@]+)?/y
+      alias.lastIndex = token.lastIndex
+      if (alias.test(masked)) token.lastIndex = alias.lastIndex
     } else if (
       depth === 0 &&
       name?.startsWith('if') &&
@@ -886,7 +891,7 @@ export function setPaper(text: string, paper: string | null) {
 function marginTarget(parsed: Parsed) {
   const ownMargins = ownMarginsEnd(parsed)
   const lists = geometryLists(parsed).filter(
-    ({ macro }) => macro.start >= ownMargins
+    ({ macro }) => !macro.conditional && macro.start >= ownMargins
   )
   return (
     lists.find(({ macro }) => isPackageLoad(macro)) ??
@@ -912,7 +917,9 @@ export function setMargin(text: string, margin: string | null) {
   })
   const parsed = parse(text)
   if (!parsed) return text
-  const geometryLoads = parsed.macros.filter(macro => loads(macro, 'geometry'))
+  const geometryLoads = parsed.macros.filter(
+    macro => !macro.conditional && loads(macro, 'geometry')
+  )
   const usesGeometry = /\\(?:new|restore|save|load)?geometry(?![a-zA-Z@])/.test(
     parsed.masked
   )
@@ -990,7 +997,9 @@ export function setSpacing(text: string, spacing: Spacing | null) {
     return insertLines(text, [`\\${MEMOIR_SPACING_COMMANDS[spacing]}`])
   }
   const command = `\\${SPACING_COMMANDS[spacing]}`
-  const setspace = parsed?.macros.find(macro => loads(macro, 'setspace'))
+  const setspace = parsed?.macros.find(
+    macro => !macro.conditional && loads(macro, 'setspace')
+  )
   if (setspace) return insertLines(text, [command], setspace)
   return insertLines(text, ['\\usepackage{setspace}', command])
 }

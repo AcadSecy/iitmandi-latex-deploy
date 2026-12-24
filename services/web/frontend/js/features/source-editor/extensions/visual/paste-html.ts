@@ -289,7 +289,7 @@ const processWhitespaceInBlocks = (documentElement: HTMLElement) => {
 const normaliseWhitespace = (documentElement: HTMLElement) => {
   const walker = document.createTreeWalker(
     documentElement,
-    NodeFilter.SHOW_TEXT,
+    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
     node =>
       isElementNode(node) && isFinishedText(node)
         ? NodeFilter.FILTER_REJECT
@@ -297,6 +297,7 @@ const normaliseWhitespace = (documentElement: HTMLElement) => {
   )
 
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!isTextNode(node)) continue
     const text = node.textContent
     if (text !== null) {
       if (/^\s+$/.test(text)) {
@@ -401,6 +402,38 @@ const protectUrlCharacters = (url: string) => {
   })
 }
 
+const isSingleBraceGroup = (text: string) => {
+  if (!text.startsWith('{') || !text.endsWith('}')) return false
+  let depth = 0
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]
+    if (char === '\\') {
+      i++
+    } else if (char === '{') {
+      depth++
+    } else if (char === '}') {
+      depth--
+      if (depth === 0) return i === text.length - 1
+    }
+  }
+  return false
+}
+
+const stripFormulaComments = (latex: string) =>
+  latex
+    .split('\n')
+    .map(line => {
+      for (let i = 0; i < line.length; i++) {
+        if (line[i] === '\\') {
+          i++
+        } else if (line[i] === '%') {
+          return line.slice(0, i)
+        }
+      }
+      return line
+    })
+    .join('\n')
+
 /**
  * A formula of KaTeX, MathJax or Wikipedia holds the same formula several
  * times, for the eye and for screen readers, and often the LaTeX it was
@@ -410,10 +443,12 @@ const processFormulas = (documentElement: HTMLElement) => {
   for (const source of documentElement.querySelectorAll(
     'annotation[encoding="application/x-tex"]'
   )) {
-    const latex = source.textContent
-      ?.trim()
-      .replace(/^\{\\(?:displaystyle|textstyle) ([^]*)\}$/, '$1')
-      // an empty line ends a formula with an error
+    const raw = source.textContent?.trim() ?? ''
+    const unwrapped = isSingleBraceGroup(raw)
+      ? raw.replace(/^\{\\(?:displaystyle|textstyle) ([^]*)\}$/, '$1')
+      : raw
+    // comments and empty lines break a formula once flattened onto one line
+    const latex = stripFormulaComments(unwrapped)
       .replace(/\s*\n\s*/g, ' ')
       .trim()
     const inline =
@@ -452,14 +487,20 @@ const splitFormattingAtBlocks = (documentElement: HTMLElement) => {
   )) {
     if (isBlockElement(element) && [...element.childNodes].some(isBreak)) {
       const { fontWeight, fontStyle } = element.style
-      if (!fontWeight && !fontStyle) continue
+      const isBold = fontWeight === 'bold' || parseInt(fontWeight) >= 700
+      const isItalic = fontStyle === 'italic'
+      if (!isBold && !isItalic) continue
       const formatting = document.createElement('span')
-      formatting.style.fontWeight = fontWeight
-      formatting.style.fontStyle = fontStyle
+      if (isBold) {
+        formatting.style.fontWeight = fontWeight
+        element.style.fontWeight = ''
+      }
+      if (isItalic) {
+        formatting.style.fontStyle = fontStyle
+        element.style.fontStyle = ''
+      }
       formatting.append(...element.childNodes)
       element.append(formatting)
-      element.style.fontWeight = ''
-      element.style.fontStyle = ''
     }
   }
 
@@ -468,7 +509,7 @@ const splitFormattingAtBlocks = (documentElement: HTMLElement) => {
     if (!isSplit) return
     let run: HTMLElement | null = null
     for (const child of [...element.childNodes]) {
-      if (child.nodeName === 'BR') {
+      if (child.nodeName === 'BR' || child.nodeName === 'PRE') {
         run = null
         element.before(child)
       } else if (isBlockElement(child)) {
@@ -845,17 +886,41 @@ const listNodeNames = ['OL', 'UL']
 // Characters to put around \\verb, the first that is not in the code is used
 const verbDelimiters = ['|', '!', '+', '/', '"', '=', '@']
 
+const verbDelimiter = (code: string) =>
+  /[\r\n]/.test(code)
+    ? undefined
+    : verbDelimiters.find(char => !code.includes(char))
+
 const inlineCode = (element: HTMLElement) => {
-  const code = element.textContent ?? ''
-  const delimiter = verbDelimiters.find(char => !code.includes(char)) ?? '|'
+  const delimiter = verbDelimiter(element.textContent ?? '')!
   return { start: `\\verb${delimiter}`, end: delimiter }
 }
 
 // \\verb can't be used in the argument of another command
-const isInsideArgument = (element: HTMLElement) =>
-  !!element.parentElement?.closest(
-    'a,b,caption,em,h1,h2,h3,h4,h5,h6,i,strong,sub,sup,[style*="font-weight"],[style*="font-style"],[colspan],[rowspan]'
-  )
+const isInsideArgument = (element: HTMLElement) => {
+  if (
+    element.parentElement?.closest(
+      'a,b,caption,em,h1,h2,h3,h4,h5,h6,i,strong,sub,sup,[style*="font-weight"],[style*="font-style"],[colspan],[rowspan]'
+    )
+  ) {
+    return true
+  }
+  for (
+    let ancestor = element.parentElement;
+    ancestor;
+    ancestor = ancestor.parentElement
+  ) {
+    const { verticalAlign } = ancestor.style
+    if (verticalAlign === 'super' || verticalAlign === 'sub') {
+      return true
+    }
+  }
+  return false
+}
+
+const useTexttt = (element: HTMLElement) =>
+  isInsideArgument(element) ||
+  verbDelimiter(element.textContent ?? '') === undefined
 
 /** An optional argument is read after \\item and \\\\, unless a group is first */
 const protectStart = (element: HTMLElement) =>
@@ -935,10 +1000,12 @@ const selectors = [
   }),
   createSelector({
     selector: 'a',
-    // a link to a place in the page it was copied from leads nowhere
+    // a link to a place in the page it was copied from leads nowhere, and
+    // code/verbatim blocks cannot contain \href
     match: element =>
       !!element.href &&
       !element.getAttribute('href')?.startsWith('#') &&
+      !element.closest('code,pre') &&
       hasContent(element),
     start: (element: HTMLAnchorElement) => {
       const url = protectUrlCharacters(element.href)
@@ -984,9 +1051,14 @@ const selectors = [
   }),
   createSelector({
     selector: 'code',
-    match: element => isInsideArgument(element) && hasContent(element),
+    match: element =>
+      element.parentElement?.nodeName !== 'PRE' &&
+      useTexttt(element) &&
+      hasContent(element),
     start: element => {
-      element.textContent = escapeLatex(element.textContent ?? '')
+      element.dataset.olTexttt = 'true'
+      const text = (element.textContent ?? '').replace(/\s*\n\s*/g, ' ')
+      element.textContent = escapeLatex(text)
       return '\\texttt{'
     },
     end: () => '}',
@@ -995,7 +1067,8 @@ const selectors = [
     selector: 'code',
     match: element =>
       element.parentElement?.nodeName !== 'PRE' &&
-      !isInsideArgument(element) &&
+      !element.dataset.olTexttt &&
+      !useTexttt(element) &&
       hasContent(element),
     start: element => inlineCode(element).start,
     end: element => inlineCode(element).end,
@@ -1124,8 +1197,13 @@ const selectors = [
         return false
       }
 
-      // inside lists and tables, must precede another paragraph
-      if (element.closest('li') || element.closest('table')) {
+      // inside tables, a cell holds one paragraph
+      if (element.closest('table')) {
+        return false
+      }
+
+      // inside lists, must precede another paragraph
+      if (element.closest('li')) {
         return element.nextElementSibling?.nodeName === 'P'
       }
 

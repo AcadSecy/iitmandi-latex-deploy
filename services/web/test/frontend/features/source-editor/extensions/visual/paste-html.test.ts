@@ -45,6 +45,7 @@ describe('pasted HTML as LaTeX', function () {
       )?.[1]
     expect(cell('one<br>two')).to.equal('one two')
     expect(cell('<div>one</div><div>two</div>')).to.equal('one two')
+    expect(cell('<p>one</p><p>two</p>')).to.equal('one two')
     expect(cell('<ul><li>one</li><li>two</li></ul>')).to.match(
       /^ *• one • two *$/
     )
@@ -72,6 +73,53 @@ describe('pasted HTML as LaTeX', function () {
     expect(convert('<pre>@article{a,\n  title={B}\n}</pre>')).to.equal(
       undefined
     )
+    // code blocks keep their newlines and are not wrapped in \texttt or \textbf
+    expect(convert('<p>intro</p><pre><code>foo\nbar</code></pre>')).to.equal(
+      'intro\n\n\\begin{verbatim}\nfoo\nbar\n\\end{verbatim}'
+    )
+    expect(
+      convert(
+        '<p>intro</p><b><pre style="font-family: monospace">line1\nline2</pre></b>'
+      )
+    ).to.equal('intro\n\n\\begin{verbatim}\nline1\nline2\n\\end{verbatim}')
+    expect(
+      convert(
+        '<p>intro</p><div style="font-weight: bold"><pre><code>a_b</code></pre></div>'
+      )
+    ).to.equal('intro\n\n\\begin{verbatim}\na_b\n\\end{verbatim}')
+    expect(
+      convert('<p>intro</p><h2><pre><code>a_b</code></pre></h2>')
+    ).to.equal(
+      'intro\n\n\\subsection{\n\n\\begin{verbatim}\na_b\n\\end{verbatim}\n\n}'
+    )
+    // inline code in styled super/sub, with a newline, or with every \verb delimiter
+    expect(
+      convert(
+        '<p>a <span style="vertical-align: super"><code>x_1</code></span></p>'
+      )
+    ).to.equal('a \\textsuperscript{\\texttt{x\\_1}}')
+    expect(
+      convert(
+        '<p>a <span style="vertical-align: sub"><code>x_1</code></span></p>'
+      )
+    ).to.equal('a \\textsubscript{\\texttt{x\\_1}}')
+    expect(convert('<p>a <code>foo\nbar</code> b</p>')).to.equal(
+      'a \\texttt{foo bar} b'
+    )
+    expect(convert('<p>a <code>x|!+/"=@y</code> b</p>')).to.equal(
+      'a \\texttt{x\\textbar{}!+/"=@y} b'
+    )
+    expect(
+      convert('<h2>Use <code><a href="https://example.com">a_b</a></code></h2>')
+    ).to.equal('\\subsection{Use \\texttt{a\\_b}}')
+  })
+
+  it('ignores normal font weight and style when splitting blocks', function () {
+    expect(
+      convert(
+        '<div style="font-weight: 400; font-style: normal"><p>one</p><p>two</p></div>'
+      )
+    ).to.equal('one\n\ntwo')
   })
 
   it('drops links to a place in the page they were copied from', function () {
@@ -98,5 +146,15 @@ describe('pasted HTML as LaTeX', function () {
         `<p>is <span class="mwe-math-element"><span style="display: none">${mathml('{\\displaystyle E=mc^{2}}')}</span><img src="e.svg" alt="E"></span></p>`
       )
     ).to.equal('is \\(E=mc^{2}\\)')
+    expect(
+      convert(
+        `<p><span class="mwe-math-element">${mathml('{\\displaystyle a} + {\\displaystyle b}')}</span></p>`
+      )
+    ).to.equal('\\({\\displaystyle a} + {\\displaystyle b}\\)')
+    expect(
+      convert(
+        `<p><span class="katex">${mathml('x % note\n+ y + 50\\%')}</span></p>`
+      )
+    ).to.equal('\\(x + y + 50\\%\\)')
   })
 })

@@ -1,3 +1,4 @@
+import express from 'express'
 import { describe, expect, it, vi } from 'vitest'
 import {
   InvalidParamsError,
@@ -16,12 +17,11 @@ async function handle(ErrorClass, { method = 'GET', accept }) {
   const res = { status: vi.fn(() => res), json: vi.fn(() => res) }
   const next = vi.fn()
   const err = new ErrorClass(error)
-  ErrorController.handlePageValidationError(
-    err,
-    { method, headers: { accept } },
-    res,
-    next
-  )
+  const req = Object.assign(Object.create(express.request), {
+    method,
+    headers: accept === undefined ? {} : { accept },
+  })
+  ErrorController.handlePageValidationError(err, req, res, next)
   return { err, res, next }
 }
 
@@ -44,6 +44,8 @@ describe('A request with a wrong or missing value', function () {
 
   for (const [who, request] of [
     ['a script that asks for JSON', { accept: 'application/json' }],
+    ['a script that prefers JSON over HTML', { accept: 'application/json, text/html;q=0.1' }],
+    ['a script that refuses HTML', { accept: 'text/html;q=0' }],
     ['a script that takes anything', { accept: '*/*' }],
     ['a script that names nothing', {}],
     ['a form or an upload', { method: 'POST', accept: BROWSER }],

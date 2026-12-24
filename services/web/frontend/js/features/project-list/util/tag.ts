@@ -43,8 +43,9 @@ export function getTagNameError(
   if (name.length > MAX_TAG_LENGTH) {
     return t('tag_name_cannot_exceed_characters', { maxLength: MAX_TAG_LENGTH })
   }
-  if (tags.some(other => other._id !== tag?._id && other.name === name)) {
-    return t('tag_name_is_already_used', { tagName: name })
+  const duplicate = findDuplicateTag(tags, name, tag?._id)
+  if (duplicate) {
+    return t('tag_name_is_already_used', { tagName: duplicate.name || name })
   }
   return undefined
 }

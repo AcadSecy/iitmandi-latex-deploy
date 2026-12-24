@@ -266,6 +266,12 @@ describe('CollaboratorsInviteHandler', function () {
         ])
       })
 
+      it('should not remove other invites when email is missing', async function (ctx) {
+        ctx.email = undefined
+        await ctx.call()
+        expect(ctx.ProjectInvite.find).not.to.have.been.called
+      })
+
       it('should have called ProjectInvite.save', async function (ctx) {
         await ctx.call()
         ctx.ProjectInvite.prototype.save.callCount.should.equal(1)

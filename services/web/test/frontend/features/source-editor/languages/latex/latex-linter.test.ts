@@ -855,5 +855,55 @@ describe('LatexLinter', function () {
       const { errors } = Parse('\\begin{lstlisting}\na = {}')
       assert.equal(errors.length, 1)
     })
+
+    it('should accept \\newenvironment and \\NewDocumentEnvironment wrapping \\begin{verbatim}', function () {
+      assert.deepEqual(
+        Parse(
+          '\\newenvironment{out}{\\begin{verbatim}}{\\end{verbatim}}\n\\begin{out}\n$ {\n\\end{out}'
+        ).errors,
+        []
+      )
+      assert.deepEqual(
+        Parse(
+          '\\NewDocumentEnvironment{out}{}{\\begin{verbatim}}{\\end{verbatim}}\n\\begin{out}\n$ {\n\\end{out}'
+        ).errors,
+        []
+      )
+    })
+
+    it('should not treat \\end{document} inside a definition as the end of the document', function () {
+      const text =
+        '\\newcommand{\\stopnow}{\\end{document}}\n\\begin{document}\na_b\n\\end{document}'
+      const { errors } = Parse(text)
+      assert.equal(errors.length, 1)
+      assert.equal(errors[0].startPos, text.indexOf('_'))
+    })
+
+    it('should ignore a commented-out \\ExplSyntaxOff', function () {
+      const text =
+        '\\ExplSyntaxOn\n% \\ExplSyntaxOff\n\\tl_new:N \\l_my_tl\n\\ExplSyntaxOff\na'
+      assert.deepEqual(Parse(text).errors, [])
+    })
+
+    it('should still check text after \\lstinline or \\mintinline delimited by %', function () {
+      for (const snippet of [
+        '\\lstinline%a_b% c_d',
+        '\\mintinline{python}%a_b% c_d',
+      ]) {
+        const { errors } = Parse(snippet)
+        assert.equal(errors.length, 1, snippet)
+        assert.equal(errors[0].startPos, snippet.lastIndexOf('_'), snippet)
+      }
+    })
+
+    it('should ignore a commented-out underscore package or verbatim definition', function () {
+      assert.equal(Parse('% \\usepackage{underscore}\na_b').errors.length, 1)
+      assert.equal(
+        Parse(
+          '% \\lstnewenvironment{center}{}{}\n\\begin{center}a_b\\end{center}'
+        ).errors.length,
+        1
+      )
+    })
   })
 })

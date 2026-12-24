@@ -1,6 +1,7 @@
 import {
   EditorState,
   MapMode,
+  Range,
   RangeSet,
   RangeValue,
   StateEffect,
@@ -93,6 +94,9 @@ class HighlightRangeValue extends RangeValue {
 
 const placeHighlight = (highlight: Highlight, doc: Text) => {
   const { row, column } = highlight.cursor
+  if (!Number.isFinite(row) || !Number.isFinite(column) || column < 0) {
+    return null
+  }
   const pos = findValidPosition(doc, row + 1, column)
   const line = doc.lineAt(pos)
   const isPlaced = line.number === row + 1 && pos - line.from === column
@@ -119,9 +123,18 @@ const placeEarlyHighlights = (
   if (early.length === 0) {
     return highlights
   }
+  const add: Range<HighlightRangeValue>[] = []
+  for (const value of early) {
+    try {
+      const range = placeHighlight(value.highlight, doc)
+      if (range) add.push(range)
+    } catch (error) {
+      debugConsole.debug('invalid highlight position', error)
+    }
+  }
   return highlights.update({
     filter: (from, to, value) => !isEarly(from, value),
-    add: early.map(value => placeHighlight(value.highlight, doc)),
+    add,
     sort: true,
   })
 }
@@ -139,7 +152,8 @@ const cursorHighlightsState = StateField.define<RangeSet<HighlightRangeValue>>({
           // NOTE: other highlight types could be handled here
           if ('cursor' in highlight) {
             try {
-              highlightRanges.push(placeHighlight(highlight, tr.newDoc))
+              const range = placeHighlight(highlight, tr.newDoc)
+              if (range) highlightRanges.push(range)
             } catch (error) {
               // ignore invalid highlights
               debugConsole.debug('invalid highlight position', error)

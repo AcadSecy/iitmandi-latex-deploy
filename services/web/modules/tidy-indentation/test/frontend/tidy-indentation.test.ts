@@ -201,6 +201,43 @@ describe('tidyIndentation', function () {
     expect(tidy(text)).to.include('\n    x\n')
   })
 
+  it('keeps verbatim environments defined with \\begin{verbatim} or bare \\verbatim', function () {
+    for (const def of [
+      '\\newenvironment{out}{\\begin{verbatim}}{\\end{verbatim}}',
+      '\\newenvironment{out}{\\verbatim}{\\endverbatim}',
+    ]) {
+      const text = [def, '\\begin{out}', ' $ ls {', '\\end{out}'].join('\n')
+      expect(tidy(text)).to.equal(text)
+    }
+  })
+
+  it('does not unmask definitions inside comments or \\iffalse', function () {
+    const text = [
+      '\\begin{comment}',
+      '\\NewDocumentEnvironment{foo}{m}{\\begin{quote} $ #1}{\\end{quote}}',
+      '\\end{comment}',
+      '\\iffalse',
+      '\\NewDocumentEnvironment{bar}{m}{\\begin{quote} $ #1}{\\end{quote}}',
+      '\\fi',
+      '\\begin{quote}',
+      'x',
+      '\\end{quote}',
+    ].join('\n')
+    expect(tidy(text)).to.equal(text.replace('\nx\n', '\n    x\n'))
+  })
+
+  it('does not treat \\end{document} inside a definition as the end of the document', function () {
+    const text = [
+      '\\newcommand{\\stopnow}{\\end{document}}',
+      '\\begin{document}',
+      '\\begin{quote}',
+      'x',
+      '\\end{quote}',
+      '\\end{document}',
+    ].join('\n')
+    expect(tidy(text)).to.equal(text.replace('\nx\n', '\n    x\n'))
+  })
+
   it('tidies a file where the parser misses arguments it expected', function () {
     expect(
       tidy('\\begin{center}\n\\setlength\\parskip{6pt}\n\\end{center}')

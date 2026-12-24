@@ -28,20 +28,19 @@ type FilterMap = {
 }
 
 const filters: FilterMap = {
-  owned: (project) =>
+  owned: project =>
     project.deleted === false &&
     project.trashed === false &&
     project.owner != null,
 
-  trashed: (project) =>
+  trashed: project =>
     project.deleted === false &&
     project.trashed === true &&
     project.owner != null,
 
-  deleted: (project) =>
-    project.deleted === true,
+  deleted: project => project.deleted === true,
 
-  inactive: (project) =>
+  inactive: project =>
     project.deleted === false &&
     project.trashed === false &&
     project.inactive === true,
@@ -71,8 +70,8 @@ export type ProjectListContextValue = {
   currentPage: number
   setCurrentPage: React.Dispatch<React.SetStateAction<number>>
   totalPages: number
-  projectsPerPage: number,
-  setProjectsPerPage: React.Dispatch<React.SetStateAction<number>>,
+  projectsPerPage: number
+  setProjectsPerPage: React.Dispatch<React.SetStateAction<number>>
 }
 
 export const ProjectListContext = createContext<
@@ -84,10 +83,15 @@ type ProjectListProviderProps = {
   children: ReactNode
 }
 
-export function ProjectListProvider({ projectsOwnerId, children }: ProjectListProviderProps) {
+export function ProjectListProvider({
+  projectsOwnerId,
+  children,
+}: ProjectListProviderProps) {
   const { getUserById } = useUserIdentityContext()
 
-  const prefetchedProjectsBlob = projectsOwnerId ? null : getMeta('ol-prefetchedProjectsBlob')
+  const prefetchedProjectsBlob = projectsOwnerId
+    ? null
+    : getMeta('ol-prefetchedProjectsBlob')
   const [loadedProjects, setLoadedProjects] = useState<Project[]>(
     prefetchedProjectsBlob?.projects ?? []
   )
@@ -110,32 +114,33 @@ export function ProjectListProvider({ projectsOwnerId, children }: ProjectListPr
   })
 
   const [searchText, setSearchTextState] = useState('')
+  const searchTextRef = useRef(searchText)
   const lastNonSearchPageRef = useRef(1)
   const isSearchingRef = useRef(false)
 
   const [currentPage, setCurrentPage] = useState(1)
 
   const setSearchText: React.Dispatch<React.SetStateAction<string>> = value => {
-    setSearchTextState(prev => {
-      const nextValue =
-        typeof value === 'function' ? value(prev) : value
+    const prev = searchTextRef.current
+    const nextValue = typeof value === 'function' ? value(prev) : value
+    searchTextRef.current = nextValue
 
-      const wasSearching = isSearchingRef.current
-      const willSearch = nextValue.length > 0
+    const wasSearching = isSearchingRef.current
+    const nextTrimmed = nextValue.trim()
+    const willSearch = nextTrimmed.length > 0
 
-      if (!wasSearching && willSearch) {
-        lastNonSearchPageRef.current = currentPage
-        isSearchingRef.current = true
-        setCurrentPage(1)
-      } else if (wasSearching && !willSearch) {
-        isSearchingRef.current = false
-        setCurrentPage(lastNonSearchPageRef.current)
-      } else if (nextValue !== prev) {
-        setCurrentPage(1)
-      }
+    if (!wasSearching && willSearch) {
+      lastNonSearchPageRef.current = currentPage
+      isSearchingRef.current = true
+      setCurrentPage(1)
+    } else if (wasSearching && !willSearch) {
+      isSearchingRef.current = false
+      setCurrentPage(lastNonSearchPageRef.current)
+    } else if (nextTrimmed !== prev.trim()) {
+      setCurrentPage(1)
+    }
 
-      return nextValue
-    })
+    setSearchTextState(nextValue)
   }
 
   const {
@@ -154,7 +159,9 @@ export function ProjectListProvider({ projectsOwnerId, children }: ProjectListPr
     if (prefetchedProjectsBlob) return
 
     setLoadProgress(40)
-    runAsync(getProjects({ userId: projectsOwnerId, by: 'lastUpdated', order: 'desc' }))
+    runAsync(
+      getProjects({ userId: projectsOwnerId, by: 'lastUpdated', order: 'desc' })
+    )
       .then(data => {
         setLoadedProjects(data.projects)
         setTotalProjectsCount(data.totalSize)
@@ -182,9 +189,7 @@ export function ProjectListProvider({ projectsOwnerId, children }: ProjectListPr
         }
       }
 
-      return typeof predicate === 'function'
-        ? predicate(project)
-        : true
+      return typeof predicate === 'function' ? predicate(project) : true
     })
   }, [sortedProjects, searchText, filter])
 
@@ -266,25 +271,22 @@ export function ProjectListProvider({ projectsOwnerId, children }: ProjectListPr
     [visibleProjects]
   )
 
-  const selectFilter = useCallback(
-    (filter: Filter) => {
-      setFilter(filter)
-      // Also those on other pages, which would be chosen again on returning
-      setSelectedProjectIds(new Set())
-      setCurrentPage(1)
+  const selectFilter = useCallback((filter: Filter) => {
+    setFilter(filter)
+    // Also those on other pages, which would be chosen again on returning
+    setSelectedProjectIds(new Set())
+    setCurrentPage(1)
 
-      setSort(prev => {
-        if (filter === 'deleted' && prev.by === 'lastUpdated') {
-          return { ...prev, by: 'deletedAt' }
-        }
-        if (filter !== 'deleted' && prev.by === 'deletedAt') {
-          return { ...prev, by: 'lastUpdated' }
-        }
-        return prev
-      })
-    },
-    []
-  )
+    setSort(prev => {
+      if (filter === 'deleted' && prev.by === 'lastUpdated') {
+        return { ...prev, by: 'deletedAt' }
+      }
+      if (filter !== 'deleted' && prev.by === 'deletedAt') {
+        return { ...prev, by: 'lastUpdated' }
+      }
+      return prev
+    })
+  }, [])
 
   const updateProjectViewData = useCallback((newProjectData: Project) => {
     setLoadedProjects(loadedProjects => {
@@ -326,7 +328,7 @@ export function ProjectListProvider({ projectsOwnerId, children }: ProjectListPr
       setCurrentPage,
       totalPages,
       projectsPerPage,
-      setProjectsPerPage
+      setProjectsPerPage,
     }),
     [
       error,
@@ -353,7 +355,7 @@ export function ProjectListProvider({ projectsOwnerId, children }: ProjectListPr
       setCurrentPage,
       totalPages,
       projectsPerPage,
-      setProjectsPerPage
+      setProjectsPerPage,
     ]
   )
 

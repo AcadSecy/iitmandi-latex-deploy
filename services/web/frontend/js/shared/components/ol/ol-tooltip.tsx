@@ -69,14 +69,16 @@ function OLTooltip({
       if (e.key === 'Tab') {
         dismissedRef.current = false
       } else if (e.key === 'Escape') {
-        dismissedRef.current = true
+        if (overlayProps?.trigger !== 'click') {
+          dismissedRef.current = true
+        }
         if (show) {
           setShow(false)
           e.stopPropagation()
         }
       }
     },
-    [show, setShow]
+    [show, overlayProps?.trigger]
   )
 
   useEffect(() => {

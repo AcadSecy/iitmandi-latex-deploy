@@ -58,4 +58,12 @@ describe('CodeMirror collaborator cursors', function () {
     const state = remote(start([cursor(1, 1)]), OLD.length, OLD.length, 'x')
     expect(cursorHighlightPositions(state)).to.deep.equal([5])
   })
+
+  it('ignores malformed cursors when later remote edits add lines', function () {
+    let state = start([cursor(10, Number.NaN), cursor(10, -3), cursor(0, 1)])
+    state = remote(state, 0, 0, '1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n')
+    expect(cursorHighlightPositions(state)).to.deep.equal([1])
+    state = type(state, 'x')
+    expect(state.doc.toString().startsWith('x1\n')).to.be.true
+  })
 })

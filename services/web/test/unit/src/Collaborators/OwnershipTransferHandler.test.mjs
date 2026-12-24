@@ -433,6 +433,9 @@ describe('OwnershipTransferHandler', function () {
         .have.been.called
       expect(ctx.CollaboratorsHandler.promises.addUserIdToProject).not.to.have
         .been.called
+      expect(ctx.ProjectAuditLogHandler.promises.addEntry).not.to.have.been
+        .called
+      expect(ctx.recordEventForUserInBackground).not.to.have.been.called
     })
 
     it("should remove the user from the project's collaborators", async function (ctx) {

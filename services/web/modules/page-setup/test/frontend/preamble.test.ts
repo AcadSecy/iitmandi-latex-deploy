@@ -582,6 +582,43 @@ describe('Page setup preamble', function () {
       expect(after).to.equal(doc('\\documentclass{memoir}\n\\DoubleSpacing'))
       expect(readPageSetup(after)!.setup.spacing).to.equal('double')
     })
+
+    it('is not confused by \\let aliasing a conditional', function () {
+      const preamble =
+        '\\documentclass{article}\n\\let\\ifdraft\\iftrue\n\\ifPDFTeX\n  \\usepackage{graphicx}\n\\fi'
+      expect(ensurePackage(doc(preamble), 'graphicx')).to.equal(
+        doc(`${preamble}\n\\usepackage{graphicx}`)
+      )
+      expect(applyPageSetup(doc(preamble), { margin: '2cm' })).to.equal(
+        doc(`${preamble}\n\\usepackage{geometry}\n\\geometry{margin=2cm}`)
+      )
+    })
+
+    it('loads setspace and geometry unconditionally when only a conditional loads them', function () {
+      const setspacePreamble =
+        '\\documentclass{article}\n\\ifdefined\\draft\n  \\usepackage{setspace}\n\\fi'
+      expect(
+        applyPageSetup(doc(setspacePreamble), { spacing: 'double' })
+      ).to.equal(
+        doc(`${setspacePreamble}\n\\usepackage{setspace}\n\\doublespacing`)
+      )
+      const geometryPreamble =
+        '\\documentclass{article}\n\\ifdefined\\draft\n  \\usepackage{geometry}\n\\fi'
+      expect(applyPageSetup(doc(geometryPreamble), { margin: '2cm' })).to.equal(
+        doc(
+          `${geometryPreamble}\n\\usepackage{geometry}\n\\geometry{margin=2cm}`
+        )
+      )
+      const geometryOptPreamble =
+        '\\documentclass{article}\n\\ifdefined\\draft\n  \\usepackage[margin=1in]{geometry}\n\\fi'
+      expect(
+        applyPageSetup(doc(geometryOptPreamble), { margin: '2cm' })
+      ).to.equal(
+        doc(
+          '\\documentclass{article}\n\\ifdefined\\draft\n  \\usepackage{geometry}\n\\fi\n\\usepackage{geometry}\n\\geometry{margin=2cm}'
+        )
+      )
+    })
   })
 
   describe('ensurePackage', function () {

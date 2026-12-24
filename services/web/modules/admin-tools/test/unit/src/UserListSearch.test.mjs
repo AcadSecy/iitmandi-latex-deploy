@@ -48,15 +48,19 @@ describe('The list of people for admins', function () {
         db: {},
       })
     }
+    ctx.people = PEOPLE
+    ctx.deletedPeople = []
     mock('Features/User/UserGetter', {
       default: {
         promises: {
           getUsers: async () =>
-            PEOPLE.map((person, i) => ({ _id: `user-${i}`, ...person })),
+            ctx.people.map((person, i) => ({ _id: `user-${i}`, ...person })),
         },
       },
     })
-    mock('models/DeletedUser', { DeletedUser: { aggregate: async () => [] } })
+    mock('models/DeletedUser', {
+      DeletedUser: { aggregate: async () => ctx.deletedPeople },
+    })
     const Controller = (await import(modulePath)).default
     ctx.list = async body => {
       const res = { json: vi.fn() }
@@ -92,5 +96,33 @@ describe('The list of people for admins', function () {
     expect(
       await ctx.list({ sort: { by: 'name', order: 'desc' } })
     ).to.deep.equal([...byName].reverse())
+  })
+
+  it('finds a person by their full name and ignores spaces around the search', async function (ctx) {
+    expect(await ctx.list({ filters: { search: ' Asha Devi ' } })).to.deep.equal([
+      'asha@example.com',
+    ])
+  })
+
+  it('treats a search of only spaces as no search', async function (ctx) {
+    ctx.deletedPeople = [
+      { _id: 'deleted-1', email: 'gone@example.com', deletedAt: new Date() },
+    ]
+    expect(await ctx.list({ filters: { search: '   ' } })).to.have.length(5)
+  })
+
+  it('sorts people whose name is an empty string last when ascending', async function (ctx) {
+    ctx.people = [
+      { email: 'empty@example.com', first_name: '', last_name: '' },
+      { email: 'asha@example.com', first_name: 'Asha', last_name: 'Devi' },
+      { email: 'bala@example.com', first_name: 'Bala', last_name: 'Rao' },
+    ]
+    expect(
+      await ctx.list({ sort: { by: 'name', order: 'asc' } })
+    ).to.deep.equal([
+      'asha@example.com',
+      'bala@example.com',
+      'empty@example.com',
+    ])
   })
 })

@@ -248,4 +248,50 @@ describe('handleLogFiles integration (#23 and #35)', function () {
     })
     expect(result.logEntries.all[0].line).to.equal(2)
   })
+
+  it('reports missing .bib files from output.stdout while skipping a stale output.blg', async function () {
+    fetchMock.get(
+      'https://www.test-overleaf.com/output.log',
+      new Response('This is pdfTeX\n(./main.tex\n[1]\n)\n')
+    )
+    fetchMock.get(
+      'https://www.test-overleaf.com/output.stdout',
+      new Response(
+        [
+          'Latexmk: Found bibliography file(s):',
+          '  missing.bib',
+          'Bib file(s) not found in search path:',
+          '  missing.bib',
+        ].join('\n')
+      )
+    )
+    fetchMock.get(
+      'https://www.test-overleaf.com/output.blg',
+      new Response(BIBTEX_BLG_WITH_ERROR)
+    )
+
+    const outputFiles = new Map([
+      [
+        'output.log',
+        { path: 'output.log', url: '/output.log', type: 'log' } as any,
+      ],
+      [
+        'output.stdout',
+        { path: 'output.stdout', url: '/output.stdout', type: 'stdout' } as any,
+      ],
+      ['output.blg', makeFile('output.blg')],
+    ])
+
+    const result = await handleLogFiles(
+      outputFiles,
+      {} as any,
+      new AbortController().signal
+    )
+
+    expect(result.logEntries.errors).to.have.length(1)
+    expect(result.logEntries.errors[0].message).to.include('missing.bib')
+    expect(
+      fetchMock.callHistory.calls('https://www.test-overleaf.com/output.blg')
+    ).to.have.length(0)
+  })
 })

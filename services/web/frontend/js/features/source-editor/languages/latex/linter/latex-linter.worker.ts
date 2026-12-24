@@ -1,4 +1,8 @@
-import { maskColumnMaths, maskLiteralText } from '../mask-literal-text'
+import {
+  maskColumnMaths,
+  maskLiteralText,
+  stripComments,
+} from '../mask-literal-text'
 import { LintError } from './errors-to-diagnostics'
 
 type ControlSymbolToken = [
@@ -2303,7 +2307,7 @@ function readableText(text: string) {
   // this package allows _ in text
   if (
     /\\usepackage\s*(\[[^\]]*\]\s*)?\{([^{}]*,)?\s*underscore\s*[,}]/.test(
-      result
+      stripComments(result)
     )
   ) {
     result = result.replace(/_/g, 'x')

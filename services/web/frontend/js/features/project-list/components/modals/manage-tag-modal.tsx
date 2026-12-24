@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   FetchError,
@@ -11,11 +11,7 @@ import useSelectColor from '../../hooks/use-select-color'
 import { deleteTag, editTag } from '../../util/api'
 import { findTagFocusTarget, scheduleFocus } from '../../util/focus'
 import { Tag } from '../../../../../../app/src/Features/Tags/types'
-<<<<<<< HEAD
-import { findDuplicateTag, getTagColor, MAX_TAG_LENGTH } from '../../util/tag'
-=======
 import { getTagColor, getTagNameError } from '../../util/tag'
->>>>>>> public/f/lists-tags-and-invites
 import { ColorPicker } from '../color-picker/color-picker'
 import { debugConsole } from '@/utils/debugging'
 import {
@@ -55,6 +51,7 @@ export function ManageTagModal({
   const { isLoading: isUpdateLoading, runAsync: runEditAsync } = useAsync()
   const [newTagName, setNewTagName] = useState('')
   const [serverError, setServerError] = useState<string>()
+  const inFlightRef = useRef(false)
   const { selectedColor } = useSelectColor(getTagColor(tag))
   const themed = useFeatureFlag('themed-modals')
 
@@ -64,23 +61,15 @@ export function ManageTagModal({
   }, [tag])
 
   const trimmedName = newTagName.trim()
-  const validationError = useMemo(() => {
-    if (trimmedName.length > MAX_TAG_LENGTH) {
-      return t('tag_name_cannot_exceed_characters', {
-        maxLength: MAX_TAG_LENGTH,
-      })
-    }
-    const duplicate = findDuplicateTag(tags, trimmedName, tag?._id)
-    if (duplicate) {
-      return t('tag_name_is_already_used', {
-        tagName: duplicate.name || trimmedName,
-      })
-    }
-    return undefined
-  }, [trimmedName, tags, tag?._id, t])
-
+  const validationError = getTagNameError(t, tags, newTagName, tag)
   const isUnchanged =
     trimmedName === tag?.name && selectedColor === getTagColor(tag)
+  const canSubmit =
+    !isUpdateLoading &&
+    !isDeleteLoading &&
+    Boolean(trimmedName) &&
+    !isUnchanged &&
+    !validationError
 
   const handleClose = useCallback(() => {
     const tagId = tag?._id
@@ -92,6 +81,10 @@ export function ManageTagModal({
 
   const runDeleteTag = useCallback(
     (tagId: string) => {
+      if (isUpdateLoading || isDeleteLoading || inFlightRef.current) {
+        return
+      }
+      inFlightRef.current = true
       setServerError(undefined)
       runDeleteAsync(deleteTag(tagId))
         .then(() => {
@@ -107,37 +100,19 @@ export function ManageTagModal({
           debugConsole.error(err)
           setServerError(t('generic_something_went_wrong'))
         })
+        .finally(() => {
+          inFlightRef.current = false
+        })
     },
-    [runDeleteAsync, onDelete, t]
+    [isUpdateLoading, isDeleteLoading, runDeleteAsync, onDelete, t]
   )
-
-  const validationError = getTagNameError(t, tags, newTagName, tag)
-  const canSubmit =
-    !isUpdateLoading &&
-    !isDeleteLoading &&
-    Boolean(newTagName?.trim()) &&
-    !(newTagName === tag?.name && selectedColor === getTagColor(tag)) &&
-    !validationError
 
   const runUpdateTag = useCallback(
     (tagId: string) => {
-<<<<<<< HEAD
-      if (
-        isUpdateLoading ||
-        isDeleteLoading ||
-        !trimmedName ||
-        validationError ||
-        isUnchanged
-      ) {
+      if (!canSubmit || inFlightRef.current) {
         return
-=======
-      if (newTagName && canSubmit) {
-        const name = newTagName.trim()
-        runEditAsync(editTag(tagId, name, selectedColor))
-          .then(() => onEdit(tagId, name, selectedColor))
-          .catch(debugConsole.error)
->>>>>>> public/f/lists-tags-and-invites
       }
+      inFlightRef.current = true
       setServerError(undefined)
       runEditAsync(editTag(tagId, trimmedName, selectedColor))
         .then(() => {
@@ -155,22 +130,11 @@ export function ManageTagModal({
             setServerError(t('generic_something_went_wrong'))
           }
         })
+        .finally(() => {
+          inFlightRef.current = false
+        })
     },
-<<<<<<< HEAD
-    [
-      isUpdateLoading,
-      isDeleteLoading,
-      trimmedName,
-      validationError,
-      isUnchanged,
-      runEditAsync,
-      selectedColor,
-      onEdit,
-      t,
-    ]
-=======
-    [runEditAsync, newTagName, canSubmit, selectedColor, onEdit]
->>>>>>> public/f/lists-tags-and-invites
+    [canSubmit, trimmedName, runEditAsync, selectedColor, onEdit, t]
   )
 
   const handleSubmit = useCallback(
@@ -229,16 +193,8 @@ export function ManageTagModal({
         {validationError && (
           <Notification type="error" content={validationError} />
         )}
-<<<<<<< HEAD
         {!validationError && serverError && (
           <Notification type="error" content={serverError} />
-=======
-        {(isDeleteError || isRenameError) && (
-          <Notification
-            type="error"
-            content={t('generic_something_went_wrong')}
-          />
->>>>>>> public/f/lists-tags-and-invites
         )}
       </OLModalBody>
 
@@ -263,17 +219,7 @@ export function ManageTagModal({
         <OLButton
           variant="primary"
           onClick={() => runUpdateTag(tag._id)}
-<<<<<<< HEAD
-          disabled={Boolean(
-            isUpdateLoading ||
-            isDeleteLoading ||
-            !trimmedName ||
-            isUnchanged ||
-            validationError
-          )}
-=======
           disabled={!canSubmit}
->>>>>>> public/f/lists-tags-and-invites
           isLoading={isUpdateLoading}
           loadingLabel={t('saving')}
         >

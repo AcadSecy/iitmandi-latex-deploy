@@ -1,8 +1,4 @@
-<<<<<<< HEAD
-import { useCallback, useEffect, useMemo, useState } from 'react'
-=======
-import { useCallback, useState } from 'react'
->>>>>>> public/f/lists-tags-and-invites
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Tag } from '../../../../../../app/src/Features/Tags/types'
 import {
@@ -14,11 +10,7 @@ import { useProjectListContext } from '../../context/project-list-context'
 import { useRefWithAutoFocus } from '../../../../shared/hooks/use-ref-with-auto-focus'
 import useSelectColor from '../../hooks/use-select-color'
 import { createTag } from '../../util/api'
-<<<<<<< HEAD
-import { findDuplicateTag, MAX_TAG_LENGTH } from '../../util/tag'
-=======
 import { getTagNameError } from '../../util/tag'
->>>>>>> public/f/lists-tags-and-invites
 import { ColorPicker } from '../color-picker/color-picker'
 import { debugConsole } from '@/utils/debugging'
 import {
@@ -58,9 +50,9 @@ export default function CreateTagModal({
   const { autoFocusedRef } = useRefWithAutoFocus<HTMLInputElement>()
   const themed = useFeatureFlag('themed-modals')
 
-<<<<<<< HEAD
   const [tagName, setTagName] = useState('')
   const [serverError, setServerError] = useState<string>()
+  const inFlightRef = useRef(false)
 
   useEffect(() => {
     if (!show) {
@@ -70,25 +62,15 @@ export default function CreateTagModal({
   }, [show])
 
   const trimmedName = tagName.trim()
-  const validationError = useMemo(() => {
-    if (trimmedName.length > MAX_TAG_LENGTH) {
-      return t('tag_name_cannot_exceed_characters', {
-        maxLength: MAX_TAG_LENGTH,
-      })
-    }
-    const duplicate = findDuplicateTag(tags, trimmedName)
-    if (duplicate) {
-      return t('tag_name_is_already_used', {
-        tagName: duplicate.name || trimmedName,
-      })
-    }
-    return undefined
-  }, [trimmedName, tags, t])
+  const validationError = getTagNameError(t, tags, tagName)
+  const canSubmit =
+    status !== 'pending' && Boolean(trimmedName) && !validationError
 
   const runCreateTag = useCallback(() => {
-    if (status === 'pending' || !trimmedName || validationError) {
+    if (!canSubmit || inFlightRef.current) {
       return
     }
+    inFlightRef.current = true
     setServerError(undefined)
     runAsync(createTag(trimmedName, selectedColor))
       .then(tag => {
@@ -113,30 +95,10 @@ export default function CreateTagModal({
           setServerError(t('generic_something_went_wrong'))
         }
       })
-  }, [
-    status,
-    trimmedName,
-    validationError,
-    runAsync,
-    selectedColor,
-    tags,
-    t,
-    onCreate,
-  ])
-=======
-  const [tagName, setTagName] = useState<string>()
-  const validationError = getTagNameError(t, tags, tagName)
-  const canSubmit =
-    status !== 'pending' && Boolean(tagName?.trim()) && !validationError
-
-  const runCreateTag = useCallback(() => {
-    if (tagName && canSubmit) {
-      runAsync(createTag(tagName.trim(), selectedColor))
-        .then(tag => onCreate(tag))
-        .catch(debugConsole.error)
-    }
-  }, [runAsync, tagName, canSubmit, selectedColor, onCreate])
->>>>>>> public/f/lists-tags-and-invites
+      .finally(() => {
+        inFlightRef.current = false
+      })
+  }, [canSubmit, trimmedName, runAsync, selectedColor, tags, t, onCreate])
 
   const handleSubmit = useCallback(
     (e: React.FormEvent) => {
@@ -209,11 +171,7 @@ export default function CreateTagModal({
         <OLButton
           onClick={() => runCreateTag()}
           variant="primary"
-<<<<<<< HEAD
-          disabled={status === 'pending' || !trimmedName || !!validationError}
-=======
           disabled={!canSubmit}
->>>>>>> public/f/lists-tags-and-invites
           isLoading={isLoading}
           loadingLabel={t('creating')}
         >

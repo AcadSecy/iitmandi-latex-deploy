@@ -1,4 +1,4 @@
-import { render, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, render, fireEvent, screen, waitFor } from '@testing-library/react'
 import { expect } from 'chai'
 import fetchMock from 'fetch-mock'
 import sinon from 'sinon'
@@ -73,8 +73,10 @@ describe('<ModalContentNewProjectForm />', function () {
     const field = screen.getByLabelText('Project name')
     fireEvent.change(field, { target: { value: 'Test Name' } })
     const form = field.closest('form')!
-    fireEvent.submit(form)
-    fireEvent.submit(form)
+    act(() => {
+      fireEvent.submit(form)
+      fireEvent.submit(form)
+    })
     await waitFor(() => {
       sinon.assert.called(this.locationWrapperStub.assign)
     })

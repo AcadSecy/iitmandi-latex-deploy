@@ -1,7 +1,7 @@
 import { expect } from 'chai'
 import sinon from 'sinon'
 import fetchMock from 'fetch-mock'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import CreateTagModal from '../../../../../../frontend/js/features/project-list/components/modals/create-tag-modal'
 import { EditTagModal } from '../../../../../../frontend/js/features/project-list/components/modals/edit-tag-modal'
 import { ManageTagModal } from '../../../../../../frontend/js/features/project-list/components/modals/manage-tag-modal'
@@ -80,8 +80,8 @@ describe('tag dialogs', function () {
         renderWithProjectListContext(dialog())
         fireEvent.submit(type('x'.repeat(51)))
         screen.getByText(/cannot exceed 50 characters/)
-        fireEvent.submit(type(' Thesis '))
-        screen.getByText(/already exists/)
+        fireEvent.submit(type(' thesis '))
+        screen.getByText('Tag "Thesis" already exists')
         fireEvent.submit(type('   '))
         const save = screen.getByRole('button', { name: /^(Create|Save)$/ })
         expect((save as HTMLButtonElement).disabled).to.equal(true)
@@ -91,8 +91,10 @@ describe('tag dialogs', function () {
       it('sends a good name once, without the spaces around it', async function () {
         renderWithProjectListContext(dialog())
         const form = type(' Lab notes ')
-        fireEvent.submit(form)
-        fireEvent.submit(form)
+        act(() => {
+          fireEvent.submit(form)
+          fireEvent.submit(form)
+        })
         await waitFor(() => expect(saved()).to.have.length.above(0))
         expect(saved()).to.deep.equal(['Lab notes'])
       })

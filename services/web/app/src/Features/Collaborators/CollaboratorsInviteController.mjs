@@ -136,9 +136,10 @@ async function inviteToProject(req, res) {
   req.logger.addFields({ email, sendingUserId })
 
   // Addresses are stored in lower case, but may be typed in any
+  const parsedEmail = EmailHelper.parseEmail(email, true)
   if (
     email === sendingUser.email ||
-    EmailHelper.parseEmail(email, true) === sendingUser.email
+    (parsedEmail != null && parsedEmail === sendingUser.email)
   ) {
     logger.debug(
       { projectId, email, sendingUserId },

@@ -174,6 +174,13 @@ describe('AdminController', function () {
       ctx.SystemMessageManager.createMessage.called.should.equal(false)
       ctx.res.redirect.calledWith('/admin#system-messages').should.equal(true)
     })
+
+    it('should not crash when content is missing', function (ctx) {
+      ctx.req.body = {}
+      ctx.controller.createMessage(ctx.req, ctx.res, ctx.next)
+      ctx.SystemMessageManager.createMessage.called.should.equal(false)
+      ctx.res.redirect.calledWith('/admin#system-messages').should.equal(true)
+    })
   })
 
   describe('clearMessages', function () {

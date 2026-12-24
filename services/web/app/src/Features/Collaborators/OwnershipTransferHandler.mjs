@@ -111,6 +111,9 @@ async function transferOwnership(projectId, newOwnerId, options = {}) {
     throw new Errors.UserNotCollaboratorError({ info: { userId: newOwnerId } })
   }
 
+  // Transfer ownership
+  await _transferOwnership(projectId, previousOwnerId, newOwnerId)
+
   // Track the change of ownership in BigQuery.
   AnalyticsManager.recordEventForUserInBackground(
     previousOwnerId,
@@ -118,7 +121,6 @@ async function transferOwnership(projectId, newOwnerId, options = {}) {
     { projectId, newOwnerId }
   )
 
-  // Transfer ownership
   await ProjectAuditLogHandler.promises.addEntry(
     projectId,
     'transfer-ownership',
@@ -126,9 +128,6 @@ async function transferOwnership(projectId, newOwnerId, options = {}) {
     ipAddress,
     { previousOwnerId, newOwnerId }
   )
-
-  // Transfer ownership
-  await _transferOwnership(projectId, previousOwnerId, newOwnerId)
 
   // Determine which permissions to give old owner (after transfer, so we use new owner's limits)
   const { privilegeLevel, pendingPrivilegeLevel } =

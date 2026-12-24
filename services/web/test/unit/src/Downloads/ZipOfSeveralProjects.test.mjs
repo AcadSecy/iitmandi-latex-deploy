@@ -1,4 +1,4 @@
-import { Readable } from 'node:stream'
+import { PassThrough, Readable } from 'node:stream'
 import { buffer } from 'node:stream/consumers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -35,10 +35,11 @@ describe('A ZIP of several projects', function () {
         default: ctx.HistoryManager,
       })
     )
+    ctx.getProjectError = {}
     vi.doMock('../../../../app/src/Features/Project/ProjectGetter.mjs', () => ({
       default: {
         getProject: (id, projection, callback) =>
-          callback(null, ctx.projects[id]),
+          callback(ctx.getProjectError[id] || null, ctx.projects[id]),
       },
     }))
     vi.doMock(
@@ -129,6 +130,52 @@ describe('A ZIP of several projects', function () {
     const names = await ctx.download()
     expect(names).to.include('First.zip')
     expect(names).to.include('Second - not downloaded.txt')
+    expect(names).to.include('Third.zip')
+  })
+
+  it('goes on when looking up one project fails, and says so', async function (ctx) {
+    ctx.add('a', 'First')
+    ctx.add('b', 'Second')
+    ctx.add('c', 'Third')
+    ctx.getProjectError.b = new Error('mongo timeout')
+    expect(await ctx.download()).to.deep.equal([
+      'First.zip',
+      'project - not downloaded.txt',
+      'Third.zip',
+    ])
+  })
+
+  it('handles a project that has no name', async function (ctx) {
+    ctx.add('a', 'First')
+    ctx.projects.b = { overleaf: { history: { id: 'b' } } }
+    ctx.add('c', 'Third')
+    expect(await ctx.download()).to.deep.equal([
+      'First.zip',
+      'project.zip',
+      'Third.zip',
+    ])
+  })
+
+  it('does not fail when a project stream emits both error and end', async function (ctx) {
+    ctx.add('a', 'First')
+    ctx.add('b', 'Second')
+    ctx.add('c', 'Third')
+    ctx.HistoryManager.getLatestZipWithHistoryId.mockImplementation(
+      (id, callback) => {
+        if (id !== 'b') {
+          return callback(null, Readable.from([Buffer.from(`zip of ${id}`)]))
+        }
+        const stream = new PassThrough()
+        callback(null, stream)
+        queueMicrotask(() => {
+          stream.emit('error', new Error('connection lost'))
+          stream.emit('end')
+        })
+      }
+    )
+    const names = await ctx.download()
+    expect(names).to.include('First.zip')
+    expect(names.filter(n => n === 'Second - not downloaded.txt')).to.have.length(1)
     expect(names).to.include('Third.zip')
   })
 })
