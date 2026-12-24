@@ -437,6 +437,7 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
       googleDrivePicker: exposedGoogleDrivePicker(),
       enablePandocConversions: Settings.enablePandocConversions,
       conversionPilot: Settings.conversionPilot,
+      wordImport: Boolean(Settings.enableWordImport),
       inviteEmailDomains: exposedInviteEmailDomains(),
       mixpanelLabsToken:
         Settings.labs?.enable && Settings.analytics?.mixpanel?.labsToken,
