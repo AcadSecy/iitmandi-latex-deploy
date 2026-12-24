@@ -759,6 +759,7 @@ jobs:
           test/unit/js/OutputFileFinder.test.js
           test/unit/js/WordImportManager.test.js
           test/unit/js/WordImportController.test.js
+          test/unit/js/DraftToWordController.test.js
 
       - name: Word import converter tests (refused files, limits, contents)
         run: python3 services/clsi/word-import/test/test_convert.py

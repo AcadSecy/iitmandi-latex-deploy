@@ -20,6 +20,8 @@ describe('readConversionPilotSettings', function () {
     const { settings, warnings } = read({})
     expect(settings).to.deep.equal({
       enabled: false,
+      latex: false,
+      word: false,
       maxBytes: 20 * MIB,
       maxPages: 50,
       maxPixels: 500_000_000,
@@ -90,9 +92,17 @@ describe('readConversionPilotSettings', function () {
     expect(quiet.warnings).to.deep.equal([])
   })
 
-  it('tells the browser only the limits', function () {
+  it('turns PDF to Word on by itself, without PDF to LaTeX', function () {
+    const { settings } = read({ PDF_TO_WORD_ENABLED: 'true' })
+    expect(settings).to.include({ enabled: true, latex: false, word: true })
+    expect(read({ PDF_TO_WORD_ENABLED: '1' }).settings.enabled).to.equal(false)
+  })
+
+  it('tells the browser only what is offered and the limits', function () {
     const { settings } = read({ CONVERSION_PILOT_ENABLED: 'true' })
     expect(publicSettings(settings)).to.deep.equal({
+      latex: true,
+      word: false,
       maxBytes: 20 * MIB,
       maxPages: 50,
     })

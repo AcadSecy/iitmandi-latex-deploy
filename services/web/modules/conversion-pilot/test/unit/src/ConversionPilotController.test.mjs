@@ -240,6 +240,22 @@ describe('ConversionPilotController', function () {
     }
   )
 
+  it('refuses a file for Word while that is off, and keeps nothing', async function () {
+    const res = response()
+    const file = uploaded()
+    controller.startJob(
+      { ...request('user-a', { file }), query: { target: 'word' } },
+      res,
+      error => {
+        throw error
+      }
+    )
+    await res.finished
+    expect(res.statusCode).to.equal(404)
+    expect(fs.existsSync(file.path)).to.equal(false)
+    expect(scratchEntries()).to.deep.equal([])
+  })
+
   it('cleans the name of an upload', function () {
     expect(controller.cleanFileName('../../etc/notes.pdf')).to.equal('notes.pdf')
     expect(controller.cleanFileName('a\u0000b\nc.pdf')).to.equal('abc.pdf')

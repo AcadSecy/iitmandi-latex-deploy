@@ -15,7 +15,8 @@ import {
 } from '../../../../app/src/infrastructure/UploadBypass.mjs'
 
 /**
- * Routes of the conversion pilot; only applied when CONVERSION_PILOT_ENABLED=true.
+ * Routes of the conversion pilot; only applied when CONVERSION_PILOT_ENABLED=true
+ * or PDF_TO_WORD_ENABLED=true.
  *
  * @param {ReturnType<import('./ConversionPilotController.mjs').createController>} controller
  * @param {{ maxBytes: number }} settings
@@ -76,6 +77,11 @@ export function createRouter(controller, settings) {
         '/conversion-pilot/jobs/:jobId/original',
         login,
         controller.getOriginal
+      )
+      webRouter.get(
+        '/conversion-pilot/jobs/:jobId/word',
+        login,
+        controller.getWord
       )
       webRouter.delete(
         '/conversion-pilot/jobs/:jobId',

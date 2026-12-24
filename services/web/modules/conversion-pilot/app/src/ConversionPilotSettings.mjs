@@ -1,5 +1,6 @@
 // Settings of the conversion pilot (#91, #143, #144), read from the
-// environment. The pilot is off unless CONVERSION_PILOT_ENABLED=true. Every
+// environment. PDF to LaTeX is off unless CONVERSION_PILOT_ENABLED=true, and
+// PDF to Word unless PDF_TO_WORD_ENABLED=true; they share the limits. Every
 // limit has a default and a range; a value outside the range falls back to the
 // default with a warning, so a typo cannot lift a bound.
 // doc/testing/conversion-pilot-143-144.md describes each one.
@@ -46,8 +47,13 @@ export function readConversionPilotSettings(env, options = {}) {
     }
   }
 
+  const isOn = name => env[name]?.trim().toLowerCase() === 'true'
+  const latex = isOn('CONVERSION_PILOT_ENABLED')
+  const word = isOn('PDF_TO_WORD_ENABLED')
   return {
-    enabled: env.CONVERSION_PILOT_ENABLED?.trim().toLowerCase() === 'true',
+    enabled: latex || word,
+    latex,
+    word,
     maxBytes,
     maxPages: number('CONVERSION_PILOT_MAX_PAGES'),
     maxPixels: number('CONVERSION_PILOT_MAX_PIXELS'),
@@ -61,9 +67,11 @@ export function readConversionPilotSettings(env, options = {}) {
   }
 }
 
-/** What the browser needs to describe the pilot before an upload */
+/** What the browser needs to offer and describe the conversions before an upload */
 export function publicSettings(settings) {
   return {
+    latex: settings.latex,
+    word: settings.word,
     maxBytes: settings.maxBytes,
     maxPages: settings.maxPages,
   }

@@ -20,6 +20,7 @@ import net from 'node:net'
 import os from 'node:os'
 import ConversionController from './app/js/ConversionController.js'
 import WordImportController from './app/js/WordImportController.js'
+import DraftToWordController from './app/js/DraftToWordController.js'
 import FileUploadMiddleware from './app/js/FileUploadMiddleware.js'
 import PdfToLatexController from './app/js/PdfToLatexController.js'
 import PdfToLatexSandbox from './app/js/PdfToLatexSandbox.js'
@@ -164,6 +165,12 @@ app.post(
   '/convert/pdf-to-latex',
   PdfToLatexController.requireEnabled,
   PdfToLatexController.convertPdfToLatex
+)
+app.post(
+  '/convert/draft-to-word',
+  DraftToWordController.requireEnabled,
+  DraftToWordController.receiveFiles,
+  DraftToWordController.convertDraftToWord
 )
 
 if (process.env.NODE_ENV === 'development' && global.__coverage__) {

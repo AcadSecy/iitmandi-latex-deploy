@@ -14,9 +14,11 @@ import { useFeatureFlag } from '@/shared/context/split-test-context'
 import { FetchError } from '@/infrastructure/fetch-json'
 import getMeta from '@/utils/meta'
 import ConversionReview from './conversion-review'
+import ConversionWordResult from './conversion-word-result'
 import {
   type ConversionJob,
   type ConversionProgress,
+  type ConversionTarget,
   discardConversion,
   getConversion,
   startConversion,
@@ -37,6 +39,7 @@ type ConversionModalProps = {
   onHide: () => void
   openProject: (projectId: string) => void
   pollInterval?: number
+  target?: ConversionTarget
 }
 
 // How far the conversion is. Not announced: it changes every few seconds.
@@ -49,6 +52,8 @@ function ConversionSteps({ progress }: { progress: ConversionProgress }) {
     text = t('conversion_pilot_progress_reading', { page, total })
   } else if (step === 'previews') {
     text = t('conversion_pilot_progress_previews', { done, total })
+  } else if (step === 'word') {
+    text = t('pdf_to_word_progress')
   } else {
     text = t('conversion_pilot_progress_formulas')
   }
@@ -60,10 +65,12 @@ function ConversionSteps({ progress }: { progress: ConversionProgress }) {
 // "PDF to LaTeX (pilot)" in the New project menu (#143, #144): upload a file,
 // wait for the draft, then review it beside the original. Closing the dialog
 // at any point discards the job on the server; nothing is kept or made.
+// "PDF to Word" is the same dialog with a download at its end.
 export default function ConversionModal({
   onHide,
   openProject,
   pollInterval = 1000,
+  target = 'latex',
 }: ConversionModalProps) {
   const { t } = useTranslation()
   const themed = useFeatureFlag('themed-modals')
@@ -108,7 +115,11 @@ export default function ConversionModal({
     setStage({ name: 'uploading' })
     upload.current = new AbortController()
     try {
-      const result = await startConversion(file, upload.current.signal)
+      const result = await startConversion(
+        file,
+        target,
+        upload.current.signal
+      )
       if (!result.ok) {
         return fail(uploadRefusal(result) ?? problem(result.error))
       }
@@ -157,7 +168,8 @@ export default function ConversionModal({
     }
   }, [converting, pollInterval, problem, fail, release])
 
-  const reviewing = stage.name === 'review'
+  const toWord = target === 'word'
+  const reviewing = stage.name === 'review' && !toWord
 
   return (
     <OLModal
@@ -171,9 +183,13 @@ export default function ConversionModal({
       dialogClassName={reviewing ? 'conversion-pilot-dialog' : undefined}
     >
       <OLModalHeader>
-        <OLModalTitle as="h3">{t('conversion_pilot_title')}</OLModalTitle>
+        <OLModalTitle as="h3">
+          {toWord ? t('pdf_to_word_title') : t('conversion_pilot_title')}
+        </OLModalTitle>
       </OLModalHeader>
-      {stage.name === 'review' ? (
+      {stage.name === 'review' && toWord ? (
+        <ConversionWordResult job={stage.job} onClose={close} />
+      ) : stage.name === 'review' ? (
         <ConversionReview
           job={stage.job}
           file={file!}
@@ -198,13 +214,22 @@ export default function ConversionModal({
                     className="mb-3"
                     content={
                       <>
-                        {stage.error} {t('conversion_pilot_nothing_kept')}
+                        {stage.error}{' '}
+                        {toWord
+                          ? t('pdf_to_word_nothing_kept')
+                          : t('conversion_pilot_nothing_kept')}
                       </>
                     }
                   />
                 )}
-                <p>{t('conversion_pilot_intro')}</p>
-                <p>{t('conversion_pilot_what_to_expect')}</p>
+                <p>
+                  {toWord ? t('pdf_to_word_intro') : t('conversion_pilot_intro')}
+                </p>
+                <p>
+                  {toWord
+                    ? t('pdf_to_word_what_to_expect')
+                    : t('conversion_pilot_what_to_expect')}
+                </p>
                 <label
                   htmlFor="conversion-pilot-file"
                   className="form-label"
@@ -227,7 +252,9 @@ export default function ConversionModal({
                     size: sizeInMB(settings?.maxBytes ?? 0),
                     pages: settings?.maxPages,
                   })}{' '}
-                  {t('conversion_pilot_kept_while_reviewing')}
+                  {toWord
+                    ? t('pdf_to_word_kept')
+                    : t('conversion_pilot_kept_while_reviewing')}
                 </p>
               </form>
             ) : (

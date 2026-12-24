@@ -1549,7 +1549,7 @@ module.exports = {
     'arxiv-export',
     'ask-ai',
     'support',
-    'conversion-pilot', // off unless CONVERSION_PILOT_ENABLED=true
+    'conversion-pilot', // off unless CONVERSION_PILOT_ENABLED=true or PDF_TO_WORD_ENABLED=true
     'word-import', // off unless ENABLE_WORD_IMPORT=true and SANDBOXED_COMPILES=true
   ],
   viewIncludes: {},

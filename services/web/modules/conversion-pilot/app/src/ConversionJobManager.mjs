@@ -12,6 +12,8 @@
 //   Refused, failed and unavailable jobs keep nothing.
 // - Nothing here reads the uploaded file, and what the container answers is
 //   checked before it is used (WorkerOutput.mjs, ConversionDraft.mjs).
+// - A job for Word goes one step further: CLSI makes a Word file of the draft
+//   (WordClient.mjs), which waits in the scratch directory to be downloaded.
 // - Nothing here creates a project. An accepted draft becomes a project only
 //   through the browser's ZIP upload to /project/new/upload.
 //
@@ -23,6 +25,7 @@ import Path from 'node:path'
 import { buildDraft } from './ConversionDraft.mjs'
 import { SandboxError } from './SandboxClient.mjs'
 import { createOutputReader } from './WorkerOutput.mjs'
+import { WORD_SECONDS, WordError } from './WordClient.mjs'
 
 // CLSI stops the container at the timeout and says so; this is for when it
 // does not answer. Starting and removing a container takes a few seconds.
@@ -57,14 +60,16 @@ export class ConversionJobManager {
    * @param {string} options.scratchRoot
    * @param {string} options.appName
    * @param {ReturnType<import('./SandboxClient.mjs').createSandboxClient>} options.convert
+   * @param {ReturnType<import('./WordClient.mjs').createWordClient>} [options.makeWord]
    * @param {{ info: Function, warn: Function, error: Function }} [options.logger]
    * @param {() => number} [options.now]
    */
-  constructor({ settings, scratchRoot, appName, convert, logger, now }) {
+  constructor({ settings, scratchRoot, appName, convert, makeWord, logger, now }) {
     this.settings = settings
     this.scratchRoot = scratchRoot
     this.appName = appName
     this.convert = convert
+    this.makeWord = makeWord
     this.logger = logger || { info() {}, warn() {}, error() {} }
     this.now = now || Date.now
     /** @type {Map<string, any>} */
@@ -98,8 +103,10 @@ export class ConversionJobManager {
   /**
    * Start converting an uploaded file. The upload is moved into the job's
    * scratch directory, or deleted if the job cannot start.
+   *
+   * @param {{ userId: string, uploadPath: string, fileName: string, target?: 'latex' | 'word' }} upload
    */
-  async start({ userId, uploadPath, fileName }) {
+  async start({ userId, uploadPath, fileName, target = 'latex' }) {
     this.sweep()
     const previous = this.byUser.get(userId)
     if (previous?.status === 'running') {
@@ -115,6 +122,7 @@ export class ConversionJobManager {
       id: crypto.randomUUID(),
       userId,
       fileName,
+      target,
       status: 'running',
       createdAt: this.now(),
       dir: null,
@@ -159,7 +167,8 @@ export class ConversionJobManager {
     job.abort = new AbortController()
     job.timer = setTimeout(
       () => this.#stop(job, 'timeout'),
-      this.settings.timeoutSeconds * 1000 + TIMEOUT_MARGIN_MS
+      (this.settings.timeoutSeconds + (job.target === 'word' ? WORD_SECONDS : 0)) * 1000 +
+        TIMEOUT_MARGIN_MS
     )
     this.#convert(job, input, bytes)
       .catch(error => {
@@ -196,6 +205,7 @@ export class ConversionJobManager {
       maxPages: this.settings.maxPages,
       onProgress: progress => (job.progress = progress),
       onPreview: ({ page, width, height, data }) => {
+        if (job.target === 'word') return // there is no review to show them in
         job.previews.set(page, { width, height })
         const write = fs.promises.writeFile(Path.join(previewDir, `page-${page}.png`), data)
         write.catch(() => {}) // reported below
@@ -243,7 +253,11 @@ export class ConversionJobManager {
         failure: REFUSALS.has(result.code) ? result.code : 'malformed',
       }
     }
-    const built = buildDraft(result, { fileName: job.fileName, appName: this.appName })
+    const built = buildDraft(result, {
+      fileName: job.fileName,
+      appName: this.appName,
+      forWord: job.target === 'word',
+    })
     const pages = built.pages.map(page => ({
       ...page,
       preview: job.previews.get(page.page) ?? null,
@@ -252,6 +266,10 @@ export class ConversionJobManager {
     if (!built.available) {
       return { status: 'unavailable', failure: built.reason, kind, pages }
     }
+    if (job.target === 'word') {
+      const failure = await this.#writeWord(job, input, built)
+      return failure ? failed(failure) : { status: 'done', kind, pages }
+    }
     return {
       status: 'done',
       kind,
@@ -259,6 +277,25 @@ export class ConversionJobManager {
       pages,
       draft: built.draft,
       original: built.original,
+    }
+  }
+
+  /** Has CLSI make the Word file. Returns what went wrong, or null. */
+  async #writeWord(job, input, { draft, original }) {
+    job.progress = { step: 'word', done: 0, total: 1 }
+    try {
+      await this.makeWord({
+        draft,
+        original: input,
+        originalName: original,
+        output: Path.join(job.dir, 'output.docx'),
+        signal: job.abort.signal,
+      })
+      return job.discarded ? 'cancelled' : null
+    } catch (error) {
+      if (job.discarded) return 'cancelled'
+      this.logger.error({ err: error, jobId: job.id }, 'Word file could not be made')
+      return job.stopReason ?? (error instanceof WordError ? error.code : 'worker-error')
     }
   }
 
@@ -301,7 +338,7 @@ export class ConversionJobManager {
 
   /** Path of a page preview of a finished job, or null */
   previewPath(job, page) {
-    if (job.status !== 'done') return null
+    if (job.status !== 'done' || job.target === 'word') return null
     const entry = job.pages.find(item => item.page === page)
     if (!entry?.preview || job.kind !== 'pdf') return null
     return Path.join(job.dir, 'previews', `page-${entry.page}.png`)
@@ -310,6 +347,13 @@ export class ConversionJobManager {
   /** Path of the uploaded original of a finished job, or null */
   originalPath(job) {
     return job.status === 'done' ? Path.join(job.dir, 'input') : null
+  }
+
+  /** Path of the Word file of a finished job, or null */
+  wordPath(job) {
+    return job.status === 'done' && job.target === 'word'
+      ? Path.join(job.dir, 'output.docx')
+      : null
   }
 
   #forget(job) {
@@ -342,13 +386,14 @@ export function jobView(job) {
     status: job.status,
     fileName: job.fileName,
   }
+  if (job.target === 'word') view.target = 'word'
   if (job.status === 'running' && job.progress) view.progress = job.progress
   if (job.failure) view.code = job.failure
   if (job.kind) view.kind = job.kind
   if (job.status === 'done' || job.status === 'unavailable') {
     view.pages = job.pages
   }
-  if (job.status === 'done') {
+  if (job.status === 'done' && job.target !== 'word') {
     view.draft = job.draft
     view.original = job.original
   }
