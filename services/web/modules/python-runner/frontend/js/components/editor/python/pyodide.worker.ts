@@ -73,6 +73,23 @@ function syncProjectFiles(fs: PyodideFS, files: ProjectFileData[]) {
   fs.chdir(PROJECT_FS_ROOT)
 }
 
+// Output is passed on a line at a time. Pass on a last line that has no end,
+// such as that of print('Done', end='')
+function flushOutput(instance: PyodideInterface) {
+  try {
+    instance.runPython(
+      'import os, sys\n' +
+        'for stream in (sys.stdout, sys.stderr):\n' +
+        '    stream.flush()\n' +
+        '    os.fsync(stream.fileno())\n',
+      { globals: instance.toPy({}) }
+    )
+  } catch (error) {
+    // the script may have replaced or closed them
+    console.warn('Could not flush the output', error)
+  }
+}
+
 let pyodideModule: PyodideModule | null = null
 let pyodideIndexUrl: string | undefined
 
@@ -210,6 +227,7 @@ async function handleRunCode(msg: RunCodeRequest) {
 
     await instance.loadPackagesFromImports(msg.code)
     const result = await instance.runPythonAsync(msg.code)
+    flushOutput(instance)
     if (result !== undefined) {
       self.postMessage({
         type: 'output-line',
@@ -221,6 +239,7 @@ async function handleRunCode(msg: RunCodeRequest) {
     }
   } catch (e) {
     runError = e
+    flushOutput(instance)
   }
   fs.write = originalWrite
   fs.read = originalRead
