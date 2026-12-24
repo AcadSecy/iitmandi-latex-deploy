@@ -448,7 +448,9 @@ export class ConnectionManager extends EventTarget {
     })
     window.clearTimeout(this.reconnectCountdownInterval)
     this.reconnectCountdownInterval = window.setTimeout(() => {
-      if (this.isReconnectingSoon(0)) {
+      // Not a comparison with the clock: a timer can end a little early, and
+      // then nothing would ever connect again.
+      if (this.state.reconnectAt !== null) {
         this.tryReconnect()
       }
     }, ms)

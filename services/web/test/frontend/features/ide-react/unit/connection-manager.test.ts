@@ -256,6 +256,25 @@ describe('ConnectionManager', function () {
     expect(fakeSocket.socket.transports).to.deep.equal(['websocket'])
   })
 
+  it('reconnects when the countdown ends a little before its time', function () {
+    const manager = new ConnectionManager()
+    fakeSocket.trigger('joinProjectResponse', {
+      protocolVersion: 1,
+      publicId: 'public-1',
+    })
+    fakeSocket.trigger('disconnect')
+    expect(manager.state.reconnectAt).to.be.greaterThan(0)
+    fakeSocket.connectSpy.resetHistory()
+
+    // browsers round the clock and the end of a timer differently
+    const now = performance.now.bind(performance)
+    sinon.stub(performance, 'now').callsFake(() => now() - 0.5)
+    clock.tick(10_000)
+
+    expect(fakeSocket.connectSpy).to.have.been.calledOnce
+    expect(manager.state.readyState).to.equal(WebSocket.CONNECTING)
+  })
+
   it('removes the online listener when forcefully disconnected', function () {
     const manager = new ConnectionManager()
     manager.close('out-of-sync')
