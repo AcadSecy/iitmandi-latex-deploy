@@ -4,6 +4,7 @@
 With HANDWRITING_MODEL set to a model directory (and onnxruntime installed) the drawn cases of
 doc/testing/fixtures/handwriting-106 are read too.
 """
+import base64
 import importlib.util
 import json
 import math
@@ -23,6 +24,7 @@ sys.path.insert(0, str(HERE))
 import numpy as np  # noqa: E402
 
 import ink_reader  # noqa: E402
+import picture_reader  # noqa: E402
 import server  # noqa: E402
 
 FIXTURES = HERE.parents[4] / 'doc/testing/fixtures'
@@ -132,9 +134,58 @@ class Named(unittest.TestCase):
         self.assertEqual(tokens, [('2', 0.9), (r'\cos', 0.6), ('x', 0.9), ('s', 0.9), ('i', 0.9)])
 
 
+class Pictures(unittest.TestCase):
+    def test_dark_and_light_paper_give_the_same_ink(self):
+        gray = np.full((80, 160), 230.0)
+        gray[38:42, 20:140] = 30
+        dark = picture_reader.ink_of(255 - gray)
+        self.assertGreater(picture_reader.ink_of(gray)[40, 80], 0.9)
+        self.assertTrue(np.allclose(picture_reader.ink_of(gray), dark, atol=0.05))
+
+    def ruled(self):
+        gray = np.full((300, 600), 235.0)
+        for y in range(40, 300, 60):
+            for x in range(600):
+                gray[round(y + x * 0.01), x] = 150
+        return gray
+
+    def test_ruled_lines_go_and_the_writing_on_them_stays(self):
+        gray = self.ruled()
+        gray[95:180, 300:306] = 30
+        ink = picture_reader.without_rules(picture_reader.ink_of(gray))
+        self.assertGreater((ink[97:178, 301:305] > 0.5).mean(), 0.95)
+        ink[90:185, 294:312] = 0
+        self.assertLess((ink > 0.3).mean(), 0.002)
+
+    def test_a_fraction_bar_is_no_ruled_line(self):
+        gray = np.full((120, 300), 235.0)
+        gray[58:62, 30:270] = 30
+        ink = picture_reader.ink_of(gray)
+        self.assertTrue(np.array_equal(picture_reader.without_rules(ink), ink))
+
+    def test_a_close_crop_keeps_its_fraction_bar_and_loses_a_faint_rule(self):
+        for bar, stays in ((30, True), (175, False)):
+            gray = np.full((120, 300), 235.0)
+            gray[58:61] = bar
+            for top in (15, 80):
+                gray[top:top + 30, 140:145] = gray[top + 13:top + 17, 125:160] = 30
+            ink = picture_reader.without_rules(picture_reader.ink_of(gray))
+            self.assertEqual((ink[58:61, 10:100] > 0.2).mean() > 0.9, stays)
+
+    def test_lines_of_working_are_cut_apart(self):
+        ink = np.zeros((300, 400))
+        for top in (20, 130, 240):
+            for x in range(40, 360, 40):
+                ink[top:top + 40, x:x + 5] = 1
+        self.assertEqual([p.shape[0] for p in picture_reader.picture_rows(ink)], [94, 110, 96])
+
+    def test_an_empty_picture_has_no_ink(self):
+        self.assertIsNone(picture_reader.ink_of(np.full((60, 60), 240.0)))
+
+
 class Service(unittest.TestCase):
     def setUp(self):
-        self.read = lambda strokes: {'latex': f'{len(strokes)} strokes'}
+        self.read = lambda kind, ink: {'latex': f'{kind} {len(ink)}'}
         self.http = ThreadingHTTPServer(('127.0.0.1', 0), server.make_handler(lambda *a: self.read(*a)))
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
         self.url = f'http://127.0.0.1:{self.http.server_port}/'
@@ -153,17 +204,27 @@ class Service(unittest.TestCase):
                 return error.code, json.load(error)
 
     def test_answers_a_drawing(self):
-        self.assertEqual(self.post({'strokes': [[{'x': 1, 'y': 2}]]}), (200, {'latex': '1 strokes'}))
+        self.assertEqual(self.post({'strokes': [[{'x': 1, 'y': 2}]]}), (200, {'latex': 'strokes 1'}))
+
+    def test_answers_a_picture(self):
+        pixels = base64.b64encode(bytes(range(200))).decode()
+        seen = []
+        self.read = lambda kind, ink: seen.append((kind, ink)) or {}
+        self.assertEqual(self.post({'picture': {'width': 20, 'height': 10, 'pixels': pixels}})[0], 200)
+        self.assertEqual(seen, [('picture', (20, 10, bytes(range(200))))])
 
     def test_refuses_what_is_not_a_drawing(self):
         point = {'x': 1, 'y': 2}
         for body in (b'{', b'[]', {'strokes': []}, {'strokes': [[]]}, {'strokes': [[{'x': True, 'y': 1}]]},
                      b'{"strokes": [[{"x": NaN, "y": 1}]]}', {'strokes': [[{'x': 1e9, 'y': 1}]]},
-                     {'strokes': [[point]] * 201}, {'strokes': [[point] * 20001]}, b'[' * 100000):
+                     {'strokes': [[point]] * 201}, {'strokes': [[point] * 20001]}, b'[' * 100000,
+                     {'picture': None}, {'picture': {'width': 20, 'height': 10, 'pixels': 'AAAA'}},
+                     {'picture': {'width': 20, 'height': 10, 'pixels': '*' * 268}},
+                     {'picture': {'width': 4000, 'height': 4000, 'pixels': ''}}, {'picture': {'width': 2.0, 'height': 10, 'pixels': ''}}):
             self.assertEqual(self.post(body)[0], 400)
 
     def test_one_failed_drawing_does_not_stop_the_service(self):
-        works, self.read = self.read, lambda strokes: 1 / 0
+        works, self.read = self.read, lambda kind, ink: 1 / 0
         with open(os.devnull, 'w') as quiet:
             stderr, sys.stderr = sys.stderr, quiet
             try:

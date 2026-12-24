@@ -117,6 +117,48 @@ describe('HandwritingController', function () {
     expect(JSON.parse(ctx.res.body).unsure).to.deep.equal([[0, 1]])
   })
 
+  it('passes on the pixels of a photo', async function (ctx) {
+    const picture = {
+      width: 20,
+      height: 10,
+      pixels: Buffer.alloc(200, 255).toString('base64'),
+    }
+    ctx.req.body = { picture: { ...picture, name: 'drop me' } }
+    ctx.fetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({ latex: 'x' }),
+    })
+    await ctx.Controller.recognize(ctx.req, ctx.res)
+    expect(JSON.parse(ctx.fetch.mock.calls[0][1].body)).to.deep.equal({
+      picture,
+    })
+    expect(JSON.parse(ctx.res.body).latex).to.equal('x')
+  })
+
+  it('refuses a picture whose size and pixels do not agree', async function (ctx) {
+    const pixels = Buffer.alloc(200).toString('base64')
+    for (const picture of [
+      null,
+      { width: 20, height: 10 },
+      { width: 20, height: 11, pixels },
+      { width: 20.5, height: 10, pixels },
+      { width: 5, height: 40, pixels },
+      { width: 4000, height: 4000, pixels },
+      { width: 20, height: 10, pixels: '*'.repeat(268) },
+    ]) {
+      ctx.req.body = { picture }
+      await ctx.Controller.recognize(ctx.req, ctx.res)
+      expect(ctx.res.statusCode).to.equal(400)
+    }
+    ctx.req.body = {
+      strokes: STROKES,
+      picture: { width: 20, height: 10, pixels },
+    }
+    await ctx.Controller.recognize(ctx.req, ctx.res)
+    expect(ctx.res.statusCode).to.equal(400)
+    expect(ctx.fetch).not.toHaveBeenCalled()
+  })
+
   it('returns 504 when the recognizer times out', async function (ctx) {
     const err = new Error('timed out')
     err.name = 'TimeoutError'

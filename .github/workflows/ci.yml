@@ -590,6 +590,7 @@ jobs:
           test/frontend/features/file-tree/util/copy-path.test.ts
           modules/arxiv-export/test/frontend/arxiv-download.test.tsx
           modules/handwriting-input/test/frontend/insert.test.ts
+          modules/handwriting-input/test/frontend/picture.test.ts
           modules/handwriting-input/test/frontend/reading-check.test.tsx
           modules/handwriting-input/test/frontend/recognition.test.ts
           modules/paste-table/test/frontend

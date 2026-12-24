@@ -42,6 +42,24 @@ function write(points: [number, number][]) {
   cy.get('.handwriting-canvas').trigger('pointerup', ...at(points[0]))
 }
 
+// A page of notes: one formula in the left half, one in the right half
+function photo() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 800
+  canvas.height = 300
+  const context = canvas.getContext('2d')!
+  context.fillStyle = '#eee'
+  context.fillRect(0, 0, 800, 300)
+  context.fillStyle = '#123'
+  context.font = 'italic 90px serif'
+  context.fillText('x + 1', 60, 170)
+  context.fillText('y = 2', 460, 170)
+  return Cypress.Buffer.from(
+    canvas.toDataURL('image/png').split(',')[1],
+    'base64'
+  )
+}
+
 for (const [size, width, height] of [
   ['desktop', 1280, 800],
   ['phone', 360, 740],
@@ -106,6 +124,55 @@ for (const [size, width, height] of [
       cy.get('.handwriting-canvas')
         .invoke('outerHeight')
         .should('be.closeTo', 305, 3)
+    })
+
+    it('reads the part of a photo that is picked', function () {
+      cy.findByLabelText('Photo').click({ force: true })
+      cy.get('input[type=file]').selectFile(
+        { contents: photo(), fileName: 'notes.png', mimeType: 'image/png' },
+        { force: true }
+      )
+      cy.wait('@recognize')
+        .its('request.body')
+        .should(body => {
+          expect(body.strokes).to.equal(undefined)
+          expect(body.picture.width).to.equal(800)
+          expect(body.picture.height).to.equal(300)
+        })
+      cy.get('.handwriting-photo').then(([canvas]) => {
+        canvas.setPointerCapture = () => {}
+        const { width, height } = canvas.getBoundingClientRect()
+        const event = { pointerId: 1, eventConstructor: 'PointerEvent' }
+        cy.get('.handwriting-photo')
+          .trigger('pointerdown', width * 0.55, height * 0.2, event)
+          .trigger('pointermove', width * 0.9, height * 0.7, event)
+          .trigger('pointerup', width * 0.95, height * 0.8, event)
+      })
+      cy.wait('@recognize')
+        .its('request.body.picture')
+        .should(picture => {
+          expect(picture.width).to.be.closeTo(320, 6)
+          expect(picture.height).to.be.closeTo(180, 6)
+        })
+      cy.get('.handwriting-preview svg').should('be.visible')
+      fits()
+      cy.screenshot(`handwriting-${size}-photo`, { overwrite: true })
+    })
+
+    it('says so when the file is not a picture', function () {
+      cy.findByLabelText('Photo').click({ force: true })
+      cy.get('input[type=file]').selectFile(
+        {
+          contents: Cypress.Buffer.from('not a picture'),
+          fileName: 'notes.png',
+          mimeType: 'image/png',
+        },
+        { force: true }
+      )
+      cy.findByRole('alert').should('be.visible')
+      cy.findByRole('dialog')
+        .findByRole('button', { name: 'Insert' })
+        .should('be.disabled')
     })
   })
 }

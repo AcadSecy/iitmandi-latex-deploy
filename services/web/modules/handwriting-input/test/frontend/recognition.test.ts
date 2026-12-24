@@ -1,6 +1,7 @@
 import { expect } from 'chai'
 import {
   createRecognitionScheduler,
+  Ink,
   Outcome,
   Recognition,
   Stroke,
@@ -8,8 +9,7 @@ import {
 
 // Timers and recognizer are driven by hand, so the order of events is exact.
 function setup() {
-  const pending: { strokes: Stroke[]; resolve: (r: Recognition) => void }[] =
-    []
+  const pending: { strokes: Ink; resolve: (r: Recognition) => void }[] = []
   const timers: { fn: () => void; cleared: boolean }[] = []
   const outcomes: Outcome[] = []
   const scheduler = createRecognitionScheduler(
@@ -68,8 +68,9 @@ describe('handwriting recognition scheduler', function () {
     await tick()
     pending[0].resolve({ latex: 'x', confidence: 0.9 })
     await tick()
-    expect(outcomes.map(o => o.status === 'result' && o.result.latex)).to.deep
-      .equal(['x^2'])
+    expect(
+      outcomes.map(o => o.status === 'result' && o.result.latex)
+    ).to.deep.equal(['x^2'])
   })
 
   it('drops a slow answer after the user edits the LaTeX', async function () {
