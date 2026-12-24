@@ -171,7 +171,7 @@ function CategoryIcon({ issue }: { issue: InspectionIssue }) {
 
 const DEPENDENCY_STATUS_ICONS: Record<
   Exclude<InspectionGraphNode['status'], 'normal'>,
-  string
+  AvailableUnfilledIcon
 > = {
   missing: 'error',
   unused: 'warning',
