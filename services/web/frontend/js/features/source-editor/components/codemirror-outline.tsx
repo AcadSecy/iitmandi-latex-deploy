@@ -9,7 +9,8 @@ export const CodemirrorOutline = React.memo(function CodemirrorOutline() {
   const { setFlatOutline } = useOutlineContext()
 
   const state = useCodeMirrorStateContext()
-  const debouncedState = useDebounce(state, 100)
+  // with a limit, as there may be no pause while several people are typing
+  const debouncedState = useDebounce(state, 100, 1000)
   const outlineResult = debouncedState.field(documentOutline, false)
 
   // when the outline projection changes, calculate the flat outline

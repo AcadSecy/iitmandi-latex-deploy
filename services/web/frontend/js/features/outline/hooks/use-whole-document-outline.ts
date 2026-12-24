@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { debounce } from 'lodash'
 import { useProjectContext } from '@/shared/context/project-context'
 import { useEditorManagerContext } from '@/features/ide-react/context/editor-manager-context'
 import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
@@ -15,6 +16,8 @@ import {
 
 // how long to wait after an edit to the open file before rebuilding
 const EDIT_DELAY = 500
+// how long to wait at most, as there may be no pause while several people type
+const EDIT_MAX_DELAY = 2000
 
 /**
  * The headings of the main document and every file it includes, while
@@ -63,19 +66,22 @@ export default function useWholeDocumentOutline(enabled: boolean) {
   }, [enabled, currentDocumentId, fileTreeData, openDocs, projectSnapshot])
 
   // rebuild shortly after the open file is edited
-  const editTimerRef = useRef<number>()
+  const documentEdited = useMemo(
+    () =>
+      debounce(() => setEditVersion(version => version + 1), EDIT_DELAY, {
+        maxWait: EDIT_MAX_DELAY,
+      }),
+    []
+  )
   useEventListener(
     'doc:changed',
     useCallback(() => {
       if (enabled) {
-        window.clearTimeout(editTimerRef.current)
-        editTimerRef.current = window.setTimeout(() => {
-          setEditVersion(version => version + 1)
-        }, EDIT_DELAY)
+        documentEdited()
       }
-    }, [enabled])
+    }, [enabled, documentEdited])
   )
-  useEffect(() => () => window.clearTimeout(editTimerRef.current), [])
+  useEffect(() => () => documentEdited.cancel(), [documentEdited])
 
   useEffect(() => {
     if (!enabled) {
