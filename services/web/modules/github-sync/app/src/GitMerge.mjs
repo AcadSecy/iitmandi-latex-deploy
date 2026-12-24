@@ -111,6 +111,7 @@ async function resolveCleanSyncState(
     const lastSyncCommit = defaultBranchHead
     const lastSyncVersion = await applyGitSnapshotToProject({
       token,
+      baseVersion: currentVersion,
       userId,
       projectId,
       repoFullName,
@@ -142,6 +143,7 @@ async function resolveCleanSyncState(
     const lastSyncCommit = defaultBranchHead
     const lastSyncVersion = await applyGitSnapshotToProject({
       token,
+      baseVersion: currentVersion,
       userId,
       projectId,
       repoFullName,
@@ -159,6 +161,7 @@ async function resolveCleanSyncState(
       const lastSyncCommit = olBranchHead
       const lastSyncVersion = await applyGitSnapshotToProject({
         token,
+        baseVersion: currentVersion,
         userId,
         projectId,
         repoFullName,
@@ -193,6 +196,7 @@ async function resolveCleanSyncState(
     const lastSyncCommit = mergeCommit
     const lastSyncVersion = await applyGitSnapshotToProject({
       token,
+      baseVersion: currentVersion,
       userId,
       projectId,
       repoFullName,
@@ -218,6 +222,7 @@ async function resolveConflictSyncState(
     const lastSyncCommit = defaultBranchHead
     const lastSyncVersion = await applyGitSnapshotToProject({
       token,
+      baseVersion: currentVersion,
       userId,
       projectId,
       repoFullName,
@@ -254,6 +259,7 @@ async function resolveConflictSyncState(
     const lastSyncCommit = defaultBranchHead
     const lastSyncVersion = await applyGitSnapshotToProject({
       token,
+      baseVersion: currentVersion,
       userId,
       projectId,
       repoFullName,
@@ -294,6 +300,7 @@ async function resolveConflictSyncState(
     const lastSyncCommit = mergeCommit
     const lastSyncVersion = await applyGitSnapshotToProject({
       token,
+      baseVersion: currentVersion,
       userId,
       projectId,
       repoFullName,
@@ -328,6 +335,7 @@ async function resolveDetachedSyncState(
     const lastSyncCommit = defaultBranchHead
     const lastSyncVersion = await applyGitSnapshotToProject({
       token,
+      baseVersion: currentVersion,
       userId,
       projectId,
       repoFullName,
@@ -383,6 +391,7 @@ async function resolveDetachedSyncState(
     }
     const lastSyncVersion = await applyGitSnapshotToProject({
       token,
+      baseVersion: currentVersion,
       userId,
       projectId,
       repoFullName,
@@ -462,6 +471,7 @@ async function resolveDetachedSyncState(
     const lastSyncCommit = mergeCommit
     const lastSyncVersion = await applyGitSnapshotToProject({
       token,
+      baseVersion: currentVersion,
       userId,
       projectId,
       repoFullName,
@@ -483,14 +493,22 @@ async function resolveDetachedSyncState(
 }
 
 // ----------- Helpers
-async function applyGitSnapshotToProject({ token, userId, projectId, repoFullName, lastSyncCommit }) {
+// baseVersion is the version of the project that went into the commit. What
+// people typed, added or renamed since then is not in it, and has to stay.
+async function applyGitSnapshotToProject({
+  token,
+  userId,
+  projectId,
+  repoFullName,
+  lastSyncCommit,
+  baseVersion,
+}) {
 
   const invalidFiles = []
   const updates = []
   const deletions = []
 
-  const currentVersion = await HistoryManager.latestVersion(projectId)
-  const historySnapshot = await HistoryManager.getProjectSnapshot(projectId, currentVersion)
+  const historySnapshot = await HistoryManager.getProjectSnapshot(projectId, baseVersion)
   const blobMap = await getGitBlobMap(token, repoFullName, lastSyncCommit)
   const blobPaths = new Set()
 
@@ -504,7 +522,7 @@ async function applyGitSnapshotToProject({ token, userId, projectId, repoFullNam
 
     blobPaths.add(path)
 
-    const hstSha = historySnapshot[path]?.data?.hash
+    const hstSha = getEntryHash(historySnapshot[path])
     // File at path is not changed, do not touch it
     if (hstSha === sha) continue
 
@@ -524,7 +542,8 @@ async function applyGitSnapshotToProject({ token, userId, projectId, repoFullNam
   await Promise.all(
     updates.map(path => limit(async () => {
       const stream = await api.getBlobStream(token, repoFullName, lastSyncCommit, path)
-      return UpdateMerger.promises.mergeUpdate(userId, projectId, '/' + path, stream, 'github')
+      const baseText = await getTextInSnapshot(projectId, baseVersion, historySnapshot, path)
+      return UpdateMerger.promises.mergeUpdate(userId, projectId, '/' + path, stream, 'github', baseText)
     }))
   )
   const localLimit = pLimit(5)
@@ -534,7 +553,60 @@ async function applyGitSnapshotToProject({ token, userId, projectId, repoFullNam
     }))
   )
 
-  return await HistoryManager.latestVersion(projectId)
+  const latestVersion = await HistoryManager.latestVersion(projectId)
+  if (latestVersion === baseVersion) return latestVersion
+
+  // With other people's changes in it, the project is not what the commit
+  // holds. Then keep the older version, so the next sync sends their changes.
+  const latestSnapshot = await HistoryManager.getProjectSnapshot(projectId, latestVersion)
+  const otherChanges = await hasOtherChanges({
+    token,
+    projectId,
+    repoFullName,
+    commit: lastSyncCommit,
+    version: latestVersion,
+    snapshot: latestSnapshot,
+    blobMap,
+    updates: new Set(updates),
+    blobPaths,
+  })
+  return otherChanges ? baseVersion : latestVersion
+}
+
+async function getTextInSnapshot(projectId, version, snapshot, path) {
+  const data = snapshot[path]?.data
+  if (!data) return undefined
+  if (data.content != null) return data.content
+  const buffer = await HistoryManager.getProjectFileBuffer(projectId, version, path)
+  return Buffer.from(buffer, 'base64').toString('utf8')
+}
+
+async function hasOtherChanges({
+  token,
+  projectId,
+  repoFullName,
+  commit,
+  version,
+  snapshot,
+  blobMap,
+  updates,
+  blobPaths,
+}) {
+  for (const path of Object.keys(snapshot)) {
+    if (!blobPaths.has(path)) return true
+  }
+  for (const path of blobPaths) {
+    const hash = getEntryHash(snapshot[path])
+    if (hash === blobMap[path]) continue
+    if (!hash || !updates.has(path)) return true
+    // a document is stored with \n at the end of its lines
+    const stream = await api.getBlobStream(token, repoFullName, commit, path)
+    const chunks = []
+    for await (const chunk of stream) chunks.push(chunk)
+    const text = Buffer.concat(chunks).toString('utf8').replace(/\r\n?/g, '\n')
+    if (text !== await getTextInSnapshot(projectId, version, snapshot, path)) return true
+  }
+  return false
 }
 
 async function buildDetachedSyncPlan({
@@ -720,8 +792,17 @@ async function exportChangesToGit({
     )
   )
 
-  const deleteEntries = [...deletePaths].map(path => ({ path, sha: null }))
-  const entries = [...deleteEntries, ...upsertEntries]
+  // The commit can hold some of these changes already, when the last sync kept
+  // the version from before it
+  const blobMap = await getGitBlobMap(token, repoFullName, baseCommit)
+  const deleteEntries = [...deletePaths]
+    .filter(path => path in blobMap)
+    .map(path => ({ path, sha: null }))
+  const entries = [
+    ...deleteEntries,
+    ...upsertEntries.filter(({ path, sha }) => blobMap[path] !== sha),
+  ]
+  if (entries.length === 0) return null
 
   const newCommit = await createCommitFromEntries({
     token,
@@ -760,7 +841,7 @@ function getEntryHash(entry) {
 }
 
 function gitBlobShaFromString(str) {
-  if (!str) return null
+  if (str == null) return null
   const content = Buffer.from(str, 'utf8')
   const header = Buffer.from(`blob ${content.length}\0`, 'utf8')
   const store = Buffer.concat([header, content])
