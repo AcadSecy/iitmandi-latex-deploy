@@ -4,10 +4,12 @@ import { history, undo } from '@codemirror/commands'
 import { EditorState, Transaction } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import {
+  isMainFile,
   neededPackageChanges,
   neededPackages,
   withNeededPackages,
 } from '@/features/source-editor/utils/needed-packages'
+import { focusAfterDialog } from '@/features/source-editor/utils/focus-after-dialog'
 import { wrapInHref } from '@/features/source-editor/extensions/toolbar/commands'
 
 const main = (preamble = '', documentClass = 'article') =>
@@ -64,6 +66,15 @@ describe('needed packages', function () {
     expect(neededPackageChanges('Text\n', '\\text{a}')).to.deep.equal([])
   })
 
+  it('changes nothing in a subfile', function () {
+    const subfile =
+      '\\documentclass[../main.tex]{subfiles}\n\\begin{document}\nText\n\\end{document}\n'
+    expect(isMainFile(subfile)).to.equal(false)
+    expect(
+      neededPackageChanges(subfile, '\\text{a} \\includegraphics{a} \\href')
+    ).to.deep.equal([])
+  })
+
   it('leaves out what the class loads', function () {
     const latex = '\\text{a} \\mathbb{Z} \\includegraphics{a} \\href'
     expect(added(main('', 'beamer'), latex)).to.deep.equal([])
@@ -75,6 +86,34 @@ describe('needed packages', function () {
     expect(added(main('', 'own-class'), '\\mathbb{Z}')).to.deep.equal([])
     expect(
       added(main('\\usepackage{newtxmath}\n'), '\\mathbb{Z}')
+    ).to.deep.equal([])
+    expect(added(main('\\usepackage{newtx}\n'), '\\mathbb{Z}')).to.deep.equal(
+      []
+    )
+    expect(added(main('\\usepackage{newpx}\n'), '\\mathbb{Z}')).to.deep.equal(
+      []
+    )
+  })
+
+  it('does not add packages that a co-author loaded or conflicted with since the snapshot', function () {
+    const snapshot = main()
+    const latex = '\\text{a} \\mathbb{Z} \\includegraphics{a} \\href'
+    const current = main(
+      '\\usepackage{amsmath}\n\\usepackage{newtxmath}\n\\usepackage{cleveref}\n'
+    )
+    const text = EditorState.create({ doc: snapshot })
+      .update({ changes: neededPackageChanges(snapshot, latex, current) })
+      .state.doc.toString()
+    expect(text).to.equal(main('\\usepackage{graphicx}\n'))
+    expect(
+      neededPackageChanges(snapshot, '\\text{a}', main('', 'beamer'))
+    ).to.deep.equal([])
+    expect(
+      neededPackageChanges(
+        snapshot,
+        '\\text{a}',
+        '\\documentclass[../main.tex]{subfiles}\n\\begin{document}\nText\n\\end{document}\n'
+      )
     ).to.deep.equal([])
   })
 
@@ -125,5 +164,74 @@ describe('needed packages', function () {
     undo(view)
     expect(view.state.doc.toString()).to.equal(doc)
     view.destroy()
+  })
+})
+
+describe('focus after dialog', function () {
+  const flush = () => new Promise(resolve => window.setTimeout(resolve, 10))
+
+  it('skips focusing the editor on a phone, when another element or dialog is active, or when detached', async function () {
+    const parent = document.createElement('div')
+    const other = document.createElement('button')
+    document.body.append(parent, other)
+    const view = new EditorView({
+      state: EditorState.create({ doc: 'Text' }),
+      parent,
+    })
+    const originalMatchMedia = window.matchMedia
+    try {
+      // Desktop, lost focus -> focuses editor
+      other.focus()
+      other.blur()
+      expect(document.activeElement).to.equal(document.body)
+      focusAfterDialog(view)
+      await flush()
+      expect(document.activeElement).to.equal(view.contentDOM)
+
+      // Another control has focus -> leaves focus alone
+      other.focus()
+      focusAfterDialog(view)
+      await flush()
+      expect(document.activeElement).to.equal(other)
+
+      // Another modal dialog is open -> leaves focus alone
+      other.blur()
+      const dialog = document.createElement('div')
+      dialog.setAttribute('role', 'dialog')
+      dialog.setAttribute('aria-modal', 'true')
+      document.body.append(dialog)
+      focusAfterDialog(view)
+      await flush()
+      expect(document.activeElement).to.equal(document.body)
+      dialog.remove()
+
+      // Phone (pointer: coarse) -> does not open keyboard
+      window.matchMedia = (query: string) =>
+        ({
+          matches: query === '(pointer: coarse)',
+          media: query,
+          addListener() {},
+          removeListener() {},
+          addEventListener() {},
+          removeEventListener() {},
+          dispatchEvent: () => false,
+          onchange: null,
+        }) as MediaQueryList
+      focusAfterDialog(view)
+      await flush()
+      expect(document.activeElement).to.equal(document.body)
+
+      // Detached editor view -> does not focus
+      window.matchMedia = originalMatchMedia
+      view.dom.remove()
+      focusAfterDialog(view)
+      await flush()
+      expect(document.activeElement).to.equal(document.body)
+    } finally {
+      window.matchMedia = originalMatchMedia
+      view.destroy()
+      parent.remove()
+      other.remove()
+    }
   })
 })

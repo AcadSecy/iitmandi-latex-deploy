@@ -101,6 +101,86 @@ describe('<OLModal />', function () {
     }
   })
 
+  it('does not jump into the editor when another dialog is open, from the file tree, or on a phone', async function () {
+    const flush = () => new Promise(resolve => window.setTimeout(resolve, 10))
+    const editor = document.createElement('div')
+    editor.className = 'cm-content'
+    editor.tabIndex = -1
+    const fileTree = document.createElement('div')
+    fileTree.className = 'file-tree'
+    const treeButton = document.createElement('button')
+    fileTree.append(treeButton)
+    const button = document.createElement('button')
+    document.body.append(editor, fileTree, button)
+    const modal = (show: boolean) => (
+      <OLModal show={show} onHide={() => {}} animation={false}>
+        <OLModalBody>
+          <button>Inside</button>
+        </OLModalBody>
+      </OLModal>
+    )
+    const originalMatchMedia = window.matchMedia
+    try {
+      // Opened from file tree, trigger removed -> does not jump to editor
+      treeButton.focus()
+      const treeRender = render(modal(true))
+      await waitFor(() =>
+        expect(document.activeElement?.textContent).to.equal('Inside')
+      )
+      treeButton.remove()
+      treeRender.rerender(modal(false))
+      await flush()
+      expect(document.activeElement).to.not.equal(editor)
+      treeRender.unmount()
+
+      // Another dialog is open when this one closes -> does not jump to editor
+      button.focus()
+      const otherDialog = document.createElement('div')
+      otherDialog.setAttribute('role', 'dialog')
+      otherDialog.setAttribute('aria-modal', 'true')
+      const nestedRender = render(modal(true))
+      await waitFor(() =>
+        expect(document.activeElement?.textContent).to.equal('Inside')
+      )
+      button.remove()
+      document.body.append(otherDialog)
+      nestedRender.rerender(modal(false))
+      await flush()
+      expect(document.activeElement).to.not.equal(editor)
+      otherDialog.remove()
+      nestedRender.unmount()
+
+      // Phone (pointer: coarse) -> does not jump to editor
+      document.body.append(button)
+      button.focus()
+      window.matchMedia = (query: string) =>
+        ({
+          matches: query === '(pointer: coarse)',
+          media: query,
+          addListener() {},
+          removeListener() {},
+          addEventListener() {},
+          removeEventListener() {},
+          dispatchEvent: () => false,
+          onchange: null,
+        }) as MediaQueryList
+      const phoneRender = render(modal(true))
+      await waitFor(() =>
+        expect(document.activeElement?.textContent).to.equal('Inside')
+      )
+      button.remove()
+      phoneRender.rerender(modal(false))
+      await flush()
+      expect(document.activeElement).to.not.equal(editor)
+      phoneRender.unmount()
+    } finally {
+      window.matchMedia = originalMatchMedia
+      editor.remove()
+      fileTree.remove()
+      button.remove()
+    }
+  })
+
   it('does not set a dangling aria-labelledby when there is no OLModalTitle', function () {
     render(
       <OLModal show onHide={() => {}} aria-label="No title dialog">

@@ -1,4 +1,5 @@
 import { EditorView } from '@codemirror/view'
+import { shouldFocusEditor } from '@/shared/utils/focus-editor-if-lost'
 
 /**
  * Puts the cursor back in the text once the dialog that is closing has gone.
@@ -6,5 +7,9 @@ import { EditorView } from '@codemirror/view'
  * the dialog gives it to is a menu item that is no longer there.
  */
 export function focusAfterDialog(view: EditorView) {
-  window.setTimeout(() => view.focus())
+  window.setTimeout(() => {
+    if (view.dom.isConnected && shouldFocusEditor()) {
+      view.focus()
+    }
+  })
 }

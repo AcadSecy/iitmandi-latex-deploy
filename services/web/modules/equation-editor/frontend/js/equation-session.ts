@@ -57,7 +57,13 @@ export function applyEquation(
           selection: { anchor: change.cursor },
           scrollIntoView: true,
         },
-        { changes: neededPackageChanges(target.state.doc.toString(), latex) }
+        {
+          changes: neededPackageChanges(
+            target.state.doc.toString(),
+            latex,
+            view.state.doc.toString()
+          ),
+        }
       )
     })
     return applied

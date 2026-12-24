@@ -313,7 +313,8 @@ const FigureModalContent = () => {
             dispatch: withNeededPackages(
               state,
               `\\${graphicsCommand}`,
-              dispatch
+              dispatch,
+              view.state
             ),
           },
           { label: 'figure' },

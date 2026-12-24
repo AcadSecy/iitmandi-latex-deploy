@@ -44,7 +44,9 @@ const CLASSES_FOR_AMSSYMB =
   /^(?:(?:ext)?(?:article|report|book)|letter|minimal|standalone|scr(?:artcl|reprt|book|lttr2)|memoir|IEEEtran|elsarticle|llncs|revtex4-2|ams(?:art|book|proc))$/
 const MATH_FONTS = [
   'unicode-math',
+  'newtx',
   'newtxmath',
+  'newpx',
   'newpxmath',
   'txfonts',
   'pxfonts',
@@ -74,29 +76,49 @@ export function neededPackages(latex: string): string[] {
   return [...names]
 }
 
+const documentClassOf = (doc: string): string | null => {
+  const documentClass = readPageSetup(doc)?.documentClass
+  // A subfile's preamble is skipped when compiled from its main file, and runs
+  // after the main file's preamble when compiled alone
+  return documentClass && documentClass !== 'subfiles' ? documentClass : null
+}
+
 /** Whether packages can be added to this text: only a main file has a preamble */
 export function isMainFile(doc: string): boolean {
-  return readPageSetup(doc)?.documentClass !== undefined
+  return documentClassOf(doc) !== null
 }
 
 /**
  * The changes to the preamble that load the packages which `latex` needs.
- * None when the text is not a main file, or loads them already.
+ * None when the text is not a main file, or loads them already. When
+ * `currentDoc` differs from `doc` (a dialog snapshot), packages already
+ * satisfied or unsafe in `currentDoc` are skipped too.
  */
-export function neededPackageChanges(doc: string, latex: string): TextChange[] {
-  const documentClass = readPageSetup(doc)?.documentClass
-  if (documentClass === undefined) return []
+export function neededPackageChanges(
+  doc: string,
+  latex: string,
+  currentDoc = doc
+): TextChange[] {
+  const documentClass = documentClassOf(currentDoc)
+  if (!documentClass || !documentClassOf(doc)) return []
   let text = doc
   for (const name of neededPackages(latex)) {
     if (LOADED_BY_CLASS[documentClass]?.includes(name)) continue
     if (
       name === 'amssymb' &&
-      (!CLASSES_FOR_AMSSYMB.test(documentClass) || hasPackage(doc, MATH_FONTS))
+      (!CLASSES_FOR_AMSSYMB.test(documentClass) ||
+        hasPackage(currentDoc, MATH_FONTS))
     ) {
       continue
     }
     // cleveref has to be loaded after hyperref
-    if (name === 'hyperref' && hasPackage(doc, ['cleveref'])) continue
+    if (name === 'hyperref' && hasPackage(currentDoc, ['cleveref'])) continue
+    if (
+      currentDoc !== doc &&
+      ensurePackage(currentDoc, name, ALTERNATIVES[name]) === currentDoc
+    ) {
+      continue
+    }
     text = ensurePackage(text, name, ALTERNATIVES[name])
   }
   return lineChanges(doc, text)
@@ -112,10 +134,15 @@ export function withNeededPackages(
   dispatch: (
     first: Transaction | TransactionSpec,
     ...rest: TransactionSpec[]
-  ) => void
+  ) => void,
+  currentState = state
 ) {
   return (transaction: Transaction) => {
-    const changes = neededPackageChanges(state.doc.toString(), latex)
+    const changes = neededPackageChanges(
+      state.doc.toString(),
+      latex,
+      currentState.doc.toString()
+    )
     if (changes.length === 0) {
       dispatch(transaction)
       return
