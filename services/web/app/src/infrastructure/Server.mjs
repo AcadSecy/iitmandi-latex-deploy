@@ -38,6 +38,7 @@ import os from 'node:os'
 import http from 'node:http'
 import { fileURLToPath } from 'node:url'
 import serveStaticWrapper from './ServeStaticWrapper.mjs'
+import catchRouteErrors from './CatchRouteErrors.mjs'
 import { handleValidationError } from '@overleaf/validation-tools'
 
 const { hasAdminAccess } = AdminAuthorizationHelper
@@ -51,6 +52,9 @@ const STATIC_CACHE_AGE = Settings.cacheStaticAssets
 
 // Init the session store
 const sessionStore = new CustomSessionStore({ client: sessionsRedisClient })
+
+// One failed request must not stop the site for everyone
+catchRouteErrors()
 
 const app = express()
 
