@@ -536,6 +536,81 @@ describe('buildDraft', function () {
     expect(draft.trimEnd().endsWith('\\end{document}')).to.equal(true)
   })
 
+  it('wraps pictures for Word, keeps exact equation tags and updates Word notices', function () {
+    const cut = {
+      m: '',
+      t: 'x',
+      cut: [100, 200, 140, 212],
+      width: 40,
+      depth: 2.5,
+    }
+    const built = buildDraft(
+      pdf(
+        page(
+          1,
+          [
+            paragraph('Inline ', cut, ' here'),
+            {
+              type: 'equation',
+              box: [100, 200, 300, 240],
+              tex: ['a=b'],
+              verified: false,
+              number: '1',
+            },
+            {
+              type: 'equation',
+              box: [100, 260, 300, 300],
+              tex: ['c=d^{2}'],
+              verified: true,
+              number: '2',
+            },
+            {
+              type: 'equation',
+              box: [100, 320, 300, 360],
+              tex: ['\\input{/etc/passwd}'],
+              verified: true,
+            },
+          ],
+          { notes: [{ code: 'columns' }] }
+        ),
+        page(
+          2,
+          [
+            {
+              type: 'figure',
+              box: [10, 20, 100, 100],
+              caption: [],
+              label: null,
+            },
+          ],
+          { hidden: 1, notes: [{ code: 'cannot-show' }] }
+        )
+      ),
+      { ...OPTIONS, forWord: true }
+    )
+    const text = body(built)
+    expect(text).to.contain(
+      'Inline \\begin{partoforiginal}\\includegraphics[page=1,viewport=100 630 140 642,clip,width=40.0pt]{original.pdf}\\end{partoforiginal} here'
+    )
+    expect(text).not.to.contain('\\raisebox')
+    expect(text).to.contain(
+      '\\begin{center}\n\\begin{partoforiginal}\\includegraphics[page=1,viewport=100 602 300 642,clip]{original.pdf}\\end{partoforiginal} (1)\n\\end{center}'
+    )
+    // Explicit tag prevents equation 2 from renumbering to (1)
+    expect(text).to.contain(
+      '\\begin{equation*}\\tag{2}\nc=d^{2}\n\\end{equation*}'
+    )
+    expect(built.draft).not.to.match(/\\input/)
+    expect(text).to.contain('\\fbox{See page 2 of \\texttt{original.pdf}}')
+    expect(text).not.to.contain('\\begin{partoforiginal}\\fbox{See page 2')
+    expect(built.pages[0].notices.map(n => n.message)).to.include(
+      'Page 1 has two columns. The Word file has the left column first, then the right, in one column.'
+    )
+    expect(
+      built.pages[0].notices.find(n => n.code === 'formula-as-picture').message
+    ).to.contain('could not be read with certainty')
+  })
+
   function has(command) {
     try {
       execFileSync(command, ['--version'], { stdio: 'ignore' })

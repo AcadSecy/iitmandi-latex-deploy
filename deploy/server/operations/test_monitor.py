@@ -201,6 +201,35 @@ class PausedContainer(MonitorCase):
         self.assertIn('Cleared before alerting: iitmandi-latex is not healthy (paused)', out)
         self.assertEqual(self.host.notices(), [])
 
+    def test_null_health_field_does_not_abort_container_inspection(self):
+        def inspect():
+            found = self.host.inspect()
+            for c in found:
+                c['State']['Health'] = None
+            return found
+        with patch.object(m, 'inspect_containers', side_effect=inspect):
+            healthy, _ = self.host.check()
+        self.assertTrue(healthy)
+        self.assertEqual(self.host.health()['containers'], {n: 'running' for n in CONTAINERS})
+
+    def test_restarting_container_alerts_even_when_running_is_true(self):
+        def inspect():
+            found = self.host.inspect()
+            for c in found:
+                if c['Name'] == '/iitmandi-latex-redis':
+                    c['State'].update(Running=True, Restarting=True, Status='restarting')
+            return found
+        with patch.object(m, 'inspect_containers', side_effect=inspect):
+            first, _ = self.host.check()
+            second, _ = self.host.check()
+            reading = self.host.health()
+        self.assertFalse(first)
+        self.assertFalse(second)
+        self.assertEqual(reading['containers']['iitmandi-latex-redis'], 'restarting')
+        [alert] = self.host.notices()
+        self.assertEqual(alert['new'], ['container:iitmandi-latex-redis'])
+        self.assertIn('iitmandi-latex-redis is not healthy (restarting)', alert['subject'])
+
 
 class BackupStore(MonitorCase):
     """#160: the published snapshot, kept failed attempts and future-dated snapshots."""
@@ -208,6 +237,20 @@ class BackupStore(MonitorCase):
     def test_deleted_published_snapshot_is_reported(self):
         (self.host.root / 'backups/scheduled/20261206T000000Z/manifest.json').unlink()
         healthy, _ = self.host.check()
+        self.assertFalse(healthy)
+        self.assertEqual(self.host.health()['alerts'], ['last successful backup snapshot is missing'])
+
+    def test_empty_snapshot_path_is_reported_missing(self):
+        self.host.write('backups/scheduled/last-success.json',
+                        {'created_at': self.host.now, 'snapshot': ''})
+        manifest_in_cwd = self.host.root / 'manifest.json'
+        manifest_in_cwd.write_text('{}')
+        old_cwd = os.getcwd()
+        os.chdir(self.host.root)
+        try:
+            healthy, _ = self.host.check()
+        finally:
+            os.chdir(old_cwd)
         self.assertFalse(healthy)
         self.assertEqual(self.host.health()['alerts'], ['last successful backup snapshot is missing'])
 
@@ -516,6 +559,15 @@ class Deduplication(MonitorCase):
         self.assertTrue(healthy)
         self.assertIn('starting again', out)
         self.assertEqual(self.host.state()['problems'], {})
+
+    def test_wrong_state_field_types_start_again(self):
+        for payload in ({'problems': []}, {'outbox': {}}):
+            (self.host.root / 'operations/alert-state.json').write_text(json.dumps(payload))
+            healthy, out = self.host.check()
+            self.assertTrue(healthy)
+            self.assertIn('starting again', out)
+            self.assertEqual(self.host.state()['problems'], {})
+            self.assertEqual(self.host.state()['outbox'], [])
 
     def test_journal_says_when_no_destination_is_configured(self):
         self.host.http = None
@@ -839,6 +891,13 @@ class Delivery(MonitorCase):
         self.assertIn('ALERT_WEBHOOK_FORMAT must be json or text', out)
         self.assertIn('readable by other users', out)
         self.assertNotIn('secret', out)
+
+    def test_non_finite_repeat_hours_falls_back_to_default(self):
+        for bad in ('nan', 'inf', '-inf'):
+            self.host.configure(f'ALERT_REPEAT_HOURS={bad}\n')
+            config, problem = m.load_config(self.host.root / 'operations/alert.env')
+            self.assertIsNone(problem)
+            self.assertEqual(config['ALERT_REPEAT_HOURS'], 12.0)
 
 
 if __name__ == '__main__':

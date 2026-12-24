@@ -116,8 +116,9 @@ jobs:
         run: |
           ref=$(docker image inspect --format '{{if .RepoDigests}}{{index .RepoDigests 0}}{{end}}' "$BASE")
           # A pull request that changes the base builds it without publishing it,
-          # and a build cannot find an unpublished image by its digest.
-          if [ -n "$ref" ] && docker manifest inspect "$ref" > /dev/null; then
+          # and a build cannot find an unpublished image by its digest. Non-PR
+          # builds always pull or push the base, so they still pin the digest.
+          if [ -n "$ref" ] && { [ "$STORE_BASE" = true ] || docker manifest inspect "$ref" > /dev/null; }; then
             echo "BASE=$ref" >> "$GITHUB_ENV"
           fi
 

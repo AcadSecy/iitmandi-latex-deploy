@@ -136,3 +136,13 @@
 .conversion-pilot-step {
   margin: var(--spacing-03) 0 0;
 }
+
+.conversion-pilot-word-heading {
+  font-size: var(--font-size-03);
+}
+
+.conversion-pilot-word-notes {
+  max-height: 40vh;
+  overflow-y: auto;
+  padding-left: var(--spacing-07);
+}

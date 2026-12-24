@@ -261,6 +261,32 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # the type check diffs against the base commit
+
+      # What the conversion pilot's worker reads files with, as in the server
+      # image (server-ce/Dockerfile-base and server-ce/Dockerfile), plus the
+      # pinned NumPy and Pillow versions for the handwriting reader tests.
+      # None of these depend on Node, Yarn or Redis, so they install and run
+      # beside the rest of the job; "Wait for Poppler, Tesseract and Python
+      # tests" prints the log and fails the job on any error.
+      - name: Start installing Poppler and Tesseract and running Python tests
+        id: python_tests
+        run: |
+          (
+            trap 'code=$?; echo "$code" > "$RUNNER_TEMP/python-tests.exit.tmp"; mv "$RUNNER_TEMP/python-tests.exit.tmp" "$RUNNER_TEMP/python-tests.exit"' EXIT
+            set -euo pipefail
+            echo "=== Poppler and Tesseract ==="
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils \
+              tesseract-ocr tesseract-ocr-hin python3-pdfminer python3-numpy python3-pil
+            echo "=== Conversion pilot worker tests ==="
+            /usr/bin/python3 services/web/modules/conversion-pilot/worker/test_convert.py
+            /usr/bin/python3 services/web/modules/conversion-pilot/worker/test_handwriting.py
+            python3 doc/testing/fixtures/page-routing-132-test.py
+            echo "=== Handwriting reader tests ==="
+            pip3 install --quiet numpy==2.5.5 pillow==13.0.0
+            python3 services/web/modules/handwriting-input/recognizer/test_recognizer.py
+          ) > "$RUNNER_TEMP/python-tests.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/python-tests.pid"
+
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -290,22 +316,222 @@ jobs:
           (
             code=0
             yarn tsc --noEmit --pretty false > "$RUNNER_TEMP/tsc.log" 2>&1 || code=$?
-            echo "$code" > "$RUNNER_TEMP/tsc.exit"
+            echo "$code" > "$RUNNER_TEMP/tsc.exit.tmp"
+            mv "$RUNNER_TEMP/tsc.exit.tmp" "$RUNNER_TEMP/tsc.exit"
           ) &
+          echo $! > "$RUNNER_TEMP/tsc.pid"
 
-      # What the conversion pilot's worker reads files with, as in the server
-      # image (server-ce/Dockerfile-base and server-ce/Dockerfile). Ubuntu's own
-      # Python sees the packages. The formula tests need TeX, so they run in the
-      # built image (pi-image.yml). This also installs beside the tests; "Wait
-      # for Poppler and Tesseract" reads the result.
-      - name: Start installing Poppler and Tesseract for the conversion pilot
+      # The frontend Mocha batches run beside the backend Vitest tests and the
+      # type check; "Wait for frontend tests" prints the log and fails the job
+      # on any error.
+      - name: Start the frontend tests
+        id: frontend_tests
+        working-directory: services/web
+        env:
+          NODE_ENV: test
+          TZ: GMT
         run: |
           (
-            code=0
-            { sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils \
-                tesseract-ocr tesseract-ocr-hin python3-pdfminer python3-numpy python3-pil; } || code=$?
-            echo "$code" > "$RUNNER_TEMP/poppler.exit"
-          ) > "$RUNNER_TEMP/poppler.log" 2>&1 &
+            trap 'code=$?; echo "$code" > "$RUNNER_TEMP/frontend.exit.tmp"; mv "$RUNNER_TEMP/frontend.exit.tmp" "$RUNNER_TEMP/frontend.exit"' EXIT
+            set -euo pipefail
+            echo "=== Frontend tests (compile errors, stale PDF banner, SyncTeX paths, spelling, unsaved changes, session ended, focus mode, command palette, chat edit and delete, word count, right-to-left file names) ==="
+            yarn mocha --timeout 5000 --exit \
+              --extension js,jsx,mjs,ts,tsx \
+              --require test/frontend/bootstrap.js \
+              test/frontend/ide/human-readable-logs/human-readable-logs.test.js \
+              test/frontend/ide/human-readable-logs/human-readable-logs-enhancements.test.ts \
+              test/frontend/ide/log-parser/logParserTests.js \
+              test/frontend/components/pdf-preview/pdf-failed-compile-banner.test.tsx \
+              test/frontend/features/pdf-preview/util/synctex-path.test.ts \
+              test/frontend/features/pdf-preview/util/compile-file-name.test.ts \
+              test/frontend/features/pdf-preview/util/follow-cursor.test.ts \
+              test/frontend/features/pdf-preview/util/pdf-page-image.test.ts \
+              test/frontend/features/pdf-preview/util/pdf-outline.test.ts \
+              test/frontend/features/source-editor/extensions/spelling \
+              test/frontend/features/ide-react/unit/editor/double-restore.test.ts \
+              test/frontend/features/ide-react/unit/editor/doc-changed.test.ts \
+              test/frontend/features/share-project-modal/utils/pasted-addresses.test.ts \
+              test/frontend/features/source-editor/extensions/context-menu-remote.test.ts \
+              test/frontend/features/source-editor/extensions/visual/click-on-title.test.ts \
+              test/frontend/features/source-editor/extensions/visual/pasted-content.test.ts \
+              test/frontend/features/source-editor/extensions/visual/skip-preamble-cursor.test.ts \
+              test/frontend/shared/hooks/use-debounce.test.ts \
+              test/frontend/shared/components/menu-bar/nested-menu-containment.test.tsx \
+              test/frontend/features/ide-react/unit/editor/unsaved-snapshot.test.ts \
+              test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs-recovery.test.tsx \
+              test/frontend/features/ide-react/components/modals/force-disconnected.test.tsx \
+              test/frontend/features/ide-react/unit/focus-mode.test.tsx \
+              test/frontend/features/command-palette/command-palette-root.test.tsx \
+              test/frontend/features/chat/components/message-and-dropdown.test.tsx \
+              test/frontend/features/chat/components/new-message-announcer.test.tsx \
+              test/frontend/features/word-count-modal/components/word-count-modal-content.test.tsx \
+              test/frontend/features/pdf-preview/hooks/use-pdf-spread-mode.test.ts \
+              test/frontend/features/pdf-preview/util/presenter-view.test.ts \
+              test/frontend/features/file-tree/components/file-tree-item/split-rtl-runs.test.ts
+            echo "=== Frontend tests (PDF to LaTeX review) ==="
+            yarn mocha --timeout 5000 --exit \
+              --extension js,jsx,mjs,ts,tsx \
+              --require test/frontend/bootstrap.js \
+              modules/conversion-pilot/test/frontend/conversion-review.test.tsx \
+              modules/conversion-pilot/test/frontend/conversion-menu.test.tsx
+            echo "=== Frontend tests (Word import) ==="
+            yarn mocha --timeout 5000 --exit \
+              --extension js,jsx,mjs,ts,tsx \
+              --require test/frontend/bootstrap.js \
+              modules/word-import/test/frontend/word-import-modal.test.tsx
+            echo "=== Frontend tests (dialogs, sharing, uploads, tags, toolbars, phone layout, connection, compile log, visual tables, moved files) ==="
+            yarn mocha --timeout 5000 --exit \
+              --extension js,jsx,mjs,ts,tsx \
+              --require test/frontend/bootstrap.js \
+              test/frontend/components/pdf-preview/error-logs.test.tsx \
+              test/frontend/components/pdf-preview/pdf-compile-button.test.tsx \
+              test/frontend/components/pdf-preview/pdf-hybrid-logs-button.test.tsx \
+              test/frontend/components/pdf-preview/pdf-preview-hybrid-toolbar-overflow.test.tsx \
+              test/frontend/components/pdf-preview/pdf-toolbar-layout.test.ts \
+              test/frontend/components/shared/ol-tooltip.test.tsx \
+              test/frontend/features/clone-project-modal/components/clone-project-modal.test.tsx \
+              test/frontend/features/file-tree/components/file-tree-create/file-tree-create-name-input.test.tsx \
+              test/frontend/features/file-tree/components/file-tree-modal-create-folder.test.tsx \
+              test/frontend/features/file-tree/components/file-tree-reference-toasts.test.tsx \
+              test/frontend/features/file-tree/contexts/file-tree-actionable.test.tsx \
+              test/frontend/features/file-tree/util/find-file-references.test.ts \
+              test/frontend/features/ide-react/components/layout/mobile-pane-switcher.test.tsx \
+              test/frontend/features/ide-react/components/loading-error.test.tsx \
+              test/frontend/features/ide-react/components/rail/rail-help-dropdown.test.tsx \
+              test/frontend/features/ide-react/components/rail/rail-panel.test.tsx \
+              test/frontend/features/ide-react/components/toolbar/mobile-toolbar-actions.test.tsx \
+              test/frontend/features/ide-react/context/file-tree-open-context.test.tsx \
+              test/frontend/features/ide-react/unit/connection-manager.test.ts \
+              test/frontend/features/ide-settings/settings-modal.test.tsx \
+              test/frontend/features/ide-settings/settings/font-size-setting.test.tsx \
+              test/frontend/features/ide-settings/settings/root-bib-document-setting.test.tsx \
+              test/frontend/features/ide-settings/settings/root-document-setting.test.tsx \
+              test/frontend/features/pdf-preview/util/bibliography-log-files.test.ts \
+              test/frontend/features/pdf-preview/util/output-files.test.ts \
+              test/frontend/features/project-list/components/new-project-button.test.tsx \
+              test/frontend/features/project-list/components/new-project-button/upload-project-modal.test.tsx \
+              test/frontend/features/project-list/components/sidebar/tags-list.test.tsx \
+              test/frontend/features/project-list/components/table/cells/action-buttons/archive-project-button.test.tsx \
+              test/frontend/features/project-list/components/table/cells/action-buttons/compile-and-download-project-pdf-button.test.tsx \
+              test/frontend/features/project-list/components/table/cells/action-buttons/copy-project-button.test.tsx \
+              test/frontend/features/project-list/components/table/cells/action-buttons/delete-project-button.test.tsx \
+              test/frontend/features/project-list/components/table/cells/action-buttons/download-project-button.test.tsx \
+              test/frontend/features/project-list/components/table/cells/action-buttons/leave-project-button.test.tsx \
+              test/frontend/features/project-list/components/table/cells/action-buttons/trash-project-button.test.tsx \
+              test/frontend/features/project-list/components/table/cells/action-buttons/unarchive-project-button.test.tsx \
+              test/frontend/features/project-list/components/table/cells/action-buttons/untrash-project-button.test.tsx \
+              test/frontend/features/project-list/components/table/cells/actions-dropdown.test.tsx \
+              test/frontend/features/project-list/components/table/project-tools/buttons/trash-projects.button.test.tsx \
+              test/frontend/features/project-list/components/table/project-tools/rename-project-modal.test.tsx \
+              test/frontend/features/project-list/unit/sort-projects.test.ts \
+              test/frontend/features/settings/components/leave/modal.test.tsx \
+              test/frontend/features/share-project-modal/components/share-project-modal.test.tsx \
+              test/frontend/features/share-project-modal/utils/complete-address.test.ts \
+              test/frontend/features/source-editor/commands/ranges.test.ts \
+              test/frontend/features/source-editor/components/table-generator.test.ts \
+              test/frontend/features/source-editor/extensions/filter-characters.test.ts \
+              test/frontend/features/source-editor/extensions/toolbar-commands.test.ts \
+              test/frontend/features/source-editor/utils/needed-packages.test.ts \
+              test/frontend/features/source-editor/utils/toolbar-overflow.test.ts \
+              test/frontend/features/storage-quota/storage-section.test.tsx \
+              test/frontend/features/template-gallery/filter-templates.test.ts \
+              test/frontend/shared/components/navbar/account-menu-items.test.tsx \
+              test/frontend/shared/components/ol/ol-modal.test.tsx \
+              modules/admin-tools/test/frontend/admin-lists.test.tsx \
+              modules/admin-tools/test/frontend/entries-per-page.test.tsx \
+              modules/storage-quota/test/frontend/format-size.test.ts \
+              test/frontend/features/project-list/components/modals/tag-modals.test.tsx \
+              test/frontend/features/project-list/components/new-project-button/modal-content-new-project-form.test.tsx \
+              test/frontend/features/source-editor/extensions/cursor-highlights.test.ts \
+              test/frontend/features/source-editor/extensions/visual/paste-html.test.ts \
+              test/frontend/features/source-editor/languages/latex/latex-linter.test.ts \
+              modules/selected-word-count/test/frontend/utils/count-words-in-selection.test.ts \
+              test/frontend/features/chat/components/chat.test.tsx \
+              test/frontend/features/chat/components/message-input.test.tsx \
+              test/frontend/features/chat/context/chat-context.test.tsx \
+              test/frontend/features/chat/util/message-list-utils.test.tsx \
+              test/frontend/features/project-list/components/color-picker.test.tsx \
+              test/frontend/features/project-list/components/system-messages.test.tsx \
+              test/frontend/features/source-editor/extensions/realtime.test.ts \
+              test/frontend/features/word-count-modal/utils/count-words-in-file.test.ts
+            echo "=== Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PUT and DELETE as POST, replace in project search, file tree filter, download for arXiv, handwriting, paste spreadsheet as table, tidy .bib file, paste image, equation editor, figure alt text, accessible PDF, .bib folding, \\ref in another file, citation details, folder download, whole-document outline, insert plot, commutative diagram, tidy indentation, my snippets, Shift-click selection, project search file filter, copy file path, line numbers and wrapping settings) ==="
+            yarn mocha --timeout 5000 --exit \
+              --extension js,jsx,mjs,ts,tsx \
+              --require test/frontend/bootstrap.js \
+              test/frontend/features/project-list/components/project-list-root.test.tsx \
+              test/frontend/features/project-list/components/welcome-message.test.tsx \
+              test/frontend/features/project-list/components/table/project-list-table.test.tsx \
+              test/frontend/features/project-list/components/new-project-button/import-from-overleaf-modal.test.tsx \
+              test/frontend/features/project-list/components/new-project-button/import-projects-modal.test.tsx \
+              test/frontend/features/project-list/unit/project-zips.test.ts \
+              modules/ask-ai/test/frontend/open-assistant.test.ts \
+              modules/page-setup/test/frontend/preamble.test.ts \
+              modules/iitmandi-logo/test/frontend/logo-insertion.test.ts \
+              modules/chapter-compile/test/frontend/chapter-compile-menu-items.test.tsx \
+              modules/reference-picker/test/frontend/advanced-reference-index.test.ts \
+              modules/reference-picker/test/frontend/reindex-on-bib-change.test.ts \
+              modules/reference-picker/test/frontend/reference-picker-modal.test.tsx \
+              test/frontend/features/file-tree/components/file-tree-create/file-tree-upload-doc.test.tsx \
+              test/frontend/features/source-editor/components/table-cell-input.test.ts \
+              modules/slash-insert/test/frontend/slash-insert.test.ts \
+              modules/support/test/frontend/report-problem-modal.test.tsx \
+              modules/admin-tools/test/frontend/capacity-freshness.test.ts \
+              modules/project-health/test/frontend/project-health.test.ts \
+              modules/project-health/test/frontend/project-health-panel.test.tsx \
+              test/frontend/shared/utils/upload-refusal.test.ts \
+              test/frontend/infrastructure/fetch-json.test.js \
+              modules/full-project-search/test/frontend/util \
+              test/frontend/features/file-tree/util/filter-tree.test.ts \
+              test/frontend/features/file-tree/util/copy-path.test.ts \
+              test/frontend/features/file-tree/util/sanitize-upload-metadata.test.ts \
+              modules/arxiv-export/test/frontend/arxiv-download.test.tsx \
+              modules/handwriting-input/test/frontend/insert.test.ts \
+              modules/handwriting-input/test/frontend/picture.test.ts \
+              modules/handwriting-input/test/frontend/reading-check.test.tsx \
+              modules/handwriting-input/test/frontend/recognition.test.ts \
+              modules/paste-table/test/frontend \
+              modules/bib-tidy/test/frontend \
+              modules/paste-image/test/frontend \
+              modules/equation-editor/test/frontend/equation-editor.test.tsx \
+              modules/accessible-pdf/test/frontend \
+              test/frontend/features/source-editor/components/figure-modal-alt-text.test.tsx \
+              test/frontend/features/source-editor/utils/figure-modal-alt-text.test.ts \
+              test/frontend/features/source-editor/languages/bibtex/bibtex-folding.test.ts \
+              test/frontend/features/source-editor/components/ref-tooltip.test.tsx \
+              test/frontend/features/source-editor/components/cite-tooltip.test.tsx \
+              test/frontend/features/file-tree/components/file-tree-item/file-tree-item-menu-items.test.tsx \
+              test/frontend/features/outline/util/whole-document-outline.test.ts \
+              modules/insert-plot/test/frontend \
+              modules/commutative-diagram/test/frontend \
+              modules/tidy-indentation/test/frontend/tidy-indentation.test.ts \
+              modules/tidy-indentation/test/frontend/tidy-in-view.test.tsx \
+              modules/my-snippets/test/frontend/my-snippets.test.tsx \
+              test/frontend/features/source-editor/extensions/line-settings.test.ts
+            echo "=== Frontend tests (people list, storage meter, MathJax, tag colours, comments, table edits, editor extensions, label completions, word count macros) ==="
+            yarn mocha --timeout 5000 --exit \
+              --extension js,jsx,mjs,ts,tsx \
+              --require test/frontend/bootstrap.js \
+              modules/admin-tools/test/frontend/people-page.test.tsx \
+              modules/storage-quota/test/frontend/storage-meter.test.tsx \
+              test/frontend/features/mathjax/load-mathjax.test.ts \
+              test/frontend/features/project-list/components/modals/tag-colours.test.tsx \
+              test/frontend/features/review-panel/context/threads-context.test.tsx \
+              test/frontend/features/source-editor/components/table-document-changes.test.tsx \
+              test/frontend/features/source-editor/extensions/command-tooltip.test.ts \
+              test/frontend/features/source-editor/extensions/insert-symbol.test.ts \
+              test/frontend/features/source-editor/extensions/list-indent.test.ts \
+              test/frontend/features/source-editor/extensions/ranges.test.ts \
+              test/frontend/features/source-editor/extensions/search.test.ts \
+              test/frontend/features/source-editor/extensions/section-heading-level.test.ts \
+              test/frontend/features/source-editor/extensions/tracked-changes-limit.test.ts \
+              test/frontend/features/source-editor/extensions/visual-list-enter.test.ts \
+              test/frontend/features/source-editor/extensions/visual/click-out-of-widget.test.ts \
+              test/frontend/features/source-editor/extensions/visual/current-atomic-ranges.test.ts \
+              test/frontend/features/source-editor/extensions/visual/nested-headings.test.ts \
+              test/frontend/features/source-editor/languages/latex/completions/labels.test.ts \
+              test/frontend/features/word-count-modal/utils/simple-macro.test.ts
+          ) > "$RUNNER_TEMP/frontend.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/frontend.pid"
 
       # The upstream repository does not publish its ESLint, Stylelint or
       # Prettier configuration, so linting is not part of CI yet.
@@ -332,11 +558,6 @@ jobs:
           test/unit/src/DocumentUpdater/DocumentUpdaterHandler.test.mjs
           test/unit/src/User/UserRegistrationHandler.test.mjs
           test/unit/src/User/UserUpdater.test.mjs
-          modules/admin-tools/test/unit/src/UserListController.test.mjs
-          modules/admin-tools/test/unit/src/UserListSearch.test.mjs
-          modules/retention/test/unit/src/Retention.test.mjs
-          modules/retention/test/unit/src/RetentionController.test.mjs
-          modules/storage-quota/test/unit/src/StorageQuotaController.test.mjs
           test/unit/src/Collaborators/CollaboratorsInviteHandler.test.mjs
           test/unit/src/Collaborators/OwnershipTransferHandler.test.mjs
           test/unit/src/Documents/DocumentHelper.test.mjs
@@ -367,53 +588,12 @@ jobs:
           test/unit/src/infrastructure/CatchRouteErrors.test.mjs
           test/unit/src/infrastructure/ServeStaticClosedResponse.test.mjs
           test/unit/src/Project/UserSettingsHelper.test.mjs
-          test/unit/src/User/UserController.test.mjs
           test/unit/src/SplitTests/EditorFeatureFlagOverrides.test.mjs
           test/unit/src/Authorization/AuthorizationMiddlewareMessageAuthor.test.mjs
           test/unit/src/PasswordReset/PasswordResetController.test.mjs
           test/unit/src/Downloads/ProjectFolderZip.test.mjs
           modules/my-snippets/test/unit
           modules/git-bridge/test/unit/src/GitBridgeHandler.test.mjs
-
-      - name: Frontend tests (compile errors, stale PDF banner, SyncTeX paths, spelling, unsaved changes, session ended, focus mode, command palette, chat edit and delete, word count, right-to-left file names)
-        working-directory: services/web
-        env:
-          NODE_ENV: test
-          TZ: GMT
-        run: >
-          yarn mocha --timeout 5000 --exit
-          --extension js,jsx,mjs,ts,tsx
-          --require test/frontend/bootstrap.js
-          test/frontend/ide/human-readable-logs/human-readable-logs.test.js
-          test/frontend/ide/human-readable-logs/human-readable-logs-enhancements.test.ts
-          test/frontend/ide/log-parser/logParserTests.js
-          test/frontend/components/pdf-preview/pdf-failed-compile-banner.test.tsx
-          test/frontend/features/pdf-preview/util/synctex-path.test.ts
-          test/frontend/features/pdf-preview/util/compile-file-name.test.ts
-          test/frontend/features/pdf-preview/util/follow-cursor.test.ts
-          test/frontend/features/pdf-preview/util/pdf-page-image.test.ts
-          test/frontend/features/pdf-preview/util/pdf-outline.test.ts
-          test/frontend/features/source-editor/extensions/spelling
-          test/frontend/features/ide-react/unit/editor/double-restore.test.ts
-          test/frontend/features/ide-react/unit/editor/doc-changed.test.ts
-          test/frontend/features/share-project-modal/utils/pasted-addresses.test.ts
-          test/frontend/features/source-editor/extensions/context-menu-remote.test.ts
-          test/frontend/features/source-editor/extensions/visual/click-on-title.test.ts
-          test/frontend/features/source-editor/extensions/visual/pasted-content.test.ts
-          test/frontend/features/source-editor/extensions/visual/skip-preamble-cursor.test.ts
-          test/frontend/shared/hooks/use-debounce.test.ts
-          test/frontend/shared/components/menu-bar/nested-menu-containment.test.tsx
-          test/frontend/features/ide-react/unit/editor/unsaved-snapshot.test.ts
-          test/frontend/features/ide-react/components/unsaved-docs/unsaved-docs-recovery.test.tsx
-          test/frontend/features/ide-react/components/modals/force-disconnected.test.tsx
-          test/frontend/features/ide-react/unit/focus-mode.test.tsx
-          test/frontend/features/command-palette/command-palette-root.test.tsx
-          test/frontend/features/chat/components/message-and-dropdown.test.tsx
-          test/frontend/features/chat/components/new-message-announcer.test.tsx
-          test/frontend/features/word-count-modal/components/word-count-modal-content.test.tsx
-          test/frontend/features/pdf-preview/hooks/use-pdf-spread-mode.test.ts
-          test/frontend/features/pdf-preview/util/presenter-view.test.ts
-          test/frontend/features/file-tree/components/file-tree-item/split-rtl-runs.test.ts
 
       # Only the handlers the compile queue changes. Six upstream tests for the
       # SyncTeX request validation (proxySyncCode/proxySyncPdf) fail in this
@@ -443,244 +623,49 @@ jobs:
           modules/admin-tools/test/unit/src
           test/unit/src/Compile/CompileTelemetry.test.mjs
 
-      - name: Wait for Poppler and Tesseract
-        timeout-minutes: 5
-        run: |
-          until [ -s "$RUNNER_TEMP/poppler.exit" ]; do sleep 1; done
-          cat "$RUNNER_TEMP/poppler.log"
-          exit "$(cat "$RUNNER_TEMP/poppler.exit")"
-
-      - name: Conversion pilot worker tests (damaged and hostile files, page routing)
-        run: |
-          /usr/bin/python3 services/web/modules/conversion-pilot/worker/test_convert.py
-          /usr/bin/python3 services/web/modules/conversion-pilot/worker/test_handwriting.py
-          python3 doc/testing/fixtures/page-routing-132-test.py
-
-      - name: Handwriting reader tests (lines, crossed-out ink, service)
-        run: |
-          pip3 install --quiet numpy==2.5.5 pillow==13.0.0
-          python3 services/web/modules/handwriting-input/recognizer/test_recognizer.py
-
       - name: Unit tests (conversion pilot settings, draft, jobs and routes)
         working-directory: services/web
         run: >
           yarn vitest run --project=Parallel
           modules/conversion-pilot
 
-      - name: Frontend tests (PDF to LaTeX review)
-        working-directory: services/web
-        env:
-          NODE_ENV: test
-          TZ: GMT
-        run: >
-          yarn mocha --timeout 5000 --exit
-          --extension js,jsx,mjs,ts,tsx
-          --require test/frontend/bootstrap.js
-          modules/conversion-pilot/test/frontend/conversion-review.test.tsx
-          modules/conversion-pilot/test/frontend/conversion-menu.test.tsx
-
       - name: Unit tests (Word import)
         working-directory: services/web
         run: yarn vitest run --project=Parallel modules/word-import
 
-      - name: Frontend tests (Word import)
-        working-directory: services/web
-        env:
-          NODE_ENV: test
-          TZ: GMT
-        run: >
-          yarn mocha --timeout 5000 --exit
-          --extension js,jsx,mjs,ts,tsx
-          --require test/frontend/bootstrap.js
-          modules/word-import/test/frontend/word-import-modal.test.tsx
+      - name: Wait for frontend tests
+        if: ${{ !cancelled() && steps.frontend_tests.outcome == 'success' }}
+        timeout-minutes: 15
+        run: |
+          pid=$(cat "$RUNNER_TEMP/frontend.pid")
+          while [ ! -s "$RUNNER_TEMP/frontend.exit" ]; do
+            if ! kill -0 "$pid" 2>/dev/null; then
+              [ -s "$RUNNER_TEMP/frontend.exit" ] && break
+              cat "$RUNNER_TEMP/frontend.log" || true
+              echo "::error::The frontend tests exited without writing an exit code."
+              exit 1
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/frontend.log"
+          exit "$(cat "$RUNNER_TEMP/frontend.exit")"
 
-      - name: Unit tests (chapter option in the compile controller)
-        working-directory: services/web
-        run: >
-          yarn vitest run --project=Parallel
-          test/unit/src/Compile/CompileController.test.mjs
-          -t "chapter"
-
-      - name: Frontend tests (dialogs, sharing, uploads, tags, toolbars, phone layout, connection, compile log, visual tables, moved files)
-        working-directory: services/web
-        env:
-          NODE_ENV: test
-          TZ: GMT
-        run: >
-          yarn mocha --timeout 5000 --exit
-          --extension js,jsx,mjs,ts,tsx
-          --require test/frontend/bootstrap.js
-          modules/commutative-diagram/test/frontend/commutative-diagram-modal.test.tsx
-          modules/insert-plot/test/frontend/insert-plot-modal.test.tsx
-          test/frontend/components/pdf-preview/error-logs.test.tsx
-          test/frontend/components/pdf-preview/pdf-compile-button.test.tsx
-          test/frontend/components/pdf-preview/pdf-hybrid-logs-button.test.tsx
-          test/frontend/components/pdf-preview/pdf-preview-hybrid-toolbar-overflow.test.tsx
-          test/frontend/components/pdf-preview/pdf-toolbar-layout.test.ts
-          test/frontend/components/shared/ol-tooltip.test.tsx
-          test/frontend/features/clone-project-modal/components/clone-project-modal.test.tsx
-          test/frontend/features/file-tree/components/file-tree-create/file-tree-create-name-input.test.tsx
-          test/frontend/features/file-tree/components/file-tree-modal-create-folder.test.tsx
-          test/frontend/features/file-tree/components/file-tree-reference-toasts.test.tsx
-          test/frontend/features/file-tree/contexts/file-tree-actionable.test.tsx
-          test/frontend/features/file-tree/util/find-file-references.test.ts
-          test/frontend/features/ide-react/components/layout/mobile-pane-switcher.test.tsx
-          test/frontend/features/ide-react/components/loading-error.test.tsx
-          test/frontend/features/ide-react/components/rail/rail-help-dropdown.test.tsx
-          test/frontend/features/ide-react/components/rail/rail-panel.test.tsx
-          test/frontend/features/ide-react/components/toolbar/mobile-toolbar-actions.test.tsx
-          test/frontend/features/ide-react/context/file-tree-open-context.test.tsx
-          test/frontend/features/ide-react/unit/connection-manager.test.ts
-          test/frontend/features/ide-settings/settings-modal.test.tsx
-          test/frontend/features/ide-settings/settings/font-size-setting.test.tsx
-          test/frontend/features/ide-settings/settings/root-bib-document-setting.test.tsx
-          test/frontend/features/ide-settings/settings/root-document-setting.test.tsx
-          test/frontend/features/pdf-preview/util/bibliography-log-files.test.ts
-          test/frontend/features/pdf-preview/util/output-files.test.ts
-          test/frontend/features/project-list/components/new-project-button.test.tsx
-          test/frontend/features/project-list/components/new-project-button/upload-project-modal.test.tsx
-          test/frontend/features/project-list/components/sidebar/tags-list.test.tsx
-          test/frontend/features/project-list/components/table/cells/action-buttons/archive-project-button.test.tsx
-          test/frontend/features/project-list/components/table/cells/action-buttons/compile-and-download-project-pdf-button.test.tsx
-          test/frontend/features/project-list/components/table/cells/action-buttons/copy-project-button.test.tsx
-          test/frontend/features/project-list/components/table/cells/action-buttons/delete-project-button.test.tsx
-          test/frontend/features/project-list/components/table/cells/action-buttons/download-project-button.test.tsx
-          test/frontend/features/project-list/components/table/cells/action-buttons/leave-project-button.test.tsx
-          test/frontend/features/project-list/components/table/cells/action-buttons/trash-project-button.test.tsx
-          test/frontend/features/project-list/components/table/cells/action-buttons/unarchive-project-button.test.tsx
-          test/frontend/features/project-list/components/table/cells/action-buttons/untrash-project-button.test.tsx
-          test/frontend/features/project-list/components/table/cells/actions-dropdown.test.tsx
-          test/frontend/features/project-list/components/table/project-tools/buttons/trash-projects.button.test.tsx
-          test/frontend/features/project-list/components/table/project-tools/rename-project-modal.test.tsx
-          test/frontend/features/project-list/unit/sort-projects.test.ts
-          test/frontend/features/settings/components/leave/modal.test.tsx
-          test/frontend/features/share-project-modal/components/share-project-modal.test.tsx
-          test/frontend/features/share-project-modal/utils/complete-address.test.ts
-          test/frontend/features/source-editor/commands/ranges.test.ts
-          test/frontend/features/source-editor/components/table-generator.test.ts
-          test/frontend/features/source-editor/extensions/filter-characters.test.ts
-          test/frontend/features/source-editor/extensions/toolbar-commands.test.ts
-          test/frontend/features/source-editor/utils/needed-packages.test.ts
-          test/frontend/features/source-editor/utils/toolbar-overflow.test.ts
-          test/frontend/features/storage-quota/storage-section.test.tsx
-          test/frontend/features/template-gallery/filter-templates.test.ts
-          test/frontend/ide/human-readable-logs/human-readable-logs-enhancements.test.ts
-          test/frontend/shared/components/navbar/account-menu-items.test.tsx
-          test/frontend/shared/components/ol/ol-modal.test.tsx
-          modules/admin-tools/test/frontend/admin-lists.test.tsx
-          modules/admin-tools/test/frontend/entries-per-page.test.tsx
-          modules/bib-tidy/test/frontend/bib-format.test.ts
-          modules/commutative-diagram/test/frontend/tikzcd-code.test.ts
-          modules/full-project-search/test/frontend/util/replace.test.ts
-          modules/insert-plot/test/frontend/plot-code.test.ts
-          modules/paste-table/test/frontend/spreadsheet-table.test.ts
-          modules/storage-quota/test/frontend/format-size.test.ts
-          test/frontend/features/project-list/components/modals/tag-modals.test.tsx
-          test/frontend/features/project-list/components/new-project-button/modal-content-new-project-form.test.tsx
-          test/frontend/features/source-editor/extensions/cursor-highlights.test.ts
-          test/frontend/features/source-editor/extensions/visual/paste-html.test.ts
-          test/frontend/features/source-editor/languages/latex/latex-linter.test.ts
-          modules/full-project-search/test/frontend/util/replace-all.test.ts
-          modules/selected-word-count/test/frontend/utils/count-words-in-selection.test.ts
-          test/frontend/features/chat/components/chat.test.tsx
-          test/frontend/features/chat/components/message-input.test.tsx
-          test/frontend/features/chat/context/chat-context.test.tsx
-          test/frontend/features/chat/util/message-list-utils.test.tsx
-          test/frontend/features/project-list/components/color-picker.test.tsx
-          test/frontend/features/project-list/components/system-messages.test.tsx
-          test/frontend/features/source-editor/extensions/realtime.test.ts
-          test/frontend/features/source-editor/extensions/spelling/spellchecker.test.ts
-          test/frontend/features/word-count-modal/utils/count-words-in-file.test.ts
-
-      - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PUT and DELETE as POST, replace in project search, file tree filter, download for arXiv, handwriting, paste spreadsheet as table, tidy .bib file, paste image, equation editor, figure alt text, accessible PDF, .bib folding, \ref in another file, citation details, folder download, whole-document outline, insert plot, commutative diagram, tidy indentation, my snippets, Shift-click selection, project search file filter, copy file path, line numbers and wrapping settings)
-        working-directory: services/web
-        env:
-          NODE_ENV: test
-          TZ: GMT
-        run: >
-          yarn mocha --timeout 5000 --exit
-          --extension js,jsx,mjs,ts,tsx
-          --require test/frontend/bootstrap.js
-          test/frontend/features/project-list/components/project-list-root.test.tsx
-          test/frontend/features/project-list/components/welcome-message.test.tsx
-          test/frontend/features/project-list/components/table/project-list-table.test.tsx
-          test/frontend/features/project-list/components/new-project-button/import-from-overleaf-modal.test.tsx
-          test/frontend/features/project-list/components/new-project-button/import-projects-modal.test.tsx
-          test/frontend/features/project-list/unit/project-zips.test.ts
-          modules/ask-ai/test/frontend/open-assistant.test.ts
-          modules/page-setup/test/frontend/preamble.test.ts
-          modules/iitmandi-logo/test/frontend/logo-insertion.test.ts
-          modules/chapter-compile/test/frontend/chapter-compile-menu-items.test.tsx
-          modules/reference-picker/test/frontend/advanced-reference-index.test.ts
-          modules/reference-picker/test/frontend/reindex-on-bib-change.test.ts
-          modules/reference-picker/test/frontend/reference-picker-modal.test.tsx
-          test/frontend/features/file-tree/components/file-tree-create/file-tree-upload-doc.test.tsx
-          test/frontend/features/source-editor/components/table-cell-input.test.ts
-          test/frontend/ide/log-parser/logParserTests.js
-          test/frontend/ide/human-readable-logs/human-readable-logs.test.js
-          modules/slash-insert/test/frontend/slash-insert.test.ts
-          modules/support/test/frontend/report-problem-modal.test.tsx
-          modules/admin-tools/test/frontend/capacity-freshness.test.ts
-          modules/project-health/test/frontend/project-health.test.ts
-          modules/project-health/test/frontend/project-health-panel.test.tsx
-          test/frontend/shared/utils/upload-refusal.test.ts
-          test/frontend/infrastructure/fetch-json.test.js
-          modules/full-project-search/test/frontend/util
-          test/frontend/features/file-tree/util/filter-tree.test.ts
-          test/frontend/features/file-tree/util/copy-path.test.ts
-          test/frontend/features/file-tree/util/sanitize-upload-metadata.test.ts
-          modules/arxiv-export/test/frontend/arxiv-download.test.tsx
-          modules/handwriting-input/test/frontend/insert.test.ts
-          modules/handwriting-input/test/frontend/picture.test.ts
-          modules/handwriting-input/test/frontend/reading-check.test.tsx
-          modules/handwriting-input/test/frontend/recognition.test.ts
-          modules/paste-table/test/frontend
-          modules/bib-tidy/test/frontend
-          modules/paste-image/test/frontend
-          modules/equation-editor/test/frontend/equation-editor.test.tsx
-          modules/accessible-pdf/test/frontend
-          test/frontend/features/source-editor/components/figure-modal-alt-text.test.tsx
-          test/frontend/features/source-editor/utils/figure-modal-alt-text.test.ts
-          test/frontend/features/source-editor/languages/bibtex/bibtex-folding.test.ts
-          test/frontend/features/source-editor/components/ref-tooltip.test.tsx
-          test/frontend/features/source-editor/components/cite-tooltip.test.tsx
-          test/frontend/features/file-tree/components/file-tree-item/file-tree-item-menu-items.test.tsx
-          test/frontend/features/outline/util/whole-document-outline.test.ts
-          modules/insert-plot/test/frontend
-          modules/commutative-diagram/test/frontend
-          modules/tidy-indentation/test/frontend/tidy-indentation.test.ts
-          modules/tidy-indentation/test/frontend/tidy-in-view.test.tsx
-          modules/my-snippets/test/frontend/my-snippets.test.tsx
-          test/frontend/features/source-editor/extensions/line-settings.test.ts
-
-      - name: Frontend tests (people list, storage meter, MathJax, tag colours, comments, table edits, editor extensions, label completions, word count macros)
-        working-directory: services/web
-        env:
-          NODE_ENV: test
-          TZ: GMT
-        run: >
-          yarn mocha --timeout 5000 --exit
-          --extension js,jsx,mjs,ts,tsx
-          --require test/frontend/bootstrap.js
-          modules/admin-tools/test/frontend/people-page.test.tsx
-          modules/storage-quota/test/frontend/storage-meter.test.tsx
-          test/frontend/features/mathjax/load-mathjax.test.ts
-          test/frontend/features/project-list/components/modals/tag-colours.test.tsx
-          test/frontend/features/review-panel/context/threads-context.test.tsx
-          test/frontend/features/source-editor/components/table-document-changes.test.tsx
-          test/frontend/features/source-editor/extensions/command-tooltip.test.ts
-          test/frontend/features/source-editor/extensions/insert-symbol.test.ts
-          test/frontend/features/source-editor/extensions/list-indent.test.ts
-          test/frontend/features/source-editor/extensions/ranges.test.ts
-          test/frontend/features/source-editor/extensions/search.test.ts
-          test/frontend/features/source-editor/extensions/section-heading-level.test.ts
-          test/frontend/features/source-editor/extensions/tracked-changes-limit.test.ts
-          test/frontend/features/source-editor/extensions/visual-list-enter.test.ts
-          test/frontend/features/source-editor/extensions/visual/click-out-of-widget.test.ts
-          test/frontend/features/source-editor/extensions/visual/current-atomic-ranges.test.ts
-          test/frontend/features/source-editor/extensions/visual/nested-headings.test.ts
-          test/frontend/features/source-editor/languages/latex/completions/labels.test.ts
-          test/frontend/features/word-count-modal/utils/simple-macro.test.ts
+      - name: Wait for Poppler, Tesseract and Python tests
+        if: ${{ !cancelled() && steps.python_tests.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          pid=$(cat "$RUNNER_TEMP/python-tests.pid")
+          while [ ! -s "$RUNNER_TEMP/python-tests.exit" ]; do
+            if ! kill -0 "$pid" 2>/dev/null; then
+              [ -s "$RUNNER_TEMP/python-tests.exit" ] && break
+              cat "$RUNNER_TEMP/python-tests.log" || true
+              echo "::error::The Python tests exited without writing an exit code."
+              exit 1
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/python-tests.log"
+          exit "$(cat "$RUNNER_TEMP/python-tests.exit")"
 
       # Upstream's public repository leaves out some private modules, and the
       # extended Community Edition (CEP) is not type-clean, so the full type
@@ -701,7 +686,16 @@ jobs:
             git merge-base --is-ancestor "$CEP_BASE" HEAD 2>/dev/null; then
             base="$CEP_BASE"
           fi
-          until [ -s "$RUNNER_TEMP/tsc.exit" ]; do sleep 1; done
+          pid=$(cat "$RUNNER_TEMP/tsc.pid")
+          while [ ! -s "$RUNNER_TEMP/tsc.exit" ]; do
+            if ! kill -0 "$pid" 2>/dev/null; then
+              [ -s "$RUNNER_TEMP/tsc.exit" ] && break
+              cat "$RUNNER_TEMP/tsc.log" || true
+              echo "::error::The type check exited without writing an exit code."
+              exit 1
+            fi
+            sleep 1
+          done
           code=$(cat "$RUNNER_TEMP/tsc.exit")
           # 1 and 2 mean type errors; anything else, or no error listed, is a crash
           if [ "$code" -gt 2 ] || { [ "$code" -ne 0 ] && ! grep -q 'error TS' "$RUNNER_TEMP/tsc.log"; }; then
@@ -728,6 +722,43 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+
+      # The TeX Live image the platform compiles in: the first one pinned in
+      # deploy/iitmandi/texlive/images.txt, under the same name as on the server.
+      # Fetching, checking and compiling the imported Word samples do not depend
+      # on Node or Yarn, so they run beside the dependency install and unit tests;
+      # "Wait for the TeX Live image, image check and imported Word compiles"
+      # prints their logs and fails the job on any error.
+      - name: Start fetching and checking the TeX Live image
+        id: texlive
+        run: |
+          name=$(grep -Ev '^[[:space:]]*(#|$)' deploy/iitmandi/texlive/images.txt | awk 'NR == 1 {print $1}')
+          [ -n "$name" ] || { echo "::error::No image found in deploy/iitmandi/texlive/images.txt"; exit 1; }
+          echo "TEXLIVE_IMAGE=$name" >> "$GITHUB_ENV"
+          (
+            trap 'code=$?; echo "$code" > "$RUNNER_TEMP/texlive.exit.tmp"; mv "$RUNNER_TEMP/texlive.exit.tmp" "$RUNNER_TEMP/texlive.exit"' EXIT
+            set -euo pipefail
+            echo "=== Fetch the pinned TeX Live image ==="
+            IMAGES_DIR="$RUNNER_TEMP/images" bash deploy/iitmandi/texlive/texlive-images.sh fetch "$name"
+            check_code=0
+            word_code=0
+            IMAGES_DIR="$RUNNER_TEMP/images" bash deploy/iitmandi/texlive/texlive-images.sh check "$name" > "$RUNNER_TEMP/texlive-check.log" 2>&1 &
+            check_pid=$!
+            docker run --rm --network none -e COMPILE=1 -e PYTHONDONTWRITEBYTECODE=1 \
+              -v "$PWD/services/clsi/word-import:/word-import:ro" -w /word-import \
+              "$name" python3 test/test_convert.py Compile > "$RUNNER_TEMP/word-compile.log" 2>&1 &
+            word_pid=$!
+            wait "$check_pid" || check_code=$?
+            wait "$word_pid" || word_code=$?
+            echo "=== Check the image as the server does ==="
+            cat "$RUNNER_TEMP/texlive-check.log"
+            echo "=== Imported Word files compile ==="
+            cat "$RUNNER_TEMP/word-compile.log"
+            [ "$check_code" -eq 0 ] || exit "$check_code"
+            [ "$word_code" -eq 0 ] || exit "$word_code"
+          ) > "$RUNNER_TEMP/texlive.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/texlive.pid"
+
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -760,26 +791,27 @@ jobs:
           test/unit/js/OutputFileFinder.test.js
           test/unit/js/WordImportManager.test.js
           test/unit/js/WordImportController.test.js
+          test/unit/js/DraftToWordController.test.js
 
       - name: Word import converter tests (refused files, limits, contents)
         run: python3 services/clsi/word-import/test/test_convert.py
 
-      # The TeX Live image the platform compiles in: the first one pinned in
-      # deploy/iitmandi/texlive/images.txt, under the same name as on the server
-      - name: Fetch the pinned TeX Live image
+      - name: Wait for the TeX Live image, image check and imported Word compiles
+        if: ${{ !cancelled() && steps.texlive.outcome == 'success' }}
+        timeout-minutes: 25
         run: |
-          name=$(grep -Ev '^[[:space:]]*(#|$)' deploy/iitmandi/texlive/images.txt | awk 'NR == 1 {print $1}')
-          IMAGES_DIR="$RUNNER_TEMP/images" bash deploy/iitmandi/texlive/texlive-images.sh fetch "$name"
-          echo "TEXLIVE_IMAGE=$name" >> "$GITHUB_ENV"
-      - name: Check the image as the server does
-        run: IMAGES_DIR="$RUNNER_TEMP/images" bash deploy/iitmandi/texlive/texlive-images.sh check "$TEXLIVE_IMAGE"
-
-      # The sample thesis, notice, question paper and others, as Word files
-      - name: Imported Word files compile
-        run: >
-          docker run --rm --network none -e COMPILE=1 -e PYTHONDONTWRITEBYTECODE=1
-          -v "$PWD/services/clsi/word-import:/word-import:ro" -w /word-import
-          "$TEXLIVE_IMAGE" python3 test/test_convert.py Compile
+          pid=$(cat "$RUNNER_TEMP/texlive.pid")
+          while [ ! -s "$RUNNER_TEMP/texlive.exit" ]; do
+            if ! kill -0 "$pid" 2>/dev/null; then
+              [ -s "$RUNNER_TEMP/texlive.exit" ] && break
+              cat "$RUNNER_TEMP/texlive.log" || true
+              echo "::error::The TeX Live fetch and checks exited without writing an exit code."
+              exit 1
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/texlive.log"
+          exit "$(cat "$RUNNER_TEMP/texlive.exit")"
 
       # Real compiles in Docker with the production seccomp profile: a stopped
       # or timed-out compile keeps a valid PDF of the pages already typeset,

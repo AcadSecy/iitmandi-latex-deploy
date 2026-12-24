@@ -24,6 +24,7 @@ export type NewProjectButtonModalVariant =
   | 'import_docx'
   | 'import_markdown'
   | 'conversion_pilot'
+  | 'pdf_to_word'
 
 type NewProjectButtonModalProps = {
   modal: Nullable<NewProjectButtonModalVariant>
@@ -49,6 +50,7 @@ function NewProjectButtonModal({
   const ConversionModal: JSXElementConstructor<{
     onHide: () => void
     openProject: (projectId: string) => void
+    target?: 'latex' | 'word'
   }> = newProjectConversionModal?.import.default
 
   const location = useLocation()
@@ -108,6 +110,14 @@ function NewProjectButtonModal({
     case 'conversion_pilot':
       return ConversionModal ? (
         <ConversionModal onHide={onHide} openProject={openProject} />
+      ) : null
+    case 'pdf_to_word':
+      return ConversionModal ? (
+        <ConversionModal
+          onHide={onHide}
+          openProject={openProject}
+          target="word"
+        />
       ) : null
     default:
       return null

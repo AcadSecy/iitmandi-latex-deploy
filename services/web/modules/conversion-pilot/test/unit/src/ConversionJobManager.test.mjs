@@ -9,6 +9,7 @@ import {
 } from '../../../app/src/ConversionJobManager.mjs'
 import { readConversionPilotSettings } from '../../../app/src/ConversionPilotSettings.mjs'
 import { createSandboxClient } from '../../../app/src/SandboxClient.mjs'
+import { WordError } from '../../../app/src/WordClient.mjs'
 import { startFakeClsi } from '../fixtures/fake-clsi.mjs'
 
 async function waitFor(check, ms = 5000) {
@@ -80,12 +81,20 @@ describe('ConversionJobManager', function () {
     expect(clsi.requests[0].body.toString()).to.equal('synthetic input')
     expect(job.draft).to.contain('50\\% of x\\_1 \\& \\{y\\}.')
     expect(job.original).to.equal('original.pdf')
-    expect(fs.readFileSync(manager.previewPath(job, 1)).subarray(1, 4).toString()).to.equal('PNG')
+    expect(
+      fs.readFileSync(manager.previewPath(job, 1)).subarray(1, 4).toString()
+    ).to.equal('PNG')
     expect(manager.previewPath(job, 2)).to.equal(null)
     const view = jobView(job)
-    expect(view).to.include({ status: 'done', fileName: 'notes.pdf', kind: 'pdf' })
+    expect(view).to.include({
+      status: 'done',
+      fileName: 'notes.pdf',
+      kind: 'pdf',
+    })
     expect(view.pages[0].preview).to.deep.equal({ width: 77, height: 110 })
-    expect(view.pages[0].notices.map(notice => notice.code)).to.deep.equal(['columns'])
+    expect(view.pages[0].notices.map(notice => notice.code)).to.deep.equal([
+      'columns',
+    ])
     expect(view).not.to.have.any.keys('dir', 'progress', 'abort')
 
     expect(await manager.cancel('user-a', job.id)).to.equal(true)
@@ -95,7 +104,9 @@ describe('ConversionJobManager', function () {
 
   it('sends the size and every limit to CLSI', async function () {
     await makeManager('text', { timeoutSeconds: 60, maxPages: 7 })
-    await (await start('user-a', upload('12345'))).settled
+    await (
+      await start('user-a', upload('12345'))
+    ).settled
     const [{ url, headers, method }] = clsi.requests
     expect(method).to.equal('POST')
     expect(url.pathname).to.equal('/convert/pdf-to-latex')
@@ -207,14 +218,17 @@ describe('ConversionJobManager', function () {
     ['busy', 'failed', 'busy'],
     ['sandbox-unavailable', 'failed', 'sandbox-unavailable'],
     ['blank', 'unavailable', 'no-content'],
-  ])('%s ends as %s (%s) and keeps no scratch', async function (mode, status, code) {
-    await makeManager(mode)
-    const job = await start()
-    await job.settled
-    expect(jobView(job)).to.include({ status, code })
-    expect(jobView(job)).not.to.have.property('draft')
-    expect(scratchEntries()).to.deep.equal([])
-  })
+  ])(
+    '%s ends as %s (%s) and keeps no scratch',
+    async function (mode, status, code) {
+      await makeManager(mode)
+      const job = await start()
+      await job.settled
+      expect(jobView(job)).to.include({ status, code })
+      expect(jobView(job)).not.to.have.property('draft')
+      expect(scratchEntries()).to.deep.equal([])
+    }
+  )
 
   it('refuses an empty file without sending it', async function () {
     await makeManager('text')
@@ -265,6 +279,107 @@ describe('ConversionJobManager', function () {
     expect(scratchEntries()).to.deep.equal(['job-recent'])
   })
 
+  describe('for Word', function () {
+    async function convert(makeWord) {
+      await makeManager('text')
+      manager.makeWord = makeWord
+      const uploadPath = Path.join(uploads, 'word-upload')
+      fs.writeFileSync(uploadPath, '%PDF-1.4 synthetic')
+      const job = await manager.start({
+        userId: 'user-a',
+        uploadPath,
+        fileName: 'notes.pdf',
+        target: 'word',
+      })
+      await job.settled
+      return job
+    }
+
+    it('keeps the Word file for the download, and shows no draft', async function () {
+      let sent
+      const job = await convert(async options => {
+        sent = options
+        fs.writeFileSync(options.output, 'docx')
+      })
+      expect(job.status).to.equal('done')
+      expect(sent.originalName).to.equal('original.pdf')
+      expect(sent.draft).to.contain('\\begin{document}')
+      expect(fs.readFileSync(manager.wordPath(job), 'utf8')).to.equal('docx')
+      const view = jobView(job)
+      expect(view.target).to.equal('word')
+      expect(view).to.not.have.any.keys('draft', 'original')
+      expect(manager.previewPath(job, 1)).to.equal(null)
+    })
+
+    it.each([
+      [new WordError('timeout'), 'timeout'],
+      [new WordError('memory'), 'memory'],
+      [new WordError('busy'), 'busy'],
+      [new WordError('worker-error'), 'worker-error'],
+      [new Error('no answer'), 'worker-error'],
+    ])('keeps nothing when it fails: %s', async function (error, failure) {
+      const job = await convert(async () => {
+        throw error
+      })
+      expect(job).to.include({ status: 'failed', failure, dir: null })
+      expect(manager.wordPath(job)).to.equal(null)
+      expect(fs.readdirSync(scratchRoot)).to.deep.equal([])
+    })
+
+    it('exposes neither preview nor original for a Word job made from a photo', async function () {
+      await makeManager('photo')
+      manager.makeWord = async options => {
+        fs.writeFileSync(options.output, 'docx')
+      }
+      const uploadPath = Path.join(uploads, 'word-photo')
+      fs.writeFileSync(uploadPath, 'jpeg bytes')
+      const job = await manager.start({
+        userId: 'user-a',
+        uploadPath,
+        fileName: 'scan.jpg',
+        target: 'word',
+      })
+      await job.settled
+      expect(job.status).to.equal('done')
+      expect(manager.originalPath(job)).to.equal(null)
+      expect(manager.previewPath(job, 1)).to.equal(null)
+      expect(fs.readFileSync(manager.wordPath(job), 'utf8')).to.equal('docx')
+    })
+
+    it('aborts the Word request and removes scratch on cancel', async function () {
+      await makeManager('text')
+      let aborted = false
+      let started
+      const entered = new Promise(resolve => (started = resolve))
+      manager.makeWord = async ({ signal }) => {
+        started()
+        await new Promise((resolve, reject) => {
+          signal.addEventListener('abort', () => {
+            aborted = true
+            reject(new Error('aborted'))
+          })
+        })
+      }
+      const uploadPath = Path.join(uploads, 'word-cancel')
+      fs.writeFileSync(uploadPath, '%PDF-1.4 synthetic')
+      const job = await manager.start({
+        userId: 'user-a',
+        uploadPath,
+        fileName: 'notes.pdf',
+        target: 'word',
+      })
+      await entered
+      expect(jobView(job).progress).to.deep.equal({
+        step: 'word',
+        done: 0,
+        total: 1,
+      })
+      expect(await manager.cancel('user-a', job.id)).to.equal(true)
+      expect(aborted).to.equal(true)
+      expect(fs.readdirSync(scratchRoot)).to.deep.equal([])
+    })
+  })
+
   it('stops every job on shutdown', async function () {
     await makeManager('hang')
     await start('user-a')
@@ -278,7 +393,9 @@ describe('ConversionJobManager', function () {
 
   it('never logs the name or the content of a file', async function () {
     await makeManager('garbage')
-    await (await start()).settled
+    await (
+      await start()
+    ).settled
     expect(logged.length).to.be.greaterThan(0)
     expect(JSON.stringify(logged)).not.to.contain('notes.pdf')
   })
