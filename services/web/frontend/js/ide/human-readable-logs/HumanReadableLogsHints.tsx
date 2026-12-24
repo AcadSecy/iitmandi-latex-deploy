@@ -174,7 +174,7 @@ const hints: { [ruleId: string]: LogHint } = {
             <>
               <p>
                 We think you’ve got a missing package! The{' '}
-                <code>{command}</code> command won't work unless you include
+                <code>{command}</code> command won't work unless you include{' '}
                 <code>{suggestion.command}</code> in your{' '}
                 <WikiLink url="/learn">document preamble</WikiLink>.{' '}
                 <WikiLink url="/learn">Learn more about packages</WikiLink>.

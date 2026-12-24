@@ -1,10 +1,13 @@
 import {
   createContext,
+  MutableRefObject,
   useCallback,
   useContext,
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import FocusTrap from '../focus-trap'
@@ -20,6 +23,7 @@ import type { Options as FocusTrapOptions } from 'focus-trap'
 import { useTranslation } from 'react-i18next'
 import classNames from 'classnames'
 import { useOutsideDialogOpen } from '@/shared/utils/outside-dialog'
+import { focusEditorIfLost } from '@/shared/utils/focus-editor-if-lost'
 
 type OLModalTitleContextValue = {
   registerTitle: (id: string) => () => void
@@ -43,6 +47,24 @@ type OLModalProps = ModalProps & {
 
 type OLModalHeaderProps = ModalHeaderProps & {
   closeButton?: boolean
+}
+
+// Goes away together with the dialog, after its closing animation
+function FocusEditorAfterwards({
+  openedFromFileTreeRef,
+}: {
+  openedFromFileTreeRef: MutableRefObject<boolean>
+}) {
+  useEffect(
+    () => () => {
+      if (openedFromFileTreeRef.current) {
+        return
+      }
+      window.setTimeout(focusEditorIfLost)
+    },
+    [openedFromFileTreeRef]
+  )
+  return null
 }
 
 export function OLModal({
@@ -79,6 +101,17 @@ export function OLModal({
   const resolvedAriaLabelledBy =
     ariaLabel || ariaLabelledBy ? ariaLabelledBy : titleIds[titleIds.length - 1]
 
+  // Capture what opened this dialog before Modal/FocusTrap moves focus inside
+  // (or the trigger is removed, e.g. after deleting a file in the file tree)
+  const openedFromFileTreeRef = useRef(false)
+  const wasShownRef = useRef(false)
+  if (show && !wasShownRef.current && typeof document !== 'undefined') {
+    openedFromFileTreeRef.current = Boolean(
+      document.activeElement?.closest('.file-tree')
+    )
+  }
+  wasShownRef.current = show
+
   return (
     <Modal
       show={show}
@@ -108,6 +141,7 @@ export function OLModal({
           {children}
         </OLModalTitleContext.Provider>
       </FocusTrap>
+      <FocusEditorAfterwards openedFromFileTreeRef={openedFromFileTreeRef} />
     </Modal>
   )
 }

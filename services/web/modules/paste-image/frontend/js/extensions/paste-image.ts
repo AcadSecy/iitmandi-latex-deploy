@@ -8,6 +8,7 @@ import {
 import { EditorView } from '@codemirror/view'
 import { setDocNameEffect } from '@/features/source-editor/extensions/doc-name'
 import { sourceOnly } from '@/features/source-editor/extensions/visual/visual'
+import { neededPackageChanges } from '@/features/source-editor/utils/needed-packages'
 import {
   figureInsertion,
   isTeXFile,
@@ -124,13 +125,20 @@ export function insertPastedFigure(
     image.to,
     name
   )
-  view.dispatch({
-    changes,
-    selection,
-    effects: removePendingImageEffect.of(id),
-    userEvent: PASTE_IMAGE_USER_EVENT,
-    scrollIntoView: true,
-  })
+  const packages = neededPackageChanges(
+    view.state.doc.toString(),
+    '\\includegraphics'
+  )
+  view.dispatch(
+    {
+      changes,
+      selection,
+      effects: removePendingImageEffect.of(id),
+      userEvent: PASTE_IMAGE_USER_EVENT,
+      scrollIntoView: true,
+    },
+    { changes: packages }
+  )
   return true
 }
 

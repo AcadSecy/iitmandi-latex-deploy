@@ -531,6 +531,8 @@ jobs:
           test/frontend/features/ide-react/context/file-tree-open-context.test.tsx
           test/frontend/features/ide-react/unit/connection-manager.test.ts
           test/frontend/features/ide-settings/settings-modal.test.tsx
+          test/frontend/features/ide-settings/settings/font-size-setting.test.tsx
+          test/frontend/features/ide-settings/settings/root-bib-document-setting.test.tsx
           test/frontend/features/ide-settings/settings/root-document-setting.test.tsx
           test/frontend/features/pdf-preview/util/bibliography-log-files.test.ts
           test/frontend/features/pdf-preview/util/output-files.test.ts
@@ -556,6 +558,7 @@ jobs:
           test/frontend/features/source-editor/components/table-generator.test.ts
           test/frontend/features/source-editor/extensions/filter-characters.test.ts
           test/frontend/features/source-editor/extensions/toolbar-commands.test.ts
+          test/frontend/features/source-editor/utils/needed-packages.test.ts
           test/frontend/features/source-editor/utils/toolbar-overflow.test.ts
           test/frontend/features/storage-quota/storage-section.test.tsx
           test/frontend/features/template-gallery/filter-templates.test.ts

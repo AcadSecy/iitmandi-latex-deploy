@@ -17,6 +17,9 @@ import type {
   ModalInsertion,
   InsertionTarget,
 } from '@modules/slash-insert/frontend/completions/transactions'
+import { getUserFacingMessage } from '@/infrastructure/fetch-json'
+import { focusAfterDialog } from '../../utils/focus-after-dialog'
+import { withNeededPackages } from '../../utils/needed-packages'
 import { useCodeMirrorViewContext } from '../codemirror-context'
 import { ChangeSpec } from '@codemirror/state'
 import { snippet } from '@codemirror/autocomplete'
@@ -124,8 +127,7 @@ const FigureModalContent = () => {
     insertFromCompletion.current = undefined
     dispatch({ source: FigureModalSource.NONE })
     view.requestMeasure()
-    // Wait for the modal to close before focusing the editor
-    window.setTimeout(() => view.focus(), 0)
+    focusAfterDialog(view)
   }, [dispatch, view])
 
   useEventListener(
@@ -306,7 +308,15 @@ const FigureModalContent = () => {
 \t\\${graphicsCommand}${widthArgument}{${insertPath}}${caption}${label}
 \\end{figure}${suffix}\${}`
         )(
-          { state, dispatch },
+          {
+            state,
+            dispatch: withNeededPackages(
+              state,
+              `\\${graphicsCommand}`,
+              dispatch,
+              view.state
+            ),
+          },
           { label: 'figure' },
           pos,
           pos
@@ -331,7 +341,12 @@ const FigureModalContent = () => {
       path = await getPath()
     } catch (error) {
       if (completionInsertion === insertFromCompletion.current) {
-        dispatch({ error: String(error) })
+        dispatch({
+          error:
+            error instanceof Error
+              ? getUserFacingMessage(error)
+              : String(error),
+        })
       }
       return
     }

@@ -227,6 +227,27 @@ describe('paste-image', function () {
     expect(view.state.doc.toString()).to.equal('Intro\n\nOutro')
   })
 
+  it('loads graphicx for the figure, which the same undo takes out', async function () {
+    fetchMock.post(UPLOAD_URL, { status: 200, body: { success: true } })
+    const before = '\\documentclass{article}\n'
+    const body = '\\begin{document}\n\n\\end{document}\n'
+    const doc = before + body
+    const view = setup({ doc, cursor: doc.indexOf('\n\n') + 1 })
+
+    paste(view, [png()])
+
+    await waitFor(() =>
+      expect(view.state.doc.toString()).to.equal(
+        `${before}\\usepackage{graphicx}\n${body.replace('\n\n', `\n${figure(NAME)}\n`)}`
+      )
+    )
+    const cursor = view.state.selection.main.head
+    expect(view.state.sliceDoc(cursor - 9, cursor)).to.equal('\\caption{')
+
+    undo(view)
+    expect(view.state.doc.toString()).to.equal(doc)
+  })
+
   it('creates the figures folder, as the file tree does, if there is none', async function () {
     fetchMock.post(`/project/${PROJECT_ID}/folder`, {
       _id: 'new-figures-id',
@@ -293,9 +314,7 @@ describe('paste-image', function () {
   it('gives each image a name no file in figures has', async function () {
     const uploaded: string[] = []
     fetchMock.post(UPLOAD_URL, callLog => {
-      uploaded.push(
-        decodeB64((callLog.options.body as FormData).get('name'))
-      )
+      uploaded.push(decodeB64((callLog.options.body as FormData).get('name')))
       return { status: 200, body: { success: true } }
     })
     const view = setup({ tree: projectTree([`${NAME}.png`]) })
@@ -399,6 +418,8 @@ describe('paste-image', function () {
     const encoded = Buffer.from(await readUploadBytes(uploaded)).toString(
       'utf8'
     )
-    expect(Buffer.compare(Buffer.from(encoded, 'base64'), Buffer.from(payload))).to.equal(0)
+    expect(
+      Buffer.compare(Buffer.from(encoded, 'base64'), Buffer.from(payload))
+    ).to.equal(0)
   })
 })

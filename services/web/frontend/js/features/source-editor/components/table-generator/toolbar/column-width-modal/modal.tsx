@@ -32,6 +32,7 @@ import OLCol from '@/shared/components/ol/ol-col'
 import OLRow from '@/shared/components/ol/ol-row'
 import OLForm from '@/shared/components/ol/ol-form'
 import MaterialIcon from '@/shared/components/material-icon'
+import { isMainFile } from '../../../../utils/needed-packages'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
 
 type UnitDescription = { label: string; tooltip?: string } | undefined
@@ -56,6 +57,8 @@ const ColumnWidthModalBody = () => {
   )
   const [currentWidth, setCurrentWidth] = useState<string>('')
   const inputRef = useRef<HTMLInputElement>(null)
+  // In a main file the array package is added together with the width
+  const [showArrayNote] = useState(() => !isMainFile(view.state.doc.toString()))
 
   const unitHelp: UnitDescription = useMemo(() => {
     switch (currentUnit) {
@@ -159,6 +162,8 @@ const ColumnWidthModalBody = () => {
                   required
                   onChange={e => setCurrentWidth(e.target.value)}
                   type={currentUnit === 'custom' ? 'text' : 'number'}
+                  step="any"
+                  min="0"
                   ref={inputRef}
                 />
               </OLFormGroup>
@@ -199,24 +204,28 @@ const ColumnWidthModalBody = () => {
               )}
             </p>
           )}
-          <div className="mt-2">
-            <Trans
-              i18nKey="to_use_text_wrapping_in_your_table_make_sure_you_include_the_array_package"
-              // eslint-disable-next-line react/jsx-key
-              components={[<b />, <code />]}
-            />
-          </div>
-          <div className="mt-1 table-generator-usepackage-copy">
-            <code>
-              \usepackage{'{'}array{'}'}
-            </code>
-            <CopyToClipboard
-              content={
-                '\\usepackage{array} % required for text wrapping in tables'
-              }
-              tooltipId="table-generator-array-copy"
-            />
-          </div>
+          {showArrayNote && (
+            <>
+              <div className="mt-2">
+                <Trans
+                  i18nKey="to_use_text_wrapping_in_your_table_make_sure_you_include_the_array_package"
+                  // eslint-disable-next-line react/jsx-key
+                  components={[<b />, <code />]}
+                />
+              </div>
+              <div className="mt-1 table-generator-usepackage-copy">
+                <code>
+                  \usepackage{'{'}array{'}'}
+                </code>
+                <CopyToClipboard
+                  content={
+                    '\\usepackage{array} % required for text wrapping in tables'
+                  }
+                  tooltipId="table-generator-array-copy"
+                />
+              </div>
+            </>
+          )}
         </OLForm>
       </OLModalBody>
       <OLModalFooter>

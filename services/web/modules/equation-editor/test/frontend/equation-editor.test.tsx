@@ -23,6 +23,7 @@ import {
 } from '@/features/source-editor/extensions/editable'
 import { resetMeta } from '../../../../test/frontend/helpers/reset-meta'
 import slashInsert from '../../../slash-insert/frontend/completions/slash-insert'
+import { modalInsertion } from '../../../slash-insert/frontend/completions/transactions'
 import {
   equationChange,
   findEquationTarget,
@@ -269,6 +270,52 @@ describe('equation editor insertion', function () {
     expect(view.state.doc.toString()).to.equal('x Area $a$ here')
     undo(view)
     expect(view.state.doc.toString()).to.equal('Area $a$ here')
+  })
+
+  it('loads the packages that the equation needs, in the same step', function () {
+    const before = '\\documentclass{article}\n'
+    const body = '\\begin{document}\nLet $a$ be\n\\end{document}\n'
+    const cursor = before.length + body.indexOf('a$ be')
+    view = new EditorView({
+      state: cursorState(before + body, cursor, cursor, history()),
+    })
+    const session = startEquationSession(view)!
+    const latex = '\\text{a} \\in \\mathbb{N}'
+    expect(applyEquation(view, session, latex, 'inline')).to.be.true
+    expect(view.state.doc.toString()).to.equal(
+      before +
+        '\\usepackage{amsmath}\n\\usepackage{amssymb}\n' +
+        body.replace('$a$', `$${latex}$`)
+    )
+    const { head } = view.state.selection.main
+    expect(view.state.sliceDoc(head, head + 3)).to.equal(' be')
+    undo(view)
+    expect(view.state.doc.toString()).to.equal(before + body)
+  })
+
+  it('does not add a conflicting or duplicate package added by a co-author while the dialog is open', function () {
+    const before = '\\documentclass{article}\n'
+    const body = '\\begin{document}\nLet  be\n\\end{document}\n'
+    const cursor = before.length + body.indexOf(' be')
+    view = new EditorView({
+      state: cursorState(before + body, cursor, cursor, history()),
+    })
+    const session = startEquationSession(view, modalInsertion(view))!
+    view.dispatch({
+      changes: {
+        from: before.length,
+        insert: '\\usepackage{newtxmath}\n\\usepackage{amsmath}\n',
+      },
+      annotations: [
+        Transaction.remote.of(true),
+        Transaction.addToHistory.of(false),
+      ],
+    })
+    expect(applyEquation(view, session, '\\text{a} \\in \\mathbb{N}', 'inline'))
+      .to.be.true
+    const doc = view.state.doc.toString()
+    expect(doc.match(/\\usepackage\{amsmath\}/g)?.length).to.equal(1)
+    expect(doc).to.not.include('\\usepackage{amssymb}')
   })
 
   it('follows edits elsewhere and refuses when the expression itself was edited', function () {

@@ -240,4 +240,13 @@ describe('commutative diagram: preamble', function () {
   it('changes no preamble in a file without one', function () {
     expect(diagramPreambleChanges('Some text\n')).to.deep.equal([])
   })
+
+  it('loads what the objects and labels need', function () {
+    const text = apply(MAIN, diagramPreambleChanges(MAIN, '\\mathbb{Z}'))
+    expect(count(text, '\\usepackage{tikz-cd}')).to.equal(1)
+    expect(count(text, '\\usepackage{amssymb}')).to.equal(1)
+    expect(apply(text, diagramPreambleChanges(text, '\\mathbb{Z}'))).to.equal(
+      text
+    )
+  })
 })

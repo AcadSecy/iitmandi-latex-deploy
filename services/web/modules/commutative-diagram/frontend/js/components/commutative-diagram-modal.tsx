@@ -178,6 +178,7 @@ export default function CommutativeDiagramModal({
       onHide={onCancel}
       size="lg"
       id="commutative-diagram-modal"
+      returnFocusOnDeactivate={false}
       initialFocus={() =>
         document.getElementById('commutative-diagram-cell-0-0') ?? undefined
       }

@@ -10,6 +10,7 @@ import {
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import { isolateHistory, undo } from '@codemirror/commands'
 import { ancestorNodeOfType } from '../../utils/tree-operations/ancestors'
+import { neededPackageChanges } from '../../utils/needed-packages'
 import { createRoot } from 'react-dom/client'
 import { PastedContentMenu } from '../../components/paste-html/pasted-content-menu'
 import { SplitTestProvider } from '../../../../shared/context/split-test-context'
@@ -81,7 +82,8 @@ export const insertPastedContent = (
     return {}
   }
 
-  return {
+  let formatted = false
+  const paste = {
     ...view.state.changeByRange(range => {
       // avoid pasting formatted content into a math container
       if (ancestorNodeOfType(view.state, range.anchor, '$MathContainer')) {
@@ -91,6 +93,7 @@ export const insertPastedContent = (
         }
       }
 
+      formatted = true
       return {
         range: EditorSelection.cursor(range.from + latex.length),
         changes: { from: range.from, to: range.to, insert: latex },
@@ -100,6 +103,16 @@ export const insertPastedContent = (
     // must not take back what was typed just before it
     annotations: [isolateHistory.of('full'), pastedContentInsert.of(true)],
   }
+
+  // Load what the links and tables need, such as hyperref, in the same step
+  const packages = formatted
+    ? neededPackageChanges(view.state.doc.toString(), latex)
+    : []
+  if (packages.length === 0) {
+    return paste
+  }
+  const { changes, selection } = view.state.update(paste, { changes: packages })
+  return { ...paste, changes, selection }
 }
 
 export const storePastedContent = (
