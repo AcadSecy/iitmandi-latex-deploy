@@ -46,7 +46,9 @@ describe('RetentionController', function () {
 
   it('forgets the date when a project leaves the trash', async function (ctx) {
     await ctx.Controller.noteRestored(ctx.req, ctx.res, ctx.next)
-    expect(ctx.Retention.recordRestored.calledWith('project-1')).to.equal(true)
+    expect(
+      ctx.Retention.recordRestored.calledWith('project-1', 'user-1')
+    ).to.equal(true)
     expect(ctx.next.calledOnceWithExactly()).to.equal(true)
   })
 
