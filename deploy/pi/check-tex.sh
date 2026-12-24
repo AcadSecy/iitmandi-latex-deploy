@@ -190,6 +190,10 @@ check_doc asymptote pdflatex "" "ASYOK" "an asymptote drawing is printed" \
   '\documentclass{article}' '\usepackage{asymptote}' '\begin{document}' \
   '\begin{asy}' 'settings.outformat="pdf";' 'size(3cm);' 'draw((0,0)--(1,0));' \
   'label("ASYOK", (0.5,0), N);' '\end{asy}' '\end{document}'
+check_doc asymptote-graph pdflatex "" "XAXOK" "an asymptote graph is printed" \
+  '\documentclass{article}' '\usepackage{asymptote}' '\begin{document}' \
+  '\begin{asy}' 'import graph;' 'size(4cm,0);' 'real f(real x) {return x^2;}' \
+  'draw(graph(f,-1,1),red);' 'xaxis("XAXOK");' '\end{asy}' '\end{document}'
 MAIN="sub/main.tex" check_doc glossary-subfolder pdflatex "" "the meaning" \
   "a glossary is printed when the main file is in a subfolder" \
   '\documentclass{article}' '\usepackage{glossaries}' '\makeglossaries' \
