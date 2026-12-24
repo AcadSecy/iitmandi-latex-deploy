@@ -22,6 +22,7 @@ import {
   deleteMessage,
   editMessage,
   prependMessages,
+  refreshMessages,
 } from '../utils/message-list-utils'
 import useBrowserWindow from '../../../shared/hooks/use-browser-window'
 import { useIdeContext } from '@/shared/context/ide-context'
@@ -70,6 +71,13 @@ type Action =
   | {
       type: 'FETCH_MESSAGES_SUCCESS'
       messages: ServerMessageEntry[]
+    }
+  | {
+      type: 'REFRESH_MESSAGES'
+      messages: ServerMessageEntry[]
+      knownMessageIds: string[]
+      disconnectedAt: number
+      userId?: User['id'] | null
     }
   | {
       type: 'SEND_MESSAGE'
@@ -145,6 +153,27 @@ function chatReducer(state: State, action: Action): State {
         lastTimestamp: action.messages[0] ? action.messages[0].timestamp : null,
         atEnd: action.messages.length < PAGE_SIZE,
       }
+
+    case 'REFRESH_MESSAGES': {
+      const isWholeChat = action.messages.length < PAGE_SIZE
+      const { missedMessageCount, isConnected, ...refreshed } = refreshMessages(
+        state.messages,
+        action.messages,
+        { ...action, isWholeChat }
+      )
+      return {
+        ...state,
+        ...refreshed,
+        unreadMessageCount: state.unreadMessageCount + missedMessageCount,
+        // before the chat is opened, loading its messages sets these
+        ...(state.initialMessagesLoaded && (isWholeChat || !isConnected)
+          ? {
+              lastTimestamp: action.messages[0]?.timestamp ?? null,
+              atEnd: isWholeChat,
+            }
+          : {}),
+      }
+    }
 
     case 'SEND_MESSAGE':
       return {
@@ -233,6 +262,27 @@ function chatReducer(state: State, action: Action): State {
   }
 }
 
+// Up to PAGE_SIZE messages, oldest first: the latest, or those before a time
+async function getMessagesPage(
+  projectId: string,
+  before?: number | null
+): Promise<ServerMessageEntry[]> {
+  const query: Record<string, string> = {
+    limit: String(PAGE_SIZE),
+  }
+
+  if (before) {
+    query.before = String(before)
+  }
+
+  const queryString = new URLSearchParams(query)
+  const messages: ServerMessageEntry[] =
+    (await getJSON(
+      `/project/${projectId}/messages?${queryString.toString()}`
+    )) ?? []
+  return messages.reverse()
+}
+
 const initialState: State = {
   status: 'idle',
   messages: [],
@@ -290,25 +340,12 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
   const [state, dispatch] = useReducer(chatReducer, initialState)
 
   const { loadInitialMessages, loadMoreMessages, reset } = useMemo(() => {
-    function fetchMessages() {
-      if (state.atEnd) return
-
-      const query: Record<string, string> = {
-        limit: String(PAGE_SIZE),
-      }
-
-      if (state.lastTimestamp) {
-        query.before = String(state.lastTimestamp)
-      }
-
-      const queryString = new URLSearchParams(query)
-      const url = `/project/${projectId}/messages?${queryString.toString()}`
-
-      getJSON(url)
-        .then((messages = []) => {
+    function fetchMessages(before = state.lastTimestamp) {
+      getMessagesPage(projectId, before)
+        .then(messages => {
           dispatch({
             type: 'FETCH_MESSAGES_SUCCESS',
-            messages: messages.reverse(),
+            messages,
           })
         })
         .catch(error => {
@@ -335,6 +372,8 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
         debugConsole.warn(`chat is disabled, won't load messages`)
         return
       }
+      if (state.atEnd) return
+
       dispatch({ type: 'FETCH_MESSAGES' })
       fetchMessages()
     }
@@ -344,8 +383,10 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
         debugConsole.warn(`chat is disabled, won't reset chat`)
         return
       }
+      // start again with the latest messages, whatever was loaded before
       dispatch({ type: 'CLEAR' })
-      fetchMessages()
+      dispatch({ type: 'INITIAL_FETCH_MESSAGES' })
+      fetchMessages(null)
     }
 
     return {
@@ -367,7 +408,7 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
         debugConsole.warn(`chat is disabled, won't send message`)
         return
       }
-      if (!content) return
+      if (!content.trim()) return
 
       dispatch({
         type: 'SEND_MESSAGE',
@@ -452,7 +493,7 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
         debugConsole.warn(`chat is disabled, won't edit message`)
         return
       }
-      if (!messageId || !content) return
+      if (!messageId || !content.trim()) return
 
       dispatch({
         type: 'RECEIVE_MESSAGE_EDIT',
@@ -531,6 +572,56 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
       socket.removeListener('edit-global-message', editedMessage)
     }
   }, [chatEnabled, socket, user.id])
+
+  // The live connection does not repeat what was sent while it was down, so get
+  // the latest messages again when it is back
+  const messagesRef = useRef(state.messages)
+  useEffect(() => {
+    messagesRef.current = state.messages
+  }, [state.messages])
+  useEffect(() => {
+    if (!chatEnabled || !socket) return
+
+    let disconnectedAt: number | null = null
+    let ignoreResult = false
+
+    function handleDisconnect() {
+      disconnectedAt ??= Date.now()
+    }
+
+    function handleJoinProject() {
+      if (disconnectedAt === null) return
+      const since = disconnectedAt
+      disconnectedAt = null
+      const knownMessageIds = messagesRef.current.map(({ id }) => id)
+
+      getMessagesPage(projectId)
+        .then(messages => {
+          if (ignoreResult) return
+          dispatch({
+            type: 'REFRESH_MESSAGES',
+            messages,
+            knownMessageIds,
+            disconnectedAt: since,
+            userId: user.id,
+          })
+        })
+        .catch(error => {
+          // the messages that are there can still be read
+          debugConsole.error(error)
+          disconnectedAt ??= since
+        })
+    }
+
+    socket.on('disconnect', handleDisconnect)
+    socket.on('joinProjectResponse', handleJoinProject)
+
+    return () => {
+      ignoreResult = true
+      socket.removeListener('disconnect', handleDisconnect)
+      socket.removeListener('joinProjectResponse', handleJoinProject)
+    }
+  }, [chatEnabled, projectId, socket, user.id])
 
   // Handle unread messages
   useEffect(() => {

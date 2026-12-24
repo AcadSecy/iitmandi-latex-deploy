@@ -103,6 +103,14 @@
       border-top: 1px solid var(--chat-new-message-border);
     }
   }
+
+  .message-edit-error {
+    padding: var(--spacing-02);
+    font-size: var(--font-size-02);
+    color: var(--content-danger-themed);
+    background-color: var(--chat-new-message-bg);
+    border-radius: var(--border-radius-base);
+  }
 }
 
 .chat-empty-state-placeholder {

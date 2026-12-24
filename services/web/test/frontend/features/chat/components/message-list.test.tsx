@@ -114,6 +114,28 @@ describe('<MessageList />', function () {
     screen.getByText('4:31 am Wed, 3rd Jul 19')
   })
 
+  it('renders the time of a later group, however many messages come before it', function () {
+    const [first, second] = createMessages()
+    const day = (d: number, minutes: number) =>
+      new Date(2019, 6, d, 4, minutes).getTime()
+
+    render(
+      <ChatProviders>
+        <MessageList
+          messages={[
+            { ...first, id: '1', timestamp: day(3, 20) },
+            { ...first, id: '2', timestamp: day(3, 21) },
+            { ...second, id: '3', timestamp: day(4, 40) },
+          ]}
+          resetUnreadMessages={() => {}}
+        />
+      </ChatProviders>
+    )
+
+    screen.getByText('4:20 am Wed, 3rd Jul 19')
+    screen.getByText('4:40 am Thu, 4th Jul 19')
+  })
+
   it('resets the number of unread messages after clicking on the input', function () {
     const resetUnreadMessages = sinon.stub()
     render(
