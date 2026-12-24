@@ -6,6 +6,7 @@ import ProjectRootDocManager from '../Project/ProjectRootDocManager.mjs'
 import UserGetter from '../User/UserGetter.mjs'
 import ClsiManager from './ClsiManager.mjs'
 import { CompileQueue, CompileQueueError } from './CompileQueue.mjs'
+import logger from '@overleaf/logger'
 import Metrics from '@overleaf/metrics'
 import CompileTelemetry from './CompileTelemetry.mjs'
 import { RateLimiter } from '../../infrastructure/RateLimiter.mjs'
@@ -14,6 +15,8 @@ import Errors from '../Errors/Errors.js'
 let CompileManager
 const rclient = RedisWrapper.client('clsi_recently_compiled')
 const compileQueue = new CompileQueue(Settings.compileQueue)
+
+const STOP_ABANDONED_RETRY_MS = 1000
 
 function instrumentWithTimer(fn, key) {
   return async (...args) => {
@@ -73,7 +76,7 @@ async function compile(projectId, userId, options = {}, { signal } = {}) {
     return { status: slot.status, outputFiles: [] }
   }
   try {
-    const result = await _compileInSlot(projectId, userId, options)
+    const result = await _compileInSlot(projectId, userId, options, signal)
     Metrics.inc('capacity-compile-outcome', 1, {
       outcome: CompileTelemetry.record(result.status),
     })
@@ -116,7 +119,7 @@ async function _waitForCompileSlot(projectId, userId, options, signal) {
   }
 }
 
-async function _compileInSlot(projectId, userId, options) {
+async function _compileInSlot(projectId, userId, options, signal) {
   // Generate the buildId ahead of fetching the project content from redis/mongo so that the buildId's timestamp is before any lastUpdated date.
   options.buildId = generateBuildId()
 
@@ -179,11 +182,16 @@ async function _compileInSlot(projectId, userId, options) {
     baseHistoryVersion,
     instanceType,
     engineSwitch,
-  } = await ClsiManager.promises.sendRequest(
-    project,
-    projectId,
-    compileAsUser,
-    options
+  } = await _stopWhenAbandoned(
+    signal,
+    () => ClsiManager.promises.stopCompile(projectId, compileAsUser, limits),
+    () =>
+      ClsiManager.promises.sendRequest(
+        project,
+        projectId,
+        compileAsUser,
+        options
+      )
   )
 
   return {
@@ -200,6 +208,34 @@ async function _compileInSlot(projectId, userId, options) {
     baseHistoryVersion,
     instanceType,
     engineSwitch,
+  }
+}
+
+// Nobody gets the result of a compile whose browser went away (the tab was
+// closed or loaded again). Stop it: it would hold a slot, and keep the same
+// user's next compile waiting, until its time limit.
+async function _stopWhenAbandoned(signal, stop, run) {
+  if (signal?.aborted) {
+    return { status: 'terminated', outputFiles: [] }
+  }
+  let timer
+  let finished = false
+  const stopNow = async () => {
+    await stop().catch(error => {
+      logger.warn({ err: error }, 'could not stop an abandoned compile')
+    })
+    // the CLSI ignores a stop that comes before the compile has started
+    if (!finished) {
+      timer = setTimeout(stopNow, STOP_ABANDONED_RETRY_MS)
+    }
+  }
+  signal?.addEventListener('abort', stopNow, { once: true })
+  try {
+    return await run()
+  } finally {
+    finished = true
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', stopNow)
   }
 }
 
@@ -299,8 +335,12 @@ async function syncTeX(
 async function stopCompile(projectId, userId) {
   const userKey = _compileQueueUserKey(projectId, userId)
   const cancelled = compileQueue.cancel(projectId.toString(), userKey)
-  // a paused compile is still running on the CLSI
-  if (cancelled && !compileQueue.hasPaused(projectId.toString(), userKey)) {
+  // The project may be open in two tabs: one compile waits while the other
+  // one runs, or is paused, on the CLSI.
+  if (
+    cancelled &&
+    compileQueue.getStatus(projectId.toString(), userKey).state === 'idle'
+  ) {
     return
   }
 
