@@ -353,6 +353,7 @@ jobs:
           test/unit/src/User/UserEmailsController.test.mjs
           test/unit/src/TokenAccess/TokenAccessController.test.mjs
           test/unit/src/infrastructure/MethodOverride.test.mjs
+          test/unit/src/infrastructure/CatchRouteErrors.test.mjs
           test/unit/src/infrastructure/ServeStaticClosedResponse.test.mjs
           test/unit/src/Project/UserSettingsHelper.test.mjs
           test/unit/src/User/UserController.test.mjs
