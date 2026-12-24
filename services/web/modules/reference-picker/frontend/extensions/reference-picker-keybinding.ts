@@ -3,6 +3,7 @@ import { Prec, Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { startCompletion } from '@codemirror/autocomplete'
 import { getBibkeyArgumentNode } from '@/features/source-editor/utils/tree-operations/ancestors'
+import { modalInsertion } from '../../../slash-insert/frontend/completions/transactions'
 
 /**
  * Parse cite-argument text into non-separator tokens with their
@@ -80,6 +81,7 @@ export function openPickerIfInCite(view: EditorView): boolean {
               insertFrom: braceFrom + expandedFrom,
               insertTo: braceFrom + expandedTo,
               selectedTokens: selectedTokenValues,
+              insert: modalInsertion(view),
             },
           })
         )
@@ -105,6 +107,7 @@ export function openPickerIfInCite(view: EditorView): boolean {
               insertFrom: insertPos,
               insertTo: insertPos,
               selectedTokens: [],
+              insert: modalInsertion(view),
             },
           })
         )
