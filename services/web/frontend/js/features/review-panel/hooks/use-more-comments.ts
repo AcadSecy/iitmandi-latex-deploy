@@ -6,9 +6,9 @@ import {
   EditOperation,
 } from '../../../../../types/change'
 import { DecorationSet, EditorView } from '@codemirror/view'
-import { EditorSelection } from '@codemirror/state'
 import _ from 'lodash'
 import useReviewPanelLayout from './use-review-panel-layout'
+import { cursorAtEntry } from '../utils/cursor-at-entry'
 
 const useMoreCommments = (
   changes: Change<EditOperation>[],
@@ -117,11 +117,12 @@ const useMoreCommments = (
 
   const onMoreCommentsClick = useCallback(
     (position: number) => {
+      const selection = cursorAtEntry(view.state, position)
       view.dispatch({
-        effects: EditorView.scrollIntoView(position, {
+        effects: EditorView.scrollIntoView(selection, {
           y: 'center',
         }),
-        selection: EditorSelection.cursor(position),
+        selection,
       })
     },
     [view]
