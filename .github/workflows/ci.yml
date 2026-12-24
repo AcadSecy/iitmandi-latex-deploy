@@ -718,6 +718,7 @@ jobs:
         working-directory: services/clsi
         run: >
           yarn vitest run --config ./vitest.config.unit.cjs
+          test/unit/js/BblManager.test.js
           test/unit/js/DockerRunner.test.js
           test/unit/js/LatexRunner.test.js
           test/unit/js/CompileManager.test.js
