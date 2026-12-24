@@ -73,6 +73,15 @@ function singleArgReplacer(match: string, command: string, arg: string) {
  * Modifications 2017-2020 Overleaf
  */
 const NO_ARGS_REPLACEMENTS: Record<string, string> = {
+  // the logos people write in titles
+  TeX: 'TeX',
+  LaTeX: 'LaTeX',
+  LaTeXe: 'LaTeX2ε',
+  BibTeX: 'BibTeX',
+  XeTeX: 'XeTeX',
+  XeLaTeX: 'XeLaTeX',
+  LuaTeX: 'LuaTeX',
+  LuaLaTeX: 'LuaLaTeX',
   aa: 'å',
   AA: 'Å',
   AE: 'Æ',

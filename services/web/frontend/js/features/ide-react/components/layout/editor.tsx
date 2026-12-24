@@ -12,16 +12,18 @@ import { useEditorPropertiesContext } from '@/features/ide-react/context/editor-
 import { isSplitTestEnabled } from '@/utils/splitTestUtils'
 import importOverleafModules from '../../../../../macros/import-overleaf-module.macro'
 import { useFeatureFlag } from '@/shared/context/split-test-context.tsx'
+import { getVisualEditorComponent } from '@/features/source-editor/utils/visual-editor'
 
 const [pythonRunnerModule] = importOverleafModules('pythonRunner') as {
   import: { PythonEditorSplit: FC }
 }[]
 
 export const Editor = () => {
-  const { opening, errorState, showSymbolPalette } =
+  const { opening, errorState, showSymbolPalette, showVisual } =
     useEditorPropertiesContext()
   const { selectedEntityCount, openEntity } = useFileTreeOpenContext()
-  const { currentDocumentId, currentDocument } = useEditorOpenDocContext()
+  const { currentDocumentId, currentDocument, openDocName } =
+    useEditorOpenDocContext()
 
   const drawEnabled = useFeatureFlag('symbol-recognition')
 
@@ -36,6 +38,13 @@ export const Editor = () => {
   const isPythonDocument =
     openEntity?.type === 'doc' &&
     openEntity.entity.name.toLowerCase().endsWith('.py')
+
+  // a form, such as the one for references, has no place to put a symbol, and
+  // it would cover the button that closes the palette
+  const hasFormEditor =
+    showVisual &&
+    openDocName != null &&
+    getVisualEditorComponent(openDocName) != null
 
   return (
     <div
@@ -61,7 +70,7 @@ export const Editor = () => {
           )}
           {isLoading && <EditorLoadingPane />}
         </Panel>
-        {showSymbolPalette && (
+        {showSymbolPalette && !hasFormEditor && (
           <>
             <VerticalResizeHandle id="ide-redesign-editor-symbol-palette" />
             <Panel

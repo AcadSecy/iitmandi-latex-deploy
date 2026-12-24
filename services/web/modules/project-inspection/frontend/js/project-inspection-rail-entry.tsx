@@ -1,4 +1,4 @@
-import { FileMagnifyingGlass } from '@phosphor-icons/react'
+import { TreeStructure } from '@phosphor-icons/react'
 import { t } from 'i18next'
 import getMeta from '@/utils/meta'
 import type { RailElement } from '@/features/ide-react/util/rail-types'
@@ -8,7 +8,7 @@ import ProjectInspectionPanel from './components/project-inspection-panel'
 const { enableProjectInspection } = getMeta('ol-ExposedSettings')
 
 const ProjectInspectionIcon: RailElement['icon'] = ({ open, title }) => (
-  <FileMagnifyingGlass
+  <TreeStructure
     aria-label={title}
     className="ide-rail-tab-link-icon"
     width={20}

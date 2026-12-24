@@ -106,6 +106,30 @@ class SnapshotSafety(unittest.TestCase):
         self.assertIn('--oplog',dump)
         self.assertIn(('docker','unpause',b.APP),self.calls)
 
+    def test_pause_and_unpause_suppress_stdout_and_watchdog_uses_app_name(self):
+        recorded = []
+        watchdogs = []
+        def record_run(*args, **kwargs):
+            recorded.append((args, kwargs))
+        def record_popen(args, **kwargs):
+            watchdogs.append(args)
+            return types.SimpleNamespace(pid=12345, poll=lambda: None)
+        out = io.StringIO()
+        with patch.object(b, 'APP', 'custom-app-name'), \
+             patch.object(b, 'run', side_effect=record_run), \
+             patch.object(b.sp, 'Popen', side_effect=record_popen), \
+             patch.object(b, 'capture', side_effect=self.fake_capture), \
+             patch('sys.stdout', out):
+            b.main()
+        pause_kw = next(kw for args, kw in recorded if args == ('docker', 'pause', 'custom-app-name'))
+        unpause_kw = next(kw for args, kw in recorded if args == ('docker', 'unpause', 'custom-app-name'))
+        self.assertEqual(pause_kw.get('stdout'), b.sp.DEVNULL)
+        self.assertEqual(unpause_kw.get('stdout'), b.sp.DEVNULL)
+        self.assertEqual(watchdogs[0][-1], 'custom-app-name')
+        self.assertNotIn('iitmandi-latex', watchdogs[0][2])
+        parsed = json.loads(out.getvalue())
+        self.assertEqual(parsed['image'], 'tested-image')
+
     def fake_capture(self, path, *cmd):
         path.write_bytes(b'backup-bytes')
 
@@ -365,5 +389,43 @@ class RestoredConfigPermissions(unittest.TestCase):
             (snap.parent/'last-success.json').write_text(json.dumps({'snapshot': str(snap), 'sha256': sums}))
             restore.main()
             self.assertTrue(json.loads((self.root/'operations/last-restore-test.json').read_text())['ok'])
+
+    def test_scheduled_verification_uses_distinct_redis_check_name_and_atomic_write(self):
+        snap = self.root/'backups/scheduled/20261206T214501Z'
+        snap.mkdir(parents=True)
+        self.archive().rename(snap/'compose.tar.gz')
+        counts = {'users': 1, 'projects': 2, 'docs': 3}
+        (snap/'counts.json').write_text(json.dumps(counts))
+        for name in ('mongo.archive.gz', 'redis.rdb'):
+            (snap/name).write_bytes(b'data')
+        with tarfile.open(snap/'app.tar.gz', 'w:gz'):
+            pass
+        sums = {p.name: restore.sha256_file(p) for p in snap.iterdir()}
+        (snap.parent/'last-success.json').write_text(json.dumps({'snapshot': str(snap), 'sha256': sums}))
+        (self.root/'operations').mkdir()
+        run_calls = []
+        rm_calls = []
+        def fake_run(*args, **kwargs):
+            run_calls.append(args)
+        def fake_sp_run(args, **kwargs):
+            if args[:3] == ['docker', 'rm', '-f']:
+                rm_calls.append(args[3])
+            return types.SimpleNamespace(returncode=0)
+        def output(args, **kwargs):
+            return json.dumps(counts) if 'mongosh' in args else '7\n'
+        with patch.object(restore, 'ROOT', self.root), patch.object(restore, 'DEPLOY_UNIT', self.unit), \
+             patch.object(restore, 'run', side_effect=fake_run), patch.object(restore.time, 'sleep'), \
+             patch.object(restore.sp, 'run', side_effect=fake_sp_run), \
+             patch.object(restore.sp, 'check_output', side_effect=output), patch('builtins.print'):
+            restore.main()
+        check_cmd = next(args for args in run_calls if 'redis-check-rdb' in args)
+        server_cmd = next(args for args in run_calls if 'redis-server' in args)
+        check_name = check_cmd[check_cmd.index('--name') + 1]
+        server_name = server_cmd[server_cmd.index('--name') + 1]
+        self.assertNotEqual(check_name, server_name)
+        self.assertIn(check_name, rm_calls)
+        self.assertIn(server_name, rm_calls)
+        self.assertTrue((self.root/'operations/last-restore-test.json').is_file())
+        self.assertFalse((self.root/'operations/last-restore-test.json.tmp').exists())
 
 if __name__=='__main__':unittest.main()
