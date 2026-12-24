@@ -772,8 +772,13 @@ del.review-panel-content-highlight {
         background-color: var(--blue-20);
       }
 
-      // In the toolbar the label text does not expand on hover (would shift other buttons)
-      .review-mode-switcher-toggle-label {
+      // In the toolbar the label text does not expand on hover (would shift other buttons).
+      // A label that is already shown stays: hiding it makes the button smaller, so it
+      // slips away from the pointer and comes back, many times a second.
+      .review-mode-switcher-toggle-button:not(
+          .review-mode-switcher-toggle-button-expanded
+        )
+        .review-mode-switcher-toggle-label {
         display: none;
       }
     }
