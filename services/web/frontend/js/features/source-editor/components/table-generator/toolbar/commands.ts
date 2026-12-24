@@ -13,6 +13,7 @@ import {
   extendBackwardsOverEmptyLines,
   extendForwardsOverEmptyLines,
 } from '../../../extensions/visual/selection'
+import { neededPackageChanges } from '../../../utils/needed-packages'
 import { debugConsole } from '@/utils/debugging'
 import { WidthSelection } from './column-width-modal/column-width'
 
@@ -253,10 +254,12 @@ export const setBorders = (
     positions,
     rowSeparators
   )
+  const packages = neededPackageChanges(
+    view.state.doc.toString(),
+    theme === BorderTheme.BOOKTABS ? '\\toprule' : ''
+  )
 
-  view.dispatch({
-    changes,
-  })
+  view.dispatch({ changes }, { changes: packages })
 }
 
 export const setAlignment = (
@@ -967,7 +970,7 @@ export const setColumnWidth = (
     }
   }
   const newSpecification = generateColumnSpecification(columnSpecification)
-  view.dispatch({
+  const columnChanges = {
     changes: [
       {
         from: positions.columnDeclarations.from,
@@ -975,7 +978,12 @@ export const setColumnWidth = (
         insert: newSpecification,
       },
     ],
-  })
+  }
+  const packages = neededPackageChanges(
+    view.state.doc.toString(),
+    newSpecification
+  )
+  view.dispatch(columnChanges, { changes: packages })
 }
 
 export const removeColumnWidths = (

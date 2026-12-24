@@ -97,6 +97,8 @@ function createTableView(doc: string) {
   return { view, getParsed }
 }
 
+type ParsedTable = ReturnType<ReturnType<typeof createTableView>['getParsed']>
+
 function getSpecString(view: EditorView) {
   const { parsed } = parseTabular(view.state.doc.toString())
   return view.state.sliceDoc(parsed.specification.from, parsed.specification.to)
@@ -704,6 +706,53 @@ describe('table generator borders and operations (#30)', function () {
       ).to.deep.equal([['a', 'b'], ['total'], ['', '']])
     } finally {
       view.destroy()
+    }
+  })
+
+  it('loads the package of the borders or the column width in the same step', function () {
+    const table = '\\begin{tabular}{cc}\na & b \\\\\nc & d \\\\\n\\end{tabular}'
+    const before = '\\documentclass{article}\n'
+    const body = `\\begin{document}\n${table}\n\\end{document}\n`
+    for (const [name, change] of [
+      [
+        'booktabs',
+        (view: EditorView, cur: ParsedTable) =>
+          setBorders(
+            view,
+            BorderTheme.BOOKTABS,
+            cur.positions,
+            cur.parsed.rowSeparators,
+            cur.parsed.table
+          ),
+      ],
+      [
+        'array',
+        (view: EditorView, cur: ParsedTable) =>
+          setColumnWidth(
+            view,
+            new TableSelection({ row: 0, cell: 0 }, { row: 1, cell: 0 }),
+            { unit: '%', width: 32.5 },
+            cur.positions,
+            cur.parsed.table
+          ),
+      ],
+    ] as const) {
+      const { view, getParsed } = createTableView(before + body)
+      try {
+        let steps = 0
+        const dispatch = view.dispatch.bind(view)
+        view.dispatch = (...args: any[]) => {
+          steps++
+          dispatch(...args)
+        }
+        change(view, getParsed())
+        const doc = view.state.doc.toString()
+        expect(doc).to.contain(`${before}\\usepackage{${name}}\n`)
+        expect(steps).to.equal(1)
+        expect(validateParsedTable(getParsed().parsed)).to.equal(true)
+      } finally {
+        view.destroy()
+      }
     }
   })
 })

@@ -1072,6 +1072,15 @@ export function ensurePackage(
   return insertLines(text, [`\\usepackage{${pkg}}`])
 }
 
+/** Whether the preamble loads one of the packages, outside comments */
+export function hasPackage(text: string, names: string[]) {
+  return (
+    parse(text)?.macros.some(macro =>
+      packagesOf(macro).some(name => names.includes(name))
+    ) ?? false
+  )
+}
+
 /** Where \begin{document} starts, or -1 when the text has none */
 export function documentBodyStart(text: string) {
   return parse(text)?.preambleEnd ?? -1

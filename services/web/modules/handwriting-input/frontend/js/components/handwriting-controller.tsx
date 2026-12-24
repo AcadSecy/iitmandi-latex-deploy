@@ -11,6 +11,7 @@ import OLButton from '@/shared/components/ol/ol-button'
 import OLFormControl from '@/shared/components/ol/ol-form-control'
 import OLToggleButton from '@/shared/components/ol/ol-toggle-button'
 import OLToggleButtonGroup from '@/shared/components/ol/ol-toggle-button-group'
+import { focusAfterDialog } from '@/features/source-editor/utils/focus-after-dialog'
 import OLFormLabel from '@/shared/components/ol/ol-form-label'
 import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
 import { useProjectContext } from '@/shared/context/project-context'
@@ -336,14 +337,14 @@ function HandwritingController() {
   // Back to the editor, like every editor toolbar command
   const close = () => {
     setShow(false)
-    view.focus()
+    focusAfterDialog(view)
   }
 
   const insert = () => {
     insertLatex(view, latex)
     updateStrokes([])
     setShow(false)
-    view.focus()
+    focusAfterDialog(view)
   }
 
   const copy = () =>
@@ -371,7 +372,13 @@ function HandwritingController() {
         : t(`handwriting_${status}`)
 
   return (
-    <OLModal show onHide={close} size="lg" themed>
+    <OLModal
+      show
+      onHide={close}
+      size="lg"
+      themed
+      returnFocusOnDeactivate={false}
+    >
       <OLModalHeader>
         <OLModalTitle>{t('handwriting_to_latex')}</OLModalTitle>
       </OLModalHeader>

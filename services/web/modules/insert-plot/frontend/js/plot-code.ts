@@ -1,21 +1,28 @@
 // Writes the pgfplots code for the "Insert plot" dialog: a figure with one
 // axis that plots either a function of x or two columns of a data file in
 // the project. Nothing here touches the editor.
+import { neededPackageChanges } from '@/features/source-editor/utils/needed-packages'
 import { packageChanges, TextChange } from './block-insertion'
 
 // pgfplots 1.18 is the current release in TeX Live 2025 and 2026; asking for
 // it, rather than "newest", keeps old documents drawing the same way.
 export const PGFPLOTS_COMPAT = '1.18'
 
-/** Loads pgfplots in a main file unless it is loaded already */
-export function plotPreambleChanges(doc: string): TextChange[] {
-  return packageChanges(
-    doc,
-    'pgfplots',
-    // pgfplotstable loads pgfplots itself
-    ['pgfplotstable'],
-    [`\\pgfplotsset{compat=${PGFPLOTS_COMPAT}}`]
-  )
+/**
+ * Loads pgfplots in a main file unless it is loaded already, and what the math
+ * in the labels needs
+ */
+export function plotPreambleChanges(doc: string, code = ''): TextChange[] {
+  return [
+    ...packageChanges(
+      doc,
+      'pgfplots',
+      // pgfplotstable loads pgfplots itself
+      ['pgfplotstable'],
+      [`\\pgfplotsset{compat=${PGFPLOTS_COMPAT}}`]
+    ),
+    ...neededPackageChanges(doc, code),
+  ]
 }
 
 const TEXT_ESCAPES: Record<string, string> = {

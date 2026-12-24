@@ -5,6 +5,7 @@ import {
   useCodeMirrorStateContext,
   useCodeMirrorViewContext,
 } from '@/features/source-editor/components/codemirror-context'
+import { focusAfterDialog } from '@/features/source-editor/utils/focus-after-dialog'
 import { useCommandProvider } from '@/features/ide-react/hooks/use-command-provider'
 import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
 import { useLayoutContext } from '@/shared/context/layout-context'
@@ -64,7 +65,7 @@ function EquationEditorController() {
   const close = useCallback(() => {
     if (sessionRef.current) endEquationSession(view, sessionRef.current)
     update(null)
-    view.focus()
+    focusAfterDialog(view)
   }, [update, view])
 
   const insert = useCallback(
@@ -73,7 +74,7 @@ function EquationEditorController() {
       if (!current) return
       if (applyEquation(view, current, latex, style)) {
         update(null)
-        view.focus()
+        focusAfterDialog(view)
       } else {
         update({ ...current, failed: true })
       }

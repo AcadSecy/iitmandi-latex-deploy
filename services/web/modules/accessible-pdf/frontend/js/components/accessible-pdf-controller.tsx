@@ -11,6 +11,7 @@ import {
 import OLButton from '@/shared/components/ol/ol-button'
 import Notification from '@/shared/components/notification'
 import { useCodeMirrorViewContext } from '@/features/source-editor/components/codemirror-context'
+import { focusAfterDialog } from '@/features/source-editor/utils/focus-after-dialog'
 import { useCommandProvider } from '@/features/ide-react/hooks/use-command-provider'
 import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
 import { useEditorManagerContext } from '@/features/ide-react/context/editor-manager-context'
@@ -64,7 +65,7 @@ function AccessiblePdfController() {
       userEvent: 'input.accessible-pdf',
     })
     setShow(false)
-    target.focus()
+    focusAfterDialog(target)
   }, [])
 
   const add = useCallback(async () => {
@@ -135,7 +136,8 @@ function AccessiblePdfController() {
     pendingRef.current = false
     setBusy(false)
     setShow(false)
-  }, [])
+    focusAfterDialog(view)
+  }, [view])
 
   useCommandProvider(() => {
     if (!canAdd) return
@@ -158,7 +160,7 @@ function AccessiblePdfController() {
   }
 
   return (
-    <OLModal show onHide={hide}>
+    <OLModal show onHide={hide} returnFocusOnDeactivate={false}>
       <OLModalHeader>
         <OLModalTitle>{t('accessible_pdf')}</OLModalTitle>
       </OLModalHeader>

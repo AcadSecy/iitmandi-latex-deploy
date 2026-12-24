@@ -207,6 +207,7 @@ export default function InsertPlotModal({
       onHide={onCancel}
       size="lg"
       id="insert-plot-modal"
+      returnFocusOnDeactivate={false}
       initialFocus={() =>
         document.getElementById('insert-plot-expression') ?? undefined
       }

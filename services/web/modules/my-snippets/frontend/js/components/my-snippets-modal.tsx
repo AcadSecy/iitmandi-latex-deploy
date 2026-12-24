@@ -246,7 +246,7 @@ export default function MySnippetsModal({
   }
 
   return (
-    <OLModal show onHide={onHide} size="lg">
+    <OLModal show onHide={onHide} size="lg" returnFocusOnDeactivate={false}>
       <OLModalHeader>
         <OLModalTitle>
           {draft
