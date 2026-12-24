@@ -389,6 +389,21 @@ describe('UserUpdater', function () {
       )
     })
 
+    it('says that the address is taken when someone else gets it first', async function (ctx) {
+      ctx.db.users.updateOne.rejects(
+        Object.assign(new Error('E11000 duplicate key'), { code: 11000 })
+      )
+      const error = await ctx.UserUpdater.promises
+        .addEmailAddress(
+          ctx.user._id,
+          ctx.newEmail,
+          {},
+          { initiatorId: ctx.user._id, ipAddress: '127:0:0:0' }
+        )
+        .catch(err => err)
+      expect(error).to.have.property('name', 'EmailExistsError')
+    })
+
     it('adds the affiliation', async function (ctx) {
       const affiliationOptions = {
         university: { id: 1 },
