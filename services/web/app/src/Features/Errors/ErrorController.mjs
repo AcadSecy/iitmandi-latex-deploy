@@ -1,6 +1,7 @@
 import { fromZodError } from 'zod-validation-error'
 import {
   InvalidRequestError,
+  handleValidationError,
   InvalidParamsError,
 } from '@overleaf/validation-tools'
 import Errors, { NotFoundError } from './Errors.js'
@@ -166,10 +167,24 @@ function handleApiError(err, req, res, next) {
   }
 }
 
+/**
+ * A person who opens a link that was cut off gets a page with a way back, not
+ * the JSON that scripts get for the same mistake.
+ */
+function handlePageValidationError(err, req, res, next) {
+  const opensPage =
+    req.method === 'GET' && /\btext\/html\b/.test(req.headers.accept ?? '')
+  if (opensPage) {
+    return next(err)
+  }
+  handleValidationError(err, req, res, next)
+}
+
 export default {
   notFound,
   forbidden,
   serverError,
   handleError: expressifyErrorHandler(handleError),
   handleApiError,
+  handlePageValidationError,
 }

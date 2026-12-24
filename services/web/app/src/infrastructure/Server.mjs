@@ -369,7 +369,7 @@ if (Settings.enabledServices.includes('web')) {
   app.use(handleValidationError)
   app.use(ErrorController.handleApiError)
   app.use(webRouter)
-  app.use(handleValidationError)
+  app.use(ErrorController.handlePageValidationError)
   app.use(ErrorController.handleError)
 }
 

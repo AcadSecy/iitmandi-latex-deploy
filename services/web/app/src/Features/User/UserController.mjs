@@ -20,7 +20,7 @@ import EmailHandler from '../Email/EmailHandler.mjs'
 import UrlHelper from '../Helpers/UrlHelper.mjs'
 import { promisify } from 'node:util'
 import { expressify } from '@overleaf/promise-utils'
-import { sanitizeControlCharacters } from '../../infrastructure/Sanitize.mjs'
+import { sanitizeName } from '../../infrastructure/Sanitize.mjs'
 import { acceptsJson } from '../../infrastructure/RequestContentTypeDetection.mjs'
 import Modules from '../../infrastructure/Modules.mjs'
 import OneTimeTokenHandler from '../Security/OneTimeTokenHandler.mjs'
@@ -450,16 +450,16 @@ async function updateUserSettings(req, res, next) {
   }
 
   if (typeof body.first_name === 'string') {
-    user.first_name = sanitizeControlCharacters(body.first_name).trim()
+    user.first_name = sanitizeName(body.first_name).trim()
   }
   if (typeof body.last_name === 'string') {
-    user.last_name = sanitizeControlCharacters(body.last_name).trim()
+    user.last_name = sanitizeName(body.last_name).trim()
   }
   if (typeof body.role === 'string') {
-    user.role = sanitizeControlCharacters(body.role).trim()
+    user.role = sanitizeName(body.role).trim()
   }
   if (typeof body.institution === 'string') {
-    user.institution = sanitizeControlCharacters(body.institution).trim()
+    user.institution = sanitizeName(body.institution).trim()
   }
   if (body.mode != null) {
     user.ace.mode = body.mode
