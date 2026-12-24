@@ -13,6 +13,7 @@ import { language } from './language'
 import { lineWrappingIndentation } from './line-wrapping-indentation'
 import { theme } from './theme'
 import { realtime } from './realtime'
+import { trackedChangesLimit } from './tracked-changes-limit'
 import { cursorPosition } from './cursor-position'
 import { scrollPosition } from './scroll-position'
 import { annotations } from './annotations'
@@ -150,6 +151,7 @@ export const createExtensions = (options: Record<string, any>): Extension[] => [
   indentUnit.of('    '), // 4 spaces
   theme(options.theme),
   realtime(options.currentDoc, options.handleError),
+  trackedChangesLimit(options.currentDoc),
   cursorPosition(options.currentDoc),
   scrollPosition(options.currentDoc, options.showVisual),
   cursorHighlights(),
