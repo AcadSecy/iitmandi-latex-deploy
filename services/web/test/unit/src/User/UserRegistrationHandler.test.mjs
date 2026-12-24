@@ -132,10 +132,9 @@ describe('UserRegistrationHandler', function () {
       })
 
       it('does not allow through', function (ctx) {
-        const result = ctx.handler.promises._registrationRequestIsValid(
-          ctx.passingRequest
-        )
-        return result.should.equal(false)
+        expect(() =>
+          ctx.handler.promises._registrationRequestIsValid(ctx.passingRequest)
+        ).to.throw('InvalidEmailError')
       })
     })
 
@@ -147,10 +146,9 @@ describe('UserRegistrationHandler', function () {
       })
 
       it('does not allow through', function (ctx) {
-        const result = ctx.handler.promises._registrationRequestIsValid(
-          ctx.passingRequest
-        )
-        result.should.equal(false)
+        expect(() =>
+          ctx.handler.promises._registrationRequestIsValid(ctx.passingRequest)
+        ).to.throw('InvalidPasswordError')
       })
     })
   })
