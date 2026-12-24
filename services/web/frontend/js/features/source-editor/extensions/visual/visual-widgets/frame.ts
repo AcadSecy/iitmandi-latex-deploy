@@ -2,6 +2,7 @@ import { EditorView, WidgetType } from '@codemirror/view'
 import { SyntaxNode } from '@lezer/common'
 import { loadMathJax } from '../../../../mathjax/load-mathjax'
 import { selectNode } from '../utils/select-node'
+import { findFrameArgument } from '../utils/find-argument'
 import { typesetNodeIntoElement } from '../utils/typeset-content'
 
 export type Frame = {
@@ -30,7 +31,7 @@ export class FrameWidget extends WidgetType {
     const title = document.createElement('div')
     title.classList.add('ol-cm-frame-title', 'ol-cm-heading')
     title.addEventListener('mouseup', () =>
-      selectNode(view, this.frame.title.node)
+      selectNode(view, findFrameArgument(view, element, 0))
     )
     typesetNodeIntoElement(this.frame.title.node, title, view.state)
     element.appendChild(title)
@@ -40,7 +41,7 @@ export class FrameWidget extends WidgetType {
       subtitle.classList.add('ol-cm-frame-subtitle', 'ol-cm-heading')
       typesetNodeIntoElement(this.frame.subtitle.node, subtitle, view.state)
       subtitle.addEventListener('mouseup', () =>
-        selectNode(view, this.frame.subtitle!.node)
+        selectNode(view, findFrameArgument(view, element, 1))
       )
       element.appendChild(subtitle)
     }

@@ -3,6 +3,7 @@ import { EditorView, WidgetType } from '@codemirror/view'
 import { SyntaxNode } from '@lezer/common'
 import { loadMathJax } from '../../../../mathjax/load-mathjax'
 import { selectNode } from '../utils/select-node'
+import { findCommandArguments } from '../utils/find-argument'
 import { typesetNodeIntoElement } from '../utils/typeset-content'
 
 type Preamble = {
@@ -62,9 +63,8 @@ export class MakeTitleWidget extends WidgetType {
         this.preamble.title.node
       )
       titleElement.addEventListener('mouseup', () => {
-        if (this.preamble.title) {
-          selectNode(view, this.preamble.title.node)
-        }
+        // the last \title is the one that is displayed
+        selectNode(view, findCommandArguments(view, 'Title').at(-1))
       })
       element.append(titleElement)
 
@@ -124,7 +124,7 @@ function buildAuthorsElement(
   const authorsElement = document.createElement('div')
   authorsElement.classList.add('ol-cm-authors')
 
-  for (const { node } of authors) {
+  for (const [index, { node }] of authors.entries()) {
     const typesettedAuthors = document.createElement('div')
     typesetNodeIntoElement(node, typesettedAuthors, view.state)
 
@@ -148,7 +148,7 @@ function buildAuthorsElement(
     }
 
     currentAuthor.addEventListener('mouseup', () => {
-      selectNode(view, node)
+      selectNode(view, findCommandArguments(view, 'Author')[index])
     })
   }
 
