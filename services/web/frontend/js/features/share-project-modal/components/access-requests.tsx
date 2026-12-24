@@ -59,7 +59,11 @@ export default function AccessRequests({
             const remaining = editAccessRequests.filter(
               r => r._id !== actedUserId
             )
-            updateProject({ editAccessRequests: remaining })
+            updateProject(project => ({
+              editAccessRequests: project.editAccessRequests?.filter(
+                r => r._id !== actedUserId
+              ),
+            }))
             if (remaining.length === 0) {
               setScreen('project-access')
             }
@@ -151,7 +155,7 @@ function AccessRequestRow({
             last_name: request.last_name,
             privileges: privilege,
           }
-          updateProject({ members: [...currentMembers, stub] })
+          updateProject(project => ({ members: [...project.members, stub] }))
         }
         setSuccessActionMessage(t('access_granted'))
         onActed(request._id)

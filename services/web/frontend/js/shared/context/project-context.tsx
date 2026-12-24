@@ -15,7 +15,11 @@ type ProjectContextValue = {
   projectId: ProjectMetadata['_id']
   project: ProjectMetadata | null
   joinProject: (project: ProjectMetadata) => void
-  updateProject: (projectUpdate: ProjectUpdate) => void
+  // A function gets the newest project, for a change to a list that two
+  // requests can change at the same time
+  updateProject: (
+    projectUpdate: ProjectUpdate | ((project: ProjectMetadata) => ProjectUpdate)
+  ) => void
   joinedOnce: boolean
   projectSnapshot: ProjectSnapshot
   tags: Tag[]
@@ -53,17 +57,26 @@ export const ProjectProvider: FC<React.PropsWithChildren> = ({ children }) => {
     setJoinedOnce(true)
   }, [])
 
-  const updateProject = useCallback((projectUpdateData: ProjectUpdate) => {
-    setProject(projectData => {
-      // Only perform the update if `project` is already set, otherwise we could
-      // end up with an incomplete project object
-      if (!projectData) {
-        throw new Error('Project not initialized. Use joinProject first.')
-      }
+  const updateProject = useCallback<ProjectContextValue['updateProject']>(
+    projectUpdate => {
+      setProject(projectData => {
+        // Only perform the update if `project` is already set, otherwise we could
+        // end up with an incomplete project object
+        if (!projectData) {
+          throw new Error('Project not initialized. Use joinProject first.')
+        }
 
-      return Object.assign({}, projectData, projectUpdateData)
-    })
-  }, [])
+        return Object.assign(
+          {},
+          projectData,
+          typeof projectUpdate === 'function'
+            ? projectUpdate(projectData)
+            : projectUpdate
+        )
+      })
+    },
+    []
+  )
 
   const [projectSnapshot] = useState(() => new ProjectSnapshot(projectId))
 

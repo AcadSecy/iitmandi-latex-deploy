@@ -1,5 +1,8 @@
 import { expect, use } from 'chai'
-import { toggleRanges } from '../../../../../frontend/js/features/source-editor/commands/ranges'
+import {
+  changeCase,
+  toggleRanges,
+} from '../../../../../frontend/js/features/source-editor/commands/ranges'
 import { CodemirrorTestSession, viewHelpers } from '../helpers/codemirror'
 
 use(viewHelpers)
@@ -219,5 +222,15 @@ describe('toggleRanges', function () {
     const cm = new CodemirrorTestSession(['\\f<oo\\b>ar'])
     cm.applyCommand(BOLD_COMMAND)
     expect(cm).line(1).to.equal('\\foo\\bar')
+  })
+})
+
+describe('changeCase', function () {
+  it('keeps the whole text selected when it becomes longer', function () {
+    const cm = new CodemirrorTestSession(['a <Straße é हिंदी> b'])
+    cm.applyCommand(changeCase(true))
+    expect(cm).line(1).to.equal('a <STRASSE É हिंदी> b')
+    cm.applyCommand(changeCase(false))
+    expect(cm).line(1).to.equal('a <strasse é हिंदी> b')
   })
 })

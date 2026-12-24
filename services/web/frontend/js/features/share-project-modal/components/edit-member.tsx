@@ -65,7 +65,6 @@ export default function EditMember({
   // Keep the latest saved props and request counter so slow or overlapping
   // requests never revert to stale privileges or clobber a newer change
   const latestPrivilegesRef = useRef<PermissionsOption>(member.privileges)
-  const latestMembersRef = useRef(members)
   const latestRequestIdRef = useRef(0)
 
   // update the local state if the member's privileges change externally
@@ -73,10 +72,6 @@ export default function EditMember({
     latestPrivilegesRef.current = member.privileges
     setPrivileges(member.privileges)
   }, [member.privileges])
-
-  useEffect(() => {
-    latestMembersRef.current = members
-  }, [members])
 
   // Immediately commit this change if it's lower impact (eg. editor > viewer)
   // but show a confirmation button for removing access
@@ -121,12 +116,12 @@ export default function EditMember({
       monitorRequest(() => removeMemberFromProject(projectId, member))
         .then(() => {
           const updatedMembers =
-            latestMembersRef.current?.filter(
+            members?.filter(existing => existing._id !== member._id) || []
+          updateProject(project => ({
+            members: project.members.filter(
               existing => existing._id !== member._id
-            ) || []
-          updateProject({
-            members: updatedMembers,
-          })
+            ),
+          }))
           sendMB('collaborator-removed', {
             project_id: projectId,
             current_collaborators_amount: updatedMembers.length,
@@ -150,15 +145,14 @@ export default function EditMember({
           if (requestId !== latestRequestIdRef.current) {
             return
           }
-          updateProject({
-            members:
-              latestMembersRef.current?.map(
-                (item): ProjectMember =>
-                  item._id === member._id
-                    ? { ...item, privileges: newPrivileges }
-                    : item
-              ) || [],
-          })
+          updateProject(project => ({
+            members: project.members.map(
+              (item): ProjectMember =>
+                item._id === member._id
+                  ? { ...item, privileges: newPrivileges }
+                  : item
+            ),
+          }))
           setSuccessActionMessage(t('access_updated'))
         })
         .catch(error => showSavedPrivileges(error, requestId))

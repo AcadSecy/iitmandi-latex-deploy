@@ -712,11 +712,24 @@ export function makeProjectProvider(initialProject: ProjectMetadata) {
   const ProjectProvider: FC<PropsWithChildren> = ({ children }) => {
     const [project, setProject] = useState(initialProject)
 
-    const updateProject = useCallback((projectUpdateData: ProjectUpdate) => {
-      setProject(projectData =>
-        Object.assign({}, projectData, projectUpdateData)
-      )
-    }, [])
+    const updateProject = useCallback(
+      (
+        projectUpdate:
+          | ProjectUpdate
+          | ((project: ProjectMetadata) => ProjectUpdate)
+      ) => {
+        setProject(projectData =>
+          Object.assign(
+            {},
+            projectData,
+            typeof projectUpdate === 'function'
+              ? projectUpdate(projectData)
+              : projectUpdate
+          )
+        )
+      },
+      []
+    )
 
     const value = {
       projectId: project._id,
