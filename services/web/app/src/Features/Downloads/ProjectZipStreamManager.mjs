@@ -1,3 +1,4 @@
+import { PassThrough } from 'node:stream'
 import archiver from 'archiver'
 import async from 'async'
 import logger from '@overleaf/logger'
@@ -37,6 +38,26 @@ function entriesInArchive(entities, folderPath) {
   })
 }
 
+/**
+ * The name of a project's ZIP inside a ZIP of several projects. Windows can't
+ * unpack names with characters like ":" or "?", and two projects may share a
+ * name, so the second one gets a number. `usedNames` holds the names given so
+ * far.
+ */
+function nameInArchive(projectName, usedNames) {
+  const base =
+    // eslint-disable-next-line no-control-regex
+    projectName
+      .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
+      .replace(/[. ]+$/, '') || 'project'
+  let name = base
+  for (let i = 1; usedNames.has(name.toLowerCase()); i++) {
+    name = `${base} (${i})`
+  }
+  usedNames.add(name.toLowerCase())
+  return name
+}
+
 export default ProjectZipStreamManager = {
   archivePathInFolder,
 
@@ -51,6 +72,19 @@ export default ProjectZipStreamManager = {
     )
     callback(null, archive)
 
+    const usedNames = new Set()
+    // One project that can't be read must not take the others with it
+    const skipProject = (projectId, name, err, cb) => {
+      logger.error(
+        { err, projectId },
+        'could not add a project to a zip of several projects'
+      )
+      archive.append(
+        'This project could not be added to the ZIP file. Please download it on its own.\n',
+        { name: `${name} - not downloaded.txt` }
+      )
+      cb()
+    }
     const jobs = projectIds.map(projectId => cb => {
       ProjectGetter.getProject(
         projectId,
@@ -73,12 +107,19 @@ export default ProjectZipStreamManager = {
           ProjectZipStreamManager.createZipStreamForProject(
             projectId,
             zipFromHistory,
-            project.overleaf.history.id,
+            project.overleaf?.history?.id,
             (error, stream) => {
+              const name = nameInArchive(project.name, usedNames)
               if (error) {
-                return cb(error)
+                return skipProject(projectId, name, error, cb)
               }
-              archive.append(stream, { name: `${project.name}.zip` })
+              // An error in an entry would end the whole archive, so the
+              // archive reads from a stream that only ever ends
+              const entry = new PassThrough()
+              stream.on('error', error => {
+                entry.end()
+                skipProject(projectId, name, error, cb)
+              })
               stream.on('end', () => {
                 logger.debug(
                   { projectId, name: project.name },
@@ -86,6 +127,8 @@ export default ProjectZipStreamManager = {
                 )
                 cb()
               })
+              stream.pipe(entry)
+              archive.append(entry, { name: `${name}.zip` })
             }
           )
         }
@@ -105,7 +148,8 @@ export default ProjectZipStreamManager = {
     Metrics.inc('project_zip_download', 1, {
       method: zipFromHistory ? 'history-v1' : 'web',
     })
-    if (zipFromHistory) {
+    // Without a history there is nothing to read it from
+    if (zipFromHistory && historyId != null) {
       return HistoryManager.flushProject(projectId, error => {
         if (error) return callback(error)
         HistoryManager.getLatestZipWithHistoryId(historyId, callback)

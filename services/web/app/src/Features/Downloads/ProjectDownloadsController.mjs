@@ -326,7 +326,7 @@ export default {
               ProjectZipStreamManager.createZipStreamForProject(
                 projectId,
                 enabled,
-                project.overleaf.history.id,
+                project.overleaf?.history?.id,
                 function (error, stream, historyVersion) {
                   if (error) {
                     return next(error)
