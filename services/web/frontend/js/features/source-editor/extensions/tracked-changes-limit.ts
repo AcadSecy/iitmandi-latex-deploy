@@ -1,7 +1,10 @@
 import { EditorState, Extension, Transaction } from '@codemirror/state'
 import RangesTracker from '@overleaf/ranges-tracker'
 import type { DocumentContainer } from '@/features/ide-react/editor/document-container'
-import { hasTooManyTrackedChanges } from '../utils/tracked-changes-limit'
+import {
+  hasTooManyTrackedChanges,
+  TOO_MANY_RANGES,
+} from '../utils/tracked-changes-limit'
 
 /**
  * Leaves out a local edit that would give the file more tracked changes than
@@ -45,7 +48,7 @@ export const trackedChangesLimit = ({
 
     // not from within the filter, which must not change anything itself
     window.setTimeout(() => {
-      currentDoc.trigger('error', 'too many comments or tracked changes')
+      currentDoc.trigger('error', TOO_MANY_RANGES)
     })
     return []
   })
