@@ -1,7 +1,7 @@
 import { expect } from 'chai'
+import { escapeLatex } from '@/features/source-editor/utils/escape-latex'
 import {
   columnAlignments,
-  escapeLatex,
   isNumber,
   parseSpreadsheetText,
   tableToLatex,
