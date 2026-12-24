@@ -118,3 +118,10 @@ export default function sortProjects(projects: Project[], sort: Sort) {
 
   return order(sort.order, sorted)
 }
+
+/** Projects as the server sent them: already in the usual order, latest first */
+export function sortLoadedProjects(projects: Project[], sort: Sort) {
+  return sort.by === 'lastUpdated' && sort.order === 'desc'
+    ? projects
+    : sortProjects(projects, sort)
+}

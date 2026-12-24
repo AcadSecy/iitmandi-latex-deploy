@@ -31,6 +31,7 @@ import { getProjects } from '../util/api'
 import sortProjects, {
   getValidSort,
   SORT_STORAGE_KEY,
+  sortLoadedProjects,
 } from '../util/sort-projects'
 import customLocalStorage from '../../../infrastructure/local-storage'
 import {
@@ -149,7 +150,7 @@ export function ProjectListProvider({
     getValidSort(customLocalStorage.getItem(SORT_STORAGE_KEY))
   )
   const [loadedProjects, setLoadedProjects] = useState<Project[]>(() =>
-    sortProjects(prefetchedProjectsBlob?.projects ?? [], sort)
+    sortLoadedProjects(prefetchedProjectsBlob?.projects ?? [], sort)
   )
   const [visibleProjects, setVisibleProjects] = useState<Project[]>([])
   const [maxVisibleProjects, setMaxVisibleProjects] =
@@ -206,7 +207,9 @@ export function ProjectListProvider({
     setLoadProgress(40)
     runAsync(getProjects({ by: 'lastUpdated', order: 'desc' }))
       .then(data => {
-        setLoadedProjects(sortProjects(data.projects, prevSortRef.current))
+        setLoadedProjects(
+          sortLoadedProjects(data.projects, prevSortRef.current)
+        )
         setTotalProjectsCount(data.totalSize)
       })
       .catch(debugConsole.error)
