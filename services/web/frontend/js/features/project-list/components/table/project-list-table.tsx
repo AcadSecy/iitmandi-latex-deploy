@@ -153,8 +153,8 @@ function ProjectListTable() {
         ) : (
           <tr className="no-projects">
             <td className="text-center" colSpan={5}>
-              {isSharedWorkspaceEnabled && searchText
-                ? t('no_projects_match_query', { query: searchText })
+              {isSharedWorkspaceEnabled && searchText.trim()
+                ? t('no_projects_match_query', { query: searchText.trim() })
                 : t('no_projects')}
             </td>
           </tr>

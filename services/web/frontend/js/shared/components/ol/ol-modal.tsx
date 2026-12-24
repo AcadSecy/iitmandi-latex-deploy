@@ -1,3 +1,12 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from 'react'
 import FocusTrap from '../focus-trap'
 import {
   Modal,
@@ -11,6 +20,12 @@ import type { Options as FocusTrapOptions } from 'focus-trap'
 import { useTranslation } from 'react-i18next'
 import classNames from 'classnames'
 import { useOutsideDialogOpen } from '@/shared/utils/outside-dialog'
+
+type OLModalTitleContextValue = {
+  registerTitle: (id: string) => () => void
+}
+
+const OLModalTitleContext = createContext<OLModalTitleContextValue | null>(null)
 
 type OLModalProps = ModalProps & {
   size?: 'sm' | 'lg'
@@ -43,11 +58,26 @@ export function OLModal({
   backdropClassName,
   enforceFocus = true,
   keyboard = true,
+  'aria-label': ariaLabel,
+  'aria-labelledby': ariaLabelledBy,
   ...props
 }: OLModalProps) {
   // While a dialog from another site (the Google Picker) is drawn over this
   // one, let it keep the focus and the Escape key.
   const outsideDialogOpen = useOutsideDialogOpen()
+  const [titleIds, setTitleIds] = useState<string[]>([])
+
+  const registerTitle = useCallback((id: string) => {
+    setTitleIds(prev => (prev.includes(id) ? prev : [...prev, id]))
+    return () => {
+      setTitleIds(prev => prev.filter(existing => existing !== id))
+    }
+  }, [])
+
+  const titleContextValue = useMemo(() => ({ registerTitle }), [registerTitle])
+
+  const resolvedAriaLabelledBy =
+    ariaLabel || ariaLabelledBy ? ariaLabelledBy : titleIds[titleIds.length - 1]
 
   return (
     <Modal
@@ -55,6 +85,8 @@ export function OLModal({
       onHide={onHide}
       enforceFocus={enforceFocus && !outsideDialogOpen}
       keyboard={keyboard && !outsideDialogOpen}
+      aria-label={ariaLabel}
+      aria-labelledby={resolvedAriaLabelledBy}
       className={classNames({ 'modal-themed': themed }, className)}
       backdropClassName={classNames(
         { 'modal-backdrop-themed': themed },
@@ -72,7 +104,9 @@ export function OLModal({
           initialFocus,
         }}
       >
-        {children}
+        <OLModalTitleContext.Provider value={titleContextValue}>
+          {children}
+        </OLModalTitleContext.Provider>
       </FocusTrap>
     </Modal>
   )
@@ -95,9 +129,21 @@ export function OLModalHeader({
   )
 }
 
-export function OLModalTitle({ children, ...props }: ModalTitleProps) {
+export function OLModalTitle({ children, id, ...props }: ModalTitleProps) {
+  const context = useContext(OLModalTitleContext)
+  const generatedId = useId()
+  const effectiveId = id ?? (context ? generatedId : undefined)
+  const registerTitle = context?.registerTitle
+
+  useLayoutEffect(() => {
+    if (!effectiveId || !registerTitle) {
+      return
+    }
+    return registerTitle(effectiveId)
+  }, [effectiveId, registerTitle])
+
   return (
-    <Modal.Title as="h2" {...props}>
+    <Modal.Title as="h2" id={effectiveId} {...props}>
       {children}
     </Modal.Title>
   )

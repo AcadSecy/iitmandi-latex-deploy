@@ -175,28 +175,35 @@ const CompileAndDownloadProjectPDFButtonTooltip = memo(
   function CompileAndDownloadProjectPDFButtonTooltip({
     project,
   }: Pick<CompileAndDownloadProjectPDFButtonProps, 'project'>) {
+    const { t } = useTranslation()
     return (
       <CompileAndDownloadProjectPDFButton project={project}>
-        {(text, pendingCompile, compileAndDownloadProject) => (
-          <OLTooltip
-            key={`tooltip-compile-and-download-project-${project.id}`}
-            id={`compile-and-download-project-${project.id}`}
-            description={text}
-            overlayProps={{ placement: 'top', trigger: ['hover', 'focus'] }}
-          >
-            <span>
-              <OLIconButton
-                onClick={compileAndDownloadProject}
-                variant="link"
-                accessibilityLabel={text}
-                loadingLabel={text}
-                isLoading={pendingCompile}
-                className="action-btn"
-                icon="picture_as_pdf"
-              />
-            </span>
-          </OLTooltip>
-        )}
+        {(text, pendingCompile, compileAndDownloadProject) => {
+          const accessibilityLabel = t('action_for_project', {
+            action: text,
+            project: project.name,
+          })
+          return (
+            <OLTooltip
+              key={`tooltip-compile-and-download-project-${project.id}`}
+              id={`compile-and-download-project-${project.id}`}
+              description={text}
+              overlayProps={{ placement: 'top', trigger: ['hover', 'focus'] }}
+            >
+              <span>
+                <OLIconButton
+                  onClick={compileAndDownloadProject}
+                  variant="link"
+                  accessibilityLabel={accessibilityLabel}
+                  loadingLabel={accessibilityLabel}
+                  isLoading={pendingCompile}
+                  className="action-btn"
+                  icon="picture_as_pdf"
+                />
+              </span>
+            </OLTooltip>
+          )
+        }}
       </CompileAndDownloadProjectPDFButton>
     )
   }

@@ -25,7 +25,9 @@ import {
   buildRuleDeltas,
   handleLogFiles,
   handleOutputFiles,
+  normalizeFilePath,
 } from '@/features/pdf-preview/util/output-files'
+import { dirname } from '@/features/file-tree/util/path'
 import { useProjectContext } from './project-context'
 import { useEditorContext } from './editor-context'
 import { buildFileList } from '../../features/pdf-preview/util/file-list'
@@ -365,6 +367,26 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
     buildLogEntryAnnotationsRef.current = _buildLogEntryAnnotations
   }, [_buildLogEntryAnnotations])
 
+  const getSourceForLogFile = useCallback(
+    (file: string, compileRootDocId?: string | null) => {
+      const effectiveRootDocId = compileRootDocId ?? rootDocId
+      const rootDocDirname = effectiveRootDocId
+        ? dirname(fileTreeData, effectiveRootDocId)
+        : null
+      const result = findEntityByPath(normalizeFilePath(file, rootDocDirname))
+      return result?.type === 'doc'
+        ? openDocs.getSnapshot(result.entity._id)
+        : undefined
+    },
+    [fileTreeData, findEntityByPath, openDocs, rootDocId]
+  )
+
+  const getSourceForLogFileRef = useRef(getSourceForLogFile)
+
+  useEffect(() => {
+    getSourceForLogFileRef.current = getSourceForLogFile
+  }, [getSourceForLogFile])
+
   // the document compiler
   const [compiler] = useState(() => {
     return new DocumentCompiler({
@@ -616,60 +638,60 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
         setLogEntries(undefined)
         setRawLog(undefined)
 
-        handleLogFiles(outputFiles, data, abortController.signal).then(
-          (result: Record<string, any>) => {
-            setRawLog(result.log)
-            setLogEntries(result.logEntries)
-            setLogEntryAnnotations(
-              buildLogEntryAnnotationsRef.current(result.logEntries.all)
-            )
+        handleLogFiles(outputFiles, data, abortController.signal, file =>
+          getSourceForLogFileRef.current(file, data.rootDocId)
+        ).then((result: Record<string, any>) => {
+          if (abortController.signal.aborted) return
+          setRawLog(result.log)
+          setLogEntries(result.logEntries)
+          setLogEntryAnnotations(
+            buildLogEntryAnnotationsRef.current(result.logEntries.all)
+          )
 
-            // sample compile stats for real users
-            if (!alphaProgram) {
-              if (['success', 'stopped-on-first-error'].includes(data.status)) {
-                sendMBSampled(
-                  'compile-result',
-                  {
-                    errors: result.logEntries.errors.length,
-                    warnings: result.logEntries.warnings.length,
-                    typesetting: result.logEntries.typesetting.length,
-                    newPdfPreview: true, // TODO: is this useful?
-                    stopOnFirstError: data.options.stopOnFirstError,
-                  },
-                  0.01
-                )
-              }
-
-              if (hasCompileLogsEvents) {
-                const ruleCounts = buildRuleCounts(
-                  result.logEntries.all
-                ) as Record<string, number>
-
-                const rootDocId = data.rootDocId
-
-                const previousRuleCounts = previousRuleCountsRef.current
-                previousRuleCountsRef.current = { ruleCounts, rootDocId }
-
-                const ruleDeltas =
-                  previousRuleCounts &&
-                  previousRuleCounts.rootDocId === rootDocId
-                    ? buildRuleDeltas(ruleCounts, previousRuleCounts.ruleCounts)
-                    : {}
-
-                sendMB('compile-log-entries', {
-                  status: data.status,
+          // sample compile stats for real users
+          if (!alphaProgram) {
+            if (['success', 'stopped-on-first-error'].includes(data.status)) {
+              sendMBSampled(
+                'compile-result',
+                {
+                  errors: result.logEntries.errors.length,
+                  warnings: result.logEntries.warnings.length,
+                  typesetting: result.logEntries.typesetting.length,
+                  newPdfPreview: true, // TODO: is this useful?
                   stopOnFirstError: data.options.stopOnFirstError,
-                  isAutoCompileOnLoad: !!data.options.isAutoCompileOnLoad,
-                  isAutoCompileOnChange: !!data.options.isAutoCompileOnChange,
-                  rootDocId,
-                  ...recordedActions,
-                  ...ruleCounts,
-                  ...ruleDeltas,
-                })
-              }
+                },
+                0.01
+              )
+            }
+
+            if (hasCompileLogsEvents) {
+              const ruleCounts = buildRuleCounts(
+                result.logEntries.all
+              ) as Record<string, number>
+
+              const rootDocId = data.rootDocId
+
+              const previousRuleCounts = previousRuleCountsRef.current
+              previousRuleCountsRef.current = { ruleCounts, rootDocId }
+
+              const ruleDeltas =
+                previousRuleCounts && previousRuleCounts.rootDocId === rootDocId
+                  ? buildRuleDeltas(ruleCounts, previousRuleCounts.ruleCounts)
+                  : {}
+
+              sendMB('compile-log-entries', {
+                status: data.status,
+                stopOnFirstError: data.options.stopOnFirstError,
+                isAutoCompileOnLoad: !!data.options.isAutoCompileOnLoad,
+                isAutoCompileOnChange: !!data.options.isAutoCompileOnChange,
+                rootDocId,
+                ...recordedActions,
+                ...ruleCounts,
+                ...ruleDeltas,
+              })
             }
           }
-        )
+        })
       }
 
       switch (data.status) {

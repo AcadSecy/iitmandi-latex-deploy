@@ -40,6 +40,28 @@ const sourceEditorToolbarStartButtons = importOverleafModules(
   'sourceEditorToolbarStartButtons'
 ) as { import: { default: ElementType }; path: string }[]
 
+export function UndoRedoButtons() {
+  const { t } = useTranslation()
+  return (
+    <>
+      <ToolbarButton
+        id="toolbar-undo"
+        label={t('toolbar_undo')}
+        command={undo}
+        icon="undo"
+        shortcut={isMac ? '⌘Z' : 'Ctrl+Z'}
+      />
+      <ToolbarButton
+        id="toolbar-redo"
+        label={t('toolbar_redo')}
+        command={redo}
+        icon="redo"
+        shortcut={isMac ? '⇧⌘Z' : 'Ctrl+Y'}
+      />
+    </>
+  )
+}
+
 function Left({ children, canEdit, showActions }: ToolbarLayoutLeftProps) {
   const { t } = useTranslation()
   return (
@@ -51,22 +73,11 @@ function Left({ children, canEdit, showActions }: ToolbarLayoutLeftProps) {
       {canEdit && (
         <div
           className="ol-editor-toolbar-button-group"
+          data-overflow="group-undo-redo"
+          data-overflow-mobile=""
           aria-label={t('toolbar_undo_redo_actions')}
         >
-          <ToolbarButton
-            id="toolbar-undo"
-            label={t('toolbar_undo')}
-            command={undo}
-            icon="undo"
-            shortcut={isMac ? '⌘Z' : 'Ctrl+Z'}
-          />
-          <ToolbarButton
-            id="toolbar-redo"
-            label={t('toolbar_redo')}
-            command={redo}
-            icon="redo"
-            shortcut={isMac ? '⇧⌘Z' : 'Ctrl+Y'}
-          />
+          <UndoRedoButtons />
         </div>
       )}
       {children}

@@ -16,8 +16,15 @@ const DownloadFileButton = () => {
   }, [view, openDocName])
 
   return (
-    <OLButton variant="secondary" size="sm" onClick={downloadFile}>
-      {t('download_file')}
+    <OLButton
+      className="download-file-button"
+      variant="secondary"
+      size="sm"
+      leadingIcon="download"
+      aria-label={t('download_file')}
+      onClick={downloadFile}
+    >
+      <span className="download-file-button-label">{t('download_file')}</span>
     </OLButton>
   )
 }

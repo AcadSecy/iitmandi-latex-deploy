@@ -59,6 +59,7 @@ function LeaveProjectButton({ project, children }: LeaveProjectButtonProps) {
 const LeaveProjectButtonTooltip = memo(function LeaveProjectButtonTooltip({
   project,
 }: Pick<LeaveProjectButtonProps, 'project'>) {
+  const { t } = useTranslation()
   return (
     <LeaveProjectButton project={project}>
       {(text, handleOpenModal) => (
@@ -72,7 +73,10 @@ const LeaveProjectButtonTooltip = memo(function LeaveProjectButtonTooltip({
             <OLIconButton
               onClick={handleOpenModal}
               variant="link"
-              accessibilityLabel={text}
+              accessibilityLabel={t('action_for_project', {
+                action: text,
+                project: project.name,
+              })}
               className="action-btn"
               icon="logout"
             />

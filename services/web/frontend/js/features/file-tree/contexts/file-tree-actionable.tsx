@@ -22,6 +22,16 @@ import {
   syncRootDocId,
 } from '../util/sync-mutation'
 import { findInTree, findInTreeOrThrow } from '../util/find-in-tree'
+import { pathInFolder } from '../util/path'
+import { docsInFolder } from '../util/docs-in-folder'
+import {
+  collectAllProjectPaths,
+  collectEntityPathChanges,
+  findFileReferences,
+  type PathChange,
+  type ReferenceDoc,
+} from '../util/find-file-references'
+import { showFileReferenceWarningToast } from '../components/file-tree-reference-toasts'
 import { isNameUniqueInFolder } from '../util/is-name-unique-in-folder'
 import { isBlockedFilename, isCleanFilename } from '../util/safe-path'
 
@@ -38,9 +48,11 @@ import {
 import { Folder } from '../../../../../types/folder'
 import { useReferencesContext } from '@/features/ide-react/context/references-context'
 import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
+import { useEditorManagerContext } from '@/features/ide-react/context/editor-manager-context'
 import { FileTreeEntity } from '@ol-types/file-tree-entity'
 import { Doc } from '@ol-types/doc'
 import { isValidTeXFile } from '@/main/is-valid-tex-file'
+import { debugConsole } from '@/utils/debugging'
 
 type DroppedFile = File & {
   relativePath?: string
@@ -234,10 +246,12 @@ function fileTreeActionableReducer(state: State, action: Action) {
 export const FileTreeActionableProvider: FC<React.PropsWithChildren> = ({
   children,
 }) => {
-  const { projectId, project, updateProject } = useProjectContext()
+  const { projectId, project, updateProject, projectSnapshot } =
+    useProjectContext()
   const { fileTreeReadOnly } = useFileTreeData()
   const { indexAllReferences } = useReferencesContext()
   const { write } = usePermissionsContext()
+  const { openDocs } = useEditorManagerContext()
 
   const rootDocId = project?.rootDocId
 
@@ -257,6 +271,97 @@ export const FileTreeActionableProvider: FC<React.PropsWithChildren> = ({
     dispatch({ type: ACTION_TYPES.START_RENAME })
   }, [])
 
+  const warnOnBrokenReferences = useCallback(
+    async (
+      preDocs: ReturnType<typeof docsInFolder>,
+      allProjectPaths: Set<string>,
+      movedItems: Array<{
+        oldPath: string
+        newPath: string
+        changes: PathChange[]
+      }>
+    ) => {
+      if (movedItems.length === 0) {
+        return
+      }
+      try {
+        const changedPathMap = new Map<string, string>()
+        for (const item of movedItems) {
+          for (const change of item.changes) {
+            changedPathMap.set(change.oldPath, change.newPath)
+          }
+        }
+
+        const prePathById = new Map<string, string>()
+        const postPathById = new Map<string, string>()
+        const prePathToId = new Map<string, string>()
+        const postPathToId = new Map<string, string>()
+        for (const doc of preDocs) {
+          const postPath = changedPathMap.get(doc.path) ?? doc.path
+          prePathById.set(doc.doc.id, doc.path)
+          postPathById.set(doc.doc.id, postPath)
+          prePathToId.set(doc.path, doc.doc.id)
+          postPathToId.set(postPath, doc.doc.id)
+        }
+
+        const docsToScan: ReferenceDoc[] = []
+        const seenDocIds = new Set<string>()
+        for (const doc of preDocs) {
+          const content = openDocs.getSnapshot(doc.doc.id)
+          if (typeof content === 'string') {
+            seenDocIds.add(doc.doc.id)
+            if (content) {
+              docsToScan.push({
+                docId: doc.doc.id,
+                path: doc.path,
+                content,
+              })
+            }
+          }
+        }
+
+        try {
+          await projectSnapshot.refresh()
+          for (const snapshotPath of projectSnapshot.getDocPaths()) {
+            const docId =
+              postPathToId.get(snapshotPath) ?? prePathToId.get(snapshotPath)
+            if (!docId || seenDocIds.has(docId)) {
+              continue
+            }
+            const content = projectSnapshot.getDocContents(snapshotPath)
+            const prePath = prePathById.get(docId)
+            if (content && prePath) {
+              seenDocIds.add(docId)
+              docsToScan.push({ docId, path: prePath, content })
+            }
+          }
+        } catch (error) {
+          debugConsole.error(error)
+        }
+
+        for (const item of movedItems) {
+          const matches = findFileReferences(docsToScan, item.changes, {
+            rootDocId,
+            allProjectPaths,
+          }).map(match => ({
+            ...match,
+            path: postPathById.get(match.docId) ?? match.path,
+          }))
+          if (matches.length > 0) {
+            showFileReferenceWarningToast({
+              oldPath: item.oldPath,
+              newPath: item.newPath,
+              references: matches,
+            })
+          }
+        }
+      } catch (error) {
+        debugConsole.error(error)
+      }
+    },
+    [openDocs, projectSnapshot, rootDocId]
+  )
+
   // update the entity with the new name immediately in the tree, but revert to
   // the old name if the sync fails
   const finishRenaming = useCallback(
@@ -271,18 +376,41 @@ export const FileTreeActionableProvider: FC<React.PropsWithChildren> = ({
       const error = validateRename(fileTreeData, found, newName)
       if (error) return dispatch({ type: ACTION_TYPES.ERROR, error })
 
+      const oldPath = pathInFolder(fileTreeData, found.entity._id)
+      const parentDir = oldPath?.includes('/')
+        ? oldPath.slice(0, oldPath.lastIndexOf('/'))
+        : ''
+      const newPath = parentDir ? `${parentDir}/${newName}` : newName
+      const changes = oldPath
+        ? collectEntityPathChanges(found.entity, found.type, oldPath, newPath)
+        : []
+      const preDocs = docsInFolder(fileTreeData)
+      const allProjectPaths = collectAllProjectPaths(fileTreeData)
+
       dispatch({ type: ACTION_TYPES.CLEAR })
       dispatchRename(selectedEntityId, newName)
-      return syncRename(projectId, found.type, found.entity._id, newName).catch(
-        error => {
+      return syncRename(projectId, found.type, found.entity._id, newName)
+        .then(() => {
+          if (oldPath && changes.length > 0) {
+            void warnOnBrokenReferences(preDocs, allProjectPaths, [
+              { oldPath, newPath, changes },
+            ])
+          }
+        })
+        .catch(error => {
           dispatchRename(selectedEntityId, oldName)
           // The state from this error action isn't used anywhere right now
           // but we need to handle the error for linting
           dispatch({ type: ACTION_TYPES.ERROR, error })
-        }
-      )
+        })
     },
-    [dispatchRename, fileTreeData, projectId, selectedEntityIds]
+    [
+      dispatchRename,
+      fileTreeData,
+      projectId,
+      selectedEntityIds,
+      warnOnBrokenReferences,
+    ]
   )
 
   const isDuplicate = useCallback(
@@ -362,8 +490,41 @@ export const FileTreeActionableProvider: FC<React.PropsWithChildren> = ({
         return dispatch({ type: ACTION_TYPES.ERROR, error: validationError })
       }
 
+      // snapshot pre-move paths before dispatchMove mutates folder arrays
+      const preDocs = docsInFolder(fileTreeData)
+      const allProjectPaths = collectAllProjectPaths(fileTreeData)
+      const targetFolderPath = isMoveToRoot
+        ? ''
+        : pathInFolder(fileTreeData, toFolderId)
+      const candidateMoveById: Record<
+        string,
+        { oldPath: string; newPath: string; changes: PathChange[] }
+      > = {}
+      founds.forEach(found => {
+        const oldPath = pathInFolder(fileTreeData, found.entity._id)
+        if (oldPath && (isMoveToRoot || targetFolderPath)) {
+          const newPath = targetFolderPath
+            ? `${targetFolderPath}/${found.entity.name}`
+            : found.entity.name
+          const changes = collectEntityPathChanges(
+            found.entity,
+            found.type,
+            oldPath,
+            newPath
+          )
+          if (changes.length > 0) {
+            candidateMoveById[found.entity._id] = { oldPath, newPath, changes }
+          }
+        }
+      })
+
       // keep track of old parent folder ids so we can revert entities if sync fails
       const oldParentFolderIds: Record<string, string> = {}
+      const movedItems: Array<{
+        oldPath: string
+        newPath: string
+        changes: PathChange[]
+      }> = []
       let isMoveFailed = false
 
       // dispatch moves immediately
@@ -377,6 +538,10 @@ export const FileTreeActionableProvider: FC<React.PropsWithChildren> = ({
         mapSeries(founds, async found => {
           try {
             await syncMove(projectId, found.type, found.entity._id, toFolderId)
+            const movedItem = candidateMoveById[found.entity._id]
+            if (movedItem) {
+              movedItems.push(movedItem)
+            }
           } catch (error) {
             isMoveFailed = true
             dispatchMove(found.entity._id, oldParentFolderIds[found.entity._id])
@@ -388,10 +553,13 @@ export const FileTreeActionableProvider: FC<React.PropsWithChildren> = ({
             if (!isMoveFailed) {
               dispatch({ type: ACTION_TYPES.CLEAR })
             }
+            if (movedItems.length > 0) {
+              void warnOnBrokenReferences(preDocs, allProjectPaths, movedItems)
+            }
           })
       )
     },
-    [dispatchMove, fileTreeData, projectId]
+    [dispatchMove, fileTreeData, projectId, warnOnBrokenReferences]
   )
 
   const startCreatingFolder = useCallback(() => {
@@ -488,12 +656,15 @@ export const FileTreeActionableProvider: FC<React.PropsWithChildren> = ({
   const finishCreatingLinkedFile = useCallback(
     (entity: Omit<NewLinkedFileEntity, 'endpoint'>) => {
       const shouldReindexReferences = /\.bib$/.test(entity.name)
-      return finishCreatingDocOrFile({ ...entity, endpoint: 'linked_file' }).
-        then(() => {
-          if (shouldReindexReferences) {
-            indexAllReferences(true)
-          }
-        })
+      return finishCreatingDocOrFile({
+        ...entity,
+        endpoint: 'linked_file',
+      }).then(linkedFile => {
+        if (shouldReindexReferences) {
+          indexAllReferences(true)
+        }
+        return linkedFile
+      })
     },
     [finishCreatingDocOrFile]
   )

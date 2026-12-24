@@ -25,6 +25,26 @@ import { FileRef } from '../../../../../types/file-ref'
 import { useLayoutContext } from '@/shared/context/layout-context'
 import { isVisualEditorAvailable } from '@/features/source-editor/utils/visual-editor'
 import { isMarkdownFile } from '@/features/source-editor/utils/file'
+import { showDeletedDocToast } from '@/features/ide-react/components/deleted-doc-toast'
+import { consumeLocalDelete } from '@/features/file-tree/util/sync-mutation'
+import { findInTree } from '@/features/file-tree/util/find-in-tree'
+
+function findDeletedOpenDoc(
+  entity: FileTreeFindResult,
+  currentDocumentId: string | null
+): { _id: string; name: string } | null {
+  if (!currentDocumentId) {
+    return null
+  }
+  if (entity.type === 'doc') {
+    return entity.entity._id === currentDocumentId ? entity.entity : null
+  }
+  if (entity.type === 'folder') {
+    const found = findInTree(entity.entity, currentDocumentId)
+    return found?.type === 'doc' ? found.entity : null
+  }
+  return null
+}
 
 const FileTreeOpenContext = createContext<
   | {
@@ -32,7 +52,10 @@ const FileTreeOpenContext = createContext<
       openEntity: FileTreeDocumentFindResult | FileTreeFileRefFindResult | null
       handleFileTreeInit: () => void
       handleFileTreeSelect: (selectedEntities: FileTreeFindResult[]) => void
-      handleFileTreeDelete: (entity: FileTreeFindResult) => void
+      handleFileTreeDelete: (
+        entity: FileTreeFindResult,
+        isFileRestore?: boolean
+      ) => void
       fileTreeExpanded: boolean
       toggleFileTreeExpanded: () => void
       expandFileTree: () => void
@@ -141,9 +164,16 @@ export const FileTreeOpenProvider: FC<React.PropsWithChildren> = ({
   const handleFileTreeDelete = useCallback(
     (entity: FileTreeFindResult, isFileRestore?: boolean) => {
       eventEmitter.emit('entity:deleted', entity)
+      const wasLocalDelete = consumeLocalDelete(entity.entity._id)
+      const deletedOpenDoc = findDeletedOpenDoc(entity, currentDocumentId)
       // Select the root document if the current document was deleted and delete is not part of a file restore
-      if (!isFileRestore && entity.entity._id === currentDocumentId) {
-        openDocWithId(rootDocId!)
+      if (!isFileRestore && deletedOpenDoc) {
+        if (!wasLocalDelete) {
+          showDeletedDocToast(deletedOpenDoc.name)
+        }
+        if (rootDocId && rootDocId !== deletedOpenDoc._id) {
+          openDocWithId(rootDocId)
+        }
       }
     },
     [eventEmitter, currentDocumentId, openDocWithId, rootDocId]

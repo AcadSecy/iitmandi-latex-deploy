@@ -15,6 +15,8 @@ import '@uppy/dashboard/dist/style.css'
 import Notification from '@/shared/components/notification'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
 import { useActiveOverallTheme } from '@/shared/hooks/use-active-overall-theme'
+import { maxUploadSizeInMB } from '@/shared/utils/upload-refusal'
+import getMeta from '@/utils/meta'
 
 function ImportDocumentModal({
   type,
@@ -29,6 +31,9 @@ function ImportDocumentModal({
   const [error, setError] = useState<string | null>(null)
   const themed = useFeatureFlag('themed-modals')
   const uppyTheme = useActiveOverallTheme('themed-modals')
+  const maxSizeMB = maxUploadSizeInMB(
+    getMeta('ol-ExposedSettings').maxUploadSize
+  )
   const IMPORT_CONFIGS = useMemo(
     () => ({
       docx: {
@@ -54,9 +59,9 @@ function ImportDocumentModal({
     onSuccess: (projectId: string) => openProject(projectId, type),
     onError: response => {
       const message = response?.body?.error
-      if (message) {
-        setError(message)
-      }
+      setError(
+        typeof message === 'string' && message ? message : t('upload_failed')
+      )
     },
     onFileAdded: () => {
       setError(null)
@@ -88,6 +93,11 @@ function ImportDocumentModal({
           hideUploadButton
           showSelectedFiles={false}
           height={300}
+          note={
+            maxSizeMB
+              ? t('maximum_file_size_mb', { size: maxSizeMB })
+              : undefined
+          }
           locale={{
             strings: {
               browseFiles: config.browseLabel,
@@ -120,11 +130,7 @@ const ErrorNotification = ({ message }: { message: string }) => {
               i18nKey="your_document_couldnt_be_imported_check_our_guidance_or_expand_conversion_error_details"
               components={[
                 // eslint-disable-next-line react/jsx-key, jsx-a11y/anchor-has-content
-                <a
-                  href="/learn"
-                  target="_BLANK"
-                  rel="noopener noreferrer"
-                />,
+                <a href="/learn" target="_BLANK" rel="noopener noreferrer" />,
               ]}
             />
             {message && (

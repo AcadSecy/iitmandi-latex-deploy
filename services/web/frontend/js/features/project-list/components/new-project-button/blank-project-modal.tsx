@@ -20,6 +20,11 @@ function BlankProjectModal({ onHide, initialTags }: BlankProjectModalProps) {
       backdrop="static"
       themed={themed}
       className="project-list-modal"
+      initialFocus={() =>
+        document.querySelector<HTMLElement>(
+          '#blank-project-modal #project-name'
+        ) ?? undefined
+      }
     >
       <ModalContentNewProjectForm onCancel={onHide} initialTags={initialTags} />
     </OLModal>
