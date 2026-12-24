@@ -262,6 +262,38 @@ describe('replaceAll', function () {
     expect(doc.left).to.equal(false)
   })
 
+  it('leaves a file that would get too many suggested changes, and goes on', async function () {
+    const docs: Record<string, FakeDoc> = {
+      'doc-a': new FakeDoc('colour '.repeat(1500)),
+      'doc-b': new FakeDoc('colour'),
+    }
+    const run = (trackChangesUserId: string | null) =>
+      replaceAll({
+        targets: [
+          { path: 'a.tex', docId: 'doc-a' },
+          { path: 'b.tex', docId: 'doc-b' },
+        ],
+        query,
+        replace: 'color',
+        getCurrentDocId: () => null,
+        isDocOpen: () => false,
+        isCurrentInstance: () => true,
+        replaceInCurrentDoc: () => null,
+        getDocument: docId => docs[docId],
+        trackChangesUserId,
+        pollMs: 1,
+      })
+
+    const suggesting = await run('user-1')
+    expect(suggesting.failedPaths).to.deep.equal(['a.tex'])
+    expect(docs['doc-a'].submitted).to.have.length(0)
+    expect(docs['doc-b'].content).to.equal('color')
+
+    const editing = await run(null)
+    expect(editing.failedPaths).to.deep.equal([])
+    expect(docs['doc-a'].content).to.equal('color '.repeat(1500))
+  })
+
   it('skips a file the editor has open already, without touching it', async function () {
     const doc = new FakeDoc('colour')
     let fetched = false
