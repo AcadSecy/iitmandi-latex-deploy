@@ -101,6 +101,10 @@ module.exports = {
   texliveImageNameOveride: process.env.TEX_LIVE_DOCKER_IMAGE_ROOT,
   texliveOpenoutAny: process.env.TEXLIVE_OPENOUT_ANY,
   texliveMaxPrintLine: process.env.TEXLIVE_MAX_PRINT_LINE,
+  // The largest file a compile may write, and what all files in its directory
+  // may take together, in MB. No limit when unset.
+  maxCompileFileMB: parseInt(process.env.COMPILE_MAX_FILE_MB, 10) || 0,
+  maxCompileDirMB: parseInt(process.env.COMPILE_MAX_DIR_MB, 10) || 0,
   enablePdfCaching: process.env.ENABLE_PDF_CACHING === 'true',
   enablePdfCachingDark: process.env.ENABLE_PDF_CACHING_DARK === 'true',
   pdfCachingMinChunkSize:
@@ -149,6 +153,10 @@ if ((process.env.DOCKER_RUNNER || process.env.SANDBOXED_COMPILES) === 'true') {
       env: {
         HOME: '/tmp',
         CLSI: 1,
+        // The date that \today prints; UTC when unset
+        ...(process.env.COMPILE_TIMEZONE && {
+          TZ: process.env.COMPILE_TIMEZONE,
+        }),
       },
       socketPath: '/var/run/docker.sock',
       user: process.env.TEXLIVE_IMAGE_USER || 'www-data',

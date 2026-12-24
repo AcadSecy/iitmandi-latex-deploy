@@ -10,7 +10,7 @@ import { LoginGate, SimulatedUser } from './lib/user.mjs'
 
 const USAGE = `usage: node load-test.mjs --url URL --accounts FILE [options]
 
-  --url URL              the app, for example http://172.19.17.79:8080
+  --url URL              the app, for example http://SERVER:8080
   --accounts FILE        one account per line: login, space, password
   --users N              how many people (default: one per account)
   --ramp SECONDS         start them evenly over this long (default 60)
