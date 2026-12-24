@@ -113,6 +113,9 @@ function AddCollaboratorsSelect({
 
     let hasError = false
     let hasInvited = false
+    // The lists as they grow: `invites` and `members` are those from before
+    let newInvites = invites || []
+    let newMembers = members || []
 
     for (const contact of selectedItems) {
       // unmounting means can't add any more collaborators
@@ -130,7 +133,9 @@ function AddCollaboratorsSelect({
       let data
 
       try {
-        const invite = invites?.find(invite => invite.email === normalisedEmail)
+        const invite = newInvites.find(
+          invite => invite.email === normalisedEmail
+        )
 
         if (invite) {
           data = await resendInvite(projectId, invite)
@@ -202,19 +207,16 @@ function AddCollaboratorsSelect({
         }
       } else if (data.invite) {
         hasInvited = true
-        updateProject({
-          invites: invites?.concat(data.invite) || [data.invite],
-        })
+        newInvites = newInvites.concat(data.invite)
+        updateProject({ invites: newInvites })
       } else if (data.users) {
         hasInvited = true
-        updateProject({
-          members: members?.concat(data.users) || data.users,
-        })
+        newMembers = newMembers.concat(data.users)
+        updateProject({ members: newMembers })
       } else if (data.user) {
         hasInvited = true
-        updateProject({
-          members: members?.concat(data.user) || [data.user],
-        })
+        newMembers = newMembers.concat(data.user)
+        updateProject({ members: newMembers })
       } else if (!('invite' in data)) {
         // a successful resend returns an empty body (no `invite` field)
         hasInvited = true

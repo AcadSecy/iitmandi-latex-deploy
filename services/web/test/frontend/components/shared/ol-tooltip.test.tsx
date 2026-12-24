@@ -140,4 +140,28 @@ describe('<OLTooltip />', function () {
     })
     expect(screen.queryByText('Tip text')).to.be.null
   })
+
+  it('still reopens a click-triggered tooltip on click after Escape', async function () {
+    render(
+      <OLTooltip
+        id="click-esc-test"
+        description="Click tip"
+        overlayProps={{ trigger: 'click', delay: 0 }}
+      >
+        <button type="button">Info</button>
+      </OLTooltip>
+    )
+
+    const button = screen.getByRole('button', { name: 'Info' })
+    await userEvent.click(button)
+    expect(await screen.findByText('Click tip')).to.exist
+
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByText('Click tip')).to.be.null
+    })
+
+    await userEvent.click(button)
+    expect(await screen.findByText('Click tip')).to.exist
+  })
 })

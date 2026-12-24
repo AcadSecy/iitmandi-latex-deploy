@@ -75,6 +75,22 @@ describe('full project replace', function () {
       )
     })
 
+    it('knows whole words in every script', function () {
+      const replaceWord = (content: string, search: string, regexp = false) =>
+        applyReplacements(
+          content,
+          findReplacements(
+            content,
+            query({ search, regexp, wholeWord: true }),
+            'x'
+          )
+        )
+      // a longer word, a vowel sign and an accented letter
+      expect(replaceWord('कमल कमला कमलम्', 'कमल')).to.equal('x कमला कमलम्')
+      expect(replaceWord('कमल कमला', 'कमल', true)).to.equal('x कमला')
+      expect(replaceWord('caf café Cafés', 'caf')).to.equal('x café Cafés')
+    })
+
     it('expands groups in regular expression mode', function () {
       const content = '\\section{Intro}\n\\section{Methods}'
       const replacements = findReplacements(

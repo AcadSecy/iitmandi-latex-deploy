@@ -7,6 +7,7 @@
  * A cell that holds a line break or a tab is wrapped in double quotes, with
  * any double quote inside it doubled.
  */
+import { escapeLatex } from '@/features/source-editor/utils/escape-latex'
 
 export type SpreadsheetRows = string[][]
 
@@ -128,26 +129,6 @@ function readQuotedCell(
 // line breaks inside a cell would end the paragraph in LaTeX
 const cleanCell = (cell: string) => cell.replace(/\s*\n\s*/g, ' ').trim()
 
-const specialCharacters: Record<string, string> = {
-  '\\': '\\textbackslash{}',
-  '&': '\\&',
-  '%': '\\%',
-  $: '\\$',
-  '#': '\\#',
-  _: '\\_',
-  '{': '\\{',
-  '}': '\\}',
-  '~': '\\textasciitilde{}',
-  '^': '\\textasciicircum{}',
-}
-
-/**
- * Escapes the characters that have a meaning in LaTeX, so a cell's text is
- * printed as it is.
- */
-export const escapeLatex = (text: string): string =>
-  text.replace(/[\\&%$#_{}~^]/g, char => specialCharacters[char])
-
 // After `\\`, LaTeX reads a `[` (even on the next line) as the start of an
 // optional spacing argument and a `*` as part of the command, so a cell that
 // starts with either gets an empty group in front.
@@ -160,10 +141,10 @@ const formatCell = (cell: string): string => {
  * Whether a cell holds a number: an optional sign and currency symbol, digits
  * with optional thousands separators and decimal part, an optional exponent
  * and an optional percent sign. For example `42`, `-3.5`, `1,234.56`,
- * `1 234`, `$12`, `1e-6` or `12.5 %`.
+ * `1,23,456`, `1 234`, `$12`, `1e-6` or `12.5 %`.
  */
 export const isNumber = (cell: string): boolean =>
-  /^[-+−]?[$€£¥₹]?(?:\d+(?:[,\s]\d{3})*(?:[.,]\d+)?|[.,]\d+)(?:[eE][-+]?\d+)?\s?%?$/.test(
+  /^[-+−]?[$€£¥₹]?(?:(?:\d{1,2}(?:,\d{2})+,\d{3}|\d+(?:[,\s]\d{3})*)(?:[.,]\d+)?|[.,]\d+)(?:[eE][-+]?\d+)?\s?%?$/.test(
     cell
   )
 

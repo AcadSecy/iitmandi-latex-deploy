@@ -1,3 +1,4 @@
+import { unescape } from 'lodash'
 import { Template } from '../../../../../types/template'
 
 export type TemplateLink = {
@@ -29,7 +30,10 @@ export function filterTemplates(
     const categoryName = categoryNames.get(category) ?? ''
     return (
       (template.name ?? '').toLowerCase().includes(query) ||
-      (template.description ?? '').toLowerCase().includes(query) ||
+      // The description is HTML without tags: "R&amp;D" is R&D
+      unescape(template.description ?? '')
+        .toLowerCase()
+        .includes(query) ||
       categorySlug.toLowerCase().includes(query) ||
       categoryName.includes(query)
     )

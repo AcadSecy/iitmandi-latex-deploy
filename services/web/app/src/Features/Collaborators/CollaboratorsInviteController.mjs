@@ -135,7 +135,12 @@ async function inviteToProject(req, res) {
   const sendingUserId = sendingUser._id
   req.logger.addFields({ email, sendingUserId })
 
-  if (email === sendingUser.email) {
+  // Addresses are stored in lower case, but may be typed in any
+  const parsedEmail = EmailHelper.parseEmail(email, true)
+  if (
+    email === sendingUser.email ||
+    (parsedEmail != null && parsedEmail === sendingUser.email)
+  ) {
     logger.debug(
       { projectId, email, sendingUserId },
       'cannot invite yourself to project'

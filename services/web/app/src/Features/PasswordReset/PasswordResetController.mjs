@@ -188,7 +188,8 @@ async function requestReset(req, res, next) {
 
 const renderSetPasswordFormSchema = z.object({
   query: z.object({
-    email: z.string(),
+    // a link that was cut off in a mail program may lack it
+    email: z.string().optional(),
     passwordResetToken: z.string().optional(),
   }),
 })

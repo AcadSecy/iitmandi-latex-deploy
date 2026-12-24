@@ -4,6 +4,7 @@ import BibLogParser, {
   BibLogEntry,
 } from '../../../ide/log-parser/bib-log-parser'
 import { selectActiveBlgFiles } from './bibliography-log-files'
+import { parseMissingBibFiles } from '../../../ide/log-parser/latexmk-output-parser'
 import { enablePdfCaching } from './pdf-caching-flags'
 import { debugConsole } from '@/utils/debugging'
 import { dirname, findEntityByPath } from '@/features/file-tree/util/path'
@@ -165,6 +166,16 @@ export async function handleLogFiles(
     } catch (e) {
       debugConsole.warn(e) // ignore failure to parse the log file, but log a warning
     }
+  }
+
+  const latexmkOutputFile = outputFiles.get('output.stdout')
+  if (latexmkOutputFile) {
+    const output = await fetchFileWithSizeLimit(
+      buildURL(latexmkOutputFile, data.pdfDownloadDomain),
+      signal,
+      MAX_LOG_SIZE
+    )
+    accumulateResults({ errors: parseMissingBibFiles(output) }, 'BibTeX:')
   }
 
   const blgFiles = selectActiveBlgFiles(outputFiles, result.log, MAX_LOG_SIZE)

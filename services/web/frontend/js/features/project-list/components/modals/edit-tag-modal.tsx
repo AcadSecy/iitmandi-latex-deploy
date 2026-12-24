@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Tag } from '../../../../../../app/src/Features/Tags/types'
 import {
@@ -11,7 +11,7 @@ import { useRefWithAutoFocus } from '../../../../shared/hooks/use-ref-with-auto-
 import useSelectColor from '../../hooks/use-select-color'
 import { editTag } from '../../util/api'
 import { findTagFocusTarget, scheduleFocus } from '../../util/focus'
-import { findDuplicateTag, getTagColor, MAX_TAG_LENGTH } from '../../util/tag'
+import { getTagColor, getTagNameError } from '../../util/tag'
 import { ColorPicker } from '../color-picker/color-picker'
 import { debugConsole } from '@/utils/debugging'
 import {
@@ -45,7 +45,7 @@ export function EditTagModal({ id, tag, onEdit, onClose }: EditTagModalProps) {
 
   const [newTagName, setNewTagName] = useState('')
   const [serverError, setServerError] = useState<string>()
-
+  const inFlightRef = useRef(false)
   const { selectedColor } = useSelectColor(getTagColor(tag))
 
   useEffect(() => {
@@ -54,23 +54,15 @@ export function EditTagModal({ id, tag, onEdit, onClose }: EditTagModalProps) {
   }, [tag])
 
   const trimmedName = newTagName.trim()
-  const validationError = useMemo(() => {
-    if (trimmedName.length > MAX_TAG_LENGTH) {
-      return t('tag_name_cannot_exceed_characters', {
-        maxLength: MAX_TAG_LENGTH,
-      })
-    }
-    const duplicate = findDuplicateTag(tags, trimmedName, tag?._id)
-    if (duplicate) {
-      return t('tag_name_is_already_used', {
-        tagName: duplicate.name || trimmedName,
-      })
-    }
-    return undefined
-  }, [trimmedName, tags, tag?._id, t])
-
+  const validationError = getTagNameError(t, tags, newTagName, tag)
   const isUnchanged =
     trimmedName === tag?.name && selectedColor === getTagColor(tag)
+  const canSubmit =
+    !isLoading &&
+    status !== 'pending' &&
+    Boolean(trimmedName) &&
+    !isUnchanged &&
+    !validationError
 
   const handleClose = useCallback(() => {
     const tagId = tag?._id
@@ -82,15 +74,10 @@ export function EditTagModal({ id, tag, onEdit, onClose }: EditTagModalProps) {
 
   const runEditTag = useCallback(
     (tagId: string) => {
-      if (
-        isLoading ||
-        status === 'pending' ||
-        !trimmedName ||
-        validationError ||
-        isUnchanged
-      ) {
+      if (!canSubmit || inFlightRef.current) {
         return
       }
+      inFlightRef.current = true
       setServerError(undefined)
       const color = selectedColor
       runAsync(editTag(tagId, trimmedName, color))
@@ -109,18 +96,11 @@ export function EditTagModal({ id, tag, onEdit, onClose }: EditTagModalProps) {
             setServerError(t('generic_something_went_wrong'))
           }
         })
+        .finally(() => {
+          inFlightRef.current = false
+        })
     },
-    [
-      isLoading,
-      status,
-      trimmedName,
-      validationError,
-      isUnchanged,
-      selectedColor,
-      runAsync,
-      onEdit,
-      t,
-    ]
+    [canSubmit, trimmedName, selectedColor, runAsync, onEdit, t]
   )
 
   const handleSubmit = useCallback(
@@ -197,13 +177,7 @@ export function EditTagModal({ id, tag, onEdit, onClose }: EditTagModalProps) {
         <OLButton
           onClick={() => runEditTag(tag._id)}
           variant="primary"
-          disabled={
-            isLoading ||
-            status === 'pending' ||
-            !trimmedName ||
-            isUnchanged ||
-            !!validationError
-          }
+          disabled={!canSubmit}
           isLoading={isLoading}
           loadingLabel={t('saving')}
         >

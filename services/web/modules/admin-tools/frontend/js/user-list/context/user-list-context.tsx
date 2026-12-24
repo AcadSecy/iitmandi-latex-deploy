@@ -8,46 +8,48 @@ import {
   useState,
   useRef,
 } from 'react'
-import {
-  filter as arrayFilter,
-} from 'lodash'
+import { filter as arrayFilter } from 'lodash'
 import { useTranslation } from 'react-i18next'
 import getMeta from '@/utils/meta'
 import { debugConsole } from '@/utils/debugging'
 import useAsync from '@/shared/hooks/use-async'
 import usePersistedState from '@/shared/hooks/use-persisted-state'
-import {
-  GetUsersResponseBody,
-  User,
-  Sort,
-} from '../../../../types/user/api'
+import { GetUsersResponseBody, User, Sort } from '../../../../types/user/api'
 import { getUsers } from '../util/api'
 import sortUsers from '../util/sort-users'
 
 import { UserIdentityProvider } from './user-identity-context'
 
 type AuthMethods = 'local' | 'ldap' | 'saml' | 'oidc'
-export type Filter = 'all' | 'admin' | 'suspended' | 'inactive' | AuthMethods | 'deleted'
+export type Filter =
+  | 'all'
+  | 'admin'
+  | 'suspended'
+  | 'inactive'
+  | AuthMethods
+  | 'deleted'
 
 const selfId = getMeta('ol-user_id')
-const availableAuthMethods: AuthMethods[] = getMeta('ol-availableAuthMethods') ?? []
+const availableAuthMethods: AuthMethods[] =
+  getMeta('ol-availableAuthMethods') ?? []
 
 type FilterMap = {
   [key in Filter]: Partial<User> | ((user: User) => boolean)
 }
+
+const authMethodFilter = (method: AuthMethods) => (user: User) =>
+  user.authMethods.includes(method) && !user.deleted
 
 const filters: FilterMap = {
   all: { deleted: false },
   admin: { isAdmin: true, deleted: false },
   suspended: { suspended: true, deleted: false },
   inactive: { inactive: true, deleted: false },
+  local: authMethodFilter('local'),
+  ldap: authMethodFilter('ldap'),
+  saml: authMethodFilter('saml'),
+  oidc: authMethodFilter('oidc'),
   deleted: { deleted: true },
-  ...Object.fromEntries(
-    availableAuthMethods.map(method => [
-      method,
-      (user: User) => user.authMethods.includes(method) && !user.deleted
-    ])
-  )
 }
 
 // if there is only one authentication source we won't show "users by authentication" lists
@@ -57,7 +59,7 @@ const filterKeys: Filter[] = [
   'suspended',
   'inactive',
   ...(availableAuthMethods.length === 1 ? [] : availableAuthMethods),
-  'deleted'
+  'deleted',
 ]
 
 export type UserListContextValue = {
@@ -87,13 +89,13 @@ export type UserListContextValue = {
   currentPage: number
   setCurrentPage: React.Dispatch<React.SetStateAction<number>>
   totalPages: number
-  usersPerPage: number,
-  setUsersPerPage: React.Dispatch<React.SetStateAction<number>>,
+  usersPerPage: number
+  setUsersPerPage: React.Dispatch<React.SetStateAction<number>>
 }
 
-export const UserListContext = createContext<
-  UserListContextValue | undefined
->(undefined)
+export const UserListContext = createContext<UserListContextValue | undefined>(
+  undefined
+)
 
 type UserListProviderProps = {
   children: ReactNode
@@ -130,28 +132,31 @@ export function UserListProvider({ children }: UserListProviderProps) {
 
   const [currentPage, setCurrentPage] = useState(1)
   const [searchText, setSearchTextState] = useState('')
+  const searchTextRef = useRef(searchText)
   const lastNonSearchPageRef = useRef(1)
   const isSearchingRef = useRef(false)
 
   const setSearchText: React.Dispatch<React.SetStateAction<string>> = value => {
-    setSearchTextState(prev => {
-      const nextValue =
-        typeof value === 'function' ? value(prev) : value
+    const prev = searchTextRef.current
+    const nextValue = typeof value === 'function' ? value(prev) : value
+    searchTextRef.current = nextValue
 
-      const wasSearching = isSearchingRef.current
-      const willSearch = nextValue.length > 0
+    const wasSearching = isSearchingRef.current
+    const nextTrimmed = nextValue.trim()
+    const willSearch = nextTrimmed.length > 0
 
-      if (!wasSearching && willSearch) {
-        lastNonSearchPageRef.current = currentPage
-        isSearchingRef.current = true
-        setCurrentPage(1)
-      } else if (wasSearching && !willSearch) {
-        isSearchingRef.current = false
-        setCurrentPage(lastNonSearchPageRef.current)
-      }
+    if (!wasSearching && willSearch) {
+      lastNonSearchPageRef.current = currentPage
+      isSearchingRef.current = true
+      setCurrentPage(1)
+    } else if (wasSearching && !willSearch) {
+      isSearchingRef.current = false
+      setCurrentPage(lastNonSearchPageRef.current)
+    } else if (nextTrimmed !== prev.trim()) {
+      setCurrentPage(1)
+    }
 
-      return nextValue
-    })
+    setSearchTextState(nextValue)
   }
 
   const {
@@ -164,7 +169,6 @@ export function UserListProvider({ children }: UserListProviderProps) {
     data: prefetchedUsersBlob,
   })
   const isLoading = isIdle ? true : loading
-
 
   useEffect(() => {
     if (prefetchedUsersBlob) return
@@ -184,18 +188,21 @@ export function UserListProvider({ children }: UserListProviderProps) {
     setLoadedUsers(prev => [newUser as User, ...prev])
   }, [])
 
-  const isDefaultSort =
-    sort.by === 'name' && sort.order === 'asc'
+  const isDefaultSort = sort.by === 'name' && sort.order === 'asc'
 
   const filteredUsers = useMemo(() => {
     let users = loadedUsers
 
-    if (searchText.length) {
-      const searchTextLowerCase = searchText.toLowerCase()
-      users = users.filter(user =>
-        user.email?.toLowerCase().includes(searchTextLowerCase) ||
-        user.firstName?.toLowerCase().includes(searchTextLowerCase) ||
-        user.lastName?.toLowerCase().includes(searchTextLowerCase)
+    const searchTextLowerCase = searchText.trim().toLowerCase()
+    if (searchTextLowerCase.length) {
+      users = users.filter(
+        user =>
+          user.email?.toLowerCase().includes(searchTextLowerCase) ||
+          [user.firstName, user.lastName]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase()
+            .includes(searchTextLowerCase)
       )
     }
 
@@ -230,6 +237,14 @@ export function UserListProvider({ children }: UserListProviderProps) {
     () => Math.ceil(processedUsers.length / usersPerPage),
     [processedUsers.length, usersPerPage]
   )
+
+  // The last page can empty when its users are deleted or leave the filter
+  useEffect(() => {
+    if (totalPages > 0 && currentPage > totalPages) {
+      setCurrentPage(totalPages)
+    }
+  }, [currentPage, totalPages])
+
   const startIndex = (currentPage - 1) * usersPerPage
 
   const visibleUsers = useMemo(() => {
@@ -293,25 +308,23 @@ export function UserListProvider({ children }: UserListProviderProps) {
     [visibleUsers]
   )
 
-  const selectFilter = useCallback(
-    (filter: Filter) => {
-      setFilter(filter)
+  const selectFilter = useCallback((filter: Filter) => {
+    setFilter(filter)
 
-      setSort(prev => {
-        if (filter === 'deleted' && prev.by === 'signUpDate') {
-          return { ...prev, by: 'deletedAt' }
-        }
-        if (filter !== 'deleted' && prev.by === 'deletedAt') {
-          return { ...prev, by: 'signUpDate' }
-        }
-        return prev
-      })
+    setSort(prev => {
+      if (filter === 'deleted' && prev.by === 'signUpDate') {
+        return { ...prev, by: 'deletedAt' }
+      }
+      if (filter !== 'deleted' && prev.by === 'deletedAt') {
+        return { ...prev, by: 'signUpDate' }
+      }
+      return prev
+    })
 
-      selectOrUnselectAllUsers(false)
-      setCurrentPage(1)
-    },
-    [selectOrUnselectAllUsers]
-  )
+    // Also those on other pages: actions must not reach users out of sight
+    setSelectedUserIds(new Set())
+    setCurrentPage(1)
+  }, [])
 
   const updateUserViewData = useCallback((newUserData: User) => {
     setLoadedUsers(loadedUsers => {
@@ -404,9 +417,7 @@ export function UserListProvider({ children }: UserListProviderProps) {
 export function useUserListContext() {
   const context = useContext(UserListContext)
   if (!context) {
-    throw new Error(
-      'UserListContext is only available inside UserListProvider'
-    )
+    throw new Error('UserListContext is only available inside UserListProvider')
   }
   return context
 }

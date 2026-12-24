@@ -343,4 +343,20 @@ describe('ConnectionManager', function () {
     expect(manager.state.error).to.equal('unable-to-connect')
     expect(counts).to.deep.equal({ error: 1, connect: 1 })
   })
+
+  it('does not overwrite force-disconnected or rejected errors with unable-to-connect', function () {
+    const manager = new ConnectionManager()
+    fakeSocket.trigger('connectionRejected', { message: 'project not found' })
+    for (let i = 0; i <= 5; i++) {
+      fakeSocket.trigger('error', new Event('error'))
+    }
+    expect(manager.state.error).to.equal('project-deleted')
+
+    const manager2 = new ConnectionManager()
+    manager2.close('maintenance')
+    for (let i = 0; i <= 5; i++) {
+      fakeSocket.trigger('error', new Event('error'))
+    }
+    expect(manager2.state.error).to.equal('maintenance')
+  })
 })

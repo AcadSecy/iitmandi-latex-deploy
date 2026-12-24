@@ -94,7 +94,7 @@ function uploadProject(req, res) {
     logOnly: true,
   })
   const { path } = file
-  const name = Path.basename(body.name, '.zip')
+  const name = Path.basename(body.name).replace(/\.zip$/i, '')
   return ProjectUploadManager.createProjectFromZipArchive(
     userId,
     name,

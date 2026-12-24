@@ -82,13 +82,28 @@ async function getType(name, fsPath, existingFileType) {
 
   const bytes = await fs.readFile(fsPath)
   const encoding = _detectEncoding(bytes)
-  const text = bytes.toString(encoding)
+  const text = decode(bytes, encoding)
 
   if (isEditable(text)) {
     return { binary: false, encoding }
   } else {
     return { binary: true }
   }
+}
+
+/**
+ * The text of a file in the encoding that getType found
+ *
+ * @param {Buffer<ArrayBufferLike>} bytes
+ * @param {string} encoding
+ */
+function decode(bytes, encoding) {
+  if (encoding === 'windows-1252') {
+    // Buffer has no windows-1252, only latin1, where the bytes for curly
+    // quotes, dashes and the euro sign are invisible control characters
+    return new TextDecoder(encoding).decode(bytes)
+  }
+  return bytes.toString(/** @type {BufferEncoding} */ (encoding))
 }
 
 /**
@@ -122,12 +137,14 @@ function _detectEncoding(bytes) {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) {
     return 'utf-16le'
   }
-  return 'latin1'
+  // a superset of latin1 in all but control characters
+  return 'windows-1252'
 }
 
 export default {
   shouldIgnore,
   isEditable,
+  decode,
   getType: callbackify(getType),
   isDirectory: callbackify(isDirectory),
   promises: {

@@ -324,6 +324,25 @@ jobs:
           test/unit/src/Spelling
           test/unit/src/Downloads/ProjectDownloadsController.test.mjs
           test/unit/src/Tags
+          modules/admin-tools/test/unit/src/UserListController.test.mjs
+          modules/admin-tools/test/unit/src/UserListSearch.test.mjs
+          modules/retention/test/unit/src/Retention.test.mjs
+          modules/retention/test/unit/src/RetentionController.test.mjs
+          modules/storage-quota/test/unit/src/StorageQuotaController.test.mjs
+          test/unit/src/Collaborators/CollaboratorsInviteHandler.test.mjs
+          test/unit/src/Collaborators/OwnershipTransferHandler.test.mjs
+          test/unit/src/Documents/DocumentHelper.test.mjs
+          test/unit/src/Downloads/ProjectZipStreamManager.test.mjs
+          test/unit/src/Downloads/ZipOfSeveralProjects.test.mjs
+          test/unit/src/Errors/ErrorController.test.mjs
+          test/unit/src/Errors/PageValidationErrors.test.mjs
+          test/unit/src/Project/ProjectDetailsHandler.test.mjs
+          test/unit/src/ServerAdmin/AdminController.test.mjs
+          test/unit/src/Uploads/ArchiveManager.test.mjs
+          test/unit/src/Uploads/FileTypeManager.test.mjs
+          test/unit/src/Uploads/ProjectUploadController.test.mjs
+          test/unit/src/infrastructure/PageTitle.test.mjs
+          test/unit/src/infrastructure/Sanitize.test.mjs
           test/unit/src/views
           modules/authentication/oidc/test/unit/src
           test/unit/src/User/UserPagesController.test.mjs
@@ -502,6 +521,21 @@ jobs:
           test/frontend/ide/human-readable-logs/human-readable-logs-enhancements.test.ts
           test/frontend/shared/components/navbar/account-menu-items.test.tsx
           test/frontend/shared/components/ol/ol-modal.test.tsx
+          modules/admin-tools/test/frontend/admin-lists.test.tsx
+          modules/admin-tools/test/frontend/entries-per-page.test.tsx
+          modules/bib-tidy/test/frontend/bib-format.test.ts
+          modules/commutative-diagram/test/frontend/tikzcd-code.test.ts
+          modules/full-project-search/test/frontend/util/replace.test.ts
+          modules/insert-plot/test/frontend/plot-code.test.ts
+          modules/paste-table/test/frontend/spreadsheet-table.test.ts
+          modules/storage-quota/test/frontend/format-size.test.ts
+          modules/template-gallery/test/frontend/template-gallery-search.test.tsx
+          test/frontend/features/project-list/components/modals/tag-modals.test.tsx
+          test/frontend/features/project-list/components/new-project-button/modal-content-new-project-form.test.tsx
+          test/frontend/features/project-list/components/search-spaces.test.tsx
+          test/frontend/features/source-editor/extensions/cursor-highlights.test.ts
+          test/frontend/features/source-editor/extensions/visual/paste-html.test.ts
+          test/frontend/features/source-editor/languages/latex/latex-linter.test.ts
 
       - name: Frontend tests (project list, welcome message, Ask AI, page setup, logo, chapter compile, reference search, compile log, report a problem, capacity reading ages, project health, upload errors, PUT and DELETE as POST, replace in project search, file tree filter, download for arXiv, handwriting, paste spreadsheet as table, tidy .bib file, paste image, equation editor, figure alt text, accessible PDF, .bib folding, \ref in another file, citation details, folder download, whole-document outline, insert plot, commutative diagram, tidy indentation, my snippets, Shift-click selection, project search file filter, copy file path, line numbers and wrapping settings)
         working-directory: services/web

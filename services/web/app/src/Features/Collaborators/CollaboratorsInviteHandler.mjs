@@ -91,6 +91,18 @@ const CollaboratorsInviteHandler = {
     invite = await invite.save()
     invite = invite.toObject()
 
+    // Someone who is invited again keeps one invitation, the newest, as after
+    // "Resend". Only older ones go, so that two at once don't remove each other.
+    if (email) {
+      const olderInvites = await ProjectInvite.find(
+        { projectId, email, _id: { $lt: invite._id } },
+        { _id: 1 }
+      ).exec()
+      for (const { _id } of olderInvites) {
+        await CollaboratorsInviteHandler.revokeInvite(projectId, _id)
+      }
+    }
+
     // Send notification and email
     await CollaboratorsInviteHandler._sendMessages(projectId, sendingUser, {
       ...invite,

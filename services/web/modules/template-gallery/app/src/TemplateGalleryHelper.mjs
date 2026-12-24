@@ -52,6 +52,9 @@ export function validateTemplateInput({ name, descriptionMD, authorMD, license, 
       throw new Errors.InvalidNameError('Template fields must be text.')
     }
   }
+  if (name != null && name.trim() === '') {
+    throw new Errors.InvalidNameError('Template title is empty.')
+  }
   if (name?.length > MAX_PROJECT_NAME_LENGTH) {
     throw new Errors.InvalidNameError(`Template title exceeds the maximum length of ${MAX_PROJECT_NAME_LENGTH} characters.`)
   }

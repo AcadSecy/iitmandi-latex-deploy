@@ -746,6 +746,43 @@ describe('CollaboratorsInviteController', function () {
         })
       })
 
+      it('should do the same however the address is written', async function (ctx) {
+        const [name, domain] = ctx.currentUser.email.split('@')
+        for (const email of [
+          ctx.currentUser.email.toUpperCase(),
+          ` ${ctx.currentUser.email} `,
+          `Me <${name}@${domain}>`,
+        ]) {
+          ctx.res.json.mockClear()
+          ctx.req.body.email = email
+          await ctx.CollaboratorsInviteController.inviteToProject(
+            ctx.req,
+            ctx.res,
+            ctx.next
+          )
+          expect(ctx.res.json.mock.calls[0][0]).to.deep.equal({
+            invite: null,
+            error: 'cannot_invite_self',
+          })
+        }
+      })
+
+      it('should not report cannot_invite_self when the sender has no email and the input is invalid', async function (ctx) {
+        ctx.res.json.mockClear()
+        ctx.res.status.mockClear()
+        ctx.currentUser.email = null
+        ctx.req.body.email = 'not-an-email'
+        await ctx.CollaboratorsInviteController.inviteToProject(
+          ctx.req,
+          ctx.res,
+          ctx.next
+        )
+        expect(ctx.res.status).toHaveBeenCalledWith(400)
+        expect(ctx.res.json.mock.calls[0][0]).to.deep.equal({
+          errorReason: 'invalid_email',
+        })
+      })
+
       it('should not have called canAddXEditCollaborators', function (ctx) {
         ctx.LimitationsManager.promises.canAddXEditCollaborators.callCount.should.equal(
           0

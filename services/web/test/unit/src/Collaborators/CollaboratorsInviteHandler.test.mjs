@@ -24,7 +24,9 @@ describe('CollaboratorsInviteHandler', function () {
     }
     ctx.ProjectInvite.prototype.save = sinon.stub()
     ctx.ProjectInvite.findOne = sinon.stub()
-    ctx.ProjectInvite.find = sinon.stub()
+    ctx.ProjectInvite.find = sinon
+      .stub()
+      .returns({ exec: sinon.stub().resolves([]) })
     ctx.ProjectInvite.deleteOne = sinon.stub()
     ctx.ProjectInvite.findOneAndDelete = sinon.stub()
     ctx.ProjectInvite.countDocuments = sinon.stub()
@@ -242,6 +244,32 @@ describe('CollaboratorsInviteHandler', function () {
       it('should have generated a HMAC token', async function (ctx) {
         await ctx.call()
         ctx.CollaboratorsInviteHelper.hashInviteToken.callCount.should.equal(1)
+      })
+
+      it('should take back older invitations to the same address', async function (ctx) {
+        ctx.CollaboratorsInviteHandler.promises.revokeInvite = sinon
+          .stub()
+          .resolves()
+        ctx.ProjectInvite.find.returns({
+          exec: sinon.stub().resolves([{ _id: 'older-1' }, { _id: 'older-2' }]),
+        })
+        const invite = await ctx.call()
+        sinon.assert.calledWith(ctx.ProjectInvite.find, {
+          projectId: ctx.projectId,
+          email: ctx.email,
+          _id: { $lt: invite._id },
+        })
+        const { revokeInvite } = ctx.CollaboratorsInviteHandler.promises
+        expect(revokeInvite.args).to.deep.equal([
+          [ctx.projectId, 'older-1'],
+          [ctx.projectId, 'older-2'],
+        ])
+      })
+
+      it('should not remove other invites when email is missing', async function (ctx) {
+        ctx.email = undefined
+        await ctx.call()
+        expect(ctx.ProjectInvite.find).not.to.have.been.called
       })
 
       it('should have called ProjectInvite.save', async function (ctx) {

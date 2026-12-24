@@ -12,6 +12,7 @@ import { expressify, promiseMapWithLimit } from '@overleaf/promise-utils'
 import SessionManager from '../../../../app/src/Features/Authentication/SessionManager.mjs'
 import UserRegistrationHandler from '../../../../app/src/Features/User/UserRegistrationHandler.mjs'
 import EmailHandler from '../../../../app/src/Features/Email/EmailHandler.mjs'
+import EmailHelper from '../../../../app/src/Features/Helpers/EmailHelper.mjs'
 import OneTimeTokenHandler from '../../../../app/src/Features/Security/OneTimeTokenHandler.mjs'
 import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
 import UserUpdater from '../../../../app/src/Features/User/UserUpdater.mjs'
@@ -25,7 +26,7 @@ import OwnershipTransferHandler from '../../../../app/src/Features/Collaborators
 import HttpErrorHandler from '../../../../app/src/Features/Errors/HttpErrorHandler.mjs'
 import ErrorController from '../../../../app/src/Features/Errors/ErrorController.mjs'
 import Errors, { OError } from '../../../../app/src/Features/Errors/Errors.js'
-import { db } from '../../../../app/src/infrastructure/mongodb.mjs'
+import { db, ObjectId } from '../../../../app/src/infrastructure/mongodb.mjs'
 
 const __dirname = Path.dirname(fileURLToPath(import.meta.url))
 
@@ -141,7 +142,7 @@ async function registerNewUser(req, res, next) {
       .reverse()
       .join('')
     const update = {
-      $set: { isAdmin, emails: [{ email, reversedHostname, confirmedAt: Date.now() }] },
+      $set: { isAdmin, emails: [{ email: user.email, reversedHostname, confirmedAt: new Date() }] },
     }
     if (isExternal) {
       update.$unset = { hashedPassword: "" }
@@ -165,7 +166,7 @@ async function registerNewUser(req, res, next) {
 
   const authMethods = isExternal ? [] : ['local']
   const { id, first_name, last_name, signUpDate } = user
-  const newUser = { id, email, firstName: first_name, lastName: last_name, isAdmin, signUpDate, inactive: true, deleted: false, authMethods }
+  const newUser = { id, email: user.email, firstName: first_name, lastName: last_name, isAdmin, signUpDate, inactive: true, deleted: false, authMethods }
   res.json({ user: newUser, emailIsNotSent })
 }
 
@@ -289,12 +290,13 @@ function _sortAndPaginate(users, sort, page) {
   }
 
   const LAST = '\uffff'
+  const nameKey = value => (value?.trim() ? value : LAST)
   const sortedUsers =
     sort.by === 'name'
       ? [...users].sort((a, b) =>
-          (a.lastName ?? LAST).localeCompare(b.lastName ?? LAST, undefined, { sensitivity: 'base' }) ||
-          (a.firstName ?? LAST).localeCompare(b.firstName ?? LAST, undefined, { sensitivity: 'base' }) ||
-          (a.email ?? LAST).localeCompare(b.email ?? LAST, undefined, { sensitivity: 'base' })
+          nameKey(a.lastName).localeCompare(nameKey(b.lastName), undefined, { sensitivity: 'base' }) ||
+          nameKey(a.firstName).localeCompare(nameKey(b.firstName), undefined, { sensitivity: 'base' }) ||
+          nameKey(a.email).localeCompare(nameKey(b.email), undefined, { sensitivity: 'base' })
         )
       : _.orderBy(
           users,
@@ -305,6 +307,7 @@ function _sortAndPaginate(users, sort, page) {
           }],
           [sort.order || 'desc']
         )
+  if (sort.by === 'name' && sort.order === 'desc') sortedUsers.reverse()
   return sortedUsers
 }
 
@@ -341,12 +344,15 @@ function _formatUserInfo(user, maxDate) {
 }
 
 function _matchesFilters(user, filters) {
-  if (
-    filters.search?.length &&
-    user.email.toLowerCase().indexOf(filters.search.toLowerCase()) === -1 &&
-    user.firstName?.toLowerCase().indexOf(filters.search.toLowerCase()) === -1 &&
-    user.lastName?.toLowerCase().indexOf(filters.search.toLowerCase()) === -1
-  ) { return false }
+  const search = filters.search?.trim().toLowerCase()
+  if (search) {
+    // someone without a name yet is found by their address only
+    const fullName = [user.firstName, user.lastName].filter(Boolean).join(' ')
+    const found = [user.email, fullName].some(text =>
+      text?.toLowerCase().includes(search)
+    )
+    if (!found) return false
+  }
   // Deleted users only match the 'deleted' filter
   if (user.deleted) return Boolean(filters.deleted)
   if (filters.all) return true
@@ -372,7 +378,7 @@ function _hasActiveFilter(filters) {
     filters.saml ||
     filters.oidc ||
     filters.ldap ||
-    filters.search?.length
+    filters.search?.trim().length
   )
 }
 
@@ -383,8 +389,12 @@ async function deleteUser(req, res, next) {
 
   logger.debug({ deleterUserId, userId }, 'admin is trying to delete user account')
 
+  let transferredProjects = []
   if (toUserId) {
     try {
+      transferredProjects = await db.projects
+        .find({ owner_ref: new ObjectId(userId) }, { projection: { _id: 1 } })
+        .toArray()
       await OwnershipTransferHandler.promises.transferAllProjectsToUser({
         fromUserId: userId,
         toUserId,
@@ -404,16 +414,22 @@ async function deleteUser(req, res, next) {
       skipEmail: !sendEmail,
     })
   } catch (err) {
-    logger.warn({ deleterUser, userId }, err.message)
-    if (toUserId) {
-      try { // failed to delete user, try to transfer all projects back
-        await OwnershipTransferHandler.promises.transferAllProjectsToUser({
-          toUserId,
-          fromUserId: userId,
-          ipAddress: '0.0.0.0',
-        })
+    logger.warn({ deleterUserId, userId }, err.message)
+    // The account is still there: give its projects back. Only these, since the
+    // new owner has projects of their own.
+    for (const { _id: projectId } of transferredProjects) {
+      try {
+        await OwnershipTransferHandler.promises.transferOwnership(
+          projectId,
+          userId,
+          {
+            allowTransferToNonCollaborators: true,
+            skipEmails: true,
+            ipAddress: '0.0.0.0',
+          }
+        )
       } catch (e) {
-        logger.warn({ toUserId, userId }, 'Failed to transfer the projects ownership back: ' + e.message)
+        logger.warn({ projectId, toUserId, userId }, 'Failed to transfer the project ownership back: ' + e.message)
       }
     }
     const message = 'Something went wrong. Does the account still exist?'
@@ -435,7 +451,7 @@ async function purgeDeletedUser(req, res, next) {
   try {
     await UserDeleter.promises.expireDeletedUser(userId)
   } catch (err) {
-    logger.warn({ restorerId, userId }, err.message)
+    logger.warn({ deleterUserId, userId }, err.message)
     const message = 'Something went wrong. The user is already deleted?'
     return HttpErrorHandler.unprocessableEntity(req, res, message)
   }
@@ -551,7 +567,7 @@ async function updateUser(req, res, next) {
   let emailIsUpdated = false
   const newEmail = updatesInput.email?.trim().toLowerCase()
   if (newEmail != null && newEmail !== user.email) { // email is updated
-    if (newEmail.indexOf('@') === -1) {
+    if (EmailHelper.parseEmail(newEmail) == null) {
       const message = req.i18n.translate('email_address_is_invalid')
       return HttpErrorHandler.unprocessableEntity(req, res, message)
     }

@@ -77,6 +77,33 @@ describe('TagsHandler', function () {
         )
         expect(resultTag.name).to.equal(ctx.tag.name)
       })
+
+      it('should trim outer spaces before truncating and drop trailing space at the cut', async function (ctx) {
+        const fifty = 'a'.repeat(50)
+        ctx.TagMock.expects('create')
+          .withArgs({ ...ctx.tag, name: fifty })
+          .once()
+          .resolves({ ...ctx.tag, name: fifty })
+        await ctx.TagsHandler.promises.createTag(
+          ctx.tag.user_id,
+          `   ${fifty}`,
+          ctx.tag.color,
+          { truncate: true }
+        )
+
+        const fortyNine = 'a'.repeat(49)
+        ctx.TagMock.expects('create')
+          .withArgs({ ...ctx.tag, name: fortyNine })
+          .once()
+          .resolves({ ...ctx.tag, name: fortyNine })
+        await ctx.TagsHandler.promises.createTag(
+          ctx.tag.user_id,
+          `${fortyNine} b`,
+          ctx.tag.color,
+          { truncate: true }
+        )
+        ctx.TagMock.verify()
+      })
     })
 
     describe('when tag is too long', function () {
@@ -96,6 +123,16 @@ describe('TagsHandler', function () {
         expect(error).to.exist
         expect(error).to.have.property('message', 'Exceeded max tag length')
       })
+    })
+
+    it('drops spaces around the name', async function (ctx) {
+      ctx.TagMock.expects('create').withArgs(ctx.tag).once().resolves(ctx.tag)
+      await ctx.TagsHandler.promises.createTag(
+        ctx.tag.user_id,
+        `  ${ctx.tag.name} `,
+        ctx.tag.color
+      )
+      ctx.TagMock.verify()
     })
 
     describe('when insert has duplicate key error error', function () {
@@ -183,6 +220,40 @@ describe('TagsHandler', function () {
         expect(error).to.exist
         expect(error.name).to.equal('DuplicateNameError')
       })
+    })
+  })
+
+  describe('names that cannot be used', function () {
+    const LONG = 'x'.repeat(51)
+
+    for (const [what, name] of [
+      ['too long', LONG],
+      ['only spaces', '   '],
+    ]) {
+      it(`answers with a user error when the name is ${what}`, async function (ctx) {
+        const { createTag, renameTag, editTag } = ctx.TagsHandler.promises
+        for (const attempt of [
+          () => createTag(ctx.userId, name),
+          () => renameTag(ctx.userId, ctx.tagId, name),
+          () => editTag(ctx.userId, ctx.tagId, name),
+        ]) {
+          const error = await attempt().catch(err => err)
+          expect(error?.constructor.name).to.equal('InvalidError')
+        }
+      })
+    }
+
+    it('answers with a user error when another tag has the name', async function (ctx) {
+      const duplicate = Object.assign(new Error('Duplicate'), { code: 11000 })
+      ctx.TagMock.expects('updateOne').twice().rejects(duplicate)
+      const { renameTag, editTag } = ctx.TagsHandler.promises
+      for (const attempt of [
+        () => renameTag(ctx.userId, ctx.tagId, 'taken'),
+        () => editTag(ctx.userId, ctx.tagId, 'taken'),
+      ]) {
+        const error = await attempt().catch(err => err)
+        expect(error?.constructor.name).to.equal('DuplicateNameError')
+      }
     })
   })
 

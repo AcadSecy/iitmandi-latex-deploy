@@ -11,7 +11,7 @@ export type TransferOwnershipOptions = {
 
 export function getProjects( 
   params: { 
-    userId: string, 
+    userId: string | null,
     by: Sort['by']
     order: Sort['order']
   }): Promise<GetProjectsResponseBody> {

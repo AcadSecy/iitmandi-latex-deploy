@@ -120,6 +120,13 @@ describe('DocumentHelper', function () {
       )
     })
 
+    it('should accept the documentstyle of old documents', function (ctx) {
+      const document = ['% 1993', '\\documentstyle[12pt]{article}']
+      expect(ctx.DocumentHelper.contentHasDocumentclass(document)).to.equal(
+        true
+      )
+    })
+
     it('should not allow non-whitespace before the documentclass', function (ctx) {
       const document = [
         '% line',

@@ -243,7 +243,7 @@ export class ConnectionManager extends EventTarget {
   }
 
   private onConnectError() {
-    if (this.connectionAttempt === null) return // ignore errors once connected.
+    if (this.connectionAttempt === null || this.state.forceDisconnected) return // ignore errors once connected or force-disconnected.
     if (this.connectionAttempt++ < MAX_RETRY_CONNECT) {
       this.clearConnectRetryTimeout()
       this.connectRetryTimeout = window.setTimeout(
@@ -327,6 +327,7 @@ export class ConnectionManager extends EventTarget {
     delay: number,
     error: ConnectionError = 'maintenance'
   ) {
+    this.connectionAttempt = null
     window.clearInterval(this.idleDisconnectInterval)
     window.clearTimeout(this.reconnectCountdownInterval)
     this.clearConnectRetryTimeout()
