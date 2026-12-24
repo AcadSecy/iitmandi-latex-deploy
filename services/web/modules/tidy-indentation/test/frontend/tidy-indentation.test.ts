@@ -154,6 +154,53 @@ describe('tidyIndentation', function () {
     })
   })
 
+  it('reads environments defined over several lines', function () {
+    const definitions = [
+      '\\NewDocumentEnvironment{note}{O{} m} % #1 options, {not a group',
+      '{\\begin{quote}#2}',
+      '{\\end{quote}}',
+      '\\newenvironment{shell}[1][]',
+      '{\\VerbatimEnvironment',
+      '\\begin{Verbatim}[#1]}',
+      '{\\end{Verbatim}}',
+    ]
+    const text = [
+      ...definitions,
+      '\\begin{note}{A}',
+      'x',
+      '\\end{note}',
+      '\\begin{shell}',
+      ' $ ls',
+      '\\end{shell}',
+    ]
+    const after = tidy(text.join('\n')).split('\n')
+    expect(after.map(line => line.trim())).to.deep.equal(
+      text.map(line => line.trim())
+    )
+    expect(after[8]).to.equal('    x')
+    // verbatim text stays as it is
+    expect(after[11]).to.equal(' $ ls')
+  })
+
+  it('is not stopped by braces in text that LaTeX does not read', function () {
+    const code = [
+      '\\lstnewenvironment{py}{}{}',
+      '\\begin{py}',
+      '  d = {"a": 1  # $',
+      '\\end{py}',
+      '\\iffalse { \\fi',
+      '\\begin{quote}',
+    ]
+    expect(tidy([...code, 'x', '\\end{quote}'].join('\n'))).to.equal(
+      [...code, '    x', '\\end{quote}'].join('\n')
+    )
+  })
+
+  it('reads text in maths and maths in it', function () {
+    const text = '$a \\mbox{ for $b$ and }$\n\\begin{quote}\nx\n\\end{quote}'
+    expect(tidy(text)).to.include('\n    x\n')
+  })
+
   it('tidies a file where the parser misses arguments it expected', function () {
     expect(
       tidy('\\begin{center}\n\\setlength\\parskip{6pt}\n\\end{center}')
