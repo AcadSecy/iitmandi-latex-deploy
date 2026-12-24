@@ -373,6 +373,118 @@ describe('DocumentUpdaterHandler', function () {
         ).to.be.rejected
       })
     })
+
+    describe('with baseLines', function () {
+      it('should forward baseLines', async function (ctx) {
+        const baseLines = ['नमस्ते']
+        ctx.docUpdaterMock
+          .post(`/project/${ctx.project_id}/doc/${ctx.doc_id}`, {
+            lines: ctx.lines,
+            source: ctx.source,
+            user_id: ctx.user_id,
+            trackChanges: false,
+            baseLines,
+          })
+          .reply(204)
+
+        await ctx.handler.promises.setDocument(
+          ctx.project_id,
+          ctx.doc_id,
+          ctx.user_id,
+          ctx.lines,
+          ctx.source,
+          false,
+          baseLines
+        )
+        expect(ctx.docUpdaterMock.isDone()).to.be.true
+      })
+
+      it('should retry without baseLines when document updater returns 413', async function (ctx) {
+        const baseLines = ['नमस्ते']
+        ctx.docUpdaterMock
+          .post(`/project/${ctx.project_id}/doc/${ctx.doc_id}`, {
+            lines: ctx.lines,
+            source: ctx.source,
+            user_id: ctx.user_id,
+            trackChanges: false,
+            baseLines,
+          })
+          .reply(413, 'Payload Too Large')
+          .post(`/project/${ctx.project_id}/doc/${ctx.doc_id}`, body => {
+            return (
+              !('baseLines' in body) &&
+              body.source === ctx.source &&
+              body.user_id === ctx.user_id &&
+              body.trackChanges === false
+            )
+          })
+          .reply(200, { rev: '123' })
+
+        const result = await ctx.handler.promises.setDocument(
+          ctx.project_id,
+          ctx.doc_id,
+          ctx.user_id,
+          ctx.lines,
+          ctx.source,
+          false,
+          baseLines
+        )
+        expect(result).to.deep.equal({ rev: '123', modified: undefined })
+        expect(ctx.docUpdaterMock.isDone()).to.be.true
+      })
+
+      it('should not retry when 413 occurs without baseLines', async function (ctx) {
+        ctx.docUpdaterMock
+          .post(`/project/${ctx.project_id}/doc/${ctx.doc_id}`, {
+            lines: ctx.lines,
+            source: ctx.source,
+            user_id: ctx.user_id,
+            trackChanges: false,
+          })
+          .reply(413, 'Payload Too Large')
+
+        await expect(
+          ctx.handler.promises.setDocument(
+            ctx.project_id,
+            ctx.doc_id,
+            ctx.user_id,
+            ctx.lines,
+            ctx.source
+          )
+        ).to.be.rejected
+        expect(ctx.docUpdaterMock.isDone()).to.be.true
+      })
+
+      it('should reject when retrying without baseLines also returns 413', async function (ctx) {
+        const baseLines = ['नमस्ते']
+        ctx.docUpdaterMock
+          .post(`/project/${ctx.project_id}/doc/${ctx.doc_id}`, {
+            lines: ctx.lines,
+            source: ctx.source,
+            user_id: ctx.user_id,
+            trackChanges: false,
+            baseLines,
+          })
+          .reply(413, 'Payload Too Large')
+          .post(`/project/${ctx.project_id}/doc/${ctx.doc_id}`, body => {
+            return !('baseLines' in body)
+          })
+          .reply(413, 'Payload Too Large')
+
+        await expect(
+          ctx.handler.promises.setDocument(
+            ctx.project_id,
+            ctx.doc_id,
+            ctx.user_id,
+            ctx.lines,
+            ctx.source,
+            false,
+            baseLines
+          )
+        ).to.be.rejected
+        expect(ctx.docUpdaterMock.isDone()).to.be.true
+      })
+    })
   })
 
   describe('getComment', function () {

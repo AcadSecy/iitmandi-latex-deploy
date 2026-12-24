@@ -43,6 +43,8 @@ describe('GitBridgeHandler.pushUpdate', function () {
     // what somebody else does while the files are downloaded
     ctx.meanwhile = () => {}
     ctx.postbacks = []
+    ctx.versionCalls = 0
+    ctx.snapshotCalls = 0
 
     vi.doMock('@overleaf/settings', () => ({
       default: {
@@ -57,19 +59,32 @@ describe('GitBridgeHandler.pushUpdate', function () {
           return {}
         }
         if (url === `${HISTORY}/project/p1/version`) {
+          ctx.versionCalls++
           ctx.versions[ctx.version] ??= ctx.snapshot()
           return { version: ctx.version }
         }
+        ctx.snapshotCalls++
         return ctx.versions[url.split('/').pop()]
       },
-      fetchString: async url =>
-        ctx.texts[decodeURIComponent(url).split('/').pop()],
       fetchStream: async url => {
+        if (url.startsWith(`${HISTORY}/`)) {
+          const value = ctx.texts[decodeURIComponent(url).split('/').pop()]
+          return Readable.from([Buffer.from(value)])
+        }
         if (ctx.downloads[url] == null) throw new Error('download failed')
         ctx.meanwhile()
         return Readable.from([ctx.downloads[url]])
       },
     }))
+    ctx.flushProjectToMongo = vi.fn(async () => {})
+    vi.doMock(
+      path.join(APP, 'Features/DocumentUpdater/DocumentUpdaterHandler.mjs'),
+      () => ({
+        default: {
+          promises: { flushProjectToMongo: ctx.flushProjectToMongo },
+        },
+      })
+    )
     ctx.getAllEntities = vi.fn(async () => ({
       docs: Object.keys(ctx.project).map(name => ({ path: '/' + name })),
       files: [],
@@ -241,5 +256,104 @@ describe('GitBridgeHandler.pushUpdate', function () {
     })
     await ctx.push({ 'main.tex': 'Main\r\ntwo\r\n', 'notes.tex': undefined })
     expect(ctx.postbacks).to.deep.equal([{ code: 'upToDate', latestVerId: 6 }])
+  })
+
+  it('keeps a file deleted by the push when somebody edited it since baseVersion (even unflushed)', async function (ctx) {
+    ctx.flushProjectToMongo.mockImplementation(async () => {
+      ctx.project['notes.tex'] = 'Notes edited'
+      ctx.version++
+    })
+    await ctx.push({ 'main.tex': 'Main two' })
+    expect(ctx.flushProjectToMongo).toHaveBeenCalledExactlyOnceWith('p1')
+    expect(ctx.UpdateMerger.deleteUpdate).not.toHaveBeenCalled()
+    expect(ctx.project['notes.tex']).to.equal('Notes edited')
+    expect(ctx.project['main.tex']).to.equal('Main two')
+    expect(ctx.postbacks).to.deep.equal([{ code: 'upToDate', latestVerId: 6 }])
+  })
+
+  it('keeps a file deleted by the push when that deletion is the only change', async function (ctx) {
+    ctx.project['notes.tex'] = 'Notes edited'
+    ctx.version++
+    await ctx.push({ 'main.tex': undefined })
+    expect(ctx.UpdateMerger.deleteUpdate).not.toHaveBeenCalled()
+    expect(ctx.UpdateMerger.mergeUpdate).not.toHaveBeenCalled()
+    expect(ctx.project['notes.tex']).to.equal('Notes edited')
+    expect(ctx.postbacks).to.deep.equal([{ code: 'upToDate', latestVerId: 5 }])
+  })
+
+  it('keeps a folder when replacing it with a file and a file inside was edited since baseVersion', async function (ctx) {
+    ctx.folders.push('/part')
+    ctx.project['part/old.tex'] = 'Old'
+    ctx.versions[5] = ctx.snapshot()
+    ctx.texts['part/old.tex'] = 'Old'
+    ctx.meanwhile = () => {
+      ctx.project['part/old.tex'] = 'Old edited'
+      ctx.version++
+    }
+    await ctx.push({
+      'main.tex': undefined,
+      'notes.tex': undefined,
+      part: 'x',
+    })
+    expect(ctx.UpdateMerger.deleteUpdate).not.toHaveBeenCalled()
+    expect(ctx.UpdateMerger.mergeUpdate).not.toHaveBeenCalled()
+    expect(ctx.project['part/old.tex']).to.equal('Old edited')
+    expect(ctx.project.part).to.equal(undefined)
+    expect(ctx.postbacks).to.deep.equal([{ code: 'upToDate', latestVerId: 5 }])
+  })
+
+  it('skips deleting a file already deleted elsewhere and removes the now-empty folder', async function (ctx) {
+    ctx.folders.push('/part')
+    ctx.project['part/old.tex'] = 'Old'
+    ctx.versions[5] = ctx.snapshot()
+    ctx.texts['part/old.tex'] = 'Old'
+    ctx.flushProjectToMongo.mockImplementation(async () => {
+      delete ctx.project['part/old.tex']
+      ctx.version++
+    })
+    await ctx.push({
+      'main.tex': undefined,
+      'notes.tex': undefined,
+      part: 'x',
+    })
+    expect(
+      ctx.UpdateMerger.deleteUpdate.mock.calls.map(c => c[2])
+    ).to.deep.equal(['/part'])
+    expect(ctx.project.part).to.equal('x')
+  })
+
+  it('does not flush or read an extra snapshot when the push deletes nothing', async function (ctx) {
+    await ctx.push({
+      'main.tex': 'Main two',
+      'notes.tex': undefined,
+      'new.tex': 'New',
+    })
+    expect(ctx.flushProjectToMongo).not.toHaveBeenCalled()
+    expect(ctx.versionCalls).to.equal(1)
+    expect(ctx.snapshotCalls).to.equal(2)
+  })
+
+  it('does not pass invalid UTF-8 bytes as baseText when a file became a doc', async function (ctx) {
+    ctx.texts['main.tex'] = Buffer.from([0xff, 0xfe, 0x41])
+    await ctx.push({ 'main.tex': 'Main two', 'notes.tex': undefined })
+    expect(ctx.updates).to.deep.equal([{ name: '/main.tex', baseText: '' }])
+  })
+
+  it('preserves a leading UTF-8 BOM and Hindi text in baseText', async function (ctx) {
+    ctx.texts['main.tex'] = Buffer.from('\uFEFFनमस्ते\n', 'utf8')
+    await ctx.push({ 'main.tex': 'नमस्ते दुनिया', 'notes.tex': undefined })
+    expect(ctx.updates).to.deep.equal([
+      { name: '/main.tex', baseText: '\uFEFFनमस्ते\n' },
+    ])
+  })
+
+  it('reuses the base snapshot when version did not advance during deletion check', async function (ctx) {
+    await ctx.push({ 'main.tex': 'Main two' })
+    expect(ctx.flushProjectToMongo).toHaveBeenCalledExactlyOnceWith('p1')
+    expect(ctx.UpdateMerger.deleteUpdate.mock.calls.map(c => c[2])).to.deep.equal([
+      '/notes.tex',
+    ])
+    expect(ctx.versionCalls).to.equal(2)
+    expect(ctx.snapshotCalls).to.equal(2)
   })
 })

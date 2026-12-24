@@ -160,8 +160,9 @@ module.exports = {
   },
 
   max_doc_length: 2 * 1024 * 1024, // 2mb
+  // Allow lines + baseLines of a max_doc_length document with 3-byte UTF-8 text (e.g. Hindi): ~12 MiB plus JSON overhead.
   maxJsonRequestSize:
-    parseInt(process.env.MAX_JSON_REQUEST_SIZE, 10) || 8 * 1024 * 1024,
+    parseInt(process.env.MAX_JSON_REQUEST_SIZE, 10) || 16 * 1024 * 1024,
 
   dispatcherCount: parseInt(process.env.DISPATCHER_COUNT || 10, 10),
 
