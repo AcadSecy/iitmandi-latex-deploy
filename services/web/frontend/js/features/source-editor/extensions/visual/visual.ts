@@ -13,6 +13,7 @@ import importOverleafModules from '../../../../../macros/import-overleaf-module.
 import { EditorView, ViewPlugin } from '@codemirror/view'
 import { visualKeymap } from './visual-keymap'
 import { mousedown, mouseDownEffect } from './selection'
+import { clickOutOfWidget } from './click-out-of-widget'
 import { forceParsing, syntaxTree } from '@codemirror/language'
 import { hasLanguageLoadedEffect } from '../language'
 import { restoreScrollPosition } from '../scroll-position'
@@ -191,6 +192,7 @@ const sharedVisualExtensions = () => [
   visualTheme,
   visualHighlightStyle,
   mousedown,
+  clickOutOfWidget,
   scrollJumpAdjuster,
   showContentWhenParsed,
   EditorView.contentAttributes.of({ 'aria-label': 'Visual Editor editing' }),

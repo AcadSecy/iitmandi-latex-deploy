@@ -65,6 +65,7 @@ import { parseTheoremArguments } from '../../utils/tree-operations/theorems'
 import { IndicatorWidget } from './visual-widgets/indicator'
 import { TabularWidget } from './visual-widgets/tabular'
 import { nextSnippetField, pickedCompletion } from '@codemirror/autocomplete'
+import { currentAtomicRanges } from './current-atomic-ranges'
 import { skipPreambleWithCursor } from './skip-preamble-cursor'
 import { TableRenderingErrorWidget } from './visual-widgets/table-rendering-error'
 import { GraphicsWidget } from './visual-widgets/graphics'
@@ -1307,6 +1308,12 @@ export const atomicDecorations: Extension = [
           preamble,
           previousTree: tree,
         }
+      } else if (tr.docChanged) {
+        // somebody else changed the text while the mouse is making a selection
+        value = {
+          ...value,
+          decorations: value.decorations.map(tr.changes),
+        }
       }
 
       return value
@@ -1314,7 +1321,7 @@ export const atomicDecorations: Extension = [
     provide(field) {
       return [
         EditorView.decorations.from(field, field => field.decorations),
-        EditorView.atomicRanges.from(field, value => () => value.decorations),
+        currentAtomicRanges(view => view.state.field(field).decorations),
         ViewPlugin.define(view => {
           return {
             update(update) {
