@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 READER = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../pandoc/export.lua')
@@ -30,8 +31,8 @@ REFERENCES = r"""
 CASES = []
 
 
-def case(name, body, want, unwanted=None, pre='', cls='article', code=0):
-    CASES.append((name, body, want, unwanted, pre, cls, code))
+def case(name, body, want, unwanted=None, pre='', cls='article', code=0, xml=None):
+    CASES.append((name, body, want, unwanted, pre, cls, code, xml))
 
 
 case('title, author and date', r'\title{My T}\author{A \and B}\date{1 May}\maketitle Hi', r'Hi')
@@ -181,6 +182,34 @@ case(
     r'Both',
 )
 case('multirow', r'\begin{tabular}{ll}\multirow{2}{*}{M}&1\\&2\end{tabular}', r'M')
+case(
+    'numbers in columns that are centred',
+    r'\begin{tabular}{|>{\centering\arraybackslash}p{3cm}|>{\raggedleft\arraybackslash}m{3cm}|}\hline '
+    r'15\textsuperscript{th} May&39\\\hline 16 June&40\\\hline\end{tabular}',
+    r'15\^th\^[\s\S]*39[\s\S]*16[\s\S]*40',
+    pre=r'\usepackage{array}',
+)
+case(
+    'joined cells in columns that are centred',
+    r'\begin{tabular}{>{\centering\arraybackslash}p{3cm}l}\multirow{2}{=}{Both terms}&1\\&2\\'
+    r'\multicolumn{2}{>{\centering\arraybackslash}p{5cm}}{17 credits}\\\centering \multirow{2}{*}{Last}&3\\&4\end{tabular}',
+    r'Both[\s\S]*17[\s\S]*Last',
+    pre=r'\usepackage{array}',
+)
+case(
+    'numbers after commands without an argument',
+    r'\noindent 15 people. \bigskip 16 rooms. \newpage 17 beds.\pagebreak[3] 18 chairs. {\centering 19 desks\par}'
+    r'\quad 20 lamps, \noindent -5 degrees, \noindent 2026.',
+    r'15[\s\S]*16[\s\S]*17[\s\S]*18[\s\S]*19[\s\S]*20[\s\S]*-5[\s\S]*2026',
+)
+case('a number that belongs to its command', r'\parindent 15pt\vspace{16pt}\kern 17pt The end $\frac 12 \quad 34$', r'The end \$\\frac\{1\}\{2\}', '15|16|17')
+case(
+    'lines of a table in a PDF that is made a Word file',
+    r'\begin{tabular}{|p{0.3\linewidth}|p{0.3\linewidth}|}\hline\ruledtable{lc}{}15 May&One\\\hline 16 May&Two\\\hline\end{tabular}',
+    r'15 May +One[\s\S]*16 May +Two',
+    'uledtable|RULED',
+    xml=r'<w:tblBorders>[\s\S]*w:insideV[\s\S]*15 May[\s\S]*w:jc w:val="center"[\s\S]*One',
+)
 case(
     'siunitx columns',
     r'\begin{tabular}{l S[table-format=1.2] S}a&1.25&3\\b&2.50&4\end{tabular}',
@@ -461,7 +490,7 @@ def convert(folder, output, extra=()):
 
 
 def check(entry):
-    name, body, want, unwanted, pre, cls, code = entry
+    name, body, want, unwanted, pre, cls, code, xml = entry
     with tempfile.TemporaryDirectory(dir=WORK) as folder:
         for file in ('logo.png', 'plot.pdf', 'refs.bib'):
             shutil.copy(os.path.join(WORK, file), folder)
@@ -485,6 +514,11 @@ def check(entry):
             return name, 'missing /%s/ in: %s' % (want, text[:600])
         if unwanted and re.search(unwanted, text):
             return name, 'unwanted /%s/ in: %s' % (unwanted, text[:600])
+        if xml:
+            with zipfile.ZipFile(os.path.join(folder, 'out.docx')) as zf:
+                doc_xml = zf.read('word/document.xml').decode('utf-8')
+            if not re.search(xml, doc_xml):
+                return name, 'missing XML /%s/' % xml
         if not code:
             for output, extra in (
                 ('out.html', ['--mathml', '--standalone']),

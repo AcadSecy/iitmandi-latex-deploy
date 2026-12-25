@@ -20,6 +20,7 @@ local VERBATIM = { verbatim = true, ['verbatim*'] = true, Verbatim = true,
 local PICTURE_DPI = 200
 -- Paragraphs that mark a place in the text until it has been read
 local APPENDIX, REFERENCES = 'XXAPPENDIXXX', 'XXREFERENCESXX'
+local RULED = 'XXRULEDTABLEXX' -- in the first cell of a table with lines
 local MARK_APPENDIX = '\n\n' .. APPENDIX .. '\n\n'
 local MARK_REFERENCES = '\n\n' .. REFERENCES .. '\n\n'
 local DRAWING_SECONDS = 25 -- for all of them, of the 60 that an export has
@@ -245,14 +246,60 @@ local function simple_floats(tex)
   return tex
 end
 
+-- After a command that it does not know, pandoc takes a number for an argument
+-- and leaves it out: '\noindent 15 people' would lose the 15. These commands
+-- have no argument, and an empty group after them says so.
+local ALONE = {}
+for name in ([[
+  noindent indent centering raggedright raggedleft Centering RaggedRight RaggedLeft justifying arraybackslash
+  onehalfspacing doublespacing singlespacing selectfont normalfont mdseries upshape rmfamily sffamily ttfamily rm sf tt sc up
+  newpage clearpage cleardoublepage pagebreak nopagebreak linebreak nolinebreak allowbreak break nobreak goodbreak filbreak
+  newcolumn columnbreak onecolumn twocolumn balance FloatBarrier allowdisplaybreaks flushbottom raggedbottom samepage obeylines
+  smallskip medskip bigskip addlinespace quad qquad enspace enskip thinspace negthinspace space hrulefill dotfill
+  leavevmode null protect relax unskip ignorespaces phantomsection begingroup endgroup bgroup egroup sloppy fussy
+  frenchspacing nonfrenchspacing boldmath unboldmath displaystyle maketitle tableofcontents listoffigures listoftables printindex
+  frontmatter mainmatter backmatter linenumbers nolinenumbers LaTeXe checkmark degree texteuro texttrademark
+  textellipsis textendash textemdash textbar dag ddag lbrack rbrack
+]]):gmatch('%a+') do ALONE[name] = true end
+
+local function keep_numbers(tex)
+  local function close(name, options, space, number)
+    return ALONE[name] and '\\' .. name .. options .. '{}' .. space .. number or nil
+  end
+  return (tex:gsub('\\(%a+)(%*?)(%s*)([%d.%-])', close):gsub('\\(%a+)(%s*%[[^%[%]\n]*%])(%s*)([%d.%-])', close))
+end
+
+-- How the text of a column is set does not reach the Word file, and pandoc
+-- loses text that comes after it: a number, or a cell over several rows.
+local SIDES = { centering = '', raggedright = '', raggedleft = '', Centering = '', RaggedRight = '', RaggedLeft = '',
+  arraybackslash = '' }
+
+local function without_sides(columns)
+  columns = columns:gsub('>%s*(%b{})', function(before)
+    before = before:gsub('\\(%a+)%s*', SIDES)
+    return before:find('^{%s*}$') and '' or '>' .. before
+  end)
+  return columns
+end
+
+local function simple_cells(tex)
+  tex = tex:gsub('(\\multicolumn%s*%b{}%s*)(%b{})', function(start, columns) return start .. without_sides(columns) end)
+  for name in pairs(SIDES) do
+    tex = tex:gsub('\\' .. name .. '%s*(\\multi%a+%s*%b{})', '%1')
+  end
+  return tex
+end
+
 -- Pandoc does not see a table whose columns it does not know: those of siunitx,
 -- which line up decimal points, and those that the project defines itself.
 local function simple_columns(tex, own)
   tex = tex:gsub('\\makecell%s*%[?%a*%]?%s*(%b{})', function(cell)
     return cell:sub(2, -2):gsub('\\\\', ' ')
   end)
+  tex = simple_cells(tex)
   return (tex:gsub('(\\begin{(%a+)}%s*%[?%a*%]?%s*)(%b{})', function(start, name, columns)
     if name ~= 'tabular' and name ~= 'longtable' then return nil end
+    columns = without_sides(columns)
     local out, at = {}, 2
     while at < #columns do
       local letter = columns:sub(at, at)
@@ -571,6 +618,63 @@ local function add_numbers(doc, by_chapter, equations_by_section)
   end })
 end
 
+-- ------------------------------------------------------------- ruled tables
+
+-- Pandoc does not say that a table has lines, and Word then draws none. In a
+-- PDF that is made a Word file, \ruledtable{lcr}{} in the first cell marks a table
+-- with lines between all its cells, and says how its columns are set. Such a
+-- table is written here as Word's own XML, with the lines.
+local LINE = '<w:%s w:val="single" w:sz="4" w:space="0" w:color="auto"/>'
+local LINES = '<w:tblBorders>'
+for _, side in ipairs({ 'top', 'left', 'bottom', 'right', 'insideH', 'insideV' }) do
+  LINES = LINES .. LINE:format(side)
+end
+LINES = LINES .. '</w:tblBorders>'
+
+local function take_mark(element)
+  local sides
+  local without = element:walk({ Str = function(str)
+    local found = str.text:match(RULED .. '(%l*)X')
+    if not found then return nil end
+    sides = found
+    local rest = str.text:gsub(RULED .. '%l*X', '')
+    return rest == '' and {} or pandoc.Str(rest)
+  end })
+  if not sides then return nil end
+  for i, column in ipairs(without.colspecs) do
+    local side = ({ c = 'AlignCenter', r = 'AlignRight' })[sides:sub(i, i)]
+    if side then without.colspecs[i] = { side, column[2] } end
+  end
+  return without
+end
+
+local function with_lines(element)
+  local alone = true -- pictures, links and notes are in other parts of the file
+  local function outside() alone = false end
+  element:walk({ Image = outside, Link = outside, Note = outside })
+  if not alone then return element end
+  local done, xml = pcall(function()
+    local file = pandoc.write(pandoc.Pandoc({ element }), 'docx')
+    for _, entry in ipairs(pandoc.zip.Archive(file).entries) do
+      if entry.path == 'word/document.xml' then
+        return entry:contents():match('<w:body>(.-)<w:sectPr')
+      end
+    end
+  end)
+  if not done or not xml then return element end
+  local count
+  xml, count = xml:gsub('(<w:tblPr>.-)(<w:tblL)', function(before, after) return before .. LINES .. after end, 1)
+  return count == 1 and pandoc.RawBlock('openxml', xml) or element
+end
+
+local function draw_table_lines(doc)
+  return doc:walk({ Table = function(element)
+    local table_without = take_mark(element)
+    if not table_without then return nil end
+    return writes('docx') and with_lines(table_without) or table_without
+  end })
+end
+
 -- ---------------------------------------------------------------- references
 
 -- Pandoc writes (Lamport 1994) unless it is told otherwise. A project that
@@ -683,7 +787,8 @@ local function read_project(whole, options)
       tex = tex:gsub('\\frontmatter%f[%A](.-)\\mainmatter', function(front)
         return front:gsub('\\chapter%s*{', '\\chapter*{')
       end)
-      tex = simple_columns(simple_floats(unwrap(tex)), own_columns)
+      tex = simple_columns(simple_floats(unwrap(tex)), own_columns):gsub('\\ruledtable{(%l*)}{}', ' ' .. RULED .. '%1X')
+      tex = keep_numbers(tex)
       part.tex = before .. tex
     end
   end
@@ -738,7 +843,7 @@ local function read_project(whole, options)
     end
     doc.meta.bibliography, doc.meta.csl = nil, nil
   end
-  return doc
+  return draw_table_lines(doc)
 end
 
 function Reader(input, options)

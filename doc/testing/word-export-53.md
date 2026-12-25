@@ -42,6 +42,8 @@ file must hold. CI runs them in the compile image, with the limits of the sandbo
 | PDF and EPS figures | As pictures of 200 dpi |
 | TikZ, pgfplots, circuitikz | As pictures of 200 dpi. Before, they were left out without a word |
 | Tables in `\resizebox`, `siunitx` columns, columns defined in the project | As tables. Before, they were lost or came out as text |
+| Numbers after `\noindent`, `\newpage`, `\quad` and the like, and at the start of a cell in a centred `p{}` column | Kept. Before, pandoc took them for an argument and left them out |
+| Cells over several rows in such a column | Kept. Before, their text was lost |
 | `\cite` with BibTeX, biblatex or a list typed by hand | [1] or (Knuth 1984), after the style that the project uses, with the list of references |
 
 The eight templates of the Institute were exported too. Thesis, project report,
