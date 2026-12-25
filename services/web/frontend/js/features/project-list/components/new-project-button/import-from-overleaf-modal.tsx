@@ -13,6 +13,7 @@ import { useFeatureFlag } from '@/shared/context/split-test-context'
 import { maxUploadSizeInMB } from '@/shared/utils/upload-refusal'
 import getMeta from '@/utils/meta'
 import { ProjectZip } from '../../util/project-zips'
+import ExistingProjectsModal from './existing-projects-modal'
 import ImportProjectsModal from './import-projects-modal'
 
 const UploadProjectModal = lazy(() => import('./upload-project-modal'))
@@ -27,8 +28,9 @@ type ImportFromOverleafModalProps = {
 }
 
 // Explains how to download a project from overleaf.com as a .zip file, then
-// hands over to the Upload Zipped Project dialog, or to ImportProjectsModal
-// when the file is a download of several projects. Nothing is fetched from
+// hands over to the Upload Zipped Project dialog. When the file is a download
+// of several projects, ExistingProjectsModal asks about those the user already
+// has, and ImportProjectsModal imports the rest. Nothing is fetched from
 // Overleaf: the user downloads the file and uploads it here.
 function ImportFromOverleafModal({
   onHide,
@@ -41,10 +43,27 @@ function ImportFromOverleafModal({
     file: Blob
     zips: ProjectZip[]
   } | null>(null)
+  const [chosenZips, setChosenZips] = useState<ProjectZip[] | null>(null)
   const maxSize = maxUploadSizeInMB(getMeta('ol-ExposedSettings').maxUploadSize)
 
+  if (download && chosenZips) {
+    return (
+      <ImportProjectsModal
+        file={download.file}
+        zips={chosenZips}
+        onHide={onHide}
+      />
+    )
+  }
+
   if (download) {
-    return <ImportProjectsModal {...download} onHide={onHide} />
+    return (
+      <ExistingProjectsModal
+        zips={download.zips}
+        onHide={onHide}
+        onChoose={setChosenZips}
+      />
+    )
   }
 
   if (showUpload) {

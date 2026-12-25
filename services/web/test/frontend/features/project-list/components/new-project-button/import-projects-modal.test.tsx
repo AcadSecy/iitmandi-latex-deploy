@@ -7,9 +7,11 @@ import { SplitTestProvider } from '@/shared/context/split-test-context'
 import { UserSettingsProvider } from '@/shared/context/user-settings-context'
 import { location } from '@/shared/components/location'
 import getMeta from '@/utils/meta'
+import { Project } from '../../../../../../types/project/dashboard/api'
 import { buildZip, projectZip, zipFile } from '../../helpers/multi-project-zip'
 
 const UPLOAD_URL = '/project/new/upload'
+const PROJECTS_URL = '/api/project'
 const MB = 1024 * 1024
 
 type FakeRequest = {
@@ -26,12 +28,22 @@ type FakeXhr = {
 describe('importing a .zip file of several projects', function () {
   let maxUploadSize: number
   let reload: sinon.SinonStub
+  let existingProjects: Partial<Project>[]
 
   beforeEach(function () {
+    existingProjects = []
     maxUploadSize = getMeta('ol-ExposedSettings').maxUploadSize
     getMeta('ol-ExposedSettings').maxUploadSize = MB
     window.metaAttributesCache.set('ol-csrfToken', 'csrf-token')
     reload = sinon.stub(location, 'reload')
+    fetchMock.post(
+      PROJECTS_URL,
+      () => ({
+        totalSize: existingProjects.length,
+        projects: existingProjects,
+      }),
+      { name: 'projects' }
+    )
   })
 
   afterEach(function () {
@@ -101,6 +113,8 @@ describe('importing a .zip file of several projects', function () {
     ])
     const { options } = fetchMock.callHistory.calls(UPLOAD_URL)[0]
     expect(options.headers).to.include({ 'x-csrf-token': 'csrf-token' })
+    // Named as in the download, not after the title in the document
+    expect((options.body as FormData).get('keepName')).to.equal('true')
     expect(openProject).not.to.have.been.called
 
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
@@ -250,6 +264,123 @@ describe('importing a .zip file of several projects', function () {
 
     await screen.findByText('Created 2 of 2 projects.')
     expect(names).to.have.length(2)
+  })
+
+  describe('when some of the projects already exist', function () {
+    const downloadOf = async (...names: string[]) =>
+      zipFile(
+        await buildZip(
+          await Promise.all(
+            names.map(async name => ({
+              name: `${name}.zip`,
+              content: await projectZip(name),
+            }))
+          )
+        )
+      )
+    const existingProject = (id: string, name: string) => ({
+      id,
+      name,
+      archived: false,
+      trashed: false,
+    })
+    const skipBox = (name: string) =>
+      screen.getByRole<HTMLInputElement>('checkbox', { name })
+    const importButton = () =>
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Import' })
+
+    it('lists them before importing, and skips them unless asked not to', async function () {
+      existingProjects = [
+        existingProject('id-old', 'Thesis'),
+        existingProject('id-other', 'Slides'),
+      ]
+      const names = answerUploads(created('id-1'), created('id-2'))
+      await chooseFile(await downloadOf('Thesis', 'Paper', 'Résumé'))
+
+      await screen.findByText('Projects to import: 2 of 3')
+      expect(skipBox('Thesis').checked).to.equal(true)
+      expect(screen.getAllByRole('checkbox')).to.have.length(1)
+      expect(
+        screen
+          .getByRole('link', { name: 'Open Project: Thesis' })
+          .getAttribute('href')
+      ).to.equal('/project/id-old')
+      expect(names).to.have.length(0)
+
+      fireEvent.click(importButton())
+      await screen.findByText('Created 2 of 2 projects.')
+      expect(names).to.deep.equal(['Paper.zip', 'Résumé.zip'])
+    })
+
+    it('creates nothing when the same file is imported twice', async function () {
+      const file = await downloadOf('Thesis', 'Paper')
+      const names = answerUploads(created('id-1'), created('id-2'))
+      await chooseFile(file)
+      await screen.findByText('Created 2 of 2 projects.')
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+
+      existingProjects = names.map((name, index) =>
+        existingProject(`id-${index + 1}`, name.replace(/\.zip$/, ''))
+      )
+      const { onHide } = await chooseFile(file)
+      await screen.findByText('Projects to import: 0 of 2')
+      expect(importButton().disabled).to.equal(true)
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+      expect(onHide).to.have.been.calledOnce
+      expect(names).to.have.length(2)
+    })
+
+    it('imports a second copy of a project that is unticked', async function () {
+      existingProjects = [
+        existingProject('id-a', 'Thesis'),
+        existingProject('id-b', 'Paper'),
+      ]
+      const names = answerUploads(created('id-1'))
+      await chooseFile(await downloadOf('Thesis', 'Paper'))
+
+      await screen.findByText('Projects to import: 0 of 2')
+      fireEvent.click(skipBox('Paper'))
+      screen.getByText('Projects to import: 1 of 2')
+      expect(skipBox('Skip all of these').checked).to.equal(false)
+
+      fireEvent.click(importButton())
+      await screen.findByText('Created 1 of 1 projects.')
+      expect(names).to.deep.equal(['Paper.zip'])
+    })
+
+    it('can take all of them again, or skip them all', async function () {
+      existingProjects = [
+        existingProject('id-a', 'Thesis'),
+        existingProject('id-b', 'Paper'),
+      ]
+      await chooseFile(await downloadOf('Thesis', 'Paper', 'Slides'))
+
+      await screen.findByText('Projects to import: 1 of 3')
+      fireEvent.click(skipBox('Skip all of these'))
+      screen.getByText('Projects to import: 3 of 3')
+      expect(skipBox('Thesis').checked).to.equal(false)
+      fireEvent.click(skipBox('Skip all of these'))
+      screen.getByText('Projects to import: 1 of 3')
+      expect(skipBox('Thesis').checked).to.equal(true)
+    })
+
+    it('imports nothing while the list of projects cannot be read', async function () {
+      fetchMock.modifyRoute('projects', { response: 500 })
+      const names = answerUploads(created('id-1'))
+      await chooseFile(await downloadOf('Thesis'))
+
+      await screen.findByText(
+        'The projects you already have could not be checked.'
+      )
+      expect(names).to.have.length(0)
+
+      fetchMock.modifyRoute('projects', {
+        response: { totalSize: 0, projects: [] },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      await screen.findByText('Created 1 of 1 projects.')
+    })
   })
 
   describe('with the .zip file of a single project', function () {

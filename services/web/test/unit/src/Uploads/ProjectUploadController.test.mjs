@@ -192,7 +192,7 @@ describe('ProjectUploadController', function () {
       beforeEach(function (ctx) {
         ctx.ProjectUploadManager.createProjectFromZipArchive = sinon
           .stub()
-          .callsArgWith(3, null, ctx.project)
+          .callsArgWith(4, null, ctx.project)
         ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
       })
 
@@ -214,6 +214,18 @@ describe('ProjectUploadController', function () {
         ctx.ProjectUploadManager.createProjectFromZipArchive
           .calledWith(sinon.match.any, 'Lab report', sinon.match.any)
           .should.equal(true)
+      })
+
+      it('should name the project after its title, unless asked to keep the name', function (ctx) {
+        const { createProjectFromZipArchive } = ctx.ProjectUploadManager
+        expect(createProjectFromZipArchive.lastCall.args[3]).to.deep.equal({
+          keepName: false,
+        })
+        ctx.req.body.keepName = 'true'
+        ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+        expect(createProjectFromZipArchive.lastCall.args[3]).to.deep.equal({
+          keepName: true,
+        })
       })
 
       it('should create a project from the zip archive', function (ctx) {
@@ -244,7 +256,7 @@ describe('ProjectUploadController', function () {
       beforeEach(function (ctx) {
         ctx.ProjectUploadManager.createProjectFromZipArchive = sinon
           .stub()
-          .callsArgWith(3, new Error('Something went wrong'), ctx.project)
+          .callsArgWith(4, new Error('Something went wrong'), ctx.project)
         ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
       })
 
@@ -264,7 +276,7 @@ describe('ProjectUploadController', function () {
         ctx.ProjectUploadManager.createProjectFromZipArchive = sinon
           .stub()
           .callsArgWith(
-            3,
+            4,
             new ArchiveErrors.ZipContentsTooLargeError(),
             ctx.project
           )
@@ -304,7 +316,7 @@ describe('ProjectUploadController', function () {
         ctx.req.body.relativePath = 'null'
         ctx.ProjectUploadManager.createProjectFromZipArchive = sinon
           .stub()
-          .callsArgWith(3, null, ctx.project)
+          .callsArgWith(4, null, ctx.project)
         ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
         expect(ctx.res.body).to.deep.equal(
           JSON.stringify({
@@ -318,7 +330,7 @@ describe('ProjectUploadController', function () {
         ctx.req.body.relativePath = 'folder/main.tex'
         ctx.ProjectUploadManager.createProjectFromZipArchive = sinon
           .stub()
-          .callsArgWith(3, null, ctx.project)
+          .callsArgWith(4, null, ctx.project)
         ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
         expect(ctx.res.body).to.deep.equal(
           JSON.stringify({

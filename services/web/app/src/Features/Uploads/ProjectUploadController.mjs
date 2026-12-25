@@ -37,6 +37,8 @@ const uploadProjectSchema = z.object({
     name: z.string().nonempty(),
     type: uploadMetaTypeSchema,
     relativePath: zz.filepath().or(z.literal('')).optional(),
+    // name the project after the file, whatever title its document has
+    keepName: z.literal('true').optional(),
   }),
   file: zz.uploadedFile(),
 })
@@ -99,6 +101,7 @@ function uploadProject(req, res) {
     userId,
     name,
     path,
+    { keepName: body.keepName === 'true' },
     function (error, project) {
       fs.unlink(path, function () {})
       timer.done()
