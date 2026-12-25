@@ -10,24 +10,30 @@ dictionary that can be printed as JSON:
   author     runs
   paragraph  runs, continues (belongs to the paragraph before)
   item       label, bullet, depth, runs
-  equation   box, number, tex (may be None), text
+  equation   box, number, tex (may be None), text, lined (its '=' stands under that of the equation before)
   figure     box, caption (runs), label
-  table      box, rows (cells are runs), rules (rows with a line above), caption, label
+  table      box, rows (cells are runs), ruled (rows with a line above), caption, label,
+             joined (row, column, rows, columns, alignment of cells that differ from
+             their column), widths (of the columns, in shares of the table),
+             under (row, first and last column of a short line above that row)
   code       lines
   footnote   mark, runs
   reference  label, runs
   picture    box: shown as it is in the original, because it cannot be read
 
 A run is {"t": text} with the optional flags b, i, tt, sup, sub, or {"m": TeX}.
+{"t": " ", "br": 1} is the end of a line in the cell of a table.
 A part of a line that is shown as in the original has "cut": its box, with its
 width and how far it reaches below the line.
 """
 
+import difflib
 import math
 import re
 import unicodedata
 from collections import Counter
 
+import grids
 import maths
 from maths import NotReadable
 
@@ -72,6 +78,9 @@ class Row:
         self.tall = False  # has more than one main line: fractions, matrices
         self.words_cache = None
         self.zone = None
+        self.below = None  # the next line of its column
+        self.reach = self.x1  # how far the lines around it go
+        self.listed = False  # one of several lines that are each on their own
 
     @property
     def text(self):
@@ -548,7 +557,7 @@ def find_graphics(page, tables):
         kept.append(cluster)
     graphics = merge_boxes([*boxes, *kept], 5)
     graphics = [box for box in graphics if box[2] - box[0] >= 18 and box[3] - box[1] >= 14]
-    return grow_over_labels(page, graphics)
+    return grow_over_labels(page, graphics, tables)
 
 
 def is_text_box(page, cluster, members):
@@ -584,11 +593,12 @@ def is_single_column(page, box):
     return sum(1 for row in rows if len(row_pieces(row, body, 2.0)) == 1) > 0.75 * len(rows)
 
 
-def grow_over_labels(page, graphics):
+def grow_over_labels(page, graphics, tables=()):
     """Axis labels and the like stand just outside the drawing they belong to."""
     if not graphics:
         return []
     loose = [Atom(segment) for segment in segments([g for g in page.glyphs])]
+    loose = [atom for atom in loose if not any(overlap((atom.x0, atom.y0, atom.x1, atom.y1), table) > 0 for table in tables)]
     result = []
     for box in graphics:
         for _ in range(2):
@@ -742,9 +752,13 @@ def read_table(page, box, body):
         edges = [x0 - 2, *inner, x1 + 2]
         columns = [[a, b] for a, b in zip(edges, edges[1:])]
     else:
-        columns = table_columns(lines, body)
+        columns = common_columns(lines, body) or table_columns(lines, body)
     if not 2 <= len(columns) <= 14 or len(lines) > 80:
         return None
+    if not inner and len(lines) <= 80:
+        open_table = read_open_table(lines, columns, flat, box, body)
+        if open_table:
+            return open_table
     grid, tops = [], []
     levels = sorted({round(r[1], 0) for r in flat if r[2] - r[0] > 0.5 * (x1 - x0)})
     full_grid = bool(inner) and len(levels) >= 3
@@ -795,6 +809,191 @@ def read_table(page, box, body):
         alignment.append(align_of([(line, left, right) for cells in grid for line in cells[index]]))
     return {'rows': result, 'ruled': ruled, 'closed': any(level > lines[-1][0].base for level in levels), 'walls': bool(inner),
             'align': alignment}
+
+
+def read_grid(page, grid, body):
+    """The cells of a table that is ruled all over, joined ones included, or None when it is not one."""
+    held = [[] for _ in grid.cells]
+    for glyph in page.glyphs:
+        x, y = (glyph.x0 + glyph.x1) / 2, glyph.base - 0.3 * glyph.size
+        if not (grid.box[0] - 2 <= x <= grid.box[2] + 2 and grid.box[1] - 1 <= y <= grid.box[3] + 1):
+            continue
+        for index, cell in enumerate(grid.cells):
+            x0, y0, x1, y1 = cell[4]
+            if (x0 <= x or cell[1] == 0) and (x < x1 or cell[1] + cell[3] == grid.columns) and \
+                    (y0 <= y or cell[0] == 0) and (y < y1 or cell[0] + cell[2] == grid.rows):
+                held[index].append(glyph)
+                break
+    filled = [index for index, glyphs in enumerate(held) if any(g.c != ' ' for g in glyphs)]
+    if len(filled) < 2 or len({grid.cells[index][1] for index in filled}) < 2 and len(filled) < 4:
+        return None  # a drawing, or a box around text
+    if any(g.c == '\ufffd' for glyphs in held for g in glyphs):
+        return {}
+    texts = []
+    for (_, _, _, _, box), glyphs in zip(grid.cells, held):
+        inner = [r for r in page.rules if r[2] - r[0] >= r[3] - r[1] and inside(r, box) and r[1] > box[1] + 3 and r[3] < box[3] - 3 and
+                 r[2] - r[0] < 0.9 * (box[2] - box[0])]
+        texts.append(gather_rows(glyphs, inner) if any(g.c != ' ' for g in glyphs) else [])
+    # What is a row on paper may have no line above it
+    cuts = [cut_band(grid, texts, row) for row in range(grid.rows)]
+    starts = [0]
+    for places in cuts:
+        starts.append(starts[-1] + len(places) + 1)
+    rows = [[[] for _ in range(grid.columns)] for _ in range(starts[-1])]
+    joined, sides = [], [Counter() for _ in range(grid.columns)]
+    entries = []
+    for (row, column, high, wide, box), lines in zip(grid.cells, texts):
+        places = cuts[row] if high == 1 else []
+        parts = [[] for _ in range(len(places) + 1)]
+        for line in lines:
+            parts[sum(line.base > place for place in places)].append(line)
+        if len(lines) == 1 and places:
+            parts = [lines]  # one label for all of them
+        side = side_of(lines, box)
+        for number, part in enumerate(parts):
+            down = starts[row + high] - starts[row] if len(parts) == 1 else 1
+            entries.append((starts[row] + number, column, down, wide, side))
+            rows[starts[row] + number][column] = cell_runs(part, box)
+        if wide == 1 and lines:
+            sides[column][side] += len(parts)
+    align = [side.most_common(1)[0][0] if side else 'l' for side in sides]
+    for row, column, down, wide, side in entries:
+        if down > 1 or wide > 1 or rows[row][column] and side != align[column]:
+            joined.append([row, column, down, wide, side])
+    width = grid.across[-1] - grid.across[0]
+    return {'rows': rows, 'ruled': [start for start in starts[1:-1]], 'closed': True, 'walls': True, 'align': align, 'joined': joined,
+            'widths': [round((b - a) / width, 3) for a, b in zip(grid.across, grid.across[1:])]}
+
+
+def cut_band(grid, texts, row):
+    """Heights at which a ruled row holds several rows of text: every column goes on to a new line at them, before its line is full."""
+    several = [(cell[4], lines) for cell, lines in zip(grid.cells, texts) if cell[0] == row and cell[2] == 1 and len(lines) > 1]
+    if len(several) < 2:
+        return []
+    size = several[0][1][0].size
+    bases = [line.base for line in several[0][1]]
+    for _, lines in several:
+        if len(lines) != len(bases) or any(abs(line.base - base) > 0.45 * size for line, base in zip(lines, bases)):
+            return []
+    ends = [ends_early(above, below, box) for box, lines in several for above, below in zip(lines, lines[1:])]
+    if sum(ends) < 0.8 * len(ends):
+        return []
+    return [(above + 0.3 * (below - above)) for above, below in zip(bases, bases[1:])]
+
+
+def ends_early(above, below, box):
+    """Whether the first word of the line below would have fitted on the line above in a cell."""
+    words = below.words()
+    word = words[0][-1].x1 - words[0][0].x0 if words else 0
+    border = max(2.0, min(above.x0 - box[0], 8.0))
+    return box[2] - border - above.x1 > word + 0.5 * above.size
+
+
+def side_of(lines, box):
+    """How the lines of a cell stand in it: l, c or r."""
+    if not lines:
+        return 'l'
+    lefts, rights = [line.x0 - box[0] for line in lines], [box[2] - line.x1 for line in lines]
+    left, right = min(lefts), min(rights)
+    size = lines[0].size
+    if all(abs(a - b) < max(3.0, 0.35 * size) for a, b in zip(lefts, rights)) and max(lefts) > 0.9 * size:
+        return 'c'
+    if left > 1.5 * size and right < 1.2 * size and max(rights) - right < 1.5:
+        return 'r'
+    return 'l'
+
+
+def cell_runs(lines, box):
+    runs = []
+    for index, line in enumerate(lines):
+        more = row_runs(line)
+        if not index:
+            runs = more
+        elif ends_early(lines[index - 1], line, box) or line.tall or lines[index - 1].tall:
+            runs += [{'t': ' ', 'br': 1}, *more]
+        else:
+            join_lines(runs, more)
+    return tidy(runs)
+
+
+def common_columns(lines, body):
+    """The columns of the lines with the most cells, where several lines have as many: cells over several columns do not count."""
+    pieces = [row_pieces(line, body) for line in lines]
+    most = max(len(row) for row in pieces)
+    full = [line for line, row in zip(lines, pieces) if len(row) == most]
+    if most < 3 or len(full) < max(2, 0.3 * len(lines)):
+        return None
+    columns = table_columns(full, body)
+    return columns if len(columns) == most else None
+
+
+def read_open_table(lines, columns, flat, box, body):
+    """A table without lines down, some of whose cells go over several columns or rows, or None if it has none or is not clear."""
+    x0, y0, x1, y1 = box
+    wide = [rule for rule in flat if rule[2] - rule[0] > 0.9 * (x1 - x0)]
+    partial = [rule for rule in flat if rule not in wide and rule[2] - rule[0] > body and y0 + 2 < rule[1] < y1 - 2]
+    entries = []  # (line, first column, columns, piece)
+    for number, line in enumerate(lines):
+        pieces = row_pieces(line, body)
+        used = set()
+        for piece in pieces:
+            left, right = piece[0].x0, max(g.x1 for g in piece)
+            centre = (left + right) / 2
+            touching = [i for i, (a, b) in enumerate(columns) if min(right, b) - max(left, a) > 0.2 * min(right - left, b - a) or a <= centre <= b]
+            under = [rule for rule in partial if rule[0] - 2 <= centre <= rule[2] + 2 and 0 < rule[1] - piece[0].base < 1.3 * body]
+            if under:
+                touching = [i for i, (a, b) in enumerate(columns) if under[0][0] - 2 <= (a + b) / 2 <= under[0][2] + 2] or touching
+            elif len(pieces) == 1 and len(columns) > 2 and abs(centre - (x0 + x1) / 2) < 0.04 * (x1 - x0) and touching != [0]:
+                touching = list(range(len(columns)))
+            if not touching:
+                gap = sum(b < centre for _, b in columns)
+                touching = [i for i in (gap - 1, gap) if 0 <= i < len(columns)]
+            if touching != list(range(touching[0], touching[-1] + 1)) or used & set(touching):
+                return None
+            used |= set(touching)
+            entries.append([number, touching[0], len(touching), piece])
+    # A cell between two lines belongs to both of them, as a heading over two rows
+    down = {}
+    for number in range(1, len(lines) - 1):
+        above, below = lines[number - 1][0].base, lines[number + 1][0].base
+        mine = [entry for entry in entries if entry[0] == number]
+        filled = {i for entry in entries if entry[0] in (number - 1, number + 1) for i in range(entry[1], entry[1] + entry[2])}
+        if number - 1 not in down and below - above < 2.4 * body and len(mine) < len(columns) and \
+                not filled & {i for entry in mine for i in range(entry[1], entry[1] + entry[2])}:
+            down[number] = number - 1
+    if not down and all(across == 1 for _, _, across, _ in entries):
+        return None
+    places = {}
+    for number in range(len(lines)):
+        if number not in down:
+            places[number] = len(places)
+    rows = [[[] for _ in columns] for _ in places]
+    joined = []
+    for number, first, across, piece in entries:
+        row = places[down.get(number, number)]
+        rows[row][first] = tidy(row_runs(Row(piece)))
+        if across > 1 or number in down:
+            joined.append([row, first, 2 if number in down else 1, across, 'c' if across > 1 else 'l'])
+    tops = [sum(rule[1] < lines[number][0].base - 0.3 * body for rule in join_levels(wide)) for number in places]
+    under = []
+    for rule in partial:
+        covered = [i for i, (a, b) in enumerate(columns) if rule[0] - 2 <= (a + b) / 2 <= rule[2] + 2]
+        after = [place for number, place in places.items() if lines[number][0].base > rule[3]]
+        if covered and after and after[0]:
+            under.append([after[0], covered[0], covered[-1]])
+    alignment = [align_of([(piece, *columns[index]) for _, first, across, piece in entries if first == index and across == 1])
+                 for index in range(len(columns))]
+    return {'rows': rows, 'ruled': [index for index, top in enumerate(tops) if index and top > tops[index - 1]],
+            'closed': any(rule[1] > lines[-1][0].base for rule in wide), 'walls': False, 'align': alignment, 'joined': joined, 'under': under}
+
+
+def join_levels(rules):
+    """One rule for each height: a rule drawn twice is one."""
+    result = []
+    for rule in sorted(rules, key=lambda r: r[1]):
+        if not result or rule[1] - result[-1][1] > 2.5:
+            result.append(rule)
+    return result
 
 
 def align_of(entries):
@@ -1215,6 +1414,7 @@ class Document:
         self.sizes = Counter()
         self.prose = Counter()  # the same without typewriter type, for documents that are mostly code
         self.margins = Counter()
+        self.running = Counter()  # lines of each size that go on on the next line: running text
 
     def add(self, page, recognised=False):
         """Read one page. The page's characters can be dropped afterwards."""
@@ -1224,15 +1424,16 @@ class Document:
             if glyph.c != ' ' and glyph.font.kind != 'big':
                 sizes[round(glyph.size, 1)] += 1
         body = sizes.most_common(1)[0][0] if sizes else 10.0
-        self.sizes.update(sizes)
-        for glyph in page.glyphs:
-            if glyph.c != ' ' and glyph.font.kind == 'text' and not glyph.font.mono:
-                self.prose[round(glyph.size, 1)] += 1
-        tables = find_tables(page, body)
+        ruled = [(grid.box, read_grid(page, grid, body)) for grid in grids.find_grids(page.rules, page.frames)]
+        ruled = [(box, data) for box, data in ruled if data is not None]
+        tables = [box for box, _ in ruled]
+        tables += [box for box in find_tables(page, body) if not any(overlap(box, other) for other in tables)]
         graphics = find_graphics(page, tables)
         tables = [t for t in tables if not any(overlap(t, g) > 0.5 * area(t) for g in graphics)]
         # One wrong digit in a recognised table is easy to miss, so tables of scans are shown as they are
-        found_tables = [{'box': box, 'data': None if recognised else read_table(page, box, body)} for box in tables]
+        known = {box: data or None for box, data in ruled}
+        found_tables = [{'box': box, 'data': None if recognised else known[box] if box in known else read_table(page, box, body)}
+                        for box in tables]
         if not recognised:  # a ruled form around ordinary text reads better as text
             found_tables = [t for t in found_tables if t['data'] or not (holds_paragraphs(page, t['box']) or is_single_column(page, t['box']))]
         taken = [*graphics, *(t['box'] for t in found_tables)]
@@ -1243,6 +1444,11 @@ class Document:
                 stamped += 1
                 continue
             glyphs.append(glyph)
+        for glyph in glyphs if 5 * len(glyphs) > stamped else page.glyphs:  # tables are often set smaller than the text
+            if glyph.c != ' ' and glyph.font.kind != 'big':
+                self.sizes[round(glyph.size, 1)] += 1
+                if glyph.font.kind == 'text' and not glyph.font.mono:
+                    self.prose[round(glyph.size, 1)] += 1
         flat = [rule for rule in page.rules if rule[2] - rule[0] >= rule[3] - rule[1] and not any(inside(rule, pad(b, 2)) for b in taken)]
         atoms = [Atom(segment) for segment in segments(glyphs)]
         gutter = find_gutter([a for a in atoms if not a.big], page.width, taken)
@@ -1258,6 +1464,11 @@ class Document:
             for row in zone_rows:
                 row.zone, row.left, row.right, row.place = number, left, right, place
             rows += zone_rows
+            for above, below in zip(zone_rows, zone_rows[1:]):
+                if above.x1 > right - 0.1 * (right - left) and above.x0 < left + 0.2 * (right - left) and abs(above.size - below.size) < 0.1 and \
+                        0.9 * above.size < below.base - above.base < 2.2 * above.size and not above.tall and \
+                        above.share(lambda g: g.font.bold) < 0.5:
+                    self.running[round(above.size, 1)] += 1
         entry = {'page': page, 'rows': rows, 'graphics': graphics, 'tables': found_tables, 'columns': 2 if gutter else 1,
                  'gutter': gutter, 'bands': bands,
                  'recognised': recognised, 'body': body}
@@ -1271,6 +1482,26 @@ class Document:
     def body_size(self):
         sizes = self.prose if sum(self.prose.values()) > max(300, 0.05 * sum(self.sizes.values())) else self.sizes
         return sizes.most_common(1)[0][0] if sizes else 10.0
+
+    def seen_at_margin(self, row, page, recognised):
+        """On how many pages a line stands at the edge. Scans have it with different mistakes on every page."""
+        key = margin_key(row, page)
+        if not recognised:
+            return self.margins[key]
+        letters = only_letters(key[1])
+        if len(letters) < 8:
+            return self.margins[key]
+        alike = difflib.SequenceMatcher(b=letters, autojunk=False)
+        count = 0
+        for (side, text), times in self.margins.items():
+            if side == key[0]:
+                alike.set_seq1(only_letters(text))
+                count += times if alike.ratio() > 0.8 else 0
+        return count
+
+    def runs_on(self, size):
+        """Whether text of this size fills whole paragraphs somewhere: then it is not the size of headings."""
+        return sum(count for other, count in self.running.items() if abs(other - size) < 0.25) >= 4
 
     def blocks(self, index):
         entry = self.pages[index]
@@ -1299,6 +1530,14 @@ def margin_key(row, page):
     return ('top' if row.y0 < page.height / 2 else 'bottom', text[:80])
 
 
+def in_margin(box, page):
+    return page.width < page.height and (box[3] < WIDE_MARGIN * page.height or box[1] > (1 - WIDE_MARGIN) * page.height)
+
+
+def only_letters(text):
+    return ''.join(char for char in text if char.isalpha())
+
+
 PAGE_NUMBER = re.compile(r'^[\W_]*(page\s*)?(\d{1,4}|[ivxlc]{1,7})(\s*(of|/)\s*\d{1,4})?[\W_]*$', re.I)
 
 
@@ -1316,6 +1555,10 @@ class PageBlocks:
         rows, notes = self.take_footnotes(rows)
         anchored = self.place_objects(rows)
         self.leading = self.usual_leading(rows)
+        for row, below in zip(anchored, anchored[1:]):
+            if not isinstance(row, dict) and not isinstance(below, dict) and row.zone == below.zone:
+                row.below = below
+        self.measure_reach([thing for thing in anchored if not isinstance(thing, dict)])
         current = None
         for thing in anchored:
             if isinstance(thing, dict):
@@ -1335,6 +1578,22 @@ class PageBlocks:
         self.blocks = [b for b in self.blocks if b.get('runs') or b['type'] not in ('paragraph', 'heading', 'item', 'reference', 'author')]
         self.blocks += notes
         return self.blocks
+
+    def measure_reach(self, rows):
+        """Give the lines that stand under each other at one left edge the right edge of the longest."""
+        group = []
+        for row, below in zip(rows, [*rows[1:], None]):
+            group.append(row)
+            if below is None or below is not row.below or abs(below.x0 - row.x0) > 0.3 * row.size or abs(below.size - row.size) > 0.3 or \
+                    row.tall or below.tall or not 0 < below.base - row.base < 1.3 * self.leading * row.size:
+                reach = max(line.x1 for line in group)
+                for line in group:
+                    line.reach = reach
+                pairs = list(zip(group, group[1:]))
+                listed = len(pairs) >= 3 and sum(ended_early(a, b) and starts_anew(b, a) for a, b in pairs) > 0.6 * len(pairs)
+                for line in group:
+                    line.listed = listed
+                group = []
 
     def join_torn_formulas(self):
         """Displayed formulas beside each other are one that fell apart: none of its parts is right by itself."""
@@ -1366,7 +1625,7 @@ class PageBlocks:
         edge = set(map(id, at_margins(rows, page)))
         for row in rows:
             if id(row) in edge and not row.tall and len(row.text) < 200:
-                repeated = self.document.margins[margin_key(row, page)] >= (2 if pages <= 4 else 3) and pages > 1
+                repeated = pages > 1 and self.document.seen_at_margin(row, page, self.entry['recognised']) >= (2 if pages <= 4 else 3)
                 if PAGE_NUMBER.match(row.text) or repeated:
                     self.left_out.append(row.text)
                     continue
@@ -1407,12 +1666,13 @@ class PageBlocks:
 
     def place_objects(self, rows):
         objects = [{'type': 'figure', 'box': list(rounded(pad(box, 1.5), self.page)), 'caption': [], 'label': None}
-                   for box in self.entry['graphics']]
+                   for box in self.entry['graphics'] if not self.repeated(box)]
         for table in self.entry['tables']:
             data = table['data'] or {}
             objects.append({'type': 'table', 'box': list(rounded(pad(table['box'], 2), self.page)), 'caption': [], 'label': None,
                             'rows': data.get('rows'), 'ruled': data.get('ruled'), 'closed': data.get('closed'),
-                            'walls': data.get('walls'), 'align': data.get('align')})
+                            'walls': data.get('walls'), 'align': data.get('align'), 'joined': data.get('joined'),
+                            'widths': data.get('widths'), 'under': data.get('under')})
         if not objects:
             return rows
         taken = set()
@@ -1440,6 +1700,17 @@ class PageBlocks:
                 place = same[-1] + 1 if same else len(result)
             result.insert(place, thing)
         return result
+
+    def repeated(self, box):
+        """Whether a picture is the letterhead of an earlier page again."""
+        if not self.index or not in_margin(box, self.page):
+            return False
+        same = lambda other: all(abs(a - b) < 3 for a, b in zip(box, other))
+        pages = [index for index, entry in enumerate(self.document.pages) if any(same(other) for other in entry['graphics'])]
+        if len(pages) < (2 if len(self.document.pages) <= 4 else 3) or pages[0] >= self.index:
+            return False
+        self.left_out.append('the picture at the ' + ('top' if box[1] < self.page.height / 2 else 'foot') + ' of each page')
+        return True
 
     def place_in_column(self, box, rows):
         """Where a figure or table of one column of two belongs among the rows, or None."""
@@ -1554,6 +1825,8 @@ class PageBlocks:
                 current['box'] = list(union((current['box'], (core.x0, core.y0, core.x1, core.y1))))
                 return current
             block = {'type': 'equation', 'box': [core.x0, core.y0, core.x1, core.y1], 'number': number, 'rows_': [core]}
+            if current and current['type'] == 'equation' and same_zone and lined_up(current['rows_'][-1], core):
+                block['lined'] = 1
             return self.start(block, row)
 
         heading = self.heading_level(row, text, previous, step)
@@ -1619,6 +1892,10 @@ class PageBlocks:
         width = row.right - row.left
         centre = (row.left + row.right) / 2
         margin = min(row.x0 - row.left, row.right - row.x1)
+        page = self.page.width
+        if self.entry['columns'] == 1 and row.x1 - row.x0 < 0.64 * page and abs((row.x0 + row.x1) / 2 - page / 2) < 0.015 * page and \
+                not any(other is not row and other.zone == row.zone and abs(other.x0 - row.x0) < 1 for other in self.entry['rows']):
+            return True  # a title page has no full lines to compare with
         return abs((row.x0 + row.x1) / 2 - centre) < 0.03 * width + 2 and margin > 0.06 * width
 
     def belongs(self, row, current, same_zone, step, width):
@@ -1646,6 +1923,14 @@ class PageBlocks:
             return True
         if self.is_centred(row) != self.is_centred(previous) and row.x1 - row.x0 < 0.6 * width and row.x0 - previous.x0 > 2.5 * row.size:
             return False
+        if tabbed(row) and tabbed(previous) and abs(tabbed(row) - tabbed(previous)) < 0.3 * row.size:
+            return False  # one under another, as in a form
+        words = row.words()
+        first_word = words[0][-1].x1 - words[0][0].x0 if words else 0
+        # The second line of a paragraph can be set further in than the first
+        if previous is first and row.x0 - previous.x0 > 0.8 * row.size and previous.x0 - row.left < 1 and previous.text[-1:].isalnum() and \
+                row.right - previous.x1 < first_word + 0.3 * row.size and text_starts_small(row):
+            return True
         # An indented line starts a paragraph
         block_left = min(previous.x0, row.left) if previous is not first else row.left
         if row.x0 - block_left > 0.8 * row.size and row.x0 - previous.x0 > 0.8 * row.size:
@@ -1653,9 +1938,11 @@ class PageBlocks:
         if previous is first and first.x0 - row.x0 > 0.8 * row.size and first.x0 - row.left > 0.8 * row.size:
             return True  # the second line of an indented paragraph
         # A line that ends early ends the paragraph, if the next word would have fitted
-        words = row.words()
-        first_word = words[0][-1].x1 - words[0][0].x0 if words else 0
         room = row.right - previous.x1
+        # A line that ends well before its neighbours do was ended on purpose, as in a list of names
+        if abs(row.x0 - previous.x0) < 0.3 * row.size and starts_anew(row, previous) and \
+                (previous.listed and row.listed or ended_early(previous, row) and previous.reach - previous.x1 > 0.12 * width):
+            return False
         # So does a line that hardly began, as in an address. Beside a figure the lines are longer than this
         if room > max(0.55 * width, first_word + row.size) and previous.text[-1:] not in '-\u00ad\u2010':
             return False
@@ -1679,10 +1966,14 @@ class PageBlocks:
             return None
         ratio = row.size / self.body
         bold = row.share(lambda g: g.font.bold) > 0.85
+        if text[0] in BULLET_FONT_CHARS:
+            return None
+        if ratio > 1 and not bold and self.document.runs_on(row.size):
+            ratio = 1.0
         caps = row.share(lambda g: g.font.caps) > 0.8 or (text.upper() == text and sum(c.isalpha() for c in text) > 3)
         numbered = starts_with_number(row)
         width = max(1.0, row.right - row.left)
-        short = row.x1 - row.x0 < 0.9 * width
+        short = row.x1 - row.x0 < 0.9 * width or self.is_centred(row)
         gap = step is None or step > 1.25 * self.leading or abs(previous.size - row.size) > 0.08 * row.size or \
             getattr(previous, 'font_signature', None) is not None
         if self.index == 0 and ratio >= 1.35 and not any(b['type'] in ('paragraph', 'item') and len(plain(b['runs'])) > 200 for b in self.blocks) \
@@ -1690,6 +1981,8 @@ class PageBlocks:
             titles = [b for b in self.blocks if b['type'] == 'heading' and b['level'] == 0]
             if not titles or titles[-1]['last'].size - row.size < 0.5 and self.blocks[-1] is titles[-1]:
                 return 0
+        if self.index == 0 and not self.blocks and bold and self.is_centred(row) and not numbered:
+            return 0  # as in a notice or an assignment, where the title is no larger than the text
         if numbered:
             depth = numbered.count('.') + 1
             if ratio >= 1.08 or bold or (caps and short):
@@ -1703,12 +1996,25 @@ class PageBlocks:
             return 1 if ratio >= 1.25 or not bold else 2
         if text[-1:] in '.,;' and not (bold and len(text) < 60):
             return None
+        if bold and caps and gap and len(text) < 90 and self.is_centred(row) and sum(c.isalpha() for c in text) > 4:
+            return 1
         if bold and gap and (short or previous is None) and len(text) < 120:
+            return 2 if ratio >= 1.04 else 3
+        if bold and gap and len(text) < 150 and self.ends_bold(row):
             return 2 if ratio >= 1.04 else 3
         if caps and gap and short and len(text) < 90 and (row.share(lambda g: g.font.caps) > 0.8 or self.is_centred(row)) and \
                 sum(c.isalpha() for c in text) > 4:
             return 1
         return None
+
+    def ends_bold(self, row):
+        """Whether a full line in bold, or two, stand over text that is not: a long heading."""
+        below = row.below
+        if below is not None and not below.tall and below.share(lambda g: g.font.bold) > 0.85 and abs(below.size - row.size) < 0.3 and \
+                below.base - row.base < 1.4 * self.leading * row.size and not starts_with_number(below):
+            below = below.below
+        return below is not None and abs(below.size - row.size) < 0.3 * row.size and below.share(lambda g: g.font.bold) < 0.3 and \
+            below.base - row.base < 5 * row.size
 
     def item_label(self, row, current, same_zone):
         words = row.words()
@@ -1737,7 +2043,7 @@ class PageBlocks:
                 return None  # a name, as in '(A. Student)'
             if len(first) == 2 and first[0].isalpha() and first[1] == '.' and not self.list_letter(first[0], current):
                 return None  # an initial, as in 'A. Student'
-            if gap > 0.25 * row.size and (row.x0 - row.left < 6 * row.size):
+            if gap > 0.2 * row.size and (row.x0 - row.left < 6 * row.size):
                 # '1.' that follows text on the line above is only an item after a finished line
                 if current and same_zone and current['type'] == 'paragraph':
                     end = current['last'].text[-1:]
@@ -1808,8 +2114,45 @@ class PageBlocks:
         return min(above.x1, below.x1) - max(above.x0, below.x0) > 0
 
 
+def lined_up(above, below):
+    """Whether two formulas under each other have their first '=' or the like at one place."""
+    places = []
+    for row in (above, below):
+        full = max(g.size for g in row.glyphs)
+        signs = [g.x0 for g in row.glyphs if g.c in maths.RELATIONS and g.size > 0.87 * min(full, row.size)]
+        if not signs:
+            return False
+        places.append(min(signs))
+    return abs(places[0] - places[1]) < 0.6 and below.y0 - above.y1 < 1.8 * below.size
+
+
 def is_hindi(row):
     return row.share(lambda g: '\u0900' <= g.c[:1] <= '\u097f') > 0.5
+
+
+def tabbed(row):
+    """Where the text goes on after a wide space in the line, as at a tab, or None. Not in a line set to full width."""
+    gaps = [(b[0].x0 - a[-1].x1, b[0].x0) for a, b in zip(row.words(), row.words()[1:])]
+    wide = [(gap, at) for gap, at in gaps if gap > 1.5 * row.size]
+    if len(wide) != 1 or len(gaps) > 1 and sorted(gap for gap, _ in gaps)[-2] > 0.6 * row.size:
+        return None
+    return wide[0][1]
+
+
+def ended_early(row, below):
+    """Whether the first word of the next line would have fitted on a line, as far as the lines around it go."""
+    words = below.words()
+    return bool(words) and row.reach - row.x1 > words[0][-1].x1 - words[0][0].x0 + 0.6 * row.size
+
+
+def starts_anew(row, previous):
+    """Whether a line can be the first of its paragraph, and the one before it the last."""
+    return not row.text[:1].islower() and row.text[:1] not in ',;)' and previous.text[-1:] not in ',-\u00ad\u2010(' and \
+        not row.share(is_math_glyph) > 0.3
+
+
+def text_starts_small(row):
+    return row.text[:1].islower()
 
 
 def signature(row):
@@ -1818,6 +2161,9 @@ def signature(row):
 
 def starts_with_number(row):
     words = [''.join(g.c for g in word) for word in row.words()[:2]]
+    glued = re.match(r'(\d{1,2})\.[^\W\d_]{3}', words[0]) if words and row.share(lambda g: g.font.bold) > 0.85 else None
+    if glued:
+        return glued.group(1)  # '3.Results'
     if len(words) < 2:
         return None
     match = HEADING_NUMBER.match(words[0]) or HEADING_NUMBER.match(' '.join(words))
@@ -1826,15 +2172,17 @@ def starts_with_number(row):
     text = match.group(1)
     if text.isdigit() and int(text) > 60:
         return None
-    if len(text) == 1 and text.isalpha() and not (words[0][-1:] in '.:)' or row.share(lambda g: g.font.bold) > 0.85 or row.words()[1][0].x0 - row.words()[0][-1].x1 > 0.7 * row.size):
-        return None
+    if len(text) == 1 and text.isalpha() and words[0][-1:] not in '.:)' and row.words()[1][0].x0 - row.words()[0][-1].x1 <= 0.7 * row.size and \
+            (text in 'AI' or not row.share(lambda g: g.font.bold) > 0.85):
+        return None  # 'A plan for the hill' is not the section A
     return text
 
 
 def heading_number(runs):
     """Take a leading number off a heading: ('2.1', runs)."""
     text = plain(runs)
-    match = re.match(r'\s*((?:Chapter|Appendix)\s+\w{1,3}|\d{1,2}(?:\.\d{1,2}){0,3}|[A-Z](?:\.\d{1,2}){1,3}|[IVX]{1,5}(?=[.\s])|[A-Z](?=[.:)]?\s))([.:)]?)\s+', text)
+    match = re.match(r'\s*((?:Chapter|Appendix)\s+\w{1,3}|\d{1,2}(?:\.\d{1,2}){0,3}|[A-Z](?:\.\d{1,2}){1,3}|[IVX]{1,5}(?=[.\s])|[A-Z](?=[.:)]?\s))([.:)]?)\s+', text) or \
+        re.match(r'\s*(\d{1,2})(\.)(?=[^\W\d_]{3})', text)
     if not match or not text[match.end():].strip():
         return None, runs
     if match.group(1) in ('A', 'I') and not match.group(2) and text[match.end():match.end() + 1].islower():
@@ -1912,7 +2260,8 @@ def finish_equation(block, page):
 def finish_code(block):
     """Lines of code with their indentation, from the width of a character."""
     rows = [row for row in block['lines'] if row is not None]
-    widths = [(g.x1 - g.x0) for row in rows for g in row.glyphs if g.c != ' ' and len(g.c) == 1]
+    most = max((g.size for row in rows for g in row.glyphs), default=0)
+    widths = [(g.x1 - g.x0) for row in rows for g in row.glyphs if g.c != ' ' and len(g.c) == 1 and g.size > 0.9 * most]
     step = sorted(widths)[len(widths) // 2] if widths else 5
     left = min(row.x0 for row in rows)
     lines = []
