@@ -126,7 +126,7 @@ export function validateEntry(
 ): ValidationResult {
   const field = (name: string) => entry.getField(name).toEditableString()
   const key = entry.key
-  const byField: Record<string, ValidationMessage> = {}
+  const byField: Record<string, ValidationMessage> = Object.create(null)
 
   if (!isWritableCitationKey(key)) {
     byField.id = { kind: 'id-invalid' }

@@ -54,8 +54,9 @@ export function parseBibEntryAt(
     const syntax = findSyntaxEntryProjection(source, false)
     const entry = syntax.entries.find(item => item.from === from)
     if (!entry) return from
-    return entry.closed ? entry.to :
-      (syntax.blockStarts.find(start => start > from) ?? source.length)
+    return entry.closed || entry.bounded
+      ? entry.to
+      : (syntax.blockStarts.find(start => start > from) ?? source.length)
   })()
   if (to <= from) return null
 
@@ -124,9 +125,12 @@ export function parseBibFile(
   let nextBlock = 0
   return entries.flatMap(node => {
     while (nextBlock < blockStarts.length && blockStarts[nextBlock] <= node.from) nextBlock++
-    // Incomplete entries leave their content in Junk. Stop at the next Lezer
-    // block, including @comment, @string, @preamble and % comments.
-    const end = node.closed ? node.to : (blockStarts[nextBlock] ?? source.length)
+    // Incomplete entries leave their content in Junk. Prefer the balanced outer
+    // closer found for empty/invalid-key entries so `@` in their fields cannot
+    // truncate them; otherwise stop at the next Lezer block.
+    const end = node.closed || node.bounded
+      ? node.to
+      : (blockStarts[nextBlock] ?? source.length)
     const entryTo = Math.min(end, to)
     if (node.from < from || node.from >= to || entryTo <= node.from) return []
     // An empty citation key is valid source for the visual editor. Upstream

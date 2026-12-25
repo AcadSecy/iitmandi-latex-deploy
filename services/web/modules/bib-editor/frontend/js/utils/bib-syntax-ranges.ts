@@ -35,6 +35,8 @@ export type BibSyntaxEntryProjection = BibSyntaxEntryRange & {
   citationKey: { from: number; to: number } | null
   /** Real outer closing delimiter, even when the entry has syntax errors. */
   closed: boolean
+  /** Balanced outer closer found for an empty/invalid-key entry. */
+  bounded?: boolean
   /** No syntax errors or incomplete field values: safe for source field edits. */
   clean: boolean
 }
@@ -144,6 +146,49 @@ function accumulateSyntaxEntry(source: string, entryNode: SyntaxNode): BibtexEnt
  * exact source and field ranges. Accumulate the entry once, so consumers do
  * not need the Lezer node or an isolated reparsing step.
  */
+/**
+ * When Lezer stops on an empty or invalid citation key, error recovery can
+ * treat `@` inside the entry's own fields as new top-level entries or block
+ * starts. Scan the body delimiters matching bibtex.grammar (braces balance
+ * everywhere, quotes toggle only at body depth, `%` comments run to EOL at
+ * body depth outside quotes) to locate the real outer closer when it exists.
+ * Returns the exclusive offset after the closer, or null if unclosed or not
+ * an empty/invalid-key header with a normal separator.
+ */
+function findBalancedMalformedEntryEnd(
+  source: string,
+  entryFrom: number
+): number | null {
+  const header = bibEntryHeaderAt(source, entryFrom)
+  if (!header) return null
+  const range = bibCitationKeyRange(source, header)
+  if (!range) return null
+  const key = source.slice(range.from, range.to)
+  if (key !== '' && BIBTEX_CITATION_KEY_REGEX.test(key)) return null
+
+  const closer = header.opener === '{' ? '}' : ')'
+  let depth = 1
+  let inQuote = false
+  for (let i = range.to; i < source.length; i++) {
+    const ch = source[i]
+    if (depth === 1 && !inQuote && ch === '%') {
+      while (i < source.length && source[i] !== '\n' && source[i] !== '\r') i++
+      continue
+    }
+    if (ch === '{') {
+      depth++
+    } else if (ch === '}') {
+      if (depth > 1) depth--
+      else if (!inQuote && closer === '}') return i + 1
+    } else if (ch === '"' && depth === 1) {
+      inQuote = !inQuote
+    } else if (ch === ')' && depth === 1 && !inQuote && closer === ')') {
+      return i + 1
+    }
+  }
+  return null
+}
+
 function projectSyntaxEntries(
   source: string,
   includeEntries: boolean,
@@ -155,10 +200,14 @@ function projectSyntaxEntries(
 
   // Lezer already identifies entry starts, including malformed entries that
   // end at an error token and leave the rest of their text in a Junk node.
+  let skipBefore = 0
   for (let node = tree.topNode.firstChild; node; node = node.nextSibling) {
+    if (node.from < skipBefore) continue
     if (topLevelBoundary(node)) blockStarts.push(node.from)
     if (!node.type.is(Entry)) continue
     const closed = hasRealEntryCloser(node)
+    const boundedEnd = closed ? null : findBalancedMalformedEntryEnd(source, node.from)
+    if (boundedEnd !== null) skipBefore = boundedEnd
     const result = fieldsInEntry(source, node)
     const clean = closed && !!result?.clean
     if (!clean) incomplete = true
@@ -166,10 +215,11 @@ function projectSyntaxEntries(
     entries.push({
       type: typeNode ? source.slice(typeNode.from, typeNode.to).toLowerCase() : 'misc',
       from: node.from,
-      to: node.to,
+      to: boundedEnd ?? node.to,
       fields: result?.fields ?? [],
       citationKey: result?.citationKey ?? null,
       closed,
+      ...(boundedEnd !== null ? { bounded: true } : {}),
       clean,
       entry: includeEntries ? accumulateSyntaxEntry(source, node) : null,
     })
@@ -381,24 +431,32 @@ function collectSourceBlocks(
   blocks: BibSyntaxSourceBlock[]
   issues: BibSyntaxSourceIssue[]
 } {
-  const nodes: SyntaxNode[] = []
+  const nodes: Array<{ node: SyntaxNode; boundedEnd: number | null }> = []
+  let skipBefore = 0
   for (let node = tree.topNode.firstChild; node; node = node.nextSibling) {
-    if (topLevelBoundary(node)) {
-      nodes.push(node)
+    if (node.from < skipBefore) continue
+    if (!topLevelBoundary(node)) continue
+    let boundedEnd: number | null = null
+    if (node.type.is(Entry) && !hasRealEntryCloser(node)) {
+      boundedEnd = findBalancedMalformedEntryEnd(source, node.from)
+      if (boundedEnd !== null) skipBefore = boundedEnd
     }
+    nodes.push({ node, boundedEnd })
   }
   const blocks: BibSyntaxSourceBlock[] = []
   const issues: BibSyntaxSourceIssue[] = []
   for (let index = 0; index < nodes.length; index++) {
-    const node = nodes[index]
+    const { node, boundedEnd } = nodes[index]
     const body = node.lastChild
     const closer = body && childNamed(body, 'BodyClose')
-    const closed = !!closer && closer.from < closer.to && closer.to === node.to
+    const closed = node.type.is(Entry)
+      ? hasRealEntryCloser(node)
+      : !!closer && closer.from < closer.to && closer.to === node.to
     const typeNode = node.firstChild && childNamed(node.firstChild, 'EntryType')
     const type = node.type.name === 'Entry'
       ? (typeNode ? source.slice(typeNode.from, typeNode.to).toLowerCase() : '')
       : node.type.name.replace('Entry', '').toLowerCase()
-    const to = closed ? node.to : (nodes[index + 1]?.from ?? source.length)
+    const to = closed ? node.to : (boundedEnd ?? (nodes[index + 1]?.node.from ?? source.length))
     // Lezer stops at an empty key. Use the shared virtual-key projection to
     // locate its real closer, including when a % comment follows the entry.
     const keyless = node.type.is(Entry) && !closed

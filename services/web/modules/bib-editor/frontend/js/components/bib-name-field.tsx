@@ -145,14 +145,20 @@ export default function BibNameField({
       focusNameIndexRef.current = null
       focusTextEndRef.current = true
       rowIdsRef.current = []
-      update({
+      const next: BibAuthorDraft = {
         mode: 'text',
         value: authorDraftValue(current),
         saved: authorDraftSavedValue(current),
         invalidRow: current.rows.find(
           row => !hasBalancedCurlyBraces(row.value)
         )?.value,
-      }, 'input.complete')
+      }
+      if (isAuthorDraftValid(current)) {
+        nameDraftRef.current = next
+        setNameDraft(next)
+      } else {
+        update(next, 'input.complete')
+      }
       return
     }
 
@@ -161,21 +167,29 @@ export default function BibNameField({
     rows.splice(index, 0, { value: '', saved: '' })
     rowIdsRef.current.splice(index, 0, nextRowIdRef.current++)
     focusNameIndexRef.current = index
-    update({ mode: 'rows', rows }, 'input.complete')
+    // Adding a blank row must not rewrite untouched sibling authors (e.g. casing or spacing).
+    const next: BibAuthorDraft = { mode: 'rows', rows }
+    nameDraftRef.current = next
+    setNameDraft(next)
   }
 
   const removeName = (index: number) => {
     const current = nameDraftRef.current
     if (current.mode !== 'rows') return
+    const removed = current.rows[index]
+    const rows = current.rows.length > 1
+      ? current.rows.filter((_, i) => i !== index)
+      : [{ value: '', saved: '' }]
     rowIdsRef.current = current.rows.length > 1
       ? rowIdsRef.current.filter((_, i) => i !== index)
       : [rowIdsRef.current[0]]
-    update({
-      mode: 'rows',
-      rows: current.rows.length > 1
-        ? current.rows.filter((_, i) => i !== index)
-        : [{ value: '', saved: '' }],
-    }, 'input.complete')
+    if (current.rows.length > 1 && !removed.value.trim() && !removed.saved.trim()) {
+      const next: BibAuthorDraft = { mode: 'rows', rows }
+      nameDraftRef.current = next
+      setNameDraft(next)
+      return
+    }
+    update({ mode: 'rows', rows }, 'input.complete')
   }
 
   const moveName = (index: number, target: number) => {
