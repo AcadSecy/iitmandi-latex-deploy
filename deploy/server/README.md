@@ -51,7 +51,26 @@ minute more, and users have to reload the page themselves.
 has the measurements and a proposed deployment window.
 
 The timer installs a new `staging` within about a minute, at any hour, unless
-you give it hours:
+you give it a limit. The Institute server installs only while fewer than 3
+people have a project open, at any hour (owner's decision, 25 December 2026):
+
+```
+python3 /srv/iitmandi-latex/deploy.py --fewer-than 3
+```
+
+Each person counts once, however many tabs they have; someone who came by a
+link without signing in counts per tab. People who are only on the project list
+are not counted. The number is looked at before the download and again right
+before the change. While it is too high the update waits and the timer's log
+says so (`journalctl -u iitmandi-latex-deploy.service`), with the number and no
+names. If the people cannot be counted, nothing is installed and the run fails.
+If the app is down, nobody is in it, so an update goes ahead. `--commit` deploys
+all the same. The number is kept in `/srv/iitmandi-latex/deploy/fewer-than` and
+stays through updates; `--fewer-than any` removes it. A rollback to a commit
+whose `deploy.py` predates `--fewer-than` ignores it: place a hold there, as
+below.
+
+Hours can be set as well, or instead; an update then waits for both:
 
 ```
 python3 /srv/iitmandi-latex/deploy.py --hours 03:00-06:00
