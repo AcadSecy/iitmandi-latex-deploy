@@ -285,7 +285,7 @@ end
 local function simple_cells(tex)
   tex = tex:gsub('(\\multicolumn%s*%b{}%s*)(%b{})', function(start, columns) return start .. without_sides(columns) end)
   -- pandoc prints the 2-3 of \cmidrule(lr){2-3} as text in the table
-  tex = tex:gsub('(\\cmidrule)%s*%b[]', '%1'):gsub('(\\cmidrule)%s*%b()', '%1')
+  tex = tex:gsub('(\\cmidrule)%s*%b[]', '%1'):gsub('(\\cmidrule)%s*%b()', '%1'):gsub('\\cmidrule%s*%b{}', '')
   for name in pairs(SIDES) do
     tex = tex:gsub('\\' .. name .. '%s*(\\multi%a+%s*%b{})', '%1')
   end
