@@ -133,7 +133,8 @@ describe('ProjectDownloadsController', function () {
           email: 'user@example.com',
         },
       }
-      ctx.project_name = 'project name with accênts, नमूना and % special characters'
+      ctx.project_name =
+        'project name with accênts, नमूना and % special characters'
       ctx.ProjectGetter.getProject = sinon.stub().callsArgWith(2, null, {
         name: ctx.project_name,
         overleaf: { history: { id: 123 } },
@@ -894,7 +895,7 @@ describe('ProjectDownloadsController', function () {
         )
     })
 
-    for (const type of ['markdown', 'html']) {
+    for (const type of ['markdown', 'html', 'docx']) {
       it(`should return recovery guidance for missing prepared ${type}`, async function (ctx) {
         ctx.req.params.type = type
         ctx.DocumentConversionManager.promises.streamConvertedProjectDocument.rejects(
@@ -914,7 +915,9 @@ describe('ProjectDownloadsController', function () {
         sinon.assert.notCalled(ctx.next)
         sinon.assert.notCalled(ctx.ProjectAuditLogHandler.addEntryInBackground)
       })
+    }
 
+    for (const type of ['markdown', 'html']) {
       it(`should stream a successful prepared ${type} ZIP without auditing again`, async function (ctx) {
         ctx.req.params.type = type
         await ctx.download()
@@ -1007,19 +1010,6 @@ describe('ProjectDownloadsController', function () {
     it('should preserve later pipeline HTTP 404 errors', async function (ctx) {
       const error = ctx.upstreamError(404)
       ctx.pipeline.rejects(error)
-      await ctx.download()
-      sinon.assert.calledWithExactly(ctx.next, error)
-      expect(ctx.next.firstCall.args[0]).to.equal(error)
-      expect(ctx.res.send).not.toHaveBeenCalled()
-    })
-
-    it('should preserve prepared DOCX upstream 404 errors', async function (ctx) {
-      const error = ctx.upstreamError(404)
-      ctx.req.params.type = 'docx'
-      ctx.req.params.file = 'output.docx'
-      ctx.DocumentConversionManager.promises.streamConvertedProjectDocument.rejects(
-        error
-      )
       await ctx.download()
       sinon.assert.calledWithExactly(ctx.next, error)
       expect(ctx.next.firstCall.args[0]).to.equal(error)

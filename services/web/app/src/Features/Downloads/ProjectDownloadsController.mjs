@@ -281,7 +281,7 @@ async function downloadPreparedProjectExport(req, res) {
       clsiServerId,
       file,
     },
-    { handleUnavailableExport: type === 'markdown' || type === 'html' }
+    { handleUnavailableExport: true }
   )
 }
 
