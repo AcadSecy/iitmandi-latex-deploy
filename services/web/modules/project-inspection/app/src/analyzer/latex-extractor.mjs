@@ -10,6 +10,47 @@ const PROJECT_CLASS_COMMANDS = new Set([
   'loadclass',
   'loadclasswithoptions',
 ])
+const PACKAGE_COMMANDS = new Set([
+  'requirepackage',
+  'requirepackagewithoptions',
+])
+const MACRO_DEFINITION_NODES = new Set([
+  'NewCommand',
+  'RenewCommand',
+  'NewEnvironment',
+  'RenewEnvironment',
+  'Def',
+])
+const RAW_TEXT_ENVIRONMENTS = new Set([
+  'verbatim*',
+  'Verbatim*',
+  'BVerbatim',
+  'BVerbatim*',
+  'LVerbatim',
+  'LVerbatim*',
+  'SaveVerbatim',
+  'filecontents',
+  'filecontents*',
+])
+const RANGE_REF_COMMANDS = new Set([
+  'crefrange',
+  'vrefrange',
+  'vpagerefrange',
+  'zvpagerefrange',
+  'zvrefrange',
+  'cpagerefrange',
+  'zcrefrange',
+])
+const MULTICITE_COMMANDS = new Set([
+  'cites',
+  'parencites',
+  'autocites',
+  'textcites',
+  'smartcites',
+  'supercites',
+  'footcites',
+  'footnotecites',
+])
 const FIGURE_COMMANDS = new Map([
   ['IncludeGraphics', 'includegraphics'],
   ['IncludeSvg', 'includesvg'],
@@ -32,10 +73,10 @@ function commandName(raw) {
   return raw.match(/^\\([A-Za-z@]+)/)?.[1]?.toLowerCase() ?? ''
 }
 
-function topLevelBraceArguments(raw) {
+function topLevelArguments(raw, openChar, closeChar, skipOpen, skipClose) {
   const results = []
-  let bracketDepth = 0
-  let braceDepth = 0
+  let targetDepth = 0
+  let skipDepth = 0
   let start = -1
   let escaped = false
 
@@ -49,21 +90,25 @@ function topLevelBraceArguments(raw) {
       escaped = true
       continue
     }
-    if (char === '[' && braceDepth === 0) {
-      bracketDepth++
+    if (char === '%') {
+      while (index < raw.length && raw[index] !== '\n') index++
       continue
     }
-    if (char === ']' && braceDepth === 0 && bracketDepth > 0) {
-      bracketDepth--
+    if (char === skipOpen && targetDepth === 0) {
+      skipDepth++
       continue
     }
-    if (bracketDepth > 0) continue
-    if (char === '{') {
-      if (braceDepth === 0) start = index + 1
-      braceDepth++
-    } else if (char === '}' && braceDepth > 0) {
-      braceDepth--
-      if (braceDepth === 0 && start >= 0) {
+    if (char === skipClose && targetDepth === 0 && skipDepth > 0) {
+      skipDepth--
+      continue
+    }
+    if (skipDepth > 0) continue
+    if (char === openChar) {
+      if (targetDepth === 0) start = index + 1
+      targetDepth++
+    } else if (char === closeChar && targetDepth > 0) {
+      targetDepth--
+      if (targetDepth === 0 && start >= 0) {
         results.push({
           value: raw.slice(start, index),
           from: start,
@@ -76,38 +121,167 @@ function topLevelBraceArguments(raw) {
   return results
 }
 
+function topLevelBraceArguments(raw) {
+  return topLevelArguments(raw, '{', '}', '[', ']')
+}
+
+function topLevelBracketArguments(raw) {
+  return topLevelArguments(raw, '[', ']', '{', '}')
+}
+
+function stripLatexCommentsWithMap(value) {
+  let text = ''
+  const offsets = []
+  let backslashes = 0
+  let index = 0
+
+  while (index < value.length) {
+    const char = value[index]
+    if (char === '\\') {
+      backslashes++
+      offsets.push(index)
+      text += char
+      index++
+      continue
+    }
+    if (char === '%' && backslashes % 2 === 0) {
+      while (index < value.length && value[index] !== '\n') index++
+      if (index < value.length && value[index] === '\n') {
+        index++
+        while (
+          index < value.length &&
+          (value[index] === ' ' || value[index] === '\t')
+        ) {
+          index++
+        }
+      }
+      backslashes = 0
+      continue
+    }
+    backslashes = 0
+    offsets.push(index)
+    text += char
+    index++
+  }
+
+  return { text, offsets }
+}
+
+function stripLatexComments(value) {
+  return stripLatexCommentsWithMap(value).text
+}
+
 function staticValue(value) {
-  const trimmed = value.trim()
+  const trimmed = stripLatexComments(value).trim()
   if (!trimmed || /[\\#]/.test(trimmed)) return null
   return trimmed
 }
 
 function splitStaticList(value) {
-  return value
+  return stripLatexComments(value)
     .split(',')
     .map(item => staticValue(item))
     .filter(Boolean)
 }
 
 function splitStaticListWithOffsets(value) {
+  const { text, offsets } = stripLatexCommentsWithMap(value)
   const results = []
   let offset = 0
-  for (const item of value.split(',')) {
-    const key = staticValue(item)
+  for (const item of text.split(',')) {
+    const trimmed = item.trim()
+    const key = trimmed && !/[\\#]/.test(trimmed) ? trimmed : null
     if (key) {
-      const from = offset + item.indexOf(key)
-      results.push({ key, from, to: from + key.length })
+      const localFrom = offset + item.indexOf(key)
+      const localTo = localFrom + key.length
+      results.push({
+        key,
+        from: offsets[localFrom],
+        to: offsets[localTo - 1] + 1,
+      })
     }
     offset += item.length + 1
   }
   return results
 }
 
-function commandTarget(raw) {
+function commandLastArg(raw) {
   const args = topLevelBraceArguments(raw)
-  if (args.length > 0) return staticValue(args.at(-1).value)
-  const bare = raw.replace(/^\\[A-Za-z@]+\s*/, '').trim()
-  return staticValue(bare)
+  if (args.length > 0) return args.at(-1)
+  const match = raw.match(/^\\[A-Za-z@]+\s*/)
+  if (!match) return null
+  const from = match[0].length
+  return { value: raw.slice(from), from, to: raw.length }
+}
+
+function commandTarget(raw) {
+  const arg = commandLastArg(raw)
+  return arg ? staticValue(arg.value) : null
+}
+
+function commandWrapperNode(node) {
+  let current = node
+  while (
+    current.parent &&
+    (current.parent.type.name === 'KnownCommand' ||
+      current.parent.type.name === 'Command' ||
+      current.parent.type.name === 'DefinitionFragmentCommand' ||
+      current.parent.type.name === 'MathCommand')
+  ) {
+    current = current.parent
+  }
+  return current
+}
+
+function extractFollowingGroupArgs(source, node, maxGroups, allowOptional) {
+  const groups = []
+  let sibling = commandWrapperNode(node).nextSibling
+  let bracketDepth = 0
+
+  while (sibling && groups.length < maxGroups) {
+    const siblingType = sibling.type.name
+    if (
+      siblingType === 'Whitespace' ||
+      siblingType === 'NewLine' ||
+      siblingType === 'Comment'
+    ) {
+      sibling = sibling.nextSibling
+      continue
+    }
+    if (allowOptional) {
+      if (bracketDepth > 0) {
+        if (siblingType === 'OpenBracket') bracketDepth++
+        else if (siblingType === 'CloseBracket') bracketDepth--
+        sibling = sibling.nextSibling
+        continue
+      }
+      if (siblingType === 'OpenBracket') {
+        bracketDepth = 1
+        sibling = sibling.nextSibling
+        continue
+      }
+      if (siblingType === 'OptionalArgument') {
+        sibling = sibling.nextSibling
+        continue
+      }
+    }
+    if (
+      (siblingType === 'Group' || siblingType === 'NonEmptyGroup') &&
+      source[sibling.from] === '{' &&
+      source[sibling.to - 1] === '}'
+    ) {
+      groups.push({
+        from: sibling.from + 1,
+        to: sibling.to - 1,
+        value: source.slice(sibling.from + 1, sibling.to - 1),
+      })
+      sibling = sibling.nextSibling
+      continue
+    }
+    break
+  }
+
+  return groups
 }
 
 function commandLocation(source, lineStarts, doc, node, raw, value) {
@@ -147,6 +321,7 @@ export function extractLatex(doc) {
     path: doc.path,
     entityId: doc.id,
     includes: [],
+    packages: [],
     figures: [],
     bibliographyFiles: [],
     captions: [],
@@ -159,6 +334,7 @@ export function extractLatex(doc) {
     dynamicReferences: [],
     parseErrorCount: 0,
   }
+  let macroDepth = 0
 
   tree.iterate({
     enter(node) {
@@ -167,9 +343,14 @@ export function extractLatex(doc) {
         result.parseErrorCount++
         return
       }
+      if (MACRO_DEFINITION_NODES.has(type)) {
+        macroDepth++
+        return
+      }
 
       const raw = source.slice(node.from, node.to)
       if (type === 'DocumentClass') {
+        if (macroDepth > 0) return
         const target = commandTarget(raw)
         const location = commandLocation(
           source,
@@ -189,6 +370,31 @@ export function extractLatex(doc) {
         return
       }
 
+      if (type === 'UsePackage') {
+        const value = topLevelBraceArguments(raw).at(-1)?.value ?? ''
+        const location = commandLocation(
+          source,
+          lineStarts,
+          doc,
+          node,
+          raw,
+          value
+        )
+        if (macroDepth > 0) {
+          result.dynamicReferences.push({ kind: 'package', location })
+          return
+        }
+        const names = splitStaticList(value)
+        if (names.length > 0) {
+          for (const name of names) {
+            result.packages.push({ name, location })
+          }
+        } else {
+          result.dynamicReferences.push({ kind: 'package', location })
+        }
+        return
+      }
+
       const fileRelation = FILE_COMMANDS.get(type)
       if (fileRelation) {
         const target = commandTarget(raw)
@@ -200,7 +406,7 @@ export function extractLatex(doc) {
           raw,
           target
         )
-        if (target) {
+        if (target && macroDepth === 0) {
           result.includes.push({ relation: fileRelation, target, location })
         } else {
           result.dynamicReferences.push({ kind: fileRelation, location })
@@ -219,7 +425,7 @@ export function extractLatex(doc) {
           raw,
           target
         )
-        if (target) {
+        if (target && macroDepth === 0) {
           result.figures.push({ relation: figureRelation, target, location })
         } else {
           result.dynamicReferences.push({ kind: figureRelation, location })
@@ -238,7 +444,7 @@ export function extractLatex(doc) {
           raw,
           value
         )
-        if (targets.length > 0) {
+        if (targets.length > 0 && macroDepth === 0) {
           for (const target of targets) {
             result.bibliographyFiles.push({
               relation: 'bibliography',
@@ -253,7 +459,10 @@ export function extractLatex(doc) {
       }
 
       if (type === 'Caption') {
-        const value = topLevelBraceArguments(raw).at(-1)?.value ?? ''
+        if (macroDepth > 0) return
+        const value = stripLatexComments(
+          topLevelBraceArguments(raw).at(-1)?.value ?? ''
+        )
         if (value.trim()) {
           result.captions.push({
             value: value.trim(),
@@ -267,7 +476,7 @@ export function extractLatex(doc) {
         const value = topLevelBraceArguments(raw).at(-1)?.value ?? ''
         const key = staticValue(value)
         const location = fullCommandLocation(source, lineStarts, doc, node)
-        if (key) {
+        if (key && macroDepth === 0) {
           result.labels.push({
             key,
             location,
@@ -280,20 +489,58 @@ export function extractLatex(doc) {
 
       if (type === 'Ref') {
         const value = topLevelBraceArguments(raw).at(-1)?.value ?? ''
-        const keys = splitStaticList(value)
         const location = fullCommandLocation(source, lineStarts, doc, node)
+        if (macroDepth > 0) {
+          result.dynamicReferences.push({ kind: 'reference', location })
+          return
+        }
+        const keys = splitStaticList(value)
         if (keys.length > 0) {
           for (const key of keys) result.references.push({ key, location })
         } else {
           result.dynamicReferences.push({ kind: 'reference', location })
         }
+        if (RANGE_REF_COMMANDS.has(commandName(raw))) {
+          for (const group of extractFollowingGroupArgs(
+            source,
+            node.node,
+            1,
+            false
+          )) {
+            const extraKeys = splitStaticList(group.value)
+            const groupLocation = createLocation(source, lineStarts, {
+              entityId: doc.id,
+              path: doc.path,
+              from: group.from - 1,
+              to: group.to + 1,
+            })
+            if (extraKeys.length > 0) {
+              for (const key of extraKeys) {
+                result.references.push({ key, location: groupLocation })
+              }
+            } else {
+              result.dynamicReferences.push({
+                kind: 'reference',
+                location: groupLocation,
+              })
+            }
+          }
+        }
         return
       }
 
       if (type === 'Cite') {
-        const value = topLevelBraceArguments(raw).at(-1)?.value ?? ''
+        const arg = topLevelBraceArguments(raw).at(-1)
+        const value = arg?.value ?? ''
+        const valueOffset = arg ? arg.from : 0
+        if (macroDepth > 0) {
+          result.dynamicReferences.push({
+            kind: 'citation',
+            location: commandLocation(source, lineStarts, doc, node, raw, value),
+          })
+          return
+        }
         const keys = splitStaticListWithOffsets(value)
-        const valueOffset = Math.max(0, raw.indexOf(value))
         const name = commandName(raw)
         if (keys.length > 0) {
           for (const key of keys) {
@@ -320,6 +567,40 @@ export function extractLatex(doc) {
           )
           result.dynamicReferences.push({ kind: 'citation', location })
         }
+        if (MULTICITE_COMMANDS.has(name)) {
+          for (const group of extractFollowingGroupArgs(
+            source,
+            node.node,
+            Infinity,
+            true
+          )) {
+            const extraKeys = splitStaticListWithOffsets(group.value)
+            if (extraKeys.length > 0) {
+              for (const key of extraKeys) {
+                result.citations.push({
+                  key: key.key,
+                  nocite: false,
+                  location: createLocation(source, lineStarts, {
+                    entityId: doc.id,
+                    path: doc.path,
+                    from: group.from + key.from,
+                    to: group.from + key.to,
+                  }),
+                })
+              }
+            } else if (stripLatexComments(group.value).trim()) {
+              result.dynamicReferences.push({
+                kind: 'citation',
+                location: createLocation(source, lineStarts, {
+                  entityId: doc.id,
+                  path: doc.path,
+                  from: group.from,
+                  to: group.to,
+                }),
+              })
+            }
+          }
+        }
         return
       }
 
@@ -335,13 +616,94 @@ export function extractLatex(doc) {
           value
         )
         if (PROJECT_CLASS_COMMANDS.has(name)) {
+          if (macroDepth > 0) return
           const target = staticValue(value)
           if (target) {
             result.includes.push({ relation: name, target, location })
           }
+        } else if (PACKAGE_COMMANDS.has(name)) {
+          if (macroDepth > 0) {
+            result.dynamicReferences.push({ kind: 'package', location })
+            return
+          }
+          const names = splitStaticList(value)
+          if (names.length > 0) {
+            for (const pkgName of names) {
+              result.packages.push({ name: pkgName, location })
+            }
+          } else {
+            result.dynamicReferences.push({ kind: 'package', location })
+          }
+        } else if (RANGE_REF_COMMANDS.has(name)) {
+          const refLocation = fullCommandLocation(source, lineStarts, doc, node)
+          if (macroDepth > 0) {
+            result.dynamicReferences.push({
+              kind: 'reference',
+              location: refLocation,
+            })
+            return
+          }
+          for (const arg of topLevelBraceArguments(raw).slice(0, 2)) {
+            const keys = splitStaticList(arg.value)
+            if (keys.length > 0) {
+              for (const key of keys) {
+                result.references.push({ key, location: refLocation })
+              }
+            } else {
+              result.dynamicReferences.push({
+                kind: 'reference',
+                location: refLocation,
+              })
+            }
+          }
+        } else if (MULTICITE_COMMANDS.has(name)) {
+          if (macroDepth > 0) {
+            result.dynamicReferences.push({ kind: 'citation', location })
+            return
+          }
+          for (const arg of topLevelBraceArguments(raw)) {
+            const keys = splitStaticListWithOffsets(arg.value)
+            if (keys.length > 0) {
+              for (const key of keys) {
+                result.citations.push({
+                  key: key.key,
+                  nocite: false,
+                  location: createLocation(source, lineStarts, {
+                    entityId: doc.id,
+                    path: doc.path,
+                    from: node.from + arg.from + key.from,
+                    to: node.from + arg.from + key.to,
+                  }),
+                })
+              }
+            } else if (stripLatexComments(arg.value).trim()) {
+              result.dynamicReferences.push({
+                kind: 'citation',
+                location: createLocation(source, lineStarts, {
+                  entityId: doc.id,
+                  path: doc.path,
+                  from: node.from + arg.from,
+                  to: node.from + arg.to,
+                }),
+              })
+            }
+          }
+        } else if (name === 'hyperref') {
+          const bracket = topLevelBracketArguments(raw)[0]
+          if (!bracket) return
+          const refLocation = fullCommandLocation(source, lineStarts, doc, node)
+          const key = staticValue(bracket.value)
+          if (key && macroDepth === 0) {
+            result.references.push({ key, location: refLocation })
+          } else if (stripLatexComments(bracket.value).trim()) {
+            result.dynamicReferences.push({
+              kind: 'reference',
+              location: refLocation,
+            })
+          }
         } else if (name === 'addbibresource') {
           const target = staticValue(value)
-          if (target) {
+          if (target && macroDepth === 0) {
             result.bibliographyFiles.push({
               relation: 'addbibresource',
               target,
@@ -355,13 +717,15 @@ export function extractLatex(doc) {
           }
         } else if (name === 'graphicspath') {
           const paths = parseGraphicPaths(value)
-          result.graphicPaths.push(...paths)
-          if (paths.length === 0) {
+          if (macroDepth === 0) {
+            result.graphicPaths.push(...paths)
+          }
+          if (paths.length === 0 || macroDepth > 0) {
             result.dynamicReferences.push({ kind: 'graphicspath', location })
           }
         } else if (name === 'bibitem') {
           const key = staticValue(value)
-          if (key) {
+          if (key && macroDepth === 0) {
             result.bibliographyEntries.push({ key, location })
           } else {
             result.dynamicReferences.push({
@@ -375,6 +739,10 @@ export function extractLatex(doc) {
 
       if (!ENVIRONMENT_NODE_TYPES.has(type)) return
       const name = raw.match(/^\\begin\s*\{([^}]+)\}/)?.[1]?.trim()
+      if (type === 'Environment' && RAW_TEXT_ENVIRONMENTS.has(name)) {
+        return false
+      }
+      if (macroDepth > 0) return
       const kind = SUPPORTED_ENVIRONMENTS.get(name)
       if (!kind) return
       result.environments.push({
@@ -392,6 +760,11 @@ export function extractLatex(doc) {
         labels: [],
         figures: [],
       })
+    },
+    leave(node) {
+      if (MACRO_DEFINITION_NODES.has(node.type.name) && macroDepth > 0) {
+        macroDepth--
+      }
     },
   })
 

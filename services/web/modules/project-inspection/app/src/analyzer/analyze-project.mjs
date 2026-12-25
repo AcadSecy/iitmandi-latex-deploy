@@ -156,26 +156,82 @@ function environmentLabel(environment, sourcePath) {
   )
 }
 
+const RESOLUTION_PRIORITY = {
+  missing: 0,
+  dynamic: 1,
+  ambiguous: 2,
+  resolved: 3,
+}
+
+function resolveWithDottedBasename({
+  target,
+  sourcePath,
+  availablePaths,
+  extensions,
+  knownExtensions = extensions,
+  additionalRoots = [],
+}) {
+  const primary = resolveProjectPath({
+    target,
+    sourcePath,
+    availablePaths,
+    extensions,
+    additionalRoots,
+  })
+  if (primary.status !== 'missing') return primary
+  const targetExtension = path.posix.extname(target).toLowerCase()
+  if (
+    !targetExtension ||
+    targetExtension === '.' ||
+    knownExtensions.includes(targetExtension)
+  ) {
+    return primary
+  }
+  const candidates = []
+  for (const suffix of extensions) {
+    const retry = resolveProjectPath({
+      target: `${target}${suffix}`,
+      sourcePath,
+      availablePaths,
+      extensions: [],
+      additionalRoots,
+    })
+    for (const candidate of retry.candidates) {
+      if (!candidates.includes(candidate)) candidates.push(candidate)
+    }
+  }
+  if (candidates.length === 1) {
+    return { status: 'resolved', path: candidates[0], candidates }
+  }
+  if (candidates.length > 1) {
+    return { status: 'ambiguous', candidates }
+  }
+  return primary
+}
+
 function resolveRelations(parsed, availablePaths) {
   const result = {
     includes: [],
     figures: [],
     bibliographies: [],
   }
+  const allTexExtensions = [...TEX_EXTENSIONS]
   for (const item of parsed.includes) {
-    const resolve = extensions =>
-      resolveProjectPath({
+    const resolve = (extensions, knownExtensions = extensions) =>
+      resolveWithDottedBasename({
         target: item.target,
         sourcePath: parsed.path,
         availablePaths,
         extensions,
+        knownExtensions,
       })
-    let resolution = resolve(
-      PROJECT_CLASS_RELATIONS.has(item.relation) ? ['.cls'] : ['.tex']
-    )
+    let resolution = PROJECT_CLASS_RELATIONS.has(item.relation)
+      ? resolve(['.cls'])
+      : resolve(['.tex'], allTexExtensions)
     if (item.relation === 'input' && resolution.status === 'missing') {
       resolution = resolve(
-        [...TEX_EXTENSIONS].filter(extension => extension !== '.tex')
+        allTexExtensions.filter(ext => ext !== '.tex'),
+        allTexExtensions
       )
     }
     if (
@@ -192,7 +248,7 @@ function resolveRelations(parsed, availablePaths) {
   for (const item of parsed.figures) {
     result.figures.push({
       ...item,
-      resolution: resolveProjectPath({
+      resolution: resolveWithDottedBasename({
         target: item.target,
         sourcePath: parsed.path,
         availablePaths,
@@ -204,7 +260,7 @@ function resolveRelations(parsed, availablePaths) {
   for (const item of parsed.bibliographyFiles) {
     result.bibliographies.push({
       ...item,
-      resolution: resolveProjectPath({
+      resolution: resolveWithDottedBasename({
         target: item.target,
         sourcePath: parsed.path,
         availablePaths,
@@ -296,11 +352,18 @@ function addFigureResourceToGraph(
   return id
 }
 
-function collectScope(rootPath, latexByPath, relationsByPath, bibByPath) {
+function collectScope(
+  rootPath,
+  latexByPath,
+  relationsByPath,
+  bibByPath,
+  availablePaths
+) {
   const documents = new Set()
   const images = new Set()
   const bibliographies = new Set()
   const queue = [rootPath]
+  const scopeGraphicRootSet = new Set()
   let bibliographyIncomplete = false
 
   while (queue.length > 0) {
@@ -308,6 +371,13 @@ function collectScope(rootPath, latexByPath, relationsByPath, bibByPath) {
     if (documents.has(current) || !latexByPath.has(current)) continue
     documents.add(current)
     const parsed = latexByPath.get(current)
+    const currentDir = path.posix.dirname(current)
+    for (const graphicPath of parsed.graphicPaths) {
+      scopeGraphicRootSet.add(graphicPath)
+      if (currentDir !== '.') {
+        scopeGraphicRootSet.add(path.posix.join(currentDir, graphicPath))
+      }
+    }
     if (
       parsed.dynamicReferences.some(reference =>
         ['bibliography', 'addbibresource', 'bibliography-entry'].includes(
@@ -326,15 +396,6 @@ function collectScope(rootPath, latexByPath, relationsByPath, bibByPath) {
         queue.push(relation.resolution.path)
       }
     }
-    for (const relation of relations.figures) {
-      if (relation.resolution.status === 'resolved') {
-        images.add(relation.resolution.path)
-      } else if (relation.resolution.status === 'ambiguous') {
-        for (const candidate of relation.resolution.candidates) {
-          images.add(candidate)
-        }
-      }
-    }
     for (const relation of relations.bibliographies) {
       if (relation.resolution.status === 'resolved') {
         bibliographies.add(relation.resolution.path)
@@ -347,7 +408,45 @@ function collectScope(rootPath, latexByPath, relationsByPath, bibByPath) {
     }
   }
 
-  return { documents, images, bibliographies, bibliographyIncomplete }
+  const scopeGraphicRoots = [...scopeGraphicRootSet]
+  const figuresByPath = new Map()
+  for (const current of documents) {
+    const relations = relationsByPath.get(current)
+    const resolvedFigures = relations.figures.map(item => {
+      if (
+        item.resolution.status !== 'missing' ||
+        scopeGraphicRoots.length === 0
+      ) {
+        return item
+      }
+      const retry = resolveWithDottedBasename({
+        target: item.target,
+        sourcePath: '.',
+        availablePaths,
+        extensions: IMAGE_EXTENSIONS,
+        additionalRoots: scopeGraphicRoots,
+      })
+      return retry.status === 'missing' ? item : { ...item, resolution: retry }
+    })
+    figuresByPath.set(current, resolvedFigures)
+    for (const relation of resolvedFigures) {
+      if (relation.resolution.status === 'resolved') {
+        images.add(relation.resolution.path)
+      } else if (relation.resolution.status === 'ambiguous') {
+        for (const candidate of relation.resolution.candidates) {
+          images.add(candidate)
+        }
+      }
+    }
+  }
+
+  return {
+    documents,
+    images,
+    bibliographies,
+    figuresByPath,
+    bibliographyIncomplete,
+  }
 }
 
 export function analyzeProject(snapshot) {
@@ -402,6 +501,7 @@ export function analyzeProject(snapshot) {
   }
 
   const relationsByPath = new Map()
+  const environmentsByPath = new Map()
   const ambiguousReferences = []
   for (const [sourcePath, parsed] of latexByPath) {
     const relations = resolveRelations(parsed, availablePaths)
@@ -426,6 +526,7 @@ export function analyzeProject(snapshot) {
     const environmentsByFrom = new Map(
       parsed.environments.map(environment => [environment.from, environment])
     )
+    environmentsByPath.set(sourcePath, environmentsByFrom)
     for (const environment of parsed.environments) {
       relationNode(
         graph,
@@ -435,23 +536,6 @@ export function analyzeProject(snapshot) {
         environmentLabel(environment, sourcePath),
         environment.name
       )
-    }
-    for (const item of relations.figures) {
-      addFigureResourceToGraph(
-        graph,
-        sourcePath,
-        item,
-        environmentsByFrom,
-        entityByPath
-      )
-      if (item.resolution.status === 'ambiguous') {
-        ambiguousReferences.push({
-          kind: 'figure',
-          target: item.target,
-          candidates: item.resolution.candidates,
-          location: item.location,
-        })
-      }
     }
 
     for (const label of parsed.labels) {
@@ -501,11 +585,19 @@ export function analyzeProject(snapshot) {
     .filter(Boolean)
   const scopes = selectedRoots.map(root => ({
     root,
-    ...collectScope(root.path, latexByPath, relationsByPath, bibByPath),
+    ...collectScope(
+      root.path,
+      latexByPath,
+      relationsByPath,
+      bibByPath,
+      availablePaths
+    ),
   }))
   const reachableDocuments = new Set()
   const reachableImages = new Set()
   const reachableBibliographies = new Set()
+  const usedPackageFiles = new Set()
+  const resolvedFigureById = new Map()
   const usedLabels = new Set()
   const usedBibliographyEntries = new Set()
   const createdCitationGroups = new Set()
@@ -516,6 +608,19 @@ export function analyzeProject(snapshot) {
     for (const value of scope.documents) reachableDocuments.add(value)
     for (const value of scope.images) reachableImages.add(value)
     for (const value of scope.bibliographies) reachableBibliographies.add(value)
+    for (const figures of scope.figuresByPath.values()) {
+      for (const item of figures) {
+        const id = figureResourceNodeId(item)
+        const existing = resolvedFigureById.get(id)
+        if (
+          !existing ||
+          (RESOLUTION_PRIORITY[item.resolution.status] ?? 0) >
+            (RESOLUTION_PRIORITY[existing.resolution.status] ?? 0)
+        ) {
+          resolvedFigureById.set(id, item)
+        }
+      }
+    }
 
     const labelsByKey = new Map()
     const captionsByKind = {
@@ -544,7 +649,7 @@ export function analyzeProject(snapshot) {
 
       for (const [type, items] of [
         ['missing-file', relations.includes],
-        ['missing-figure', relations.figures],
+        ['missing-figure', scope.figuresByPath.get(sourcePath) ?? relations.figures],
         ['missing-bibliography', relations.bibliographies],
       ]) {
         for (const item of items) {
@@ -828,6 +933,28 @@ export function analyzeProject(snapshot) {
     }
   }
 
+  for (const [sourcePath, relations] of relationsByPath) {
+    const environmentsByFrom = environmentsByPath.get(sourcePath)
+    for (const rawItem of relations.figures) {
+      const item = resolvedFigureById.get(figureResourceNodeId(rawItem)) ?? rawItem
+      addFigureResourceToGraph(
+        graph,
+        sourcePath,
+        item,
+        environmentsByFrom,
+        entityByPath
+      )
+      if (item.resolution.status === 'ambiguous') {
+        ambiguousReferences.push({
+          kind: 'figure',
+          target: item.target,
+          candidates: item.resolution.candidates,
+          location: item.location,
+        })
+      }
+    }
+  }
+
   const reachableDynamicKinds = new Set(
     [...reachableDocuments].flatMap(sourcePath =>
       latexByPath
@@ -835,6 +962,37 @@ export function analyzeProject(snapshot) {
         .dynamicReferences.map(reference => reference.kind)
     )
   )
+
+  const pkgQueue = [...reachableDocuments]
+  const visitedPkgSources = new Set(reachableDocuments)
+  const allTexExtensions = [...TEX_EXTENSIONS]
+  while (pkgQueue.length > 0) {
+    const pkgSourcePath = pkgQueue.shift()
+    const pkgSource = latexByPath.get(pkgSourcePath)
+    if (!pkgSource) continue
+    for (const pkg of pkgSource.packages) {
+      const resolution = resolveWithDottedBasename({
+        target: pkg.name,
+        sourcePath: pkgSourcePath,
+        availablePaths,
+        extensions: ['.sty'],
+        knownExtensions: allTexExtensions,
+      })
+      const targets =
+        resolution.status === 'resolved'
+          ? [resolution.path]
+          : resolution.status === 'ambiguous'
+            ? resolution.candidates
+            : []
+      for (const targetPath of targets) {
+        usedPackageFiles.add(targetPath)
+        if (!visitedPkgSources.has(targetPath)) {
+          visitedPkgSources.add(targetPath)
+          pkgQueue.push(targetPath)
+        }
+      }
+    }
+  }
 
   for (const sourcePath of reachableDocuments) {
     const parsed = latexByPath.get(sourcePath)
@@ -972,6 +1130,17 @@ export function analyzeProject(snapshot) {
     }
   }
 
+  const hasDynamicInclude =
+    reachableDynamicKinds.has('input') ||
+    reachableDynamicKinds.has('include') ||
+    reachableDynamicKinds.has('subfile')
+  const hasDynamicBibliography =
+    hasDynamicInclude ||
+    reachableDynamicKinds.has('bibliography') ||
+    reachableDynamicKinds.has('addbibresource')
+  const hasDynamicPackage =
+    hasDynamicInclude || reachableDynamicKinds.has('package')
+
   for (const entity of entities) {
     if (
       IMAGE_EXTENSIONS.includes(extension(entity.path)) &&
@@ -995,11 +1164,19 @@ export function analyzeProject(snapshot) {
       )
     }
 
-    const eligible = isTexLike(entity.path) || isBibliography(entity.path)
+    const isTexFile = isTexLike(entity.path)
+    const isBibFile = isBibliography(entity.path)
+    const eligible = isTexFile || isBibFile
     const reachable =
       reachableDocuments.has(entity.path) ||
-      reachableBibliographies.has(entity.path)
-    if (eligible && !reachable) {
+      reachableBibliographies.has(entity.path) ||
+      usedPackageFiles.has(entity.path)
+    const suppressedByDynamic =
+      (isBibFile && hasDynamicBibliography) ||
+      (isTexFile &&
+        (hasDynamicInclude ||
+          (extension(entity.path) === '.sty' && hasDynamicPackage)))
+    if (eligible && !reachable && !suppressedByDynamic) {
       addIssue(
         componentIssueKey('possibly-unused-file', entity.path),
         {
