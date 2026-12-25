@@ -14,13 +14,6 @@ on:
         description: "Released commit to test (40 characters); empty: the newest one on staging"
         type: string
         default: ""
-  # Only while the drill is being written
-  push:
-    branches: [check/release-22]
-    paths:
-      - .github/workflows/host-drill.yml
-      - doc/testing/restore-drill/**
-      - doc/testing/reboot-recovery-157/reboot-check.py
 
 concurrency:
   group: host-drill-${{ github.ref }}
@@ -30,7 +23,7 @@ permissions:
   contents: read
 
 env:
-  COMMIT: ${{ inputs.commit || (github.event_name == 'push' && '56823a64208d601b51deee22c0f2b9a66c3d2cf1') || '' }}
+  COMMIT: ${{ inputs.commit || '' }}
   OLD_URL: http://127.0.0.1:18114
   NEW_URL: http://127.0.0.1:18024
 

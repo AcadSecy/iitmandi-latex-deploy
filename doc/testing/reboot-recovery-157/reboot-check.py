@@ -12,7 +12,8 @@ states, never document text, settings values or credentials.
 before  saves DIR/before.json: the containers of the Compose project, MongoDB
         counts (users, projects, documents), the Redis key and session counts,
         and with --project the SHA-256 of each document of that synthetic
-        project as the document updater serves it (Redis first, then MongoDB).
+        project, read from Redis (doclines:<id>) if present or otherwise from
+        MongoDB, without loading it into Redis.
 after   waits until the app's /status answers 200 and MongoDB is healthy (at
         most --wait seconds), then rebuilds the boot sequence from systemd,
         `docker events` and the containers' own logs since boot, takes the same
@@ -137,8 +138,14 @@ def redis_counts(redis):
     return {'keys': int(keys.strip() or 0), 'sessions': int(sess.strip() or 0)}
 
 
-def project_hashes(mongo, app, project):
-    """SHA-256 (first 12 hex digits) of each live document, as the document updater serves it."""
+def hash_lines(lines):
+    if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
+        return 'unreadable'
+    return hashlib.sha256('\n'.join(lines).encode()).hexdigest()[:12]
+
+
+def project_hashes(mongo, redis, project):
+    """SHA-256 (first 12 hex digits) of each live document, without loading Redis."""
     if not re.fullmatch(r'[0-9a-f]{24}', project or ''):
         return None
     script = ('print(JSON.stringify(db.getSiblingDB("sharelatex").docs.find('
@@ -151,12 +158,37 @@ def project_hashes(mongo, app, project):
         return {'error': (err or out).strip()[-200:]}
     hashes = {}
     for doc in doc_ids:
-        code, out, _ = run(['docker', 'exec', app, 'curl', '-sS', '-m', '20',
-                            'http://127.0.0.1:3003/project/%s/doc/%s' % (project, doc)])
+        if not isinstance(doc, str) or not re.fullmatch(r'[0-9a-f]{24}', doc):
+            hashes[str(doc)] = 'unreadable'
+            continue
+        key = 'doclines:' + doc
+        code, out, _ = run(['docker', 'exec', redis, 'redis-cli', '--raw', 'GET', key])
+        if code != 0:
+            hashes[doc] = 'unreadable'
+            continue
+        if out.strip():
+            try:
+                hashes[doc] = hash_lines(json.loads(out))
+            except ValueError:
+                hashes[doc] = 'unreadable'
+            continue
+        code, exists, _ = run(['docker', 'exec', redis, 'redis-cli', '--raw', 'EXISTS', key])
+        if code != 0 or exists.strip() != '0':
+            hashes[doc] = 'unreadable'
+            continue
+        doc_script = ('const d = db.getSiblingDB("sharelatex").docs.findOne('
+                      '{_id: ObjectId("%s"), project_id: ObjectId("%s"), deleted: {$ne: true}}, '
+                      '{lines: 1}); '
+                      'print(JSON.stringify(d && Array.isArray(d.lines) ? {lines: d.lines} : null))'
+                      % (doc, project))
+        code, out, _ = run(['docker', 'exec', mongo, 'mongosh', '--quiet', '--eval', doc_script])
+        if code != 0:
+            hashes[doc] = 'unreadable'
+            continue
         try:
-            lines = json.loads(out)['lines']
-            hashes[doc] = hashlib.sha256('\n'.join(lines).encode()).hexdigest()[:12]
-        except (ValueError, KeyError, TypeError):
+            record = json.loads(out.strip().splitlines()[-1])
+            hashes[doc] = hash_lines(record['lines']) if isinstance(record, dict) else 'unreadable'
+        except (ValueError, IndexError, KeyError, TypeError):
             hashes[doc] = 'unreadable'
     return hashes
 
@@ -168,7 +200,7 @@ def readings(args):
         'containers': containers(args.compose_project),
         'mongo': mongo_counts(args.mongo),
         'redis': redis_counts(args.redis),
-        'project': project_hashes(args.mongo, args.app, args.project),
+        'project': project_hashes(args.mongo, args.redis, args.project),
         'deployed_commit': read_text('/srv/iitmandi-latex/deploy/deployed-commit'),
         'deploy_hold': os.path.exists('/srv/iitmandi-latex/deploy/hold'),
     }

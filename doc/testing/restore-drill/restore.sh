@@ -56,7 +56,7 @@ mark "3 mongo, redis and glauth images are there"
 # 4. Compose configuration, as root, by name. The init script must be readable
 #    by mongo (uid 999) on an empty data directory (#166).
 tar -xpzf compose.tar.gz -C "$R"
-# New host, new address: the only setting that differs from the old host
+# New host, new address; on a host with fewer than 8 CPUs, also lower LATEX_APP_CPUS in .env
 printf 'OVERLEAF_SITE_URL=%s\n' "$PUBLIC_URL" > "$R/compose/site-url.env"
 if [ -f "$UNIT" ]; then
   python3 "$R/operations/verify-backup.py" --config "$R/compose"

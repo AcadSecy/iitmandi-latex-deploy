@@ -116,8 +116,11 @@ install its tested commit with `python3 /srv/iitmandi-latex/deploy.py --commit
    over SSH. Keep them private. Keep the invite secret unchanged so existing
    share tokens still decrypt. Set `site-url.env` to the chosen site URL.
 4. In `compose/.env`, set `LATEX_DATA=/srv/iitmandi-latex/data`,
-   `LATEX_PORT=8080` and the tested `LATEX_IMAGE`. Leave the Docker socket at
-   `/var/run/docker.sock`. Do not copy the Pi's private Docker socket setting.
+   `LATEX_PORT=8080` and the tested `LATEX_IMAGE`. If the machine has fewer
+   than 8 CPUs, also set `LATEX_APP_CPUS` to its CPU count or lower: the
+   default is 8, and Docker refuses a limit above the machine's CPU count.
+   Leave the Docker socket at `/var/run/docker.sock`. Do not copy the Pi's
+   private Docker socket setting.
    `LATEX_PORT` can be another port or `ADDRESS:PORT`. `deploy.py` asks Docker
    which TCP ports the app publishes and checks `/status` on each one: on
    127.0.0.1 for a port open on every address, otherwise on the bound address.
@@ -139,8 +142,9 @@ install its tested commit with `python3 /srv/iitmandi-latex/deploy.py --commit
    `systemctl daemon-reload` and enable `iitmandi-latex-deploy.timer`.
 
 `server.env` preserves the existing login policy, quotas and retention.
-The app has 8 GiB/8 CPUs, MongoDB 4 GiB with a 2 GiB cache, and four parallel
-compiles (`COMPILE_QUEUE_SLOTS` in `server.env`). The Institute server also
+The app has 8 GiB/8 CPUs (default `LATEX_APP_CPUS=8`; lower it in
+`compose/.env` on a smaller host), MongoDB 4 GiB with a 2 GiB cache, and four
+parallel compiles (`COMPILE_QUEUE_SLOTS` in `server.env`). The Institute server also
 runs the capacity override in `operations/capacity.override.yml`, installed as
 `compose/docker-compose.override.yml`, which raises that to eight; see the
 [operations README](operations/README.md). Redis retains AOF persistence and
