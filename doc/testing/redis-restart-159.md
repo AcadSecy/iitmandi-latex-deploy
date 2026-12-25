@@ -215,6 +215,7 @@ Redis, and never remove its data directory or volume.
    so that acknowledged text reaches MongoDB a few minutes after people leave a
    project. Not changed here; it was not
    exercised in this drill.
+   Exercised on 25 December 2026, see below.
 2. The 500 page shown while Redis is away has no styling and an empty contact
    address.
 3. Whether to enable the editor's offline improvements (10-minute wait and a
@@ -222,6 +223,26 @@ Redis, and never remove its data directory or volume.
    needs the reviewed design asked for in #51.
 4. A coordinated restart of the live Redis, if a measurement on the live
    service is wanted, needs an announced window.
+
+## Writing text to MongoDB after people have left
+
+`CONTINUOUS_BACKGROUND_FLUSH=true` makes the document updater look at its queue
+every second. A project that everybody has left for three minutes is written to
+MongoDB, its history is saved and it is taken out of Redis. Tried on 25 December
+2026 on a throwaway copy, build `da59481a0e`, with the copy's own Redis:
+
+| | Off (as now) | On |
+| --- | --- | --- |
+| Text typed in 3 projects, everybody has left | after 8 minutes only in Redis | in MongoDB within about 4 minutes, no longer in Redis |
+| The project is opened again and nobody types | not tried | taken out of Redis; typing afterwards is saved |
+| Two people type 372 lines in one file while it is written 40 times in a row; and 7 projects in which somebody starts to type about when it is written | not tried | every line once and in order, in the editor, on the server and after a reload |
+| App crashes with 3 projects waiting, starts again | not tried | 2 written within 90 seconds; 1 failed because the web service did not answer yet, and was forgotten |
+
+The last case lost no text, but that project would have stayed in Redis until
+somebody opened it again. A project whose write fails now goes back into the
+queue and is tried again three minutes later (`DeleteQueueManager.js`). With
+that change, and the web service stopped while 3 projects were due: all 3 were
+queued again and were in MongoDB four minutes after it came back.
 
 ## Reproducing
 

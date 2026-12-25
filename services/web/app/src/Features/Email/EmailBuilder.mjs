@@ -165,6 +165,15 @@ function buildEmail(templateName, opts) {
 
 const templates = {}
 
+// Whom an email names for questions. Without a support address (the setting's
+// default is only a placeholder) it says what the error pages say then.
+function supportTeam() {
+  const address = settings.adminEmail?.trim()
+  return address && address !== 'placeholder@example.com'
+    ? `our support team at ${address}`
+    : "the Institute's IT support team"
+}
+
 templates.registered = ctaTemplate({
   subject() {
     return `Activate your ${settings.appName} Account`
@@ -179,7 +188,7 @@ templates.registered = ctaTemplate({
   },
   secondaryMessage() {
     return [
-      `If you have any questions or problems, please contact ${settings.adminEmail}`,
+      `If you have any questions or problems, please contact ${supportTeam()}`,
     ]
   },
   ctaText() {
@@ -776,7 +785,7 @@ templates.ownershipTransferConfirmationPreviousOwner = NoCTAEmailTemplate({
       : `<b>${projectName}</b>`
     return [
       `As per your request, we have made ${nameAndEmail} the owner of ${projectNameDisplay}.`,
-      `If you haven't asked to change the owner of ${projectNameDisplay}, please get in touch with us via ${settings.adminEmail}.`,
+      `If you haven't asked to change the owner of ${projectNameDisplay}, please contact ${supportTeam()}.`,
     ]
   },
 })
@@ -1007,7 +1016,7 @@ templates.securityAlert = NoCTAEmailTemplate({
       `We are writing to let you know that ${actionDescribed} on ${dateFormatted} at ${timeFormatted} Indian time (${_time(now, 'UTC')} GMT).`,
       ...message,
       `If this was you, you can ignore this email.`,
-      `If this was not you, we recommend getting in touch with our support team at ${settings.adminEmail} to report this as potentially suspicious activity on your account.`,
+      `If this was not you, we recommend getting in touch with ${supportTeam()} to report this as potentially suspicious activity on your account.`,
       `We also encourage you to read our ${helpLink} to keeping your ${settings.appName} account safe.`,
     ]
   },

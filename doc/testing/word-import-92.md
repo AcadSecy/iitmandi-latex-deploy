@@ -259,6 +259,21 @@ import is the same as in `da59481a0e`.
 | Create project | The project opens and its PDF appears, for all six files |
 | Export the notice and the thesis as Word files again | All Devanagari letters are there: 85 of 85, and 103 of 103 |
 
+## Changes and comments (#197)
+
+Checked on 25 December 2026 in the review window of a throwaway copy, build `da59481a0e`, with `report.docx` and a second made-up file that has one of each kind.
+
+| In the Word file | In the project | In the review and in `import-notes.txt` |
+| --- | --- | --- |
+| Inserted text, also Hindi | there | counted, 1 each |
+| Deleted text, also Hindi | gone | counted, 1 each |
+| Inserted and deleted table row | there, gone | counted, 1 each |
+| Moved text | only at the new place | counted, 2 for a move, as Word has two marks for it |
+| Only the formatting changed | the new formatting | not counted |
+| Comment in the text, in the title, in Hindi, over two paragraphs | once each, after a `%` sign before the paragraph | counted, 1 each |
+
+`report.docx`: "The document has 2 tracked changes. The text is as if every change were accepted." and "1 comment from Word is in the source after a % sign. It isn’t printed." The file has one insertion, one deletion and one comment. The second file: 8 changes and 3 comments, as in the file.
+
 ## Not done
 
 - Not tried with real documents in the browser, and not by a group of users.

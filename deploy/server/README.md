@@ -256,6 +256,31 @@ identity by hand.
   does not: Google ignores it after its consent screen. If sign-in fails there,
   `OVERLEAF_OIDC_SCOPE=email` also gets past the proxy, but without names.
 
+### Back into an administrator's account
+
+While Google sign-in is on, an administrator with an app password signs in at
+`/login?local=1`, also when Google cannot be reached. If the password is lost
+(rehearsed with Google sign-in on a throwaway copy, 25 December 2026):
+
+1. On the host, for an existing or a new administrator:
+
+   ```
+   docker exec -w /overleaf/services/web iitmandi-latex \
+     node modules/server-ce-scripts/scripts/create-user.mjs --admin --email=ADDRESS
+   ```
+
+   It prints a link that works once, for seven days. Treat the output as a
+   password. **Always give `--admin`:** without it the command takes the
+   administrator rights of that account away.
+2. Open the link, set a password, then open `/admin`. The old password no longer
+   works. An administrator who uses Google keeps Google sign-in as well.
+
+Another administrator can do the same without the host: Admin, Manage Users,
+send the activation email, or copy the link from the user's information. If
+nobody can sign in, set `isAdmin` in the database, as in
+[`deploy/pi/README.md`](../pi/README.md) but in the container
+`iitmandi-latex-mongo`; it counts from the person's next sign-in.
+
 `bash deploy/server/google-signin-test/run.sh IMAGE` checks all this end to end
 against a stand-in for Google; CI runs it on each built image.
 
