@@ -29,7 +29,7 @@ It needs `SANDBOXED_COMPILES=true`, `CONVERSION_PILOT_IMAGE` and `PANDOC_IMAGE`.
 | Scans and photos | Text read from a picture of the page. Every word needs a check. Words that were not read with certainty stay pictures |
 | Fonts, colours, page breaks, merged cells, borders | Not copied |
 
-Weak points seen in the tests: short pages in two columns can come out in a wrong order, and the dialog does not say so; short lines that belong apart, as in an address, are joined; a small formula inside a line can lose its fraction or root; the last line of a Hindi paragraph can become a heading; in a scan, the headings and most paragraph breaks are lost. For a document whose project is on the portal, the project's own Word download is better.
+Weak points seen in the tests: aligned equations become separate equations; a small formula inside a line can lose its fraction or root; a table with merged cells can come out as lines of text; the last line of a Hindi paragraph can become a heading; in a scan, the headings and some paragraph breaks are lost, and the dialog asks to check them. For a document whose project is on the portal, the project's own Word download is better.
 
 ## The run of 25 December 2026
 
@@ -95,6 +95,23 @@ A heading, a paragraph and a list item of the article were changed in the same w
 5. **Letter: joined lines are not named.** The dialog says that nothing stood out. The Hindi and the English letterhead are one heading.
 6. **Scan: the second list item shows the wrong number,** 1 instead of 2. The dialog does not name it.
 7. **Scan: headings and most paragraph breaks are lost.** The dialog does not name it.
+
+### Corrected after this run
+
+The same three files were converted again on 25 December 2026 with the reader and the Word step alone, outside the portal. "Before" is the reader of that run.
+
+| Defect | Now |
+| --- | --- |
+| 1 and 2 | The left column is read to its end, then the table with its own caption. The page counted as one column before, because its right column holds only a table |
+| 3 | The dialog says that the page has two columns and in which order they come |
+| 5 | "To", the next line, the officer's name and "Registrar" are paragraphs of their own, and the Hindi and the English letterhead are two headings |
+| 6 | Both items are in the list, as 1 and 2 |
+| 7 | Short lines, such as "To" and "Registrar", are paragraphs of their own. Headings are still ordinary text. The dialog asks to check headings, lists and paragraphs |
+| 4 | Not changed |
+
+Two more mistakes of the reader are corrected: a footnote close under a short line was mixed into it letter by letter, and "(A. Student)" lost its first letter, which was taken for the number of a list item. A name under the title of a page in two columns stays a name.
+
+77 PDFs on the test machine, the ones of this folder included, were read before and after. The result changed for 13, each time in one of the ways above.
 
 ## Compared with LibreOffice's own import
 

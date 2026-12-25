@@ -5,7 +5,8 @@ editor shows both edits (edit two was only in Redis at backup time); history
 shows the label; compile and PDF; the downloaded zip has the same figure bytes.
 Collaborator who joined by link before the backup still has the project; a
 user who opens the share link for the first time after the restore gets in.
-Writes /work/evidence/verify.json and b-*.png.
+Writes /work/evidence/verify.json and b-*.png; OUT=NAME in the environment
+writes NAME.json and NAME-*.png instead, to keep a second run apart.
 """
 import hashlib
 import io
@@ -21,6 +22,9 @@ from playwright.sync_api import sync_playwright
 BASE = os.environ["BASE"].rstrip("/")
 EV = Path("/work/evidence")
 SEC = Path("/work/secrets")
+OUT = os.environ.get("OUT")
+RESULT = f"{OUT}.json" if OUT else "verify.json"
+SHOT = OUT or "b"
 seed = json.loads((EV / "seed.json").read_text())
 USERS = {k: v.strip() for k, v in (line.split(None, 1) for line in (SEC / "ldap-users.txt").read_text().splitlines() if line.strip())}
 TOKEN = json.loads((SEC / "share.json").read_text())["readOnly"]
@@ -76,7 +80,7 @@ with sync_playwright() as p:
     link = owner.locator(f'a[href="/project/{PID}"]').first
     link.wait_for(timeout=30000)
     res["project_name_in_list"] = link.inner_text().strip()
-    owner.screenshot(path=str(EV / "b-1-project-list.png"))
+    owner.screenshot(path=str(EV / f"{SHOT}-1-project-list.png"))
     check("restored project is in the owner's list", True, res["project_name_in_list"])
 
     owner.goto(f"{BASE}/project/{PID}")
@@ -88,7 +92,7 @@ with sync_playwright() as p:
     text = owner.locator(".cm-content").inner_text()
     check("edit one (in MongoDB at backup time) is in the editor", seed["e1"] in text)
     check("edit two (only in Redis at backup time) is in the editor", seed["e2"] in text)
-    owner.screenshot(path=str(EV / "b-2-editor.png"))
+    owner.screenshot(path=str(EV / f"{SHOT}-2-editor.png"))
 
     st, labels = api(owner, "GET", f"/project/{PID}/labels")
     check("history label restored", st == 200 and any(l.get("comment") == "Before backup" for l in labels),
@@ -104,7 +108,7 @@ with sync_playwright() as p:
     owner.get_by_role("button", name=re.compile(r"^History$", re.I)).first.click()
     owner.get_by_text("Before backup").first.wait_for(timeout=60000)
     time.sleep(3)
-    owner.screenshot(path=str(EV / "b-3-history.png"))
+    owner.screenshot(path=str(EV / f"{SHOT}-3-history.png"))
     check("history panel shows the label", True)
 
     owner.goto(f"{BASE}/project/{PID}")
@@ -112,7 +116,7 @@ with sync_playwright() as p:
     owner.get_by_role("button", name=re.compile(r"Recompile", re.I)).first.click()
     owner.wait_for_selector(".pdfjs-viewer-inner .page canvas, .pdf-viewer canvas", timeout=300000)
     time.sleep(4)
-    owner.screenshot(path=str(EV / "b-4-compiled.png"))
+    owner.screenshot(path=str(EV / f"{SHOT}-4-compiled.png"))
     st, out = api(owner, "POST", f"/project/{PID}/compile?auto_compile=false",
                   {"check": "silent", "draft": False, "incrementalCompilesEnabled": True, "stopOnFirstError": False})
     pdf = next((f for f in out.get("outputFiles", []) if f.get("path") == "output.pdf"), None) if isinstance(out, dict) else None
@@ -130,7 +134,7 @@ with sync_playwright() as p:
 
     c_ctx, collab = login(browser, "b00002", USERS["b00002"])
     collab.locator(f'a[href="/project/{PID}"]').first.wait_for(timeout=30000)
-    collab.screenshot(path=str(EV / "b-5-collaborator-list.png"))
+    collab.screenshot(path=str(EV / f"{SHOT}-5-collaborator-list.png"))
     check("b00002, who joined by link on host A, still has the project", True)
     collab.goto(f"{BASE}/project/{PID}")
     collab.wait_for_selector(".cm-content", timeout=120000)
@@ -146,12 +150,13 @@ with sync_playwright() as p:
     newcomer.wait_for_url(re.compile(rf"/project/{PID}"), timeout=60000)
     newcomer.wait_for_selector(".cm-content", timeout=120000)
     time.sleep(3)
-    newcomer.screenshot(path=str(EV / "b-6-share-link.png"))
+    newcomer.screenshot(path=str(EV / f"{SHOT}-6-share-link.png"))
     check("b00003 opens the share link made on host A for the first time", True)
     n_ctx.close()
     browser.close()
 
 res["finished"] = time.time()
 res["all_ok"] = all(c["ok"] for c in res["checks"])
-(EV / "verify.json").write_text(json.dumps(res, indent=2) + "\n")
+(EV / RESULT).write_text(json.dumps(res, indent=2) + "\n")
 log("all ok" if res["all_ok"] else "SOME CHECKS FAILED")
+raise SystemExit(0 if res["all_ok"] else 1)

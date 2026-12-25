@@ -128,8 +128,11 @@ SET appendonly yes`, wait until `redis-cli INFO persistence` shows
 `aof_rewrite_in_progress:0`, then `redis-cli SHUTDOWN`; the normal service then
 starts with the same keys. Start the app with the snapshot's tested image and
 compile-image alias; verify login, existing documents, compilation and downloads
-before reopening access. Review host paths and credentials on a replacement
-host. Never run live restore automatically as a scheduled check.
+before reopening access. Review host paths, credentials, `site-url.env` and
+`LATEX_APP_CPUS` (default 8; lower it in `compose/.env` on a smaller machine) on
+a replacement host. For a full replacement host, follow
+[Restoring onto a replacement host](#restoring-onto-a-replacement-host). Never
+run live restore automatically as a scheduled check.
 
 `compare-profile.py` compares the running server with its versioned Compose
 inputs and changes nothing. It reads `/srv/iitmandi-latex/compose`, `docker
@@ -413,38 +416,100 @@ on the server. After merging, a server administrator, as the deploy user:
 Tested end to end in [the restore drill](../../../docs/restore-drill.md): a
 snapshot from one host, an empty second host, login and an existing project
 open afterwards, including an edit that was only in Redis at capture time.
-As root, with the snapshot copied to `SNAP` on the new host:
 
-1. Check the files: each sha256 in `SNAP/manifest.json` must match.
-2. Get the images while the next steps run; none is in the snapshot. `docker
+A snapshot holds only the Compose directory, the app data volume, MongoDB and
+Redis. It does not hold Docker, the deploy account, the directories under
+`/srv/iitmandi-latex`, `deploy.py`, `/srv/iitmandi-latex/deploy/`, the systemd
+units, the operations scripts, `alert.env`, the crontab or container images.
+
+The step numbers below match `doc/testing/restore-drill/restore.sh`, which runs
+steps 2 to 8. As root, with the snapshot ready to copy to `SNAP` on the new
+host:
+
+1. Prepare the new host before copying or restoring data (none of this is in
+   the snapshot):
+   - Install `docker.io`, `docker-compose-v2`, `git`, `curl`, `python3` and
+     `cron`. Confirm `docker` and `cron` are enabled. Keep the host time zone
+     in UTC (`timedatectl show -p Timezone --value`) so cron schedules match.
+   - Create the deploy account named by `User=` in
+     `deploy/server/iitmandi-latex-deploy.service` (shown below as
+     `DEPLOY_USER`), with a home directory and in the `docker` group:
+     `useradd --create-home --shell /bin/bash --groups docker DEPLOY_USER`.
+   - Create `/srv/iitmandi-latex` and its `data`, `deploy` and `backups`
+     directories owned by `DEPLOY_USER`, plus `compose` and `operations` owned
+     by `DEPLOY_USER` with mode `0700`.
+   - Install `deploy/server/deploy.py` at `/srv/iitmandi-latex/deploy.py`
+     (owned by `DEPLOY_USER`, mode `0644`).
+   - Install `backup.py`, `verify-backup.py`, `job.py`, `monitor.py` and
+     `install-cron.py` from `deploy/server/operations/` into
+     `/srv/iitmandi-latex/operations/` (owned by `DEPLOY_USER`, mode `0644`).
+     Copy any other tools you run on the host (for example `alert.env.example`,
+     `smoke-check.py` or `smtp-check.mjs`).
+   - Install `deploy/server/iitmandi-latex-deploy.service` and
+     `deploy/server/iitmandi-latex-deploy.timer` in `/etc/systemd/system/` (mode
+     `0644`), then run `systemctl daemon-reload`. Do not enable the timer or
+     install the crontab yet; that happens in step 9.
+   - Copy the snapshot to `SNAP` (for example
+     `/srv/iitmandi-latex/backups/restore/STAMP`, parent directory mode `0700`).
+2. Check the files: each sha256 in `SNAP/manifest.json` must match.
+3. Get the images while the next steps run; none is in the snapshot. `docker
    pull` the app image named in `manifest.json`, then `docker pull` the
    compile image named in its `org.iitmandi.compile-image` label and `docker
    tag` it as `TEX_LIVE_DOCKER_IMAGE` from `server.env`, as `deploy.py` does.
    Pull mongo:8.0, redis:7.4-alpine and glauth/glauth:v2.5.4. This took 525 s
-   in the drill, longer than the data steps.
-3. `tar -xpzf SNAP/compose.tar.gz -C /srv/iitmandi-latex` and write the new
-   host's address into `compose/site-url.env`; the snapshot carries the old
-   one. Run `python3 operations/verify-backup.py --config
-   /srv/iitmandi-latex/compose` and fix what it reports. Snapshots taken
+   in the 7 December 2026 drill, longer than the data steps.
+4. `tar -xpzf SNAP/compose.tar.gz -C /srv/iitmandi-latex` (without
+   `--numeric-owner`, so files go to `DEPLOY_USER` by name even if its uid
+   differs on the new host). Write the new host's address into
+   `compose/site-url.env`; the snapshot carries the old one. If the new host
+   has fewer than 8 CPUs, set `LATEX_APP_CPUS` in `compose/.env` to its CPU
+   count or lower: `docker-compose.yml` defaults to 8, and Docker refuses a
+   limit above the host's CPU count. Run
+   `python3 /srv/iitmandi-latex/operations/verify-backup.py --config
+   /srv/iitmandi-latex/compose` and fix what it reports (for example
+   `chown -R DEPLOY_USER: /srv/iitmandi-latex/compose` or `chmod 644
+   /srv/iitmandi-latex/compose/mongodb-init-replica-set.js`). Snapshots taken
    before `deploy.py` installed `compose/mongodb-init-replica-set.js` as 0644
    carry it as 0600: `chmod 644` it, since mongo reads it as uid 999 on an
    empty data directory.
-4. `mkdir -p data/app && tar -xpzf SNAP/app.tar.gz --numeric-owner -C data/app`.
-5. Redis: copy `SNAP/redis.rdb` to `data/redis/dump.rdb` (owner 999) in an
-   empty directory and start `redis:7.4-alpine` on it once with `redis-server
-   --appendonly no`. Check `redis-cli DBSIZE`, run `redis-cli CONFIG SET
-   appendonly yes`, wait until `redis-cli INFO persistence` shows
-   `aof_rewrite_in_progress:0`, then `redis-cli SHUTDOWN`. Do not start the
-   service straight on `dump.rdb`: with `--appendonly yes` it starts empty
-   (0 keys in the drill) and recent edits are lost.
-6. In `compose`, `docker compose up -d mongo` and wait for it to be healthy,
-   then `docker exec -i iitmandi-latex-mongo mongorestore --drop --oplogReplay
-   --gzip --archive < SNAP/mongo.archive.gz`. Compare the counts with
-   `SNAP/counts.json`.
-7. `docker compose up -d` and wait for `/status`. Log in, open an existing
+5. `mkdir -p /srv/iitmandi-latex/data/app && tar -xpzf SNAP/app.tar.gz
+   --numeric-owner -C /srv/iitmandi-latex/data/app`.
+6. Redis: copy `SNAP/redis.rdb` to `/srv/iitmandi-latex/data/redis/dump.rdb`
+   (owner 999) in an empty directory and start `redis:7.4-alpine` on it once
+   with `redis-server --appendonly no`. Check `redis-cli DBSIZE`, run
+   `redis-cli CONFIG SET appendonly yes`, wait until `redis-cli INFO
+   persistence` shows `aof_rewrite_in_progress:0`, `aof_rewrite_scheduled:0`
+   and `aof_enabled:1`, then `redis-cli SHUTDOWN`. Do not start the service
+   straight on `dump.rdb`: with `--appendonly yes` it starts empty (0 keys in
+   the drill) and recent edits are lost.
+7. In `/srv/iitmandi-latex/compose`, `docker compose up -d mongo` and wait for
+   it to be healthy, then `docker exec -i iitmandi-latex-mongo mongorestore
+   --drop --oplogReplay --gzip --archive < SNAP/mongo.archive.gz`. Compare the
+   counts with `SNAP/counts.json`.
+8. `docker compose up -d` and wait for `/status`. Log in, open an existing
    project, compile it and download it before giving out the address.
+9. After the restored portal passes checks, turn updates and schedules back on
+   and take a first backup:
+   - As `DEPLOY_USER`, place a hold so the timer does not replace the restored
+     version yet: `python3 /srv/iitmandi-latex/deploy.py --hold "restored from a
+     backup; lift it once the site is checked"`.
+   - As root, run `systemctl enable --now iitmandi-latex-deploy.timer`.
+   - As `DEPLOY_USER`, install the crontab:
+     `python3 /srv/iitmandi-latex/operations/install-cron.py` (daily backup,
+     Sunday restore check and five-minute monitor).
+   - As `DEPLOY_USER`, run `python3 /srv/iitmandi-latex/operations/job.py
+     backup` and check that `operations/backup-attempt.json` shows
+     `"state": "success"`.
+   - Restore `operations/alert.env` (mode `0600`) if alerts were configured and
+     check it with `python3 /srv/iitmandi-latex/operations/monitor.py
+     --test-alert`. Reapply any deploy limits stored in
+     `/srv/iitmandi-latex/deploy/` (for example `--fewer-than` or `--hours`),
+     since that directory is not in the backup.
+   - Lift the hold with `python3 /srv/iitmandi-latex/deploy.py --resume` when
+     ready for automatic updates.
 
 Sessions come back with Redis and `secrets.env`, so people stay logged in.
-After a security incident, change `OVERLEAF_SESSION_SECRET` before step 7.
-In the drill, steps 3 to 7 took 230 s for a 280 KB snapshot on a busy shared
-machine; MongoDB restore time grows with the data.
+After a security incident, change `OVERLEAF_SESSION_SECRET` before step 8.
+In the 7 December 2026 nested-Docker drill (images already pulled), steps 2 and
+4 to 8 took 230 s for a 280 KB snapshot on a busy shared machine; MongoDB
+restore time grows with the data.

@@ -1,0 +1,255 @@
+name: Host drill
+
+# Restores the portal onto a replacement machine and reboots that machine
+# (docs/restore-drill.md, doc/testing/reboot-recovery-157). Two virtual machines
+# run one after the other, each with its own kernel, disk and Docker. The old
+# host runs a released image with made-up data until its own cron has made the
+# daily backup; then it is switched off and deleted, and a new Ubuntu machine is
+# restored from that backup, checked in a browser, rebooted and checked again.
+# Started by hand only: it takes most of an hour and is no part of normal CI.
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "Released commit to test (40 characters); empty: the newest one on staging"
+        type: string
+        default: ""
+
+concurrency:
+  group: host-drill-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  COMMIT: ${{ inputs.commit || '' }}
+  OLD_URL: http://127.0.0.1:18114
+  NEW_URL: http://127.0.0.1:18024
+
+jobs:
+  drill:
+    name: Restore and reboot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            deploy
+            doc/testing/restore-drill
+            doc/testing/reboot-recovery-157
+
+      - name: Released commit
+        run: |
+          if [ -z "$COMMIT" ]; then
+            COMMIT=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/staging | cut -f1)
+          fi
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          docker manifest inspect "ghcr.io/acadsecy/iitmandi-latex-server:$COMMIT" > /dev/null
+          echo "COMMIT=$COMMIT" >> "$GITHUB_ENV"
+          echo "image of $COMMIT"
+
+      - name: Check the drill's own scripts
+        run: |
+          shellcheck -S warning doc/testing/restore-drill/restore.sh doc/testing/restore-drill/vm/*.sh
+          python3 doc/testing/reboot-recovery-157/test-reboot-check.py
+
+      - name: Room, tools and folders
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h / /mnt
+          free -h
+          sudo apt-get -qq update
+          sudo apt-get -qq install qemu-system-x86 qemu-utils cloud-image-utils ubuntu-cloudimage-keyring > /dev/null
+          sudo chmod 666 /dev/kvm
+          # The disks go where there is more room
+          place=/
+          if mountpoint -q /mnt && [ "$(df --output=avail /mnt | tail -n 1)" -gt "$(df --output=avail / | tail -n 1)" ]; then place=/mnt; fi
+          sudo install -d -o "$USER" "${place%/}/drill" /work
+          echo "DRILL=${place%/}/drill" >> "$GITHUB_ENV"
+          mkdir -p /work/evidence /work/signal
+          install -d -m 700 /work/secrets
+          cp -r deploy/server /work/server
+          cp -r deploy/pi /work/pi
+          cp -r doc/testing/restore-drill /work/drill
+          cp -r doc/testing/reboot-recovery-157 /work/reboot
+          # The deploy account's name need not be in a public log
+          echo "::add-mask::$(sed -n 's/^User=//p' deploy/server/iitmandi-latex-deploy.service)"
+          # The machines run on a clock of their own; do not let them correct it
+          sudo iptables -I OUTPUT -p udp --dport 123 -j REJECT
+
+      - name: Ubuntu cloud image, checked against the signed list
+        run: |
+          cd "$DRILL"
+          from=https://cloud-images.ubuntu.com/releases/noble/release
+          curl -fsSL --retry 5 -O "$from/SHA256SUMS" -O "$from/SHA256SUMS.gpg"
+          gpgv --keyring /usr/share/keyrings/ubuntu-cloudimage-keyring.gpg SHA256SUMS.gpg SHA256SUMS
+          file=ubuntu-24.04-server-cloudimg-amd64.img
+          curl -fsSL --retry 5 -O "$from/$file"
+          grep " \*\?$file\$" SHA256SUMS | sha256sum -c -
+          mv "$file" base.img
+          chmod 444 base.img
+
+      - name: Browser
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browser"
+          "$RUNNER_TEMP/browser/bin/pip" -q install playwright==1.52.0
+          "$RUNNER_TEMP/browser/bin/playwright" install --with-deps --only-shell chromium > /dev/null
+          echo "BROWSER_PYTHON=$RUNNER_TEMP/browser/bin/python" >> "$GITHUB_ENV"
+          echo "MACHINE=/work/drill/vm/machine.sh" >> "$GITHUB_ENV"
+
+      - name: "Old host: a new Ubuntu machine"
+        run: |
+          bash "$MACHINE" start old-host 18114 2201
+          bash "$MACHINE" send old-host /work/server /work/pi /work/drill
+          bash "$MACHINE" run old-host bash /work/drill/vm/prepare-host.sh
+
+      - name: "Old host: the portal from the released image, and its schedule"
+        run: |
+          bash "$MACHINE" run old-host bash /work/drill/vm/old-host.sh "$COMMIT" "$OLD_URL"
+          bash "$MACHINE" run old-host tar -C /work -cf - secrets | tar -C /work -xf -
+          while read -r _ password; do echo "::add-mask::$password"; done < <(cat /work/secrets/*.txt)
+          # Three more projects, in the administrator's account
+          read -r admin password < /work/secrets/admin.txt
+          read -r user user_password < /work/secrets/ldap-users.txt
+          python3 deploy/pi/smoke-test.py "$OLD_URL" "$admin" "$password" "$user" "$user_password"
+
+      - name: "Old host: made-up data, with one edit that only Redis has"
+        run: |
+          BASE=$OLD_URL nohup setsid "$BROWSER_PYTHON" -u /work/drill/seed.py > /work/evidence/seed.txt 2>&1 &
+          for _ in $(seq 1 150); do
+            [ ! -e /work/signal/ready ] || break
+            sleep 2
+          done
+          cat /work/evidence/seed.txt
+          [ -e /work/signal/ready ]
+          jq -r '"PROJECT=" + .project_id, "EDITS=" + .e1 + " " + .e2' /work/evidence/seed.json >> "$GITHUB_ENV"
+
+      - name: "Old host: its cron makes the daily backup"
+        run: |
+          bash "$MACHINE" run old-host bash /work/drill/vm/edit-places.sh $EDITS | tee /work/evidence/edit-places.txt
+          for _ in $(seq 1 180); do
+            state=$(bash "$MACHINE" run old-host cat /srv/iitmandi-latex/operations/backup-attempt.json 2> /dev/null | jq -r .state) || state=
+            [ "$state" != success ] && [ "$state" != failed ] || break
+            sleep 5
+          done
+          # The edit was still only in Redis when the backup had been made
+          bash "$MACHINE" run old-host bash /work/drill/vm/edit-places.sh $EDITS | tee -a /work/evidence/edit-places.txt
+          {
+            bash "$MACHINE" run old-host journalctl -q --no-pager -o short-iso -t CRON -g 'job\.py backup'
+            bash "$MACHINE" run old-host cat /srv/iitmandi-latex/operations/backup-attempt.json
+            bash "$MACHINE" run old-host cat /srv/iitmandi-latex/backups/scheduled/last-success.json
+          } | tee /work/evidence/scheduled-backup.txt
+          [ "$state" = success ]
+          touch /work/signal/backup-done
+
+      - name: "Old host: copy the backup away, then switch it off for good"
+        run: |
+          for _ in $(seq 1 30); do pgrep -f drill/seed.py > /dev/null || break; sleep 2; done
+          tail -n 1 /work/evidence/seed.txt
+          store=/srv/iitmandi-latex/backups/scheduled
+          bash "$MACHINE" run old-host ls -l "$store" | tail -n +2
+          snapshot=$(bash "$MACHINE" run old-host cat "$store/last-success.json" | jq -r '.snapshot | split("/")[-1]')
+          install -d -m 700 /work/secrets/snapshot
+          bash "$MACHINE" run old-host tar -C "$store" -cf - "$snapshot" | tar -C /work/secrets/snapshot -xf -
+          ls -l "/work/secrets/snapshot/$snapshot"
+          cat "/work/secrets/snapshot/$snapshot/counts.json"
+          echo "SNAPSHOT=$snapshot" >> "$GITHUB_ENV"
+          # The new host goes on from the old one's clock
+          echo "CLOCK_AHEAD=$(($(bash "$MACHINE" run old-host date +%s) - $(date +%s)))" >> "$GITHUB_ENV"
+          bash "$MACHINE" destroy old-host
+          df -h "$DRILL" | tail -n 1
+
+      - name: "New host: a new Ubuntu machine, and the backup"
+        run: |
+          start=$(date +%s)
+          mark() { echo "+$(($(date +%s) - start)) s  $*" | tee -a /work/evidence/new-host-timings.txt; }
+          echo "START=$start" >> "$GITHUB_ENV"
+          mark "power on"
+          bash "$MACHINE" start new-host 18024 2202 "$(date -u -d "+$CLOCK_AHEAD seconds" +%FT%T)" | tee /work/evidence/new-host.txt
+          mark "Ubuntu is up"
+          bash "$MACHINE" send new-host /work/server /work/drill /work/reboot
+          bash "$MACHINE" run new-host bash /work/drill/vm/prepare-host.sh | tee -a /work/evidence/new-host.txt
+          mark "Docker, account, folders and units are there"
+          bash "$MACHINE" run new-host install -d -m 700 /srv/iitmandi-latex/backups/restore
+          tar -C /work/secrets/snapshot -cf - "$SNAPSHOT" \
+            | bash "$MACHINE" run new-host tar -C /srv/iitmandi-latex/backups/restore --no-same-owner -xpf -
+          mark "the backup is copied"
+
+      - name: "New host: restore"
+        run: |
+          mark() { echo "+$(($(date +%s) - START)) s  $*" | tee -a /work/evidence/new-host-timings.txt; }
+          bash "$MACHINE" run new-host sh /work/drill/restore.sh "$SNAPSHOT" "$NEW_URL"
+          bash "$MACHINE" run new-host cat /work/evidence/restore-timings.txt > /work/evidence/restore-timings.txt
+          mark "/status answers"
+
+      - name: "New host: sign in, open the project, compile"
+        run: |
+          mark() { echo "+$(($(date +%s) - START)) s  $*" | tee -a /work/evidence/new-host-timings.txt; }
+          BASE=$NEW_URL "$BROWSER_PYTHON" -u /work/drill/verify.py | tee /work/evidence/verify.txt
+          mark "all browser checks are done"
+
+      - name: "New host: updates, schedules and a first backup"
+        run: bash "$MACHINE" run new-host bash /work/drill/vm/finish-restore.sh
+
+      - name: "New host: reboot"
+        run: bash /work/drill/vm/reboot.sh "$NEW_URL" "$PROJECT"
+
+      - name: "New host after the reboot: sign in, open the project, compile"
+        run: BASE=$NEW_URL OUT=after-reboot "$BROWSER_PYTHON" -u /work/drill/verify.py | tee /work/evidence/after-reboot.txt
+
+      - name: "New host after the reboot: its cron and deploy timer run again"
+        run: |
+          booted=$(bash "$MACHINE" run new-host cat /proc/stat | sed -n 's/^btime //p')
+          for _ in $(seq 1 70); do
+            read_at=$(bash "$MACHINE" run new-host cat /srv/iitmandi-latex/operations/health.json | jq '.at | floor') || read_at=0
+            [ "$read_at" -le $((booted + 60)) ] || break
+            sleep 5
+          done
+          {
+            bash "$MACHINE" run new-host journalctl -b -q --no-pager -o short-iso -t CRON -g 'monitor\.py'
+            bash "$MACHINE" run new-host cat /srv/iitmandi-latex/operations/health.json
+            bash "$MACHINE" run new-host systemctl list-timers --no-pager iitmandi-latex-deploy.timer
+            bash "$MACHINE" run new-host journalctl -b -q --no-pager -o short-iso -u iitmandi-latex-deploy.service
+          } | tee /work/evidence/schedules-after-reboot.txt
+          [ "$read_at" -gt $((booted + 60)) ]
+
+      - name: Result
+        if: always() && env.DRILL
+        run: |
+          account=$(sed -n 's/^User=//p' deploy/server/iitmandi-latex-deploy.service)
+          find /work/evidence -type f ! -name '*.png' -exec sed -i "s/$account/DEPLOY-USER/g" {} +
+          part() { if [ -s "/work/evidence/$2" ]; then printf '\n### %s\n\n```\n' "$1"; cat "/work/evidence/$2"; printf '```\n'; fi; }
+          {
+            echo "## Host drill, image of $COMMIT"
+            part "The scheduled backup on the old host" scheduled-backup.txt
+            part "Where the two edits were, before and after the backup" edit-places.txt
+            part "The new host" new-host.txt
+            part "New host, from power on" new-host-timings.txt
+            part "Restore, step by step (the machine's clock)" restore-timings.txt
+            part "In the browser after the restore" verify.txt
+            part "Reboot, seen from outside" reboot-outside.txt
+            if [ -s /work/evidence/reboot-check.md ]; then echo; cat /work/evidence/reboot-check.md; fi
+            part "In the browser after the reboot" after-reboot.txt
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          df -h "$DRILL" | tail -n 1
+
+      - name: Container logs
+        if: failure()
+        run: |
+          for name in old-host new-host; do
+            [ -e "$DRILL/$name.qcow2" ] || continue
+            bash "$MACHINE" run "$name" bash -c 'docker ps -a; for c in iitmandi-latex iitmandi-latex-mongo iitmandi-latex-redis iitmandi-latex-ldap; do echo "== $c"; docker logs --tail 40 "$c" 2>&1; done' || true
+          done
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && env.DRILL
+        with:
+          name: host-drill
+          path: /work/evidence
+          retention-days: 30

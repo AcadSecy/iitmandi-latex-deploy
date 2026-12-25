@@ -240,6 +240,33 @@ class Layout(unittest.TestCase):
         self.assertEqual(done.text().count('The committee met in the second week of March'), 9)
         self.assertGreater(done.text().find('Finish'), done.text().find('Start'))
 
+    def test_a_right_column_with_a_table_and_little_text(self):
+        """The text of the left column goes on beside the table, whose caption keeps to itself."""
+        table = r'\begin{table}[h]\centering\caption{Angle and rain}\begin{tabular}{|l|r|}\hline Site & Angle \\ \hline North & 32 \\ \hline\end{tabular}\end{table}'
+        done = Conversion(typeset(r'\title{Slopes and the rain that falls on them}\author{A. Member \and B. Guest}\date{}\maketitle ' +
+                                  PROSE + r'\par ' + PROSE + r'\par Last words on the left.\newpage' + table, options='10pt,twocolumn,a4paper'))
+        self.assertEqual(done.pages[0]['columns'], 2)
+        self.assertIn('columns', done.notes())
+        self.assertEqual([b['type'] for b in done.blocks()], ['heading', 'author', 'paragraph', 'paragraph', 'paragraph', 'table'])
+        self.assertEqual(''.join(run['t'] for run in done.blocks('table')[0]['caption']).strip(), 'Angle and rain')
+
+    def test_short_lines_stay_apart(self):
+        done = Conversion(typeset(r'\parindent=0pt To\\The Head of the Library\\[8pt]' + PROSE + r'\par (A. Member)\\Secretary'))
+        self.assertEqual([''.join(run['t'] for run in b['runs']).strip() for b in done.blocks() if len(b['runs'][0]['t']) < 40],
+                         ['To', 'The Head of the Library', '(A. Member)', 'Secretary'])
+
+    def test_a_footnote_close_under_the_text(self):
+        """The line above it is not the bar of a fraction."""
+        done = Conversion(typeset(r'\vspace*{14cm}\parindent=0pt ' + PROSE + r'\par for each run.\par\nointerlineskip\vskip5pt\hrule width3cm\vskip3pt'
+                                  r'{\footnotesize\textsuperscript{1}A small note about the hill.\par}'))
+        self.assertEqual([''.join(run['t'] for run in b['runs']).strip() for b in done.blocks('footnote')], ['A small note about the hill.'])
+        self.assertIn('for each run.', done.text())
+
+    def test_a_list_after_a_full_line(self):
+        done = Conversion(typeset(r'\noindent\hbox to\textwidth{The plan for the new library building has\hfil these two parts}'
+                                  r'\begin{enumerate}\item the garden\item the hill\end{enumerate}'))
+        self.assertEqual([b['label'] for b in done.blocks('item')], ['1.', '2.'])
+
     def test_tables(self):
         table = r'\begin{tabular}{lrr}\toprule Metal & Theory & Measured\\ \midrule Copper & 25.0 & 25.4\\ Steel & 24.8 & 25.9\\ \bottomrule\end{tabular}'
         done = Conversion(typeset(PROSE + r'\begin{table}[h]\centering\caption{Temperatures}' + table + r'\end{table}' + PROSE))

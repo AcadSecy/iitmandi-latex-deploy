@@ -984,7 +984,7 @@ class DraftBuilder {
     if (has('recognised') && page.route === 'ocr') {
       add(
         'recognised',
-        `The text of page ${p} was read from a picture of the page. Check names, numbers and symbols letter by letter.`
+        `The text of page ${p} was read from a picture of the page. Check names, numbers and symbols letter by letter${this.forWord ? ', and what is a heading, a list or a new paragraph' : ''}.`
       )
     }
     if (page.route === 'handwriting') {

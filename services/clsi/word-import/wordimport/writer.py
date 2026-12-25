@@ -558,20 +558,35 @@ class Writer:
         kind = ('table' if low.startswith(('tab', 'तालिका')) else
                 'equation' if low.startswith(('eq', 'समीकरण')) else
                 'heading' if low.startswith(('sec', 'chap')) else 'figure')
-        number = re.sub(r'[-–]', '.', match.group('number'))
-        label = (self.numbers.get(kind) or {}).get(number)
-        if not label or bool(match.group('open')) != bool(match.group('close')) and kind != 'equation':
-            return None
-        if kind == 'heading' and not self.is_numbered(label):
-            return None
+        known = self.numbers.get(kind) or {}
         front = self.escape(word) + '~'
         opened, closed = match.group('open'), match.group('close')
+        # "Sections 1-2" are two sections, "Figure 1-2" is one figure
+        ends = re.split('[-–]', match.group('number'))
+        if low.rstrip('.').endswith('s') and len(ends) == 2 and bool(opened) == bool(closed) and \
+                self.in_order(*ends):
+            labels = [known.get(end) for end in ends]
+            if all(labels):
+                first, last = (f'\\ref{{{label}}}' for label in labels)
+                return f'{front}{opened}{first}--{last}{closed}'
+            if kind == 'heading':
+                return None
+        label = known.get(re.sub(r'[-–]', '.', match.group('number')))
+        if not label or bool(opened) != bool(closed) and kind != 'equation':
+            return None
         if kind == 'equation' and opened and closed:
             return front + f'\\eqref{{{label}}}'
         return front + opened + f'\\ref{{{label}}}' + closed
 
     def is_numbered(self, label):
         return label in (self.numbers.get('heading') or {}).values()
+
+    @staticmethod
+    def in_order(first, last):
+        """Whether two numbers can be the ends of a range: 1 and 3, 2.1 and 2.4."""
+        first, last = first.split('.'), last.split('.')
+        return len(first) == len(last) and first[:-1] == last[:-1] and \
+            first[-1].isdigit() and last[-1].isdigit() and int(first[-1]) < int(last[-1])
 
     # -- nodes -------------------------------------------------------------------
 

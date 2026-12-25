@@ -1,5 +1,20 @@
 # Long compiles and TeX Live years
 
+## Result, 25 December 2026
+
+On a throwaway copy of the live build `56823a6420` on the Institute server,
+with the same limits, a thesis of 159 pages compiled in full in 29 s. It was
+the thesis template plus nine generated chapters with 36 plots, 36 tables,
+72 equations and citations. One chapter of it, 33 pages, compiled in 17 s.
+The compile limit was 120 s and the turn was 60 s. On 23 December 2026 a
+210-page thesis took 24.8 s. CI now compiles this thesis with every image:
+`deploy/pi/smoke-test.py` with `LONG_THESIS`. So the limits stay as they are.
+
+TeX Live 2026 is installed on the Institute server. TeX Live 2025 stays in the
+image list only for the Toolkit setup. No project here depends on another
+year. Two or three real theses can still be tried when their owners offer
+them.
+
 ## Scope
 
 Refs #7. This document records a local synthetic rehearsal and prepares later

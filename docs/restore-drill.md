@@ -11,7 +11,7 @@ host B was brought up from it and checked in a browser.
 | --- | --- |
 | Recovery point | Snapshot `20261207T075616Z`: app writes paused at 07:56:16, everything captured by 07:56:44 |
 | Data lost | None. An edit that was only in Redis when the snapshot was taken is in the restored editor, PDF, download and history |
-| Restore, host with images | 230 s from an empty `/srv/iitmandi-latex` to `/status` answering (280 s with one extra check, see step 4a), then 34 s to the first login |
+| Restore, host with images | 230 s from an empty `/srv/iitmandi-latex` to `/status` answering (280 s with one extra check, see step 6a), then 34 s to the first login |
 | Images, bare host | 525 s more: 451 s to pull the app and compile images from ghcr.io, 74 s for mongo, redis and glauth |
 | Checks after boot | 13 of 13 passed in the browser, and the repository smoke test passed (list below) |
 | Build | `ghcr.io/acadsecy/iitmandi-latex-server:013c3b7d01d6b4353c2b1f3ac967c5a3564f3003` (staging `013c3b7d01`) with mongo:8.0, redis:7.4-alpine, glauth v2.5.4 |
@@ -97,20 +97,24 @@ pull` of the compile image named in its `org.iitmandi.compile-image` label and
 all its layers are in the app image). mongo, redis and glauth were loaded from
 the Institute server's cache (74 s). None of these images is in the snapshot.
 
-Then `restore.sh` (all times from the same start, 08:03:02):
+Then `restore.sh` (all times from the same start, 08:03:02; step numbers match
+`restore.sh` and `deploy/server/operations/README.md`):
 
 | Step | Done at | Notes |
 | --- | --- | --- |
-| 1. Check every file against `manifest.json` | +0 s | all five match |
-| 2. `tar -xpzf compose.tar.gz -C /srv/iitmandi-latex` | +0 s | init script came back 0600; set 0644. `site-url.env` rewritten with host B's address |
-| 3. `tar -xpzf app.tar.gz --numeric-owner` into `data/app` | +0 s | 12 files, 249,174 bytes |
-| 4a. Redis as the staging README says, on a copy | +50 s | `dump.rdb` in a fresh directory, started with `--appendonly yes`: **0 keys**. Not part of the procedure; its 50 s are container start-up |
-| 4b. Redis with AOF off, then `CONFIG SET appendonly yes` | +58 s | 51 keys; AOF written; `SHUTDOWN` |
-| 5a. `docker compose up -d mongo` until healthy | +96 s | replica set primary, 0 restarts |
-| 5b. `mongorestore --drop --oplogReplay --gzip --archive` | +200 s | counts equal to `counts.json`: 3 users, 4 projects, 7 docs |
-| 6. `docker compose up -d` until `/status` answers | +280 s | Redis 48 keys |
+| 1. Prepare host (Docker, account, folders, `deploy.py`, operations scripts, systemd units) | not run | skipped in this nested-Docker drill |
+| 2. Check every file against `manifest.json` | +0 s | all five match |
+| 3. Pull images | before start | done in `host-b-images.sh` above (525 s) |
+| 4. `tar -xpzf compose.tar.gz -C /srv/iitmandi-latex` | +0 s | init script came back 0600; set 0644. `site-url.env` rewritten with host B's address |
+| 5. `tar -xpzf app.tar.gz --numeric-owner` into `data/app` | +0 s | 12 files, 249,174 bytes |
+| 6a. Redis as the staging README says, on a copy | +50 s | `dump.rdb` in a fresh directory, started with `--appendonly yes`: **0 keys**. Not part of the procedure; its 50 s are container start-up |
+| 6b. Redis with AOF off, then `CONFIG SET appendonly yes` | +58 s | 51 keys; AOF written; `SHUTDOWN` |
+| 7a. `docker compose up -d mongo` until healthy | +96 s | replica set primary, 0 restarts |
+| 7b. `mongorestore --drop --oplogReplay --gzip --archive` | +200 s | counts equal to `counts.json`: 3 users, 4 projects, 7 docs |
+| 8. `docker compose up -d` until `/status` answers | +280 s | Redis 48 keys |
+| 9. Hold, deploy timer, crontab, first backup | not run | skipped in this nested-Docker drill |
 
-The browser check logged in 34 s after step 6.
+The browser check logged in 34 s after step 8.
 
 ## Checks on host B
 
@@ -148,17 +152,17 @@ Screenshots: [project list](../doc/testing/evidence/issue114-b-project-list.png)
 
 1. **The Redis step in the staging README loses Redis-only edits.** A lone
    `dump.rdb` with the service's `--appendonly yes` starts with 0 keys (step
-   4a). Edit two would have been lost. #208 corrects the README with the same
-   commands as step 4b.
+   6a). Edit two would have been lost. #208 corrects the README with the same
+   commands as step 6b.
 2. **The snapshot carries `mongodb-init-replica-set.js` as 0600**, as on the
    Institute server today. On an empty data directory mongo (uid 999) cannot
-   read it and the replica set is never created. Step 2 set it 0644 first.
+   read it and the replica set is never created. Step 4 set it 0644 first.
    #208 makes `deploy.py` install it 0644 and the Sunday check report it.
 3. **The site address has to change on a new host.** `site-url.env` in the
    snapshot holds the old address. The README only said to review host paths.
 4. **Images are not in the snapshot.** On a bare host, pulling them took longer
    (525 s) than the whole data restore. ghcr.io must be reachable, or the
-   images must be kept elsewhere. The pull can run while steps 1 to 5 run.
+   images must be kept elsewhere. The pull can run while steps 2 and 4 to 7 run.
 5. **The pause can be long.** 149.47 s on the first run here against 10.85 s
    on the second and 2.69 s on the Institute server. Every manifest records
    the pause length, but nothing reports a long one.
@@ -178,14 +182,67 @@ Screenshots: [project list](../doc/testing/evidence/issue114-b-project-list.png)
 9. Sessions survive a restore. That is what you want after a hardware loss.
    After a security incident, change the session secret in `secrets.env` and
    clear the sessions before reopening.
+10. **Host setup and schedules are not in the backup.** Docker, the deploy
+    account, folders under `/srv/iitmandi-latex`, `deploy.py`,
+    `/srv/iitmandi-latex/deploy/`, systemd units, operations scripts,
+    `alert.env` and the crontab must be recreated (steps 1 and 9 of
+    `deploy/server/operations/README.md`).
+11. **CPU limit default.** `docker-compose.yml` defaults `LATEX_APP_CPUS` to 8.
+    Docker refuses a limit above the host's CPU count. On a smaller replacement
+    host, set `LATEX_APP_CPUS` in `compose/.env` to the host's CPU count or
+    lower in step 4.
 
-Not covered: the cron schedule and reboot survival (the backup was run by
-hand), a network copy of the snapshot, a dataset of the Institute's size,
-git-bridge (not enabled), email, and the campus LDAP.
+Not covered in the 7 December 2026 run: the cron schedule and reboot survival
+(the backup was run by hand), a network copy of the snapshot, a dataset of the
+Institute's size, git-bridge (not enabled), email, and the campus LDAP.
+
+## Replacement virtual-machine drill (#114 and #157)
+
+The workflow `.github/workflows/host-drill.yml` (started by hand with
+`workflow_dispatch`) runs two separate Ubuntu 24.04 virtual machines one after
+the other, each with its own kernel, disk and Docker. The old host installs the
+released image, makes synthetic data with one edit only in Redis, and waits for
+its own cron to make the daily backup. It is then switched off and deleted. The
+new host runs step 1 (`doc/testing/restore-drill/vm/prepare-host.sh`), steps 2
+to 8 (`doc/testing/restore-drill/restore.sh`), browser checks (`verify.py`),
+step 9 (`doc/testing/restore-drill/vm/finish-restore.sh`), a reboot
+(`doc/testing/restore-drill/vm/reboot.sh`), and browser and schedule checks
+after the reboot. Reboot numbers go in
+[`doc/testing/reboot-recovery-157/README.md`](../doc/testing/reboot-recovery-157/README.md).
+
+Fill the table below from the passing run:
+
+| Item | Passing run |
+| --- | --- |
+| Workflow run and date (UTC) | [25 December 2026](https://github.com/AcadSecy/iitmandi-latex-deploy/actions/runs/51813665223) |
+| Released commit / image | `56823a6420` (release 21) |
+| New host (Ubuntu, kernel, CPUs, memory, disk) | Ubuntu 24.04.5, kernel 6.8.0-155, 4 CPUs, 9.7 GiB, 75 GB free; Docker 29.1.3 |
+| Scheduled backup stamp and `freeze_seconds` | `20261225T214502Z`, made by cron at 21:45 (the machine's clock had been set to shortly before); 1.77 s |
+| Edits in MongoDB and Redis before and after backup | first edit in both, second edit only in Redis; the same after the backup |
+| Step 1: host preparation (`prepare-host.sh`) | done 49 s after power on |
+| Step 2: snapshot hashes match | yes |
+| Step 3: image pulls (app, compile, mongo, redis, glauth) | 162 s, of which the app image 148 s |
+| Step 4: compose restored and checked | under 1 s |
+| Step 5: app files (files, bytes) | 17 files, 250,318 bytes |
+| Step 6: Redis keys loaded with AOF off, AOF written | 64 keys, AOF written, 2 s |
+| Step 7: MongoDB healthy and `mongorestore` counts | 10 s; 3 users, 8 projects, 12 docs, as in the snapshot |
+| Step 8: `/status` elapsed time and Redis keys | 192 s after the start of the restore, 242 s after power on; 64 keys |
+| Browser checks after restore (including session kept, PDF bytes, zip sha256) | all passed, 266 s after power on |
+| Step 9: hold, deploy timer, crontab, first backup state | done; the first backup succeeded |
+| Reboot and post-reboot checks | see [`doc/testing/reboot-recovery-157/README.md`](../doc/testing/reboot-recovery-157/README.md) |
+
+Still not covered by this drill: a dataset of the Institute's size, a copy over
+the Institute network, git-bridge (not enabled), email, and campus LDAP.
 
 ## Repeating it
 
-The scripts are in `doc/testing/restore-drill/`. On a machine with Docker,
+For the virtual-machine drill, run the **Host drill** workflow
+(`.github/workflows/host-drill.yml`) from the Actions tab with
+`workflow_dispatch`. Leave `commit` empty to test the newest commit on
+`staging`, or give a 40-character released commit.
+
+For the earlier nested-Docker drill, the scripts are in
+`doc/testing/restore-drill/`. On a machine with Docker,
 a working directory holding this repository's `deploy/server` (as `server/`),
 `deploy/pi` (as `pi/`) and those scripts (as `drill/`):
 

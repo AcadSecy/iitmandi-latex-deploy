@@ -1,5 +1,6 @@
 """Characters: what LaTeX needs instead of them, in text and in maths."""
 
+import re
 import unicodedata
 
 # ---------------------------------------------------------------- maths
@@ -189,6 +190,18 @@ def math_alphabet(char):
     return '', plain
 
 
+def raised(char):
+    """('^' or '_', the plain letters) of a small raised or lowered character."""
+    if char in SUPERS:
+        return '^', SUPERS[char]
+    if char in SUBS:
+        return '_', SUBS[char]
+    kind, *codes = unicodedata.decomposition(char).split() or ['']
+    if kind in ('<super>', '<sub>'):
+        return '^' if kind == '<super>' else '_', ''.join(chr(int(c, 16)) for c in codes)
+    return None
+
+
 def math_char(char):
     """LaTeX for one character in maths. A command ends without a space."""
     if char.isascii() and char.isalnum():
@@ -204,10 +217,10 @@ def math_char(char):
             # These fonts only have capitals
             command = ''
         return f'\\{command}{{{inner}}}' if command else inner
-    if char in SUPERS:
-        return '^{' + SUPERS[char] + '}'
-    if char in SUBS:
-        return '_{' + SUBS[char] + '}'
+    small = raised(char)
+    if small:
+        inner = [math_char(c) for c in small[1]]
+        return None if None in inner else small[0] + '{' + ''.join(inner) + '}'
     if char.isascii():
         return char
     if unicodedata.combining(char):
@@ -218,6 +231,12 @@ def math_char(char):
     if decomposed != char and all(c.isascii() or c in MATH for c in decomposed):
         return ''.join(math_char(c) for c in decomposed)
     return None
+
+
+def one_power(latex):
+    """x^{-1} for x^{-}^{1}: TeX takes only one power and one index."""
+    return re.sub(r'([\^_])\{[^{}]*\}(?:\1\{[^{}]*\})+',
+                  lambda m: m.group(1) + '{' + ''.join(re.findall(r'\{([^{}]*)\}', m.group())) + '}', latex)
 
 
 def math_text(text):
@@ -236,7 +255,7 @@ def math_text(text):
                 piece[0] == '\\' and piece[1:].isalpha()
             ) or (piece[-1:].isalpha() and '\\' in piece
                   and piece[piece.rindex('\\') + 1:].isalpha())
-    return ''.join(out)
+    return one_power(''.join(out))
 
 
 # ------------------------------------------------------------------ text

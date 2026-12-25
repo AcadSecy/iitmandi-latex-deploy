@@ -73,11 +73,13 @@ waiting when the run ends. CI runs them when `tools/load-test/` changes.
 
 ## Next
 
-1. Make 15 accounts on the Institute server and run 10 to 15 users from a
-   machine on the campus network, announced in the group, with
-   `sample-host.sh` recording the containers on the server. With
-   `EDITOR_SESSION_LIMIT=15` and `EDITOR_SESSION_MAX=25`, 15 users all get in.
-   To see the waiting room in the same window, lower both to 5 for that run,
-   then put them back.
-2. Record the report here with the CPU and memory graphs.
-3. Run 50 on a launch-sized server and set the limits (#117).
+The 50- and 100-person runs on the Institute server are in
+[docs/load-test.md](../../docs/load-test.md).
+
+Still open:
+
+1. A run that reaches the waiting room. Nobody was sent there because its
+   limit is 100. To see it, lower `EDITOR_SESSION_LIMIT` and
+   `EDITOR_SESSION_MAX` for one run, then put them back.
+2. For #117, the report proposes up to 100 people with the editor open at
+   once, and watching the compile queue wait alert before adding more.

@@ -274,6 +274,9 @@ jobs:
           [ "$code" != 200 ]
           PASSWORD=$(openssl rand -hex 12)
           PASSWORD="$PASSWORD" bash ../pi/create-admin.sh admin@iitmandi-latex.test
+          # With a thesis of more than 126 pages, in full and one chapter of it (#3, #7)
+          node ../../services/web/modules/iitmandi-templates/scripts/assemble.mjs "$RUNNER_TEMP/long" thesis
+          LONG_THESIS="$RUNNER_TEMP/long/thesis" \
           python3 ../pi/smoke-test.py http://127.0.0.1:8080 admin@iitmandi-latex.test "$PASSWORD" \
             $(sed -n 1p "$RUNNER_TEMP/ldap-users.txt") $(sed -n 2p "$RUNNER_TEMP/ldap-users.txt")
           # The nightly clean-up of replaced project history runs in this image

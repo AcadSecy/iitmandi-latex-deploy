@@ -221,8 +221,8 @@ Redis, and never remove its data directory or volume.
 3. Whether to enable the editor's offline improvements (10-minute wait and a
    local backup of unsaved text). That stores private source in the browser and
    needs the reviewed design asked for in #51.
-4. A coordinated restart of the live Redis, if a measurement on the live
-   service is wanted, needs an announced window.
+4. Done: the live Redis was restarted at a quiet time on 25 December 2026.
+   See [The live service, 25 December 2026](#the-live-service-25-december-2026).
 
 ## Writing text to MongoDB after people have left
 
@@ -243,6 +243,44 @@ somebody opened it again. A project whose write fails now goes back into the
 queue and is tried again three minutes later (`DeleteQueueManager.js`). With
 that change, and the web service stopped while 3 projects were due: all 3 were
 queued again and were in MongoDB four minutes after it came back.
+
+## The drill again, 25 December 2026
+
+Build `56823a6420` (release 21, the one that was live), on two throwaway copies
+on the Institute server, with the present `server.env`: text is written to
+MongoDB in the background and a failed write is tried again. The same harness,
+two people, one long compile across each run.
+
+| Run | Redis away | Lines typed while Redis was away | Acknowledged text, before and after | Requests during the outage | Services restarted |
+| --- | --- | --- | --- | --- | --- |
+| `restart` | 0.3 s | Saved 1.5 s after the last one | the same for both | none failed | None |
+| `kill` | 0.3 s | Saved 2.2 s after the last one | the same for both | none failed | None |
+| `docker-restart` | 0.9 s | Saved 2.2 s after the last one | the same for both | none failed, slowest 0.5 s | None |
+| `outage 10` | 10.6 s | Saved 4.2 s after Redis was back | the same; new lines were already arriving for user 1 | none failed, slowest 10.5 s | None |
+| `outage 30` | 30.4 s | Saved | the same for both | 21 of 60 polls failed, a page load HTTP 500 | document-updater, real-time |
+| `outage 60` | 60.6 s | **Not saved**: Out of sync, all three lines in the dialog's local copy | the same for both | 86 of 120 polls failed, a page load HTTP 500 | document-updater, real-time |
+
+- In every run the editor, a reload, the ZIP and MongoDB had the same text at
+  the end, with no line missing or doubled apart from the three unsaved lines
+  of `outage 60`.
+- Both people stayed signed in every time, and no request failed any more once
+  Redis had been back for five seconds.
+- So up to about 30 seconds nothing is lost, as on 7 December. A restart of
+  Redis takes about one second and nobody notices it.
+
+## The live service, 25 December 2026
+
+The live Redis was restarted once at 22:20 IST, while nobody had a project
+open. `docker restart` took 1.7 s and Redis answered after 3.5 s. All 973
+sessions were kept. There were no unsaved documents and no waiting history
+before or after. No service of the app restarted.
+
+Of 165 checks in 45 s (three each: document updater, real-time, sign-in page),
+one failed once, for the document updater, and it wrote one error to its log.
+The sign-in page answered throughout, at most in 0.04 s.
+
+Not covered: somebody typing on the live service at that moment. That is what
+the copies show.
 
 ## Reproducing
 

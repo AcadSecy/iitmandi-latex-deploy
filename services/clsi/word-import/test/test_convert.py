@@ -28,8 +28,9 @@ sys.path[:0] = [HERE, os.path.dirname(HERE)]
 
 import samples  # noqa: E402
 from samples import CENTER  # noqa: E402
-from docx import (SPACES, build, caption, cell, field, fence, frac, item, link, mark, math,  # noqa: E402
-                  math_para, matrix, mr, note, p, picture, png, r, section, shape, styles, sup, table, zotero)
+from docx import (SPACES, build, caption, cell, field, fence, frac, item, level, link, mark, math,  # noqa: E402
+                  math_para, matrix, mr, note, numbering, p, picture, png, r, section, shape, styles, sup, table,
+                  zotero)
 from wordimport.charts import to_pgfplots  # noqa: E402
 from wordimport.convert import convert  # noqa: E402
 from wordimport.errors import MESSAGES, ImportRefused  # noqa: E402
@@ -267,6 +268,31 @@ class Content(Case):
         self.assertIn(r'\begin{bmatrix}', tex)
         self.assertIn(r'\frac{a}{b}', tex)
         self.assertIn(r'\%', tex)
+
+    def test_raised_and_lowered_letters(self):
+        tex = self.text(p('The product βᵀx, 5ᵗʰ, Tₘₐₓ, nᵝ and H₂O, m⁻¹ in '),
+                        p(math(mr('βᵀx⁻¹+a₁₂'))))
+        for piece in (r'$\beta$\textsuperscript{T}x', r'5\textsuperscript{t}\textsuperscript{h}',
+                      r'n\textsuperscript{$\beta$}', r'H\textsubscript{2}O',
+                      r'\beta^{T}x^{-1}+a_{12}'):
+            self.assertIn(piece, tex)
+
+    def test_ranges_of_sections_and_figures(self):
+        def heads(*names):
+            return ''.join(p(name, style=f'Heading{depth}') + p('Some words.') for depth, name in names)
+        body = heads((1, 'One'), (2, 'First'), (2, 'Second'), (1, 'Two'))
+        levels = [level(0, 'decimal', '%1', 0, 'Heading1'), level(1, 'decimal', '%1.%2', 0, 'Heading2')]
+        in_list = '<w:numPr><w:numId w:val="1"/></w:numPr>'
+        numbered = {'parts': {'numbering': numbering(levels), 'styles': styles(heading=in_list)}}
+        tex = self.text(body, p('See Sections 1–2, Sections 1.1-1.2, Sections 1–7 and Section 1.2.'), **numbered)
+        label = {name: re.search(r'\{%s\}\s*\\label\{([^}]+)\}' % name, tex).group(1)
+                 for name in ('One', 'First', 'Second', 'Two')}
+        self.assertIn('Sections~\\ref{%s}--\\ref{%s}, Sections~\\ref{%s}--\\ref{%s}, Sections 1--7 and '
+                      'Section~\\ref{%s}.' % tuple(label[n] for n in ('One', 'Two', 'First', 'Second', 'Second')), tex)
+        figures = [p(picture('one'), props=CENTER) + caption('Figure', str(n), f'Name {n}') for n in (1, 2, 3)]
+        tex = self.text(*figures, p('See Figures 1–3 and Figures 3–1.'), media={'one': ('media/image.png', png(9, 9, (1, 2, 3)))})
+        ends = [re.search(r'\{Name %d\}\s*\\label\{([^}]+)\}' % n, tex).group(1) for n in (1, 3)]
+        self.assertIn('Figures~\\ref{%s}--\\ref{%s} and Figures 3--1' % tuple(ends), tex)
 
     def test_hindi_and_latin_together(self):
         tex = self.text(p('नमस्ते duniya १२३ ', r('मोटा', '<w:b/>')))

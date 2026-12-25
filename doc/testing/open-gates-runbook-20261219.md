@@ -208,7 +208,7 @@ Gates with **no script in repo yet**: `#21`, `#24`/`#115`, `#94` (decision recor
 
 ### `#114` — Restore onto a separate replacement host
 - **State (18 Dec):** DinD drill passed on `013c3b7d01` (7 Dec, [`docs/restore-drill.md`](../../docs/restore-drill.md)). **Not yet run on a real separate host from a scheduled snapshot.**
-- **Next command/script:** **no single automated real-host restore script in repo yet** (`doc/testing/restore-drill/` targets DinD). Confirm Sunday check (`python3 /srv/iitmandi-latex/operations/verify-backup.py`), copy `/srv/iitmandi-latex/backups/scheduled/<STAMP>` to the replacement host, and execute steps 1–7 of [`deploy/server/operations/README.md`](../../deploy/server/operations/README.md#restoring-onto-a-replacement-host) including `verify-backup.py --config /srv/iitmandi-latex/compose` and [`deploy/pi/smoke-test.py`](../../deploy/pi/smoke-test.py).
+- **Next command/script:** **no single automated real-host restore script in repo yet** (`doc/testing/restore-drill/` targets disposable DinD and VM drills; `restore.sh` runs steps 2–8). Confirm Sunday check (`python3 /srv/iitmandi-latex/operations/verify-backup.py`), copy `/srv/iitmandi-latex/backups/scheduled/<STAMP>` to the replacement host, and execute steps 1–9 of [`deploy/server/operations/README.md`](../../deploy/server/operations/README.md#restoring-onto-a-replacement-host) including `verify-backup.py --config /srv/iitmandi-latex/compose`, setting `LATEX_APP_CPUS` in `compose/.env` if the replacement host has fewer than 8 CPUs, and [`deploy/pi/smoke-test.py`](../../deploy/pi/smoke-test.py).
 - **Evidence to save:** Snapshot stamp, `manifest.json` verification, `verify-backup.py --config` pass, restored `counts.json` + Redis `DBSIZE`, timings to `/status` `200`, and login/compile/PDF/ZIP pass on `#114`.
 - **Dependency:** **CSL / DCS** (second machine) and Aditya/`root` (transfer snapshot & run restore).
 
@@ -226,8 +226,8 @@ Gates with **no script in repo yet**: `#21`, `#24`/`#115`, `#94` (decision recor
 
 ### `#157` — Host reboot recovery check
 - **State (18 Dec):** [`reboot-check.py`](reboot-recovery-157/reboot-check.py) passed a `docker restart` dry run on 12 Dec ([`reboot-recovery-157/README.md`](reboot-recovery-157/README.md)); **real host reboot not yet run.**
-- **Next command/script:** As the deploy user or `root` around an agreed reboot (or `#114` second host), run `before`, reboot, then run `after` within 10 minutes: `python3 doc/testing/reboot-recovery-157/reboot-check.py before --out /tmp/reboot-157` -> reboot -> `python3 doc/testing/reboot-recovery-157/reboot-check.py after --out /tmp/reboot-157 --compile`.
-- **Evidence to save:** `/tmp/reboot-157/before.json`, `after.json`, and `reboot-check.md` (new `boot_id`, timeline, unchanged Mongo/Redis counts, `/status` `200`, compile `success`) on `#157`.
+- **Next command/script:** As the deploy user or `root` around an agreed reboot (or `#114` second host), run `before`, reboot, then run `after` within 10 minutes: `python3 doc/testing/reboot-recovery-157/reboot-check.py before --out /var/tmp/reboot-157` -> reboot -> `python3 doc/testing/reboot-recovery-157/reboot-check.py after --out /var/tmp/reboot-157 --compile`.
+- **Evidence to save:** `/var/tmp/reboot-157/before.json`, `after.json`, and `reboot-check.md` (new `boot_id`, timeline, unchanged Mongo/Redis counts, `/status` `200`, compile `success`) on `#157`.
 - **Dependency:** Agreed reboot window (or `#114` replacement host) + `root` / host admin to reboot.
 
 ### `#159` — Redis restart and recovery

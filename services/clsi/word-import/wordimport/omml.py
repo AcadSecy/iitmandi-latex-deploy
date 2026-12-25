@@ -4,7 +4,7 @@ import re
 import unicodedata
 
 from .package import NS, local_name, q
-from .symbols import math_alphabet, math_char, math_text
+from .symbols import math_alphabet, math_char, math_text, one_power
 
 M = '{' + NS['m'] + '}'
 W = '{' + NS['w'] + '}'
@@ -526,7 +526,7 @@ def _is_words(piece):
 
 
 def tidy(latex):
-    latex = re.sub(r'(?:\\ )+$', '', latex.strip())
+    latex = re.sub(r'(?:\\ )+$', '', one_power(latex.strip()))
     latex = re.sub(r'^(?:\\ )+', '', latex)
     # x\ =\ y is how a typed space looks; TeX spaces relations by itself
     latex = re.sub(r'(?:\\ )*(\\(?:leq|geq|neq|approx|equiv|rightarrow|Rightarrow|'
