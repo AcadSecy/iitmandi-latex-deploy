@@ -491,6 +491,9 @@ jobs:
               modules/handwriting-input/test/frontend/insert.test.ts \
               modules/handwriting-input/test/frontend/picture.test.ts \
               modules/handwriting-input/test/frontend/reading-check.test.tsx \
+              modules/handwriting-input/test/frontend/handwriting-pad.test.tsx \
+              test/frontend/features/pdf-preview/util/compiler.test.ts \
+              test/frontend/shared/context/local-compile-context.test.tsx \
               modules/handwriting-input/test/frontend/recognition.test.ts \
               modules/paste-table/test/frontend \
               modules/bib-tidy/test/frontend \
@@ -545,6 +548,10 @@ jobs:
           yarn vitest run --project=Parallel
           test/unit/src/Compile/CompileQueue.test.mjs
           test/unit/src/Compile/CompileManager.test.mjs
+          test/unit/src/Compile/ClsiURLHelpers.test.mjs
+          modules/authentication/ldap/test/unit/src
+          test/unit/src/PasswordReset/PasswordResetHandler.test.mjs
+          test/unit/src/Uploads/ProjectUploadManager.test.mjs
           modules/iitmandi-templates/test/unit/src
           modules/template-gallery/test/unit
           modules/track-changes/test/unit
