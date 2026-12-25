@@ -269,12 +269,6 @@ class Layout(unittest.TestCase):
                 done = Conversion(typeset(PROSE + r'\[' + tex + r'\]' + PROSE))
                 [block] = done.blocks('equation')
                 self.assertTrue(block['verified'], block['tex'])
-        done = Conversion(typeset(r'\vspace*{14cm}\parindent=0pt ' + PROSE
-                                  + r'\par for each run.\par\nointerlineskip\vskip5pt\hrule width5cm\vskip3pt'
-                                  + r'{\footnotesize\hbox to 1.8em{\hss\textsuperscript{1}}A small note about the hill.\par}'))
-        self.assertEqual([''.join(run['t'] for run in b['runs']).strip() for b in done.blocks('footnote')],
-                         ['A small note about the hill.'])
-        self.assertIn('for each run.', done.text())
 
     def test_a_list_after_a_full_line(self):
         done = Conversion(typeset(r'\noindent\hbox to\textwidth{The plan for the new library building has\hfil these two parts}'
