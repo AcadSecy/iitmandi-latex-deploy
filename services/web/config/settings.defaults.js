@@ -1559,6 +1559,7 @@ module.exports = {
     'zotero',
     'editor-waiting-room',
     'storage-quota',
+    'profile-photo',
     'source-code',
     'iitmandi-logo',
     'retention',
