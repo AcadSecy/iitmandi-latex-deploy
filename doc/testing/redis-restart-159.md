@@ -221,8 +221,8 @@ Redis, and never remove its data directory or volume.
 3. Whether to enable the editor's offline improvements (10-minute wait and a
    local backup of unsaved text). That stores private source in the browser and
    needs the reviewed design asked for in #51.
-4. A coordinated restart of the live Redis, if a measurement on the live
-   service is wanted, needs an announced window.
+4. Done: the live Redis was restarted at a quiet time on 25 December 2026.
+   See [The live service, 25 December 2026](#the-live-service-25-december-2026).
 
 ## Writing text to MongoDB after people have left
 
@@ -267,6 +267,20 @@ two people, one long compile across each run.
   Redis had been back for five seconds.
 - So up to about 30 seconds nothing is lost, as on 7 December. A restart of
   Redis takes about one second and nobody notices it.
+
+## The live service, 25 December 2026
+
+The live Redis was restarted once at 22:20 IST, while nobody had a project
+open. `docker restart` took 1.7 s and Redis answered after 3.5 s. All 973
+sessions were kept. There were no unsaved documents and no waiting history
+before or after. No service of the app restarted.
+
+Of 165 checks in 45 s (three each: document updater, real-time, sign-in page),
+one failed once, for the document updater, and it wrote one error to its log.
+The sign-in page answered throughout, at most in 0.04 s.
+
+Not covered: somebody typing on the live service at that moment. That is what
+the copies show.
 
 ## Reproducing
 

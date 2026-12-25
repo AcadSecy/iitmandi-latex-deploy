@@ -1,7 +1,10 @@
 # Load test (#22)
 
+The report for the Institute server runs is in
+[docs/load-test.md](../../docs/load-test.md).
+
 `load-test.mjs` simulates people writing in the editor at the same time, to
-measure what the server can take before 50 people use it at once. Each
+measure how many people the server can take at once. Each
 simulated person does what a browser does:
 
 1. logs in through the login form (`/login`);

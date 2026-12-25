@@ -1,11 +1,45 @@
 # Launch decision record (#94)
 
+## Status on 25 December 2026
+
+**Live:** release 21, build `56823a6420`, since 10:17 IST on 25 December. Releases 4 to 21 went live since 23 December. Each went live after the full tests and the image check. Sign-in is with Google since 23 December. Campus LDAP stays off.
+
+**Updates:** Updates are installed only while fewer than 3 people have a project open (#119, closed).
+
+**Backup:** Every night at 03:15 IST, with about a 5 s pause. The newest 14 are kept on the server. Encrypted copies go to the Institute's Drive by hand; the newest 30 are kept there.
+
+**Load:** 100 people writing and compiling at once without an error ([docs/load-test.md](../../docs/load-test.md)).
+
+**Restore:** onto a second machine from a scheduled backup in about 4 minutes, and that machine came back by itself after a restart ([docs/restore-drill.md](../../docs/restore-drill.md)). Both were virtual machines on a rented computer (#114, #157, closed).
+
+**Support:** The address of the student in charge of support stays for now (owner's decision of 25 December).
+
+**Closed since 19 December, among others:** #16, #17, #18, #27 (phones, checked on a real Android phone), #45 (source ZIP), #97, #98, #115 (encrypted backup copy on the Institute's Drive, read back and compared), #118, #119, #159 (Redis restart, also on the live service), #164, #285. #10 is not closed; it stays open for mail delivery.
+
+**Open gates**
+
+| Gate | State | What is left | Who |
+| --- | --- | --- | --- |
+| #95 Campus route | Open | Campus route to the site | DCS |
+| #96 Port 80 | Open | Port 80 redirect | DCS |
+| #99 Mail relay | Open | Mail relay. Without mail, invitations and reports do not arrive by e-mail (#10, #140, #141). | DCS |
+| #23 Alerts | Open | A receiver for alerts | Owners |
+| #11 Templates | Open | Templates | Academic Section |
+| #12, #139 Sessions | Open | Sessions with office staff and first-time users | People |
+| #138 Rehearsal | Open | One-hour rehearsal | People |
+| #117 First group size | Open | Size of the first group | People |
+| #53, #93 Word files | Open | One file in Microsoft Word | People |
+| #182 Hindi keyboard | Open | A real Hindi keyboard | People |
+| #142, #104 Safari and iPhone simulator | In work | Safari and iPhone simulator | — |
+| #19 Git access | In work | Git access, switched off | — |
+
+**Decision:** The owners take it. From the technical side, nothing found blocks a first group of up to 100 people at once, apart from the campus route (#95), if people on campus cannot reach the site, and mail (#99), if invitations by e-mail are wanted from the start.
+
 The release checklist for 2–16 December 2026: every launch gate with its
 status, its evidence and what still blocks it. The decision is to be taken
 between 13 and 16 December.
 
-**This copy:** draft of 12 December 2026, 05:00 UTC. It was written from
-GitHub, the ghcr.io registry, the repository and the issue comments. Nothing
+**This copy:** draft of 12 December 2026, 05:00 UTC, with the newest section, **Status on 25 December 2026**, at the top and the earlier sections kept below. It was written from GitHub, the ghcr.io registry, the repository and the issue comments. Nothing
 was run on the Institute server, and nobody signed in to the site for this
 update. Update the status column as gates close, and add the final decision
 at the end. The 10 December draft is in the history of this file.
