@@ -203,6 +203,12 @@ case(
     '2-3|1-1',
 )
 case(
+    'short lines in a ruled table',
+    r'\begin{tabular}{|c|c|}\hline 39&both\\ \cline{1-1} 40&\\ \cline{1-1}\cline{2-2}41&x\\ \hline\end{tabular}',
+    r'39[\s\S]*40[\s\S]*41',
+    '1-1|2-2',
+)
+case(
     'numbers after commands without an argument',
     r'\noindent 15 people. \bigskip 16 rooms. \newpage 17 beds.\pagebreak[3] 18 chairs. {\centering 19 desks\par}'
     r'\quad 20 lamps, \noindent -5 degrees, \noindent 2026.',
