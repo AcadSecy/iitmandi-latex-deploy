@@ -153,6 +153,38 @@ describe('EmailBuilder', function () {
     })
   })
 
+  describe('support address', function () {
+    const EMAILS = [
+      ['registered', { setNewPasswordUrl: 'https://www.overleaf.com/x' }],
+      [
+        'ownershipTransferConfirmationPreviousOwner',
+        { newOwner: { email: 'sally@hally.com' }, project: { name: 'Thesis' } },
+      ],
+      ['securityAlert', { action: 'a change', actionDescribed: 'it changed' }],
+    ]
+    const build = (ctx, [name, opts]) =>
+      ctx.EmailBuilder.buildEmail(name, { to: 'bob@joe.com', ...opts })
+
+    it('names the address that is set', function (ctx) {
+      for (const email of EMAILS) {
+        const { html, text } = build(ctx, email)
+        expect(text).to.contain('our support team at admin@overleaf.test')
+        expect(html).to.contain('our support team at admin@overleaf.test')
+      }
+    })
+
+    it('never names a made-up one', function (ctx) {
+      for (const none of ['placeholder@example.com', '', undefined]) {
+        ctx.settings.adminEmail = none
+        for (const email of EMAILS) {
+          const { html, text } = build(ctx, email)
+          expect(text).to.contain("the Institute's IT support team")
+          expect(html + text).to.not.match(/placeholder|undefined/)
+        }
+      }
+    })
+  })
+
   describe('gitTokenExpiringSoon', function () {
     beforeEach(function (ctx) {
       ctx.opts = {
