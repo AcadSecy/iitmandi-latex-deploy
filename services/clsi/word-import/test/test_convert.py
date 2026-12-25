@@ -19,6 +19,7 @@ import time
 import tracemalloc
 import unittest
 from unittest import mock
+from xml.etree import ElementTree
 import zipfile
 import zlib
 
@@ -29,6 +30,7 @@ import samples  # noqa: E402
 from samples import CENTER  # noqa: E402
 from docx import (SPACES, build, caption, cell, field, fence, frac, item, link, mark, math,  # noqa: E402
                   math_para, matrix, mr, note, p, picture, png, r, section, shape, styles, sup, table, zotero)
+from wordimport.charts import to_pgfplots  # noqa: E402
 from wordimport.convert import convert  # noqa: E402
 from wordimport.errors import MESSAGES, ImportRefused  # noqa: E402
 from wordimport.images import (PictureProblem, check_png, lzw_gif, lzw_tiff,  # noqa: E402
@@ -387,6 +389,24 @@ class Content(Case):
                        {'literal': 'Taylor and Francis'}]})))
         self.assertIn('author = {{John Wiley and Sons} and Doe, Jane and {Taylor and Francis}},',
                       self.files['references.bib'])
+
+    def test_chart_with_a_second_scale_is_not_drawn_on_the_first(self):
+        def drawn(second, *axes):
+            series = ('<c:ser><c:val><c:numLit><c:ptCount val="1"/><c:pt idx="0"><c:v>{}</c:v></c:pt>'
+                      '</c:numLit></c:val></c:ser>')
+            kinds = f'<c:bar3DChart>{series.format(20)}</c:bar3DChart>'
+            if second:
+                kinds += f'<c:lineChart>{series.format(.9)}</c:lineChart>'
+            tree = ElementTree.fromstring(
+                f'<c:chartSpace {SPACES}><c:chart><c:plotArea>{kinds}'
+                + ''.join(f'<c:{a}/>' for a in axes) + '</c:plotArea></c:chart></c:chartSpace>')
+            return to_pgfplots(tree, 300, 200, lambda _: None, str) is not None
+
+        self.assertTrue(drawn(True, 'catAx', 'valAx'))
+        self.assertFalse(drawn(True, 'catAx', 'valAx', 'valAx'))
+        self.assertFalse(drawn(True, 'catAx', 'valAx', 'valAx', 'catAx'))
+        # The third axis is only the depth
+        self.assertTrue(drawn(False, 'catAx', 'valAx', 'serAx'))
 
     def test_notes_with_several_paragraphs(self):
         tex = self.text(p('Word', note(1), '.'), notes={1: p('One.') + p('Two.')})

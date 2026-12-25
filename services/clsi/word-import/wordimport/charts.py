@@ -149,7 +149,8 @@ def axis(plot, series, title, legend, width, height, escape):
         return None
     grouping = val(first_group, 'grouping', 'clustered')
     stacked = grouping in ('stacked', 'percentStacked')
-    axes = [a for a in plot if local_name(a) in ('catAx', 'valAx', 'dateAx', 'serAx')]
+    # serAx is only the depth of a 3-D chart
+    axes = [a for a in plot if local_name(a) in ('catAx', 'valAx', 'dateAx')]
     titles = {}
     secondary = 0
     for element in axes:
@@ -167,7 +168,7 @@ def axis(plot, series, title, legend, width, height, escape):
             'log': val(scaling, 'logBase'), 'grid': element.find(C + 'majorGridlines') is not None,
             'reverse': val(scaling, 'orientation') == 'maxMin',
         }
-    if secondary > 1:
+    if secondary:
         # A second scale would be lost
         return None
     category, measure = ('y', 'x') if horizontal else ('x', 'y')
