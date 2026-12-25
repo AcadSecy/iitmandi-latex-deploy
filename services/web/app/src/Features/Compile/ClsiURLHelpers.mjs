@@ -63,6 +63,9 @@ export function getOutputFileURL(
   clsiServerId = schema.optionalClsiServerId.parse(clsiServerId)
   const url = new URL(Settings.apis.clsi.downloadHost)
   url.pathname = getFilePath(projectIdOrSubmissionId, userId, buildId, file)
+    .split('/')
+    .map(encodeURIComponent)
+    .join('/')
   if (clsiServerId) url.searchParams.set('clsiserverid', clsiServerId)
   return url
 }

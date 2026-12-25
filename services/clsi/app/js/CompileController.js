@@ -198,7 +198,7 @@ function compile(req, res, next) {
                     (request.user_id != null
                       ? `/user/${request.user_id}`
                       : '') +
-                    `/build/${file.build}/output/${file.path}`,
+                    `/build/${file.build}/output/${file.path.split('/').map(encodeURIComponent).join('/')}`,
                   ...file,
                 })),
               },
