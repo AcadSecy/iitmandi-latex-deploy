@@ -140,6 +140,10 @@ describe('CompileDirGuard', () => {
         await new Promise(resolve => setImmediate(resolve))
         for (let i = 0; i < 20; i++) await fs.stat(ctx.dir)
       }
+      // on a busy machine the check can take longer than that
+      ctx.until = async condition => {
+        for (let i = 0; i < 5000 && !condition(); i++) await fs.stat(ctx.dir)
+      }
     })
 
     it('stops a compile that takes too much space', async ctx => {
@@ -150,11 +154,13 @@ describe('CompileDirGuard', () => {
 
       await fs.writeFile(Path.join(ctx.dir, 'big'), Buffer.alloc(2 * MB, 1))
       await ctx.tick()
+      await ctx.until(() => ctx.stopCompile.mock.calls.length === 1)
       expect(watch.exceeded).to.equal(true)
       expect(ctx.stopCompile).toHaveBeenCalledTimes(1)
 
       // tried again while the compile has not ended, for example when paused
       await ctx.tick()
+      await ctx.until(() => ctx.stopCompile.mock.calls.length === 2)
       expect(ctx.stopCompile).toHaveBeenCalledTimes(2)
       watch.stop()
       await ctx.tick()

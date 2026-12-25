@@ -552,6 +552,7 @@ jobs:
           test/unit/src/Compile/CompileManager.test.mjs
           test/unit/src/Compile/ClsiURLHelpers.test.mjs
           modules/authentication/ldap/test/unit/src
+          test/unit/src/Email/EmailBuilder.test.mjs
           test/unit/src/PasswordReset/PasswordResetHandler.test.mjs
           test/unit/src/Uploads/ProjectUploadManager.test.mjs
           modules/iitmandi-templates/test/unit/src
