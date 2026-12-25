@@ -262,6 +262,20 @@ class Layout(unittest.TestCase):
         self.assertEqual([''.join(run['t'] for run in b['runs']).strip() for b in done.blocks('footnote')], ['A small note about the hill.'])
         self.assertIn('for each run.', done.text())
 
+    def test_a_wide_fraction_is_not_a_footnote_line(self):
+        """A denominator with small print stands in the middle under its bar, not as a footnote."""
+        for tex in (r'\frac{a+b+c+d}{x_i^2}', r'\frac{a+b+c+d}{\frac{1}{2}}'):
+            with self.subTest(tex):
+                done = Conversion(typeset(PROSE + r'\[' + tex + r'\]' + PROSE))
+                [block] = done.blocks('equation')
+                self.assertTrue(block['verified'], block['tex'])
+        done = Conversion(typeset(r'\vspace*{14cm}\parindent=0pt ' + PROSE
+                                  + r'\par for each run.\par\nointerlineskip\vskip5pt\hrule width5cm\vskip3pt'
+                                  + r'{\footnotesize\hbox to 1.8em{\hss\textsuperscript{1}}A small note about the hill.\par}'))
+        self.assertEqual([''.join(run['t'] for run in b['runs']).strip() for b in done.blocks('footnote')],
+                         ['A small note about the hill.'])
+        self.assertIn('for each run.', done.text())
+
     def test_a_list_after_a_full_line(self):
         done = Conversion(typeset(r'\noindent\hbox to\textwidth{The plan for the new library building has\hfil these two parts}'
                                   r'\begin{enumerate}\item the garden\item the hill\end{enumerate}'))

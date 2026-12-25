@@ -12,6 +12,12 @@ ACCENTS = {
     '\u030a': 'r', '\u030b': 'H', '\u030c': 'v', '\u0323': 'd',
     '\u0327': 'c', '\u0328': 'k', '\u0331': 'b', '\u0325': 'textsubring',
 }
+MATH_ACCENTS = {
+    '\u0300': 'grave', '\u0301': 'acute', '\u0302': 'hat', '\u0303': 'tilde',
+    '\u0304': 'bar', '\u0306': 'breve', '\u0307': 'dot', '\u0308': 'ddot',
+    '\u030a': 'mathring', '\u030c': 'check', '\u20d6': 'overleftarrow',
+    '\u20d7': 'vec', '\u20e1': 'overleftrightarrow',
+}
 # Scripts that need LuaLaTeX and a font of their own
 OWN_FONT = {
     'Devanagari', 'Bengali', 'Gurmukhi', 'Gujarati', 'Oriya', 'Tamil',
@@ -66,19 +72,38 @@ class Escaper:
         text = text.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
         out = []
         previous = ''
-        for index, char in enumerate(text):
+        index = 0
+        length = len(text)
+        while index < length:
+            char = text[index]
             if char == '-' and previous == '-':
                 # Two typed hyphens are not a dash
                 out.append('{}-')
+                index += 1
                 continue
             if char in "'," and previous == char:
                 out.append('{}' + char)
                 previous = ''
+                index += 1
                 continue
             if char in JOINERS:
                 if previous and script_of(previous):
                     out.append(char)
+                index += 1
                 continue
+            if index + 1 < length and unicodedata.combining(text[index + 1]):
+                script = script_of(char)
+                if not (script and self.unicode and script in self.known):
+                    end = index + 1
+                    while end < length and unicodedata.combining(text[end]):
+                        end += 1
+                    marks = text[index + 1:end]
+                    marked = self.combine(char, marks)
+                    if marked is not None:
+                        out.append(marked)
+                        previous = char
+                        index = end
+                        continue
             piece = self.cache.get(char)
             if piece is None:
                 piece = self.cache[char] = self.char(char)
@@ -90,7 +115,27 @@ class Escaper:
                         piece = piece[:-2]
             out.append(piece)
             previous = char
+            index += 1
         return ''.join(out)
+
+    @staticmethod
+    def combine(base, marks):
+        """LaTeX for a base letter followed by combining marks such as x̄ or θ̂."""
+        if base.isascii() and base.isalpha() and all(m in ACCENTS for m in marks):
+            out = base
+            for mark in marks:
+                command = ACCENTS[mark]
+                if out in 'ij' and command not in 'dbck':
+                    out = '\\' + out
+                out = f'\\{command}{{{out}}}'
+            return out
+        if (base in GREEK or base.isascii() and base.isalpha()) and \
+                all(m in MATH_ACCENTS for m in marks):
+            out = MATH[base] if base in GREEK else base
+            for mark in marks:
+                out = f'\\{MATH_ACCENTS[mark]}{{{out}}}'
+            return f'${out}$'
+        return None
 
     def literal(self, text):
         """Whether every letter can stand in a listing, where no command can."""

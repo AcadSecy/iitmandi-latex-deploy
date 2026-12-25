@@ -936,8 +936,11 @@ def over_footnotes(rule, glyphs, body):
         return False
     near = [g for g in glyphs if g.c != ' ' and min(g.x1, rule[2]) > max(g.x0, rule[0])]
     above = [g.size for g in near if g.base <= rule[1] + 1 and rule[1] - g.base < 2 * body]
-    below = [g.size for g in near if g.base > rule[3] and g.base - rule[3] < 2 * body]
-    return bool(above and below) and percentile(below, 0.5) < 0.93 * percentile(above, 0.5)
+    below = [g for g in near if g.base > rule[3] and g.base - rule[3] < 2 * body]
+    if not (above and below):
+        return False
+    return (max(g.size for g in below) < 0.93 * percentile(above, 0.5)
+            and min(g.x0 for g in below) - rule[0] < 0.18 * (rule[2] - rule[0]))
 
 
 def merge_spans(spans):
