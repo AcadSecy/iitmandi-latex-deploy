@@ -165,6 +165,55 @@ describe('LocalCompileProvider', function () {
     })
   })
 
+  for (const status of ['too-recently-compiled', 'terminated']) {
+    it(`keeps the logs and the list of files when the next compile is ${status} before it begins`, async function () {
+      fetchMock.post(COMPILE, { status, outputFiles: [] })
+      await act(async () => {
+        await compile.startCompile()
+      })
+      await waitFor(() => expect(compile.error).to.equal(status))
+      expect(compile.rawLog).to.equal(LOG)
+      expect(compile.logEntries).to.exist
+      expect(compile.fileList?.other).to.have.length(1)
+    })
+  }
+
+  it('still reads the logs when the next compile is refused in the meantime', async function () {
+    let answer: (response: Response) => void
+    fetchMock.removeRoutes()
+    fetchMock.get(
+      OUTPUT_FILE,
+      new Promise<Response>(resolve => {
+        answer = resolve
+      })
+    )
+    fetchMock.postOnce(COMPILE, SUCCESS)
+    await act(async () => {
+      await compile.startCompile()
+    })
+    expect(compile.rawLog).to.equal(undefined)
+
+    fetchMock.post(COMPILE, {
+      status: 'too-recently-compiled',
+      outputFiles: [],
+    })
+    await act(async () => {
+      await compile.startCompile()
+    })
+    answer!(new Response(LOG))
+    await waitFor(() => expect(compile.rawLog).to.equal(LOG))
+  })
+
+  it('clears the logs of the last compile when the next one fails without files', async function () {
+    fetchMock.post(COMPILE, { status: 'failure', outputFiles: [] })
+    await act(async () => {
+      await compile.startCompile()
+    })
+    await waitFor(() => expect(compile.error).to.equal('failure'))
+    expect(compile.fileList?.other).to.have.length(0)
+    expect(compile.rawLog).not.to.equal(LOG)
+  })
+
   it('recompiles from scratch once the cached files are cleared', async function () {
     fetchMock.delete(CLEAR_CACHE, 200)
     fetchMock.post(COMPILE, SUCCESS)
