@@ -174,6 +174,40 @@ Sources: [December 23 baseline verification](https://github.com/AcadSecy/iitmand
 and [post-release comparison and existing-access limitation](https://github.com/AcadSecy/iitmandi-latex-deploy/issues/17#issuecomment-7988117575).
 These are maintainer reports; no new screenshots or recordings are added.
 
+## December 25, 2026 — every request, on build `da59481a0e`
+
+Run after two changes to this code: the owner can get a new link (#414), and
+old edit links give view access only (#469). On a throwaway copy of the portal,
+with ordinary test accounts and Hindi and English text. The scripts are in
+[`fixtures/browser-checks`](fixtures/browser-checks/README.md): `view-link.mjs`
+(33 of 33), `share.mjs` (11 of 11). `write-requests.mjs` has the list of requests.
+
+| Case | View link | Old edit link |
+| --- | --- | --- |
+| Logged out: link, project page, ZIP, live connection | Sign-in page, connection refused | the same |
+| Another person, without the link | 403 | 403 |
+| Joins by the link | Opens, read-only | Opens, read-only |
+| 49 requests that change the project or show who is in it | 49 refused | 49 refused |
+| Live connection: typing, deleting, suggesting, typing hidden behind a comment, moving somebody's comment, typing in a file that was not opened | 6 refused | 6 refused |
+| Project before and after all of that: text, comments, files, settings, people, invitations, labels, chat | the same | the same |
+| Copy | A project of their own, without the people of the first one | the same |
+| Invited editor opens the link | Can still write | Can still write |
+| Sharing off: page, link, ZIP | 403, 404, 403; the invited editor stays | the same |
+| Sharing on again | View access | View access |
+| Invited viewer opens it | | Stays viewer |
+| "Get a new link" | Old link 404, the open editor says so and closes, new link works, invited person can still write | |
+
+- The requests are for files and folders, upload, settings, name, sharing, roles,
+  invitations, access requests, ownership, comments, chat, labels, restores, the
+  history, templates, deletion and the administrators' pages. 46 were answered
+  403, one was sent to the "restricted" page, two addresses do not exist (404).
+- Somebody who is still listed in a project from an edit link of the time before
+  #469 was made up in the database: the same requests and live changes are
+  refused, and the access ends when sharing is turned off.
+- Changing an invited editor to viewer takes writing away, over the live
+  connection too. Taking back an invitation and removing a person work.
+- A viewer may still download the ZIP, make a copy and start a comment.
+
 ## Proof and provenance
 
 `E17` denotes the private evidence root outside Git. `E17/index.csv` contains the
