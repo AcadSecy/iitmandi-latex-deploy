@@ -72,6 +72,21 @@ module.exports = DeleteQueueManager = {
             function (err) {
               if (err != null) {
                 logger.err({ projectId, err }, 'error flushing queued project')
+                // It is no longer in the queue, and its text may be only in
+                // redis: right after a start, web may not answer yet. Queue it
+                // again, to be tried once more after min_delete_age.
+                return RedisManager.queueFlushAndDeleteProject(
+                  projectId,
+                  queueErr => {
+                    if (queueErr != null) {
+                      logger.err(
+                        { projectId, err: queueErr },
+                        'could not queue project again'
+                      )
+                    }
+                    cb(err)
+                  }
+                )
               }
               metrics.inc('queued-delete-completed')
               return cb(null, true)
