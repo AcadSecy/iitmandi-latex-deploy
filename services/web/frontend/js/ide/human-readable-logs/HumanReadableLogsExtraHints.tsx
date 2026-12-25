@@ -160,6 +160,95 @@ const extraHints: { [ruleId: string]: LogHint } = {
       )
     },
   },
+  hint_missing_brace_inserted: {
+    formattedContent: () => (
+      <>
+        A curly brace <code>{'{'}</code> or <code>{'}'}</code> is missing or out
+        of place. Check that opening and closing braces match around the command
+        or expression on this line. To print a literal brace in text, write{' '}
+        <code>{'\\{'}</code> or <code>{'\\}'}</code>.
+      </>
+    ),
+  },
+  hint_begin_env_on_input_line_x_ended_by_end_x: {
+    formattedContent: () => (
+      <>
+        An environment opened with <code>\begin{'{...}'}</code> was closed with
+        a different <code>\end{'{...}'}</code> (or never closed before the outer
+        environment ended). Match each <code>\begin</code> with the same{' '}
+        <code>\end</code>, and check that nested environments close in reverse
+        order.
+      </>
+    ),
+  },
+  hint_too_many_closing_braces: {
+    formattedContent: () => (
+      <>
+        There is an extra closing brace <code>{'}'}</code> with no matching{' '}
+        <code>{'{'}</code>. Remove the extra brace, or write{' '}
+        <code>{'\\}'}</code> if you want a literal brace in text.
+      </>
+    ),
+  },
+  hint_argument_of_has_an_extra: {
+    formattedContent: () => (
+      <>
+        A command received an extra closing brace <code>{'}'}</code> inside its
+        argument. Check that braces match on this line, and remove any stray{' '}
+        <code>{'}'}</code>.
+      </>
+    ),
+  },
+  hint_extra_or_forgotten: {
+    formattedContent: () => (
+      <>
+        A closing brace <code>{'}'}</code> appeared where LaTeX expected a
+        matching <code>$</code> to close math mode (or there is an extra{' '}
+        <code>{'}'}</code> inside math mode). Check that every <code>$</code>{' '}
+        and <code>{'{...}'}</code> pair matches on this line. For a literal
+        underscore in text, write <code>\_</code>.
+      </>
+    ),
+  },
+  hint_option_clash_for_package: {
+    formattedContent: () => (
+      <>
+        This package was loaded twice with different options. Combine all
+        options into a single <code>\usepackage[...]{'{...}'}</code> line, or
+        pass options before loading with{' '}
+        <code>\PassOptionsToPackage{'{options}{package}'}</code>.
+      </>
+    ),
+  },
+  hint_missing_number_treated_as_zero: {
+    formattedContent: () => (
+      <>
+        LaTeX expected a number or length (such as <code>5pt</code> or{' '}
+        <code>1cm</code>) here. If you wrote a line break <code>\\</code>{' '}
+        followed by text in square brackets <code>[...]</code>, write{' '}
+        <code>\\{'{}'}[...]</code> so LaTeX does not treat the brackets as a
+        spacing length.
+      </>
+    ),
+  },
+  hint_command_already_defined: {
+    formattedContent: () => (
+      <>
+        A command with this name already exists (from LaTeX or a package). Pick
+        a different name with <code>\newcommand</code>, or use{' '}
+        <code>\renewcommand</code> if you intend to replace it.
+      </>
+    ),
+  },
+  hint_caption_outside_float: {
+    formattedContent: () => (
+      <>
+        <code>\caption</code> must be placed inside a float environment such as{' '}
+        <code>figure</code> or <code>table</code> (not directly inside{' '}
+        <code>tabular</code> or normal text).
+      </>
+    ),
+  },
 }
 
 export default extraHints

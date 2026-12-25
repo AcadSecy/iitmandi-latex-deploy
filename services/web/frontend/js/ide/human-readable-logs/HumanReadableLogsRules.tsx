@@ -34,7 +34,7 @@ const rules: Rule[] = [
   },
   {
     ruleId: 'hint_missing_inserted',
-    regexToMatch: /Missing [{$] inserted\./,
+    regexToMatch: /Missing \$ inserted\.?/,
   },
   {
     ruleId: 'hint_reference_undefined',
@@ -270,7 +270,7 @@ const errors: Rule[] = [
   {
     ruleId: 'hint_begin_env_on_input_line_x_ended_by_end_x',
     regexToMatch:
-      /^LaTeX error: \\begin{(.+?)} on input line (.+?) ended by \\end{(.+?)}/,
+      /^LaTeX Error: \\begin{(.+?)} on input line (.+?) ended by \\end{(.+?)}/,
     package: 'LaTeX',
   },
   {
@@ -313,12 +313,12 @@ const errors: Rule[] = [
   },
   {
     ruleId: 'hint_caption_outside_float',
-    regexToMatch: /^LaTeX error: \\caption outside float/,
+    regexToMatch: /^LaTeX Error: \\caption outside float/,
     package: 'LaTeX',
   },
   {
     ruleId: 'hint_command_already_defined',
-    regexToMatch: /^LaTeX error: Command (.+?) already defined/,
+    regexToMatch: /^LaTeX Error: Command (.+?) already defined/,
     package: 'LaTeX',
   },
   {
@@ -673,13 +673,18 @@ const errors: Rule[] = [
     package: 'TeX',
   },
   {
-    ruleId: 'hint_missing_inserted',
+    ruleId: 'hint_missing_brace_inserted',
     regexToMatch: /^Missing \{ inserted/,
     package: 'TeX',
   },
   {
-    ruleId: 'hint_missing_inserted',
+    ruleId: 'hint_missing_brace_inserted',
     regexToMatch: /^Missing } inserted/,
+    package: 'TeX',
+  },
+  {
+    ruleId: 'hint_too_many_closing_braces',
+    regexToMatch: /^Too many \}'s\.?/,
     package: 'TeX',
   },
   {
@@ -758,7 +763,7 @@ const errors: Rule[] = [
   },
   {
     ruleId: 'hint_option_clash_for_package',
-    regexToMatch: /^LaTeX error: Option clash for package (.+)/,
+    regexToMatch: /^LaTeX Error: Option clash for package (.+)/,
     package: 'LaTeX',
   },
   {

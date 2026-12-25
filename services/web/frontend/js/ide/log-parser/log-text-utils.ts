@@ -183,9 +183,12 @@ export function splitFilePath(rest: string): [string | null, string] {
   return [rest.slice(0, endOfFilePath), rest.slice(endOfFilePath)]
 }
 
+export const FILE_LINE_ERROR_REGEX =
+  /^([./].*|[^\s:()]+?\.(?:tex|ltx|sty|cls|def|clo|cfg|bbl|aux|inc|tikz|pgf)):(\d+): (.*)/i
+
 const BOX_MESSAGE_REGEX = /^(?:Over|Under)full \\[hv]box/
 const MESSAGE_AFTER_BOX_REGEX =
-  /^(?:\s*$|!|[./].*:\d+: |(?:LaTeX|Package|Class|Module) .*Warning: |(?:Over|Under)full \\[hv]box |Missing character: |Runaway argument\??|\[\\[a-z]+\]:\d+: |\[string "[^"]*"\]:\d+: )/
+  /^(?:\s*$|!|(?:LaTeX|Package|Class|Module) .*Warning: |(?:Over|Under)full \\[hv]box |Missing character: |Runaway argument\??|\[\\[a-z]+\]:\d+: |\[string "[^"]*"\]:\d+: )/
 
 /**
  * The index of the last line of a message about an overfull or underfull box.
@@ -196,7 +199,8 @@ export function endOfBoxMessage(lines: string[], start: number): number {
   let end = start
   while (
     end + 1 < lines.length &&
-    !MESSAGE_AFTER_BOX_REGEX.test(lines[end + 1])
+    !MESSAGE_AFTER_BOX_REGEX.test(lines[end + 1]) &&
+    !FILE_LINE_ERROR_REGEX.test(lines[end + 1])
   ) {
     end++
   }

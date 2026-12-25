@@ -1,5 +1,5 @@
 // [fullLine, lineNumber, messageType, message]
-const LINE_SPLITTER_REGEX = /^\[(\d+)].*>\s(INFO|WARN|ERROR)\s-\s(.*)$/
+const LINE_SPLITTER_REGEX = /^\[(\d+)].*>\s(INFO|WARN|ERROR|FATAL)\s-\s(.*)$/
 
 const MULTILINE_WARNING_REGEX = /^Warning--(.+)\n--line (\d+) of file (.+)$/m
 const SINGLELINE_WARNING_REGEX = /^Warning--(.+)$/m
@@ -10,7 +10,7 @@ const BAD_CROSS_REFERENCE_REGEX =
 const MULTILINE_COMMAND_ERROR_REGEX =
   /^(.*)\n?---line (\d+) of file (.*)\n([^]+?)\nI'm skipping whatever remains of this command$/m
 // Errors hit in BST file have a slightly different format
-const BST_ERROR_REGEX = /^(.*?)\nwhile executing---line (\d+) of file (.*)/m
+const BST_ERROR_REGEX = /^(?! : )(.*?)\nwhile executing---line (\d+) of file (.*)/m
 // BibTeX can't do anything without these commands
 const NO_STYLE_REGEX =
   /^I found no \\bibstyle command---while reading file .+$/m
@@ -24,6 +24,7 @@ const MESSAGE_LEVELS = {
   INFO: 'info',
   WARN: 'warning',
   ERROR: 'error',
+  FATAL: 'error',
 }
 
 type Parser<T> = [RegExp, (match: RegExpExecArray) => T]
@@ -153,6 +154,19 @@ export default class BibLogParser {
         },
       ],
       [
+        BST_ERROR_REGEX,
+        function (match) {
+          const [fullMatch, firstMessage, lineNumber, fileName] = match
+          return {
+            file: fileName,
+            level: 'error',
+            message: firstMessage,
+            line: lineNumber,
+            raw: fullMatch,
+          }
+        },
+      ],
+      [
         MULTILINE_ERROR_REGEX,
         function (match) {
           const [fullMatch, firstMessage, lineNumber, fileName, secondMessage] =
@@ -188,19 +202,6 @@ export default class BibLogParser {
             file: fileName,
             level: 'error',
             message: firstMessage + '\n' + secondMessage,
-            line: lineNumber,
-            raw: fullMatch,
-          }
-        },
-      ],
-      [
-        BST_ERROR_REGEX,
-        function (match) {
-          const [fullMatch, firstMessage, lineNumber, fileName] = match
-          return {
-            file: fileName,
-            level: 'error',
-            message: firstMessage,
             line: lineNumber,
             raw: fullMatch,
           }
