@@ -612,5 +612,20 @@ describe('PasswordResetHandler', function () {
         remainingPeeks: 1,
       })
     })
+
+    it('finds no user when the account is gone or has another address', async function (ctx) {
+      ctx.UserGetter.promises.getUserByMainEmail.resolves(null)
+      ctx.PermissionsManager.promises.assertUserPermissions.rejects(
+        new TypeError("Cannot read properties of null (reading 'externalAuth')")
+      )
+      const result =
+        await ctx.PasswordResetHandler.promises.getUserForPasswordResetToken(
+          'abc123'
+        )
+      expect(result).to.deep.equal({ user: null, remainingPeeks: 0 })
+      sinon.assert.notCalled(
+        ctx.PermissionsManager.promises.assertUserPermissions
+      )
+    })
   })
 })

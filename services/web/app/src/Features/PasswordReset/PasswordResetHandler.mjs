@@ -75,11 +75,13 @@ async function getUserForPasswordResetToken(token) {
     hashedPassword: 1,
   })
 
-  await assertUserPermissions(user, ['change-password'])
-
   if (user == null) {
     return { user: null, remainingPeeks: 0 }
-  } else if (data.user_id != null && data.user_id === user._id.toString()) {
+  }
+
+  await assertUserPermissions(user, ['change-password'])
+
+  if (data.user_id != null && data.user_id === user._id.toString()) {
     return { user, remainingPeeks }
   } else if (
     data.v1_user_id != null &&
