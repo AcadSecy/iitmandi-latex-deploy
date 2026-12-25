@@ -32,9 +32,13 @@ export default {
 async function createProjectFromZipArchive(ownerId, defaultName, zipPath) {
   const contentsPath = await _extractZip(zipPath)
   try {
+    // Only the contents of a single top-level folder are imported, so the path
+    // of the main file has to start there too
+    const topLevelDir =
+      await ArchiveManager.promises.findTopLevelDirectory(contentsPath)
     const { path, content } =
       await ProjectRootDocManager.promises.findRootDocFileFromDirectory(
-        contentsPath
+        topLevelDir
       )
 
     const projectName =
