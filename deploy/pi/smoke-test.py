@@ -9,10 +9,16 @@ checks a deploy.
 
 With an LDAP user, it also logs in as them by username, checks that a wrong password is refused, and that
 a user who is in the directory but not on the allowlist is refused too. Standard library only. Leaves its projects behind in the account ("Smoke test" and the probes).
+
+With LONG_THESIS=FOLDER, the thesis template as assemble.mjs writes it, it also makes a thesis of more than
+126 pages from it and compiles that in full and one chapter of it alone (#3, #7).
 """
 import http.cookiejar
 import io
 import json
+import os
+import pathlib
+import random
 import re
 import secrets
 import sys
@@ -78,10 +84,11 @@ ln -s /var/lib/overleaf/data/leftovers-probe notes.txt
 ln -s /var/lib/overleaf/data/leftovers-probe output.chapter
 mv state.tmp state.tex
 """
-# Fills its directory past the limit, then waits to be stopped
+# Fills its directory past the limit, then waits to be stopped. Random bytes, because a file system that
+# compresses, as the Institute server's does, needs no space for zeros.
 FILL = r"""\documentclass{article}
 \begin{document}
-\immediate\write18{for i in 1 2 3; do head -c 450000000 /dev/zero > fill$i.bin; done; sleep 60}
+\immediate\write18{for i in 1 2 3; do head -c 450000000 /dev/urandom > fill$i.bin; done; sleep 60}
 Fill probe.
 \end{document}
 """
@@ -324,6 +331,72 @@ if b"&quot;wordImport&quot;:true" in page:
 else:
     code, body = import_word(b"off")
     step("Word import is off, and so is its address", code == 404, f"HTTP {code} {body[:200]!r}")
+
+
+def long_thesis(folder):
+    """The files of the thesis template with nine long chapters: text, equations, tables, plots, citations."""
+    pick = random.Random(7)
+    words = ("slope rain sample method result model error value field water sensor layer signal frame load force "
+             "energy method network graph matrix vector sequence surface angle region boundary measure change").split()
+    files = {str(p.relative_to(folder)): p.read_bytes() for p in pathlib.Path(folder).rglob("*") if p.is_file()}
+    keys = re.findall(r"^@\w+\{([^,\s]+)", files["references.bib"].decode(), re.M)
+
+    def text(sentences):
+        return " ".join(" ".join(pick.choices(words, k=pick.randint(8, 18))).capitalize() + "." for _ in range(sentences))
+
+    names = [f"part-{n}" for n in range(1, 10)]
+    for n, name in enumerate(names, 1):
+        out = [f"\\chapter{{Study number {n}}}\\label{{ch:{n}}}"]
+        for s in range(1, 9):
+            out += [f"\\section{{Section {n}.{s}: {' '.join(pick.choices(words, k=3))}}}", text(14),
+                    f"See \\cite{{{pick.choice(keys)}}}, equation~\\eqref{{eq:{n}-{s}}} and Chapter~\\ref{{ch:{n % 9 + 1}}}.",
+                    f"\\begin{{equation}}\\label{{eq:{n}-{s}}} F_{{{s}}}(x) = \\int_0^{{x}} \\frac{{\\sin({s}t)}}{{t+{n}}}\\,dt "
+                    f"+ \\sum_{{k=1}}^{{{s}}} a_k x^k \\end{{equation}}", text(12)]
+            if s % 2:
+                points = " ".join(f"({x},{pick.uniform(0, 9):.2f})" for x in range(40))
+                out.append("\\begin{figure}\\centering\\begin{tikzpicture}\\begin{axis}[width=0.8\\linewidth,height=6cm,"
+                           f"xlabel=Time,ylabel=Value]\\addplot coordinates {{{points}}};\\end{{axis}}\\end{{tikzpicture}}"
+                           f"\\caption{{Series {n}.{s}}}\\end{{figure}}")
+            else:
+                rows = "".join(f"{r} & {pick.uniform(0, 9):.3f} & {pick.uniform(0, 9):.3f} \\\\ " for r in range(1, 13))
+                out.append("\\begin{table}\\centering\\caption{Values " f"{n}.{s}" "}\\begin{tabular}{rrr}\\toprule Run & First & "
+                           "Second \\\\ \\midrule " + rows + "\\bottomrule\\end{tabular}\\end{table}")
+            out.append(text(16))
+        files[f"chapters/{name}.tex"] = "\n\n".join(out).encode()
+    main, last = files["main.tex"].decode(), "\\include{chapters/conclusion}\n"
+    assert last in main
+    main = main.replace(last, "".join(f"\\include{{chapters/{name}}}\n" for name in names) + last)
+    files["main.tex"] = main.replace("\\usepackage{memoize}", "\\usepackage{pgfplots}\\pgfplotsset{compat=1.18}\n\\usepackage{memoize}", 1).encode()
+    files.pop("template.json", None)
+    return files, "chapters/" + names[4]
+
+
+def compile_thesis(project, only=None):
+    """(pages, seconds) of a compile; without a complete PDF the check ends here."""
+    started = time.time()
+    code, body = call("POST", f"/project/{project}/compile?auto_compile=false",
+                      {"check": "silent", "draft": False, "incrementalCompilesEnabled": True, "stopOnFirstError": False,
+                       **({"includeOnly": only} if only else {})}, timeout=600)
+    seconds = time.time() - started
+    result = json.loads(body) if code == 200 else {}
+    outputs = {f.get("path"): f for f in result.get("outputFiles", [])}
+    log = call("GET", outputs["output.log"]["url"])[1].decode("utf-8", "replace") if "output.log" in outputs else ""
+    written = re.search(r"Output written on \S+ \((\d+) pages", log.replace("\n", ""))
+    step(f"a long thesis compiles{' one chapter' if only else ' in full'}",
+         result.get("status") == "success" and "output.pdf" in outputs and written is not None,
+         f"HTTP {code} {body[:200]!r}\n{log[-1500:]}")
+    return int(written.group(1)), seconds
+
+
+# A thesis of the size that students hand in, within the limits of the server
+if os.environ.get("LONG_THESIS"):
+    files, chapter = long_thesis(os.environ["LONG_THESIS"])
+    thesis = upload_project("Long thesis", files)
+    pages, seconds = compile_thesis(thesis)
+    step(f"it has {pages} pages and took {seconds:.0f} s", pages >= 126 and seconds < 120, "wanted: 126 pages in 120 s")
+    time.sleep(2)  # a project compiles once a second at most
+    part, seconds = compile_thesis(thesis, chapter)
+    step(f"one chapter has {part} pages and took {seconds:.0f} s", part < pages / 2 and seconds < 60, "wanted: fewer pages")
 
 
 def fresh_login(user, pw):
