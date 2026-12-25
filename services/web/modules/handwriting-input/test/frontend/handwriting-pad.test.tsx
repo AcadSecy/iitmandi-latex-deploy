@@ -19,6 +19,7 @@ import { FileTreePathContext } from '@/features/file-tree/contexts/file-tree-pat
 import HandwritingController, {
   OPEN_HANDWRITING_EVENT,
 } from '../../frontend/js/components/handwriting-controller'
+import PhotoArea from '../../frontend/js/components/photo-area'
 
 const RECOGNIZE = '/project/project-1/handwriting/recognize'
 
@@ -58,9 +59,11 @@ function withCapture(canvas: HTMLElement) {
 }
 
 describe('handwriting', function () {
+  let filled: number[][]
   let originalResizeObserver: typeof ResizeObserver
 
   beforeEach(function () {
+    filled = []
     originalResizeObserver = globalThis.ResizeObserver
     globalThis.ResizeObserver = class {
       observe() {}
@@ -74,6 +77,12 @@ describe('handwriting', function () {
       moveTo() {},
       lineTo() {},
       stroke() {},
+      scale() {},
+      drawImage() {},
+      fillRect: (...box: number[]) => filled.push(box),
+      getImageData: (x: number, y: number, width: number, height: number) => ({
+        data: new Uint8ClampedArray(width * height * 4),
+      }),
     } as any)
   })
 
@@ -179,6 +188,40 @@ describe('handwriting', function () {
       pointer(pad, 'down', 2, [10, 10])
       pointer(pad, 'up', 2, [10, 10])
       expect(await readStrokes()).to.deep.equal([[{ x: 10, y: 10 }]])
+    })
+  })
+
+  describe('photo', function () {
+    it('goes back to the part that is read when a drag is cancelled', async function () {
+      ;(globalThis as any).createImageBitmap = async () => ({
+        width: 200,
+        height: 100,
+        close() {},
+      })
+      const onPicture = sinon.stub()
+      const { container } = render(<PhotoArea onPicture={onPicture} />)
+      fireEvent.change(container.querySelector('input')!, {
+        target: { files: [new File(['photo'], 'photo.png')] },
+      })
+      const photo = withCapture(await screen.findByRole('img'))
+      Object.defineProperty(photo, 'clientWidth', { value: 200 })
+      photo.getBoundingClientRect = () =>
+        ({ left: 0, top: 0, width: 200, height: 100 }) as DOMRect
+
+      pointer(photo, 'down', 1, [20, 10])
+      pointer(photo, 'move', 1, [80, 50])
+      pointer(photo, 'up', 1, [80, 50])
+      expect(onPicture).to.have.been.calledTwice
+      const outside = filled.slice(-4)
+      expect(outside[0]).to.deep.equal([0, 0, 200, 10])
+
+      pointer(photo, 'down', 2, [100, 20])
+      pointer(photo, 'move', 2, [190, 90])
+      expect(filled.slice(-4)).not.to.deep.equal(outside)
+      pointer(photo, 'cancel', 2, [190, 90])
+      expect(filled.slice(-4)).to.deep.equal(outside)
+      expect(onPicture).to.have.been.calledTwice
+      delete (globalThis as any).createImageBitmap
     })
   })
 })

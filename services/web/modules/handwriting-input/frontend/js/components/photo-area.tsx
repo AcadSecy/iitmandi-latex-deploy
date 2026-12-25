@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import OLButton from '@/shared/components/ol/ol-button'
 import { Area, areaBetween, readArea } from '../picture'
 import type { Picture } from '../recognition'
+import { useOnePointer } from './use-one-pointer'
 
 const MAX_HEIGHT = 360
 // A smaller drag is a tap: it goes back to the whole photo
@@ -19,9 +20,13 @@ export default function PhotoArea({
   const inputRef = useRef<HTMLInputElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [image, setImage] = useState<ImageBitmap | null>(null)
+  // the part that is read, and the one being dragged over
   const [area, setArea] = useState<Area | null>(null)
+  const [dragged, setDragged] = useState<Area | null>(null)
   const [failed, setFailed] = useState(false)
   const corner = useRef<{ x: number; y: number } | null>(null)
+  const pointer = useOnePointer()
+  const shown = dragged ?? area
   const loadVersion = useRef(0)
 
   useEffect(() => () => image?.close(), [image])
@@ -48,15 +53,15 @@ export default function PhotoArea({
     canvas.height = Math.round(image.height * scale * ratio)
     context.scale(scale * ratio, scale * ratio)
     context.drawImage(image, 0, 0)
-    if (!area) return
+    if (!shown) return
     context.fillStyle = 'rgba(0, 0, 0, 0.45)'
-    const right = area.x + area.width
-    const bottom = area.y + area.height
-    context.fillRect(0, 0, image.width, area.y)
+    const right = shown.x + shown.width
+    const bottom = shown.y + shown.height
+    context.fillRect(0, 0, image.width, shown.y)
     context.fillRect(0, bottom, image.width, image.height - bottom)
-    context.fillRect(0, area.y, area.x, area.height)
-    context.fillRect(right, area.y, image.width - right, area.height)
-  }, [image, area])
+    context.fillRect(0, shown.y, shown.x, shown.height)
+    context.fillRect(right, shown.y, image.width - right, shown.height)
+  }, [image, shown])
 
   useEffect(() => {
     redraw()
@@ -104,8 +109,10 @@ export default function PhotoArea({
   }
 
   const finish = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!pointer.isActive(event)) return
     const from = corner.current
     corner.current = null
+    setDragged(null)
     if (!from || !image) return
     const clientWidth = event.currentTarget.clientWidth
     if (clientWidth <= 0) return
@@ -146,16 +153,18 @@ export default function PhotoArea({
             }}
             onPointerDown={event => {
               event.preventDefault()
-              event.currentTarget.setPointerCapture(event.pointerId)
+              if (!pointer.start(event)) return
               corner.current = pointAt(event)
             }}
             onPointerMove={event => {
-              if (!corner.current) return
-              setArea(areaBetween(corner.current, pointAt(event), image))
+              if (!corner.current || !pointer.isActive(event)) return
+              setDragged(areaBetween(corner.current, pointAt(event), image))
             }}
             onPointerUp={finish}
-            onPointerCancel={() => {
+            onPointerCancel={event => {
+              if (!pointer.isActive(event)) return
               corner.current = null
+              setDragged(null)
             }}
           />
           <p className="mb-2">{t('handwriting_photo_hint')}</p>
