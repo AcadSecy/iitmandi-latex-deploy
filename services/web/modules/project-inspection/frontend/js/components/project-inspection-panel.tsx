@@ -501,11 +501,15 @@ function IssueList({
   )
 }
 
-function InspectionCaret() {
+function InspectionCaret({ expanded = false }: { expanded?: boolean }) {
   return (
     <MaterialIcon
       type="keyboard_arrow_right"
-      className="project-inspection-caret"
+      className={
+        expanded
+          ? 'project-inspection-caret project-inspection-caret-expanded'
+          : 'project-inspection-caret'
+      }
       aria-hidden="true"
     />
   )
@@ -624,50 +628,50 @@ function DependencyNode({
   const nextPath = new Set(path)
   nextPath.add(nodeId)
   return (
-    <li>
-      <details
-        open={expanded}
-        onToggle={event => setExpanded(event.currentTarget.open)}
-      >
-        <summary>
-          <InspectionCaret />
-          <DependencyTypeIcon
-            node={node}
-            incomingKind={incomingKindByNode.get(nodeId)}
-          />
-          <button
-            type="button"
-            className="project-inspection-tree-link"
-            title={displayLabel}
-            onClick={event => {
-              event.preventDefault()
-              onNavigate(node.location, node.path)
-            }}
-          >
-            {displayLabel}
-          </button>
-          <DependencyStatus
-            status={displayStatus}
-            showLabel={showStatusLabel}
-          />
-        </summary>
-        {expanded && (
-          <ul className="project-inspection-children">
-            {children.map(childId => (
-              <DependencyNode
-                key={`${nodeId}:${childId}`}
-                nodeId={childId}
-                nodes={nodes}
-                childrenByParent={childrenByParent}
-                incomingKindByNode={incomingKindByNode}
-                subtreeStatusByNode={subtreeStatusByNode}
-                path={nextPath}
-                onNavigate={onNavigate}
-              />
-            ))}
-          </ul>
-        )}
-      </details>
+    <li className="project-inspection-tree-branch">
+      <div className="project-inspection-tree-row">
+        <button
+          type="button"
+          className="project-inspection-tree-toggle"
+          aria-expanded={expanded}
+          aria-label={`${t(expanded ? 'collapse' : 'expand')} ${displayLabel}`}
+          onClick={() => setExpanded(value => !value)}
+        >
+          <InspectionCaret expanded={expanded} />
+        </button>
+        <DependencyTypeIcon
+          node={node}
+          incomingKind={incomingKindByNode.get(nodeId)}
+        />
+        <button
+          type="button"
+          className="project-inspection-tree-link"
+          title={displayLabel}
+          onClick={() => onNavigate(node.location, node.path)}
+        >
+          {displayLabel}
+        </button>
+        <DependencyStatus
+          status={displayStatus}
+          showLabel={showStatusLabel}
+        />
+      </div>
+      {expanded && (
+        <ul className="project-inspection-children">
+          {children.map(childId => (
+            <DependencyNode
+              key={`${nodeId}:${childId}`}
+              nodeId={childId}
+              nodes={nodes}
+              childrenByParent={childrenByParent}
+              incomingKindByNode={incomingKindByNode}
+              subtreeStatusByNode={subtreeStatusByNode}
+              path={nextPath}
+              onNavigate={onNavigate}
+            />
+          ))}
+        </ul>
+      )}
     </li>
   )
 }

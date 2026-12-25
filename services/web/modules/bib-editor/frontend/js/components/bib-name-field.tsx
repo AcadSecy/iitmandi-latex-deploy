@@ -35,6 +35,7 @@ export default function BibNameField({
   hideBraceErrors,
   onDraggingChange,
   idPrefix = '',
+  describedBy,
 }: {
   fieldName: string
   value: string
@@ -49,6 +50,7 @@ export default function BibNameField({
   onDraggingChange: (dragging: boolean) => void
   error?: boolean
   idPrefix?: string
+  describedBy?: string
 }) {
   const { t } = useTranslation()
   const [nameDraft, setNameDraft] = useState<BibAuthorDraft>(
@@ -226,16 +228,23 @@ export default function BibNameField({
   }
 
   if (nameDraft.mode === 'text') {
+    const textInvalid = !hideBraceErrors && !isAuthorDraftValid(nameDraft)
+    const textErrorId = textInvalid ? `${idPrefix}${fieldName}-brace-error` : undefined
+    const textDescribedBy = [textErrorId, describedBy, `${idPrefix}${fieldName}-help`]
+      .filter(Boolean)
+      .join(' ') || undefined
     return (
       <>
         <OLFormControl
           as="textarea"
           ref={handleTextareaMount}
           id={`${idPrefix}${fieldName}`}
-          className={`bibtex-auto-textarea bibtex-name-textarea bibtex-form-input ${error || (!hideBraceErrors && !isAuthorDraftValid(nameDraft)) ? 'is-invalid' : ''}`}
+          className={`bibtex-auto-textarea bibtex-name-textarea bibtex-form-input ${error || textInvalid ? 'is-invalid' : ''}`}
           maxLength={4096}
           autoComplete="off"
           value={nameDraft.value}
+          aria-invalid={error || textInvalid ? true : undefined}
+          aria-describedby={textDescribedBy}
           onChange={event => {
             const text = event.target.value
             update({
@@ -247,12 +256,15 @@ export default function BibNameField({
           placeholder="Doe, Jane and Mustermann, Max"
           rows={1}
         />
-        {!hideBraceErrors && !isAuthorDraftValid(nameDraft) && (
+        {textInvalid && (
           <BibEntryFeedback
+            id={textErrorId}
             message={t('curly_braces_must_be_balanced')}
           />
         )}
-        <OLFormText>{t('separate_multiple_names_with_and')}</OLFormText>
+        <OLFormText id={`${idPrefix}${fieldName}-help`}>
+          {t('separate_multiple_names_with_and')}
+        </OLFormText>
       </>
     )
   }
@@ -268,6 +280,9 @@ export default function BibNameField({
             else if (index >= drag.from && index < drag.to) displayed = nameDraft.rows[index + 1]
             else if (index <= drag.from && index > drag.to) displayed = nameDraft.rows[index - 1]
           }
+          const rowInvalid = !hideBraceErrors && !hasBalancedCurlyBraces(displayed.value)
+          const rowErrorId = rowInvalid ? `${inputId(index)}-brace-error` : undefined
+          const rowDescribedBy = [rowErrorId, describedBy].filter(Boolean).join(' ') || undefined
           return (
             <div key={rowIdsRef.current[index]} className="bibtex-field-with-actions">
               <OLFormControl
@@ -280,10 +295,13 @@ export default function BibNameField({
                       }
                     : undefined
                 }
-                className={`bibtex-form-input ${error || (!hideBraceErrors && !hasBalancedCurlyBraces(displayed.value)) ? 'is-invalid' : ''}`}
+                className={`bibtex-form-input ${error || rowInvalid ? 'is-invalid' : ''}`}
                 maxLength={128}
                 type="text"
                 id={inputId(index)}
+                aria-label={index > 0 ? `${fieldLabel(fieldName)} ${index + 1}` : undefined}
+                aria-invalid={error || rowInvalid ? true : undefined}
+                aria-describedby={rowDescribedBy}
                 value={displayed.value}
                 onChange={event => setNameAt(index, event.target.value)}
                 placeholder={drag?.to === index ? '' : 'Doe, Jane'}
@@ -349,8 +367,8 @@ export default function BibNameField({
                 }
               />
 
-              {!hideBraceErrors && !hasBalancedCurlyBraces(displayed.value) && (
-                <BibEntryFeedback message={t('curly_braces_must_be_balanced')} />
+              {rowInvalid && (
+                <BibEntryFeedback id={rowErrorId} message={t('curly_braces_must_be_balanced')} />
               )}
 
               <div className="bibtex-form-actions">

@@ -1,6 +1,6 @@
 :root {
   --author-btn-hover-bg: var(--neutral-70);
-  --bibtex-preview-input-border: var(--neutral-70);
+  --bibtex-preview-input-border: var(--neutral-50);
   --bibtex-card-hover-bg: var(--neutral-85);
   --bibtex-card-selected-bg:var(--green-70);
   --bibtex-card-selected-border:var(--green-60);
@@ -9,12 +9,14 @@
   --bibtex-card-previewing-bg:var(--green-70);
   --bibtex-card-previewing-border:var(--green-60);
   --bibtex-card-previewing-accent:var(--green-30);
+  --bibtex-write-failure-bg: var(--red-70);
+  --bibtex-write-failure-color: var(--content-primary-dark);
   --wide-target-checkbox-ring: 255 255 255;
 }
 
 [data-theme='light'] {
   --author-btn-hover-bg: var(--green-10);
-  --bibtex-preview-input-border: var(--neutral-30);
+  --bibtex-preview-input-border: var(--border-primary);
   --bibtex-card-hover-bg: var(--neutral-05);
   --bibtex-card-selected-bg:var(--bg-accent-03);
   --bibtex-card-selected-border:var(--green-20);
@@ -23,6 +25,8 @@
   --bibtex-card-previewing-bg:var(--bg-accent-03);
   --bibtex-card-previewing-border:var(--green-20);
   --bibtex-card-previewing-accent:var(--green-50);
+  --bibtex-write-failure-bg: var(--bg-danger-03);
+  --bibtex-write-failure-color: var(--content-danger);
   --wide-target-checkbox-ring: 27 34 44;
 }
 
@@ -177,7 +181,7 @@
   appearance: none;
   background: transparent;
   border: 0;
-  color: var(--red-50);
+  color: var(--content-danger-themed);
   cursor: pointer;
   display: inline-flex;
   height: var(--line-height-03);
@@ -308,6 +312,12 @@
 .bibtex-entry-form .form-text {
   color: var(--content-secondary-themed);
 }
+.bibtex-entry-form .bibtex-entry-feedback-error {
+  color: var(--content-danger-themed);
+}
+.bibtex-entry-form .bibtex-entry-feedback-warning {
+  color: var(--content-warning-themed);
+}
 .bibtex-entry-form .form-control[readonly],
 .bibtex-entry-form .form-control[readonly]:focus,
 .bibtex-entry-form .form-control[readonly]:focus-visible {
@@ -319,14 +329,14 @@
 .bibtex-entry-form input.form-control {
   border-color: var(--bibtex-preview-input-border);
   background-color: var(--bg-primary-themed);
-  color: var(--color-primary-themed);
+  color: var(--content-primary-themed);
   &.is-invalid:focus-visible {
     background: var(--bg-primary-themed);
-    color: var(--color-primary-themed);
+    color: var(--content-primary-themed);
   }
 }
 .bibtex-form-required {
-  color: var(--content-danger);
+  color: var(--content-danger-themed);
 }
 
 .bibtex-entry-preview-panel {
@@ -797,8 +807,8 @@
 .bibtex-write-failure-banner {
   align-items: center;
   display: flex;
-  color: var(--content-danger-themed);
-  background: var(--bg-tertiary-themed);
+  color: var(--bibtex-write-failure-color);
+  background: var(--bibtex-write-failure-bg);
   padding: 0.4rem 0.8rem;
   margin-bottom: 0.5rem;
   font-size: var(--font-size-02);
@@ -829,8 +839,8 @@
 
 /* Viewer controls are blocked by the fieldset, but values keep normal colors. */
 .bibtex-entry-read-only .form-control:disabled {
-  color: var(--color-primary-themed);
-  -webkit-text-fill-color: var(--color-primary-themed);
+  color: var(--content-primary-themed);
+  -webkit-text-fill-color: var(--content-primary-themed);
   background-color: var(--bg-primary-themed);
   border-color: var(--bibtex-preview-input-border);
   opacity: 1;
