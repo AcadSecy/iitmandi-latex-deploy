@@ -279,7 +279,7 @@ def _atom_start(text):
     end = len(text)
     if end == 0:
         return None
-    if text[end - 1] == '}':
+    if text[end - 1] == '}' and not _escaped(text, end - 1):
         depth = 0
         at = end - 1
         while at >= 0:

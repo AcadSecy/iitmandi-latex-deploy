@@ -27,20 +27,19 @@ export const HELP_PICTURES = [
   { name: 'editor-recompile-pdf', width: 1280, height: 720 },
   {
     name: 'word-import-review',
-    width: 958,
-    height: 573,
+    width: 960,
+    height: 575,
     setting: 'enableWordImport',
   },
-  { name: 'history-restore', width: 1280, height: 569 },
+  { name: 'history-restore', width: 1280, height: 575 },
   {
     name: 'bib-editor-form',
-    width: 1057,
-    height: 560,
+    width: 1042,
+    height: 724,
     setting: 'enableBibEditor',
   },
-  { name: 'recompile-menu', width: 251, height: 717 },
+  { name: 'recompile-menu', width: 250, height: 717 },
   { name: 'share-window', width: 640, height: 586 },
-  { name: 'review-comment-suggestion', width: 1057, height: 460 },
 ]
 
 const VIEWPORT = { width: 1280, height: 800 }
