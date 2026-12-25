@@ -116,6 +116,20 @@ class Samples(Case):
                 self.assertEqual(self.engine, 'pdflatex')
                 self.assertEqual(tex.count(r'\begin{document}'), 1)
 
+    def test_the_same_bytes_each_time(self):
+        # doc/testing/word-import-92.md gives the hashes of these files
+        written = []
+        for now in (1_000_000_000, 1_700_000_000):
+            with mock.patch('time.time', return_value=now):
+                paths = samples.write_all(self.folder)
+            written.append({})
+            for name, path in paths.items():
+                with open(path, 'rb') as file:
+                    written[-1][name] = file.read()
+        for name in samples.ALL:
+            with self.subTest(name):
+                self.assertTrue(written[0][name] == written[1][name], 'the bytes changed')
+
     def test_every_picture_has_a_file(self):
         for name in samples.ALL:
             with self.subTest(name):

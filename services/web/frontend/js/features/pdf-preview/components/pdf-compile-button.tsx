@@ -95,8 +95,15 @@ function PdfCompileButton() {
 
   const tooltipElement = (
     <>
-      {t('recompile_pdf')}{' '}
-      <span className="keyboard-shortcut">({modifierKey} + Enter)</span>
+      {/* The label of a busy button is for screen readers only. */}
+      {queueStatus?.waitingForOwnProject ? (
+        t('compile_waiting_for_own_project')
+      ) : (
+        <>
+          {t('recompile_pdf')}{' '}
+          <span className="keyboard-shortcut">({modifierKey} + Enter)</span>
+        </>
+      )}
       {lastSeconds !== null && (
         <>
           <br />
@@ -181,7 +188,9 @@ function PdfCompileButton() {
               queueStatus?.state === 'waiting'
                 ? queueStatus.paused
                   ? t('compile_paused', { position: queueStatus.position })
-                  : t('compile_queued', { position: queueStatus.position })
+                  : queueStatus.waitingForOwnProject
+                    ? t('compile_waiting_for_own_project')
+                    : t('compile_queued', { position: queueStatus.position })
                 : t('compiling')
             }… ${t('elapsed_seconds', { seconds: elapsed })}`}
           >

@@ -102,6 +102,60 @@ describe('CompileQueue', function () {
     expect(started).toEqual(['a/p1', 'b/p3', 'a/p2'])
   })
 
+  it('says when a compile waits only for another project of the same user', async function () {
+    const queue = new CompileQueue({ slots: 2 })
+    const a1 = track(queue, { userKey: 'a', projectId: 'p1' }, started)
+    track(queue, { userKey: 'a', projectId: 'p2' }, started)
+    await flush()
+    // the second slot is free, but a is already compiling
+    expect(queue.getStatus('p2', 'a')).toMatchObject({
+      state: 'waiting',
+      position: 1,
+      waitingForOwnProject: true,
+      running: 1,
+    })
+    expect(queue.getStatus('p1', 'a').waitingForOwnProject).toBe(false)
+
+    const releaseA1 = await a1
+    releaseA1()
+    await flush()
+    expect(queue.getStatus('p2', 'a')).toMatchObject({
+      state: 'running',
+      waitingForOwnProject: false,
+    })
+  })
+
+  it('gives only the position when a compile waits for other people', async function () {
+    const queue = new CompileQueue({ slots: 1 })
+    track(queue, { userKey: 'a', projectId: 'p1' }, started)
+    track(queue, { userKey: 'b', projectId: 'p2' }, started)
+    track(queue, { userKey: 'a', projectId: 'p3' }, started)
+    await flush()
+    expect(queue.getStatus('p2', 'b')).toMatchObject({
+      state: 'waiting',
+      position: 1,
+      waitingForOwnProject: false,
+    })
+    // a is compiling too, but b gets the slot first
+    expect(queue.getStatus('p3', 'a')).toMatchObject({
+      state: 'waiting',
+      position: 2,
+      waitingForOwnProject: false,
+    })
+  })
+
+  it('does not call a second compile of the same project another project', async function () {
+    const queue = new CompileQueue({ slots: 2 })
+    track(queue, { userKey: 'a', projectId: 'p1' }, started)
+    track(queue, { userKey: 'a', projectId: 'p1' }, started)
+    await flush()
+    expect(queue.getStatus('p1', 'a')).toMatchObject({
+      state: 'waiting',
+      position: 1,
+      waitingForOwnProject: false,
+    })
+  })
+
   it('serves requested compiles before auto-compiles', async function () {
     const queue = new CompileQueue({ slots: 1 })
     const first = track(queue, { userKey: 'x', projectId: 'p0' }, started)
@@ -185,7 +239,11 @@ describe('CompileQueue', function () {
     const controller = new AbortController()
     controller.abort()
     const error = await rejectionOf(
-      queue.acquire({ userKey: 'a', projectId: 'p1', signal: controller.signal })
+      queue.acquire({
+        userKey: 'a',
+        projectId: 'p1',
+        signal: controller.signal,
+      })
     )
     expect(error.reason).toBe('aborted')
     expect(queue.getStatus('p1', 'a').waiting).toBe(0)

@@ -15,7 +15,9 @@ block content
 			}
 			return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`
 		}
-	- const hasAskAi = settings.askAi && (settings.askAi.url || (settings.askAi.managed && ['local', 'api'].includes(settings.askAi.managed.mode)))
+	- const hasManagedAskAi = Boolean(settings.askAi && settings.askAi.managed && ['local', 'api'].includes(settings.askAi.managed.mode))
+	- const hasAskAi = hasManagedAskAi || Boolean(settings.askAi && settings.askAi.url)
+	- const hasProjectInspection = Boolean(settings.projectInspection && settings.projectInspection.enable)
 	- const hasHandwriting = settings.handwriting && settings.handwriting.enabled
 	- const hasWaitingRoom = settings.editorPlaces && settings.editorPlaces.limit > 0
 	- const rawAdminEmail = typeof settings.adminEmail === 'string' ? settings.adminEmail.trim() : ''
@@ -29,10 +31,17 @@ block content
 			li: a(href='#first-project') Start your first project
 			li: a(href='#templates') Start from a template
 			li: a(href='#hindi') Hindi in a template
+			li: a(href='#arabic-urdu') Arabic and Urdu
+			li: a(href='#existing-work') Bring in existing work
 			li: a(href='#faq') Common questions
 			li: a(href='#visual-editor') Editing without knowing LaTeX
+			if settings.enableBibEditor
+				li: a(href='#bibliography') References in a .bib file
+			if settings.enableSymbolRecognition
+				li: a(href='#draw-symbol') Find a symbol by drawing it
 			li: a(href='#learning') Learning LaTeX
 			li: a(href='#compile-errors') Fixing compile errors
+			li: a(href='#project-checks') Check the whole project
 			li: a(href='#compile-time') Long documents and compile time
 			li: a(href='#sharing') Sharing and collaborating
 			li: a(href='#review') Comments and suggested changes
@@ -61,7 +70,7 @@ block content
 				.help-article
 					h1 Help
 					p
-						| #{settings.appName} is the Institute's collaborative LaTeX editor. This page covers the platform itself; for LaTeX, start with the guides below.
+						| #{settings.appName} is the Institute's collaborative LaTeX editor. This page covers the platform itself; to learn LaTeX, see #[a(href='#learning') Learning LaTeX].
 					details.help-contents.help-contents-folded
 						summary On this page
 						nav(aria-label='On this page')
@@ -140,6 +149,37 @@ block content
 						li
 							| In a PDF made with XeLaTeX, copying or searching Hindi text can lose the vowel sign ि, which comes before its letter. The printed text is correct; this is a limit of XeLaTeX.
 
+					h3.h4#arabic-urdu Arabic and Urdu
+					p
+						| Both run from right to left, and the lines below need the LuaLaTeX compiler. In a blank project, click <strong>Settings</strong>, open the <strong>Compiler</strong> tab and choose <strong>LuaLaTeX</strong> as the compiler. Then put these lines after <code>\documentclass</code>:
+					pre(tabindex='0' role='region' aria-label='LaTeX lines that turn on Arabic and Urdu')
+						code
+							| \usepackage{fontspec}
+							| \usepackage[english,bidi=basic]{babel}
+							| \babelprovide[import,onchar=ids fonts]{arabic}
+							| \babelprovide[import]{urdu}
+							| \babelprovide[import,onchar=ids fonts]{english}
+							| \babelfont[arabic]{rm}[Renderer=HarfBuzz]{Noto Naskh Arabic}
+							| \babelfont[urdu]{rm}[Renderer=HarfBuzz]{Noto Nastaliq Urdu}
+					ul
+						li
+							| Write an Arabic paragraph between <code>\begin{otherlanguage}{arabic}</code> and <code>\end{otherlanguage}</code>. For Urdu, write <code>urdu</code> in place of <code>arabic</code>.
+						li
+							| Keep the line that ends in <code>{english}</code>. The Arabic and Urdu fonts have no English letters, so without it an English word inside such a paragraph comes out as empty boxes.
+
+					h2.h3#existing-work Bring in existing work
+					if settings.enableWordImport
+						p
+							| A Word document can become a LaTeX project that you can edit:
+						ol
+							li Click <strong>New project</strong> (on your first visit, <strong>Create a new project</strong>), then <strong>Word document</strong>.
+							li Choose the file and click <strong>Convert</strong>. If it is an old .doc file, open it in Word and save it as .docx first.
+							li Read the list of what was kept, changed and left out. No project has been made yet.
+							li Click <strong>Create project</strong>. The list is also in the project, in the file <code>import-notes.txt</code>.
+							li Click <strong>Recompile</strong> and compare the PDF with your Word document. The pages do not break at the same places as in Word.
+					p
+						| If your project is in another LaTeX editor, download it there as a .zip file. Then click <strong>New project</strong>, choose <strong>Existing project (.zip)</strong> and select the file. The files come across, but not the history, the comments or the people you shared it with.
+
 					h2.h3#faq Common questions
 					if settings.compileQueue && settings.compileQueue.slots > 0 && settings.compileQueue.turnMs > 0
 						details.help-question#faq-compile-paused
@@ -208,9 +248,15 @@ block content
 						details.help-question#faq-export-word
 							summary Can I give someone a Word file?
 							p
-								| Yes. In the editor, click the project name and choose <strong>Export as Word document (.docx)</strong>. The same menu has a web page (HTML) and Markdown.
+								| Yes. In the editor, click the project name and choose <strong>Export as Word document (.docx)</strong>. The same menu has a web page (HTML) and Markdown; each of these two comes as a .zip file with the pictures.
 							p
 								| It is a copy to read, comment on and edit, not a second version of your PDF. Headings, equations, tables, figures, drawings and references come across. The page layout, custom title pages, posters and slides do not. Look it through before you send it, and keep working in the LaTeX project: changes in the Word file do not come back.
+							if settings.enableWordImport
+								p
+									| To turn a Word file into a new project, see
+									|
+									a(href='#existing-work') Bring in existing work
+									| .
 					details.help-question#faq-tex-live-year
 						summary Which TeX Live year should I choose?
 						if texLiveChoices.length > 1
@@ -282,6 +328,25 @@ block content
 							|
 							| restores any earlier version.
 
+					if settings.enableBibEditor
+						h3.h4#bibliography References in a .bib file
+						p
+							| A .bib file holds the details of the books and papers that you cite. Open it in the file list and choose <strong>Visual</strong> above the editor to see them as a list. Click one to change it in a form.
+						ul
+							li
+								| <strong>Add</strong> has three ways to add a reference. <strong>Paste references</strong> takes a DOI, or the BibTeX text that many journal sites offer. <strong>Enter manually</strong> gives you an empty form. <strong>Import from ORCID.org</strong> lists the works of a researcher.
+							li
+								| For a DOI or a researcher, your browser gets the details from crossref.org, doi.org or orcid.org. Compare them with the paper itself.
+							li
+								| Choose <strong>Code</strong> to see the file itself. A change to one reference leaves the rest of the file as it is.
+
+					if settings.enableSymbolRecognition
+						h3.h4#draw-symbol Find a symbol by drawing it
+						p
+							| If you don't know the command for a symbol, click <strong>Insert symbol</strong> (Ω) in the editor toolbar, then the pen button, <strong>Draw a symbol</strong>. Draw it with a mouse, pen or finger, and click the right one among the results. It goes in where the cursor is.
+						p
+							| The first time, your browser loads about 43 MB for this. Your drawing stays in your browser.
+
 					h2.h3#learning Learning LaTeX
 					ul
 						li
@@ -329,6 +394,14 @@ block content
 							|
 							code makeindex
 							| .
+
+					h3.h4#project-checks Check the whole project
+					ul
+						li
+							| <strong>Project health</strong>, on the left edge of the editor, lists the citations and references that the last compile could not find, and the labels that are defined twice.
+						if hasProjectInspection
+							li
+								| <strong>Project inspection</strong>, also on the left edge, reads the files themselves. Click <strong>Analyze Project</strong> to find missing files, citations that are not in the .bib file, references without a label, duplicates, and things that are never used. It only shows them and changes nothing.
 
 					h2.h3#compile-time Long documents and compile time
 					ul
@@ -407,7 +480,7 @@ block content
 							strong Resolved comments
 							| .
 						li
-							| If Reviewing is available for your project, you can suggest changes instead of making them. Click the pencil button in the editor toolbar, next to
+							| You can suggest changes instead of making them. Click the pencil button in the editor toolbar, next to
 							|
 							strong Code
 							|
@@ -425,7 +498,7 @@ block content
 							|
 							| panel, click the tick on a suggestion to accept it, or the cross to reject it.
 						li
-							| If the role is available for your project, you can give someone the
+							| When you share a project, you can give someone the
 							|
 							strong Reviewer
 							|
@@ -467,14 +540,24 @@ block content
 					if hasAskAi
 						h2.h3#ask-ai Ask AI
 						ul
-							li
-								strong Ask AI
-								|
-								| in the editor toolbar reviews the text you selected. The sparkle button on a compile error reviews that error. Check the exact request and destination, remove confidential material, and confirm each request before sending.
-							li
-								| The review shows the configured service and its data notice. Credential detection cannot find every secret. No project files are uploaded automatically. Editing and compilation work without assistance.
-							li
-								| With managed assistance, review any suggested replacement before choosing Apply. Undo restores the original text. If the document changes while waiting, select it again for a fresh suggestion.
+							if hasManagedAskAi
+								li
+									strong Ask AI
+									|
+									| in the editor toolbar reviews the text you selected. The sparkle button on a compile error reviews that error. Check the exact request and destination, remove confidential material, and confirm each request before sending.
+								li
+									| The review shows the configured service and its data notice. Credential detection cannot find every secret. No project files are uploaded automatically. Editing and compilation work without assistance.
+								li
+									| Review any suggested replacement before you choose Apply. Undo restores the original text. If the document changes while waiting, select it again for a fresh suggestion.
+							else
+								li
+									| Select some text and click <strong>Ask AI</strong> in the editor toolbar, or click the sparkle button on a compile error. A window shows the text that will be sent.
+								li
+									| Read it through and take out anything confidential. Passwords and keys are removed when they are recognized, but not every one is.
+								li
+									| Tick the box and click <strong>Open #{settings.askAi.name || 'AI'}</strong>. It opens next to the editor with your question filled in.
+								li
+									| #{settings.askAi.name || 'AI'} is an outside service, not part of #{settings.appName}, and you use it under your own account there. Only the text in that window is sent, not the files of your project.
 
 					if hasHandwriting
 						h2.h3#handwriting Handwriting to LaTeX
@@ -486,7 +569,7 @@ block content
 							li
 								strong Photo
 								|
-								| in the same panel reads a formula from a photo or scan of your notes. Choose the picture and drag a box around the formula. The picture stays in your browser: only the part in the box is sent, to this server, and it is not kept.
+								| in the same panel reads a formula from a photo or scan of your notes. The whole picture is sent to this server and read as soon as you choose it, so crop it first if it shows anything private. To read only one formula, drag a box around it: then that part is sent. To read all of the picture again, tap it. This server does not keep the picture.
 							li
 								| The recognized LaTeX can be wrong, about one formula in four, especially for similar-looking symbols. Symbols it is not sure of are marked, with other possible readings below, but a wrong symbol is not always marked. Compare the preview with what you wrote and correct the LaTeX field before inserting. If the preview cannot show the formula, Insert stays off until you fix it.
 							li
@@ -542,12 +625,19 @@ block content
 								|
 								| command it shows and run it in a terminal.
 							li
-								| When git asks for a password, paste the token. Your sign-in password does not work here.
+								| When git asks for a password, paste the token. Your sign-in password does not work here. A token works for one year; after that, generate a new one.
 							li
-								| Work as with any git repository. After
+								| Before you start, open a terminal in the project's folder and run
 								|
-								code git push
-								| , the changes appear in the editor. Pull before you start, so that you have the changes made in the editor.
+								code git pull
+								| , so that you have the changes made in the editor.
+							li
+								| When you have changed something, run these three commands. After the last one, the changes appear in the editor.
+								pre(tabindex='0' role='region' aria-label='Git commands that send your changes')
+									code
+										| git add .
+										| git commit -m "What I changed"
+										| git push
 						p
 							| If you can only view or review a project, you can pull from it but not push.
 

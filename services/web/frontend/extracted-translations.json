@@ -464,6 +464,7 @@
   "compile_queued": "",
   "compile_terminated_by_user": "",
   "compile_timeout_modal_intro": "",
+  "compile_waiting_for_own_project": "",
   "compile_when_i_open_a_project": "",
   "compile_whole_document": "",
   "compiled_with_compiler": "",
