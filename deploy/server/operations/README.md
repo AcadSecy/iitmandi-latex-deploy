@@ -335,6 +335,33 @@ keys: `backup-snapshot` (the last successful snapshot is gone),
 `backup-partial` (failed attempts kept for review) and `backup-future`
 (snapshots dated in the future, which rotation never deletes).
 
+### Disk levels
+
+The levels are those of [the disk record](../../../doc/testing/disk-runway-118.md),
+read with `statfs` on the filesystem that holds the deployment, which needs no
+root. On ZFS the free space is what is left for this dataset, so it also falls
+when other datasets in the pool grow.
+
+| Key | Alerts when | Clears at | What to do |
+| --- | --- | --- | --- |
+| `disk-notice` | less than 1,000 GiB free | 1,100 GiB | Next working day: remove old app images and finished test stacks |
+| `disk-use` | more than 25 GiB a day used, averaged over the last seven days | 22.7 GiB a day | The same; find what grows |
+| `backup-size` | the newest backup snapshot is larger than 25 GiB | 22.7 GiB | Keep fewer local snapshots, or move them off the host |
+| `disk` | 80% used, or less than 200 GiB free | 78% used and 220 GiB free | Within four working hours: stop test stacks and image builds, make room |
+| `disk-critical` | less than 50 GiB free | 55 GiB | At once: stop the deploy timer and put the site in maintenance |
+
+A level clears only once the reading is better than it by a tenth, so a value
+that hovers around a level gives one alert and one recovery. Each level alerts
+on its own, so an alert follows when a notice turns into something worse. The
+first average over a week appears after seven days; one reading a day is kept in
+`alert-state.json`. A disk that cannot be read is itself a problem
+(`disk usage unavailable`). On a small test machine the notice is always open.
+
+Checks that the others must not depend on (the average use, the size of the
+snapshot) never stop a run. What they could not read is listed with the reason
+under `unread` in `health.json` and in each notice, and once in the journal. An
+open problem whose reading fails stays open.
+
 To exercise the monitor without the live service, point it at a disposable
 directory and stack with `LATEX_ROOT`, `MONITOR_STATUS_URL` (used instead of
 the published port) and `MONITOR_CONTAINERS` (comma-separated, app container
@@ -347,7 +374,10 @@ on the server. After merging, a server administrator, as the deploy user:
 
 1. Copies `monitor.py` and `alert.env.example` from the merged branch into
    `/srv/iitmandi-latex/operations`, keeping the deploy user as owner. The cron
-   line does not change, so `install-cron.py` need not be run again.
+   line does not change, so `install-cron.py` need not be run again. Copy to a
+   name of its own first and then `mv` it over `monitor.py`, so that cron never
+   starts half a file. The state files can be read by the version before and
+   after, so going back needs only the old file.
 2. Runs `python3 /srv/iitmandi-latex/operations/monitor.py` once and checks
    that it prints no Python error and writes `operations/health.json` and
    `operations/alert-state.json`. It exits 1 while any problem is open.
