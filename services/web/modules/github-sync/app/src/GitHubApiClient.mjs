@@ -124,7 +124,8 @@ function normalizeGitHubError(err, operation) {
   }
 
   if (status === 403 || status === 429) {
-    if (isRateLimitError(err.response)) throw new RateLimitError('Rate limit exeeded', { status: 429 }, err)
+    // a 429 is always about the rate, also without the headers that say more
+    if (status === 429 || isRateLimitError(err.response)) throw new RateLimitError('Rate limit exeeded', { status: 429 }, err)
     throw new PermissionDeniedError('Permission denied', { status: 403 }, err)
   }
 
