@@ -241,11 +241,58 @@ describe('ShareJS text type', function () {
       })
     })
 
-    return describe('comment / comment', function () {
+    describe('comment / comment', function () {
       return it('should not do anything', function () {
         const dest = []
         text._tc(dest, { c: 'foo', p: 6 }, { c: 'bar', p: 3 })
         return dest.should.deep.equal([{ c: 'foo', p: 6 }])
+      })
+    })
+
+    describe('undo flag preservation', function () {
+      it('preserves u on an insert transformed against a concurrent insert', function () {
+        const dest = []
+        text._tc(dest, { i: 'two ', p: 4, u: true }, { i: 'Now ', p: 0 })
+        return dest.should.deep.equal([{ i: 'two ', p: 8, u: true }])
+      })
+
+      it('preserves u on an insert transformed against a concurrent delete', function () {
+        const dest = []
+        text._tc(dest, { i: 'two ', p: 9, u: true }, { d: 'old ', p: 0 })
+        return dest.should.deep.equal([{ i: 'two ', p: 5, u: true }])
+      })
+
+      it('preserves u on a delete split by an insert', function () {
+        const dest = []
+        text._tc(dest, { d: 'foo', p: 3, u: true }, { i: 'bar', p: 4 })
+        return dest.should.deep.equal([
+          { d: 'f', p: 3, u: true },
+          { d: 'oo', p: 6, u: true },
+        ])
+      })
+
+      it('preserves u on a delete shifted by a delete', function () {
+        const dest = []
+        text._tc(dest, { d: 'foo', p: 9, u: true }, { d: 'bar', p: 3 })
+        return dest.should.deep.equal([{ d: 'foo', p: 6, u: true }])
+      })
+
+      it('does not merge adjacent inserts with different u flags in append', function () {
+        const op = [{ i: 'a', p: 0, u: true }]
+        text._append(op, { i: 'b', p: 1 })
+        return op.should.deep.equal([
+          { i: 'a', p: 0, u: true },
+          { i: 'b', p: 1 },
+        ])
+      })
+
+      it('does not merge adjacent deletes with different u flags in append', function () {
+        const op = [{ d: 'a', p: 0, u: true }]
+        text._append(op, { d: 'b', p: 0 })
+        return op.should.deep.equal([
+          { d: 'a', p: 0, u: true },
+          { d: 'b', p: 0 },
+        ])
       })
     })
   })
