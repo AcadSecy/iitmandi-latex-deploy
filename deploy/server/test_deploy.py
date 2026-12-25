@@ -934,7 +934,8 @@ class GitService(unittest.TestCase):
             result = subprocess.run(['docker', 'compose', 'config', '--format', 'json'], cwd=folder,
                                     capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
-        return json.loads(result.stdout)
+        # The folder differs from call to call
+        return json.loads(result.stdout.replace(str(Path(folder).resolve()), '/compose').replace(Path(folder).name, 'compose'))
     def test_off_there_is_no_git_service_network_or_setting(self):
         config = self.config('')
         self.assertEqual(sorted(config['services']), ['ldap', 'mongo', 'redis', 'sharelatex'])
