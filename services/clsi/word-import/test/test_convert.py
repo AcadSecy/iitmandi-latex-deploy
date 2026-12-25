@@ -787,6 +787,19 @@ class Hostile(Case):
                     self.assertEqual(tex.count(f'% Comment (A): note {number}\n'), 1)
                 self.assertEqual(re.sub(r'% Comment.*\n', '', tex).split(), plain.split())
 
+    def test_comments_on_what_latex_makes_itself_are_kept(self):
+        def remark(number):
+            return f'<w:commentRangeStart w:id="{number}"/>'
+
+        entries = [p(remark(0) if n == 1 else '', f'{n}. Part {n}\t{n}', style='TOC1') for n in (1, 2)]
+        headings = [p(remark(1) if n == 1 else '', f'Part {n}', style='Heading1') + p('Words.')
+                    for n in (1, 2)]
+        tex = self.text(*entries, *headings, comments={0: ('A', 'Update this'), 1: ('B', 'Heading')})
+        self.assertIn(r'\tableofcontents', tex)
+        self.assertEqual(tex.count('% Comment (A): Update this\n'), 1)
+        self.assertEqual(tex.count('% Comment (B): Heading\n'), 1)
+        self.said('2 comments from Word')
+
     def test_hindi_ref_field_becomes_auto_ref(self):
         tex = self.text(
             p(mark('_Ref_t1', r('तालिका 1')), ': मिट्टी', style='Caption'),

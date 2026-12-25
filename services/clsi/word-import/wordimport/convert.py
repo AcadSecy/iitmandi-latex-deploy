@@ -103,8 +103,12 @@ def _convert(path, name, more=frozenset()):
     body = tidy(body)
     parts, body = split(writer, blocks, body)
     project.files.update(parts)
+    # Comments on what LaTeX makes itself, such as the contents, had no place
+    ending += '\n\n' + writer.comment_lines(
+        remark for key, remark in reader.comments.items()
+        if key in reader.emitted_comments and id(remark) not in writer.commented)
     project.files['main.tex'] = (
-        f'{head}\n\n\\begin{{document}}\n\n{body}{ending}\n\n\\end{{document}}\n')
+        f'{head}\n\n\\begin{{document}}\n\n{body}{ending.rstrip()}\n\n\\end{{document}}\n')
     if len(reader.bibliography):
         project.files['references.bib'] = reader.bibliography.bibtex(escape)
     used = '\n'.join(v for v in project.files.values()) + '\n'.join(writer.page.preamble)

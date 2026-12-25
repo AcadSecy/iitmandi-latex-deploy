@@ -87,6 +87,7 @@ class Writer:
         self.places = {}
         self.title_look = []
         self.printed_bibliography = False
+        self.commented = set()
         self.tables = TableWriter(self)
         self.page = PageSettings(self, reader)
         self.base = {'size': self.size, 'font': structure.font}
@@ -904,6 +905,7 @@ class Writer:
     def comment_lines(self, remarks):
         lead = ''
         for remark in remarks:
+            self.commented.add(id(remark))
             self.report.add('comments')
             who = f' ({remark.author})' if remark.author else ''
             text = re.sub(r'[\r\n\x0b\x0c\u0085\u2028\u2029]+', ' ', f'% Comment{who}: {remark.text}')
