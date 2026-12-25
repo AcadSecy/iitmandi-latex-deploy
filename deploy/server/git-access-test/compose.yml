@@ -1,0 +1,86 @@
+# The disposable stack run.sh starts first: the app with the server's settings
+# (../server.env) and local accounts, MongoDB and Redis. No port is published;
+# the network is internal. git.yml adds Git access to it.
+name: git-access-test
+
+services:
+  sharelatex:
+    image: ${LATEX_IMAGE:?run.sh sets the image under test}
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    env_file:
+      - path: ../server.env
+      - path: ${GIT_TEST_WORK}/secrets.env
+    environment:
+      OVERLEAF_MONGO_URL: mongodb://mongo/sharelatex
+      OVERLEAF_REDIS_HOST: redis
+      REDIS_HOST: redis
+      OVERLEAF_SITE_URL: http://127.0.0.1
+      EXTERNAL_AUTH: none
+      # A small limit, so that a push can go past it
+      STORAGE_QUOTA_MB: "3"
+      STORAGE_MAX_MB: "3"
+    volumes:
+      - data:/var/lib/overleaf
+      - ../google-signin-test:/overleaf/services/web/provision-accounts:ro
+    cpus: ${GIT_TEST_CPUS:-2}
+    mem_limit: 4g
+
+  mongo:
+    image: mongo:8.0
+    command: --replSet overleaf --wiredTigerCacheSizeGB 0.5
+    environment:
+      MONGO_INITDB_DATABASE: sharelatex
+    # The replica set's member name must reach this node during first start
+    extra_hosts:
+      - mongo:127.0.0.1
+    volumes:
+      - mongo:/data/db
+      - ../mongodb-init-replica-set.js:/docker-entrypoint-initdb.d/mongodb-init-replica-set.js:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.hello().isWritablePrimary ? 0 : 1)"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+    cpus: 1
+    mem_limit: 2g
+
+  redis:
+    image: redis:7.4-alpine
+    cpus: 1
+    mem_limit: 256m
+
+  # In the app's network, where the document updater answers too: people who
+  # type are played through it
+  runner:
+    image: ${LATEX_IMAGE}
+    profiles: [test]
+    user: "${GIT_TEST_UID:-0}:${GIT_TEST_GID:-0}"
+    network_mode: service:sharelatex
+    working_dir: /overleaf/services/web
+    entrypoint:
+      - node
+      - --test
+      - --test-reporter=spec
+      - --test-concurrency=1
+      - /overleaf/services/web/git-access-test/git-access.test.mjs
+    environment:
+      SWITCH: ${GIT_TEST_SWITCH:-off}
+      HOME: /tmp
+    volumes:
+      - .:/overleaf/services/web/git-access-test:ro
+      - ${GIT_TEST_WORK}:/work
+    cpus: 1
+    mem_limit: 1g
+
+volumes:
+  data:
+  mongo:
+
+networks:
+  default:
+    internal: true

@@ -54,6 +54,7 @@ SCRIPT_FONTS = {
     'Arabic': ('arabic', 'Noto Naskh Arabic', 'Noto Sans Arabic'),
     'Hebrew': ('hebrew', 'Noto Serif Hebrew', 'Noto Sans Hebrew'),
     'Cyrillic': ('russian', 'Liberation Serif', 'Liberation Sans'),
+    'Greek': ('greek', 'Liberation Serif', 'Liberation Sans'),
     'CJK': ('chinese', 'FandolSong', 'FandolHei'),
     'Japanese': ('japanese', 'HaranoAjiMincho', 'HaranoAjiGothic'),
     'Korean': ('korean', 'UnBatang', 'UnDotum'),

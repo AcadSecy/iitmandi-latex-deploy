@@ -17,8 +17,7 @@ public class MissingRepositoryException extends SnapshotAPIException {
     return withContactLines(
         "If this is unexpected",
         "This " + Util.getServiceName() + " project currently has no git access, either because",
-        "the project does not exist, or because git access is not enabled",
-        "for the project.",
+        "the project does not exist, or because it is not shared with you.",
         "");
   }
 

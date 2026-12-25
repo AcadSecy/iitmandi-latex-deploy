@@ -25,6 +25,7 @@ if [ -f "${nginx_template_file}" ]; then
   export NGINX_WORKER_PROCESSES="${NGINX_WORKER_PROCESSES:-4}"
   export MAX_UPLOAD_SIZE="${MAX_UPLOAD_SIZE:-50}"
 
+  export GIT_BRIDGE_ENABLED="${GIT_BRIDGE_ENABLED:-false}"
   export GIT_BRIDGE_HOST="${GIT_BRIDGE_HOST:-git-bridge}"
   export GIT_BRIDGE_PORT="${GIT_BRIDGE_PORT:-8000}"
   export GIT_BRIDGE_REPOSTORE_MAX_FILE_SIZE="${GIT_BRIDGE_REPOSTORE_MAX_FILE_SIZE:-52428800}"
@@ -51,6 +52,7 @@ if [ -f "${nginx_template_file}" ]; then
 
   # Config git-bridge and Strict-Transport-Security in nginx
   envsubst '
+    ${GIT_BRIDGE_ENABLED}
     ${GIT_BRIDGE_HOST}
     ${GIT_BRIDGE_PORT}
     ${GIT_BRIDGE_REPOSTORE_MAX_FILE_SIZE}

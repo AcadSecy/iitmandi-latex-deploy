@@ -183,10 +183,63 @@ jobs:
       - name: Campus LDAP sign-in and account isolation in the built image
         run: bash deploy/server/campus-ldap-test/run.sh "$IMAGE:$GITHUB_SHA"
 
+      # Normal runs reuse the Git image built for the same services/git-bridge
+      # tree and only add this commit's labels. A change there runs Maven tests
+      # and rebuilds the amd64 image.
+      - name: Check Git image cache
+        id: git_cache
+        run: |
+          git_tree=$(git rev-parse HEAD:services/git-bridge | cut -c1-16)
+          git_cache="$IMAGE:git-cache-$git_tree"
+          echo "GIT_CACHE=$git_cache" >> "$GITHUB_ENV"
+          if docker pull -q "$git_cache"; then
+            echo "hit=true" >> "$GITHUB_OUTPUT"
+            echo "reusing $git_cache"
+          else
+            echo "hit=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v5
+        if: steps.git_cache.outputs.hit != 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+          cache-dependency-path: services/git-bridge/pom.xml
+
+      - name: Git bridge unit and integration tests
+        if: steps.git_cache.outputs.hit != 'true'
+        run: mvn -B -f services/git-bridge/pom.xml verify
+
+      - name: Build the Git image
+        run: |
+          if [ "${{ steps.git_cache.outputs.hit }}" != "true" ]; then
+            docker build --progress=plain --platform linux/amd64 \
+              --file services/git-bridge/Dockerfile \
+              --tag "$GIT_CACHE" services/git-bridge
+            if [ "$STORE_BASE" = true ]; then
+              docker push -q "$GIT_CACHE"
+            fi
+          fi
+          printf 'FROM %s\n' "$GIT_CACHE" | docker build --platform linux/amd64 \
+            --label "com.overleaf.ce.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --tag "$IMAGE:$GITHUB_SHA-git" -
+          arch=$(docker image inspect --format '{{.Architecture}}' "$IMAGE:$GITHUB_SHA-git")
+          rev=$(docker image inspect --format '{{index .Config.Labels "com.overleaf.ce.revision"}}' "$IMAGE:$GITHUB_SHA-git")
+          test "$arch" = amd64
+          test "$rev" = "$GITHUB_SHA"
+
       # Sign-in through the built image with a stand-in for Google: new and
       # existing accounts, refusals, log out, and no secret in the logs.
       - name: Google sign-in in the built image
         run: bash deploy/server/google-signin-test/run.sh "$IMAGE:$GITHUB_SHA"
+
+      # Git access through the built app and Git images with a real git client:
+      # off, on, clone, pull, push, conflicts, refusals, Hindi names, history
+      # author, concurrent editing, reachability and secret scan of every log.
+      - name: Git access in the built image
+        run: bash deploy/server/git-access-test/run.sh "$IMAGE:$GITHUB_SHA"
 
       # PDF to LaTeX makes a container from this image for every file. Its
       # reader is tested in the image, with the image's own TeX Live, Tesseract
@@ -316,8 +369,21 @@ jobs:
           if [ "$GITHUB_REF" = refs/heads/staging ]; then
             docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:staging"
             docker push -q "$IMAGE:staging"
+            docker push -q "$IMAGE:$GITHUB_SHA-git"
+            git_digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:$GITHUB_SHA-git" \
+              | sed -n "s#^$IMAGE@##p" | head -n 1)
+            test -n "$git_digest"
+            docker run --rm -v "$HOME/.docker/config.json:/config.json:ro" -e DOCKER_CONFIG=/ \
+              -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+              "$cosign" sign --yes "$IMAGE@$git_digest"
+            python3 -c 'import sys; sys.path.insert(0, "deploy/server"); import deploy; deploy.verify_signature(*sys.argv[1:])' \
+              "$git_digest" "$GITHUB_REF"
+            echo "signed $IMAGE@$git_digest"
           fi
           {
             echo "### Published"
             echo "\`$IMAGE:$GITHUB_SHA\`. The LaTeX server deploys it after its next poll."
+            if [ "$GITHUB_REF" = refs/heads/staging ]; then
+              echo "Git image: \`$IMAGE:$GITHUB_SHA-git\` (off until switched on)."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"

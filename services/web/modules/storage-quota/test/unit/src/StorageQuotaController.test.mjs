@@ -294,6 +294,49 @@ describe('StorageQuotaController', function () {
     })
   })
 
+  describe('projectWouldExceed', function () {
+    it('returns false when quotas are off', async function (ctx) {
+      ctx.StorageQuota.enabled.returns(false)
+      expect(await ctx.Controller.projectWouldExceed('project-1', MB)).to.equal(
+        false
+      )
+      expect(ctx.ProjectGetter.promises.getProject.called).to.equal(false)
+    })
+
+    it('returns false when the project has no owner', async function (ctx) {
+      ctx.ProjectGetter.promises.getProject.resolves(null)
+      expect(await ctx.Controller.projectWouldExceed('project-1', MB)).to.equal(
+        false
+      )
+      expect(ctx.StorageQuota.getStatus.called).to.equal(false)
+    })
+
+    it("adds to cached usage and returns false when the push fits in the owner's quota", async function (ctx) {
+      expect(await ctx.Controller.projectWouldExceed('project-1', MB)).to.equal(
+        false
+      )
+      expect(ctx.StorageQuota.getStatus.calledWith('owner-1')).to.equal(true)
+      expect(ctx.StorageQuota.addToUsage.calledWith('owner-1', MB)).to.equal(
+        true
+      )
+    })
+
+    it('refreshes once and returns true without adding when the push exceeds the quota', async function (ctx) {
+      ctx.StorageQuota.getStatus.resolves({
+        usedBytes: 499.5 * MB,
+        quotaBytes: 500 * MB,
+        limitBytes: 500 * MB,
+      })
+      expect(await ctx.Controller.projectWouldExceed('project-1', MB)).to.equal(
+        true
+      )
+      sinon.assert.calledWithExactly(ctx.StorageQuota.getStatus, 'owner-1', {
+        fresh: true,
+      })
+      expect(ctx.StorageQuota.addToUsage.called).to.equal(false)
+    })
+  })
+
   describe('getUserProjectSizes', function () {
     it("lists the sizes of the user's projects", async function (ctx) {
       const projects = [{ id: 'p1', name: 'Thesis', bytes: 10 * MB }]

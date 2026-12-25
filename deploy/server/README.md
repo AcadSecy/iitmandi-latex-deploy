@@ -386,6 +386,123 @@ image with the account separation checks: an older image does not keep
 them apart from the test directory and local passwords. The
 `campusLdapId_1` index can stay.
 
+## Git access
+
+Git access lets people clone, pull and push projects with a Git token. It is
+switched **off** by default. While it is off, no Git container runs, no Git
+image is pulled, `/git/` answers 404, and the Compose command is unchanged.
+
+### Switch on
+
+The installed commit must include `git-access.yml` and a signed
+`<commit>-git` image published from `staging`. Run:
+
+```
+python3 /srv/iitmandi-latex/deploy.py --git on
+```
+
+This pulls the matching `<commit>-git` image, verifies that it is `amd64`,
+built from the same commit, and signed by the `staging` build, copies
+`git-access.yml`, names it in `COMPOSE_FILE` in `compose/.env`, starts
+`sharelatex` and `git`, and waits for `/status` and the `git` health check. It
+interrupts everyone signed in, like a deployment.
+
+The `git` container shares only the internal `git` network with `sharelatex`.
+It has no published port and cannot reach MongoDB, Redis, the host or the
+internet. It does not read `secrets.env`. Optional `GIT_SITE_URL` and
+`GIT_SUPPORT_EMAIL` lines in `compose/.env` set the address and contact shown
+in Git error messages.
+
+While Git access is on, `deploy.py` pulls, checks and rolls back both images
+together. If a rollback moves to an older commit that has no `git-access.yml`,
+`deploy.py` turns Git access off for that commit and turns it back on once a
+newer commit is installed.
+
+### Check
+
+```
+cd /srv/iitmandi-latex/compose
+docker compose ps git
+docker inspect -f '{{.State.Health.Status}}' iitmandi-latex-git
+docker compose logs --tail=50 git
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/git/health_check
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/git/000000000000000000000000
+```
+
+The container must show `healthy`. `/git/health_check` must return `404`, and
+the made-up project ID must return `401`. nginx uses the `without_user` log
+format so a token typed as a Basic Auth username is not written to the access
+log.
+
+With Docker available, run the full end-to-end check:
+
+```
+bash deploy/server/git-access-test/run.sh IMAGE
+```
+
+Then test once with a real account: generate a token in account settings,
+clone a project, pull, push a change, and confirm the change appears in the
+project's history under that person's name. Before announcing Git access to
+students, also test a push through the Institute proxy: the proxy caps single
+requests at 12.5 MiB unless raised (see [Upload limits](#upload-limits)).
+
+### Switch off
+
+```
+python3 /srv/iitmandi-latex/deploy.py --git off
+```
+
+This removes `git-access.yml` from `COMPOSE_FILE` and runs
+`docker compose up -d --remove-orphans`, which removes the `git` container and
+recreates `sharelatex` without `GIT_BRIDGE_ENABLED`. It keeps
+`/srv/iitmandi-latex/data/git-bridge` on disk. It interrupts everyone signed
+in, like a deployment.
+
+### Disk use and clean-up of idle repositories
+
+The Git service stores a cached repository per accessed project under
+`/srv/iitmandi-latex/data/git-bridge`, plus its SQLite index in
+`.wlgb/wlgb.db`. Check disk use with:
+
+```
+du -sh /srv/iitmandi-latex/data/git-bridge
+du -sh /srv/iitmandi-latex/data/git-bridge/* | sort -h | tail -n 20
+```
+
+Automatic eviction is off because `swapStore` uses the default `noop` mode.
+Only `git gc` runs hourly on recently pushed projects, and expired projects
+are deleted when the web app expires them.
+
+Do **not** delete a project directory while its row stays in `.wlgb/wlgb.db`:
+the Git service expects that directory to exist and will fail for that project.
+To remove idle repositories (for example, untouched for 30 days), stop `git`,
+delete their rows from SQLite and their directories, then start `git` again:
+
+```
+cd /srv/iitmandi-latex/compose
+docker compose stop git
+find /srv/iitmandi-latex/data/git-bridge -mindepth 1 -maxdepth 1 -type d ! -name .wlgb -mtime +30 -printf '%f\n'
+```
+
+For each listed project ID (24 hex characters), remove its row and folder:
+
+```
+docker compose run --rm --no-deps --entrypoint sh git -c \
+  'sqlite3 /data/git-bridge/.wlgb/wlgb.db "DELETE FROM url_index_store WHERE project_name=\"ID\"; DELETE FROM projects WHERE name=\"ID\";" && rm -rf "/data/git-bridge/ID"'
+docker compose start git
+```
+
+To clear the whole cache instead, stop `git`, remove everything inside
+`/srv/iitmandi-latex/data/git-bridge`, and start `git` again. Any project
+cloned, pulled or pushed later is rebuilt from the app's history.
+
+### Backups
+
+`/srv/iitmandi-latex/data/git-bridge` is **not** in `operations/backup.py`.
+It is only a cache rebuilt on demand from MongoDB and the project history,
+both of which are in the backup. Users' Git tokens are stored in MongoDB
+(`oauthAccessTokens`), so tokens are in the backup.
+
 ## GitHub sync
 
 The `github-sync` module lets a user link a GitHub account, import a

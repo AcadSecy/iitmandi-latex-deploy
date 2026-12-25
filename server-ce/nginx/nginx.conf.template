@@ -35,7 +35,11 @@ http {
 	# Logging Settings
 	##
 
-	access_log /var/log/nginx/access.log;
+	# nginx's own "combined" format without the user name of a password dialog:
+	# with git that can be a Git authentication token entered as the name
+	log_format without_user '$remote_addr - - [$time_local] "$request" '
+		'$status $body_bytes_sent "$http_referer" "$http_user_agent"';
+	access_log /var/log/nginx/access.log without_user;
 	error_log /var/log/nginx/error.log;
 
 	##

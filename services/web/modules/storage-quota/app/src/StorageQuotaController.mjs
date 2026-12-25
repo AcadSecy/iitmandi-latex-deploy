@@ -82,6 +82,13 @@ async function checkFileUpload(req, res, next) {
   res.status(422).json(answer)
 }
 
+// Whether `incomingBytes` more in a project would take its owner past the limit
+async function projectWouldExceed(projectId, incomingBytes) {
+  if (!StorageQuota.enabled()) return false
+  const ownerId = await getOwnerId(projectId)
+  return Boolean(ownerId) && (await wouldExceed(ownerId, incomingBytes))
+}
+
 // Refuse with 422 when adding `incomingBytes` would take the user past their limit
 async function refuseIfExceeds(req, res, userId, incomingBytes) {
   if (!StorageQuota.enabled() || !userId) return false
@@ -154,6 +161,7 @@ export default {
   checkFileUpload: expressify(checkFileUpload),
   checkProjectUpload: expressify(checkProjectUpload),
   refuseIfExceeds,
+  projectWouldExceed,
   checkClone: expressify(checkClone),
   checkLinkedFile: expressify(checkLinkedFile),
   getUserStorage: expressify(getUserStorage),

@@ -9,7 +9,7 @@ from .model import (Auto, Box, Break, Cite, Chart, Drawing, Eq, Link, Mark,
 from .page import PageSettings
 from .shapes import tikz
 from .structure import (Biblio, Caption, Code, Display, Float, Heading, Item,
-                        ListBlock, PICTURES, References, Title, Toc,
+                        ListBlock, PICTURES, References, TYPED, Title, Toc,
                         has, only_pictures, roman_value, visible)
 from .styles import MONO, letters, roman
 from .tables import InParts, TableWriter
@@ -27,11 +27,23 @@ NOT_ACROSS = {'u': (Break, Note, Pic, Drawing, Chart, Box, Link, Cite, Ref),
               'strike': (Break, Note, Pic, Drawing, Chart, Box, Link, Cite, Ref),
               'hl': (Break, Note, Pic, Eq, Link, Cite, Ref), 'vert': (Break,),
               'mono': (), 'b': (), 'i': (), 'sc': (), 'size': (Break,), 'color': ()}
+REF_NUM = r'(?-i:[A-Z])?\d+(?:[.\-–]\d+)*'
+APP_NUM = r'(?:(?-i:[A-Z])?\d+(?:[.\-–]\d+)*|(?-i:[IVXLC]+|[A-Z])(?:\.\d+)*)'
+REF_SEP = (r'(?:[ \u00a0]*(?:[-–]|,[ \u00a0]*(?:(?:and|&)[ \u00a0]+)?|&)[ \u00a0]*'
+           r'|[ \u00a0]+(?:and|to)[ \u00a0]+)')
+TAIL_ITEM = re.compile(
+    rf'(?P<sep>{REF_SEP})(?P<open>\(?)(?P<number>{APP_NUM})(?P<close>\)?)', re.I)
+REF_WORDS = (r'figures?|figs?\.?|tables?|tab\.|equations?|eqs?\.?|eqns?\.?|'
+             r'sections?|sec\.|chapters?|चित्र|तालिका|समीकरण')
 CROSS = re.compile(
-    r'(?P<word>\b(?:figures?|figs?\.?|tables?|tab\.|equations?|eqs?\.?|eqns?\.?|sections?|sec\.|'
-    r'chapters?|चित्र|तालिका|समीकरण))(?P<gap>[\s\u00a0]*)(?P<open>\(?)'
-    r'(?P<number>[A-Z]?\d+(?:[.\-–]\d+)*)(?P<close>\)?)'
-    r'(?P<tail>[ \u00a0]*[-–][ \u00a0]*(?P<open2>\(?)(?P<last>[A-Z]?\d+(?:\.\d+)*)(?P<close2>\)?))?'
+    rf'(?P<word>\b(?:{REF_WORDS}))(?P<gap>[\s\u00a0]*)(?P<open>\(?)'
+    rf'(?P<number>{REF_NUM})(?P<close>\)?)'
+    rf'(?P<tail>(?:{REF_SEP}\(?{REF_NUM}\)?)+)?'
+    r'(?![\w%]|[.\-–]\d)', re.I)
+APP_CROSS = re.compile(
+    rf'(?P<aword>\b(?:appendi(?:x|ces|xes)|annexures?))(?P<agap>[\s\u00a0]*)(?P<aopen>\(?)'
+    rf'(?P<anumber>{APP_NUM})(?P<aclose>\)?)'
+    rf'(?P<atail>(?:{REF_SEP}\(?{APP_NUM}\)?)+)?'
     r'(?![\w%]|[.\-–]\d)', re.I)
 CITED = re.compile(r'\[\s*(\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*)\s*\]')
 
@@ -40,7 +52,7 @@ class Context:
     """Where a piece of text stands."""
 
     __slots__ = ('base', 'width', 'height', 'table', 'notes', 'lists',
-                 'moving', 'columns', 'plain_cells', 'bare', 'linked')
+                 'moving', 'columns', 'plain_cells', 'bare', 'linked', 'skip_label')
 
     def __init__(self, **values):
         self.base = {}
@@ -55,6 +67,7 @@ class Context:
         self.plain_cells = False
         self.bare = False
         self.linked = False
+        self.skip_label = None
         for name, value in values.items():
             setattr(self, name, value)
 
@@ -83,6 +96,8 @@ class Writer:
         self.targets = {}
         self.labels = set()
         self.numbers = {}
+        self.unnumbered_targets = set()
+        self.appendix_at = None
         self.linked = 0
         self.endnotes = False
         self.cite_styles = []
@@ -159,10 +174,11 @@ class Writer:
             self.shapes.setdefault(command, []).append((len(parts), shape_of(parts[-1])))
         chosen = {}
         for command, found in self.shapes.items():
-            chosen[command] = max(set(found), key=found.count)
+            chosen[command] = max(dict.fromkeys(found), key=found.count)
         self.shapes = chosen
         counters = {}
         self.fixes = {}
+        self.appendix_at = None
         appendix = False
         for heading in headings:
             command = self.command(heading.level)
@@ -171,6 +187,7 @@ class Writer:
             if heading.appendix and command == self.commands[0] and not appendix:
                 appendix = True
                 counters = {}
+                self.appendix_at = id(heading)
                 self.fixes[id(heading)] = r'\appendix'
                 self.shapes[command] = (1, 'Alph')
             if self.headings_numbered and heading.number:
@@ -192,8 +209,23 @@ class Writer:
                     else:
                         counters[command] -= 1
                         self.fixes[id(heading)] = 'literal'
-                if self.fixes.get(id(heading)) != 'literal':
+                fix = self.fixes.get(id(heading))
+                if appendix:
+                    self._record_number('appendix', wanted, heading.label)
+                    if fix == 'literal':
+                        self.unnumbered_targets.add(heading.label)
+                    elif not heading.appendix:
+                        self.numbers.setdefault('heading', {}).setdefault(wanted, heading.label)
+                elif fix != 'literal':
                     self.numbers.setdefault('heading', {}).setdefault(wanted, heading.label)
+            elif heading.appendix:
+                wanted = heading.number
+                if wanted is None:
+                    match = TYPED.fullmatch(plain(heading.kids))
+                    wanted = match.group(2) if match else None
+                if wanted:
+                    self._record_number('appendix', wanted, heading.label)
+                    self.unnumbered_targets.add(heading.label)
             for mark in heading.marks:
                 self.targets[mark] = ('heading', heading.label, heading.number)
 
@@ -286,9 +318,13 @@ class Writer:
                 count += 1
             used.add(block.number)
             block.label = self.make_label('eq', block.number)
-            self.numbers.setdefault('equation', {}).setdefault(block.number, block.label)
+            self._record_number('equation', block.number, block.label)
             for mark in block.marks or ():
                 self.targets[mark] = ('equation', block.label, block.number)
+
+    def _record_number(self, kind, number, label):
+        known = self.numbers.setdefault(kind, {})
+        known[number] = None if number in known else label
 
     def plan_items(self):
         for block in self.every(ListBlock):
@@ -515,18 +551,23 @@ class Writer:
             return kids
         out = []
         for node in kids:
-            if not isinstance(node, Text) or not re.search(r'\d', node.text):
+            if not isinstance(node, Text) or not (
+                    re.search(r'\d', node.text)
+                    or ('appendix' in self.numbers
+                        and re.search(r'\b(?:appendi|annex)', node.text, re.I))):
                 out.append(node)
                 continue
             at = 0
             text = node.text
             pieces = []
-            for match in re.finditer(f'(?:{CROSS.pattern})|(?:{CITED.pattern})', text, re.I):
+            for match in re.finditer(f'(?:{CROSS.pattern})|(?:{APP_CROSS.pattern})|(?:{CITED.pattern})', text, re.I):
                 end = match.end()
-                if match.group('word') is not None and match.group('tail') and \
-                        not match.group('word').lower().rstrip('.').endswith('s'):
-                    end = match.end('close')
-                made = self.typed_reference(match)
+                prefix = '' if match.group('word') is not None else 'a'
+                word = match.group(prefix + 'word')
+                if word is not None and match.group(prefix + 'tail') and \
+                        not word.lower().rstrip('.').endswith('s'):
+                    end = match.end(prefix + 'close')
+                made = self.typed_reference(match, ctx.skip_label)
                 if made is None:
                     continue
                 if match.start() > at:
@@ -542,8 +583,10 @@ class Writer:
             out += pieces
         return out
 
-    def typed_reference(self, match):
-        if match.group('word') is None:
+    def typed_reference(self, match, skip=None):
+        prefix = '' if match.group('word') is not None else 'a'
+        word = match.group(prefix + 'word')
+        if word is None:
             known = self.numbers.get('cite')
             cited = match.groups()[-1]
             if not known or not cited:
@@ -559,55 +602,110 @@ class Writer:
                 return None
             self.need('cite')
             return '\\cite{' + ','.join(known[str(k)] for k in keys) + '}'
-        word = match.group('word')
         low = word.lower()
         kind = ('table' if low.startswith(('tab', 'तालिका')) else
                 'equation' if low.startswith(('eq', 'समीकरण')) else
+                'appendix' if low.startswith(('appendi', 'annex')) else
                 'heading' if low.startswith(('sec', 'chap')) else 'figure')
         known = self.numbers.get(kind) or {}
         front = self.escape(word) + '~'
-        opened, closed = match.group('open'), match.group('close')
+        opened, closed = match.group(prefix + 'open'), match.group(prefix + 'close')
+        number = match.group(prefix + 'number')
+        tail = match.group(prefix + 'tail')
         plural = low.rstrip('.').endswith('s')
-        # "Sections 1-2" and "Eqs. (3)-(5)" are ranges, "Figure 1-2" is one figure
-        if plural and match.group('tail'):
-            first_num, last_num = match.group('number'), match.group('last')
-            open2, close2 = match.group('open2'), match.group('close2')
-            if (opened, closed) != (open2, close2) or bool(opened) != bool(closed) or \
-                    not self.in_order(first_num, last_num):
+        # "Sections 1-2", "Eqs. (3)-(5)", "Figs. 2 and 3" are lists or ranges; "Figure 1-2" is one figure
+        if plural and (tail or re.search(r'[-–]', number)):
+            items = [('', opened, number, closed)]
+            if tail:
+                items.extend(m.groups() for m in TAIL_ITEM.finditer(tail))
+            parens = [(o, c) for _, o, _, c in items]
+            shared = (len(items) > 1 and parens[0] == ('(', '') and parens[-1] == ('', ')')
+                      and all(p == ('', '') for p in parens[1:-1]))
+            if not shared and not all(p in (('', ''), ('(', ')')) for p in parens):
                 return None
-            labels = [known.get(first_num), known.get(last_num)]
-            if not all(labels):
+            resolved = []
+            labels_used = []
+            prev_dash = False
+            for idx, (sep, o, num, c) in enumerate(items):
+                is_dash = bool(idx and re.fullmatch(r'[ \u00a0]*[-–][ \u00a0]*', sep))
+                is_to = bool(idx and sep.strip().lower() == 'to')
+                ends = re.split(r'[-–]', num)
+                if is_dash and (prev_dash or '-' in items[idx - 1][2] or '–' in items[idx - 1][2]
+                                or len(ends) != 1 or parens[idx] != parens[idx - 1]
+                                or not self.in_order(items[idx - 1][2], num)):
+                    return None
+                if is_to and (len(ends) != 1 or '-' in items[idx - 1][2] or '–' in items[idx - 1][2]
+                              or not self.in_order(items[idx - 1][2], num)):
+                    return None
+                if len(ends) > 2:
+                    return None
+                if len(ends) == 2:
+                    if not self.in_order(*ends):
+                        return None
+                    pair = [known.get(end) for end in ends]
+                    if not all(pair):
+                        return None
+                    labels_used.extend(pair)
+                    resolved.append((sep, is_dash, o, c, list(zip(ends, pair))))
+                else:
+                    lbl = known.get(num)
+                    if not lbl:
+                        return None
+                    labels_used.append(lbl)
+                    resolved.append((sep, is_dash, o, c, [(num, lbl)]))
+                prev_dash = is_dash
+            if skip and skip in labels_used:
                 return None
-            if kind == 'equation' and opened and closed:
-                return f'{front}\\eqref{{{labels[0]}}}--\\eqref{{{labels[1]}}}'
-            first, last = (f'{opened}\\ref{{{label}}}{closed}' for label in labels)
-            return f'{front}{first}--{last}'
-        ends = re.split('[-–]', match.group('number'))
-        if plural and len(ends) > 1:
-            if len(ends) == 2 and bool(opened) == bool(closed) and self.in_order(*ends):
-                labels = [known.get(end) for end in ends]
-                if all(labels):
-                    if kind == 'equation' and opened and closed:
-                        return f'{front}\\eqref{{{labels[0]}}}--\\eqref{{{labels[1]}}}'
-                    first, last = (f'\\ref{{{label}}}' for label in labels)
-                    return f'{front}{opened}{first}--{last}{closed}'
+            out = []
+            for idx, (sep, is_dash, o, c, pairs) in enumerate(resolved):
+                if idx:
+                    out.append('--' if is_dash else self.escape(sep))
+                if shared:
+                    out.append('--'.join(self._ref_atom(kind, lbl, n, '', '') for n, lbl in pairs))
+                elif len(pairs) == 2:
+                    if kind == 'equation' and o and c:
+                        out.append(f'\\eqref{{{pairs[0][1]}}}--\\eqref{{{pairs[1][1]}}}')
+                    else:
+                        out.append(f'{o}' + '--'.join(
+                            self._ref_atom(kind, lbl, n, '', '') for n, lbl in pairs) + f'{c}')
+                else:
+                    n, lbl = pairs[0]
+                    out.append(self._ref_atom(kind, lbl, n, o, c))
+            body = ''.join(out)
+            return f'{front}({body})' if shared else f'{front}{body}'
+        label = known.get(re.sub(r'[-–]', '.', number))
+        if not label or label == skip or (opened and not closed and kind != 'equation'):
             return None
-        label = known.get(re.sub(r'[-–]', '.', match.group('number')))
-        if not label or (opened and not closed and kind != 'equation'):
-            return None
+        if label in self.unnumbered_targets:
+            return f'\\hyperref[{label}]{{{front}{opened}{self.escape(number)}{closed}}}'
         if kind == 'equation' and opened and closed:
             return front + f'\\eqref{{{label}}}'
         return front + opened + f'\\ref{{{label}}}' + closed
 
+    def _ref_atom(self, kind, label, number, opened, closed):
+        if label in self.unnumbered_targets:
+            return f'{opened}\\hyperref[{label}]{{{self.escape(number)}}}{closed}'
+        if kind == 'equation' and opened and closed:
+            return f'\\eqref{{{label}}}'
+        return f'{opened}\\ref{{{label}}}{closed}'
+
     def is_numbered(self, label):
-        return label in (self.numbers.get('heading') or {}).values()
+        return (label in (self.numbers.get('heading') or {}).values()
+                or (label in (self.numbers.get('appendix') or {}).values()
+                    and label not in self.unnumbered_targets))
 
     @staticmethod
     def in_order(first, last):
-        """Whether two numbers can be the ends of a range: 1 and 3, 2.1 and 2.4."""
+        """Whether two numbers can be the ends of a range: 1 and 3, 2.1 and 2.4, A and C."""
         first, last = first.split('.'), last.split('.')
-        return len(first) == len(last) and first[:-1] == last[:-1] and \
-            first[-1].isdigit() and last[-1].isdigit() and int(first[-1]) < int(last[-1])
+        if len(first) != len(last) or first[:-1] != last[:-1]:
+            return False
+        if first[-1].isdigit() and last[-1].isdigit():
+            return int(first[-1]) < int(last[-1])
+        return (len(first[-1]) == 1 and len(last[-1]) == 1
+                and first[-1].isascii() and last[-1].isascii()
+                and first[-1].isupper() and last[-1].isupper()
+                and first[-1] < last[-1])
 
     # -- nodes -------------------------------------------------------------------
 
@@ -892,7 +990,8 @@ class Writer:
         if node.alt and node.alt.strip() and not re.fullmatch(
                 r'(?:picture|image|graphic|a |shape)?\s*[\w. ]{0,4}', node.alt.strip(), re.I):
             alt = ' '.join(node.alt.split())[:250]
-            alt = re.sub(r'[^\w .;:()\'/+-]', ' ', alt.replace(',', ';'))
+            alt = ''.join(c if unicodedata.category(c)[0] in ('L', 'M', 'N')
+                          or c in " _.;:()'/+-" else ' ' for c in alt.replace(',', ';'))
             alt = self.escape(' '.join(alt.split()))
             if '\\' not in alt and '$' not in alt:
                 options.append(f'alt={{{alt}}}')
@@ -1225,7 +1324,9 @@ class Writer:
             n for n in walk(block.kids) if isinstance(n, Remark))
         out = lead
         literal = fix == 'literal'
-        if fix and not literal:
+        if literal and id(block) == self.appendix_at:
+            out += '\\appendix\n'
+        elif fix and not literal:
             out += fix + '\n'
         star = literal or self.headings_numbered and not block.number
         if literal:
@@ -1233,17 +1334,20 @@ class Writer:
             clean = self.escape(block.number) + r'\quad ' + clean
         if block.para.props.get('pagebreak') and command != 'chapter':
             out = r'\clearpage' + '\n' + out
+        used = self.label_is_used(block)
         if star:
             out += f'\\{command}*{{{text}}}\n'
+            if used:
+                out += '\\phantomsection\n'
             if command in ('chapter', 'section', 'subsection', 'subsubsection'):
                 out += f'\\addcontentsline{{toc}}{{{command}}}{{{clean}}}\n'
         elif notes:
             out += f'\\{command}[{{{clean}}}]{{{text}}}\n'
         else:
             out += f'\\{command}{{{text}}}\n'
-        if star:
-            out += '\\phantomsection' if any(m in self.wanted for m in block.marks) else ''
-        out += f'\\label{{{block.label}}}' if self.label_is_used(block) else ''
+        if not star and block.label in self.unnumbered_targets and used:
+            out += '\\phantomsection'
+        out += f'\\label{{{block.label}}}' if used else ''
         if notes:
             out += self.flush_notes(notes)
         pictures = [n for n in block.kids if isinstance(n, PICTURES + (Box,))]
@@ -1252,7 +1356,9 @@ class Writer:
         return out.rstrip('\n')
 
     def label_is_used(self, block):
-        return any(m in self.wanted for m in block.marks) or self.is_numbered(block.label)
+        return (any(m in self.wanted for m in block.marks)
+                or self.is_numbered(block.label)
+                or block.label in (self.numbers.get('appendix') or {}).values())
 
     # -- title -----------------------------------------------------------------------
 
@@ -1326,7 +1432,7 @@ class Writer:
                            n.fmt.get('color')) for n in words}) == 1:
             base = dict(words[0].fmt)
         base['size'] = max((n.fmt.get('size') or 0 for n in words), default=0) or self.size
-        inner = ctx.but(base=base, notes=notes, moving=False)
+        inner = ctx.but(base=base, notes=notes, moving=False, skip_label=block.label)
         kids = [n for n in caption.kids if not isinstance(n, PICTURES + (Break,))]
         text = one_line(self.inline(kids, inner))
         short = ''

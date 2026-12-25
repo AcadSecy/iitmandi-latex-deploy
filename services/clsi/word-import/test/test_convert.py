@@ -373,6 +373,197 @@ class Content(Case):
             f'Sections~\\ref{{{first}}}--\\ref{{{second}}}, Section~\\ref{{{first}}} - 2, '
             f'(see Fig.~\\ref{{{fig2}}}).', tex)
 
+    def test_lists_of_cross_references(self):
+        levels = [level(0, 'decimal', '%1', 0, 'Heading1')]
+        in_list = '<w:numPr><w:numId w:val="1"/></w:numPr>'
+        numbered = {'parts': {'numbering': numbering(levels), 'styles': styles(heading=in_list)}}
+        body = (
+            p('First', style='Heading1') + p('Second', style='Heading1')
+            + ''.join(p(math_para(f'x={n}'), f'\t({n})') for n in range(1, 4))
+            + ''.join(p(picture(f'f{n}'), props=CENTER) + caption('Figure', str(n), f'Fig {n}')
+                      for n in range(1, 4))
+            + ''.join(caption('Table', str(n), f'Tab {n}') + table([['a'], [str(n)]], [2000])
+                      for n in (2, 4))
+            + p('Figs. 2 and 3; Figures 1, 2 and 3; Figures 1, 2, and 3; Figures 1, 2 and 9; '
+                'Sections 1 to 2; Sections 1 to 9; Sections 2 to 1; '
+                'Tables 2 & 4; Tables 2 & 9; Eqs. (1), (2) and (3); Eqs. (1, 2 and 3); '
+                'Figs. 1-2 and 3; Sections 1, 2 and I will; Figures 1 and a note; '
+                'Section I explain; Sections 1 – 2 – 3.')
+        )
+        media = {f'f{n}': (f'media/f{n}.png', png(9, 9, (n, 2, 3))) for n in range(1, 4)}
+        tex = self.text(body, media=media, **numbered)
+        s1 = re.search(r'\{First\}\s*\\label\{([^}]+)\}', tex).group(1)
+        s2 = re.search(r'\{Second\}\s*\\label\{([^}]+)\}', tex).group(1)
+        f = {n: re.search(r'\{Fig %d\}\s*\\label\{([^}]+)\}' % n, tex).group(1) for n in range(1, 4)}
+        t = {n: re.search(r'\{Tab %d\}\s*\\label\{([^}]+)\}' % n, tex).group(1) for n in (2, 4)}
+        expected = (
+            f'Figs.~\\ref{{{f[2]}}} and \\ref{{{f[3]}}}; '
+            f'Figures~\\ref{{{f[1]}}}, \\ref{{{f[2]}}} and \\ref{{{f[3]}}}; '
+            f'Figures~\\ref{{{f[1]}}}, \\ref{{{f[2]}}}, and \\ref{{{f[3]}}}; '
+            'Figures 1, 2 and 9; '
+            f'Sections~\\ref{{{s1}}} to \\ref{{{s2}}}; '
+            'Sections 1 to 9; Sections 2 to 1; '
+            f'Tables~\\ref{{{t[2]}}} \\& \\ref{{{t[4]}}}; '
+            'Tables 2 \\& 9; '
+            r'Eqs.~\eqref{eq:1}, \eqref{eq:2} and \eqref{eq:3}; '
+            r'Eqs.~(\ref{eq:1}, \ref{eq:2} and \ref{eq:3}); '
+            f'Figs.~\\ref{{{f[1]}}}--\\ref{{{f[2]}}} and \\ref{{{f[3]}}}; '
+            f'Sections~\\ref{{{s1}}}, \\ref{{{s2}}} and I will; '
+            f'Figures~\\ref{{{f[1]}}} and a note; '
+            'Section I explain; Sections 1 -- 2 -- 3.'
+        )
+        self.assertIn(expected, tex)
+
+    def test_raised_greek_modifiers(self):
+        tex = self.text(p('xᵅ yˠ ', math(mr('xᵅ+yˠ'))))
+        self.assertIn(r'x\textsuperscript{$\alpha$}', tex)
+        self.assertIn(r'y\textsuperscript{$\gamma$}', tex)
+        self.assertIn(r'x^{\alpha}+y^{\gamma}', tex)
+        self.assertNotIn('[latin small letter', tex)
+
+    def test_trademark_and_servicemark_in_equations(self):
+        tex = self.text(p(math(mr('a™+b℠'))))
+        self.assertIn(r'a\text{\texttrademark}+b\text{\textsuperscript{SM}}', tex)
+        self.assertNotIn('^{TM}', tex)
+        self.assertNotIn('^{SM}', tex)
+
+    def test_per_ten_thousand_sign(self):
+        tex = self.text(p('Rate 5‱ today.'))
+        self.assertIn(r'Rate 5\textpertenthousand{} today.', tex)
+        self.assertNotIn('[per ten thousand sign]', tex)
+
+    def test_hindi_picture_alt_text(self):
+        tex = self.text(
+            p('हिन्दी पाठ'),
+            p(picture('one', alt='हिन्दी चित्र: सड़क की ढलानें, काँप')),
+            p(picture('two', alt='हिन्दी {x} \\input{y}')),
+            media={'one': ('media/one.png', png(9, 9, (1, 2, 3))),
+                   'two': ('media/two.png', png(9, 9, (4, 5, 6)))})
+        self.assertEqual(self.engine, 'lualatex')
+        self.assertIn('alt={हिन्दी चित्र: सड़क की ढलानें; काँप}', tex)
+        self.assertIn('alt={हिन्दी x input y}', tex)
+
+    def test_caption_does_not_link_to_itself(self):
+        media = {'f1': ('media/f1.png', png(9, 9, (1, 2, 3))),
+                 'f2': ('media/f2.png', png(9, 9, (4, 5, 6)))}
+        tex = self.text(
+            p(picture('f1'), props=CENTER), caption('Figure', '1.1', 'Plot one'),
+            p(picture('f2'), props=CENTER),
+            caption('Figure', '1.2', 'Fig 1.2 compares with Fig. 1.1 and Figs. 1.1 and 1.2.'),
+            media=media)
+        label11 = re.search(r'\\caption\{Plot one\}\\label\{([^}]+)\}', tex).group(1)
+        self.assertIn(
+            f'Fig 1.2 compares with Fig.~\\ref{{{label11}}} and Figs. 1.1 and 1.2.', tex)
+
+    def test_appendix_and_annexure_headings_and_refs(self):
+        with self.subTest('standalone Appendix A then Appendix B'):
+            tex = self.text(
+                p('1 Intro', style='Heading1'),
+                p('Appendix A', style='Heading1'),
+                p('See Section 1, Appendix A, Appendix B and Appendices A and B.'),
+                p('Appendix B: Data', style='Heading1'))
+            s1 = re.search(r'\\section\{Intro\}\s*\\label\{([^}]+)\}', tex).group(1)
+            la = re.search(r'\\section\*\{Appendix A\}\s*\\phantomsection\s*\\addcontentsline\{toc\}\{section\}\{Appendix A\}\s*\\label\{([^}]+)\}', tex).group(1)
+            lb = re.search(r'\\section\{Data\}\s*\\label\{([^}]+)\}', tex).group(1)
+            self.assertIn(f'\\appendix\n\\section*{{Appendix A}}', tex)
+            self.assertIn(f'\\setcounter{{section}}{{1}}\n\\section{{Data}}', tex)
+            self.assertIn(
+                f'See Section~\\ref{{{s1}}}, \\hyperref[{la}]{{Appendix~A}}, '
+                f'Appendix~\\ref{{{lb}}} and Appendices~\\hyperref[{la}]{{A}} and \\ref{{{lb}}}.', tex)
+
+        with self.subTest('Annexure 2 does not collide with Section 2'):
+            tex = self.text(
+                p('1 Intro', style='Heading1'),
+                p('2 Methods', style='Heading1'),
+                p('Annexure 1: Forms', style='Heading1'),
+                p('Annexure 2: Raw Data', style='Heading1'),
+                p('See Section 2 and Annexure 2.'))
+            preamble = self.files['main.tex'].split('\\begin{document}')[0]
+            self.assertNotIn(r'\renewcommand{\thesection}{\Alph{section}}', preamble)
+            self.assertIn('\\appendix\n\\section*{1\\quad Forms}', tex)
+            m2 = re.search(r'\\section\{Methods\}\s*\\label\{([^}]+)\}', tex).group(1)
+            a2 = re.search(r'\\section\*\{2\\quad Raw Data\}\s*\\phantomsection\s*\\addcontentsline\{toc\}\{section\}\{2\\quad Raw Data\}\s*\\label\{([^}]+)\}', tex).group(1)
+            self.assertIn(f'See Section~\\ref{{{m2}}} and \\hyperref[{a2}]{{Annexure~2}}.', tex)
+
+        with self.subTest('standalone Appendix A merges with following title heading'):
+            tex = self.text(
+                p('1 Intro', style='Heading1'),
+                p('Appendix A', style='Heading1'),
+                p('Proofs', style='Heading1'),
+                p('See Appendix A.'))
+            la = re.search(r'\\section\{Proofs\}\s*\\label\{([^}]+)\}', tex).group(1)
+            self.assertIn(f'\\appendix\n\\section{{Proofs}}\n\\label{{{la}}}', tex)
+            self.assertIn(f'See Appendix~\\ref{{{la}}}.', tex)
+
+        with self.subTest('unnumbered document with only Appendix A'):
+            tex = self.text(
+                p('Appendix A', style='Heading1'),
+                p('See Appendix A.'))
+            la = re.search(r'\\section\{Appendix A\}\s*\\phantomsection\\label\{([^}]+)\}', tex).group(1)
+            self.assertIn(f'\\appendix\n\\section{{Appendix A}}', tex)
+            self.assertIn(f'See \\hyperref[{la}]{{Appendix~A}}.', tex)
+
+        with self.subTest('standalone Annexure 2 without title'):
+            tex = self.text(
+                p('1 Intro', style='Heading1'),
+                p('2 Methods', style='Heading1'),
+                p('Annexure 2', style='Heading1'),
+                p('See Section 2 and Annexure 2.'))
+            m2 = re.search(r'\\section\{Methods\}\s*\\label\{([^}]+)\}', tex).group(1)
+            a2 = re.search(r'\\section\*\{Annexure 2\}\s*\\phantomsection\s*\\addcontentsline\{toc\}\{section\}\{Annexure 2\}\s*\\label\{([^}]+)\}', tex).group(1)
+            self.assertIn('\\appendix\n\\section*{Annexure 2}', tex)
+            self.assertIn(f'See Section~\\ref{{{m2}}} and \\hyperref[{a2}]{{Annexure~2}}.', tex)
+
+        with self.subTest('duplicate Appendix A stays plain text'):
+            tex = self.text(
+                p('1 Intro', style='Heading1'),
+                p('Appendix A: First', style='Heading1'),
+                p('Appendix A: Second', style='Heading1'),
+                p('See Appendix A.'))
+            self.assertIn('See Appendix A.', tex)
+
+    def test_plan_headings_tie_is_deterministic(self):
+        build(self.path, p('1 First', style='Heading1') + p('I. Second', style='Heading1'))
+        script = (
+            'import json, sys; '
+            f'sys.path[:0] = [{os.path.dirname(HERE)!r}]; '
+            'from wordimport.convert import convert; '
+            f'p = convert({self.path!r}); '
+            'print(p.files["main.tex"])'
+        )
+        outputs = []
+        for seed in ('0', '1', '2', '42', '99', '12345'):
+            env = dict(os.environ, PYTHONHASHSEED=seed)
+            done = subprocess.run([sys.executable, '-I', '-B', '-c', script],
+                                  capture_output=True, text=True, env=env, check=True)
+            outputs.append(done.stdout)
+        self.assertEqual(len(set(outputs)), 1)
+        # First-seen shape ('arabic') wins the 1-1 tie against 'Roman'
+        self.assertNotIn(r'\renewcommand{\thesection}{\Roman{section}}', outputs[0])
+
+    def test_duplicate_equation_number_is_not_linked(self):
+        tex = self.text(
+            p(math_para('a=1'), '\t(1)'),
+            p(math_para('b=2'), '\t(1)'),
+            p(math_para('c=3'), '\t(2)'),
+            p('See Eq. (1), Eq. (2) and Eqs. (1)-(2).'))
+        self.assertIn(r'See Eq. (1), Eq.~\eqref{eq:2} and Eqs. (1)-(2).', tex)
+
+    def test_accented_greek_words_in_text(self):
+        tex = self.text(p('Words: λόγος, Ελλάδα, ἀλήθεια, γνῶσις, τῷ, λο\u0301γος.'))
+        self.assertEqual(self.engine, 'lualatex')
+        for word in ('λόγος', 'Ελλάδα', 'ἀλήθεια', 'γνῶσις', 'τῷ'):
+            self.assertIn(word, tex)
+        self.assertNotIn('[greek', tex)
+        self.assertNotIn(r'$\lambda$', tex)
+        preamble = self.files['main.tex'].split('\\begin{document}')[0]
+        self.assertIn(r'\babelprovide[import, onchar=ids fonts]{greek}', preamble)
+        self.assertIn('Liberation Serif', preamble)
+        self.assertIn('FreeSerif.otf', preamble)
+        # Unaccented Greek symbols alone stay on pdflatex
+        self.text(p('Angle α and β.'))
+        self.assertEqual(self.engine, 'pdflatex')
+
     def test_combining_accents_in_text(self):
         tex = self.text(p('x̄ X̄ θ̂ σ̂ α̃ v⃗ p̂ i̇ काँप'))
         self.assertEqual(self.engine, 'lualatex')
