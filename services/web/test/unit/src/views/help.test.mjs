@@ -12,6 +12,9 @@ const viewsDir = path.resolve(
 function renderHelp(settings) {
   return pug.renderFile(path.join(viewsDir, 'general/help.pug'), {
     basedir: viewsDir,
+    // compile the page once, not for every test: on a busy machine that took
+    // some tests past their time limit
+    cache: true,
     settings: {
       appName: 'IIT Mandi LaTeX',
       adminEmail: 'help@example.edu',
