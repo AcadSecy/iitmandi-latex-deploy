@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { language } from '@codemirror/language'
 import { useCodeMirrorStateContext } from '@/features/source-editor/components/codemirror-context'
 import { ToolbarButton } from '@/features/source-editor/components/toolbar/toolbar-button'
+import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
 import getMeta from '@/utils/meta'
 import { OPEN_HANDWRITING_EVENT } from './handwriting-controller'
 
@@ -16,6 +17,9 @@ const openPanel = () => {
 function HandwritingToolbarButton() {
   const { t } = useTranslation()
   const state = useCodeMirrorStateContext()
+  const { write } = usePermissionsContext()
+  // a reviewer can edit, but the panel does not open for one
+  if (!write) return null
   if (!getMeta('ol-ExposedSettings').handwritingEnabled) return null
   if (state.facet(language)?.name !== 'latex') return null
 

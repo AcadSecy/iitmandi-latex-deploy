@@ -11,7 +11,11 @@ import {
   waitFor,
 } from '@testing-library/react'
 import { EditorView } from '@codemirror/view'
-import { CodeMirrorViewContext } from '@/features/source-editor/components/codemirror-context'
+import {
+  CodeMirrorStateContext,
+  CodeMirrorViewContext,
+} from '@/features/source-editor/components/codemirror-context'
+import { LaTeXLanguage } from '@/features/source-editor/languages/latex/latex-language'
 import { PermissionsContext } from '@/features/ide-react/context/permissions-context'
 import { ProjectContext } from '@/shared/context/project-context'
 import { EditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
@@ -19,6 +23,7 @@ import { FileTreePathContext } from '@/features/file-tree/contexts/file-tree-pat
 import HandwritingController, {
   OPEN_HANDWRITING_EVENT,
 } from '../../frontend/js/components/handwriting-controller'
+import HandwritingToolbarButton from '../../frontend/js/components/handwriting-toolbar-button'
 import PhotoArea from '../../frontend/js/components/photo-area'
 
 const RECOGNIZE = '/project/project-1/handwriting/recognize'
@@ -96,19 +101,23 @@ describe('handwriting', function () {
     let view: EditorView
     let exposedSettings: any
 
-    function panel(write = true) {
+    function panel(
+      write = true,
+      children: ReactNode = <HandwritingController />
+    ) {
       const contexts: [Context<any>, object][] = [
         [ProjectContext, { projectId: 'project-1' }],
         [PermissionsContext, { write }],
         [EditorOpenDocContext, { openDocName: 'main.tex' }],
         [FileTreePathContext, { pathInFolder: () => 'main.tex' }],
         [CodeMirrorViewContext, view],
+        [CodeMirrorStateContext, view.state],
       ]
       return contexts.reduceRight<ReactNode>(
         (children, [{ Provider }, value]) => (
           <Provider value={value}>{children}</Provider>
         ),
-        <HandwritingController />
+        children
       ) as any
     }
 
@@ -140,7 +149,7 @@ describe('handwriting', function () {
         ...exposedSettings,
         handwritingEnabled: true,
       })
-      view = new EditorView()
+      view = new EditorView({ extensions: [LaTeXLanguage] })
       fetchMock.post(RECOGNIZE, 502)
     })
 
@@ -188,6 +197,14 @@ describe('handwriting', function () {
       pointer(pad, 'down', 2, [10, 10])
       pointer(pad, 'up', 2, [10, 10])
       expect(await readStrokes()).to.deep.equal([[{ x: 10, y: 10 }]])
+    })
+
+    it('has a toolbar button only for those it opens for', function () {
+      const button = () => screen.queryByRole('button', { name: /Handwriting/ })
+      const { rerender } = render(panel(true, <HandwritingToolbarButton />))
+      expect(button()).to.exist
+      rerender(panel(false, <HandwritingToolbarButton />))
+      expect(button()).not.to.exist
     })
 
     describe('says that reading failed', function () {
