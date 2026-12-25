@@ -312,6 +312,33 @@ describe('ProjectUploadManager', function () {
       })
     })
 
+    it('should name the project after the title, or keep the given name when asked', async function (ctx) {
+      const { createProjectFromZipArchive } = ctx.ProjectUploadManager.promises
+      await createProjectFromZipArchive(
+        ctx.ownerId,
+        'Overleaf name',
+        ctx.zipPath
+      )
+      sinon.assert.calledWith(
+        ctx.ProjectDetailsHandler.fixProjectName,
+        ctx.projectName
+      )
+      await createProjectFromZipArchive(
+        ctx.ownerId,
+        'Overleaf name',
+        ctx.zipPath,
+        { keepName: true }
+      )
+      sinon.assert.calledWith(
+        ctx.ProjectDetailsHandler.fixProjectName.lastCall,
+        'Overleaf name'
+      )
+      // the main file is set all the same
+      sinon.assert.calledTwice(
+        ctx.ProjectRootDocManager.promises.setRootDocFromName
+      )
+    })
+
     describe("when the root document can't be determined", function () {
       beforeEach(async function (ctx) {
         ctx.ProjectRootDocManager.promises.findRootDocFileFromDirectory.resolves(
