@@ -599,6 +599,7 @@
   "compiler": "Compiler",
   "compiler_switched_for_magic_comment": "A “% !TEX program” line in this document asks for __compiler__, so it was compiled with __compiler__, which is now this project’s compiler. You can change it in Settings › Compiler.",
   "compiler_switched_for_package": "This document loads __package__, which pdfLaTeX cannot compile, so it was compiled with __compiler__. __compiler__ is now this project’s compiler; you can change it in Settings › Compiler.",
+  "compiler_switched_for_right_to_left": "This document has text that runs from right to left, such as Arabic or Urdu, so it was compiled with __compiler__. __compiler__ is now this project’s compiler; you can change it in Settings › Compiler.",
   "compiling": "Compiling",
   "complete": "Complete",
   "compliance": "Compliance",

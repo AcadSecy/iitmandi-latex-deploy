@@ -44,6 +44,18 @@ const extraHints: { [ruleId: string]: LogHint } = {
       </>
     ),
   },
+  hint_missing_latin_in_arabic_or_urdu: {
+    formattedContent: () => (
+      <>
+        The font of your Arabic or Urdu text has no Latin letters, so Latin
+        words inside it come out as empty boxes. Add{' '}
+        <code>\babelprovide[import,onchar=ids fonts]{'{english}'}</code> to the
+        preamble, after the line that loads babel. If they are still missing,
+        set the Arabic or Urdu font for that language only, for example with{' '}
+        <code>\babelfont[urdu]{'{rm}{...}'}</code>.
+      </>
+    ),
+  },
   hint_emergency_stop: {
     formattedContent: () => (
       <>
