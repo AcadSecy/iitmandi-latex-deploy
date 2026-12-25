@@ -28,7 +28,7 @@ sys.path[:0] = [HERE, os.path.dirname(HERE)]
 import samples  # noqa: E402
 from samples import CENTER  # noqa: E402
 from docx import (SPACES, build, caption, cell, field, fence, frac, item, link, mark, math,  # noqa: E402
-                  math_para, matrix, mr, note, p, picture, png, r, section, shape, styles, sup, table)
+                  math_para, matrix, mr, note, p, picture, png, r, section, shape, styles, sup, table, zotero)
 from wordimport.convert import convert  # noqa: E402
 from wordimport.errors import MESSAGES, ImportRefused  # noqa: E402
 from wordimport.images import (PictureProblem, check_png, lzw_gif, lzw_tiff,  # noqa: E402
@@ -379,6 +379,14 @@ class Content(Case):
         tex = self.text(p(r(private('fg'), '<w:rFonts w:ascii="Chanakya" w:hAnsi="Chanakya"/>')))
         self.assertIn('fg', tex)
         self.said('Type it again')
+
+    def test_and_in_the_name_of_an_organisation(self):
+        self.project(p(zotero('(Wiley, 2020)', {
+            'id': 'a', 'type': 'book', 'title': 'Book', 'issued': {'date-parts': [[2020]]},
+            'author': [{'literal': 'John Wiley and Sons'}, {'family': 'Doe', 'given': 'Jane'},
+                       {'literal': 'Taylor and Francis'}]})))
+        self.assertIn('author = {{John Wiley and Sons} and Doe, Jane and {Taylor and Francis}},',
+                      self.files['references.bib'])
 
     def test_notes_with_several_paragraphs(self):
         tex = self.text(p('Word', note(1), '.'), notes={1: p('One.') + p('Two.')})

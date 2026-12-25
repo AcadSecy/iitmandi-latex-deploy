@@ -582,9 +582,11 @@ class Bibliography:
                 if name in ('doi', 'url'):
                     value = re.sub(r'[{}\\\s]', '', value)
                 elif name in ('author', 'editor'):
+                    # "and" inside the braces of an organisation is part of its name
                     value = ' and '.join(
-                        '{' + escape(p[1:-1]) + '}' if p.startswith('{')
-                        else escape(p) for p in value.split(' and '))
+                        '{' + escape(p[1:-1]) + '}'
+                        if p.startswith('{') and p.endswith('}') else escape(p)
+                        for p in re.split(r' and (?![^{}]*\})', value))
                 elif name == 'pages':
                     value = '--'.join(
                         escape(p) for p in re.split(r'\s*[-–—]+\s*', value))
