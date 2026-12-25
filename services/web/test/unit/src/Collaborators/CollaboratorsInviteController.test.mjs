@@ -1876,6 +1876,79 @@ describe('CollaboratorsInviteController', function () {
       })
     })
 
+    describe('when the person already has access to the project', function () {
+      beforeEach(function (ctx) {
+        ctx.accept = (role, how, privileges, reusable) =>
+          new Promise((resolve, reject) => {
+            ctx.CollaboratorsGetter.promises.getMemberIdPrivilegeLevel.resolves(
+              role
+            )
+            ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject.resolves(
+              how === 'named'
+            )
+            Object.assign(ctx.invite, { privileges, reusable })
+            ctx.res.callback = () => resolve()
+            ctx.CollaboratorsInviteController.acceptInvite(
+              ctx.req,
+              ctx.res,
+              reject
+            )
+          })
+      })
+
+      // What an invitation to view, to review and to edit does
+      for (const [role, how, reusable, ...results] of [
+        ['readOnly', 'named', false, 'nothing', 'new role', 'new role'],
+        ['readOnly', 'named', true, 'nothing', 'new role', 'new role'],
+        ['readOnly', 'by link', false, 'joins', 'new role', 'new role'],
+        ['readOnly', 'by link', true, 'nothing', 'new role', 'new role'],
+        ['review', 'named', false, 'nothing', 'nothing', 'new role'],
+        ['review', 'named', true, 'nothing', 'nothing', 'new role'],
+        ['readAndWrite', 'named', false, 'nothing', 'nothing', 'nothing'],
+        ['readAndWrite', 'named', true, 'nothing', 'nothing', 'nothing'],
+        ['readAndWrite', 'by link', false, 'nothing', 'nothing', 'nothing'],
+        ['readAndWrite', 'by link', true, 'nothing', 'nothing', 'nothing'],
+        ['owner', 'named', false, 'nothing', 'nothing', 'nothing'],
+        ['owner', 'named', true, 'nothing', 'nothing', 'nothing'],
+      ]) {
+        const kind = reusable ? 'link for many' : 'invitation'
+        it(`never lowers a role: ${role}, ${how}, ${kind}`, async function (ctx) {
+          const handler = ctx.CollaboratorsInviteHandler.promises
+          const seen = []
+          for (const privileges of ['readOnly', 'review', 'readAndWrite']) {
+            handler.acceptInvite.resetHistory()
+            handler.upgradeUserPrivileges.resetHistory()
+            await ctx.accept(role, how, privileges, reusable)
+            expect(ctx.res.redirect).toHaveBeenLastCalledWith(
+              `/project/${ctx.projectId}`
+            )
+            seen.push(
+              handler.acceptInvite.called
+                ? 'joins'
+                : handler.upgradeUserPrivileges.called
+                  ? 'new role'
+                  : 'nothing'
+            )
+          }
+          expect(seen).to.deep.equal(results)
+        })
+      }
+
+      it('tells everyone who has the project open about the new role', async function (ctx) {
+        await ctx.accept('readOnly', 'named', 'readAndWrite', false)
+        ctx.EditorRealTimeController.emitToRoom.should.have.been.calledWith(
+          ctx.projectId,
+          'project:collaboratorAccessLevel:changed',
+          { userId: ctx.currentUser._id }
+        )
+        ctx.EditorRealTimeController.emitToRoom.should.have.been.calledWith(
+          ctx.projectId,
+          'project:membership:changed',
+          { invites: true, members: true }
+        )
+      })
+    })
+
     describe('when the project audit log entry fails', function () {
       beforeEach(async function (ctx) {
         await new Promise(resolve => {

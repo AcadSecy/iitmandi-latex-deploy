@@ -791,6 +791,9 @@ describe('CollaboratorsInviteHandler', function () {
 
   describe('upgradeUserPrivileges', function () {
     beforeEach(function (ctx) {
+      ctx.ProjectInvite.deleteOne.returns({ exec: sinon.stub().resolves() })
+      ctx.CollaboratorsInviteHandler.promises._tryCancelInviteNotification =
+        sinon.stub().resolves()
       ctx.call = async () => {
         await ctx.CollaboratorsInviteHandler.promises.upgradeUserPrivileges(
           ctx.fakeInvite,
@@ -811,6 +814,25 @@ describe('CollaboratorsInviteHandler', function () {
         ctx.user._id,
         'readAndWrite'
       )
+    })
+
+    it('removes a single-use invite after upgrading the user', async function (ctx) {
+      ctx.CollaboratorsGetter.promises.getMemberIdPrivilegeLevel.resolves(
+        'readOnly'
+      )
+      await ctx.call()
+      expect(
+        ctx.ProjectInvite.deleteOne.calledOnceWith({ _id: ctx.inviteId })
+      ).to.equal(true)
+    })
+
+    it('keeps a reusable invite after upgrading the user', async function (ctx) {
+      ctx.fakeInvite.reusable = true
+      ctx.CollaboratorsGetter.promises.getMemberIdPrivilegeLevel.resolves(
+        'readOnly'
+      )
+      await ctx.call()
+      expect(ctx.ProjectInvite.deleteOne.callCount).to.equal(0)
     })
 
     it('does not update when invite is readOnly', async function (ctx) {

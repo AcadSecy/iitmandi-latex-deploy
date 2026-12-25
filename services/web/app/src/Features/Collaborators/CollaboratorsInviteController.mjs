@@ -540,8 +540,33 @@ async function acceptInvite(req, res) {
           projectId,
           currentUser
         )
+        // The project in their other tabs connects again with the new role
+        await EditorRealTimeController.emitToRoom(
+          projectId,
+          'project:collaboratorAccessLevel:changed',
+          { userId: currentUser._id }
+        )
+        await EditorRealTimeController.emitToRoom(
+          projectId,
+          'project:membership:changed',
+          { invites: true, members: true }
+        )
+        return res.redirect(`/project/${projectId}`)
       }
-      return res.redirect(`/project/${projectId}`)
+      // Someone who came in by the share link becomes a named member through an
+      // invitation to view, and so still gets in when the link is turned off.
+      // Only for the same role: accepting must never take a role away.
+      const becomesNamedMember =
+        !invite.reusable &&
+        invite.privileges === PrivilegeLevels.READ_ONLY &&
+        currentPrivilegeLevel === PrivilegeLevels.READ_ONLY &&
+        !(await CollaboratorsGetter.promises.isUserInvitedMemberOfProject(
+          currentUser._id,
+          projectId
+        ))
+      if (!becomesNamedMember) {
+        return res.redirect(`/project/${projectId}`)
+      }
     }
   }
 
