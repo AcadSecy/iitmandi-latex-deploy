@@ -29,7 +29,8 @@ const MAX_PER_PAGE = 100  // GitHub REST API limit
 const REQUEST_TIMEOUT_MS = 60 * 1000
 const REQUEST_LONG_TIMEOUT_MS = 600 * 1000
 
-const maxConcurrency = process.env.GITHUB_API_MAX_CONCURRENCY || 5
+// a number: p-limit does not take a string
+const maxConcurrency = parseInt(process.env.GITHUB_API_MAX_CONCURRENCY, 10) || 5
 
 function buildHeaders(token) {
   return {

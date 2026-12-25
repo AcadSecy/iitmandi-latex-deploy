@@ -102,6 +102,15 @@ it('reports a merge conflict with a status', async function () {
   expect(error.info.status).toBe(409)
 })
 
+it('reads the number of parallel requests from the environment as a number', async function () {
+  vi.stubEnv('GITHUB_API_MAX_CONCURRENCY', '3')
+  vi.resetModules()
+  const { default: fresh } = await import('../../app/src/GitHubApiClient.mjs')
+  vi.unstubAllEnvs()
+  expect(fresh.maxConcurrency).toBe(3)
+  expect(api.maxConcurrency).toBe(5)
+})
+
 it('returns the changed files of a comparison', async function () {
   fetchJson.mockResolvedValue({ files: [{ filename: 'main.tex' }] })
 
