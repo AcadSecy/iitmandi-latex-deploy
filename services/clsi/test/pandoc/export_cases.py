@@ -197,6 +197,12 @@ case(
     pre=r'\usepackage{array}',
 )
 case(
+    'short lines in a table',
+    r'\begin{tabular}{lcc}\toprule &\multicolumn{2}{c}{Error}\\\cmidrule(lr){2-3}&Train&Test\\\cmidrule[1pt](l){1-1}A&5&6\\\bottomrule\end{tabular}',
+    r'Error[\s\S]*Train[\s\S]*Test[\s\S]*A[\s\S]*5',
+    '2-3|1-1',
+)
+case(
     'numbers after commands without an argument',
     r'\noindent 15 people. \bigskip 16 rooms. \newpage 17 beds.\pagebreak[3] 18 chairs. {\centering 19 desks\par}'
     r'\quad 20 lamps, \noindent -5 degrees, \noindent 2026.',
