@@ -3,8 +3,8 @@
 import re
 import unicodedata
 
-from .symbols import (ESCAPES, GREEK, MATH, SUBS, SUPERS, T1, TEXT, is_emoji,
-                      math_alphabet, math_char, script_of)
+from .symbols import (ESCAPES, GREEK, MATH, T1, TEXT, is_emoji, math_alphabet,
+                      math_char, raised, script_of)
 
 ACCENTS = {
     '\u0300': '`', '\u0301': "'", '\u0302': '^', '\u0303': '~',
@@ -110,10 +110,10 @@ class Escaper:
         script = script_of(char)
         if script and self.unicode and script in self.known:
             return char
-        if char in SUPERS:
-            return r'\textsuperscript{' + SUPERS[char] + '}'
-        if char in SUBS:
-            return r'\textsubscript{' + SUBS[char] + '}'
+        small = raised(char)
+        if small:
+            command = r'\textsuperscript{' if small[0] == '^' else r'\textsubscript{'
+            return command + ''.join(self.char(c) for c in small[1]) + '}'
         if char in GREEK or char in MATH:
             latex = MATH[char]
             if not latex:
