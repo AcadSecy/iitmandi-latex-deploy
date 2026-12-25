@@ -116,6 +116,10 @@ function Consumer() {
 
 describe('LocalCompileProvider', function () {
   beforeEach(async function () {
+    // other tests may have emptied it
+    window.metaAttributesCache.set('ol-ExposedSettings', {
+      ...window.metaAttributesCache.get('ol-ExposedSettings'),
+    })
     // Node's AbortSignal.any() refuses the signals of jsdom
     sinon.stub(AbortSignal, 'any').callsFake(signals => signals[0])
     fetchMock.postOnce(COMPILE, SUCCESS)
