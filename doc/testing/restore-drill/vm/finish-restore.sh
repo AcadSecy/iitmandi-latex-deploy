@@ -10,5 +10,5 @@ cd "$R"
 sudo -u "$account" -H python3 deploy.py --hold "restored from a backup; lift it once the site is checked"
 systemctl enable --now iitmandi-latex-deploy.timer
 sudo -u "$account" -H python3 operations/install-cron.py
-sudo -u "$account" -H python3 operations/job.py backup > /tmp/first-backup.txt
-sudo cat "$R/operations/backup-attempt.json"
+sudo -u "$account" -H python3 operations/job.py backup | cut -c 1-120
+cat operations/backup-attempt.json

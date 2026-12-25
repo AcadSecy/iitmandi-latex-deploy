@@ -61,10 +61,13 @@ jobs:
           echo "COMMIT=$COMMIT" >> "$GITHUB_ENV"
           echo "image of $COMMIT"
 
-      - name: Room, tools and folders
+      - name: Check the drill's own scripts
         run: |
           shellcheck -S warning doc/testing/restore-drill/restore.sh doc/testing/restore-drill/vm/*.sh
           python3 doc/testing/reboot-recovery-157/test-reboot-check.py
+
+      - name: Room, tools and folders
+        run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
           df -h / /mnt
           free -h
@@ -224,7 +227,7 @@ jobs:
           [ "$read_at" -gt $((booted + 60)) ]
 
       - name: Result
-        if: always()
+        if: always() && env.DRILL
         run: |
           account=$(sed -n 's/^User=//p' deploy/server/iitmandi-latex-deploy.service)
           find /work/evidence -type f ! -name '*.png' -exec sed -i "s/$account/DEPLOY-USER/g" {} +
@@ -252,7 +255,7 @@ jobs:
           done
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
+        if: always() && env.DRILL
         with:
           name: host-drill
           path: /work/evidence
