@@ -556,6 +556,7 @@ jobs:
           test/unit/src/Downloads/ProjectDownloadsController.test.mjs
           test/unit/src/Tags
           test/unit/src/Chat/ChatApiHandler.test.mjs
+          test/unit/src/Collaborators/CollaboratorsGetter.test.mjs
           test/unit/src/Collaborators/CollaboratorsHandler.test.mjs
           test/unit/src/Project/ProjectDeleter.test.mjs
           test/unit/src/ThirdPartyDataStore/UpdateMerger.test.mjs

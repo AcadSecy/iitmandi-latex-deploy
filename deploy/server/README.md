@@ -468,7 +468,7 @@ uploads larger than 6 MiB are chunked by the browser:
 | Upload dialogs in the browser | `MAX_UPLOAD_SIZE` MiB per file (50 MiB) | Nothing is sent. The dialog says "*name* exceeds maximum allowed size of 50 MB". |
 | Institute proxy | 13,107,200 bytes per request (12.5 MiB) | Apache's 413 page (only hit if a single request bypasses app chunking). |
 | App's nginx | `MAX_UPLOAD_SIZE` MiB per request (50 MiB) | nginx's 413 page. |
-| App | `MAX_UPLOAD_SIZE` MiB per file (50 MiB) | "File too large" (413 JSON `too_large` on chunk finalize, or 422 from multer). |
+| App | `MAX_UPLOAD_SIZE` MiB per file (50 MiB) | "File too large" (413 JSON `too_large` on chunk finalize, or 422 from multer). For a project ZIP the dialog says "This file is too large to upload. The maximum size is 50 MB." |
 
 `MAX_UPLOAD_SIZE` is `50` (the app default). `test_uploadlimit.py` verifies
 that a base64-encoded 6 MiB chunk (`UPLOAD_CHUNK_RAW_BYTES`, ~8 MiB encoded plus
