@@ -28,7 +28,8 @@ APP = 'iitmandi-latex'
 PROJECT = 'iitmandi-latex'  # `name:` in docker-compose.yml
 SERVICE = 'sharelatex'
 # deploy.py installs these from the deployed commit; local edits are lost.
-REPLACED = ('docker-compose.yml', 'server.env', 'mongodb-init-replica-set.js')
+REPLACED = ('docker-compose.yml', 'server.env', 'mongodb-init-replica-set.js',
+            'git-access.yml')
 OVERRIDE = 'docker-compose.override.yml'
 VERSIONED_OVERRIDE = 'operations/capacity.override.yml'
 # Compose keys whose values are not secret and are worth showing.

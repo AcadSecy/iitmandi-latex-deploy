@@ -266,7 +266,7 @@ def status_urls(published):
 # The files of compose/ that come from the deployed commit. Compose reads
 # GIT_FILE only while Git access is on (use_git_file); older commits lack it.
 GIT_FILE = "git-access.yml"
-MANAGED_FILES = ("docker-compose.yml", "server.env", "mongodb-init-replica-set.js", GIT_FILE)
+MANAGED_FILES = ("docker-compose.yml", "server.env", "mongodb-init-replica-set.js", "git-access.yml")
 # Each deployment attempt copies compose/ to a before-* directory first. Keep
 # the newest ones, and always the copy last-success.json names for a rollback.
 KEEP_CONFIG_COPIES = 14
