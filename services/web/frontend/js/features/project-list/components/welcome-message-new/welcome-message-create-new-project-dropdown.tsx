@@ -71,7 +71,8 @@ function WelcomeMessageCreateNewProjectDropdown({
     useFeatureFlag('import-markdown') &&
     Boolean(getMeta('ol-ExposedSettings').enablePandocImports)
 
-  const { isOverleaf, githubSyncEnabled } = getMeta('ol-ExposedSettings')
+  const { isOverleaf, githubSyncEnabled, conversionPilot } =
+    getMeta('ol-ExposedSettings')
 
   const handleDropdownItemClick = useCallback(
     (
@@ -210,6 +211,36 @@ function WelcomeMessageCreateNewProjectDropdown({
               tabIndex={-1}
             >
               {t('import_from_github')}
+            </OLDropdownItem>
+          </li>
+        )}
+        {conversionPilot?.latex && (
+          <li role="none">
+            <OLDropdownItem
+              as="button"
+              onClick={e =>
+                handleDropdownItemClick(
+                  e,
+                  'conversion_pilot',
+                  'conversion-pilot'
+                )
+              }
+              tabIndex={-1}
+            >
+              {t('conversion_pilot_menu_item')}
+            </OLDropdownItem>
+          </li>
+        )}
+        {conversionPilot?.word && (
+          <li role="none">
+            <OLDropdownItem
+              as="button"
+              onClick={e =>
+                handleDropdownItemClick(e, 'pdf_to_word', 'pdf-to-word')
+              }
+              tabIndex={-1}
+            >
+              {t('pdf_to_word_menu_item')}
             </OLDropdownItem>
           </li>
         )}

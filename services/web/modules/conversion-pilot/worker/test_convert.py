@@ -309,6 +309,67 @@ class Layout(unittest.TestCase):
         self.assertEqual(sum('LONG PART' in ''.join(r['t'] for r in b['runs']) for b in done.blocks('paragraph')), 0)
 
 
+def words_of(runs):
+    return ''.join(run.get('t', '') for run in runs or []).strip()
+
+
+@needs_tex
+class WordPages(unittest.TestCase):
+    """Pages set out as Word prints them: ruled tables, plain headings, lines that belong together."""
+
+    TIMES = (r'\begin{tabular}{|l|c|p{4cm}|}\hline\multicolumn{3}{|c|}{Winter term}\\ \hline Monday & 9:00 & Physics\\ \cline{2-3} & 10:00 & '
+             r'\raggedright Mathematics for the second year\tabularnewline \hline Tuesday & \multicolumn{2}{c|}{no classes}\\ \hline\end{tabular}')
+
+    def test_joined_cells_of_a_ruled_table(self):
+        done = Conversion(typeset(PROSE + r'\begin{center}' + self.TIMES + r'\end{center}' + PROSE))
+        [block] = done.blocks('table')
+        self.assertEqual([[words_of(cell) for cell in row] for row in block['rows']],
+                         [['Winter term', '', ''], ['Monday', '9:00', 'Physics'], ['', '10:00', 'Mathematics for the second year'], ['Tuesday', 'no classes', '']])
+        self.assertEqual([cell[:4] for cell in block['joined'] if cell[2:4] != [1, 1]], [[0, 0, 1, 3], [1, 0, 2, 1], [3, 1, 1, 2]])
+        self.assertEqual(len(block['widths']), 3)
+        self.assertGreater(block['widths'][2], block['widths'][1])
+
+    def test_joined_cells_of_a_table_without_upright_lines(self):
+        table = (r'\begin{tabular}{lccc}\toprule\raisebox{-1.4ex}[0pt]{Method} & \multicolumn{2}{c}{Error} & \raisebox{-1.4ex}[0pt]{Time}\\ \cmidrule(lr){2-3}'
+                 r'& Train & Test &\\ \midrule First & 1.2 & 1.4 & 10\\ Second & 1.1 & 1.3 & 12\\ \midrule\multicolumn{4}{c}{With the new filter}\\ \midrule'
+                 r' First & 1.0 & 1.1 & 11\\ \bottomrule\end{tabular}')
+        done = Conversion(typeset(PROSE + r'\begin{center}' + table + r'\end{center}' + PROSE))
+        [block] = done.blocks('table')
+        self.assertEqual([[words_of(cell) for cell in row] for row in block['rows']],
+                         [['Method', 'Error', '', 'Time'], ['', 'Train', 'Test', ''], ['First', '1.2', '1.4', '10'], ['Second', '1.1', '1.3', '12'],
+                          ['With the new filter', '', '', ''], ['First', '1.0', '1.1', '11']])
+        self.assertEqual(sorted(cell[:4] for cell in block['joined']), [[0, 0, 2, 1], [0, 1, 1, 2], [0, 3, 2, 1], [4, 0, 1, 4]])
+
+    def test_text_larger_than_a_long_table_is_not_a_heading(self):
+        rows = ''.join(rf'{number} & Hall {number} & near the garden gate\\ \hline ' for number in range(1, 31))
+        done = Conversion(typeset(r'{\large ' + PROSE + r'\par}\medskip{\footnotesize\begin{tabular}{|l|l|l|}\hline ' + rows + r'\end{tabular}\par}\medskip{\large ' + PROSE + r'\par}'))
+        self.assertEqual(done.blocks('heading'), [])
+        self.assertEqual([b['type'] for b in done.blocks()], ['paragraph', 'table', 'paragraph'])
+        self.assertEqual(len(done.blocks('table')[0]['rows']), 30)
+
+    def test_a_letterhead_on_each_page_is_kept_once(self):
+        mark = r'\vbox to 60pt{\vfil\pdfliteral{0 0 m 50 60 100 60 200 10 c S 0 20 m 60 0 90 50 180 40 c S}\hbox to 200pt{}}'
+        done = Conversion(typeset(r'\makeatletter\def\@oddhead{\hfil' + mark + r'\hfil}\makeatother\topmargin=-60pt\headheight=62pt\textheight=600pt ' + (PROSE + r'\par ') * 24))
+        self.assertGreater(len(done.pages), 2)
+        self.assertEqual([len([b for b in page['blocks'] if b['type'] == 'figure']) for page in done.pages], [1] + [0] * (len(done.pages) - 1))
+        self.assertIn('left-out', done.notes())
+
+    def test_a_list_of_names_keeps_its_lines(self):
+        names = ['1. Prof. A. Member, Chair', '2. Dr. B. Guest, Library', '3. C. Student, Convener']
+        done = Conversion(typeset(r'\parindent=0pt ' + PROSE + r'\par\medskip ' + r'\\'.join(names) + r'\par\medskip ' + PROSE))
+        lines = [(b.get('label') or '') + ' ' + words_of(b['runs']) for b in done.blocks() if len(words_of(b['runs'])) < 40]
+        self.assertEqual([line.split() for line in lines], [name.split() for name in names])
+
+    def test_a_bold_line_over_plain_text_is_a_heading(self):
+        done = Conversion(typeset(r'\parindent=0pt ' + PROSE + r'\par\medskip\textbf{Rules for guests}\par ' + PROSE + r'\par A line with a \textbf{bold} word. ' + PROSE))
+        self.assertEqual([words_of(b['runs']) for b in done.blocks('heading')], ['Rules for guests'])
+
+    def test_aligned_equations_belong_together(self):
+        done = Conversion(typeset(PROSE + r'\begin{align}a+b&=c+d+e\\ f&=g+h\end{align}' + PROSE + r'\[ x=y \]' + PROSE))
+        equations = done.blocks('equation')
+        self.assertEqual([bool(b.get('lined')) for b in equations], [False, True, False])
+        self.assertEqual([b['number'] for b in equations], ['1', '2', None])
+
 FORMULAS = [
     r'E=mc^{2}', r'\frac{a+b}{c-d}=e', r'x_{n+1}=x_{n}+h', r'\sum_{k=1}^{n}a_{k}b_{k}\le M', r'\int_{0}^{1}e^{-x^{2}}\,dx', r'\sqrt{b^{2}-4ac}',
     r'\alpha+\beta\in\Gamma', r'f(x)=\begin{cases}1&x>0\\0&x\le 0\end{cases}', r'A=\begin{pmatrix}a&b\\c&d\end{pmatrix}', r'\lim_{n\to\infty}\sin(nx)=0', r'\max_{0\le t\le 1}|f(t)|\ne 0', r'\hat{x}+\bar{y}+\vec{v}=\dot{z}',
@@ -403,6 +464,13 @@ class Scans(unittest.TestCase):
         self.assertEqual(done.pages[0]['turn'], 0)
         self.assertIn('recognised', done.notes())
         self.assertEqual(''.join(r['t'] for r in done.blocks('heading')[0]['runs']), 'Plan')
+
+    @needs_tex
+    def test_bold_headings_of_the_same_size(self):
+        """In a scan, only the thickness of the strokes tells a bold heading from the text."""
+        page = picture_of(typeset(r'\parindent=0pt ' + PROSE + r'\par\medskip\textbf{Rules for guests}\par\medskip ' + PROSE + r'\par\medskip\textbf{Opening hours}\par\medskip ' + PROSE))
+        done = self.check(page)
+        self.assertEqual([words_of(b['runs']) for b in done.blocks('heading')], ['Rules for guests', 'Opening hours'])
 
     def test_tilted(self):
         for degrees in (3.5, -9):

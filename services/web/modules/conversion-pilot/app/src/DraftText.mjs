@@ -227,12 +227,14 @@ const JOINERS = new Set([0x200c, 0x200d])
 
 /**
  * Escape text for LaTeX. Characters that need another engine are kept and
- * their scripts added to `found.scripts`.
+ * their scripts added to `found.scripts`. With `keepAll`, for a Word file,
+ * every character that can be read is kept: Word finds a font for it.
  *
  * @param {string} text
  * @param {{ unreadable: number, unsupported: Set<string>, scripts: Set<string> }} found
+ * @param {{ keepAll?: boolean }} [options]
  */
-export function escapeCharacters(text, found) {
+export function escapeCharacters(text, found, { keepAll = false } = {}) {
   const normalized = text
     .normalize('NFC')
     .replace(/\r\n?|\u2028|\u2029/g, '\n')
@@ -256,7 +258,7 @@ export function escapeCharacters(text, found) {
     }
     if (isUnreadable(code)) {
       found.unreadable++
-      return '\\unreadable{?}'
+      return keepAll ? '{[}?{]}' : '\\unreadable{?}'
     }
     // Ligatures, mathematical italic letters, full-width forms, superscript
     // and subscript digits: the compatibility form says what they are.
@@ -272,6 +274,7 @@ export function escapeCharacters(text, found) {
       if (code >= 0x2080 && code <= 0x209f) return `\\textsubscript{${inner}}`
       return inner
     }
+    if (keepAll) return char
     found.unsupported.add(char)
     return `\\unreadable{${codePoint(char)}}`
   }

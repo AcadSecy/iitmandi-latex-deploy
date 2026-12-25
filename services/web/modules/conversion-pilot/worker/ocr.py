@@ -7,12 +7,16 @@ found no words in, are reported as areas to show as they are.
 
 import re
 
+import numpy
+
 from glyphs import Glyph, Page
 
 DPI = 300
 UNSURE_LINE = 58  # mean confidence (0 to 100) below which a line is shown as a picture instead
 UNSURE_WORD = 62  # words of prose are seldom below 90, and pieces of formulas seldom above 60
 UNSURE_PAGE = 76  # printed scans reach 85 to 97, handwriting about 70
+THICK = 1.3  # strokes this much thicker than usual on the page are bold
+USUAL_STROKE = 0.1  # of the type size: where the median is more, most of the page is bold, as on a title page
 ASCENDING = re.compile(r'[A-Zbdfhklt0-9()\[\]/!?&%$§]')
 DESCENDING = re.compile(r'[gjpqy,;()\[\]Q]')
 FUNCTION = re.compile(r'\W*(sinh?|cosh?|tanh?|log|exp|lim|max|min|det)', re.I)
@@ -34,7 +38,7 @@ PLAIN, BOLD, CUT = ScanFont(False), ScanFont(True), ScanFont(False, True)
 
 
 class Word:
-    __slots__ = ('text', 'x0', 'y0', 'x1', 'y1', 'confidence', 'line', 'density', 'solid')
+    __slots__ = ('text', 'x0', 'y0', 'x1', 'y1', 'confidence', 'line', 'stroke', 'solid')
 
 
 def read_tsv(output):
@@ -146,8 +150,8 @@ def to_page(words, raster, number, width, height, scale):
     lines = {}
     for word in words:
         lines.setdefault(word.line, []).append(word)
-    measure_density(words, raster)
-    usual = median([word.density for word in words if len(word.text) > 2])
+    measure_strokes(words, raster)
+    usual = min(USUAL_STROKE, median([word.stroke for word in words if len(word.text) > 2 and word.stroke]))
     sizes = []
     unsure = []
     prepared = []
@@ -178,7 +182,7 @@ def to_page(words, raster, number, width, height, scale):
     for line, base, size, groups in sorted(prepared, key=lambda entry: entry[1]):
         # Measured heights wobble; only a clear difference is another size
         size = body if 0.84 * body < size < 1.2 * body else round(size * 2) / 2
-        bold = sum(len(w.text) for w in line if usual and w.density > 1.22 * usual) > 0.7 * sum(len(w.text) for w in line)
+        bold = is_bold(line, usual)
         for index, (parts, sure) in enumerate(groups):
             box = line_box(parts)
             text = ' '.join(word.text for word in parts)
@@ -192,6 +196,11 @@ def to_page(words, raster, number, width, height, scale):
                 around = (box[0] / scale - 1, box[1] / scale - 1, box[2] / scale + 1, box[3] / scale + 1)
                 page.glyphs.append(Glyph(text, *place, CUT, code=around))
     return page, unsure
+
+
+def is_bold(line, usual):
+    strokes = [word.stroke for word in line for _ in word.text if word.stroke and len(word.text) > 1]
+    return bool(strokes) and median(strokes) > THICK * usual
 
 
 def join_unsure(page, unsure, areas, gutter=None):
@@ -257,19 +266,24 @@ def stretch(box, before, after, raster):
     return first, y0, last, y1
 
 
-def measure_density(words, raster):
-    """Share of ink in the middle of each word's box; bold type has more."""
+def measure_strokes(words, raster):
+    """How thick the upright strokes of each word are, as a share of the type size, or 0 for none.
+
+    Bold type has strokes about one and a half times as thick. The share of ink
+    would not do: capitals have more of it as well.
+    """
     width, height, pixels = raster
+    ink = numpy.frombuffer(pixels, numpy.uint8).reshape(height, width) < 128
     for word in words:
-        y0, y1 = max(0, word.y0), min(height, word.y1)
-        x0, x1 = max(0, word.x0), min(width, word.x1)
-        rows = range(y0, y1, 2)
-        ink = sum(pixels[y * width + x0:y * width + x1].translate(INK).count(1) for y in rows)
-        total = len(rows) * max(1, x1 - x0)
-        up, down = bool(ASCENDING.search(word.text)), bool(DESCENDING.search(word.text))
-        filled = 0.66 / ((1.0 if up else 0.66) + (0.3 if down else 0.0))
-        word.density = ink / max(1, total) / filled
-        word.solid = ink > 0.6 * total  # a bullet, whatever character it was taken for
+        part = ink[max(0, word.y0):word.y1, max(0, word.x0):word.x1]
+        word.solid = part.mean() > 0.6 if part.size else False  # a bullet, whatever character it was taken for
+        word.stroke = 0.0
+        size = cap_height(word) / 0.7
+        edges = numpy.diff(numpy.pad(part, ((0, 0), (1, 1))).astype(numpy.int8), axis=1)
+        runs = numpy.nonzero(edges == -1)[1] - numpy.nonzero(edges == 1)[1]
+        runs = runs[runs < 0.3 * size]  # without the strokes across
+        if len(runs) >= 8 and size > 0:
+            word.stroke = float(numpy.median(runs)) / size
 
 
 def find_rules(raster, scale, minimum=40):
