@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 from .model import Auto, Cite, Eq, Link, Note, Pic, Ref, Seq, Text, plain
 from .package import NS, ImportRefused, parse_xml
 from .styles import VAL, W
-from .symbols import from_symbol_font
+from .symbols import from_symbol_font, one_power
 
 B = '{' + NS['b'] + '}'
 
@@ -201,7 +201,7 @@ def eq_field(code, escape):
             from .symbols import math_text
             return math_text(char)
         match = re.compile(
-            r'\\([a-zA-Z]+)((?:\s*\\[a-zA-Z]{2}\s*-?\d*(?![a-zA-Z(])|\s*\\[a-z]c\\?.)*)\s*(?=\()'
+            r'\\([a-zA-Z]+)((?:\s*\\[a-zA-Z]{2}\s*-?\d*(?![a-zA-Z])|\s*\\[a-z]c\\?.)*)\s*(?=\()'
         ).match(text, position)
         if not match:
             position += 2
@@ -235,7 +235,8 @@ def eq_field(code, escape):
             out += piece()
     except (ValueError, IndexError, RecursionError):
         return None
-    return out.strip() if re.search(r'\\(frac|sqrt|int|begin|left|boxed)|[\^_]\{', out) else None
+    out = one_power(out.strip())
+    return out if re.search(r'\\(frac|sqrt|int|begin|left|boxed)|[\^_]\{', out) else None
 
 
 # ------------------------------------------------------------- citations

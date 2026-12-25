@@ -30,7 +30,9 @@ NOT_ACROSS = {'u': (Break, Note, Pic, Drawing, Chart, Box, Link, Cite, Ref),
 CROSS = re.compile(
     r'(?P<word>\b(?:figures?|figs?\.?|tables?|tab\.|equations?|eqs?\.?|eqns?\.?|sections?|sec\.|'
     r'chapters?|चित्र|तालिका|समीकरण))(?P<gap>[\s\u00a0]*)(?P<open>\(?)'
-    r'(?P<number>[A-Z]?\d+(?:[.\-–]\d+)*)(?P<close>\)?)(?![\w%]|[.\-–]\d)', re.I)
+    r'(?P<number>[A-Z]?\d+(?:[.\-–]\d+)*)(?P<close>\)?)'
+    r'(?P<tail>[ \u00a0]*[-–][ \u00a0]*(?P<open2>\(?)(?P<last>[A-Z]?\d+(?:\.\d+)*)(?P<close2>\)?))?'
+    r'(?![\w%]|[.\-–]\d)', re.I)
 CITED = re.compile(r'\[\s*(\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*)\s*\]')
 
 
@@ -520,13 +522,17 @@ class Writer:
             text = node.text
             pieces = []
             for match in re.finditer(f'(?:{CROSS.pattern})|(?:{CITED.pattern})', text, re.I):
+                end = match.end()
+                if match.group('word') is not None and match.group('tail') and \
+                        not match.group('word').lower().rstrip('.').endswith('s'):
+                    end = match.end('close')
                 made = self.typed_reference(match)
                 if made is None:
                     continue
                 if match.start() > at:
                     pieces.append(Text(text=text[at:match.start()], fmt=node.fmt))
                 pieces.append(Styled(made, node.fmt))
-                at = match.end()
+                at = end
                 self.linked += 1
             if not pieces:
                 out.append(node)
@@ -561,18 +567,33 @@ class Writer:
         known = self.numbers.get(kind) or {}
         front = self.escape(word) + '~'
         opened, closed = match.group('open'), match.group('close')
-        # "Sections 1-2" are two sections, "Figure 1-2" is one figure
-        ends = re.split('[-–]', match.group('number'))
-        if low.rstrip('.').endswith('s') and len(ends) == 2 and bool(opened) == bool(closed) and \
-                self.in_order(*ends):
-            labels = [known.get(end) for end in ends]
-            if all(labels):
-                first, last = (f'\\ref{{{label}}}' for label in labels)
-                return f'{front}{opened}{first}--{last}{closed}'
-            if kind == 'heading':
+        plural = low.rstrip('.').endswith('s')
+        # "Sections 1-2" and "Eqs. (3)-(5)" are ranges, "Figure 1-2" is one figure
+        if plural and match.group('tail'):
+            first_num, last_num = match.group('number'), match.group('last')
+            open2, close2 = match.group('open2'), match.group('close2')
+            if (opened, closed) != (open2, close2) or bool(opened) != bool(closed) or \
+                    not self.in_order(first_num, last_num):
                 return None
+            labels = [known.get(first_num), known.get(last_num)]
+            if not all(labels):
+                return None
+            if kind == 'equation' and opened and closed:
+                return f'{front}\\eqref{{{labels[0]}}}--\\eqref{{{labels[1]}}}'
+            first, last = (f'{opened}\\ref{{{label}}}{closed}' for label in labels)
+            return f'{front}{first}--{last}'
+        ends = re.split('[-–]', match.group('number'))
+        if plural and len(ends) > 1:
+            if len(ends) == 2 and bool(opened) == bool(closed) and self.in_order(*ends):
+                labels = [known.get(end) for end in ends]
+                if all(labels):
+                    if kind == 'equation' and opened and closed:
+                        return f'{front}\\eqref{{{labels[0]}}}--\\eqref{{{labels[1]}}}'
+                    first, last = (f'\\ref{{{label}}}' for label in labels)
+                    return f'{front}{opened}{first}--{last}{closed}'
+            return None
         label = known.get(re.sub(r'[-–]', '.', match.group('number')))
-        if not label or bool(opened) != bool(closed) and kind != 'equation':
+        if not label or (opened and not closed and kind != 'equation'):
             return None
         if kind == 'equation' and opened and closed:
             return front + f'\\eqref{{{label}}}'
@@ -1328,10 +1349,12 @@ class Writer:
             out = f'\\begin{{center}}\n{joined}\n\\end{{center}}'
             return lead + out + ('\n' + self.flush_notes(notes) if notes else '')
         line = f'\\caption{short}{{{text}}}{label}'
+        table_notes = []
         if block.kind == 'table' and len(block.content) == 1 and isinstance(block.content[0], Table):
-            table = self.tables.tabular(block.content[0], ctx.but(notes=None), line, block.above)
+            table = self.tables.tabular(block.content[0], ctx.but(notes=table_notes), line, block.above)
             if isinstance(table, InParts) or 'begin{longtable}' in table[:80]:
-                return lead + table + ('\n' + self.flush_notes(notes) if notes else '')
+                all_notes = [*notes, *table_notes] if block.above else [*table_notes, *notes]
+                return lead + table + ('\n' + self.flush_notes(all_notes) if all_notes else '')
             table, _, after = split_after(table)
             body = [table]
         else:
@@ -1341,6 +1364,8 @@ class Writer:
         joined = '\n\n'.join(indent(p) for p in parts if p)
         self.need('float')
         out = (f'\\begin{{{block.kind}}}[H]\n  \\centering\n{joined}\n\\end{{{block.kind}}}')
+        if table_notes:
+            notes = [*notes, *table_notes] if block.above else [*table_notes, *notes]
         after += self.flush_notes(notes) if notes else ''
         return lead + out + ('\n' + after if after else '')
 

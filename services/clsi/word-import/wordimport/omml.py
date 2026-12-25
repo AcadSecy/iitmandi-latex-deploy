@@ -4,7 +4,7 @@ import re
 import unicodedata
 
 from .package import NS, local_name, q
-from .symbols import math_alphabet, math_char, math_text, one_power
+from .symbols import _brace_end, math_alphabet, math_char, math_text, one_power, raised
 
 M = '{' + NS['m'] + '}'
 W = '{' + NS['w'] + '}'
@@ -181,7 +181,7 @@ class Omml:
     def styled(self, text, style, script='roman'):
         command = SCRIPT_COMMANDS.get(script)
         if command in ('mathcal', 'mathbb'):
-            if not all(c.isascii() and c.isupper() or not c.isalpha()
+            if not all(c.isascii() and c.isupper() or not c.isalpha() or raised(c)
                        for c in text):
                 command = 'mathbf' if style in ('b', 'bi') else None
         bold = style in ('b', 'bi')
@@ -200,7 +200,14 @@ class Omml:
                 out.append(r'\text{' + self.text(piece) + '}')
                 continue
             latex = math_text(piece)
-            if letters and command:
+            if latex[:1] in ('^', '_'):
+                if bold:
+                    latex = _bold_scripts(latex)
+            elif command in ('mathcal', 'mathbb') and letters and re.search(r'[\^_]', latex):
+                latex = ''.join(
+                    part if not part or part[0] in '^_' else f'\\{command}{{{part}}}'
+                    for part in re.split(r'([\^_]\{[^{}]*\})', latex))
+            elif letters and command:
                 latex = f'\\{command}{{{latex}}}'
             elif letters and style == 'b':
                 latex = (r'\mathbf{' if piece.isascii() else r'\boldsymbol{') + latex + '}'
@@ -463,6 +470,24 @@ class Omml:
 def _find(element, props, name):
     parent = element.find(M + props)
     return None if parent is None else parent.find(M + name)
+
+
+def _bold_scripts(latex):
+    """Apply bold inside ^{...} / _{...} so TeX keeps each script attached."""
+    out = ''
+    index = 0
+    while index < len(latex):
+        if latex[index] in ('^', '_') and index + 1 < len(latex) and latex[index + 1] == '{':
+            end = _brace_end(latex, index + 1)
+            if end is not None:
+                inner = latex[index + 2:end - 1]
+                font = 'mathbf' if inner.isdigit() else 'boldsymbol'
+                out += f'{latex[index]}{{\\{font}{{{inner}}}}}'
+                index = end
+                continue
+        out += latex[index]
+        index += 1
+    return out
 
 
 def _bracket(latex):

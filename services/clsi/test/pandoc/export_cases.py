@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 READER = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../pandoc/export.lua')
@@ -30,8 +31,8 @@ REFERENCES = r"""
 CASES = []
 
 
-def case(name, body, want, unwanted=None, pre='', cls='article', code=0):
-    CASES.append((name, body, want, unwanted, pre, cls, code))
+def case(name, body, want, unwanted=None, pre='', cls='article', code=0, xml=None):
+    CASES.append((name, body, want, unwanted, pre, cls, code, xml))
 
 
 case('title, author and date', r'\title{My T}\author{A \and B}\date{1 May}\maketitle Hi', r'Hi')
@@ -63,6 +64,7 @@ case(
     r'\begin{equation} a=b \label{e}\end{equation} See \eqref{e}.',
     r'\[\(1\)\]\(#e\)',
     'label',
+    xml=r'w:name="e"',
 )
 case('equation without a number', r'\begin{equation*}a=b\end{equation*}\[c\]', r'a = b\$\$', 'quad')
 case(
@@ -71,6 +73,7 @@ case(
     r'\(1\)[\s\S]*\(2\)[\s\S]*\[1\]\(#a\)\s\[2\]\(#b\)',
 )
 case('align with nonumber', r'\begin{align}a&=b\nonumber\\c&=d\label{b}\end{align}\eqref{b}', r'\[\(1\)\]', 'nonumber')
+case('align with negative row spacing', r'\begin{align}a&=b\\[-2pt]\end{align}', r'\(1\)', r'\(2\)')
 case(
     'align with split inside equation',
     r'\begin{equation}\begin{split}a&=b\\&=c\end{split}\label{s}\end{equation}\eqref{s}',
@@ -134,6 +137,11 @@ case(
     r'\begin{figure}\begin{subfigure}{0.4\textwidth}\includegraphics{logo}\caption{L}\label{l}\end{subfigure}\begin{subfigure}{0.4\textwidth}\includegraphics{logo}\caption{R}\end{subfigure}\caption{Both}\label{b}\end{figure}\ref{b}',
     r'Figure 1: Both[\s\S]*\[1\]',
     'Figure 2',
+)
+case(
+    'subfigure letters',
+    r'\begin{figure}\begin{subfigure}{0.4\textwidth}\includegraphics{logo}\caption{L}\label{l}\end{subfigure}\begin{subfigure}{0.4\textwidth}\includegraphics{logo}\caption{R}\end{subfigure}\caption{Both}\label{b}\end{figure}\ref{l}',
+    r'\\\(a\\\) L[\s\S]*\\\(b\\\) R[\s\S]*1a',
 )
 case(
     'figure star over two columns',
@@ -220,6 +228,7 @@ case(
 )
 case('code listing', r'\begin{lstlisting}[language=Python]' + '\nx = 1 % 2\n' + r'\end{lstlisting}', r'x = 1 % 2')
 case('verb with a per cent sign', r'\verb|a % b| after', r'`a % b` after')
+case('verb star with star delimiter', r'\verb**a % b* after', r'`a.%.b` after')
 case('comments are left out', "a% secret\nb\n% secret\nc", r'ab c|ab\nc', 'secret')
 case('per cent sign in text', r'5\% of it % secret' + '\n', r'5% of it', 'secret')
 case('a comment environment', r'\begin{comment}secret\end{comment}seen', r'seen', 'secret', pre=r'\usepackage{comment}')
@@ -234,12 +243,22 @@ case(
     r'\section{S}\label{s}\begin{figure}\includegraphics{logo}\caption{C}\label{f}\end{figure}\autoref{f}, \cref{s}, \autoref{s}',
     r'\[Figure.1\][\s\S]*\[Section.1\][\s\S]*\[Section.1\]',
 )
+case(
+    'Cref capitalised',
+    r'\section{S}\label{s}\begin{figure}\includegraphics{logo}\caption{C}\label{f}\end{figure}\Cref{f}, \Cref{s}',
+    r'\[Figure.1\][\s\S]*\[Section.1\]',
+)
 case('a reference that does not exist', r'See \ref{nothing} end', r'See[\s\S]*end')
 case(
     'references typed by hand',
     r'As in \cite{a} and \cite{b,a}.\begin{thebibliography}{9}\bibitem{a}Alpha\bibitem{b}Beta\end{thebibliography}',
     r'\\\[1\\\] and \\\[2, 1\\\][\s\S]*# References[\s\S]*1\.\s+Alpha[\s\S]*2\.\s+Beta',
     r'\*\*a',
+)
+case(
+    'hand-typed citation with page',
+    r'As in \cite[p.~5]{a}.\begin{thebibliography}{9}\bibitem{a}Alpha\end{thebibliography}',
+    r'\\\[1, p\.(?:\\ |\s)5\\\]',
 )
 case(
     'references by number',
@@ -417,6 +436,7 @@ case(
     pre=r'\usepackage{minted}',
 )
 case('inline code with lstinline', r'\lstinline!z % q! after', r'z % q[\s\S]*after')
+case('inline code with options', r'\lstinline[language=Python]=z % q= after', r'z % q[\s\S]*after')
 case(
     'Greek and symbols in text',
     r'\textalpha{} \texttimes{} \textmu{} \euro{} \copyright{} \dots',
@@ -461,7 +481,7 @@ def convert(folder, output, extra=()):
 
 
 def check(entry):
-    name, body, want, unwanted, pre, cls, code = entry
+    name, body, want, unwanted, pre, cls, code, xml = entry
     with tempfile.TemporaryDirectory(dir=WORK) as folder:
         for file in ('logo.png', 'plot.pdf', 'refs.bib'):
             shutil.copy(os.path.join(WORK, file), folder)
@@ -485,6 +505,11 @@ def check(entry):
             return name, 'missing /%s/ in: %s' % (want, text[:600])
         if unwanted and re.search(unwanted, text):
             return name, 'unwanted /%s/ in: %s' % (unwanted, text[:600])
+        if xml:
+            with zipfile.ZipFile(os.path.join(folder, 'out.docx')) as zf:
+                doc_xml = zf.read('word/document.xml').decode('utf-8')
+            if not re.search(xml, doc_xml):
+                return name, 'missing XML /%s/' % xml
         if not code:
             for output, extra in (
                 ('out.html', ['--mathml', '--standalone']),

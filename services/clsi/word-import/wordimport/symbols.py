@@ -202,6 +202,18 @@ def raised(char):
     return None
 
 
+def _join_math(parts):
+    """Join TeX pieces, adding a space where a command would run into a letter."""
+    out = ''
+    for part in parts:
+        if out and part[:1].isalpha():
+            match = re.search(r'\\[A-Za-z]+$', out)
+            if match and not _escaped(out, match.start()):
+                out += ' '
+        out += part
+    return out
+
+
 def math_char(char):
     """LaTeX for one character in maths. A command ends without a space."""
     if char.isascii() and char.isalnum():
@@ -220,7 +232,7 @@ def math_char(char):
     small = raised(char)
     if small:
         inner = [math_char(c) for c in small[1]]
-        return None if None in inner else small[0] + '{' + ''.join(inner) + '}'
+        return None if None in inner else small[0] + '{' + _join_math(inner) + '}'
     if char.isascii():
         return char
     if unicodedata.combining(char):
@@ -229,14 +241,196 @@ def math_char(char):
         return r'\ '
     decomposed = unicodedata.normalize('NFKC', char)
     if decomposed != char and all(c.isascii() or c in MATH for c in decomposed):
-        return ''.join(math_char(c) for c in decomposed)
+        return _join_math([math_char(c) for c in decomposed])
     return None
 
 
+def _brace_end(text, start):
+    """Index right after the '}' matching text[start] == '{', or None."""
+    depth = 0
+    index = start
+    while index < len(text):
+        char = text[index]
+        if char == '\\':
+            index += 2
+            continue
+        if char == '{':
+            depth += 1
+        elif char == '}':
+            depth -= 1
+            if depth == 0:
+                return index + 1
+        index += 1
+    return None
+
+
+def _escaped(text, index):
+    backslashes = 0
+    at = index - 1
+    while at >= 0 and text[at] == '\\':
+        backslashes += 1
+        at -= 1
+    return backslashes % 2 == 1
+
+
+def _atom_start(text):
+    """Start index of the last TeX atom at the end of text, or None."""
+    end = len(text)
+    if end == 0:
+        return None
+    if text[end - 1] == '}':
+        depth = 0
+        at = end - 1
+        while at >= 0:
+            if text[at] == '}' and not _escaped(text, at):
+                depth += 1
+            elif text[at] == '{' and not _escaped(text, at):
+                depth -= 1
+                if depth == 0:
+                    start = at
+                    # Include optional second group/bracket and leading command
+                    while start > 0 and text[start - 1] == '}' and not _escaped(text, start - 1):
+                        inner = _atom_start(text[:start])
+                        if inner is None or not text[inner:].startswith('\\'):
+                            break
+                        start = inner
+                    if start > 0 and text[start - 1] == ']' and not _escaped(text, start - 1):
+                        bracket = text.rfind('[', 0, start - 1)
+                        if bracket >= 0 and re.search(r'\\[A-Za-z]+$', text[:bracket]):
+                            start = bracket
+                    cmd = re.search(r'\\[A-Za-z]+$', text[:start])
+                    return cmd.start() if cmd else start
+            at -= 1
+        return None
+    right = re.search(r'\\right(?:\.|\\[A-Za-z]+|\\.|[^\s])$', text)
+    if right:
+        depth = 1
+        at = right.start()
+        while at > 0 and depth:
+            matches = list(re.finditer(r'\\(?:left|right)(?![A-Za-z])', text[:at]))
+            if not matches:
+                return None
+            last = matches[-1]
+            depth += 1 if last.group() == r'\right' else -1
+            at = last.start()
+            if depth == 0:
+                return at
+        return None
+    if text[end - 1] in '+-=<>([,;:*/| \t\n':
+        return None
+    cmd = re.search(r'\\[A-Za-z]+$', text)
+    if cmd and not _escaped(text, cmd.start()):
+        return cmd.start()
+    return end - 1
+
+
+def _read_script(text, index):
+    """(kind, content, next_index) for ^, _ or ' at index."""
+    char = text[index]
+    if char == "'":
+        end = index
+        while end < len(text) and text[end] == "'":
+            end += 1
+        return "'", text[index:end], end
+    index += 1
+    if index >= len(text):
+        return char, '', index
+    if text[index] == '{':
+        end = _brace_end(text, index)
+        if end is None:
+            return None
+        return char, text[index + 1:end - 1], end
+    if text[index] == '\\':
+        match = re.match(r'\\[A-Za-z]+|\\.', text[index:])
+        if match:
+            return char, match.group(), index + match.end()
+    return char, text[index], index + 1
+
+
 def one_power(latex):
-    """x^{-1} for x^{-}^{1}: TeX takes only one power and one index."""
-    return re.sub(r'([\^_])\{[^{}]*\}(?:\1\{[^{}]*\})+',
-                  lambda m: m.group(1) + '{' + ''.join(re.findall(r'\{([^{}]*)\}', m.group())) + '}', latex)
+    """Keep at most one power and one index per atom, and avoid prime clashes."""
+    out = ''
+    index = 0
+    length = len(latex)
+    while index < length:
+        if latex[index] == '\\':
+            skip = re.match(r'\\(?:text|operatorname|mbox)\{', latex[index:])
+            if skip:
+                end = _brace_end(latex, index + skip.end() - 1)
+                if end is not None:
+                    out += latex[index:end]
+                    index = end
+                    continue
+            match = re.match(r'\\[A-Za-z]+|\\.', latex[index:])
+            piece = match.group() if match else latex[index]
+            out += piece
+            index += len(piece)
+            continue
+        if latex[index] not in "^_'":
+            out += latex[index]
+            index += 1
+            continue
+        start = index
+        scripts = []
+        scan = index
+        while scan < length:
+            gap = scan
+            while gap < length and latex[gap] == ' ':
+                gap += 1
+            if gap >= length or latex[gap] not in "^_'":
+                break
+            item = _read_script(latex, gap)
+            if item is None:
+                break
+            scripts.append((item[0], item[1]))
+            scan = item[2]
+        if not scripts:
+            out += latex[start]
+            index = start + 1
+            continue
+        sups = [c for k, c in scripts if k == '^']
+        subs = [c for k, c in scripts if k == '_']
+        primes = [c for k, c in scripts if k == "'"]
+        if len(sups) <= 1 and len(subs) <= 1 and not (sups and primes):
+            out += latex[start:scan]
+            index = scan
+            continue
+        # Group scripts so each phase has at most one _ and either one ^ or primes
+        sub_text = _join_math(subs)
+        phases = []
+        for kind, content in scripts:
+            if kind == '_':
+                continue
+            if not phases or phases[-1][0] != kind:
+                phases.append([kind, [content]])
+            else:
+                phases[-1][1].append(content)
+        first_kind = scripts[0][0]
+        if not phases:
+            out += '_{' + sub_text + '}'
+        else:
+            head_kind, head_parts = phases[0]
+            head = (''.join(head_parts) if head_kind == "'"
+                    else '^{' + _join_math(head_parts) + '}')
+            sub_piece = '_{' + sub_text + '}' if sub_text else ''
+            if len(phases) == 1:
+                out += (sub_piece + head) if first_kind == '_' else (head + sub_piece)
+            else:
+                atom = _atom_start(out)
+                if atom is None:
+                    out += (sub_piece + head) if first_kind == '_' else (head + sub_piece)
+                    for kind, parts in phases[1:]:
+                        out += ''.join(parts) if kind == "'" else '^{' + _join_math(parts) + '}'
+                else:
+                    combined = (out[atom:]
+                                + ((sub_piece + head) if first_kind == '_' else (head + sub_piece)))
+                    for kind, parts in phases[1:]:
+                        tail = (''.join(parts) if kind == "'"
+                                else '^{' + _join_math(parts) + '}')
+                        combined = '{' + combined + '}' + tail
+                    out = out[:atom] + combined
+        index = scan
+    return out
 
 
 def math_text(text):

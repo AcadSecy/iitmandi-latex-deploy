@@ -40,6 +40,7 @@ from wordimport.krutidev import to_unicode  # noqa: E402
 from wordimport.metafile import SlotTable, wmf_to_pdf  # noqa: E402
 from wordimport.omml import Omml  # noqa: E402
 from wordimport.package import NS, Package  # noqa: E402
+from wordimport.symbols import math_char, one_power  # noqa: E402
 from wordimport.text import Escaper  # noqa: E402
 
 CONVERT = os.path.join(os.path.dirname(HERE), 'convert.py')
@@ -271,11 +272,14 @@ class Content(Case):
 
     def test_raised_and_lowered_letters(self):
         tex = self.text(p('The product βᵀx, 5ᵗʰ, Tₘₐₓ, nᵝ and H₂O, m⁻¹ in '),
-                        p(math(mr('βᵀx⁻¹+a₁₂'))))
+                        p(math(mr('βᵀx⁻¹+a₁₂')), ' ', math(mr('xᵝᵀ')), ' ',
+                          math(mr('xᵝᵗ')), ' ', math(mr('xᵦᵢ'))))
         for piece in (r'$\beta$\textsuperscript{T}x', r'5\textsuperscript{t}\textsuperscript{h}',
                       r'n\textsuperscript{$\beta$}', r'H\textsubscript{2}O',
-                      r'\beta^{T}x^{-1}+a_{12}'):
+                      r'\beta^{T}x^{-1}+a_{12}',
+                      r'x^{\beta T}', r'x^{\beta t}', r'x_{\beta i}'):
             self.assertIn(piece, tex)
+        self.assertEqual(math_char('㎛'), r'\mu m')
 
     def test_ranges_of_sections_and_figures(self):
         def heads(*names):
@@ -293,6 +297,128 @@ class Content(Case):
         tex = self.text(*figures, p('See Figures 1–3 and Figures 3–1.'), media={'one': ('media/image.png', png(9, 9, (1, 2, 3)))})
         ends = [re.search(r'\{Name %d\}\s*\\label\{([^}]+)\}' % n, tex).group(1) for n in (1, 3)]
         self.assertIn('Figures~\\ref{%s}--\\ref{%s} and Figures 3--1' % tuple(ends), tex)
+
+    def test_interleaved_and_prime_scripts_in_math(self):
+        tex = self.text(
+            p('In ', math(mr('x⁻₁²')), ' ', math(mr('a₁ˣ₂')), ' ', math(mr("f'²")), ' ', math(mr('f²′')),
+              ' ', math(sup('x', '2'), mr('′')), ' ', math(sup('f', "'"), mr('²'))))
+        for piece in (r'$x^{-2}_{1}$', r'$a_{12}^{x}$', r"${f'}^{2}$", r"${f^{2}}'$", r"${x^{2}}'$"):
+            self.assertIn(piece, tex)
+        self.assertEqual(one_power(r'x^{\mathrm{a}}^{\mathrm{b}}'), r'x^{\mathrm{a}\mathrm{b}}')
+        self.assertEqual(one_power(r"\left(\left(a\right)\right)^{2}'"), r"{\left(\left(a\right)\right)^{2}}'")
+        self.assertEqual(one_power(r"\text{user's}^{2}"), r"\text{user's}^{2}")
+
+    def test_bold_and_script_raised_letters_in_math(self):
+        tex = self.text(
+            p('In ', math(mr('x⁻¹', '<m:sty m:val="b"/>')), ' ',
+              math(mr('x⁻₁²', '<m:sty m:val="b"/>')), ' ',
+              math(mr('a₁₂', '<m:sty m:val="b"/>')), ' ',
+              math(mr('25℃', '<m:sty m:val="b"/>')), ' ',
+              math(mr('AᵀB', '<m:scr m:val="script"/>')), ' ',
+              math(mr('Rⁿ', '<m:scr m:val="double-struck"/>')), ' ',
+              math(mr('ᵀ', '<m:sty m:val="b"/>'))))
+        for piece in (r'$\mathbf{x}^{\boldsymbol{-}\mathbf{1}}$',
+                      r'$\mathbf{x}^{\boldsymbol{-}\mathbf{2}}_{\mathbf{1}}$',
+                      r'$\mathbf{a}_{\mathbf{12}}$',
+                      r'$\mathbf{25}^{\boldsymbol{\circ}}\mathrm{C}$',
+                      r'$\mathcal{A}^{T}\mathcal{B}$',
+                      r'$\mathbb{R}^{n}$',
+                      r'$^{\boldsymbol{T}}$'):
+            self.assertIn(piece, tex)
+
+    def test_plural_ranges_do_not_collapse_to_dotted_refs(self):
+        levels = [level(0, 'decimal', '%1', 0, 'Heading1'),
+                  level(1, 'decimal', '%1.%2', 0, 'Heading2'),
+                  level(2, 'decimal', '%1.%2.%3', 0, 'Heading3')]
+        in_list = '<w:numPr><w:numId w:val="1"/></w:numPr>'
+        numbered = {'parts': {'numbering': numbering(levels), 'styles': styles(heading=in_list)}}
+        body = (
+            p('One', style='Heading1') + p('Sub', style='Heading2') + p('Subsub', style='Heading3')
+            + p('Two', style='Heading1') + p('TwoSub', style='Heading2')
+            + p(picture('f1'), props=CENTER) + caption('Figure', '1.1', 'Fig one')
+            + p(picture('f2'), props=CENTER) + caption('Figure', '1.2', 'Fig two')
+            + caption('Table', '1.1', 'Tab one') + table([['a'], ['1']], [2000])
+            + caption('Table', '1.2', 'Tab two') + table([['b'], ['2']], [2000])
+            + p(math_para('a=1'), '\t(1.1)') + p(math_para('b=2'), '\t(1.2)')
+            + p('Figures 1–2, Figs. 1-2, Tables 1–2, Eqs. 1–2, Equations 1-2, '
+                'Sections 2-1, Sections 1-1, Sections 1-1-1, Figure 1-2.')
+        )
+        tex = self.text(body, media={'f1': ('media/f1.png', png(9, 9, (1, 2, 3))),
+                                     'f2': ('media/f2.png', png(9, 9, (4, 5, 6)))}, **numbered)
+        fig12 = re.search(r'\{Fig two\}\s*\\label\{([^}]+)\}', tex).group(1)
+        self.assertIn(
+            f'Figures 1--2, Figs. 1-2, Tables 1--2, Eqs. 1--2, Equations 1-2, '
+            f'Sections 2-1, Sections 1-1, Sections 1-1-1, Figure~\\ref{{{fig12}}}.', tex)
+
+    def test_paren_spaced_and_parenthesized_cross_refs(self):
+        levels = [level(0, 'decimal', '%1', 0, 'Heading1')]
+        in_list = '<w:numPr><w:numId w:val="1"/></w:numPr>'
+        numbered = {'parts': {'numbering': numbering(levels), 'styles': styles(heading=in_list)}}
+        body = (
+            p('First', style='Heading1') + p('Second', style='Heading1')
+            + ''.join(p(math_para(f'x={n}'), f'\t({n})') for n in range(1, 6))
+            + p(picture('f1'), props=CENTER) + caption('Figure', '1', 'Plot one')
+            + p(picture('f2'), props=CENTER) + caption('Figure', '2', 'Plot two')
+            + p('Eqs. (3)-(5), Eqs. (3)–(5), Eqs. (1-2), Eqs. (3)-(9), '
+                'Sections 1 – 2, Section 1 - 2, (see Fig. 2).')
+        )
+        tex = self.text(body, media={'f1': ('media/f1.png', png(9, 9, (1, 2, 3))),
+                                     'f2': ('media/f2.png', png(9, 9, (4, 5, 6)))}, **numbered)
+        first = re.search(r'\{First\}\s*\\label\{([^}]+)\}', tex).group(1)
+        second = re.search(r'\{Second\}\s*\\label\{([^}]+)\}', tex).group(1)
+        fig2 = re.search(r'\{Plot two\}\s*\\label\{([^}]+)\}', tex).group(1)
+        self.assertIn(
+            f'Eqs.~\\eqref{{eq:3}}--\\eqref{{eq:5}}, Eqs.~\\eqref{{eq:3}}--\\eqref{{eq:5}}, '
+            f'Eqs.~\\eqref{{eq:1}}--\\eqref{{eq:2}}, Eqs. (3)-(9), '
+            f'Sections~\\ref{{{first}}}--\\ref{{{second}}}, Section~\\ref{{{first}}} - 2, '
+            f'(see Fig.~\\ref{{{fig2}}}).', tex)
+
+    def test_combining_accents_in_text(self):
+        tex = self.text(p('x̄ X̄ θ̂ σ̂ α̃ v⃗ p̂ i̇ काँप'))
+        self.assertEqual(self.engine, 'lualatex')
+        for piece in (r'\={x}', r'\={X}', r'$\hat{\theta}$', r'$\hat{\sigma}$',
+                      r'$\tilde{\alpha}$', r'$\vec{v}$', r'\^{p}', r'\.{\i}', 'काँप'):
+            self.assertIn(piece, tex)
+
+    def test_table_caption_and_cell_footnotes_stay_paired(self):
+        above = self.text(
+            p(r('Table 1: Above'), note(1), style='Caption'),
+            table([[p('A', note(2)), 'B']], [3000, 3000]),
+            notes={1: 'Caption note.', 2: 'Cell note.'})
+        self.assertIn('\\addtocounter{footnote}{-2}%\n'
+                      '\\stepcounter{footnote}\\footnotetext{Caption note.}%\n'
+                      '\\stepcounter{footnote}\\footnotetext{Cell note.}', above)
+        below = self.text(
+            table([[p('A', note(2)), 'B']], [3000, 3000]),
+            p(r('Table 1: Below'), note(1), style='Caption'),
+            notes={1: 'Caption note.', 2: 'Cell note.'})
+        self.assertIn('\\addtocounter{footnote}{-2}%\n'
+                      '\\stepcounter{footnote}\\footnotetext{Cell note.}%\n'
+                      '\\stepcounter{footnote}\\footnotetext{Caption note.}', below)
+
+    def test_eq_field_super_and_sub_scripts(self):
+        tex = self.text(
+            p('In ', field(r'EQ \s\up 4(2)', '2'), ' ',
+              field(r'EQ \s\do 2(i)', 'i'), ' ',
+              field(r'EQ \s\up8(n)', 'n'), ' ',
+              field(r'EQ x\s\up 2(2)', 'x2'), ' ',
+              field(r'EQ \s\up 4(a)\s\up 4(b)', 'ab'), ' ',
+              field(r'EQ \a\al(x,y)', 'xy')))
+        for piece in (r'$^{2}$', r'$_{i}$', r'$^{n}$', r'$x^{2}$', r'$^{ab}$',
+                      r'\begin{matrix}x \\ y\end{matrix}'):
+            self.assertIn(piece, tex)
+
+    def test_deep_enumerate_keeps_default_labels(self):
+        deep = [level(n, ['decimal', 'lowerLetter', 'lowerRoman', 'upperLetter', 'decimal'][n],
+                      f'%{n + 1}.') for n in range(5)]
+        self.project(*(item(f'L{n}', 1, n) for n in range(5)),
+                     parts={'numbering': numbering(deep), 'styles': styles()})
+        preamble = self.files['main.tex'].split('\\begin{document}')[0]
+        for line in (r'\setlist[enumerate,1]{label=\arabic*.}',
+                     r'\setlist[enumerate,2]{label=(\alph*)}',
+                     r'\setlist[enumerate,3]{label=\roman*.}',
+                     r'\setlist[enumerate,4]{label=\Alph*.}'):
+            self.assertIn(line, preamble)
 
     def test_hindi_and_latin_together(self):
         tex = self.text(p('नमस्ते duniya १२३ ', r('मोटा', '<w:b/>')))

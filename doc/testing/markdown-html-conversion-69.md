@@ -36,6 +36,80 @@ warning that remains nonfatal. Existing controller tests cover 422 propagation;
 a bounded local HTTP experiment additionally verified the safe missing-root
 response. The archive unit fixture now supplies its required upload-size setting.
 
+## Field by field
+
+`services/clsi/test/pandoc/export-fields.py` builds one LaTeX project that covers
+common student elements. It exports the project as Word, HTML and Markdown using
+the same Pandoc commands as `ConversionManager.js`, reusing `export_cases.py`
+for the Word run, the reference file and the picture.
+
+The script reads each export back with Python's standard library only:
+
+- Word (`.docx`) is read as OOXML inside the ZIP archive.
+- HTML (`.html`) is read with `html.parser`.
+- Markdown (`.md`) is read as text.
+
+It prints one Markdown table with columns `Field`, `Word`, `HTML` and
+`Markdown`. Code judges every cell as `kept`, `changed: ...` or `lost`.
+
+Run it inside the compile image with the same sandbox limits that
+`.github/workflows/pi-image.yml` uses for `export_cases.py`. Set `BASE` to the
+compile image name first:
+
+```bash
+docker run --rm --entrypoint python3 --user www-data --network none --read-only \
+  --tmpfs /tmp:rw,exec,nosuid,nodev,size=512m \
+  --tmpfs /var/lib/overleaf/tmp:rw,exec,nosuid,nodev,size=512m \
+  --cap-drop ALL --security-opt no-new-privileges \
+  --security-opt "seccomp=$PWD/services/clsi/seccomp/clsi-profile.json" \
+  -v "$PWD/services/clsi:/clsi:ro" "$BASE" \
+  /clsi/test/pandoc/export-fields.py
+```
+
+### Results
+
+25 December 2026, in the compile image of build `56823a6420`:
+
+| Field | Word | HTML | Markdown |
+| --- | --- | --- | --- |
+| Title | kept | kept | changed: in YAML front matter only |
+| Author | kept | kept | changed: in YAML front matter only |
+| Abstract | kept | kept | changed: in YAML front matter only |
+| Sections (numbers and labels) | kept | kept | changed: explicit labels dropped |
+| Cross-reference to section | kept | kept | changed: target id missing |
+| Cross-reference to figure | kept | kept | kept |
+| Cross-reference to table | kept | kept | kept |
+| Cross-reference to equation | kept | kept | changed: target id missing |
+| Inline formula | kept | kept | kept |
+| Display formula | kept | kept | kept |
+| Numbered equation | kept | kept | kept |
+| Aligned equations | changed: literal & alignment marker in math text | kept | kept |
+| Matrix | kept | kept | kept |
+| Theorem and proof | kept | kept | changed: raw HTML <div> wrapper |
+| Footnote | kept | kept | kept |
+| Nested list | kept | kept | kept |
+| Description list | kept | kept | changed: plain lines, list structure dropped |
+| Table caption | kept | kept | changed: raw HTML <caption> |
+| Table merged cells | kept | kept | changed: raw HTML table keeps spans |
+| Table booktabs lines | changed: header rule only via Table style; top and bottom rules dropped | changed: CSS rules, not booktabs weights | changed: raw HTML table, booktabs rules dropped |
+| Figure caption and picture | kept | kept | changed: raw HTML <figure> |
+| Subfigures | kept | kept | changed: raw HTML <figure> |
+| TikZ drawing | changed: rasterised to PNG | changed: rasterised to PNG | changed: rasterised to PNG |
+| Code listing | kept | kept | kept |
+| Verbatim | kept | kept | kept |
+| Quotation | kept | kept | kept |
+| Bold | kept | kept | kept |
+| Italic | kept | kept | kept |
+| Small caps | kept | kept | changed: raw HTML <span> |
+| Colours | changed: colour dropped | kept | changed: raw HTML <span> |
+| Link (\href) | kept | kept | kept |
+| URL (\url) | kept | kept | kept |
+| Citations (.bib) | kept | kept | kept |
+| List of references | kept | kept | kept |
+| Appendix | kept | kept | kept |
+| Hindi text | kept | kept | kept |
+| Special characters | kept | kept | kept |
+
 ## Validation limits
 
 Local converter execution used an explicitly bounded, offline fallback image

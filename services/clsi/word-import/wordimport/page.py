@@ -466,6 +466,10 @@ class PageSettings:
             out.append(r'''\setlistdepth{9}
 \renewlist{enumerate}{enumerate}{9}
 \setlist[enumerate]{label=\arabic*.}
+\setlist[enumerate,1]{label=\arabic*.}
+\setlist[enumerate,2]{label=(\alph*)}
+\setlist[enumerate,3]{label=\roman*.}
+\setlist[enumerate,4]{label=\Alph*.}
 \renewlist{itemize}{itemize}{9}
 \setlist[itemize]{label=\textbullet}''')
         if 'missing' in needs:
