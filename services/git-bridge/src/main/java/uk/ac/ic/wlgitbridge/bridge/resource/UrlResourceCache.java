@@ -50,7 +50,7 @@ public class UrlResourceCache implements ResourceCache {
       contents = fetch(projectName, url, path, maxFileSize);
       fetchedUrls.put(url, contents);
     } else {
-      Log.debug("Found (" + projectName + "): " + url);
+      Log.debug("Found (" + projectName + "): " + getCacheKeyFromUrl(url));
       Log.debug("At (" + projectName + "): " + path);
       contents = fetchedUrls.get(url);
       if (contents == null) {
@@ -62,7 +62,7 @@ public class UrlResourceCache implements ResourceCache {
                   + " was not in the current commit, "
                   + "or the git tree, yet path was not null. "
                   + "File url is: "
-                  + url);
+                  + getCacheKeyFromUrl(url));
           contents = fetch(projectName, url, path, maxFileSize);
         } else {
           contents = rawFile.getContents();
@@ -76,7 +76,7 @@ public class UrlResourceCache implements ResourceCache {
       String projectName, final String url, String path, Optional<Long> maxFileSize)
       throws FailedConnectionException, SizeLimitExceededException {
     byte[] contents;
-    Log.debug("GET -> " + url);
+    Log.debug("GET -> " + getCacheKeyFromUrl(url));
     try {
       contents =
           http.get(
@@ -106,7 +106,7 @@ public class UrlResourceCache implements ResourceCache {
           "ExecutionException when fetching project: "
               + projectName
               + ", url: "
-              + url
+              + getCacheKeyFromUrl(url)
               + ", path: "
               + path,
           e);

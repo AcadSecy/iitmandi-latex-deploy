@@ -638,7 +638,7 @@ block content
 								|
 								| command it shows and run it in a terminal.
 							li
-								| When git asks for a password, paste the token. Your sign-in password does not work here. A token works for one year; after that, generate a new one.
+								| If git asks for a username, enter #[code git]. When git asks for a password, paste the token. Your sign-in password does not work here. Never put the token in the username field.
 							li
 								| Before you start, open a terminal in the project's folder and run
 								|
@@ -651,8 +651,30 @@ block content
 										| git add .
 										| git commit -m "What I changed"
 										| git push
-						p
-							| If you can only view or review a project, you can pull from it but not push.
+						ul
+							li
+								| A token works for one year, and you can keep up to 10 tokens. Delete an old or leaked token in your account settings.
+							li
+								| If you can only view or review a project, you can pull from it but not push.
+							li
+								| If someone changed the project in #{settings.appName} after your last pull,
+								|
+								code git push
+								|
+								| is rejected. Run
+								|
+								code git pull
+								| , fix any conflict lines, commit, and push again.
+							li
+								| Each file may be at most 50 MB. Git LFS is not supported.
+							if hasStorageQuota
+								li
+									| Files you push count towards the project owner's
+									|
+									a(href='#storage') storage space
+									| . A push that goes past the limit is rejected.
+							li
+								| A project cannot contain a folder named #[code .git]. If a file name has characters #{settings.appName} does not allow, the push is rejected and suggests a new name.
 
 					h2.h3#browsers Browsers
 					p

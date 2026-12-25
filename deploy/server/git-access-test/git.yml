@@ -1,0 +1,25 @@
+# What ../git-access.yml adds on the server, under names of this test's own
+services:
+  sharelatex:
+    extends:
+      file: ../git-access.yml
+      service: sharelatex
+    networks:
+      default:
+
+  git:
+    extends:
+      file: ../git-access.yml
+      service: git
+    container_name: !reset null
+    volumes: !override
+      - git:/data/git-bridge
+
+volumes:
+  git:
+
+networks:
+  git:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated

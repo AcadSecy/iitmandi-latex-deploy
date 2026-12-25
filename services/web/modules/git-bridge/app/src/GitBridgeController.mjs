@@ -13,7 +13,9 @@ import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
 import GitBridgeHandler from './GitBridgeHandler.mjs'
 
 const PROJECT_HISTORY = settings.apis.project_history.url
-const V1_HISTORY = settings.apis.v1_history.url
+// The address of the history service as git-bridge reaches it
+const V1_HISTORY =
+  settings.apis.v1_history.urlForGitBridge || settings.apis.v1_history.url
 
 /*
   Entrypoint (GET): /api/v0/docs/:project_id

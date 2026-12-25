@@ -20,6 +20,7 @@ public class ForbiddenException extends SnapshotAPIException {
 
   @Override
   public List<String> getDescriptionLines() {
-    return Arrays.asList(getMessage());
+    return Arrays.asList(
+        "You can pull from this project but not push to it. Ask its owner to let you edit it.");
   }
 }

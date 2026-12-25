@@ -245,6 +245,27 @@ describe('help.pug', () => {
     expect(fallbackHtml).toContain('Every compile has a time limit.')
   })
 
+  it('shows the Git section with limits and troubleshooting only when Git is on', () => {
+    const offHtml = renderHelp({ enableGitBridge: false })
+    expect(offHtml).not.toContain('id="git"')
+    expect(offHtml).not.toContain('Git LFS is not supported')
+
+    const gitOnly = renderHelp({ enableGitBridge: true })
+    expect(gitOnly).toContain('id="git"')
+    expect(gitOnly).toContain('enter <code>git</code>')
+    expect(gitOnly).toContain('up to 10 tokens')
+    expect(gitOnly).toContain('50 MB')
+    expect(gitOnly).toContain('Git LFS is not supported')
+    expect(gitOnly).toContain('<code>.git</code>')
+    expect(gitOnly).not.toContain('storage space</a>')
+
+    const gitWithQuota = renderHelp({
+      enableGitBridge: true,
+      storageQuota: { defaultMB: 500, maxMB: 500 },
+    })
+    expect(gitWithQuota).toContain('storage space</a>')
+  })
+
   it('hides the handwriting section when handwriting is off and shows it when enabled', () => {
     const offHtml = renderHelp({ handwriting: { enabled: false } })
     expect(offHtml).not.toContain('id="handwriting"')

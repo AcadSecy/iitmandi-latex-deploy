@@ -13,6 +13,7 @@ import DocumentUpdaterHandler from '../../../../app/src/Features/DocumentUpdater
 import ProjectEntityHandler from '../../../../app/src/Features/Project/ProjectEntityHandler.mjs'
 import SafePath from '../../../../app/src/Features/Project/SafePath.mjs'
 import UpdateMerger from '../../../../app/src/Features/ThirdPartyDataStore/UpdateMerger.mjs'
+import StorageQuotaController from '../../../storage-quota/app/src/StorageQuotaController.mjs'
 
 const PROJECT_HISTORY = settings.apis.project_history.url
 
@@ -111,9 +112,21 @@ async function downloadFiles(update, folder) {
       // a document is stored with \n at the end of its lines
       hashes.push(gitHash(text.replace(/\r\n?/g, '\n')))
     }
-    downloads.set(name, { fsPath, hashes })
+    downloads.set(name, { fsPath, hashes, bytes: content.length })
   }
   return downloads
+}
+
+// How much more a push puts into the project: the whole size of a file, as
+// for an upload, less the old text of a document where the history gives it.
+function addedBytes(downloads, before) {
+  let bytes = 0
+  for (const [name, download] of downloads) {
+    const text = before.files?.[name]?.data?.content
+    const had = text == null ? 0 : Buffer.byteLength(text)
+    bytes += Math.max(0, download.bytes - had)
+  }
+  return bytes
 }
 
 // Whether the project holds something that the push doesn't: what other
@@ -165,6 +178,22 @@ async function pushUpdate(projectId, update, postbackUrl, userId, baseVersion) {
     await fsPromises.mkdir(downloadFolder, { recursive: true })
     const before = await getSnapshot(projectId, baseVersion)
     const downloads = await downloadFiles(update, downloadFolder)
+
+    const added = addedBytes(downloads, before)
+    if (
+      added > 0 &&
+      (await StorageQuotaController.projectWouldExceed(projectId, added))
+    ) {
+      await postback(postbackUrl, {
+        code: 'invalidProject',
+        errors: [
+          'There is not enough storage space left for this push.',
+          'The project owner can free some by deleting files or projects,',
+          'or ask an administrator for more.',
+        ],
+      })
+      return
+    }
 
     await applyUpdate({
       projectId, update, userId, baseVersion, before, downloads
@@ -308,7 +337,7 @@ Error (not used): { code: "outOfDate" }
   It can be used when the snapshot was accepted initially, 
   but later processing discovered the base version was outdated.
 
-Error (not used): 
+Error: no storage space left. The lines are shown to the person who pushed.
 {
   code: "invalidProject",
   errors: [

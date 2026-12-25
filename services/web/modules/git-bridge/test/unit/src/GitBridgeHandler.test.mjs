@@ -112,6 +112,16 @@ describe('GitBridgeHandler.pushUpdate', function () {
       path.join(APP, 'Features/ThirdPartyDataStore/UpdateMerger.mjs'),
       () => ({ default: { promises: ctx.UpdateMerger } })
     )
+    ctx.projectWouldExceed = vi.fn(async () => false)
+    vi.doMock(
+      path.join(
+        import.meta.dirname,
+        '../../../../storage-quota/app/src/StorageQuotaController.mjs'
+      ),
+      () => ({
+        default: { projectWouldExceed: ctx.projectWouldExceed },
+      })
+    )
     ctx.handler = (await import(modulePath)).default
     ctx.push = files =>
       ctx.handler.pushUpdate(
@@ -355,5 +365,59 @@ describe('GitBridgeHandler.pushUpdate', function () {
     ])
     expect(ctx.versionCalls).to.equal(2)
     expect(ctx.snapshotCalls).to.equal(2)
+  })
+
+  it('refuses a push that would exceed the owner storage quota before changing anything', async function (ctx) {
+    ctx.projectWouldExceed.mockResolvedValueOnce(true)
+    await ctx.push({ 'main.tex': 'Main two', 'new.tex': 'New file' })
+    expect(ctx.projectWouldExceed).toHaveBeenCalledExactlyOnceWith(
+      'p1',
+      Buffer.byteLength('Main two') + Buffer.byteLength('New file')
+    )
+    expect(ctx.UpdateMerger.deleteUpdate).not.toHaveBeenCalled()
+    expect(ctx.UpdateMerger.mergeUpdate).not.toHaveBeenCalled()
+    expect(ctx.project).to.deep.equal({
+      'main.tex': 'Main',
+      'notes.tex': 'Notes',
+    })
+    expect(ctx.postbacks).to.deep.equal([
+      {
+        code: 'invalidProject',
+        errors: [
+          'There is not enough storage space left for this push.',
+          'The project owner can free some by deleting files or projects,',
+          'or ask an administrator for more.',
+        ],
+      },
+    ])
+  })
+
+  it('counts only bytes added above the base document text when the snapshot gives it', async function (ctx) {
+    ctx.project['long.tex'] = 'abcdef'
+    ctx.versions[5] = ctx.snapshot()
+    await ctx.push({
+      'main.tex': undefined,
+      'notes.tex': undefined,
+      'long.tex': 'abcdefghij',
+    })
+    expect(ctx.projectWouldExceed).toHaveBeenCalledExactlyOnceWith('p1', 4)
+  })
+
+  it('skips the quota check when a push shrinks a document whose base text is known', async function (ctx) {
+    ctx.project['long.tex'] = 'abcdefghij'
+    ctx.versions[5] = ctx.snapshot()
+    await ctx.push({
+      'main.tex': undefined,
+      'notes.tex': undefined,
+      'long.tex': 'abc',
+    })
+    expect(ctx.projectWouldExceed).not.toHaveBeenCalled()
+    expect(ctx.project['long.tex']).to.equal('abc')
+  })
+
+  it('counts the full pushed file when the base snapshot has no files map', async function (ctx) {
+    ctx.versions[5] = {}
+    await ctx.push({ 'main.tex': 'Hello', 'notes.tex': undefined })
+    expect(ctx.projectWouldExceed).toHaveBeenCalledExactlyOnceWith('p1', 5)
   })
 })

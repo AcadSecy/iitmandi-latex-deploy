@@ -71,6 +71,9 @@ class DeploymentSafety(unittest.TestCase):
         self.arch = 'amd64'
         self.revision = SHA
         self.staging = SHA
+        self.git_health = 'healthy'
+        self.git_revision = None
+        self.source_has_git = True
         self.patches = [patch.object(m, 'ROOT', self.root), patch.object(m, 'COMPOSE', self.compose),
                         patch.object(m, 'STATE', self.root/'deploy'), patch.object(m, 'run', self.fake_run),
                         patch.object(m.subprocess, 'run', return_value=types.SimpleNamespace(returncode=0, stdout='sha256:oldbase\n')),
@@ -114,6 +117,8 @@ class DeploymentSafety(unittest.TestCase):
     def fake_run(self, *args, **kwargs):
         self.calls.append(args)
         if args[:2] == ('docker', 'inspect'):
+            if args[-1] == 'iitmandi-latex-git':
+                return self.git_health + '\n'
             if self.container is None:
                 raise m.subprocess.CalledProcessError(1, args)
             image, ports = self.container
@@ -121,13 +126,16 @@ class DeploymentSafety(unittest.TestCase):
                     .replace('{{.Config.Image}}', image).replace('{{.State.Running}}', 'true')
                     .replace('{{json .NetworkSettings.Ports}}', json.dumps(ports)) + '\n')
         if args[:3] == ('docker', 'image', 'inspect'):
+            rev = self.git_revision if (args[-1].endswith('-git') and self.git_revision is not None) else self.revision
             return json.dumps([{'Architecture':self.arch, 'RepoDigests':['elsewhere/copy@sha256:'+'e'*64, DIGEST], 'Config':{'Labels':{
-                'com.overleaf.ce.revision':self.revision, 'org.iitmandi.compile-image':BASE}}}])
+                'com.overleaf.ce.revision':rev, 'org.iitmandi.compile-image':BASE}}}])
         if args[:2] == ('git', 'init'):
             checkout = Path(args[-1]); checkout.mkdir()
             shutil.copytree(SCRIPT.parent, checkout/'deploy/server', ignore=shutil.ignore_patterns('__pycache__'))
             # As git checks it out under the deploy unit's UMask=0077.
             (checkout/'deploy/server/mongodb-init-replica-set.js').chmod(0o600)
+            if not self.source_has_git:
+                (checkout/'deploy/server/git-access.yml').unlink()
         if args[:2] == ('git', 'ls-remote'):
             return self.staging + '\trefs/heads/staging\n'
         return ''
@@ -688,6 +696,269 @@ class DeploymentSafety(unittest.TestCase):
                 self.assertEqual(self.container, ('old-image', self.published(latex_port)))
                 self.assertEqual(self.probes, [url])
                 self.assertFalse((m.STATE/'deployed-commit').exists())
+
+    # Git access: a second image and a second compose file, only while it is on.
+    def compose_files(self):
+        return m.env(self.compose/'.env').get('COMPOSE_FILE')
+    def git_pulls(self):
+        return [args[2] for args in self.calls if args[:2] == ('docker', 'pull') and args[2].endswith('-git')]
+    def install(self, commit=SHA, **how):
+        """Run deploy.py; returns the compose calls and what it printed."""
+        with patch.object(m, 'compose', side_effect=self.fake_compose) as activation, \
+                patch('builtins.print') as printed:
+            m.deploy(commit, **how)
+        return activation.call_args_list, ' '.join(str(c.args[0]) for c in printed.call_args_list)
+    def test_without_the_switch_nothing_of_git_is_downloaded_or_started(self):
+        self.assertEqual(self.install()[0], [CONFIG, UP])
+        self.assertEqual(self.git_pulls(), [])
+        self.assertIsNone(self.compose_files())
+        self.assertNotRegex((SCRIPT.with_name('docker-compose.yml')).read_text(), '(?i)git.?bridge|-git')
+        self.assertNotRegex((SCRIPT.with_name('server.env')).read_text(), '(?im)^git_bridge')
+    def test_git_is_switched_on_and_off_with_the_installed_version(self):
+        self.install()
+        success = (m.STATE/'last-success.json').read_text()
+        (self.compose/'docker-compose.override.yml').write_text('services: {}\n')
+        git_data = self.root/'data'/'git-bridge'/'000000000000000000000000'
+        git_data.mkdir(parents=True)
+        (git_data/'HEAD').write_text('ref: refs/heads/main\n')
+        self.calls.clear()
+        calls, printed = self.install(None, git=True)
+        self.assertEqual(calls, [CONFIG, UP])
+        self.assertIn('Git access is on', printed)
+        self.assertEqual(self.git_pulls(), [IMAGE + '-git'])
+        self.assertEqual(len(self.signature_checks()), 1)
+        self.assertEqual(self.compose_files(), 'docker-compose.yml:docker-compose.override.yml:git-access.yml')
+        self.assertTrue((self.compose/'git-access.yml').is_file())
+        # The next poll leaves it alone, and the version to go back to is still known
+        self.assertEqual(self.install(None)[0], [])
+        self.assertEqual((m.STATE/'last-success.json').read_text(), success)
+        self.assertFalse((m.STATE/'attempt.json').exists())
+        self.calls.clear()
+        calls_off, _ = self.install(None, git=False)
+        self.assertEqual(calls_off, [CONFIG, UP])
+        self.assertFalse(any(a in ('down', '-v', '--volumes') for c in calls_off for a in c.args))
+        self.assertTrue((git_data/'HEAD').is_file())
+        self.assertIsNone(self.compose_files())
+        self.assertEqual(self.git_pulls(), [])
+        self.assertEqual(self.install(None)[0], [])
+        self.assertEqual((m.STATE/'last-success.json').read_text(), success)
+    def test_git_stays_on_with_the_next_version_which_must_be_signed_too(self):
+        self.install()
+        self.install(None, git=True)
+        self.staging = self.revision = 'b'*40
+        self.calls.clear()
+        self.assertEqual(self.install(None)[0], [CONFIG, UP])
+        self.assertEqual(self.git_pulls(), [m.IMAGE + ':' + 'b'*40 + '-git'])
+        self.assertEqual(len(self.signature_checks()), 2)
+        self.assertEqual(self.compose_files(), 'docker-compose.yml:git-access.yml')
+    def test_an_unsigned_git_image_is_never_started(self):
+        self.install()
+        before = (self.compose/'.env').read_text()
+        with patch.object(m, 'verify_signature', side_effect=RuntimeError('not signed')), \
+                self.assertRaisesRegex(RuntimeError, 'not signed'):
+            self.install(None, git=True)
+        self.assertEqual((self.compose/'.env').read_text(), before)
+        self.assertFalse((m.STATE/'git-access').exists())
+    def test_git_that_does_not_start_is_taken_away_again_and_the_app_stays(self):
+        self.install()
+        before = (self.compose/'.env').read_text()
+        with patch.object(m, 'wait_git', side_effect=RuntimeError('the Git service is not healthy')), \
+                patch.object(m, 'compose', side_effect=self.fake_compose) as activation, \
+                self.assertRaisesRegex(RuntimeError, 'not healthy'):
+            m.deploy(git=True)
+        self.assertEqual(activation.call_args_list, [CONFIG, UP, UP])  # never stopped
+        self.assertEqual((self.compose/'.env').read_text(), before)
+        self.assertEqual(self.container[0], IMAGE)
+        self.assertEqual(self.install(None)[0], [])
+    def test_failed_git_start_rolls_back_both_app_and_git(self):
+        self.install()
+        self.install(None, git=True)
+        before_env = (self.compose/'.env').read_text()
+        self.staging = self.revision = 'b'*40
+        waits = []
+        def fail_first_wait_git():
+            waits.append(self.container[0])
+            if len(waits) == 1:
+                raise RuntimeError('the Git service is not healthy')
+        with patch.object(m, 'wait_git', side_effect=fail_first_wait_git), \
+                patch.object(m, 'compose', side_effect=self.fake_compose) as activation, \
+                self.assertRaisesRegex(RuntimeError, 'not healthy'):
+            m.deploy(None)
+        self.assertEqual(activation.call_args_list, [CONFIG, UP, UP])
+        self.assertEqual((self.compose/'.env').read_text(), before_env)
+        self.assertEqual(self.container[0], IMAGE)
+        self.assertEqual(waits, [m.IMAGE + ':' + 'b'*40, IMAGE])
+        self.assertEqual((m.STATE/'deployed-commit').read_text().strip(), SHA)
+        self.assertEqual(self.compose_files(), 'docker-compose.yml:git-access.yml')
+    def test_wrong_git_image_revision_changes_nothing(self):
+        self.install()
+        before = (self.compose/'.env').read_text()
+        self.git_revision = 'c'*40
+        with self.assertRaisesRegex(RuntimeError, 'revision does not match'):
+            self.install(None, git=True)
+        self.assertEqual((self.compose/'.env').read_text(), before)
+        self.assertFalse((m.STATE/'git-access').exists())
+    def test_git_switch_before_any_deploy_fails_clearly(self):
+        with self.assertRaisesRegex(RuntimeError, 'no version is deployed yet'):
+            self.install(None, git=True)
+    def test_unpublished_git_image_waits_without_touching_compose(self):
+        self.install()
+        self.install(None, git=True)
+        self.staging = self.revision = 'b'*40
+        real_sub = m.subprocess.run
+        def missing_git_manifest(args, *a, **kw):
+            if args[:3] == ['docker', 'manifest', 'inspect'] and args[3].endswith('-git'):
+                return types.SimpleNamespace(returncode=1)
+            return real_sub(args, *a, **kw)
+        with patch.object(m.subprocess, 'run', side_effect=missing_git_manifest):
+            calls, printed = self.install(None)
+        self.assertEqual(calls, [])
+        self.assertIn('waiting for the checked Git image', printed)
+        self.assertEqual((m.STATE/'deployed-commit').read_text().strip(), SHA)
+    def test_pull_without_registry_digest_fails_clearly(self):
+        self.install()
+        with patch.object(m, 'run', side_effect=lambda *a, **kw:
+                json.dumps([{'Architecture': 'amd64', 'RepoDigests': [], 'Config': {'Labels': {
+                    'com.overleaf.ce.revision': SHA, 'org.iitmandi.compile-image': BASE}}}])
+                if a[:3] == ('docker', 'image', 'inspect') else ''), \
+                self.assertRaisesRegex(RuntimeError, 'no registry digest'):
+            m.pull(IMAGE + '-git', SHA, signed=True)
+    def test_git_health_is_waited_for(self):
+        for health, expected in (('healthy', None), ('unhealthy', 'docker compose logs git')):
+            self.git_health = health
+            clock = iter(range(0, 1000, 60))
+            with patch.object(m.time, 'monotonic', side_effect=lambda: next(clock)), patch.object(m.time, 'sleep'):
+                if expected:
+                    self.assertRaisesRegex(RuntimeError, expected, m.wait_git)
+                else:
+                    m.wait_git()
+    def test_going_back_to_a_version_without_git_and_forward_again(self):
+        self.install()
+        self.install(None, git=True)
+        old = self.revision = 'b'*40
+        self.source_has_git = False
+        self.calls.clear()
+        calls, printed = self.install(old)
+        self.assertEqual(calls, [CONFIG, UP])
+        self.assertIn('no Git access', printed)
+        self.assertEqual(self.git_pulls(), [])
+        self.assertIsNone(self.compose_files())
+        self.assertFalse((self.compose/'git-access.yml').exists())
+        with self.assertRaisesRegex(RuntimeError, 'no Git access'):
+            self.install(None, git=True)
+        # The older deploy.py, which that version put in place, installs the newer
+        # version as always: it knows neither the file nor the switch.
+        (self.compose/'.env').write_text(f'LATEX_IMAGE={IMAGE}\nLATEX_PORT=8080\n')
+        (m.STATE/'deployed-commit').write_text(SHA + '\n')
+        self.container = (IMAGE, self.published('8080'))
+        self.revision, self.source_has_git = SHA, True
+        # Then the newer deploy.py is back and brings Git access back, at the set hours
+        m.set_hours('03:00-06:00')
+        with self.at('12:00'):
+            self.assertEqual(self.install(None)[0], [])
+        with self.at('04:00'):
+            self.assertEqual(self.install(None)[0], [CONFIG, UP])
+        self.assertEqual(self.compose_files(), 'docker-compose.yml:git-access.yml')
+    def test_poll_on_older_version_without_git_does_not_restart_repeatedly(self):
+        self.install()
+        self.install(None, git=True)
+        old = self.revision = 'b'*40
+        self.source_has_git = False
+        self.install(old)
+        self.assertIsNone(self.compose_files())
+        self.staging = old
+        calls, printed = self.install(None)
+        self.assertEqual(calls, [])
+        self.assertIn('no Git access', printed)
+    def test_a_cut_off_switch_is_undone_by_the_next_run(self):
+        self.install()
+        with patch.object(m, 'wait_ready', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.install(None, git=True)
+        self.assertEqual(self.compose_files(), 'docker-compose.yml:git-access.yml')
+        self.assertEqual(self.install(None)[0], [CONFIG, UP])
+        self.assertIsNone(self.compose_files())
+        self.assertFalse((m.STATE/'attempt.json').exists())
+    def test_a_cut_off_git_on_followed_by_git_on_records_the_switch(self):
+        self.install()
+        with patch.object(m, 'wait_ready', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.install(None, git=True)
+        self.assertTrue((m.STATE/'attempt.json').exists())
+        self.assertFalse((m.STATE/'git-access').exists())
+        self.assertEqual(self.install(None, git=True)[0], [CONFIG, UP])
+        self.assertTrue((m.STATE/'git-access').exists())
+        self.assertFalse((m.STATE/'attempt.json').exists())
+        self.assertEqual(self.compose_files(), 'docker-compose.yml:git-access.yml')
+    def test_compose_files_an_operator_named_are_kept(self):
+        (self.compose/'docker-compose.override.yml').write_text('services: {}\n')
+        both = 'docker-compose.yml:docker-compose.override.yml'
+        for before, on, off in ((None, both + ':git-access.yml', None),
+                                (both, both + ':git-access.yml', None),
+                                ('docker-compose.yml:git-access.yml', both + ':git-access.yml', None),
+                                ('docker-compose.yml:own.yml', 'docker-compose.yml:own.yml:git-access.yml',
+                                 'docker-compose.yml:own.yml')):
+            settings = {'COMPOSE_FILE': before} if before else {}
+            m.use_git_file(settings, True)
+            self.assertEqual(settings.get('COMPOSE_FILE'), on)
+            m.use_git_file(settings, False)
+            self.assertEqual(settings.get('COMPOSE_FILE'), off)
+
+class GitAccessYaml(unittest.TestCase):
+    """Static YAML checks that run without Docker."""
+    def test_git_access_service_limits_and_isolation(self):
+        import yaml
+        doc = yaml.safe_load(SCRIPT.with_name('git-access.yml').read_text())
+        git = doc['services']['git']
+        self.assertEqual(git['image'], '${LATEX_IMAGE}-git')
+        self.assertNotIn('ports', git)
+        self.assertEqual(list(git['networks']), ['git'])
+        self.assertIs(doc['networks']['git']['internal'], True)
+        self.assertEqual(git['restart'], 'unless-stopped')
+        self.assertEqual(git['volumes'], ['${LATEX_DATA:-/srv/iitmandi-latex/data}/git-bridge:/data/git-bridge'])
+        self.assertEqual(git['cap_drop'], ['ALL'])
+        self.assertTrue(git['read_only'])
+        for key in ('mem_limit', 'cpus', 'pids_limit', 'healthcheck', 'logging'):
+            self.assertTrue(git.get(key), key)
+        self.assertEqual(git['logging']['options']['max-size'], '10m')
+        self.assertEqual(git['logging']['options']['max-file'], '3')
+        self.assertEqual(list(doc['services']['sharelatex']['networks']), ['git'])
+
+@unittest.skipUnless(shutil.which('docker'), 'docker compose reads the files')
+class GitService(unittest.TestCase):
+    """What Compose makes of the files, with Git access off and on."""
+    def config(self, env_text):
+        with tempfile.TemporaryDirectory() as folder:
+            for name in m.MANAGED_FILES:
+                shutil.copy2(SCRIPT.with_name(name), folder)
+            (Path(folder)/'secrets.env').write_text('OVERLEAF_SESSION_SECRET=kept-from-the-git-service\n')
+            (Path(folder)/'.env').write_text('LATEX_IMAGE=' + IMAGE + '\n' + env_text)
+            result = subprocess.run(['docker', 'compose', 'config', '--format', 'json'], cwd=folder,
+                                    capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+    def test_off_there_is_no_git_service_network_or_setting(self):
+        config = self.config('')
+        self.assertEqual(sorted(config['services']), ['ldap', 'mongo', 'redis', 'sharelatex'])
+        self.assertEqual(list(config['networks']), ['default'])
+        self.assertNotIn('GIT_BRIDGE_ENABLED', config['services']['sharelatex']['environment'])
+    def test_on_the_service_is_shut_in_and_limited(self):
+        off = self.config('')
+        config = self.config('COMPOSE_FILE=docker-compose.yml:git-access.yml\n')
+        git = config['services'].pop('git')
+        self.assertEqual(git['image'], IMAGE + '-git')
+        self.assertNotIn('ports', git)
+        self.assertEqual(list(git['networks']), ['git'])
+        self.assertIs(config['networks'].pop('git')['internal'], True)
+        self.assertNotIn('kept-from-the-git-service', json.dumps(git))
+        self.assertEqual(git['cap_drop'], ['ALL'])
+        for limit in ('mem_limit', 'cpus', 'pids_limit', 'read_only', 'healthcheck'):
+            self.assertTrue(git[limit], limit)
+        # The app gets the switch and the network; everything else stays as it was
+        app = config['services']['sharelatex']
+        self.assertEqual(app['environment'].pop('GIT_BRIDGE_ENABLED'), 'true')
+        for name in ('GIT_BRIDGE_HOST', 'V1_HISTORY_URL_FOR_GIT_BRIDGE'):
+            app['environment'].pop(name)
+        app['networks'].pop('git')
+        self.assertEqual(config, off)
 
 class Readiness(unittest.TestCase):
     def test_readiness_probes_the_published_http_port(self):

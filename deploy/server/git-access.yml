@@ -1,0 +1,75 @@
+# Git access: people clone, pull and push their projects. Off until it is
+# decided (#19). Compose reads this file only while COMPOSE_FILE in .env names
+# it, and `deploy.py --git on` and `--git off` see to that. See README, Git
+# access.
+services:
+  sharelatex:
+    environment:
+      GIT_BRIDGE_ENABLED: "true"
+      GIT_BRIDGE_HOST: git
+      # Where the Git service fetches the files of a project
+      V1_HISTORY_URL_FOR_GIT_BRIDGE: http://sharelatex:3100/api
+    networks:
+      git:
+
+  # Shares a network with the app only: it cannot reach MongoDB, Redis, the
+  # host or the internet. Whatever it asks the app for, it asks with the token
+  # of the person who runs git.
+  git:
+    # Built, checked, signed and published together with the app image
+    image: ${LATEX_IMAGE}-git
+    container_name: iitmandi-latex-git
+    restart: unless-stopped
+    # Starts as root to own its data directory, then runs as "node"
+    user: root
+    command: [/server-pro-start.sh]
+    networks:
+      git:
+    environment:
+      GIT_BRIDGE_API_BASE_URL: http://sharelatex:3000/api/v0/
+      GIT_BRIDGE_OAUTH2_SERVER: http://sharelatex
+      GIT_BRIDGE_POSTBACK_BASE_URL: http://git:8000
+      GIT_BRIDGE_ROOT_DIR: /data/git-bridge
+      GIT_BRIDGE_SERVICE_NAME: IIT Mandi LaTeX
+      # In messages to people who use git. Can be changed in .env
+      GIT_BRIDGE_SITE_URL: ${GIT_SITE_URL:-https://latex.iitmandi.ac.in}
+      GIT_BRIDGE_SUPPORT_EMAIL: ${GIT_SUPPORT_EMAIL:-}
+    volumes:
+      - ${LATEX_DATA:-/srv/iitmandi-latex/data}/git-bridge:/data/git-bridge
+    # Answers only while its database and its disk can be used
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8000/health_check"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    # A push in progress is finished first
+    stop_grace_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev,size=128m
+      - /conf:rw,noexec,nosuid,nodev,size=1m,mode=1777
+      - /home/node:rw,noexec,nosuid,nodev,size=1m,mode=1777
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETGID, SETUID]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1536m
+    cpus: 2
+    pids_limit: 512
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: "3"
+
+networks:
+  git:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.name: br-latex-git
+      # Without this the service could reach what listens on the host
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+    ipam:
+      config:
+        - subnet: 10.213.6.0/28

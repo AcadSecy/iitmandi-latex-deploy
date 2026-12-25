@@ -10,6 +10,8 @@ the automatic path asks for the signature of the staging build.
 times in India; --hours any lets it do so at once again, as when never set.
 --fewer-than 3 lets the timer change the platform only while fewer than 3
 people have a project open; --fewer-than any removes that limit.
+--git on starts Git access (clone, pull and push) with the installed version,
+and --git off takes it away; both interrupt everyone, as a deployment does.
 """
 import argparse
 import datetime
@@ -261,8 +263,10 @@ def status_urls(published):
     return sorted(urls)
 
 
-# The files of compose/ that come from the deployed commit.
-MANAGED_FILES = ("docker-compose.yml", "server.env", "mongodb-init-replica-set.js")
+# The files of compose/ that come from the deployed commit. Compose reads
+# GIT_FILE only while Git access is on (use_git_file); older commits lack it.
+GIT_FILE = "git-access.yml"
+MANAGED_FILES = ("docker-compose.yml", "server.env", "mongodb-init-replica-set.js", GIT_FILE)
 # Each deployment attempt copies compose/ to a before-* directory first. Keep
 # the newest ones, and always the copy last-success.json names for a rollback.
 KEEP_CONFIG_COPIES = 14
@@ -272,6 +276,39 @@ KEEP_CONFIG_COPIES = 14
 # MongoDB has a primary.
 CRASH_LOOP_AFTER = 180
 CRASH_LOOP_RESTARTS = 3
+
+
+def use_git_file(settings, on):
+    """Name GIT_FILE in COMPOSE_FILE of .env, or take it out again.
+
+    Without COMPOSE_FILE, Compose reads docker-compose.yml and, if it is there,
+    docker-compose.override.yml, so both have to be named next to GIT_FILE.
+    """
+    default = ["docker-compose.yml", "docker-compose.override.yml"]
+    files = [name for name in settings.get("COMPOSE_FILE", "").split(":") if name and name != GIT_FILE]
+    if set(files) <= set(default):  # nobody has named files of their own
+        files = [name for name in default if (COMPOSE / name).exists()] if on else []
+    settings.pop("COMPOSE_FILE", None)
+    if on or files:
+        settings["COMPOSE_FILE"] = ":".join(files + [GIT_FILE] * on)
+
+
+def reads_git_file(settings):
+    return GIT_FILE in settings.get("COMPOSE_FILE", "").split(":")
+
+
+def wait_git():
+    """Raise unless the Git service becomes healthy within three minutes."""
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline:
+        try:
+            health = run("docker", "inspect", "-f", "{{.State.Health.Status}}", "iitmandi-latex-git", capture=True)
+        except (OSError, subprocess.CalledProcessError):
+            health = ""
+        if health.strip() == "healthy":
+            return
+        time.sleep(5)
+    raise RuntimeError("the Git service is not healthy after 3 minutes; see docker compose logs git in " + str(COMPOSE))
 
 
 def prune_config_copies():
@@ -389,17 +426,44 @@ def wait_ready(image):
     raise RuntimeError("app did not become ready within 15 minutes")
 
 
-def deploy(commit=None):
+def pull(image, sha, signed):
+    """Pull an image and return its labels, unless it is not what `sha` built."""
+    run("docker", "pull", image)
+    info = json.loads(run("docker", "image", "inspect", image, capture=True))[0]
+    labels = info["Config"].get("Labels") or {}
+    if info["Architecture"] != "amd64" or labels.get("com.overleaf.ce.revision") != sha:
+        raise RuntimeError("image architecture or source revision does not match")
+    if signed:
+        # What was pulled, whatever the tag points to by now
+        digest = next((d.split("@", 1)[1] for d in info.get("RepoDigests") or []
+                       if d.startswith(IMAGE + "@")), None)
+        if not digest:
+            raise RuntimeError("pulled image has no registry digest for " + IMAGE)
+        verify_signature(digest)
+    return labels
+
+
+def deploy(commit=None, git=None):
+    """Install `commit`, or the head of staging.
+
+    With `git` True or False, start or stop Git access with the version that
+    is installed. Otherwise it stays as it was last set.
+    """
     STATE.mkdir(parents=True, exist_ok=True)
     with (STATE / "lock").open("w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            if not commit:
+            if not commit and git is None:
                 print("another deployment is running", flush=True)
                 return
             print("waiting for the running deployment to finish", flush=True)
             fcntl.flock(lock, fcntl.LOCK_EX)
+        if git is not None:
+            deployed = STATE / "deployed-commit"
+            if not deployed.is_file() or not deployed.read_text().strip():
+                raise RuntimeError("no version is deployed yet; install a version before changing Git access")
+            commit = deployed.read_text().strip()
         if held(commit):
             return
         sha = commit or run("git", "ls-remote", REPO, "refs/heads/staging", capture=True).split()[0]
@@ -407,7 +471,9 @@ def deploy(commit=None):
             raise ValueError("a full commit SHA is required")
         image = IMAGE + ":" + sha
         current = env(COMPOSE / ".env")
-        if current.get("LATEX_IMAGE") == image and (STATE / "deployed-commit").exists() and (STATE / "deployed-commit").read_text().strip() == sha:
+        git_on = (STATE / "git-access").exists() if git is None else git
+        installed = current.get("LATEX_IMAGE") == image and (STATE / "deployed-commit").exists() and (STATE / "deployed-commit").read_text().strip() == sha
+        if installed and reads_git_file(current) == git_on and not (git is not None and (STATE / "attempt.json").exists()):
             wait_ready(image)
             (STATE / "attempt.json").unlink(missing_ok=True)
             print("already running " + sha, flush=True)
@@ -425,15 +491,7 @@ def deploy(commit=None):
             return
         if shutil.disk_usage(ROOT).free < 15 * 1024**3:
             raise RuntimeError("less than 15 GiB free; deployment refused")
-        run("docker", "pull", image)
-        info = json.loads(run("docker", "image", "inspect", image, capture=True))[0]
-        labels = info["Config"].get("Labels") or {}
-        if info["Architecture"] != "amd64" or labels.get("com.overleaf.ce.revision") != sha:
-            raise RuntimeError("image architecture or source revision does not match")
-        if not commit:
-            # What was pulled, whatever the tag points to by now
-            digest = next(d.split("@")[1] for d in info["RepoDigests"] if d.startswith(IMAGE + "@"))
-            verify_signature(digest)
+        labels = pull(image, sha, signed=not commit)
         base = labels.get("org.iitmandi.compile-image", "")
         if not (base.startswith("ghcr.io/acadsecy/iitmandi-latex-server-base:")
                 or base.startswith("ghcr.io/acadsecy/iitmandi-latex-server-base@sha256:")):
@@ -451,6 +509,20 @@ def deploy(commit=None):
             source = checkout / "deploy/server"
             if not (source / "docker-compose.yml").is_file():
                 raise RuntimeError("commit has no server deployment configuration")
+            if git_on and not (source / GIT_FILE).is_file():
+                if git:
+                    raise RuntimeError("the installed version has no Git access")
+                print("this version has no Git access, so it is off until a newer one is installed", flush=True)
+                git_on = False
+                if installed and reads_git_file(current) == git_on:
+                    (STATE / "attempt.json").unlink(missing_ok=True)
+                    return
+            if git_on:
+                if not commit and subprocess.run(["docker", "manifest", "inspect", image + "-git"],
+                                                 stdout=subprocess.DEVNULL).returncode:
+                    print("waiting for the checked Git image of " + sha, flush=True)
+                    return
+                pull(image + "-git", sha, signed=not commit or bool(git))
             compile_name = env(source / "server.env")["TEX_LIVE_DOCKER_IMAGE"]
             previous_base = subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}}", compile_name],
                                            text=True, capture_output=True).stdout.strip()
@@ -464,7 +536,7 @@ def deploy(commit=None):
             shutil.copytree(COMPOSE, backup)
             prune_config_copies()
             old_image = current.get("LATEX_IMAGE")
-            if old_image == image:
+            if old_image == image and not installed:
                 # A first install names the candidate in .env so that mongo, redis and
                 # ldap can start; there is no earlier image to fall back to.
                 old_image = None
@@ -479,12 +551,16 @@ def deploy(commit=None):
                 "commit": sha, "config_backup": str(backup), "compile_image": previous_base}) + "\n")
             try:
                 for name in MANAGED_FILES:
-                    shutil.copy2(source / name, COMPOSE / name)
+                    if name == GIT_FILE and not (source / name).is_file():
+                        (COMPOSE / name).unlink(missing_ok=True)
+                    else:
+                        shutil.copy2(source / name, COMPOSE / name)
                 # MongoDB runs this as its own user (999) when it starts on an empty
                 # data directory, as after a restore onto a new host. The checkout is
                 # 0600 under the unit's UMask=0077, which stops that first start.
                 os.chmod(COMPOSE / "mongodb-init-replica-set.js", 0o644)
                 current["LATEX_IMAGE"] = image
+                use_git_file(current, git_on)
                 (COMPOSE / ".env").write_text("".join(f"{k}={v}\n" for k, v in current.items()))
                 run("docker", "tag", base, compile_name)
                 tagged = True
@@ -492,11 +568,13 @@ def deploy(commit=None):
                 activation_attempted = True
                 compose("up", "-d", "--remove-orphans")
                 wait_ready(image)
+                if git_on:
+                    wait_git()
             except Exception:
                 print("deployment failed; restoring previous configuration and image", flush=True)
                 try:
                     if not old_image and activation_attempted:
-                        compose("stop", "sharelatex")
+                        compose("stop", "sharelatex", *(["git"] if git_on else []))
                 finally:
                     restore_configuration(backup)
                     if tagged:
@@ -508,10 +586,21 @@ def deploy(commit=None):
                 if old_image:
                     compose("up", "-d", "--remove-orphans")
                     wait_ready(old_image)
+                    if reads_git_file(env(backup / ".env")):
+                        wait_git()
                 raise
             # Keep the deployed script in step with its source revision.
             shutil.copy2(source / "deploy.py", ROOT / "deploy.py")
+            if git is not None:
+                if git:
+                    (STATE / "git-access").touch()
+                else:
+                    (STATE / "git-access").unlink(missing_ok=True)
+                print("Git access is " + ("on" if git else "off"), flush=True)
             (STATE / "deployed-commit").write_text(sha + "\n")
+            if installed:  # keep the version and the copy to go back to
+                (STATE / "attempt.json").unlink(missing_ok=True)
+                return
             (STATE / "last-success.json").write_text(json.dumps({
                 "commit": sha, "image": image, "previous_image": old_image,
                 "config_backup": str(backup), "at": time.time(),
@@ -531,6 +620,7 @@ if __name__ == "__main__":
     action.add_argument("--fewer-than", metavar="PEOPLE",
                         help='install staging only while fewer than this many people have a project open; '
                              '"any" for no limit')
+    action.add_argument("--git", choices=("on", "off"), help="start or stop Git access with the installed version")
     args = parser.parse_args()
     if args.hold is not None:
         hold(args.hold)
@@ -546,5 +636,7 @@ if __name__ == "__main__":
             set_fewer_than(args.fewer_than)
         except ValueError as error:
             parser.error(str(error))
+    elif args.git is not None:
+        deploy(git=args.git == "on")
     else:
         deploy(args.commit)
