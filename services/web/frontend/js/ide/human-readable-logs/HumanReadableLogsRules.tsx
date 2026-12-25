@@ -979,6 +979,14 @@ const warnings: Rule[] = [
     package: 'LaTeX',
   },
   {
+    // Latin letters in a font that babel uses for Arabic script. With
+    // onchar=ids fonts they would be in a font for Latin script.
+    ruleId: 'hint_missing_latin_in_arabic_or_urdu',
+    regexToMatch:
+      /^Missing character: There is no .*?\b[A-Za-z] \(U\+.* in font "[^"]*;script=arab;[^"]*;family=/,
+    package: 'babel',
+  },
+  {
     ruleId: 'hint_missing_character_there_is_no_in_font',
     regexToMatch: /^Missing character\s*: There is no (.+?) in font (.+?)!/,
     package: 'TeX',

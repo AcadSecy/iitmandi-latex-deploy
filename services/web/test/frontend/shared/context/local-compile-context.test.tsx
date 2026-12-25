@@ -1,5 +1,5 @@
 import { type Context, type ReactNode } from 'react'
-import { act, render, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { expect } from 'chai'
 import fetchMock from 'fetch-mock'
 import sinon from 'sinon'
@@ -26,6 +26,7 @@ import { ProjectSettingsContext } from '@/features/ide-settings/context/project-
 import { UnsavedDocsContext } from '@/features/ide-react/context/unsaved-docs-context'
 import { IdeReactContext } from '@/features/ide-react/context/ide-react-context'
 import { ConnectionContext } from '@/features/ide-react/context/connection-context'
+import { ModalsContextProvider } from '@/features/ide-react/context/modals-context'
 
 const BUILD = '1950abcd-0123456789abcdef'
 const COMPILE = /\/project\/project-1\/compile\?/
@@ -130,9 +131,11 @@ describe('LocalCompileProvider', function () {
         (children, [{ Provider }, value]) => (
           <Provider value={value}>{children}</Provider>
         ),
-        <LocalCompileProvider>
-          <Consumer />
-        </LocalCompileProvider>
+        <ModalsContextProvider>
+          <LocalCompileProvider>
+            <Consumer />
+          </LocalCompileProvider>
+        </ModalsContextProvider>
       ) as any
     )
     await act(async () => {
@@ -144,6 +147,23 @@ describe('LocalCompileProvider', function () {
   afterEach(function () {
     sinon.restore()
     fetchMock.removeRoutes().clearHistory()
+  })
+
+  it('says why it chose LuaLaTeX for Arabic or Urdu', async function () {
+    fetchMock.postOnce(COMPILE, {
+      ...SUCCESS,
+      engineSwitch: {
+        from: 'pdflatex',
+        to: 'lualatex',
+        reason: 'right-to-left',
+      },
+    })
+    await act(async () => {
+      await compile.startCompile()
+    })
+    await screen.findByText(
+      /text that runs from right to left, such as Arabic or Urdu, so it was compiled with LuaLaTeX/
+    )
   })
 
   describe('when clearing the cached files fails', function () {

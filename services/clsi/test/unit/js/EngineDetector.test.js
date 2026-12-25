@@ -131,6 +131,57 @@ describe('EngineDetector', () => {
     expect(engine('\\usepackage{graphicx,amsmath,hyperref,babel,fontawesome5}')).toBe(undefined)
   })
 
+  describe('Arabic and Urdu', () => {
+    const lua = { engine: 'lualatex', reason: 'right-to-left' }
+    const babel = options => `\\usepackage{fontspec}\n\\usepackage[${options}]{babel}\n`
+
+    it('picks LuaLaTeX when babel sets them', () => {
+      // the lines of the help page
+      expect(
+        detectEngine(
+          doc(
+            babel('english,bidi=basic') +
+              '\\babelprovide[import,onchar=ids fonts]{arabic}\n\\babelprovide[import]{urdu}\n' +
+              '\\babelfont[urdu]{rm}[Renderer=HarfBuzz]{Noto Nastaliq Urdu}'
+          )
+        )
+      ).toEqual(lua)
+      expect(detectEngine(doc(babel('english') + '\\babelprovide[import, main]{arabic}'))).toEqual(lua)
+      expect(detectEngine(doc(babel('english') + '\\babelprovide{urdu}'))).toEqual(lua)
+      expect(detectEngine(doc(babel('english, main=arabic')))).toEqual(lua)
+      expect(detectEngine(doc('\\usepackage{babel}\\babelfont[*arabic]{rm}{Amiri}'))).toEqual(lua)
+      expect(detectEngine(doc('\\usepackage{fontspec,babel}\\babelprovide{arabic-egypt}'))).toEqual(lua)
+    })
+
+    it('picks LuaLaTeX for bidi=basic, which stops the other engines', () => {
+      expect(detectEngine(doc('\\usepackage[bidi=basic]{babel}'))).toEqual(lua)
+      expect(detectEngine(doc('\\usepackage[hebrew, bidi = basic-r]{babel}'))).toEqual(lua)
+    })
+
+    it('stays with XeLaTeX where LuaLaTeX fails or reverses numbers', () => {
+      const engine = preamble => detectEngine(doc(preamble))?.engine
+      expect(engine('\\usepackage{polyglossia}\\setotherlanguage{arabic}')).toBe('xelatex')
+      expect(engine(babel('bidi=default') + '\\babelprovide[import]{arabic}')).toBe('xelatex')
+      expect(engine(babel('arabic,bidi=bidi-r'))).toBe('xelatex')
+      expect(engine('\\usepackage{arabxetex}')).toBe('xelatex')
+      expect(engine('\\usepackage{xepersian}')).toBe('xelatex')
+      expect(engine('\\usepackage{babel}\\usepackage{bidi}\\babelprovide{arabic}')).toBe('xelatex')
+    })
+
+    it('does not change Hindi, arabic page numbers or pdfLaTeX documents', () => {
+      const engine = preamble => detectEngine(doc(preamble))?.engine
+      expect(
+        engine(
+          babel('english') + '\\babelprovide[import,onchar=ids fonts]{hindi}\\babelfont[hindi]{rm}{Noto Sans Devanagari}'
+        )
+      ).toBe('xelatex')
+      expect(engine('\\usepackage{polyglossia}\\setotherlanguage{hindi}')).toBe('xelatex')
+      expect(engine(babel('english') + '\\pagenumbering{arabic}')).toBe('xelatex')
+      expect(engine(babel('english') + '% \\babelprovide{arabic}')).toBe('xelatex')
+      expect(engine('\\usepackage[LAE,T1]{fontenc}\\usepackage[arabic,english]{babel}')).toBe(undefined)
+    })
+  })
+
   describe('chooseCompiler', () => {
     beforeEach(ctx => {
       ctx.dir = fs.mkdtempSync(Path.join(os.tmpdir(), 'engine-detector-'))
@@ -198,6 +249,15 @@ describe('EngineDetector', () => {
             'thesis/main.tex'
           )
         ).toEqual(fontspec)
+      })
+
+      it('picks LuaLaTeX when a loaded file sets up Urdu', async ctx => {
+        expect(
+          await choose(ctx, {
+            'main.tex': doc('\\usepackage{fontspec}\n\\input{setup/urdu}'),
+            'setup/urdu.tex': '\\usepackage[bidi=basic]{babel}\n\\babelprovide[import]{urdu}',
+          })
+        ).toEqual({ compiler: 'lualatex', reason: 'right-to-left' })
       })
 
       it('leaves alone files that are not loaded in the preamble', async ctx => {
