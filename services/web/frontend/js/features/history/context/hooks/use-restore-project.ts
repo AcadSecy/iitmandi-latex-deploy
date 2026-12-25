@@ -8,7 +8,14 @@ import { useFileTreeData } from '@/shared/context/file-tree-data-context'
 import { findInTree } from '@/features/file-tree/util/find-in-tree'
 import { RestoreProjectResponse } from '../../services/types/restore-file'
 
-type RestorationState = 'initial' | 'restoring' | 'restored' | 'error'
+const RESTORE_PROJECT_TIMEOUT = 3000
+
+type RestorationState =
+  | 'initial'
+  | 'restoring'
+  | 'waitingForFileTree'
+  | 'restored'
+  | 'error'
 
 export const useRestoreProject = () => {
   const { showBoundary } = useErrorBoundary()
@@ -23,25 +30,28 @@ export const useRestoreProject = () => {
     useState<RestoreProjectResponse | null>(null)
 
   useEffect(() => {
-    if (restorationState === 'restoring' && restoredEntities) {
+    if (restorationState === 'waitingForFileTree' && restoredEntities) {
       const entity =
         restoredEntities.find(
           item => item.path === selection.selectedFile?.pathname
         ) || restoredEntities[0]
 
-      if (entity) {
-        const result = findInTree(fileTreeData, entity.id)
-        if (result) {
-          if (entity.type === 'doc') {
-            openDocWithId(entity.id)
-          } else if (entity.type === 'file') {
-            openFileWithId(entity.id)
-          }
-        }
+      if (!entity) {
+        setRestorationState('restored')
+        restoreView()
+        return
       }
 
-      setRestorationState('restored')
-      restoreView()
+      const result = findInTree(fileTreeData, entity.id)
+      if (result) {
+        if (entity.type === 'doc') {
+          openDocWithId(entity.id)
+        } else if (entity.type === 'file') {
+          openFileWithId(entity.id)
+        }
+        setRestorationState('restored')
+        restoreView()
+      }
     }
   }, [
     fileTreeData,
@@ -53,12 +63,26 @@ export const useRestoreProject = () => {
     selection.selectedFile?.pathname,
   ])
 
+  useEffect(() => {
+    if (restorationState === 'waitingForFileTree') {
+      const timer = window.setTimeout(() => {
+        setRestorationState('restored')
+        restoreView()
+      }, RESTORE_PROJECT_TIMEOUT)
+
+      return () => {
+        window.clearTimeout(timer)
+      }
+    }
+  }, [restorationState, restoreView])
+
   const restoreProject = useCallback(
     (projectId: string, version: number) => {
       setRestorationState('restoring')
       restoreProjectToVersion(projectId, version)
         .then((res: RestoreProjectResponse) => {
           setRestoredEntities(res)
+          setRestorationState('waitingForFileTree')
         })
         .catch(err => {
           setRestorationState('error')
@@ -71,6 +95,8 @@ export const useRestoreProject = () => {
   return {
     restorationState,
     restoreProject,
-    isRestoring: restorationState === 'restoring',
+    isRestoring:
+      restorationState === 'restoring' ||
+      restorationState === 'waitingForFileTree',
   }
 }
