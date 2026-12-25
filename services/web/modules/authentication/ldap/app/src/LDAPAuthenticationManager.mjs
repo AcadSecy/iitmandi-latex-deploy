@@ -45,6 +45,8 @@ const LDAPAuthenticationManager = {
       campusIdentity ? { campusLdapId: campusIdentity.id } : { email }
     ).exec()
     if (user && !mayUseLDAPAccount(user, campusIdentity)) return null
+    // finishLogin sends them to the page about the suspension
+    if (user?.suspended) return user
     // An address held by any other account, as primary or secondary email,
     // is refused until that account is reconciled with the directory.
     if (
