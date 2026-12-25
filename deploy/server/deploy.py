@@ -8,6 +8,8 @@ the automatic path asks for the signature of the staging build.
 --commit deployments, such as a rollback, still run during the hold.
 --hours 03:00-06:00 lets the timer change the platform only between these
 times in India; --hours any lets it do so at once again, as when never set.
+--fewer-than 3 lets the timer change the platform only while fewer than 3
+people have a project open; --fewer-than any removes that limit.
 """
 import argparse
 import datetime
@@ -100,6 +102,19 @@ def parse_hours(text):
             datetime.time(int(match[3]), int(match[4])))
 
 
+def write_setting(name, text):
+    """Replace a one-line file in STATE in one step."""
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{name}-", dir=STATE)
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w") as handle:
+            handle.write(text + "\n")
+        os.replace(tmp_path, STATE / name)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
 def set_hours(text):
     if text == "any":
         (STATE / "hours").unlink(missing_ok=True)
@@ -107,15 +122,7 @@ def set_hours(text):
         return
     parse_hours(text)
     STATE.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=".hours-", dir=STATE)
-    tmp_path = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "w") as handle:
-            handle.write(text.strip() + "\n")
-        os.replace(tmp_path, STATE / "hours")
-    except Exception:
-        tmp_path.unlink(missing_ok=True)
-        raise
+    write_setting("hours", text.strip())
     print(f"staging is installed between {text.strip()} India time; --commit still deploys at once", flush=True)
 
 
@@ -132,6 +139,68 @@ def outside_hours(commit, sha):
     if (start <= now < end) if start < end else (now >= start or now < end):
         return False
     print(f"{sha} waits for {text.strip()} India time", flush=True)
+    return True
+
+
+def set_fewer_than(text):
+    if text.strip() == "any":
+        (STATE / "fewer-than").unlink(missing_ok=True)
+        print("staging is installed however many people have a project open", flush=True)
+        return
+    limit = parse_fewer_than(text)
+    STATE.mkdir(parents=True, exist_ok=True)
+    write_setting("fewer-than", str(limit))
+    print(f"staging is installed while fewer than {limit} people have a project open; "
+          "--commit still deploys at once", flush=True)
+
+
+def parse_fewer_than(text):
+    if not re.fullmatch(r"[1-9][0-9]{0,3}", text.strip()):
+        raise ValueError(f'the number of people is a whole number from 1, not "{text.strip()}"')
+    return int(text)
+
+
+def people_online():
+    """Count the people who have a project open, each once however many tabs they have.
+
+    Everyone who came by a link without signing in shares one user id, so those
+    are counted by connection.
+    """
+    try:
+        running = run("docker", "inspect", "-f", "{{.State.Running}}", "iitmandi-latex", capture=True).strip()
+    except subprocess.CalledProcessError:
+        return 0  # no app, so nobody is in it and an update may be what brings it back
+    if running != "true":
+        return 0
+    try:
+        clients = json.loads(run("docker", "exec", "iitmandi-latex", "curl", "-sS", "--fail", "--max-time", "10",
+                                 "http://127.0.0.1:3026/clients", capture=True))
+        people = {client["client_id"] if client.get("user_id") in (None, "anonymous-user") else client["user_id"]
+                  for client in clients if client.get("project_id")}
+    except subprocess.CalledProcessError as error:
+        if error.returncode == 7:
+            return 0  # the connections' own service is down, so no editor is connected
+        raise RuntimeError("could not count the people online, so nothing is installed; "
+                           "--fewer-than any or --commit installs all the same") from None
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise RuntimeError("could not read who is online, so nothing is installed; "
+                           "--fewer-than any or --commit installs all the same") from None
+    return len(people)
+
+
+def too_many_people(commit, sha):
+    """Report it and return True when a staging poll has to wait for a quieter moment."""
+    if commit:
+        return False
+    try:
+        text = (STATE / "fewer-than").read_text()
+    except FileNotFoundError:
+        return False
+    limit = parse_fewer_than(text)
+    people = people_online()
+    if people < limit:
+        return False
+    print(f"{sha} waits until fewer than {limit} people have a project open; now {people}", flush=True)
     return True
 
 
@@ -352,6 +421,8 @@ def deploy(commit=None):
                 raise RuntimeError("candidate image has not been published")
             print("waiting for the checked image of " + sha, flush=True)
             return
+        if too_many_people(commit, sha):
+            return
         if shutil.disk_usage(ROOT).free < 15 * 1024**3:
             raise RuntimeError("less than 15 GiB free; deployment refused")
         run("docker", "pull", image)
@@ -375,8 +446,8 @@ def deploy(commit=None):
             run("git", "init", "-q", str(checkout))
             run("git", "-C", str(checkout), "fetch", "--depth=1", REPO, sha)
             run("git", "-C", str(checkout), "checkout", "--detach", "FETCH_HEAD")
-            if held(commit) or outside_hours(commit, sha):
-                return  # placed, or over, while the images or the source were fetched
+            if held(commit) or outside_hours(commit, sha) or too_many_people(commit, sha):
+                return  # it changed while the images or the source were fetched
             source = checkout / "deploy/server"
             if not (source / "docker-compose.yml").is_file():
                 raise RuntimeError("commit has no server deployment configuration")
@@ -457,6 +528,9 @@ if __name__ == "__main__":
     action.add_argument("--resume", action="store_true", help="follow staging again")
     action.add_argument("--hours", metavar="HH:MM-HH:MM",
                         help='install staging only between these times in India; "any" for no limit')
+    action.add_argument("--fewer-than", metavar="PEOPLE",
+                        help='install staging only while fewer than this many people have a project open; '
+                             '"any" for no limit')
     args = parser.parse_args()
     if args.hold is not None:
         hold(args.hold)
@@ -465,6 +539,11 @@ if __name__ == "__main__":
     elif args.hours is not None:
         try:
             set_hours(args.hours)
+        except ValueError as error:
+            parser.error(str(error))
+    elif args.fewer_than is not None:
+        try:
+            set_fewer_than(args.fewer_than)
         except ValueError as error:
             parser.error(str(error))
     else:

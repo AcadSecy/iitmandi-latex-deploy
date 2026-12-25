@@ -276,6 +276,9 @@ Proposal:
   owner's decision and a reinstall of the timer on the server.
   Since then `deploy.py --hours 03:00-06:00` does this without a change to the
   timer, for every day of the week.
+- **Decided on 25 December 2026** by the owner: no fixed hours. An update is
+  installed at once, at any hour, while fewer than 3 people have a project open,
+  and otherwise waits until that is so (`deploy.py --fewer-than 3`).
 - **Before launch**, set the admin email in `server.env` to the support
   address that the Maintenance page should show.
 - **Re-check the window** after the first launch week with the same hourly

@@ -223,6 +223,79 @@ class DeploymentSafety(unittest.TestCase):
         self.assertEqual(list(m.STATE.glob('.hours-*')), [])
     def test_hours_are_those_of_india_whatever_the_server_is_set_to(self):
         self.assertEqual(m.now_in_india().utcoffset(), m.datetime.timedelta(hours=5, minutes=30))
+    def online(self, *answers):
+        """The answers of the service that holds the editors' connections, one per count."""
+        answers = iter(answers)
+        def docker(*args, **kwargs):
+            if args[:3] == ('docker', 'exec', 'iitmandi-latex'):
+                self.calls.append(args)
+                answer = next(answers)
+                if isinstance(answer, int):
+                    raise m.subprocess.CalledProcessError(answer, args)
+                return answer if isinstance(answer, str) else json.dumps(answer)
+            return self.fake_run(*args, **kwargs)
+        return patch.object(m, 'run', side_effect=docker)
+    @staticmethod
+    def editors(*users):
+        return [{'client_id': f'c{i}', 'project_id': 'p', 'user_id': user, 'email': 'someone@example.com'}
+                for i, user in enumerate(users)]
+    def test_the_poller_waits_until_fewer_people_have_a_project_open(self):
+        for users, deploys in [((), True), (('a', 'b'), True), (('a', 'b', 'c'), False),
+                               (('a', 'a', 'a', 'b'), True),  # tabs of one person
+                               (('a', 'anonymous-user', 'anonymous-user'), False)]:
+            with self.subTest(users=users), self.online(self.editors(*users), self.editors(*users)), \
+                    patch.object(m, 'compose') as activation, patch.object(m, 'wait_ready'), \
+                    patch('builtins.print') as said:
+                self.start_over('8080', self.status_url)
+                m.set_fewer_than('3')
+                m.deploy()
+                self.assertEqual(activation.called, deploys)
+                self.assertEqual((m.STATE/'deployed-commit').exists(), deploys)
+                if not deploys:
+                    self.assertFalse(any(args[:2] == ('docker', 'pull') for args in self.calls))
+                    self.assertEqual((self.compose/'.env').read_text(), 'LATEX_IMAGE=old-image\nLATEX_PORT=8080\n')
+                    self.assertIn('waits until fewer than 3 people have a project open; now 3', str(said.call_args_list))
+                self.assertNotIn('someone@example.com', str(said.call_args_list))
+    def test_people_who_come_during_the_pull_stop_the_poll_before_any_change(self):
+        m.set_fewer_than('3')
+        with self.online(self.editors('a'), self.editors('a', 'b', 'c')), patch.object(m, 'compose') as activation:
+            m.deploy()
+            activation.assert_not_called()
+        self.assertIn(('docker', 'pull', BASE), self.calls)
+        self.assertEqual(list(m.STATE.glob('before-*')), [])
+    def test_an_unknown_number_of_people_is_not_taken_for_nobody(self):
+        m.set_fewer_than('3')
+        for answer in (28, 22, 'not json', {'error': 1}, [{'project_id': 'p'}]):
+            with self.subTest(answer=answer), self.online(answer), patch.object(m, 'compose') as activation, \
+                    self.assertRaisesRegex(RuntimeError, 'so nothing is installed'):
+                m.deploy()
+            activation.assert_not_called()
+    def test_an_app_that_is_down_can_still_be_updated(self):
+        for container, answers in [(None, ()), (self.container, (7, 7))]:
+            with self.subTest(container=container), self.online(*answers), \
+                    patch.object(m, 'compose') as activation, patch.object(m, 'wait_ready'):
+                self.start_over('8080', self.status_url)
+                self.container = container
+                m.set_fewer_than('3')
+                m.deploy()
+                activation.assert_called()
+    def test_people_online_do_not_stop_an_explicit_deployment(self):
+        m.set_fewer_than('1')
+        with self.online(), patch.object(m, 'compose') as activation, patch.object(m, 'wait_ready'):
+            m.deploy(SHA)
+            activation.assert_called()
+    def test_the_number_of_people_is_checked_when_it_is_set_and_when_it_is_read(self):
+        for wrong in ('', '0', '-1', '03', '2.5', 'three', '३', '3 people', '99999'):
+            with self.subTest(wrong), self.assertRaisesRegex(ValueError, 'whole number'):
+                m.set_fewer_than(wrong)
+        m.set_fewer_than('3')
+        self.assertEqual((m.STATE/'fewer-than').read_text(), '3\n')
+        m.set_fewer_than('any')
+        self.assertFalse((m.STATE/'fewer-than').exists())
+        (m.STATE/'fewer-than').write_text('few\n')
+        with patch.object(m, 'compose') as activation, self.assertRaisesRegex(ValueError, 'few'):
+            m.deploy()  # a file with a mistake must not mean any number
+        activation.assert_not_called()
     def test_explicit_rollback_waits_for_a_running_deployment(self):
         m.STATE.mkdir()
         with (m.STATE/'lock').open('w') as running, patch.object(m, 'compose'), patch.object(m, 'wait_ready'):
