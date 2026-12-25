@@ -7,36 +7,32 @@ const extraHints: { [ruleId: string]: LogHint } = {
   hint_glossary_list_left_out: {
     formattedContent: () => (
       <>
-        <code>makeglossaries</code> and <code>makeindex</code> are not run here,
-        so the glossary list was left out of the PDF. Use{' '}
-        <code>\usepackage[automake]{'{glossaries}'}</code>, or replace{' '}
-        <code>\makeglossaries</code> and <code>\printglossaries</code> with{' '}
-        <code>\makenoidxglossaries</code> and <code>\printnoidxglossaries</code>
-        .
+        The list is built automatically, but only from entries that the document
+        uses. Use an entry with <code>\gls{'{...}'}</code>, or add{' '}
+        <code>\glsaddall</code> to list all of them. If the list is still
+        missing, correct the errors in the log first and recompile.
       </>
     ),
   },
   hint_nomenclature_list_left_out: {
     formattedContent: () => (
       <>
-        <code>makeindex</code> is not run here, so the nomenclature list from{' '}
-        <code>nomencl</code> was left out of the PDF. For a list of terms or
-        symbols that builds here, use{' '}
-        <code>\usepackage[automake]{'{glossaries}'}</code>, or{' '}
-        <code>\makenoidxglossaries</code> with{' '}
-        <code>\printnoidxglossaries</code>.
+        The list is built automatically from the{' '}
+        <code>\nomenclature{'{symbol}{meaning}'}</code> commands in the
+        document. Check that there is at least one, and that{' '}
+        <code>\makenomenclature</code> is in the preamble. If the list is still
+        missing, correct the errors in the log first and recompile.
       </>
     ),
   },
   hint_glossary_and_nomenclature_left_out: {
     formattedContent: () => (
       <>
-        <code>makeglossaries</code> and <code>makeindex</code> are not run here,
-        so the glossary and nomenclature lists were left out of the PDF. For
-        glossaries, use <code>\usepackage[automake]{'{glossaries}'}</code>, or
-        replace <code>\makeglossaries</code> and <code>\printglossaries</code>{' '}
-        with <code>\makenoidxglossaries</code> and{' '}
-        <code>\printnoidxglossaries</code>.
+        Both lists are built automatically: the glossary from entries that the
+        document uses, for example with <code>\gls{'{...}'}</code>, and the
+        nomenclature from its <code>\nomenclature{'{symbol}{meaning}'}</code>{' '}
+        commands. If they are still missing, correct the errors in the log first
+        and recompile.
       </>
     ),
   },
@@ -44,10 +40,7 @@ const extraHints: { [ruleId: string]: LogHint } = {
     formattedContent: () => (
       <>
         No glossary list was printed. Add <code>\printglossaries</code> where
-        you want the list to appear. Because <code>makeglossaries</code> is not
-        run here, also use <code>\usepackage[automake]{'{glossaries}'}</code>,
-        or use <code>\makenoidxglossaries</code> with{' '}
-        <code>\printnoidxglossaries</code>.
+        you want the list to appear. The list is then built automatically.
       </>
     ),
   },
