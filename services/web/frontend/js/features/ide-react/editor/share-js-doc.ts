@@ -86,6 +86,7 @@ export class ShareJsDoc extends EventEmitter {
   private queuedMessages: Message[] = []
   private detachEditorWatchdogManager: (() => void) | null = null
   private _timeoutTimer: number | null = null
+  private cancelInflightRetry: () => void = () => {}
 
   constructor(
     readonly doc_id: string,
@@ -357,6 +358,7 @@ export class ShareJsDoc extends EventEmitter {
 
   clearInflightAndPendingOps() {
     this.clearFatalTimeoutTimer()
+    this.cancelInflightRetry()
     this._doc.inflightOp = null
     this._doc.inflightCallbacks = []
     this._doc.pendingOp = null
@@ -482,23 +484,17 @@ export class ShareJsDoc extends EventEmitter {
 
   private startInflightOpTimeout(update: Update) {
     this.startFatalTimeoutTimer(update)
+    // A retry that is still waiting belongs to an earlier op, or to an earlier
+    // attempt at this one. The server may have saved that op by now, and would
+    // not recognise it: it would save it a second time.
+    this.cancelInflightRetry()
+    let timer: number
     const retryOp = () => {
       // Only send the update again if inflightOp is still populated
       // This can be cleared when hard reloading the document in which
       // case we don't want to keep trying to send it.
       debugConsole.log('[inflightOpTimeout] Trying op again')
       if (this._doc.inflightOp != null) {
-        // When there is a socket.io disconnect, @_doc.inflightSubmittedIds
-        // is updated with the socket.io client id of the current op in flight
-        // (meta.source of the op).
-        // @connection.id is the client id of the current socket.io session.
-        // So we need both depending on whether the op was submitted before
-        // one or more disconnects, or if it was submitted during the current session.
-        update.dupIfSource = [
-          this.connection.id,
-          ...Array.from(this._doc.inflightSubmittedIds),
-        ]
-
         // We must be joined to a project for applyOtUpdate to work on the real-time
         // service, so don't send an op if we're not. Connection state is set to 'ok'
         // when we've joined the project
@@ -506,19 +502,47 @@ export class ShareJsDoc extends EventEmitter {
           debugConsole.log(
             '[inflightOpTimeout] Not connected, retrying in 0.5s'
           )
-          window.setTimeout(retryOp, WAIT_FOR_CONNECTION_TIMEOUT)
+          timer = window.setTimeout(retryOp, WAIT_FOR_CONNECTION_TIMEOUT)
         } else {
           debugConsole.log('[inflightOpTimeout] Sending')
-          return this.connection.send(update)
+          return this.connection.send(this.getRetryUpdate(update))
         }
       }
     }
 
-    const timer = window.setTimeout(retryOp, INFLIGHT_OP_TIMEOUT)
+    timer = window.setTimeout(retryOp, INFLIGHT_OP_TIMEOUT)
+    const cancel = () => window.clearTimeout(timer)
+    this.cancelInflightRetry = cancel
     return this._doc.inflightCallbacks.push(() => {
       this.clearFatalTimeoutTimer()
-      window.clearTimeout(timer)
+      cancel()
     }) // 30 seconds
+  }
+
+  private getRetryUpdate(update: Update): Update {
+    const { inflightOp, version } = this._doc
+    const retryUpdate = { ...update }
+    // Edits of other people have moved the op on since it was sent. The server
+    // refuses an op that is too many versions old, so send it as it is now. We
+    // have seen every version before this one, and our op was not among them.
+    // An op that came out empty can't be sent. The server still has to answer
+    // the original, or the edits that wait behind it would never be sent.
+    if (version !== update.v && inflightOp.length > 0) {
+      retryUpdate.op = inflightOp
+      retryUpdate.v = version
+      delete retryUpdate.hash // of the text as it was before those edits
+    }
+    // When there is a socket.io disconnect, @_doc.inflightSubmittedIds
+    // is updated with the socket.io client id of the current op in flight
+    // (meta.source of the op).
+    // @connection.id is the client id of the current socket.io session.
+    // So we need both depending on whether the op was submitted before
+    // one or more disconnects, or if it was submitted during the current session.
+    retryUpdate.dupIfSource = [
+      this.connection.id,
+      ...Array.from(this._doc.inflightSubmittedIds as string[]),
+    ]
+    return retryUpdate
   }
 
   private startFatalTimeoutTimer(update: Update) {

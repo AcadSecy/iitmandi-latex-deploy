@@ -219,4 +219,135 @@ describe('ShareJsDoc offline recovery', function () {
       expect(onError).to.have.been.called
     })
   })
+
+  describe('inflight op retry timer', function () {
+    it('does not re-send an already acked op from an offline retry timer after a new op starts', function () {
+      const { doc, socket } = makeDoc(5)
+      doc.updateConnectionState('ok')
+      doc.processUpdateFromServer({ open: true, v: 5, snapshot: 'ab' })
+      socket.emit.resetHistory()
+
+      // User types Edit 1 while online, then disconnects before ack.
+      doc.submitOp([{ i: 'X', p: 0 }])
+      doc.flushPendingOps()
+      expect(socket.emit).to.have.been.calledOnce
+      doc.updateConnectionState('disconnected')
+
+      // After 5s offline, retryOp schedules an untracked 500ms poll timer.
+      clock.tick(5000)
+
+      // Reconnect before the 500ms poll fires: server confirms Edit 1 landed.
+      ;(socket as any).publicId = 'client-2'
+      doc.catchUp([
+        { v: 5, op: [{ i: 'X', p: 0 }], meta: { source: 'client-1' } as any },
+      ])
+      doc.updateConnectionState('ok')
+      expect(doc.hasBufferedOps()).to.equal(false)
+
+      // User types Edit 2.
+      socket.emit.resetHistory()
+      doc.submitOp([{ i: 'Y', p: 3 }])
+      doc.flushPendingOps()
+      expect(socket.emit).to.have.been.calledOnce
+      expect(socket.emit.getCall(0).args[2].op).to.deep.equal([
+        { i: 'Y', p: 3 },
+      ])
+
+      // The old offline poll timer fires: it must NOT re-send Edit 1.
+      clock.tick(1000)
+      expect(socket.emit).to.have.been.calledOnce
+    })
+
+    it('cancels an offline retry timer when clearInflightAndPendingOps is called', function () {
+      const { doc, socket } = makeDoc(5)
+      doc.updateConnectionState('ok')
+      doc.processUpdateFromServer({ open: true, v: 5, snapshot: 'ab' })
+      socket.emit.resetHistory()
+
+      doc.submitOp([{ i: 'X', p: 0 }])
+      doc.flushPendingOps()
+      doc.updateConnectionState('disconnected')
+      clock.tick(5000)
+
+      doc.clearInflightAndPendingOps()
+      ;(socket as any).publicId = 'client-2'
+      doc.updateConnectionState('ok')
+      socket.emit.resetHistory()
+
+      // Start a fresh op so inflightOp is non-null again.
+      doc.submitOp([{ i: 'Y', p: 0 }])
+      doc.flushPendingOps()
+      expect(socket.emit).to.have.been.calledOnce
+
+      clock.tick(1000)
+      expect(socket.emit).to.have.been.calledOnce
+    })
+
+    it('retries with the caught-up inflight op and version after remote edits', function () {
+      const { doc, socket } = makeDoc(5)
+      doc.updateConnectionState('ok')
+      doc.processUpdateFromServer({ open: true, v: 5, snapshot: 'ab' })
+      socket.emit.resetHistory()
+
+      doc.submitOp([{ i: 'X', p: 2 }])
+      doc.flushPendingOps()
+      expect(socket.emit).to.have.been.calledOnce
+      doc.updateConnectionState('disconnected')
+
+      // 85 remote edits land while offline (within Redis 100-op window, past server MAX_AGE_OF_OP=80).
+      ;(socket as any).publicId = 'client-2'
+      const remoteUpdates = Array.from({ length: 85 }, (_, idx) => ({
+        v: 5 + idx,
+        op: [{ i: 'z', p: 0 }],
+        meta: { source: 'other' } as any,
+      }))
+      doc.catchUp(remoteUpdates)
+      doc.updateConnectionState('ok')
+      socket.emit.resetHistory()
+
+      clock.tick(5500)
+      expect(socket.emit).to.have.been.calledOnce
+      const [, , retryUpdate] = socket.emit.getCall(0).args
+      expect(retryUpdate.v).to.equal(90)
+      expect(retryUpdate.op).to.deep.equal([{ i: 'X', p: 87 }])
+      expect(retryUpdate.dupIfSource).to.deep.equal(['client-2', 'client-1'])
+    })
+
+    it('asks for an answer to an op that came out empty, so that the edits behind it are saved', function () {
+      const { doc, socket } = makeDoc(5)
+      doc.updateConnectionState('ok')
+      doc.processUpdateFromServer({ open: true, v: 5, snapshot: 'ab' })
+      socket.emit.resetHistory()
+
+      doc.submitOp([{ d: 'ab', p: 0 }])
+      doc.flushPendingOps()
+      doc.updateConnectionState('disconnected')
+      doc.submitOp([{ i: 'new', p: 0 }])
+
+      // Somebody else deleted the same text
+      ;(socket as any).publicId = 'client-2'
+      doc.catchUp([
+        { v: 5, op: [{ d: 'ab', p: 0 }], meta: { source: 'other' } as any },
+      ])
+      expect(doc.getInflightOp()).to.deep.equal([])
+      doc.updateConnectionState('ok')
+      socket.emit.resetHistory()
+
+      // An empty op would be refused, so it is the original that goes again
+      clock.tick(5500)
+      expect(socket.emit).to.have.been.calledOnce
+      const [, , retryUpdate] = socket.emit.getCall(0).args
+      expect(retryUpdate.v).to.equal(5)
+      expect(retryUpdate.op).to.deep.equal([{ d: 'ab', p: 0 }])
+      expect(retryUpdate.dupIfSource).to.deep.equal(['client-2', 'client-1'])
+
+      doc.processUpdateFromServer({ v: 6, doc: DOC_ID } as any)
+      clock.tick(2000)
+      expect(socket.emit).to.have.been.calledTwice
+      expect(socket.emit.getCall(1).args[2].op).to.deep.equal([
+        { i: 'new', p: 0 },
+      ])
+      expect(socket.emit.getCall(1).args[2].v).to.equal(7)
+    })
+  })
 })
