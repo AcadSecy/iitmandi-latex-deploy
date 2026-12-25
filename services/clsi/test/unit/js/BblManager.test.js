@@ -127,5 +127,61 @@ describe('BblManager', () => {
         null
       )
     })
+
+    it('removes a previously copied output.bbl when the ready-made .bbl file is deleted', async ctx => {
+      await fs.writeFile(Path.join(ctx.dir, 'ms.bbl'), 'old references')
+      await BblManager.promises.copyReadyMadeBbl(
+        ctx.dir,
+        'ms.tex',
+        toResources(['ms.tex', 'ms.bbl'])
+      )
+      await fs.unlink(Path.join(ctx.dir, 'ms.bbl'))
+
+      await BblManager.promises.copyReadyMadeBbl(
+        ctx.dir,
+        'ms.tex',
+        toResources(['ms.tex'])
+      )
+      await expect(
+        fs.access(Path.join(ctx.dir, 'output.bbl'))
+      ).to.be.rejectedWith()
+    })
+
+    it('removes a previously copied output.bbl when switching to a main file without a sibling .bbl', async ctx => {
+      await fs.writeFile(Path.join(ctx.dir, 'ms.bbl'), 'old references')
+      await BblManager.promises.copyReadyMadeBbl(
+        ctx.dir,
+        'ms.tex',
+        toResources(['ms.tex', 'ms.bbl', 'other.tex'])
+      )
+
+      await BblManager.promises.copyReadyMadeBbl(
+        ctx.dir,
+        'other.tex',
+        toResources(['ms.tex', 'ms.bbl', 'other.tex'])
+      )
+      await expect(
+        fs.access(Path.join(ctx.dir, 'output.bbl'))
+      ).to.be.rejectedWith()
+    })
+
+    it('removes a previously copied output.bbl even if the .bbl was edited before a .bib file was added', async ctx => {
+      await fs.writeFile(Path.join(ctx.dir, 'ms.bbl'), 'old references')
+      await BblManager.promises.copyReadyMadeBbl(
+        ctx.dir,
+        'ms.tex',
+        toResources(['ms.tex', 'ms.bbl'])
+      )
+      await fs.writeFile(Path.join(ctx.dir, 'ms.bbl'), 'edited references')
+
+      await BblManager.promises.copyReadyMadeBbl(
+        ctx.dir,
+        'ms.tex',
+        toResources(['ms.tex', 'ms.bbl', 'refs.bib'])
+      )
+      await expect(
+        fs.access(Path.join(ctx.dir, 'output.bbl'))
+      ).to.be.rejectedWith()
+    })
   })
 })

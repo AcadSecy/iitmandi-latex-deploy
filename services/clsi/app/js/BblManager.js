@@ -41,7 +41,9 @@ export function findReadyMadeBbl(rootResourcePath, resources) {
   return bblPath != null && paths.includes(bblPath) ? bblPath : null
 }
 
-async function removeStaleCopiedBbl(compileDir, siblingBblPath) {
+// BibTeX and Biber leave an output.blg beside the output.bbl that they make, so
+// an output.bbl without one is a copy from an earlier compile.
+async function removeStaleCopiedBbl(compileDir) {
   try {
     await fs.access(Path.join(compileDir, OUTPUT_BLG))
     return
@@ -49,35 +51,21 @@ async function removeStaleCopiedBbl(compileDir, siblingBblPath) {
     if (error.code !== 'ENOENT') throw error
   }
   const outputBblPath = Path.join(compileDir, OUTPUT_BBL)
-  const sourceBblPath = Path.join(compileDir, siblingBblPath)
-  let outputStat, sourceStat
+  let outputStat
   try {
-    ;[outputStat, sourceStat] = await Promise.all([
-      fs.stat(outputBblPath),
-      fs.stat(sourceBblPath),
-    ])
+    outputStat = await fs.lstat(outputBblPath)
   } catch (error) {
     if (error.code === 'ENOENT') return
     throw error
   }
-  if (
-    !outputStat.isFile() ||
-    !sourceStat.isFile() ||
-    outputStat.size !== sourceStat.size
-  ) {
+  if (!outputStat.isFile()) {
     return
   }
-  const [outputBytes, sourceBytes] = await Promise.all([
-    fs.readFile(outputBblPath),
-    fs.readFile(sourceBblPath),
-  ])
-  if (outputBytes.equals(sourceBytes)) {
-    logger.debug(
-      { compileDir, siblingBblPath },
-      'removing previously copied output.bbl now that a .bib file is present'
-    )
-    await fs.unlink(outputBblPath)
-  }
+  logger.debug(
+    { compileDir },
+    'removing an output.bbl that was copied for an earlier compile'
+  )
+  await fs.unlink(outputBblPath)
 }
 
 /**
@@ -92,14 +80,8 @@ async function copyReadyMadeBbl(compileDir, rootResourcePath, resources) {
   const bblPath = findReadyMadeBbl(rootResourcePath, resources)
   if (bblPath == null) {
     const paths = resources.map(resource => resource.path)
-    if (
-      !paths.includes(OUTPUT_BBL) &&
-      paths.some(path => path.toLowerCase().endsWith('.bib'))
-    ) {
-      const siblingBblPath = getSiblingBblPath(rootResourcePath)
-      if (siblingBblPath != null && paths.includes(siblingBblPath)) {
-        await removeStaleCopiedBbl(compileDir, siblingBblPath)
-      }
+    if (!paths.includes(OUTPUT_BBL)) {
+      await removeStaleCopiedBbl(compileDir)
     }
     return
   }
