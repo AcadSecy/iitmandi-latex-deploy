@@ -368,6 +368,18 @@ class Content(Case):
         self.project(p(r('ÖæÚUÌ', '<w:rFonts w:ascii="Chanakya" w:hAnsi="Chanakya"/>')))
         self.said('Type it again')
 
+    def test_older_hindi_letters_in_a_private_area(self):
+        def private(text):
+            return ''.join(chr(0xF000 + c) for c in text.encode('cp1252'))
+
+        kruti = '<w:rFonts w:ascii="Kruti Dev 010" w:hAnsi="Kruti Dev 010"/>'
+        tex = self.text(p(r(private('fgUnh åƒ„'), kruti)))
+        self.assertIn('हिन्दी ०१२', tex)
+        self.said('Kruti Dev')
+        tex = self.text(p(r(private('fg'), '<w:rFonts w:ascii="Chanakya" w:hAnsi="Chanakya"/>')))
+        self.assertIn('fg', tex)
+        self.said('Type it again')
+
     def test_notes_with_several_paragraphs(self):
         tex = self.text(p('Word', note(1), '.'), notes={1: p('One.') + p('Two.')})
         self.assertRegex(tex, r'\\footnote\{One\.\s*(?:\\par)?\s*Two\.\}')
