@@ -72,13 +72,17 @@ local function parts_of(text)
       from = at
     else
       local name = text:match('^\\begin%s*{([%a*]+)}', p)
-      local mark = text:match('^\\verb%*?([^%a%s])', p) or text:match('^\\lstinline([^%a%s%[{])', p)
+      local mark_at, mark = text:match('^\\verb%*?()([^%a%s])', p)
+      if not mark then
+        mark_at = text:match('^\\lstinline%f[%A]%s*%b[]()', p) or text:match('^\\lstinline%f[%A]()', p)
+        mark = mark_at and text:match('^([^%a%s%[{])', mark_at)
+      end
       local stop
       if name and VERBATIM[name] then
         _, stop = text:find('\\end{' .. name .. '}', p, true)
       elseif mark then
-        local opening = text:find(mark, p, true)
-        stop = text:find(mark, opening + 1, true)
+        local opening = text:find(mark, mark_at, true)
+        stop = opening and text:find(mark, opening + 1, true)
       end
       if stop then
         tex(p - 1)
@@ -402,7 +406,7 @@ local function rows_of(body)
       elseif body:find('^\\end%s*{', at) then
         depth, at = depth - 1, at + 4
       elseif body:find('^\\\\', at) and depth == 0 then
-        local _, stop = body:find('^\\\\%*?%s*%[[%d.]+%s*%a+%]', at)
+        local _, stop = body:find('^\\\\%*?%s*%[%-?[%d.]+%s*%a+%]', at)
         stop = stop or select(2, body:find('^\\\\%*?', at))
         rows[#rows + 1] = { body:sub(from, at - 1), body:sub(at, stop) }
         at = stop + 1
@@ -460,7 +464,7 @@ local function add_numbers(doc, by_chapter, equations_by_section)
   local chapter, in_appendix = 0, false
   local levels = {}
   local count = { figure = 0, table = 0, equation = 0 }
-  local labels, kinds = {}, {}
+  local labels, kinds, seen_ids = {}, {}, {}
 
   local function chapter_name()
     return in_appendix and string.char(64 + math.max(chapter, 1)) or tostring(chapter)
@@ -477,7 +481,7 @@ local function add_numbers(doc, by_chapter, equations_by_section)
   end
   local function caption(element, kind, id)
     local blocks = element.caption.long
-    if #blocks == 0 then return end
+    if #blocks == 0 then return nil end
     local number = next_number(kind)
     name(id, kind, number)
     name(element.identifier, kind, number)
@@ -489,9 +493,8 @@ local function add_numbers(doc, by_chapter, equations_by_section)
       blocks[1] = first
       element.caption.long = blocks
     end
+    return number
   end
-  -- the contents of a figure hold equations and, for parts (a) and (b),
-  -- further figures: those have no number of their own here
   local inner = { Math = function(math)
     if math.mathtype == 'DisplayMath' then
       local found = {}
@@ -504,6 +507,7 @@ local function add_numbers(doc, by_chapter, equations_by_section)
   doc = doc:walk({
     traverse = 'topdown',
     Header = function(header)
+      if header.identifier ~= '' then seen_ids[header.identifier] = true end
       kinds[header.identifier] = (by_chapter and header.level == 1) and 'chapter' or 'section'
       if header.level == 1 and not header.classes:includes('unnumbered') then
         chapter = chapter + 1
@@ -524,29 +528,87 @@ local function add_numbers(doc, by_chapter, equations_by_section)
         return header, false
       end
     end,
+    Span = function(span)
+      if span.identifier ~= '' then seen_ids[span.identifier] = true end
+    end,
     Para = function(para)
-      if #para.content ~= 1 or para.content[1].t ~= 'Str' then return nil end
-      if para.content[1].text == APPENDIX then
-        chapter, in_appendix = 0, true
-        return {}
-      elseif para.content[1].text == REFERENCES then
-        return pandoc.Div({}, { id = 'refs' })
+      if #para.content == 1 and para.content[1].t == 'Str' then
+        if para.content[1].text == APPENDIX then
+          chapter, in_appendix = 0, true
+          return {}
+        elseif para.content[1].text == REFERENCES then
+          return pandoc.Div({}, { id = 'refs' })
+        end
       end
+      local found_any, ids = false, {}
+      para:walk({ Span = function(span)
+        if span.identifier ~= '' then seen_ids[span.identifier] = true end
+      end })
+      para = para:walk({ Math = function(math)
+        if math.mathtype == 'DisplayMath' then
+          found_any = true
+          local found = {}
+          math.text = number_equation(math.text, function() return next_number('equation') end, found)
+          for id, number in pairs(found) do
+            name(id, 'equation', number)
+            if id ~= '' and not seen_ids[id] then
+              seen_ids[id] = true
+              ids[#ids + 1] = id
+            end
+          end
+          return math
+        end
+      end })
+      if not found_any then return nil end
+      if writes('md') or #ids == 0 then return para, false end
+      table.sort(ids)
+      local block = para
+      for _, id in ipairs(ids) do block = pandoc.Div({ block }, { id = id }) end
+      return block, false
     end,
     Div = function(div)
-      if div.identifier ~= '' and #div.content == 1 and div.content[1].t == 'Table' then
-        local inside = div.content[1]
-        caption(inside, 'table', div.identifier)
-        div.content[1] = inside:walk(inner)
-        return div, false
+      if div.identifier ~= '' then
+        seen_ids[div.identifier] = true
+        if #div.content == 1 and div.content[1].t == 'Table' then
+          local inside = div.content[1]
+          caption(inside, 'table', div.identifier)
+          div.content[1] = inside:walk(inner)
+          return div, false
+        end
       end
     end,
     Table = function(element)
+      if element.identifier ~= '' then seen_ids[element.identifier] = true end
       caption(element, 'table')
       return element:walk(inner), false
     end,
     Figure = function(figure)
-      caption(figure, 'figure')
+      if figure.identifier ~= '' then seen_ids[figure.identifier] = true end
+      local fig_num = caption(figure, 'figure')
+      if fig_num then
+        local sub = 0
+        local body = pandoc.Div(figure.content):walk({
+          Figure = function(subfig)
+            if #subfig.caption.long == 0 then return nil end
+            sub = sub + 1
+            local letter = string.char(96 + sub)
+            local sub_num = fig_num .. letter
+            name(subfig.identifier, 'figure', sub_num)
+            local blocks = subfig.caption.long
+            pandoc.walk_block(pandoc.Div(blocks), {
+              Span = function(span) name(span.identifier, 'figure', sub_num) end,
+            })
+            local first = blocks[1]
+            if first.t == 'Para' or first.t == 'Plain' then
+              first.content:insert(1, pandoc.Str('(' .. letter .. ') '))
+              blocks[1] = first
+              subfig.caption.long = blocks
+            end
+            return subfig
+          end,
+        })
+        figure.content = body.content
+      end
       return figure:walk(inner), false
     end,
     Math = inner.Math,
@@ -562,7 +624,7 @@ local function add_numbers(doc, by_chapter, equations_by_section)
     if kind_of_reference == 'eqref' then
       shown:insert(1, pandoc.Str('('))
       shown:insert(pandoc.Str(')'))
-    elseif kind_of_reference:find('label', 1, true) then
+    elseif kind_of_reference:lower():find('label', 1, true) then
       shown:insert(1, pandoc.Str(words[kinds[id]] .. '\u{a0}'))
     end
     link.content = shown
@@ -705,6 +767,11 @@ local function read_project(whole, options)
   end
 
   doc = doc:walk({
+    -- Skylighting splits inline \lstinline[language=...] tokens into separate Word runs.
+    Code = function(code)
+      if writes('docx') then code.classes = {} end
+      return code
+    end,
     Image = function(image)
       local drawing = tonumber(image.src:match('^drawing%-(%d+)%.png$'))
       if drawing and drawing <= #drawings and not pictures[drawing] then
@@ -722,7 +789,10 @@ local function read_project(whole, options)
         if #citation.suffix > 0 then note = citation.suffix end
       end
       local shown = pandoc.Inlines({ pandoc.Str('[' .. table.concat(numbers, ', ')) })
-      if note then shown:extend(note) end
+      if note then
+        shown:insert(pandoc.Str(', '))
+        shown:extend(note)
+      end
       shown:insert(pandoc.Str(']'))
       return shown
     end,
