@@ -299,6 +299,7 @@ function HandwritingController() {
 
   const inkChanged = (ink: Ink) => {
     setReading(null)
+    setCopied(false)
     if (ink.length === 0) {
       setLatex('')
       setStatus('idle')
@@ -363,7 +364,7 @@ function HandwritingController() {
 
   const message = copied
     ? t('copied')
-    : invalid
+    : invalid && (status === 'idle' || status === 'low_confidence')
       ? t('handwriting_invalid')
       : status === 'idle'
         ? t(

@@ -189,6 +189,48 @@ describe('handwriting', function () {
       pointer(pad, 'up', 2, [10, 10])
       expect(await readStrokes()).to.deep.equal([[{ x: 10, y: 10 }]])
     })
+
+    describe('says that reading failed', function () {
+      const UNAVAILABLE = /Recognition is not available right now/
+
+      const write = (pad: HTMLElement) => {
+        pointer(pad, 'down', 1, [10, 10])
+        pointer(pad, 'up', 1, [10, 10])
+      }
+      const message = () => screen.getByRole('status').textContent
+
+      it('after a copy', async function () {
+        const clipboard = { writeText: async () => {} }
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: clipboard,
+        })
+        const { pad } = openPanel()
+        type('x^2')
+        fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+        await screen.findByText('Copied')
+
+        write(pad)
+        expect(message()).not.to.equal('Copied')
+        await waitFor(() => expect(message()).to.match(UNAVAILABLE), {
+          timeout: 2000,
+        })
+        delete (navigator as any).clipboard
+      })
+
+      it('while the old LaTeX is not valid', async function () {
+        const { pad } = openPanel()
+        type('\\frac{')
+        await waitFor(() =>
+          expect(message()).to.match(/the preview cannot show it/)
+        )
+
+        write(pad)
+        await waitFor(() => expect(message()).to.match(UNAVAILABLE), {
+          timeout: 2000,
+        })
+      })
+    })
   })
 
   describe('photo', function () {
