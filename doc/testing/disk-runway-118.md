@@ -270,7 +270,7 @@ already reads it every five minutes. "Free" is available space from `statfs`.
 | Stop (automatic, in code) | Free below 15% (about 525 GiB) | The app lets only users under their 500 MB base quota add files. Announce it to users. Deploy only fixes. | App; owner announces the same day |
 | Hard stop | Free below 50 GiB | Stop the deploy timer and put the site in maintenance before MongoDB checkpoints, the oplog or a Redis rewrite run out of space. Existing guards: deploy refuses below 15 GiB, backup below 20 GiB. | Owner, immediately |
 
-`monitor.py` alerts today at 80% used or 20 GiB free. The proposal keeps the
+Until December 2026 `monitor.py` alerted at 80% used or 20 GiB free; the levels of this table are in it now, see `deploy/server/operations/README.md`. The proposal keeps the
 80% alert, raises its absolute floor to 200 GiB and adds the notice and hard
 stop levels. Changing `monitor.py` is left to #23 with alert delivery.
 
