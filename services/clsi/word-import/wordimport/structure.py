@@ -462,9 +462,10 @@ class Structure:
             while index >= 0 and isinstance(out[index], Para) and not visible(out[index]):
                 index -= 1
             previous = out[index] if index >= 0 else None
-            if isinstance(previous, Heading) and previous.chapter and not previous.kids \
-                    and not heading.chapter and not heading.number:
-                # "Chapter 1" and its title on the next line
+            if isinstance(previous, Heading) and (previous.chapter or previous.appendix) \
+                    and not previous.kids and not heading.chapter and not heading.appendix \
+                    and not heading.number:
+                # "Chapter 1" or "Appendix A" and its title on the next line
                 previous.kids = heading.kids
                 previous.marks += heading.marks
                 del out[index + 1:]
@@ -515,7 +516,11 @@ class Structure:
                     appendix = bool(word) and word.lower() in ('appendix', 'annexure')
                     kids = trim(strip_front(kids, match.end()))
             elif match and match.group(1) and match.group(1).lower() in ('appendix', 'annexure'):
-                pass
+                word, value, mark = match.groups()
+                number, typed = value, True
+                after = mark[:1] if mark[:1] in ('.', ')') else ''
+                appendix = True
+                kids = []
         if number and number.isdigit() and len(number) == 4:
             # A year, not a number
             number, kids = None, trim(para.kids)

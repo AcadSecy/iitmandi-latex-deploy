@@ -136,6 +136,7 @@ MATH = {
     '{': r'\{', '}': r'\}', '\\': r'\backslash', '~': r'\sim', '^': r'\hat{\ }',
     '§': r'\S', '¶': r'\P', '©': r'\text{\textcopyright}', '£': r'\pounds',
     '€': r'\text{\texteuro}', '¥': r'\yen', '∆': r'\Delta', '¢': r'\text{\textcent}',
+    '™': r'\text{\texttrademark}', '℠': r'\text{\textsuperscript{SM}}',
     '|': '|', '¦': '|', '＝': '=', '＋': '+', '－': '-', '⁡': '', '⁢': '',
     '⁣': '', '⁤': '', '\u200b': '', '\u200c': '', '\u200d': '', '\ufeff': '',
     '\u2009': r'\,', '\u2006': r'\,', '\u200a': r'\,', '\u202f': r'\,',
@@ -145,7 +146,7 @@ MATH = {
 MATH.update({char: '\\' + name for char, name in GREEK.items()})
 MATH.update(GREEK_LATIN)
 
-SUPERS = dict(zip('⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱ', '0123456789+-=()ni'))
+SUPERS = dict(zip('⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱᵅˠ', '0123456789+-=()niαγ'))
 SUBS = dict(zip('₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₒₓₕₖₗₘₙₚₛₜᵢⱼᵣᵤᵥ', '0123456789+-=()aeoxhklmnpstijruv'))
 
 # Alphabets of U+1D400 on and of the letterlike symbols: (command, letter)
@@ -487,6 +488,7 @@ TEXT = {
     '¤': r'\textcurrency{}', '₹': r'\rupee{}', '¨': r'\textasciidieresis{}',
     '´': r'\textasciiacute{}', '¯': r'\textasciimacron{}',
     '†': r'\textdagger{}', '‡': r'\textdaggerdbl{}', '‰': r'\textperthousand{}',
+    '‱': r'\textpertenthousand{}',
     '№': r'\textnumero{}', 'Ω': r'\textohm{}', '℮': r'\textestimated{}',
     '℃': r'\textcelsius{}', '⁄': r'\textfractionsolidus{}', '⅓': r'$\frac{1}{3}$',
     '⅔': r'$\frac{2}{3}$', '⅕': r'$\frac{1}{5}$', '⅛': r'$\frac{1}{8}$',

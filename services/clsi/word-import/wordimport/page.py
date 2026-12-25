@@ -587,8 +587,9 @@ class PageSettings:
                     break
                 above = writer.shapes.get(higher, (1, 'arabic'))[1]
                 pieces.append(f'\\{above}{{{higher}}}')
-            if index == 0 and 'Alph' == shape and any(
-                    f == r'\appendix' for f in writer.fixes.values()):
+            if index == 0 and 'Alph' == shape and (
+                    any(f == r'\appendix' for f in writer.fixes.values())
+                    or getattr(writer, 'appendix_at', None) is not None):
                 continue
             out.append(f'\\renewcommand{{\\the{command}}}{{{".".join(reversed(pieces))}}}')
         top = writer.commands[0]

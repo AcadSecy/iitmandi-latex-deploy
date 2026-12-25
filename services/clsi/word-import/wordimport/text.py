@@ -22,7 +22,7 @@ MATH_ACCENTS = {
 OWN_FONT = {
     'Devanagari', 'Bengali', 'Gurmukhi', 'Gujarati', 'Oriya', 'Tamil',
     'Telugu', 'Kannada', 'Malayalam', 'Sinhala', 'Thai', 'Tibetan', 'Arabic',
-    'Hebrew', 'Cyrillic', 'CJK', 'Japanese', 'Korean',
+    'Hebrew', 'Cyrillic', 'Greek', 'CJK', 'Japanese', 'Korean',
 }
 JOINERS = '\u200c\u200d'
 
@@ -212,7 +212,7 @@ def scripts_of(texts):
     chars = set()
     for text in texts:
         if text and not text.isascii():
-            chars.update(text)
+            chars.update(unicodedata.normalize('NFC', text))
     found = set()
     for char in chars:
         script = script_of(char)
