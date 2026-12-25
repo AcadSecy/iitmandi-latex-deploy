@@ -48,6 +48,8 @@ export type User = {
   hasPaidSubscription?: boolean
   first_name?: string
   last_name?: string
+  role?: string
+  institution?: string
   alphaProgram?: boolean
   betaProgram?: boolean
   labsProgram?: boolean

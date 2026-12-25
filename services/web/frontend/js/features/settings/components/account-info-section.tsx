@@ -13,6 +13,8 @@ import OLFormGroup from '@/shared/components/ol/ol-form-group'
 import OLFormLabel from '@/shared/components/ol/ol-form-label'
 import OLFormControl from '@/shared/components/ol/ol-form-control'
 import OLFormText from '@/shared/components/ol/ol-form-text'
+import OLFormSelect from '@/shared/components/ol/ol-form-select'
+import ProfileHeader from './profile-header'
 
 function AccountInfoSection() {
   const { t } = useTranslation()
@@ -25,11 +27,15 @@ function AccountInfoSection() {
     first_name: initialFirstName,
     last_name: initialLastName,
     email: initialEmail,
+    role: initialRole = '',
+    institution: initialDepartment = '',
   } = useUserContext()
 
   const [email, setEmail] = useState(initialEmail)
   const [firstName, setFirstName] = useState(initialFirstName)
   const [lastName, setLastName] = useState(initialLastName)
+  const [role, setRole] = useState(initialRole)
+  const [department, setDepartment] = useState(initialDepartment)
   const { isLoading, isSuccess, isError, error, runAsync } = useAsync()
   const [isFormValid, setIsFormValid] = useState(true)
 
@@ -63,16 +69,30 @@ function AccountInfoSection() {
           email: canUpdateEmail ? email : undefined,
           first_name: canUpdateNames ? firstName : undefined,
           last_name: canUpdateNames ? lastName : undefined,
+          role,
+          institution: department,
         },
       })
     ).catch(() => {})
   }
 
+  const roles = [
+    { value: 'student', label: t('student') },
+    { value: 'faculty', label: t('faculty') },
+    { value: 'staff', label: t('staff') },
+    { value: 'other', label: t('other') },
+  ]
+  // Keep a role that was saved in other words
+  if (initialRole && !roles.some(({ value }) => value === initialRole)) {
+    roles.push({ value: initialRole, label: initialRole })
+  }
+
   return (
     <>
       <h2 className="h3" id="update-account-info">
-        {t('update_account_info')}
+        {t('profile')}
       </h2>
+      <ProfileHeader />
       <form id="account-info-form" onSubmit={handleSubmit}>
         {hasAffiliationsFeature ? null : (
           <ReadOrWriteFormGroup
@@ -105,6 +125,30 @@ function AccountInfoSection() {
           canEdit={canUpdateNames}
           required={false}
         />
+        <OLFormGroup controlId="role-input">
+          <OLFormLabel>{t('role')}</OLFormLabel>
+          <OLFormSelect
+            value={role}
+            onChange={event => setRole(event.target.value)}
+          >
+            <option value="">{t('not_set')}</option>
+            {roles.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </OLFormSelect>
+        </OLFormGroup>
+        <ReadOrWriteFormGroup
+          id="department-input"
+          type="text"
+          label={t('department_or_office')}
+          maxLength={255}
+          value={department}
+          handleChange={event => setDepartment(event.target.value)}
+          canEdit
+          required={false}
+        />
         {isSuccess ? (
           <OLFormGroup>
             <div className="notification-list">
@@ -125,21 +169,18 @@ function AccountInfoSection() {
             </div>
           </OLFormGroup>
         ) : null}
-        {canUpdateEmail || canUpdateNames ? (
-          <OLFormGroup>
-            <OLButton
-              type="submit"
-              variant="primary"
-              form="account-info-form"
-              disabled={!isFormValid}
-              isLoading={isLoading}
-              loadingLabel={t('saving') + '…'}
-              aria-labelledby={isLoading ? undefined : 'update-account-info'}
-            >
-              {t('update')}
-            </OLButton>
-          </OLFormGroup>
-        ) : null}
+        <OLFormGroup>
+          <OLButton
+            type="submit"
+            variant="primary"
+            form="account-info-form"
+            disabled={!isFormValid}
+            isLoading={isLoading}
+            loadingLabel={t('saving') + '…'}
+          >
+            {t('save_profile')}
+          </OLButton>
+        </OLFormGroup>
       </form>
     </>
   )

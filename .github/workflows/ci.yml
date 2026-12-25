@@ -429,7 +429,9 @@ jobs:
               test/frontend/features/project-list/components/table/project-tools/buttons/trash-projects.button.test.tsx \
               test/frontend/features/project-list/components/table/project-tools/rename-project-modal.test.tsx \
               test/frontend/features/project-list/unit/sort-projects.test.ts \
+              test/frontend/features/settings/components/account-info-section.test.tsx \
               test/frontend/features/settings/components/leave/modal.test.tsx \
+              test/frontend/features/settings/components/profile-header.test.tsx \
               test/frontend/features/share-project-modal/components/share-project-modal.test.tsx \
               test/frontend/features/share-project-modal/utils/complete-address.test.ts \
               test/frontend/features/source-editor/commands/ranges.test.ts \
@@ -653,6 +655,7 @@ jobs:
           yarn vitest run --project=Parallel
           modules/editor-waiting-room
           modules/storage-quota
+          modules/profile-photo
           modules/source-code
           modules/retention
           modules/iitmandi-logo

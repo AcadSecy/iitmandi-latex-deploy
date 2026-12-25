@@ -58,15 +58,21 @@ function SettingsPageContent() {
           <ManagedAccountAlert />
           <EmailsSection />
           <SSOAlert />
-          <OLRow className="gx-lg-5">
-            <OLCol lg={6}>
-              <AccountInfoSection />
+          <OLRow>
+            <OLCol lg={8}>
+              <div className="account-settings-section">
+                <AccountInfoSection />
+              </div>
             </OLCol>
-            <OLCol lg={6} className="mt-4 mt-lg-0">
-              <PasswordSection />
+            <OLCol lg={4}>
+              <div className="account-settings-section">
+                <PasswordSection />
+              </div>
+              <div className="account-settings-section">
+                <SessionsSection />
+              </div>
             </OLCol>
           </OLRow>
-          <hr />
           <SecuritySection />
           <SSOProvider>
             <LinkingSection />
@@ -83,9 +89,10 @@ function SettingsPageContent() {
             </>
           ) : null}
           {settingsEntries.map(({ import: { default: Entry }, path }) => (
-            <Entry key={path} />
+            <div key={path} className="account-settings-section">
+              <Entry />
+            </div>
           ))}
-          <SessionsSection />
           {isOverleaf ? (
             <>
               <hr />

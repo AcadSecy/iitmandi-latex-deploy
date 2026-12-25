@@ -45,9 +45,15 @@ describe('<AccountInfoSection />', function () {
     fireEvent.change(screen.getByLabelText('Last name'), {
       target: { value: 'Watson' },
     })
+    fireEvent.change(screen.getByLabelText('Role'), {
+      target: { value: 'student' },
+    })
+    fireEvent.change(screen.getByLabelText('Department or office'), {
+      target: { value: 'SCEE' },
+    })
     fireEvent.click(
       screen.getByRole('button', {
-        name: 'Update account info',
+        name: 'Save profile',
       })
     )
     expect(updateMock.callHistory.called()).to.be.true
@@ -57,6 +63,8 @@ describe('<AccountInfoSection />', function () {
       email: 'john@watson.co.uk',
       first_name: 'John',
       last_name: 'Watson',
+      role: 'student',
+      institution: 'SCEE',
     })
   })
 
@@ -68,7 +76,7 @@ describe('<AccountInfoSection />', function () {
       target: { value: 'john' },
     })
     const button = screen.getByRole('button', {
-      name: 'Update account info',
+      name: 'Save profile',
     }) as HTMLButtonElement
 
     expect(button.disabled).to.be.true
@@ -87,14 +95,14 @@ describe('<AccountInfoSection />', function () {
 
     fireEvent.click(
       screen.getByRole('button', {
-        name: /update/i,
+        name: 'Save profile',
       })
     )
     await screen.findByRole('button', { name: /saving/i })
 
     finishUpdateCall(200)
     await screen.findByRole('button', {
-      name: /update/i,
+      name: 'Save profile',
     })
     screen.getByText('Thanks, your settings have been updated.')
   })
@@ -105,7 +113,7 @@ describe('<AccountInfoSection />', function () {
 
     fireEvent.click(
       screen.getByRole('button', {
-        name: /update/i,
+        name: 'Save profile',
       })
     )
     await screen.findByText('Something went wrong. Please try again.')
@@ -117,7 +125,7 @@ describe('<AccountInfoSection />', function () {
 
     fireEvent.click(
       screen.getByRole('button', {
-        name: /update/i,
+        name: 'Save profile',
       })
     )
     await screen.findByText(
@@ -137,7 +145,7 @@ describe('<AccountInfoSection />', function () {
 
     fireEvent.click(
       screen.getByRole('button', {
-        name: /update/i,
+        name: 'Save profile',
       })
     )
     await screen.findByText(
@@ -156,7 +164,7 @@ describe('<AccountInfoSection />', function () {
 
     fireEvent.click(
       screen.getByRole('button', {
-        name: /update/i,
+        name: 'Save profile',
       })
     )
     expect(
@@ -164,6 +172,8 @@ describe('<AccountInfoSection />', function () {
     ).to.deep.equal({
       first_name: 'Sherlock',
       last_name: 'Holmes',
+      role: '',
+      institution: '',
     })
   })
 
@@ -187,7 +197,7 @@ describe('<AccountInfoSection />', function () {
 
     fireEvent.click(
       screen.getByRole('button', {
-        name: /update account info/i,
+        name: 'Save profile',
       })
     )
     expect(
@@ -195,6 +205,8 @@ describe('<AccountInfoSection />', function () {
     ).to.deep.equal({
       first_name: 'Sherlock',
       last_name: 'Holmes',
+      role: '',
+      institution: '',
     })
   })
 
@@ -215,13 +227,15 @@ describe('<AccountInfoSection />', function () {
 
     fireEvent.click(
       screen.getByRole('button', {
-        name: /update/i,
+        name: 'Save profile',
       })
     )
     expect(
       JSON.parse(updateMock.callHistory.calls().at(-1)?.options.body as string)
     ).to.deep.equal({
       email: 'sherlock@holmes.co.uk',
+      role: '',
+      institution: '',
     })
   })
 })

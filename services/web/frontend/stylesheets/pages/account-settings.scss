@@ -9,6 +9,101 @@
   overflow-wrap: anywhere;
 }
 
+.account-settings-card .page-header h1 {
+  @include heading-lg;
+}
+
+.account-settings-section {
+  margin-bottom: var(--spacing-08);
+  padding: var(--spacing-08);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-medium);
+
+  // A section with nothing to show, such as storage without limits
+  &:empty {
+    display: none;
+  }
+
+  .account-settings-card & h2 {
+    @include heading-sm;
+
+    margin-top: 0;
+  }
+
+  form > :last-child {
+    margin-bottom: 0;
+  }
+
+  // The box already sets the section apart
+  > hr:last-child {
+    display: none;
+  }
+}
+
+.profile-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-06);
+  margin-bottom: var(--spacing-08);
+}
+
+.profile-photo {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 80px;
+  height: 80px;
+  overflow: hidden;
+  border-radius: 50%;
+  background-color: var(--bg-accent-01);
+  color: var(--white);
+  font-size: 28px;
+  text-transform: uppercase;
+
+  img {
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.profile-header-text {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-header-name {
+  @include heading-xs;
+
+  color: var(--content-primary-themed);
+}
+
+.profile-header-actions {
+  display: flex;
+  gap: var(--spacing-04);
+}
+
+.profile-header-error {
+  flex-basis: 100%;
+}
+
+#account-info-form {
+  @include media-breakpoint-up(md) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: var(--spacing-08);
+
+    // The email, messages and the button
+    > :has(#email-input),
+    > :has(.notification-list),
+    > :has([type='submit']) {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
 .affiliations-table {
   table-layout: fixed;
 }
