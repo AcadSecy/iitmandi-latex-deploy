@@ -79,6 +79,29 @@ describe('<WelcomeMessage />', function () {
     expect(screen.queryByText('Import Word document')).to.not.exist
   })
 
+  it('offers PDF to LaTeX and PDF to Word only when each is enabled', function () {
+    const latex = 'PDF to LaTeX (pilot)'
+    const word = 'PDF to Word'
+    for (const conversionPilot of [
+      undefined,
+      { latex: false, word: true },
+      { latex: true, word: false },
+    ]) {
+      Object.assign(getMeta('ol-ExposedSettings'), { conversionPilot })
+      const { unmount } = render(<WelcomeMessage />)
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Create a new project' })
+      )
+      expect(Boolean(screen.queryByText(latex))).to.equal(
+        Boolean(conversionPilot?.latex)
+      )
+      expect(Boolean(screen.queryByText(word))).to.equal(
+        Boolean(conversionPilot?.word)
+      )
+      unmount()
+    }
+  })
+
   it('hides Pandoc document imports when only exports are enabled', function () {
     const prevVariants = window.metaAttributesCache.get('ol-splitTestVariants')
     const settings = getMeta('ol-ExposedSettings')
