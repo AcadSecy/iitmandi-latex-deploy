@@ -349,12 +349,6 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
     setLogEntryAnnotations({})
   }, [setPdfFile, setLogEntries, setLogEntryAnnotations])
 
-  const compilingRef = useRef(false)
-
-  useEffect(() => {
-    compilingRef.current = compiling
-  }, [compiling])
-
   const _buildLogEntryAnnotations = useCallback(
     (entries: LogEntry[]) =>
       buildLogEntryAnnotations(entries, fileTreeData, lastCompileRootDocId),
@@ -398,7 +392,6 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
       setDeliveryLatencies,
       setError,
       cleanupCompileResult,
-      compilingRef,
       signal,
       openDocs,
       getRootDocInfo,

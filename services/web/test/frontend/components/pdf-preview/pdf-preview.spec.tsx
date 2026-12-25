@@ -896,8 +896,11 @@ describe('<PdfPreview/>', function () {
         )
         cy.findByRole('menuitem', { name: 'Stop compilation' }).trigger('click')
         cy.wait('@stop-compile').its('response.statusCode').should('eq', 200)
-        // Stop finishes before the original compile POST returns its output.
-        cy.findByRole('button', { name: 'Recompile' }).should('be.enabled')
+        // Stop finishes before the original compile POST returns its output:
+        // no other compile can start until then.
+        cy.findByRole('button', { name: /^Compiling… \d+ s$/ }).should(
+          'be.disabled'
+        )
       }
 
       cy.wait('@partial-compile')
@@ -907,6 +910,7 @@ describe('<PdfPreview/>', function () {
         cy.wait('@partial-compile-log')
         cy.wait('@partial-compile-pdf')
       }
+      cy.findByRole('button', { name: 'Recompile' }).should('be.enabled')
     }
 
     const expectPartialPdf = function (status: 'terminated' | 'timedout') {
