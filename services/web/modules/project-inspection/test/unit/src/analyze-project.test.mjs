@@ -1023,4 +1023,311 @@ content
 
     expect(issueTypes(result)).not.toContain('duplicate-bibliography-title')
   })
+
+  it('applies graphicspath across included files without leaking between roots', function () {
+    const result = analyzeProject(
+      snapshot({
+        entryPointIds: ['main', 'other'],
+        documents: [
+          document(
+            'main',
+            'main.tex',
+            String.raw`\graphicspath{{images/}}
+\input{chapters/ch1}`
+          ),
+          document(
+            'ch1',
+            'chapters/ch1.tex',
+            String.raw`\begin{figure}
+\includegraphics{plot}
+\label{fig:plot}
+\end{figure}
+\ref{fig:plot}`
+          ),
+          document(
+            'other',
+            'other.tex',
+            String.raw`\includegraphics{plot}`
+          ),
+        ],
+        files: [{ id: 'plot', path: 'images/plot.png' }],
+      })
+    )
+
+    const missingFigures = Object.values(result.issues.byId).filter(
+      issue => issue.type === 'missing-figure'
+    )
+    expect(missingFigures).toHaveLength(1)
+    expect(missingFigures[0].locations.map(item => item.path)).toEqual([
+      'other.tex',
+    ])
+    expect(missingFigures[0].entryPoints).toEqual(['other'])
+    expect(issueTypes(result)).not.toContain('unreferenced-figure')
+    expect(
+      result.graph.nodes.find(node =>
+        node.id.startsWith('figure-file:ch1:')
+      )
+    ).toMatchObject({ path: 'images/plot.png', entityId: 'plot' })
+  })
+
+  it('ignores commands inside verbatim*, fancyvrb, and filecontents environments', function () {
+    const result = analyzeProject(
+      snapshot({
+        entryPointIds: ['main'],
+        documents: [
+          document(
+            'main',
+            'main.tex',
+            String.raw`\begin{filecontents*}{sample.tex}
+\input{nope} \ref{nope} \cite{nope} \includegraphics{nope.png}
+\end{filecontents*}
+\begin{verbatim*}
+\input{vs1} \label{vs1} \ref{vs2} \cite{vs3} \includegraphics{vs4.png}
+\end{verbatim*}
+\begin{Verbatim*}
+\label{fvs1} \ref{fvs2} \cite{fvs3}
+\end{Verbatim*}
+\begin{BVerbatim}
+\label{bv1} \ref{bv2} \cite{bv3}
+\end{BVerbatim}
+\ref{sec:real-missing}`
+          ),
+        ],
+      })
+    )
+
+    expect(
+      Object.values(result.issues.byId).map(issue => [issue.type, issue.target])
+    ).toEqual([['missing-reference', 'sec:real-missing']])
+  })
+
+  it('does not emit static issues from macro or environment definitions', function () {
+    const result = analyzeProject(
+      snapshot({
+        entryPointIds: ['main'],
+        documents: [
+          document(
+            'main',
+            'main.tex',
+            String.raw`\newcommand{\myfig}{\begin{figure}\caption{Cap}\label{fig:tmpl}\end{figure}}
+\newcommand{\myref}{\ref{sec:fake}}
+\def\otherfig{\includegraphics{fake.png}}
+\newenvironment{myenv}{\begin{figure}}{\label{fig:env}\end{figure}}
+\newcommand{\plainmacro}{Hello world}
+\section{Real}\label{sec:real}
+\ref{sec:real}`
+          ),
+        ],
+      })
+    )
+
+    expect(Object.values(result.issues.byId)).toEqual([])
+    expect(result.coverage.dynamicReferences.map(item => item.kind)).toEqual(
+      expect.arrayContaining(['label', 'reference', 'includegraphics'])
+    )
+  })
+
+  it('strips inline comments from command arguments and bare inputs', function () {
+    const result = analyzeProject(
+      snapshot({
+        entryPointIds: ['main'],
+        documents: [
+          document(
+            'main',
+            'main.tex',
+            String.raw`\input ch1% comment
+\input{sec% comment
+ond}
+\section{S}\label{sec:s% comment
+}
+\begin{figure}
+\includegraphics{img% comment
+.png}
+\caption{Cap 1% note 1
+}
+\label{fig:one}
+\end{figure}
+\begin{figure}
+\caption{Cap 1% note 2
+}
+\label{fig:two}
+\end{figure}
+See \ref{sec:s% comment
+}, \ref{fig:one}, \ref{fig:two}, \cite[see k1]{k1,% comment
+k2}.
+\bibliography{refs% comment
+}`
+          ),
+          document('c1', 'ch1.tex', 'One'),
+          document('c2', 'second.tex', 'Two'),
+          document(
+            'bib',
+            'refs.bib',
+            String.raw`@article{k1, title={One}}
+@article{k2, title={Two}}`
+          ),
+        ],
+        files: [{ id: 'img', path: 'img.png' }],
+      })
+    )
+
+    expect(
+      Object.values(result.issues.byId).map(issue => [issue.type, issue.target])
+    ).toEqual([['duplicate-figure-caption', 'Cap 1']])
+    const k1Citation = result.graph.nodes.find(
+      node =>
+        node.kind === 'citation-occurrence' &&
+        node.parentId.endsWith(':k1')
+    )
+    expect(k1Citation.location.column).toBe(47)
+  })
+
+  it('tracks range refs, biblatex multicites, and hyperref labels', function () {
+    const result = analyzeProject(
+      snapshot({
+        entryPointIds: ['main'],
+        documents: [
+          document(
+            'main',
+            'main.tex',
+            String.raw`\section{Intro \crefrange{eq:start}{eq:end}}\label{sec:intro}
+\begin{equation}a\label{eq:start}\end{equation}
+\begin{equation}b\label{eq:end}\end{equation}
+\begin{figure}\caption{\Crefrange{fig:a}{fig:b}}\label{fig:a}\end{figure}
+\begin{figure}\caption{B}\label{fig:b}\end{figure}
+\footnote{\cpagerefrange{sec:intro}{sec:end}}
+\section{End}\label{sec:end}
+See \hyperref[sec:intro]{intro}, \vrefrange{fig:a}{fig:b}.
+See \textbf{\cites{a}{b}}, \parencites[p.~1]{a}[p.~2]{c} and trailing {notakey}.
+\footcites{d}{e}
+\defcitealias{a}{Alias Name}
+\addbibresource{refs.bib}`
+          ),
+          document(
+            'bib',
+            'refs.bib',
+            String.raw`@article{a, title={Alpha}}
+@article{b, title={Beta}}
+@article{c, title={Gamma}}
+@article{d, title={Delta}}
+@article{e, title={Epsilon}}`
+          ),
+        ],
+      })
+    )
+
+    expect(Object.values(result.issues.byId)).toEqual([])
+  })
+
+  it('does not drop citations in long multicite lists', function () {
+    const keys = Array.from({ length: 60 }, (_, index) => `k${index}`)
+    const result = analyzeProject(
+      snapshot({
+        entryPointIds: ['main'],
+        documents: [
+          document(
+            'main',
+            'main.tex',
+            `\\cites${keys.map(key => `{${key}}`).join('')}\n\\bibliography{refs}`
+          ),
+          document(
+            'bib',
+            'refs.bib',
+            keys.map(key => `@article{${key}, title={T${key}}}`).join('\n')
+          ),
+        ],
+      })
+    )
+
+    expect(Object.values(result.issues.byId)).toEqual([])
+  })
+
+  it('suppresses possibly-unused-file when matching dynamic include or bibliography exists', function () {
+    const withDynamicInput = analyzeProject(
+      snapshot({
+        entryPointIds: ['main'],
+        documents: [
+          document('main', 'main.tex', String.raw`\input{\chap}`),
+          document('c1', 'ch1.tex', 'Chapter 1'),
+          document('bib', 'refs.bib', '@article{a, title={A}}'),
+        ],
+      })
+    )
+    expect(issueTypes(withDynamicInput)).not.toContain('possibly-unused-file')
+
+    const withDynamicBib = analyzeProject(
+      snapshot({
+        entryPointIds: ['main'],
+        documents: [
+          document('main', 'main.tex', String.raw`\bibliography{\mybib}`),
+          document('c1', 'ch1.tex', 'Chapter 1'),
+          document('bib', 'refs.bib', '@article{a, title={A}}'),
+        ],
+      })
+    )
+    expect(
+      Object.values(withDynamicBib.issues.byId)
+        .filter(issue => issue.type === 'possibly-unused-file')
+        .map(issue => issue.target)
+    ).toEqual(['ch1.tex'])
+  })
+
+  it('does not flag local style files loaded by usepackage or RequirePackage as unused', function () {
+    const result = analyzeProject(
+      snapshot({
+        entryPointIds: ['main'],
+        documents: [
+          document(
+            'main',
+            'main.tex',
+            String.raw`\usepackage{amsmath, local}
+\RequirePackage{required}`
+          ),
+          document('local', 'local.sty', String.raw`\RequirePackage{nested}`),
+          document('nested', 'nested.sty', 'nested package'),
+          document('required', 'required.sty', 'required package'),
+          document('unused', 'unused.sty', 'unused package'),
+        ],
+      })
+    )
+
+    expect(
+      Object.values(result.issues.byId)
+        .filter(issue => issue.type === 'possibly-unused-file')
+        .map(issue => issue.target)
+    ).toEqual(['unused.sty'])
+    expect(result.overview.fileCount).toBe(1)
+  })
+
+  it('resolves dotted basenames without known extensions', function () {
+    const result = analyzeProject(
+      snapshot({
+        entryPointIds: ['main'],
+        documents: [
+          document(
+            'main',
+            'main.tex',
+            String.raw`\input{sec_01-intro.v2}
+\includegraphics{results.v2}
+\includegraphics{figure.png}
+\bibliography{refs.2024}`
+          ),
+          document('sec', 'sec_01-intro.v2.tex', 'Intro'),
+          document('bib', 'refs.2024.bib', '@article{a, title={A}}'),
+        ],
+        files: [
+          { id: 'res', path: 'results.v2.pdf' },
+          { id: 'fig', path: 'figure.png.pdf' },
+        ],
+      })
+    )
+
+    expect(
+      Object.values(result.issues.byId).map(issue => [issue.type, issue.target])
+    ).toEqual([
+      ['missing-figure', 'figure.png'],
+      ['unreferenced-figure', 'figure.png.pdf'],
+      ['unused-bibliography-entry', 'a'],
+    ])
+  })
 })

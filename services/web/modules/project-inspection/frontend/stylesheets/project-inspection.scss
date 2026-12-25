@@ -8,8 +8,8 @@
 
 .project-inspection-panel {
   --project-inspection-status-missing: var(--red-50);
-  --project-inspection-status-unused: var(--yellow-30);
-  --project-inspection-status-duplicate: var(--yellow-40);
+  --project-inspection-status-unused: var(--yellow-50);
+  --project-inspection-status-duplicate: var(--yellow-60);
   --project-inspection-status-circular: var(--red-70);
   --project-inspection-secondary-text: var(--content-primary);
   --project-inspection-line-guide-color: var(--border-primary);
@@ -191,6 +191,18 @@
     width: 20px;
   }
 
+  .project-inspection-tree-toggle {
+    align-items: center;
+    background: none;
+    border: 0;
+    color: inherit;
+    cursor: pointer;
+    display: inline-flex;
+    flex: 0 0 1rem;
+    justify-content: center;
+    padding: 0;
+  }
+
   .project-inspection-tree-link {
     background: none;
     border: 0;
@@ -328,7 +340,7 @@
   --project-inspection-status-missing: var(--red-30);
   --project-inspection-status-unused: var(--yellow-20);
   --project-inspection-status-duplicate: var(--yellow-30);
-  --project-inspection-status-circular: var(--red-40);
+  --project-inspection-status-circular: var(--red-20);
   --project-inspection-secondary-text: var(--content-primary-themed);
 
   .project-inspection-overview h3 {
@@ -456,7 +468,8 @@
   width: 1rem;
   font-size: 1rem;
 }
-.project-inspection-panel details[open] > summary > .project-inspection-caret {
+.project-inspection-panel details[open] > summary > .project-inspection-caret,
+.project-inspection-panel .project-inspection-caret-expanded {
   transform: rotate(90deg);
 }
 .project-inspection-panel .project-inspection-count {
@@ -472,6 +485,7 @@
 // Match the outline's hover colors for expandable rows and navigation buttons.
 .project-inspection-panel {
   .project-inspection-section summary,
+  .project-inspection-tree-toggle,
   .project-inspection-tree-link,
   button.project-inspection-issue,
   .project-inspection-secondary-location,
@@ -481,6 +495,7 @@
     }
   }
 
+  .project-inspection-tree-toggle,
   .project-inspection-tree-link,
   button.project-inspection-issue,
   .project-inspection-secondary-location {

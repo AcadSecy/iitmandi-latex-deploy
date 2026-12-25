@@ -81,7 +81,8 @@ function uploadProjectZip(blob: Blob, fileName: string, signal: AbortSignal) {
     url: '/project/new/upload',
     blob,
     fileName,
-    fields: { name: fileName },
+    // Named as in the download, so that importing the same file again finds it
+    fields: { name: fileName, keepName: 'true' },
     headers: uploadRequestHeaders(),
     credentials: 'same-origin',
     signal,

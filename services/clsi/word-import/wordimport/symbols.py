@@ -274,55 +274,143 @@ def _escaped(text, index):
     return backslashes % 2 == 1
 
 
+def _group_start(text, close_idx):
+    """Index of the unescaped '{' matching text[close_idx] == '}', or None."""
+    depth = 0
+    at = close_idx
+    while at >= 0:
+        char = text[at]
+        if char == '}' and not _escaped(text, at):
+            depth += 1
+        elif char == '{' and not _escaped(text, at):
+            depth -= 1
+            if depth == 0:
+                return at
+        at -= 1
+    return None
+
+
+def _escaped_brace_start(text, close_idx):
+    """Index of the '\\{' matching '\\}' ending at close_idx, else close_idx - 1."""
+    esc_depth = 1
+    raw_depth = 0
+    at = close_idx - 2
+    while at >= 0:
+        char = text[at]
+        if char == '}':
+            if _escaped(text, at):
+                esc_depth += 1
+                at -= 2
+                continue
+            raw_depth += 1
+        elif char == '{':
+            if _escaped(text, at):
+                esc_depth -= 1
+                if esc_depth == 0:
+                    return at - 1 if raw_depth == 0 else close_idx - 1
+                at -= 2
+                continue
+            if raw_depth == 0:
+                return close_idx - 1
+            raw_depth -= 1
+        at -= 1
+    return close_idx - 1
+
+
+def _cmd_start(text, end):
+    """Start index of an unescaped \\cmd ending at end, or None."""
+    at = end
+    while at > 0 and text[at - 1].isascii() and text[at - 1].isalpha():
+        at -= 1
+    if at < end and at > 0 and text[at - 1] == '\\' and not _escaped(text, at - 1):
+        return at - 1
+    return None
+
+
 def _atom_start(text):
     """Start index of the last TeX atom at the end of text, or None."""
     end = len(text)
     if end == 0:
         return None
     if text[end - 1] == '}' and not _escaped(text, end - 1):
-        depth = 0
-        at = end - 1
-        while at >= 0:
-            if text[at] == '}' and not _escaped(text, at):
-                depth += 1
-            elif text[at] == '{' and not _escaped(text, at):
-                depth -= 1
-                if depth == 0:
-                    start = at
-                    # Include optional second group/bracket and leading command
-                    while start > 0 and text[start - 1] == '}' and not _escaped(text, start - 1):
-                        inner = _atom_start(text[:start])
-                        if inner is None or not text[inner:].startswith('\\'):
-                            break
-                        start = inner
-                    if start > 0 and text[start - 1] == ']' and not _escaped(text, start - 1):
-                        bracket = text.rfind('[', 0, start - 1)
-                        if bracket >= 0 and re.search(r'\\[A-Za-z]+$', text[:bracket]):
-                            start = bracket
-                    cmd = re.search(r'\\[A-Za-z]+$', text[:start])
-                    return cmd.start() if cmd else start
-            at -= 1
-        return None
-    right = re.search(r'\\right(?:\.|\\[A-Za-z]+|\\.|[^\s])$', text)
-    if right:
+        start = _group_start(text, end - 1)
+        if start is None:
+            return None
+        # Include optional preceding groups/brackets and leading command iteratively
+        group = start
+        while True:
+            if group > 0 and text[group - 1] == ']' and not _escaped(text, group - 1):
+                bracket = text.rfind('[', 0, group - 1)
+                if bracket >= 0:
+                    cmd = _cmd_start(text, bracket)
+                    if cmd is not None:
+                        return cmd
+            cmd = _cmd_start(text, group)
+            if cmd is not None:
+                return cmd
+            if group > 0 and text[group - 1] == '}' and not _escaped(text, group - 1):
+                prev = _group_start(text, group - 1)
+                if prev is None:
+                    break
+                group = prev
+                continue
+            break
+        return start
+    right = re.search(r'\\right(?:\.|\\[A-Za-z]+|\\.|[^A-Za-z\s])$', text)
+    if right and not _escaped(text, right.start()):
         depth = 1
         at = right.start()
         while at > 0 and depth:
-            matches = list(re.finditer(r'\\(?:left|right)(?![A-Za-z])', text[:at]))
-            if not matches:
+            pos = text.rfind('\\', 0, at)
+            if pos < 0:
                 return None
-            last = matches[-1]
-            depth += 1 if last.group() == r'\right' else -1
-            at = last.start()
-            if depth == 0:
-                return at
+            run_start = pos
+            while run_start > 0 and text[run_start - 1] == '\\':
+                run_start -= 1
+            at = run_start
+            if (pos - run_start) % 2 == 1:
+                continue
+            if text.startswith(r'\right', pos):
+                after = pos + 6
+                if after == end or not (text[after].isascii() and text[after].isalpha()):
+                    depth += 1
+            elif text.startswith(r'\left', pos):
+                after = pos + 5
+                if after == end or not (text[after].isascii() and text[after].isalpha()):
+                    depth -= 1
+                    if depth == 0:
+                        return pos
         return None
-    if text[end - 1] in '+-=<>([,;:*/| \t\n':
+    if text[end - 1] == '}' and _escaped(text, end - 1):
+        return _escaped_brace_start(text, end - 1)
+    if text[end - 1] == '\\' or text[end - 1] in '+-=<>([{,;:*/| \t\n':
         return None
-    cmd = re.search(r'\\[A-Za-z]+$', text)
-    if cmd and not _escaped(text, cmd.start()):
-        return cmd.start()
+    cmd = _cmd_start(text, end)
+    if cmd is not None:
+        return cmd
+    if _escaped(text, end - 1):
+        return end - 2
     return end - 1
+
+
+_MAX_SCRIPT_DEPTH = 200
+_SKIP_TEXT = re.compile(r'\\(?:text|operatorname|mbox)\{')
+_CMD_OR_ESC = re.compile(r'\\[A-Za-z]+|\\.')
+
+
+def _brace_script(prefix, text):
+    """Wrap script text in braces, shielding a trailing unescaped backslash."""
+    if text.endswith('\\') and not _escaped(text, len(text) - 1):
+        text += ' '
+    return prefix + '{' + text + '}'
+
+
+def _merge_script(prefix, parts, depth):
+    """Join script parts, resolve any clash created by joining, and brace them."""
+    joined = _join_math(parts)
+    if '^' in joined or '_' in joined:
+        joined = _one_power(joined, depth + 1)
+    return _brace_script(prefix, joined)
 
 
 def _read_script(text, index):
@@ -342,37 +430,53 @@ def _read_script(text, index):
             return None
         return char, text[index + 1:end - 1], end
     if text[index] == '\\':
-        match = re.match(r'\\[A-Za-z]+|\\.', text[index:])
+        skip = _SKIP_TEXT.match(text, index)
+        if skip:
+            end = _brace_end(text, skip.end() - 1)
+            if end is not None:
+                return char, text[index:end], end
+        match = _CMD_OR_ESC.match(text, index)
         if match:
-            return char, match.group(), index + match.end()
+            return char, match.group(), match.end()
     return char, text[index], index + 1
 
 
-def one_power(latex):
-    """Keep at most one power and one index per atom, and avoid prime clashes."""
+def _one_power(latex, depth):
+    if depth >= _MAX_SCRIPT_DEPTH:
+        return latex
     out = ''
     index = 0
     length = len(latex)
     while index < length:
         if latex[index] == '\\':
-            skip = re.match(r'\\(?:text|operatorname|mbox)\{', latex[index:])
+            skip = _SKIP_TEXT.match(latex, index)
             if skip:
-                end = _brace_end(latex, index + skip.end() - 1)
+                end = _brace_end(latex, skip.end() - 1)
                 if end is not None:
                     out += latex[index:end]
                     index = end
                     continue
-            match = re.match(r'\\[A-Za-z]+|\\.', latex[index:])
+            match = _CMD_OR_ESC.match(latex, index)
             piece = match.group() if match else latex[index]
             out += piece
             index += len(piece)
             continue
+        if latex[index] == '{':
+            end = _brace_end(latex, index)
+            if end is not None:
+                inner = latex[index + 1:end - 1]
+                if '^' in inner or '_' in inner:
+                    inner = _one_power(inner, depth + 1)
+                out += '{' + inner + '}'
+                index = end
+                continue
         if latex[index] not in "^_'":
             out += latex[index]
             index += 1
             continue
         start = index
         scripts = []
+        changed = False
         scan = index
         while scan < length:
             gap = scan
@@ -383,23 +487,31 @@ def one_power(latex):
             item = _read_script(latex, gap)
             if item is None:
                 break
-            scripts.append((item[0], item[1]))
-            scan = item[2]
+            kind, content, next_index = item
+            raw = latex[scan:next_index]
+            if (kind in ('^', '_') and gap + 1 < length and latex[gap + 1] == '{'
+                    and ('^' in content or '_' in content)):
+                fixed = _one_power(content, depth + 1)
+                if fixed != content:
+                    content = fixed
+                    raw = latex[scan:gap] + _brace_script(kind, fixed)
+                    changed = True
+            scripts.append((kind, content, raw))
+            scan = next_index
         if not scripts:
             out += latex[start]
             index = start + 1
             continue
-        sups = [c for k, c in scripts if k == '^']
-        subs = [c for k, c in scripts if k == '_']
-        primes = [c for k, c in scripts if k == "'"]
+        sups = [c for k, c, _ in scripts if k == '^']
+        subs = [c for k, c, _ in scripts if k == '_']
+        primes = [c for k, c, _ in scripts if k == "'"]
         if len(sups) <= 1 and len(subs) <= 1 and not (sups and primes):
-            out += latex[start:scan]
+            out += ''.join(r for _, _, r in scripts) if changed else latex[start:scan]
             index = scan
             continue
         # Group scripts so each phase has at most one _ and either one ^ or primes
-        sub_text = _join_math(subs)
         phases = []
-        for kind, content in scripts:
+        for kind, content, _ in scripts:
             if kind == '_':
                 continue
             if not phases or phases[-1][0] != kind:
@@ -408,30 +520,30 @@ def one_power(latex):
                 phases[-1][1].append(content)
         first_kind = scripts[0][0]
         if not phases:
-            out += '_{' + sub_text + '}'
+            out += _merge_script('_', subs, depth)
         else:
             head_kind, head_parts = phases[0]
             head = (''.join(head_parts) if head_kind == "'"
-                    else '^{' + _join_math(head_parts) + '}')
-            sub_piece = '_{' + sub_text + '}' if sub_text else ''
+                    else _merge_script('^', head_parts, depth))
+            sub_piece = _merge_script('_', subs, depth) if subs else ''
             if len(phases) == 1:
                 out += (sub_piece + head) if first_kind == '_' else (head + sub_piece)
             else:
                 atom = _atom_start(out)
-                if atom is None:
-                    out += (sub_piece + head) if first_kind == '_' else (head + sub_piece)
-                    for kind, parts in phases[1:]:
-                        out += ''.join(parts) if kind == "'" else '^{' + _join_math(parts) + '}'
-                else:
-                    combined = (out[atom:]
-                                + ((sub_piece + head) if first_kind == '_' else (head + sub_piece)))
-                    for kind, parts in phases[1:]:
-                        tail = (''.join(parts) if kind == "'"
-                                else '^{' + _join_math(parts) + '}')
-                        combined = '{' + combined + '}' + tail
-                    out = out[:atom] + combined
+                base = '{}' if atom is None else out[atom:]
+                combined = base + ((sub_piece + head) if first_kind == '_' else (head + sub_piece))
+                for kind, parts in phases[1:]:
+                    tail = (''.join(parts) if kind == "'"
+                            else _merge_script('^', parts, depth))
+                    combined = '{' + combined + '}' + tail
+                out = (out + combined) if atom is None else (out[:atom] + combined)
         index = scan
     return out
+
+
+def one_power(latex):
+    """Keep at most one power and one index per atom, and avoid prime clashes."""
+    return _one_power(latex, 0)
 
 
 def math_text(text):

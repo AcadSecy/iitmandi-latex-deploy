@@ -1,5 +1,6 @@
 import {
   endOfBoxMessage,
+  FILE_LINE_ERROR_REGEX,
   findLuaError,
   type LuaError,
   removeImageNames,
@@ -25,7 +26,24 @@ const LINES_REGEX = /lines? ([0-9]+)/
 const PACKAGE_REGEX = /^(?:Package|Class|Module) (\b.+\b) Warning/
 // This is used to parse the package name from the package errors
 const PACKAGE_ERROR_REGEX = /^(?:Package|Class|Module) (\S+) Error:/
-const FILE_LINE_ERROR_REGEX = /^([./].*):(\d+): (.*)/
+const NEXT_WARNING_REGEX =
+  /^(?:LaTeX(?:3| Font)?|(?:Package|Class|Module) \b.+\b) Warning: /
+const RUNAWAY_START_REGEX = /^Runaway argument\??/
+const EMERGENCY_STOP_LINE_REGEX = /^! ?Emergency stop\.?$/
+
+function isMessageBoundary(line: string): boolean {
+  return (
+    line.startsWith('!') ||
+    FILE_LINE_ERROR_REGEX.test(line) ||
+    NEXT_WARNING_REGEX.test(line) ||
+    HBOX_WARNING_REGEX.test(line) ||
+    RUNAWAY_START_REGEX.test(line)
+  )
+}
+
+function isErrorSearchBoundary(line: string): boolean {
+  return !EMERGENCY_STOP_LINE_REGEX.test(line) && isMessageBoundary(line)
+}
 
 const STATE = {
   NORMAL: 0,
@@ -139,7 +157,7 @@ export default class LatexParser {
         }
         this.completePackageMessage(this.currentError)
         this.currentError.content += this.log
-          .linesUpToNextMatchingLine(/^l\.[0-9]+/)
+          .linesUpToNextMatchingLine(/^l\.[0-9]+/, isErrorSearchBoundary)
           .join('\n')
         this.currentError.content += '\n'
         this.currentError.content += this.log
@@ -150,7 +168,7 @@ export default class LatexParser {
           .linesUpToNextWhitespaceLine(true)
           .join('\n')
         this.currentError.raw += this.currentError.content
-        const lineNo = this.currentError.raw.match(/l\.([0-9]+)/)
+        const lineNo = this.currentError.raw.match(/^l\.([0-9]+)/m)
         if (lineNo && this.currentError.line === null) {
           this.currentError.line = parseInt(lineNo[1], 10)
         }
@@ -253,11 +271,15 @@ export default class LatexParser {
     let fallbackErrorLineIndex = -1
     for (let i = 0; i < errorLines.length; i++) {
       const line = errorLines[i]
-      if (/^(?:! |[./].*:\d+: )/.test(line)) {
+      const fileLineMatch = line.match(FILE_LINE_ERROR_REGEX)
+      const errorMessage = line.startsWith('! ')
+        ? line.slice(2)
+        : (fileLineMatch?.[3] ?? null)
+      if (errorMessage !== null) {
         fallbackErrorLineIndex = i
         if (
-          /^(?:! |[./].*:\d+: )(?:File ended while scanning|Paragraph ended before|Forbidden control sequence found while scanning)/.test(
-            line
+          /^(?:File ended while scanning|Paragraph ended before|Forbidden control sequence found while scanning)/.test(
+            errorMessage
           )
         ) {
           errorLineIndex = i
@@ -270,9 +292,10 @@ export default class LatexParser {
       const errorLine = errorLines[startIndex]
       const errorText = errorLines.slice(startIndex).join('\n')
       const fileLineMatch = errorLine.match(FILE_LINE_ERROR_REGEX)
-      const isFileEnded = /^(?:! |[./].*:\d+: )File ended while scanning/.test(
-        errorLine
-      )
+      const errorMessage = errorLine.startsWith('! ')
+        ? errorLine.slice(2)
+        : (fileLineMatch?.[3] ?? '')
+      const isFileEnded = /^File ended while scanning/.test(errorMessage)
       const lineNo = errorText.match(/^l\.([0-9]+)/m)
       if (lineNo) {
         const parsed = parseInt(lineNo[1], 10)
@@ -297,7 +320,34 @@ export default class LatexParser {
     if (!warningMatch) {
       return
     }
-    const warning = warningMatch[1]
+    const parts = [warningMatch[1]]
+    if (this.currentLine.startsWith('LaTeX Font Warning: ')) {
+      const continuations = this.log.peekLinesWhile(line =>
+        line.startsWith('(Font)')
+      )
+      for (const line of continuations) {
+        this.log.nextLine()
+        const text = line.slice('(Font)'.length).trim()
+        if (text) {
+          parts.push(text)
+        }
+      }
+    } else if (warningMatch[1].trim() === 'Unused global option(s):') {
+      const continuations = this.log.peekLinesWhile(line => {
+        if (!/^[ \t]+\S/.test(line)) return false
+        const trimmed = line.trim()
+        return !trimmed.startsWith('(') && !isMessageBoundary(trimmed)
+      })
+      for (const line of continuations) {
+        this.log.nextLine()
+        const trimmed = line.trim()
+        parts.push(trimmed)
+        if (trimmed.endsWith('].')) {
+          break
+        }
+      }
+    }
+    const warning = parts.join(' ')
     const lineMatch = warning.match(LINES_REGEX)
     const line = lineMatch ? parseInt(lineMatch[1], 10) : null
     this.data.push({
@@ -550,10 +600,16 @@ class LogText {
   }
 
   linesUpToNextWhitespaceLine(stopAtError: boolean = false) {
-    return this.linesUpToNextMatchingLine(/^ *$/, stopAtError)
+    return this.linesUpToNextMatchingLine(
+      /^ *$/,
+      stopAtError ? isMessageBoundary : undefined
+    )
   }
 
-  linesUpToNextMatchingLine(match: RegExp, stopAtError: boolean = false) {
+  linesUpToNextMatchingLine(
+    match: RegExp,
+    stopBefore?: (line: string) => boolean
+  ) {
     const lines = []
 
     while (true) {
@@ -563,7 +619,7 @@ class LogText {
         break
       }
 
-      if (stopAtError && nextLine.match(/^! /)) {
+      if (stopBefore?.(nextLine)) {
         this.rewindLine()
         break
       }
@@ -580,12 +636,28 @@ class LogText {
 }
 
 const RUNAWAY_ARGUMENT_HEADER_REGEX = /^Runaway argument/
-const RUNAWAY_ARGUMENT_FILE_ENDED_REGEX =
-  /^(?:! |[./].*:\d+: )File ended while scanning use of /m
 const TEX_HEX_SEQUENCE_REGEX = /(?:\^\^[89a-f][0-9a-f])+/g
 const RUNAWAY_TOKEN_REGEX =
   /\s+|\\?\^\^M|\\par(?![a-zA-Z@])|\\[a-zA-Z@]+|\\[^a-zA-Z@\s]|[^\s\\]+/g
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true })
+
+function findFileEndedIndex(content: string): number | null {
+  let offset = 0
+  for (const line of content.split('\n')) {
+    const fileLineMatch = line.match(FILE_LINE_ERROR_REGEX)
+    const errorMessage = line.startsWith('! ')
+      ? line.slice(2)
+      : (fileLineMatch?.[3] ?? null)
+    if (
+      errorMessage !== null &&
+      errorMessage.startsWith('File ended while scanning use of ')
+    ) {
+      return offset
+    }
+    offset += line.length + 1
+  }
+  return null
+}
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -755,12 +827,12 @@ export function findRunawayArgumentLine(
   if (!source || entry.line != null) return null
   if (!RUNAWAY_ARGUMENT_HEADER_REGEX.test(entry.raw)) return null
   const content = entry.content ?? ''
-  const fileEndedMatch = content.match(RUNAWAY_ARGUMENT_FILE_ENDED_REGEX)
-  if (!fileEndedMatch || fileEndedMatch.index === undefined) return null
+  const fileEndedIndex = findFileEndedIndex(content)
+  if (fileEndedIndex === null) return null
 
   const snippet = decodeTexHexEscapes(
     content
-      .slice(0, fileEndedMatch.index)
+      .slice(0, fileEndedIndex)
       .replace(/\s*ETC\.\s*$/, '')
       .trim()
   )

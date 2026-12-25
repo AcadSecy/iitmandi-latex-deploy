@@ -72,9 +72,8 @@ export default function SymbolPaletteItems({
           toggleSymbolPalette()
           break
         case 'Escape':
-          toggleSymbolPalette()
-          window.dispatchEvent(new CustomEvent('editor:focus'))
-          break
+          // Handled by SymbolPaletteContent so Escape closes once from any control
+          return
 
         default:
           focusInput()

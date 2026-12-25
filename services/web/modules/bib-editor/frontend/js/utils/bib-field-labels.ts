@@ -93,7 +93,10 @@ const FIELD_GROUP_KEYS: Record<string, string> = {
 type Translate = (key: string) => string
 
 export function fieldLabel(name: string): string {
-  const known = FIELD_LABELS[name.toLowerCase()]
+  const key = name.toLowerCase()
+  const known = Object.prototype.hasOwnProperty.call(FIELD_LABELS, key)
+    ? FIELD_LABELS[key]
+    : undefined
   if (known) return known
 
   return name

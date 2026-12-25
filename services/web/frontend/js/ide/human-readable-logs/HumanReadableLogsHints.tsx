@@ -444,14 +444,15 @@ const hints: { [ruleId: string]: LogHint } = {
       </>
     ),
   },
-  hint_missing_begin_document_: {
+  hint_missing_begin_document: {
     extraInfoURL: '/learn',
     formattedContent: () => (
       <>
         No \begin
-        {'{document}'} command was found. Make sure you have included \begin
-        {'{document}'} in your preamble, and that your main document is set
-        correctly.
+        {'{document}'} command was found before this line. Make sure you have
+        included \begin
+        {'{document}'}, that no plain text appears before it, and that your main
+        document is set correctly.
       </>
     ),
   },

@@ -1,0 +1,25 @@
+:root {
+  --storage-bar-fill: var(--brand-30);
+  --storage-bar-danger: var(--red-30);
+}
+
+[data-theme='light'] {
+  --storage-bar-fill: var(--bg-accent-01);
+  --storage-bar-danger: var(--bg-danger-01);
+}
+
+.storage-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg-tertiary-themed);
+  overflow: hidden;
+}
+
+.storage-bar-fill {
+  height: 100%;
+  background: var(--storage-bar-fill);
+}
+
+.storage-bar-fill-danger {
+  background: var(--storage-bar-danger);
+}

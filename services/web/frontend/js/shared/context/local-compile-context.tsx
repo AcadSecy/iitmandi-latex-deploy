@@ -601,10 +601,12 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
           t('compiled_with_compiler', { compiler }),
           data.engineSwitch.reason === 'magic-comment'
             ? t('compiler_switched_for_magic_comment', { compiler })
-            : t('compiler_switched_for_package', {
-                compiler,
-                package: data.engineSwitch.reason,
-              })
+            : data.engineSwitch.reason === 'right-to-left'
+              ? t('compiler_switched_for_right_to_left', { compiler })
+              : t('compiler_switched_for_package', {
+                  compiler,
+                  package: data.engineSwitch.reason,
+                })
         )
       }
 

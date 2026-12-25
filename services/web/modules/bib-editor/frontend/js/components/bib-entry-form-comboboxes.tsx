@@ -110,11 +110,30 @@ export function BibEntryTypeCombobox({
           close()
         }
       }}
+      onKeyDown={event => {
+        if (
+          open &&
+          event.key === 'Escape' &&
+          !event.nativeEvent.isComposing &&
+          event.keyCode !== 229 &&
+          !event.metaKey &&
+          !event.altKey &&
+          !event.ctrlKey &&
+          !event.shiftKey
+        ) {
+          event.preventDefault()
+          event.stopPropagation()
+          close()
+          buttonRef.current?.focus()
+        }
+      }}
     >
       <button
         id={id}
         ref={buttonRef}
         type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
         className="form-control text-start d-flex justify-content-between align-items-center w-100 entry-type-selector-btn"
         onClick={() => {
           if (open) close()
@@ -258,6 +277,23 @@ export function BibAddFieldCombobox({
           close()
         }
       }}
+      onKeyDown={event => {
+        if (
+          open &&
+          event.key === 'Escape' &&
+          !event.nativeEvent.isComposing &&
+          event.keyCode !== 229 &&
+          !event.metaKey &&
+          !event.altKey &&
+          !event.ctrlKey &&
+          !event.shiftKey
+        ) {
+          event.preventDefault()
+          event.stopPropagation()
+          close()
+          buttonRef.current?.focus()
+        }
+      }}
     >
       <OLButton
         ref={buttonRef}
@@ -265,6 +301,8 @@ export function BibAddFieldCombobox({
         variant="secondary"
         size="sm"
         leadingIcon="add"
+        aria-haspopup="listbox"
+        aria-expanded={open}
         className="bibtex-add-field-button"
         onClick={() => (open ? close() : openMenu())}
       >

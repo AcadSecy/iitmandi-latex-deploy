@@ -1,9 +1,11 @@
 import { expect } from 'chai'
 import {
   extractProjectZip,
+  findExistingProjects,
   readProjectZips,
 } from '../../../../../frontend/js/features/project-list/util/project-zips'
 import { readUploadBytes } from '@/shared/utils/upload-transport'
+import { Project } from '../../../../../types/project/dashboard/api'
 import { buildZip, projectZip, zipFile } from '../helpers/multi-project-zip'
 
 async function extractedBytes(file: File, index: number) {
@@ -164,5 +166,54 @@ describe('project zips', function () {
       error = err
     })
     expect(error).to.be.instanceOf(Error)
+  })
+
+  describe('findExistingProjects', function () {
+    const zip = (name: string) => ({
+      name,
+      size: 1,
+      compressedSize: 1,
+      method: 0,
+      headerOffset: 0,
+    })
+    const project = (name: string, state = {}) =>
+      ({ id: name, name, archived: false, trashed: false, ...state }) as Project
+    const found = (names: string[], projects: Project[]) =>
+      findExistingProjects(names.map(zip), projects).map(match => !!match)
+
+    it('finds projects with the same name, for each zip of that name', function () {
+      expect(
+        found(
+          ['Thesis', 'Thesis', 'thesis', 'Thesis (1)', 'Paper'],
+          [project('Slides'), project('Thesis')]
+        )
+      ).to.deep.equal([true, true, false, false, false])
+    })
+
+    it('counts archived projects, but not those in the trash', function () {
+      expect(
+        found(
+          ['Archived', 'Trashed'],
+          [
+            project('Archived', { archived: true }),
+            project('Trashed', { trashed: true }),
+          ]
+        )
+      ).to.deep.equal([true, false])
+    })
+
+    it('compares names as the app stores them', function () {
+      expect(
+        found(
+          [' Lab report ', 'Re\u0301sume\u0301', 'शोध\u200b', 'x'.repeat(160)],
+          [
+            project('Lab report'),
+            project('R\u00e9sum\u00e9'),
+            project('शोध'),
+            project('x'.repeat(150)),
+          ]
+        )
+      ).to.deep.equal([true, true, true, true])
+    })
   })
 })

@@ -1,6 +1,7 @@
 import { LatexLogEntry, ParseResult } from '../log-parser/latex-log-parser'
 import {
   escapeRegExp,
+  FILE_LINE_ERROR_REGEX,
   getBasename,
   getFileStackAtLine,
   isTexDistroFile,
@@ -25,7 +26,6 @@ const GLOSSARY_NOT_PRINTED_WARNING_REGEX =
 const EMERGENCY_STOP_REGEX = /^Emergency stop\.?$/
 const ABORT_REASON_REGEX = /^\*\*\*\s*\(([^)\n]+)\)/m
 const ERROR_LINE_AFTER_REGEX = /^! ?(?!\s*==>)(?!Emergency stop\.)(.+)$/m
-const FILE_LINE_ERROR_REGEX = /^([./].*):(\d+): (.*)$/
 
 const UNKNOWN_OPTION_REGEX =
   /^LaTeX Error: Unknown option `([^']+)' for (package|class) `([^']+)'\.?/
@@ -460,7 +460,10 @@ function clarifyEmergencyStops(
       precedingReason &&
       entry.line == null &&
       prevError?.line != null &&
-      (!entry.file || prevError.file === entry.file)
+      (!entry.file ||
+        (prevError.file != null &&
+          stripLogPathPrefix(prevError.file) ===
+            stripLogPathPrefix(entry.file)))
     ) {
       entry.line = prevError.line
     }

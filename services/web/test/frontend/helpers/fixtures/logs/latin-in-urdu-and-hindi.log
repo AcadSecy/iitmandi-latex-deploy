@@ -1,0 +1,406 @@
+This is LuaHBTeX, Version 1.24.0 (TeX Live 2026/Debian)  (format=lualatex 2026.12.25)  25 DEC 2026 18:17
+ restricted system commands enabled.
+**main.tex
+(./main.tex
+LaTeX2e <2026-11-01>
+L3 programming layer <2026-09-09>
+Lua module: luaotfload 2024-12-03 v3.29 Lua based OpenType font support
+Lua module: lualibs 2023-07-13 v2.76 ConTeXt Lua standard libraries.
+Lua module: lualibs-extended 2023-07-13 v2.76 ConTeXt Lua libraries -- extended collection.
+luaotfload | conf : Root cache directory is "/var/lib/overleaf/tmp/texmf-var/luatex-cache/generic/names".
+luaotfload | init : Loading fontloader "fontloader-2023-12-28.lua" from kpse-resolved path "/usr/share/texlive/texmf-dist/tex/luatex/luaotfload/fontloader-2023-12-28.lua".
+Lua-only attribute luaotfload@noligature = 1
+luaotfload | init : Context OpenType loader version 3.134
+Inserting `luaotfload.node_processor' in `pre_linebreak_filter'.
+Inserting `luaotfload.node_processor' in `hpack_filter'.
+Inserting `luaotfload.glyph_stream' in `glyph_stream_provider'.
+Inserting `luaotfload.define_font' in `define_font'.
+Lua-only attribute luaotfload_color_attribute = 2
+luaotfload | conf : Root cache directory is "/var/lib/overleaf/tmp/texmf-var/luatex-cache/generic/names".
+Inserting `luaotfload.harf.strip_prefix' in `find_opentype_file'.
+Inserting `luaotfload.harf.strip_prefix' in `find_truetype_file'.
+Removing  `luaotfload.glyph_stream' from `glyph_stream_provider'.
+Inserting `luaotfload.harf.glyphstream' in `glyph_stream_provider'.
+Inserting `luaotfload.harf.finalize_vlist' in `post_linebreak_filter'.
+Inserting `luaotfload.harf.finalize_hlist' in `hpack_filter'.
+Inserting `luaotfload.cleanup_files' in `wrapup_run'.
+Inserting `luaotfload.harf.finalize_unicode' in `finish_pdffile'.
+Inserting `luaotfload.glyphinfo' in `glyph_info'.
+Lua-only attribute luaotfload.letterspace_done = 3
+Inserting `luaotfload.aux.set_sscale_dimens' in `luaotfload.patch_font'.
+Inserting `luaotfload.aux.set_font_index' in `luaotfload.patch_font'.
+Inserting `luaotfload.aux.patch_cambria_domh' in `luaotfload.patch_font'.
+Inserting `luaotfload.aux.fixup_fontdata' in `luaotfload.patch_font_unsafe'.
+Inserting `luaotfload.aux.set_capheight' in `luaotfload.patch_font'.
+Inserting `luaotfload.aux.set_xheight' in `luaotfload.patch_font'.
+Inserting `luaotfload.rewrite_fontname' in `luaotfload.patch_font'.
+Inserting `tracingstacklevels' in `input_level_string'. (/usr/share/texlive/texmf-dist/tex/latex/base/article.cls
+Document Class: article 2026-06-04 v1.4n Standard LaTeX document class
+(/usr/share/texlive/texmf-dist/tex/latex/base/size10.clo
+File: size10.clo 2026-06-04 v1.4n Standard LaTeX file (size option)
+luaotfload | db : Font names database not found, generating new one.
+luaotfload | db : This can take several minutes; please be patient.)
+\c@part=\count274
+\c@section=\count275
+\c@subsection=\count276
+\c@subsubsection=\count277
+\c@paragraph=\count278
+\c@subparagraph=\count279
+\c@figure=\count280
+\c@table=\count281
+\abovecaptionskip=\skip49
+\belowcaptionskip=\skip50
+\bibindent=\dimen149
+) (/usr/share/texlive/texmf-dist/tex/latex/fontspec/fontspec.sty
+Package: fontspec 2026/08/11 v2.9h Font selection for XeLaTeX and LuaLaTeX
+Lua module: fontspec 2026/08/11 v2.9h Font selection for XeLaTeX and LuaLaTeX (/usr/share/texlive/texmf-dist/tex/latex/fontspec/fontspec-luatex.sty
+Package: fontspec-luatex 2026/08/11 v2.9h Font selection for XeLaTeX and LuaLaTeX
+\l__fontspec_script_int=\count282
+\l__fontspec_language_int=\count283
+\l__fontspec_strnum_int=\count284
+\l__fontspec_tmp_int=\count285
+\l__fontspec_tmpa_int=\count286
+\l__fontspec_tmpb_int=\count287
+\l__fontspec_tmpc_int=\count288
+\l__fontspec_em_int=\count289
+\l__fontspec_emdef_int=\count290
+\l__fontspec_strong_int=\count291
+\l__fontspec_strongdef_int=\count292
+\l__fontspec_tmpa_dim=\dimen150
+\l__fontspec_tmpb_dim=\dimen151
+\l__fontspec_tmpc_dim=\dimen152
+ (/usr/share/texlive/texmf-dist/tex/latex/base/fontenc.sty
+Package: fontenc 2026-07-31 v2.2a Standard LaTeX package
+) (/usr/local/share/texmf/tex/latex/iitmandi/fontspec.cfg))) (/usr/share/texlive/texmf-dist/tex/generic/babel/babel.sty
+Package: babel 2026/11/10 v26.16 The multilingual framework for LuaLaTeX, pdfLaTeX and XeLaTeX
+ (/usr/share/texlive/texmf-dist/tex/generic/babel/luababel.def
+\bbl@readstream=\read2
+\l@dumylang=\language2
+Package babel Info: Non-standard hyphenation setup on input line 118.
+\l@nohyphenation=\language3
+\l@ancientgreek=\language4
+\l@ethiopic=\language5
+\l@malayalam=\language6
+\l@ukenglish=\language7
+\l@telugu=\language8
+\l@esperanto=\language9
+\l@assamese=\language10
+\l@arabic=\language11
+\l@georgian=\language12
+\l@interlingua=\language13
+\l@panjabi=\language14
+\l@gujarati=\language15
+\l@marathi=\language16
+\l@greek=\language17
+\l@hebrew=\language18
+\l@tamil=\language19
+\l@pali=\language20
+\l@ibycus=\language21
+\l@monogreek=\language22
+\l@sanskrit=\language23
+\l@oriya=\language24
+\l@turkmen=\language25
+\l@bengali=\language26
+\l@hindi=\language27
+\l@usenglishmax=\language28
+\l@kannada=\language29
+\l@indonesian=\language30
+\l@coptic=\language31
+\l@vietnamese=\language32
+\l@farsi=\language33
+\l@armenian=\language34
+\l@thai=\language35
+\l@afrikaans=\language36
+\babelcatcodetablenum=\catcodetable14
+\bbl@pattcodes=\catcodetable15
+)
+\babel@savecnt=\count293
+LaTeX Encoding Info:    Redeclaring text command \ij (encoding OT1) on input line 2100.
+LaTeX Encoding Info:    Redeclaring text command \IJ (encoding OT1) on input line 2102.
+LaTeX Encoding Info:    Redeclaring text command \ij (encoding T1) on input line 2104.
+LaTeX Encoding Info:    Redeclaring text command \IJ (encoding T1) on input line 2105.
+LaTeX Encoding Info:    Ignoring declaration for text command \ij (encoding ?) on input line 2106.
+LaTeX Encoding Info:    Ignoring declaration for text command \IJ (encoding ?) on input line 2108.
+LaTeX Encoding Info:    Ignoring declaration for text command \SS (encoding ?) on input line 2133.
+\U@D=\dimen153
+\l@unhyphenated=\language37
+ (/usr/share/texlive/texmf-dist/tex/generic/babel/luababel.def
+\bbl@attr@locale=\attribute4
+ (/usr/share/texlive/texmf-dist/tex/luatex/luatexbase/luatexbase.sty
+Package: luatexbase 2015/10/04 v1.3 luatexbase interface to LuaTeX 
+ (/usr/share/texlive/texmf-dist/tex/luatex/ctablestack/ctablestack.sty
+Package: ctablestack 2015/10/01 v1.0 Catcode table stable support
+\@catcodetablestackcnt=\count294
+)
+\CatcodeTableOther=\catcodetable16
+\CatcodeTableExpl=\catcodetable17
+)
+Removing  `luaotfload.node_processor' from `pre_linebreak_filter'.
+Inserting `Babel.pre_otfload_v' in `pre_linebreak_filter'.
+Inserting `luaotfload.node_processor' in `pre_linebreak_filter'.
+Removing  `luaotfload.node_processor' from `hpack_filter'.
+Removing  `luaotfload.harf.finalize_hlist' from `hpack_filter'.
+Inserting `Babel.pre_otfload_h' in `hpack_filter'.
+Inserting `luaotfload.node_processor' in `hpack_filter'.
+Inserting `luaotfload.harf.finalize_hlist' in `hpack_filter'.
+Inserting `Babel.reset_lines' in `post_linebreak_filter'.
+\bbl@attr@dir=\attribute5
+) (/usr/share/texlive/texmf-dist/tex/generic/babel/locale/en/babel-english.tex)
+Package babel Info: Importing font and identification data for 'english'
+(babel)             from babel-en.ini. Reported on input line 4485.
+ (/usr/share/texlive/texmf-dist/tex/generic/babel-english/english.ldf
+Language: english 2017/06/06 v3.3r English support from the babel system
+Package babel Info: Hyphen rules for 'canadian' set to \l@english
+(babel)             (\language0). Reported on input line 102.
+Package babel Info: Hyphen rules for 'australian' set to \l@ukenglish
+(babel)             (\language7). Reported on input line 105.
+Package babel Info: Hyphen rules for 'newzealand' set to \l@ukenglish
+(babel)             (\language7). Reported on input line 108.
+)) (/usr/share/texlive/texmf-dist/tex/generic/babel/locale/ur/babel-urdu.tex)
+Package babel Info: Importing data for 'urdu'
+(babel)             from babel-ur.ini. Reported on input line 4.
+Package babel Info: Hyphen rules for 'urdu' set to \l@english
+(babel)             (\language0). Reported on input line 4.
+ (/usr/share/texlive/texmf-dist/tex/generic/babel/locale/hi/babel-hindi.tex)
+Package babel Info: Importing data for 'hindi'
+(babel)             from babel-hi.ini. Reported on input line 5.
+\bbl@readsubstream=\read3
+ (/usr/share/texlive/texmf-dist/tex/generic/babel/babel-ca-indian.tex) (/usr/share/texlive/texmf-dist/tex/latex/l3kernel/l3backend-luatex.def
+File: l3backend-luatex.def 2026-09-09 L3 backend support: PDF output (LuaTeX)
+\l__color_backend_stack_int=\count295
+Inserting `l3color' in `luaotfload.parse_color'.) (./main.aux
+
+Package babel Info: The following font families will use the default
+(babel)             settings for all or some languages:
+(babel)             * \rmfamily = lmr
+(babel)               [lmroman10-regular]:+tlig; at 10.0pt
+(babel)             * \sffamily = lmss
+(babel)               [lmsans10-regular]:+tlig; at 10.0pt
+(babel)             * \ttfamily = lmtt
+(babel)               [lmmono10-regular]: at 10.0pt
+(babel)             There is nothing intrinsically wrong with it, but
+(babel)             'babel' will no set Script and Language, which could
+(babel)             be relevant in some languages. If your document uses
+(babel)             these families, consider redefining them with \babelfont.
+(babel)             Reported on input line 3.
+
+
+Package fontspec Info: 
+(fontspec)             Could not resolve font "Noto Nastaliq Urdu/BI" (it
+(fontspec)             probably doesn't exist).
+
+
+Package fontspec Info: 
+(fontspec)             Could not resolve font "Noto Nastaliq Urdu/I" (it
+(fontspec)             probably doesn't exist).
+
+
+Package fontspec Info: 
+(fontspec)             Font family 'NotoNastaliqUrdu(0)' created for font
+(fontspec)             'Noto Nastaliq Urdu' with options
+(fontspec)             [Renderer=Harfbuzz,Ligatures=TeX,Script=Arabic,Language=Urdu,RawFeature={family=rm},Renderer=HarfBuzz].
+(fontspec)              
+(fontspec)              This font family consists of the following NFSS
+(fontspec)             series/shapes:
+(fontspec)              
+(fontspec)             - 'normal' (m/n) with NFSS spec.: <->"name:Noto
+(fontspec)             Nastaliq
+(fontspec)             Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"
+(fontspec)             - 'bold' (b/n) with NFSS spec.: <->"name:Noto Nastaliq
+(fontspec)             Urdu/B:mode=harf;script=arab;language=URD;+tlig;family=rm;"
+
+
+Package fontspec Info: 
+(fontspec)             Language 'Hindi' not explicitly supported within font
+(fontspec)             'Noto Sans Devanagari' with script 'Devanagari'. Check
+(fontspec)             the typeset output, and if it is okay then ignore this
+(fontspec)             warning. Otherwise a different font should be chosen.
+
+
+Package fontspec Info: 
+(fontspec)             Could not resolve font "Noto Sans Devanagari/BI" (it
+(fontspec)             probably doesn't exist).
+
+
+Package fontspec Info: 
+(fontspec)             Could not resolve font "Noto Sans Devanagari/I" (it
+(fontspec)             probably doesn't exist).
+
+
+Package fontspec Info: 
+(fontspec)             Font family 'NotoSansDevanagari(0)' created for font
+(fontspec)             'Noto Sans Devanagari' with options
+(fontspec)             [Renderer=Harfbuzz,Ligatures=TeX,Script=Devanagari,Language=Hindi,RawFeature={family=rm},Renderer=HarfBuzz].
+(fontspec)              
+(fontspec)              This font family consists of the following NFSS
+(fontspec)             series/shapes:
+(fontspec)              
+(fontspec)             - 'normal' (m/n) with NFSS spec.: <->"name:Noto Sans
+(fontspec)             Devanagari:mode=harf;script=dev2;language=HIN;+tlig;family=rm;"
+(fontspec)             - 'bold' (b/n) with NFSS spec.: <->"name:Noto Sans
+(fontspec)             Devanagari/B:mode=harf;script=dev2;language=HIN;+tlig;family=rm;"
+
+(/usr/share/texlive/texmf-dist/tex/generic/hyph-utf8/loadhyph/loadhyph-hi.tex UTF-8 Hindi hyphenation patterns (/usr/share/texlive/texmf-dist/tex/generic/hyph-utf8/patterns/tex/hyph-hi.tex)))
+\openout1 = main.aux
+
+LaTeX Font Info:    Checking defaults for OML/cmm/m/it on input line 9.
+LaTeX Font Info:    ... okay on input line 9.
+LaTeX Font Info:    Checking defaults for OMS/cmsy/m/n on input line 9.
+LaTeX Font Info:    ... okay on input line 9.
+LaTeX Font Info:    Checking defaults for OT1/cmr/m/n on input line 9.
+LaTeX Font Info:    ... okay on input line 9.
+LaTeX Font Info:    Checking defaults for T1/cmr/m/n on input line 9.
+LaTeX Font Info:    ... okay on input line 9.
+LaTeX Font Info:    Checking defaults for TS1/cmr/m/n on input line 9.
+LaTeX Font Info:    ... okay on input line 9.
+LaTeX Font Info:    Checking defaults for TU/lmr/m/n on input line 9.
+LaTeX Font Info:    ... okay on input line 9.
+LaTeX Font Info:    Checking defaults for OMX/cmex/m/n on input line 9.
+LaTeX Font Info:    ... okay on input line 9.
+LaTeX Font Info:    Checking defaults for U/cmr/m/n on input line 9.
+LaTeX Font Info:    ... okay on input line 9.
+
+Package fontspec Info: 
+(fontspec)             Adjusting the maths setup (use [no-math] to avoid
+(fontspec)             this).
+
+\symlegacymaths=\mathgroup4
+LaTeX Font Info:    Overwriting symbol font `legacymaths' in version `bold'
+(Font)                  OT1/cmr/m/n --> OT1/cmr/bx/n on input line 9.
+LaTeX Font Info:    Redeclaring math accent \acute on input line 9.
+LaTeX Font Info:    Redeclaring math accent \grave on input line 9.
+LaTeX Font Info:    Redeclaring math accent \ddot on input line 9.
+LaTeX Font Info:    Redeclaring math accent \tilde on input line 9.
+LaTeX Font Info:    Redeclaring math accent \bar on input line 9.
+LaTeX Font Info:    Redeclaring math accent \breve on input line 9.
+LaTeX Font Info:    Redeclaring math accent \check on input line 9.
+LaTeX Font Info:    Redeclaring math accent \hat on input line 9.
+LaTeX Font Info:    Redeclaring math accent \dot on input line 9.
+LaTeX Font Info:    Redeclaring math accent \mathring on input line 9.
+LaTeX Font Info:    Redeclaring math symbol \colon on input line 9.
+LaTeX Font Info:    Redeclaring math symbol \Gamma on input line 9.
+LaTeX Font Info:    Redeclaring math symbol \Delta on input line 9.
+LaTeX Font Info:    Redeclaring math symbol \Theta on input line 9.
+LaTeX Font Info:    Redeclaring math symbol \Lambda on input line 9.
+LaTeX Font Info:    Redeclaring math symbol \Xi on input line 9.
+LaTeX Font Info:    Redeclaring math symbol \Pi on input line 9.
+LaTeX Font Info:    Redeclaring math symbol \Sigma on input line 9.
+LaTeX Font Info:    Redeclaring math symbol \Upsilon on input line 9.
+LaTeX Font Info:    Redeclaring math symbol \Phi on input line 9.
+LaTeX Font Info:    Redeclaring math symbol \Psi on input line 9.
+LaTeX Font Info:    Redeclaring math symbol \Omega on input line 9.
+LaTeX Font Info:    Redeclaring math symbol \mathdollar on input line 9.
+LaTeX Font Info:    Redeclaring symbol font `operators' on input line 9.
+LaTeX Font Info:    Encoding `OT1' has changed to `TU' for symbol font
+(Font)              `operators' in the math version `normal' on input line 9.
+LaTeX Font Info:    Overwriting symbol font `operators' in version `normal'
+(Font)                  OT1/cmr/m/n --> TU/lmr/m/n on input line 9.
+LaTeX Font Info:    Encoding `OT1' has changed to `TU' for symbol font
+(Font)              `operators' in the math version `bold' on input line 9.
+LaTeX Font Info:    Overwriting symbol font `operators' in version `bold'
+(Font)                  OT1/cmr/bx/n --> TU/lmr/m/n on input line 9.
+LaTeX Font Info:    Overwriting symbol font `operators' in version `normal'
+(Font)                  TU/lmr/m/n --> TU/lmr/m/n on input line 9.
+LaTeX Font Info:    Overwriting math alphabet `\mathit' in version `normal'
+(Font)                  OT1/cmr/m/it --> TU/lmr/m/it on input line 9.
+LaTeX Font Info:    Overwriting math alphabet `\mathbf' in version `normal'
+(Font)                  OT1/cmr/bx/n --> TU/lmr/b/n on input line 9.
+LaTeX Font Info:    Overwriting math alphabet `\mathsf' in version `normal'
+(Font)                  OT1/cmss/m/n --> TU/lmss/m/n on input line 9.
+LaTeX Font Info:    Overwriting math alphabet `\mathtt' in version `normal'
+(Font)                  OT1/cmtt/m/n --> TU/lmtt/m/n on input line 9.
+LaTeX Font Info:    Overwriting symbol font `operators' in version `bold'
+(Font)                  TU/lmr/m/n --> TU/lmr/b/n on input line 9.
+LaTeX Font Info:    Overwriting math alphabet `\mathit' in version `bold'
+(Font)                  OT1/cmr/bx/it --> TU/lmr/b/it on input line 9.
+LaTeX Font Info:    Overwriting math alphabet `\mathsf' in version `bold'
+(Font)                  OT1/cmss/bx/n --> TU/lmss/b/n on input line 9.
+LaTeX Font Info:    Overwriting math alphabet `\mathtt' in version `bold'
+(Font)                  OT1/cmtt/m/n --> TU/lmtt/b/n on input line 9.
+Removing  `Babel.pre_otfload_h' from `hpack_filter'.
+Removing  `luaotfload.node_processor' from `hpack_filter'.
+Removing  `luaotfload.harf.finalize_hlist' from `hpack_filter'.
+Inserting `Babel.math_box_dir' in `hpack_filter'.
+Inserting `Babel.pre_otfload_h' in `hpack_filter'.
+Inserting `luaotfload.node_processor' in `hpack_filter'.
+Inserting `luaotfload.harf.finalize_hlist' in `hpack_filter'.
+Inserting `Babel.unset_atdir' in `pre_linebreak_filter'.
+Inserting `Babel.unset_atdir' in `hpack_filter'.
+Inserting `Babel.ensure_math_dir' in `post_mlist_to_hlist_filter'.
+Package babel Info: Main language set to 'english'.
+
+Missing character: There is no L (U+004C) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no a (U+0061) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no T (U+0054) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no e (U+0065) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no X (U+0058) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no T (U+0054) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no h (U+0068) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no e (U+0065) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no s (U+0073) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no i (U+0069) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no s (U+0073) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no L (U+004C) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no a (U+0061) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no T (U+0054) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no e (U+0065) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no X (U+0058) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no T (U+0054) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no h (U+0068) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no e (U+0065) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no s (U+0073) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no i (U+0069) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no s (U+0073) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no L (U+004C) in font "name:Noto Sans Devanagari:mode=harf;script=dev2;language=HIN;+tlig;family=rm;"!
+Missing character: There is no a (U+0061) in font "name:Noto Sans Devanagari:mode=harf;script=dev2;language=HIN;+tlig;family=rm;"!
+Missing character: There is no T (U+0054) in font "name:Noto Sans Devanagari:mode=harf;script=dev2;language=HIN;+tlig;family=rm;"!
+Missing character: There is no e (U+0065) in font "name:Noto Sans Devanagari:mode=harf;script=dev2;language=HIN;+tlig;family=rm;"!
+Missing character: There is no X (U+0058) in font "name:Noto Sans Devanagari:mode=harf;script=dev2;language=HIN;+tlig;family=rm;"!
+Missing character: There is no L (U+004C) in font "name:Noto Sans Devanagari:mode=harf;script=dev2;language=HIN;+tlig;family=rm;"!
+Missing character: There is no a (U+0061) in font "name:Noto Sans Devanagari:mode=harf;script=dev2;language=HIN;+tlig;family=rm;"!
+Missing character: There is no T (U+0054) in font "name:Noto Sans Devanagari:mode=harf;script=dev2;language=HIN;+tlig;family=rm;"!
+Missing character: There is no e (U+0065) in font "name:Noto Sans Devanagari:mode=harf;script=dev2;language=HIN;+tlig;family=rm;"!
+Missing character: There is no X (U+0058) in font "name:Noto Sans Devanagari:mode=harf;script=dev2;language=HIN;+tlig;family=rm;"!
+[1
+
+{/var/lib/texmf/fonts/map/pdftex/updmap/pdftex.map}
+Missing character: There is no L (U+004C) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no a (U+0061) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no T (U+0054) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no e (U+0065) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no X (U+0058) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no T (U+0054) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no h (U+0068) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no e (U+0065) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no s (U+0073) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no i (U+0069) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no s (U+0073) in font "name:Noto Nastaliq Urdu:mode=harf;script=arab;language=URD;+tlig;family=rm;"!
+Missing character: There is no L (U+004C) in font "name:Noto Sans Devanagari:mode=harf;script=dev2;language=HIN;+tlig;family=rm;"!
+Missing character: There is no a (U+0061) in font "name:Noto Sans Devanagari:mode=harf;script=dev2;language=HIN;+tlig;family=rm;"!
+Missing character: There is no T (U+0054) in font "name:Noto Sans Devanagari:mode=harf;script=dev2;language=HIN;+tlig;family=rm;"!
+Missing character: There is no e (U+0065) in font "name:Noto Sans Devanagari:mode=harf;script=dev2;language=HIN;+tlig;family=rm;"!
+Missing character: There is no X (U+0058) in font "name:Noto Sans Devanagari:mode=harf;script=dev2;language=HIN;+tlig;family=rm;"!
+] (./main.aux)
+ ***********
+LaTeX2e <2026-11-01>
+L3 programming layer <2026-09-09>
+ ***********
+)
+
+Here is how much of LuaTeX's memory you used:
+ 4713 strings out of 475522
+ 100000,794899 words of node,token memory allocated
+ 440 words of node memory still in use:
+   3 hlist, 1 vlist, 1 rule, 2 glue, 3 kern, 1 glyph, 18 attribute, 48 glue_spec, 7 attribute_list, 1 write nodes
+   avail lists: 2:359,3:96,4:2,5:34,6:4,7:186,9:22,10:15,11:6
+ 27699 multiletter control sequences out of 65536+600000
+ 32 fonts using 4083855 bytes
+ 60i,5n,107p,359b,554s stack positions out of 10000i,1000n,20000p,200000b,200000s
+</usr/share/texmf/fonts/opentype/public/lm/lmroman10-regular.otf></usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf></usr/share/fonts/truetype/noto/NotoNastaliqUrdu-Regular.ttf>
+Output written on main.pdf (1 page, 14403 bytes).
+
+PDF statistics: 31 PDF objects out of 1000 (max. 8388607)
+ 16 compressed objects within 1 object stream
+ 0 named destinations out of 1000 (max. 1048576)
+ 1 words of extra memory for PDF output out of 10000 (max. 100000000)
+

@@ -164,4 +164,34 @@ describe('SpamSafe', function () {
       'A Project'
     )
   })
+
+  it('rejects whitespace-only user and project names', function () {
+    for (const blank of [
+      '',
+      ' ',
+      '   ',
+      '\u00a0',
+      '\u200c',
+      '\u200d',
+      '\u093e\u093f\u0947',
+      '---',
+      '.',
+    ]) {
+      expect(SpamSafe.isSafeUserName(blank), JSON.stringify(blank)).to.equal(
+        false
+      )
+      expect(SpamSafe.isSafeProjectName(blank), JSON.stringify(blank)).to.equal(
+        false
+      )
+    }
+  })
+
+  it('enforces length limits for Hindi names and keeps combining marks and initials', function () {
+    const hindi60 = 'अ'.repeat(60)
+    const hindi61 = 'अ'.repeat(61)
+    expect(SpamSafe.isSafeUserName(hindi60)).to.equal(true)
+    expect(SpamSafe.isSafeUserName(hindi61)).to.equal(false)
+    expect(SpamSafe.isSafeUserName('डॉ. अ. ख.')).to.equal(true)
+    expect(SpamSafe.isSafeProjectName('प्रयोग ३: प्रकाश (2026)')).to.equal(true)
+  })
 })

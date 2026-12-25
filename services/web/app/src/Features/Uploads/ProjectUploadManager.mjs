@@ -29,7 +29,14 @@ export default {
   },
 }
 
-async function createProjectFromZipArchive(ownerId, defaultName, zipPath) {
+// The project is named after the title in its main file, or defaultName if it
+// has none. With keepName it is always defaultName.
+async function createProjectFromZipArchive(
+  ownerId,
+  defaultName,
+  zipPath,
+  { keepName = false } = {}
+) {
   const contentsPath = await _extractZip(zipPath)
   try {
     // Only the contents of a single top-level folder are imported, so the path
@@ -41,8 +48,10 @@ async function createProjectFromZipArchive(ownerId, defaultName, zipPath) {
         topLevelDir
       )
 
-    const projectName =
-      DocumentHelper.getTitleFromTexContent(content || '') || defaultName
+    const title = keepName
+      ? null
+      : DocumentHelper.getTitleFromTexContent(content || '')
+    const projectName = title || defaultName
     const uniqueName = await _generateUniqueName(ownerId, projectName)
     const project = await ProjectCreationHandler.promises.createBlankProject(
       ownerId,

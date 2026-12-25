@@ -1,3 +1,4 @@
+import { Project } from '../../../../../types/project/dashboard/api'
 import { readUploadBytes } from '@/shared/utils/upload-transport'
 
 // A download of several projects is a .zip that holds one .zip per project,
@@ -21,6 +22,7 @@ const MAX_COMMENT_BYTES = 0xffff
 const MAX_DIRECTORY_BYTES = 1024 * 1024
 // Small enough that the size check in inflate runs before much is unpacked
 const INFLATE_SLICE_BYTES = 16 * 1024
+const MAX_PROJECT_NAME_LENGTH = 150
 const STORED = 0
 const DEFLATED = 8
 
@@ -102,6 +104,32 @@ export async function readProjectZips(
       directory.getUint16(position + 32, true)
   }
   return zips.length > 0 && folders.size === 1 ? zips : null
+}
+
+// The name of a project as the app stores it: without invisible characters and
+// cut to its maximum length (see fixProjectName). A zip that was packed on a
+// Mac can also spell accented letters in another way.
+function nameKey(name: string) {
+  return name
+    .replace(/\s+/g, ' ')
+    .replace(/[\p{Cc}\p{Cf}]/gu, '')
+    .trim()
+    .slice(0, MAX_PROJECT_NAME_LENGTH)
+    .trim()
+    .normalize('NFC')
+}
+
+// For each zip, the project that already has its name. Projects in the trash
+// do not count: someone who threw an import away may want it again.
+export function findExistingProjects(
+  zips: ProjectZip[],
+  projects: Project[]
+): (Project | undefined)[] {
+  const byName = new Map<string, Project>()
+  for (const project of projects) {
+    if (!project.trashed) byName.set(nameKey(project.name), project)
+  }
+  return zips.map(zip => byName.get(nameKey(zip.name)))
 }
 
 // Never unpacks more than the size stated in the zip's directory, which the

@@ -41,6 +41,30 @@ const body = built =>
     .replace(/^%.*\n/gm, '')
     .trim()
 
+/** A ruled table with a cell over all columns, one over two rows and one over two columns */
+const TERM = {
+  type: 'table',
+  box: [100, 200, 500, 280],
+  rows: [
+    [[t('Winter term')], [], []],
+    [[t('Monday')], [t('9:00')], [t('Physics')]],
+    [[], [t('10:00')], [t('Maths'), t(' ', { br: 1 }), t('second year')]],
+    [[t('Tuesday')], [t('no classes')], []],
+  ],
+  ruled: [1, 2, 3],
+  closed: true,
+  walls: true,
+  align: ['l', 'c', 'l'],
+  joined: [
+    [0, 0, 1, 3, 'c'],
+    [1, 0, 2, 1, 'l'],
+    [3, 1, 1, 2, 'c'],
+  ],
+  widths: [0.25, 0.15, 0.6],
+  caption: [],
+  label: null,
+}
+
 describe('buildDraft', function () {
   it('makes a pdfLaTeX document with a marked section for each page', function () {
     const built = build(
@@ -354,7 +378,9 @@ describe('buildDraft', function () {
     expect(
       body(
         build(
-          page(1, [{ type: 'figure', box: [100, 200, 140, 400] }], { turn: 45 })
+          page(1, [{ type: 'figure', box: [100, 200, 140, 400] }], {
+            turn: 45,
+          })
         )
       )
     ).not.to.contain('angle')
@@ -611,6 +637,137 @@ describe('buildDraft', function () {
     ).to.contain('could not be read with certainty')
   })
 
+  describe('joined cells', function () {
+    it('go over their columns and rows', function () {
+      const built = build(page(1, [TERM]))
+      expect(built.draft)
+        .to.contain('\\usepackage{array}')
+        .and.contain('\\usepackage{multirow}')
+      expect(body(built)).to.contain(
+        [
+          '\\hline',
+          '\\multicolumn{3}{|c|}{Winter term} \\\\',
+          '\\hline',
+          '\\multirow{2}{=}{Monday} & 9:00 & Physics \\\\',
+          '\\cline{2-3}',
+          ' & 10:00 & Maths\\newline second year \\\\',
+          '\\hline',
+          'Tuesday & \\multicolumn{2}{c|}{no classes} \\\\',
+          '\\hline',
+          '\\end{tabular}',
+        ].join('\n')
+      )
+    })
+
+    it('go to Word with the widths and lines of the table', function () {
+      const text = body(
+        buildDraft(pdf(page(1, [TERM])), { ...OPTIONS, forWord: true })
+      )
+      expect(text)
+        .to.contain('\\ruledtable{lcl}{}Winter term')
+        .and.match(
+          /\{\|p\{0\.22\d?\\linewidth\}\|p\{0\.13\d\\linewidth\}\|p\{0\.5\d+\\linewidth\}\|\}/
+        )
+        .and.not.contain('\\centering')
+    })
+
+    it('are left out where the reader names cells that are not there', function () {
+      for (const joined of [
+        [[0, 0, 1, 9, 'c']],
+        [[9, 0, 1, 1, 'c']],
+        [[0, 0, -1, 2, 'c']],
+        [['0', 0, 1, 2, 'c']],
+        'all',
+        [null],
+      ]) {
+        const text = body(build(page(1, [{ ...TERM, joined }])))
+        expect(text).not.to.match(/multi(row|column)/)
+        expect(text).to.contain('Monday & 9:00 & Physics')
+      }
+    })
+
+    it('keep the short line under a heading over two columns', function () {
+      const table = {
+        ...TERM,
+        rows: [
+          [[t('Method')], [t('Error')], []],
+          [[], [t('Train')], [t('Test')]],
+          [[t('First')], [t('1')], [t('2')]],
+        ],
+        ruled: [2],
+        walls: false,
+        joined: [[0, 1, 1, 2, 'c']],
+        widths: null,
+        under: [[1, 1, 2]],
+      }
+      expect(body(build(page(1, [table])))).to.contain(
+        'Method & \\multicolumn{2}{c}{Error} \\\\\n\\cmidrule(lr){2-3}\n & Train & Test \\\\'
+      )
+    })
+  })
+
+  describe('aligned equations', function () {
+    const line = (tex, more) => ({
+      type: 'equation',
+      box: [100, 200, 300, 220],
+      tex,
+      verified: true,
+      number: null,
+      ...more,
+    })
+
+    it('stay together, each with its own number', function () {
+      const text = body(
+        build(
+          page(1, [
+            line(['a+b=c'], { number: '1' }),
+            line(['f=g'], { number: '2', lined: 1 }),
+            line(['x=y']),
+          ])
+        )
+      )
+      expect(text).to.match(/\\begin\{align\*?\}/)
+      expect(text.match(/\\end\{align\*?\}/g)).to.have.length(1)
+      expect(text.indexOf('a+b&=c')).to.be.greaterThan(-1)
+      expect(text.indexOf('f&=g')).to.be.lessThan(text.indexOf('\\end{align'))
+      expect(text.indexOf('x=y')).to.be.greaterThan(text.indexOf('\\end{align'))
+    })
+
+    it('stay apart when one of them was not read with certainty', function () {
+      const text = body(
+        build(
+          page(1, [
+            line(['a+b=c']),
+            line(['f=g'], { lined: 1, verified: false }),
+          ])
+        )
+      )
+      expect(text).not.to.contain('{align')
+      expect(text).to.contain('a+b=c').and.contain('viewport=')
+    })
+  })
+
+  it('keeps every readable character for Word', function () {
+    const blocks = [
+      paragraph('Done 🎉 and \ufffd here'),
+      { type: 'code', lines: ['π = 3 \ufffd ok'] },
+    ]
+    const word = buildDraft(pdf(page(1, blocks)), {
+      ...OPTIONS,
+      forWord: true,
+    })
+    expect(body(word))
+      .to.contain('Done 🎉 and {[}?{]} here')
+      .and.contain('π = 3 ? ok')
+    expect(codes(word.pages[0])).to.deep.equal(['unreadable-characters'])
+    expect(word.pages[0].notices[0].message).to.contain('shown as [?].')
+    const latex = body(build(page(1, blocks)))
+    expect(latex)
+      .to.contain('\\unreadable{U+1F389}')
+      .and.contain('\\unreadable{?}')
+      .and.contain('? = 3 ? ok')
+  })
+
   function has(command) {
     try {
       execFileSync(command, ['--version'], { stdio: 'ignore' })
@@ -650,6 +807,16 @@ describe('buildDraft', function () {
           caption: [t('T')],
           label: { number: '2' },
         },
+        TERM,
+        { ...TERM, walls: false, under: [[2, 1, 2]] },
+        ...['1', '2'].map(number => ({
+          type: 'equation',
+          box: [1, 1, 50, 50],
+          tex: ['a=b'],
+          verified: true,
+          number,
+          lined: 1,
+        })),
         { type: 'code', lines: ['x = 1  # \\end{verbatim} é ☃'] },
         { type: 'footnote', mark: '2', runs: [t('note')] },
         { type: 'reference', label: '1', runs: [t('ref')] },

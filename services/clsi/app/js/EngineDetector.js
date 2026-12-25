@@ -166,6 +166,32 @@ const CLASSES = /\\(?:documentclass|LoadClass(?:WithOptions)?)\s*(?:\[(?:[^\]{}]
 const INPUTS = /\\(?:input|InputIfFileExists|subfileinclude)(?![A-Za-z])\s*(?:\{([^{}]*)\}|([\w./-]+))/g
 const IMPORTS = /\\(?:sub)?import\*?\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g
 
+// How babel sets text from right to left. bidi=basic and basic-r only work with
+// LuaTeX, and XeTeX stops at them. The other methods are for XeTeX: with LuaTeX,
+// bidi=default prints 42 as 24 in Arabic text.
+const BABEL_OPTIONS =
+  /\\(?:usepackage|RequirePackage)\s*\[((?:[^\]{}]|\{[^{}]*\})*)\]\s*\{(?:[^{}]*,)?\s*babel\s*(?:,[^{}]*)?\}/g
+const BIDI_METHOD = /(?:^|,)\s*bidi\s*=\s*([a-z-]+)/
+// Arabic and Urdu as babel names them: "arabic", "arabic-egypt", "urdu"
+const BABEL_LANGUAGES = [
+  /\\babelprovide\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}/g,
+  /\\babelfont\s*\[([^\]]*)\]/g,
+]
+const ARABIC_OR_URDU = /(?:^|[\s,=*])(?:arabic|urdu)(?![a-z])/
+// Packages for text from right to left that need XeTeX. The first three stop
+// with LuaTeX, and polyglossia prints 42 as 24 in Arabic text with it.
+const XETEX_ONLY = ['arabxetex', 'bidi', 'xepersian', 'polyglossia']
+
+/** Whether babel sets text from right to left in a way that needs LuaTeX */
+function needsLuaForRightToLeft(code, packages, needsUnicode) {
+  const options = [...code.matchAll(BABEL_OPTIONS)].map(([, list]) => list)
+  const method = options.map(list => list.match(BIDI_METHOD)?.[1]).find(Boolean)
+  if (method) return method.startsWith('basic')
+  if (!needsUnicode || packages.some(name => XETEX_ONLY.includes(name))) return false
+  const languages = BABEL_LANGUAGES.flatMap(pattern => [...code.matchAll(pattern)].map(([, list]) => list))
+  return [...options, ...languages].some(list => ARABIC_OR_URDU.test(list))
+}
+
 /** What the active code of one file says about the engine */
 function detectInCode(code) {
   const loaded = dropWithGroups(code, DEFINITION, 1)
@@ -175,11 +201,14 @@ function detectInCode(code) {
   if (lua) return { engine: 'lualatex', reason: lua }
   const luaCommand = loaded.match(/\\(?:directlua|RequireLuaTeX|usegdlibrary)(?![A-Za-z])/)
   if (luaCommand) return { engine: 'lualatex', reason: luaCommand[0] }
-  const unicode = packages.find(name => UNICODE_PACKAGES.has(name)) ?? classes.find(name => UNICODE_CLASSES.has(name))
-  if (unicode) return { engine: 'xelatex', reason: unicode }
-  const unicodeCommand = loaded.match(/\\(?:babelfont|RequireXeTeX|RequireTUTeX)(?![A-Za-z])/)
-  if (unicodeCommand) return { engine: 'xelatex', reason: unicodeCommand[0] }
-  return null
+  const unicode =
+    packages.find(name => UNICODE_PACKAGES.has(name)) ??
+    classes.find(name => UNICODE_CLASSES.has(name)) ??
+    loaded.match(/\\(?:babelfont|RequireXeTeX|RequireTUTeX)(?![A-Za-z])/)?.[0]
+  if (needsLuaForRightToLeft(loaded, packages, unicode)) {
+    return { engine: 'lualatex', reason: 'right-to-left' }
+  }
+  return unicode ? { engine: 'xelatex', reason: unicode } : null
 }
 
 function magicEngine(text) {
@@ -190,6 +219,7 @@ function magicEngine(text) {
 /**
  * The engine a document needs, from the text of its root file, and why:
  * `{ engine: 'xelatex', reason: 'fontspec' }` (the package that needs it),
+ * `{ engine: 'lualatex', reason: 'right-to-left' }` (Arabic or Urdu with babel),
  * `{ engine, reason: 'magic-comment' }`, or null when pdfLaTeX will do.
  *
  * @param {string} text

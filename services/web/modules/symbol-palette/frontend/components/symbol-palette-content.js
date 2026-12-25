@@ -13,6 +13,7 @@ import { matchSorter } from 'match-sorter'
 import symbols from '../data/symbols.json'
 import getMeta from '@/utils/meta'
 import { buildCategorisedSymbols, createCategories } from '../utils/categories'
+import { useEditorPropertiesContext } from '@/features/ide-react/context/editor-properties-context'
 import SymbolPaletteSearch from './symbol-palette-search'
 import SymbolPaletteBody from './symbol-palette-body'
 import SymbolPaletteTabs from './symbol-palette-tabs'
@@ -33,6 +34,7 @@ export default function SymbolPaletteContent({ handleSelect }) {
   const [drawing, setDrawing] = useState(false)
 
   const { t } = useTranslation()
+  const { toggleSymbolPalette } = useEditorPropertiesContext()
 
   // build the list of categories with translated labels
   const categories = useMemo(() => createCategories(t), [t])
@@ -77,8 +79,30 @@ export default function SymbolPaletteContent({ handleSelect }) {
       inputRef.current.focus()
     }
   }, [])
+
+  const handleKeyDown = useCallback(
+    event => {
+      if (
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        event.nativeEvent?.isComposing ||
+        event.keyCode === 229 ||
+        event.metaKey ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.shiftKey
+      ) {
+        return
+      }
+      event.preventDefault()
+      toggleSymbolPalette()
+      window.dispatchEvent(new CustomEvent('editor:focus'))
+    },
+    [toggleSymbolPalette]
+  )
+
   return (
-    <div className="symbol-palette-container">
+    <div className="symbol-palette-container" onKeyDown={handleKeyDown}>
       <div className="symbol-palette">
         <div className="symbol-palette-header-outer">
           <div className="symbol-palette-header">

@@ -689,11 +689,20 @@ export default function BibEntryForm({
         ? textareaSourceValues?.[fieldName] ?? canonical
         : canonical
     const unbalanced = !draggingName && !hasBalancedCurlyBraces(value)
+    const fieldId = `${idPrefix}${fieldName}`
+    const helperId = helper ? `${fieldId}-help` : undefined
+    const braceFeedbackId =
+      typeOfField !== 'name' && unbalanced ? `${fieldId}-brace-error` : undefined
+    const messageFeedbackId = message ? `${fieldId}-feedback` : undefined
+    const ariaDescribedBy =
+      [braceFeedbackId, messageFeedbackId, helperId].filter(Boolean).join(' ') ||
+      undefined
+    const ariaInvalid = message || unbalanced ? true : undefined
     const braceFeedback = typeOfField !== 'name' && unbalanced && (
-      <BibEntryFeedback message={t('curly_braces_must_be_balanced')} />
+      <BibEntryFeedback id={braceFeedbackId} message={t('curly_braces_must_be_balanced')} />
     )
     const messageFeedback = message && (
-      <BibEntryFeedback message={message} variant="warning" />
+      <BibEntryFeedback id={messageFeedbackId} message={message} variant="warning" />
     )
     const fieldControl = typeOfField === 'name' ? (
       <BibNameField
@@ -708,11 +717,12 @@ export default function BibEntryForm({
         hideBraceErrors={draggingName}
         onDraggingChange={setDraggingName}
         idPrefix={idPrefix}
+        describedBy={[messageFeedbackId, helperId].filter(Boolean).join(' ') || undefined}
       />
     ) : typeOfField === 'large' ? (
       <OLFormControl
         as="textarea"
-        id={`${idPrefix}${fieldName}`}
+        id={fieldId}
         className={`${isAbstractPreview ? '' : 'bibtex-auto-textarea '}${isOptional ? 'bibtex-form-input ' : ''}${
           fieldName === 'abstract' ? 'bibtex-abstract-textarea' : ''
         } ${message || unbalanced ? 'is-invalid' : ''}`}
@@ -721,10 +731,12 @@ export default function BibEntryForm({
         value={value}
         onChange={e => handleFieldChange(fieldName, e.target.value)}
         rows={isAbstractPreview ? 18 : 1}
+        aria-invalid={ariaInvalid}
+        aria-describedby={ariaDescribedBy}
       />
     ) : (
       <OLFormControl
-        id={`${idPrefix}${fieldName}`}
+        id={fieldId}
         className={`${isOptional ? 'bibtex-form-input ' : ''}${
           message || unbalanced ? 'is-invalid' : ''
         }`}
@@ -732,6 +744,8 @@ export default function BibEntryForm({
         type="text"
         value={value}
         onChange={e => handleFieldChange(fieldName, e.target.value)}
+        aria-invalid={ariaInvalid}
+        aria-describedby={ariaDescribedBy}
       />
     )
 
@@ -742,7 +756,7 @@ export default function BibEntryForm({
       >
         <OLFormLabel
           className={isAbstractPreview ? 'visually-hidden' : undefined}
-          htmlFor={`${idPrefix}${fieldName}`}
+          htmlFor={fieldId}
         >
           {fieldLabel(fieldName)}
           {isStarred && (
@@ -771,7 +785,7 @@ export default function BibEntryForm({
             {braceFeedback}
           </>
         )}
-        {helper && <OLFormText>{helper}</OLFormText>}
+        {helper && <OLFormText id={helperId}>{helper}</OLFormText>}
         {!isOptional && messageFeedback}
       </div>
     )
@@ -812,6 +826,15 @@ export default function BibEntryForm({
               type="text"
               id={`${idPrefix}ref-key`}
               value={id}
+              aria-invalid={citationKeyMessage ? true : undefined}
+              aria-describedby={
+                [
+                  citationKeyMessage ? `${idPrefix}ref-key-feedback` : undefined,
+                  `${idPrefix}ref-key-help`,
+                ]
+                  .filter(Boolean)
+                  .join(' ') || undefined
+              }
               onChange={e => {
                 // Existing Visual entries keep an empty source key until the
                 // preview closes. The displayed suggestion is only a placeholder.
@@ -846,10 +869,10 @@ export default function BibEntryForm({
               }
             />
             {citationKeyMessage && (
-              <BibEntryFeedback message={citationKeyMessage} />
+              <BibEntryFeedback id={`${idPrefix}ref-key-feedback`} message={citationKeyMessage} />
             )}
           </div>
-          <OLFormText>{t('citation_key_autogenerate_helper')}</OLFormText>
+          <OLFormText id={`${idPrefix}ref-key-help`}>{t('citation_key_autogenerate_helper')}</OLFormText>
         </OLFormGroup>
 
         {/* Keep the entry type's defined field order; it is not alphabetical. */}

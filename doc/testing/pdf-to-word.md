@@ -20,16 +20,18 @@ It needs `SANDBOXED_COMPILES=true`, `CONVERSION_PILOT_IMAGE` and `PANDOC_IMAGE`.
 | In the PDF | In Word |
 | --- | --- |
 | Headings, paragraphs, bold and italic, lists, footnotes | The same, with Word's own styles |
-| Tables with lines | Tables that can be edited, with a line only under the first row |
-| Formulas that were read with certainty | Word equations |
+| Tables with lines on all sides | Tables that can be edited, with their joined cells, the widths of their columns and their lines. The lines come from `services/clsi/pandoc/export.lua`; without its change of the same day the table has a line only under the first row |
+| Tables with lines between rows only, or without lines | Tables that can be edited, with joined headings, and a line only under the first row |
+| Formulas that were read with certainty | Word equations. Aligned ones stay together, each with its number |
 | Other formulas on a line of their own, figures, charts | Pictures |
 | Two columns | One column |
 | A page where more than 12% of the letters are Hindi | Text read from a picture of the page. Every word needs a check |
 | A page with less Hindi | Text taken from the PDF itself. It was right in the letter of the run below |
 | Scans and photos | Text read from a picture of the page. Every word needs a check. Words that were not read with certainty stay pictures |
-| Fonts, colours, page breaks, merged cells, borders | Not copied |
+| The same letterhead on every page | Once, on the first page. The dialog names what was left out |
+| Fonts, colours, page breaks, borders of single cells | Not copied |
 
-Weak points seen in the tests: aligned equations become separate equations; a small formula inside a line can lose its fraction or root; a table with merged cells can come out as lines of text; the last line of a Hindi paragraph can become a heading; in a scan, the headings and some paragraph breaks are lost, and the dialog asks to check them. For a document whose project is on the portal, the project's own Word download is better.
+Weak points seen in the tests: a small formula inside a line can lose its fraction or root; a table without upright lines whose cells do not stand clearly under each other can come out as lines of text or as a picture; the last line of a Hindi paragraph can become a heading; in a scan, some paragraph breaks are lost, a heading is found only when it is bold or larger than the text, and the dialog asks to check both. For a document whose project is on the portal, the project's own Word download is better.
 
 ## The run of 25 December 2026
 
@@ -106,10 +108,28 @@ The same three files were converted again on 25 December 2026 with the reader an
 | 3 | The dialog says that the page has two columns and in which order they come |
 | 5 | "To", the next line, the officer's name and "Registrar" are paragraphs of their own, and the Hindi and the English letterhead are two headings |
 | 6 | Both items are in the list, as 1 and 2 |
-| 7 | Short lines, such as "To" and "Registrar", are paragraphs of their own. Headings are still ordinary text. The dialog asks to check headings, lists and paragraphs |
-| 4 | Not changed |
+| 7 | Short lines, such as "To" and "Registrar", are paragraphs of their own. Bold and larger lines of a scan are now headings, see below. The dialog asks to check headings, lists and paragraphs |
+| 4 | The two equations are one aligned equation, with (2) and (3) beside its lines, see below |
 
 Two more mistakes of the reader are corrected: a footnote close under a short line was mixed into it letter by letter, and "(A. Student)" lost its first letter, which was taken for the number of a list item. A name under the title of a page in two columns stays a name.
+
+### PDFs made by Microsoft Word
+
+On the evening of 25 December 2026 the reader and the Word step ran, outside the portal, on PDFs that Microsoft Word had saved or printed, on PDFs that LibreOffice and Google Docs had made from Word files, and on scans of printed letters. These were real documents, so they are not in this repository. They showed mistakes that the made-up files had not shown:
+
+| Before | Now |
+| --- | --- |
+| Ordinary text became headings when the tables of the document had smaller letters and filled most of it | The size of the text is counted without the tables, and a size that fills whole paragraphs is not a heading's |
+| A ruled table with joined cells, or with more than one line of text in a cell, was mixed up or became a picture | `worker/grids.py` reads the lines of the table first and then what stands in each cell. Joined cells, column widths and line breaks are kept |
+| A heading over two columns of a table without upright lines moved into the next cell | It goes over its two columns |
+| The letterhead came again on every page | It is kept on the first page |
+| In a scan, bold headings of the same size as the text were ordinary text | The thickness of the strokes tells them apart |
+| Lists of names and lines set with a tab ran together | Each line stays a line |
+| "A NATIONAL PLAN" was read as section A, and "3.Results" as text | As they are meant |
+| Aligned equations came one by one | One aligned equation, with the numbers of its lines |
+| Emoji and other rare characters became boxed codes | They are kept in the Word file. A character that the PDF does not explain is shown as [?] |
+
+The tests for these are in `worker/test_convert.py` (`WordPages` and `Scans`) and `test/unit/src/ConversionDraft.test.mjs`, with pages made for the test.
 
 77 PDFs on the test machine, the ones of this folder included, were read before and after. The result changed for 13, each time in one of the ways above.
 

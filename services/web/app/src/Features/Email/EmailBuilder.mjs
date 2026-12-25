@@ -14,6 +14,17 @@ function _time(date, timeZone) {
   return date.toLocaleTimeString('en-GB', { timeZone, timeStyle: 'short' })
 }
 
+function _list(items, isPlainText) {
+  if (isPlainText) {
+    return items.map(item => `- ${item}`).join('\r\n')
+  }
+  return `<ul>${items.map(item => `<li>${item}</li>`).join('')}</ul>`
+}
+
+function _text(value) {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
 function _emailBodyPlainText(content, opts, ctaEmail) {
   let emailBody = `${content.greeting(opts, true)}`
   emailBody += `\r\n\r\n`
@@ -283,7 +294,7 @@ templates.confirmCode = NoCTAEmailTemplate({
     return ''
   },
   subject(opts) {
-    return `Confirm your email address on ${settings.appName} (${opts.confirmCode})`
+    return `Confirm your email address on ${settings.appName} (${_.escape(opts.confirmCode)})`
   },
   title(opts) {
     return 'Confirm your email address'
@@ -302,7 +313,7 @@ templates.confirmCode = NoCTAEmailTemplate({
     return msg
   },
   highlightedText(opts) {
-    return opts.confirmCode
+    return _.escape(opts.confirmCode)
   },
 })
 
@@ -338,17 +349,17 @@ templates.projectInvite = ctaTemplate({
     const message = [`You have been invited to an ${settings.appName} project.`]
 
     if (SpamSafe.isSafeProjectName(opts.project.name)) {
-      message.push('<br/> Project:')
+      message.push('<br/>Project:')
       message.push(`<b>${_.escape(opts.project.name)}</b>`)
     }
 
     if (SpamSafe.isSafeEmail(opts.owner.email)) {
-      message.push(`<br/> Shared by:`)
+      message.push(`<br/>Shared by:`)
       message.push(`<b>${_.escape(opts.owner.email)}</b>`)
     }
 
     if (message.length === 1) {
-      message.push('<br/> Please view the project to find out more.')
+      message.push('<br/>Please view the project to find out more.')
     }
 
     return message.map(m => {
@@ -365,8 +376,9 @@ templates.projectInvite = ctaTemplate({
     return {
       target: opts.inviteUrl,
       name: 'View project',
-      description: `Join ${_.escape(
-        SpamSafe.safeProjectName(opts.project.name, 'project')
+      description: `Join ${SpamSafe.safeProjectName(
+        opts.project.name,
+        'project'
       )} at ${settings.appName}`,
     }
   },
@@ -429,7 +441,7 @@ templates.verifyEmailToJoinManagedUsers = ctaTemplate({
       )}</b>`,
       `If you accept, you’ll transfer the management of your ${settings.appName} account to the owner of the group subscription, who will then have admin rights over your account and control over your stuff.`,
       `If you have personal projects in your ${settings.appName} account that you want to keep separate, that’s not a problem. You can set up another account under a personal email address and change the ownership of your personal projects to the new account. Find out how to ${changeProjectOwnerLink}.`,
-    ]
+    ].map(m => EmailMessageHelper.cleanHTML(m, isPlainText))
   },
   ctaURL(opts) {
     return opts.acceptInviteUrl
@@ -460,7 +472,7 @@ templates.inviteNewUserToJoinManagedUsers = ctaTemplate({
   message(opts) {
     return ['']
   },
-  secondaryMessage(opts) {
+  secondaryMessage(opts, isPlainText) {
     return [
       `<b>User accounts in this group are managed by ${_.escape(
         _formatUserNameAndEmail(opts.admin, 'an admin')
@@ -468,7 +480,7 @@ templates.inviteNewUserToJoinManagedUsers = ctaTemplate({
       `If you accept, the owner of the group subscription will have admin rights over your account and control over your stuff.`,
       `<b>What is ${settings.appName}?</b>`,
       `${settings.appName} is the collaborative online LaTeX editor loved by researchers and technical writers. With thousands of ready-to-use templates and an array of LaTeX learning resources you’ll be up and running in no time.`,
-    ]
+    ].map(m => EmailMessageHelper.cleanHTML(m, isPlainText))
   },
   ctaURL(opts) {
     return opts.acceptInviteUrl
@@ -490,23 +502,13 @@ templates.groupSSOLinkingInvite = ctaTemplate({
     const titlePrefix = opts.reminder ? 'Reminder: ' : ''
     return `${titlePrefix}Single sign-on enabled`
   },
-  message(opts) {
+  message(opts, isPlainText) {
     return [
-      `Hi,
-      <div>
-        Your group administrator has enabled single sign-on for your group.
-      </div>
-      </br>
-      <div>
-        <strong>What does this mean for you?</strong>
-      </div>
-      </br>
-      <div>
-        You won't need to remember a separate email address and password to sign in to ${settings.appName}.
-        All you need to do is authenticate your existing ${settings.appName} account with your SSO provider.
-      </div>
-      `,
-    ]
+      'Hi,',
+      'Your group administrator has enabled single sign-on for your group.',
+      '<b>What does this mean for you?</b>',
+      `You won't need to remember a separate email address and password to sign in to ${settings.appName}. All you need to do is authenticate your existing ${settings.appName} account with your SSO provider.`,
+    ].map(m => EmailMessageHelper.cleanHTML(m, isPlainText))
   },
   secondaryMessage(opts) {
     return [``]
@@ -529,23 +531,23 @@ templates.groupSSOReauthenticate = ctaTemplate({
   title(opts) {
     return 'Action required: Reauthenticate SSO'
   },
-  message(opts) {
+  message() {
     return [
-      `Hi,
-      <div>
-      Single sign-on for your ${settings.appName} group has been updated.
-      This means you need to reauthenticate your ${settings.appName} account with your group’s SSO provider.
-      </div>
-      `,
+      'Hi,',
+      `Single sign-on for your ${settings.appName} group has been updated. This means you need to reauthenticate your ${settings.appName} account with your group’s SSO provider.`,
     ]
   },
-  secondaryMessage(opts) {
+  secondaryMessage(opts, isPlainText) {
     if (!opts.isManagedUser) {
       return ['']
     } else {
-      const passwordResetUrl = `${settings.siteUrl}/user/password/reset`
+      const passwordResetLink = EmailMessageHelper.displayLink(
+        'set a new password',
+        `${settings.siteUrl}/user/password/reset`,
+        isPlainText
+      )
       return [
-        `If you’re not currently logged in to ${settings.appName}, you'll need to <a href="${passwordResetUrl}">set a new password</a> to reauthenticate.`,
+        `If you’re not currently logged in to ${settings.appName}, you'll need to ${passwordResetLink} to reauthenticate.`,
       ]
     }
   },
@@ -608,8 +610,8 @@ templates.groupSSODisabled = ctaTemplate({
 templates.surrenderAccountForManagedUsers = ctaTemplate({
   subject(opts) {
     const admin = _.escape(_formatUserNameAndEmail(opts.admin, 'an admin'))
-
-    const toGroupName = opts.groupName ? ` to ${opts.groupName}` : ''
+    const groupName = _text(opts.groupName)
+    const toGroupName = groupName ? ` to ${_.escape(groupName)}` : ''
 
     return `${
       opts.reminder ? 'Reminder: ' : ''
@@ -619,8 +621,8 @@ templates.surrenderAccountForManagedUsers = ctaTemplate({
   },
   title(opts) {
     const admin = _.escape(_formatUserNameAndEmail(opts.admin, 'an admin'))
-
-    const toGroupName = opts.groupName ? ` to ${opts.groupName}` : ''
+    const groupName = _text(opts.groupName)
+    const toGroupName = groupName ? ` to ${_.escape(groupName)}` : ''
 
     return `${
       opts.reminder ? 'Reminder: ' : ''
@@ -633,7 +635,7 @@ templates.surrenderAccountForManagedUsers = ctaTemplate({
 
     const managedUsersLink = EmailMessageHelper.displayLink(
       'user account management',
-      `${settings.siteUrl}/learn/how-to/Understanding_Managed_Overleaf_Accounts`,
+      `${settings.siteUrl}/learn`,
       isPlainText
     )
 
@@ -655,7 +657,7 @@ templates.surrenderAccountForManagedUsers = ctaTemplate({
       `If you accept, you’ll transfer the management of your ${settings.appName} account to the owner of the group subscription, who will then have admin rights over your account and control over your stuff.`,
       `If you have personal projects in your ${settings.appName} account that you want to keep separate, that’s not a problem. You can set up another account under a personal email address and change the ownership of your personal projects to the new account. Find out how to ${transferProjectOwnershipLink}.`,
       `If you think this invitation has been sent in error please contact your group administrator.`,
-    ]
+    ].map(m => EmailMessageHelper.cleanHTML(m, isPlainText))
   },
   ctaURL(opts) {
     return opts.acceptInviteUrl
@@ -670,10 +672,11 @@ templates.surrenderAccountForManagedUsers = ctaTemplate({
 
 templates.domainReverificationFailed = ctaTemplate({
   subject(opts) {
+    const domain = _.escape(opts.domain)
     if (opts.capturedByGroup) {
-      return `Action needed: re-verify ${opts.domain} to keep adding users automatically`
+      return `Action needed: re-verify ${domain} to keep adding users automatically`
     }
-    return `${opts.domain} needs re-verifying`
+    return `${domain} needs re-verifying`
   },
   title(opts) {
     const domain = _.escape(opts.domain)
@@ -682,9 +685,9 @@ templates.domainReverificationFailed = ctaTemplate({
     }
     return `${domain} needs re-verifying`
   },
-  greeting(opts, isPlainText) {
-    const greeting = opts.firstName ? `Hi ${opts.firstName},` : 'Hi,'
-    return EmailMessageHelper.cleanHTML(greeting, isPlainText)
+  greeting(opts) {
+    const firstName = _text(opts.firstName)
+    return firstName ? `Hi ${_.escape(firstName)},` : 'Hi,'
   },
   message(opts) {
     const domain = _.escape(opts.domain)
@@ -938,21 +941,21 @@ templates.userOnboardingEmail = NoCTAEmailTemplate({
   message(opts, isPlainText) {
     const learnLatexLink = EmailMessageHelper.displayLink(
       'Learn LaTeX in 30 minutes',
-      `${settings.siteUrl}/learn/latex/Learn_LaTeX_in_30_minutes?utm_source=overleaf&utm_medium=email&utm_campaign=onboarding`,
+      `${settings.siteUrl}/learn`,
       isPlainText
     )
     const templatesLinks = EmailMessageHelper.displayLink(
       'Find a beautiful template',
-      `${settings.siteUrl}/latex/templates?utm_source=overleaf&utm_medium=email&utm_campaign=onboarding`,
+      `${settings.siteUrl}/templates`,
       isPlainText
     )
     const collaboratorsLink = EmailMessageHelper.displayLink(
       'Work with your collaborators',
-      `${settings.siteUrl}/learn/how-to/Sharing_a_project?utm_source=overleaf&utm_medium=email&utm_campaign=onboarding`,
+      `${settings.siteUrl}/learn`,
       isPlainText
     )
     const siteLink = EmailMessageHelper.displayLink(
-      'www.overleaf.com',
+      settings.appName,
       settings.siteUrl,
       isPlainText
     )
@@ -961,20 +964,15 @@ templates.userOnboardingEmail = NoCTAEmailTemplate({
       `${settings.siteUrl}/user/email-preferences`,
       isPlainText
     )
-    const onboardingSurveyLink = EmailMessageHelper.displayLink(
-      'Join our user feedback program',
-      'https://forms.gle/DB7pdk2B1VFQqVVB9',
-      isPlainText
-    )
     return [
       `Thanks for signing up for ${settings.appName} recently. We hope you've been finding it useful! Here are some key features to help you get the most out of the service:`,
       `${learnLatexLink}: In this tutorial we provide a quick and easy first introduction to LaTeX with no prior knowledge required. By the time you are finished, you will have written your first LaTeX document!`,
       `${templatesLinks}: If you're looking for a template or example to get started, we've a large selection available in our template gallery, including CVs, project reports, journal articles and more.`,
       `${collaboratorsLink}: One of the key features of ${settings.appName} is the ability to share projects and collaborate on them with other users. Find out how to share your projects with your colleagues in this quick how-to guide.`,
-      `${onboardingSurveyLink} to help us make ${settings.appName} even better!`,
       `Thanks again for using ${settings.appName} :)`,
-      `Lee`,
-      `Lee Shalit<br />CEO<br />${siteLink}<hr>`,
+      isPlainText
+        ? `The ${settings.appName} Team\r\n${siteLink}`
+        : `The ${settings.appName} Team<br />${siteLink}<hr>`,
       `You're receiving this email because you've recently signed up for an ${settings.appName} account. If you've previously subscribed to emails about product offers and company news and events, you can unsubscribe ${userSettingsLink}.`,
     ]
   },
@@ -985,7 +983,7 @@ templates.securityAlert = NoCTAEmailTemplate({
     return `${settings.appName} security note: ${_.escape(opts.action)}`
   },
   title(opts) {
-    return opts.action.charAt(0).toUpperCase() + opts.action.slice(1)
+    return _.escape(opts.action.charAt(0).toUpperCase() + opts.action.slice(1))
   },
   message(opts, isPlainText) {
     const now = new Date()
@@ -1035,7 +1033,8 @@ templates.gitTokenExpiringSoon = NoCTAEmailTemplate({
     return 'Your token is about to expire'
   },
   greeting(opts) {
-    return opts.firstName ? `Hi ${opts.firstName},` : 'Hi,'
+    const firstName = _text(opts.firstName)
+    return firstName ? `Hi ${_.escape(firstName)},` : 'Hi,'
   },
   message(opts, isPlainText) {
     const settingsLink = EmailMessageHelper.displayLink(
@@ -1066,7 +1065,8 @@ templates.gitTokenExpired = NoCTAEmailTemplate({
     return 'Token expired'
   },
   greeting(opts) {
-    return opts.firstName ? `Hi ${opts.firstName},` : 'Hi,'
+    const firstName = _text(opts.firstName)
+    return firstName ? `Hi ${_.escape(firstName)},` : 'Hi,'
   },
   message(opts, isPlainText) {
     const settingsLink = EmailMessageHelper.displayLink(
@@ -1106,7 +1106,7 @@ templates.SAMLDataCleared = ctaTemplate({
     return [
       `If you ordinarily log in to your ${settings.appName} account through your institution, you may need to set or reset your password to regain access to your account first.`,
       'This bug did not affect the security of any accounts, but it may have affected license entitlements for a small number of users. We are sorry for any inconvenience that this may cause for you.',
-      `If you have any questions, please get in touch with our support team at ${settings.adminEmail} or by replying to this email.`,
+      `If you have any questions, please get in touch with ${supportTeam()} or by replying to this email.`,
     ]
   },
   ctaText(opts) {
@@ -1145,7 +1145,7 @@ templates.welcomeWithoutCTA = NoCTAEmailTemplate({
     )
 
     return [
-      `Thanks for signing up to ${settings.appName}! If you ever get lost, you can ${logInAgainDisplay} with the email address '${opts.to}'.`,
+      `Thanks for signing up to ${settings.appName}! If you ever get lost, you can ${logInAgainDisplay} with the email address '${_.escape(opts.to)}'.`,
       `If you're new to LaTeX, take a look at our ${helpGuidesDisplay} and ${templatesDisplay}.`,
       `PS. We love talking to our users about ${settings.appName}. Reply to this email to get in touch with us directly, whatever the reason. Questions, comments, problems, suggestions, all welcome!`,
     ]
@@ -1154,24 +1154,35 @@ templates.welcomeWithoutCTA = NoCTAEmailTemplate({
 
 templates.removeGroupMember = NoCTAEmailTemplate({
   subject(opts) {
-    return `Your ${settings.appName} account has been removed from ${opts.adminName}’s group`
+    const adminName = _text(opts.adminName)
+    const groupOwner = adminName ? `${_.escape(adminName)}’s group` : 'your group'
+    return `Your ${settings.appName} account has been removed from ${groupOwner}`
   },
   title(opts) {
-    return `Your ${settings.appName} account has been removed from ${opts.adminName}’s group`
+    const adminName = _text(opts.adminName)
+    const groupOwner = adminName ? `${_.escape(adminName)}’s group` : 'your group'
+    return `Your ${settings.appName} account has been removed from ${groupOwner}`
   },
   greeting() {
     return ''
   },
-  message() {
-    const passwordResetUrl = `${settings.siteUrl}/user/password/reset`
+  message(opts, isPlainText) {
+    const passwordResetLink = EmailMessageHelper.displayLink(
+      'set a password',
+      `${settings.siteUrl}/user/password/reset`,
+      isPlainText
+    )
 
     return [
       'Don’t worry, your account and projects are still accessible. But there are a few changes to be aware of:',
-      '<ul>' +
-        `<li>Your account will have reverted to a free ${settings.appName} plan.</li>`,
-      `<li>Any project collaborators have been set to read-only (you can invite one collaborator per project on the free plan).</li>`,
-      `<li>If you previously logged in via SSO, you’ll need to <a href="${passwordResetUrl}">set a password</a> to access your account.</li>` +
-        '</ul>',
+      _list(
+        [
+          `Your account will have reverted to a free ${settings.appName} plan.`,
+          'Any project collaborators have been set to read-only (you can invite one collaborator per project on the free plan).',
+          `If you previously logged in via SSO, you’ll need to ${passwordResetLink} to access your account.`,
+        ],
+        isPlainText
+      ),
       `If you think this has been done in error, please contact your group admin.`,
       `Thanks!`,
       `Team ${settings.appName}`,
@@ -1181,7 +1192,7 @@ templates.removeGroupMember = NoCTAEmailTemplate({
 
 templates.taxExemptCertificateRequired = NoCTAEmailTemplate({
   subject(opts) {
-    return `Action required: Tax exemption verification for ${settings.appName} [${opts.ein}]`
+    return `Action required: Tax exemption verification for ${settings.appName} [${_.escape(opts.ein)}]`
   },
   title() {
     return 'Action required: Tax exemption verification'
@@ -1189,21 +1200,34 @@ templates.taxExemptCertificateRequired = NoCTAEmailTemplate({
   greeting() {
     return ''
   },
-  message(opts) {
+  message(opts, isPlainText) {
+    const ein = _.escape(opts.ein)
+    const customerId = _.escape(opts.stripeCustomerId)
     return [
       'Thanks for letting us know your organization is tax exempt. To confirm this, we need some additional verification.',
       'Please reply to this email with one of the following documents attached:',
-      '<ul>',
-      '<li>Your IRS determination letter (for non-profits and similar organizations)</li>',
-      '<li>Your state resale or exemption certificate</li>',
-      '</ul>',
-      `These should match the EIN you provided: ${opts.ein}.`,
+      _list(
+        [
+          'Your IRS determination letter (for non-profits and similar organizations)',
+          'Your state resale or exemption certificate',
+        ],
+        isPlainText
+      ),
+      `These should match the EIN you provided: ${ein}.`,
       'If you have any questions, let us know by replying to this email.',
-      '<br/>',
-      'Best wishes,',
-      `The ${settings.appName} Team`,
-      '<br/>',
-      `Our reference: ${opts.stripeCustomerId}`,
+      ...(isPlainText
+        ? [
+            'Best wishes,',
+            `The ${settings.appName} Team`,
+            `Our reference: ${customerId}`,
+          ]
+        : [
+            '<br/>',
+            'Best wishes,',
+            `The ${settings.appName} Team`,
+            '<br/>',
+            `Our reference: ${customerId}`,
+          ]),
     ]
   },
 })
@@ -1238,7 +1262,7 @@ function taxIdInvalidTemplate({ noun, descriptor }) {
       return `${settings.siteUrl}/user/subscription`
     },
     footerMessage(opts) {
-      return `Our reference: ${opts.stripeCustomerId}`
+      return `Our reference: ${_.escape(opts.stripeCustomerId)}`
     },
   })
 }
@@ -1261,23 +1285,33 @@ templates.groupMemberLimitWarning = ctaTemplate({
     return `Action needed: your ${settings.appName} group is nearly out of licenses`
   },
   greeting(opts) {
-    return opts.firstName ? `Hi ${opts.firstName},` : 'Hi there,'
+    const firstName = _text(opts.firstName)
+    return firstName ? `Hi ${_.escape(firstName)},` : 'Hi there,'
   },
-  message(opts) {
+  message(opts, isPlainText) {
+    const groupName = _text(opts.groupName)
+    const groupLabel = groupName
+      ? isPlainText
+        ? ` ${_.escape(groupName)}`
+        : ` <b>${_.escape(groupName)}</b>`
+      : ''
     return [
-      `Your ${settings.appName} group <b>${opts.groupName}</b> is close to its license limit.`,
+      `Your ${settings.appName} group${groupLabel} is close to its license limit.`,
       `<b>${opts.currentMembers} of ${opts.membersLimit} licenses are in use (${opts.remainingSeats} remaining).</b>`,
       'Because domain capture is enabled, users from your domain can join automatically via SSO.' +
-        '<br/>' +
+        (isPlainText ? '\r\n' : '<br/>') +
         '<b>Once all licenses are used, new users won’t be able to join.</b>',
       '<b>What you can do now:</b>',
-      '<ul>' +
-        (opts.canUseFlexibleLicensing
-          ? '<li>Add more licenses, or</li>'
-          : '<li>Contact us to add more licenses, or</li>') +
-        '<li>Remove inactive users to free up licenses</li>' +
-        '</ul>',
-    ]
+      _list(
+        [
+          opts.canUseFlexibleLicensing
+            ? 'Add more licenses, or'
+            : 'Contact us to add more licenses, or',
+          'Remove inactive users to free up licenses',
+        ],
+        isPlainText
+      ),
+    ].map(m => (isPlainText ? EmailMessageHelper.cleanHTML(m, true) : m))
   },
   ctaText(opts) {
     return opts.canUseFlexibleLicensing ? 'Add licenses' : 'Contact us'
@@ -1297,21 +1331,31 @@ templates.groupMemberLimitReached = ctaTemplate({
     return `Action needed: your ${settings.appName} group is out of licenses`
   },
   greeting(opts) {
-    return opts.firstName ? `Hi ${opts.firstName},` : 'Hi there,'
+    const firstName = _text(opts.firstName)
+    return firstName ? `Hi ${_.escape(firstName)},` : 'Hi there,'
   },
-  message(opts) {
+  message(opts, isPlainText) {
+    const groupName = _text(opts.groupName)
+    const groupLabel = groupName
+      ? isPlainText
+        ? ` ${_.escape(groupName)}`
+        : ` <b>${_.escape(groupName)}</b>`
+      : ''
     return [
-      `Your ${settings.appName} group <b>${opts.groupName}</b> has used all ${opts.membersLimit} of its licenses.`,
+      `Your ${settings.appName} group${groupLabel} has used all ${opts.membersLimit} of its licenses.`,
       'Because domain capture is enabled, new users from your domain can no longer ' +
         'join automatically.',
       '<b>What you can do now:</b>',
-      '<ul>' +
-        (opts.canUseFlexibleLicensing
-          ? '<li>Add more licenses, or</li>'
-          : '<li>Contact us to add more licenses, or</li>') +
-        '<li>Remove inactive users to free up licenses</li>' +
-        '</ul>',
-    ]
+      _list(
+        [
+          opts.canUseFlexibleLicensing
+            ? 'Add more licenses, or'
+            : 'Contact us to add more licenses, or',
+          'Remove inactive users to free up licenses',
+        ],
+        isPlainText
+      ),
+    ].map(m => (isPlainText ? EmailMessageHelper.cleanHTML(m, true) : m))
   },
   ctaText(opts) {
     return opts.canUseFlexibleLicensing ? 'Add licenses' : 'Contact us'
@@ -1331,7 +1375,8 @@ templates.groupAiFeaturesDisabled = NoCTAEmailTemplate({
     return `AI features disabled`
   },
   greeting(opts) {
-    return opts.firstName ? `Hi ${opts.firstName},` : 'Hi there,'
+    const firstName = _text(opts.firstName)
+    return firstName ? `Hi ${_.escape(firstName)},` : 'Hi there,'
   },
   message() {
     return [
@@ -1349,11 +1394,12 @@ templates.groupAiFeaturesEnabled = NoCTAEmailTemplate({
     return `AI features enabled`
   },
   greeting(opts) {
-    return opts.firstName ? `Hi ${opts.firstName},` : 'Hi there,'
+    const firstName = _text(opts.firstName)
+    return firstName ? `Hi ${_.escape(firstName)},` : 'Hi there,'
   },
   message() {
     return [
-      `Your organization has enabled AI features for your ${settings.appName} group. You now have access to AI Assistant and other ${settings.appName} AI tools in the editor.`,
+      `Your organization has enabled AI features for your ${settings.appName} group. You now have access to AI Assistant or other ${settings.appName} AI tools in the editor.`,
       `If you have questions about this change, please contact your group administrator.`,
     ]
   },
@@ -1367,10 +1413,11 @@ templates.groupSharedWorkspaceDisabledForOwner = ctaTemplate({
     return `Your projects are back in your personal list.`
   },
   greeting(opts) {
-    return opts.firstName ? `Hi ${opts.firstName},` : 'Hi there,'
+    const firstName = _text(opts.firstName)
+    return firstName ? `Hi ${_.escape(firstName)},` : 'Hi there,'
   },
   message(opts) {
-    const groupName = _.escape(opts.groupName)
+    const groupName = _.escape(_text(opts.groupName) || 'your group')
     return [
       `Your group administrator has disabled the shared workspace for ${groupName}.`,
       `Projects you owned in the workspace have been returned to your personal projects list. They’re no longer visible to the whole group — only collaborators you’d actively shared them with still have access.`,
@@ -1393,10 +1440,11 @@ templates.groupSharedWorkspaceDisabledForMember = ctaTemplate({
     return `Here's what's changed for your group.`
   },
   greeting(opts) {
-    return opts.firstName ? `Hi ${opts.firstName},` : 'Hi there,'
+    const firstName = _text(opts.firstName)
+    return firstName ? `Hi ${_.escape(firstName)},` : 'Hi there,'
   },
   message(opts) {
-    const groupName = _.escape(opts.groupName)
+    const groupName = _.escape(_text(opts.groupName) || 'your group')
     return [
       `Your group administrator has disabled the shared workspace for ${groupName}.`,
       `Projects that were in the shared workspace have been returned to their owners. You’ll still have access to any projects their owners have shared with you directly — but projects you could only see through the shared workspace may no longer be visible.`,
@@ -1413,23 +1461,27 @@ templates.groupSharedWorkspaceDisabledForMember = ctaTemplate({
 
 templates.groupSharedWorkspaceDisabledForAdmin = ctaTemplate({
   subject(opts) {
-    return `Shared workspace disabled for ${opts.groupName}`
+    return `Shared workspace disabled for ${_.escape(_text(opts.groupName) || 'your group')}`
   },
   title() {
     return `Here's a summary of what changed for your group.`
   },
   greeting(opts) {
-    return opts.firstName ? `Hi ${opts.firstName},` : 'Hi there,'
+    const firstName = _text(opts.firstName)
+    return firstName ? `Hi ${_.escape(firstName)},` : 'Hi there,'
   },
-  message(opts) {
-    const groupName = _.escape(opts.groupName)
+  message(opts, isPlainText) {
+    const groupName = _.escape(_text(opts.groupName) || 'your group')
     return [
       `You’ve disabled the shared workspace for ${groupName}. Here's a summary of what happened.`,
-      '<ul>' +
-        '<li>Projects in the workspace have been returned to their owners and are no longer visible to the whole group.</li>' +
-        '<li>Each project is now shared only with the collaborators the owner had already added.</li>' +
-        '<li>Group members have been notified of the change.</li>' +
-        '</ul>',
+      _list(
+        [
+          'Projects in the workspace have been returned to their owners and are no longer visible to the whole group.',
+          'Each project is now shared only with the collaborators the owner had already added.',
+          'Group members have been notified of the change.',
+        ],
+        isPlainText
+      ),
       `No further action is needed on your part.`,
     ]
   },
@@ -1443,28 +1495,32 @@ templates.groupSharedWorkspaceDisabledForAdmin = ctaTemplate({
 
 templates.groupDomainCapturedByGroupChanged = ctaTemplate({
   subject(opts) {
+    const domain = _.escape(opts.domain)
     return opts.domainCapturedByGroup
-      ? `Domain capture now active for ${opts.domain}`
-      : `Domain capture now inactive for ${opts.domain}`
+      ? `Domain capture now active for ${domain}`
+      : `Domain capture now inactive for ${domain}`
   },
   title(opts) {
     return opts.domainCapturedByGroup
       ? `Domain capture is active for ${_.escape(opts.domain)}`
       : `Domain capture is inactive for ${_.escape(opts.domain)}`
   },
-  greeting(opts, isPlainText) {
-    const greeting = opts.firstName ? `Hi ${opts.firstName},` : 'Hi,'
-    return EmailMessageHelper.cleanHTML(greeting, isPlainText)
+  greeting(opts) {
+    const firstName = _text(opts.firstName)
+    return firstName ? `Hi ${_.escape(firstName)},` : 'Hi,'
   },
-  message(opts) {
+  message(opts, isPlainText) {
+    const domain = isPlainText
+      ? _.escape(opts.domain)
+      : `<b>${_.escape(opts.domain)}</b>`
     if (opts.domainCapturedByGroup) {
       return [
-        `Users with a <b>${_.escape(opts.domain)}</b> email address on their account will be able to join your group through domain capture.`,
+        `Users with a ${domain} email address on their account will be able to join your group through domain capture.`,
       ]
     }
     return [
-      `Users with a <b>${_.escape(opts.domain)}</b> email address on their account will no longer be able to join your group through domain capture. Anyone already in your group is unaffected.`,
-      `If you didn't expect this or want to re-enable domain capture, please contact ${settings.adminEmail}.`,
+      `Users with a ${domain} email address on their account will no longer be able to join your group through domain capture. Anyone already in your group is unaffected.`,
+      `If you didn't expect this or want to re-enable domain capture, please contact ${supportTeam()}.`,
     ]
   },
   ctaText() {
@@ -1483,9 +1539,9 @@ templates.domainVerifiedForGroup = NoCTAEmailTemplate({
       return 'Your domain is verified — ready to capture?'
     }
   },
-  greeting(opts, isPlainText) {
-    const greeting = opts.firstName ? `Hi ${opts.firstName},` : 'Hi,'
-    return EmailMessageHelper.cleanHTML(greeting, isPlainText)
+  greeting(opts) {
+    const firstName = _text(opts.firstName)
+    return firstName ? `Hi ${_.escape(firstName)},` : 'Hi,'
   },
   message(opts, isPlainText) {
     const message = [
@@ -1509,14 +1565,18 @@ templates.domainVerifiedForGroup = NoCTAEmailTemplate({
 })
 
 function _formatUserNameAndEmail(user, placeholder) {
-  if (user.first_name && user.last_name) {
-    const fullName = `${user.first_name} ${user.last_name}`
-    if (SpamSafe.isSafeUserName(fullName)) {
-      if (SpamSafe.isSafeEmail(user.email)) {
-        return `${fullName} (${user.email})`
-      } else {
-        return fullName
-      }
+  if (!user) {
+    return placeholder
+  }
+  const fullName = [user.first_name, user.last_name]
+    .filter(part => typeof part === 'string' && part.trim())
+    .map(part => part.trim())
+    .join(' ')
+  if (fullName && SpamSafe.isSafeUserName(fullName)) {
+    if (SpamSafe.isSafeEmail(user.email)) {
+      return `${fullName} (${user.email})`
+    } else {
+      return fullName
     }
   }
   return SpamSafe.safeEmail(user.email, placeholder)

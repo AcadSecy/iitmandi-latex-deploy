@@ -16,19 +16,33 @@ export default function SymbolPaletteTabs({
   }
 
   const handleKeyDown = (e, index) => {
+    if (
+      disabled ||
+      categories.length === 0 ||
+      e.metaKey ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.shiftKey
+    ) {
+      return
+    }
     switch (e.key) {
       case 'ArrowRight':
+        e.preventDefault()
         focusTab((index + 1) % categories.length)
         break
       case 'ArrowLeft':
+        e.preventDefault()
         focusTab((index - 1 + categories.length) % categories.length)
         break
       case 'Home':
       case 'PageUp':
+        e.preventDefault()
         focusTab(0)
         break
       case 'End':
       case 'PageDown':
+        e.preventDefault()
         focusTab(categories.length - 1)
         break
       default:
@@ -41,7 +55,6 @@ export default function SymbolPaletteTabs({
       role="tablist"
       aria-label="Symbol Categories"
       className="symbol-palette-tab-list"
-            tabIndex={0}
     >
       {categories.map((category, index) => {
         const selected = activeCategoryId === category.id

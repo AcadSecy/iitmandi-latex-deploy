@@ -253,7 +253,6 @@
   margin: 0;
   padding: var(--spacing-06);
   text-align: center;
-  opacity: 0.7;
 }
 
 // right column: square canvas pinned to the panel height
@@ -270,7 +269,7 @@
   flex: 1 1 auto;
   width: 100%;
   min-height: 0;
-  border: 1px dashed var(--border-primary);
+  border: 1px dashed var(--border-primary-themed);
   border-radius: var(--border-radius-base);
   background: var(--bg-light-primary);
   touch-action: none;
@@ -287,7 +286,7 @@
 
 .symbol-palette-draw-clear {
   appearance: none;
-  border: 1px solid var(--border-primary);
+  border: 1px solid var(--border-primary-themed);
   border-radius: var(--border-radius-base);
   background: transparent;
   color: inherit;

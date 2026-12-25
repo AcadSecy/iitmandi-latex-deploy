@@ -4,6 +4,7 @@ import HumanReadableLogsHints from '../../../../frontend/js/ide/human-readable-l
 import { readFile } from 'fs/promises'
 import { join } from 'path'
 import { some } from 'lodash'
+import { renderToStaticMarkup } from 'react-dom/server'
 
 const fixturePath = '../../helpers/fixtures/logs/'
 
@@ -221,6 +222,56 @@ describe('HumanReadableLogs', function () {
         'hint_missing_character_there_is_no_in_font',
         'hint_missing_character_there_is_no_in_font',
       ])
+    })
+
+    it('Says how to print Latin words in Urdu text, and leaves Hindi alone', async function () {
+      // LuaLaTeX log of a document with Latin words in an Urdu and in a Hindi
+      // paragraph, without \\babelprovide[import,onchar=ids fonts]{english}
+      const { warnings } = await parse('latin-in-urdu-and-hindi.log')
+      expect(
+        warnings.map(w => [w.message.match(/name:([^:]+)/)[1], w.ruleId])
+      ).to.deep.equal([
+        ['Noto Nastaliq Urdu', 'hint_missing_latin_in_arabic_or_urdu'],
+        ['Noto Sans Devanagari', 'hint_missing_character_there_is_no_in_font'],
+      ])
+      expect(
+        renderToStaticMarkup(
+          HumanReadableLogsHints.hint_missing_latin_in_arabic_or_urdu.formattedContent()
+        )
+      ).to.include('\\babelprovide[import,onchar=ids fonts]{english}')
+    })
+
+    it('Gives that hint only where the line helps', function () {
+      const ruleId = (char, font) =>
+        HumanReadableLogs.parse(
+          `This is LuaHBTeX\nMissing character: There is no ${char} in font ${font}!\n`
+        ).warnings[0].ruleId
+      const font = (name, features) => `"name:${name}:mode=harf;${features}"`
+      const naskh = font(
+        'Noto Naskh Arabic',
+        'script=arab;language=ARA;+tlig;family=rm;'
+      )
+      const hint = 'hint_missing_latin_in_arabic_or_urdu'
+      const general = 'hint_missing_character_there_is_no_in_font'
+
+      expect(ruleId('L (U+004C)', naskh)).to.equal(hint)
+      expect(ruleId('“ (U+201C), T (U+0054)', naskh)).to.equal(hint)
+      // Hindi letters in the Arabic font
+      expect(ruleId('ह (U+0939)', naskh)).to.equal(general)
+      // the line is there, but the Arabic font is used for English too
+      expect(
+        ruleId(
+          'L (U+004C)',
+          font('Noto Naskh Arabic', 'script=latn;language=ENG;+tlig;family=rm;')
+        )
+      ).to.equal(general)
+      // a font that the document chose without babel
+      expect(
+        ruleId(
+          'L (U+004C)',
+          font('Noto Nastaliq Urdu', 'script=arab;language=dflt;')
+        )
+      ).to.equal(general)
     })
 
     it('Explains the grouped missing character warning', function () {

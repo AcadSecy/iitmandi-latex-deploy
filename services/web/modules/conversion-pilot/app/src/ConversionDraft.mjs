@@ -69,6 +69,7 @@ function readRuns(value, size) {
         },
       ]
     if (typeof run?.t !== 'string') return []
+    if (run.br) return [{ text: ' ', newLine: true }]
     return [
       {
         text: run.t.slice(0, MAX_TEXT),
@@ -119,7 +120,10 @@ function readBlock(block, size) {
   }
   if (type === 'code') {
     const lines = Array.isArray(block.lines) ? block.lines.slice(0, 2000) : []
-    return { type, lines: lines.map(line => String(line ?? '').slice(0, 1000)) }
+    return {
+      type,
+      lines: lines.map(line => String(line ?? '').slice(0, 1000)),
+    }
   }
   if (['equation', 'figure', 'table', 'picture'].includes(type)) {
     const box = readBox(block.box, size)
@@ -138,6 +142,7 @@ function readBlock(block, size) {
         typeof block.number === 'string' ? block.number.slice(0, 20) : null,
       tex: Array.isArray(block.tex) ? block.tex.slice(0, 40) : null,
       verified: Boolean(block.verified),
+      lined: Boolean(block.lined),
       rows: rows?.map(row =>
         Array.isArray(row)
           ? row.slice(0, 30).map(cell => readRuns(cell, size))
@@ -148,9 +153,40 @@ function readBlock(block, size) {
       ),
       walls: Boolean(block.walls),
       align: Array.isArray(block.align) ? block.align : [],
+      joined: rows ? readJoined(block.joined, rows) : [],
+      under: (Array.isArray(block.under) ? block.under : [])
+        .slice(0, 200)
+        .filter(
+          line =>
+            Array.isArray(line) &&
+            line.length === 3 &&
+            line.every(value => Number.isInteger(value) && value >= 0) &&
+            line[1] <= line[2] &&
+            line[2] < (rows?.[0]?.length ?? 0)
+        ),
+      widths:
+        Array.isArray(block.widths) &&
+        block.widths.length <= 30 &&
+        block.widths.every(share => isNumber(share) && share > 0 && share <= 1)
+          ? block.widths
+          : null,
     }
   }
   return null
+}
+
+// The cells of a table that take up several rows or columns
+function readJoined(value, rows) {
+  if (!Array.isArray(value)) return []
+  const columns = Math.max(...rows.map(row => row?.length ?? 0))
+  return value.slice(0, 2000).flatMap(entry => {
+    const numbers = Array.isArray(entry) ? entry.slice(0, 4) : []
+    if (numbers.length < 4 || !numbers.every(Number.isInteger)) return []
+    const [row, column, down, across] = numbers
+    if (row < 0 || column < 0 || down < 1 || across < 1) return []
+    if (row + down > rows.length || column + across > columns) return []
+    return [{ row, column, down, across, align: entry[4] }]
+  })
 }
 
 function readPages(result) {
@@ -277,6 +313,7 @@ class DraftBuilder {
     this.hasContent = false
     this.lists = []
     this.counters = { figure: 0, table: 0 }
+    this.gathered = new Set() // equations that were set with the one before them
 
     const all = this.pages.flatMap(page => page.blocks)
     this.scheme = headingScheme(
@@ -299,7 +336,8 @@ class DraftBuilder {
   // -- inline
 
   text(value) {
-    return escapeCharacters(value, this.found)
+    // Word has fonts for characters that LaTeX cannot set, such as emoji
+    return escapeCharacters(value, this.found, { keepAll: this.forWord })
   }
 
   runs(runs, { page, plain = false } = {}) {
@@ -322,6 +360,10 @@ class DraftBuilder {
           tex += `$${this.formula(run.formula)}$`
           if (!run.verified && page) page.guessed++
         }
+        continue
+      }
+      if (run.newLine) {
+        tex = `${tex.trimEnd()}\\newline `
         continue
       }
       if (run.lost && page) page.lost++
@@ -494,7 +536,12 @@ class DraftBuilder {
         if (body.length && body.at(-1) !== '') body.push('')
         body.push(...comments, '', ...lines)
       }
-      views.push({ page: page.page, route: page.route, preview: null, notices })
+      views.push({
+        page: page.page,
+        route: page.route,
+        preview: null,
+        notices,
+      })
     }
     body.push(...this.closeLists(null))
     const available =
@@ -563,7 +610,14 @@ class DraftBuilder {
       lines.push('\\usepackage[T1]{fontenc}', '\\usepackage{lmodern}')
     }
     lines.push('\\usepackage{amsmath,amssymb}', '\\usepackage{graphicx}')
-    for (const extra of ['mathrsfs', 'booktabs', 'float', 'adjustbox']) {
+    for (const extra of [
+      'mathrsfs',
+      'array',
+      'booktabs',
+      'multirow',
+      'float',
+      'adjustbox',
+    ]) {
       if (this.packages.has(extra)) lines.push(`\\usepackage{${extra}}`)
     }
     if (this.scheme) lines.push(...this.scheme.setup)
@@ -776,7 +830,45 @@ class DraftBuilder {
 
   // -- formulas, code, tables and pictures
 
+  // Equations with their '=' under each other, each with a number of its own or none
+  alignedEquations(block, page) {
+    const rows = []
+    let at = page.blocks.indexOf(block)
+    for (; page.blocks[at]?.type === 'equation'; at++) {
+      const { tex, verified, lined, number } = page.blocks[at]
+      if (rows.length && !lined) break
+      if (!verified || !tex?.length || (number && tex.length > 1)) break
+      if (tex.some(line => checkFormula(line))) break
+      const split = tex.map(line => splitAtRelation(this.formula(line)))
+      if (!split.every(Boolean)) break
+      split.forEach(([left, right]) =>
+        rows.push({ left, right, number, block: page.blocks[at] })
+      )
+    }
+    if (rows.length < 2 || rows[0].block === rows.at(-1).block) return null
+    for (const row of rows) this.gathered.add(row.block)
+    const star = this.countedEquations ? '' : '*'
+    return [
+      `\\begin{align${star}}`,
+      rows
+        .map(({ left, right, number }) => {
+          const label = number
+            ? star && ` \\tag{${this.text(number)}}`
+            : star
+              ? ''
+              : ' \\nonumber'
+          return `${afterBreak(left)}&${right}${label}`
+        })
+        .join(' \\\\\n'),
+      `\\end{align${star}}`,
+      '',
+    ]
+  }
+
   equation(block, page) {
+    if (this.gathered.has(block)) return []
+    const aligned = this.alignedEquations(block, page)
+    if (aligned) return aligned
     const number = block.number
     const tag =
       number && !this.countedEquations ? `\\tag{${this.text(number)}}` : ''
@@ -794,12 +886,12 @@ class DraftBuilder {
           '',
         ]
       const split = lines.map(splitAtRelation)
-      const aligned = split.every(Boolean)
-      const environment = aligned ? 'aligned' : 'gathered'
+      const lineUp = split.every(Boolean)
+      const environment = lineUp ? 'aligned' : 'gathered'
       return [
         `\\begin{equation${star}}${tag}`,
         `\\begin{${environment}}[c]`, // so that a first row that begins with a bracket is not taken for an option
-        (aligned ? split.map(([a, b]) => `${a}&${b}`) : lines).join(' \\\\\n'),
+        (lineUp ? split.map(([a, b]) => `${a}&${b}`) : lines).join(' \\\\\n'),
         `\\end{${environment}}`,
         `\\end{equation${star}}`,
         '',
@@ -832,7 +924,6 @@ class DraftBuilder {
   }
 
   code(block) {
-    const found = newFindings()
     const lines = block.lines.map(line =>
       [...line.normalize('NFC')]
         .map(char => {
@@ -849,10 +940,10 @@ class DraftBuilder {
             '\u00a0': ' ',
           }[char]
           if (plain) return plain
-          escapeCharacters(char, found)
-          return found.unreadable || found.unsupported.size || code > 0xff
-            ? '?'
-            : char
+          const found = newFindings()
+          escapeCharacters(char, found, { keepAll: this.forWord })
+          if (found.unreadable || found.unsupported.size) return '?'
+          return code > 0xff && !this.forWord ? '?' : char
         })
         .join('')
         // Nothing in the listing may end it
@@ -910,23 +1001,67 @@ class DraftBuilder {
     const align = Array.from({ length: columns }, (_, index) =>
       ['l', 'r', 'c'].includes(block.align[index]) ? block.align[index] : 'l'
     )
-    const width = block.box[2] - block.box[0]
-    const wide = width > TEXT_WIDTH * 0.85
+    const shares = this.columnWidths(block, columns)
+    const wide = !shares && block.box[2] - block.box[0] > TEXT_WIDTH * 0.85
+    const wall = block.walls ? '|' : ''
+    if (shares && !this.forWord) this.packages.add('array')
+    const letters = align.map((side, index) => {
+      if (!shares) return side
+      if (this.forWord) return `p{${shares[index]}\\linewidth}`
+      const start = {
+        l: '>{\\raggedright\\arraybackslash}',
+        c: '>{\\centering\\arraybackslash}',
+        r: '>{\\raggedleft\\arraybackslash}',
+      }[side]
+      return `${start}p{${shares[index]}\\linewidth}`
+    })
+    if (block.walls && this.forWord && cells[0].length) {
+      // Pandoc forgets the lines of a table, and how wide columns are set.
+      // services/clsi/pandoc/export.lua adds both again
+      cells[0][0] = `\\ruledtable{${align.join('')}}{}${cells[0][0]}`
+    }
+    const covered = this.joinCells(block, cells, { align, shares, wall })
     const lines = []
+    const rule = index => {
+      // Not through cells that go on below
+      const free = []
+      for (let column = 0; column < columns; column++) {
+        if (covered.has(`${index},${column}`)) continue
+        const last = free.at(-1)
+        if (last && last[1] === column) last[1]++
+        else free.push([column, column + 1])
+      }
+      if (free.length === 1 && free[0][1] - free[0][0] === columns)
+        return block.walls ? '\\hline' : '\\midrule'
+      return free
+        .map(([from, to]) =>
+          block.walls
+            ? `\\cline{${from + 1}-${to}}`
+            : `\\cmidrule{${from + 1}-${to}}`
+        )
+        .join(' ')
+    }
+    const print = row =>
+      `${afterBreak(row.filter(cell => cell !== null).join(' & '))} \\\\`
     if (block.walls) {
-      lines.push(`\\begin{tabular}{|${align.join('|')}|}`, '\\hline')
+      lines.push(`\\begin{tabular}{|${letters.join('|')}|}`, '\\hline')
       cells.forEach((row, index) => {
-        lines.push(`${afterBreak(row.join(' & '))} \\\\`)
-        if (block.ruled.has(index + 1)) lines.push('\\hline')
+        lines.push(print(row))
+        if (index + 1 < cells.length && block.ruled.has(index + 1))
+          lines.push(rule(index + 1))
       })
       lines.push('\\hline', '\\end{tabular}')
     } else {
       this.packages.add('booktabs')
-      lines.push(`\\begin{tabular}{${align.join('')}}`, '\\toprule')
+      lines.push(`\\begin{tabular}{${letters.join('')}}`, '\\toprule')
       cells.forEach((row, index) => {
-        if (index && block.ruled.has(index)) lines.push('\\midrule')
+        if (index && block.ruled.has(index)) lines.push(rule(index))
+        const short = (this.forWord ? [] : block.under)
+          .filter(line => line[0] === index)
+          .map(([, from, to]) => `\\cmidrule(lr){${from + 1}-${to + 1}}`)
+        if (short.length) lines.push(short.join(' '))
         // A bracket at the start of a row would be read as an option of the \\ before it
-        lines.push(`${afterBreak(row.join(' & '))} \\\\`)
+        lines.push(print(row))
       })
       lines.push('\\bottomrule', '\\end{tabular}')
     }
@@ -937,6 +1072,113 @@ class DraftBuilder {
       ...lines,
       '\\end{adjustbox}',
     ]
+  }
+
+  // The widths of columns whose text goes on over several lines, in shares of
+  // the line, or null when every cell fits on one line. Word gets them always,
+  // or it makes all columns equally wide
+  columnWidths(block, columns) {
+    if (block.widths?.length !== columns) return null
+    const texts = block.rows.map(row =>
+      row.map(cell => cell.map(run => run.text ?? '').join(''))
+    )
+    const joined = new Set(
+      block.joined
+        .filter(cell => cell.across > 1)
+        .map(cell => `${cell.row},${cell.column}`)
+    )
+    // The longest text of each column, and its longest word
+    const longest = Array.from({ length: columns }, () => [1, 1])
+    texts.forEach((row, index) => {
+      row.forEach((text, column) => {
+        if (joined.has(`${index},${column}`)) return
+        // Capitals and digits are wider than small letters
+        const words = text
+          .split(/[\s–—/-]+/)
+          .map(word => word.length + word.replace(/[^A-Z0-9]/g, '').length / 4)
+        longest[column][0] = Math.max(longest[column][0], text.length)
+        longest[column][1] = Math.max(longest[column][1], ...words)
+      })
+    })
+    const breaks = block.rows.some(row =>
+      row.some(cell => cell.some(run => run.newLine))
+    )
+    const letter = this.forWord ? 6.5 : 5
+    const space = 13 // beside the text of a column
+    const natural = longest.reduce(
+      (sum, [all]) => sum + all * letter + space,
+      0
+    )
+    if (!this.forWord && !breaks && natural < TEXT_WIDTH) return null
+    const most = this.forWord ? 1 : 1 - (columns * space) / TEXT_WIDTH
+    const table = Math.min(1, (block.box[2] - block.box[0]) / TEXT_WIDTH)
+    const total =
+      most *
+      (this.forWord
+        ? Math.max(table, Math.min(1, natural / TEXT_WIDTH))
+        : table)
+    // No column is narrower than its longest word. The others make room
+    const least = longest.map(([, word]) =>
+      Math.min(
+        (2 * total) / columns,
+        (word * letter * 1.1 + (this.forWord ? space : 0)) / TEXT_WIDTH
+      )
+    )
+    const shares = block.widths.map(share => share * total)
+    const lacking = shares.reduce(
+      (sum, share, index) => sum + Math.max(0, least[index] - share),
+      0
+    )
+    const spare = shares.reduce(
+      (sum, share, index) => sum + Math.max(0, share - least[index]),
+      0
+    )
+    const taken = spare ? Math.min(1, lacking / spare) : 0
+    return shares.map((share, index) => {
+      const width =
+        share < least[index]
+          ? least[index]
+          : share - (share - least[index]) * taken
+      return Math.max(0.02, Math.floor(width * 1000) / 1000)
+    })
+  }
+
+  // Put \multicolumn and \multirow around joined cells, and take away the cells
+  // that they cover. The answer names the fields whose upper line is inside a cell.
+  joinCells(block, cells, { align, shares, wall }) {
+    const inside = new Set()
+    for (const { row, column, down, across, align: own } of block.joined) {
+      const side = ['l', 'r', 'c'].includes(own) ? own : 'l'
+      let tex = cells[row][column]
+      if (down > 1) {
+        this.packages.add('multirow')
+        if (tex)
+          tex = `\\multirow{${down}}{${shares && across === 1 ? '=' : '*'}}{${tex}}`
+      }
+      cells[row][column] = tex
+      for (let r = row; r < row + down; r++) {
+        for (let c = column; c < column + across; c++) {
+          if (r > row) inside.add(`${r},${c}`)
+          if (r > row || c > column) cells[r][c] = c > column ? null : ''
+        }
+        if (across === 1) continue
+        const text = r === row ? tex : ''
+        const plain = block.rows[row][column]
+          .map(run => run.text ?? '')
+          .join('')
+        const width = shares
+          ?.slice(column, column + across)
+          .reduce((sum, share) => sum + share, 0.028 * (across - 1))
+        // Text that is longer than the cell needs a width to go on in
+        const letter =
+          shares && plain.length * 5 > width * TEXT_WIDTH
+            ? `p{${width.toFixed(3)}\\linewidth}`
+            : side
+        cells[r][column] =
+          `\\multicolumn{${across}}{${column ? '' : wall}${letter}${wall}}{${text}}`
+      }
+    }
+    return inside
   }
 
   picture(block, page) {
@@ -1032,7 +1274,7 @@ class DraftBuilder {
     if (unreadable) {
       add(
         'unreadable-characters',
-        `${unreadable} character(s) on page ${p} could not be read from the PDF and are shown as a boxed question mark.`,
+        `${unreadable} character(s) on page ${p} could not be read from the PDF and are shown as ${this.forWord ? '[?]' : 'a boxed question mark'}.`,
         { count: unreadable }
       )
     }
