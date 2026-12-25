@@ -813,8 +813,11 @@ def align_of(entries):
 # Columns
 
 
-def find_gutter(atoms, width):
-    """The x of the space between two columns, or None."""
+def find_gutter(atoms, width, boxes=()):
+    """The x of the space between two columns, or None.
+
+    `boxes` are the tables and figures, whose characters are not in `atoms`.
+    """
     count = {id(a): sum(len(g.c) for g in a.glyphs) for a in atoms}  # a word of a scan is one glyph
     total = sum(count.values())
     if total < 200:
@@ -834,7 +837,7 @@ def find_gutter(atoms, width):
             if best is None or key < best[0]:
                 best = (key, x)
     if best is None:
-        return None
+        return short_column(atoms, width, boxes, count, total)
     # Real columns have lines side by side at many heights
     x = best[1]
     if any(g.font.whole for a in atoms for g in a.glyphs):
@@ -845,14 +848,49 @@ def find_gutter(atoms, width):
         lefts = [a for a in atoms if a.x1 <= x + 1 and a.x1 - a.x0 > 0.2 * width]
         rights = [a for a in atoms if a.x0 >= x - 1 and a.x1 - a.x0 > 0.2 * width]
     if len(lefts) < 5 or len(rights) < 3:
-        return None
+        return short_column(atoms, width, boxes, count, total)
     return x
 
 
+def short_column(atoms, width, boxes, count, total):
+    """The gutter of a page whose right column holds little text beside a table or figure, or None."""
+    middle = width / 2
+    if not any(box[0] >= middle - 0.02 * width for box in boxes):
+        return None
+    left = [a for a in atoms if a.x1 <= middle + 2]
+    across = sum(count[id(a)] for a in atoms if a.x1 > middle + 2 and a.x0 < middle - 2)
+    # The lines of the left column are broken just before the gutter
+    broken = [row for row in plain_rows([g for a in left for g in a.glyphs])
+              if row[-1].x1 > 0.45 * width and row[-1].x1 - row[0].x0 > 0.25 * width]
+    return middle if len(broken) >= 4 and across <= 0.15 * total else None
+
+
+def names_under_title(left, right, full, width):
+    """What stands beside each other under a title, centred on the page and not in the columns."""
+    if not full:
+        return []
+    columns = [*left, *right]
+    start = min((a.y0 for a in columns if a.x1 - a.x0 > 0.3 * width), default=0)
+    top, edge = min(a.y0 for a in full), min(a.x0 for a in (*columns, *full))
+    found = {}
+    for atom in right:
+        if atom.y0 < top or atom.y1 > start:
+            continue
+        line = [a for a in columns if min(a.y1, atom.y1) - max(a.y0, atom.y0) > 0.6 * (atom.y1 - atom.y0)]
+        x0, x1 = min(a.x0 for a in line), max(a.x1 for a in line)
+        if x0 < atom.x0 and abs((x0 + x1) / 2 - width / 2) < 0.04 * width and x0 > edge + 0.08 * width:
+            found.update((id(a), a) for a in line)
+    return list(found.values())
+
+
 def zones(atoms, gutter, width):
-    """Parts of the page to read one after another: (atoms, left edge, right edge)."""
+    """Parts of the page to read one after another, and the full-width bands between the columns.
+
+    A part is (atoms, place). A place is (number of bands above, 0 for the left
+    column, 1 for the right or 2 for the band below them), in reading order.
+    """
     if gutter is None:
-        return [atoms]
+        return [(atoms, (0, 2))], []
     full, left, right = [], [], []
     for atom in atoms:
         if atom.x1 <= gutter + 2:
@@ -866,6 +904,11 @@ def zones(atoms, gutter, width):
     crossing = lambda a: any(min(a.y1, s[1]) - max(a.y0, s[0]) > 0.6 * (a.y1 - a.y0) for s in spans)
     full += [a for a in (*left, *right) if crossing(a)]
     left, right = [a for a in left if not crossing(a)], [a for a in right if not crossing(a)]
+    names = names_under_title(left, right, full, width)
+    if names:
+        full += names
+        named = {id(a) for a in names}
+        left, right = [a for a in left if id(a) not in named], [a for a in right if id(a) not in named]
     bands = merge_spans([(a.y0, a.y1) for a in full])
     # Full-width lines with nothing from the columns between them are one band
     joined = []
@@ -875,16 +918,26 @@ def zones(atoms, gutter, width):
         else:
             joined.append(band)
     result, previous = [], -math.inf
-    for band in [*joined, (math.inf, math.inf)]:
-        for column in (left, right):
+    for number, band in enumerate([*joined, (math.inf, math.inf)]):
+        for side, column in enumerate((left, right)):
             part = [a for a in column if previous <= (a.y0 + a.y1) / 2 < band[0]]
             if part:
-                result.append(part)
+                result.append((part, (number, side)))
         middle = [a for a in full if band[0] <= (a.y0 + a.y1) / 2 <= band[1]]
         if middle:
-            result.append(middle)
+            result.append((middle, (number, 2)))
         previous = band[1]
-    return result
+    return result, joined
+
+
+def over_footnotes(rule, glyphs, body):
+    """Whether a line stands between the text and smaller footnotes, and is not the bar of a fraction."""
+    if rule[2] - rule[0] < 4 * body:
+        return False
+    near = [g for g in glyphs if g.c != ' ' and min(g.x1, rule[2]) > max(g.x0, rule[0])]
+    above = [g.size for g in near if g.base <= rule[1] + 1 and rule[1] - g.base < 2 * body]
+    below = [g.size for g in near if g.base > rule[3] and g.base - rule[3] < 2 * body]
+    return bool(above and below) and percentile(below, 0.5) < 0.93 * percentile(above, 0.5)
 
 
 def merge_spans(spans):
@@ -1192,18 +1245,21 @@ class Document:
             glyphs.append(glyph)
         flat = [rule for rule in page.rules if rule[2] - rule[0] >= rule[3] - rule[1] and not any(inside(rule, pad(b, 2)) for b in taken)]
         atoms = [Atom(segment) for segment in segments(glyphs)]
-        gutter = find_gutter([a for a in atoms if not a.big], page.width)
+        gutter = find_gutter([a for a in atoms if not a.big], page.width, taken)
         rows = []
-        for number, zone in enumerate(zones(atoms, gutter, page.width)):
-            zone_rows = gather_rows([g for atom in zone for g in atom.glyphs], flat)
+        parts, bands = zones(atoms, gutter, page.width)
+        for number, (zone, place) in enumerate(parts):
+            zone_glyphs = [g for atom in zone for g in atom.glyphs]
+            zone_rows = gather_rows(zone_glyphs, [rule for rule in flat if not over_footnotes(rule, zone_glyphs, body)])
             left = percentile([r.x0 for r in zone_rows if r.x1 - r.x0 > 8 * body] or [r.x0 for r in zone_rows], 0.1)
             right = percentile([r.x1 for r in zone_rows if r.x1 - r.x0 > 8 * body] or [r.x1 for r in zone_rows], 0.9)
             if gutter is None and right < 0.8 * page.width:
                 right = max(right, page.width - max(left, 0.08 * page.width) - 0.02 * page.width)  # only short lines: suppose even margins
             for row in zone_rows:
-                row.zone, row.left, row.right = number, left, right
+                row.zone, row.left, row.right, row.place = number, left, right, place
             rows += zone_rows
         entry = {'page': page, 'rows': rows, 'graphics': graphics, 'tables': found_tables, 'columns': 2 if gutter else 1,
+                 'gutter': gutter, 'bands': bands,
                  'recognised': recognised, 'body': body}
         for row in at_margins(rows, page):
             self.margins[margin_key(row, page)] += 1
@@ -1367,7 +1423,10 @@ class PageBlocks:
         for thing in sorted(objects, key=lambda o: o['box'][1]):
             # Before the first row of its column that starts below it
             x0, y0, x1, y1 = thing['box']
-            place = None
+            place = self.place_in_column(thing['box'], result)
+            if place is not None:
+                result.insert(place, thing)
+                continue
             for index, row in enumerate(result):
                 if isinstance(row, dict):
                     continue
@@ -1381,6 +1440,21 @@ class PageBlocks:
                 place = same[-1] + 1 if same else len(result)
             result.insert(place, thing)
         return result
+
+    def place_in_column(self, box, rows):
+        """Where a figure or table of one column of two belongs among the rows, or None."""
+        gutter = self.entry.get('gutter')
+        if gutter is None or box[0] < gutter - 4 and box[2] > gutter + 4:
+            return None
+        middle = (box[1] + box[3]) / 2
+        place = (sum(band[1] <= middle for band in self.entry['bands']), int(box[0] >= gutter - 4))
+        for index, row in enumerate(rows):
+            if not isinstance(row, dict) and (row.place > place or row.place == place and row.y0 > middle):
+                # Before what was put here already and stands lower
+                while index and isinstance(rows[index - 1], dict) and rows[index - 1]['box'][1] > box[1]:
+                    index -= 1
+                return index
+        return len(rows)
 
     def take_caption(self, thing, rows, taken):
         x0, y0, x1, y1 = thing['box']
@@ -1490,7 +1564,7 @@ class PageBlocks:
             level = heading
             if current and current['type'] == 'heading' and current['level'] == level and same_zone and step < 1.9 and \
                     abs(previous.size - row.size) < 0.3 and not starts_with_number(row) and \
-                    previous.font_signature == signature(row) and len(plain(current['runs'])) + len(text) < 260:
+                    previous.font_signature == signature(row) and is_hindi(previous) == is_hindi(row) and len(plain(current['runs'])) + len(text) < 260:
                 join_lines(current['runs'], row_runs(row))
                 current['last'] = row
                 row.font_signature = signature(row)
@@ -1500,7 +1574,8 @@ class PageBlocks:
             return self.start({'type': 'heading', 'level': level, 'number': number_text, 'runs': runs}, row)
 
         # List items and references
-        label = self.item_label(row, current, same_zone)
+        named = self.index == 0 and self.is_centred(row) and self.after_title()  # 'A. Student' under the title is a name
+        label = None if named else self.item_label(row, current, same_zone)
         if label is not None:
             label_text, count, bullet = label
             rest = [g for word in row.words()[count:] for g in word]
@@ -1581,6 +1656,9 @@ class PageBlocks:
         words = row.words()
         first_word = words[0][-1].x1 - words[0][0].x0 if words else 0
         room = row.right - previous.x1
+        # So does a line that hardly began, as in an address. Beside a figure the lines are longer than this
+        if room > max(0.55 * width, first_word + row.size) and previous.text[-1:] not in '-\u00ad\u2010':
+            return False
         if room > first_word + 0.45 * row.size + 0.02 * width and room > 0.1 * width and previous.text[-1:] in TERMINAL:
             return False
         return True
@@ -1655,13 +1733,16 @@ class PageBlocks:
                 return None
             return first, 1, False
         if NUMBERED_ITEM.match(first):
+            if first[0] == '(' and first[-1] != ')':
+                return None  # a name, as in '(A. Student)'
             if len(first) == 2 and first[0].isalpha() and first[1] == '.' and not self.list_letter(first[0], current):
                 return None  # an initial, as in 'A. Student'
             if gap > 0.25 * row.size and (row.x0 - row.left < 6 * row.size):
                 # '1.' that follows text on the line above is only an item after a finished line
                 if current and same_zone and current['type'] == 'paragraph':
                     end = current['last'].text[-1:]
-                    if end not in TERMINAL and current['last'].x1 > row.right - 0.1 * (row.right - row.left):
+                    indented = row.x0 - max(row.left, current['last'].x0) > 0.8 * row.size
+                    if end not in TERMINAL and not indented and current['last'].x1 > row.right - 0.1 * (row.right - row.left):
                         return None
                 return first, 1, False
         return None
@@ -1725,6 +1806,10 @@ class PageBlocks:
 
     def continues_formula(self, above, below):
         return min(above.x1, below.x1) - max(above.x0, below.x0) > 0
+
+
+def is_hindi(row):
+    return row.share(lambda g: '\u0900' <= g.c[:1] <= '\u097f') > 0.5
 
 
 def signature(row):
