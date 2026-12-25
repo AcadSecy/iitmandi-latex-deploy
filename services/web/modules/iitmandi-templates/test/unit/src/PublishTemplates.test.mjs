@@ -150,7 +150,7 @@ describe('IIT Mandi templates', function () {
         userId: 'owner-id',
         templateSource: {
           name: 'IIT Mandi Thesis',
-          category: 'thesis',
+          category: '/templates/thesis',
           license: 'lppl_1.3c',
           build: 'build-1',
           override: true,

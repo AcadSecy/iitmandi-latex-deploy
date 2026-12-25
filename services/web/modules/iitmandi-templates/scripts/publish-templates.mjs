@@ -123,7 +123,8 @@ export async function publishTemplate(services, { id, ownerId, keepProject, work
       userId: ownerId,
       templateSource: {
         name: metadata.name,
-        category: metadata.category,
+        // The gallery finds the templates of a category by its page
+        category: `/templates/${metadata.category}`,
         descriptionMD: metadata.description,
         authorMD: metadata.author,
         license: metadata.license,
