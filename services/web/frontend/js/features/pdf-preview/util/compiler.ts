@@ -299,16 +299,20 @@ export default class DocumentCompiler {
       })
   }
 
-  // send a request to clear the cache
-  clearCache() {
+  // send a request to clear the cache; resolves with whether it was cleared
+  async clearCache() {
     const params = this.buildPostCompileParams()
 
-    return deleteJSON(`/project/${this.projectId}/output?${params}`, {
-      signal: this.signal,
-    }).catch(error => {
+    try {
+      await deleteJSON(`/project/${this.projectId}/output?${params}`, {
+        signal: this.signal,
+      })
+      return true
+    } catch (error) {
       debugConsole.error(error)
       this.setError('clear-cache')
-    })
+      return false
+    }
   }
 
   setOption<Key extends keyof CompileOptions>(

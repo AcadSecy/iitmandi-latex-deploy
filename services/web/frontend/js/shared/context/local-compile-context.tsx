@@ -827,9 +827,12 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
 
     return compiler
       .clearCache()
-      .then(() => {
-        setFileList(undefined)
-        setPdfFile(undefined)
+      .then(cleared => {
+        if (cleared) {
+          setFileList(undefined)
+          setPdfFile(undefined)
+        }
+        return cleared
       })
       .finally(() => {
         setClearingCache(false)
@@ -853,8 +856,10 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
 
   // clear the cache then run a compile, triggered by a menu item
   const recompileFromScratch = useCallback(() => {
-    clearCache().then(() => {
-      compiler.compile()
+    clearCache().then(cleared => {
+      if (cleared) {
+        compiler.compile()
+      }
     })
   }, [clearCache, compiler])
 
