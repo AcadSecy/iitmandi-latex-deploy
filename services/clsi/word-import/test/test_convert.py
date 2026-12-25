@@ -763,6 +763,30 @@ class Hostile(Case):
         self.assertIn('% Comment (C): Ref note\n  \\bibitem{ref1}', tex)
         self.said('3 comments from Word')
 
+    def test_a_comment_changes_nothing_else(self):
+        def note_on(number):
+            return f'<w:commentRangeStart w:id="{number}"/>'
+
+        equation = math_para('E=m', sup('c', '2'))
+        bodies = {
+            'equation': lambda n: p(n(0), equation, '\t(1)'),
+            'equation in a table': lambda n: table(
+                [[cell(p(n(0), equation)), cell(p(n(1), '(1)'))]], [6000, 2000]),
+            'drawing': lambda n: (
+                p(n(0), shape('rect', 100, 0, 100, 30, 'Start'),
+                  shape('straightConnector1', 150, 30, 0, 30, arrow=True))
+                + p(n(1), shape('ellipse', 100, 50, 100, 30, 'End')) + p() + p(n(2)) + p()
+                + p('Figure 1: The way', style='Caption')),
+        }
+        for name, body in bodies.items():
+            with self.subTest(name):
+                plain = self.text(body(lambda number: ''))
+                count = body(note_on).count('commentRangeStart')
+                tex = self.text(body(note_on), comments={n: ('A', f'note {n}') for n in range(count)})
+                for number in range(count):
+                    self.assertEqual(tex.count(f'% Comment (A): note {number}\n'), 1)
+                self.assertEqual(re.sub(r'% Comment.*\n', '', tex).split(), plain.split())
+
     def test_hindi_ref_field_becomes_auto_ref(self):
         tex = self.text(
             p(mark('_Ref_t1', r('तालिका 1')), ': मिट्टी', style='Caption'),

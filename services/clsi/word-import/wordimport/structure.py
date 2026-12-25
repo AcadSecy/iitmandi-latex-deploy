@@ -51,7 +51,7 @@ class References(Node):
 
 class Display(Node):
     """Equations on lines of their own; `number` as printed in Word."""
-    __slots__ = ('rows', 'number', 'marks', 'label', 'tag', 'props')
+    __slots__ = ('rows', 'number', 'marks', 'label', 'tag', 'props', 'remarks')
 
 
 class Title(Node):
@@ -66,7 +66,7 @@ def visible(para):
         if isinstance(node, Text):
             if node.text.strip('\u200b\u00a0 \t\ufeff'):
                 return True
-        elif not isinstance(node, (Mark, Tab, Break)):
+        elif not isinstance(node, (Mark, Tab, Break, Remark)):
             if getattr(node, 'kids', None) is None:
                 return True
     return False
@@ -661,7 +661,7 @@ class Structure:
         for block in blocks:
             if isinstance(block, Float):
                 while out and isinstance(out[-1], Para) and not visible(out[-1]) \
-                        and not has(out[-1], Break):
+                        and not has(out[-1], (Break, Remark)):
                     out.pop()
             out.append(block)
         return out
@@ -911,8 +911,9 @@ def own_number(eq):
 
 def display_of(para):
     """A Display when a paragraph holds only equations and maybe a number."""
-    kids = [k for k in para.kids if not isinstance(k, Mark)]
+    kids = [k for k in para.kids if not isinstance(k, (Mark, Remark))]
     marks = [k.name for k in walk(para.kids) if isinstance(k, Mark)]
+    remarks = [k for k in walk(para.kids) if isinstance(k, Remark)]
     places = [i for i, k in enumerate(kids) if isinstance(k, Eq)]
     if not places or para.number and para.number.get('label', '').strip() and \
             para.number['format'] != 'none':
@@ -956,7 +957,8 @@ def display_of(para):
         number is None and len(lines[0]) < 12 and para.props.get('align') not in ('center',)
     if text_like:
         return None
-    return Display(rows=lines, number=normal_number(number), marks=marks, props=para.props)
+    return Display(rows=lines, number=normal_number(number), marks=marks, props=para.props,
+                   remarks=remarks)
 
 
 def equation_table(table):
@@ -968,6 +970,7 @@ def equation_table(table):
         equation = None
         number = None
         marks = []
+        remarks = []
         for cell in row.cells:
             for block in cell.blocks:
                 if not isinstance(block, Para):
@@ -975,6 +978,7 @@ def equation_table(table):
                 if not visible(block):
                     continue
                 marks += [k.name for k in walk(block.kids) if isinstance(k, Mark)]
+                remarks += [k for k in walk(block.kids) if isinstance(k, Remark)]
                 if has(block, Eq):
                     made = display_of(block)
                     if made is None and not plain(
@@ -993,6 +997,7 @@ def equation_table(table):
             return None
         equation.number = equation.number or normal_number(number)
         equation.marks = marks
+        equation.remarks = remarks
         found.append(equation)
     if not found or not any(e.number for e in found) and len(table.rows[0].cells) < 2:
         return None

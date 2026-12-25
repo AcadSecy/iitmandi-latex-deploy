@@ -1123,7 +1123,7 @@ class Writer:
         if isinstance(block, Heading):
             return [('raw', self.heading(block, ctx))]
         if isinstance(block, Display):
-            return [('raw', self.display(block, ctx))]
+            return [('raw', self.comment_lines(block.remarks or ()) + self.display(block, ctx))]
         if isinstance(block, Float):
             return [('raw', self.float(block, ctx))]
         if isinstance(block, Table):
