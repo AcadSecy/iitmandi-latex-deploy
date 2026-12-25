@@ -34,6 +34,7 @@ from docx import (SPACES, build, caption, cell, field, fence, frac, item, level,
 from wordimport.charts import to_pgfplots  # noqa: E402
 from wordimport.convert import convert  # noqa: E402
 from wordimport.errors import MESSAGES, ImportRefused  # noqa: E402
+from wordimport.fields import eq_field  # noqa: E402
 from wordimport.images import (PictureProblem, check_png, lzw_gif, lzw_tiff,  # noqa: E402
                                read_gif, read_tiff)
 from wordimport.krutidev import to_unicode  # noqa: E402
@@ -307,6 +308,82 @@ class Content(Case):
         self.assertEqual(one_power(r'x^{\mathrm{a}}^{\mathrm{b}}'), r'x^{\mathrm{a}\mathrm{b}}')
         self.assertEqual(one_power(r"\left(\left(a\right)\right)^{2}'"), r"{\left(\left(a\right)\right)^{2}}'")
         self.assertEqual(one_power(r"\text{user's}^{2}"), r"\text{user's}^{2}")
+
+    def test_one_power_edge_cases(self):
+        cases = [
+            # Escaped braces and escaped symbols after earlier scripts
+            (r"x^{2} + \{b\}^{3}'", r"x^{2} + {\{b\}^{3}}'"),
+            (r"\left(a\right)^{2} + \left\{b\right\}^{3}'", r"\left(a\right)^{2} + {\left\{b\right\}^{3}}'"),
+            (r"x_{1} + \{y\}^{2}'", r"x_{1} + {\{y\}^{2}}'"),
+            (r"x^{2} + \}^{3}'", r"x^{2} + {\}^{3}}'"),
+            (r"x^{2} + \%^{3}'", r"x^{2} + {\%^{3}}'"),
+            (r"x^{2} + \{a^{2}\}^{3}'", r"x^{2} + {\{a^{2}\}^{3}}'"),
+            (r"\{x + {y\}\}^{3}'", r"\{x + {y\}{\}^{3}}'"),
+            (r"x^{2} + \\{b\}^{3}'", r"x^{2} + \\{b{\}^{3}}'"),
+            (r"x^{2} + \\{b}^{3}'", r"x^{2} + \\{{b}^{3}}'"),
+            (r"x^{2} + \\alpha^{3}'", r"x^{2} + \\alph{a^{3}}'"),
+            (r"\\text{a}^{2}'", r"\\text{{a}^{2}}'"),
+            # Leading scripts and escaped-brace bases
+            (r"\left\{a\right\}^{2}'", r"{\left\{a\right\}^{2}}'"),
+            (r"\{x\}^{2}'", r"{\{x\}^{2}}'"),
+            (r"^{2}'", r"{{}^{2}}'"),
+            (r"_{1}^{2}'", r"{{}_{1}^{2}}'"),
+            (r"^{2}_{1}'", r"{{}^{2}_{1}}'"),
+            (r"^{2}'^{3}", r"{{{}^{2}}'}^{3}"),
+            # Double backslash is not split
+            (r"\\^{2}'", r"\\{{}^{2}}'"),
+            (r"x^{2} + \\^{3}'", r"x^{2} + \\{{}^{3}}'"),
+            (r"x^{2} + \\\\^{3}'", r"x^{2} + \\\\{{}^{3}}'"),
+            # Trailing backslash in a merged script stays braced
+            ('x^2^\\', 'x^{2\\ }'),
+            ('x_1_\\', 'x_{1\\ }'),
+            (r"x^{3}^{2\\}", r"x^{32\\}"),
+            # Adjacent groups with leading commands
+            (r"\frac{1}{2}^{2}'", r"{\frac{1}{2}^{2}}'"),
+            (r"\sqrt[3]{x}^{2}'", r"{\sqrt[3]{x}^{2}}'"),
+            # Nested groups and script contents
+            (r"a^{b^{c}^{d}}", r"a^{b^{cd}}"),
+            (r"a^{b^{c}^{d}}'", r"{a^{b^{cd}}}'"),
+            (r"\frac{x^{a}^{b}}{y^{c}^{d}}", r"\frac{x^{ab}}{y^{cd}}"),
+            (r"{\left(a\right)^{2}'}", r"{{\left(a\right)^{2}}'}"),
+            (r"\text{a^b^c}^{d^{e}^{f}}", r"\text{a^b^c}^{d^{ef}}"),
+            (r"\operatorname{a^b^c}", r"\operatorname{a^b^c}"),
+            (r"\mbox{a^b^c}", r"\mbox{a^b^c}"),
+            (r"a^{2} + \left(x\right)^{3}'", r"a^{2} + {\left(x\right)^{3}}'"),
+            (r"\\left(x\right)^{2}'", r"\\left(x\right){{}^{2}}'"),
+            (r"\left(a\rightx^{2}'", r"\left(a{\rightx^{2}}'"),
+            # Clashes created by joining script parts, text after ^, Hindi and empty input
+            (r"x^{a^{b}^{c}}^'", r"x^{{a^{bc}}'}"),
+            (r"x^{a^{2}}^{'}", r"x^{{a^{2}}'}"),
+            (r"\frac{a}{b}^2^^^{a^{b}^{c}}", r"\frac{a}{b}^{2^{abc}}"),
+            (r"\frac{^2'}{x}", r"\frac{{{}^{2}}'}{x}"),
+            ("{^2'", "{{{}^{2}}'"),
+            (r"^\mbox{m^2^3}", r"^\mbox{m^2^3}"),
+            (r"^\mbox{m^2^3}^{2}''", r"{{}^{\mbox{m^2^3}2}}''"),
+            (r"x^\text{a}^{2}'", r"{x^{\text{a}2}}'"),
+            (r"x^{2} + \text{क}^{3}'", r"x^{2} + {\text{क}^{3}}'"),
+            (r"वेग^{a}^{b}", r"वेग^{ab}"),
+            ('', ''),
+        ]
+        for source, expected in cases:
+            with self.subTest(source=source):
+                self.assertEqual(one_power(source), expected)
+        self.assertEqual(eq_field(r"EQ \s\up 2(2)'", lambda x: x), r"{{}^{2}}'")
+        self.assertEqual(eq_field(r'EQ \s\up 2(x\s\up 2(a)\s\up 2(b))', lambda x: x), r"^{x^{ab}}")
+        self.assertEqual(eq_field(r"EQ \s\up 2(a\s\up 2(b))\s\up 2(')", lambda x: x), r"^{{a^{b}}'}")
+        # Deeply adjacent groups and nested braces do not raise RecursionError
+        self.assertEqual(one_power('{x}' * 1000 + "^2'"), '{x}' * 999 + "{{x}^{2}}'")
+        self.assertEqual(one_power('a^{' * 1000 + 'x' + '}' * 1000), 'a^{' * 1000 + 'x' + '}' * 1000)
+        self.assertEqual(one_power('{' * 1000 + 'a^b^c' + '}' * 1000), '{' * 1000 + 'a^b^c' + '}' * 1000)
+        # Nested and unclosed \left/\right and backslash runs finish in linear time
+        nested = r'\left(' * 1000 + 'x' + r'\right)' * 1000 + "^2'"
+        unclosed = r'\right)' * 1000 + "^2'"
+        backslashes = r'x^{2} + ' + '\\' * 2000 + r"\right)^{2}'"
+        start = time.monotonic()
+        self.assertEqual(one_power(nested), '{' + r'\left(' * 1000 + 'x' + r'\right)' * 1000 + "^{2}}'")
+        self.assertEqual(one_power(unclosed), r'\right)' * 1000 + "{{}^{2}}'")
+        self.assertEqual(one_power(backslashes), r'x^{2} + ' + '\\' * 2000 + r"\right){{}^{2}}'")
+        self.assertLess(time.monotonic() - start, 0.25)
 
     def test_bold_and_script_raised_letters_in_math(self):
         tex = self.text(
