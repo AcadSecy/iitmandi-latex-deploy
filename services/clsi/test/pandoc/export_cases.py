@@ -190,6 +190,46 @@ case(
 )
 case('multirow', r'\begin{tabular}{ll}\multirow{2}{*}{M}&1\\&2\end{tabular}', r'M')
 case(
+    'numbers in columns that are centred',
+    r'\begin{tabular}{|>{\centering\arraybackslash}p{3cm}|>{\raggedleft\arraybackslash}m{3cm}|}\hline '
+    r'15\textsuperscript{th} May&39\\\hline 16 June&40\\\hline\end{tabular}',
+    r'15\^th\^[\s\S]*39[\s\S]*16[\s\S]*40',
+    pre=r'\usepackage{array}',
+)
+case(
+    'joined cells in columns that are centred',
+    r'\begin{tabular}{>{\centering\arraybackslash}p{3cm}l}\multirow{2}{=}{Both terms}&1\\&2\\'
+    r'\multicolumn{2}{>{\centering\arraybackslash}p{5cm}}{17 credits}\\\centering \multirow{2}{*}{Last}&3\\&4\end{tabular}',
+    r'Both[\s\S]*17[\s\S]*Last',
+    pre=r'\usepackage{array}',
+)
+case(
+    'short lines in a table',
+    r'\begin{tabular}{lcc}\toprule &\multicolumn{2}{c}{Error}\\\cmidrule(lr){2-3}&Train&Test\\\cmidrule[1pt](l){1-1}A&5&6\\\bottomrule\end{tabular}',
+    r'Error[\s\S]*Train[\s\S]*Test[\s\S]*A[\s\S]*5',
+    '2-3|1-1',
+)
+case(
+    'short lines in a ruled table',
+    r'\begin{tabular}{|c|c|}\hline 39&both\\ \cline{1-1} 40&\\ \cline{1-1}\cline{2-2}41&x\\ \hline\end{tabular}',
+    r'39[\s\S]*40[\s\S]*41',
+    '1-1|2-2',
+)
+case(
+    'numbers after commands without an argument',
+    r'\noindent 15 people. \bigskip 16 rooms. \newpage 17 beds.\pagebreak[3] 18 chairs. {\centering 19 desks\par}'
+    r'\quad 20 lamps, \noindent -5 degrees, \noindent 2026.',
+    r'15[\s\S]*16[\s\S]*17[\s\S]*18[\s\S]*19[\s\S]*20[\s\S]*-5[\s\S]*2026',
+)
+case('a number that belongs to its command', r'\parindent 15pt\vspace{16pt}\kern 17pt The end $\frac 12 \quad 34$', r'The end \$\\frac\{1\}\{2\}', '15|16|17')
+case(
+    'lines of a table in a PDF that is made a Word file',
+    r'\begin{tabular}{|p{0.3\linewidth}|p{0.3\linewidth}|}\hline\ruledtable{lc}{}15 May&One\\\hline 16 May&Two\\\hline\end{tabular}',
+    r'15 May +One[\s\S]*16 May +Two',
+    'uledtable|RULED',
+    xml=r'<w:tblBorders>[\s\S]*w:insideV[\s\S]*15 May[\s\S]*w:jc w:val="center"[\s\S]*One',
+)
+case(
     'siunitx columns',
     r'\begin{tabular}{l S[table-format=1.2] S}a&1.25&3\\b&2.50&4\end{tabular}',
     r'1\.25\s+3',
