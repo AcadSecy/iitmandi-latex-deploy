@@ -298,6 +298,12 @@ describe('ProjectUploadManager', function () {
         )
       })
 
+      it('should find the root document inside the top-level directory', function (ctx) {
+        ctx.ProjectRootDocManager.promises.findRootDocFileFromDirectory.should.have.been.calledWith(
+          ctx.topLevelDestination
+        )
+      })
+
       it('should remove the destination directory afterwards', function (ctx) {
         ctx.fs.promises.rm.should.have.been.calledWith(ctx.extractedZipPath, {
           recursive: true,

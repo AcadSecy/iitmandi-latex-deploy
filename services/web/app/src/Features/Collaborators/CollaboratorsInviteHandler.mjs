@@ -16,6 +16,22 @@ import LimitationsManager from '../Subscription/LimitationsManager.mjs'
 import ProjectAuditLogHandler from '../Project/ProjectAuditLogHandler.mjs'
 import _ from 'lodash'
 
+async function _removeSingleUseInvite(projectId, invite) {
+  if (!invite.reusable) {
+    const inviteId = invite._id
+    logger.debug({ projectId, inviteId }, 'removing invite')
+    await ProjectInvite.deleteOne({ _id: inviteId }).exec()
+    CollaboratorsInviteHandler._tryCancelInviteNotification(inviteId).catch(
+      err => {
+        logger.error(
+          { err, projectId, inviteId },
+          'failed to cancel invite notification'
+        )
+      }
+    )
+  }
+}
+
 const CollaboratorsInviteHandler = {
   async _trySendInviteNotification(projectId, sendingUser, invite) {
     const { email } = invite
@@ -235,20 +251,7 @@ const CollaboratorsInviteHandler = {
       opts
     )
 
-    // Remove single-use invite
-    if (!invite.reusable) {
-      const inviteId = invite._id
-      logger.debug({ projectId, inviteId }, 'removing invite')
-      await ProjectInvite.deleteOne({ _id: inviteId }).exec()
-      CollaboratorsInviteHandler._tryCancelInviteNotification(inviteId).catch(
-        err => {
-          logger.error(
-            { err, projectId, inviteId },
-            'failed to cancel invite notification'
-          )
-        }
-      )
-    }
+    await _removeSingleUseInvite(projectId, invite)
   },
 
   async upgradeUserPrivileges(invite, projectId, user) {
@@ -274,6 +277,7 @@ const CollaboratorsInviteHandler = {
         user._id,
         invitePrivilegeLevel
       )
+      await _removeSingleUseInvite(projectId, invite)
     }
   },
 

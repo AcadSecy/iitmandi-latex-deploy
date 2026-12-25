@@ -11,6 +11,10 @@ import { realtime } from '@/features/source-editor/extensions/realtime'
 import { trackedChangesLimit } from '@/features/source-editor/extensions/tracked-changes-limit'
 import { rejectChanges } from '@/features/source-editor/extensions/changes/reject-changes'
 
+// The server has its own copy of the code that moves an op past the others
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const serverText = require('../../../../../../../document-updater/app/js/sharejs/types/text')
+
 const DOC_ID = 'doc-1'
 
 // The part of the server that matters here: it puts the updates in order,
@@ -43,7 +47,7 @@ class Server {
   receive(from: Person, { v, op, meta }: any) {
     op = JSON.parse(JSON.stringify(op))
     for (const other of this.updates.slice(v)) {
-      op = sharejs.types.text.transform(op, other.op, 'left')
+      op = serverText.transform(op, other.op, 'left')
     }
     const update = this.apply(op, {
       source: from.name,
@@ -494,5 +498,16 @@ describe('Two people who bring back the same suggested deletion', function () {
     editor.reject()
     server.settle()
     expectText('one two three')
+  })
+
+  it('both reject it, and a third person types before it arrives', function () {
+    start('one two three', { p: 4, d: 'two ' })
+    const third = new Person('third', server, clock)
+    third.type(0, 'Now ')
+    owner.reject()
+    editor.reject()
+    third.send()
+    server.settle()
+    expectText('Now one two three')
   })
 })

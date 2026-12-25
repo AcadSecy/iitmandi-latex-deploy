@@ -6,8 +6,8 @@ into one drawing here; the others stay text boxes and pictures."""
 
 import re
 
-from .model import (Box, Break, Drawing, Mark, Node, Para, Rule, Tab, Table,
-                    Text, plain, walk)
+from .model import (Box, Break, Drawing, Mark, Node, Para, Remark, Rule, Tab,
+                    Table, Text, plain, walk)
 
 NEAR = 40           # points between two shapes that still belong together
 LINE = 16           # points that an empty paragraph takes
@@ -83,9 +83,11 @@ def gather(blocks, report):
         drawn = [k for k in block.kids if isinstance(k, Drawing) and k.anchored is False]
         if drawn:
             room = max(k.height for k in drawn) + 2 * LINE
+            drawing = block
         elif room > 0 and not shows(block) and not (block.props or {}).get('pagebreak') and \
                 not any(isinstance(k, (Mark, Break)) for k in walk(block.kids)):
             # Empty paragraphs that made room for the drawing
+            drawing.kids += [k for k in walk(block.kids) if isinstance(k, Remark)]
             blocks.remove(block)
             room -= LINE
         else:
@@ -93,7 +95,7 @@ def gather(blocks, report):
 
 
 def shows(para):
-    return any(not isinstance(n, (Loose, Tab, Break, Mark)) and not (
+    return any(not isinstance(n, (Loose, Tab, Break, Mark, Remark)) and not (
         isinstance(n, Text) and not n.text.strip()) and getattr(n, 'kids', None) is None
                for n in walk(para.kids))
 

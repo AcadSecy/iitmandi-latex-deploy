@@ -5,6 +5,7 @@ import api from '../../app/src/GitHubApiClient.mjs'
 import {
   GitConflictError,
   ProviderRequestError,
+  RateLimitError,
 } from '../../app/src/GitSyncErrors.mjs'
 
 vi.mock('@overleaf/settings', () => ({ default: {} }))
@@ -100,6 +101,21 @@ it('reports a merge conflict with a status', async function () {
 
   expect(error).toBeInstanceOf(GitConflictError)
   expect(error.info.status).toBe(409)
+})
+
+it('reads the number of parallel requests from the environment as a number', async function () {
+  vi.stubEnv('GITHUB_API_MAX_CONCURRENCY', '3')
+  vi.resetModules()
+  const { default: fresh } = await import('../../app/src/GitHubApiClient.mjs')
+  vi.unstubAllEnvs()
+  expect(fresh.maxConcurrency).toBe(3)
+  expect(api.maxConcurrency).toBe(5)
+})
+
+it('takes a 429 for a rate limit when GitHub sends no headers about it', async function () {
+  fetchJson.mockRejectedValue(await requestFailed(429, { message: 'Too many requests' }))
+  const error = await api.getUser('mock-token').catch(err => err)
+  expect(error).toBeInstanceOf(RateLimitError)
 })
 
 it('returns the changed files of a comparison', async function () {

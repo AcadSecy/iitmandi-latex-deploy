@@ -99,6 +99,17 @@ text.apply = function (snapshot, op) {
   return snapshot
 }
 
+const cloneAndModify = function (op, modifications) {
+  const newOp = {}
+  for (const k in op) {
+    newOp[k] = op[k]
+  }
+  for (const k in modifications) {
+    newOp[k] = modifications[k]
+  }
+  return newOp
+}
+
 // Exported for use by the random op generator.
 //
 // For simplicity, this version of append does not compress adjacent inserts and deletes of
@@ -117,22 +128,23 @@ text._append = append = function (newOp, c) {
       last.i != null &&
       c.i != null &&
       last.p <= c.p &&
-      c.p <= last.p + last.i.length
+      c.p <= last.p + last.i.length &&
+      last.u === c.u
     ) {
-      return (newOp[newOp.length - 1] = {
+      return (newOp[newOp.length - 1] = cloneAndModify(last, {
         i: strInject(last.i, c.p - last.p, c.i),
-        p: last.p,
-      })
+      }))
     } else if (
       last.d != null &&
       c.d != null &&
       c.p <= last.p &&
-      last.p <= c.p + c.d.length
+      last.p <= c.p + c.d.length &&
+      last.u === c.u
     ) {
-      return (newOp[newOp.length - 1] = {
+      return (newOp[newOp.length - 1] = cloneAndModify(last, {
         d: strInject(c.d, last.p - c.p, last.d),
         p: c.p,
-      })
+      }))
     } else {
       return newOp.push(c)
     }
@@ -230,31 +242,33 @@ text._tc = transformComponent = function (dest, c, otherC, side) {
   checkValidOp([otherC])
 
   if (c.i != null) {
-    append(dest, {
-      i: c.i,
-      p: transformPosition(c.p, otherC, side === 'right'),
-    })
+    append(
+      dest,
+      cloneAndModify(c, {
+        p: transformPosition(c.p, otherC, side === 'right'),
+      })
+    )
   } else if (c.d != null) {
     // Delete
     if (otherC.i != null) {
       // delete vs insert
       let s = c.d
       if (c.p < otherC.p) {
-        append(dest, { d: s.slice(0, otherC.p - c.p), p: c.p })
+        append(dest, cloneAndModify(c, { d: s.slice(0, otherC.p - c.p) }))
         s = s.slice(otherC.p - c.p)
       }
       if (s !== '') {
-        append(dest, { d: s, p: c.p + otherC.i.length })
+        append(dest, cloneAndModify(c, { d: s, p: c.p + otherC.i.length }))
       }
     } else if (otherC.d != null) {
       // Delete vs delete
       if (c.p >= otherC.p + otherC.d.length) {
-        append(dest, { d: c.d, p: c.p - otherC.d.length })
+        append(dest, cloneAndModify(c, { p: c.p - otherC.d.length }))
       } else if (c.p + c.d.length <= otherC.p) {
         append(dest, c)
       } else {
         // They overlap somewhere.
-        newC = { d: '', p: c.p }
+        newC = cloneAndModify(c, { d: '' })
         if (c.p < otherC.p) {
           newC.d = c.d.slice(0, otherC.p - c.p)
         }
@@ -297,23 +311,24 @@ text._tc = transformComponent = function (dest, c, otherC, side) {
           c.c.slice(0, +(offset - 1) + 1 || undefined) +
           otherC.i +
           c.c.slice(offset)
-        append(dest, { c: newC, p: c.p, t: c.t })
+        append(dest, cloneAndModify(c, { c: newC }))
       } else {
-        append(dest, {
-          c: c.c,
-          p: transformPosition(c.p, otherC, true),
-          t: c.t,
-        })
+        append(
+          dest,
+          cloneAndModify(c, {
+            p: transformPosition(c.p, otherC, true),
+          })
+        )
       }
     } else if (otherC.d != null) {
       if (c.p >= otherC.p + otherC.d.length) {
-        append(dest, { c: c.c, p: c.p - otherC.d.length, t: c.t })
+        append(dest, cloneAndModify(c, { p: c.p - otherC.d.length }))
       } else if (c.p + c.c.length <= otherC.p) {
         append(dest, c)
       } else {
         // Delete overlaps comment
         // They overlap somewhere.
-        newC = { c: '', p: c.p, t: c.t }
+        newC = cloneAndModify(c, { c: '' })
         if (c.p < otherC.p) {
           newC.c = c.c.slice(0, otherC.p - c.p)
         }

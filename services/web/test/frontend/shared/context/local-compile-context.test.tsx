@@ -1,0 +1,231 @@
+import { type Context, type ReactNode } from 'react'
+import { act, render, waitFor } from '@testing-library/react'
+import { expect } from 'chai'
+import fetchMock from 'fetch-mock'
+import sinon from 'sinon'
+import {
+  type CompileContext,
+  LocalCompileProvider,
+  useLocalCompileContext,
+} from '@/shared/context/local-compile-context'
+import { ProjectContext } from '@/shared/context/project-context'
+import { EditorContext } from '@/shared/context/editor-context'
+import { EditorManagerContext } from '@/features/ide-react/context/editor-manager-context'
+import { EditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
+import { LayoutContext } from '@/shared/context/layout-context'
+import { UserContext } from '@/shared/context/user-context'
+import { FileTreeDataContext } from '@/shared/context/file-tree-data-context'
+import { DetachContext } from '@/shared/context/detach-context'
+import { FileTreePathContext } from '@/features/file-tree/contexts/file-tree-path'
+import {
+  defaultSettings,
+  UserSettingsContext,
+} from '@/shared/context/user-settings-context'
+import { SplitTestContext } from '@/shared/context/split-test-context'
+import { ProjectSettingsContext } from '@/features/ide-settings/context/project-settings-context'
+import { UnsavedDocsContext } from '@/features/ide-react/context/unsaved-docs-context'
+import { IdeReactContext } from '@/features/ide-react/context/ide-react-context'
+import { ConnectionContext } from '@/features/ide-react/context/connection-context'
+
+const BUILD = '1950abcd-0123456789abcdef'
+const COMPILE = /\/project\/project-1\/compile\?/
+const OUTPUT_FILE = /\/project\/project-1\/build\//
+const CLEAR_CACHE = /\/project\/project-1\/output/
+const LOG = 'This is pdfTeX\n'
+
+const SUCCESS = {
+  status: 'success',
+  buildId: BUILD,
+  outputFiles: [
+    {
+      path: 'output.pdf',
+      url: `/project/project-1/build/${BUILD}/output/output.pdf`,
+      type: 'pdf',
+      build: BUILD,
+    },
+    {
+      path: 'output.log',
+      url: `/project/project-1/build/${BUILD}/output/output.log`,
+      type: 'log',
+      build: BUILD,
+    },
+  ],
+}
+
+// What the provider reads from the contexts around it
+const contexts: [Context<any>, object][] = [
+  [UserContext, { id: 'user-1', features: {} }],
+  [
+    UserSettingsContext,
+    { userSettings: { ...defaultSettings, compileOnOpen: false } },
+  ],
+  [SplitTestContext, { splitTestVariants: {}, splitTestInfo: {} }],
+  [
+    ProjectContext,
+    {
+      projectId: 'project-1',
+      joinedOnce: true,
+      project: { rootDocId: 'doc-1', compiler: 'pdflatex' },
+    },
+  ],
+  [ProjectSettingsContext, { darkModePdf: false, setDarkModePdf: () => {} }],
+  [EditorContext, { hasPremiumCompile: false, isProjectOwner: true }],
+  [
+    EditorManagerContext,
+    {
+      openDocWithId: () => {},
+      openDocs: { awaitBufferedOps: async () => {}, getSnapshot: () => '' },
+    },
+  ],
+  [
+    EditorOpenDocContext,
+    { currentDocument: { doc_id: 'doc-1', getSnapshot: () => '' } },
+  ],
+  [
+    FileTreeDataContext,
+    {
+      fileTreeData: {
+        _id: 'root',
+        name: 'rootFolder',
+        docs: [{ _id: 'doc-1', name: 'main.tex' }],
+        fileRefs: [],
+        folders: [],
+      },
+    },
+  ],
+  [
+    FileTreePathContext,
+    { findEntityByPath: () => null, pathInFolder: () => 'main.tex' },
+  ],
+  [DetachContext, { role: null }],
+  [LayoutContext, { pdfPreviewOpen: true }],
+  [UnsavedDocsContext, { unsavedDocs: new Map() }],
+  [IdeReactContext, { outOfSync: false }],
+  [
+    ConnectionContext,
+    { isConnected: true, connectionState: { reconnectAt: null } },
+  ],
+]
+
+let compile: CompileContext
+
+function Consumer() {
+  compile = useLocalCompileContext()
+  return null
+}
+
+describe('LocalCompileProvider', function () {
+  beforeEach(async function () {
+    // other tests may have emptied it
+    window.metaAttributesCache.set('ol-ExposedSettings', {
+      ...window.metaAttributesCache.get('ol-ExposedSettings'),
+    })
+    // Node's AbortSignal.any() refuses the signals of jsdom
+    sinon.stub(AbortSignal, 'any').callsFake(signals => signals[0])
+    fetchMock.postOnce(COMPILE, SUCCESS)
+    fetchMock.get(OUTPUT_FILE, () => new Response(LOG))
+
+    render(
+      contexts.reduceRight<ReactNode>(
+        (children, [{ Provider }, value]) => (
+          <Provider value={value}>{children}</Provider>
+        ),
+        <LocalCompileProvider>
+          <Consumer />
+        </LocalCompileProvider>
+      ) as any
+    )
+    await act(async () => {
+      await compile.startCompile()
+    })
+    await waitFor(() => expect(compile.rawLog).to.equal(LOG))
+  })
+
+  afterEach(function () {
+    sinon.restore()
+    fetchMock.removeRoutes().clearHistory()
+  })
+
+  describe('when clearing the cached files fails', function () {
+    beforeEach(function () {
+      fetchMock.delete(CLEAR_CACHE, 500)
+    })
+
+    it('keeps the PDF and the list of files, and says so', async function () {
+      await act(async () => {
+        await compile.clearCache()
+      })
+      expect(compile.error).to.equal('clear-cache')
+      expect(compile.pdfFile).to.exist
+      expect(compile.fileList?.other).to.have.length(1)
+    })
+
+    it('does not recompile with the old files', async function () {
+      await act(async () => {
+        compile.recompileFromScratch()
+      })
+      await waitFor(() => expect(compile.error).to.equal('clear-cache'))
+      expect(fetchMock.callHistory.calls(COMPILE)).to.have.length(1)
+    })
+  })
+
+  for (const status of ['too-recently-compiled', 'terminated']) {
+    it(`keeps the logs and the list of files when the next compile is ${status} before it begins`, async function () {
+      fetchMock.post(COMPILE, { status, outputFiles: [] })
+      await act(async () => {
+        await compile.startCompile()
+      })
+      await waitFor(() => expect(compile.error).to.equal(status))
+      expect(compile.rawLog).to.equal(LOG)
+      expect(compile.logEntries).to.exist
+      expect(compile.fileList?.other).to.have.length(1)
+    })
+  }
+
+  it('still reads the logs when the next compile is refused in the meantime', async function () {
+    let answer: (response: Response) => void
+    fetchMock.removeRoutes()
+    fetchMock.get(
+      OUTPUT_FILE,
+      new Promise<Response>(resolve => {
+        answer = resolve
+      })
+    )
+    fetchMock.postOnce(COMPILE, SUCCESS)
+    await act(async () => {
+      await compile.startCompile()
+    })
+    expect(compile.rawLog).to.equal(undefined)
+
+    fetchMock.post(COMPILE, {
+      status: 'too-recently-compiled',
+      outputFiles: [],
+    })
+    await act(async () => {
+      await compile.startCompile()
+    })
+    answer!(new Response(LOG))
+    await waitFor(() => expect(compile.rawLog).to.equal(LOG))
+  })
+
+  it('clears the logs of the last compile when the next one fails without files', async function () {
+    fetchMock.post(COMPILE, { status: 'failure', outputFiles: [] })
+    await act(async () => {
+      await compile.startCompile()
+    })
+    await waitFor(() => expect(compile.error).to.equal('failure'))
+    expect(compile.fileList?.other).to.have.length(0)
+    expect(compile.rawLog).not.to.equal(LOG)
+  })
+
+  it('recompiles from scratch once the cached files are cleared', async function () {
+    fetchMock.delete(CLEAR_CACHE, 200)
+    fetchMock.post(COMPILE, SUCCESS)
+    await act(async () => {
+      compile.recompileFromScratch()
+    })
+    await waitFor(() =>
+      expect(fetchMock.callHistory.calls(COMPILE)).to.have.length(2)
+    )
+  })
+})

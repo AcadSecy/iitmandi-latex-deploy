@@ -66,6 +66,8 @@ const OIDCAuthenticationManager = {
         if (linked && linked.externalUserId !== id) {
           throw new OIDCSignInRefusedError('account_conflict')
         }
+        // finishLogin sends them to the page about the suspension
+        if (user.suspended) return user
       } else if (
         await User.exists({ 'emails.email': email, email: { $ne: email } })
       ) {
@@ -115,6 +117,8 @@ const OIDCAuthenticationManager = {
         { $set: { 'emails.$.confirmedAt': new Date() } }
       ).exec()
     }
+
+    if (user.suspended) return user
 
     const userDetails = {}
     if (updateUserDetailsOnLogin && (firstName || lastName)) {

@@ -334,11 +334,35 @@ describe('OIDCAuthenticationManager', function () {
       expect(await failure(ctx.signIn())).to.equal(cause)
       sinon.assert.notCalled(ctx.User.updateOne)
     })
+
+    it('leaves a suspended local account untouched', async function (ctx) {
+      ctx.localUser.isAdmin = false
+      ctx.localUser.suspended = true
+      ctx.settings.oidc.updateUserDetailsOnLogin = true
+      ctx.settings.oidc.attAdmin = 'email'
+      ctx.settings.oidc.valAdmin = 'asha@iitmandi.ac.in'
+      const user = await ctx.signIn()
+      expect(user).to.equal(ctx.localUser)
+      expect(user.isAdmin).to.equal(false)
+      sinon.assert.notCalled(ctx.Sessions.promises.removeSessionsFromRedis)
+      ctx.expectNothingWritten()
+    })
   })
 
   describe('a linked account', function () {
     beforeEach(function (ctx) {
       ctx.Identities.promises.login.resolves(ctx.linkedUser)
+    })
+
+    it('leaves a suspended linked account untouched', async function (ctx) {
+      ctx.linkedUser.suspended = true
+      ctx.settings.oidc.updateUserDetailsOnLogin = true
+      ctx.settings.oidc.attAdmin = 'email'
+      ctx.settings.oidc.valAdmin = 'asha@iitmandi.ac.in'
+      const user = await ctx.signIn()
+      expect(user).to.equal(ctx.linkedUser)
+      expect(user.isAdmin).to.not.equal(true)
+      ctx.expectNothingWritten()
     })
 
     it('is found by its id when the address has changed', async function (ctx) {

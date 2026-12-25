@@ -507,6 +507,10 @@ class Reader:
     def decode(self, text, fmt):
         """Symbol fonts keep their characters at other places."""
         font = fmt.get('font') or ''
+        if LEGACY_HINDI.search(font):
+            # Their letters are in the places of Latin ones, for old_hindi
+            return re.sub('[\uf020-\uf0ff]', lambda m: bytes(
+                [ord(m.group()) - 0xF000]).decode('cp1252', 'ignore'), text)
         known = font.lower() in SYMBOL_FONTS
         if not known and not any('\uf000' <= c <= '\uf0ff' for c in text):
             return text

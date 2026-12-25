@@ -25,10 +25,16 @@ const AUTO_COMPILE_DEBOUNCE = 2500
 // If there is a pending op, wait for it to be saved before compiling
 const PENDING_OP_MAX_WAIT = 10000
 
+// A stopped compile still answers, with the pages typeset so far: the engines
+// get 10 seconds to finish the PDF. When no answer comes (the connection was
+// lost, or the stop came before the compile had begun), stop waiting for it.
+const STOP_MAX_WAIT = 30000
+
 const searchParams = new URLSearchParams(window.location.search)
 
 export default class DocumentCompiler {
-  compilingRef: React.MutableRefObject<boolean>
+  // the compile that is running, until its answer has arrived
+  current: { controller: AbortController; sent: boolean } | null
   projectId: string
   setChangedAt: Dispatch<SetStateAction<number>>
   setCompiling: Dispatch<SetStateAction<boolean>>
@@ -47,7 +53,6 @@ export default class DocumentCompiler {
   getRootDocInfo: () => RootDocInfo
 
   constructor({
-    compilingRef,
     projectId,
     setChangedAt,
     setCompiling,
@@ -60,7 +65,6 @@ export default class DocumentCompiler {
     openDocs,
     getRootDocInfo,
   }: {
-    compilingRef: React.MutableRefObject<boolean>
     projectId: string
     setChangedAt: Dispatch<SetStateAction<number>>
     setCompiling: Dispatch<SetStateAction<boolean>>
@@ -73,7 +77,7 @@ export default class DocumentCompiler {
     openDocs: OpenDocuments
     getRootDocInfo: () => RootDocInfo
   }) {
-    this.compilingRef = compilingRef
+    this.current = null
     this.projectId = projectId
     this.setChangedAt = setChangedAt
     this.setCompiling = setCompiling
@@ -117,7 +121,7 @@ export default class DocumentCompiler {
     }
 
     // set "compiling" to true (in the React component's state), and return if it was already true
-    const wasCompiling = this.compilingRef.current
+    const wasCompiling = this.current !== null
     this.setCompiling(true)
 
     if (wasCompiling) {
@@ -131,10 +135,20 @@ export default class DocumentCompiler {
       return
     }
 
+    const current = { controller: new AbortController(), sent: false }
+    this.current = current
+
     try {
+      const signal = AbortSignal.any([this.signal, current.controller.signal])
+
       await this.openDocs.awaitBufferedOps(
-        signalWithTimeout(this.signal, PENDING_OP_MAX_WAIT)
+        signalWithTimeout(signal, PENDING_OP_MAX_WAIT)
       )
+
+      if (current.controller.signal.aborted) {
+        return // stopped before the compile was requested
+      }
+      current.sent = true
 
       // reset values
       this.setChangedAt(0) // TODO: wait for doc:saved?
@@ -161,7 +175,7 @@ export default class DocumentCompiler {
 
       const data: CompileResponseData = await postJSON(
         `/project/${this.projectId}/compile?${params}`,
-        { body, signal: this.signal }
+        { body, signal, swallowAbortError: false }
       )
 
       const compileTimeClientE2E = Math.ceil(performance.now() - t0)
@@ -188,6 +202,13 @@ export default class DocumentCompiler {
       }
       this.setData(data)
     } catch (error: any) {
+      if (this.signal.aborted) {
+        return // the editor was closed
+      }
+      if (current.controller.signal.aborted) {
+        this.setError('terminated')
+        return
+      }
       debugConsole.error(error)
       this.cleanupCompileResult()
       const status = error.info?.statusCode
@@ -199,6 +220,7 @@ export default class DocumentCompiler {
             : 'error'
       )
     } finally {
+      this.current = null
       this.setCompiling(false)
     }
   }
@@ -252,6 +274,12 @@ export default class DocumentCompiler {
   stopCompile() {
     // NOTE: no stoppingCompile state, as this should happen fairly quickly
     // and doesn't matter if it runs twice.
+    const current = this.current
+    if (current?.sent) {
+      setTimeout(() => current.controller.abort(), STOP_MAX_WAIT)
+    } else {
+      current?.controller.abort()
+    }
 
     const params = this.buildPostCompileParams()
 
@@ -263,20 +291,28 @@ export default class DocumentCompiler {
         this.setError('error')
       })
       .finally(() => {
-        this.setCompiling(false)
+        // compile() does this once the answer to the stopped compile arrives,
+        // so that a new compile does not start, and end, in between
+        if (!this.current) {
+          this.setCompiling(false)
+        }
       })
   }
 
-  // send a request to clear the cache
-  clearCache() {
+  // send a request to clear the cache; resolves with whether it was cleared
+  async clearCache() {
     const params = this.buildPostCompileParams()
 
-    return deleteJSON(`/project/${this.projectId}/output?${params}`, {
-      signal: this.signal,
-    }).catch(error => {
+    try {
+      await deleteJSON(`/project/${this.projectId}/output?${params}`, {
+        signal: this.signal,
+      })
+      return true
+    } catch (error) {
       debugConsole.error(error)
       this.setError('clear-cache')
-    })
+      return false
+    }
   }
 
   setOption<Key extends keyof CompileOptions>(

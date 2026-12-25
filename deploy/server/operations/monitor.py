@@ -48,6 +48,22 @@ COMMAND_TIMEOUT = 30
 EVENTS_LIMIT_BYTES = 512 * 1024
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30), 'IST')
 HOLD_ALERT_HOURS = 24
+GIB = 1024**3
+DAY = 86400
+# Disk levels proposed in doc/testing/disk-runway-118.md. Once a level has
+# alerted, it is left only when the reading is better than it by DISK_MARGIN,
+# so a value that hovers around a level gives one alert.
+DISK_NOTICE_GIB = 1000
+DISK_ALERT_GIB = 200
+DISK_ALERT_FREE_SHARE = .20
+DISK_CRITICAL_GIB = 50
+DISK_USE_GIB_PER_DAY = 25
+SNAPSHOT_NOTICE_GIB = 25
+DISK_MARGIN = 1.1
+# A compile gives up its slot after a turn of 60 seconds when others wait, so a
+# longer wait means that the server cannot keep up.
+COMPILE_WAIT_SECONDS = 60
+METRICS_TIMEOUT = 10
 
 # Settings read from operations/alert.env, with their defaults.
 SETTINGS = {
@@ -126,6 +142,28 @@ def inspect_containers():
     return found
 
 
+def read_compile_wait():
+    """Seconds the first of the compiles waiting for a slot has waited, or None
+    when the running build does not report it.
+
+    The app's web process has the number on its own /metrics page, which only
+    the inside of the container can reach; hence docker exec. As a health probe
+    (the user agent) the request does not start a session.
+    """
+    r = subprocess.run(['docker', 'exec', CONTAINERS[0], 'curl', '-sSf', '--noproxy', '*',
+                        '-A', 'kube-probe', '--max-time', '5', 'http://127.0.0.1:4000/metrics'],
+                       capture_output=True, text=True, errors='replace', timeout=METRICS_TIMEOUT)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip() or 'docker exec exit status %d' % r.returncode)
+    found = re.search(r'^compile_queue_longest_wait_seconds(?:\{.*\})? (\S+)$', r.stdout, re.M)
+    if not found:
+        return None
+    wait = float(found[1])
+    if not math.isfinite(wait) or wait < 0:
+        raise ValueError('odd compile wait: ' + found[1])
+    return round(wait, 1)
+
+
 def read_meminfo():
     return dict((k, int(v.split()[0])) for k, v in
                 (line.split(':', 1) for line in MEMINFO.read_text().splitlines()))
@@ -201,10 +239,73 @@ def deploy_hold(store, now):
     return {'placed_at': since, 'age_hours': round((now - since) / 3600, 2), 'reason': reason}
 
 
-def collect(now, problems=None):
+def disk_levels(usage, held):
+    """The disk levels passed, worst first, as {problem key: message}.
+
+    held names the problems already alerted, which need the margin to clear.
+    """
+    def margin(key):
+        return DISK_MARGIN if key in held else 1
+
+    def below(key, gib):
+        return usage.free < gib * GIB * margin(key)
+    problems = {}
+    if below('disk-critical', DISK_CRITICAL_GIB):
+        problems['disk-critical'] = ('disk critical: less than %d GiB free; stop deployments and put '
+                                     'the site in maintenance' % DISK_CRITICAL_GIB)
+    if (below('disk', DISK_ALERT_GIB)
+            or usage.used / usage.total >= 1 - DISK_ALERT_FREE_SHARE * margin('disk')):
+        problems['disk'] = ('disk storage threshold exceeded: 80%% used or less than %d GiB free'
+                            % DISK_ALERT_GIB)
+    if below('disk-notice', DISK_NOTICE_GIB):
+        problems['disk-notice'] = 'disk notice: less than %d GiB free' % DISK_NOTICE_GIB
+    return problems
+
+
+def disk_use_per_day(state, now, free_gib):
+    """Average GiB used per day since the reading seven days ago, or None before
+    there is one. Keeps one reading a day in the alert state."""
+    try:
+        days = [[float(at), float(free)] for at, free in state.get('disk_history', [])]
+    except (TypeError, ValueError):
+        days = []
+    days = [d for d in days if d[0] <= now and math.isfinite(d[1])]
+    if not days or now - days[-1][0] >= DAY:
+        days.append([now, free_gib])
+    while len(days) > 1 and now - days[1][0] >= 7 * DAY:
+        days.pop(0)
+    state['disk_history'] = days
+    age = (now - days[0][0]) / DAY
+    return round((days[0][1] - free_gib) / age, 2) if age >= 7 else None
+
+
+def newest_snapshot_gib(store):
+    """Size of the files in the last successful backup snapshot."""
+    snapshot = read_json(store / 'last-success.json')['snapshot']
+    if not snapshot:
+        raise ValueError('no snapshot recorded')
+    return round(sum(p.stat().st_size for p in Path(snapshot).iterdir() if p.is_file()) / GIB, 3)
+
+
+def extra_check(data, problems, key, check):
+    """Run a check that the older ones must not depend on. If it fails, record
+    under 'unread' what could not be read, and go on."""
+    try:
+        message = check()
+    except Exception as e:
+        data['unread'][key] = ' '.join(str(e).split())[-200:] or type(e).__name__
+    else:
+        if message:
+            problems[key] = message
+
+
+def collect(now, problems=None, state=None):
     """Take one reading. Returns (reading, {stable problem key: message})."""
     problems = dict(problems or {})
-    data = {'at': now, 'off_host_backup': False}
+    state = {} if state is None else state
+    held = {key for key, p in state.get('problems', {}).items()
+            if isinstance(p, dict) and p.get('alerted_at') is not None}
+    data = {'at': now, 'off_host_backup': False, 'unread': {}}
     try:
         containers = inspect_containers()
     except Exception as e:
@@ -243,11 +344,19 @@ def collect(now, problems=None):
     try:
         usage = shutil.disk_usage(ROOT)
         data['disk_used_percent'] = round(100 * usage.used / usage.total, 2)
-        data['disk_free_gib'] = round(usage.free / 1024**3, 2)
-        if usage.used / usage.total >= .80 or usage.free < 20 * 1024**3:
-            problems['disk'] = 'disk storage threshold exceeded'
-    except OSError as e:
+        data['disk_free_gib'] = round(usage.free / GIB, 2)
+        problems.update(disk_levels(usage, held))
+    except Exception as e:
         problems['disk'] = 'disk usage unavailable: ' + str(e)
+        for key in ('disk-critical', 'disk-notice', 'disk-use'):
+            data['unread'][key] = 'disk usage unavailable'
+    else:
+        def disk_use():
+            rate = data['disk_use_gib_per_day'] = disk_use_per_day(state, now, data['disk_free_gib'])
+            limit = DISK_USE_GIB_PER_DAY / (DISK_MARGIN if 'disk-use' in held else 1)
+            if rate is not None and rate > limit:
+                return 'disk notice: more than %d GiB a day used over the last week' % DISK_USE_GIB_PER_DAY
+        extra_check(data, problems, 'disk-use', disk_use)
     try:
         memory = read_meminfo()
         data['memory_available_percent'] = round(100 * memory['MemAvailable'] / memory['MemTotal'], 2)
@@ -256,6 +365,12 @@ def collect(now, problems=None):
     except (OSError, ValueError, KeyError, ZeroDivisionError) as e:
         problems['memory'] = 'memory reading unavailable: ' + str(e)
     problems.update(backup_problems(ROOT / 'backups/scheduled', data, now))
+
+    def snapshot_size():
+        size = data['backup_snapshot_gib'] = newest_snapshot_gib(ROOT / 'backups/scheduled')
+        if size > SNAPSHOT_NOTICE_GIB / (DISK_MARGIN if 'backup-size' in held else 1):
+            return 'disk notice: the newest backup snapshot is larger than %d GiB' % SNAPSHOT_NOTICE_GIB
+    extra_check(data, problems, 'backup-size', snapshot_size)
     try:
         data['deploy_hold'] = deploy_hold(ROOT / 'deploy', now)
     except (OSError, UnicodeDecodeError) as e:
@@ -284,6 +399,12 @@ def collect(now, problems=None):
                 problems[job + '-job'] = job + ' job failed; inspect journal logs'
             elif state == 'running' and now - started > 1200:
                 problems[job + '-job'] = job + ' job stalled'
+
+    def compile_wait():
+        wait = data['compile_wait_seconds'] = read_compile_wait()
+        if wait is not None and wait >= COMPILE_WAIT_SECONDS:
+            return 'compiles wait longer than %d seconds for a free slot' % COMPILE_WAIT_SECONDS
+    extra_check(data, problems, 'compile-queue', compile_wait)
     data['alerts'] = list(problems.values())
     data['healthy'] = not problems
     return data, problems
@@ -432,16 +553,17 @@ def duration(seconds):
     return '%d d %d h' % (minutes // 1440, minutes % 1440 // 60)
 
 
-def unchecked(key, problems):
+def unchecked(key, problems, unread=()):
     """True when the check that owns this key could not run this time.
 
     While Docker cannot be asked, a stopped container is neither failing nor
-    passing, so it must not count towards its recovery.
+    passing, so it must not count towards its recovery. The same holds for the
+    keys in unread.
     """
-    return key.startswith('container:') and 'containers' in problems
+    return key in unread or key.startswith('container:') and 'containers' in problems
 
 
-def track(state, problems, now, config):
+def track(state, problems, now, config, unread=()):
     """Advance per-problem counters. Returns (new, reminders, resolved).
 
     A problem is raised once it has failed ALERT_AFTER_CHECKS checks and is
@@ -462,7 +584,7 @@ def track(state, problems, now, config):
             p['alerted_at'] = p['reminded_at'] = now
             new.append(key)
     for key, p in list(tracked.items()):
-        if key in problems or unchecked(key, problems):
+        if key in problems or unchecked(key, problems, unread):
             continue
         p['passes'] = p.get('passes', 0) + 1
         if p['passes'] >= config['CLEAR_AFTER_CHECKS']:
@@ -489,14 +611,19 @@ def reading_lines(data):
         '  containers: ' + (', '.join(n + ' ' + s for n, s in containers.items())
                             if containers else 'not inspected'),
         '  disk: %s%% used, %s GiB free' % (data.get('disk_used_percent', '?'),
-                                            data.get('disk_free_gib', '?')),
+                                            data.get('disk_free_gib', '?'))
+        + ('' if data.get('disk_use_gib_per_day') is None
+           else ', %s GiB a day used over the last week' % data['disk_use_gib_per_day']),
         '  memory: %s%% available' % data.get('memory_available_percent', '?'),
         '  last successful backup: ' + ('%.1f h ago' % backup if backup is not None
                                         else 'none recorded'),
     ]
+    if data.get('compile_wait_seconds') is not None:
+        lines.append('  longest wait for a compile slot: %g s' % data['compile_wait_seconds'])
     hold = data.get('deploy_hold')
     if hold:
         lines.append('  deployment hold: placed %.1f h ago: %s' % (hold['age_hours'], hold['reason']))
+    lines += ['  not read: %s (%s)' % item for item in data.get('unread', {}).items()]
     if data.get('app_image'):
         lines.append('  build: ' + data['app_image'])
     return lines
@@ -675,7 +802,8 @@ def run(argv=()):
     with open(state_dir / 'monitor.lock', 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         config, config_problem = load_config(state_dir / 'alert.env')
-        data, problems = collect(now, {'config': config_problem} if config_problem else None)
+        state = load_state(state_dir / 'alert-state.json')
+        data, problems = collect(now, {'config': config_problem} if config_problem else None, state)
         if '--test-alert' in argv:
             return send_test(state_dir, config, data, now)
         health = state_dir / 'health.json'
@@ -683,11 +811,12 @@ def run(argv=()):
             previous = read_json(health)
         except (OSError, ValueError):
             previous = {}
+        if not isinstance(previous, dict):
+            previous = {}
         write_json(health, data)
-        if data['alerts'] != previous.get('alerts'):
+        if data['alerts'] != previous.get('alerts') or data['unread'] != previous.get('unread', {}):
             print(json.dumps(data))
-        state = load_state(state_dir / 'alert-state.json')
-        new, reminders, resolved = track(state, problems, now, config)
+        new, reminders, resolved = track(state, problems, now, config, data['unread'])
         tracked = state['problems']
         still_open = any(p['alerted_at'] is not None for p in tracked.values())
         if new:

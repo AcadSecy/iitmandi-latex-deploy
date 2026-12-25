@@ -1,6 +1,7 @@
 import { expect } from 'chai'
 import { readFile } from 'fs/promises'
 import { join } from 'path'
+import { renderToStaticMarkup } from 'react-dom/server'
 import HumanReadableLogs from '../../../../frontend/js/ide/human-readable-logs/HumanReadableLogs'
 import HumanReadableLogsHints from '../../../../frontend/js/ide/human-readable-logs/HumanReadableLogsHints'
 import { findPackageOptionLine } from '../../../../frontend/js/ide/human-readable-logs/HumanReadableLogsEnhancements'
@@ -107,6 +108,22 @@ describe('HumanReadableLogs enhancements', function () {
       )
       expect(HumanReadableLogsHints.hint_glossaries_not_printed).to.exist
     })
+
+    for (const ruleId of [
+      'hint_glossary_list_left_out',
+      'hint_nomenclature_list_left_out',
+      'hint_glossary_and_nomenclature_left_out',
+      'hint_glossaries_not_printed',
+    ]) {
+      // server-ce/config/latexmkrc runs makeglossaries and makeindex
+      it(`says in ${ruleId} that the lists are built automatically`, function () {
+        const hint = renderToStaticMarkup(
+          HumanReadableLogsHints[ruleId].formattedContent() as any
+        )
+        expect(hint).to.include('built automatically')
+        expect(hint).not.to.include('not run here')
+      })
+    }
 
     it('does not warn when the glossary or nomenclature file was read', function () {
       const log = [

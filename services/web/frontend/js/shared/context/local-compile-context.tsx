@@ -153,6 +153,16 @@ const COMPILER_NAMES: Record<string, string> = {
   lualatex: 'LuaLaTeX',
 }
 
+// Answers to a request that compiled nothing: the logs and the list of files of
+// the compile before it are still the last ones.
+const NOT_COMPILED = [
+  'autocompile-backoff',
+  'compile-in-progress',
+  'terminated', // while it waited in the queue
+  'too-recently-compiled',
+  'unavailable',
+]
+
 export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
   children,
 }) => {
@@ -349,12 +359,6 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
     setLogEntryAnnotations({})
   }, [setPdfFile, setLogEntries, setLogEntryAnnotations])
 
-  const compilingRef = useRef(false)
-
-  useEffect(() => {
-    compilingRef.current = compiling
-  }, [compiling])
-
   const _buildLogEntryAnnotations = useCallback(
     (entries: LogEntry[]) =>
       buildLogEntryAnnotations(entries, fileTreeData, lastCompileRootDocId),
@@ -398,7 +402,6 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
       setDeliveryLatencies,
       setError,
       cleanupCompileResult,
-      compilingRef,
       signal,
       openDocs,
       getRootDocInfo,
@@ -570,12 +573,16 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
     recordedActionsRef.current[action] = true
   }, [])
 
+  // the log files that are being read
+  const logFilesControllerRef = useRef<AbortController>()
+
+  useEffect(() => () => logFilesControllerRef.current?.abort(), [])
+
   // handle the data returned from a compile request
   // note: this should _only_ run when `data` changes,
   // the other dependencies must all be static
   useEffect(() => {
     if (!joinedOnce) return // wait for joinProject, it populates the premium flags.
-    const abortController = new AbortController()
 
     const recordedActions = recordedActionsRef.current
     recordedActionsRef.current = {}
@@ -606,7 +613,10 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
         setPdfFile(pdfFile => (pdfFile?.partial ? undefined : pdfFile))
       }
 
-      if (data.outputFiles) {
+      if (
+        data.outputFiles &&
+        (data.outputFiles.length > 0 || !NOT_COMPILED.includes(data.status))
+      ) {
         const outputFiles = new Map()
 
         for (const outputFile of data.outputFiles) {
@@ -637,6 +647,10 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
         setLogEntryAnnotations(undefined)
         setLogEntries(undefined)
         setRawLog(undefined)
+
+        logFilesControllerRef.current?.abort()
+        const abortController = new AbortController()
+        logFilesControllerRef.current = abortController
 
         handleLogFiles(outputFiles, data, abortController.signal, file =>
           getSourceForLogFileRef.current(file, data.rootDocId)
@@ -751,10 +765,6 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
 
       setStoppedOnFirstError(data.status === 'stopped-on-first-error')
     }
-
-    return () => {
-      abortController.abort()
-    }
   }, [
     joinedOnce,
     data,
@@ -834,9 +844,12 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
 
     return compiler
       .clearCache()
-      .then(() => {
-        setFileList(undefined)
-        setPdfFile(undefined)
+      .then(cleared => {
+        if (cleared) {
+          setFileList(undefined)
+          setPdfFile(undefined)
+        }
+        return cleared
       })
       .finally(() => {
         setClearingCache(false)
@@ -860,8 +873,10 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
 
   // clear the cache then run a compile, triggered by a menu item
   const recompileFromScratch = useCallback(() => {
-    clearCache().then(() => {
-      compiler.compile()
+    clearCache().then(cleared => {
+      if (cleared) {
+        compiler.compile()
+      }
     })
   }, [clearCache, compiler])
 

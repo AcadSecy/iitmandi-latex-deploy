@@ -19,6 +19,7 @@ import time
 import tracemalloc
 import unittest
 from unittest import mock
+from xml.etree import ElementTree
 import zipfile
 import zlib
 
@@ -28,7 +29,8 @@ sys.path[:0] = [HERE, os.path.dirname(HERE)]
 import samples  # noqa: E402
 from samples import CENTER  # noqa: E402
 from docx import (SPACES, build, caption, cell, field, fence, frac, item, link, mark, math,  # noqa: E402
-                  math_para, matrix, mr, note, p, picture, png, r, section, shape, styles, sup, table)
+                  math_para, matrix, mr, note, p, picture, png, r, section, shape, styles, sup, table, zotero)
+from wordimport.charts import to_pgfplots  # noqa: E402
 from wordimport.convert import convert  # noqa: E402
 from wordimport.errors import MESSAGES, ImportRefused  # noqa: E402
 from wordimport.images import (PictureProblem, check_png, lzw_gif, lzw_tiff,  # noqa: E402
@@ -367,6 +369,44 @@ class Content(Case):
         self.said('Kruti Dev')
         self.project(p(r('ÖæÚUÌ', '<w:rFonts w:ascii="Chanakya" w:hAnsi="Chanakya"/>')))
         self.said('Type it again')
+
+    def test_older_hindi_letters_in_a_private_area(self):
+        def private(text):
+            return ''.join(chr(0xF000 + c) for c in text.encode('cp1252'))
+
+        kruti = '<w:rFonts w:ascii="Kruti Dev 010" w:hAnsi="Kruti Dev 010"/>'
+        tex = self.text(p(r(private('fgUnh åƒ„'), kruti)))
+        self.assertIn('हिन्दी ०१२', tex)
+        self.said('Kruti Dev')
+        tex = self.text(p(r(private('fg'), '<w:rFonts w:ascii="Chanakya" w:hAnsi="Chanakya"/>')))
+        self.assertIn('fg', tex)
+        self.said('Type it again')
+
+    def test_and_in_the_name_of_an_organisation(self):
+        self.project(p(zotero('(Wiley, 2020)', {
+            'id': 'a', 'type': 'book', 'title': 'Book', 'issued': {'date-parts': [[2020]]},
+            'author': [{'literal': 'John Wiley and Sons'}, {'family': 'Doe', 'given': 'Jane'},
+                       {'literal': 'Taylor and Francis'}]})))
+        self.assertIn('author = {{John Wiley and Sons} and Doe, Jane and {Taylor and Francis}},',
+                      self.files['references.bib'])
+
+    def test_chart_with_a_second_scale_is_not_drawn_on_the_first(self):
+        def drawn(second, *axes):
+            series = ('<c:ser><c:val><c:numLit><c:ptCount val="1"/><c:pt idx="0"><c:v>{}</c:v></c:pt>'
+                      '</c:numLit></c:val></c:ser>')
+            kinds = f'<c:bar3DChart>{series.format(20)}</c:bar3DChart>'
+            if second:
+                kinds += f'<c:lineChart>{series.format(.9)}</c:lineChart>'
+            tree = ElementTree.fromstring(
+                f'<c:chartSpace {SPACES}><c:chart><c:plotArea>{kinds}'
+                + ''.join(f'<c:{a}/>' for a in axes) + '</c:plotArea></c:chart></c:chartSpace>')
+            return to_pgfplots(tree, 300, 200, lambda _: None, str) is not None
+
+        self.assertTrue(drawn(True, 'catAx', 'valAx'))
+        self.assertFalse(drawn(True, 'catAx', 'valAx', 'valAx'))
+        self.assertFalse(drawn(True, 'catAx', 'valAx', 'valAx', 'catAx'))
+        # The third axis is only the depth
+        self.assertTrue(drawn(False, 'catAx', 'valAx', 'serAx'))
 
     def test_notes_with_several_paragraphs(self):
         tex = self.text(p('Word', note(1), '.'), notes={1: p('One.') + p('Two.')})
@@ -762,6 +802,43 @@ class Hostile(Case):
         self.assertIn('% Comment (B): Code note\n\\begin{Verbatim}', tex)
         self.assertIn('% Comment (C): Ref note\n  \\bibitem{ref1}', tex)
         self.said('3 comments from Word')
+
+    def test_a_comment_changes_nothing_else(self):
+        def note_on(number):
+            return f'<w:commentRangeStart w:id="{number}"/>'
+
+        equation = math_para('E=m', sup('c', '2'))
+        bodies = {
+            'equation': lambda n: p(n(0), equation, '\t(1)'),
+            'equation in a table': lambda n: table(
+                [[cell(p(n(0), equation)), cell(p(n(1), '(1)'))]], [6000, 2000]),
+            'drawing': lambda n: (
+                p(n(0), shape('rect', 100, 0, 100, 30, 'Start'),
+                  shape('straightConnector1', 150, 30, 0, 30, arrow=True))
+                + p(n(1), shape('ellipse', 100, 50, 100, 30, 'End')) + p() + p(n(2)) + p()
+                + p('Figure 1: The way', style='Caption')),
+        }
+        for name, body in bodies.items():
+            with self.subTest(name):
+                plain = self.text(body(lambda number: ''))
+                count = body(note_on).count('commentRangeStart')
+                tex = self.text(body(note_on), comments={n: ('A', f'note {n}') for n in range(count)})
+                for number in range(count):
+                    self.assertEqual(tex.count(f'% Comment (A): note {number}\n'), 1)
+                self.assertEqual(re.sub(r'% Comment.*\n', '', tex).split(), plain.split())
+
+    def test_comments_on_what_latex_makes_itself_are_kept(self):
+        def remark(number):
+            return f'<w:commentRangeStart w:id="{number}"/>'
+
+        entries = [p(remark(0) if n == 1 else '', f'{n}. Part {n}\t{n}', style='TOC1') for n in (1, 2)]
+        headings = [p(remark(1) if n == 1 else '', f'Part {n}', style='Heading1') + p('Words.')
+                    for n in (1, 2)]
+        tex = self.text(*entries, *headings, comments={0: ('A', 'Update this'), 1: ('B', 'Heading')})
+        self.assertIn(r'\tableofcontents', tex)
+        self.assertEqual(tex.count('% Comment (A): Update this\n'), 1)
+        self.assertEqual(tex.count('% Comment (B): Heading\n'), 1)
+        self.said('2 comments from Word')
 
     def test_hindi_ref_field_becomes_auto_ref(self):
         tex = self.text(

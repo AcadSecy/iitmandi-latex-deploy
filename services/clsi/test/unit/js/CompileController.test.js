@@ -193,6 +193,43 @@ describe('CompileController', () => {
       })
     })
 
+    describe('with spaces, Hindi letters and URL delimiters in output file paths', () => {
+      beforeEach(ctx => {
+        ctx.output_files = [
+          {
+            path: 'मेरा लेख/chapter #1?v=100%.blg',
+            type: 'blg',
+            build: '1234-5678',
+          },
+          {
+            path: 'output.pdf',
+            type: 'pdf',
+            build: '1234-5678',
+            size: 100,
+          },
+        ]
+        ctx.CompileManager.doCompileWithLock = sinon
+          .stub()
+          .callsFake((_req, stats, timings, cb) => {
+            Object.assign(stats, ctx.stats)
+            Object.assign(timings, ctx.timings)
+            cb(null, {
+              outputFiles: ctx.output_files,
+              buildId: ctx.buildId,
+            })
+          })
+        ctx.CompileController.compile(ctx.req, ctx.res)
+      })
+
+      it('percent-encodes each path segment in the returned output file URL', ctx => {
+        const sent = ctx.res.send.firstCall.args[0]
+        const blg = sent.compile.outputFiles.find(file => file.type === 'blg')
+        new URL(blg.url).pathname.should.equal(
+          `/project/${ctx.project_id}/build/1234-5678/output/${encodeURIComponent('मेरा लेख')}/${encodeURIComponent('chapter #1?v=100%.blg')}`
+        )
+      })
+    })
+
     describe('with user provided fake_output.pdf', () => {
       beforeEach(ctx => {
         ctx.output_files = [

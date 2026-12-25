@@ -33,6 +33,7 @@ block content
 			li: a(href='#hindi') Hindi in a template
 			li: a(href='#arabic-urdu') Arabic and Urdu
 			li: a(href='#existing-work') Bring in existing work
+			li: a(href='#mendeley') References from Mendeley
 			li: a(href='#faq') Common questions
 			li: a(href='#visual-editor') Editing without knowing LaTeX
 			if settings.enableBibEditor
@@ -179,6 +180,18 @@ block content
 							li Click <strong>Recompile</strong> and compare the PDF with your Word document. The pages do not break at the same places as in Word.
 					p
 						| If your project is in another LaTeX editor, download it there as a .zip file. Then click <strong>New project</strong>, choose <strong>Existing project (.zip)</strong> and select the file. The files come across, but not the history, the comments or the people you shared it with.
+					p
+						| To bring several projects from Overleaf at once, choose <strong>Import from Overleaf</strong> instead. It shows the steps. Each project in the .zip file becomes a project here.
+					h3.h4#mendeley References from Mendeley
+					ol
+						li In Mendeley, select your references and export them as BibTeX (.bib). <a href="https://www.elsevier.support/mendeley/answer/how-can-i-export-my-library" target="_blank" rel="noopener noreferrer">Mendeley's own help</a> shows how.
+						li In your project, click <strong>Upload</strong> above the file list and choose the file, for example <code>library.bib</code>.
+						li Put <code>\bibliographystyle{plain}</code> and <code>\bibliography{library}</code> where the list should appear. If your template uses biblatex, put <code>\addbibresource{library.bib}</code> before <code>\begin{document}</code> and <code>\printbibliography</code> where the list should appear.
+						li To cite, type <code>\cite{}</code>, put the cursor between the braces and press Ctrl+Space. Search by author, title or year, and press Enter.
+					p
+						| After you add references in Mendeley, export again and upload the file under the same name. Choose <strong>Overwrite</strong>. This replaces changes you made to the file here.
+					p
+						| The project is not connected to your Mendeley account. Export BibTeX, not RIS or EndNote. Give every reference its own citation key: if two share one, only the first is used.
 
 					h2.h3#faq Common questions
 					if settings.compileQueue && settings.compileQueue.slots > 0 && settings.compileQueue.turnMs > 0

@@ -19,6 +19,7 @@ m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 REAL_FETCH_STATUS = m.fetch_status
 REAL_INSPECT_CONTAINERS = m.inspect_containers
+REAL_READ_COMPILE_WAIT = m.read_compile_wait
 
 HOUR = 3600
 START = 1796600000.0  # 2026-12-06 23:33 UTC
@@ -40,6 +41,8 @@ class Host:
         self.published = {'80/tcp': [{'HostIp': '0.0.0.0', 'HostPort': '8080'},
                                      {'HostIp': '::', 'HostPort': '8080'}]}
         self.asked = []
+        self.total_gib, self.free_gib = 3500, 3400
+        self.compile_wait = 0
         (root / 'operations').mkdir(mode=0o700)
         (root / 'backups/scheduled').mkdir(parents=True)
         self.backup_age(2)
@@ -61,6 +64,12 @@ class Host:
         if self.http is None:
             raise OSError('<urlopen error [Errno 111] Connection refused>')
         return self.http
+
+    def disk_usage(self, path):
+        if self.free_gib is None:
+            raise PermissionError(13, 'Permission denied', str(path))
+        return types.SimpleNamespace(total=self.total_gib * m.GIB, free=self.free_gib * m.GIB,
+                                     used=(self.total_gib - self.free_gib) * m.GIB)
 
     def inspect(self):
         if self.docker_down:
@@ -108,9 +117,9 @@ class MonitorCase(unittest.TestCase):
             patch.object(m, 'CONTAINERS', CONTAINERS),
             patch.object(m, 'fetch_status', side_effect=self.host.status),
             patch.object(m, 'inspect_containers', side_effect=self.host.inspect),
-            patch.object(m.shutil, 'disk_usage', return_value=types.SimpleNamespace(
-                total=1000 * 1024**3, used=400 * 1024**3, free=600 * 1024**3)),
+            patch.object(m.shutil, 'disk_usage', side_effect=self.host.disk_usage),
             patch.object(m, 'read_meminfo', return_value={'MemTotal': 100, 'MemAvailable': 60}),
+            patch.object(m, 'read_compile_wait', side_effect=lambda: self.host.compile_wait),
             patch.object(m.socket, 'gethostname', return_value='test-host'),
         ]
         for p in self.patches:
@@ -277,6 +286,225 @@ class BackupStore(MonitorCase):
         self.assertEqual(reading['future_backup_snapshots'], ['20990101T000000Z'])
         self.assertEqual(len(reading['alerts']), 1)
         self.assertIn('dated in the future', reading['alerts'][0])
+
+
+class DiskLevels(MonitorCase):
+    """#118: the levels of doc/testing/disk-runway-118.md, each left by a margin."""
+
+    def at(self, free_gib, checks=2):
+        self.host.free_gib = free_gib
+        for _ in range(checks):
+            self.host.check()
+        return self.host.health()['alerts']
+
+    def test_levels_as_the_disk_fills_up(self):
+        notice = 'disk notice: less than 1000 GiB free'
+        alert = 'disk storage threshold exceeded: 80% used or less than 200 GiB free'
+        self.assertEqual(self.at(1000), [])
+        self.assertEqual(self.at(999), [notice])
+        self.assertEqual(self.at(701), [notice])
+        self.assertEqual(self.at(700), [alert, notice])
+        self.assertEqual(self.at(50), [alert, notice])
+        worst = self.at(49)
+        self.assertIn('disk critical: less than 50 GiB free', worst[0])
+        self.assertEqual(worst[1:], [alert, notice])
+        self.assertEqual([e['new'] for e in self.host.notices()],
+                         [['disk-notice'], ['disk'], ['disk-critical']])
+
+    def test_absolute_floor_counts_on_a_small_disk(self):
+        self.host.total_gib = 400
+        self.assertEqual(len(self.at(200)), 1)
+        self.assertEqual(len(self.at(199)), 2)
+
+    def test_hovering_around_a_level_gives_one_alert_and_one_recovery(self):
+        for free in (999, 1001, 999, 1001, 1050, 999, 1099, 1001, 1099):
+            self.at(free, checks=1)
+        self.assertEqual([e['kind'] for e in self.host.notices()], ['alert'])
+        self.at(1100)
+        self.assertEqual([e['kind'] for e in self.host.notices()], ['alert', 'recovery'])
+
+    def test_every_level_needs_its_margin(self):
+        self.at(49)
+        self.assertEqual(len(self.at(54)), 3)
+        self.assertEqual(len(self.at(56)), 2)
+        self.assertEqual(len(self.at(769)), 2, '80% used is left at 78%')
+        self.assertEqual(len(self.at(771)), 1)
+        self.assertEqual(len(self.at(1101)), 0)
+
+    def test_one_reading_below_a_level_does_not_need_the_margin(self):
+        self.at(999, checks=1)
+        self.at(1001)
+        self.assertEqual(self.host.notices(), [])
+
+    def test_unreadable_disk_is_named_and_open_levels_stay_open(self):
+        self.at(999)
+        alerts = self.at(None, checks=3)
+        self.assertEqual(len(alerts), 1)
+        self.assertIn('disk usage unavailable: [Errno 13] Permission denied', alerts[0])
+        self.assertEqual(self.host.health()['http_status'], 200)
+        self.assertEqual(self.host.health()['memory_available_percent'], 60)
+        self.assertEqual(sorted(self.host.state()['problems']), ['disk', 'disk-notice'])
+        self.assertIn('not read: disk-notice (disk usage unavailable)', self.host.notices()[-1]['text'])
+        self.at(3400)
+        self.assertEqual(self.host.notices()[-1]['kind'], 'recovery')
+
+    def test_use_over_a_week(self):
+        def days(count, gib):
+            for _ in range(count):
+                self.host.free_gib -= gib
+                self.host.check(minutes=24 * 60)
+                self.host.backup_age(1)
+                self.host.write('operations/last-restore-test.json', {'at': self.host.now, 'ok': True})
+            return self.host.health()
+        self.host.check()
+        self.assertIsNone(days(6, 26)['disk_use_gib_per_day'])
+        reading = days(1, 26)
+        self.assertEqual(reading['disk_use_gib_per_day'], 26)
+        self.assertEqual(reading['alerts'], ['disk notice: more than 25 GiB a day used over the last week'])
+        days(1, 26)
+        self.assertEqual(self.host.notices()[-1]['new'], ['disk-use'])
+        self.assertEqual(len(days(7, 23)['alerts']), 1, 'inside the margin')
+        self.assertEqual(days(7, 10)['alerts'], [])
+        self.assertLessEqual(len(self.host.state()['disk_history']), 9)
+
+    def test_odd_history_starts_again(self):
+        future = self.host.now + 9 * 24 * HOUR
+        for odd in (None, 5, 'text', {'a': 1}, [1], [['x', 1]], [[1, 2, 3]], [[future, 1]], [[0, None]]):
+            with self.subTest(odd=odd):
+                self.host.write('operations/alert-state.json', {'problems': {}, 'disk_history': odd})
+                healthy, _ = self.host.check()
+                self.assertTrue(healthy)
+                self.assertEqual(self.host.state()['disk_history'], [[self.host.now, 3400]])
+
+    def test_large_snapshot(self):
+        archive = self.host.root / 'backups/scheduled/20261206T000000Z/app.tar.gz'
+        archive.touch()
+        for gib, alerts in ((25, 0), (26, 1), (26, 1), (23, 1), (22, 0)):
+            os.truncate(archive, gib * m.GIB)  # sparse: takes no space
+            self.host.check()
+            self.assertEqual(len(self.host.health()['alerts']), alerts, gib)
+        self.assertEqual(self.host.health()['backup_snapshot_gib'], 22)
+
+    def test_missing_snapshot_is_named_and_the_rest_goes_on(self):
+        self.host.write('backups/scheduled/last-success.json',
+                        {'created_at': self.host.now, 'snapshot': str(self.host.root / 'gone')})
+        _, first = self.host.check()
+        reading = self.host.health()
+        self.assertEqual(reading['alerts'], ['last successful backup snapshot is missing'])
+        self.assertIn('No such file', reading['unread']['backup-size'])
+        self.assertIn('"unread"', first)
+        _, second = self.host.check()
+        self.assertNotIn('"unread"', second, 'said once in the journal, not at every check')
+
+    def test_a_failing_extra_check_does_not_stop_the_older_ones(self):
+        self.host.http = 503
+        with patch.object(m, 'disk_use_per_day', side_effect=RuntimeError('odd')), \
+                patch.object(m, 'newest_snapshot_gib', side_effect=MemoryError):
+            self.host.check()
+        reading = self.host.health()
+        self.assertEqual(reading['alerts'], ['HTTP status unhealthy (503)'])
+        self.assertEqual(reading['unread'], {'disk-use': 'odd', 'backup-size': 'MemoryError'})
+
+    def test_odd_files_of_an_earlier_version(self):
+        self.host.write('operations/health.json', ['odd'])
+        self.host.write('operations/alert-state.json', {'problems': {}, 'outbox': [], 'last_check': 1})
+        healthy, _ = self.host.check()
+        self.assertTrue(healthy)
+
+
+class CompileWait(MonitorCase):
+    """#23: compiles that wait too long, read from the app's metrics by docker exec."""
+
+    GAUGE = 'compile_queue_longest_wait_seconds{app="web",host="0a1b2c"} '
+
+    def docker(self, script):
+        """Put a docker command that runs this shell script first in PATH."""
+        folder = self.host.root / 'bin'
+        folder.mkdir(exist_ok=True)
+        (folder / 'docker').write_text('#!/bin/sh\n' + script + '\n')
+        (folder / 'docker').chmod(0o755)
+        path = str(folder) + os.pathsep + os.environ['PATH']
+        for p in (patch.dict(os.environ, PATH=path),
+                  patch.object(m, 'read_compile_wait', REAL_READ_COMPILE_WAIT)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_long_wait_alerts_once_and_recovers(self):
+        for wait in (59.9, 60, 70, 240, 0, 61, 0, 0):
+            self.host.compile_wait = wait
+            self.host.check()
+        alert, recovery = self.host.notices()
+        self.assertEqual(alert['new'], ['compile-queue'])
+        self.assertIn('ALERT: compiles wait longer than 60 seconds for a free slot', alert['subject'])
+        self.assertIn('longest wait for a compile slot: 70 s', alert['text'])
+        self.assertEqual(recovery['resolved'], ['compile-queue'])
+
+    def test_one_long_wait_does_not_alert(self):
+        for wait in (200, 0, 0):
+            self.host.compile_wait = wait
+            self.host.check()
+        self.assertEqual(self.host.notices(), [])
+
+    def test_number_is_read_from_the_metrics_page(self):
+        self.docker("""case "$*" in
+  "exec iitmandi-latex curl "*" http://127.0.0.1:4000/metrics") ;;
+  *) echo "$*" >&2; exit 1;;
+esac
+cat <<'EOF'
+# HELP compile_queue_longest_wait_seconds How long
+# TYPE compile_queue_longest_wait_seconds gauge
+""" + self.GAUGE + """83.249
+
+nodejs_eventloop_lag_seconds{app="web"} 0.01
+EOF""")
+        self.host.check()
+        reading = self.host.health()
+        self.assertEqual(reading['compile_wait_seconds'], 83.2)
+        self.assertEqual(reading['unread'], {})
+        self.assertEqual(len(reading['alerts']), 1)
+
+    def test_build_without_the_number_is_not_a_problem(self):
+        self.docker('echo process_startup 1')
+        healthy, _ = self.host.check()
+        self.assertTrue(healthy)
+        self.assertIsNone(self.host.health()['compile_wait_seconds'])
+        self.assertEqual(self.host.health()['unread'], {})
+
+    def test_failed_odd_or_slow_reading_does_not_stop_the_older_checks(self):
+        self.host.http = 503
+        for script, reason in (('echo "Error: container is paused" >&2; exit 1', 'container is paused'),
+                               ('exit 22', 'docker exec exit status 22'),
+                               ("echo '%sNaN'" % self.GAUGE, 'odd compile wait'),
+                               ("echo '%s-5'" % self.GAUGE, 'odd compile wait'),
+                               ("echo '%sabc'" % self.GAUGE, 'could not convert'),
+                               ('exec sleep 20', 'timed out after 0.3 seconds')):
+            with self.subTest(script=script), patch.object(m, 'METRICS_TIMEOUT', 0.3):
+                self.docker(script)
+                self.host.check()
+                reading = self.host.health()
+                self.assertEqual(reading['alerts'], ['HTTP status unhealthy (503)'])
+                self.assertIn(reason, reading['unread']['compile-queue'])
+                self.assertEqual(reading['disk_free_gib'], 3400)
+
+    def test_missing_docker_command_is_named(self):
+        with patch.object(m, 'read_compile_wait', REAL_READ_COMPILE_WAIT), \
+                patch.dict(os.environ, PATH='/nonexistent'):
+            healthy, _ = self.host.check()
+        self.assertTrue(healthy)
+        self.assertIn('No such file', self.host.health()['unread']['compile-queue'])
+
+    def test_unread_queue_does_not_recover_an_open_alert(self):
+        self.host.compile_wait = 90
+        self.host.check()
+        self.host.check()
+        with patch.object(m, 'read_compile_wait', side_effect=OSError('no answer')):
+            for _ in range(4):
+                self.host.check()
+        self.assertEqual([e['kind'] for e in self.host.notices()], ['alert'])
+        self.host.compile_wait = 0
+        self.host.check()
+        self.host.check()
+        self.assertEqual([e['kind'] for e in self.host.notices()], ['alert', 'recovery'])
 
 
 class DeploymentHold(MonitorCase):

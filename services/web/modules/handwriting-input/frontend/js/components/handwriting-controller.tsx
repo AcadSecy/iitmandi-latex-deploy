@@ -37,6 +37,7 @@ import {
 import PhotoArea from './photo-area'
 import ReadingCheck from './reading-check'
 import TypesetMath from './typeset-math'
+import { useOnePointer } from './use-one-pointer'
 import { wrapMath } from '../../../../equation-editor/frontend/js/equation-target'
 
 export const OPEN_HANDWRITING_EVENT = 'handwriting-input:open'
@@ -112,6 +113,7 @@ function HandwritingCanvas({
   const { t } = useTranslation()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const current = useRef<Stroke | null>(null)
+  const pointer = useOnePointer()
 
   const redraw = useCallback(
     (extra?: Stroke) => {
@@ -160,20 +162,22 @@ function HandwritingCanvas({
       }}
       onPointerDown={event => {
         event.preventDefault()
-        event.currentTarget.setPointerCapture(event.pointerId)
+        if (!pointer.start(event)) return
         current.current = [pointAt(event)]
         redraw(current.current)
       }}
       onPointerMove={event => {
-        if (!current.current) return
+        if (!current.current || !pointer.isActive(event)) return
         current.current.push(pointAt(event))
         redraw(current.current)
       }}
-      onPointerUp={() => {
+      onPointerUp={event => {
+        if (!pointer.isActive(event)) return
         if (current.current) onStrokeEnd(current.current)
         current.current = null
       }}
-      onPointerCancel={() => {
+      onPointerCancel={event => {
+        if (!pointer.isActive(event)) return
         current.current = null
         redraw()
       }}
@@ -295,6 +299,7 @@ function HandwritingController() {
 
   const inkChanged = (ink: Ink) => {
     setReading(null)
+    setCopied(false)
     if (ink.length === 0) {
       setLatex('')
       setStatus('idle')
@@ -359,7 +364,7 @@ function HandwritingController() {
 
   const message = copied
     ? t('copied')
-    : invalid
+    : invalid && (status === 'idle' || status === 'low_confidence')
       ? t('handwriting_invalid')
       : status === 'idle'
         ? t(

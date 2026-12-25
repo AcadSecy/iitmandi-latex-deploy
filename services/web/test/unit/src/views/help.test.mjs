@@ -164,6 +164,7 @@ describe('help.pug', () => {
     for (const settings of [EVERYTHING_ON, EVERYTHING_OFF, {}]) {
       const html = renderHelp(settings)
       expect(html).toContain('Existing project (.zip)')
+      expect(html).toContain('Import from Overleaf')
       expect(html).toContain('Project health')
     }
   })
