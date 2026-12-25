@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import cheerio from 'cheerio'
 import pug from 'pug'
 import { describe, expect, it } from 'vitest'
 
@@ -46,7 +47,164 @@ function renderHelp(settings) {
   })
 }
 
+const EVERYTHING_ON = {
+  oidc: { enable: true },
+  defaultFeatures: { compileTimeout: 120 },
+  compileQueue: { slots: 4, turnMs: 60000 },
+  storageQuota: { defaultMB: 500, maxMB: 5000 },
+  editorPlaces: { limit: 100, maxLimit: 200, idleMinutes: 30 },
+  retention: { trashDays: 7 },
+  shareLinksCanEdit: false,
+  allowedImageNames: [{ imageDesc: 'TeX Live 2026' }],
+  nav: {
+    left_footer: [{ text: 'report_a_problem', url: '/report-problem' }],
+    right_footer: [],
+    header_extras: [],
+  },
+  askAi: { url: 'https://ask.example.com/?q=', name: 'Helper' },
+  handwriting: { enabled: true },
+  enablePandocConversions: true,
+  enableGitBridge: true,
+  enableWordImport: true,
+  enableBibEditor: true,
+  enableSymbolRecognition: true,
+  projectInspection: { enable: true },
+}
+
+const EVERYTHING_OFF = {
+  oidc: { enable: false },
+  compileQueue: { slots: 0, turnMs: 0 },
+  storageQuota: { defaultMB: 0, maxMB: 0 },
+  editorPlaces: { limit: 0 },
+  retention: { trashDays: 0 },
+  askAi: { url: '', name: 'Helper', managed: { mode: 'off' } },
+  handwriting: { enabled: false },
+  enablePandocConversions: false,
+  enableGitBridge: false,
+  enableWordImport: false,
+  enableBibEditor: false,
+  enableSymbolRecognition: false,
+  projectInspection: { enable: false },
+}
+
+// Sections that a setting switches on
+const OPTIONAL_SECTIONS = [
+  'storage',
+  'ask-ai',
+  'handwriting',
+  'editor-waiting-room',
+  'git',
+  'bibliography',
+  'draw-symbol',
+]
+
 describe('help.pug', () => {
+  it.each([
+    ['everything on', EVERYTHING_ON, true],
+    ['everything off', EVERYTHING_OFF, false],
+    ['no setting at all', {}, false],
+  ])(
+    'has a target for each link of its contents with %s',
+    (_, settings, on) => {
+      const $ = cheerio.load(renderHelp(settings))
+      const linksIn = selector =>
+        $(selector)
+          .find('a')
+          .get()
+          .map(link => $(link).attr('href').replace(/^#/, ''))
+      const contents = linksIn('.help-contents-side')
+
+      // the list beside the text and the folded one of narrow screens
+      expect(contents.length).toBeGreaterThan(10)
+      expect(linksIn('.help-contents-folded')).toEqual(contents)
+
+      const ids = $('[id]')
+        .get()
+        .map(element => $(element).attr('id'))
+      expect(new Set(ids).size).toBe(ids.length)
+      const links = $('main a[href^="#"]')
+        .get()
+        .map(link => $(link).attr('href').slice(1))
+      expect(links.filter(id => !ids.includes(id))).toEqual([])
+
+      // and no section is missing from the contents, or listed out of order
+      const sections = $('.help-article')
+        .find('h2[id], h3[id]')
+        .get()
+        .map(heading => $(heading).attr('id'))
+        .filter(id => id !== 'which-template')
+      expect(contents).toEqual(sections)
+
+      for (const id of OPTIONAL_SECTIONS) {
+        expect(sections.includes(id), id).toBe(on)
+      }
+    }
+  )
+
+  it.each([
+    ['enableWordImport', { enableWordImport: true }, 'Word document</strong>'],
+    ['enableBibEditor', { enableBibEditor: true }, 'id="bibliography"'],
+    [
+      'enableSymbolRecognition',
+      { enableSymbolRecognition: true },
+      'id="draw-symbol"',
+    ],
+    [
+      'projectInspection',
+      { projectInspection: { enable: true } },
+      'Analyze Project',
+    ],
+  ])('describes what %s switches on only while it is on', (_, on, text) => {
+    expect(renderHelp(on)).toContain(text)
+    expect(renderHelp({})).not.toContain(text)
+    expect(renderHelp(EVERYTHING_OFF)).not.toContain(text)
+  })
+
+  it('always says how to bring in a .zip file, and what the last compile missed', () => {
+    for (const settings of [EVERYTHING_ON, EVERYTHING_OFF, {}]) {
+      const html = renderHelp(settings)
+      expect(html).toContain('Existing project (.zip)')
+      expect(html).toContain('Project health')
+    }
+  })
+
+  it('points from the Word export to the Word import only when both are on', () => {
+    const answer = settings =>
+      cheerio.load(renderHelp(settings))('#faq-export-word').html()
+    const link = 'href="#existing-work"'
+    expect(answer(EVERYTHING_ON)).toContain(link)
+    expect(answer({ enablePandocConversions: true })).not.toContain(link)
+    expect(answer({ enableWordImport: true })).toBeNull()
+  })
+
+  it('says that Ask AI is an outside service, unless the site runs its own', () => {
+    const outside = renderHelp({
+      askAi: { url: 'https://ask.example.com/?q=', name: 'Helper' },
+    })
+    expect(outside).toContain('Open Helper</strong>')
+    expect(outside).toContain('Helper is an outside service')
+    expect(outside).not.toContain('Undo restores the original text')
+
+    // the site's own comes first, as in the editor
+    const managed = renderHelp({
+      askAi: {
+        url: 'https://ask.example.com/?q=',
+        name: 'Helper',
+        managed: { mode: 'local' },
+      },
+    })
+    expect(managed).toContain('Undo restores the original text')
+    expect(managed).not.toContain('is an outside service')
+  })
+
+  it('says that a photo is sent whole as soon as it is chosen', () => {
+    const html = renderHelp({ handwriting: { enabled: true } })
+    expect(html).toContain(
+      'The whole picture is sent to this server and read as soon as you choose it'
+    )
+    expect(html).not.toContain('The picture stays in your browser')
+  })
+
   it('formats storageQuota values the same way as storage-status.ts', () => {
     const html = renderHelp({
       storageQuota: { defaultMB: 5000, maxMB: 10240 },

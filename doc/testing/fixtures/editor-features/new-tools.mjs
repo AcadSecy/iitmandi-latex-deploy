@@ -18,9 +18,20 @@ const ctx = await browser.newContext({ viewport: { width: 1900, height: 950 } })
 const page = await ctx.newPage()
 page.setDefaultTimeout(9000)
 const errors = []
-page.on('console', m => m.type() === 'error' && errors.push(m.text().slice(0, 220)))
+page.on(
+  'console',
+  m => m.type() === 'error' && errors.push(m.text().slice(0, 220))
+)
 page.on('pageerror', e => errors.push('pageerror: ' + String(e).slice(0, 220)))
-page.on('response', r => r.status() >= 500 && errors.push(`${r.status()} ${r.url()}`))
+page.on(
+  'response',
+  r => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`)
+)
+// a request that a page change cuts off is no fault, but say which one it was
+const cut = []
+page.on('requestfailed', r =>
+  cut.push(`${r.failure()?.errorText} ${r.url().replace(base, '')}`)
+)
 const shot = name => page.screenshot({ path: `${out}/${name}.png` })
 const step = async (name, fn) => {
   try {
@@ -61,7 +72,10 @@ text between the entries stays
 await page.goto(base + '/login')
 await page.fill('#email', login)
 await page.fill('#password', process.env.CHECK_PASSWORD)
-await Promise.all([page.waitForURL(/\/project/), page.click('button[type=submit]')])
+await Promise.all([
+  page.waitForURL(/\/project/),
+  page.click('button[type=submit]'),
+])
 const zip = execFileSync('python3', [
   '-I',
   '-c',
@@ -72,11 +86,18 @@ const zip = execFileSync('python3', [
 const { project_id: projectId } = await page.evaluate(async b64 => {
   const form = new FormData()
   form.append('name', 'new-tools.zip')
-  form.append('qqfile', new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))]), 'new-tools.zip')
+  form.append(
+    'qqfile',
+    new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))]),
+    'new-tools.zip'
+  )
   const r = await fetch('/project/new/upload', {
     method: 'POST',
     body: form,
-    headers: { 'X-Csrf-Token': document.querySelector('meta[name="ol-csrfToken"]').content },
+    headers: {
+      'X-Csrf-Token': document.querySelector('meta[name="ol-csrfToken"]')
+        .content,
+    },
   })
   return await r.json()
 }, zip.toString('base64'))
@@ -86,7 +107,9 @@ const open = async () => {
   await page.locator('.cm-content').first().waitFor({ timeout: 20000 })
 }
 const docText = () =>
-  page.evaluate(() => document.querySelector('.cm-content').cmView.view.state.doc.toString())
+  page.evaluate(() =>
+    document.querySelector('.cm-content').cmView.view.state.doc.toString()
+  )
 await open()
 
 await step('project inspection', async () => {
@@ -95,7 +118,11 @@ await step('project inspection', async () => {
   await page.getByRole('button', { name: 'Analyze Project' }).click()
   await page.getByText('Dependency Tree').first().waitFor({ timeout: 15000 })
   const text = await page.locator('.ide-rail-content').first().innerText()
-  check('project inspection lists the files', /two/.test(text), text.replace(/\s+/g, ' '))
+  check(
+    'project inspection lists the files',
+    /two/.test(text),
+    text.replace(/\s+/g, ' ')
+  )
   await shot('1-inspection')
 })
 
@@ -103,35 +130,69 @@ await step('draw a symbol', async () => {
   await page.locator('.cm-content').first().click()
   await page.getByRole('button', { name: 'Insert symbol' }).click()
   await page.getByRole('button', { name: 'Draw a symbol' }).click()
-  const box = await page.locator('canvas.symbol-palette-draw-canvas').boundingBox()
+  const box = await page
+    .locator('canvas.symbol-palette-draw-canvas')
+    .boundingBox()
   const at = (x, y) => [box.x + box.width * x, box.y + box.height * y]
   // a capital sigma in one stroke
-  const line = [[0.65, 0.2], [0.35, 0.2], [0.52, 0.5], [0.35, 0.8], [0.65, 0.8]]
+  const line = [
+    [0.65, 0.2],
+    [0.35, 0.2],
+    [0.52, 0.5],
+    [0.35, 0.8],
+    [0.65, 0.8],
+  ]
   await page.mouse.move(...at(...line[0]))
   await page.mouse.down()
-  for (const p of line.slice(1)) await page.mouse.move(...at(...p), { steps: 12 })
+  for (const p of line.slice(1))
+    await page.mouse.move(...at(...p), { steps: 12 })
   await page.mouse.up()
   const found = page.locator('.symbol-palette-draw-results button')
   await found.first().waitFor({ timeout: 20000 })
-  const names = await found.evaluateAll(l => l.map(b => b.getAttribute('aria-label') || b.textContent))
+  const names = await found.evaluateAll(l =>
+    l.map(b => b.getAttribute('aria-label') || b.textContent)
+  )
   await shot('2-draw-symbol')
-  check('a drawn sigma is found', names.some(n => /sum|sigma/i.test(n)), names.join(', '))
+  check(
+    'a drawn sigma is found',
+    names.some(n => /sum|sigma/i.test(n)),
+    names.join(', ')
+  )
 })
 
 await step('bibliography editor', async () => {
-  await page.getByRole('tab', { name: /file tree|files/i }).first().click()
+  await page
+    .getByRole('tab', { name: /file tree|files/i })
+    .first()
+    .click()
   await page.getByRole('treeitem', { name: 'refs.bib' }).click()
   await page.waitForFunction(() =>
-    document.querySelector('.cm-content')?.cmView?.view.state.doc.toString().includes('sharma2020')
+    document
+      .querySelector('.cm-content')
+      ?.cmView?.view.state.doc.toString()
+      .includes('sharma2020')
   )
   check('opening the file changes nothing', (await docText()) === BIB)
-  await page.locator('.toggle-switch-label', { hasText: 'Visual' }).first().click()
+  await page
+    .locator('.toggle-switch-label:visible', { hasText: 'Visual' })
+    .click()
   const cards = page.locator('.bibtex-entry-card-content')
   await cards.first().waitFor({ timeout: 15000 })
-  check('the symbol list makes room for the form', (await page.locator('canvas.symbol-palette-draw-canvas').count()) === 0)
+  check(
+    'the symbol list makes room for the form',
+    (await page.locator('canvas.symbol-palette-draw-canvas').count()) === 0
+  )
   const list = (await cards.allInnerTexts()).map(t => t.replace(/\s+/g, ' '))
-  check('all three entries are listed', list.length === 3 && /हिंदी में शीर्षक/.test(list[0]), list.join(' / '))
-  check('a TeX logo in a title is shown', /TeXbook|TeX book/.test(list[1]), list[1])
+  check(
+    'all three entries are listed',
+    list.length === 3 && /हिंदी में शीर्षक/.test(list[0]),
+    list.join(' / ')
+  )
+  check(
+    'a TeX logo in a title is shown',
+    /TeXbook|TeX book/.test(list[1]),
+    list[1]
+  )
   await shot('3-bibliography')
   await cards.nth(2).locator('.bibtex-entry-card-title').click()
   const title = page.getByLabel(/^title/i).first()
@@ -139,32 +200,55 @@ await step('bibliography editor', async () => {
   await title.press('Tab')
   await page.waitForTimeout(1200)
   await shot('4-bibliography-form')
-  await page.locator('.toggle-switch-label', { hasText: 'Code' }).first().click()
+  await page
+    .locator('.toggle-switch-label:visible', { hasText: 'Code' })
+    .click()
   await page.locator('.cm-content').first().waitFor()
   const now = await docText()
-  check('one field changed, the rest is as before', now === BIB.replace('Last one', 'नया शीर्षक'), now.slice(-150))
+  check(
+    'one field changed, the rest is as before',
+    now === BIB.replace('Last one', 'नया शीर्षक'),
+    now.slice(-150)
+  )
   await page.waitForTimeout(1500)
   await open()
   await page.getByRole('treeitem', { name: 'refs.bib' }).click()
   await page.waitForFunction(() =>
-    document.querySelector('.cm-content')?.cmView?.view.state.doc.toString().includes('sharma2020')
+    document
+      .querySelector('.cm-content')
+      ?.cmView?.view.state.doc.toString()
+      .includes('sharma2020')
   )
   check('the change is saved', (await docText()) === now)
 })
 
 await step('statistics page', async () => {
   const response = await page.goto(base + '/admin/instance-stats')
-  await page.locator('#active-users canvas, #active-users svg').first().waitFor({ timeout: 12000 })
-  check('the statistics page draws its charts', response.status() === 200, response.status())
+  await page
+    .locator('#active-users canvas, #active-users svg')
+    .first()
+    .waitFor({ timeout: 12000 })
+  check(
+    'the statistics page draws its charts',
+    response.status() === 200,
+    response.status()
+  )
   await shot('5-statistics')
 })
 
 await page.goto(base + '/project')
 const gone = await page.evaluate(async id => {
-  const h = { 'X-Csrf-Token': document.querySelector('meta[name="ol-csrfToken"]').content }
-  return (await fetch(`/project/${id}`, { method: 'DELETE', headers: h })).status
+  const h = {
+    'X-Csrf-Token': document.querySelector('meta[name="ol-csrfToken"]').content,
+  }
+  return (await fetch(`/project/${id}`, { method: 'DELETE', headers: h }))
+    .status
 }, projectId)
 check('test project removed', gone === 200, gone)
-check('no errors in the page', errors.length === 0, errors.join(' || '))
+const real = errors.filter(
+  e => !(cut.length && e.includes('error fetching the JSON'))
+)
+check('no errors in the page', real.length === 0, real.join(' || '))
+console.log('requests cut off:', cut.join(' || ') || 'none')
 await browser.close()
 process.exit(failed ? 1 : 0)

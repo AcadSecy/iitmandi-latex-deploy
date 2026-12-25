@@ -37,6 +37,7 @@ export class CompileQueueError extends Error {
  * @property {number | null} position 1-based place in line while waiting
  * @property {boolean} isAutoCompile
  * @property {boolean} paused whether a compile that already ran is waiting for another turn
+ * @property {boolean} waitingForOwnProject whether it waits only for another project of the same user
  * @property {number} slots
  * @property {number} turnSeconds 0 when compiles are never paused
  * @property {number} running
@@ -90,7 +91,13 @@ export class CompileQueue {
   // Aggregate only. No user IDs, project IDs or queue entries leave the queue.
   getSummary() {
     if (!this.enabled) {
-      return { enabled: false, slots: 0, running: null, queued: null, paused: null }
+      return {
+        enabled: false,
+        slots: 0,
+        running: null,
+        queued: null,
+        paused: null,
+      }
     }
     const paused = this.#waiting.filter(entry => entry.paused).length
     return {
@@ -241,6 +248,7 @@ export class CompileQueue {
       position: null,
       isAutoCompile: false,
       paused: false,
+      waitingForOwnProject: false,
       slots: this.#slots,
       turnSeconds: Math.round(this.#turnMs / 1000),
       running: this.#running.size,
@@ -253,10 +261,22 @@ export class CompileQueue {
       status.position = index + 1
       status.isAutoCompile = line[index].isAutoCompile
       status.paused = line[index].paused
+      status.waitingForOwnProject = this.#waitsForOwnProject(line, index)
     } else if ([...this.#running].some(isMine)) {
       status.state = 'running'
     }
     return status
+  }
+
+  // The user is compiling another project, and nobody ahead in line would take
+  // the slot that becomes free when it ends.
+  #waitsForOwnProject(line, index) {
+    const { userKey, projectId } = line[index]
+    return (
+      [...this.#running].some(
+        entry => entry.userKey === userKey && entry.projectId !== projectId
+      ) && !line.slice(0, index).some(entry => this.#canStart(entry))
+    )
   }
 
   // Paused compiles that would otherwise miss their deadline, then requested

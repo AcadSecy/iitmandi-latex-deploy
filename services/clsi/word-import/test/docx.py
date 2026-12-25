@@ -327,5 +327,9 @@ def build(path, body, parts=None, media=None, links=None, notes=None, endnotes=N
     files.update(extra or {})
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as archive:
         for name, data in files.items():
-            archive.writestr(name, data)
+            # a fixed time, so that a file has the same bytes each time
+            entry = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
+            entry.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(entry, data)
+    _marks[0] = 100  # the next file counts its bookmarks from the start
     return path

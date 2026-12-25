@@ -699,8 +699,9 @@ turns it on.
 - **What is kept:** neither the Word file nor a refused conversion. A converted
   project waits in `/var/lib/overleaf/tmp/dumpFolder/word-import` for at most an
   hour, and for less when the person creates or cancels it.
-- **Check:** `deploy/pi/smoke-test.py` imports a small Word file, compiles the
-  project and tries a file that is no Word file.
+- **Check:** where Word import is on, `deploy/pi/smoke-test.py` imports a small
+  Word file, compiles the project and tries a file that is no Word file. Where it
+  is off, it checks that `/word-import` answers 404.
 
 What it converts and what it does not is in
 [`services/clsi/word-import/README.md`](../../services/clsi/word-import/README.md),

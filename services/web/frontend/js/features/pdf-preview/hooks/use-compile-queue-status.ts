@@ -9,6 +9,8 @@ export type CompileQueueStatus = {
   isAutoCompile: boolean
   // a compile that has run for a turn and waits for its next one
   paused?: boolean
+  // it waits only because the user is compiling another project
+  waitingForOwnProject?: boolean
   slots: number
   // 0 when the server never pauses compiles
   turnSeconds?: number

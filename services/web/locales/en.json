@@ -592,6 +592,7 @@
   "compile_timeout_modal_intro": "24x compile time on the fastest servers, plus...",
   "compile_timeout_short": "Compile timeout",
   "compile_timeout_short_info_new": "This is how much time you get to compile your project on __appName__. You may need additional time for longer or more complex projects.",
+  "compile_waiting_for_own_project": "Waiting for your other project to finish compiling",
   "compile_when_i_open_a_project": "Compile when I open a project",
   "compile_whole_document": "Compile whole document",
   "compiled_with_compiler": "Compiled with __compiler__",

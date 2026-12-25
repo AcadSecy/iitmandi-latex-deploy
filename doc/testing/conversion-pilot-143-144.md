@@ -26,7 +26,7 @@ Turn it on only with an image that has `services/clsi/app/js/PdfToLatexSandbox.j
 | Figures, charts and diagrams | Shown as in the original, by clipping that part of `original.pdf` |
 | Scan or photo of a printed page, English or Hindi | Text by Tesseract. Pages that are tilted, turned, dim, unevenly lit, on a dark table at an angle, or small are straightened first. Words and formulas it is not sure of stand in the line as they are in the original. Tables and formulas are shown as in the original |
 | PDF from Word | As above. Formulas from its equation editor too: the heights of brackets, sums and roots are read from the embedded font (`outlines.py`) |
-| Hindi PDF | Read from a picture of the page, as Devanagari in PDFs is seldom stored in reading order. The draft uses XeLaTeX, which its first line selects |
+| Hindi PDF | A page is read from a picture of it when more than 12% of its letters are Devanagari, as Devanagari in PDFs is seldom stored in reading order. The same goes for a page with more than 20% of its letters in an old Hindi font such as Kruti Dev. With less Hindi than that, the text of the page, its Hindi words included, comes from the PDF itself. A draft with Hindi text uses XeLaTeX, which its first line selects |
 | Handwritten page in English | Lines of text as paragraphs, formulas inside them and on their own as LaTeX, drawings as in the original. Lines it is not sure of stand in the draft as pictures. A note asks to check every word |
 | Page that cannot be read, such as handwriting in Hindi | The page as a picture, with a note |
 | Protected, damaged, too long or too large file | Refused with its reason; nothing is kept |
@@ -66,7 +66,7 @@ The original on the left, the compiled draft on the right. All three pages were 
 | --- | --- | --- | --- |
 | `CONVERSION_PILOT_ENABLED` | off | `true` | The whole pilot |
 | `CONVERSION_PILOT_IMAGE` | unset | an image | The image the containers are made from; read by the compile service |
-| `CONVERSION_PILOT_MAX_MB` | 20 | 1 to 50 | Size of the upload. Kept 1 MiB under `MAX_UPLOAD_SIZE`, so that the project ZIP with the original fits the project upload: 11 MB at the Institute's 12 MiB |
+| `CONVERSION_PILOT_MAX_MB` | 20 | 1 to 50 | Size of the upload. Kept 1 MiB under `MAX_UPLOAD_SIZE`, so that the project ZIP with the original fits the project upload. The Institute's `MAX_UPLOAD_SIZE` is 50, so the limit there is the default, 20 MB |
 | `CONVERSION_PILOT_MAX_PAGES` | 50 | 1 to 200 | Pages in a PDF |
 | `CONVERSION_PILOT_MAX_PIXELS` | 500 000 000 | 1 M to 2000 M | Pixels of all the images in a file together, read from their headers before anything is decoded. One image may have 120 million |
 | `CONVERSION_PILOT_TIMEOUT_SECONDS` | 300 | 30 to 1800 | Time for one file |
@@ -134,5 +134,5 @@ Images are sent with `Cache-Control: private, no-store`, `X-Content-Type-Options
 
 - **The published image.** The checks ran in an Ubuntu 24.04 image with the same packages from Ubuntu's archive and TeX Live 2023, not in the image that CI builds on TeX Live's full scheme. `check-image.sh` in `pi-image.yml` closes this before the image is published.
 - **The whole portal running.** The web module, the compile service and the containers ran together on one machine. The portal with its database, sign-in and pages did not, so the dialog was checked with its component tests only. `conversion-pilot-144.mjs` does this on a disposable stack.
-- **The Institute's proxy and server.** An upload near 11 MB through the proxy, and the time and memory of a conversion on that machine.
+- **The Institute's proxy and server.** An upload near 20 MB through the proxy, which the browser sends in parts, and the time and memory of a conversion on that machine.
 - **Real Institute documents.** The PDFs were package manuals and examples from TeX Live's documentation, generated pages and the #105 fixtures.

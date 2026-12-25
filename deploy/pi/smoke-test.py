@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Use the platform the way a person does: log in, make a project from the example, compile it and
 download the PDF. Then check the sandbox: upload a project whose document looks for files that only the
-app container has, compile it, and read the log. CI runs this against every image before publishing it;
-on the Pi it checks a deploy.
+app container has, compile it, and read the log. Where Word import is on, import a Word file; where it is
+off, check that its address is gone. CI runs this against every image before publishing it; on the Pi it
+checks a deploy.
 
     python3 smoke-test.py http://127.0.0.1:8095 EMAIL PASSWORD [LDAP-USER LDAP-PASSWORD [REFUSED-USER PASSWORD]]
 
@@ -271,6 +272,58 @@ code, log = call("GET", outputs.get("output.log", {}).get("url", "/missing"))
 step(f"a compile that fills the disk is stopped ({int(time.time() - started)} s), and the log says why",
      result.get("status") == "failure" and b"its files took more than 1024 MB" in log and set(outputs) == {"output.log"}
      and time.time() - started < 50, f"status {result.get('status')}, files {sorted(outputs)}, log {log[-300:]!r}")
+
+
+# Word import: a .docx becomes a project that compiles, but only after the review; a file that is no Word
+# file is refused with a reason. Without ENABLE_WORD_IMPORT there is no such route.
+W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+WORD = f"""<?xml version="1.0" encoding="UTF-8"?><w:document {W} xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><w:body>
+<w:p><w:pPr><w:outlineLvl w:val="0"/></w:pPr><w:r><w:t>Smoke heading</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">Fees &amp; dues: 100% of </w:t></w:r><m:oMath><m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:oMath></w:p>
+<w:tbl><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>
+<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p><w:r><w:t>Both columns</w:t></w:r></w:p></w:tc></w:tr>
+<w:tr><w:tc><w:p><w:r><w:t>Left</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Right</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+<w:p><w:r><w:t>सूचना: परीक्षा कार्यक्रम</w:t></w:r></w:p>
+<w:sectPr/></w:body></w:document>"""
+WORD_PARTS = {
+    "[Content_Types].xml": """<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>""",
+    "_rels/.rels": """<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>""",
+    "word/document.xml": WORD,
+}
+
+
+def import_word(content):
+    return call("POST", "/word-import", {"name": "Smoke notice.docx"}, timeout=180,
+                files={"qqfile": ("Smoke notice.docx", content)})
+
+
+if b"&quot;wordImport&quot;:true" in page:
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as z:
+        for path, content in WORD_PARTS.items():
+            z.writestr(path, content)
+    code, body = import_word(archive.getvalue())
+    review = json.loads(body).get("import", {}) if code == 200 else {}
+    step("a Word file is converted and shown for review", bool(review.get("id")), f"HTTP {code} {body[:300]!r}")
+    code, body = call("POST", f"/word-import/{review['id']}/project", {"name": "Smoke notice"})
+    step("the reviewed Word file becomes a project", code == 200 and b"project_id" in body, f"HTTP {code} {body[:200]!r}")
+    imported = json.loads(body)["project_id"]
+    result, outputs = compile_any(imported)
+    code, log = call("GET", outputs.get("output.log", {}).get("url", "/missing"))
+    step("it compiles without errors", result.get("status") == "success" and "output.pdf" in outputs and b"\n! " not in log,
+         f"status {result.get('status')}, log {log[-300:]!r}")
+    code, body = call("GET", f"/project/{imported}/download/zip")
+    source = zipfile.ZipFile(io.BytesIO(body)).read("main.tex").decode() if code == 200 else ""
+    wanted = ["section{Smoke heading}", r"Fees \& dues: 100\%", "x^{2}", r"\multicolumn{2}", "परीक्षा"]
+    step("heading, text, equation, merged cells and Hindi are in the LaTeX", all(w in source for w in wanted),
+         ", ".join(w for w in wanted if w not in source) + " missing")
+    code, body = call("POST", f"/word-import/{review['id']}/project", {"name": "Again"})
+    step("a review makes one project only", code == 404, f"HTTP {code} {body[:200]!r}")
+    code, body = import_word(b"This is no Word file")
+    step("a file that is no Word file is refused", code == 422 and b'"error":"not-word"' in body, f"HTTP {code} {body[:300]!r}")
+else:
+    code, body = import_word(b"off")
+    step("Word import is off, and so is its address", code == 404, f"HTTP {code} {body[:200]!r}")
 
 
 def fresh_login(user, pw):
