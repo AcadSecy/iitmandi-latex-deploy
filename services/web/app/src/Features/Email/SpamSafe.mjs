@@ -12,6 +12,7 @@ import XRegExp from 'xregexp'
 // more obscure regex features. standard RegExp does not support these
 
 const HAN_REGEX = XRegExp('\\p{Han}')
+const HAS_LETTER_OR_DIGIT_REGEX = XRegExp('[\\p{L}\\p{N}]')
 const SAFE_REGEX = XRegExp(
   "^[\\p{L}\\p{M}\\p{N}\\p{Zs}\\u200C\\u200D\\-_!'&\\(\\)]+$"
 )
@@ -38,7 +39,7 @@ function countDigits(str) {
 
 const SpamSafe = {
   isSafeUserName(name) {
-    if (typeof name !== 'string') {
+    if (typeof name !== 'string' || !HAS_LETTER_OR_DIGIT_REGEX.test(name)) {
       return false
     }
     return (
@@ -48,7 +49,7 @@ const SpamSafe = {
   },
 
   isSafeProjectName(name) {
-    if (typeof name !== 'string') {
+    if (typeof name !== 'string' || !HAS_LETTER_OR_DIGIT_REGEX.test(name)) {
       return false
     }
     if (SPAM_TAGS_REGEX.test(name) || LONG_NUMBER_REGEX.test(name)) {
