@@ -26,6 +26,17 @@ block content
 	- const hasReportProblem = Boolean(supportEmail && settings.nav && (settings.nav.left_footer || []).some(link => link.url === '/report-problem'))
 	- const texLiveChoices = settings.allowedImageNames || []
 
+	mixin helpFigure(name, width, height, alt, caption)
+		figure.help-figure
+			img(
+				src=buildImgPath(`help/${name}.webp`)
+				alt=alt
+				width=width
+				height=height
+				loading='lazy'
+			)
+			figcaption= caption
+
 	mixin helpContents
 		ul
 			li: a(href='#first-project') Start your first project
@@ -83,9 +94,13 @@ block content
 							li Sign in with your IIT Mandi Google account.
 						else
 							li Sign in using the account provided for #{settings.appName}.
-						li Click <strong>New project</strong> (on your first visit, <strong>Create a new project</strong>), then <strong>Blank project</strong>. Give the project a name.
+						li
+							| Click <strong>New project</strong> (on your first visit, <strong>Create a new project</strong>), then <strong>Blank project</strong>. Give the project a name.
+							+helpFigure('new-project-menu', 244, 351, 'The open New project menu with options for a blank project, importing files, and templates.', 'The New project menu.')
 						li Type in the editor on the left. A LaTeX file is plain text; the commands in it start with a backslash, such as <code>\section{Introduction}</code>.
-						li Click <strong>Recompile</strong>. The PDF appears on the right.
+						li
+							| Click <strong>Recompile</strong>. The PDF appears on the right.
+							+helpFigure('editor-recompile-pdf', 1280, 720, 'Project editor with the file list on the left, LaTeX source code in the middle, the Recompile button above the preview, and the compiled PDF on the right.', 'The editor, the Recompile button, and the compiled PDF.')
 						li To start from a ready-made layout instead, see #[a(href='#templates') Start from a template].
 
 					h2.h3#templates Start from a template
@@ -178,6 +193,7 @@ block content
 							li Read the list of what was kept, changed and left out. No project has been made yet.
 							li Click <strong>Create project</strong>. The list is also in the project, in the file <code>import-notes.txt</code>.
 							li Click <strong>Recompile</strong> and compare the PDF with your Word document. The pages do not break at the same places as in Word.
+						+helpFigure('word-import-review', 958, 573, 'Word import review window listing what was kept, changed, and left out, with the Create project button at the bottom.', 'The review screen shown before the project is created.')
 					p
 						| If your project is in another LaTeX editor, download it there as a .zip file. Then click <strong>New project</strong>, choose <strong>Existing project (.zip)</strong> and select the file. The files come across, but not the history, the comments or the people you shared it with.
 					p
@@ -257,6 +273,7 @@ block content
 							li Click a version in the list to see what the project looked like then.
 							li If you have edit access, to bring back one file, choose it on the left and click <strong>Restore this version</strong>.
 							li With edit access, to bring back the whole project, open the menu (⋮) next to the version and choose <strong>Restore project to this version</strong>.
+						+helpFigure('history-restore', 1280, 569, 'History view with project files on the left, the selected file in the middle with Restore this version above it, and the list of versions with the actions menu on the right.', 'History with an older version selected and the Restore this version button.')
 					if settings.enablePandocConversions
 						details.help-question#faq-export-word
 							summary Can I give someone a Word file?
@@ -352,6 +369,7 @@ block content
 								| For a DOI or a researcher, your browser gets the details from crossref.org, doi.org or orcid.org. Compare them with the paper itself.
 							li
 								| Choose <strong>Code</strong> to see the file itself. A change to one reference leaves the rest of the file as it is.
+						+helpFigure('bib-editor-form', 1057, 560, 'Bibliography editor in Visual mode showing the Add button, a list of references on the left, and the form fields for the selected reference on the right.', 'A .bib file in Visual mode, with one reference open in the form.')
 
 					if settings.enableSymbolRecognition
 						h3.h4#draw-symbol Find a symbol by drawing it
@@ -457,6 +475,7 @@ block content
 							| compile mode in the Recompile menu leaves out images while you write.
 						li
 							| Large images slow every compile down: scale them to the size at which they are printed.
+					+helpFigure('recompile-menu', 251, 717, 'Open menu next to the Recompile button showing Auto compile, Compile mode with Fast draft, Compile one chapter, and Recompile from scratch.', 'The menu next to Recompile, with draft mode, Compile one chapter, and Recompile from scratch.')
 
 					h2.h3#sharing Sharing and collaborating
 					ul
@@ -475,6 +494,7 @@ block content
 							strong History
 							|
 							| shows every change to a project and can restore earlier versions.
+					+helpFigure('share-window', 640, 586, 'Share window showing the email invite field, role menu, and link sharing controls.', 'The Share window, with email invitations and link sharing.')
 
 					h2.h3#review Comments and suggested changes
 					p
@@ -516,6 +536,7 @@ block content
 							strong Reviewer
 							|
 							| role. A reviewer can comment and suggest changes, but cannot change the text directly. Give it to a supervisor who should mark up a draft without editing it.
+					+helpFigure('review-comment-suggestion', 1057, 460, 'Editor in Reviewing mode with a highlighted comment and a suggested change beside the open Review panel showing accept and reject buttons.', 'A comment and a suggested change in Reviewing mode, with the Review panel open.')
 
 					h2.h3#projects Projects
 					ul

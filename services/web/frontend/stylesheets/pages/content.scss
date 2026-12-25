@@ -181,7 +181,8 @@ $text-page-width: 60ch;
 
     p,
     li,
-    pre {
+    pre,
+    figure {
       break-inside: avoid;
     }
   }
@@ -200,6 +201,28 @@ $text-page-width: 60ch;
     padding: var(--spacing-05);
     border-radius: var(--border-radius-base);
     background-color: var(--bg-light-secondary);
+  }
+}
+
+.help-figure {
+  max-width: $text-page-width;
+  margin: var(--spacing-06) 0;
+  break-inside: avoid;
+
+  img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-base);
+    background-color: var(--bg-light-primary);
+  }
+
+  figcaption {
+    @include body-sm;
+
+    margin-top: var(--spacing-03);
+    color: var(--content-secondary-themed);
   }
 }
 

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import cheerio from 'cheerio'
 import pug from 'pug'
 import { describe, expect, it } from 'vitest'
+import { HELP_PICTURES } from '../../../../../../doc/testing/fixtures/editor-features/help-pictures.mjs'
 
 const viewsDir = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -418,4 +419,81 @@ describe('help.pug', () => {
     expect(html).toContain('href="/login"')
     expect(html).toContain('href="/license"')
   })
+
+  it('lists every picture in the shared script list with alt text, size, lazy loading and caption', () => {
+    expect(HELP_PICTURES.length).toBeGreaterThan(0)
+    expect(HELP_PICTURES.length).toBeLessThanOrEqual(8)
+    const names = HELP_PICTURES.map(picture => picture.name)
+    expect(new Set(names).size).toBe(names.length)
+    for (const picture of HELP_PICTURES) {
+      expect(picture.name).toMatch(/^[a-z0-9-]+$/)
+      expect(Number.isInteger(picture.width) && picture.width > 0).toBe(true)
+      expect(Number.isInteger(picture.height) && picture.height > 0).toBe(true)
+    }
+
+    const $ = cheerio.load(renderHelp(EVERYTHING_ON))
+    const byName = new Map(
+      HELP_PICTURES.map(picture => [picture.name, picture])
+    )
+    const imgs = $('main img').get()
+    const seen = []
+
+    for (const img of imgs) {
+      const el = $(img)
+      const src = el.attr('src') || ''
+      const match = src.match(/^\/img\/help\/([a-z0-9-]+)\.webp$/)
+      expect(match, `unexpected image src: ${src}`).not.toBeNull()
+      const name = match[1]
+      seen.push(name)
+
+      const entry = byName.get(name)
+      expect(entry, `${name} must be in HELP_PICTURES`).toBeDefined()
+      expect((el.attr('alt') || '').trim().length, name).toBeGreaterThanOrEqual(
+        10
+      )
+      expect(el.attr('loading'), name).toBe('lazy')
+      expect(Number(el.attr('width')), name).toBe(entry.width)
+      expect(Number(el.attr('height')), name).toBe(entry.height)
+
+      const figure = el.closest('figure.help-figure')
+      expect(figure.length, name).toBe(1)
+      expect(
+        figure.find('figcaption').text().trim().length,
+        name
+      ).toBeGreaterThan(0)
+    }
+
+    expect(new Set(seen).size).toBe(seen.length)
+    expect(seen.sort()).toEqual([...names].sort())
+  })
+
+  it.each([
+    ['everything off', EVERYTHING_OFF],
+    ['no setting at all', {}],
+  ])(
+    'shows optional pictures only when their section is shown (%s)',
+    (_, settings) => {
+      const $ = cheerio.load(renderHelp(settings))
+      const srcs = $('main img')
+        .get()
+        .map(img => $(img).attr('src'))
+      const expected = HELP_PICTURES.filter(picture => !picture.setting)
+        .map(picture => `/img/help/${picture.name}.webp`)
+        .sort()
+
+      expect(srcs.sort()).toEqual(expected)
+      for (const picture of HELP_PICTURES.filter(item => item.setting)) {
+        const single = cheerio.load(renderHelp({ [picture.setting]: true }))
+        const singleSrcs = single('main img')
+          .get()
+          .map(img => single(img).attr('src'))
+        expect(singleSrcs, picture.setting).toContain(
+          `/img/help/${picture.name}.webp`
+        )
+        expect(srcs, picture.setting).not.toContain(
+          `/img/help/${picture.name}.webp`
+        )
+      }
+    }
+  )
 })
