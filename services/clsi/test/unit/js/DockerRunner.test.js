@@ -1647,6 +1647,86 @@ describe('DockerRunner', () => {
         expect(ctx.container.pause).not.to.have.been.called
       })
 
+      it('keeps the pages when a compile is stopped while it is being paused', async ctx => {
+        // Docker runs no command in a paused container (messages as from
+        // Docker 29.10).
+        let paused = false
+        let finishPause
+        ctx.container.pause = sinon.stub().callsFake(callback => {
+          paused = true
+          finishPause = callback
+        })
+        ctx.container.unpause = sinon.stub().callsFake(callback => {
+          paused = false
+          callback()
+        })
+        ctx.container.exec = sinon
+          .stub()
+          .callsFake((options, callback) =>
+            paused
+              ? callback(new Error('container container-id is paused'))
+              : callback(null, ctx.exec)
+          )
+        const waiting = ctx.waitForContainer(60_000)
+        const suspending = ctx.DockerRunner.promises.suspend(ctx.containerId)
+        const killing = ctx.DockerRunner.promises.kill(ctx.containerId)
+        await new Promise(resolve => setTimeout(resolve, 10))
+        finishPause()
+        await killing
+        const [, exitCode, info] = await waiting
+        expect(exitCode).to.equal(137)
+        expect(info.stoppedCleanly).to.equal(true)
+        await suspending
+      })
+
+      it('keeps the pages when a compile is stopped while it is being resumed', async ctx => {
+        let paused = true
+        let finishUnpause
+        ctx.container.unpause = sinon.stub().callsFake(callback => {
+          if (!paused) {
+            callback(new Error('Container container-id is not paused'))
+            return
+          }
+          paused = false
+          finishUnpause = callback
+        })
+        const waiting = ctx.waitForContainer(60_000)
+        await ctx.DockerRunner.promises.suspend(ctx.containerId)
+        const resuming = ctx.DockerRunner.promises
+          .resume(ctx.containerId)
+          .catch(error => error)
+        const killing = ctx.DockerRunner.promises.kill(ctx.containerId)
+        await new Promise(resolve => setTimeout(resolve, 10))
+        finishUnpause()
+        await killing
+        const [, exitCode, info] = await waiting
+        expect(exitCode).to.equal(137)
+        expect(info.stoppedCleanly).to.equal(true)
+        expect((await resuming)?.name).to.equal('NotFoundError')
+      })
+
+      it('does not stop the next compile when one ends just as it is resumed', async ctx => {
+        let finishUnpause
+        ctx.container.unpause = callback => {
+          finishUnpause = callback
+        }
+        const first = ctx.waitForContainer(30)
+        await ctx.DockerRunner.promises.suspend(ctx.containerId)
+        const resuming = ctx.DockerRunner.promises
+          .resume(ctx.containerId)
+          .catch(error => error)
+        ctx.containerExits()
+        await first
+        // the next compile of the project, in a container of the same name
+        const second = ctx.waitForContainer(60_000)
+        finishUnpause()
+        await resuming
+        await new Promise(resolve => setTimeout(resolve, 60))
+        expect(ctx.container.kill).not.to.have.been.called
+        ctx.containerExits()
+        await second
+      })
+
       it('killNow unpauses a paused compile before killing it', async ctx => {
         const waiting = ctx.waitForContainer(60_000)
         await ctx.DockerRunner.promises.suspend(ctx.containerId)

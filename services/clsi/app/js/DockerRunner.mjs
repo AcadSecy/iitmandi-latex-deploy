@@ -557,6 +557,8 @@ const DockerRunner = {
       finished: false,
       remainingMs: timeout,
       runningSince: Date.now(),
+      // the pause or resume that Docker has not answered yet
+      pausingOrResuming: null,
       timeoutId: null,
       pausedTimeoutId: null,
       exitCheckTimeoutId: null,
@@ -722,6 +724,7 @@ const DockerRunner = {
         entry.interrupted = true
         let scriptReachedIt = true
         try {
+          await entry.pausingOrResuming
           if (entry.paused) {
             // a paused container can neither run a command nor be killed
             await dockerCall(container, 'unpause')
@@ -795,7 +798,10 @@ const DockerRunner = {
       return callback()
     }
     const container = dockerode.getContainer(containerId)
+    const { promise, resolve: answered } = Promise.withResolvers()
+    entry.pausingOrResuming = promise
     container.pause(error => {
+      answered()
       if (error) {
         return callback(error)
       }
@@ -827,12 +833,20 @@ const DockerRunner = {
       return callback()
     }
     const container = dockerode.getContainer(containerId)
+    const { promise, resolve: answered } = Promise.withResolvers()
+    entry.pausingOrResuming = promise
     container.unpause(error => {
+      answered()
       if (error) {
         return callback(error)
       }
       clearTimeout(entry.pausedTimeoutId)
       entry.paused = false
+      if (entry.stopping || entry.finished) {
+        // A timer started now would outlive this compile and stop the next
+        // one, which runs in a container of the same name.
+        return callback(new Errors.NotFoundError('no running compile'))
+      }
       entry.startTimer()
       logger.debug({ containerId }, 'resumed compile')
       callback()
