@@ -15,6 +15,7 @@ describe('CompileManager', function () {
     ctx.Metrics = {
       Timer: sinon.stub().returns(ctx.timer),
       inc: sinon.stub(),
+      prom: { Gauge: sinon.stub() },
     }
 
     ctx.project = {
@@ -357,6 +358,68 @@ describe('CompileManager', function () {
       expect(
         ctx.CompileManager.getCompileQueueStatus('project-2', 'user-2').state
       ).to.equal('idle')
+    })
+
+    function longestWaitMetric(ctx) {
+      expect(ctx.Metrics.prom.Gauge.callCount).to.equal(1)
+      const [{ name, collect }] = ctx.Metrics.prom.Gauge.firstCall.args
+      expect(name).to.equal('compile_queue_longest_wait_seconds')
+      const gauge = { set: sinon.stub() }
+      collect.call(gauge)
+      return gauge.set.firstCall.args[0]
+    }
+
+    it('reports how long the first compile has waited for a slot', async function (ctx) {
+      expect(longestWaitMetric(ctx)).to.equal(0)
+      const { first, second } = await startTwoCompiles(ctx)
+      const now = Date.now()
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 90_000)
+      const waited = longestWaitMetric(ctx)
+      clock.mockRestore()
+      expect(waited).to.be.within(90, 95)
+
+      finishFirstCompile()
+      await Promise.all([first, second])
+      expect(longestWaitMetric(ctx)).to.equal(0)
+    })
+
+    it('does not count a wait for the own earlier compile while a slot is free', async function (ctx) {
+      ctx.settings.compileQueue = { slots: 2, maxWaitMs: 60_000 }
+      vi.resetModules()
+      ctx.Metrics.prom.Gauge.resetHistory()
+      const { _checkIfRecentlyCompiled, _checkIfAutoCompileLimitHasBeenHit } =
+        ctx.CompileManager
+      ctx.CompileManager = (await import(MODULE_PATH)).default
+      Object.assign(ctx.CompileManager, {
+        _checkIfRecentlyCompiled,
+        _checkIfAutoCompileLimitHasBeenHit,
+      })
+      const first = ctx.CompileManager.promises.compile('p-1', 'user-1', {})
+      await vi.waitFor(() =>
+        expect(ctx.ClsiManager.promises.sendRequest.callCount).to.equal(1)
+      )
+      const second = ctx.CompileManager.promises.compile('p-2', 'user-1', {})
+      await vi.waitFor(() =>
+        expect(
+          ctx.CompileManager.getCompileQueueStatus('p-2', 'user-1').state
+        ).to.equal('waiting')
+      )
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 90_000)
+      expect(longestWaitMetric(ctx)).to.equal(0)
+      clock.mockRestore()
+      finishFirstCompile()
+      await Promise.all([first, second])
+    })
+
+    it('forgets the wait of a compile that is stopped', async function (ctx) {
+      const { first, second } = await startTwoCompiles(ctx)
+      await ctx.CompileManager.promises.stopCompile('project-2', 'user-2')
+      await second
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 90_000)
+      expect(longestWaitMetric(ctx)).to.equal(0)
+      clock.mockRestore()
+      finishFirstCompile()
+      await first
     })
 
     it('cancels a waiting compile when it is stopped', async function (ctx) {

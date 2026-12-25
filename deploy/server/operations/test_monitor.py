@@ -19,6 +19,7 @@ m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 REAL_FETCH_STATUS = m.fetch_status
 REAL_INSPECT_CONTAINERS = m.inspect_containers
+REAL_READ_COMPILE_WAIT = m.read_compile_wait
 
 HOUR = 3600
 START = 1796600000.0  # 2026-12-06 23:33 UTC
@@ -41,6 +42,7 @@ class Host:
                                      {'HostIp': '::', 'HostPort': '8080'}]}
         self.asked = []
         self.total_gib, self.free_gib = 3500, 3400
+        self.compile_wait = 0
         (root / 'operations').mkdir(mode=0o700)
         (root / 'backups/scheduled').mkdir(parents=True)
         self.backup_age(2)
@@ -117,6 +119,7 @@ class MonitorCase(unittest.TestCase):
             patch.object(m, 'inspect_containers', side_effect=self.host.inspect),
             patch.object(m.shutil, 'disk_usage', side_effect=self.host.disk_usage),
             patch.object(m, 'read_meminfo', return_value={'MemTotal': 100, 'MemAvailable': 60}),
+            patch.object(m, 'read_compile_wait', side_effect=lambda: self.host.compile_wait),
             patch.object(m.socket, 'gethostname', return_value='test-host'),
         ]
         for p in self.patches:
@@ -407,6 +410,101 @@ class DiskLevels(MonitorCase):
         self.host.write('operations/alert-state.json', {'problems': {}, 'outbox': [], 'last_check': 1})
         healthy, _ = self.host.check()
         self.assertTrue(healthy)
+
+
+class CompileWait(MonitorCase):
+    """#23: compiles that wait too long, read from the app's metrics by docker exec."""
+
+    GAUGE = 'compile_queue_longest_wait_seconds{app="web",host="0a1b2c"} '
+
+    def docker(self, script):
+        """Put a docker command that runs this shell script first in PATH."""
+        folder = self.host.root / 'bin'
+        folder.mkdir(exist_ok=True)
+        (folder / 'docker').write_text('#!/bin/sh\n' + script + '\n')
+        (folder / 'docker').chmod(0o755)
+        path = str(folder) + os.pathsep + os.environ['PATH']
+        for p in (patch.dict(os.environ, PATH=path),
+                  patch.object(m, 'read_compile_wait', REAL_READ_COMPILE_WAIT)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_long_wait_alerts_once_and_recovers(self):
+        for wait in (59.9, 60, 70, 240, 0, 61, 0, 0):
+            self.host.compile_wait = wait
+            self.host.check()
+        alert, recovery = self.host.notices()
+        self.assertEqual(alert['new'], ['compile-queue'])
+        self.assertIn('ALERT: compiles wait longer than 60 seconds for a free slot', alert['subject'])
+        self.assertIn('longest wait for a compile slot: 70 s', alert['text'])
+        self.assertEqual(recovery['resolved'], ['compile-queue'])
+
+    def test_one_long_wait_does_not_alert(self):
+        for wait in (200, 0, 0):
+            self.host.compile_wait = wait
+            self.host.check()
+        self.assertEqual(self.host.notices(), [])
+
+    def test_number_is_read_from_the_metrics_page(self):
+        self.docker("""case "$*" in
+  "exec iitmandi-latex curl "*" http://127.0.0.1:4000/metrics") ;;
+  *) echo "$*" >&2; exit 1;;
+esac
+cat <<'EOF'
+# HELP compile_queue_longest_wait_seconds How long
+# TYPE compile_queue_longest_wait_seconds gauge
+""" + self.GAUGE + """83.249
+
+nodejs_eventloop_lag_seconds{app="web"} 0.01
+EOF""")
+        self.host.check()
+        reading = self.host.health()
+        self.assertEqual(reading['compile_wait_seconds'], 83.2)
+        self.assertEqual(reading['unread'], {})
+        self.assertEqual(len(reading['alerts']), 1)
+
+    def test_build_without_the_number_is_not_a_problem(self):
+        self.docker('echo process_startup 1')
+        healthy, _ = self.host.check()
+        self.assertTrue(healthy)
+        self.assertIsNone(self.host.health()['compile_wait_seconds'])
+        self.assertEqual(self.host.health()['unread'], {})
+
+    def test_failed_odd_or_slow_reading_does_not_stop_the_older_checks(self):
+        self.host.http = 503
+        for script, reason in (('echo "Error: container is paused" >&2; exit 1', 'container is paused'),
+                               ('exit 22', 'docker exec exit status 22'),
+                               ("echo '%sNaN'" % self.GAUGE, 'odd compile wait'),
+                               ("echo '%s-5'" % self.GAUGE, 'odd compile wait'),
+                               ("echo '%sabc'" % self.GAUGE, 'could not convert'),
+                               ('exec sleep 20', 'timed out after 0.3 seconds')):
+            with self.subTest(script=script), patch.object(m, 'METRICS_TIMEOUT', 0.3):
+                self.docker(script)
+                self.host.check()
+                reading = self.host.health()
+                self.assertEqual(reading['alerts'], ['HTTP status unhealthy (503)'])
+                self.assertIn(reason, reading['unread']['compile-queue'])
+                self.assertEqual(reading['disk_free_gib'], 3400)
+
+    def test_missing_docker_command_is_named(self):
+        with patch.object(m, 'read_compile_wait', REAL_READ_COMPILE_WAIT), \
+                patch.dict(os.environ, PATH='/nonexistent'):
+            healthy, _ = self.host.check()
+        self.assertTrue(healthy)
+        self.assertIn('No such file', self.host.health()['unread']['compile-queue'])
+
+    def test_unread_queue_does_not_recover_an_open_alert(self):
+        self.host.compile_wait = 90
+        self.host.check()
+        self.host.check()
+        with patch.object(m, 'read_compile_wait', side_effect=OSError('no answer')):
+            for _ in range(4):
+                self.host.check()
+        self.assertEqual([e['kind'] for e in self.host.notices()], ['alert'])
+        self.host.compile_wait = 0
+        self.host.check()
+        self.host.check()
+        self.assertEqual([e['kind'] for e in self.host.notices()], ['alert', 'recovery'])
 
 
 class DeploymentHold(MonitorCase):

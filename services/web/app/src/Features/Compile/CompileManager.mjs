@@ -16,6 +16,31 @@ let CompileManager
 const rclient = RedisWrapper.client('clsi_recently_compiled')
 const compileQueue = new CompileQueue(Settings.compileQueue)
 
+// When each compile that is waiting for a slot began to wait, oldest first.
+const slotWaits = new Set()
+
+// Read by the server's monitor (deploy/server/operations/monitor.py) from this
+// process's /metrics, which listens on loopback only and which nginx refuses
+// to pass on. A number only: no user or project.
+// eslint-disable-next-line no-new
+new Metrics.prom.Gauge({
+  name: 'compile_queue_longest_wait_seconds',
+  help: 'How long the first of the compiles waiting for a free slot has waited',
+  collect() {
+    this.set(_longestSlotWaitSeconds())
+  },
+})
+
+function _longestSlotWaitSeconds() {
+  const { running, slots } = compileQueue.getSummary()
+  const [oldest] = slotWaits
+  // While a slot is free, a compile waits only for the same user's earlier one.
+  if (!oldest || running < slots) {
+    return 0
+  }
+  return (Date.now() - oldest.since) / 1000
+}
+
 const STOP_ABANDONED_RETRY_MS = 1000
 const STOP_ABANDONED_WAIT_MS = 5000
 
@@ -97,6 +122,8 @@ function _compileQueueUserKey(projectId, userId) {
 }
 
 async function _waitForCompileSlot(projectId, userId, options, signal) {
+  const wait = { since: Date.now() }
+  slotWaits.add(wait)
   try {
     const release = await compileQueue.acquire({
       userKey: _compileQueueUserKey(projectId, userId),
@@ -117,6 +144,8 @@ async function _waitForCompileSlot(projectId, userId, options, signal) {
       }
     }
     return { status: 'terminated' }
+  } finally {
+    slotWaits.delete(wait)
   }
 }
 

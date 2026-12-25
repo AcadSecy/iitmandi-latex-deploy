@@ -60,6 +60,10 @@ DISK_CRITICAL_GIB = 50
 DISK_USE_GIB_PER_DAY = 25
 SNAPSHOT_NOTICE_GIB = 25
 DISK_MARGIN = 1.1
+# A compile gives up its slot after a turn of 60 seconds when others wait, so a
+# longer wait means that the server cannot keep up.
+COMPILE_WAIT_SECONDS = 60
+METRICS_TIMEOUT = 10
 
 # Settings read from operations/alert.env, with their defaults.
 SETTINGS = {
@@ -136,6 +140,28 @@ def inspect_containers():
     if r.returncode and not found:
         raise RuntimeError((r.stderr.strip() or 'docker inspect exit status %d' % r.returncode)[-300:])
     return found
+
+
+def read_compile_wait():
+    """Seconds the first of the compiles waiting for a slot has waited, or None
+    when the running build does not report it.
+
+    The app's web process has the number on its own /metrics page, which only
+    the inside of the container can reach; hence docker exec. As a health probe
+    (the user agent) the request does not start a session.
+    """
+    r = subprocess.run(['docker', 'exec', CONTAINERS[0], 'curl', '-sSf', '--noproxy', '*',
+                        '-A', 'kube-probe', '--max-time', '5', 'http://127.0.0.1:4000/metrics'],
+                       capture_output=True, text=True, errors='replace', timeout=METRICS_TIMEOUT)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip() or 'docker exec exit status %d' % r.returncode)
+    found = re.search(r'^compile_queue_longest_wait_seconds(?:\{.*\})? (\S+)$', r.stdout, re.M)
+    if not found:
+        return None
+    wait = float(found[1])
+    if not math.isfinite(wait) or wait < 0:
+        raise ValueError('odd compile wait: ' + found[1])
+    return round(wait, 1)
 
 
 def read_meminfo():
@@ -373,6 +399,12 @@ def collect(now, problems=None, state=None):
                 problems[job + '-job'] = job + ' job failed; inspect journal logs'
             elif state == 'running' and now - started > 1200:
                 problems[job + '-job'] = job + ' job stalled'
+
+    def compile_wait():
+        wait = data['compile_wait_seconds'] = read_compile_wait()
+        if wait is not None and wait >= COMPILE_WAIT_SECONDS:
+            return 'compiles wait longer than %d seconds for a free slot' % COMPILE_WAIT_SECONDS
+    extra_check(data, problems, 'compile-queue', compile_wait)
     data['alerts'] = list(problems.values())
     data['healthy'] = not problems
     return data, problems
@@ -586,6 +618,8 @@ def reading_lines(data):
         '  last successful backup: ' + ('%.1f h ago' % backup if backup is not None
                                         else 'none recorded'),
     ]
+    if data.get('compile_wait_seconds') is not None:
+        lines.append('  longest wait for a compile slot: %g s' % data['compile_wait_seconds'])
     hold = data.get('deploy_hold')
     if hold:
         lines.append('  deployment hold: placed %.1f h ago: %s' % (hold['age_hours'], hold['reason']))
