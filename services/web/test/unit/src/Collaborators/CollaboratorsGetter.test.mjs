@@ -429,6 +429,22 @@ describe('CollaboratorsGetter', function () {
         review: ['mock-review-project-1', 'mock-review-project-2'],
       })
     })
+
+    it('should list old edit links as view links when share links cannot edit', async function (ctx) {
+      ctx.Settings.shareLinksCanEdit = false
+      const projects =
+        await ctx.CollaboratorsGetter.promises.getProjectsUserIsMemberOf(
+          ctx.userId,
+          ctx.fields
+        )
+      expect(projects.tokenReadAndWrite).to.deep.equal([])
+      expect(projects.tokenReadOnly).to.deep.equal([
+        'mock-token-read-write-project-1',
+        'mock-token-read-write-project-2',
+        'mock-token-read-only-project-1',
+        'mock-token-read-only-project-2',
+      ])
+    })
   })
 
   describe('dangerouslyGetAllProjectsUserIsMemberOf', function () {
