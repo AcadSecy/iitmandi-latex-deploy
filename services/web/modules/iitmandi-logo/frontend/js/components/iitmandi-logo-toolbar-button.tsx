@@ -18,6 +18,7 @@ function IITMandiLogoToolbarButton() {
 
   return (
     <div
+      role="group"
       className="ol-cm-toolbar-button-group"
       data-overflow={overflowGroupId}
       aria-label={t('insert_iitmandi_logo')}

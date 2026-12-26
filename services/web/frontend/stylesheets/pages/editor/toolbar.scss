@@ -355,6 +355,11 @@
   @include visually-hidden;
 }
 
+.toggle-switch-input:focus-visible + .toggle-switch-label {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 2px;
+}
+
 .toggle-switch-input:disabled + .toggle-switch-label {
   cursor: not-allowed;
 }

@@ -25,6 +25,7 @@ function HandwritingToolbarButton() {
 
   return (
     <div
+      role="group"
       className="ol-cm-toolbar-button-group"
       data-overflow={overflowGroupId}
       aria-label={t('handwriting_to_latex')}

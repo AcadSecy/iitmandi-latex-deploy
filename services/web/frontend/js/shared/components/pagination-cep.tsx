@@ -14,14 +14,14 @@ export default function Pagination({
   const { t } = useTranslation()
   if (totalPages <= 1) return null
 
-  const pageNumbers: (number | "...")[] = []
+  const pageNumbers: (number | '...')[] = []
   let startPage = Math.max(1, currentPage - 4)
   let endPage = Math.min(totalPages, currentPage + 4)
 
   if (startPage > 1) {
     pageNumbers.push(1)
     if (startPage > 2) {
-      pageNumbers.push("...")
+      pageNumbers.push('...')
     }
   }
 
@@ -31,7 +31,7 @@ export default function Pagination({
 
   if (endPage < totalPages) {
     if (endPage < totalPages - 1) {
-      pageNumbers.push("...")
+      pageNumbers.push('...')
     }
     pageNumbers.push(totalPages)
   }
@@ -39,7 +39,7 @@ export default function Pagination({
   return (
     <nav role="navigation" aria-label={t('pagination_navigation')}>
       <ul className="pagination">
-{/*
+        {/*
         {currentPage > 1 && (
           <li>
             <button aria-label={t('go_to_first_page')} onClick={() => onPageChange(1)}>
@@ -50,19 +50,30 @@ export default function Pagination({
 */}
         {currentPage > 1 && (
           <li>
-            <button aria-label={t('go_prev_page')} onClick={() => onPageChange(currentPage - 1)}>
+            <button
+              aria-label={t('go_prev_page')}
+              onClick={() => onPageChange(currentPage - 1)}
+            >
               &lt; {t('prev')}
             </button>
           </li>
         )}
         {pageNumbers.map((page, index) => (
-          <li key={index} className={page === currentPage ? "active" : ""}>
-            {page === "..." ? (
+          <li key={index} className={page === currentPage ? 'active' : ''}>
+            {page === '...' ? (
               <span aria-hidden="true">{page}</span>
             ) : page === currentPage ? (
-              <span aria-label={t('page_current', { page })} aria-current="true">{page}</span>
+              <span aria-current="page">
+                <span className="visually-hidden">
+                  {t('page_current', { page })}
+                </span>
+                <span aria-hidden="true">{page}</span>
+              </span>
             ) : (
-              <button aria-label={t('go_page', { page })} onClick={() => onPageChange(page)}>
+              <button
+                aria-label={t('go_page', { page })}
+                onClick={() => onPageChange(page)}
+              >
                 {page}
               </button>
             )}
@@ -70,12 +81,15 @@ export default function Pagination({
         ))}
         {currentPage < totalPages && (
           <li>
-            <button aria-label={t('go_next_page')} onClick={() => onPageChange(currentPage + 1)}>
+            <button
+              aria-label={t('go_next_page')}
+              onClick={() => onPageChange(currentPage + 1)}
+            >
               {t('next')} &gt;
             </button>
           </li>
         )}
-{/*
+        {/*
         {currentPage < totalPages && (
           <li>
             <button aria-label={t('go_to_last_page')} onClick={() => onPageChange(totalPages)}>

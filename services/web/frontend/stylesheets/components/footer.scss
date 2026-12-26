@@ -194,7 +194,7 @@ footer.site-footer {
 .language-picker .dropdown-menu {
   .dropdown-item {
     &.active {
-      color: var(--green-70);
+      color: var(--dropdown-text-active);
     }
 
     &:hover {

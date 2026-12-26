@@ -12,6 +12,7 @@ import {
   OLModalTitle,
 } from '@/shared/components/ol/ol-modal'
 import BibEntryForm from '../../frontend/js/components/bib-entry-form'
+import BibEntryCard from '../../frontend/js/components/bib-entry-card'
 import { computeComboboxPosition } from '../../frontend/js/components/bib-entry-form-comboboxes'
 
 const COLORS_SCSS = path.resolve(
@@ -582,5 +583,122 @@ describe('<BibEntryForm /> accessibility', function () {
         Object.defineProperty(window, 'innerWidth', originalInnerWidth)
       }
     }
+  })
+})
+
+describe('<BibEntryCard /> accessibility', function () {
+  it('does not nest checkbox or warning buttons inside a button role and handles empty, Hindi, and long keys', function () {
+    const onSelect = sinon.stub()
+    const onToggleSelect = sinon.stub()
+    const bibEntry = makeEntry('Doe2025', { title: 'Sample paper' })
+    const positioned = {
+      entry: bibEntry,
+      start: 0,
+      end: 10,
+      diagnostics: [],
+    }
+
+    const { container, rerender, unmount } = render(
+      <BibEntryCard
+        entry={positioned as any}
+        displayKey="Doe2025"
+        onSelect={onSelect}
+        previewing={false}
+        checked={false}
+        onToggleSelect={onToggleSelect}
+        search=""
+        rowId="row-1"
+        duplicate
+      />
+    )
+
+    const card = container.querySelector('.bibtex-entry-card') as HTMLElement
+    expect(card.getAttribute('role')).to.equal(null)
+    expect(
+      card.querySelectorAll(
+        'button [role="button"], [role="button"] button, [role="button"] input'
+      )
+    ).to.have.length(0)
+
+    const openButton = screen.getByRole('button', {
+      name: 'Doe2025: Sample paper',
+    })
+    fireEvent.click(openButton)
+    expect(onSelect.callCount).to.equal(1)
+
+    const checkbox = screen.getByRole('checkbox', { name: 'Select entry' })
+    fireEvent.click(checkbox)
+    expect(onToggleSelect.callCount).to.equal(1)
+    expect(onSelect.callCount).to.equal(1)
+
+    const duplicateButton = card.querySelector(
+      '.bibtex-entry-error-icon'
+    ) as HTMLButtonElement
+    fireEvent.click(duplicateButton)
+    expect(onSelect.callCount).to.equal(1)
+
+    const titleEl = card.querySelector(
+      '.bibtex-entry-card-title'
+    ) as HTMLElement
+    fireEvent.click(titleEl)
+    expect(onSelect.callCount).to.equal(2)
+
+    const getFieldSpy = sinon.spy(bibEntry, 'getField')
+    const updatedEntry = { ...positioned, start: 20, end: 30 }
+    rerender(
+      <BibEntryCard
+        entry={updatedEntry as any}
+        displayKey="Doe2025"
+        onSelect={onSelect}
+        previewing={false}
+        checked={false}
+        onToggleSelect={onToggleSelect}
+        search=""
+        rowId="row-1"
+        duplicate
+      />
+    )
+    expect(getFieldSpy.callCount).to.equal(0)
+    getFieldSpy.restore()
+
+    fireEvent.click(openButton)
+    expect(onSelect.callCount).to.equal(3)
+    expect(onSelect.lastCall.args[0]).to.equal(updatedEntry)
+    unmount()
+
+    const edgeCases: Array<[string, string, string]> = [
+      ['', '   ', 'Untitled'],
+      ['शोध2026', 'हिंदी शीर्षक', 'शोध2026: हिंदी शीर्षक'],
+      ['k'.repeat(200), '   ', 'k'.repeat(200)],
+      ['key<>&"\'', 'Title [a+b]*?', 'key<>&"\': Title [a+b]*?'],
+      ['', 'केवल शीर्षक', 'केवल शीर्षक'],
+    ]
+    for (const [idx, [key, title, expectedName]] of edgeCases.entries()) {
+      const res = render(
+        <BibEntryCard
+          entry={
+            {
+              entry: makeEntry(key, { title }),
+              start: 0,
+              end: 1,
+              diagnostics: [],
+            } as any
+          }
+          displayKey={key}
+          onSelect={sinon.stub()}
+          previewing={false}
+          checked={false}
+          search=""
+          rowId={`edge-${idx}`}
+        />
+      )
+      expect(screen.getByRole('button', { name: expectedName })).to.exist
+      res.unmount()
+    }
+
+    const css = fs.readFileSync(BIB_CSS, 'utf8')
+    expect(css).to.match(
+      /\.bibtex-entry-card-open-btn\s*\{[^}]*overflow-wrap:\s*anywhere/
+    )
   })
 })

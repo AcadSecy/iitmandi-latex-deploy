@@ -68,7 +68,9 @@ export function IntegrationLinkingWidget({
       <div>{logo}</div>
       <div className="description-container">
         <div className="title-row">
-          <h4 id={id}>{title}</h4>
+          <h3 className="h4" id={id}>
+            {title}
+          </h3>
           {!hasFeature && <OLBadge bg="info">{t('premium_feature')}</OLBadge>}
         </div>
         <p className="small">

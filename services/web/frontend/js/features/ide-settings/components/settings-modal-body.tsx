@@ -13,6 +13,9 @@ export const SettingsModalBody = ({
   setActiveTab: (tab: string | null | undefined) => void
   settingsTabs: SettingsEntry[]
 }) => {
+  const tabEntries = settingsTabs.filter(entry => 'sections' in entry)
+  const linkEntries = settingsTabs.filter(entry => 'href' in entry)
+
   return (
     <TabContainer
       transition={false}
@@ -21,20 +24,27 @@ export const SettingsModalBody = ({
       id="ide-settings-tabs"
     >
       <div className="d-flex flex-row">
-        <Nav
-          activeKey={activeTab ?? undefined}
-          className="d-flex flex-column ide-settings-tab-nav"
-        >
-          {settingsTabs.map(entry => (
-            <SettingsNavLink entry={entry} key={entry.key} />
-          ))}
-        </Nav>
-        <TabContent className="ide-settings-tab-content">
-          {settingsTabs
-            .filter(t => 'sections' in t)
-            .map(tab => (
-              <SettingsTabPane tab={tab} key={tab.key} />
+        <div className="ide-settings-tab-nav-wrapper">
+          <Nav
+            activeKey={activeTab ?? undefined}
+            className="d-flex flex-column ide-settings-tab-nav"
+          >
+            {tabEntries.map(entry => (
+              <SettingsNavLink entry={entry} key={entry.key} />
             ))}
+          </Nav>
+          {linkEntries.length > 0 && (
+            <div className="ide-settings-external-links">
+              {linkEntries.map(entry => (
+                <SettingsNavLink entry={entry} key={entry.key} />
+              ))}
+            </div>
+          )}
+        </div>
+        <TabContent className="ide-settings-tab-content">
+          {tabEntries.map(tab => (
+            <SettingsTabPane tab={tab} key={tab.key} />
+          ))}
         </TabContent>
       </div>
     </TabContainer>

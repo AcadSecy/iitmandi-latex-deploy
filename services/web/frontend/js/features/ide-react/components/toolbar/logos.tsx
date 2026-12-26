@@ -18,8 +18,12 @@ export const ToolbarLogos = ({ cobranding }: ToolbarLogosProps) => {
         overlayProps={{ delay: 0, placement: 'bottom' }}
       >
         <div className="ide-redesign-toolbar-home-button">
-          <a href="/project" className="ide-redesign-toolbar-home-link">
-            <span className="toolbar-ol-logo" aria-label={t('overleaf_logo')} />
+          <a
+            href="/project"
+            className="ide-redesign-toolbar-home-link"
+            aria-label={t('back_to_your_projects')}
+          >
+            <span className="toolbar-ol-logo" aria-hidden="true" />
             <MaterialIcon type="home" className="toolbar-ol-home-button" />
           </a>
         </div>

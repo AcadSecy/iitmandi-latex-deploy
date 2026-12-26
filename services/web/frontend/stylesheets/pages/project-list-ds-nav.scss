@@ -560,7 +560,7 @@ body {
     color: var(--content-primary-themed);
   }
 
-  legend {
+  .theme-toggle-legend {
     font-size: var(--font-size-02);
     line-height: var(--line-height-02);
     margin-bottom: 0;
@@ -578,25 +578,28 @@ body {
 .theme-toggle-radio {
   display: flex;
 
-  input {
-    all: unset;
-  }
+  button {
+    @include reset-button;
 
-  label {
     display: flex;
     padding: var(--spacing-03);
     margin-bottom: 0;
     border-radius: var(--border-radius-full);
     cursor: pointer;
     color: var(--content-primary-themed);
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring-color);
+      outline-offset: 2px;
+    }
+
+    &[aria-checked='true'] {
+      background-color: var(--theme-toggle-selected-background);
+    }
   }
 
   .material-symbols {
     font-size: var(--font-size-03);
-  }
-
-  input:checked + label {
-    background-color: var(--theme-toggle-selected-background);
   }
 }
 
