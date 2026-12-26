@@ -45,7 +45,10 @@ const includeArguments = ['IncludeArgument', 'InputArgument', 'SubfileArgument']
 const findSingleChange = (prev: string, next: string) => {
   const minLen = Math.min(prev.length, next.length)
   let prefix = 0
-  while (prefix < minLen && prev.charCodeAt(prefix) === next.charCodeAt(prefix)) {
+  while (
+    prefix < minLen &&
+    prev.charCodeAt(prefix) === next.charCodeAt(prefix)
+  ) {
     prefix++
   }
   let suffix = 0
@@ -76,10 +79,9 @@ const parseWithReuse = (
   if (change.fromA === 0 && change.toA === prev.content.length) {
     return LaTeXLanguage.parser.parse(content)
   }
-  const fragments = TreeFragment.applyChanges(
-    TreeFragment.addTree(prev.tree),
-    [change]
-  )
+  const fragments = TreeFragment.applyChanges(TreeFragment.addTree(prev.tree), [
+    change,
+  ])
   return LaTeXLanguage.parser.parse(content, fragments)
 }
 

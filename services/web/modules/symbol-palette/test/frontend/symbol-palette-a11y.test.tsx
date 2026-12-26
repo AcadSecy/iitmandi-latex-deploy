@@ -151,11 +151,17 @@ describe('<SymbolPaletteContent /> keyboard accessibility', function () {
     expect(greekTab.getAttribute('aria-selected')).to.equal('true')
 
     // Modified navigation keys are left to the browser
-    const altLeft = createEvent.keyDown(greekTab, { key: 'ArrowLeft', altKey: true })
+    const altLeft = createEvent.keyDown(greekTab, {
+      key: 'ArrowLeft',
+      altKey: true,
+    })
     fireEvent(greekTab, altLeft)
     expect(altLeft.defaultPrevented).to.equal(false)
     expect(greekTab.getAttribute('aria-selected')).to.equal('true')
-    const ctrlRight = createEvent.keyDown(greekTab, { key: 'ArrowRight', ctrlKey: true })
+    const ctrlRight = createEvent.keyDown(greekTab, {
+      key: 'ArrowRight',
+      ctrlKey: true,
+    })
     fireEvent(greekTab, ctrlRight)
     expect(ctrlRight.defaultPrevented).to.equal(false)
     expect(greekTab.getAttribute('aria-selected')).to.equal('true')
@@ -168,7 +174,9 @@ describe('<SymbolPaletteContent /> keyboard accessibility', function () {
       const { toggleSymbolPalette } = renderPalette()
       const search = screen.getByRole('searchbox') as HTMLInputElement
 
-      fireEvent.change(search, { target: { value: 'अल्फा ' + 'λ'.repeat(400) } })
+      fireEvent.change(search, {
+        target: { value: 'अल्फा ' + 'λ'.repeat(400) },
+      })
       fireEvent.keyDown(search, { key: 'Escape', isComposing: true })
       fireEvent.keyDown(search, { key: 'Escape', keyCode: 229 })
       fireEvent.keyDown(search, { key: 'Escape', shiftKey: true })
@@ -190,25 +198,38 @@ describe('<SymbolPaletteContent /> keyboard accessibility', function () {
 
     const canvasBlock = scss.match(/\.symbol-palette-draw-canvas\s*\{([^}]+)\}/)
     const clearBlock = scss.match(/\.symbol-palette-draw-clear\s*\{([^}]+)\}/)
-    const instructionsBlock = scss.match(/\.symbol-palette-draw-instructions\s*\{([^}]+)\}/)
+    const instructionsBlock = scss.match(
+      /\.symbol-palette-draw-instructions\s*\{([^}]+)\}/
+    )
     expect(canvasBlock?.[1]).to.include('var(--border-primary-themed)')
     expect(clearBlock?.[1]).to.include('var(--border-primary-themed)')
     expect(instructionsBlock?.[1]).to.not.match(/opacity\s*:/)
 
-    expect(contrastRatio(tokens['border-primary-dark'], tokens['bg-dark-tertiary'])).to.be.at.least(3)
-    expect(contrastRatio(tokens['border-primary'], tokens['bg-light-primary'])).to.be.at.least(3)
+    expect(
+      contrastRatio(tokens['border-primary-dark'], tokens['bg-dark-tertiary'])
+    ).to.be.at.least(3)
+    expect(
+      contrastRatio(tokens['border-primary'], tokens['bg-light-primary'])
+    ).to.be.at.least(3)
   })
 
   it('keeps phone draw targets at least 24px and caps canvas width', function () {
     const scss = fs.readFileSync(SYMBOL_PALETTE_SCSS, 'utf8')
     const clearBlock = scss.match(/\.symbol-palette-draw-clear\s*\{([^}]+)\}/)
     expect(clearBlock?.[1]).to.match(/min-height:\s*24px/)
-    const toolbarBlock = scss.match(/\.symbol-palette-draw-toolbar\s*\{([^}]+)\}/)
+    const toolbarBlock = scss.match(
+      /\.symbol-palette-draw-toolbar\s*\{([^}]+)\}/
+    )
     expect(toolbarBlock?.[1]).to.match(/flex-wrap:\s*wrap/)
-    expect(scss).to.match(/@include\s+phone-layout\s*\{[\s\S]*\.symbol-palette-draw-canvas-panel[\s\S]*width:\s*50%/)
+    expect(scss).to.match(
+      /@include\s+phone-layout\s*\{[\s\S]*\.symbol-palette-draw-canvas-panel[\s\S]*width:\s*50%/
+    )
 
     const varsScss = fs.readFileSync(
-      path.resolve(__dirname, '../../../../frontend/stylesheets/abstracts/variable-overrides.scss'),
+      path.resolve(
+        __dirname,
+        '../../../../frontend/stylesheets/abstracts/variable-overrides.scss'
+      ),
       'utf8'
     )
     expect(varsScss).to.match(/\$btn-close-padding-y:\s*7px;/)

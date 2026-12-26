@@ -108,6 +108,7 @@ export class DocumentContainer extends EventEmitter {
   private chaosMonkeyTimer: number | null = null
   private checkConsistencyTimer: number | null = null
   private docChangedTimeout: number | null = null
+  private docChangedWaitingSince: number | null = null
   private docSavedTimeout: number | null = null
   private doubleRestoreTimeout: number | null = null
   private rangesDirtyTimeout: number | null = null
@@ -821,6 +822,25 @@ export class DocumentContainer extends EventEmitter {
     this.unBindFromSocketEvents()
   }
 
+  private emitDocChanged() {
+    this.docChangedTimeout = null
+    this.docChangedWaitingSince = null
+    window.dispatchEvent(
+      new CustomEvent('doc:changed', { detail: { id: this.doc_id } })
+    )
+    this.ideEventEmitter.emit('doc:changed', {
+      doc_id: this.doc_id,
+    })
+  }
+
+  private emitDocSaved() {
+    this.docSavedTimeout = null
+    window.dispatchEvent(
+      new CustomEvent('doc:saved', { detail: { id: this.doc_id } })
+    )
+    this.ideEventEmitter.emit('doc:saved', { doc_id: this.doc_id })
+  }
+
   private clearPendingDocTimers() {
     if (this.checkConsistencyTimer !== null) {
       window.clearTimeout(this.checkConsistencyTimer)
@@ -828,11 +848,11 @@ export class DocumentContainer extends EventEmitter {
     }
     if (this.docChangedTimeout !== null) {
       window.clearTimeout(this.docChangedTimeout)
-      this.docChangedTimeout = null
+      this.emitDocChanged()
     }
     if (this.docSavedTimeout !== null) {
       window.clearTimeout(this.docSavedTimeout)
-      this.docSavedTimeout = null
+      this.emitDocSaved()
     }
     if (this.doubleRestoreTimeout !== null) {
       window.clearTimeout(this.doubleRestoreTimeout)
@@ -882,19 +902,8 @@ export class DocumentContainer extends EventEmitter {
       return this.trigger('ranges:dirty', ...args)
     })
 
-    let docChangedWaitingSince: number | null = null
     const DOC_CHANGED_DELAY = 50
     const DOC_CHANGED_MAX_DELAY = 500
-    const emitDocChanged = () => {
-      this.docChangedTimeout = null
-      docChangedWaitingSince = null
-      window.dispatchEvent(
-        new CustomEvent('doc:changed', { detail: { id: this.doc_id } })
-      )
-      this.ideEventEmitter.emit('doc:changed', {
-        doc_id: this.doc_id,
-      })
-    }
     this.doc.on(
       'change',
       (ops: AnyOperation[], oldSnapshot: any, msg: Message) => {
@@ -905,18 +914,21 @@ export class DocumentContainer extends EventEmitter {
           return
         }
         const now = Date.now()
-        if (docChangedWaitingSince === null || now < docChangedWaitingSince) {
-          docChangedWaitingSince = now
+        if (
+          this.docChangedWaitingSince === null ||
+          now < this.docChangedWaitingSince
+        ) {
+          this.docChangedWaitingSince = now
         }
         const remaining = Math.max(
           0,
-          docChangedWaitingSince + DOC_CHANGED_MAX_DELAY - now
+          this.docChangedWaitingSince + DOC_CHANGED_MAX_DELAY - now
         )
         if (this.docChangedTimeout !== null) {
           window.clearTimeout(this.docChangedTimeout)
         }
         this.docChangedTimeout = window.setTimeout(
-          emitDocChanged,
+          () => this.emitDocChanged(),
           Math.min(DOC_CHANGED_DELAY, remaining)
         )
       }
@@ -939,13 +951,7 @@ export class DocumentContainer extends EventEmitter {
       if (this.docSavedTimeout !== null) {
         window.clearTimeout(this.docSavedTimeout)
       }
-      this.docSavedTimeout = window.setTimeout(() => {
-        this.docSavedTimeout = null
-        window.dispatchEvent(
-          new CustomEvent('doc:saved', { detail: { id: this.doc_id } })
-        )
-        this.ideEventEmitter.emit('doc:saved', { doc_id: this.doc_id })
-      }, 50)
+      this.docSavedTimeout = window.setTimeout(() => this.emitDocSaved(), 50)
     })
 
     this.rotateTrackChangesIdSeeds()

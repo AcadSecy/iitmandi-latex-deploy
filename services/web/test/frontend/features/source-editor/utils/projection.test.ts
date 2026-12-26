@@ -185,8 +185,11 @@ describe('getUpdatedProjection', function () {
         from: fromB,
         to: toB,
         enter(node) {
-          return enterOutlineNode(tr.state, node, kept, n =>
-            !(n.to < fromB || n.from > toB)
+          return enterOutlineNode(
+            tr.state,
+            node,
+            kept,
+            n => !(n.to < fromB || n.from > toB)
           )
         },
       })
@@ -197,7 +200,15 @@ describe('getUpdatedProjection', function () {
       seed = (seed * 1664525 + 1013904223) >>> 0
       return seed / 0x100000000
     }
-    const inserts = ['', 'x', '\n', 'हिन्दी ', '😁', '\n\\section{नया}\n', 'abc\ndef']
+    const inserts = [
+      '',
+      'x',
+      '\n',
+      'हिन्दी ',
+      '😁',
+      '\n\\section{नया}\n',
+      'abc\ndef',
+    ]
 
     for (let step = 0; step < 50; step++) {
       const len = state.doc.length
@@ -210,14 +221,26 @@ describe('getUpdatedProjection', function () {
         const c = b + 1 + Math.floor(nextRand() * Math.floor((len - b) / 2))
         const d = Math.min(len, c + Math.floor(nextRand() * 5))
         changes = [
-          { from: a, to: b, insert: inserts[Math.floor(nextRand() * inserts.length)] },
-          { from: c, to: d, insert: inserts[Math.floor(nextRand() * inserts.length)] },
+          {
+            from: a,
+            to: b,
+            insert: inserts[Math.floor(nextRand() * inserts.length)],
+          },
+          {
+            from: c,
+            to: d,
+            insert: inserts[Math.floor(nextRand() * inserts.length)],
+          },
         ]
       } else {
         const from = Math.floor(nextRand() * (len + 1))
         const to = Math.min(len, from + Math.floor(nextRand() * 12))
         changes = [
-          { from, to, insert: inserts[Math.floor(nextRand() * inserts.length)] },
+          {
+            from,
+            to,
+            insert: inserts[Math.floor(nextRand() * inserts.length)],
+          },
         ]
       }
       const tr = state.update({ changes })

@@ -64,8 +64,7 @@ export const misspelledWordsField = StateField.define<DecorationSet>({
               rangeIndex++
             }
             return !(
-              rangeIndex < lineRanges.length &&
-              lineRanges[rangeIndex].from < to
+              rangeIndex < lineRanges.length && lineRanges[rangeIndex].from < to
             )
           },
           add: effect.value.map(word => createMark(word)),

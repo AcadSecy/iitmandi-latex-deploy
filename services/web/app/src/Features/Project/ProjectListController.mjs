@@ -848,7 +848,7 @@ function _applyFilters(projects, tags, filters, userId) {
   let tagProjectIds = null
   if (filters.tag) {
     tagProjectIds = new Set()
-    for (const tag of tags) {
+    for (const tag of tags || []) {
       if (filters.tag === tag.name && tag.project_ids) {
         for (const id of tag.project_ids) {
           tagProjectIds.add(id)

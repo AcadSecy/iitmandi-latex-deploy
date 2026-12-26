@@ -65,22 +65,13 @@ const ENVIRONMENT_NODE_TYPES = new Set([
   'TabularEnvironment',
   'Environment',
 ])
-const EXTRACTED_NODE_TYPES = new Set([
-  'DocumentClass',
-  'UsePackage',
-  'BibliographyCommand',
-  'Caption',
-  'Label',
-  'Ref',
-  'Cite',
-  'UnknownCommand',
-  'DefinitionFragmentUnknownCommand',
-  ...FILE_COMMANDS.keys(),
-  ...FIGURE_COMMANDS.keys(),
-  ...ENVIRONMENT_NODE_TYPES,
-])
 
-function assignContainingEnvironment(items, environments, kindFilter, onMatch) {
+export function assignContainingEnvironment(
+  items,
+  environments,
+  kindFilter,
+  onMatch
+) {
   if (items.length === 0 || environments.length === 0) return
   const stack = []
   let envIndex = 0
@@ -103,7 +94,7 @@ function assignContainingEnvironment(items, environments, kindFilter, onMatch) {
       if (kindFilter && environment.kind !== kindFilter) continue
       if (itemFrom >= environment.from && itemTo <= environment.to) {
         const span = environment.to - environment.from
-        if (span < bestSpan) {
+        if (span <= bestSpan) {
           bestSpan = span
           containing = environment
         }
@@ -392,7 +383,6 @@ export function extractLatex(doc) {
         return
       }
 
-      if (!EXTRACTED_NODE_TYPES.has(type)) return
       const raw = source.slice(node.from, node.to)
       if (type === 'DocumentClass') {
         if (macroDepth > 0) return

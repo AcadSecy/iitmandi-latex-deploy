@@ -114,8 +114,12 @@ describe('full project replace', function () {
       // joiners keep a word whole in Hindi, Arabic and Urdu
       expect(replaceWord('بے\u200cشک بے', 'بے')).to.equal('بے\u200cشک x')
       expect(replaceWord('بے\u200cشک بے', 'بے', true)).to.equal('بے\u200cشک x')
-      expect(replaceWord('کتاب\u200cخانه کتاب', 'کتاب')).to.equal('کتاب\u200cخانه x')
-      expect(replaceWord('हिंदी\u200cभाषा हिंदी', 'हिंदी')).to.equal('हिंदी\u200cभाषा x')
+      expect(replaceWord('کتاب\u200cخانه کتاب', 'کتاب')).to.equal(
+        'کتاب\u200cخانه x'
+      )
+      expect(replaceWord('हिंदी\u200cभाषा हिंदी', 'हिंदी')).to.equal(
+        'हिंदी\u200cभाषा x'
+      )
       expect(replaceWord('क्\u200dष क', 'क')).to.equal('क्\u200dष x')
     })
 

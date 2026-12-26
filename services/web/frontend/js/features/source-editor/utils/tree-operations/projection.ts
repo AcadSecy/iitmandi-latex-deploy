@@ -130,9 +130,13 @@ export function getUpdatedProjection<T extends ProjectionItem>(
 
   if (previousResult.status === ProjectionStatus.Complete) {
     let firstChangeFrom = fromA
-    let singleRange:
-      | { fromA: number; toA: number; charDelta: number; endLineA: number; lineDelta: number }
-      | null = null
+    let singleRange: {
+      fromA: number
+      toA: number
+      charDelta: number
+      endLineA: number
+      lineDelta: number
+    } | null = null
     if (transaction && transaction.docChanged) {
       let count = 0
       let rFromA = 0
@@ -164,7 +168,11 @@ export function getUpdatedProjection<T extends ProjectionItem>(
       if (intersects(item.from, item.to, fromA, toA)) {
         continue
       }
-      if (!transaction || !transaction.docChanged || item.to < firstChangeFrom) {
+      if (
+        !transaction ||
+        !transaction.docChanged ||
+        item.to < firstChangeFrom
+      ) {
         pushItem(item)
       } else if (
         singleRange &&

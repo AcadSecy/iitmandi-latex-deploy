@@ -73,12 +73,31 @@ describe('DocumentContainer doc:changed', function () {
     expect(events).to.equal(1)
   })
 
-  it('clears pending doc:changed timer on cleanUp', function () {
+  it('flushes pending doc:changed once on cleanUp instead of dropping it', function () {
     doc.submitOp({ p: 0, i: 'hello' })
     ;(doc.doc as any).clearInflightAndPendingOps()
     doc.cleanUp()
+    expect(events).to.equal(1)
     clock.tick(1000)
-    expect(events).to.equal(0)
+    expect(events).to.equal(1)
+  })
+
+  it('flushes pending doc:saved once on cleanUp instead of dropping it', function () {
+    let savedEvents = 0
+    const onDocSaved = () => {
+      savedEvents++
+    }
+    window.addEventListener('doc:saved', onDocSaved)
+    try {
+      ;(doc.doc as any).emit('saved')
+      expect(savedEvents).to.equal(0)
+      doc.cleanUp()
+      expect(savedEvents).to.equal(1)
+      clock.tick(1000)
+      expect(savedEvents).to.equal(1)
+    } finally {
+      window.removeEventListener('doc:saved', onDocSaved)
+    }
   })
 
   it('coalesces rapid consistency checks and cancels them on detachFromCM6', function () {

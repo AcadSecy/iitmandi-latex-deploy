@@ -600,7 +600,8 @@ describe('selected-text word count', function () {
       writable: true,
     })
     try {
-      const content = 'हिंदी क्\u200dष\u0964 दूसरा\u0965 كِتَابُ\u061f بے\u200cشک\u06d4'
+      const content =
+        'हिंदी क्\u200dष\u0964 दूसरा\u0965 كِتَابُ\u061f بے\u200cشک\u06d4'
       const result = countSelectionResult(
         content,
         0,

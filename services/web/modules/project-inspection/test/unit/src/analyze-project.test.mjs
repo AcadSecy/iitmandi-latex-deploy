@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { analyzeProject } from '../../../app/src/analyzer/analyze-project.mjs'
+import { assignContainingEnvironment } from '../../../app/src/analyzer/latex-extractor.mjs'
 
 function document(id, path, content) {
   return { id, path, content, revision: 1 }
@@ -1550,5 +1551,18 @@ See \ref{fig:deep} and \ref{tab:mid}.
         .filter(issue => issue.type === 'unreferenced-figure')
         .map(issue => issue.target)
     ).toEqual(['fig:top'])
+  })
+
+  it('picks the earlier environment when two containing environments share the same span', function () {
+    const first = { name: 'first', kind: 'figure', from: 0, to: 100 }
+    const second = { name: 'second', kind: 'figure', from: 0, to: 100 }
+    const matches = []
+    assignContainingEnvironment(
+      [{ location: { from: 10, to: 20 } }],
+      [first, second],
+      null,
+      containing => matches.push(containing.name)
+    )
+    expect(matches).toEqual(['first'])
   })
 })

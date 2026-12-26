@@ -1,5 +1,8 @@
 import { BibtexNameList } from '@shared/bibtex/bibtex-name.mts'
-import { generateBaseCitationKey, pickAvailableKey } from '@/features/bibtex/citation-key'
+import {
+  generateBaseCitationKey,
+  pickAvailableKey,
+} from '@/features/bibtex/citation-key'
 import type { BibtexEntry } from '@shared/bibtex/bibtex-entry.mts'
 import type { BibProjectedEntry } from './bib-entry-position'
 
@@ -47,7 +50,11 @@ export function generateAvailableCitationKey(
   existingKeys: readonly string[],
   sourceKey?: string
 ): string {
-  return pickAvailableKeyForEntry(generateCitationKey(entry), existingKeys, sourceKey)
+  return pickAvailableKeyForEntry(
+    generateCitationKey(entry),
+    existingKeys,
+    sourceKey
+  )
 }
 
 /** Display-only suggestion. The source key remains empty until explicitly edited. */
@@ -72,7 +79,10 @@ export function keyToCommitOnLeave(
   draft?: BibtexEntry
 ): string | null {
   const fields = sourceEntry.sourceFieldRanges
-  if (!fields || new Set(fields.map(field => field.name)).size !== fields.length) {
+  if (
+    !fields ||
+    new Set(fields.map(field => field.name)).size !== fields.length
+  ) {
     return null
   }
   const entry = sourceEntry.entry

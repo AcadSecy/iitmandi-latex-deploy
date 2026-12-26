@@ -1,4 +1,10 @@
-import { EditorSelection, EditorState, Extension, Range, StateField } from '@codemirror/state'
+import {
+  EditorSelection,
+  EditorState,
+  Extension,
+  Range,
+  StateField,
+} from '@codemirror/state'
 import {
   Decoration,
   DecorationSet,

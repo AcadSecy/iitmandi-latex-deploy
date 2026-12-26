@@ -23,7 +23,13 @@ describe('tooltipsReposition, context menu, and visualViewport helpers', functio
     for (const bad of [
       { offsetTop: 0, offsetLeft: 0, height: 0, width: 390, scale: 1 },
       { offsetTop: 0, offsetLeft: 0, height: 400, width: -10, scale: 1 },
-      { offsetTop: Number.NaN, offsetLeft: 0, height: 400, width: 390, scale: 1 },
+      {
+        offsetTop: Number.NaN,
+        offsetLeft: 0,
+        height: 400,
+        width: 390,
+        scale: 1,
+      },
     ]) {
       expect(clampTooltipSpace(scrollRect, 390, bad)).to.deep.equal({
         top: 88,
@@ -65,11 +71,13 @@ describe('tooltipsReposition, context menu, and visualViewport helpers', functio
     })
 
     // Editor scrolled entirely below visual viewport stays ordered (top <= bottom).
-    const outside = clampTooltipSpace(
-      { top: 700, bottom: 900 },
-      390,
-      { offsetTop: 0, offsetLeft: 0, height: 400, width: 390, scale: 1 }
-    )
+    const outside = clampTooltipSpace({ top: 700, bottom: 900 }, 390, {
+      offsetTop: 0,
+      offsetLeft: 0,
+      height: 400,
+      width: 390,
+      scale: 1,
+    })
     expect(outside.top).to.equal(700)
     expect(outside.bottom).to.equal(700)
   })
@@ -148,26 +156,48 @@ describe('tooltipsReposition, context menu, and visualViewport helpers', functio
     const originalVV = Object.getOwnPropertyDescriptor(window, 'visualViewport')
     const originalW = Object.getOwnPropertyDescriptor(window, 'innerWidth')
     const originalH = Object.getOwnPropertyDescriptor(window, 'innerHeight')
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 })
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 })
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      value: 360,
+    })
+    Object.defineProperty(window, 'innerHeight', {
+      configurable: true,
+      value: 800,
+    })
     Object.defineProperty(window, 'visualViewport', {
       configurable: true,
-      value: { offsetTop: 40, offsetLeft: 0, width: 360, height: 360, scale: 1 },
+      value: {
+        offsetTop: 40,
+        offsetLeft: 0,
+        width: 360,
+        height: 360,
+        scale: 1,
+      },
     })
     try {
       // Visual viewport is y=40..400; right-click near keyboard flips up inside bounds.
       expect(
-        computeContextMenuPosition({ x: 300, y: 380 }, { width: 180, height: 200 })
+        computeContextMenuPosition(
+          { x: 300, y: 380 },
+          { width: 180, height: 200 }
+        )
       ).to.deep.equal({ left: 180, top: 180 })
       // Menu taller than space above must not go negative or above offsetTop.
       expect(
-        computeContextMenuPosition({ x: -10, y: 120 }, { width: 180, height: 240 })
+        computeContextMenuPosition(
+          { x: -10, y: 120 },
+          { width: 180, height: 240 }
+        )
       ).to.deep.equal({ left: 0, top: 120 })
       expect(
-        computeContextMenuPosition({ x: 10, y: 100 }, { width: 420, height: 500 })
+        computeContextMenuPosition(
+          { x: 10, y: 100 },
+          { width: 420, height: 500 }
+        )
       ).to.deep.equal({ left: 0, top: 40 })
     } finally {
-      if (originalVV) Object.defineProperty(window, 'visualViewport', originalVV)
+      if (originalVV)
+        Object.defineProperty(window, 'visualViewport', originalVV)
       else delete (window as { visualViewport?: unknown }).visualViewport
       if (originalW) Object.defineProperty(window, 'innerWidth', originalW)
       if (originalH) Object.defineProperty(window, 'innerHeight', originalH)
@@ -210,8 +240,11 @@ describe('tooltipsReposition, context menu, and visualViewport helpers', functio
     try {
       const dispatchSpy = sinon.spy(view, 'dispatch')
       const focusedStub = sinon.stub(view, 'hasFocus').get(() => true)
+      const coordsStub = sinon
+        .stub(view, 'coordsAtPos')
+        .returns({ left: 0, right: 10, top: 700, bottom: 720 })
 
-      // Keyboard opens: height shrinks from 844 to 420.
+      // Keyboard opens: height shrinks from 844 to 420 and covers the visible caret.
       fakeVV.height = 420
       for (const cb of listeners.get('resize') ?? []) {
         cb(new Event('resize'))
@@ -243,12 +276,72 @@ describe('tooltipsReposition, context menu, and visualViewport helpers', functio
       for (const cb of listeners.get('scroll') ?? []) {
         cb(new Event('scroll'))
       }
+      // Height jitter reported via scroll must not trigger scrollIntoView.
+      fakeVV.height = 420
+      for (const cb of listeners.get('scroll') ?? []) {
+        cb(new Event('scroll'))
+      }
+      expect(dispatchSpy).to.have.been.calledOnce
+
+      // Tiny resize (e.g. scrollbar or toolbar jitter) must not force-scroll.
+      fakeVV.height = 844
+      for (const cb of listeners.get('resize') ?? []) {
+        cb(new Event('resize'))
+      }
+      fakeVV.height = 820
+      for (const cb of listeners.get('resize') ?? []) {
+        cb(new Event('resize'))
+      }
+      expect(dispatchSpy).to.have.been.calledOnce
+
+      // Shrink that leaves the caret visible above the keyboard must not force-scroll.
+      fakeVV.height = 844
+      for (const cb of listeners.get('resize') ?? []) {
+        cb(new Event('resize'))
+      }
+      coordsStub.returns({ left: 0, right: 10, top: 100, bottom: 120 })
+      fakeVV.height = 420
+      for (const cb of listeners.get('resize') ?? []) {
+        cb(new Event('resize'))
+      }
+      expect(dispatchSpy).to.have.been.calledOnce
+
+      // Shrink while caret is outside the previous viewport or unrendered must not yank focus view.
+      fakeVV.height = 844
+      for (const cb of listeners.get('resize') ?? []) {
+        cb(new Event('resize'))
+      }
+      coordsStub.returns({ left: 0, right: 10, top: 1200, bottom: 1220 })
+      fakeVV.height = 420
+      for (const cb of listeners.get('resize') ?? []) {
+        cb(new Event('resize'))
+      }
+      expect(dispatchSpy).to.have.been.calledOnce
+
+      fakeVV.height = 844
+      for (const cb of listeners.get('resize') ?? []) {
+        cb(new Event('resize'))
+      }
+      coordsStub.returns(null)
+      fakeVV.height = 420
+      for (const cb of listeners.get('resize') ?? []) {
+        cb(new Event('resize'))
+      }
+      expect(dispatchSpy).to.have.been.calledOnce
+
+      // Unfocused large shrink should not force-scroll.
+      coordsStub.returns({ left: 0, right: 10, top: 700, bottom: 720 })
+      fakeVV.height = 844
+      for (const cb of listeners.get('resize') ?? []) {
+        cb(new Event('resize'))
+      }
       focusedStub.get(() => false)
       fakeVV.height = 420
       for (const cb of listeners.get('resize') ?? []) {
         cb(new Event('resize'))
       }
       expect(dispatchSpy).to.have.been.calledOnce
+      coordsStub.restore()
 
       view.destroy()
       expect(listeners.get('resize')?.size ?? 0).to.equal(0)

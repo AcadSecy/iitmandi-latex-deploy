@@ -1,4 +1,9 @@
-import { Compartment, EditorSelection, EditorState, Extension } from '@codemirror/state'
+import {
+  Compartment,
+  EditorSelection,
+  EditorState,
+  Extension,
+} from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { ensureSyntaxTree } from '@codemirror/language'
 import { expect } from 'chai'

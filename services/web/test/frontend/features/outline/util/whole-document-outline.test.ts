@@ -149,7 +149,8 @@ describe('buildWholeDocumentOutline', function () {
     buildWholeDocumentOutline(fileSnapshot(files), 'main.tex', cache)
     expect(cache.has('chapters/conclusion.tex')).to.equal(true)
 
-    files['main.tex'] = '\\documentclass{book}\n\\begin{document}\n\\include{chapters/introduction}\n\\end{document}\n'
+    files['main.tex'] =
+      '\\documentclass{book}\n\\begin{document}\n\\include{chapters/introduction}\n\\end{document}\n'
     buildWholeDocumentOutline(fileSnapshot(files), 'main.tex', cache)
     expect(cache.has('chapters/conclusion.tex')).to.equal(false)
     expect(cache.has('chapters/introduction.tex')).to.equal(true)
@@ -217,10 +218,13 @@ describe('buildWholeDocumentOutline', function () {
       if (step === 20) {
         text = ''
       } else if (step === 21) {
-        text = '\\documentclass{article}\n\\begin{document}\n\\section{पुनः}\n\\end{document}\n'
+        text =
+          '\\documentclass{article}\n\\begin{document}\n\\section{पुनः}\n\\end{document}\n'
       } else {
         const from = Math.floor(nextRand() * (text.length + 1))
-        const delLen = Math.floor(nextRand() * Math.min(40, text.length - from + 1))
+        const delLen = Math.floor(
+          nextRand() * Math.min(40, text.length - from + 1)
+        )
         const insert = snippets[Math.floor(nextRand() * snippets.length)]
         text = text.slice(0, from) + insert + text.slice(from + delLen)
       }

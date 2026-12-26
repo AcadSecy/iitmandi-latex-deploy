@@ -36,8 +36,7 @@ export class GraphBuilder {
       const node = this.nodes.get(nodeId)
       if (
         node &&
-        (STATUS_PRIORITY[status] || 0) >
-          (STATUS_PRIORITY[node.status] || 0)
+        (STATUS_PRIORITY[status] || 0) > (STATUS_PRIORITY[node.status] || 0)
       ) {
         node.status = status
       }

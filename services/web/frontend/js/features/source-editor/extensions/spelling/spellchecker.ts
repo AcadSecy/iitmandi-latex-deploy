@@ -453,7 +453,8 @@ export function* getWordsFromLine(
           word = word.slice(1)
           from++
         }
-        if (!/\p{L}/u.test(word) || isSkipped(from, from + word.length)) continue
+        if (!/\p{L}/u.test(word) || isSkipped(from, from + word.length))
+          continue
         yield new Word({
           text: word,
           from,

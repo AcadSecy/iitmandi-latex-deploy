@@ -194,10 +194,9 @@ export const FileTreeSelectableProvider: FC<
     if (_.isEqual(selectedEntityIds, previousSelectedEntityIds)) {
       return
     }
-    const byId =
-      selectedEntityIds.size > 1 ? indexTreeById(fileTreeData) : null
+    const byId = selectedEntityIds.size > 1 ? indexTreeById(fileTreeData) : null
     const _selectedEntities = Array.from(selectedEntityIds)
-      .map(id => (byId ? byId.get(id) ?? null : findInTree(fileTreeData, id)))
+      .map(id => (byId ? (byId.get(id) ?? null) : findInTree(fileTreeData, id)))
       .filter(entity => entity !== null)
     onSelect(_selectedEntities)
     setSelectedEntities(_selectedEntities)

@@ -1,5 +1,12 @@
 /** Entry-type and optional-field pickers, independent of draft and save state. */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import type { RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BIBTEX_IDENTIFIER_REGEX } from '@shared/bibtex/bibtex-identifier.mts'
@@ -71,9 +78,13 @@ export function computeComboboxPosition(
   const minLeft = vp.left + COMBOBOX_EDGE_MARGIN
   const rightLimit = vp.right - COMBOBOX_EDGE_MARGIN
   const estimatedWidth = width ?? Math.min(280, maxWidth)
-  const left = Math.max(minLeft, Math.min(rect.left, rightLimit - estimatedWidth))
+  const left = Math.max(
+    minLeft,
+    Math.min(rect.left, rightLimit - estimatedWidth)
+  )
 
-  const spaceBelow = vp.bottom - rect.bottom - COMBOBOX_EDGE_MARGIN - COMBOBOX_GAP
+  const spaceBelow =
+    vp.bottom - rect.bottom - COMBOBOX_EDGE_MARGIN - COMBOBOX_GAP
   const spaceAbove = rect.top - vp.top - COMBOBOX_EDGE_MARGIN - COMBOBOX_GAP
   const expandUp = options.preferExpandUp
     ? spaceAbove >= COMBOBOX_MIN_HEIGHT || spaceAbove >= spaceBelow
@@ -84,12 +95,16 @@ export function computeComboboxPosition(
       COMBOBOX_EDGE_MARGIN,
       vp.layoutHeight - vp.bottom + COMBOBOX_EDGE_MARGIN
     )
-    const maxBottom = Math.max(minBottom, vp.layoutHeight - vp.top - COMBOBOX_EDGE_MARGIN)
+    const maxBottom = Math.max(
+      minBottom,
+      vp.layoutHeight - vp.top - COMBOBOX_EDGE_MARGIN
+    )
     const bottom = Math.max(
       minBottom,
       Math.min(maxBottom, vp.layoutHeight - rect.top + COMBOBOX_GAP)
     )
-    const availableAbove = vp.layoutHeight - bottom - vp.top - COMBOBOX_EDGE_MARGIN
+    const availableAbove =
+      vp.layoutHeight - bottom - vp.top - COMBOBOX_EDGE_MARGIN
     return {
       left,
       ...(width !== undefined && { width }),
@@ -121,7 +136,11 @@ function useTrackMenuPosition(
     if (!open) return
     const onScroll = (event: Event) => {
       // Scrolling the dropdown itself should not reposition its trigger.
-      if (event.target instanceof Node && menuRef?.current?.contains(event.target)) return
+      if (
+        event.target instanceof Node &&
+        menuRef?.current?.contains(event.target)
+      )
+        return
       updatePosition()
     }
     window.addEventListener('resize', updatePosition)
@@ -175,21 +194,29 @@ export function BibEntryTypeCombobox({
 
   useTrackMenuPosition(open, updatePosition, menuRef)
 
-  const select = useCallback((name: string) => {
-    const type = name.trim().toLowerCase()
-    if (!BIBTEX_IDENTIFIER_REGEX.test(type)) return
-    if (NON_BIBLIOGRAPHY_ENTRY_TYPES.has(type)) return
-    onSelect(type)
-    close()
-  }, [close, onSelect])
+  const select = useCallback(
+    (name: string) => {
+      const type = name.trim().toLowerCase()
+      if (!BIBTEX_IDENTIFIER_REGEX.test(type)) return
+      if (NON_BIBLIOGRAPHY_ENTRY_TYPES.has(type)) return
+      onSelect(type)
+      close()
+    },
+    [close, onSelect]
+  )
 
-  const canCreate = useCallback((name: string) => {
-    const type = name.trim().toLowerCase()
-    return BIBTEX_IDENTIFIER_REGEX.test(type) &&
-      !NON_BIBLIOGRAPHY_ENTRY_TYPES.has(type) &&
-      type !== currentType &&
-      !entryTypes.some(entryType => entryType.key === type)
-  }, [currentType, entryTypes])
+  const canCreate = useCallback(
+    (name: string) => {
+      const type = name.trim().toLowerCase()
+      return (
+        BIBTEX_IDENTIFIER_REGEX.test(type) &&
+        !NON_BIBLIOGRAPHY_ENTRY_TYPES.has(type) &&
+        type !== currentType &&
+        !entryTypes.some(entryType => entryType.key === type)
+      )
+    },
+    [currentType, entryTypes]
+  )
 
   return (
     <div
@@ -246,8 +273,14 @@ export function BibEntryTypeCombobox({
                 value: entryType.key,
                 label: entryType.label,
               })),
-              ...(currentType && !entryTypes.some(entryType => entryType.key === currentType)
-                ? [{ value: currentType, label: displayCustomType(currentType) }]
+              ...(currentType &&
+              !entryTypes.some(entryType => entryType.key === currentType)
+                ? [
+                    {
+                      value: currentType,
+                      label: displayCustomType(currentType),
+                    },
+                  ]
                 : []),
             ]}
             onChange={select}
@@ -286,7 +319,9 @@ export function BibAddFieldCombobox({
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  const [menuPosition, setMenuPosition] = useState<ComboboxMenuPosition | null>(null)
+  const [menuPosition, setMenuPosition] = useState<ComboboxMenuPosition | null>(
+    null
+  )
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const filterInputRef = useRef<HTMLInputElement>(null)
@@ -318,7 +353,9 @@ export function BibAddFieldCombobox({
       const name = input.trim()
       if (!BIBTEX_IDENTIFIER_REGEX.test(name)) return false
       const normalized = name.toLowerCase()
-      return !standardFieldSet.has(normalized) && !existingFieldSet.has(normalized)
+      return (
+        !standardFieldSet.has(normalized) && !existingFieldSet.has(normalized)
+      )
     },
     [existingFieldSet, standardFieldSet]
   )
@@ -328,7 +365,9 @@ export function BibAddFieldCombobox({
     if (!button) return
 
     setMenuPosition(
-      computeComboboxPosition(button.getBoundingClientRect(), { preferExpandUp: true })
+      computeComboboxPosition(button.getBoundingClientRect(), {
+        preferExpandUp: true,
+      })
     )
   }, [])
 
@@ -344,15 +383,18 @@ export function BibAddFieldCombobox({
 
   useTrackMenuPosition(open, updateMenuPosition, menuRef)
 
-  const handleSelect = useCallback((field: string) => {
-    if (!field) {
-      filterInputRef.current?.focus()
-      return
-    }
+  const handleSelect = useCallback(
+    (field: string) => {
+      if (!field) {
+        filterInputRef.current?.focus()
+        return
+      }
 
-    onSelect(field)
-    close()
-  }, [close, onSelect])
+      onSelect(field)
+      close()
+    },
+    [close, onSelect]
+  )
 
   return (
     <div
@@ -433,4 +475,3 @@ export function BibAddFieldCombobox({
     </div>
   )
 }
-

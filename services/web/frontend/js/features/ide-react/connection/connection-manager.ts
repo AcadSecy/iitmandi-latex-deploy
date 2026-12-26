@@ -204,12 +204,23 @@ export class ConnectionManager extends EventTarget {
     if (!this.state.inactiveDisconnect) this.ensureIsConnected()
   }
 
+  private reconnectOnReturn() {
+    this.userIsLeavingPage = false
+    if (this.state.inactiveDisconnect || this.state.forceDisconnected) return
+    // visibilitychange and pageshow can both fire on return; avoid scheduling
+    // a second reconnect countdown when an attempt just started.
+    if (
+      this.state.readyState === WebSocket.CONNECTING &&
+      this.hasReconnectedRecently(USER_ACTIVITY_RECONNECT_DELAY)
+    ) {
+      return
+    }
+    this.ensureIsConnected()
+  }
+
   private onVisibilityChange() {
     if (document.visibilityState === 'visible') {
-      this.userIsLeavingPage = false
-      if (!this.state.inactiveDisconnect && !this.state.forceDisconnected) {
-        this.ensureIsConnected()
-      }
+      this.reconnectOnReturn()
     }
   }
 
@@ -217,10 +228,7 @@ export class ConnectionManager extends EventTarget {
     // Only reconnect when restored from bfcache; initial loads emit pageshow
     // with persisted=false while the constructor's connection is still opening.
     if (!event.persisted) return
-    this.userIsLeavingPage = false
-    if (!this.state.inactiveDisconnect && !this.state.forceDisconnected) {
-      this.ensureIsConnected()
-    }
+    this.reconnectOnReturn()
   }
 
   private onConnectionRejected(err: any) {

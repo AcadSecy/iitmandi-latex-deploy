@@ -2,6 +2,7 @@ import { EditorView, repositionTooltips, ViewPlugin } from '@codemirror/view'
 
 const REPOSITION_EVENT = 'editor:repositionAllTooltips'
 const KEYBOARD_CURSOR_MARGIN_PX = 8
+const MIN_KEYBOARD_SHRINK_PX = 40
 const PINCH_ZOOM_THRESHOLD = 1.01
 
 type RectBounds = {
@@ -24,7 +25,7 @@ function getVisualViewport(
     viewport !== undefined
       ? viewport
       : typeof window !== 'undefined'
-        ? window.visualViewport ?? null
+        ? (window.visualViewport ?? null)
         : null
   if (
     !vv ||
@@ -102,42 +103,69 @@ export const tooltipsReposition = () => [
   ViewPlugin.define(view => {
     const listener = () => repositionTooltips(view)
     const vv = getVisualViewport()
-    let lastHeight = vv?.height ?? null
+    let lastHeight =
+      vv && (vv.scale ?? 1) <= PINCH_ZOOM_THRESHOLD ? vv.height : null
+    let lastTop =
+      vv && (vv.scale ?? 1) <= PINCH_ZOOM_THRESHOLD ? vv.offsetTop : null
 
-    const handleViewportChange = () => {
-      const current = getVisualViewport()
+    const handleViewportScroll = () => {
       repositionTooltips(view)
-      view.requestMeasure()
-      if (!current) {
-        return
-      }
-      const shrunk = lastHeight !== null && current.height < lastHeight
-      lastHeight = current.height
-      if (
-        shrunk &&
-        view.hasFocus &&
-        (current.scale ?? 1) <= PINCH_ZOOM_THRESHOLD
-      ) {
-        view.dispatch({
-          effects: EditorView.scrollIntoView(view.state.selection.main.head),
-        })
+      const current = getVisualViewport()
+      if (current && (current.scale ?? 1) <= PINCH_ZOOM_THRESHOLD) {
+        view.requestMeasure()
       }
     }
 
+    const handleViewportResize = () => {
+      const current = getVisualViewport()
+      repositionTooltips(view)
+      view.requestMeasure()
+      if (!current || (current.scale ?? 1) > PINCH_ZOOM_THRESHOLD) {
+        return
+      }
+      const prevHeight = lastHeight
+      const prevTop = lastTop
+      lastHeight = current.height
+      lastTop = current.offsetTop
+      if (
+        prevHeight === null ||
+        prevHeight - current.height < MIN_KEYBOARD_SHRINK_PX ||
+        !view.hasFocus
+      ) {
+        return
+      }
+      const head = view.state.selection.main.head
+      const coords = view.coordsAtPos(head)
+      if (!coords || prevTop === null) {
+        return
+      }
+      const wasVisible =
+        coords.bottom > prevTop && coords.top < prevTop + prevHeight
+      const nowCovered =
+        coords.bottom >
+        current.offsetTop + current.height - KEYBOARD_CURSOR_MARGIN_PX
+      if (!wasVisible || !nowCovered) {
+        return
+      }
+      view.dispatch({
+        effects: EditorView.scrollIntoView(head),
+      })
+    }
+
     window.addEventListener(REPOSITION_EVENT, listener)
-    window.visualViewport?.addEventListener('resize', handleViewportChange)
-    window.visualViewport?.addEventListener('scroll', handleViewportChange)
+    window.visualViewport?.addEventListener('resize', handleViewportResize)
+    window.visualViewport?.addEventListener('scroll', handleViewportScroll)
 
     return {
       destroy() {
         window.removeEventListener(REPOSITION_EVENT, listener)
         window.visualViewport?.removeEventListener(
           'resize',
-          handleViewportChange
+          handleViewportResize
         )
         window.visualViewport?.removeEventListener(
           'scroll',
-          handleViewportChange
+          handleViewportScroll
         )
       },
     }

@@ -418,6 +418,19 @@ describe('ConnectionManager', function () {
       document.dispatchEvent(new Event('visibilitychange'))
       expect(fakeSocket.connectSpy).to.have.been.calledOnce
 
+      // A paired bfcache pageshow firing right after visibilitychange does not
+      // schedule a second reconnect countdown while the first attempt is in flight.
+      const pairedPersisted = new Event('pageshow')
+      Object.defineProperty(pairedPersisted, 'persisted', { value: true })
+      window.dispatchEvent(pairedPersisted)
+      expect(manager.state.reconnectAt).to.equal(null)
+      clock.tick(20_000)
+      expect(fakeSocket.connectSpy).to.have.been.calledOnce
+
+      // A stale CONNECTING attempt (>5s old) still retries on visibilitychange.
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(fakeSocket.connectSpy).to.have.been.calledTwice
+
       // Non-persisted pageshow while disconnected does not reconnect; persisted bfcache restore does.
       window.dispatchEvent(new Event('beforeunload'))
       fakeSocket.trigger('disconnect')
