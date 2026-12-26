@@ -207,9 +207,7 @@ describe('<ProjectInspectionPanel /> accessibility', function () {
     expect(toggle.getAttribute('aria-expanded')).to.equal('false')
     expect(screen.queryByRole('button', { name: 'chapter.tex' })).to.equal(null)
 
-    fireEvent.click(
-      screen.getByRole('button', { name: /Expand.*main\.tex/i })
-    )
+    fireEvent.click(screen.getByRole('button', { name: /Expand.*main\.tex/i }))
     expect(screen.getByRole('button', { name: 'chapter.tex' })).to.not.equal(
       null
     )
@@ -229,14 +227,30 @@ describe('<ProjectInspectionPanel /> accessibility', function () {
       return vars
     }
 
-    const lightBlock = scss.match(/\.project-inspection-panel\s*\{([\s\S]*?)background-color:/)?.[1] || ''
-    const darkBlock = scss.match(/\[data-theme='default'\]\s*\.project-inspection-panel\s*\{([\s\S]*?)\}/)?.[1] || ''
+    const lightBlock =
+      scss.match(
+        /\.project-inspection-panel\s*\{([\s\S]*?)background-color:/
+      )?.[1] || ''
+    const darkBlock =
+      scss.match(
+        /\[data-theme='default'\]\s*\.project-inspection-panel\s*\{([\s\S]*?)\}/
+      )?.[1] || ''
 
     const lightVars = readStatusVars(lightBlock)
     const darkVars = readStatusVars(darkBlock)
 
-    expect(Object.keys(lightVars)).to.have.members(['missing', 'unused', 'duplicate', 'circular'])
-    expect(Object.keys(darkVars)).to.have.members(['missing', 'unused', 'duplicate', 'circular'])
+    expect(Object.keys(lightVars)).to.have.members([
+      'missing',
+      'unused',
+      'duplicate',
+      'circular',
+    ])
+    expect(Object.keys(darkVars)).to.have.members([
+      'missing',
+      'unused',
+      'duplicate',
+      'circular',
+    ])
 
     for (const [name, fg] of Object.entries(lightVars)) {
       expect(
@@ -258,7 +272,18 @@ describe('<ProjectInspectionPanel /> accessibility', function () {
         `dark ${name} on hover`
       ).to.be.at.least(4.5)
     }
-    expect(scss).to.match(/\.project-inspection-tree-toggle,[\s\S]*?:focus\s*\{/)
+    expect(scss).to.match(
+      /\.project-inspection-tree-toggle,[\s\S]*?:focus\s*\{/
+    )
+    const toggleBlock =
+      scss.match(/\.project-inspection-tree-toggle\s*\{([\s\S]*?)\}/)?.[1] || ''
+    const minWidth = Number(toggleBlock.match(/min-width:\s*(\d+)px/)?.[1])
+    const minHeight = Number(toggleBlock.match(/min-height:\s*(\d+)px/)?.[1])
+    expect(minWidth).to.be.at.least(24)
+    expect(minHeight).to.be.at.least(24)
+    expect(scss).to.match(
+      /grid-template-columns:\s*minmax\(24px,\s*1\.5rem\)\s+20px\s+minmax\(0,\s*1fr\);/
+    )
   })
 
   it('handles deeply nested, Hindi, long, circular, and empty graphs without nested summary buttons', async function () {
@@ -268,10 +293,34 @@ describe('<ProjectInspectionPanel /> accessibility', function () {
       graph: {
         roots: ['node-main'],
         nodes: [
-          { id: 'node-main', kind: 'document', label: 'main.tex', path: 'main.tex', status: 'normal' },
-          { id: 'node-hindi', kind: 'document', label: 'शोध/अध्याय-१.tex', path: 'शोध/अध्याय-१.tex', status: 'unused' },
-          { id: 'node-long', kind: 'document', label: longName, path: longName, status: 'duplicate' },
-          { id: 'node-cycle', kind: 'document', label: 'cycle.tex', path: 'cycle.tex', status: 'circular' },
+          {
+            id: 'node-main',
+            kind: 'document',
+            label: 'main.tex',
+            path: 'main.tex',
+            status: 'normal',
+          },
+          {
+            id: 'node-hindi',
+            kind: 'document',
+            label: 'शोध/अध्याय-१.tex',
+            path: 'शोध/अध्याय-१.tex',
+            status: 'unused',
+          },
+          {
+            id: 'node-long',
+            kind: 'document',
+            label: longName,
+            path: longName,
+            status: 'duplicate',
+          },
+          {
+            id: 'node-cycle',
+            kind: 'document',
+            label: 'cycle.tex',
+            path: 'cycle.tex',
+            status: 'circular',
+          },
         ],
         edges: [
           { id: 'e1', kind: 'include', from: 'node-main', to: 'node-hindi' },
@@ -286,12 +335,31 @@ describe('<ProjectInspectionPanel /> accessibility', function () {
     fetchMock.post('/project/proj-2/project-inspection/analyze', complexResult)
 
     const { container } = render(
-      <ProjectContext.Provider value={{ projectId: 'proj-2', project: { _id: 'proj-2', rootDocId: 'doc-main' } } as any}>
+      <ProjectContext.Provider
+        value={
+          {
+            projectId: 'proj-2',
+            project: { _id: 'proj-2', rootDocId: 'doc-main' },
+          } as any
+        }
+      >
         <RailProvider>
-          <FileTreeDataContext.Provider value={{ docs: [{ path: 'main.tex', doc: { id: 'doc-main' } }] } as any}>
-            <FileTreePathContext.Provider value={{ findEntityByPath: () => null } as any}>
+          <FileTreeDataContext.Provider
+            value={
+              { docs: [{ path: 'main.tex', doc: { id: 'doc-main' } }] } as any
+            }
+          >
+            <FileTreePathContext.Provider
+              value={{ findEntityByPath: () => null } as any}
+            >
               <EditorManagerContext.Provider
-                value={{ openDocs: { awaitBufferedOps: sinon.stub().resolves() }, openDocWithId: sinon.stub().resolves(), openFileWithId: sinon.stub() } as any}
+                value={
+                  {
+                    openDocs: { awaitBufferedOps: sinon.stub().resolves() },
+                    openDocWithId: sinon.stub().resolves(),
+                    openFileWithId: sinon.stub(),
+                  } as any
+                }
               >
                 <ProjectInspectionPanel />
               </EditorManagerContext.Provider>
@@ -305,9 +373,13 @@ describe('<ProjectInspectionPanel /> accessibility', function () {
     await screen.findByRole('button', { name: 'शोध/अध्याय-१.tex' })
     expect(container.querySelectorAll('summary button')).to.have.length(0)
 
-    const hindiToggle = screen.getByRole('button', { name: 'Expand शोध/अध्याय-१.tex' })
+    const hindiToggle = screen.getByRole('button', {
+      name: 'Expand शोध/अध्याय-१.tex',
+    })
     fireEvent.click(hindiToggle)
-    const longToggle = await screen.findByRole('button', { name: `Expand ${longName}` })
+    const longToggle = await screen.findByRole('button', {
+      name: `Expand ${longName}`,
+    })
     fireEvent.click(longToggle)
     await screen.findByRole('button', { name: 'cycle.tex' })
     expect(container.querySelectorAll('summary button')).to.have.length(0)

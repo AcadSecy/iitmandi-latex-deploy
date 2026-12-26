@@ -121,9 +121,7 @@ See \ref{tab:example-data}.`
     )
 
     const figure = result.graph.nodes.find(
-      node =>
-        node.kind === 'figure' &&
-        node.label === 'fig:example-diagram'
+      node => node.kind === 'figure' && node.label === 'fig:example-diagram'
     )
     const image = result.graph.nodes.find(
       node =>
@@ -131,19 +129,14 @@ See \ref{tab:example-data}.`
         node.label === 'assets/example-diagram.png'
     )
     const table = result.graph.nodes.find(
-      node =>
-        node.kind === 'table' &&
-        node.label === 'tab:example-data'
+      node => node.kind === 'table' && node.label === 'tab:example-data'
     )
     const label = result.graph.nodes.find(
-      node =>
-        node.kind === 'label' &&
-        node.label === 'tab:example-data'
+      node => node.kind === 'label' && node.label === 'tab:example-data'
     )
     const reference = result.graph.nodes.find(
       node =>
-        node.kind === 'reference' &&
-        node.label === 'sections/example.tex:11'
+        node.kind === 'reference' && node.label === 'sections/example.tex:11'
     )
 
     expect(figure).toMatchObject({
@@ -224,8 +217,7 @@ Third \cite{sample2026reference} and \cite{sample2026reference}.`
     const occurrences = result.graph.nodes
       .filter(
         node =>
-          node.kind === 'citation-occurrence' &&
-          node.parentId === groups[0].id
+          node.kind === 'citation-occurrence' && node.parentId === groups[0].id
       )
       .sort((left, right) => left.location.from - right.location.from)
     expect(occurrences.map(node => node.label)).toEqual([
@@ -272,8 +264,9 @@ Third \cite{sample2026reference} and \cite{sample2026reference}.`
       'file:b.tex',
     ])
     expect(
-      groups.map(group =>
-        result.graph.nodes.filter(node => node.parentId === group.id).length
+      groups.map(
+        group =>
+          result.graph.nodes.filter(node => node.parentId === group.id).length
       )
     ).toEqual([1, 1])
   })
@@ -378,11 +371,7 @@ Third \cite{sample2026reference} and \cite{sample2026reference}.`
       snapshot({
         entryPointIds: ['main'],
         documents: [
-          document(
-            'main',
-            'main.tex',
-            String.raw`\bibliography{references}`
-          ),
+          document('main', 'main.tex', String.raw`\bibliography{references}`),
           document(
             'bib',
             'references.bib',
@@ -572,7 +561,9 @@ content
         to: 'file:projectreport.cls',
       })
     )
-    expect(settingsCommand).toMatchObject({ parentId: 'file:projectreport.cls' })
+    expect(settingsCommand).toMatchObject({
+      parentId: 'file:projectreport.cls',
+    })
     expect(result.graph.edges).toContainEqual(
       expect.objectContaining({
         kind: 'include',
@@ -676,8 +667,7 @@ content
     expect(
       result.graph.nodes.some(
         node =>
-          node.kind === 'include' &&
-          ['local', 'required'].includes(node.label)
+          node.kind === 'include' && ['local', 'required'].includes(node.label)
       )
     ).toBe(false)
     expect(result.overview.fileCount).toBe(1)
@@ -776,9 +766,7 @@ content
     const result = analyzeProject(
       snapshot({
         entryPointIds: ['main'],
-        documents: [
-          document('main', 'main.tex', String.raw`\input{main}`),
-        ],
+        documents: [document('main', 'main.tex', String.raw`\input{main}`)],
       })
     )
 
@@ -932,11 +920,7 @@ content
       snapshot({
         entryPointIds: ['main'],
         documents: [
-          document(
-            'main',
-            'main.tex',
-            String.raw`\bibliography{references}`
-          ),
+          document('main', 'main.tex', String.raw`\bibliography{references}`),
           document(
             'bib',
             'references.bib',
@@ -951,7 +935,9 @@ content
       item => item.type === 'duplicate-bibliography-title'
     )
     expect(issues).toHaveLength(1)
-    expect(issues[0].title).toBe('inspection_issue_duplicate_bibliography_title')
+    expect(issues[0].title).toBe(
+      'inspection_issue_duplicate_bibliography_title'
+    )
     expect(issues[0].target).toBe('A Sample Document')
     expect(issues[0].locations).toEqual([
       expect.objectContaining({
@@ -973,11 +959,7 @@ content
       snapshot({
         entryPointIds: ['main'],
         documents: [
-          document(
-            'main',
-            'main.tex',
-            String.raw`\bibliography{references}`
-          ),
+          document('main', 'main.tex', String.raw`\bibliography{references}`),
           document(
             'bib',
             'references.bib',
@@ -999,11 +981,7 @@ content
       snapshot({
         entryPointIds: ['main'],
         documents: [
-          document(
-            'main',
-            'main.tex',
-            String.raw`\bibliography{references}`
-          ),
+          document('main', 'main.tex', String.raw`\bibliography{references}`),
           document(
             'bib',
             'references.bib',
@@ -1044,11 +1022,7 @@ content
 \end{figure}
 \ref{fig:plot}`
           ),
-          document(
-            'other',
-            'other.tex',
-            String.raw`\includegraphics{plot}`
-          ),
+          document('other', 'other.tex', String.raw`\includegraphics{plot}`),
         ],
         files: [{ id: 'plot', path: 'images/plot.png' }],
       })
@@ -1064,9 +1038,7 @@ content
     expect(missingFigures[0].entryPoints).toEqual(['other'])
     expect(issueTypes(result)).not.toContain('unreferenced-figure')
     expect(
-      result.graph.nodes.find(node =>
-        node.id.startsWith('figure-file:ch1:')
-      )
+      result.graph.nodes.find(node => node.id.startsWith('figure-file:ch1:'))
     ).toMatchObject({ path: 'images/plot.png', entityId: 'plot' })
   })
 
@@ -1176,8 +1148,7 @@ k2}.
     ).toEqual([['duplicate-figure-caption', 'Cap 1']])
     const k1Citation = result.graph.nodes.find(
       node =>
-        node.kind === 'citation-occurrence' &&
-        node.parentId.endsWith(':k1')
+        node.kind === 'citation-occurrence' && node.parentId.endsWith(':k1')
     )
     expect(k1Citation.location.column).toBe(47)
   })
@@ -1328,6 +1299,155 @@ See \textbf{\cites{a}{b}}, \parencites[p.~1]{a}[p.~2]{c} and trailing {notakey}.
       ['missing-figure', 'figure.png'],
       ['unreferenced-figure', 'figure.png.pdf'],
       ['unused-bibliography-entry', 'a'],
+    ])
+  })
+
+  it('guards macro-wrapped unknown commands parsed as DefinitionFragmentUnknownCommand', function () {
+    const result = analyzeProject(
+      snapshot({
+        entryPointIds: ['main'],
+        documents: [
+          document(
+            'main',
+            'main.tex',
+            String.raw`\newcommand{\wrapPkg}{\RequirePackage{local}}
+\newcommand{\wrapCls}{\LoadClass{localcls}}
+\newcommand{\wrapBib}{\addbibresource{refs.bib}}
+\newcommand{\wrapPath}{\graphicspath{{figs/}}}
+\newcommand{\wrapHref}{\hyperref[sec:missing]{go}}
+\newcommand{\wrapItem}{\bibitem{ghost} Ghost}
+\def\defPkg{\RequirePackage{other}}
+\newenvironment{wrapEnv}{\graphicspath{{more/}}}{\bibitem{envghost}}`
+          ),
+          document('local', 'local.sty', 'local'),
+          document('other', 'other.sty', 'other'),
+          document('cls', 'localcls.cls', 'class'),
+          document('bib', 'refs.bib', '@article{a, title={A}}'),
+        ],
+        files: [{ id: 'fig', path: 'figs/plot.png' }],
+      })
+    )
+
+    expect(
+      result.graph.nodes.some(
+        node => node.kind === 'include' && node.label === 'localcls'
+      )
+    ).toBe(false)
+    expect(
+      result.graph.nodes.some(
+        node => node.kind === 'bibliography' && node.label === 'refs.bib'
+      )
+    ).toBe(false)
+    expect(
+      result.graph.nodes.some(
+        node => node.kind === 'reference' && node.label === 'sec:missing'
+      )
+    ).toBe(false)
+    expect(
+      result.graph.nodes.some(
+        node => node.kind === 'bibliography-entry' && node.label === 'ghost'
+      )
+    ).toBe(false)
+    expect(issueTypes(result)).not.toContain('missing-reference')
+    expect(issueTypes(result)).not.toContain('unused-bibliography-entry')
+    expect(result.coverage.dynamicReferences.map(item => item.kind)).toEqual(
+      expect.arrayContaining([
+        'package',
+        'addbibresource',
+        'graphicspath',
+        'reference',
+        'bibliography-entry',
+      ])
+    )
+  })
+
+  it('resolves child graphicspath relative to the root document directory', function () {
+    const result = analyzeProject(
+      snapshot({
+        entryPointIds: ['main'],
+        documents: [
+          document('main', 'main.tex', String.raw`\input{chapters/ch1}`),
+          document(
+            'ch1',
+            'chapters/ch1.tex',
+            String.raw`\graphicspath{{figs/}}
+\includegraphics{plot}`
+          ),
+        ],
+        files: [{ id: 'plot', path: 'chapters/figs/plot.png' }],
+      })
+    )
+
+    expect(
+      Object.values(result.issues.byId).map(issue => [issue.type, issue.target])
+    ).toEqual([
+      ['missing-figure', 'plot'],
+      ['unreferenced-figure', 'chapters/figs/plot.png'],
+    ])
+  })
+
+  it('does not flag helper files included by a local style file as unused', function () {
+    const result = analyzeProject(
+      snapshot({
+        entryPointIds: ['main'],
+        documents: [
+          document('main', 'main.tex', String.raw`\usepackage{local}`),
+          document('local', 'local.sty', String.raw`\input{helper}`),
+          document(
+            'helper',
+            'helper.tex',
+            String.raw`\input{subhelper}
+\RequirePackage{subpkg}`
+          ),
+          document('subhelper', 'subhelper.def', 'helper def'),
+          document('subpkg', 'subpkg.sty', 'sub package'),
+          document('unused', 'unused.tex', 'unused'),
+        ],
+      })
+    )
+
+    expect(
+      Object.values(result.issues.byId)
+        .filter(issue => issue.type === 'possibly-unused-file')
+        .map(issue => issue.target)
+    ).toEqual(['unused.tex'])
+    expect(result.overview.fileCount).toBe(1)
+  })
+
+  it('handles nested macros, Hindi graphicspath roots, and cyclic style helpers', function () {
+    const result = analyzeProject(
+      snapshot({
+        entryPointIds: ['main'],
+        documents: [
+          document(
+            'main',
+            'शोध/main.tex',
+            String.raw`\usepackage{शैली}
+\input{अध्याय/one}
+\newcommand{\outer}{\newcommand{\inner}{\RequirePackage{ghost}}}
+\renewcommand{\wrap}[1]{\addbibresource{#1}}
+\renewenvironment{env}{\LoadClass{ghostcls}}{\hyperref[sec:ghost]{x}}`
+          ),
+          document(
+            'ch1',
+            'शोध/अध्याय/one.tex',
+            String.raw`\graphicspath{{चित्र/}}
+\includegraphics{plot}`
+          ),
+          document('sty', 'शोध/शैली.sty', String.raw`\input{सहायक}`),
+          document('helper', 'शोध/सहायक.tex', String.raw`\input{शैली}`),
+          document('cls', 'ghostcls.cls', 'class'),
+        ],
+        files: [{ id: 'child-plot', path: 'शोध/अध्याय/चित्र/plot.png' }],
+      })
+    )
+
+    expect(
+      Object.values(result.issues.byId).map(issue => [issue.type, issue.target])
+    ).toEqual([
+      ['missing-figure', 'plot'],
+      ['possibly-unused-file', 'ghostcls.cls'],
+      ['unreferenced-figure', 'शोध/अध्याय/चित्र/plot.png'],
     ])
   })
 })

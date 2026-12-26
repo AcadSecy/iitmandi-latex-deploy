@@ -24,6 +24,7 @@ describe('StorageQuotaController', function () {
         serverLowOnSpace: false,
       }),
       addToUsage: sinon.stub().resolves(),
+      subtractFromUsage: sinon.stub().resolves(),
       getProjectBytes: sinon.stub().resolves(10 * MB),
     }
     ctx.ProjectGetter = {
@@ -346,6 +347,118 @@ describe('StorageQuotaController', function () {
         true
       )
       expect(JSON.parse(ctx.res.body)).to.deep.equal({ projects })
+    })
+  })
+
+  describe('base64 and missing content-length uploads', function () {
+    it('defers quota check for base64-encoded uploads instead of refusing on the larger wire size', async function (ctx) {
+      ctx.req.headers['x-overleaf-upload-encoding'] = 'base64'
+      ctx.req.headers['content-length'] = String(Math.ceil(6.7 * MB))
+      ctx.StorageQuota.getStatus.resolves({
+        usedBytes: 494.5 * MB,
+        quotaBytes: 500 * MB,
+        limitBytes: 500 * MB,
+      })
+      await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
+      expect(ctx.next.calledOnce).to.equal(true)
+      expect(ctx.StorageQuota.addToUsage.called).to.equal(false)
+      expect(await ctx.req.refuseUploadOf(5 * MB)).to.equal(null)
+      expect(
+        ctx.StorageQuota.addToUsage.calledWith('owner-1', 5 * MB)
+      ).to.equal(true)
+      // one-shot: calling again does not double-count
+      expect(await ctx.req.refuseUploadOf(5 * MB)).to.equal(null)
+      expect(ctx.StorageQuota.addToUsage.callCount).to.equal(1)
+    })
+
+    it('defers quota check when Content-Length is missing instead of bypassing on size 0', async function (ctx) {
+      delete ctx.req.headers['content-length']
+      ctx.StorageQuota.getStatus.resolves({
+        usedBytes: 495 * MB,
+        quotaBytes: 500 * MB,
+        limitBytes: 500 * MB,
+      })
+      await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
+      expect(ctx.next.calledOnce).to.equal(true)
+      expect(await ctx.req.refuseUploadOf(10 * MB)).to.deep.equal({
+        success: false,
+        error: 'storage-quota-exceeded',
+      })
+      expect(ctx.StorageQuota.addToUsage.called).to.equal(false)
+    })
+
+    it('defers quota check when Transfer-Encoding is chunked even if Content-Length is present', async function (ctx) {
+      ctx.req.headers['transfer-encoding'] = 'chunked'
+      ctx.req.headers['content-length'] = '10'
+      ctx.StorageQuota.getStatus.resolves({
+        usedBytes: 495 * MB,
+        quotaBytes: 500 * MB,
+        limitBytes: 500 * MB,
+      })
+      await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
+      expect(ctx.next.calledOnce).to.equal(true)
+      expect(await ctx.req.refuseUploadOf(10 * MB)).to.deep.equal({
+        success: false,
+        error: 'storage-quota-exceeded',
+      })
+      expect(ctx.StorageQuota.addToUsage.called).to.equal(false)
+    })
+
+    it('exposes releaseQuota on upload and clone requests and releases once', async function (ctx) {
+      await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
+      expect(ctx.req.quotaChargedBytes).to.equal(MB)
+      await ctx.req.releaseQuota()
+      await ctx.req.releaseQuota()
+      expect(
+        ctx.StorageQuota.subtractFromUsage.calledOnceWithExactly('owner-1', MB)
+      ).to.equal(true)
+
+      ctx.StorageQuota.subtractFromUsage.resetHistory()
+      await ctx.Controller.checkClone(ctx.req, ctx.res, ctx.next)
+      await ctx.req.releaseQuota()
+      expect(
+        ctx.StorageQuota.subtractFromUsage.calledOnceWithExactly(
+          'user-1',
+          10 * MB
+        )
+      ).to.equal(true)
+    })
+
+    it('allows exactly at the limit and refuses 1 byte over', async function (ctx) {
+      ctx.StorageQuota.getStatus.resolves({
+        usedBytes: 499 * MB,
+        quotaBytes: 500 * MB,
+        limitBytes: 500 * MB,
+      })
+      ctx.req.headers['content-length'] = String(MB)
+      await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
+      expect(ctx.next.calledOnce).to.equal(true)
+
+      ctx.next.resetHistory()
+      ctx.req.headers['content-length'] = String(MB + 1)
+      await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
+      expect(ctx.next.called).to.equal(false)
+      expect(ctx.res.statusCode).to.equal(422)
+    })
+
+    it('defers malformed, fractional, scientific, zero, array, and unsafe Content-Length values', async function (ctx) {
+      for (const bad of [
+        '0',
+        '-5',
+        '123.9',
+        '1e5',
+        '999999999999999999999999',
+        ['10', '20'],
+      ]) {
+        ctx.next.resetHistory()
+        delete ctx.req.refuseUploadOf
+        ctx.StorageQuota.addToUsage.resetHistory()
+        ctx.req.headers['content-length'] = bad
+        await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
+        expect(ctx.next.calledOnce).to.equal(true)
+        expect(typeof ctx.req.refuseUploadOf).to.equal('function')
+        expect(ctx.StorageQuota.addToUsage.called).to.equal(false)
+      }
     })
   })
 })

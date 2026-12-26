@@ -62,6 +62,8 @@ class UnsupportedFileTypeError extends BackwardCompatibleError {}
 
 class FileTooLargeError extends BackwardCompatibleError {}
 
+class StorageQuotaExceededError extends BackwardCompatibleError {}
+
 class DocumentConversionError extends OError {}
 
 class UnsupportedExportRecordsError extends BackwardCompatibleError {}
@@ -464,4 +466,5 @@ module.exports = {
   FoundConnectedClientsError,
   ConcurrentLoadingOfDocsDetectedError,
   DomainAlreadyExistsError,
+  StorageQuotaExceededError,
 }

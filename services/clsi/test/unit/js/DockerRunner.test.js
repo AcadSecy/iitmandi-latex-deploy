@@ -1769,6 +1769,109 @@ describe('DockerRunner', () => {
         expect(ctx.container.unpause).not.to.have.been.called
         expect(ctx.container.kill).to.have.been.calledOnce
       })
+
+      it('does not arm a paused timer or stop the next compile when suspend finishes after exit', async ctx => {
+        let finishPause
+        ctx.Settings.clsi.docker.maxPausedTime = 20
+        ctx.container.pause = sinon.stub().callsFake(callback => {
+          finishPause = callback
+        })
+        const first = ctx.waitForContainer(60_000)
+        const suspending = ctx.DockerRunner.promises
+          .suspend(ctx.containerId)
+          .catch(error => error)
+        ctx.containerExits()
+        await first
+        // next compile reuses the same container name
+        const second = ctx.waitForContainer(60_000)
+        finishPause()
+        expect((await suspending)?.name).to.equal('NotFoundError')
+        await new Promise(resolve => setTimeout(resolve, 60))
+        expect(ctx.container.kill).not.to.have.been.called
+        ctx.containerExits()
+        await second
+      })
+
+      it('serializes suspend while resume is in flight', async ctx => {
+        let finishUnpause
+        ctx.container.unpause = sinon.stub().yields()
+        ctx.container.unpause.onFirstCall().callsFake(callback => {
+          finishUnpause = callback
+        })
+        const waiting = ctx.waitForContainer(60_000)
+        await ctx.DockerRunner.promises.suspend(ctx.containerId)
+        const resuming = ctx.DockerRunner.promises.resume(ctx.containerId)
+        const suspending = ctx.DockerRunner.promises.suspend(ctx.containerId)
+        await new Promise(resolve => setTimeout(resolve, 10))
+        expect(ctx.container.pause.callCount).to.equal(1)
+        finishUnpause()
+        await Promise.all([resuming, suspending])
+        expect(ctx.container.pause.callCount).to.equal(2)
+        await ctx.DockerRunner.promises.kill(ctx.containerId)
+        await waiting
+      })
+
+      it('serializes resume while suspend is in flight', async ctx => {
+        let finishPause
+        ctx.container.pause = sinon.stub().callsFake(callback => {
+          finishPause = callback
+        })
+        const waiting = ctx.waitForContainer(60_000)
+        const suspending = ctx.DockerRunner.promises.suspend(ctx.containerId)
+        const resuming = ctx.DockerRunner.promises.resume(ctx.containerId)
+        await new Promise(resolve => setTimeout(resolve, 10))
+        expect(ctx.container.unpause.callCount).to.equal(0)
+        finishPause()
+        await Promise.all([suspending, resuming])
+        expect(ctx.container.unpause.callCount).to.equal(1)
+        await ctx.DockerRunner.promises.kill(ctx.containerId)
+        await waiting
+      })
+
+      it('killNow waits for an in-flight suspend and unpauses before killing', async ctx => {
+        let finishPause
+        ctx.container.pause = sinon.stub().callsFake(callback => {
+          finishPause = callback
+        })
+        const waiting = ctx.waitForContainer(60_000)
+        const suspending = ctx.DockerRunner.promises.suspend(ctx.containerId)
+        const killing = new Promise((resolve, reject) =>
+          ctx.DockerRunner.killNow(ctx.containerId, err =>
+            err ? reject(err) : resolve()
+          )
+        )
+        await new Promise(resolve => setTimeout(resolve, 10))
+        expect(ctx.container.kill).not.to.have.been.called
+        finishPause()
+        await Promise.all([suspending, killing])
+        await waiting
+        expect(ctx.container.unpause).to.have.been.calledOnce
+        expect(ctx.container.kill).to.have.been.calledOnce
+        expect(ctx.container.unpause.calledBefore(ctx.container.kill)).to.equal(
+          true
+        )
+      })
+
+      it('does not extend remaining time when the clock jumps backward before suspend', async ctx => {
+        const realNow = Date.now
+        let now = realNow()
+        const clock = sinon.stub(Date, 'now').callsFake(() => now)
+        try {
+          const waiting = ctx.waitForContainer(50)
+          now -= 500
+          await ctx.DockerRunner.promises.suspend(ctx.containerId)
+          await ctx.DockerRunner.promises.resume(ctx.containerId)
+          const [error] = await Promise.race([
+            waiting,
+            new Promise(resolve =>
+              setTimeout(() => resolve([{ timedout: false }]), 150)
+            ),
+          ])
+          expect(error.timedout).to.equal(true)
+        } finally {
+          clock.restore()
+        }
+      })
     })
   })
 

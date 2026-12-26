@@ -1061,4 +1061,209 @@ describe('ProjectUploadController', function () {
       })
     })
   })
+
+  describe('storage quota handling', function () {
+    it('uploadFile refuses via req.refuseUploadOf with the decoded file size and unlinks the file', async function (ctx) {
+      ctx.req.params = { Project_id: '507f191e810c19729de860ea' }
+      ctx.req.query = { folder_id: '507f191e810c19729de860eb' }
+      ctx.req.body = { name: 'figure.pdf' }
+      ctx.req.file = { ...uploadedFile('/tmp/figure.pdf'), size: 4096 }
+      ctx.req.refuseUploadOf = sinon
+        .stub()
+        .resolves({ success: false, error: 'storage-quota-exceeded' })
+      ctx.fsPromises.unlink = sinon.stub().resolves()
+      ctx.FileSystemImportManager.addEntity = sinon.stub()
+
+      await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+
+      expect(ctx.req.refuseUploadOf.calledOnceWithExactly(4096)).to.equal(true)
+      expect(ctx.res.statusCode).to.equal(422)
+      expect(JSON.parse(ctx.res.body)).to.deep.equal({
+        success: false,
+        error: 'storage-quota-exceeded',
+      })
+      expect(ctx.fsPromises.unlink.calledWith('/tmp/figure.pdf')).to.equal(true)
+      expect(ctx.FileSystemImportManager.addEntity.called).to.equal(false)
+    })
+
+    it('uploadFile releases charged quota when addEntity fails', async function (ctx) {
+      let released = false
+      let releasedBeforeResponse = false
+      ctx.req.params = { Project_id: '507f191e810c19729de860ea' }
+      ctx.req.query = { folder_id: '507f191e810c19729de860eb' }
+      ctx.req.body = { name: 'figure.pdf' }
+      ctx.req.file = uploadedFile('/tmp/figure.pdf')
+      ctx.req.releaseQuota = sinon.stub().callsFake(async () => {
+        await Promise.resolve()
+        released = true
+      })
+      ctx.fs.unlink = sinon.stub()
+      ctx.FileSystemImportManager.addEntity = sinon
+        .stub()
+        .callsArgWith(6, new Error('duplicate'))
+      const done = new Promise(resolve => {
+        ctx.res.json = () => {
+          releasedBeforeResponse = released
+          resolve()
+        }
+      })
+
+      await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+      await done
+
+      expect(ctx.req.releaseQuota.calledOnce).to.equal(true)
+      expect(releasedBeforeResponse).to.equal(true)
+    })
+
+    it('importDocument returns 422 when quota is exceeded on extracted project', async function (ctx) {
+      const Errors = (
+        await import('../../../../app/src/Features/Errors/Errors.js')
+      ).default
+      ctx.req.query = { type: 'docx' }
+      ctx.req.body = { name: 'Paper.docx' }
+      ctx.req.file = uploadedFile('/tmp/paper.docx')
+      ctx.fsPromises.unlink = sinon.stub().resolves()
+      ctx.DocumentConversionManager.promises.convertDocumentToLaTeXZipArchive =
+        sinon.stub().resolves('/tmp/paper.zip')
+      ctx.ProjectUploadManager.promises.createProjectFromZipArchive = sinon
+        .stub()
+        .rejects(new Errors.StorageQuotaExceededError())
+
+      await ctx.ProjectUploadController.importDocument(ctx.req, ctx.res)
+
+      expect(ctx.res.statusCode).to.equal(422)
+      expect(JSON.parse(ctx.res.body)).to.deep.equal({
+        success: false,
+        error: 'storage_quota_exceeded',
+      })
+      expect(ctx.fsPromises.unlink.calledWith('/tmp/paper.zip')).to.equal(true)
+      expect(ctx.fsPromises.unlink.calledWith('/tmp/paper.docx')).to.equal(true)
+    })
+
+    it('uploadProject preserves keepName alongside alreadyChargedBytes when quota is active', async function (ctx) {
+      ctx.req.body = { name: 'Overleaf.zip', keepName: 'true' }
+      ctx.req.file = uploadedFile('/tmp/overleaf.zip')
+      ctx.req.quotaChargedBytes = 2048
+      ctx.req.releaseQuota = sinon.stub().resolves()
+      ctx.fs.unlink = sinon.stub()
+      ctx.ProjectUploadManager.promises.createProjectFromZipArchive = sinon
+        .stub()
+        .resolves({ _id: 'proj-1' })
+
+      await ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+
+      expect(
+        ctx.ProjectUploadManager.promises.createProjectFromZipArchive.calledOnceWithExactly(
+          ctx.user_id,
+          'Overleaf',
+          '/tmp/overleaf.zip',
+          { keepName: true, alreadyChargedBytes: 2048 }
+        )
+      ).to.equal(true)
+      expect(ctx.req.releaseQuota.called).to.equal(false)
+      expect(JSON.parse(ctx.res.body)).to.deep.equal({
+        success: true,
+        project_id: 'proj-1',
+      })
+    })
+
+    it('uploadFile releases charged quota on invalid filename and folder lookup failure', async function (ctx) {
+      ctx.req.params = { Project_id: '507f191e810c19729de860ea' }
+      ctx.req.query = { folder_id: '507f191e810c19729de860eb' }
+      ctx.req.body = { name: '' }
+      ctx.req.file = uploadedFile('/tmp/bad.pdf')
+      ctx.req.releaseQuota = sinon.stub().resolves()
+      ctx.fsPromises.unlink = sinon.stub().resolves()
+
+      await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+      expect(ctx.res.statusCode).to.equal(422)
+      expect(ctx.req.releaseQuota.callCount).to.equal(1)
+
+      ctx.req.body = { name: 'ok.pdf', relativePath: 'a/b/ok.pdf' }
+      ctx.ProjectLocator.promises.findElement = sinon
+        .stub()
+        .rejects(new Error('folder lookup failed'))
+      await expect(
+        ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+      ).to.be.rejectedWith('folder lookup failed')
+      expect(ctx.req.releaseQuota.callCount).to.equal(2)
+    })
+
+    it('multerMiddleware releases charged quota on LIMIT_FILE_SIZE, abort, and missing file', async function (ctx) {
+      vi.resetModules()
+      const uploadSingle = sinon.stub()
+      class MulterError extends Error {
+        constructor(code) {
+          super(code)
+          this.code = code
+        }
+      }
+      vi.doMock('../../../../app/src/infrastructure/Multer.mjs', () => ({
+        multer: { MulterError },
+        multerUploadHandler: sinon
+          .stub()
+          .returns({ single: sinon.stub().returns(uploadSingle) }),
+      }))
+      vi.doMock('@overleaf/settings', () => ({ default: { path: {} } }))
+      vi.doMock('@overleaf/metrics', () => ({ default: ctx.metrics }))
+      vi.doMock('node:fs', () => ({ default: { unlink: sinon.stub() } }))
+      const controller = (await import(modulePath)).default
+
+      const releaseQuota = sinon.stub().resolves()
+      const next = sinon.stub()
+
+      uploadSingle.callsFake((_req, _res, cb) =>
+        cb(new MulterError('LIMIT_FILE_SIZE'))
+      )
+      controller.multerMiddleware({ ...ctx.req, releaseQuota }, ctx.res, next)
+      expect(releaseQuota.callCount).to.equal(1)
+
+      uploadSingle.callsFake((_req, _res, cb) => cb(new Error('aborted')))
+      controller.multerMiddleware(
+        { ...ctx.req, destroyed: true, releaseQuota },
+        ctx.res,
+        next
+      )
+      expect(releaseQuota.callCount).to.equal(2)
+
+      uploadSingle.callsFake((_req, _res, cb) => cb(null))
+      controller.multerMiddleware(
+        { ...ctx.req, file: undefined, releaseQuota },
+        ctx.res,
+        next
+      )
+      expect(releaseQuota.callCount).to.equal(3)
+    })
+
+    it('uploadProject keeps Hindi zip name on deferred upload and uploadFile releases quota on overlong Hindi filename', async function (ctx) {
+      ctx.req.body = { name: 'मेरा शोध.ZIP', keepName: 'true' }
+      ctx.req.file = uploadedFile('/tmp/hindi.zip')
+      ctx.req.refuseUploadOf = sinon.stub()
+      ctx.req.quotaChargedBytes = 0
+      ctx.fs.unlink = sinon.stub()
+      ctx.ProjectUploadManager.promises.createProjectFromZipArchive = sinon
+        .stub()
+        .resolves({ _id: 'proj-hi' })
+
+      await ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+      expect(
+        ctx.ProjectUploadManager.promises.createProjectFromZipArchive.calledOnceWithExactly(
+          ctx.user_id,
+          'मेरा शोध',
+          '/tmp/hindi.zip',
+          { keepName: true, alreadyChargedBytes: 0 }
+        )
+      ).to.equal(true)
+
+      ctx.req.params = { Project_id: '507f191e810c19729de860ea' }
+      ctx.req.query = { folder_id: '507f191e810c19729de860eb' }
+      ctx.req.body = { name: 'अ'.repeat(151) }
+      ctx.req.file = uploadedFile('/tmp/long.pdf')
+      ctx.req.releaseQuota = sinon.stub().resolves()
+      ctx.fsPromises.unlink = sinon.stub().resolves()
+      await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+      expect(ctx.res.statusCode).to.equal(422)
+      expect(ctx.req.releaseQuota.calledOnce).to.equal(true)
+    })
+  })
 })

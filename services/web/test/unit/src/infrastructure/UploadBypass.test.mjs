@@ -314,7 +314,12 @@ describe('UploadBypass', function () {
         vi.fn()
       )
       expect(res0Retry.statusCode).toBe(200)
-      const chunkPath = Path.join(uploadDir, 'chunks', uploadId.toLowerCase(), '0')
+      const chunkPath = Path.join(
+        uploadDir,
+        'chunks',
+        uploadId.toLowerCase(),
+        '0'
+      )
       expect(fs.readFileSync(chunkPath, 'utf8')).toBe('chunk-0-v2')
       expect(fs.existsSync(file0.path)).toBe(false)
       expect(fs.existsSync(file0Retry.path)).toBe(false)
@@ -345,7 +350,10 @@ describe('UploadBypass', function () {
       }
       for (let i = 0; i < 4; i++) {
         expect(
-          fs.readFileSync(Path.join(uploadDir, 'chunks', uploadId, String(i)), 'utf8')
+          fs.readFileSync(
+            Path.join(uploadDir, 'chunks', uploadId, String(i)),
+            'utf8'
+          )
         ).toBe(`part-${i}`)
       }
     })
@@ -409,7 +417,11 @@ describe('UploadBypass', function () {
 
     it.each([
       ['missing uploadId', {}, 400],
-      ['path traversal uploadId', { [UPLOAD_CHUNK_ID_HEADER]: '../escape' }, 400],
+      [
+        'path traversal uploadId',
+        { [UPLOAD_CHUNK_ID_HEADER]: '../escape' },
+        400,
+      ],
       ['non-uuid uploadId', { [UPLOAD_CHUNK_ID_HEADER]: 'not-a-uuid' }, 400],
       [
         'negative index',
@@ -725,7 +737,9 @@ describe('UploadBypass', function () {
       expect(largeRes.statusCode).toBe(413)
       expect(largeRes.body).toEqual({ success: false, error: 'too_large' })
       expect(fs.existsSync(p3.path)).toBe(false)
-      expect(fs.existsSync(Path.join(uploadDir, 'chunks', uploadId))).toBe(false)
+      expect(fs.existsSync(Path.join(uploadDir, 'chunks', uploadId))).toBe(
+        false
+      )
     })
 
     it('refuses an upload that does not fit in the storage, by its whole size', async function () {
@@ -765,7 +779,9 @@ describe('UploadBypass', function () {
       expect(res.body).toEqual(refusal)
       expect(next).not.toHaveBeenCalled()
       expect(fs.existsSync(placeholder.path)).toBe(false)
-      expect(fs.existsSync(Path.join(uploadDir, 'chunks', uploadId))).toBe(false)
+      expect(fs.existsSync(Path.join(uploadDir, 'chunks', uploadId))).toBe(
+        false
+      )
     })
 
     it('rejects oversized chunk above UPLOAD_CHUNK_RAW_BYTES if placed on disk', async function () {
@@ -787,6 +803,43 @@ describe('UploadBypass', function () {
       expect(res.statusCode).toBe(400)
       expect(res.body.error).toBe('invalid_chunk_size')
       expect(fs.existsSync(huge.path)).toBe(false)
+    })
+
+    it('releases charged quota when chunk assembly fails after refuseUploadOf accepted the size', async function () {
+      const uploadId = crypto.randomUUID()
+      await UploadBypass.receiveUploadChunk(
+        makeReq({
+          headers: {
+            [UPLOAD_CHUNK_ID_HEADER]: uploadId,
+            [UPLOAD_CHUNK_INDEX_HEADER]: '0',
+            [UPLOAD_CHUNK_TOTAL_HEADER]: '1',
+          },
+          file: makeTempFile(Buffer.alloc(100, 0x61)),
+        }),
+        makeRes(),
+        vi.fn()
+      )
+      const placeholder = makeTempFile('x')
+      const req = makeReq({
+        headers: {
+          [UPLOAD_CHUNK_FINALIZE_HEADER]: uploadId,
+          [UPLOAD_CHUNK_TOTAL_HEADER]: '1',
+        },
+        file: placeholder,
+      })
+      req.refuseUploadOf = vi.fn().mockResolvedValue(null)
+      req.releaseQuota = vi.fn().mockResolvedValue(undefined)
+      const fsPromises = await import('node:fs/promises')
+      vi.spyOn(fsPromises.default, 'stat').mockResolvedValueOnce({ size: 50 })
+      const res = makeRes()
+      const next = vi.fn()
+      await UploadBypass.finalizeChunkedUpload(req, res, next)
+
+      expect(req.refuseUploadOf).toHaveBeenCalledExactlyOnceWith(100)
+      expect(req.releaseQuota).toHaveBeenCalledOnce()
+      expect(res.statusCode).toBe(500)
+      expect(res.body.error).toBe('upload_assembly_failed')
+      expect(next).not.toHaveBeenCalled()
     })
   })
 })

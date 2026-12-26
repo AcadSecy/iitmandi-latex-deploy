@@ -200,7 +200,7 @@ def to_page(words, raster, number, width, height, scale):
 
 def is_bold(line, usual):
     strokes = [word.stroke for word in line for _ in word.text if word.stroke and len(word.text) > 1]
-    return bool(strokes) and median(strokes) > THICK * usual
+    return usual > 0 and bool(strokes) and median(strokes) > THICK * usual
 
 
 def join_unsure(page, unsure, areas, gutter=None):

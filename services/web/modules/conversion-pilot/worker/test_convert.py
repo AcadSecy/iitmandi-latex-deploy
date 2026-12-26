@@ -36,6 +36,12 @@ try:
 except ImportError:
     PACKAGES = False
 
+try:
+    import ocr  # noqa: E402
+    HAS_OCR_UNIT = True
+except ImportError:
+    HAS_OCR_UNIT = False
+
 POPPLER = all(shutil.which(tool) for tool in ('pdfinfo', 'pdfimages', 'pdftoppm'))
 TESSERACT = bool(shutil.which('tesseract'))
 TEX = bool(shutil.which('pdflatex'))
@@ -599,6 +605,33 @@ def read(path, width, height, seconds, threads):
     def test_when_it_cannot_read_or_fails_the_page_is_a_picture(self):
         for body in ('return None', 'raise ValueError("no")'):
             self.assertEqual(self.convert(body)['route'], 'picture')
+
+
+class OcrBold(unittest.TestCase):
+    @unittest.skipUnless(HAS_OCR_UNIT, 'NumPy or pdfminer is not installed')
+    def test_two_letter_words_are_not_bold_without_longer_stroke_reference(self):
+        width, height = 100, 60
+        pixels = bytearray([255] * (width * height))
+        for x0 in (12, 42):
+            for y in range(12, 38):
+                pixels[y * width + x0] = 0
+                pixels[y * width + x0 + 1] = 0
+        raster = (width, height, bytes(pixels))
+
+        def make_word(text, x0, x1):
+            word = ocr.Word()
+            word.text, word.confidence = text, 95.0
+            word.x0, word.y0, word.x1, word.y1 = x0, 10, x1, 40
+            word.line = (1, 1, 1)
+            return word
+
+        words = [make_word('in', 10, 30), make_word('to', 40, 60)]
+        page, _ = ocr.to_page(words, raster, 1, 595, 842, 300 / 72)
+        self.assertTrue(page.glyphs)
+        self.assertTrue(all(word.stroke > 0 for word in words))
+        self.assertFalse(any(glyph.font.bold for glyph in page.glyphs))
+        self.assertFalse(ocr.is_bold(words, 0.0))
+        self.assertTrue(ocr.is_bold(words, 0.02))
 
 
 if __name__ == '__main__':

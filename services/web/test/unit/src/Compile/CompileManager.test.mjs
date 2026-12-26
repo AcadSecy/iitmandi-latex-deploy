@@ -289,6 +289,25 @@ describe('CompileManager', function () {
 
         expect(status).to.equal('autocompile-backoff')
       })
+
+      it('should return status autocompile-backoff when the group rate limit throws', async function (ctx) {
+        ctx.CompileManager._checkIfAutoCompileLimitHasBeenHit = sinon
+          .stub()
+          .resolves(true)
+        ctx.CompileManager._checkCompileGroupAutoCompileLimit = sinon
+          .stub()
+          .rejects(new Error('redis down'))
+        const result = await ctx.CompileManager.promises.compile(
+          ctx.project_id,
+          ctx.user_id,
+          { isAutoCompile: true }
+        )
+
+        expect(result).to.deep.equal({
+          status: 'autocompile-backoff',
+          outputFiles: [],
+        })
+      })
     })
   })
 

@@ -232,6 +232,17 @@ describe('ProjectUploadManager', function () {
       })
     )
 
+    vi.doMock(
+      '../../../../modules/storage-quota/app/src/StorageQuotaController.mjs',
+      () => ({
+        default: (ctx.StorageQuotaController = {
+          isEnabled: sinon.stub().returns(false),
+          wouldExceed: sinon.stub().resolves(false),
+          releaseUsage: sinon.stub().resolves(),
+        }),
+      })
+    )
+
     ctx.ProjectUploadManager = (await import(MODULE_PATH)).default
   })
 
@@ -756,6 +767,189 @@ describe('ProjectUploadManager', function () {
         '/b.png',
         '/d.png',
       ])
+    })
+
+    describe('extracted zip storage quota', function () {
+      it('refuses a zip whose extracted size exceeds quota without creating a project', async function (ctx) {
+        ctx.StorageQuotaController.isEnabled.returns(true)
+        ctx.StorageQuotaController.wouldExceed.resolves(true)
+        ctx.fs.promises.lstat = sinon
+          .stub()
+          .resolves({ size: 200 * 1024 * 1024 })
+        const Errors = (
+          await import('../../../../app/src/Features/Errors/Errors.js')
+        ).default
+        ctx.ProjectCreationHandler.promises.createBlankProject.resetHistory()
+
+        await expect(
+          ctx.ProjectUploadManager.promises.createProjectFromZipArchive(
+            ctx.ownerId,
+            ctx.projectName,
+            ctx.zipPath,
+            { alreadyChargedBytes: 5 * 1024 * 1024 }
+          )
+        ).to.be.rejectedWith(Errors.StorageQuotaExceededError)
+
+        expect(ctx.StorageQuotaController.wouldExceed.calledOnce).to.equal(true)
+        const expectedDocBytes = ctx.docLines.reduce(
+          (sum, line) => sum + Buffer.byteLength(line) + 1,
+          0
+        )
+        expect(
+          ctx.StorageQuotaController.wouldExceed.firstCall.args
+        ).to.deep.equal([
+          ctx.ownerId,
+          expectedDocBytes + 200 * 1024 * 1024 - 5 * 1024 * 1024,
+        ])
+        expect(
+          ctx.ProjectCreationHandler.promises.createBlankProject.called
+        ).to.equal(false)
+      })
+
+      it('releases the extra quota charged when project creation fails after extraction', async function (ctx) {
+        ctx.StorageQuotaController.isEnabled.returns(true)
+        ctx.StorageQuotaController.wouldExceed.resolves(false)
+        ctx.fs.promises.lstat = sinon.stub().resolves({ size: 1000 })
+        ctx.ProjectEntityMongoUpdateHandler.promises.createNewFolderStructure.rejects(
+          new Error('db down')
+        )
+
+        await expect(
+          ctx.ProjectUploadManager.promises.createProjectFromZipArchiveWithName(
+            ctx.ownerId,
+            ctx.projectName,
+            ctx.zipPath,
+            {},
+            { alreadyChargedBytes: 200 }
+          )
+        ).to.be.rejectedWith('db down')
+
+        const expectedDocBytes = ctx.docLines.reduce(
+          (sum, line) => sum + Buffer.byteLength(line) + 1,
+          0
+        )
+        const delta = expectedDocBytes + 1000 - 200
+        expect(
+          ctx.StorageQuotaController.releaseUsage.calledOnceWithExactly(
+            ctx.ownerId,
+            delta
+          )
+        ).to.equal(true)
+      })
+
+      it('refunds the excess when extracted size is smaller than alreadyChargedBytes after success', async function (ctx) {
+        ctx.StorageQuotaController.isEnabled.returns(true)
+        ctx.StorageQuotaController.wouldExceed.resolves(false)
+        ctx.fs.promises.lstat = sinon.stub().resolves({ size: 100 })
+
+        await ctx.ProjectUploadManager.promises.createProjectFromZipArchiveWithName(
+          ctx.ownerId,
+          ctx.projectName,
+          ctx.zipPath,
+          {},
+          { alreadyChargedBytes: 5000 }
+        )
+
+        const expectedDocBytes = ctx.docLines.reduce(
+          (sum, line) => sum + Buffer.byteLength(line) + 1,
+          0
+        )
+        const extracted = expectedDocBytes + 100
+        expect(ctx.StorageQuotaController.wouldExceed.called).to.equal(false)
+        expect(
+          ctx.StorageQuotaController.releaseUsage.calledOnceWithExactly(
+            ctx.ownerId,
+            5000 - extracted
+          )
+        ).to.equal(true)
+      })
+
+      it('counts Hindi UTF-8 bytes accurately, ignores negative alreadyChargedBytes, and handles empty docs', async function (ctx) {
+        ctx.StorageQuotaController.isEnabled.returns(true)
+        ctx.StorageQuotaController.wouldExceed.resolves(true)
+        ctx.importEntries = [
+          {
+            type: 'doc',
+            projectPath: '/शोध पत्र.tex',
+            lines: ['नमस्ते दुनिया', ''],
+          },
+        ]
+        ctx.FileSystemImportManager.promises.importDir
+          .withArgs(ctx.topLevelDestination)
+          .resolves(ctx.importEntries)
+        const Errors = (
+          await import('../../../../app/src/Features/Errors/Errors.js')
+        ).default
+
+        await expect(
+          ctx.ProjectUploadManager.promises.createProjectFromZipArchiveWithName(
+            ctx.ownerId,
+            'शोध पत्र',
+            ctx.zipPath,
+            {},
+            { alreadyChargedBytes: -999 }
+          )
+        ).to.be.rejectedWith(Errors.StorageQuotaExceededError)
+
+        const expectedBytes =
+          Buffer.byteLength('नमस्ते दुनिया') + 1 + Buffer.byteLength('') + 1
+        expect(expectedBytes).to.be.greaterThan('नमस्ते दुनिया'.length + 2)
+        expect(
+          ctx.StorageQuotaController.wouldExceed.firstCall.args
+        ).to.deep.equal([ctx.ownerId, expectedBytes])
+      })
+
+      it('forwards keepName through the callback API', async function (ctx) {
+        await new Promise((resolve, reject) => {
+          ctx.ProjectUploadManager.createProjectFromZipArchive(
+            ctx.ownerId,
+            'Overleaf name',
+            ctx.zipPath,
+            { keepName: true },
+            err => (err ? reject(err) : resolve())
+          )
+        })
+        expect(
+          ctx.ProjectDetailsHandler.fixProjectName.lastCall.args[0]
+        ).to.equal('Overleaf name')
+      })
+
+      it('handles null options, Hindi, empty, very long names, and non-finite alreadyChargedBytes', async function (ctx) {
+        ctx.StorageQuotaController.isEnabled.returns(true)
+        ctx.StorageQuotaController.wouldExceed.resolves(false)
+        ctx.fs.promises.lstat = sinon.stub().resolves({ size: 0 })
+        const longName = 'प'.repeat(500)
+
+        await ctx.ProjectUploadManager.promises.createProjectFromZipArchive(
+          ctx.ownerId,
+          longName,
+          ctx.zipPath,
+          null
+        )
+        expect(
+          ctx.ProjectDetailsHandler.fixProjectName.lastCall.args[0]
+        ).to.equal(ctx.projectName)
+
+        for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, 0, -10]) {
+          ctx.StorageQuotaController.wouldExceed.resetHistory()
+          await ctx.ProjectUploadManager.promises.createProjectFromZipArchive(
+            ctx.ownerId,
+            '',
+            ctx.zipPath,
+            { keepName: true, alreadyChargedBytes: bad }
+          )
+          const expectedDocBytes = ctx.docLines.reduce(
+            (sum, line) => sum + Buffer.byteLength(line) + 1,
+            0
+          )
+          expect(
+            ctx.StorageQuotaController.wouldExceed.firstCall.args
+          ).to.deep.equal([ctx.ownerId, expectedDocBytes])
+          expect(
+            ctx.ProjectDetailsHandler.fixProjectName.lastCall.args[0]
+          ).to.equal('')
+        }
+      })
     })
   })
 })

@@ -186,6 +186,12 @@ const DockerRunner = {
 
   killNow(containerId, callback) {
     const entry = runningContainers.get(containerId)
+    if (entry?.pausingOrResuming) {
+      entry.pausingOrResuming.then(() =>
+        DockerRunner.killNow(containerId, callback)
+      )
+      return
+    }
     const kill = () =>
       DockerRunner._kill(containerId, error => callback(error ?? null))
     if (!entry?.paused) {
@@ -790,67 +796,94 @@ const DockerRunner = {
   // Pauses a running compile. Its processes are frozen and its time budget
   // stops counting until it is resumed.
   suspend(containerId, callback) {
-    const entry = runningContainers.get(containerId)
-    if (!entry || entry.stopping) {
-      return callback(new Errors.NotFoundError('no running compile'))
-    }
-    if (entry.paused) {
-      return callback()
-    }
-    const container = dockerode.getContainer(containerId)
-    const { promise, resolve: answered } = Promise.withResolvers()
-    entry.pausingOrResuming = promise
-    container.pause(error => {
-      answered()
-      if (error) {
-        return callback(error)
-      }
-      clearTimeout(entry.timeoutId)
-      entry.remainingMs = Math.max(
-        0,
-        entry.remainingMs - (Date.now() - entry.runningSince)
-      )
-      entry.paused = true
-      entry.pausedTimeoutId = setTimeout(() => {
-        logger.warn({ containerId }, 'compile paused for too long, stopping')
-        entry.timedOut = true
-        DockerRunner._stop(containerId)
-      }, maxPausedMs())
-      logger.debug(
-        { containerId, remainingMs: entry.remainingMs },
-        'paused compile'
-      )
-      callback()
-    })
+    DockerRunner._changePausedState(containerId, true, callback)
   },
 
   resume(containerId, callback) {
+    DockerRunner._changePausedState(containerId, false, callback)
+  },
+
+  // Serializes pause and resume requests on a container so concurrent calls
+  // cannot act on stale state or arm timers after the compile has finished.
+  _changePausedState(containerId, shouldPause, callback) {
     const entry = runningContainers.get(containerId)
-    if (!entry || entry.stopping) {
+    if (!entry || entry.stopping || entry.finished) {
       return callback(new Errors.NotFoundError('no running compile'))
     }
-    if (!entry.paused) {
+    const previous = entry.pausingOrResuming
+    if (!previous && entry.paused === shouldPause) {
       return callback()
     }
-    const container = dockerode.getContainer(containerId)
     const { promise, resolve: answered } = Promise.withResolvers()
     entry.pausingOrResuming = promise
-    container.unpause(error => {
+    const finish = error => {
+      if (entry.pausingOrResuming === promise) {
+        entry.pausingOrResuming = null
+      }
       answered()
-      if (error) {
-        return callback(error)
-      }
-      clearTimeout(entry.pausedTimeoutId)
-      entry.paused = false
+      callback(error)
+    }
+    const run = () => {
       if (entry.stopping || entry.finished) {
-        // A timer started now would outlive this compile and stop the next
-        // one, which runs in a container of the same name.
-        return callback(new Errors.NotFoundError('no running compile'))
+        return finish(new Errors.NotFoundError('no running compile'))
       }
-      entry.startTimer()
-      logger.debug({ containerId }, 'resumed compile')
-      callback()
-    })
+      if (entry.paused === shouldPause) {
+        return finish()
+      }
+      const container = dockerode.getContainer(containerId)
+      if (shouldPause) {
+        container.pause(error => {
+          if (error) {
+            return finish(error)
+          }
+          if (entry.finished) {
+            return finish(new Errors.NotFoundError('no running compile'))
+          }
+          clearTimeout(entry.timeoutId)
+          entry.remainingMs = Math.max(
+            0,
+            entry.remainingMs - Math.max(0, Date.now() - entry.runningSince)
+          )
+          entry.paused = true
+          if (!entry.stopping) {
+            entry.pausedTimeoutId = setTimeout(() => {
+              logger.warn(
+                { containerId },
+                'compile paused for too long, stopping'
+              )
+              entry.timedOut = true
+              DockerRunner._stop(containerId)
+            }, maxPausedMs())
+          }
+          logger.debug(
+            { containerId, remainingMs: entry.remainingMs },
+            'paused compile'
+          )
+          finish()
+        })
+      } else {
+        container.unpause(error => {
+          if (error) {
+            return finish(error)
+          }
+          clearTimeout(entry.pausedTimeoutId)
+          entry.paused = false
+          if (entry.stopping || entry.finished) {
+            // A timer started now would outlive this compile and stop the next
+            // one, which runs in a container of the same name.
+            return finish(new Errors.NotFoundError('no running compile'))
+          }
+          entry.startTimer()
+          logger.debug({ containerId }, 'resumed compile')
+          finish()
+        })
+      }
+    }
+    if (previous) {
+      previous.then(run)
+    } else {
+      run()
+    }
   },
 
   // After a restart nobody will resume compiles that were paused, so stop them.

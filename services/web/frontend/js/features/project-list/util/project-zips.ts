@@ -106,28 +106,71 @@ export async function readProjectZips(
   return zips.length > 0 && folders.size === 1 ? zips : null
 }
 
-// The name of a project as the app stores it: without invisible characters and
-// cut to its maximum length (see fixProjectName). A zip that was packed on a
-// Mac can also spell accented letters in another way.
+// Keep the zero-width joiner and non-joiner where Indic/Arabic words and emoji
+// sequences need them (see JOINER_IN_WORD_RE in app/src/infrastructure/Sanitize.mjs).
+const JOINED_SCRIPTS = [
+  'Arabic',
+  'Bengali',
+  'Devanagari',
+  'Gujarati',
+  'Gurmukhi',
+  'Kannada',
+  'Malayalam',
+  'Oriya',
+  'Sinhala',
+  'Tamil',
+  'Telugu',
+]
+  .map(script => `\\p{Script=${script}}`)
+  .join('')
+const JOINER_IN_WORD_RE = new RegExp(
+  `(?<=[${JOINED_SCRIPTS}])[\\u200C\\u200D](?=[${JOINED_SCRIPTS}]|\\P{L}|$)|` +
+    '(?<=[\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\uFE0F])\\u200D(?=\\p{Extended_Pictographic})',
+  'gu'
+)
+
+// The name of a project as the app stores it: without invisible characters
+// other than in-word joiners, empty mapped to "Untitled", and cut to its
+// maximum length (see fixProjectName). A zip that was packed on a Mac can also
+// spell accented letters in another way.
 function nameKey(name: string) {
-  return name
-    .replace(/\s+/g, ' ')
-    .replace(/[\p{Cc}\p{Cf}]/gu, '')
-    .trim()
-    .slice(0, MAX_PROJECT_NAME_LENGTH)
-    .trim()
-    .normalize('NFC')
+  const clean = (text: string) =>
+    text.replace(/\s+/g, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '')
+  let result = ''
+  let end = 0
+  for (const match of name.matchAll(JOINER_IN_WORD_RE)) {
+    result += clean(name.slice(end, match.index)) + match[0]
+    end = match.index + match[0].length
+  }
+  result = (result + clean(name.slice(end))).replace(/ +/g, ' ').trim()
+  if (!result) return 'Untitled'
+  return result.slice(0, MAX_PROJECT_NAME_LENGTH).trim().normalize('NFC')
 }
 
-// For each zip, the project that already has its name. Projects in the trash
-// do not count: someone who threw an import away may want it again.
+// For each zip, the owned project that already has its name (newest when
+// several share a name). Projects in the trash do not count: someone who threw
+// an import away may want it again.
 export function findExistingProjects(
   zips: ProjectZip[],
   projects: Project[]
 ): (Project | undefined)[] {
   const byName = new Map<string, Project>()
   for (const project of projects) {
-    if (!project.trashed) byName.set(nameKey(project.name), project)
+    if (project.trashed || project.accessLevel !== 'owner') continue
+    const key = nameKey(project.name)
+    const current = byName.get(key)
+    if (!current) {
+      byName.set(key, project)
+      continue
+    }
+    const currentTime = Date.parse(current.lastUpdated)
+    const projectTime = Date.parse(project.lastUpdated)
+    if (
+      Number.isFinite(projectTime) &&
+      (!Number.isFinite(currentTime) || projectTime > currentTime)
+    ) {
+      byName.set(key, project)
+    }
   }
   return zips.map(zip => byName.get(nameKey(zip.name)))
 }

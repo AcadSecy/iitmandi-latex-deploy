@@ -20,6 +20,7 @@ import LinkedFilesErrors from './LinkedFilesErrors.mjs'
 import {
   OutputFileFetchFailedError,
   FileTooLargeError,
+  StorageQuotaExceededError,
   TooManyFilesError,
 } from '../Errors/Errors.js'
 import Modules from '../../infrastructure/Modules.mjs'
@@ -370,9 +371,7 @@ export default LinkedFilesController = {
       res.status(400)
       plainTextResponse(
         res,
-        res.locals.translate(
-          'zotero_reference_loading_error_not_linked'
-        )
+        res.locals.translate('zotero_reference_loading_error_not_linked')
       )
     } else if (
       error instanceof AccessDeniedError &&
@@ -381,9 +380,7 @@ export default LinkedFilesController = {
       res.status(403)
       plainTextResponse(
         res,
-        res.locals.translate(
-          'zotero_reference_loading_error_forbidden'
-        )
+        res.locals.translate('zotero_reference_loading_error_forbidden')
       )
     } else if (error instanceof AccessDeniedError) {
       res.status(403)
@@ -427,7 +424,8 @@ export default LinkedFilesController = {
       } else {
         plainTextResponse(
           res,
-          `Your URL could not be reached (${error.info?.status || error.cause?.info?.status
+          `Your URL could not be reached (${
+            error.info?.status || error.cause?.info?.status
           } status code). Please check it and try again.`
         )
       }
@@ -467,6 +465,10 @@ export default LinkedFilesController = {
     } else if (error instanceof FileTooLargeError) {
       res.status(422)
       plainTextResponse(res, 'File too large')
+    } else if (error instanceof StorageQuotaExceededError) {
+      res.status(400).json({
+        message: res.locals.translate('storage_quota_exceeded'),
+      })
     } else {
       next(error)
     }

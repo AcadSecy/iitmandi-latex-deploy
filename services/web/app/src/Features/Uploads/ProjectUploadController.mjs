@@ -16,6 +16,7 @@ import {
   DuplicateNameError,
   FileTooLargeError,
   DocumentConversionError,
+  StorageQuotaExceededError,
   TooManyFilesError,
 } from '../Errors/Errors.js'
 import DocumentConversionManager from './DocumentConversionManager.mjs'
@@ -97,15 +98,18 @@ function uploadProject(req, res) {
   })
   const { path } = file
   const name = Path.basename(body.name).replace(/\.zip$/i, '')
-  return ProjectUploadManager.createProjectFromZipArchive(
-    userId,
-    name,
-    path,
-    { keepName: body.keepName === 'true' },
-    function (error, project) {
-      fs.unlink(path, function () {})
-      timer.done()
-      if (error != null) {
+  const options = { keepName: body.keepName === 'true' }
+  const finish = function (error, project) {
+    fs.unlink(path, function () {})
+    timer.done()
+    if (error != null) {
+      const sendError = () => {
+        if (error instanceof StorageQuotaExceededError) {
+          return res.status(422).json({
+            success: false,
+            error: req.i18n.translate('storage_quota_exceeded'),
+          })
+        }
         logger.error(
           { err: error, filePath: path, fileName: name },
           'error uploading project'
@@ -121,10 +125,31 @@ function uploadProject(req, res) {
             error: req.i18n.translate('upload_failed'),
           })
         }
-      } else {
-        return res.json({ success: true, project_id: project._id })
       }
+      if (typeof req.releaseQuota === 'function') {
+        return Promise.resolve(req.releaseQuota()).finally(sendError)
+      }
+      return sendError()
+    } else {
+      return res.json({ success: true, project_id: project._id })
     }
+  }
+  if (typeof req.refuseUploadOf === 'function' || req.quotaChargedBytes > 0) {
+    req.refuseUploadOf = undefined
+    return ProjectUploadManager.promises
+      .createProjectFromZipArchive(userId, name, path, {
+        ...options,
+        alreadyChargedBytes: req.quotaChargedBytes || 0,
+      })
+      .then(project => finish(null, project))
+      .catch(error => finish(error))
+  }
+  return ProjectUploadManager.createProjectFromZipArchive(
+    userId,
+    name,
+    path,
+    options,
+    finish
   )
 }
 
@@ -146,6 +171,7 @@ async function uploadFile(req, res) {
     name.length > 150 ||
     !SafePath.isCleanFilename(name)
   ) {
+    await req.releaseQuota?.()
     await fsPromises.unlink(path).catch(unlinkErr => {
       logger.warn({ err: unlinkErr, path }, 'error unlinking uploaded file')
     })
@@ -173,10 +199,25 @@ async function uploadFile(req, res) {
       folderId = lastFolder._id
     }
   } catch (error) {
+    await req.releaseQuota?.()
     await fsPromises.unlink(path).catch(unlinkErr => {
       logger.warn({ err: unlinkErr, path }, 'error unlinking uploaded file')
     })
     throw error
+  }
+
+  if (typeof req.refuseUploadOf === 'function') {
+    const fileSize = Number.isFinite(file.size)
+      ? file.size
+      : (await fsPromises.lstat(path)).size
+    const refusal = await req.refuseUploadOf(fileSize)
+    if (refusal) {
+      await fsPromises.unlink(path).catch(unlinkErr => {
+        logger.warn({ err: unlinkErr, path }, 'error unlinking uploaded file')
+      })
+      timer.done()
+      return res.status(422).json(refusal)
+    }
   }
 
   return FileSystemImportManager.addEntity(
@@ -190,39 +231,45 @@ async function uploadFile(req, res) {
       fs.unlink(path, function () {})
       timer.done()
       if (error != null) {
-        if (error.name === 'InvalidNameError') {
-          return res.status(422).json({
-            success: false,
-            error: 'invalid_filename',
-          })
-        } else if (error instanceof DuplicateNameError) {
-          return res.status(422).json({
-            success: false,
-            error: 'duplicate_file_name',
-          })
-        } else if (error instanceof TooManyFilesError) {
-          return res.status(422).json({
-            success: false,
-            error: 'project_has_too_many_files',
-          })
-        } else if (error.message === 'folder_not_found') {
-          return res.status(422).json({
-            success: false,
-            error: 'folder_not_found',
-          })
-        } else {
-          logger.error(
-            {
-              err: error,
-              projectId,
-              filePath: path,
-              fileName: name,
-              folderId,
-            },
-            'error uploading file'
-          )
-          return res.status(422).json({ success: false })
+        const sendError = () => {
+          if (error.name === 'InvalidNameError') {
+            return res.status(422).json({
+              success: false,
+              error: 'invalid_filename',
+            })
+          } else if (error instanceof DuplicateNameError) {
+            return res.status(422).json({
+              success: false,
+              error: 'duplicate_file_name',
+            })
+          } else if (error instanceof TooManyFilesError) {
+            return res.status(422).json({
+              success: false,
+              error: 'project_has_too_many_files',
+            })
+          } else if (error.message === 'folder_not_found') {
+            return res.status(422).json({
+              success: false,
+              error: 'folder_not_found',
+            })
+          } else {
+            logger.error(
+              {
+                err: error,
+                projectId,
+                filePath: path,
+                fileName: name,
+                folderId,
+              },
+              'error uploading file'
+            )
+            return res.status(422).json({ success: false })
+          }
         }
+        if (typeof req.releaseQuota === 'function') {
+          return Promise.resolve(req.releaseQuota()).finally(sendError)
+        }
+        return sendError()
       } else {
         return res.json({
           success: true,
@@ -295,6 +342,15 @@ async function importDocument(req, res) {
       operation: 'import',
     })
     if (
+      error instanceof StorageQuotaExceededError ||
+      error?.name === 'StorageQuotaExceededError'
+    ) {
+      return res.status(422).json({
+        success: false,
+        error: req.i18n.translate('storage_quota_exceeded'),
+      })
+    }
+    if (
       error instanceof FileTooLargeError ||
       error?.name === 'FileTooLargeError'
     ) {
@@ -330,7 +386,13 @@ async function importDocument(req, res) {
  * @param {NextFunction} next
  */
 function multerMiddleware(req, res, next) {
+  const releaseQuota = () => {
+    if (typeof req.releaseQuota === 'function') {
+      Promise.resolve(req.releaseQuota()).catch(() => {})
+    }
+  }
   if (upload == null) {
+    releaseQuota()
     return res
       .status(500)
       .json({ success: false, error: req.i18n.translate('upload_failed') })
@@ -340,6 +402,7 @@ function multerMiddleware(req, res, next) {
     res,
     /** @param {any} err */ function (err) {
       if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+        releaseQuota()
         return res
           .status(422)
           .json({ success: false, error: req.i18n.translate('file_too_large') })
@@ -351,11 +414,13 @@ function multerMiddleware(req, res, next) {
           if (req.file?.path) {
             fs.unlink(req.file.path, function () {})
           }
+          releaseQuota()
           return
         }
         return next(err)
       }
       if (!req.file?.path) {
+        releaseQuota()
         logger.info({ req }, 'missing req.file.path on upload')
         return res
           .status(400)

@@ -31,12 +31,9 @@ const HTML_TAG_RE =
   /<\/?(?:a|b|i|u|br|hr|div|span|ul|ol|li|strong|em|p|h[1-6]|script|img|table|tr|td)\b[^>]*>/gi
 const UPSTREAM_RE = /overleaf|digitalscience|qualtrics|lee shalit/i
 
-// These two inactive cancellation templates keep external survey URLs tested in
+// This inactive cancellation template keeps an external survey URL tested in
 // EmailBuilder.test.mjs.
-const LEGACY_SURVEY_TEMPLATES = new Set([
-  'canceledSubscription',
-  'canceledSubscriptionOrAddOn',
-])
+const LEGACY_SURVEY_TEMPLATES = new Set(['canceledSubscriptionOrAddOn'])
 
 const SUPPORT_EMAIL_TEMPLATES = [
   ['registered', { setNewPasswordUrl: 'https://latex.example.test/activate' }],
@@ -200,6 +197,9 @@ describe('Email templates', function () {
           expect(value, `${name} ${part}`).to.not.include('[object Object]')
           if (!LEGACY_SURVEY_TEMPLATES.has(name)) {
             expect(value, `${name} ${part} upstream`).to.not.match(UPSTREAM_RE)
+            expect(value, `${name} ${part} form`).to.not.include(
+              'docs.google.com'
+            )
           }
         }
         expect(email.text.match(HTML_TAG_RE), `${name} text HTML`).to.equal(
@@ -482,7 +482,7 @@ describe('Email templates', function () {
         const emptyBold = cheerio
           .load(email.html)('b')
           .toArray()
-          .some((el) => cheerio.load(email.html)(el).text() === blank)
+          .some(el => cheerio.load(email.html)(el).text() === blank)
         expect(emptyBold, `${name} blank <b>`).to.equal(false)
       }
     })

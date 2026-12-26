@@ -704,6 +704,153 @@ describe('buildDraft', function () {
         'Method & \\multicolumn{2}{c}{Error} \\\\\n\\cmidrule(lr){2-3}\n & Train & Test \\\\'
       )
     })
+
+    it('keeps per-cell alignment overrides for 1x1 and Nx1 cells', function () {
+      const table = {
+        ...TERM,
+        rows: [
+          [[t('A')], [t('1')]],
+          [[t('B')], [t('2')]],
+          [[t('C')], [t('3')]],
+          [[], [t('4')]],
+        ],
+        ruled: [],
+        walls: true,
+        align: ['l', 'l'],
+        joined: [
+          [0, 0, 1, 1, 'r'],
+          [2, 0, 2, 1, 'c'],
+        ],
+        widths: null,
+      }
+      const text = body(build(page(1, [table])))
+      expect(text)
+        .to.contain('\\multicolumn{1}{|r|}{A} & 1 \\\\')
+        .and.contain('\\multicolumn{1}{|c|}{\\multirow{2}{*}{C}} & 3 \\\\')
+        .and.contain('\\multicolumn{1}{|c|}{} & 4 \\\\')
+    })
+
+    it('keeps alignment for wrapped 1x1 overrides when columns have widths', function () {
+      const longText =
+        'This is a long centered cell value that wraps across multiple lines inside its column.'
+      const table = {
+        ...TERM,
+        rows: [
+          [[t(longText)], [t('x')]],
+          [[t('Plain')], [t('y')]],
+        ],
+        ruled: [],
+        walls: true,
+        align: ['l', 'l'],
+        joined: [[0, 0, 1, 1, 'c']],
+        widths: [0.5, 0.5],
+      }
+      expect(body(build(page(1, [table])))).to.contain(
+        '\\multicolumn{1}{|>{\\centering\\arraybackslash}p{0.4'
+      )
+    })
+
+    it('marks ruled tables for Word even when rows[0] is empty', function () {
+      const table = {
+        ...TERM,
+        rows: [[], [t('A'), t('B')].map(cell => [cell])],
+        ruled: [],
+        walls: true,
+        align: ['l', 'r'],
+        joined: [],
+        widths: [0.5, 0.5],
+      }
+      expect(
+        body(buildDraft(pdf(page(1, [table])), { ...OPTIONS, forWord: true }))
+      ).to.contain('\\ruledtable{lr}{}A')
+    })
+
+    it('keeps 30-column table widths within 1.0 linewidth', function () {
+      const columns = 30
+      const widths = [0.99, ...Array(columns - 1).fill(0.0003)]
+      const longRow = Array.from({ length: columns }, () => [t('abcdefghij')])
+      const table = {
+        ...TERM,
+        box: [0, 0, 500, 100],
+        rows: [longRow],
+        ruled: [],
+        walls: false,
+        align: Array(columns).fill('l'),
+        joined: [],
+        widths,
+      }
+      const sumOf = text =>
+        [...text.matchAll(/p\{([0-9.]+)\\linewidth\}/g)].reduce(
+          (sum, match) => sum + Number(match[1]),
+          0
+        )
+      const wordText = body(
+        buildDraft(pdf(page(1, [table])), { ...OPTIONS, forWord: true })
+      )
+      expect(sumOf(wordText)).to.be.at.most(1.0)
+      const latexText = body(build(page(1, [table])))
+      expect(sumOf(latexText)).to.be.at.most(1.0)
+      const forged = { ...table, widths: Array(columns).fill(1) }
+      const forgedWord = body(
+        buildDraft(pdf(page(1, [forged])), { ...OPTIONS, forWord: true })
+      )
+      expect(sumOf(forgedWord)).to.be.at.most(1.0)
+    })
+
+    it('survives ragged forged rows and random 30-column widths', function () {
+      const ragged = {
+        ...TERM,
+        rows: [[], [t('हिन्दी'), t('दो')].map(cell => [cell])],
+        ruled: [],
+        walls: true,
+        align: ['l', 'r'],
+        joined: [
+          [0, 0, 1, 1, 'c'],
+          [0, 0, 1, 2, 'c'],
+        ],
+        widths: [0.5, 0.5],
+      }
+      const raggedWord = body(
+        buildDraft(pdf(page(1, [ragged])), { ...OPTIONS, forWord: true })
+      )
+      expect(raggedWord).to.contain('\\ruledtable{lr}{}हिन्दी')
+
+      let seed = 42
+      const next = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0
+        return seed / 0x100000000
+      }
+      const sumOf = text =>
+        [...text.matchAll(/p\{([0-9.]+)\\linewidth\}/g)].reduce(
+          (sum, match) => sum + Number(match[1]),
+          0
+        )
+      for (let trial = 0; trial < 40; trial++) {
+        const cols = 30
+        const widths = Array.from({ length: cols }, () => 1e-6 + next())
+        const row = Array.from({ length: cols }, () => [
+          t('w'.repeat(1 + Math.floor(next() * 40))),
+        ])
+        const table = {
+          ...TERM,
+          box: [0, 0, 10 + Math.floor(next() * 600), 100],
+          rows: [row],
+          ruled: [],
+          walls: false,
+          align: Array(cols).fill('l'),
+          joined: [],
+          widths,
+        }
+        expect(
+          sumOf(
+            body(
+              buildDraft(pdf(page(1, [table])), { ...OPTIONS, forWord: true })
+            )
+          )
+        ).to.be.at.most(1.0)
+        expect(sumOf(body(build(page(1, [table]))))).to.be.at.most(1.0)
+      }
+    })
   })
 
   describe('aligned equations', function () {

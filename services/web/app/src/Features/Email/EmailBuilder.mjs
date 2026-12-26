@@ -216,7 +216,7 @@ templates.canceledSubscription = ctaTemplate({
   },
   message() {
     return [
-      `We are sorry to see you cancelled your ${settings.appName} premium subscription. Would you mind giving us some feedback on what the site is lacking at the moment via this quick survey?`,
+      `We are sorry to see you cancelled your ${settings.appName} premium subscription. Would you mind giving us some feedback on what the site is lacking at the moment?`,
     ]
   },
   secondaryMessage() {
@@ -226,7 +226,7 @@ templates.canceledSubscription = ctaTemplate({
     return 'Leave feedback'
   },
   ctaURL(opts) {
-    return 'https://docs.google.com/forms/d/e/1FAIpQLSfa7z_s-cucRRXm70N4jEcSbFsZeb0yuKThHGQL8ySEaQzF0Q/viewform?usp=sf_link'
+    return `${settings.siteUrl}/contact`
   },
 })
 
@@ -1155,12 +1155,16 @@ templates.welcomeWithoutCTA = NoCTAEmailTemplate({
 templates.removeGroupMember = NoCTAEmailTemplate({
   subject(opts) {
     const adminName = _text(opts.adminName)
-    const groupOwner = adminName ? `${_.escape(adminName)}’s group` : 'your group'
+    const groupOwner = adminName
+      ? `${_.escape(adminName)}’s group`
+      : 'your group'
     return `Your ${settings.appName} account has been removed from ${groupOwner}`
   },
   title(opts) {
     const adminName = _text(opts.adminName)
-    const groupOwner = adminName ? `${_.escape(adminName)}’s group` : 'your group'
+    const groupOwner = adminName
+      ? `${_.escape(adminName)}’s group`
+      : 'your group'
     return `Your ${settings.appName} account has been removed from ${groupOwner}`
   },
   greeting() {

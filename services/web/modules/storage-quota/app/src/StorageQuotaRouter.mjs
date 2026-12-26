@@ -1,4 +1,5 @@
 import logger from '@overleaf/logger'
+import Settings from '@overleaf/settings'
 import AuthenticationController from '../../../../app/src/Features/Authentication/AuthenticationController.mjs'
 import AuthorizationMiddleware from '../../../../app/src/Features/Authorization/AuthorizationMiddleware.mjs'
 import AsyncLocalStorage from '../../../../app/src/infrastructure/AsyncLocalStorage.mjs'
@@ -14,11 +15,16 @@ function skipIfLoggedOut(req, res, next) {
   next(SessionManager.isUserLoggedIn(req.session) ? undefined : 'route')
 }
 
+function skipUploadIfLoggedOut(req, res, next) {
+  if (Settings.allowAnonymousReadAndWriteSharing) return next()
+  return skipIfLoggedOut(req, res, next)
+}
+
 // Express matches paths case-insensitively, so /Project/:Project_id/upload
 // also catches /project/new/upload (a new project from a zip), which has a
 // check of its own below: "new" is not a project to check.
 function skipNewProject(req, res, next) {
-  next(req.params.Project_id === 'new' ? 'route' : undefined)
+  next(req.params.Project_id?.toLowerCase() === 'new' ? 'route' : undefined)
 }
 
 export default {
@@ -41,16 +47,13 @@ export default {
     webRouter.post(
       '/Project/:Project_id/upload',
       skipNewProject,
-      ...canWrite,
+      skipUploadIfLoggedOut,
+      AsyncLocalStorage.middleware,
+      AuthorizationMiddleware.ensureUserCanWriteProjectContent,
       StorageQuotaController.checkFileUpload
     )
     webRouter.post(
       '/project/:project_id/linked_file',
-      ...canWrite,
-      StorageQuotaController.checkLinkedFile
-    )
-    webRouter.post(
-      '/project/:project_id/linked_file/:file_id/refresh',
       ...canWrite,
       StorageQuotaController.checkLinkedFile
     )
@@ -61,7 +64,7 @@ export default {
     )
     webRouter.post(
       '/Project/:Project_id/clone',
-      AuthenticationController.requireLogin(),
+      skipIfLoggedOut,
       AsyncLocalStorage.middleware,
       AuthorizationMiddleware.ensureUserCanReadProject,
       StorageQuotaController.checkClone

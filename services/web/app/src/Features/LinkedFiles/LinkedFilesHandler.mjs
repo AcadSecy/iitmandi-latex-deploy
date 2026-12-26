@@ -5,8 +5,76 @@ import EditorController from '../Editor/EditorController.mjs'
 import ProjectLocator from '../Project/ProjectLocator.mjs'
 import { Project } from '../../models/Project.mjs'
 import ProjectGetter from '../Project/ProjectGetter.mjs'
+import HistoryManager from '../History/HistoryManager.mjs'
+import DocstoreManager from '../Docstore/DocstoreManager.mjs'
+import Errors from '../Errors/Errors.js'
+import StorageQuota from '../../../../modules/storage-quota/app/src/StorageQuota.mjs'
+import StorageQuotaController from '../../../../modules/storage-quota/app/src/StorageQuotaController.mjs'
 import LinkedFilesErrors from './LinkedFilesErrors.mjs'
 import { callbackifyAll } from '@overleaf/promise-utils'
+
+function isHashSharedInProject(rootFolder, hash) {
+  let count = 0
+  for (const existingHash of StorageQuota.collectFileHashes(rootFolder)) {
+    if (existingHash === hash) {
+      count++
+      if (count > 1) return true
+    }
+  }
+  return false
+}
+
+async function getExistingEntityBytes(projectId, parentFolderId, name) {
+  const { element: folder } = await ProjectLocator.promises.findElement({
+    project_id: projectId,
+    element_id: parentFolderId,
+    type: 'folder',
+  })
+  const existingFile = folder?.fileRefs?.find(f => f.name === name)
+  if (existingFile?.hash) {
+    const project = await ProjectGetter.promises.getProject(projectId, {
+      'overleaf.history.id': 1,
+      rootFolder: 1,
+    })
+    const historyId = project?.overleaf?.history?.id
+    if (historyId == null) return 0
+    if (isHashSharedInProject(project.rootFolder?.[0], existingFile.hash)) {
+      return 0
+    }
+    const stats = await HistoryManager.promises.getBlobStats(historyId, [
+      existingFile.hash,
+    ])
+    return stats.totalBytes
+  }
+  const existingDoc = folder?.docs?.find(d => d.name === name)
+  if (existingDoc?._id) {
+    const doc = await DocstoreManager.promises.getDoc(
+      projectId,
+      existingDoc._id
+    )
+    return (doc?.lines || []).reduce(
+      (sum, line) => sum + Buffer.byteLength(line) + 1,
+      0
+    )
+  }
+  return 0
+}
+
+async function reserveQuotaForImport(projectId, parentFolderId, name, fsPath) {
+  if (!StorageQuotaController.isEnabled()) return 0
+  const stat = await fs.promises.lstat(fsPath)
+  const existingBytes = await getExistingEntityBytes(
+    projectId,
+    parentFolderId,
+    name
+  )
+  const delta = stat.size - existingBytes
+  if (delta <= 0) return 0
+  if (await StorageQuotaController.projectWouldExceed(projectId, delta)) {
+    throw new Errors.StorageQuotaExceededError()
+  }
+  return delta
+}
 
 const { ObjectId } = mongodb
 
@@ -81,7 +149,14 @@ const LinkedFilesHandler = {
       readStream
     )
 
+    let reserved = 0
     try {
+      reserved = await reserveQuotaForImport(
+        projectId,
+        parentFolderId,
+        name,
+        fsPath
+      )
       return await EditorController.promises.upsertFile(
         projectId,
         parentFolderId,
@@ -91,6 +166,11 @@ const LinkedFilesHandler = {
         'upload',
         userId
       )
+    } catch (err) {
+      if (reserved > 0) {
+        await StorageQuotaController.releaseProjectUsage(projectId, reserved)
+      }
+      throw err
     } finally {
       await fs.promises.unlink(fsPath).catch(() => {})
     }
@@ -109,7 +189,14 @@ const LinkedFilesHandler = {
       content
     )
 
+    let reserved = 0
     try {
+      reserved = await reserveQuotaForImport(
+        projectId,
+        parentFolderId,
+        name,
+        fsPath
+      )
       return await EditorController.promises.upsertFile(
         projectId,
         parentFolderId,
@@ -119,6 +206,11 @@ const LinkedFilesHandler = {
         'upload',
         userId
       )
+    } catch (err) {
+      if (reserved > 0) {
+        await StorageQuotaController.releaseProjectUsage(projectId, reserved)
+      }
+      throw err
     } finally {
       await fs.promises.unlink(fsPath).catch(() => {})
     }

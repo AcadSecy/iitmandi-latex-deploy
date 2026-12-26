@@ -1128,5 +1128,208 @@ class Delivery(MonitorCase):
             self.assertEqual(config['ALERT_REPEAT_HOURS'], 12.0)
 
 
+class FailureResilience(MonitorCase):
+    """Disk full, damaged logs, non-finite JSON and backward clock jumps."""
+
+    def test_disk_full_writing_health_still_delivers_critical_alert(self):
+        import errno
+        server = http.server.HTTPServer(('127.0.0.1', 0), Capture)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        Capture.received = []
+        Capture.fail = 0
+        url = 'http://127.0.0.1:%d/hook/token' % server.server_port
+        self.host.configure('ALERT_AFTER_CHECKS=1\nALERT_WEBHOOK_URL=%s\n' % url)
+        self.host.free_gib = 10
+        enospc = OSError(errno.ENOSPC, 'No space left on device')
+        real_write = m.write_json
+        real_open = Path.open
+        def fail_write(path, value):
+            if path.name in ('health.json', 'alert-state.json'):
+                raise enospc
+            return real_write(path, value)
+        def fail_event_open(path_self, mode='r', *args, **kwargs):
+            if path_self.name == 'alert-events.jsonl' and 'a' in mode:
+                raise enospc
+            return real_open(path_self, mode, *args, **kwargs)
+        with patch.object(m, 'write_json', side_effect=fail_write), \
+             patch.object(Path, 'open', autospec=True, side_effect=fail_event_open):
+            healthy, out = self.host.check()
+        self.assertFalse(healthy)
+        self.assertIn('ALERT: disk critical', out)
+        self.assertEqual(len(Capture.received), 1)
+        self.assertIn('disk critical', json.loads(Capture.received[0][2])['text'])
+
+    def test_corrupt_event_log_over_limit_does_not_block_delivery(self):
+        server = http.server.HTTPServer(('127.0.0.1', 0), Capture)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        Capture.received = []
+        Capture.fail = 0
+        url = 'http://127.0.0.1:%d/hook/token' % server.server_port
+        self.host.configure('ALERT_AFTER_CHECKS=1\nALERT_WEBHOOK_URL=%s\n' % url)
+        events = self.host.root / 'operations/alert-events.jsonl'
+        events.write_bytes(b'\xff\xfe' * 2500 + b'\n')
+        self.host.http = None
+        with patch.object(m, 'EVENTS_LIMIT_BYTES', 4000):
+            self.host.check()
+            self.host.check()
+        self.assertEqual(len(Capture.received), 1)
+        self.assertEqual(self.host.state()['outbox'], [])
+
+    def test_event_log_error_in_deliver_does_not_skip_second_sink_or_resend(self):
+        import errno
+        server = http.server.HTTPServer(('127.0.0.1', 0), Capture)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        Capture.received = []
+        Capture.fail = 0
+        url = 'http://127.0.0.1:%d/hook/token' % server.server_port
+        out_file = self.host.root / 'cmd.txt'
+        self.host.configure('ALERT_AFTER_CHECKS=1\nALERT_WEBHOOK_URL=%s\n'
+                            'ALERT_COMMAND=%s -c "import sys; open(%r, \'a\').write(sys.stdin.read())"\n'
+                            % (url, sys.executable, str(out_file)))
+        self.host.http = None
+        enospc = OSError(errno.ENOSPC, 'No space left on device')
+        real_open = Path.open
+        def fail_event_open(path_self, mode='r', *args, **kwargs):
+            if path_self.name == 'alert-events.jsonl' and 'a' in mode:
+                raise enospc
+            return real_open(path_self, mode, *args, **kwargs)
+        with patch.object(Path, 'open', autospec=True, side_effect=fail_event_open):
+            self.host.check()
+            self.host.check()
+        self.assertEqual(len(Capture.received), 1)
+        self.assertEqual(out_file.read_text().count('New problems:'), 1)
+        self.assertEqual(self.host.state()['outbox'], [])
+
+    def test_non_finite_json_timestamps_are_rejected(self):
+        snap = self.host.root / 'backups/scheduled/20261206T000000Z'
+        for bad in ('NaN', 'Infinity', '-Infinity', '1e309', '-1e309'):
+            with self.subTest(bad=bad):
+                (self.host.root / 'backups/scheduled/last-success.json').write_text(
+                    '{"created_at": %s, "snapshot": %s}' % (bad, json.dumps(str(snap))))
+                (self.host.root / 'operations/last-restore-test.json').write_text(
+                    '{"at": %s, "ok": true}' % bad)
+                (self.host.root / 'operations/backup-attempt.json').write_text(
+                    '{"at": %s, "state": "running"}' % bad)
+                healthy, _ = self.host.check()
+                self.assertFalse(healthy)
+                health_text = (self.host.root / 'operations/health.json').read_text()
+                json.loads(health_text, parse_constant=lambda t: (_ for _ in ()).throw(ValueError(t)))
+                alerts = ' '.join(self.host.health()['alerts'])
+                self.assertIn('backup', alerts)
+                self.assertIn('restore', alerts)
+                self.assertIn('backup job', alerts)
+
+    def test_non_boolean_restore_ok_is_rejected(self):
+        for bad in ('false', 1, [True]):
+            with self.subTest(ok=bad):
+                self.host.write('operations/last-restore-test.json', {'at': self.host.now, 'ok': bad})
+                healthy, _ = self.host.check()
+                self.assertFalse(healthy)
+                self.assertIn('restore verification overdue or failed', self.host.health()['alerts'])
+
+    def test_raw_hindi_event_log_trims_by_utf8_bytes(self):
+        events = self.host.root / 'operations/alert-events.jsonl'
+        line = json.dumps({'msg': 'अ' * 100}, ensure_ascii=False) + '\n'
+        events.write_text(line * 20, encoding='utf-8')
+        with patch.object(m, 'EVENTS_LIMIT_BYTES', 4000):
+            m.record(self.host.root / 'operations', {'msg': 'नया'})
+        self.assertLess(events.stat().st_size, 4000)
+
+    def test_future_timestamps_and_unknown_job_state_alert(self):
+        future = self.host.now + 2 * 86400
+        snap = self.host.root / 'backups/scheduled/20261206T000000Z'
+        self.host.write('backups/scheduled/last-success.json',
+                        {'created_at': future, 'snapshot': str(snap)})
+        self.host.write('operations/last-restore-test.json', {'at': future, 'ok': True})
+        self.host.write('operations/backup-attempt.json', {'at': future, 'state': 'running'})
+        self.host.write('operations/restore-attempt.json', {'at': self.host.now, 'state': 'weird'})
+        healthy, _ = self.host.check()
+        self.assertFalse(healthy)
+        alerts = ' '.join(self.host.health()['alerts'])
+        self.assertIn('future', alerts)
+        self.assertIn('restore verification', alerts)
+        self.assertIn('backup job', alerts)
+        self.assertIn('restore job status unreadable', alerts)
+
+    def test_string_non_finite_attempt_timestamp_is_rejected(self):
+        for bad in ('NaN', 'Infinity', '-Infinity', '1e309', '', '   ', 'अ', '9' * 500, [], {}):
+            with self.subTest(bad=bad):
+                self.host.write('operations/backup-attempt.json', {'at': bad, 'state': 'running'})
+                healthy, _ = self.host.check()
+                self.assertFalse(healthy)
+                self.assertIn('backup job status unreadable', self.host.health()['alerts'])
+
+    def test_non_finite_string_disk_history_timestamps_are_ignored(self):
+        state = {
+            'disk_history': [
+                ['-Infinity', 500.0],
+                ['Infinity', 500.0],
+                ['NaN', 500.0],
+                ['1e309', 500.0],
+                [self.host.now - 8 * 86400, 400.0],
+            ]
+        }
+        rate = m.disk_use_per_day(state, self.host.now, 200.0)
+        self.assertEqual(rate, 25.0)
+        self.assertEqual(len(state['disk_history']), 2)
+
+    def test_raw_hindi_event_log_trims_under_ascii_locale(self):
+        events = self.host.root / 'operations/alert-events.jsonl'
+        events.write_text((json.dumps({'msg': 'अ' * 100}, ensure_ascii=False) + '\n') * 20, encoding='utf-8')
+        env = dict(os.environ, LC_ALL='C', PYTHONCOERCECLOCALE='0', PYTHONUTF8='0')
+        script = (
+            "import importlib.util\n"
+            "from pathlib import Path\n"
+            "from unittest.mock import patch\n"
+            "spec = importlib.util.spec_from_file_location('m', %r)\n"
+            "m = importlib.util.module_from_spec(spec)\n"
+            "spec.loader.exec_module(m)\n"
+            "with patch.object(m, 'EVENTS_LIMIT_BYTES', 4000):\n"
+            "    m.record(Path(%r), {'msg': '\\u0928\\u092f\\u093e'})\n"
+            % (str(Path(m.__file__)), str(self.host.root / 'operations'))
+        )
+        proc = subprocess.run([sys.executable, '-c', script], env=env,
+                              capture_output=True, text=True, timeout=10)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertLess(events.stat().st_size, 4000)
+
+    def test_reminder_resumes_after_backward_clock_jump(self):
+        # Alert state recorded while the host clock was 30 days ahead.
+        ahead = self.host.now + 30 * 86400
+        self.host.write('operations/alert-state.json', {
+            'problems': {
+                'http': {
+                    'since': ahead,
+                    'last_failed': ahead,
+                    'alerted_at': ahead,
+                    'reminded_at': ahead,
+                    'failures': 2,
+                    'passes': 0,
+                    'message': 'HTTP status unavailable',
+                },
+            },
+            'outbox': [],
+        })
+        self.host.http = None
+        # Clock corrected back to normal; reminder must arrive within ALERT_REPEAT_HOURS (12 h).
+        for _ in range(1 + 12 * 12):
+            self.host.check()
+        kinds = [e['kind'] for e in self.host.notices()]
+        self.assertEqual(kinds, ['reminder'])
+        # Recovery duration must not be negative.
+        self.host.http = 200
+        self.host.check()
+        self.host.check()
+        recovery = self.host.notices()[-1]
+        self.assertEqual(recovery['kind'], 'recovery')
+        self.assertNotIn('failing for -', recovery['text'])
+
+
 if __name__ == '__main__':
     unittest.main()

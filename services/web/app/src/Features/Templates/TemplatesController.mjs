@@ -2,6 +2,7 @@ import path from 'node:path'
 import SessionManager from '../Authentication/SessionManager.mjs'
 import TemplatesManager from './TemplatesManager.mjs'
 import ProjectHelper from '../Project/ProjectHelper.mjs'
+import Errors from '../Errors/Errors.js'
 import { expressify } from '@overleaf/promise-utils'
 import { parseReq, z } from '../../infrastructure/Validation.mjs'
 
@@ -86,17 +87,34 @@ const TemplatesController = {
     })
     const userId = SessionManager.getLoggedInUserId(req.session)
 
-    const project = await TemplatesManager.promises.createProjectFromV1Template(
-      body.brandVariationId,
-      body.compiler,
-      body.mainFile,
-      body.templateId,
-      body.templateName,
-      body.templateVersionId,
-      userId,
-      body.imageName,
-      body.language
-    )
+    let project
+    try {
+      project = await TemplatesManager.promises.createProjectFromV1Template(
+        body.brandVariationId,
+        body.compiler,
+        body.mainFile,
+        body.templateId,
+        body.templateName,
+        body.templateVersionId,
+        userId,
+        body.imageName,
+        body.language
+      )
+    } catch (err) {
+      if (err instanceof Errors.StorageQuotaExceededError) {
+        const message = req.i18n.translate('storage_quota_exceeded')
+        if (req.accepts?.(['html', 'json']) === 'json') {
+          return res.status(422).json({ success: false, error: message })
+        }
+        return res
+          .status(422)
+          .render(
+            path.resolve(import.meta.dirname, '../../../views/general/400'),
+            { title: req.i18n.translate('storage'), message }
+          )
+      }
+      throw err
+    }
     delete req.session.templateData
     if (!project) {
       throw new Error('failed to create project from template')

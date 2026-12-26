@@ -215,6 +215,37 @@ describe('RestoreManager', function () {
       })
     )
 
+    vi.doMock(
+      '../../../../modules/storage-quota/app/src/StorageQuota.mjs',
+      () => ({
+        default: (ctx.StorageQuota = {
+          getProjectBytes: sinon.stub().resolves(0),
+          collectFileHashes: folder => {
+            const hashes = []
+            const walk = node => {
+              for (const f of node?.fileRefs || []) {
+                if (f.hash) hashes.push(f.hash)
+              }
+              for (const child of node?.folders || []) walk(child)
+            }
+            walk(folder)
+            return hashes
+          },
+        }),
+      })
+    )
+
+    vi.doMock(
+      '../../../../modules/storage-quota/app/src/StorageQuotaController.mjs',
+      () => ({
+        default: (ctx.StorageQuotaController = {
+          isEnabled: sinon.stub().returns(false),
+          projectWouldExceed: sinon.stub().resolves(false),
+          releaseProjectUsage: sinon.stub().resolves(),
+        }),
+      })
+    )
+
     vi.doMock('overleaf-editor-core', () => ({
       Snapshot: {
         fromRaw: sinon.stub().callsFake(snapshotData => ({
@@ -1381,6 +1412,300 @@ describe('RestoreManager', function () {
           'new-file.tex'
         )
       })
+    })
+  })
+
+  describe('storage quota checks', function () {
+    it('refuses restoreFileFromV2 when restored file exceeds project quota', async function (ctx) {
+      const fsMock = {
+        promises: {
+          lstat: sinon.stub().resolves({ size: 2048 }),
+          unlink: sinon.stub().resolves(),
+        },
+      }
+      vi.resetModules()
+      vi.doMock('node:fs', () => ({ default: fsMock }))
+      const RestoreManager = (await import(modulePath)).default
+      ctx.StorageQuotaController.isEnabled.returns(true)
+      ctx.StorageQuotaController.projectWouldExceed.resolves(true)
+      RestoreManager.promises._writeFileVersionToDisk = sinon
+        .stub()
+        .resolves('/tmp/big.bin')
+      RestoreManager.promises._findOrCreateFolder = sinon
+        .stub()
+        .resolves('folder-1')
+      ctx.FileSystemImportManager.promises.addEntity = sinon.stub()
+
+      await expect(
+        RestoreManager.promises.restoreFileFromV2(
+          ctx.user_id,
+          ctx.project_id,
+          ctx.version,
+          'big.bin'
+        )
+      ).to.be.rejectedWith(Errors.StorageQuotaExceededError)
+      expect(
+        ctx.StorageQuotaController.projectWouldExceed.calledOnceWithExactly(
+          ctx.project_id,
+          2048
+        )
+      ).to.equal(true)
+      expect(ctx.FileSystemImportManager.promises.addEntity.called).to.equal(
+        false
+      )
+      expect(
+        fsMock.promises.unlink.calledOnceWithExactly('/tmp/big.bin')
+      ).to.equal(true)
+      vi.doUnmock('node:fs')
+    })
+
+    it('refuses revertFile before deleting the existing file when growth exceeds quota', async function (ctx) {
+      ctx.StorageQuotaController.isEnabled.returns(true)
+      ctx.StorageQuotaController.projectWouldExceed.resolves(true)
+      ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
+        overleaf: { history: { id: 7, rangesSupportEnabled: true } },
+      })
+      ctx.ProjectLocator.promises.findElementByPath = sinon.stub().resolves({
+        type: 'doc',
+        element: { _id: 'doc-1' },
+      })
+      ctx.DocstoreManager.promises.getDoc = sinon
+        .stub()
+        .resolves({ lines: ['a'] })
+      ctx.EditorController.promises.mkdirp = sinon
+        .stub()
+        .resolves({ lastFolder: { _id: 'folder-1' } })
+      ctx.EditorController.promises.deleteEntity = sinon.stub()
+
+      await expect(
+        ctx.RestoreManager.promises.revertFile(
+          ctx.user_id,
+          ctx.project_id,
+          ctx.version,
+          'main.tex'
+        )
+      ).to.be.rejectedWith(Errors.StorageQuotaExceededError)
+      // Existing content is 'a\n' (2 bytes); restored content is 'foo\nbar\nbaz' (12 bytes with newline each)
+      expect(
+        ctx.StorageQuotaController.projectWouldExceed.calledOnceWithExactly(
+          ctx.project_id,
+          10
+        )
+      ).to.equal(true)
+      expect(ctx.EditorController.promises.deleteEntity.called).to.equal(false)
+    })
+
+    it('refuses revertProject before modifying any file when snapshot exceeds current size plus quota', async function (ctx) {
+      ctx.StorageQuotaController.isEnabled.returns(true)
+      ctx.StorageQuotaController.projectWouldExceed.resolves(true)
+      ctx.StorageQuota.getProjectBytes.resolves(10)
+      ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
+        overleaf: { history: { id: 7, rangesSupportEnabled: true } },
+      })
+      ctx.RestoreManager.promises._revertSingleFile = sinon.stub()
+
+      await expect(
+        ctx.RestoreManager.promises.revertProject(
+          ctx.user_id,
+          ctx.project_id,
+          ctx.version
+        )
+      ).to.be.rejectedWith(Errors.StorageQuotaExceededError)
+      // 4 editable docs (12 bytes each with line endings) + 2 linked files (11 raw bytes each) = 70; delta = 70 - 10 = 60
+      expect(
+        ctx.StorageQuotaController.projectWouldExceed.calledOnceWithExactly(
+          ctx.project_id,
+          60
+        )
+      ).to.equal(true)
+      expect(ctx.RestoreManager.promises._revertSingleFile.called).to.equal(
+        false
+      )
+    })
+
+    it('does not credit an existing file blob hash that is shared with another file', async function (ctx) {
+      ctx.StorageQuotaController.isEnabled.returns(true)
+      ctx.StorageQuotaController.projectWouldExceed.resolves(true)
+      ctx.HistoryManager.promises.getBlobStats = sinon
+        .stub()
+        .resolves({ totalBytes: 500 })
+      ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
+        overleaf: { history: { id: 7, rangesSupportEnabled: true } },
+        rootFolder: [
+          {
+            fileRefs: [
+              { _id: 'f1', name: 'a.bin', hash: 'h1' },
+              { _id: 'f2', name: 'b.bin', hash: 'h1' },
+            ],
+            folders: [],
+          },
+        ],
+      })
+      ctx.ProjectLocator.promises.findElementByPath = sinon.stub().resolves({
+        type: 'file',
+        element: { _id: 'f1', hash: 'h1' },
+      })
+      ctx.EditorController.promises.mkdirp = sinon
+        .stub()
+        .resolves({ lastFolder: { _id: 'folder-1' } })
+      ctx.EditorController.promises.deleteEntity = sinon.stub()
+
+      await expect(
+        ctx.RestoreManager.promises.revertFile(
+          ctx.user_id,
+          ctx.project_id,
+          ctx.version,
+          'main.tex'
+        )
+      ).to.be.rejectedWith(Errors.StorageQuotaExceededError)
+      // Existing hash h1 is shared, so existingBytes is 0; incoming is 'foo\nbar\nbaz' (12 bytes)
+      expect(
+        ctx.StorageQuotaController.projectWouldExceed.calledOnceWithExactly(
+          ctx.project_id,
+          12
+        )
+      ).to.equal(true)
+      expect(ctx.EditorController.promises.deleteEntity.called).to.equal(false)
+    })
+
+    it('allows reverting a binary file to a hash already stored in the project', async function (ctx) {
+      ctx.StorageQuotaController.isEnabled.returns(true)
+      ctx.StorageQuotaController.projectWouldExceed.resolves(true)
+      ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
+        overleaf: { history: { id: 7, rangesSupportEnabled: true } },
+        rootFolder: [
+          {
+            fileRefs: [
+              { _id: 'f1', name: 'a.bin', hash: 'h1' },
+              { _id: 'f2', name: 'b.bin', hash: 'h1' },
+            ],
+            folders: [],
+          },
+        ],
+      })
+      ctx.ProjectLocator.promises.findElementByPath = sinon.stub().resolves({
+        type: 'file',
+        element: { _id: 'f1', hash: 'h1' },
+      })
+      ctx.EditorController.promises.mkdirp = sinon
+        .stub()
+        .resolves({ lastFolder: { _id: 'folder-1' } })
+      ctx.EditorController.promises.deleteEntity = sinon.stub().resolves()
+      ctx.EditorController.promises.upsertFile = sinon
+        .stub()
+        .resolves({ _id: 'f1-new' })
+      ctx.RestoreManager.promises._writeSnapshotFileToDisk = sinon
+        .stub()
+        .resolves('/tmp/a.bin')
+      const snapshot = {
+        getFile: () => ({
+          isEditable: () => false,
+          getHash: () => 'h1',
+          getMetadata: () => undefined,
+          getContent: () => null,
+        }),
+      }
+
+      const result = await ctx.RestoreManager.promises._revertSingleFile(
+        ctx.user_id,
+        ctx.project_id,
+        ctx.version,
+        'a.bin',
+        new Map(),
+        snapshot,
+        { origin: { kind: 'file-restore' } }
+      )
+
+      expect(result).to.deep.equal({ _id: 'f1-new', type: 'file' })
+      expect(ctx.StorageQuotaController.projectWouldExceed.called).to.equal(
+        false
+      )
+    })
+
+    it('handles deeply nested existing hash, switching hashes, and empty/missing hashes safely', async function (ctx) {
+      ctx.StorageQuotaController.isEnabled.returns(true)
+      ctx.StorageQuotaController.projectWouldExceed.resolves(true)
+      ctx.HistoryManager.promises.getBlobStats = sinon
+        .stub()
+        .resolves({ totalBytes: 512 })
+      let nested = {
+        fileRefs: [{ _id: 'deep', name: 'd.bin', hash: 'h1' }],
+        folders: [],
+      }
+      for (let i = 0; i < 50; i++) {
+        nested = { fileRefs: [], folders: [nested] }
+      }
+      ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
+        overleaf: { history: { id: 7, rangesSupportEnabled: true } },
+        rootFolder: [nested],
+      })
+      ctx.ProjectLocator.promises.findElementByPath = sinon.stub().resolves({
+        type: 'file',
+        element: { _id: 'f1', hash: 'h2' },
+      })
+      ctx.EditorController.promises.mkdirp = sinon
+        .stub()
+        .resolves({ lastFolder: { _id: 'folder-1' } })
+      ctx.EditorController.promises.deleteEntity = sinon.stub().resolves()
+      ctx.EditorController.promises.upsertFile = sinon
+        .stub()
+        .resolves({ _id: 'f1-new' })
+      ctx.RestoreManager.promises._writeSnapshotFileToDisk = sinon
+        .stub()
+        .resolves('/tmp/a.bin')
+
+      // Switching a.bin (h2) to h1 already stored 50 folders deep costs 0 extra bytes.
+      const res = await ctx.RestoreManager.promises._revertSingleFile(
+        ctx.user_id,
+        ctx.project_id,
+        ctx.version,
+        'a.bin',
+        new Map(),
+        {
+          getFile: () => ({
+            isEditable: () => false,
+            getHash: () => 'h1',
+            getMetadata: () => undefined,
+            getContent: () => null,
+          }),
+        },
+        { origin: { kind: 'file-restore' } }
+      )
+      expect(res).to.deep.equal({ _id: 'f1-new', type: 'file' })
+      expect(ctx.StorageQuotaController.projectWouldExceed.called).to.equal(
+        false
+      )
+
+      // Empty hash and missing rootFolder do not bypass quota checking.
+      ctx.ProjectGetter.promises.getProject.resolves({
+        overleaf: { history: { id: 7, rangesSupportEnabled: true } },
+      })
+      ctx.ProjectLocator.promises.findElementByPath.resolves(null)
+      await expect(
+        ctx.RestoreManager.promises._revertSingleFile(
+          ctx.user_id,
+          ctx.project_id,
+          ctx.version,
+          'empty.bin',
+          new Map(),
+          {
+            getFile: () => ({
+              isEditable: () => false,
+              getHash: () => '',
+              getByteLength: () => 256,
+              getMetadata: () => undefined,
+              getContent: () => null,
+            }),
+          },
+          { origin: { kind: 'file-restore' } }
+        )
+      ).to.be.rejectedWith(Errors.StorageQuotaExceededError)
+      expect(
+        ctx.StorageQuotaController.projectWouldExceed.calledOnceWithExactly(
+          ctx.project_id,
+          256
+        )
+      ).to.equal(true)
     })
   })
 })

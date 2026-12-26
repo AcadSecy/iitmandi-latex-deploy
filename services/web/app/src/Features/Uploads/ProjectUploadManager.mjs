@@ -17,11 +17,81 @@ import { DeletedProjectReasons } from '../Project/DeletedProjectReasons.mjs'
 import TpdsProjectFlusher from '../ThirdPartyDataStore/TpdsProjectFlusher.mjs'
 import logger from '@overleaf/logger'
 import OError from '@overleaf/o-error'
+import { StorageQuotaExceededError } from '../Errors/Errors.js'
+import StorageQuotaController from '../../../../modules/storage-quota/app/src/StorageQuotaController.mjs'
+
+async function computeImportEntriesBytes(importEntries) {
+  let total = 0
+  for (const entry of importEntries) {
+    if (entry.type === 'doc') {
+      for (const line of entry.lines) {
+        total += Buffer.byteLength(line) + 1
+      }
+    } else if (entry.type === 'file') {
+      const stat = await fs.promises.lstat(entry.fsPath)
+      total += stat.size
+    }
+  }
+  return total
+}
+
+async function prepareProjectContents(
+  ownerId,
+  contentsPath,
+  alreadyChargedBytes = 0
+) {
+  const topLevelDir =
+    await ArchiveManager.promises.findTopLevelDirectory(contentsPath)
+  const importEntries =
+    await FileSystemImportManager.promises.importDir(topLevelDir)
+  let addedByManager = 0
+  let excessCharged = 0
+  if (StorageQuotaController.isEnabled()) {
+    const extractedBytes = await computeImportEntriesBytes(importEntries)
+    const credited =
+      Number.isFinite(alreadyChargedBytes) && alreadyChargedBytes > 0
+        ? alreadyChargedBytes
+        : 0
+    const delta = extractedBytes - credited
+    if (delta > 0) {
+      if (await StorageQuotaController.wouldExceed(ownerId, delta)) {
+        throw new StorageQuotaExceededError()
+      }
+      addedByManager = delta
+    } else if (delta < 0) {
+      excessCharged = -delta
+    }
+  }
+  return { topLevelDir, importEntries, addedByManager, excessCharged }
+}
+
+function createProjectFromZipArchiveCallback(
+  ownerId,
+  defaultName,
+  zipPath,
+  options
+) {
+  return createProjectFromZipArchive(ownerId, defaultName, zipPath, options)
+}
+
+function createProjectFromZipArchiveWithNameCallback(
+  ownerId,
+  proposedName,
+  zipPath,
+  attributes
+) {
+  return createProjectFromZipArchiveWithName(
+    ownerId,
+    proposedName,
+    zipPath,
+    attributes
+  )
+}
 
 export default {
-  createProjectFromZipArchive: callbackify(createProjectFromZipArchive),
+  createProjectFromZipArchive: callbackify(createProjectFromZipArchiveCallback),
   createProjectFromZipArchiveWithName: callbackify(
-    createProjectFromZipArchiveWithName
+    createProjectFromZipArchiveWithNameCallback
   ),
   promises: {
     createProjectFromZipArchive,
@@ -35,14 +105,22 @@ async function createProjectFromZipArchive(
   ownerId,
   defaultName,
   zipPath,
-  { keepName = false } = {}
+  options = {}
 ) {
+  const { keepName = false, alreadyChargedBytes } = options || {}
   const contentsPath = await _extractZip(zipPath)
+  let addedByManager = 0
+  let project
   try {
     // Only the contents of a single top-level folder are imported, so the path
     // of the main file has to start there too
-    const topLevelDir =
-      await ArchiveManager.promises.findTopLevelDirectory(contentsPath)
+    const {
+      topLevelDir,
+      importEntries,
+      addedByManager: added,
+      excessCharged,
+    } = await prepareProjectContents(ownerId, contentsPath, alreadyChargedBytes)
+    addedByManager = added
     const { path, content } =
       await ProjectRootDocManager.promises.findRootDocFileFromDirectory(
         topLevelDir
@@ -53,12 +131,12 @@ async function createProjectFromZipArchive(
       : DocumentHelper.getTitleFromTexContent(content || '')
     const projectName = title || defaultName
     const uniqueName = await _generateUniqueName(ownerId, projectName)
-    const project = await ProjectCreationHandler.promises.createBlankProject(
+    project = await ProjectCreationHandler.promises.createBlankProject(
       ownerId,
       uniqueName
     )
     try {
-      await _initializeProjectWithZipContents(ownerId, project, contentsPath)
+      await _initializeProjectWithEntries(ownerId, project, importEntries)
 
       if (path) {
         await ProjectRootDocManager.promises.setRootDocFromName(
@@ -80,7 +158,15 @@ async function createProjectFromZipArchive(
         )
       throw err
     }
+    if (excessCharged > 0) {
+      await StorageQuotaController.releaseUsage(ownerId, excessCharged)
+    }
     return project
+  } catch (err) {
+    if (addedByManager > 0) {
+      await StorageQuotaController.releaseUsage(ownerId, addedByManager)
+    }
+    throw err
   } finally {
     await fs.promises.rm(contentsPath, { recursive: true, force: true })
   }
@@ -90,10 +176,22 @@ async function createProjectFromZipArchiveWithName(
   ownerId,
   proposedName,
   zipPath,
-  attributes = {}
+  attributes = {},
+  options = {}
 ) {
   const contentsPath = await _extractZip(zipPath)
+  let addedByManager = 0
   try {
+    const {
+      importEntries,
+      addedByManager: added,
+      excessCharged,
+    } = await prepareProjectContents(
+      ownerId,
+      contentsPath,
+      options?.alreadyChargedBytes
+    )
+    addedByManager = added
     const uniqueName = await _generateUniqueName(ownerId, proposedName)
     const project = await ProjectCreationHandler.promises.createBlankProject(
       ownerId,
@@ -102,13 +200,19 @@ async function createProjectFromZipArchiveWithName(
     )
 
     try {
-      const { fileEntries, docEntries } =
-        await _initializeProjectWithZipContents(ownerId, project, contentsPath)
+      const { fileEntries, docEntries } = await _initializeProjectWithEntries(
+        ownerId,
+        project,
+        importEntries
+      )
       const result =
         await ProjectRootDocManager.promises.setRootDocAutomatically(
           project._id
         )
       if (result) project.rootDoc_id = result.rootDocId
+      if (excessCharged > 0) {
+        await StorageQuotaController.releaseUsage(ownerId, excessCharged)
+      }
       return { fileEntries, docEntries, project }
     } catch (err) {
       // no need to wait for the cleanup here
@@ -124,6 +228,11 @@ async function createProjectFromZipArchiveWithName(
         )
       throw err
     }
+  } catch (err) {
+    if (addedByManager > 0) {
+      await StorageQuotaController.releaseUsage(ownerId, addedByManager)
+    }
+    throw err
   } finally {
     await fs.promises.rm(contentsPath, { recursive: true, force: true })
   }
@@ -153,15 +262,7 @@ async function _generateUniqueName(ownerId, originalName) {
   return uniqueName
 }
 
-async function _initializeProjectWithZipContents(
-  ownerId,
-  project,
-  contentsPath
-) {
-  const topLevelDir =
-    await ArchiveManager.promises.findTopLevelDirectory(contentsPath)
-  const importEntries =
-    await FileSystemImportManager.promises.importDir(topLevelDir)
+async function _initializeProjectWithEntries(ownerId, project, importEntries) {
   const { fileEntries, docEntries } = await _createEntriesFromImports(
     project,
     importEntries

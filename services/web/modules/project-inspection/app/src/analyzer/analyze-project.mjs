@@ -21,14 +21,7 @@ const TEX_EXTENSIONS = new Set([
   '.tikz',
   '.inc',
 ])
-const IMAGE_EXTENSIONS = [
-  '.pdf',
-  '.png',
-  '.jpg',
-  '.jpeg',
-  '.eps',
-  '.svg',
-]
+const IMAGE_EXTENSIONS = ['.pdf', '.png', '.jpg', '.jpeg', '.eps', '.svg']
 const BIB_EXTENSIONS = ['.bib', '.bibtex']
 const PROJECT_CLASS_RELATIONS = new Set([
   'documentclass',
@@ -253,7 +246,6 @@ function resolveRelations(parsed, availablePaths) {
         sourcePath: parsed.path,
         availablePaths,
         extensions: IMAGE_EXTENSIONS,
-        additionalRoots: parsed.graphicPaths,
       }),
     })
   }
@@ -278,21 +270,14 @@ function buildCycleEdges(cycle, relationsByPath) {
       .get(from)
       ?.includes.find(
         item =>
-          item.resolution.status === 'resolved' &&
-          item.resolution.path === to
+          item.resolution.status === 'resolved' && item.resolution.path === to
       )
     return relation ? [{ from, to, location: relation.location }] : []
   })
 }
 
 function addResolvedRelationToGraph(graph, sourcePath, kind, item) {
-  const commandId = relationNode(
-    graph,
-    kind,
-    item,
-    sourcePath,
-    item.target
-  )
+  const commandId = relationNode(graph, kind, item, sourcePath, item.target)
   if (item.resolution.status === 'resolved') {
     graph.addEdge({
       kind,
@@ -364,6 +349,7 @@ function collectScope(
   const bibliographies = new Set()
   const queue = [rootPath]
   const scopeGraphicRootSet = new Set()
+  const rootDir = path.posix.dirname(rootPath)
   let bibliographyIncomplete = false
 
   while (queue.length > 0) {
@@ -371,11 +357,10 @@ function collectScope(
     if (documents.has(current) || !latexByPath.has(current)) continue
     documents.add(current)
     const parsed = latexByPath.get(current)
-    const currentDir = path.posix.dirname(current)
     for (const graphicPath of parsed.graphicPaths) {
       scopeGraphicRootSet.add(graphicPath)
-      if (currentDir !== '.') {
-        scopeGraphicRootSet.add(path.posix.join(currentDir, graphicPath))
+      if (rootDir !== '.') {
+        scopeGraphicRootSet.add(path.posix.join(rootDir, graphicPath))
       }
     }
     if (
@@ -471,7 +456,10 @@ export function analyzeProject(snapshot) {
   const addIssue = (key, issue, entryPointId, groups = []) => {
     issues.add(
       key,
-      { ...issue, title: `inspection_issue_${issue.type.replaceAll('-', '_')}` },
+      {
+        ...issue,
+        title: `inspection_issue_${issue.type.replaceAll('-', '_')}`,
+      },
       entryPointId
     )
     for (const group of groups) issueGroups[group].add(key)
@@ -543,11 +531,7 @@ export function analyzeProject(snapshot) {
     }
     for (const reference of parsed.references) {
       graph.addNode({
-        id: occurrenceNodeId(
-          'reference',
-          reference.location,
-          reference.key
-        ),
+        id: occurrenceNodeId('reference', reference.location, reference.key),
         kind: 'reference',
         label: reference.key,
         path: sourcePath,
@@ -636,7 +620,8 @@ export function analyzeProject(snapshot) {
     for (const sourcePath of scope.documents) {
       const parsed = latexByPath.get(sourcePath)
       const relations = relationsByPath.get(sourcePath)
-      if (!includeAdjacency.has(sourcePath)) includeAdjacency.set(sourcePath, [])
+      if (!includeAdjacency.has(sourcePath))
+        includeAdjacency.set(sourcePath, [])
 
       for (const relation of relations.includes) {
         if (
@@ -649,7 +634,10 @@ export function analyzeProject(snapshot) {
 
       for (const [type, items] of [
         ['missing-file', relations.includes],
-        ['missing-figure', scope.figuresByPath.get(sourcePath) ?? relations.figures],
+        [
+          'missing-figure',
+          scope.figuresByPath.get(sourcePath) ?? relations.figures,
+        ],
         ['missing-bibliography', relations.bibliographies],
       ]) {
         for (const item of items) {
@@ -665,9 +653,7 @@ export function analyzeProject(snapshot) {
                 )
           const missingId = `missing:${kind === 'file' ? 'include' : kind}:${sourcePath}:${item.target}`
           const nodeIds =
-            type === 'missing-figure'
-              ? [commandId]
-              : [commandId, missingId]
+            type === 'missing-figure' ? [commandId] : [commandId, missingId]
           addIssue(
             componentIssueKey(type, item.target),
             {
@@ -936,7 +922,8 @@ export function analyzeProject(snapshot) {
   for (const [sourcePath, relations] of relationsByPath) {
     const environmentsByFrom = environmentsByPath.get(sourcePath)
     for (const rawItem of relations.figures) {
-      const item = resolvedFigureById.get(figureResourceNodeId(rawItem)) ?? rawItem
+      const item =
+        resolvedFigureById.get(figureResourceNodeId(rawItem)) ?? rawItem
       addFigureResourceToGraph(
         graph,
         sourcePath,
@@ -992,16 +979,31 @@ export function analyzeProject(snapshot) {
         }
       }
     }
+    if (usedPackageFiles.has(pkgSourcePath)) {
+      for (const include of relationsByPath.get(pkgSourcePath)?.includes ??
+        []) {
+        const targets =
+          include.resolution.status === 'resolved'
+            ? [include.resolution.path]
+            : include.resolution.status === 'ambiguous'
+              ? include.resolution.candidates
+              : []
+        for (const targetPath of targets) {
+          usedPackageFiles.add(targetPath)
+          if (!visitedPkgSources.has(targetPath)) {
+            visitedPkgSources.add(targetPath)
+            pkgQueue.push(targetPath)
+          }
+        }
+      }
+    }
   }
 
   for (const sourcePath of reachableDocuments) {
     const parsed = latexByPath.get(sourcePath)
     for (const label of parsed.labels) {
       const nodeId = occurrenceNodeId('label', label.location, label.key)
-      if (
-        usedLabels.has(nodeId) ||
-        reachableDynamicKinds.has('reference')
-      ) {
+      if (usedLabels.has(nodeId) || reachableDynamicKinds.has('reference')) {
         continue
       }
       addIssue(
@@ -1226,9 +1228,7 @@ export function analyzeProject(snapshot) {
     .filter(item => item.parseErrorCount > 0)
     .map(item => ({ path: item.path, count: item.parseErrorCount }))
   const skippedFiles = [...bibByPath.values()]
-    .filter(
-      item => item.unavailable && reachableBibliographies.has(item.path)
-    )
+    .filter(item => item.unavailable && reachableBibliographies.has(item.path))
     .map(item => ({ path: item.path, reason: item.skippedReason }))
   const reachableAmbiguousReferences = ambiguousReferences.filter(item =>
     reachableDocuments.has(item.location.path)

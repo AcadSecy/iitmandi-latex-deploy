@@ -24,6 +24,11 @@ const MAX_BLOCKS = 4000 // on one page
 const MAX_TEXT = 200_000 // characters in one run
 const SECTIONS = ['section', 'subsection', 'subsubsection']
 const TEXT_WIDTH = 453 // points between 2.5 cm margins on A4
+const ALIGN_PREFIX = {
+  l: '>{\\raggedright\\arraybackslash}',
+  c: '>{\\centering\\arraybackslash}',
+  r: '>{\\raggedleft\\arraybackslash}',
+}
 
 // --------------------------------------------------------------------------
 // Reading the worker's answer
@@ -1008,17 +1013,13 @@ class DraftBuilder {
     const letters = align.map((side, index) => {
       if (!shares) return side
       if (this.forWord) return `p{${shares[index]}\\linewidth}`
-      const start = {
-        l: '>{\\raggedright\\arraybackslash}',
-        c: '>{\\centering\\arraybackslash}',
-        r: '>{\\raggedleft\\arraybackslash}',
-      }[side]
-      return `${start}p{${shares[index]}\\linewidth}`
+      return `${ALIGN_PREFIX[side]}p{${shares[index]}\\linewidth}`
     })
-    if (block.walls && this.forWord && cells[0].length) {
+    const first = cells.find(row => row.length)
+    if (block.walls && this.forWord && first) {
       // Pandoc forgets the lines of a table, and how wide columns are set.
       // services/clsi/pandoc/export.lua adds both again
-      cells[0][0] = `\\ruledtable{${align.join('')}}{}${cells[0][0]}`
+      first[0] = `\\ruledtable{${align.join('')}}{}${first[0]}`
     }
     const covered = this.joinCells(block, cells, { align, shares, wall })
     const lines = []
@@ -1124,7 +1125,8 @@ class DraftBuilder {
         (word * letter * 1.1 + (this.forWord ? space : 0)) / TEXT_WIDTH
       )
     )
-    const shares = block.widths.map(share => share * total)
+    const widthSum = block.widths.reduce((sum, share) => sum + share, 0)
+    const shares = block.widths.map(share => (share / widthSum) * total)
     const lacking = shares.reduce(
       (sum, share, index) => sum + Math.max(0, least[index] - share),
       0
@@ -1134,13 +1136,18 @@ class DraftBuilder {
       0
     )
     const taken = spare ? Math.min(1, lacking / spare) : 0
-    return shares.map((share, index) => {
-      const width =
-        share < least[index]
-          ? least[index]
-          : share - (share - least[index]) * taken
-      return Math.max(0.02, Math.floor(width * 1000) / 1000)
-    })
+    const raw = shares.map((share, index) =>
+      share < least[index]
+        ? least[index]
+        : share - (share - least[index]) * taken
+    )
+    const floor = Math.min(0.02, total / columns)
+    const clamped = raw.map(width => Math.max(floor, width))
+    const totalWidth = clamped.reduce((sum, width) => sum + width, 0)
+    const scale = totalWidth > total ? total / totalWidth : 1
+    return clamped.map(width =>
+      Math.max(0.001, Math.floor(width * scale * 1000) / 1000)
+    )
   }
 
   // Put \multicolumn and \multirow around joined cells, and take away the cells
@@ -1148,12 +1155,21 @@ class DraftBuilder {
   joinCells(block, cells, { align, shares, wall }) {
     const inside = new Set()
     for (const { row, column, down, across, align: own } of block.joined) {
-      const side = ['l', 'r', 'c'].includes(own) ? own : 'l'
+      if (!block.rows[row]?.[column]) continue
+      const valid = ['l', 'r', 'c'].includes(own)
+      const side = valid ? own : 'l'
+      const override = across === 1 && valid && side !== align[column]
+      const plain = block.rows[row][column].map(run => run.text ?? '').join('')
+      const width = shares
+        ?.slice(column, column + across)
+        .reduce((sum, share) => sum + share, 0.028 * (across - 1))
+      // Text that is longer than the cell needs a width to go on in
+      const wraps = Boolean(shares && plain.length * 5 > width * TEXT_WIDTH)
       let tex = cells[row][column]
       if (down > 1) {
         this.packages.add('multirow')
         if (tex)
-          tex = `\\multirow{${down}}{${shares && across === 1 ? '=' : '*'}}{${tex}}`
+          tex = `\\multirow{${down}}{${shares && across === 1 && (!override || wraps) ? '=' : '*'}}{${tex}}`
       }
       cells[row][column] = tex
       for (let r = row; r < row + down; r++) {
@@ -1161,19 +1177,11 @@ class DraftBuilder {
           if (r > row) inside.add(`${r},${c}`)
           if (r > row || c > column) cells[r][c] = c > column ? null : ''
         }
-        if (across === 1) continue
+        if (across === 1 && !override) continue
         const text = r === row ? tex : ''
-        const plain = block.rows[row][column]
-          .map(run => run.text ?? '')
-          .join('')
-        const width = shares
-          ?.slice(column, column + across)
-          .reduce((sum, share) => sum + share, 0.028 * (across - 1))
-        // Text that is longer than the cell needs a width to go on in
-        const letter =
-          shares && plain.length * 5 > width * TEXT_WIDTH
-            ? `p{${width.toFixed(3)}\\linewidth}`
-            : side
+        const letter = wraps
+          ? `${override && !this.forWord ? ALIGN_PREFIX[side] : ''}p{${width.toFixed(3)}\\linewidth}`
+          : side
         cells[r][column] =
           `\\multicolumn{${across}}{${column ? '' : wall}${letter}${wall}}{${text}}`
       }

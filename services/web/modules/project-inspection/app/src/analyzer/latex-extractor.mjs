@@ -6,10 +6,7 @@ const FILE_COMMANDS = new Map([
   ['Include', 'include'],
   ['Subfile', 'subfile'],
 ])
-const PROJECT_CLASS_COMMANDS = new Set([
-  'loadclass',
-  'loadclasswithoptions',
-])
+const PROJECT_CLASS_COMMANDS = new Set(['loadclass', 'loadclasswithoptions'])
 const PACKAGE_COMMANDS = new Set([
   'requirepackage',
   'requirepackagewithoptions',
@@ -536,7 +533,14 @@ export function extractLatex(doc) {
         if (macroDepth > 0) {
           result.dynamicReferences.push({
             kind: 'citation',
-            location: commandLocation(source, lineStarts, doc, node, raw, value),
+            location: commandLocation(
+              source,
+              lineStarts,
+              doc,
+              node,
+              raw,
+              value
+            ),
           })
           return
         }
@@ -604,7 +608,10 @@ export function extractLatex(doc) {
         return
       }
 
-      if (type === 'UnknownCommand') {
+      if (
+        type === 'UnknownCommand' ||
+        type === 'DefinitionFragmentUnknownCommand'
+      ) {
         const name = commandName(raw)
         const value = topLevelBraceArguments(raw).at(-1)?.value ?? ''
         const location = commandLocation(
@@ -775,10 +782,7 @@ export function extractLatex(doc) {
           label.location.from >= environment.from &&
           label.location.to <= environment.to
       )
-      .sort(
-        (left, right) =>
-          left.to - left.from - (right.to - right.from)
-      )[0]
+      .sort((left, right) => left.to - left.from - (right.to - right.from))[0]
     if (containing) {
       containing.labels.push(label.key)
       label.environmentKind = containing.kind
@@ -792,10 +796,7 @@ export function extractLatex(doc) {
           caption.location.from >= environment.from &&
           caption.location.to <= environment.to
       )
-      .sort(
-        (left, right) =>
-          left.to - left.from - (right.to - right.from)
-      )[0]
+      .sort((left, right) => left.to - left.from - (right.to - right.from))[0]
     if (containing) {
       containing.captions.push(caption)
       caption.environmentKind = containing.kind
@@ -810,10 +811,7 @@ export function extractLatex(doc) {
           figure.location.from >= environment.from &&
           figure.location.to <= environment.to
       )
-      .sort(
-        (left, right) =>
-          left.to - left.from - (right.to - right.from)
-      )[0]
+      .sort((left, right) => left.to - left.from - (right.to - right.from))[0]
     if (containing) {
       containing.figures.push(figure)
       figure.environmentFrom = containing.from

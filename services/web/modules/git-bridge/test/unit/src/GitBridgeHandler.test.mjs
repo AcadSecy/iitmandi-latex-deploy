@@ -113,13 +113,17 @@ describe('GitBridgeHandler.pushUpdate', function () {
       () => ({ default: { promises: ctx.UpdateMerger } })
     )
     ctx.projectWouldExceed = vi.fn(async () => false)
+    ctx.releaseProjectUsage = vi.fn(async () => {})
     vi.doMock(
       path.join(
         import.meta.dirname,
         '../../../../storage-quota/app/src/StorageQuotaController.mjs'
       ),
       () => ({
-        default: { projectWouldExceed: ctx.projectWouldExceed },
+        default: {
+          projectWouldExceed: ctx.projectWouldExceed,
+          releaseProjectUsage: ctx.releaseProjectUsage,
+        },
       })
     )
     ctx.handler = (await import(modulePath)).default
@@ -360,9 +364,9 @@ describe('GitBridgeHandler.pushUpdate', function () {
   it('reuses the base snapshot when version did not advance during deletion check', async function (ctx) {
     await ctx.push({ 'main.tex': 'Main two' })
     expect(ctx.flushProjectToMongo).toHaveBeenCalledExactlyOnceWith('p1')
-    expect(ctx.UpdateMerger.deleteUpdate.mock.calls.map(c => c[2])).to.deep.equal([
-      '/notes.tex',
-    ])
+    expect(
+      ctx.UpdateMerger.deleteUpdate.mock.calls.map(c => c[2])
+    ).to.deep.equal(['/notes.tex'])
     expect(ctx.versionCalls).to.equal(2)
     expect(ctx.snapshotCalls).to.equal(2)
   })
@@ -419,5 +423,67 @@ describe('GitBridgeHandler.pushUpdate', function () {
     ctx.versions[5] = {}
     await ctx.push({ 'main.tex': 'Hello', 'notes.tex': undefined })
     expect(ctx.projectWouldExceed).toHaveBeenCalledExactlyOnceWith('p1', 5)
+  })
+
+  it('releases reserved quota when applying the update fails', async function (ctx) {
+    ctx.UpdateMerger.mergeUpdate.mockRejectedValueOnce(new Error('merge boom'))
+    await expect(
+      ctx.push({ 'main.tex': 'Main two', 'new.tex': 'New file' })
+    ).to.be.rejectedWith('merge boom')
+    expect(ctx.releaseProjectUsage).toHaveBeenCalledExactlyOnceWith('p1', 16)
+    expect(ctx.postbacks).to.deep.equal([{ code: 'error' }])
+  })
+
+  it('refuses a pushed file larger than maxUploadSize before changing the project', async function (ctx) {
+    vi.resetModules()
+    vi.doMock('@overleaf/settings', () => ({
+      default: {
+        apis: { project_history: { url: HISTORY } },
+        path: { dumpFolder: ctx.dumpFolder },
+        maxUploadSize: 5,
+      },
+    }))
+    const handler = (await import(modulePath)).default
+    const url = 'http://git-bridge/huge.bin'
+    ctx.downloads[url] = '0123456789'
+    await handler.pushUpdate(
+      'p1',
+      [{ name: 'huge.bin', url }],
+      POSTBACK,
+      'u1',
+      5
+    )
+    expect(ctx.projectWouldExceed).not.toHaveBeenCalled()
+    expect(ctx.UpdateMerger.mergeUpdate).not.toHaveBeenCalled()
+    expect(ctx.postbacks).to.deep.equal([
+      {
+        code: 'invalidProject',
+        errors: ['One or more files exceed the maximum allowed file size.'],
+      },
+    ])
+  })
+
+  it('allows a pushed file exactly equal to maxUploadSize and counts Hindi UTF-8 bytes', async function (ctx) {
+    vi.resetModules()
+    vi.doMock('@overleaf/settings', () => ({
+      default: {
+        apis: { project_history: { url: HISTORY } },
+        path: { dumpFolder: ctx.dumpFolder },
+        maxUploadSize: 18,
+      },
+    }))
+    const handler = (await import(modulePath)).default
+    const hindi = 'नमस्ते' // 6 chars, 18 UTF-8 bytes
+    const url = 'http://git-bridge/hindi.tex'
+    ctx.downloads[url] = hindi
+    await handler.pushUpdate(
+      'p1',
+      [{ name: 'शोध पत्र.tex', url }],
+      POSTBACK,
+      'u1',
+      5
+    )
+    expect(ctx.projectWouldExceed).toHaveBeenCalledExactlyOnceWith('p1', 18)
+    expect(ctx.postbacks[0].code).to.equal('upToDate')
   })
 })
