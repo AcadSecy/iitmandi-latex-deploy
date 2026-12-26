@@ -6,19 +6,22 @@ Small scripts that do in a browser what people do in the portal, and say PASS or
 
 ## What each one checks
 
-| Script | Accounts | What it checks |
-| --- | --- | --- |
-| `word.mjs` | owner | Six Word files become projects with a PDF. The review can be cancelled and leaves nothing. Two pictures of one name stay two. A project is exported to Word, HTML and Markdown |
-| `share.mjs` | owner, second, invited | "Get a new link" ends the old view link and the open session of whoever used it. The invited person keeps the project and can still write |
-| `reject.mjs` | owner, invited | Two people reject the same suggested deletion, 0 to 500 ms apart. The word comes back once |
-| `view-link.mjs` | owner, second, invited | Somebody who came in with a view link, or with an edit link from earlier, tries 49 requests that change the project or show who is in it, and six changes over the live connection. All are refused and the project stays the same. Also: logged out, sharing off and on, copying, and invited people who open the links |
-| `history.mjs` | owner | Label a version, take back one file with Hindi text, a deleted file, an old picture and the whole project, and undo it. The files are compared byte for byte |
-| `phone.mjs` | owner | The editor, its menus, the project list and an import error at 360, 390, 412, 500 and 768 pixels. Nothing is cut off at the sides |
-| `handwriting.mjs` | owner | Two drawn formulas are read and put into the text |
-| `hindi.mjs` | owner | Hindi through an input method, in Code and in Visual: typing, undo, typing after a slash, and what is there after a reload. The slash menu opens in Code. It stays closed in Visual, which is intended |
-| `pdf-to-word.mjs` | owner, second | An article, a letter in English and Hindi and a scan become Word files. A PDF with a password is refused, and the message says why |
+| Script            | Accounts               | What it checks                                                                                                                                                                                                                                                                                                           |
+| ----------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `word.mjs`        | owner                  | Six Word files become projects with a PDF. The review can be cancelled and leaves nothing. Two pictures of one name stay two. A project is exported to Word, HTML and Markdown                                                                                                                                           |
+| `share.mjs`       | owner, second, invited | "Get a new link" ends the old view link and the open session of whoever used it. The invited person keeps the project and can still write                                                                                                                                                                                |
+| `reject.mjs`      | owner, invited         | Two people reject the same suggested deletion, 0 to 500 ms apart. The word comes back once                                                                                                                                                                                                                               |
+| `view-link.mjs`   | owner, second, invited | Somebody who came in with a view link, or with an edit link from earlier, tries 49 requests that change the project or show who is in it, and six changes over the live connection. All are refused and the project stays the same. Also: logged out, sharing off and on, copying, and invited people who open the links |
+| `history.mjs`     | owner                  | Label a version, take back one file with Hindi text, a deleted file, an old picture and the whole project, and undo it. The files are compared byte for byte                                                                                                                                                             |
+| `phone.mjs`       | owner                  | The editor, its menus, the project list and an import error at 360, 390, 412, 500 and 768 pixels. Nothing is cut off at the sides                                                                                                                                                                                        |
+| `keyboard.mjs`    | owner                  | Typing at 360 and 412 pixels while the keyboard takes the lower part of the screen, as in Chrome on Android. The cursor, the suggestions, the formula preview and the menus stay in the part that is left, and a reload shows the same text                                                                              |
+| `handwriting.mjs` | owner                  | Two drawn formulas are read and put into the text                                                                                                                                                                                                                                                                        |
+| `hindi.mjs`       | owner                  | Hindi through an input method, in Code and in Visual: typing, undo, typing after a slash, and what is there after a reload. The slash menu opens in Code. It stays closed in Visual, which is intended                                                                                                                   |
+| `pdf-to-word.mjs` | owner, second          | An article, a letter in English and Hindi and a scan become Word files. A PDF with a password is refused, and the message says why                                                                                                                                                                                       |
 
 `lib.mjs` and `write-requests.mjs` hold what they share. They are not checks.
+
+Every pull request runs `phone.mjs`, `keyboard.mjs` and `hindi.mjs` against the image it builds, and keeps their pictures for a week.
 
 ## Before the first run
 
@@ -77,16 +80,16 @@ for name in word share reject view-link history phone handwriting hindi pdf-to-w
 
 Build `da59481a0e`, Playwright 1.52, a throwaway copy of the portal with 2 processors, and ordinary test accounts for all three people.
 
-| Check | Result | Notes |
-| --- | --- | --- |
-| Word | 15 of 15 | 6 documents, 3 exports, 2 exported to Word again |
-| Share | 11 of 11 | The invited person had no access before the invitation, and could still write after the new link |
-| Reject | 9 of 9 | The clicks were 0, 0, 60, 150, 300 and 500 ms apart |
-| View link | 33 of 33 | 49 requests and 6 live changes refused, for each of the two links |
-| History | 11 of 11 | Files compared byte for byte |
-| Phone, 360 to 768 pixels | 41 of 41 | |
-| Handwriting | 5 of 5 | 2 formulas. One had a capital X for a large x |
-| Hindi typing | 15 of 15 | In Code and in Visual |
-| PDF to Word | 4 of 4 | 3 files in 6 to 11 seconds, 1 with a password refused |
+| Check                    | Result   | Notes                                                                                            |
+| ------------------------ | -------- | ------------------------------------------------------------------------------------------------ |
+| Word                     | 15 of 15 | 6 documents, 3 exports, 2 exported to Word again                                                 |
+| Share                    | 11 of 11 | The invited person had no access before the invitation, and could still write after the new link |
+| Reject                   | 9 of 9   | The clicks were 0, 0, 60, 150, 300 and 500 ms apart                                              |
+| View link                | 33 of 33 | 49 requests and 6 live changes refused, for each of the two links                                |
+| History                  | 11 of 11 | Files compared byte for byte                                                                     |
+| Phone, 360 to 768 pixels | 41 of 41 |                                                                                                  |
+| Handwriting              | 5 of 5   | 2 formulas. One had a capital X for a large x                                                    |
+| Hindi typing             | 15 of 15 | In Code and in Visual                                                                            |
+| PDF to Word              | 4 of 4   | 3 files in 6 to 11 seconds, 1 with a password refused                                            |
 
 In the first run of that night, on build `b2381c429f`, the invited person was an administrator, so "the invited person can still write" said nothing. The run above has shown it with an ordinary account, for `share.mjs` and `reject.mjs`.

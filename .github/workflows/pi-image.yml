@@ -340,6 +340,43 @@ jobs:
             export NODE_CONFIG_DIR=/overleaf/services/history-v1/config
             cd /overleaf/services/history-v1 && /sbin/setuser www-data node -' < history-clean-up-test/check.js
 
+      # The editor in a real browser: at the size of a phone, with the keyboard
+      # open, and Hindi through an input method. An ordinary account, so what it
+      # sees is what a student sees. Pull requests only, so that publishing a
+      # merged version does not wait for it.
+      - name: Phones, their keyboard and Hindi in a browser
+        id: browser
+        if: github.event_name == 'pull_request'
+        env:
+          CHECK_BASE: http://127.0.0.1:8080
+          CHECK_OUT: ${{ runner.temp }}/browser-checks
+          CHECK_OWNER: owner@iitmandi-latex.test
+        run: |
+          mkdir -p "$CHECK_OUT" "$RUNNER_TEMP/playwright"
+          (cd "$RUNNER_TEMP/playwright" && npm install --no-audit --no-fund playwright@1.52.0 > /dev/null &&
+            npx playwright install --with-deps --only-shell chromium > /dev/null)
+          export NODE_PATH="$RUNNER_TEMP/playwright/node_modules"
+          CHECK_PASSWORD=$(openssl rand -hex 12)
+          echo "::add-mask::$CHECK_PASSWORD"
+          export CHECK_PASSWORD
+          PASSWORD="$CHECK_PASSWORD" bash deploy/pi/create-admin.sh "$CHECK_OWNER" > /dev/null
+          docker exec iitmandi-latex-mongo mongosh --quiet sharelatex --eval \
+            "db.users.updateOne({ email: '$CHECK_OWNER' }, { \$set: { isAdmin: false } }).modifiedCount" | grep -qx 1
+          failed=
+          for name in phone keyboard hindi; do
+            echo "== $name"
+            node "doc/testing/fixtures/browser-checks/$name.mjs" || failed="$failed $name"
+          done
+          [ -z "$failed" ] || { echo "failed:$failed"; exit 1; }
+
+      - name: Pictures of the browser checks
+        if: always() && (steps.browser.outcome == 'success' || steps.browser.outcome == 'failure')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: browser-checks
+          path: ${{ runner.temp }}/browser-checks
+          retention-days: 7
+
       - name: Container logs
         if: failure() && steps.boot.outcome == 'failure'
         working-directory: deploy/server
