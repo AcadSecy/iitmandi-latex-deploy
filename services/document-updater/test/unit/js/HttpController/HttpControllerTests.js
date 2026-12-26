@@ -1448,4 +1448,64 @@ describe('HttpController', function () {
       })
     })
   })
+
+  describe('flushQueuedProjects', function () {
+    beforeEach(function () {
+      this.req = { query: { limit: '10', min_delete_age: '5000' } }
+      this.res.setTimeout = sinon.stub()
+      this.logger.info = sinon.stub()
+      this.DeleteQueueManager.promises = {
+        flushAndDeleteOldProjects: sinon.stub().resolves(3),
+      }
+    })
+
+    afterEach(function () {
+      delete this.logger.info
+    })
+
+    it('awaits DeleteQueueManager.promises without passing a callback', async function () {
+      await this.HttpController.flushQueuedProjects(
+        this.req,
+        this.res,
+        this.next
+      )
+
+      this.DeleteQueueManager.promises.flushAndDeleteOldProjects.should.have.been.calledOnceWithExactly(
+        {
+          limit: 10,
+          timeout: 5 * 60 * 1000,
+          min_delete_age: 5000,
+        }
+      )
+      this.res.send.firstCall.args.should.deep.equal([{ flushed: 3 }])
+      this.res.sendStatus.should.not.have.been.called
+    })
+
+    it('returns 500 when flushing fails', async function () {
+      this.DeleteQueueManager.promises.flushAndDeleteOldProjects.rejects(
+        new Error('redis down')
+      )
+
+      await this.HttpController.flushQueuedProjects(
+        this.req,
+        this.res,
+        this.next
+      )
+
+      this.res.sendStatus.should.have.been.calledOnceWithExactly(500)
+      this.res.send.should.not.have.been.called
+    })
+
+    it('passes a response write failure to Express without answering again', async function () {
+      const error = new Error('response failed')
+      this.res.send.throws(error)
+      await this.HttpController.flushQueuedProjects(
+        this.req,
+        this.res,
+        this.next
+      )
+      this.next.should.have.been.calledOnceWithExactly(error)
+      this.res.sendStatus.should.not.have.been.called
+    })
+  })
 })

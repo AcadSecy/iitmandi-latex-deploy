@@ -159,6 +159,43 @@ describe('DocumentConversionManager', function () {
           )
         })
       })
+
+      it('allows a conversion still waiting after ten minutes to finish', async function (ctx) {
+        const clock = sinon.useFakeTimers()
+        try {
+          let finishConversion
+          const fetch = new Promise(resolve => {
+            finishConversion = resolve
+          })
+          ctx.fetchUtils.fetchStreamWithResponse.callsFake(
+            (_url, { signal }) => {
+              signal.throwIfAborted()
+              return fetch.then(response => {
+                signal.throwIfAborted()
+                return response
+              })
+            }
+          )
+          const conversion =
+            ctx.DocumentConversionManager.promises.convertDocumentToLaTeXZipArchive(
+              '/path/to/input.docx',
+              'test-user-id',
+              'docx'
+            )
+
+          await Promise.resolve()
+          await Promise.resolve()
+          sinon.assert.calledOnce(ctx.fetchUtils.fetchStreamWithResponse)
+          clock.tick(10 * 60_000 + 1)
+          finishConversion({
+            stream: 'mocked-fetch-stream',
+            response: { headers: { get: () => '50' } },
+          })
+          expect(await conversion).to.be.a('string')
+        } finally {
+          clock.restore()
+        }
+      })
     })
 
     describe('with conversionType=markdown', function () {

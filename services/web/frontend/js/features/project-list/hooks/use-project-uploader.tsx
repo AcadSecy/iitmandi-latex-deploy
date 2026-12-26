@@ -59,9 +59,20 @@ export function useProjectUploader({
         // once if the correct file were added
         // if user dragged more files than the maxNumberOfFiles allow,
         // the rest of the files will appear on the 'restriction-failed' event callback
-        if (shouldUpload && !(await shouldUpload(file.data))) {
-          instance.removeFile(file.id)
-          return
+        if (shouldUpload) {
+          let allowed = false
+          try {
+            allowed = await shouldUpload(file.data)
+          } catch (error) {
+            instance.removeFile(file.id)
+            setAbleToUpload(false)
+            onError?.(undefined, error)
+            return
+          }
+          if (!allowed) {
+            instance.removeFile(file.id)
+            return
+          }
         }
         setAbleToUpload(true)
       })
@@ -71,7 +82,8 @@ export function useProjectUploader({
         onError?.(response, error)
       })
       .on('upload-success', (_file, response) => {
-        const { project_id: projectId }: ImportResponse = response.body
+        const projectId = (response?.body as ImportResponse | undefined)
+          ?.project_id
 
         if (projectId) {
           onSuccess(projectId)

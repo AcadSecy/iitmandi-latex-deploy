@@ -1028,4 +1028,46 @@ describe('ProjectDownloadsController', function () {
       })
     }
   })
+
+  describe('missing project and stream cleanup', function () {
+    it('returns 404 from downloadProject when project does not exist', function (ctx) {
+      ctx.req.params = { Project_id: ctx.project_id }
+      ctx.req.session = { user: { _id: 'user-id-123' } }
+      ctx.DocumentUpdaterHandler.flushProjectToMongo = sinon
+        .stub()
+        .callsArgWith(1)
+      ctx.ProjectGetter.getProject = sinon.stub().callsArgWith(2, null, null)
+      ctx.ProjectZipStreamManager.createZipStreamForProject = sinon.stub()
+
+      ctx.ProjectDownloadsController.downloadProject(ctx.req, ctx.res, ctx.next)
+
+      expect(ctx.res.sendStatus).toHaveBeenCalledWith(404)
+      sinon.assert.notCalled(
+        ctx.ProjectZipStreamManager.createZipStreamForProject
+      )
+    })
+
+    it('handles an empty project name without crashing', function (ctx) {
+      const stream = { pipe: sinon.stub() }
+      ctx.req.params = { Project_id: ctx.project_id }
+      ctx.req.session = { user: { _id: 'user-id-123' } }
+      ctx.DocumentUpdaterHandler.flushProjectToMongo = sinon
+        .stub()
+        .callsArgWith(1)
+      ctx.ProjectGetter.getProject = sinon.stub().callsArgWith(2, null, {
+        name: '',
+        overleaf: { history: { id: 123 } },
+      })
+      ctx.ProjectZipStreamManager.createZipStreamForProject = sinon
+        .stub()
+        .yields(null, stream)
+
+      ctx.ProjectDownloadsController.downloadProject(ctx.req, ctx.res, ctx.next)
+
+      sinon.assert.calledOnceWithExactly(stream.pipe, ctx.res)
+      expect(ctx.res.headers['Content-Disposition']).to.include(
+        'filename="project.zip"'
+      )
+    })
+  })
 })

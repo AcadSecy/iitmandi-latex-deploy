@@ -96,6 +96,9 @@ export default {
     }
     // we publish on a different client to the subscribe, so we can't
     // check for the channel existing here
-    rclient.publish(channel, data)
+    rclient.publish(channel, data).catch(err => {
+      logger.error({ channel, err }, 'failed to publish to channel')
+      metrics.inc(`publish.failed.${baseChannel}`)
+    })
   },
 }

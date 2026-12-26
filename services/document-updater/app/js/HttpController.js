@@ -831,18 +831,16 @@ async function flushQueuedProjects(req, res) {
     timeout: 5 * 60 * 1000,
     min_delete_age: query.min_delete_age,
   }
-  await DeleteQueueManager.promises.flushAndDeleteOldProjects(
-    options,
-    (err, flushed) => {
-      if (err) {
-        logger.err({ err }, 'error flushing old projects')
-        res.sendStatus(500)
-      } else {
-        logger.info({ flushed }, 'flush of queued projects completed')
-        res.send({ flushed })
-      }
-    }
-  )
+  let flushed
+  try {
+    flushed =
+      await DeleteQueueManager.promises.flushAndDeleteOldProjects(options)
+  } catch (err) {
+    logger.err({ err }, 'error flushing old projects')
+    return res.sendStatus(500)
+  }
+  logger.info({ flushed }, 'flush of queued projects completed')
+  res.send({ flushed })
 }
 
 /**

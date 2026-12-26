@@ -953,6 +953,28 @@ describe('RedisManager', function () {
         expect(this.multi.mset).to.not.have.been.called
       })
     })
+
+    describe('when multi.exec rejects without previousErrors', function () {
+      it('preserves the original Redis error', async function () {
+        const redisErr = new Error('connection lost')
+        this.multi.exec.onCall(0).resolves([0])
+        this.multi.exec.onCall(1).rejects(redisErr)
+
+        await expect(
+          this.RedisManager.promises.putDocInMemory(
+            this.project_id,
+            this.docId,
+            this.lines,
+            this.version,
+            this.ranges,
+            this.resolvedCommentIds,
+            this.pathname,
+            this.projectHistoryId,
+            this.historyRangesSupport
+          )
+        ).to.be.rejectedWith('connection lost')
+      })
+    })
   })
 
   describe('removeDocFromMemory', function () {

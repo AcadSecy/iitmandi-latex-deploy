@@ -363,7 +363,7 @@ describe('ChannelManager', function () {
   describe('publish', function () {
     describe("when the channel is 'all'", function () {
       beforeEach(function (ctx) {
-        ctx.rclient.publish = sinon.stub()
+        ctx.rclient.publish = sinon.stub().resolves(1)
         ctx.ChannelManager.publish(
           ctx.rclient,
           'applied-ops',
@@ -382,7 +382,7 @@ describe('ChannelManager', function () {
     describe('when the channel has an specific id', function () {
       describe('when the individual channel setting is false', function () {
         beforeEach(function (ctx) {
-          ctx.rclient.publish = sinon.stub()
+          ctx.rclient.publish = sinon.stub().resolves(1)
           ctx.settings.publishOnIndividualChannels = false
           ctx.ChannelManager.publish(
             ctx.rclient,
@@ -402,7 +402,7 @@ describe('ChannelManager', function () {
 
       describe('when the individual channel setting is true', function () {
         beforeEach(function (ctx) {
-          ctx.rclient.publish = sinon.stub()
+          ctx.rclient.publish = sinon.stub().resolves(1)
           ctx.settings.publishOnIndividualChannels = true
           ctx.ChannelManager.publish(
             ctx.rclient,
@@ -423,7 +423,7 @@ describe('ChannelManager', function () {
 
     describe('metrics', function () {
       beforeEach(function (ctx) {
-        ctx.rclient.publish = sinon.stub()
+        ctx.rclient.publish = sinon.stub().resolves(1)
         ctx.ChannelManager.publish(
           ctx.rclient,
           'applied-ops',
@@ -439,6 +439,22 @@ describe('ChannelManager', function () {
             'random-message'.length
           )
           .should.equal(true)
+      })
+    })
+
+    describe('when publish rejects', function () {
+      it('catches the rejection and increments the failure metric', async function (ctx) {
+        ctx.rclient.publish = sinon.stub().rejects(new Error('redis down'))
+        ctx.ChannelManager.publish(
+          ctx.rclient,
+          'applied-ops',
+          'all',
+          'random-message'
+        )
+        await new Promise(resolve => setImmediate(resolve))
+        expect(
+          ctx.metrics.inc.calledWithExactly('publish.failed.applied-ops')
+        ).to.equal(true)
       })
     })
   })

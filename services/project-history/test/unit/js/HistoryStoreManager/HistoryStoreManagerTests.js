@@ -4,12 +4,15 @@ import { strict as esmock } from 'esmock'
 import EventEmitter from 'node:events'
 import OError from '@overleaf/o-error'
 import { RequestFailedError } from '@overleaf/fetch-utils'
+import Settings from '@overleaf/settings'
+import logger from '@overleaf/logger'
 import * as Errors from '../../../../app/js/Errors.js'
 
 const MODULE_PATH = '../../../../app/js/HistoryStoreManager.js'
 
 describe('HistoryStoreManager', function () {
   beforeEach(async function () {
+    this.sandbox = sinon.createSandbox()
     this.projectId = '123456789012345678901234'
     this.historyId = 'mock-ol-project-id'
     this.settings = {
@@ -48,19 +51,27 @@ describe('HistoryStoreManager', function () {
       RequestFailedError,
     }
 
+    this.sandbox
+      .stub(Settings.overleaf, 'history')
+      .value(this.settings.overleaf.history)
+    this.sandbox
+      .stub(Settings.apis, 'filestore')
+      .value(this.settings.apis.filestore)
     this.logger = {
-      debug: sinon.stub(),
-      warn: sinon.stub(),
+      debug: this.sandbox.stub(logger, 'debug'),
+      warn: this.sandbox.stub(logger, 'warn'),
     }
 
     this.HistoryStoreManager = await esmock(MODULE_PATH, {
       '@overleaf/fetch-utils': this.FetchUtils,
-      '@overleaf/settings': this.settings,
       '../../../../app/js/LocalFileWriter.js': this.LocalFileWriter,
       '../../../../app/js/WebApiManager.js': this.WebApiManager,
       '../../../../app/js/Errors.js': Errors,
-      '@overleaf/logger': this.logger,
     })
+  })
+
+  afterEach(function () {
+    this.sandbox.restore()
   })
 
   describe('getMostRecentChunk', function () {
@@ -576,7 +587,7 @@ describe('HistoryStoreManager', function () {
     })
 
     describe('with filestore disabled', function () {
-      beforeEach(function (done) {
+      beforeEach(async function () {
         this.settings.apis.filestore.enabled = false
         this.file_id = '012345678901234567890123'
         this.update = {
@@ -584,15 +595,17 @@ describe('HistoryStoreManager', function () {
           url: `http://filestore.other.cloud.provider/project/${this.projectId}/file/${this.file_id}`,
           hash: this.hash,
         }
-        this.HistoryStoreManager.createBlobForUpdate(
-          this.projectId,
-          this.historyId,
-          this.update,
-          err => {
-            expect(err).to.match(/blocking filestore read/)
-            done()
-          }
-        )
+        const err = await new Promise(resolve => {
+          this.HistoryStoreManager.createBlobForUpdate(
+            this.projectId,
+            this.historyId,
+            this.update,
+            resolve
+          )
+        })
+        expect(err)
+          .to.be.an('error')
+          .with.property('message', 'blocking filestore read')
       })
       it('should not request the file', function () {
         expect(this.FetchUtils.fetchStream).to.not.have.been.called
@@ -622,6 +635,19 @@ describe('HistoryStoreManager', function () {
       it('should not request the file from the filestore', function () {
         expect(this.FetchUtils.fetchStream).to.not.have.been.called
       })
+    })
+
+    it('calls back once for a malformed filestore URL before any request', function () {
+      this.HistoryStoreManager.createBlobForUpdate(
+        this.projectId,
+        this.historyId,
+        { file: true, url: 'not a URL', hash: this.hash },
+        this.callback
+      )
+      expect(this.callback).to.have.been.calledOnce
+      expect(this.callback.firstCall.args[0]).to.be.instanceOf(TypeError)
+      expect(this.FetchUtils.fetchNothing).not.to.have.been.called
+      expect(this.FetchUtils.fetchStream).not.to.have.been.called
     })
 
     describe('when the hash mismatches', function () {

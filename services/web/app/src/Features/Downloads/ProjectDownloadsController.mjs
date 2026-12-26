@@ -91,7 +91,7 @@ const downloadMultipleProjectsFallbackSchema = z.object({
 
 // Keep in sync with the logic for PDF files in CompileController
 function getSafeProjectName(project) {
-  return project.name.replace(/[^\p{L}\p{M}\p{Nd}]/gu, '_')
+  return (project.name || '').replace(/[^\p{L}\p{M}\p{Nd}]/gu, '_') || 'project'
 }
 
 async function _streamConvertedDocumentToResponse(
@@ -103,6 +103,9 @@ async function _streamConvertedDocumentToResponse(
   const project = await ProjectGetter.promises.getProject(projectId, {
     name: true,
   })
+  if (!project) {
+    return res.sendStatus(404)
+  }
   const safeFileName = getSafeProjectName(project)
 
   let result
@@ -307,6 +310,9 @@ export default {
         function (error, project) {
           if (error) {
             return next(error)
+          }
+          if (!project) {
+            return res.sendStatus(404)
           }
           ProjectAuditLogHandler.addEntryInBackground(
             projectId,

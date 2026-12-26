@@ -165,4 +165,16 @@ describe('<FileTreeUploadDoc/>', function () {
     await waitFor(() => expect(cancel).to.have.been.calledOnce)
     expect(uploads.map(upload => upload.name)).to.deep.equal(['notes.tex'])
   })
+
+  it('shows a clear message when the server disk is full (507)', async function () {
+    respond = request =>
+      request.respond(
+        507,
+        { 'Content-Type': 'application/json' },
+        JSON.stringify({ success: false, error: 'upload_disk_full' })
+      )
+    drop([file('notes.tex')])
+    fireEvent.click(uploadButton())
+    await screen.findByText(/isn’t enough space on the server/)
+  })
 })

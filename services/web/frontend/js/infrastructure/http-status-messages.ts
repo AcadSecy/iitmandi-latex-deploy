@@ -13,6 +13,8 @@ export function getErrorMessageForStatusCode(statusCode?: number) {
     500: 'Internal Server Error',
     502: 'Bad Gateway',
     503: 'Service Unavailable',
+    504: 'Gateway Timeout',
+    507: 'Insufficient Storage',
   }
 
   return statusCodes[statusCode] ?? `Unexpected Error: ${statusCode}`

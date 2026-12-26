@@ -299,6 +299,23 @@ describe('FileStoreHandler', function () {
 
         ctx.fs.createReadStream.called.should.equal(false)
       })
+
+      it('calls the callback once with the original error when lstat fails', async function (ctx) {
+        const lstatErr = Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+        ctx.fs.lstat = sinon.stub().callsArgWith(1, lstatErr)
+        const callback = sinon.stub()
+
+        ctx.handler.uploadFileFromDiskWithHistoryId(
+          ctx.projectId,
+          ctx.historyId,
+          ctx.fileArgs,
+          ctx.fsPath,
+          callback
+        )
+
+        expect(callback.callCount).to.equal(1)
+        expect(callback.firstCall.args[0]).to.equal(lstatErr)
+      })
     })
   })
 })

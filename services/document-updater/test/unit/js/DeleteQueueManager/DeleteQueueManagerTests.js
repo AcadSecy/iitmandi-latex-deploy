@@ -45,6 +45,19 @@ describe('DeleteQueueManager - flushAndDeleteOldProjects', function () {
     })
   })
 
+  it('leaves the next project queued when the flush limit is reached', function (done) {
+    this.queue = ['project-1', 'project-2']
+    this.DeleteQueueManager.flushAndDeleteOldProjects(
+      { timeout: 1000, min_delete_age: 0, limit: 1 },
+      (err, count) => {
+        expect(err).to.not.exist
+        expect(count).to.equal(1)
+        expect(this.queue).to.deep.equal(['project-2'])
+        done()
+      }
+    )
+  })
+
   it('leaves a project alone that was changed after it was queued', function (done) {
     this.queue = ['project-1']
     this.ProjectManager.getProjectDocsTimestamps.yields(null, [500, 1500])
@@ -82,6 +95,22 @@ describe('DeleteQueueManager - flushAndDeleteOldProjects', function () {
     this.flush((err, count) => {
       expect(err).to.not.exist
       expect(count).to.equal(1)
+      done()
+    })
+  })
+
+  it('queues a project again if reading timestamps fails, and goes on', function (done) {
+    this.queue = ['project-1', 'project-2']
+    this.ProjectManager.getProjectDocsTimestamps
+      .withArgs('project-1')
+      .yields(new Error('redis down'))
+    this.flush((err, count) => {
+      expect(err).to.not.exist
+      expect(count).to.equal(1)
+      expect(
+        this.RedisManager.queueFlushAndDeleteProject
+      ).to.have.been.calledOnceWith('project-1')
+      expect(this.metrics.inc).to.have.been.calledWith('queued-delete-error')
       done()
     })
   })

@@ -521,6 +521,9 @@ export default Router = {
         metrics.inc('socket-io.disconnect', 1, { status: client.transport })
         metrics.gauge('socket-io.clients', io.sockets.clients().length)
 
+        if (pingTimer) {
+          clearInterval(pingTimer)
+        }
         if (client.isDebugging) {
           const duration = Date.now() - client.connectedAt
           metrics.timing('socket-io.debugging.duration', duration)
@@ -528,8 +531,6 @@ export default Router = {
             { duration, publicId: client.publicId, clientId: client.id },
             'debug client disconnected'
           )
-        } else {
-          clearInterval(pingTimer)
         }
 
         WebsocketController.leaveProject(io, client, function (err) {
