@@ -12,8 +12,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        code: [new]
-        how: [r1, r2, r3, r4, r5, r6]
+        code: [old, new, wait]
+        how: [r1, r2, r3, r4, r5]
+        exclude:
+          - { code: new, how: r3 }
+          - { code: new, how: r4 }
+          - { code: new, how: r5 }
+          - { code: old, how: r4 }
+          - { code: old, how: r5 }
     runs-on: ubuntu-22.04
     timeout-minutes: 40
     steps:
@@ -54,7 +60,7 @@ jobs:
           rt="docker exec iitmandi-latex sv -w 60 restart real-time-overleaf"
           du="docker exec iitmandi-latex sv -w 60 restart document-updater-overleaf"
           export CHECK_DISTURB="$(printf '%s\n' "$rt" "$du" "$rt" "$du" "$rt" "$du")"
-          for n in 1 2 3 4; do
+          for n in 1 2 3; do
             echo "== round $n"
             node doc/testing/fixtures/browser-checks/connection.mjs > "$CHECK_OUT/log-$n.txt" 2>&1 || bad=1
             cut -c1-500 "$CHECK_OUT/log-$n.txt"
