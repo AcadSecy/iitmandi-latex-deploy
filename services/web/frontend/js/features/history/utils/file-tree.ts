@@ -114,10 +114,10 @@ export function fileTreeDiffToFileTreeData(
 // This behaviour can be refactored by introducing a conditional when calling the API
 // i.e if `renamed` -> use `newPathname`, else -> use `pathname`
 export function renamePathnameKey(file: FileRenamed): FileRenamed {
+  const { newPathname, ...rest } = file
   return {
+    ...rest,
     oldPathname: file.pathname,
-    pathname: file.newPathname as string,
-    operation: file.operation,
-    editable: file.editable,
+    pathname: newPathname as string,
   }
 }

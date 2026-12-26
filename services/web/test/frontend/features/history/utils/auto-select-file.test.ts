@@ -3,7 +3,11 @@ import type { FileDiff } from '../../../../../frontend/js/features/history/servi
 import { autoSelectFile } from '../../../../../frontend/js/features/history/utils/auto-select-file'
 import type { User } from '../../../../../frontend/js/features/history/services/types/shared'
 import { LoadedUpdate } from '../../../../../frontend/js/features/history/services/types/update'
-import { fileFinalPathname } from '../../../../../frontend/js/features/history/utils/file-diff'
+import {
+  fileFinalPathname,
+  isFileEditable,
+} from '../../../../../frontend/js/features/history/utils/file-diff'
+import { renamePathnameKey } from '../../../../../frontend/js/features/history/utils/file-tree'
 import { getUpdateForVersion } from '../../../../../frontend/js/features/history/utils/history-details'
 
 describe('autoSelectFile', function () {
@@ -894,6 +898,96 @@ describe('autoSelectFile', function () {
       )
 
       expect(pathname).to.equal('main.tex')
+    })
+
+    it('treats a file edited before being renamed as editable and selects it', function () {
+      const files: FileDiff[] = [
+        {
+          pathname: 'main.tex',
+          editable: true,
+        },
+        {
+          pathname: 'old.tex',
+          newPathname: 'new.tex',
+          operation: 'renamed',
+        } as FileDiff,
+      ]
+
+      const updates: LoadedUpdate[] = [
+        {
+          fromV: 1,
+          toV: 3,
+          meta: {
+            users: historyUsers,
+            start_ts: 1680874742389,
+            end_ts: 1680874755552,
+          },
+          labels: [],
+          pathnames: ['old.tex'],
+          project_ops: [
+            {
+              rename: {
+                pathname: 'old.tex',
+                newPathname: 'new.tex',
+              },
+              atV: 2,
+            },
+          ],
+        },
+      ]
+
+      expect(isFileEditable(files[1])).to.equal(true)
+      const renamed = renamePathnameKey(files[1] as any)
+      expect('editable' in renamed).to.equal(false)
+      expect(isFileEditable(renamed)).to.equal(true)
+
+      const selected = autoSelectFile(
+        files,
+        updates[0].toV,
+        comparing,
+        getUpdateForVersion(updates[0].toV, updates),
+        null
+      )
+      expect(fileFinalPathname(selected)).to.equal('new.tex')
+    })
+
+    it('treats removed-after-edit as editable while preserving explicit false and null', function () {
+      expect(
+        isFileEditable({
+          pathname: 'अध्याय/मुख्य.tex',
+          operation: 'removed',
+          deletedAtV: 2,
+        } as FileDiff)
+      ).to.equal(true)
+      expect(
+        isFileEditable({
+          pathname: 'img.png',
+          newPathname: 'img2.png',
+          operation: 'renamed',
+          editable: false,
+        })
+      ).to.equal(false)
+      expect(
+        isFileEditable({
+          pathname: 'unknown.tex',
+          newPathname: 'unknown2.tex',
+          operation: 'renamed',
+          editable: null as any,
+        })
+      ).to.equal(null)
+    })
+
+    it('selects a renamed file when comparing a range', function () {
+      const files: FileDiff[] = [
+        { pathname: 'main.tex', editable: true },
+        {
+          pathname: 'अध्याय/पुराना.tex',
+          newPathname: 'अध्याय/नया.tex',
+          operation: 'renamed',
+        } as FileDiff,
+      ]
+      const selected = autoSelectFile(files, 3, true, undefined, null)
+      expect(fileFinalPathname(selected)).to.equal('अध्याय/नया.tex')
     })
   })
 })

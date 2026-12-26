@@ -646,6 +646,149 @@ describe('HistoryController', function () {
       ctx.next.firstCall.args[0].should.be.an.instanceof(Error)
       ctx.fetchJson.should.not.have.been.called
     })
+
+    it('sets Anonymous for labels with missing, null, or empty user_id without querying users', async function (ctx) {
+      ctx.UserGetter.promises = { getUsers: sinon.stub() }
+      ctx.labels = [
+        { id: 'label-1', comment: 'a' },
+        { id: 'label-2', comment: 'b', user_id: null },
+        { id: 'label-3', comment: 'c', user_id: '' },
+      ]
+      ctx.fetchJson.resolves(ctx.labels)
+      ctx.req = { params: { Project_id: ctx.project_id } }
+
+      await ctx.HistoryController.getLabels(ctx.req, ctx.res, ctx.next)
+
+      ctx.next.should.not.have.been.called
+      ctx.UserGetter.promises.getUsers.should.not.have.been.called
+      expect(ctx.labels[0].user_display_name).to.equal('Anonymous')
+      expect(ctx.labels[1].user_display_name).to.equal('Anonymous')
+      expect(ctx.labels[2].user_display_name).to.equal('Anonymous')
+    })
+
+    it('returns ? from _displayNameForUser when name and email are missing, malformed, or blank', function (ctx) {
+      expect(
+        ctx.HistoryController._displayNameForUser({
+          first_name: '',
+          last_name: '',
+        })
+      ).to.equal('?')
+      expect(
+        ctx.HistoryController._displayNameForUser({
+          first_name: '',
+          last_name: '',
+          email: 123,
+        })
+      ).to.equal('?')
+      expect(
+        ctx.HistoryController._displayNameForUser({
+          first_name: '',
+          last_name: '',
+          email: '   @example.com',
+        })
+      ).to.equal('?')
+    })
+
+    it('keeps Hindi display names and handles mixed anonymous and named labels', async function (ctx) {
+      const userId = '000000000000000011111111'
+      ctx.UserGetter.promises = {
+        getUsers: sinon.stub().resolves([
+          {
+            _id: userId,
+            first_name: 'आदित्य',
+            last_name: 'शर्मा',
+            email: 'a@example.com',
+          },
+        ]),
+      }
+      ctx.labels = [
+        { id: 'label-1', comment: 'पहला मसौदा', user_id: userId },
+        { id: 'label-2', comment: 'बिना नाम', user_id: null },
+        { id: 'label-3', comment: 'x'.repeat(2000) },
+      ]
+      ctx.fetchJson.resolves(ctx.labels)
+      ctx.req = { params: { Project_id: ctx.project_id } }
+
+      await ctx.HistoryController.getLabels(ctx.req, ctx.res, ctx.next)
+
+      ctx.next.should.not.have.been.called
+      ctx.UserGetter.promises.getUsers.should.have.been.calledWith([userId])
+      expect(ctx.labels[0].user_display_name).to.equal('आदित्य शर्मा')
+      expect(ctx.labels[1].user_display_name).to.equal('Anonymous')
+      expect(ctx.labels[2].user_display_name).to.equal('Anonymous')
+    })
+
+    it('returns an empty list when there are no labels', async function (ctx) {
+      ctx.UserGetter.promises = { getUsers: sinon.stub() }
+      ctx.fetchJson.resolves([])
+      ctx.req = { params: { Project_id: ctx.project_id } }
+
+      await ctx.HistoryController.getLabels(ctx.req, ctx.res, ctx.next)
+
+      ctx.UserGetter.promises.getUsers.should.not.have.been.called
+      ctx.res.json.should.have.been.calledWith([])
+    })
+  })
+
+  describe('getChanges', function () {
+    it('advances since from 0 instead of NaN when since is omitted', async function (ctx) {
+      ctx.HistoryManager.promises.getChanges = sinon.stub()
+      ctx.HistoryManager.promises.getChanges
+        .onFirstCall()
+        .resolves({ changes: [{ v: 0 }], hasMore: true })
+      ctx.HistoryManager.promises.getChanges
+        .onSecondCall()
+        .resolves({ changes: [], hasMore: false })
+      ctx.res = { json: sinon.stub() }
+
+      await ctx.HistoryController.getChanges(
+        { params: { project_id: ctx.project_id }, query: {} },
+        ctx.res,
+        ctx.next
+      )
+
+      ctx.next.should.not.have.been.called
+      expect(
+        ctx.HistoryManager.promises.getChanges.secondCall.args[1]
+      ).to.deep.equal({
+        since: 1,
+      })
+      ctx.res.json.should.have.been.calledWith([{ v: 0 }])
+    })
+
+    it('stops looping when hasMore is true with empty or malformed changes', async function (ctx) {
+      ctx.HistoryManager.promises.getChanges = sinon
+        .stub()
+        .resolves({ changes: [], hasMore: true })
+      ctx.res = { json: sinon.stub() }
+
+      await ctx.HistoryController.getChanges(
+        { params: { project_id: ctx.project_id }, query: { since: 0 } },
+        ctx.res,
+        ctx.next
+      )
+
+      ctx.next.should.not.have.been.called
+      expect(ctx.HistoryManager.promises.getChanges.callCount).to.equal(1)
+      ctx.res.json.should.have.been.calledWith([])
+
+      ctx.HistoryManager.promises.getChanges.reset()
+      ctx.HistoryManager.promises.getChanges.resolves({
+        changes: null,
+        hasMore: true,
+      })
+      ctx.res.json.reset()
+
+      await ctx.HistoryController.getChanges(
+        { params: { project_id: ctx.project_id }, query: {} },
+        ctx.res,
+        ctx.next
+      )
+
+      ctx.next.should.not.have.been.called
+      expect(ctx.HistoryManager.promises.getChanges.callCount).to.equal(1)
+      ctx.res.json.should.have.been.calledWith([])
+    })
   })
 
   describe('createLabel', function () {

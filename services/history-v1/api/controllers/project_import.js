@@ -149,7 +149,10 @@ async function importChanges(req, res, next) {
       // invalid.
       logger.warn({ err, projectId, endVersion }, 'changes rejected by history')
       return render.unprocessableEntity(res)
-    } else if (err instanceof Chunk.NotFoundError) {
+    } else if (
+      err instanceof Chunk.NotFoundError &&
+      !(err instanceof Chunk.NotPersistedError)
+    ) {
       logger.warn({ err, projectId }, 'chunk not found')
       return render.notFound(res)
     } else {
@@ -192,7 +195,10 @@ async function setContent(req, res) {
   } catch (err) {
     if (err instanceof storage.ContentTooLargeError) {
       return render.requestEntityTooLarge(res)
-    } else if (err instanceof Chunk.NotFoundError) {
+    } else if (
+      err instanceof Chunk.NotFoundError &&
+      !(err instanceof Chunk.NotPersistedError)
+    ) {
       logger.warn({ err, projectId }, 'chunk not found')
       return render.notFound(res)
     } else if (
@@ -233,7 +239,10 @@ async function flushChanges(req, res, next) {
     await persistBuffer(projectId, limits)
     res.status(HTTPStatus.OK).end()
   } catch (err) {
-    if (err instanceof Chunk.NotFoundError) {
+    if (
+      err instanceof Chunk.NotFoundError &&
+      !(err instanceof Chunk.NotPersistedError)
+    ) {
       render.notFound(res)
     } else {
       throw err

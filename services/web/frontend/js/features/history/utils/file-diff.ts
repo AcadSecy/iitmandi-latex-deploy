@@ -18,9 +18,15 @@ export function isFileRemoved(fileDiff: FileDiff): fileDiff is FileRemoved {
 }
 
 export function isFileEditable(fileDiff: FileDiff) {
-  return 'editable' in fileDiff
-    ? fileDiff.editable
-    : fileDiff.operation === 'edited'
+  if ('editable' in fileDiff && fileDiff.editable !== undefined) {
+    return fileDiff.editable
+  }
+  return (
+    'operation' in fileDiff &&
+    (fileDiff.operation === 'edited' ||
+      fileDiff.operation === 'renamed' ||
+      fileDiff.operation === 'removed')
+  )
 }
 
 export function fileFinalPathname(fileDiff: FileDiff) {

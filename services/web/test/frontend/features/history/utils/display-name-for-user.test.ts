@@ -65,4 +65,45 @@ describe('displayNameForUser', function () {
       })
     ).to.equal('?')
   })
+
+  it("should return '?' if name and email are missing", function () {
+    return expect(
+      displayNameForUser({
+        id: currentUsersId + 1,
+        email: undefined as any,
+        first_name: '',
+        last_name: '',
+      })
+    ).to.equal('?')
+  })
+
+  it('should preserve Hindi user names', function () {
+    return expect(
+      displayNameForUser({
+        id: currentUsersId + 1,
+        email: 'a@example.com',
+        first_name: 'आदित्य',
+        last_name: 'शर्मा',
+      })
+    ).to.equal('आदित्य शर्मा')
+  })
+
+  it("should return '?' if email is malformed or blank before @", function () {
+    expect(
+      displayNameForUser({
+        id: currentUsersId + 1,
+        email: 123 as any,
+        first_name: '',
+        last_name: '',
+      })
+    ).to.equal('?')
+    expect(
+      displayNameForUser({
+        id: currentUsersId + 1,
+        email: '   @example.com',
+        first_name: '',
+        last_name: '',
+      })
+    ).to.equal('?')
+  })
 })

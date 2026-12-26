@@ -79,12 +79,15 @@ export function useRestoreSelectedFile() {
         if (file) {
           const deletedAtV = isFileRemoved(file) ? file.deletedAtV : undefined
           const toVersion = deletedAtV ?? selection.updateRange?.toV
-          if (!toVersion) {
+          if (toVersion == null) {
             return
           }
+          const pathname = isFileRemoved(file)
+            ? (file.newPathname ?? file.pathname)
+            : file.pathname
           setState('restoring')
 
-          restoreFileToVersion(projectId, file.pathname, toVersion).then(
+          restoreFileToVersion(projectId, pathname, toVersion).then(
             (data: RestoreFileResponse) => {
               setRestoredFileMetadata(data)
               setState('waitingForFileTree')

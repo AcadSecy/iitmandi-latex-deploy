@@ -79,7 +79,7 @@ function getFilesWithOps(
       (curFilesWithOps, file) => {
         if ('operation' in file) {
           curFilesWithOps.push({
-            pathname: file.pathname,
+            pathname: fileFinalPathname(file),
             editable: isFileEditable(file),
             operation: file.operation,
           })
