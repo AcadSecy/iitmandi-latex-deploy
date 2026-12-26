@@ -88,7 +88,14 @@ export class HunspellManager {
   }
 
   destroy() {
+    if (this.loadingFailed || !this.listening) {
+      this.pendingMessages.length = 0
+      this.callbacks.clear()
+      this.hunspellWorker.terminate()
+      return
+    }
     this.send({ type: 'destroy' }, () => {
+      this.callbacks.clear()
       this.hunspellWorker.terminate()
     })
   }
@@ -155,8 +162,8 @@ export class HunspellManager {
       })
       for (const message of this.pendingMessages) {
         this.hunspellWorker.postMessage(message)
-        this.pendingMessages.length = 0
       }
+      this.pendingMessages.length = 0
     } else if (rest.loaded) {
       this.loaded = true
     } else if (rest.loadingFailed) {
@@ -170,6 +177,7 @@ export class HunspellManager {
       )
       this.loadingFailed = true
       this.pendingMessages.length = 0
+      this.callbacks.clear()
     }
   }
 }

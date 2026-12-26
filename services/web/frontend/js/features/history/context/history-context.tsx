@@ -17,8 +17,6 @@ import { isFileRenamed } from '../utils/file-diff'
 import { loadLabels } from '../utils/label'
 import { autoSelectFile } from '../utils/auto-select-file'
 import usePersistedState from '../../../shared/hooks/use-persisted-state'
-import moment from 'moment'
-import { cloneDeep } from 'lodash'
 import {
   FetchUpdatesResponse,
   LoadedUpdate,
@@ -57,6 +55,16 @@ function limitUpdates(
       return limitedResponse
     }
   })
+}
+
+const isSameLocalDay = (a: number, b: number) => {
+  const dateA = new Date(a)
+  const dateB = new Date(b)
+  return (
+    dateA.getFullYear() === dateB.getFullYear() &&
+    dateA.getMonth() === dateB.getMonth() &&
+    dateA.getDate() === dateB.getDate()
+  )
 }
 
 const selectionInitialState: Selection = {
@@ -113,7 +121,13 @@ function useHistory() {
       let { updates, freeHistoryLimitHit, visibleUpdateCount } = updatesInfo
       let previousUpdate = updates[updates.length - 1]
 
-      const loadedUpdates: LoadedUpdate[] = cloneDeep(updatesData)
+      const loadedUpdates: LoadedUpdate[] = updatesData.map(update => ({
+        ...update,
+        meta: {
+          ...update.meta,
+          users: update.meta.users.map(user => (user ? { ...user } : user)),
+        },
+      }))
       for (const [index, update] of loadedUpdates.entries()) {
         for (const user of update.meta.users) {
           if (user) {
@@ -122,7 +136,7 @@ function useHistory() {
         }
         if (
           !previousUpdate ||
-          !moment(previousUpdate.meta.end_ts).isSame(update.meta.end_ts, 'day')
+          !isSameLocalDay(previousUpdate.meta.end_ts, update.meta.end_ts)
         ) {
           update.meta.first_in_day = true
         }
@@ -242,8 +256,10 @@ function useHistory() {
   const { fromV, toV } = updateRange || {}
   const { updates } = updatesInfo
 
-  const updateForToV =
-    toV === undefined ? undefined : getUpdateForVersion(toV, updates)
+  const updateForToV = useMemo(
+    () => (toV === undefined ? undefined : getUpdateForVersion(toV, updates)),
+    [toV, updates]
+  )
 
   // Load files when the update selection changes
   const [loadingFileDiffs, setLoadingFileDiffs] = useState(false)

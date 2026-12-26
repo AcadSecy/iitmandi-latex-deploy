@@ -241,6 +241,9 @@ export class SpellChecker {
     this.waitingForParser = true
     waitForParser(view, view => view.viewport.to).then(() => {
       this.waitingForParser = false
+      if (this.destroyed) {
+        return
+      }
       this._performSpellCheck(view)
     })
   }

@@ -18,6 +18,8 @@ import { planBibFieldWrite } from '../../frontend/js/utils/bib-write'
 import { parseBibFile, parseBibEntryAt } from '../../frontend/js/utils/bib-entry-position'
 import { getBibEntryDiagnostics } from '../../frontend/js/utils/bib-entry-diagnostics'
 import { validateBibSource } from '../../frontend/js/utils/bib-source-diagnostics'
+import { analyzeBibSyntax } from '../../frontend/js/utils/bib-syntax-ranges'
+import { displayCitationKey } from '../../frontend/js/utils/bib-key-generation'
 import { splitImportText, buildImportRows } from '../../frontend/js/utils/bib-import'
 import { fieldLabel } from '../../frontend/js/utils/bib-field-labels'
 import BibEntryForm from '../../frontend/js/components/bib-entry-form'
@@ -852,5 +854,54 @@ describe('bib-editor roundtrip across 150+ varied entries', function () {
     )
     fireEvent.click(ten.container.querySelector('.bibtex-name-add') as HTMLButtonElement)
     expect(emittedTen).to.deep.equal([])
+  })
+
+  it('reuses a precomputed syntax projection and key set without changing output', function () {
+    const doc = [
+      '@article{Doe2020, author = {Jane Doe}, title = {One}, year = {2020}}',
+      '@article{, author = {Jane Doe}, title = {Two}, year = {2020}}',
+    ].join('\n\n')
+    const syntax = analyzeBibSyntax(doc)
+    const fromFull = parseBibFile(doc)
+    const fromSyntax = parseBibFile(doc, undefined, undefined, syntax)
+    expect(fromSyntax.map(e => [e.entry.key, e.from, e.to])).to.deep.equal(
+      fromFull.map(e => [e.entry.key, e.from, e.to])
+    )
+    expect(validateBibSource(doc, syntax)).to.deep.equal(validateBibSource(doc))
+
+    const keys = fromSyntax.map(e => e.entry.key)
+    const keySet = new Set(keys)
+    expect(displayCitationKey(fromSyntax[1].entry, keys, keySet)).to.equal(
+      displayCitationKey(fromSyntax[1].entry, keys)
+    )
+    expect(displayCitationKey(fromSyntax[1].entry, keys, keySet)).to.equal('Doe2020a')
+  })
+
+  it('matches syntax reuse and key set across empty, malformed, Hindi, and very long entries', function () {
+    expect(parseBibFile('', undefined, undefined, analyzeBibSyntax(''))).to.deep.equal([])
+    expect(validateBibSource('', analyzeBibSyntax(''))).to.deep.equal([])
+
+    const longTitle = 'अ'.repeat(2000)
+    const doc = [
+      `@article{शर्मा2024, author = {राम शर्मा}, title = {${longTitle}}, year = {2024}}`,
+      '@article{bad key, title = {Missing brace',
+      '@article{, author = {राम शर्मा}, title = {दूसरा}, year = {2024}}',
+      '@article{Dup, title = {One}, title = {Two}}',
+    ].join('\n\n')
+    const syntax = analyzeBibSyntax(doc)
+    const fromFull = parseBibFile(doc)
+    const fromSyntax = parseBibFile(doc, undefined, undefined, syntax)
+    expect(fromSyntax.map(e => [e.entry.key, e.from, e.to])).to.deep.equal(
+      fromFull.map(e => [e.entry.key, e.from, e.to])
+    )
+    expect(validateBibSource(doc, syntax)).to.deep.equal(validateBibSource(doc))
+
+    const keys = fromSyntax.map(e => e.entry.key)
+    const keySet = new Set(keys)
+    const keyless = fromSyntax.find(e => !e.entry.key)
+    expect(keyless).to.exist
+    expect(displayCitationKey(keyless!.entry, keys, keySet)).to.equal(
+      displayCitationKey(keyless!.entry, keys)
+    )
   })
 })

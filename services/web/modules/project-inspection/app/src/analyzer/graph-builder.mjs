@@ -61,8 +61,9 @@ export class GraphBuilder {
     const orderedIds = []
     const visited = new Set()
     const queue = [...roots]
-    while (queue.length > 0) {
-      const nodeId = queue.shift()
+    let queueIndex = 0
+    while (queueIndex < queue.length) {
+      const nodeId = queue[queueIndex++]
       if (visited.has(nodeId) || !this.nodes.has(nodeId)) continue
       visited.add(nodeId)
       orderedIds.push(nodeId)

@@ -106,6 +106,11 @@ export class DocumentContainer extends EventEmitter {
   private connected: boolean
   private wantToBeJoined = false
   private chaosMonkeyTimer: number | null = null
+  private checkConsistencyTimer: number | null = null
+  private docChangedTimeout: number | null = null
+  private docSavedTimeout: number | null = null
+  private doubleRestoreTimeout: number | null = null
+  private rangesDirtyTimeout: number | null = null
   public track_changes_as: string | null = null
 
   // Recovered offline edits replay as if they had reached the server before we
@@ -196,6 +201,10 @@ export class DocumentContainer extends EventEmitter {
       this.cm6.off('change', this.checkConsistency)
     }
     delete this.cm6
+    if (this.checkConsistencyTimer !== null) {
+      window.clearTimeout(this.checkConsistencyTimer)
+      this.checkConsistencyTimer = null
+    }
     this.clearChaosMonkey()
     if (this.doc) {
       this.ideEventEmitter.emit('document:closed', this.doc)
@@ -210,9 +219,17 @@ export class DocumentContainer extends EventEmitter {
     // We've been seeing a lot of errors when I think there shouldn't be
     // any, which may be related to this check happening before the change is
     // applied. If we use a timeout, hopefully we can reduce this.
-    window.setTimeout(() => {
-      const editorValue = editor?.getValue()
-      const sharejsValue = this.doc?.getSnapshot()
+    // Coalesce rapid edits so a typing burst compares the full document once.
+    if (this.checkConsistencyTimer !== null) {
+      return
+    }
+    this.checkConsistencyTimer = window.setTimeout(() => {
+      this.checkConsistencyTimer = null
+      if (this.cm6 !== editor || !this.doc) {
+        return
+      }
+      const editorValue = editor.getValue()
+      const sharejsValue = this.doc.getSnapshot()
       if (editorValue !== sharejsValue) {
         return this.onError(
           new Error('Editor text does not match server text'),
@@ -796,11 +813,35 @@ export class DocumentContainer extends EventEmitter {
 
     this.detachDoc(this.doc_id, this)
 
+    this.clearPendingDocTimers()
     this.releaseTrackChangesPin()
     this.offlineBackup?.disconnect()
 
     this.unBindFromEditorEvents()
     this.unBindFromSocketEvents()
+  }
+
+  private clearPendingDocTimers() {
+    if (this.checkConsistencyTimer !== null) {
+      window.clearTimeout(this.checkConsistencyTimer)
+      this.checkConsistencyTimer = null
+    }
+    if (this.docChangedTimeout !== null) {
+      window.clearTimeout(this.docChangedTimeout)
+      this.docChangedTimeout = null
+    }
+    if (this.docSavedTimeout !== null) {
+      window.clearTimeout(this.docSavedTimeout)
+      this.docSavedTimeout = null
+    }
+    if (this.doubleRestoreTimeout !== null) {
+      window.clearTimeout(this.doubleRestoreTimeout)
+      this.doubleRestoreTimeout = null
+    }
+    if (this.rangesDirtyTimeout !== null) {
+      window.clearTimeout(this.rangesDirtyTimeout)
+      this.rangesDirtyTimeout = null
+    }
   }
 
   private bindToShareJsDocEvents() {
@@ -841,12 +882,11 @@ export class DocumentContainer extends EventEmitter {
       return this.trigger('ranges:dirty', ...args)
     })
 
-    let docChangedTimeout: number | null = null
     let docChangedWaitingSince: number | null = null
     const DOC_CHANGED_DELAY = 50
     const DOC_CHANGED_MAX_DELAY = 500
     const emitDocChanged = () => {
-      docChangedTimeout = null
+      this.docChangedTimeout = null
       docChangedWaitingSince = null
       window.dispatchEvent(
         new CustomEvent('doc:changed', { detail: { id: this.doc_id } })
@@ -872,10 +912,10 @@ export class DocumentContainer extends EventEmitter {
           0,
           docChangedWaitingSince + DOC_CHANGED_MAX_DELAY - now
         )
-        if (docChangedTimeout !== null) {
-          window.clearTimeout(docChangedTimeout)
+        if (this.docChangedTimeout !== null) {
+          window.clearTimeout(this.docChangedTimeout)
         }
-        docChangedTimeout = window.setTimeout(
+        this.docChangedTimeout = window.setTimeout(
           emitDocChanged,
           Math.min(DOC_CHANGED_DELAY, remaining)
         )
@@ -890,17 +930,17 @@ export class DocumentContainer extends EventEmitter {
       return this.trigger('flipped_pending_to_inflight')
     })
 
-    let docSavedTimeout: number | null
     this.doc.on('saved', () => {
       this.releaseTrackChangesPin()
       if (this.needsRangesRefetchAfterRecovery) {
         this.needsRangesRefetchAfterRecovery = false
         this.refetchRangesAfterRecovery()
       }
-      if (docSavedTimeout) {
-        window.clearTimeout(docSavedTimeout)
+      if (this.docSavedTimeout !== null) {
+        window.clearTimeout(this.docSavedTimeout)
       }
-      docSavedTimeout = window.setTimeout(() => {
+      this.docSavedTimeout = window.setTimeout(() => {
+        this.docSavedTimeout = null
         window.dispatchEvent(
           new CustomEvent('doc:saved', { detail: { id: this.doc_id } })
         )
@@ -1024,12 +1064,25 @@ export class DocumentContainer extends EventEmitter {
     }
     if (remote_op && this.doubleRestores.hasDuplicates()) {
       // The editor hasn't been updated yet, as below
-      window.setTimeout(() => this.removeDoubleRestores())
+      if (this.doubleRestoreTimeout !== null) {
+        window.clearTimeout(this.doubleRestoreTimeout)
+      }
+      this.doubleRestoreTimeout = window.setTimeout(() => {
+        this.doubleRestoreTimeout = null
+        this.removeDoubleRestores()
+      })
     }
     if (remote_op) {
       // With remote ops, the editor hasn't been updated when we receive this
       // op, so defer updating track changes until it has
-      return window.setTimeout(() => this.emit('ranges:dirty'))
+      if (this.rangesDirtyTimeout !== null) {
+        window.clearTimeout(this.rangesDirtyTimeout)
+      }
+      this.rangesDirtyTimeout = window.setTimeout(() => {
+        this.rangesDirtyTimeout = null
+        this.emit('ranges:dirty')
+      })
+      return this.rangesDirtyTimeout
     } else {
       return this.emit('ranges:dirty')
     }

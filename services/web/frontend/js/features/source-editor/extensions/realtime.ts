@@ -258,6 +258,9 @@ export const changeSetFromComponents = (
 }
 
 class ShareLatexOTAdapter {
+  private checkTimer: number | null = null
+  private detached = false
+
   constructor(
     public editor: EditorFacade,
     private shareDoc: ShareLatexOTShareDoc,
@@ -275,9 +278,17 @@ class ShareLatexOTAdapter {
   // the 'attach_ace' helper)
   attachShareJs() {
     const shareDoc = this.shareDoc
+    this.detached = false
     const check = () => {
       // run in a timeout so it checks the editor content once this update has been applied
-      window.setTimeout(() => {
+      if (this.checkTimer !== null) {
+        return
+      }
+      this.checkTimer = window.setTimeout(() => {
+        this.checkTimer = null
+        if (this.detached) {
+          return
+        }
         const editorText = this.editor.getValue()
         const otText = shareDoc.getText()
 
@@ -305,6 +316,11 @@ class ShareLatexOTAdapter {
     shareDoc.on('remoteop', onRemoteOp)
 
     shareDoc.detach_cm6 = () => {
+      this.detached = true
+      if (this.checkTimer !== null) {
+        window.clearTimeout(this.checkTimer)
+        this.checkTimer = null
+      }
       shareDoc.removeListener('remoteop', onRemoteOp)
       delete shareDoc.detach_cm6
       this.editor.detachShareJs()
@@ -380,6 +396,9 @@ class ShareLatexOTAdapter {
 }
 
 class HistoryOTAdapter {
+  private checkTimer: number | null = null
+  private detached = false
+
   constructor(
     public editor: EditorFacade,
     private shareDoc: HistoryOTShareDoc,
@@ -391,12 +410,18 @@ class HistoryOTAdapter {
   }
 
   attachShareJs() {
+    this.detached = false
     this.checkContent()
 
     const onRemoteOp = this.onRemoteOp.bind(this)
     this.shareDoc.on('remoteop', onRemoteOp)
 
     this.shareDoc.detach_cm6 = () => {
+      this.detached = true
+      if (this.checkTimer !== null) {
+        window.clearTimeout(this.checkTimer)
+        this.checkTimer = null
+      }
       this.shareDoc.removeListener('remoteop', onRemoteOp)
       delete this.shareDoc.detach_cm6
       this.editor.detachShareJs()
@@ -561,7 +586,14 @@ class HistoryOTAdapter {
 
   checkContent() {
     // run in a timeout so it checks the editor content once this update has been applied
-    window.setTimeout(() => {
+    if (this.checkTimer !== null) {
+      return
+    }
+    this.checkTimer = window.setTimeout(() => {
+      this.checkTimer = null
+      if (this.detached) {
+        return
+      }
       const editorText = this.editor.getValue()
       const otText = this.shareDoc.getText()
 

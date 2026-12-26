@@ -3,7 +3,6 @@ import {
   concat,
   filter as arrayFilter,
   find,
-  flatten,
   uniq,
   uniqBy,
   without,
@@ -219,7 +218,13 @@ export function ProjectListProvider({
   }, [prefetchedProjectsBlob, runAsync])
 
   useEffect(() => {
-    let filteredProjects = [...loadedProjects]
+    const sortChanged = prevSortRef.current !== sort
+    let filteredProjects = sortChanged
+      ? sortProjects(loadedProjects, sort)
+      : [...loadedProjects]
+    if (sortChanged) {
+      setLoadedProjects(filteredProjects)
+    }
 
     // Phone keyboards add a space after a word they complete
     const trimmedSearch = searchText.trim().toLowerCase()
@@ -231,18 +236,26 @@ export function ProjectListProvider({
 
     if (selectedTagId !== undefined) {
       if (selectedTagId === UNCATEGORIZED_KEY) {
-        const taggedProjectIds = uniq(flatten(tags.map(tag => tag.project_ids)))
+        const taggedProjectIds = new Set<string>()
+        for (const tag of tags) {
+          if (tag.project_ids) {
+            for (const id of tag.project_ids) {
+              taggedProjectIds.add(id)
+            }
+          }
+        }
         filteredProjects = filteredProjects.filter(
           project =>
             !project.archived &&
             !project.trashed &&
-            !taggedProjectIds.includes(project.id)
+            !taggedProjectIds.has(project.id)
         )
       } else {
         const tag = tags.find(tag => tag._id === selectedTagId)
         if (tag) {
+          const tagProjectIds = new Set(tag.project_ids)
           filteredProjects = filteredProjects.filter(
-            p => !isArchivedOrTrashed(p) && tag?.project_ids?.includes(p.id)
+            p => !isArchivedOrTrashed(p) && tagProjectIds.has(p.id)
           )
         } else {
           setSelectedTagId(undefined)
@@ -252,12 +265,6 @@ export function ProjectListProvider({
       filteredProjects = arrayFilter(filteredProjects, filters[filter])
     }
 
-    if (prevSortRef.current !== sort) {
-      filteredProjects = sortProjects(filteredProjects, sort)
-      const loadedProjectsSorted = sortProjects(loadedProjects, sort)
-      setLoadedProjects(loadedProjectsSorted)
-    }
-
     if (filteredProjects.length > maxVisibleProjects) {
       const visibleFilteredProjects = filteredProjects.slice(
         0,
@@ -265,7 +272,7 @@ export function ProjectListProvider({
       )
 
       const hiddenFilteredProjectsCount =
-        filteredProjects.slice(maxVisibleProjects).length
+        filteredProjects.length - maxVisibleProjects
 
       setVisibleProjects(visibleFilteredProjects)
       setHiddenProjectsCount(hiddenFilteredProjectsCount)
@@ -424,22 +431,31 @@ export function ProjectListProvider({
   )
 
   const untaggedProjectsCount = useMemo(() => {
-    const taggedProjectIds = uniq(flatten(tags.map(tag => tag.project_ids)))
+    const taggedProjectIds = new Set<string>()
+    for (const tag of tags) {
+      if (tag.project_ids) {
+        for (const id of tag.project_ids) {
+          taggedProjectIds.add(id)
+        }
+      }
+    }
     return loadedProjects.filter(
       project =>
         !project.archived &&
         !project.trashed &&
-        !taggedProjectIds.includes(project.id)
+        !taggedProjectIds.has(project.id)
     ).length
   }, [tags, loadedProjects])
 
   const projectsPerTag = useMemo(() => {
-    return tags.reduce<Record<Tag['_id'], Project[]>>((prev, curTag) => {
-      const tagProjects = loadedProjects.filter(p => {
-        return !isArchivedOrTrashed(p) && curTag.project_ids?.includes(p.id)
-      })
-      return { ...prev, [curTag._id]: tagProjects }
-    }, {})
+    const result: Record<Tag['_id'], Project[]> = {}
+    for (const curTag of tags) {
+      const tagProjectIds = new Set(curTag.project_ids)
+      result[curTag._id] = loadedProjects.filter(
+        p => !isArchivedOrTrashed(p) && tagProjectIds.has(p.id)
+      )
+    }
+    return result
   }, [tags, loadedProjects])
 
   // How many projects the current filter matches, ignoring the search text.

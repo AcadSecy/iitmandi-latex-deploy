@@ -1,4 +1,4 @@
-import { EditorState, Extension, Range, StateField } from '@codemirror/state'
+import { EditorSelection, EditorState, Extension, Range, StateField } from '@codemirror/state'
 import {
   Decoration,
   DecorationSet,
@@ -18,7 +18,6 @@ import {
 import { ItemWidget } from './visual-widgets/item'
 import { LaTeXWidget } from './visual-widgets/latex'
 import { BraceWidget } from './visual-widgets/brace'
-import { ancestorNodeOfType } from '../../utils/tree-query'
 import { MakeTitleWidget } from './visual-widgets/maketitle'
 import { BeginWidget } from './visual-widgets/begin'
 import { EndWidget } from './visual-widgets/end'
@@ -83,27 +82,28 @@ import {
   hasSpaceSubstitution,
 } from '@/features/source-editor/extensions/visual/visual-widgets/space'
 import {
-  mathAncestorNode,
+  mathAncestorOfNode,
   parseMathContainer,
 } from '../../utils/tree-operations/math'
 import { lineContainsOnlyNode } from './utils/line'
-import { previewByPathFacet } from '../file-preview'
+import { PreviewByPath, previewByPathFacet } from '../file-preview'
 
-function shouldDecorate(
-  state: EditorState,
-  extents: { from: number; to: number }
-) {
-  return state.readOnly || !selectionIntersects(state.selection, extents)
-}
-
-function shouldDecorateFromLineEdges(
-  state: EditorState,
-  extents: { from: number; to: number }
-) {
-  return shouldDecorate(state, {
-    from: state.doc.lineAt(extents.from).from,
-    to: state.doc.lineAt(extents.to).to,
-  })
+const selectionChecksUnchanged = (
+  selection: EditorSelection,
+  checks: number[]
+): boolean => {
+  for (let i = 0; i < checks.length; i += 3) {
+    if (
+      selectionIntersects(selection, {
+        from: checks[i],
+        to: checks[i + 1],
+      }) !==
+      (checks[i + 2] === 1)
+    ) {
+      return false
+    }
+  }
+  return true
 }
 
 function decorateArgumentBraces(
@@ -155,9 +155,34 @@ const undecoratedTypes = new WeakSet<NodeType>()
 const createDecorations = (
   state: EditorState,
   tree: Tree
-): { decorations: DecorationSet; preamble: Preamble } => {
+): {
+  decorations: DecorationSet
+  preamble: Preamble
+  selectionChecks: number[]
+} => {
   const previewByPath = state.facet(previewByPathFacet)
   const decorations: Range<Decoration>[] = []
+  const selectionChecks: number[] = []
+
+  const checkSelection = (extents: { from: number; to: number }) => {
+    const hit = selectionIntersects(state.selection, extents)
+    selectionChecks.push(extents.from, extents.to, hit ? 1 : 0)
+    return hit
+  }
+
+  const shouldDecorate = (
+    _state: EditorState,
+    extents: { from: number; to: number }
+  ) => _state.readOnly || !checkSelection(extents)
+
+  const shouldDecorateFromLineEdges = (
+    _state: EditorState,
+    extents: { from: number; to: number }
+  ) =>
+    shouldDecorate(_state, {
+      from: _state.doc.lineAt(extents.from).from,
+      to: _state.doc.lineAt(extents.to).to,
+    })
 
   const listEnvironmentStack: ListEnvironmentName[] = []
   let currentListEnvironment: ListEnvironmentName | undefined
@@ -323,8 +348,8 @@ const createDecorations = (
             }
 
             if (
-              !selectionIntersects(state.selection, begin) &&
-              !selectionIntersects(state.selection, end) &&
+              !checkSelection(begin) &&
+              !checkSelection(end) &&
               getListItems(nodeRef.node).length > 0 // not empty
             ) {
               if (lineContainsOnlyNode(beginLine, beginNode)) {
@@ -557,9 +582,8 @@ const createDecorations = (
           }
         }
       } else if (nodeRef.type.is('$SectioningCtrlSeq')) {
-        const ancestorNode = ancestorNodeOfType(
-          state,
-          nodeRef.to,
+        const ancestorNode = ancestorOfNodeWithType(
+          nodeRef.node,
           'SectioningCommand'
         )
         if (ancestorNode) {
@@ -587,9 +611,9 @@ const createDecorations = (
             }
 
             const showBraces =
-              selectionIntersects(state.selection, sectionCtrlSeqNode) ||
-              selectionIntersects(state.selection, openBrace) ||
-              selectionIntersects(state.selection, closeBrace)
+              checkSelection(sectionCtrlSeqNode) ||
+              checkSelection(openBrace) ||
+              checkSelection(closeBrace)
 
             decorations.push(
               Decoration.replace({
@@ -771,7 +795,7 @@ const createDecorations = (
         return false // no markup in input content
       } else if (nodeRef.type.is('Math')) {
         // math equations
-        const ancestorNode = mathAncestorNode(state, nodeRef.from)
+        const ancestorNode = mathAncestorOfNode(nodeRef.node)
 
         if (
           ancestorNode &&
@@ -907,9 +931,8 @@ const createDecorations = (
             }
 
             if (filePath) {
-              const environmentNode = ancestorNodeOfType(
-                state,
-                nodeRef.from,
+              const environmentNode = ancestorOfNodeWithType(
+                nodeRef.node,
                 'FigureEnvironment'
               )
               const centered = Boolean(
@@ -1075,7 +1098,7 @@ const createDecorations = (
       ) {
         const textArgumentNode = nodeRef.node.getChild('TextArgument')
         if (textArgumentNode) {
-          if (state.readOnly && selectionIntersects(state.selection, nodeRef)) {
+          if (state.readOnly && checkSelection(nodeRef)) {
             // a special case for a read-only document:
             // always display the content, styled differently from the main content.
             decorations.push(
@@ -1228,7 +1251,7 @@ const createDecorations = (
 
     // hide the preamble. We use selectionIntersects directly, so that it also
     // expands in readOnly mode.
-    const isExpanded = selectionIntersects(state.selection, preamble)
+    const isExpanded = checkSelection(preamble)
     if (!isExpanded) {
       decorations.push(
         Decoration.replace({
@@ -1249,6 +1272,7 @@ const createDecorations = (
   return {
     decorations: Decoration.set(decorations, true),
     preamble,
+    selectionChecks,
   }
 }
 
@@ -1263,16 +1287,25 @@ export const atomicDecorations: Extension = [
     decorations: DecorationSet
     preamble: Preamble
     previousTree: Tree
+    selectionChecks: number[]
+    readOnly: boolean
+    previewByPath: PreviewByPath
   }>({
     create(state) {
       const previousTree = syntaxTree(state)
-      const { decorations, preamble } = createDecorations(state, previousTree)
+      const { decorations, preamble, selectionChecks } = createDecorations(
+        state,
+        previousTree
+      )
 
       return {
         mousedown: false,
         decorations,
         preamble,
         previousTree,
+        selectionChecks,
+        readOnly: state.readOnly,
+        previewByPath: state.facet(previewByPathFacet),
       }
     },
     update(value, tr) {
@@ -1301,14 +1334,31 @@ export const atomicDecorations: Extension = [
         !value.mousedown &&
         (tree !== value.previousTree || tr.selection || hasMouseDownEffect(tr))
       ) {
+        const previewByPath = tr.state.facet(previewByPathFacet)
+        if (
+          tree === value.previousTree &&
+          !tr.docChanged &&
+          !hasMouseDownEffect(tr) &&
+          tr.state.readOnly === value.readOnly &&
+          previewByPath === value.previewByPath &&
+          selectionChecksUnchanged(tr.state.selection, value.selectionChecks)
+        ) {
+          return value
+        }
         // tree changed, or selection changed, or mousedown ended
         // TODO: update the existing decorations for the changed range(s)?
-        const { decorations, preamble } = createDecorations(tr.state, tree)
+        const { decorations, preamble, selectionChecks } = createDecorations(
+          tr.state,
+          tree
+        )
         value = {
           ...value,
           decorations,
           preamble,
           previousTree: tree,
+          selectionChecks,
+          readOnly: tr.state.readOnly,
+          previewByPath,
         }
       } else if (tr.docChanged) {
         // somebody else changed the text while the mouse is making a selection

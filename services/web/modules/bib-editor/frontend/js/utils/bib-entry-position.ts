@@ -91,7 +91,8 @@ export function parseBibEntryAt(
 export function parseBibFile(
   source: string,
   range?: SourceRange,
-  trustedWindow?: SourceRange
+  trustedWindow?: SourceRange,
+  syntax?: Pick<ReturnType<typeof findSyntaxEntryProjection>, 'entries' | 'blockStarts'>
 ): BibProjectedEntry[] {
   const from = Math.max(0, range?.from ?? 0)
   const to = Math.min(source.length, range?.to ?? source.length)
@@ -121,7 +122,7 @@ export function parseBibFile(
     }
   }
 
-  const { entries, blockStarts } = findSyntaxEntryProjection(source)
+  const { entries, blockStarts } = syntax ?? findSyntaxEntryProjection(source)
   let nextBlock = 0
   return entries.flatMap(node => {
     while (nextBlock < blockStarts.length && blockStarts[nextBlock] <= node.from) nextBlock++

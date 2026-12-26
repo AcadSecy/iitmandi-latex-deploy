@@ -15,6 +15,7 @@ import { keyToCommitOnLeave } from '../utils/bib-key-generation'
 import type { BibProjectedEntry } from '../utils/bib-entry-position'
 import { validateBibSource } from '../utils/bib-source-diagnostics'
 import type { BibSourceDiagnostic } from '../utils/bib-source-diagnostics'
+import { analyzeBibSyntax } from '../utils/bib-syntax-ranges'
 import {
   getBibEntryDiagnostics,
   setBibEntryDiagnostics,
@@ -95,9 +96,10 @@ class BibEditorPlugin {
     this.setupDispatchListener()
     this.setupScrollListener()
     const source = this.view.state.doc.toString()
-    this.entries = this.parseEntries(source)
+    const syntax = analyzeBibSyntax(source)
+    this.entries = this.parseEntries(source, undefined, undefined, syntax)
     updateOccurrenceIndexes(this.entries)
-    this.diagnostics = validateBibSource(source)
+    this.diagnostics = validateBibSource(source, syntax)
     this.emitState()
     this.emitHistoryState()
   }
@@ -378,10 +380,11 @@ class BibEditorPlugin {
   private parseEntries(
     source: string,
     range?: { from: number; to: number },
-    trustedWindow?: { from: number; to: number }
+    trustedWindow?: { from: number; to: number },
+    syntax?: Pick<ReturnType<typeof analyzeBibSyntax>, 'entries' | 'blockStarts'>
   ): PositionedBibtexEntry[] {
     try {
-      const parsed = parseBibFile(source, range, trustedWindow)
+      const parsed = parseBibFile(source, range, trustedWindow, syntax)
       const doc = this.view.state.doc
       return parsed.map(entry =>
         Object.assign(entry, {
@@ -462,11 +465,16 @@ class BibEditorPlugin {
     if (!parsed) parsed = parseBibEntryAt(source, sourceStart)
     if (!parsed) return null
 
-    const entries = oldEntries.map(entry =>
-      entry === previous
-        ? this.makePositioned(parsed.entry, parsed.from, parsed.to, [], parsed.sourceFieldRanges)
-        : this.mapEntry(update, entry)
-    )
+    let firstChangeFrom = Infinity
+    update.changes.iterChangedRanges(fromA => {
+      if (fromA < firstChangeFrom) firstChangeFrom = fromA
+    })
+    const entries = oldEntries.map(entry => {
+      if (entry === previous) {
+        return this.makePositioned(parsed.entry, parsed.from, parsed.to, [], parsed.sourceFieldRanges)
+      }
+      return entry.to < firstChangeFrom ? entry : this.mapEntry(update, entry)
+    })
     if (target.mode === 'new') {
       entries.push(this.makePositioned(parsed.entry, parsed.from, parsed.to, [], parsed.sourceFieldRanges))
     }

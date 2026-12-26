@@ -20,11 +20,10 @@ export const markDecorations = ViewPlugin.define(
   view => {
     const createDecorations = (
       state: EditorState,
-      tree: Tree
+      tree: Tree,
+      theoremStyles: Map<string, string>
     ): DecorationSet => {
       const decorations: Range<Decoration>[] = []
-
-      const theoremStyles = parseTheoremStyles(state, tree)
 
       for (const { from, to } of view.visibleRanges) {
         tree?.iterate({
@@ -278,9 +277,10 @@ export const markDecorations = ViewPlugin.define(
     }
 
     let previousTree = syntaxTree(view.state)
+    let theoremStyles = parseTheoremStyles(view.state, previousTree)
 
     return {
-      decorations: createDecorations(view.state, previousTree),
+      decorations: createDecorations(view.state, previousTree, theoremStyles),
       update(update: ViewUpdate) {
         const tree = syntaxTree(update.state)
 
@@ -291,10 +291,16 @@ export const markDecorations = ViewPlugin.define(
         ) {
           this.decorations = this.decorations.map(update.changes)
         } else if (tree !== previousTree || update.viewportChanged) {
-          // parsed or resized
-          previousTree = tree
+          if (tree !== previousTree) {
+            previousTree = tree
+            theoremStyles = parseTheoremStyles(update.state, tree)
+          }
           // TODO: update the existing decorations for the changed range(s)?
-          this.decorations = createDecorations(update.state, tree)
+          this.decorations = createDecorations(
+            update.state,
+            tree,
+            theoremStyles
+          )
         }
       },
     }

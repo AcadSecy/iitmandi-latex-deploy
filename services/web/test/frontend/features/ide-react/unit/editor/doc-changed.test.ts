@@ -72,4 +72,39 @@ describe('DocumentContainer doc:changed', function () {
     clock.tick(60)
     expect(events).to.equal(1)
   })
+
+  it('clears pending doc:changed timer on cleanUp', function () {
+    doc.submitOp({ p: 0, i: 'hello' })
+    ;(doc.doc as any).clearInflightAndPendingOps()
+    doc.cleanUp()
+    clock.tick(1000)
+    expect(events).to.equal(0)
+  })
+
+  it('coalesces rapid consistency checks and cancels them on detachFromCM6', function () {
+    let getValueCalls = 0
+    const editor: any = {
+      on() {},
+      off() {},
+      getValue() {
+        getValueCalls++
+        return ''
+      },
+    }
+    ;(doc.doc as any).attachToCM6 = () => {}
+    ;(doc.doc as any).detachFromCM6 = () => {}
+    doc.attachToCM6(editor)
+
+    const check = (doc as any).checkConsistency
+    check(editor)
+    check(editor)
+    check(editor)
+    clock.tick(1)
+    expect(getValueCalls).to.equal(1)
+
+    check(editor)
+    doc.detachFromCM6()
+    clock.tick(10)
+    expect(getValueCalls).to.equal(1)
+  })
 })

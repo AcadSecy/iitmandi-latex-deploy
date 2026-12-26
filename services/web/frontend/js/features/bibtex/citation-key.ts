@@ -57,8 +57,11 @@ function* suffixes(): Generator<string> {
  * manually-named `Doe1994Workshop`), which must not be mistaken for a
  * suffix collision.
  */
-export function pickAvailableKey(base: string, takenKeys: string[]): string {
-  const taken = new Set(takenKeys)
+export function pickAvailableKey(
+  base: string,
+  takenKeys: readonly string[] | ReadonlySet<string>
+): string {
+  const taken = takenKeys instanceof Set ? takenKeys : new Set(takenKeys)
   for (const suffix of suffixes()) {
     const candidate = base + suffix
     if (!taken.has(candidate)) return candidate

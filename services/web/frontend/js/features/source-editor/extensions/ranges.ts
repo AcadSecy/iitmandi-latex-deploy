@@ -75,18 +75,25 @@ export const ranges = () => [
   rangesDataField,
   // handle viewportChanged updates
   ViewPlugin.define(() => {
-    let timer: number
+    let timer: number | undefined
 
     return {
       update(update) {
         if (update.viewportChanged) {
-          if (timer) {
+          if (timer !== undefined) {
             window.clearTimeout(timer)
           }
 
           timer = window.setTimeout(() => {
+            timer = undefined
             dispatchEvent(new Event('editor:viewport-changed'))
           }, 25)
+        }
+      },
+      destroy() {
+        if (timer !== undefined) {
+          window.clearTimeout(timer)
+          timer = undefined
         }
       },
     }
@@ -312,6 +319,9 @@ const updateDeleteWidgetHighlight = (
   predicate: (widget: ChangeDeletedWidget, position: number) => boolean,
   highlightType?: 'focus' | 'highlight' | null
 ) => {
+  if (decorations === Decoration.none) {
+    return decorations
+  }
   // where each widget is now: its change may still have an older position
   const widgetsToReplace = new Map<ChangeDeletedWidget, number>()
   const cursor = decorations.iter()
@@ -324,6 +334,10 @@ const updateDeleteWidgetHighlight = (
       widgetsToReplace.set(widget, cursor.from)
     }
     cursor.next()
+  }
+
+  if (widgetsToReplace.size === 0) {
+    return decorations
   }
 
   return decorations.update({

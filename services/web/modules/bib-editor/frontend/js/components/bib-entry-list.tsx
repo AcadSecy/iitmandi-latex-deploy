@@ -42,6 +42,7 @@ function BibEntryList({
   const { t } = useTranslation()
 
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds])
+  const existingIdSet = useMemo(() => new Set(existingIds), [existingIds])
   const listRef = useRef<HTMLDivElement>(null)
   const restoredKeyRef = useRef<string | null>(null)
   const visibleRef = useRef(false)
@@ -117,7 +118,7 @@ function BibEntryList({
             >
               <BibEntryCard
                 entry={entry}
-                displayKey={displayCitationKey(entry.entry, existingIds)}
+                displayKey={displayCitationKey(entry.entry, existingIds, existingIdSet)}
                 onSelect={onSelect}
                 previewing={previewId === rowId}
                 checked={selectedIdSet.has(rowId)}

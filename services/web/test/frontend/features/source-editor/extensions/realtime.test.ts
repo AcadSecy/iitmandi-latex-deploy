@@ -347,4 +347,22 @@ describe('HistoryOTAdapter remote ops', function () {
     await tick()
     expect(errors).to.have.length(1)
   })
+
+  it('cancels pending content check on detach_cm6 and coalesces remoteop bursts', async function () {
+    const { shareDoc, errors } = setup('abc')
+    await tick()
+    const getTextSpy = sinon.spy(shareDoc, 'getText')
+
+    shareDoc.emit('remoteop', [])
+    shareDoc.emit('remoteop', [])
+    shareDoc.emit('remoteop', [])
+    await tick()
+    expect(getTextSpy.callCount).to.equal(1)
+
+    shareDoc.emit('remoteop', [])
+    ;(shareDoc as any).detach_cm6()
+    await tick()
+    expect(getTextSpy.callCount).to.equal(1)
+    expect(errors).to.deep.equal([])
+  })
 })

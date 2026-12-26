@@ -53,9 +53,14 @@ export function generateAvailableCitationKey(
 /** Display-only suggestion. The source key remains empty until explicitly edited. */
 export function displayCitationKey(
   entry: BibtexEntry,
-  existingKeys: readonly string[]
+  existingKeys: readonly string[],
+  takenKeySet?: ReadonlySet<string>
 ): string {
-  return entry.key || generateAvailableCitationKey(entry, existingKeys, '')
+  if (entry.key) return entry.key
+  if (takenKeySet) {
+    return pickAvailableKey(generateCitationKey(entry), takenKeySet)
+  }
+  return generateAvailableCitationKey(entry, existingKeys, '')
 }
 
 /** Commit a generated key only for a complete, keyless source entry.

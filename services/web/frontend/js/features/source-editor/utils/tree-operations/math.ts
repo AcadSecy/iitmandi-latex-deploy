@@ -1,7 +1,8 @@
+import { syntaxTree } from '@codemirror/language'
 import { getEnvironmentName } from './environments'
 import { EditorState } from '@codemirror/state'
 import { SyntaxNode, SyntaxNodeRef } from '@lezer/common'
-import { ancestorNodeOfType } from './ancestors'
+import { ancestorOfNodeWithType } from './ancestors'
 
 export type MathContainer = {
   content: string
@@ -10,11 +11,14 @@ export type MathContainer = {
   pos: number
 }
 
-export const mathAncestorNode = (state: EditorState, pos: number) =>
-  ancestorNodeOfType(state, pos, '$MathContainer') ||
-  ancestorNodeOfType(state, pos, 'EquationEnvironment') ||
+export const mathAncestorOfNode = (node: SyntaxNode | null) =>
+  ancestorOfNodeWithType(node, '$MathContainer') ||
+  ancestorOfNodeWithType(node, 'EquationEnvironment') ||
   // NOTE: EquationArrayEnvironment can be nested inside EquationEnvironment
-  ancestorNodeOfType(state, pos, 'EquationArrayEnvironment')
+  ancestorOfNodeWithType(node, 'EquationArrayEnvironment')
+
+export const mathAncestorNode = (state: EditorState, pos: number) =>
+  mathAncestorOfNode(syntaxTree(state).resolveInner(pos, 0))
 
 export const parseMathContainer = (
   state: EditorState,

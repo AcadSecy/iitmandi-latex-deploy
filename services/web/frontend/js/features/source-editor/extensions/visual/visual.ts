@@ -120,7 +120,32 @@ const parsedAttributesConf = new Compartment()
 export const showContentWhenParsed = [
   parsedAttributesConf.of([EditorView.editable.of(false)]),
   ViewPlugin.define(view => {
+    let destroyed = false
+    let fallbackTimer: number | null = null
+    let parseTimer: number | null = null
+    let showTimer: number | null = null
+
+    const clearTimers = () => {
+      if (fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer)
+        fallbackTimer = null
+      }
+      if (parseTimer !== null) {
+        window.clearTimeout(parseTimer)
+        parseTimer = null
+      }
+      if (showTimer !== null) {
+        window.clearTimeout(showTimer)
+        showTimer = null
+      }
+    }
+
     const showContent = () => {
+      showTimer = null
+      fallbackTimer = null
+      if (destroyed) {
+        return
+      }
       view.dispatch(
         {
           effects: parsedAttributesConf.reconfigure([
@@ -137,12 +162,17 @@ export const showContentWhenParsed = [
 
     // already parsed
     if (syntaxTree(view.state).length === view.state.doc.length) {
-      window.setTimeout(showContent)
-      return {}
+      showTimer = window.setTimeout(showContent)
+      return {
+        destroy() {
+          destroyed = true
+          clearTimers()
+        },
+      }
     }
 
     // as a fallback, make sure the content is visible after 5s
-    const fallbackTimer = window.setTimeout(showContent, 5000)
+    fallbackTimer = window.setTimeout(showContent, 5000)
 
     let languageLoaded = false
 
@@ -152,18 +182,30 @@ export const showContentWhenParsed = [
         if (!languageLoaded && hasLanguageLoadedEffect(update)) {
           languageLoaded = true
           // in a timeout, as this is already in a dispatch cycle
-          window.setTimeout(() => {
-            // run asynchronously
-            new Promise(() => {
+          parseTimer = window.setTimeout(() => {
+            parseTimer = null
+            if (destroyed) {
+              return
+            }
+            try {
               // tell the parser to run until the end of the document
               forceParsing(view, view.state.doc.length, Infinity)
               // clear the fallback timeout
-              window.clearTimeout(fallbackTimer)
+              if (fallbackTimer !== null) {
+                window.clearTimeout(fallbackTimer)
+                fallbackTimer = null
+              }
               // show the content, in a timeout so the decorations can build first
-              window.setTimeout(showContent)
-            }).catch(debugConsole.error)
+              showTimer = window.setTimeout(showContent)
+            } catch (err) {
+              debugConsole.error(err)
+            }
           })
         }
+      },
+      destroy() {
+        destroyed = true
+        clearTimers()
       },
     }
   }),

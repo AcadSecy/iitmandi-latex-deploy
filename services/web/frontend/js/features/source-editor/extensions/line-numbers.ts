@@ -7,6 +7,7 @@ import {
 import {
   BlockInfo,
   EditorView,
+  ViewPlugin,
   lineNumbers as _lineNumbers,
 } from '@codemirror/view'
 import { DebouncedFunc, throttle } from 'lodash'
@@ -67,7 +68,13 @@ export function lineNumbers(): Extension {
   }
 
   // Wrapper around the built-in codemirror lineNumbers() extension
-  return _lineNumbers({
+  return [
+    ViewPlugin.define(() => ({
+      destroy() {
+        disableListener()
+      },
+    })),
+    _lineNumbers({
     domEventHandlers: {
       mousedown: (view, line, event) => {
         // Disable default focusing of line number
@@ -111,5 +118,6 @@ export function lineNumbers(): Extension {
         return false
       },
     },
-  })
+  }),
+  ]
 }

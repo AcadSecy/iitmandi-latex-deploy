@@ -46,15 +46,27 @@ export const misspelledWordsField = StateField.define<DecorationSet>({
           }
         }
 
+        // Distinct lines from doc.line() never overlap; sort by start for a linear filter scan
+        const lineRanges: { from: number; to: number }[] = []
+        for (const line of affectedLines.values()) {
+          lineRanges.push({ from: line.from, to: line.to })
+        }
+        lineRanges.sort((a, b) => a.from - b.from)
+        let rangeIndex = 0
+
         // Merge the new misspelled words into the existing set of marks
         marks = marks.update({
           filter(from, to) {
-            for (const line of affectedLines.values()) {
-              if (to > line.from && from < line.to) {
-                return false
-              }
+            while (
+              rangeIndex < lineRanges.length &&
+              lineRanges[rangeIndex].to <= from
+            ) {
+              rangeIndex++
             }
-            return true
+            return !(
+              rangeIndex < lineRanges.length &&
+              lineRanges[rangeIndex].from < to
+            )
           },
           add: effect.value.map(word => createMark(word)),
           sort: true,

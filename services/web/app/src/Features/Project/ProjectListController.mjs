@@ -781,23 +781,29 @@ function _formatProjects(projects, userId) {
   } = projects
 
   const formattedProjects = /** @type {FormattedProject[]} **/ []
+  const seenProjectIds = new Set()
   for (const project of owned) {
+    const id = project._id.toString()
+    seenProjectIds.add(id)
     formattedProjects.push(
       _formatProjectInfo(project, 'owner', Sources.OWNER, userId)
     )
   }
   // Invite-access
   for (const project of readAndWrite) {
+    seenProjectIds.add(project._id.toString())
     formattedProjects.push(
       _formatProjectInfo(project, 'readWrite', Sources.INVITE, userId)
     )
   }
   for (const project of review) {
+    seenProjectIds.add(project._id.toString())
     formattedProjects.push(
       _formatProjectInfo(project, 'review', Sources.INVITE, userId)
     )
   }
   for (const project of readOnly) {
+    seenProjectIds.add(project._id.toString())
     formattedProjects.push(
       _formatProjectInfo(project, 'readOnly', Sources.INVITE, userId)
     )
@@ -806,14 +812,18 @@ function _formatProjects(projects, userId) {
   // Only add these formattedProjects if they're not already present, this gives us cascading access
   // from 'owner' => 'token-read-only'
   for (const project of tokenReadAndWrite) {
-    if (!formattedProjects.some(p => p.id === project._id.toString())) {
+    const id = project._id.toString()
+    if (!seenProjectIds.has(id)) {
+      seenProjectIds.add(id)
       formattedProjects.push(
         _formatProjectInfo(project, 'readAndWrite', Sources.TOKEN, userId)
       )
     }
   }
   for (const project of tokenReadOnly) {
-    if (!formattedProjects.some(p => p.id === project._id.toString())) {
+    const id = project._id.toString()
+    if (!seenProjectIds.has(id)) {
+      seenProjectIds.add(id)
       formattedProjects.push(
         _formatProjectInfo(project, 'readOnly', Sources.TOKEN, userId)
       )
@@ -835,7 +845,23 @@ function _applyFilters(projects, tags, filters, userId) {
   if (!_hasActiveFilter(filters)) {
     return projects
   }
-  return projects.filter(project => _matchesFilters(project, tags, filters))
+  let tagProjectIds = null
+  if (filters.tag) {
+    tagProjectIds = new Set()
+    for (const tag of tags) {
+      if (filters.tag === tag.name && tag.project_ids) {
+        for (const id of tag.project_ids) {
+          tagProjectIds.add(id)
+        }
+      }
+    }
+  }
+  const searchLower = filters.search?.length
+    ? filters.search.toLowerCase()
+    : null
+  return projects.filter(project =>
+    _matchesFilters(project, tagProjectIds, searchLower, filters)
+  )
 }
 
 /**
@@ -944,11 +970,12 @@ async function _injectProjectUsers(projects) {
 
 /**
  * @param {any} project
- * @param {MongoTag[]} tags
+ * @param {Set<string> | null} tagProjectIds
+ * @param {string | null} searchLower
  * @param {Filters} filters
  * @private
  */
-function _matchesFilters(project, tags, filters) {
+function _matchesFilters(project, tagProjectIds, searchLower, filters) {
   if (filters.ownedByUser && project.accessLevel !== 'owner') {
     return false
   }
@@ -961,19 +988,12 @@ function _matchesFilters(project, tags, filters) {
   if (filters.trashed && !project.trashed) {
     return false
   }
-  if (
-    filters.tag &&
-    !_.find(
-      tags,
-      tag =>
-        filters.tag === tag.name && (tag.project_ids || []).includes(project.id)
-    )
-  ) {
+  if (tagProjectIds && !tagProjectIds.has(project.id)) {
     return false
   }
   if (
-    filters.search?.length &&
-    project.name.toLowerCase().indexOf(filters.search.toLowerCase()) === -1
+    searchLower !== null &&
+    project.name.toLowerCase().indexOf(searchLower) === -1
   ) {
     return false
   }

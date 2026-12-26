@@ -48,7 +48,7 @@ export class WordCache {
   } {
     const knownMisspelledWords: Word[] = []
     const unknownWords: Word[] = []
-    const seen: Record<string, boolean | undefined> = {}
+    const seen: Record<string, boolean | undefined> = Object.create(null)
     for (const word of wordsToCheck) {
       const wordText = word.text
       if (seen[wordText] === undefined) {
