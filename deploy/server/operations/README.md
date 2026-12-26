@@ -30,7 +30,8 @@ capacity on its figures; check what it reads:
 has the checks and screenshots.
 
 The local capacity override survives deployments because the deployer replaces
-only docker-compose.yml, server.env and the replica-set init script. Install
+only `docker-compose.yml`, `server.env`, the replica-set init script and (when
+present) `git-access.yml`. Install
 capacity.override.yml as `/srv/iitmandi-latex/compose/docker-compose.override.yml`.
 It sets 100 normal / 200 elastic editor sessions, eight active compile slots,
 500 MB base / 5,000 MB flexible per-owner storage, and 15% disk reserve. It does
@@ -47,7 +48,7 @@ UTC. It preserves unrelated crontab entries. Jobs survive logout and reboot:
   with deduplicated alerts and recovery notices ([Health alerts](#health-alerts)).
 
 Backups pause app writes while capturing MongoDB with oplog, a Redis RDB with
-recent edits, all persistent app data except disposable cache/output/tmp, and
+recent edits, all persistent app data except disposable compiles/cache/output/tmp, and
 Compose configuration including secrets. A deployment lock prevents concurrent
 configuration changes. A watchdog unpauses after five minutes if the backup
 process dies. Timeout or capture failure never publishes a successful snapshot.
@@ -88,12 +89,13 @@ services need, and fails if a restore would not start:
   host (in the archive, by uid or by user name, since tar restores by name),
   because `deploy.py` runs as that user: it copies the whole directory to
   `deploy/before-*` (owner read on every file) and rewrites `.env`,
-  `docker-compose.yml`, `server.env` and `mongodb-init-replica-set.js` (owner
+  `docker-compose.yml`, `server.env`, `mongodb-init-replica-set.js` and (when
+  present) `git-access.yml` (owner
   read/write on those, and 0700 on `compose`);
 - nothing is writable by other users (group-writable only for that user's own
   group, in the archive by gid or by group name), and `compose` itself is 0700
   because it holds credentials;
-- `secrets.env`, `ldap.env`, `ldap.cfg` and `*.key` files give no access to
+- `secrets.env`, `ldap.env`, `ldap.cfg`, `campus-ldap.env`, `google-signin.env` and `*.key` files give no access to
   group or others (0600 as the unit's `UMask=0077` makes them, or 0400);
 - the six files the stack needs are present (`.env`, `docker-compose.yml`,
   `server.env`, `secrets.env`, `ldap.cfg`, `mongodb-init-replica-set.js`);
@@ -140,8 +142,8 @@ inspect` of the project's containers and the `deploy/server` folder it is run
 from, then lists by key: where each setting comes from, whether it differs from
 the versioned files, whether the running container still matches its inputs,
 and what the next `deploy.py` run does to it. That last column is a dry run:
-`deploy.py` replaces only `docker-compose.yml`, `server.env` and the
-replica-set script, rewrites `.env` with `LATEX_IMAGE` set (other keys are
+`deploy.py` replaces only `docker-compose.yml`, `server.env`, the
+replica-set script and (when present) `git-access.yml`, rewrites `.env` with `LATEX_IMAGE` set (other keys are
 kept, comments and blank lines are not) and keeps everything else, including
 `docker-compose.override.yml`. The dry run covers environment keys (including
 keys only the next `docker-compose.yml` reads, such as those in a newly listed

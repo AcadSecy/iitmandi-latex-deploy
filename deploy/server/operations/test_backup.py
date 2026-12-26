@@ -475,6 +475,23 @@ class RestoredConfigPermissions(unittest.TestCase):
         (self.compose/'.env').chmod(0o400)
         problems = restore.config_problems(restore.directory_entries(self.compose), self.service)
         self.assertEqual(problems, ['compose/.env: mode 0400, the owner needs 0600 for deploy.py'])
+        (self.compose/'.env').chmod(0o600)
+        (self.compose/'git-access.yml').write_text('services: {}\n')
+        (self.compose/'git-access.yml').chmod(0o400)
+        problems = restore.config_problems(restore.directory_entries(self.compose), self.service)
+        self.assertEqual(problems, ['compose/git-access.yml: mode 0400, the owner needs 0600 for deploy.py'])
+        archive_problems = restore.config_problems(restore.archive_entries(self.archive()), self.service)
+        self.assertEqual(archive_problems, ['compose/git-access.yml: mode 0400, the owner needs 0600 for deploy.py'])
+        (self.compose/'git-access.yml').chmod(0o666)
+        self.assertEqual(
+            restore.config_problems(restore.directory_entries(self.compose), self.service),
+            ['compose/git-access.yml: mode 0666 lets other users change what the deploy unit starts'],
+        )
+        (self.compose/'git-access.yml').chmod(0o600)
+        (self.compose/'टिप्पणी.txt').write_text('note\n')
+        (self.compose/'टिप्पणी.txt').chmod(0o600)
+        self.assertEqual(restore.config_problems(restore.directory_entries(self.compose), self.service), [])
+        self.assertEqual(restore.config_problems(restore.archive_entries(self.archive()), self.service), [])
 
     def test_drop_in_user_wins_and_unknown_user_is_reported(self):
         dropins = Path(str(self.unit) + '.d')

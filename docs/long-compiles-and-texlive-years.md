@@ -44,7 +44,14 @@ Seconds are used unless stated otherwise.
 | `COMPILE_QUEUE_MAX_PAUSED` (count) | 2, `deploy/server/server.env:40`; also 2 in `deploy/server/operations/capacity.override.yml:11` | 8, `deploy/iitmandi/variables.env.example:181` | 2, `deploy/pi/pi.env:86` | `services/web/config/settings.defaults.js:879` reads env, default 0; `CompileQueue.mjs:82` substitutes slots for nonpositive values; `CompileQueue.mjs:302` subtracts paused and pausing jobs. |
 | `COMPILE_QUEUE_MAX_REQUEST_SECONDS` | 540, `deploy/server/server.env:41` | 540, `deploy/iitmandi/variables.env.example:184` | 540, `deploy/pi/pi.env:87` | `services/web/config/settings.defaults.js:881` reads env, default 540; `CompileQueue.mjs:121` stores a deadline; `CompileQueue.mjs:266` uses it to prioritize paused jobs with remaining budget. |
 | One compile per user | Shared web code | Shared web code | Shared web code | `CompileQueue.mjs:271` blocks another job while that user runs or is paused. Distinct projects under one account do not create slot contention. |
-| Compile memory / CPU / processes | 1.5 GiB / 1 CPU / 256, `deploy/server/server.env:34` | 2 GiB / 1 CPU / 256, `deploy/iitmandi/variables.env.example:162` | 1.5 GiB / 1 CPU / 256, `deploy/pi/pi.env:73` | `services/clsi/config/settings.defaults.cjs:167` parses `COMPILE_GROUP_DOCKER_CONFIGS`; `services/clsi/app/js/DockerRunner.mjs:338` applies per-group overrides to Docker options. These files override only the standard group. |
+| Compile memory / CPU / processes | 1.5 GiB / 1 CPU / 256, `deploy/server/server.env:34` | 2 GiB / 1 CPU / 256, `deploy/iitmandi/variables.env.example:162` | 1.5 GiB / 1 CPU / 256, `deploy/pi/pi.env:73` | `services/clsi/config/settings.defaults.cjs:167` parses `COMPILE_GROUP_DOCKER_CONFIGS`; `services/clsi/app/js/DockerRunner.mjs:338` applies per-group overrides to Docker options. At `628a88ae1e` these files overrode only `standard`; current `deploy/server/server.env` and `deploy/pi/pi.env` also override `conversions`. |
+
+Note: line numbers in this section stay pinned to baseline `628a88ae1e`; since
+then, lines in several cited files (including `deploy/server/server.env`,
+`deploy/pi/pi.env`, `deploy/server/deploy.py`,
+`services/web/config/settings.defaults.js`,
+`services/clsi/config/settings.defaults.cjs`, and
+`server-ce/nginx/overleaf.conf.template`) have shifted.
 
 `CompileQueue.mjs` above means
 `services/web/app/src/Features/Compile/CompileQueue.mjs`. The server compose reads
