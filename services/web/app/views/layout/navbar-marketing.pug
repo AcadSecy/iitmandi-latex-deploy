@@ -209,8 +209,7 @@ nav.navbar.navbar-default.navbar-main.navbar-expand-lg(
 							)
 								| #{translate('Account')}
 							+dropdown-menu.dropdown-menu-end
-								+dropdown-menu-item
-									.disabled.dropdown-item #{getSessionUser().email}
+								li.dropdown-header(role='presentation') #{getSessionUser().email}
 								+dropdown-menu-divider
 								+dropdown-menu-link-item(href='/user/settings') #{translate('account_settings')}
 								if nav.showSubscriptionLink

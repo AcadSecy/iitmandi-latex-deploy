@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import useSetOverallTheme from '@/features/ide-settings/hooks/use-set-overall-theme'
 import MaterialIcon from '@/shared/components/material-icon'
 import OLTooltip from '@/shared/components/ol/ol-tooltip'
@@ -24,10 +25,17 @@ export default function ThemeToggle() {
   const setOverallTheme = useSetOverallTheme()
   const overallThemes = getMeta('ol-overallThemes')
   const { t } = useTranslation()
+  const labelId = useId()
 
   return (
-    <fieldset className="dropdown-item theme-toggle">
-      <legend>{t('theme')}</legend>
+    <div
+      role="group"
+      aria-labelledby={labelId}
+      className="dropdown-item theme-toggle"
+    >
+      <span id={labelId} className="theme-toggle-legend">
+        {t('theme')}
+      </span>
       <div className="theme-toggle-radios">
         {overallThemes.map(theme => (
           <OLTooltip
@@ -36,23 +44,20 @@ export default function ThemeToggle() {
             id={`theme-switch-${theme.name}-tooltip`}
           >
             <div className="theme-toggle-radio">
-              <input
+              <button
                 id={`theme-switch-${theme.name}`}
-                type="radio"
-                value={theme.val}
-                checked={overallTheme === theme.val}
-                onChange={() => setOverallTheme(theme.val)}
-              />
-              <label
-                htmlFor={`theme-switch-${theme.name}`}
+                type="button"
+                role="menuitemradio"
+                aria-checked={overallTheme === theme.val}
                 aria-label={theme.name}
+                onClick={() => setOverallTheme(theme.val)}
               >
                 <MaterialIcon type={getIcon(theme)} />
-              </label>
+              </button>
             </div>
           </OLTooltip>
         ))}
       </div>
-    </fieldset>
+    </div>
   )
 }

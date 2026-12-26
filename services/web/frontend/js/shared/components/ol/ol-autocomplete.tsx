@@ -201,7 +201,7 @@ function OLAutocompleteInternal({
   const renderCreateOption = (index: number) => (
     <>
       {hasGroupedItems && expandUp && (
-        <li role="separator" className="dropdown-divider" />
+        <li role="presentation" className="dropdown-divider" />
       )}
       <li
         {...getItemProps({
@@ -209,21 +209,23 @@ function OLAutocompleteInternal({
           index,
         })}
       >
-        <OLButton
-          variant="ghost"
-          size="sm"
-          className={classnames('w-100', 'justify-content-start', {
+        <OLDropdownItem
+          as="span"
+          role={undefined}
+          className={classnames({
             'dropdown-item-highlighted': highlightedIndex === index,
           })}
         >
-          <span className="ol-autocomplete-create-prefix">
-            {createOptionPrefix}{' '}
+          <span>
+            <span className="ol-autocomplete-create-prefix">
+              {createOptionPrefix}
+            </span>{' '}
+            <strong>'{internalInputValue}'</strong>
           </span>
-          <strong>'{internalInputValue}'</strong>
-        </OLButton>
+        </OLDropdownItem>
       </li>
       {hasGroupedItems && !expandUp && (
-        <li role="separator" className="dropdown-divider" />
+        <li role="presentation" className="dropdown-divider" />
       )}
     </>
   )
@@ -288,11 +290,11 @@ function OLAutocompleteInternal({
               return (
                 <Fragment key={`${item.value}${index}`}>
                   {hasGroupHeader && index > 0 && (
-                    <li role="separator" className="dropdown-divider" />
+                    <li role="presentation" className="dropdown-divider" />
                   )}
                   {hasGroupHeader && (
-                    <li>
-                      <OLDropdownHeader as="span">
+                    <li role="presentation">
+                      <OLDropdownHeader as="span" role="presentation">
                         {item.group}
                       </OLDropdownHeader>
                     </li>

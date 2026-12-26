@@ -42,8 +42,9 @@
 
         .access-token {
           margin-top: calc(var(--line-height-03) / 4);
-          background-color: var(--neutral-10);
-          border: 1px solid var(--neutral-30);
+          background-color: var(--bg-secondary-themed);
+          border: 1px solid var(--border-divider-themed);
+          color: var(--content-primary-themed);
           padding: var(--spacing-03) var(--spacing-05);
           display: flex;
           align-items: center;
@@ -51,6 +52,7 @@
 
           // On a phone a long link takes two lines, so that Copy stays in the window
           code {
+            color: var(--content-primary-themed);
             min-width: 0;
             overflow-wrap: anywhere;
           }
@@ -78,7 +80,7 @@
     .btn-chevron {
       padding: 0 calc(var(--line-height-03) / 2);
       text-decoration: none;
-      color: var(--neutral-70);
+      color: var(--content-secondary-themed);
     }
   }
 
@@ -134,7 +136,7 @@
     }
 
     .project-member-warning {
-      color: var(--content-warning-dark);
+      color: var(--content-warning-themed);
     }
   }
 
@@ -205,7 +207,7 @@
     }
 
     .access-token-wrapper-title {
-      color: var(--content-primary) !important;
+      color: var(--content-primary-themed) !important;
       font-weight: 400;
     }
 

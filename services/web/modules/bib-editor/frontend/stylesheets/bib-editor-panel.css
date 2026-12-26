@@ -141,6 +141,22 @@
 .bibtex-entry-card-key mark {
   padding: 0;
 }
+.bibtex-entry-card-open-btn {
+  background: transparent;
+  border: 0;
+  border-radius: var(--border-radius-base);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 0;
+  text-align: left;
+}
+.bibtex-entry-card-open-btn:focus-visible {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 2px;
+}
 .bibtex-entry-card-details {
   display: flex;
   flex-direction: column;

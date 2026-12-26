@@ -76,7 +76,7 @@ function OLDropdownItem(
     if (typeof leadingIcon === 'string') {
       leadingIconComponent = (
         <MaterialIcon
-          className={classnames('dropdown-item-leading-icon', {unfilled})}
+          className={classnames('dropdown-item-leading-icon', { unfilled })}
           type={leadingIcon}
         />
       )
@@ -96,7 +96,7 @@ function OLDropdownItem(
 
       trailingIconComponent = (
         <MaterialIcon
-          className={classnames('dropdown-item-trailing-icon', {unfilled})}
+          className={classnames('dropdown-item-trailing-icon', { unfilled })}
           type={trailingIconType}
         />
       )
@@ -197,7 +197,14 @@ export function OLDropdownDivider({
 
 export function OLDropdownHeader({
   as = 'li',
+  role,
   ...props
 }: OLDropdownHeaderProps) {
-  return <DropdownHeader as={as} {...props} />
+  return (
+    <DropdownHeader
+      as={as}
+      role={role ?? (as === 'li' ? 'presentation' : undefined)}
+      {...props}
+    />
+  )
 }

@@ -241,7 +241,7 @@
   &:focus {
     background-color: var(--navbar-link-hover-bg);
     border: var(--spacing-01) solid var(--navbar-link-hover-color);
-    color: var(--white);
+    color: var(--navbar-link-hover-color);
     text-decoration: none;
     top: calc(($header-height - 36px) / 2); // 36px is the height of the link
   }

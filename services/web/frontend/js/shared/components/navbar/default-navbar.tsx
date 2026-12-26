@@ -94,8 +94,7 @@ function DefaultNavbar(
             <>
               <Navbar.Toggle
                 aria-controls="navbar-main-collapse"
-                aria-expanded="false"
-                aria-label={t('primary')}
+                aria-expanded={expanded}
               >
                 {showCloseIcon && expanded ? (
                   <X />
