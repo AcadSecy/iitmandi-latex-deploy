@@ -996,6 +996,7 @@ export class DocumentContainer extends EventEmitter {
 
     this.doc.on('saved', () => {
       this.releaseTrackChangesPin()
+      this.trigger('saved')
       if (this.needsRangesRefetchAfterRecovery) {
         this.needsRangesRefetchAfterRecovery = false
         this.refetchRangesAfterRecovery()

@@ -1,30 +1,93 @@
-// Typing on a phone while the keyboard takes the lower part of the screen, at
-// 360 and 412 pixels: the line being typed, the suggestions, the menus and the
-// symbol palette stay inside the part that is left. The keyboard is played by
-// making the page shorter, which is what Chrome on Android does. Safari on an
-// iPhone does it in another way and needs a real phone. Takes about a minute.
-// usage: CHECK_PASSWORD=... CHECK_OWNER=... node keyboard.mjs <base> <outdir>
-import { base, check, newProject, run, shot, step, text } from './lib.mjs'
+// Typing on a phone while the keyboard takes the lower part of the screen:
+// the line being typed, the suggestions, the menus and the symbol palette stay
+// inside the part that is left. In Chromium (360 and 412 pixels) the keyboard
+// is played by making the page shorter, as Chrome on Android does. In WebKit
+// (CHECK_BROWSER=webkit, as an iPhone 14) the page keeps its height while
+// window.visualViewport gets shorter and shifts offsetTop, as Safari on an
+// iPhone does. A real phone is still needed for keyboard animation and native
+// touch focus. Takes about a minute.
+// usage: CHECK_PASSWORD=... CHECK_OWNER=... [CHECK_BROWSER=webkit] node keyboard.mjs <base> <outdir>
+import {
+  base,
+  check,
+  iphone,
+  isWebKit,
+  newProject,
+  run,
+  shot,
+  step,
+  text,
+} from './lib.mjs'
 
-const TALL = 780
-const SHORT = 430
+const WIDTHS = isWebKit ? [iphone.viewport.width] : [360, 412]
+const TALL = isWebKit ? iphone.viewport.height : 780
+const SHORT = isWebKit ? 360 : 430
+const OFFSET_TOP = isWebKit ? 40 : 0
+const VISIBLE_BOTTOM = OFFSET_TOP + SHORT
 
 await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
   const storageState = await owner.context.storageState()
 
   const one = async width => {
     const id = await newProject(owner, `keyboard ${width}`)
-    const context = await browser.newContext({
-      viewport: { width, height: TALL },
-      isMobile: true,
-      hasTouch: true,
-      deviceScaleFactor: 2,
-      storageState,
-    })
+    const context = await browser.newContext(
+      isWebKit
+        ? { ...iphone, storageState }
+        : {
+            viewport: { width, height: TALL },
+            isMobile: true,
+            hasTouch: true,
+            deviceScaleFactor: 2,
+            storageState,
+          }
+    )
     context.setDefaultTimeout(9000)
     const page = await context.newPage()
     const keyboard = async open => {
-      await page.setViewportSize({ width, height: open ? SHORT : TALL })
+      if (isWebKit) {
+        await page.evaluate(
+          ([open, height, offsetTop]) => {
+            const vv = window.visualViewport
+            if (!vv) throw new Error('window.visualViewport is missing')
+            if (!window.__checkViewport) {
+              const proto = Object.getPrototypeOf(vv)
+              const getNative = key => {
+                const desc =
+                  Object.getOwnPropertyDescriptor(vv, key) ??
+                  Object.getOwnPropertyDescriptor(proto, key)
+                if (!desc?.get) {
+                  throw new Error(
+                    `window.visualViewport.${key} getter is missing`
+                  )
+                }
+                return desc.get
+              }
+              const getHeight = getNative('height')
+              const getOffsetTop = getNative('offsetTop')
+              const state = { height: null, offsetTop: null }
+              Object.defineProperty(vv, 'height', {
+                configurable: true,
+                get() {
+                  return state.height ?? getHeight.call(this)
+                },
+              })
+              Object.defineProperty(vv, 'offsetTop', {
+                configurable: true,
+                get() {
+                  return state.offsetTop ?? getOffsetTop.call(this)
+                },
+              })
+              window.__checkViewport = state
+            }
+            window.__checkViewport.height = open ? height : null
+            window.__checkViewport.offsetTop = open ? offsetTop : null
+            vv.dispatchEvent(new Event('resize'))
+          },
+          [open, SHORT, OFFSET_TOP]
+        )
+      } else {
+        await page.setViewportSize({ width, height: open ? SHORT : TALL })
+      }
       await page.waitForTimeout(700)
     }
     // where the cursor is on the screen, from the editor itself
@@ -39,8 +102,10 @@ await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
       const place = await cursor()
       check(
         `${width}: the cursor can be seen ${name}`,
-        place && place[1] >= place[0] - 1 && place[2] <= SHORT + 1,
-        `top of the editor, top and bottom of the cursor: ${place}, screen ${SHORT}`
+        place &&
+          place[1] >= Math.max(place[0], OFFSET_TOP) - 1 &&
+          place[2] <= VISIBLE_BOTTOM + 1,
+        `top of the editor, top and bottom of the cursor: ${place}, visible ${OFFSET_TOP}..${VISIBLE_BOTTOM}`
       )
       await shot(page, `${width} ${name}`)
     }
@@ -63,9 +128,9 @@ await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
           found.every(
             ([left, top, right, bottom]) =>
               left >= -1 &&
-              top >= -1 &&
+              top >= OFFSET_TOP - 1 &&
               right <= width + 1 &&
-              bottom <= SHORT + 1
+              bottom <= VISIBLE_BOTTOM + 1
           ),
         JSON.stringify(found)
       )
@@ -155,7 +220,9 @@ await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
         .locator('visible=true')
         .first()
         .tap()
-      await inside('the file menu', '.dropdown-menu.show')
+      // Its entries, not its frame. On a phone with less than 350 pixels left
+      // the last entries are behind the keyboard until it is closed.
+      await inside('the file menu', '.dropdown-menu.show .dropdown-item')
       await page.keyboard.press('Escape')
     })
 
@@ -187,5 +254,5 @@ await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
     await context.close()
   }
 
-  await Promise.all([360, 412].map(one))
+  await Promise.all(WIDTHS.map(one))
 })

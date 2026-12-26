@@ -556,6 +556,32 @@ end
 
 -- ------------------------------------------------------------------- numbers
 
+-- \rm, \bf and the like change the rest of their group. pandoc cannot read
+-- them in a formula, only \mathrm{...}.
+local NEW_FONTS = { rm = 'mathrm', bf = 'mathbf', it = 'mathit', sf = 'mathsf', tt = 'mathtt', cal = 'mathcal' }
+
+local function with_new_fonts(tex)
+  tex = tex:gsub('(\\?%a*)(%b{})', function(command, group)
+    if command:find('^\\text') or command:find('^\\[mh]box') then return nil end
+    return command .. '{' .. with_new_fonts(group:sub(2, -2)) .. '}'
+  end)
+  local from = 1
+  while true do
+    local first, last, name = tex:find('\\(%a+)%s*', from)
+    if not first then return tex end
+    from = last + 1
+    if NEW_FONTS[name] then
+      local ending = #tex + 1
+      for _, mark in ipairs({ '&', '\\\\', '\\end', '\\right', '\\rm', '\\bf', '\\it', '\\sf', '\\tt', '\\cal' }) do
+        ending = math.min(ending, tex:find(mark, from) or ending)
+      end
+      local new = '\\' .. NEW_FONTS[name] .. '{' .. tex:sub(from, ending - 1):gsub('^{}', '') .. '}'
+      tex = tex:sub(1, first - 1) .. new .. tex:sub(ending)
+      from = first + #new
+    end
+  end
+end
+
 local function add_numbers(doc, by_chapter, equations_by_section)
   local chapter, in_appendix = 0, false
   local levels = {}
@@ -951,6 +977,10 @@ local function read_project(whole, options)
       return shown
     end,
   })
+  doc = doc:walk({ Math = function(math)
+    math.text = with_new_fonts(math.text)
+    return math
+  end })
   doc = add_numbers(doc, by_chapter, equations_by_section)
   if doc.meta.bibliography then
     local done, with_references = pcall(pandoc.utils.citeproc, doc)

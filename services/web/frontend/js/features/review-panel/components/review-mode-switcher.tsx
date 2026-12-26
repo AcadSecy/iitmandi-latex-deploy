@@ -19,6 +19,7 @@ import { useCodeMirrorViewContext } from '@/features/source-editor/components/co
 import { useEditorContext } from '@/shared/context/editor-context'
 import { useTrackingChangesMode } from '@/shared/hooks/use-tracking-changes-mode'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
+import { useEditorPropertiesContext } from '@/features/ide-react/context/editor-properties-context'
 
 function ReviewModeDropdownItems() {
   const { t } = useTranslation()
@@ -26,6 +27,7 @@ function ReviewModeDropdownItems() {
   const { saveTrackChangesForCurrentUser, saveTrackChanges } =
     useTrackChangesStateActionsContext()
   const mode = useTrackingChangesMode()
+  const { wantTrackChanges } = useEditorPropertiesContext()
   const { permissionsLevel } = useIdeReactContext()
   const { write, trackedWrite } = usePermissionsContext()
   const { features } = useProjectContext()
@@ -38,7 +40,7 @@ function ReviewModeDropdownItems() {
       <DropdownMenuItem
         disabled={!write}
         onClick={() => {
-          if (mode === 'edit') {
+          if (!wantTrackChanges) {
             view.focus()
             return
           }
@@ -63,7 +65,7 @@ function ReviewModeDropdownItems() {
       <DropdownMenuItem
         disabled={permissionsLevel === 'readOnly'}
         onClick={() => {
-          if (mode === 'review') {
+          if (permissionsLevel === 'review' || wantTrackChanges) {
             view.focus()
             return
           }

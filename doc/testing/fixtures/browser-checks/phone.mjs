@@ -1,8 +1,17 @@
 // The editor, its menus, the project list and an import error on phones and
 // small tablets, 360 to 768 pixels wide: nothing scrolls sideways, and every
 // menu and dialog is inside the screen. Takes about a minute.
-// usage: CHECK_PASSWORD=... CHECK_OWNER=... node phone.mjs <base> <outdir>
-import { base, check, newProject, run, shot, step } from './lib.mjs'
+// usage: CHECK_PASSWORD=... CHECK_OWNER=... [CHECK_BROWSER=webkit] node phone.mjs <base> <outdir>
+import {
+  base,
+  check,
+  iphone,
+  isWebKit,
+  newProject,
+  run,
+  shot,
+  step,
+} from './lib.mjs'
 
 // the widths in one group run side by side
 const WIDTHS = [
@@ -18,10 +27,12 @@ await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
 
   const one = async width => {
     const context = await browser.newContext({
+      ...(isWebKit ? iphone : {}),
       viewport: { width, height: 844 },
+      ...(isWebKit ? { screen: { width, height: 844 } } : {}),
       isMobile: true,
       hasTouch: true,
-      deviceScaleFactor: 2,
+      deviceScaleFactor: isWebKit ? iphone.deviceScaleFactor : 2,
       storageState,
     })
     context.setDefaultTimeout(9000)

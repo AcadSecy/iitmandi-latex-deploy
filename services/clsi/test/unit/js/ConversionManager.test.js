@@ -632,9 +632,98 @@ describe('ConversionManager', function () {
           expect(ctx.CommandRunner.promises.run.firstCall.args[4]).toBe(60_000)
         })
 
-        it('should not run zip and should return the document path directly', function (ctx) {
-          expect(ctx.CommandRunner.promises.run.callCount).toBe(1)
+        it('should run fix-docx-math.py after pandoc and return the document path', function (ctx) {
+          expect(ctx.CommandRunner.promises.run.callCount).toBe(2)
+          expect(ctx.CommandRunner.promises.run.secondCall.args[1]).toEqual([
+            'python3',
+            '-I',
+            '-B',
+            Path.join('output-uuid-reader', 'fix-docx-math.py'),
+            'output-uuid.docx',
+          ])
+          expect(ctx.CommandRunner.promises.run.secondCall.args[3]).toBe(
+            'mock-pandoc-image'
+          )
           expect(ctx.result).toBe(Path.join(ctx.compileDir, 'output-uuid.docx'))
+        })
+      })
+
+      describe('when fix-docx-math.py fails', function () {
+        it('cleans up reader files and partial docx and releases the lock', async function (ctx) {
+          ctx.CommandRunner.promises.run
+            .onFirstCall()
+            .resolves({ stdout: '', stderr: '', exitCode: 0 })
+            .onSecondCall()
+            .resolves({ stdout: '', stderr: 'bad zip', exitCode: 1 })
+          await expect(
+            ctx.ConversionManager.promises.convertLaTeXToDocumentInDirWithLock(
+              ctx.conversionId,
+              ctx.compileDir,
+              ctx.rootDocPath,
+              'docx'
+            )
+          ).to.be.rejectedWith('docx math fix failed')
+          sinon.assert.calledWith(
+            ctx.fs.rm,
+            Path.join(ctx.compileDir, 'output-uuid-reader'),
+            { recursive: true, force: true }
+          )
+          sinon.assert.calledWith(
+            ctx.fs.rm,
+            Path.join(ctx.compileDir, 'output-uuid.docx'),
+            { force: true }
+          )
+          sinon.assert.calledOnce(ctx.lock.release)
+        })
+
+        it('shares the timeout budget across pandoc and fix-docx-math.py', async function (ctx) {
+          const clock = sinon.useFakeTimers({ now: 1_000_000 })
+          try {
+            ctx.CommandRunner.promises.run
+              .onFirstCall()
+              .callsFake(async () => {
+                clock.tick(45_000)
+                return { stdout: '', stderr: '', exitCode: 0 }
+              })
+              .onSecondCall()
+              .resolves({ stdout: '', stderr: '', exitCode: 0 })
+            await ctx.ConversionManager.promises.convertLaTeXToDocumentInDirWithLock(
+              ctx.conversionId,
+              ctx.compileDir,
+              ctx.rootDocPath,
+              'docx'
+            )
+            expect(ctx.CommandRunner.promises.run.secondCall.args[4]).toBe(
+              15_000
+            )
+          } finally {
+            clock.restore()
+          }
+        })
+
+        it('does not start fix-docx-math.py when pandoc consumed the full timeout budget', async function (ctx) {
+          const clock = sinon.useFakeTimers({ now: 1_000_000 })
+          try {
+            ctx.CommandRunner.promises.run.onFirstCall().callsFake(async () => {
+              clock.tick(60_000)
+              return { stdout: '', stderr: '', exitCode: 0 }
+            })
+            const error = await ctx.ConversionManager.promises
+              .convertLaTeXToDocumentInDirWithLock(
+                ctx.conversionId,
+                ctx.compileDir,
+                ctx.rootDocPath,
+                'docx'
+              )
+              .then(
+                () => expect.fail('expected a timeout error'),
+                error => error
+              )
+            expect(error.isUserFacing).toBe(true)
+            sinon.assert.calledOnce(ctx.CommandRunner.promises.run)
+          } finally {
+            clock.restore()
+          }
         })
       })
 
@@ -672,6 +761,7 @@ describe('ConversionManager', function () {
           'export.lua',
           'numeric.csl',
           'numeric-sorted.csl',
+          'fix-docx-math.py',
         ]) {
           const from = ctx.fs.copyFile
             .getCalls()

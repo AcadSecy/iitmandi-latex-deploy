@@ -70,7 +70,7 @@ export interface ProjectMetadata extends ProjectSettings {
   publicAccessLevel?: PublicAccessLevel
   owner: ProjectOwner
   rootFolder?: Folder[]
-  trackChangesState?: false | TrackChangesStateData
+  trackChangesState?: boolean | TrackChangesStateData
 }
 
 // The explicit per-user track changes format, keyed by user id. The

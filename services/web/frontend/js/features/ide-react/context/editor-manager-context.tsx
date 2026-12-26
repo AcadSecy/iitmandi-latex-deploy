@@ -82,6 +82,70 @@ export const EditorManagerContext = createContext<EditorManager | undefined>(
   undefined
 )
 
+export function syncDocumentTrackChanges(
+  doc: DocumentContainer,
+  want: boolean,
+  userId: string | null | undefined,
+  setTrackChanges: (value: boolean) => void
+): () => void {
+  const have = doc.getTrackingChanges()
+  if (want === have) {
+    setTrackChanges(want)
+    return () => {}
+  }
+
+  const applyMode = () => {
+    doc.setTrackChangesUserId(want ? (userId ?? 'anonymous') : null)
+    setTrackChanges(want)
+  }
+
+  if (doc.getInflightOp() == null && doc.getPendingOp() == null) {
+    applyMode()
+    return () => {}
+  }
+
+  // Keep the UI on the document's active mode until buffered ops drain so
+  // edits made once the button shows the new mode are always sent with it.
+  setTrackChanges(have)
+
+  let timer: number | null = null
+  let active = true
+  const cancel = () => {
+    active = false
+    if (timer !== null) {
+      window.clearTimeout(timer)
+      timer = null
+    }
+    doc.off('saved.syncTrackChanges')
+  }
+
+  const tryToggle = () => {
+    if (!active) {
+      return
+    }
+    const saved = doc.getInflightOp() == null && doc.getPendingOp() == null
+    if (saved) {
+      cancel()
+      applyMode()
+      return
+    }
+    if (doc.getInflightOp() == null) {
+      doc.flush()
+    }
+    // doc.flush() can trigger 'saved' synchronously (for instance in tests)
+    if (active && timer === null) {
+      timer = window.setTimeout(() => {
+        timer = null
+        tryToggle()
+      }, 100)
+    }
+  }
+
+  doc.on('saved.syncTrackChanges', tryToggle)
+  tryToggle()
+  return cancel
+}
+
 export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
   children,
 }) => {
@@ -271,7 +335,14 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
     [attachErrorHandlerToDocument, showGenericMessageModal, t]
   )
 
-  const syncTimeoutRef = useRef<number | null>(null)
+  const cancelPendingSyncRef = useRef<(() => void) | null>(null)
+
+  const clearPendingSync = useCallback(() => {
+    cancelPendingSyncRef.current?.()
+    cancelPendingSyncRef.current = null
+  }, [])
+
+  useEffect(() => clearPendingSync, [clearPendingSync])
 
   const syncTrackChangesState = useCallback(
     (doc: DocumentContainer) => {
@@ -279,31 +350,15 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
         return
       }
 
-      if (syncTimeoutRef.current) {
-        window.clearTimeout(syncTimeoutRef.current)
-        syncTimeoutRef.current = null
-      }
-
-      const want = wantTrackChangesRef.current
-      const have = doc.getTrackingChanges()
-      if (want === have) {
-        setTrackChanges(want)
-        return
-      }
-
-      const tryToggle = () => {
-        const saved = doc.getInflightOp() == null && doc.getPendingOp() == null
-        if (saved) {
-          doc.setTrackChangesUserId(want ? userId : null)
-          setTrackChanges(want)
-        } else {
-          syncTimeoutRef.current = window.setTimeout(tryToggle, 100)
-        }
-      }
-
-      tryToggle()
+      clearPendingSync()
+      cancelPendingSyncRef.current = syncDocumentTrackChanges(
+        doc,
+        wantTrackChangesRef.current,
+        userId,
+        setTrackChanges
+      )
     },
-    [setTrackChanges, userId]
+    [clearPendingSync, setTrackChanges, userId]
   )
 
   const doOpenNewDocument = useCallback(
