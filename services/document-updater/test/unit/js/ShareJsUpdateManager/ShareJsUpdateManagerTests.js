@@ -64,7 +64,6 @@ describe('ShareJsUpdateManager', function () {
       this.ShareJsUpdateManager.getNewShareJsModel = sinon
         .stub()
         .returns(this.model)
-      this.ShareJsUpdateManager._listenForOps = sinon.stub()
       return (this.ShareJsUpdateManager.removeDocFromCache = sinon
         .stub()
         .callsArg(1))
@@ -94,12 +93,6 @@ describe('ShareJsUpdateManager', function () {
       it('should create a new ShareJs model', function () {
         return this.ShareJsUpdateManager.getNewShareJsModel
           .calledWith(this.project_id, this.doc_id, this.lines, this.version)
-          .should.equal(true)
-      })
-
-      it('should listen for ops on the model', function () {
-        return this.ShareJsUpdateManager._listenForOps
-          .calledWith(this.model)
           .should.equal(true)
       })
 
@@ -191,43 +184,6 @@ describe('ShareJsUpdateManager', function () {
       return it('should call the callback with the error', function () {
         return this.callback
           .calledWith(sinon.match.instanceOf(Error))
-          .should.equal(true)
-      })
-    })
-  })
-
-  return describe('_listenForOps', function () {
-    beforeEach(function () {
-      this.model = {
-        on: (event, callback) => {
-          return (this.callback = callback)
-        },
-      }
-      sinon.spy(this.model, 'on')
-      return this.ShareJsUpdateManager._listenForOps(this.model)
-    })
-
-    it('should listen to the model for updates', function () {
-      return this.model.on.calledWith('applyOp').should.equal(true)
-    })
-
-    return describe('the callback', function () {
-      beforeEach(function () {
-        this.opData = {
-          op: { t: 'foo', p: 1 },
-          meta: { source: 'bar' },
-        }
-        this.RealTimeRedisManager.sendData = sinon.stub()
-        return this.callback(`${this.project_id}:${this.doc_id}`, this.opData)
-      })
-
-      return it('should publish the op to redis', function () {
-        return this.RealTimeRedisManager.sendData
-          .calledWith({
-            project_id: this.project_id,
-            doc_id: this.doc_id,
-            op: this.opData,
-          })
           .should.equal(true)
       })
     })

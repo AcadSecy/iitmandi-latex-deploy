@@ -4,16 +4,13 @@ import getMeta from '@/utils/meta'
 import { ShareJsDoc } from './share-js-doc'
 import { ShareJsOperation } from './types/document'
 import { IdeEventEmitter } from '@/features/ide-react/create-ide-event-emitter'
+import sharejs from '@/vendor/libs/sharejs'
+import { isEditOperation } from '@/utils/operations'
 
 const EVENT_NAMESPACE = 'offlineBackup'
 const OFFLINE_BACKUP_INTERVAL_MS = 2000
 const KEY_PREFIX = 'doc.offline-backup.'
 const STALL_AFTER_SECONDS = 10
-
-type Baseline = {
-  version: number
-  snapshot: string | null
-}
 
 export type OfflineDocBackupRecord = {
   docId: string
@@ -28,13 +25,12 @@ export type OfflineDocBackupRecord = {
 }
 
 /**
- * Periodically persists, per open document, the baseline snapshot (V_start)
+ * Periodically persists, per open document, the current server snapshot
  * plus local edits to sessionStorage while the client is offline
  */
 export class OfflineDocBackup {
   private readonly enabled: boolean
   private readonly key: string
-  private baseline: Baseline | null = null
   private throttleTimer: number | null = null
 
   static buildKey(projectId: string, docId: string): string {
@@ -84,17 +80,15 @@ export class OfflineDocBackup {
       return
     }
 
-    this.refreshBaseline()
-
     this.onSaved = this.onSaved.bind(this)
-    this.onDocChange = this.onDocChange.bind(this)
+    this.scheduleWrite = this.scheduleWrite.bind(this)
 
     this.doc.on(`saved.${EVENT_NAMESPACE}`, this.onSaved)
-    this.doc.on(`change.${EVENT_NAMESPACE}`, this.onDocChange)
-    this.doc.on(`acknowledge.${EVENT_NAMESPACE}`, this.onDocChange)
+    this.doc.on(`change.${EVENT_NAMESPACE}`, this.scheduleWrite)
+    this.doc.on(`acknowledge.${EVENT_NAMESPACE}`, this.scheduleWrite)
     this.doc.on(
       `flipped_pending_to_inflight.${EVENT_NAMESPACE}`,
-      this.onDocChange
+      this.scheduleWrite
     )
   }
 
@@ -116,26 +110,6 @@ export class OfflineDocBackup {
     return this.isOffline() || this.isSavingStalled()
   }
 
-  private refreshBaseline() {
-    // baseline is the clean server state, buffered ops would
-    // bake local edits into V_start and corrupt recovery
-    if (this.doc.hasBufferedOps()) {
-      return
-    }
-    this.baseline = {
-      version: this.doc.getVersion(),
-      snapshot: this.serializeSnapshot(),
-    }
-  }
-
-  private serializeSnapshot(): string | null {
-    // TODO: support history-ot
-    if (this.doc.getType() !== 'sharejs-text-ot') {
-      return null
-    }
-    return this.doc.getSnapshot()
-  }
-
   // A stored record means this doc carried edits made while offline, so the
   // server acknowledging them here is the point at which the sync succeeded.
   // This covers both reconnecting with the doc still open and recovering the
@@ -143,7 +117,6 @@ export class OfflineDocBackup {
   private onSaved() {
     const hadOfflineEdits =
       OfflineDocBackup.read(this.projectId, this.doc.doc_id) !== null
-    this.refreshBaseline()
     this.clear()
 
     if (!hadOfflineEdits) {
@@ -154,16 +127,8 @@ export class OfflineDocBackup {
     })
   }
 
-  private onDocChange() {
-    // While online, keep the baseline in step with the server so V_start
-    // reflects remote ops applied before we go offline. refreshBaseline no-ops
-    // once there are buffered ops, freezing the baseline at the point we start
-    // diverging offline.
-    if (!this.shouldBackup()) {
-      this.refreshBaseline()
-      return
-    }
-    if (!this.doc.hasBufferedOps()) {
+  scheduleWrite() {
+    if (!this.enabled || !this.shouldBackup() || !this.doc.hasBufferedOps()) {
       return
     }
     if (this.throttleTimer !== null) {
@@ -178,22 +143,39 @@ export class OfflineDocBackup {
   }
 
   private write() {
-    if (!this.baseline || this.baseline.snapshot === null) {
+    // TODO: support history-ot
+    if (this.doc.getType() !== 'sharejs-text-ot') {
       return
+    }
+    const inflightOp = this.doc.getInflightOp()
+    const pendingOp = this.doc.getPendingOp()
+    let snapshot = this.doc.getSnapshot()
+    // Remote edits can move the buffered ops to a newer version. Remove them
+    // from the current local text to recover the matching server snapshot.
+    const { apply, invert } = sharejs.types.text
+    for (const op of [pendingOp, inflightOp]) {
+      if (op) {
+        snapshot = apply(snapshot, invert(op.filter(isEditOperation)))
+      }
+    }
+    const inflightSubmittedIds = new Set(this.doc.getInflightSubmittedIds())
+    if (inflightOp) {
+      // A reload can happen before a disconnect records the sending socket.
+      inflightSubmittedIds.add(this.doc.connection.id)
     }
     const record: OfflineDocBackupRecord = {
       docId: this.doc.doc_id,
       projectId: this.projectId,
-      version: this.baseline.version,
-      snapshot: this.baseline.snapshot,
-      inflightOp: this.doc.getInflightOp(),
-      pendingOp: this.doc.getPendingOp(),
+      version: this.doc.getVersion(),
+      snapshot,
+      inflightOp,
+      pendingOp,
       // A toggle can't take effect while we are offline: syncTrackChangesState
       // defers it until the buffer has drained, so this is still the state every
       // buffered op was made under.
       trackChanges: this.doc.track_changes,
       updatedAt: Date.now(),
-      inflightSubmittedIds: Array.from(this.doc.getInflightSubmittedIds()),
+      inflightSubmittedIds: Array.from(inflightSubmittedIds),
     }
     customSessionStorage.setItem(this.key, record)
   }

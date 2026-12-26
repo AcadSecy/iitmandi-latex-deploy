@@ -2,7 +2,7 @@ import { expect } from 'chai'
 import fetchMock from 'fetch-mock'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { EditorState } from '@codemirror/state'
+import { EditorState, Transaction } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { LanguageSupport } from '@codemirror/language'
 import { LaTeXLanguage } from '@/features/source-editor/languages/latex/latex-language'
@@ -338,6 +338,22 @@ describe('Spelling in the source editor', function () {
         expect(view.state.doc.toString()).to.equal('A strong word.')
       )
       expect(view.state.field(spellingMenuField)).to.equal(null)
+    })
+
+    it('replaces the intended word if a remote edit moves it after the click', async function () {
+      const hunspell = new FakeHunspell(['zzwrong'], { zzwrong: ['wrong'] })
+      createEditor('A zzwrong word.', hunspell)
+      await waitForMarks(['zzwrong'])
+
+      await openMenuAt(4, { ctrlKey: true })
+      fireEvent.click(screen.getByRole('menuitem', { name: 'wrong' }))
+      view.dispatch({
+        changes: { from: 0, insert: 'New ' },
+        annotations: Transaction.remote.of(true),
+      })
+
+      await new Promise(resolve => window.setTimeout(resolve, 0))
+      expect(view.state.doc.toString()).to.equal('New A wrong word.')
     })
 
     it('adds the word to the dictionary with a POST', async function () {

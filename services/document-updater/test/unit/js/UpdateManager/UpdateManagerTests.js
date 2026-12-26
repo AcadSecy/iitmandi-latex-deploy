@@ -411,6 +411,78 @@ describe('UpdateManager', function () {
       this.UpdateManager.promises._adjustHistoryUpdatesMetadata = sinon.stub()
     })
 
+    describe('publishing a text edit', function () {
+      beforeEach(function () {
+        const ShareJsDB = SandboxedModule.require(
+          '../../../../app/js/ShareJsDB.js',
+          { requires: { './RedisManager': this.RedisManager } }
+        )
+        const manager = SandboxedModule.require(
+          '../../../../app/js/ShareJsUpdateManager.js',
+          {
+            requires: {
+              './ShareJsDB': ShareJsDB,
+              './RealTimeRedisManager': this.RealTimeRedisManager,
+            },
+          }
+        )
+        this.ShareJsUpdateManager.promises.applyUpdate =
+          manager.promises.applyUpdate
+        this.update = {
+          doc: this.doc_id,
+          v: this.version,
+          op: [{ p: 0, i: 'X' }],
+          meta: { source: 'client-1' },
+        }
+        this.apply = () =>
+          this.UpdateManager.promises.applyUpdate(
+            this.project_id,
+            this.doc_id,
+            this.update
+          )
+      })
+
+      it('publishes the applied op after writing the text to Redis', async function () {
+        const writeStarted = Promise.withResolvers()
+        const writeFinished = Promise.withResolvers()
+        this.RedisManager.promises.updateDocument.callsFake(() => {
+          writeStarted.resolve()
+          return writeFinished.promise
+        })
+        const applying = this.apply()
+        await writeStarted.promise
+        try {
+          sinon.assert.notCalled(this.RealTimeRedisManager.sendData)
+        } finally {
+          writeFinished.resolve()
+          await applying
+        }
+        expect(
+          this.RedisManager.promises.updateDocument.firstCall.args[2]
+        ).to.deep.equal(['Xoriginal', 'lines'])
+        sinon.assert.calledOnceWithExactly(this.RealTimeRedisManager.sendData, {
+          project_id: this.project_id,
+          doc_id: this.doc_id,
+          op: sinon.match({
+            v: this.version,
+            op: [{ p: 0, i: 'X' }],
+          }),
+        })
+      })
+
+      it('does not acknowledge the edit if the write fails', async function () {
+        this.RedisManager.promises.updateDocument.rejects(
+          new Error('write failed')
+        )
+        await expect(this.apply()).to.be.rejectedWith('write failed')
+        sinon.assert.calledOnceWithExactly(this.RealTimeRedisManager.sendData, {
+          project_id: this.project_id,
+          doc_id: this.doc_id,
+          error: 'write failed',
+        })
+      })
+    })
+
     describe('with a comment from somebody who may only view', function () {
       beforeEach(function () {
         this.updateMeta.view_only = true

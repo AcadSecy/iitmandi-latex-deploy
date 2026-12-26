@@ -81,6 +81,8 @@ async function tryApplyUpdate(projectId, docId, update, profiler) {
       // Rebase our ops onto the concurrent update.
       const transformOps = transformUpdate.op.map(EditOperationBuilder.fromJSON)
       EditOperationTransformer.transformMultiple(ops, transformOps)
+      // The live op and its acknowledgement use the rebased version.
+      update.v++
     }
     update.op = ops.map(op => op.toJSON())
   }

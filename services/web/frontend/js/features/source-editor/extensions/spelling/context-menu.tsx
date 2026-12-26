@@ -232,30 +232,22 @@ const createSpellingSuggestionList = (word: Word) => (view: EditorView) => {
         }}
         handleCorrectWord={(text: string) => {
           const tooltip = view.state.field(spellingMenuField)
-          if (!tooltip) {
-            throw new Error('No active tooltip')
-          }
-
-          const existingText = view.state.doc.sliceString(
-            tooltip.pos,
-            tooltip.end
-          )
-          if (existingText !== word.text) {
+          if (
+            !tooltip ||
+            view.state.doc.sliceString(tooltip.pos, tooltip.end) !== word.text
+          ) {
             return
           }
+          const changes = view.state.changes([
+            { from: tooltip.pos, to: tooltip.end, insert: text },
+          ])
 
-          window.setTimeout(() => {
-            const changes = view.state.changes([
-              { from: tooltip.pos, to: tooltip.end, insert: text },
-            ])
-
-            view.dispatch({
-              changes,
-              effects: [hideSpellingMenu.of(null)],
-              selection: EditorSelection.cursor(tooltip.end ?? tooltip.pos).map(
-                changes
-              ),
-            })
+          view.dispatch({
+            changes,
+            effects: [hideSpellingMenu.of(null)],
+            selection: EditorSelection.cursor(tooltip.end ?? tooltip.pos).map(
+              changes
+            ),
           })
           view.focus()
 
