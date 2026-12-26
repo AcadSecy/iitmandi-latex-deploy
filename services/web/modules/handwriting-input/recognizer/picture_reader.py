@@ -9,6 +9,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 from ink_reader import BUCKETS, GLYPH, HEIGHT, MARGIN, NOTHING, bucket, Reader
+import readings
 
 
 def ink_of(gray):
@@ -185,4 +186,4 @@ class PictureReader(Reader):
 
     def ink(self, ink):
         fitted = fit(ink, self.widest)
-        return NOTHING if fitted is None else self.decode(self.encode(*fitted, None))
+        return NOTHING if fitted is None else readings.apply(self.decode(self.encode(*fitted, None)))

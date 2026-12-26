@@ -31,12 +31,18 @@ const RECOGNIZE = '/project/project-1/handwriting/recognize'
 // jsdom has no pointer events and no pointer capture
 function pointer(
   canvas: HTMLElement,
-  type: 'down' | 'move' | 'up' | 'cancel',
+  type: 'down' | 'move' | 'up' | 'cancel' | 'lostpointercapture',
   pointerId: number,
   [clientX, clientY]: [number, number],
-  pointerType = 'touch'
+  pointerType = 'touch',
+  {
+    button = 0,
+    coalesced,
+  }: { button?: number; coalesced?: [number, number][] } = {}
 ) {
-  const event = createEvent(`pointer${type}`, canvas, {
+  const eventName =
+    type === 'lostpointercapture' ? type : (`pointer${type}` as const)
+  const event = createEvent(eventName, canvas, {
     bubbles: true,
     cancelable: true,
   })
@@ -45,11 +51,18 @@ function pointer(
     pointerType,
     clientX,
     clientY,
+    button,
+    ...(coalesced
+      ? {
+          getCoalescedEvents: () =>
+            coalesced.map(([x, y]) => ({ clientX: x, clientY: y })),
+        }
+      : {}),
   })) {
     Object.defineProperty(event, key, { value })
   }
   fireEvent(canvas, event)
-  if (type === 'up' || type === 'cancel') {
+  if (type === 'up' || type === 'cancel' || type === 'lostpointercapture') {
     ;(canvas as any).captured.delete(pointerId)
   }
 }
@@ -60,6 +73,7 @@ function withCapture(canvas: HTMLElement) {
     captured,
     setPointerCapture: (id: number) => captured.add(id),
     hasPointerCapture: (id: number) => captured.has(id),
+    releasePointerCapture: (id: number) => captured.delete(id),
   })
 }
 
@@ -199,6 +213,170 @@ describe('handwriting', function () {
       expect(await readStrokes()).to.deep.equal([[{ x: 10, y: 10 }]])
     })
 
+    it('ignores non-primary mouse or pen buttons', async function () {
+      const { pad } = openPanel()
+      pointer(pad, 'down', 1, [10, 10], 'mouse', { button: 2 })
+      pointer(pad, 'move', 1, [20, 20], 'mouse')
+      pointer(pad, 'up', 1, [20, 20], 'mouse', { button: 2 })
+      pointer(pad, 'down', 1, [30, 30], 'mouse')
+      pointer(pad, 'up', 1, [30, 30], 'mouse')
+      expect(await readStrokes()).to.deep.equal([[{ x: 30, y: 30 }]])
+    })
+
+    it('does not let a second pen steal from an active pen or mouse', async function () {
+      const { pad } = openPanel()
+      pointer(pad, 'down', 1, [10, 10], 'pen')
+      pointer(pad, 'down', 2, [90, 90], 'pen')
+      pointer(pad, 'move', 2, [95, 95], 'pen')
+      pointer(pad, 'move', 1, [20, 20], 'pen')
+      pointer(pad, 'up', 2, [95, 95], 'pen')
+      pointer(pad, 'up', 1, [20, 20], 'pen')
+      expect(await readStrokes()).to.deep.equal([
+        [
+          { x: 10, y: 10 },
+          { x: 20, y: 20 },
+        ],
+      ])
+    })
+
+    it('keeps the end point of a quick stroke without pointermove', async function () {
+      const { pad } = openPanel()
+      pointer(pad, 'down', 1, [10, 10], 'mouse')
+      pointer(pad, 'up', 1, [50, 10], 'mouse')
+      expect(await readStrokes()).to.deep.equal([
+        [
+          { x: 10, y: 10 },
+          { x: 50, y: 10 },
+        ],
+      ])
+    })
+
+    it('keeps coalesced samples and drops consecutive duplicates', async function () {
+      const { pad } = openPanel()
+      pointer(pad, 'down', 1, [10, 10], 'pen')
+      pointer(pad, 'move', 1, [30, 30], 'pen', {
+        coalesced: [
+          [10, 10],
+          [20, 15],
+          [30, 30],
+          [30, 30],
+        ],
+      })
+      pointer(pad, 'up', 1, [30, 30], 'pen')
+      expect(await readStrokes()).to.deep.equal([
+        [
+          { x: 10, y: 10 },
+          { x: 20, y: 15 },
+          { x: 30, y: 30 },
+        ],
+      ])
+    })
+
+    it('keeps the drawn ink if pointer capture is lost mid-stroke', async function () {
+      const { pad } = openPanel()
+      pointer(pad, 'down', 1, [10, 10], 'pen')
+      pointer(pad, 'move', 1, [25, 25], 'pen')
+      pointer(pad, 'lostpointercapture', 1, [25, 25], 'pen')
+      pointer(pad, 'down', 2, [50, 50], 'pen')
+      pointer(pad, 'up', 2, [60, 50], 'pen')
+      expect(await readStrokes()).to.deep.equal([
+        [
+          { x: 10, y: 10 },
+          { x: 25, y: 25 },
+        ],
+        [
+          { x: 50, y: 50 },
+          { x: 60, y: 50 },
+        ],
+      ])
+    })
+
+    it('keeps both strokes when two finish in the same render batch', async function () {
+      const { pad } = openPanel()
+      act(() => {
+        pointer(pad, 'down', 1, [10, 10], 'mouse')
+        pointer(pad, 'up', 1, [20, 10], 'mouse')
+        pointer(pad, 'down', 1, [40, 10], 'mouse')
+        pointer(pad, 'up', 1, [50, 10], 'mouse')
+      })
+      expect(await readStrokes()).to.deep.equal([
+        [
+          { x: 10, y: 10 },
+          { x: 20, y: 10 },
+        ],
+        [
+          { x: 40, y: 10 },
+          { x: 50, y: 10 },
+        ],
+      ])
+    })
+
+    it('releases the active pointer on pointerup even if capture lingered', async function () {
+      const { pad } = openPanel()
+      pointer(pad, 'down', 1, [10, 10], 'touch')
+      // simulate a browser that did not clear capture before the next stroke
+      const origDelete = (pad as any).captured.delete.bind((pad as any).captured)
+      ;(pad as any).captured.delete = () => false
+      pointer(pad, 'up', 1, [20, 10], 'touch')
+      ;(pad as any).captured.delete = origDelete
+      pointer(pad, 'down', 2, [40, 10], 'touch')
+      pointer(pad, 'up', 2, [50, 10], 'touch')
+      expect(await readStrokes()).to.deep.equal([
+        [
+          { x: 10, y: 10 },
+          { x: 20, y: 10 },
+        ],
+        [
+          { x: 40, y: 10 },
+          { x: 50, y: 10 },
+        ],
+      ])
+    })
+
+    it('does not double a stroke when lostpointercapture follows pointerup', async function () {
+      const { pad } = openPanel()
+      pointer(pad, 'down', 1, [10, 10], 'pen')
+      pointer(pad, 'move', 1, [30, 10], 'pen')
+      pointer(pad, 'up', 1, [30, 10], 'pen')
+      pointer(pad, 'lostpointercapture', 1, [0, 0], 'pen')
+      expect(await readStrokes()).to.deep.equal([
+        [
+          { x: 10, y: 10 },
+          { x: 30, y: 10 },
+        ],
+      ])
+    })
+
+    it('preserves finished strokes when a later stroke is cancelled', async function () {
+      const { pad } = openPanel()
+      pointer(pad, 'down', 1, [10, 10], 'pen')
+      pointer(pad, 'up', 1, [20, 10], 'pen')
+      pointer(pad, 'down', 2, [100, 100], 'touch')
+      pointer(pad, 'move', 2, [120, 120], 'touch')
+      pointer(pad, 'cancel', 2, [120, 120], 'touch')
+      expect(await readStrokes()).to.deep.equal([
+        [
+          { x: 10, y: 10 },
+          { x: 20, y: 10 },
+        ],
+      ])
+    })
+
+    it('handles a 2000-point stroke without losing or doubling points', async function () {
+      const { pad } = openPanel()
+      pointer(pad, 'down', 1, [0, 0], 'pen')
+      const samples: [number, number][] = Array.from(
+        { length: 1999 },
+        (_, i) => [i + 1, i % 100]
+      )
+      pointer(pad, 'move', 1, [1999, 98], 'pen', { coalesced: samples })
+      pointer(pad, 'up', 1, [1999, 98], 'pen')
+      const [stroke] = await readStrokes()
+      expect(stroke).to.have.length(2000)
+      expect(stroke[0]).to.deep.equal({ x: 0, y: 0 })
+      expect(stroke[1999]).to.deep.equal({ x: 1999, y: 98 })
+    })
+
     it('has a toolbar button only for those it opens for', function () {
       const button = () => screen.queryByRole('button', { name: /Handwriting/ })
       const { rerender } = render(panel(true, <HandwritingToolbarButton />))
@@ -280,6 +458,39 @@ describe('handwriting', function () {
       pointer(photo, 'cancel', 2, [190, 90])
       expect(filled.slice(-4)).to.deep.equal(outside)
       expect(onPicture).to.have.been.calledTwice
+      delete (globalThis as any).createImageBitmap
+    })
+
+    it('clears the drag overlay on lostpointercapture and ignores right-click', async function () {
+      ;(globalThis as any).createImageBitmap = async () => ({
+        width: 200,
+        height: 100,
+        close() {},
+      })
+      const onPicture = sinon.stub()
+      const { container } = render(<PhotoArea onPicture={onPicture} />)
+      fireEvent.change(container.querySelector('input')!, {
+        target: { files: [new File(['photo'], 'photo.png')] },
+      })
+      const photo = withCapture(await screen.findByRole('img'))
+      Object.defineProperty(photo, 'clientWidth', { value: 200 })
+      photo.getBoundingClientRect = () =>
+        ({ left: 0, top: 0, width: 200, height: 100 }) as DOMRect
+
+      pointer(photo, 'down', 1, [20, 10], 'mouse', { button: 2 })
+      pointer(photo, 'move', 1, [80, 50], 'mouse')
+      pointer(photo, 'up', 1, [80, 50], 'mouse', { button: 2 })
+      expect(onPicture).to.have.been.calledOnce
+
+      filled.length = 0
+      pointer(photo, 'down', 1, [20, 10], 'mouse')
+      pointer(photo, 'move', 1, [80, 50], 'mouse')
+      expect(filled.length).to.be.greaterThan(0)
+      filled.length = 0
+      pointer(photo, 'lostpointercapture', 1, [80, 50], 'mouse')
+      expect(filled).to.have.length(0)
+      pointer(photo, 'move', 1, [120, 60], 'mouse')
+      expect(filled).to.have.length(0)
       delete (globalThis as any).createImageBitmap
     })
   })
