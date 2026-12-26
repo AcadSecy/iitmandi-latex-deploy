@@ -6,23 +6,34 @@ Small scripts that do in a browser what people do in the portal, and say PASS or
 
 ## What each one checks
 
-| Script            | Accounts               | What it checks                                                                                                                                                                                                                                                                                                           |
-| ----------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `word.mjs`        | owner                  | Six Word files become projects with a PDF. The review can be cancelled and leaves nothing. Two pictures of one name stay two. A project is exported to Word, HTML and Markdown                                                                                                                                           |
-| `share.mjs`       | owner, second, invited | "Get a new link" ends the old view link and the open session of whoever used it. The invited person keeps the project and can still write                                                                                                                                                                                |
-| `reject.mjs`      | owner, invited         | Two people reject the same suggested deletion, 0 to 500 ms apart. The word comes back once                                                                                                                                                                                                                               |
-| `connection.mjs`  | owner, invited         | Two people type in one file while one loses the connection four times, for 1 to 8 seconds. Every word is there once for both, also after a reload. `CHECK_DISTURB` holds commands, one on each line, that it runs while both are typing, such as a restart of Redis                                                      |
-| `view-link.mjs`   | owner, second, invited | Somebody who came in with a view link, or with an edit link from earlier, tries 49 requests that change the project or show who is in it, and six changes over the live connection. All are refused and the project stays the same. Also: logged out, sharing off and on, copying, and invited people who open the links |
-| `history.mjs`     | owner                  | Label a version, take back one file with Hindi text, a deleted file, an old picture and the whole project, and undo it. The files are compared byte for byte                                                                                                                                                             |
-| `phone.mjs`       | owner                  | The editor, its menus, the project list and an import error at 360, 390, 412, 500 and 768 pixels. Nothing is cut off at the sides                                                                                                                                                                                        |
-| `keyboard.mjs`    | owner                  | Typing at 360 and 412 pixels while the keyboard takes the lower part of the screen, as in Chrome on Android. The cursor, the suggestions, the formula preview and the menus stay in the part that is left, and a reload shows the same text                                                                              |
-| `handwriting.mjs` | owner                  | Two drawn formulas are read and put into the text                                                                                                                                                                                                                                                                        |
-| `hindi.mjs`       | owner                  | Hindi through an input method, in Code and in Visual: typing, undo, typing after a slash, and what is there after a reload. The slash menu opens in Code. It stays closed in Visual, which is intended                                                                                                                   |
-| `pdf-to-word.mjs` | owner, second          | An article, a letter in English and Hindi and a scan become Word files. A PDF with a password is refused, and the message says why                                                                                                                                                                                       |
+| Script            | Accounts               | What it checks                                                                                                                                                                                                                                                                                                                                                                                               |
+| ----------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `word.mjs`        | owner                  | Six Word files become projects with a PDF. The review can be cancelled and leaves nothing. Two pictures of one name stay two. A project is exported to Word, HTML and Markdown                                                                                                                                                                                                                               |
+| `share.mjs`       | owner, second, invited | "Get a new link" ends the old view link and the open session of whoever used it. The invited person keeps the project and can still write                                                                                                                                                                                                                                                                    |
+| `reject.mjs`      | owner, invited         | Two people reject the same suggested deletion, 0 to 500 ms apart. The word comes back once                                                                                                                                                                                                                                                                                                                   |
+| `connection.mjs`  | owner, invited         | Two people type in one file while one loses the connection four times, for 1 to 8 seconds. Every word is there once for both, also after a reload. `CHECK_DISTURB` holds commands, one on each line, that it runs while both are typing, such as a restart of Redis                                                                                                                                          |
+| `view-link.mjs`   | owner, second, invited | Somebody who came in with a view link, or with an edit link from earlier, tries 49 requests that change the project or show who is in it, and six changes over the live connection. All are refused and the project stays the same. Also: logged out, sharing off and on, copying, and invited people who open the links                                                                                     |
+| `history.mjs`     | owner                  | Label a version, take back one file with Hindi text, a deleted file, an old picture and the whole project, and undo it. The files are compared byte for byte                                                                                                                                                                                                                                                 |
+| `phone.mjs`       | owner                  | The editor, its menus, the project list and an import error at 360, 390, 412, 500 and 768 pixels, in Chromium and in WebKit as an iPhone 14. Nothing is cut off at the sides                                                                                                                                                                                                                                 |
+| `keyboard.mjs`    | owner                  | Typing while the keyboard takes the lower part of the screen. Chromium checks 360 and 412 pixels by making the page shorter, as in Chrome on Android. WebKit (`CHECK_BROWSER=webkit`) checks an iPhone 14 by making `window.visualViewport` shorter and shifting `offsetTop`. The cursor, the suggestions, the formula preview and the menus stay in the part that is left, and a reload shows the same text |
+| `handwriting.mjs` | owner                  | Two drawn formulas are read and put into the text                                                                                                                                                                                                                                                                                                                                                            |
+| `hindi.mjs`       | owner                  | Hindi through an input method, in Code and in Visual: typing, undo, typing after a slash, and what is there after a reload. The slash menu opens in Code. It stays closed in Visual, which is intended. Uses CDP for the input method, so it runs in Chromium only                                                                                                                                           |
+| `pdf-to-word.mjs` | owner, second          | An article, a letter in English and Hindi and a scan become Word files. A PDF with a password is refused, and the message says why                                                                                                                                                                                                                                                                           |
 
 `lib.mjs` and `write-requests.mjs` hold what they share. They are not checks.
 
-Every pull request runs `connection.mjs`, `history.mjs`, `share.mjs`, `reject.mjs`, `view-link.mjs`, `phone.mjs`, `keyboard.mjs` and `hindi.mjs` against the image it builds, and keeps their pictures for a week.
+Every pull request runs the checks against the image it builds and keeps their pictures for a week. WebKit logs and pictures go in the `webkit/` subfolder of the results. Scripts in one group use separate accounts.
+
+| Group | Runs side by side                                        | Engine             |
+| ----- | -------------------------------------------------------- | ------------------ |
+| 1     | `history.mjs`, `phone.mjs`, `hindi.mjs`                  | Chromium           |
+| 2     | `reject.mjs`, `keyboard.mjs`                             | Chromium           |
+| 3     | `phone.mjs`, `keyboard.mjs`                              | WebKit (iPhone 14) |
+| 4     | `connection.mjs` (restarts editor services while typing) | Chromium           |
+| 5     | `share.mjs` (uses all three accounts)                    | Chromium           |
+| 6     | `view-link.mjs` (uses all three accounts)                | Chromium           |
+
+`hindi.mjs` stays on Chromium because it uses CDP for the input method. `keyboard.mjs` calls `page.touchscreen.tap` to focus the editor; that can differ between WebKit on Linux and Safari on a real iPhone, so a real phone is still needed for touch focus and native keyboard animation.
 
 ## Before the first run
 
@@ -30,12 +41,13 @@ Every pull request runs `connection.mjs`, `history.mjs`, `share.mjs`, `reject.mj
 
 **Three test accounts** with the same password. They must be ordinary accounts, not administrators. An administrator can open every project without an invitation, so `share.mjs`, `reject.mjs` and `view-link.mjs` report a FAIL for one.
 
-**Playwright** with Chromium, in a folder of its own. Version 1.52 was used so far. Python 3 is needed too.
+**Playwright** with Chromium, and WebKit for the iPhone runs, in a folder of its own. Version 1.52 was used so far. Python 3 is needed too.
 
 ```
 mkdir ~/playwright && cd ~/playwright
 npm install playwright@1.52
-npx playwright install chromium
+npx playwright install --with-deps --only-shell chromium
+npx playwright install --with-deps webkit
 export NODE_PATH=~/playwright/node_modules
 ```
 
@@ -60,7 +72,14 @@ node share.mjs http://localhost:PORT ~/check-results
 node word.mjs http://localhost:PORT ~/check-results ~/check-files
 ```
 
-The address, the folder for the results and the folder with the files can also be set as `CHECK_BASE`, `CHECK_OUT` and `CHECK_FIXTURES`. Then all of them, one after the other:
+The address, the folder for the results and the folder with the files can also be set as `CHECK_BASE`, `CHECK_OUT` and `CHECK_FIXTURES`. Set `CHECK_BROWSER=webkit` to run `phone.mjs` or `keyboard.mjs` in WebKit as an iPhone 14; the default is `chromium`.
+
+```
+CHECK_BROWSER=webkit node phone.mjs http://localhost:PORT ~/check-results/webkit
+CHECK_BROWSER=webkit node keyboard.mjs http://localhost:PORT ~/check-results/webkit
+```
+
+Then all of them in Chromium, one after the other:
 
 ```
 for name in word share reject view-link history phone handwriting hindi pdf-to-word; do node $name.mjs; done
