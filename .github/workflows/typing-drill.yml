@@ -12,8 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        code: [old, new]
-        how: [term-before, term-after, kill-before, kill-after]
+        code: [new]
+        how: [r1, r2, r3, r4, r5, r6]
     runs-on: ubuntu-22.04
     timeout-minutes: 40
     steps:
@@ -51,12 +51,14 @@ jobs:
             PASSWORD="$CHECK_PASSWORD" bash deploy/pi/create-admin.sh "$email" > /dev/null
             docker exec iitmandi-latex-mongo mongosh --quiet sharelatex --eval "db.users.updateOne({ email: '$email' }, { \$set: { isAdmin: false } }).modifiedCount"
           done
-          docker exec iitmandi-latex chmod 1777 /tmp
-          export CHECK_DISTURB="docker exec -u www-data iitmandi-latex touch /tmp/die-${{ matrix.how }}"
-          for n in 1 2; do
+          rt="docker exec iitmandi-latex sv -w 60 restart real-time-overleaf"
+          du="docker exec iitmandi-latex sv -w 60 restart document-updater-overleaf"
+          export CHECK_DISTURB="$(printf '%s\n' "$rt" "$du" "$rt" "$du" "$rt" "$du")"
+          for n in 1 2 3 4; do
             echo "== round $n"
             node doc/testing/fixtures/browser-checks/connection.mjs > "$CHECK_OUT/log-$n.txt" 2>&1 || bad=1
             cut -c1-500 "$CHECK_OUT/log-$n.txt"
+            [ -z "$bad" ] || break
           done
           docker cp iitmandi-latex:/var/log/overleaf/document-updater.log "$CHECK_OUT/" ; docker cp iitmandi-latex:/var/log/overleaf/real-time.log "$CHECK_OUT/"
           [ -z "$bad" ]
