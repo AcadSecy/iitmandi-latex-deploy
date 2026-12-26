@@ -51,6 +51,8 @@ export class CompileQueueError extends Error {
  * @property {number} budgetMs how long the compile may run, not counting pauses
  */
 
+const RESUME_RETRY_DELAYS_MS = [1000, 2000, 4000]
+
 export class CompileQueue {
   #slots
   #maxWaitMs
@@ -61,6 +63,7 @@ export class CompileQueue {
   #running = new Set()
   #runningUsers = new Set()
   #pausedUsers = new Set()
+  #settlingSuspends = new Set()
 
   /**
    * @param {Object} options
@@ -148,7 +151,9 @@ export class CompileQueue {
         activeMs: 0,
         turnTimer: null,
         pausing: false,
+        resuming: false,
         paused: false,
+        pausedAt: 0,
       }
       entry.timer = setTimeout(
         () => this.#leave(entry, 'timeout'),
@@ -272,10 +277,15 @@ export class CompileQueue {
   // the slot that becomes free when it ends.
   #waitsForOwnProject(line, index) {
     const { userKey, projectId } = line[index]
+    const otherProject = entry =>
+      entry.userKey === userKey && entry.projectId !== projectId
+    const hasOtherActiveProject =
+      [...this.#running].some(otherProject) ||
+      this.#waiting.some(entry => entry.paused && otherProject(entry)) ||
+      [...this.#settlingSuspends].some(otherProject)
     return (
-      [...this.#running].some(
-        entry => entry.userKey === userKey && entry.projectId !== projectId
-      ) && !line.slice(0, index).some(entry => this.#canStart(entry))
+      hasOtherActiveProject &&
+      !line.slice(0, index).some(entry => this.#canStart(entry))
     )
   }
 
@@ -309,7 +319,10 @@ export class CompileQueue {
     }
     return (
       !this.#runningUsers.has(entry.userKey) &&
-      !this.#pausedUsers.has(entry.userKey)
+      !this.#pausedUsers.has(entry.userKey) &&
+      ![...this.#settlingSuspends].some(
+        settling => settling.userKey === entry.userKey
+      )
     )
   }
 
@@ -333,7 +346,18 @@ export class CompileQueue {
     const pausing = [...this.#running].filter(entry => entry.pausing).length
     const paused = this.#waiting.filter(entry => entry.paused).length
     let wanted =
-      this.#line().filter(entry => this.#canStart(entry)).length - pausing
+      new Set(
+        this.#line()
+          .filter(
+            entry =>
+              this.#canStart(entry) &&
+              (!entry.paused ||
+                now < entry.pausedAt ||
+                now - entry.pausedAt >= this.#turnMs ||
+                now >= this.#urgentAt(entry))
+          )
+          .map(entry => entry.userKey)
+      ).size - pausing
     let room = this.#maxPaused - paused - pausing
     const candidates = [...this.#running]
       .filter(entry => this.#mayPause(entry, now))
@@ -349,7 +373,7 @@ export class CompileQueue {
   }
 
   #mayPause(entry, now) {
-    if (!entry.handlers || entry.pausing || entry.released) {
+    if (!entry.handlers || entry.pausing || entry.resuming || entry.released) {
       return false
     }
     const turnMs = now - entry.turnStartedAt
@@ -364,26 +388,96 @@ export class CompileQueue {
     entry.pausing = true
     clearTimeout(entry.turnTimer)
     const { suspend } = entry.handlers
+    const settleReleased = () => {
+      if (this.#settlingSuspends.delete(entry)) {
+        this.#dispatch()
+      }
+    }
     Promise.resolve()
       .then(suspend)
       .then(
         () => {
           entry.pausing = false
           if (entry.released || !this.#running.has(entry)) {
+            settleReleased()
             return
           }
-          entry.activeMs += Date.now() - entry.turnStartedAt
+          entry.activeMs += Math.max(0, Date.now() - entry.turnStartedAt)
           this.#running.delete(entry)
           this.#runningUsers.delete(entry.userKey)
           entry.paused = true
+          entry.pausedAt = Date.now()
           this.#pausedUsers.add(entry.userKey)
           this.#waiting.push(entry)
+          const checkPausedTurn = () => {
+            if (!entry.paused || entry.released) {
+              return
+            }
+            const elapsed = Date.now() - entry.pausedAt
+            if (elapsed >= 0 && elapsed < this.#turnMs) {
+              entry.turnTimer = setTimeout(
+                checkPausedTurn,
+                this.#turnMs - elapsed
+              )
+              entry.turnTimer.unref?.()
+            } else {
+              this.#dispatch()
+            }
+          }
+          entry.turnTimer = setTimeout(checkPausedTurn, this.#turnMs)
+          entry.turnTimer.unref?.()
           this.#dispatch()
         },
         () => {
           // The compile has just finished, or cannot be paused: let it run.
           entry.pausing = false
           entry.handlers = null
+          if (entry.released || !this.#running.has(entry)) {
+            settleReleased()
+            return
+          }
+          this.#dispatch()
+        }
+      )
+  }
+
+  #resume(entry, attempt = 0) {
+    if (entry.released || !this.#running.has(entry) || !entry.handlers) {
+      entry.resuming = false
+      return
+    }
+    Promise.resolve()
+      .then(entry.handlers.resume)
+      .then(
+        () => {
+          if (entry.released || !this.#running.has(entry)) {
+            return
+          }
+          entry.resuming = false
+          entry.turnStartedAt = Date.now()
+          this.#startTurnTimer(entry)
+        },
+        error => {
+          if (entry.released || !this.#running.has(entry)) {
+            return
+          }
+          // A 404 means the compile ended while paused; its release follows.
+          if (
+            error?.name === 'NotFoundError' ||
+            error?.response?.status === 404 ||
+            attempt >= RESUME_RETRY_DELAYS_MS.length
+          ) {
+            entry.resuming = false
+            entry.handlers = null
+            return
+          }
+          entry.turnTimer = setTimeout(() => {
+            if (entry.released || !this.#running.has(entry)) {
+              return
+            }
+            this.#resume(entry, attempt + 1)
+          }, RESUME_RETRY_DELAYS_MS[attempt])
+          entry.turnTimer.unref?.()
         }
       )
   }
@@ -393,7 +487,11 @@ export class CompileQueue {
     if (!this.#turnMs || !entry.handlers) {
       return
     }
-    const elapsed = Date.now() - entry.turnStartedAt
+    const now = Date.now()
+    if (now < entry.turnStartedAt) {
+      entry.turnStartedAt = now
+    }
+    const elapsed = now - entry.turnStartedAt
     entry.turnTimer = setTimeout(
       () => {
         if (Date.now() - entry.turnStartedAt < this.#turnMs) {
@@ -415,12 +513,8 @@ export class CompileQueue {
     if (entry.paused) {
       entry.paused = false
       this.#pausedUsers.delete(entry.userKey)
-      this.#startTurnTimer(entry)
-      Promise.resolve()
-        .then(entry.handlers.resume)
-        .catch(() => {
-          // The compile has ended while paused; its release follows.
-        })
+      entry.resuming = true
+      this.#resume(entry)
       return
     }
     entry.resolve(() => {
@@ -432,6 +526,11 @@ export class CompileQueue {
       if (this.#running.has(entry)) {
         this.#running.delete(entry)
         this.#runningUsers.delete(entry.userKey)
+        if (entry.pausing) {
+          // Keep the same user from starting another compile before the
+          // in-flight suspend settles, while freeing the slot for others.
+          this.#settlingSuspends.add(entry)
+        }
       } else if (entry.paused) {
         this.#removeWaiting(entry)
         this.#pausedUsers.delete(entry.userKey)
@@ -455,6 +554,7 @@ export class CompileQueue {
       this.#waiting.splice(index, 1)
     }
     clearTimeout(entry.timer)
+    clearTimeout(entry.turnTimer)
     if (entry.signal && entry.onAbort) {
       entry.signal.removeEventListener('abort', entry.onAbort)
     }

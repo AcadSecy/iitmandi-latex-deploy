@@ -181,7 +181,7 @@ async function _compileInSlot(projectId, userId, options, signal) {
       return { status: 'autocompile-backoff', outputFiles: [] }
     }
   } catch (error) {
-    return { message: 'autocompile-backoff', outputFiles: [] }
+    return { status: 'autocompile-backoff', outputFiles: [] }
   }
 
   // only pass userId down to clsi if this is a per-user compile
