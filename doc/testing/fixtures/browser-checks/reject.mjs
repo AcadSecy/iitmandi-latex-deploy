@@ -65,6 +65,12 @@ await run({ accounts: ['owner', 'invited'] }, async ({ owner, invited }) => {
       .first()
       .click()
     await a.getByRole('menuitem', { name: /Reviewing/ }).click()
+    await a
+      .getByRole('button', { name: /^reviewing/i })
+      .first()
+      .waitFor()
+    // The button changes before the mode has come back from the server. What is
+    // deleted in that moment is not suggested, it is just deleted.
     await a.waitForTimeout(1200)
   })
 
@@ -82,7 +88,7 @@ await run({ accounts: ['owner', 'invited'] }, async ({ owner, invited }) => {
       for (let i = 0; i < 50 && (await text(b)).includes(word); i++)
         await b.waitForTimeout(100)
       for (const page of [a, b]) {
-        if (n === 0)
+        if (!(await page.locator('#review-panel-tabs').isVisible()))
           await page
             .getByRole('tab', { name: /review/i })
             .first()
@@ -99,7 +105,19 @@ await run({ accounts: ['owner', 'invited'] }, async ({ owner, invited }) => {
         press(a, word, 0),
         press(b, word, wait),
       ])
-      await a.waitForTimeout(2200)
+      const sentAt = Date.now()
+      if (pressed.some(Boolean)) {
+        await Promise.all(
+          [a, b].map(page =>
+            page
+              .locator('.review-panel-entry', { hasText: word })
+              .first()
+              .waitFor({ state: 'detached', timeout: 5000 })
+              .catch(() => {})
+          )
+        )
+      }
+      await a.waitForTimeout(Math.max(800, 2200 - (Date.now() - sentAt)))
       const times = [count(await text(a), word), count(await text(b), word)]
       check(
         `${word}, rejected ${wait} ms apart: the word is back once`,

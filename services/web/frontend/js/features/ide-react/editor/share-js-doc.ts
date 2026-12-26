@@ -217,7 +217,7 @@ export class ShareJsDoc extends EventEmitter {
   // for messages being delayed by redis cluster.
   // FIXME: REMOVE THIS WHEN REDIS PUBSUB IS SENDING MESSAGES IN ORDER
   private isAheadOfExpectedVersion(message: Message) {
-    return this._doc.version > 0 && message.v > this._doc.version
+    return message.v > this._doc.version
   }
 
   private pushOntoQueue(message: Message) {
@@ -240,6 +240,10 @@ export class ShareJsDoc extends EventEmitter {
 
   private clearQueue() {
     this.queuedMessages = []
+    if (this.queuedMessageTimer !== null) {
+      window.clearTimeout(this.queuedMessageTimer)
+      this.queuedMessageTimer = null
+    }
   }
 
   private processQueue() {
@@ -259,8 +263,7 @@ export class ShareJsDoc extends EventEmitter {
         // clear the pending timer if the queue has now been cleared
         if (this.queuedMessages.length === 0 && this.queuedMessageTimer) {
           debugConsole.log('[processUpdate] queue is empty, cleared timeout')
-          window.clearTimeout(this.queuedMessageTimer)
-          this.queuedMessageTimer = null
+          this.clearQueue()
         }
       }
     }
@@ -408,6 +411,9 @@ export class ShareJsDoc extends EventEmitter {
 
   updateConnectionState(state: ShareJsConnectionState) {
     debugConsole.log(`[updateConnectionState] Setting state to ${state}`)
+    if (state === 'disconnected') {
+      this.clearQueue()
+    }
     this.connection.state = state
     this.connection.id = this.socket.publicId
     this._doc.autoOpen = false

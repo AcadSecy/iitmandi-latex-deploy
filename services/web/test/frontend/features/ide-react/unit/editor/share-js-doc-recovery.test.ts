@@ -55,6 +55,49 @@ describe('ShareJsDoc offline recovery', function () {
     clock.restore()
   })
 
+  it('orders broadcasts that arrive out of order for a new document', function () {
+    const { doc } = makeDoc(0)
+    doc.processUpdateFromServerInOrder({
+      doc: DOC_ID,
+      v: 1,
+      op: [{ p: 1, i: 'b' }],
+      meta: {},
+    })
+    doc.processUpdateFromServerInOrder({
+      doc: DOC_ID,
+      v: 0,
+      op: [{ p: 0, i: 'a' }],
+      meta: {},
+    })
+
+    expect(doc.getSnapshot()).to.equal('ab')
+    expect(doc.getVersion()).to.equal(2)
+  })
+
+  it('lets the rejoin fetch a missing update after a disconnect', function () {
+    const { doc } = makeDoc()
+    const onError = sinon.spy()
+    doc.on('error', onError)
+    const later = {
+      doc: DOC_ID,
+      v: 6,
+      op: [{ p: 1, i: 'b' }],
+      meta: {},
+    }
+    doc.processUpdateFromServerInOrder(later)
+
+    doc.updateConnectionState('disconnected')
+    clock.tick(5000)
+    expect(onError.called).to.equal(false)
+    doc.catchUp([
+      { doc: DOC_ID, v: 5, op: [{ p: 0, i: 'a' }], meta: {} },
+      later,
+    ])
+
+    expect(doc.getSnapshot()).to.equal('ab')
+    expect(doc.getVersion()).to.equal(7)
+  })
+
   describe('restoreFromOfflineBackup', function () {
     it('rebuilds the local view from the baseline plus the buffered ops', function () {
       const { doc } = makeDoc(5)

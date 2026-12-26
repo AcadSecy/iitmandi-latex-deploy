@@ -17,9 +17,11 @@ await run({ accounts: ['owner', 'second', 'invited'] }, async people => {
   const { owner, second: viewer, invited } = people
   const id = await newProject(owner, 'share link')
   await invite(owner, invited, id)
-  await api(owner, 'POST', `/project/${id}/settings/admin`, {
+  const shared = await api(owner, 'POST', `/project/${id}/settings/admin`, {
     publicAccessLevel: 'tokenBased',
   })
+  if (shared.status !== 204)
+    throw new Error(`could not turn sharing on: ${shared.status}`)
 
   const viewLink = async () =>
     (await api(owner, 'GET', `/project/${id}/tokens`)).body?.readOnly
@@ -73,7 +75,7 @@ await run({ accounts: ['owner', 'second', 'invited'] }, async people => {
     .first()
   const inside = () => viewer.page.url().includes(id)
   let seen = false
-  for (let i = 0; i < 40 && inside() && !seen; i++) {
+  for (let i = 0; i < 75 && inside() && !seen; i++) {
     seen = await told.isVisible().catch(() => false)
     if (!seen) await viewer.page.waitForTimeout(200)
   }

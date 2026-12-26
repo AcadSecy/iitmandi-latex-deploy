@@ -147,6 +147,12 @@ describe('HistoryOTUpdateManager', function () {
       expect(comment.ranges).to.have.length(1)
       expect(comment.ranges[0].pos).to.equal(0)
       expect(comment.ranges[0].length).to.equal(1)
+      const savedUpdate =
+        this.RedisManager.promises.updateDocument.firstCall.args[4][0]
+      expect(savedUpdate.v).to.equal(2)
+      expect(
+        this.RealTimeRedisManager.sendData.firstCall.args[0].op.v
+      ).to.equal(2)
     })
 
     it('rebases an op to a no-op when a concurrent update already applied it', async function () {
@@ -298,29 +304,40 @@ describe('HistoryOTUpdateManager', function () {
 
   describe('tryApplyUpdate with a duplicate update', function () {
     it('does not apply or persist when dupIfSource matches', async function () {
-      const doc = new StringFileData('hello world')
+      const doc = new StringFileData('Xhello world!')
       this.DocumentManager.promises.getDoc.resolves({
         lines: doc.toRaw(),
-        version: 2,
+        version: 3,
         pathname: this.pathname,
         type: 'history-ot',
       })
-      const previous = new TextOperation()
-      previous.retain(11)
-      previous.insert('!')
+      const concurrent = new TextOperation()
+      concurrent.insert('X')
+      concurrent.retain(11)
+      const saved = new TextOperation()
+      saved.retain(12)
+      saved.insert('!')
       this.RedisManager.promises.getPreviousDocOps.resolves([
         {
           doc: this.doc_id,
-          op: [previous.toJSON()],
+          op: [concurrent.toJSON()],
           v: 1,
+          meta: { source: 'other' },
+        },
+        {
+          doc: this.doc_id,
+          op: [saved.toJSON()],
+          v: 2,
           meta: { source: 'source-1' },
         },
       ])
 
-      const addComment = new AddCommentOperation('c1', [new Range(0, 5)])
+      const retry = new TextOperation()
+      retry.retain(11)
+      retry.insert('!')
       const update = {
         doc: this.doc_id,
-        op: [addComment.toJSON()],
+        op: [retry.toJSON()],
         v: 1,
         meta: {},
         dupIfSource: ['source-1'],
@@ -335,6 +352,9 @@ describe('HistoryOTUpdateManager', function () {
       expect(update.dup).to.be.true
       expect(this.RedisManager.promises.updateDocument.called).to.be.false
       expect(this.RealTimeRedisManager.sendData.called).to.be.true
+      expect(
+        this.RealTimeRedisManager.sendData.firstCall.args[0].op.v
+      ).to.equal(2)
     })
   })
 })

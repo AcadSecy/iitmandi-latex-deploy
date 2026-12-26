@@ -147,6 +147,11 @@ describe('help.pug', () => {
 
   it.each([
     ['enableWordImport', { enableWordImport: true }, 'Word document</strong>'],
+    [
+      'enableWordImport first visit',
+      { enableWordImport: true },
+      'Import Word document</strong>',
+    ],
     ['enableBibEditor', { enableBibEditor: true }, 'id="bibliography"'],
     [
       'enableSymbolRecognition',

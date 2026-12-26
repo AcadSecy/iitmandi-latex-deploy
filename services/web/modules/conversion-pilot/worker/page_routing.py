@@ -378,9 +378,12 @@ def find_gutter(lines, page_width):
     A gutter is a vertical line in the middle 40% of the page that few lines cross,
     with at least a fifth of the words entirely on each side of it.
     """
+    all_words = sum(len(line['words']) for line in lines)
     excluded = lone_centred_lines(lines, page_width)
     voting = [line for line in lines if id(line) not in excluded]
     total = sum(len(line['words']) for line in voting)
+    if total < 0.65 * all_words:
+        voting, total = lines, all_words
     if total < 20:
         return None
     best = None

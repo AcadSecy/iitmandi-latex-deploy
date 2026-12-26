@@ -2,6 +2,7 @@ import { EditorState } from '@codemirror/state'
 import { DecorationSet, EditorView } from '@codemirror/view'
 import { expect } from 'chai'
 import {
+  clearHighlightRanges,
   highlightRanges,
   ranges,
   updateRanges,
@@ -121,6 +122,92 @@ describe('marks of suggested changes and comments', function () {
       changes: { from: 0, to: 5 },
       selection: { anchor: 0 },
     })
+    expect(marks()).to.include('focus-i 0-5')
+  })
+
+  it('reuses delete widgets when selection moves outside tracked deletions', function () {
+    const manyDeletions = Array.from({ length: 50 }, (_, i) => ({
+      id: `d${i}`,
+      op: { p: i, d: 'x' },
+      metadata: {},
+    }))
+    createView(manyDeletions)
+    const getDeleteSet = () => {
+      const value = view.state.facet(EditorView.decorations)[0]
+      return (
+        typeof value === 'function' ? value(view) : value
+      ) as DecorationSet
+    }
+    const widgetsOf = (set: DecorationSet) => {
+      const out: unknown[] = []
+      const cursor = set.iter()
+      while (cursor.value) {
+        out.push(cursor.value.spec?.widget)
+        cursor.next()
+      }
+      return out
+    }
+
+    const beforeSet = getDeleteSet()
+    const beforeWidgets = widgetsOf(beforeSet)
+    expect(beforeWidgets).to.have.length(50)
+
+    view.dispatch({ selection: { anchor: DOC.length - 1 } })
+    const afterSet = getDeleteSet()
+    expect(afterSet).to.equal(beforeSet)
+    expect(widgetsOf(afterSet)).to.deep.equal(beforeWidgets)
+
+    // Moving onto a deletion updates only that widget and keeps the other 49.
+    view.dispatch({ selection: { anchor: 10 } })
+    const focusedWidgets = widgetsOf(getDeleteSet())
+    let reused = 0
+    for (let i = 0; i < beforeWidgets.length; i++) {
+      if (focusedWidgets[i] === beforeWidgets[i]) reused++
+    }
+    expect(reused).to.equal(49)
+
+    // Hovering a deletion highlights it once, and moving cursor away clears it.
+    view.dispatch(highlightRanges(manyDeletions[20].op))
+    const hoveredSet = getDeleteSet()
+    view.dispatch(highlightRanges(manyDeletions[20].op))
+    expect(getDeleteSet()).to.equal(hoveredSet)
+    expect(marks()).to.include('d highlight 20-20')
+
+    view.dispatch({ selection: { anchor: DOC.length - 1 } })
+    expect(marks()).to.not.include('d highlight 20-20')
+    expect(marks()).to.not.include('d focus 10-10')
+
+    view.dispatch(clearHighlightRanges(manyDeletions[20].op))
+  })
+
+  it('handles resolved and unresolved comments and Hindi text without losing focus marks', function () {
+    const hindiText = 'हिंदी पाठ और सामान्य शब्द।\n'
+    view.destroy()
+    view = new EditorView({
+      state: EditorState.create({ doc: hindiText, extensions: [ranges()] }),
+      parent: document.body.appendChild(document.createElement('div')),
+    })
+    view.dispatch(
+      updateRanges({
+        ranges: {
+          changes: [{ id: 'i1', op: { p: 0, i: 'हिंदी' }, metadata: {} }],
+          comments: [
+            { id: 'c1', op: { p: 6, c: 'पाठ', t: 'open' }, metadata: {} },
+            { id: 'c2', op: { p: 13, c: 'सामान्य', t: 'done' }, metadata: {} },
+          ],
+          docId: 'doc',
+        },
+        threads: {
+          open: { messages: [], resolved: false },
+          done: { messages: [], resolved: true },
+        },
+      } as any)
+    )
+    view.dispatch({ selection: { anchor: 7 } })
+    expect(marks()).to.include('focus-c 6-9')
+    view.dispatch({ selection: { anchor: 15 } })
+    expect(marks().some(m => m.startsWith('focus-c'))).to.equal(false)
+    view.dispatch({ selection: { anchor: 2 } })
     expect(marks()).to.include('focus-i 0-5')
   })
 

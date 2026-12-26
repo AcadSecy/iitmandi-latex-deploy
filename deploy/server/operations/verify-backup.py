@@ -29,7 +29,8 @@ REQUIRED_CONFIG = ('.env', 'docker-compose.yml', 'server.env', 'secrets.env', 'l
                    'mongodb-init-replica-set.js')
 # deploy.py rewrites these on every deployment, after copying the whole directory
 # to deploy/before-*: it must be able to write these and read everything else.
-REWRITTEN = ('.env', 'docker-compose.yml', 'server.env', 'mongodb-init-replica-set.js')
+REWRITTEN = ('.env', 'docker-compose.yml', 'server.env', 'mongodb-init-replica-set.js',
+             'git-access.yml')
 # Credentials stay readable by the deploy user only, as the unit's UMask=0077 creates them.
 CREDENTIALS = ('secrets.env', 'ldap.env', 'ldap.cfg', 'campus-ldap.env', 'google-signin.env')
 # Bind-mounted files that a container reads as a user other than root. The mongo

@@ -199,9 +199,10 @@ await run(
         off
       )
       await share('tokenBased')
+      const joinedAgain = [await follow(guest), await page(guest)]
+      await open(guest.page, id)
       const on = [
-        await follow(guest),
-        await page(guest),
+        ...joinedAgain,
         (await live(guest.page, id).catch(String)).permissionsLevel,
       ]
       check(

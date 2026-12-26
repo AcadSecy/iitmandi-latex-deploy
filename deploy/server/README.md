@@ -211,7 +211,7 @@ that could not be sent is logged in `/var/log/overleaf/web.log` as `error
 sending message`. It is not sent again; the owner of a project can use
 **Resend** for an invitation. Pages that exist to send an email say that it
 failed, after 20 seconds at most for each silence of the mail server. One
-person can cause 100 invitation emails in three hours. Google allows 2,000
+person can cause 100 user-triggered emails (such as invitations) in three hours. Google allows 2,000
 messages a day from one Workspace address
 ([limits](https://knowledge.workspace.google.com/admin/gmail/send-email-from-a-printer-scanner-or-app)).
 
@@ -767,7 +767,10 @@ The proxy refuses, with Apache's 403 page, any request body that contains
 2026; `a{1:b}c` and `a$b` pass, `a${1:b}c` and `a$(id)b` do not, and a JSON
 `\u0024` escape is decoded first). The browser's JSON helpers
 (`fetch-json.ts`, which async forms also use via `hydrate-form.ts`) inspect
-the serialized JSON text and, only when it contains `${...}` or `$(...)`,
+the serialized JSON text and, when it contains `${...}`, `$(...)`, `;`
+followed by whitespace, `)` followed by optional whitespace and `(`, or a
+listed shell command word followed by whitespace at the start of a string value
+or after `"`, `:`, `=`, `;`, or a newline,
 send header `X-Overleaf-Body-Encoding: base64` with the UTF-8 JSON wrapped
 in `{"payload": ...}` so no risky bytes reach the proxy; non-risky bodies
 stay unchanged. `EncodedJsonBody.mjs` in the web app decodes those requests
@@ -844,10 +847,12 @@ to allow them.
 
 ## Word import
 
-**New project › Import Word document** turns a `.docx` file into a LaTeX project
+**New project › Word document** (on a first visit, **Create a new project ›
+Import Word document**) turns a `.docx` file into a LaTeX project
 (#92). The person first sees what was kept, changed and left out; only
 **Create project** makes a project. `ENABLE_WORD_IMPORT=true` in `server.env`
-turns it on.
+turns it on (it also requires `SANDBOXED_COMPILES=true`, which
+`docker-compose.yml` sets).
 
 - **Turn it off:** set `ENABLE_WORD_IMPORT=false` and restart the app container.
   The menu entry is gone and `/word-import` answers 404. Projects that were
@@ -1016,8 +1021,12 @@ hours, so a forgotten hold does not keep `staging` from deploying unnoticed.
 `--commit` needs ghcr.io, GitHub and 15 GiB free; without them it stops
 before it changes `compose/`. Then roll back by hand while the hold is in
 place, if the previous app and compile images are still on the host: copy
-`docker-compose.yml`, `server.env` and `mongodb-init-replica-set.js` back
-from the `config_backup` in `last-success.json`, set `LATEX_IMAGE` in
+`docker-compose.yml`, `server.env`, `mongodb-init-replica-set.js` and (if
+present in the backup) `git-access.yml` back
+from the `config_backup` in `last-success.json`. If the backup has no
+`git-access.yml`, remove it and take it out of `COMPOSE_FILE` in
+`compose/.env`; if the backup has it and `COMPOSE_FILE` omits it, add it back
+(as `deploy.py --git on` does). Set `LATEX_IMAGE` in
 `compose/.env` to `previous_image`, tag the image in the previous image's
 `org.iitmandi.compile-image` label as the `TEX_LIVE_DOCKER_IMAGE` of
 `server.env`, and run `docker compose up -d` in `compose/`. Copy back only

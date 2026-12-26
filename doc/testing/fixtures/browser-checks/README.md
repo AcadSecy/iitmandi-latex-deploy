@@ -11,6 +11,7 @@ Small scripts that do in a browser what people do in the portal, and say PASS or
 | `word.mjs`        | owner                  | Six Word files become projects with a PDF. The review can be cancelled and leaves nothing. Two pictures of one name stay two. A project is exported to Word, HTML and Markdown                                                                                                                                           |
 | `share.mjs`       | owner, second, invited | "Get a new link" ends the old view link and the open session of whoever used it. The invited person keeps the project and can still write                                                                                                                                                                                |
 | `reject.mjs`      | owner, invited         | Two people reject the same suggested deletion, 0 to 500 ms apart. The word comes back once                                                                                                                                                                                                                               |
+| `connection.mjs`  | owner, invited         | Two people type in one file while one loses the connection four times, for 1 to 8 seconds. Every word is there once for both, also after a reload. `CHECK_DISTURB` holds commands, one on each line, that it runs while both are typing, such as a restart of Redis                                                      |
 | `view-link.mjs`   | owner, second, invited | Somebody who came in with a view link, or with an edit link from earlier, tries 49 requests that change the project or show who is in it, and six changes over the live connection. All are refused and the project stays the same. Also: logged out, sharing off and on, copying, and invited people who open the links |
 | `history.mjs`     | owner                  | Label a version, take back one file with Hindi text, a deleted file, an old picture and the whole project, and undo it. The files are compared byte for byte                                                                                                                                                             |
 | `phone.mjs`       | owner                  | The editor, its menus, the project list and an import error at 360, 390, 412, 500 and 768 pixels. Nothing is cut off at the sides                                                                                                                                                                                        |
@@ -21,7 +22,7 @@ Small scripts that do in a browser what people do in the portal, and say PASS or
 
 `lib.mjs` and `write-requests.mjs` hold what they share. They are not checks.
 
-Every pull request runs `phone.mjs`, `keyboard.mjs` and `hindi.mjs` against the image it builds, and keeps their pictures for a week.
+Every pull request runs `connection.mjs`, `history.mjs`, `share.mjs`, `reject.mjs`, `view-link.mjs`, `phone.mjs`, `keyboard.mjs` and `hindi.mjs` against the image it builds, and keeps their pictures for a week.
 
 ## Before the first run
 

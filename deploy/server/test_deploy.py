@@ -1764,9 +1764,32 @@ class FaultRecovery(unittest.TestCase):
                 'assert mod.held(None) is True\n'
                 'mod.write_atomic(mod.COMPOSE / ".env", "NOTE=\\u0939\\u093f\\u0928\\u094d\\u0926\\u0940\\nLATEX_IMAGE=x\\n")\n'
                 'assert mod.env(mod.COMPOSE / ".env")["NOTE"] == "\\u0939\\u093f\\u0928\\u094d\\u0926\\u0940"\n'
+                'import json\n'
+                'keep = mod.STATE / "before-0000" / "compose"\n'
+                'keep.mkdir(parents=True)\n'
+                'mod.write_atomic(mod.STATE / "last-success.json", json.dumps({"config_backup": str(keep), "note": "\\u0939\\u093f\\u0928\\u094d\\u0926\\u0940"}, ensure_ascii=False))\n'
+                'for i in range(16):\n'
+                '    (mod.STATE / f"before-2026-{i:02d}").mkdir()\n'
+                'mod.prune_config_copies()\n'
+                'assert keep.parent.is_dir()\n'
             )
             result = subprocess.run(['python3', '-c', code], env=env_vars, capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stderr)
+            # Also confirm real subprocess decoding of raw Hindi + invalid UTF-8 bytes under LC_ALL=C.
+            raw_code = (
+                'import importlib.util, subprocess, sys\n'
+                f'spec = importlib.util.spec_from_file_location("d", {str(SCRIPT)!r})\n'
+                'mod = importlib.util.module_from_spec(spec)\n'
+                'spec.loader.exec_module(mod)\n'
+                'orig = subprocess.run\n'
+                'def fake(args, **kw):\n'
+                '    return orig([sys.executable, "-c", "import sys; sys.stdout.buffer.write(bytes([0xe0,0xa4,0xb9,0xe0,0xa4,0xbf,0x20,0xff,0x20,0x6f,0x6b]))"], **kw)\n'
+                'subprocess.run = fake\n'
+                'tail = mod.app_log_tail()\n'
+                'assert "\\u0939\\u093f" in tail and "\\ufffd" in tail, repr(tail)\n'
+            )
+            raw_res = subprocess.run(['python3', '-c', raw_code], env=env_vars, capture_output=True, text=True, timeout=30)
+            self.assertEqual(raw_res.returncode, 0, raw_res.stderr)
 
     def test_cut_off_git_off_recovers_when_next_git_image_is_unpublished(self):
         rec = _FaultHost()

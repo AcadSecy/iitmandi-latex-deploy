@@ -34,6 +34,8 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
   const files = async (url = `/project/${id}/download/zip`) => {
     const file = output(`${++zips}.zip`)
     const answer = await owner.context.request.get(base + url)
+    if (!answer.ok())
+      throw new Error(`download failed: ${answer.status()} ${url}`)
     fs.writeFileSync(file, await answer.body())
     return JSON.parse(
       execFileSync('python3', ['-I', '-c', HASHES, file]).toString()
@@ -54,6 +56,7 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
       ([from, to]) => {
         const { view } = document.querySelector('.cm-content').cmView
         const at = view.state.doc.toString().indexOf(from)
+        if (at === -1) throw new Error(`text not found in editor: ${from}`)
         view.dispatch({
           changes: { from: at, to: at + from.length, insert: to },
           userEvent: 'input',
@@ -64,12 +67,12 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
     // Everything after this compares what the server has. A restored file is a
     // new one with the old name, so its id is asked for each time.
     const main = await fileId('main.tex')
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 40; i++) {
       await page.waitForTimeout(500)
       const saved = await owner.context.request.get(
         `${base}/Project/${id}/doc/${main}/download`
       )
-      if ((await saved.text()).includes(to)) return
+      if (saved.ok() && (await saved.text()).includes(to)) return
     }
     throw new Error('the text was not saved')
   }
@@ -94,27 +97,36 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
     await entry
       .locator('[data-testid="history-version-details"]')
       .click({ position: { x: 20, y: 12 } })
-    await page.waitForTimeout(900)
-    await page
+    await entry
+      .locator(
+        '[data-testid="history-version-details"].history-version-selected'
+      )
+      .waitFor()
+    const item = page
       .locator('.history-file-tree [role="treeitem"], [role="treeitem"]')
       .locator('visible=true')
       .filter({ hasText: file })
       .first()
-      .click()
-    await page.waitForTimeout(1200)
+    await item.waitFor()
+    await item.click()
+    await item.and(page.locator('[aria-selected="true"]')).waitFor()
+    await page
+      .getByRole('button', { name: /^Restore (this version|file)$/ })
+      .first()
+      .waitFor()
   }
   const confirm = async name => {
-    await shot(page, name)
-    await page
+    const button = page
       .locator('.modal')
       .getByRole('button', { name: 'Restore', exact: true })
-      .click()
+    await button.waitFor()
+    await shot(page, name)
+    await button.click()
     // The editor comes back by itself when the restore is done
     await page
       .locator('[data-testid="history-version"]')
       .first()
       .waitFor({ state: 'detached', timeout: 25000 })
-    await page.waitForTimeout(2500)
   }
 
   await open(page, id)
@@ -189,6 +201,18 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
     await page.getByRole('button', { name: 'Restore this version' }).click()
     await confirm('history 5 restore file')
     const now = await files()
+    const restored = await page
+      .waitForFunction(
+        t =>
+          document
+            .querySelector('.cm-content')
+            ?.cmView?.view?.state.doc.toString()
+            .includes(t),
+        FIRST,
+        { timeout: 10000 }
+      )
+      .then(() => true)
+      .catch(() => false)
     await shot(page, 'history 6 file restored')
     check(
       'one file: main.tex is as labelled, the rest stays',
@@ -196,22 +220,16 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
         differ(now, second) === 'main.tex',
       `changed: ${differ(now, second)}`
     )
-    check(
-      'one file: the Hindi text is in the editor',
-      (await page.locator('.cm-content').innerText()).includes(FIRST) ||
-        (await page.evaluate(
-          t =>
-            document
-              .querySelector('.cm-content')
-              .cmView.view.state.doc.toString()
-              .includes(t),
-          FIRST
-        ))
-    )
+    check('one file: the Hindi text is in the editor', restored)
   })
 
   await step(page, 'undo one file', async () => {
     await history()
+    await page
+      .locator('[data-testid="history-version"]')
+      .first()
+      .filter({ hasText: 'Restored main.tex from:' })
+      .waitFor()
     await shot(page, 'history 7 after the restore')
     await pick(
       page.locator('[data-testid="history-version"]').nth(1),
@@ -219,10 +237,11 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
     )
     await page.getByRole('button', { name: 'Restore this version' }).click()
     await confirm('history 8 undo')
+    const back = await files()
     check(
       'undo: the text from before the restore is back',
-      same(await files(), second),
-      differ(await files(), second)
+      same(back, second),
+      differ(back, second)
     )
   })
 
@@ -234,18 +253,19 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
       await history()
       await pick(version(LABEL), file)
       await shot(page, `history 9 ${what}`)
-      await page
-        .getByRole('button', { name: /^Restore (this version|file)$/ })
-        .click()
-      if (
+      const restore = page.getByRole('button', {
+        name: /^Restore (this version|file)$/,
+      })
+      const hasDialog =
+        (await restore.innerText()).trim() === 'Restore this version'
+      await restore.click()
+      if (hasDialog) await confirm(`history 9 ${what} confirm`)
+      else {
         await page
-          .locator('.modal')
-          .getByRole('button', { name: 'Restore', exact: true })
-          .isVisible()
-          .catch(() => false)
-      )
-        await confirm(`history 9 ${what} confirm`)
-      else await page.waitForTimeout(5000)
+          .locator('[data-testid="history-version"]')
+          .first()
+          .waitFor({ state: 'detached', timeout: 25000 })
+      }
       const now = await files()
       check(
         `${what} is back as it was`,
@@ -257,7 +277,14 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
 
   await open(page, id)
   await page.getByRole('treeitem', { name: 'main.tex' }).first().click()
-  await page.waitForTimeout(1500)
+  await page.waitForFunction(
+    t =>
+      document
+        .querySelector('.cm-content')
+        ?.cmView?.view?.state.doc.toString()
+        .includes(t),
+    SECOND
+  )
   await replace(SECOND, `${SECOND} तीसरी बार।`)
   const third = await files()
   await step(page, 'whole project', async () => {
@@ -272,6 +299,11 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
       differ(now, first)
     )
     await history()
+    await page
+      .locator('[data-testid="history-version"]')
+      .first()
+      .filter({ hasText: 'Restored project from' })
+      .waitFor()
     await shot(page, 'history 12 list')
     await actions(
       page.locator('[data-testid="history-version"]').nth(1),

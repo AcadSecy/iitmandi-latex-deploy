@@ -8,6 +8,7 @@ import {
 import { ShareJsOperation } from '@/features/ide-react/editor/types/document'
 import { OTType, ShareJsDoc } from '@/features/ide-react/editor/share-js-doc'
 import { IdeEventEmitter } from '@/features/ide-react/create-ide-event-emitter'
+import sharejs from '@/vendor/libs/sharejs'
 
 const DOC_ID = 'doc-123'
 const OTHER_DOC_ID = 'doc-999'
@@ -25,7 +26,7 @@ class FakeShareJsDoc extends EventEmitter {
     id: 'client-1',
   }
   version = 5
-  snapshot = 'server text'
+  serverSnapshot = 'server text'
   inflightOp: ShareJsOperation | null = null
   pendingOp: ShareJsOperation | null = null
   inflightOpCreatedAt: number | null = null
@@ -44,7 +45,10 @@ class FakeShareJsDoc extends EventEmitter {
   }
 
   getSnapshot() {
-    return this.snapshot
+    return sharejs.types.text.apply(this.serverSnapshot, [
+      ...(this.inflightOp ?? []),
+      ...(this.pendingOp ?? []),
+    ])
   }
 
   getType() {
@@ -244,16 +248,12 @@ describe('OfflineDocBackup', function () {
     expect(record?.pendingOp).to.deep.equal([{ i: 'queued', p: 5 }])
   })
 
-  it('keeps the baseline frozen at V_start while editing offline', function () {
+  it('does not put local offline text in the saved server snapshot', function () {
     create()
     goOffline()
-    // The server version/snapshot are only observed again on `saved`; while
-    // offline they must not leak into the stored baseline even if the doc
-    // reports a newer version.
-    doc.version = 99
-    doc.snapshot = 'diverged offline text'
     doc.pendingOp = [{ i: 'x', p: 0 }]
     doc.trigger('change')
+    expect(doc.getSnapshot()).to.equal('xserver text')
     clock.tick(FLUSH_DELAY)
 
     const record = readRecord()
@@ -267,7 +267,7 @@ describe('OfflineDocBackup', function () {
     // clean and online. ShareJS does not emit `saved` in this case, so the
     // change event must keep the baseline current.
     doc.version = 6
-    doc.snapshot = 'server text with remote edit'
+    doc.serverSnapshot = 'server text with remote edit'
     doc.trigger('change')
 
     // Now go offline and make a local edit relative to the refreshed snapshot.
@@ -316,7 +316,7 @@ describe('OfflineDocBackup', function () {
 
     // Server acked everything: new clean baseline, key cleared.
     doc.version = 6
-    doc.snapshot = 'server text updated'
+    doc.serverSnapshot = 'server text updated'
     doc.pendingOp = null
     doc.inflightOp = null
     doc.trigger('saved')

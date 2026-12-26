@@ -1,5 +1,6 @@
 import { expect } from 'chai'
 import path from 'path-browserify'
+import { LaTeXLanguage } from '@/features/source-editor/languages/latex/latex-language'
 import {
   buildWholeDocumentOutline,
   WholeDocumentOutlineCache,
@@ -239,6 +240,41 @@ describe('buildWholeDocumentOutline', function () {
         item.line,
       ])
       expect(cached, `step ${step}`).to.deep.equal(fresh)
+    }
+  })
+
+  it('skips repeated type checks for irrelevant syntax nodes', function () {
+    const doc = [
+      '\\documentclass{article}',
+      '\\begin{document}',
+      '\\section{Intro}',
+      'Word one two three and $x+y=z$.\n'.repeat(100),
+      '\\end{document}',
+    ].join('\n')
+    const sampleTree = LaTeXLanguage.parser.parse(doc)
+    const proto = Object.getPrototypeOf(sampleTree.topNode.type)
+    const origIs = proto.is
+    let totalNodes = 0
+    sampleTree.iterate({
+      enter() {
+        totalNodes++
+      },
+    })
+    let isCalls = 0
+    proto.is = function (...args: any[]) {
+      isCalls++
+      return origIs.apply(this, args)
+    }
+    try {
+      const items = buildWholeDocumentOutline(
+        fileSnapshot({ 'main.tex': doc }),
+        'main.tex'
+      )
+      expect(items.map(item => item.title)).to.deep.equal(['Intro'])
+      // With node types cached in a WeakSet, irrelevant nodes do not repeat type.is checks.
+      expect(isCalls).to.be.lessThan(totalNodes / 2)
+    } finally {
+      proto.is = origIs
     }
   })
 })

@@ -215,6 +215,14 @@ const UpdateManager = {
       )
       profile.log('RedisManager.updateDocument')
 
+      for (const op of appliedOps) {
+        RealTimeRedisManager.sendData({
+          project_id: projectId,
+          doc_id: docId,
+          op,
+        })
+      }
+
       UpdateManager._adjustHistoryUpdatesMetadata(
         historyUpdates,
         pathname,

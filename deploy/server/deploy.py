@@ -41,7 +41,7 @@ COSIGN = ("ghcr.io/sigstore/cosign/cosign:v2.6.3"
 
 
 def run(*args, cwd=None, capture=False):
-    return subprocess.run(args, cwd=cwd, check=True, text=True,
+    return subprocess.run(args, cwd=cwd, check=True, text=True, encoding="utf-8",
                           timeout=90 if args[0] == "git" else 1800,
                           stdout=subprocess.PIPE if capture else None).stdout
 
@@ -358,7 +358,7 @@ def prune_config_copies():
     old it is, since a manual rollback restores from it.
     """
     try:
-        named = Path(json.loads((STATE / "last-success.json").read_text())["config_backup"]).parent
+        named = Path(json.loads((STATE / "last-success.json").read_text(encoding="utf-8"))["config_backup"]).parent
     except (OSError, ValueError, KeyError, TypeError):
         named = None
     copies = sorted((path for path in STATE.glob("before-*")
@@ -389,7 +389,7 @@ def restore_configuration(backup):
 
 def inspect_image_id(name):
     return subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}}", name],
-                          text=True, capture_output=True).stdout.strip()
+                          text=True, encoding="utf-8", capture_output=True).stdout.strip()
 
 
 def restore_compile_image(compile_name, previous_base):
@@ -500,7 +500,8 @@ def app_log_tail(lines=15):
     """Return the app container's last log lines, each cut to 300 characters."""
     try:
         output = subprocess.run(["docker", "logs", "--tail", str(lines), "iitmandi-latex"],
-                                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, encoding="utf-8", errors="replace",
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 timeout=30).stdout or ""
     except (OSError, subprocess.SubprocessError):
         return "(the app's log could not be read)"
