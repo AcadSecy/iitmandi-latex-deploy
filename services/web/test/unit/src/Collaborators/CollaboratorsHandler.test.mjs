@@ -127,7 +127,7 @@ describe('CollaboratorsHandler', function () {
       let change
       ctx.ProjectMock.expects('updateOne')
         .withArgs(
-          { _id: ctx.project._id },
+          { _id: ctx.project._id, owner_ref: { $ne: ctx.userId.toString() } },
           sinon.match(value => {
             change = value
             return true
@@ -149,6 +149,7 @@ describe('CollaboratorsHandler', function () {
           .withArgs(
             {
               _id: ctx.project._id,
+              owner_ref: { $ne: ctx.userId },
             },
             {
               $pull: {
@@ -172,6 +173,34 @@ describe('CollaboratorsHandler', function () {
           ctx.userId
         )
       })
+    })
+
+    it('pulls the owner when allowOwner is true', async function (ctx) {
+      ctx.ProjectMock.expects('updateOne')
+        .withArgs(
+          { _id: ctx.project._id },
+          {
+            $pull: {
+              collaberator_refs: ctx.userId,
+              reviewer_refs: ctx.userId,
+              readOnly_refs: ctx.userId,
+              pendingEditor_refs: ctx.userId,
+              pendingReviewer_refs: ctx.userId,
+              editAccessRequests: { userId: ctx.userId },
+              tokenAccessReadOnly_refs: ctx.userId,
+              tokenAccessReadAndWrite_refs: ctx.userId,
+              archived: ctx.userId,
+              trashed: ctx.userId,
+            },
+          }
+        )
+        .chain('exec')
+        .resolves({ matchedCount: 1, modifiedCount: 1 })
+      await ctx.CollaboratorsHandler.promises.removeUserFromProject(
+        ctx.project._id,
+        ctx.userId,
+        { allowOwner: true }
+      )
     })
   })
 
@@ -468,6 +497,7 @@ describe('CollaboratorsHandler', function () {
           .withArgs(
             {
               _id: projectId,
+              owner_ref: { $ne: ctx.userId },
             },
             {
               $pull: {
@@ -762,7 +792,7 @@ describe('CollaboratorsHandler', function () {
           },
         })
       })
-      it('should correctly update the project', async function (ctx) {
+      it('should correctly update the project and emit toggle-track-changes', async function (ctx) {
         ctx.ProjectMock.expects('updateOne')
           .withArgs(
             {
@@ -795,6 +825,110 @@ describe('CollaboratorsHandler', function () {
           ctx.project._id,
           ctx.userId,
           'review'
+        )
+        expect(ctx.EditorRealTimeController.emitToRoom).to.have.been.calledWith(
+          ctx.project._id,
+          'toggle-track-changes',
+          { [ctx.userId]: true }
+        )
+      })
+
+      it('merges existing users into the emitted toggle-track-changes payload', async function (ctx) {
+        const otherUserId = new ObjectId()
+        ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
+          _id: new ObjectId(),
+          owner_ref: ctx.addingUserId,
+          name: 'Foo',
+          track_changes: { [otherUserId]: true },
+        })
+        ctx.ProjectMock.expects('updateOne')
+          .withArgs(
+            {
+              _id: ctx.project._id,
+              $or: [
+                { collaberator_refs: ctx.userId },
+                { readOnly_refs: ctx.userId },
+                { reviewer_refs: ctx.userId },
+                { tokenAccessReadOnly_refs: ctx.userId },
+                { tokenAccessReadAndWrite_refs: ctx.userId },
+              ],
+            },
+            {
+              $addToSet: { reviewer_refs: ctx.userId },
+              $set: { [`track_changes.${ctx.userId}`]: true },
+              $pull: {
+                readOnly_refs: ctx.userId,
+                collaberator_refs: ctx.userId,
+                pendingEditor_refs: ctx.userId,
+                pendingReviewer_refs: ctx.userId,
+                editAccessRequests: { userId: ctx.userId },
+                tokenAccessReadOnly_refs: ctx.userId,
+                tokenAccessReadAndWrite_refs: ctx.userId,
+              },
+            }
+          )
+          .chain('exec')
+          .resolves({ matchedCount: 1 })
+        await ctx.CollaboratorsHandler.promises.setCollaboratorPrivilegeLevel(
+          ctx.project._id,
+          ctx.userId,
+          'review'
+        )
+        expect(ctx.EditorRealTimeController.emitToRoom).to.have.been.calledWith(
+          ctx.project._id,
+          'toggle-track-changes',
+          { [otherUserId]: true, [ctx.userId]: true }
+        )
+      })
+    })
+
+    describe('sets a collaborator to reviewer when track_changes is null', function () {
+      beforeEach(function (ctx) {
+        ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
+          _id: new ObjectId(),
+          owner_ref: ctx.addingUserId,
+          name: 'Foo',
+          track_changes: null,
+        })
+      })
+      it('replaces null with an object instead of setting a dotted path', async function (ctx) {
+        ctx.ProjectMock.expects('updateOne')
+          .withArgs(
+            {
+              _id: ctx.project._id,
+              $or: [
+                { collaberator_refs: ctx.userId },
+                { readOnly_refs: ctx.userId },
+                { reviewer_refs: ctx.userId },
+                { tokenAccessReadOnly_refs: ctx.userId },
+                { tokenAccessReadAndWrite_refs: ctx.userId },
+              ],
+            },
+            {
+              $addToSet: { reviewer_refs: ctx.userId },
+              $set: { track_changes: { [ctx.userId]: true } },
+              $pull: {
+                readOnly_refs: ctx.userId,
+                collaberator_refs: ctx.userId,
+                pendingEditor_refs: ctx.userId,
+                pendingReviewer_refs: ctx.userId,
+                editAccessRequests: { userId: ctx.userId },
+                tokenAccessReadOnly_refs: ctx.userId,
+                tokenAccessReadAndWrite_refs: ctx.userId,
+              },
+            }
+          )
+          .chain('exec')
+          .resolves({ matchedCount: 1 })
+        await ctx.CollaboratorsHandler.promises.setCollaboratorPrivilegeLevel(
+          ctx.project._id,
+          ctx.userId,
+          'review'
+        )
+        expect(ctx.EditorRealTimeController.emitToRoom).to.have.been.calledWith(
+          ctx.project._id,
+          'toggle-track-changes',
+          { [ctx.userId]: true }
         )
       })
     })

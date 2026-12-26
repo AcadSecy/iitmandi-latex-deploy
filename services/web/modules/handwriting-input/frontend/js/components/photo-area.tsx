@@ -112,6 +112,7 @@ export default function PhotoArea({
     if (!pointer.isActive(event)) return
     const from = corner.current
     corner.current = null
+    pointer.end(event)
     setDragged(null)
     if (!from || !image) return
     const clientWidth = event.currentTarget.clientWidth
@@ -152,8 +153,8 @@ export default function PhotoArea({
               borderRadius: 4,
             }}
             onPointerDown={event => {
-              event.preventDefault()
               if (!pointer.start(event)) return
+              event.preventDefault()
               corner.current = pointAt(event)
             }}
             onPointerMove={event => {
@@ -164,6 +165,13 @@ export default function PhotoArea({
             onPointerCancel={event => {
               if (!pointer.isActive(event)) return
               corner.current = null
+              pointer.end(event)
+              setDragged(null)
+            }}
+            onLostPointerCapture={event => {
+              if (!pointer.isActive(event)) return
+              corner.current = null
+              pointer.end(event)
               setDragged(null)
             }}
           />

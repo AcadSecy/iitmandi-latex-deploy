@@ -321,11 +321,238 @@ describe('buildDraft', function () {
     expect(built.draft)
       .to.contain('\\\\\n  {}[Second] author')
       .and.contain('\\item {}[x] first')
-      .and.contain('\\begin{gathered}[c]\n[a,b)')
+      .and.contain('\\begin{gathered}[c]\n[a,b) \\\\\n{}[c,d)')
     expect(built.draft)
       .to.contain('\n{}[a] & 1')
       .and.contain('\n{}*b & 2')
       .and.contain('\n{}[c] & 3')
+  })
+
+  it('keeps brackets and stars after line breaks safe in aligned equations and author lines', function () {
+    const built = build(
+      page(1, [
+        { type: 'heading', level: 0, runs: [t('Title')] },
+        { type: 'author', runs: [t('First author')] },
+        { type: 'author', runs: [t(' [Second] author')] },
+        {
+          type: 'equation',
+          box: [1, 1, 50, 50],
+          tex: ['a=b', '[c]=d'],
+          verified: true,
+        },
+        {
+          type: 'equation',
+          box: [1, 60, 50, 100],
+          tex: ['a', '*b'],
+          verified: true,
+        },
+      ])
+    )
+    expect(built.draft)
+      .to.contain('\\\\\n  {}[Second] author')
+      .and.contain('\\begin{aligned}[c]\na&=b \\\\\n{}[c]&=d')
+      .and.contain('\\begin{gathered}[c]\na \\\\\n{}*b')
+  })
+
+  it('keeps footnotes out of headings, captions and tabular cells and ignores empty marks', function () {
+    const built = build(
+      page(1, [
+        {
+          type: 'heading',
+          level: 1,
+          number: '1',
+          runs: [t('Intro'), t('1', { sup: 1 })],
+        },
+        {
+          type: 'table',
+          box: [50, 50, 300, 200],
+          rows: [[[t('A'), t('2', { sup: 1 })], [t('B')]]],
+          ruled: [],
+          align: ['l', 'l'],
+          caption: [t('Cap'), t('3', { sup: 1 })],
+          label: { number: '1' },
+        },
+        paragraph('Word', t(' ', { sup: 1 }), 'next'),
+        { type: 'footnote', mark: '1', runs: [t('Head note.')] },
+        { type: 'footnote', mark: '2', runs: [t('Cell note.')] },
+        { type: 'footnote', mark: '3', runs: [t('Cap note.')] },
+        { type: 'footnote', mark: '', runs: [t('Ghost.')] },
+      ])
+    )
+    const text = body(built)
+    expect(text).not.to.contain('\\footnote{')
+    expect(text)
+      .to.contain('\\section{Intro\\textsuperscript{1}}')
+      .and.contain('\\caption{Cap\\textsuperscript{3}}')
+      .and.contain('A\\textsuperscript{2} & B \\\\')
+      .and.contain('{\\footnotesize \\textsuperscript{1} Head note.\\par}')
+      .and.contain('{\\footnotesize \\textsuperscript{2} Cell note.\\par}')
+      .and.contain('{\\footnotesize \\textsuperscript{3} Cap note.\\par}')
+  })
+
+  it('does not split an aligned equation inside \\left...\\right', function () {
+    const built = build(
+      page(1, [
+        {
+          type: 'equation',
+          box: [1, 1, 50, 50],
+          tex: ['\\left(a = b\\right) + c', 'd = e'],
+          verified: true,
+        },
+      ])
+    )
+    expect(body(built))
+      .to.contain('\\begin{gathered}[c]\n\\left(a = b\\right) + c \\\\\nd = e')
+      .and.not.contain('&')
+  })
+
+  it('removes blank lines inside non-long arguments and tabular cells', function () {
+    const built = build(
+      page(1, [
+        { type: 'heading', level: 0, runs: [t('My\n\nTitle')] },
+        { type: 'author', runs: [t('A\n \nB')] },
+        heading(1, '1\n\n0', 'One\n\nTwo'),
+        paragraph(t('X\n\nY', { b: 1 })),
+        {
+          type: 'table',
+          box: [50, 50, 300, 200],
+          rows: [[[t('p\n\nq')], [t('r')]]],
+          ruled: [],
+          align: ['l', 'l'],
+          caption: [t('c\n\nd')],
+          label: { number: '1\n\n2' },
+        },
+        {
+          type: 'equation',
+          box: [1, 1, 50, 50],
+          tex: ['x=1'],
+          verified: true,
+          number: '1\n\n2',
+        },
+        {
+          type: 'equation',
+          box: [1, 60, 50, 90],
+          tex: ['a=1'],
+          verified: true,
+          number: '3\n\n4',
+        },
+        {
+          type: 'equation',
+          box: [1, 95, 50, 125],
+          tex: ['b=2'],
+          verified: true,
+          lined: true,
+          number: '५\n \t \n६',
+        },
+        {
+          type: 'equation',
+          box: [1, 130, 50, 160],
+          tex: ['c=3'],
+          verified: true,
+          lined: true,
+          number: '',
+        },
+        {
+          type: 'equation',
+          box: [1, 165, 50, 195],
+          tex: ['d=4'],
+          verified: true,
+          lined: true,
+          number: '9\n\n' + 'x'.repeat(200),
+        },
+        { type: 'item', bullet: 0, label: 'a\n\nb', x: 72, runs: [t('Item')] },
+        { type: 'reference', label: 'r\n\n1', runs: [t('Ref.')] },
+        { type: 'footnote', mark: '1\n\n2', runs: [t('Note.')] },
+      ])
+    )
+    expect(built.draft)
+      .to.contain('\\title{My Title}')
+      .and.contain('\\author{A B}')
+      .and.contain('\\section*{1 0 One Two}')
+      .and.contain('\\textbf{X Y}')
+      .and.contain('\\renewcommand{\\thetable}{1 2}')
+      .and.contain('\\caption{c d}')
+      .and.contain('p q & r \\\\')
+      .and.contain('\\tag{1 2}')
+      .and.contain('\\tag{3 4}')
+      .and.contain('\\tag{५ ६}')
+      .and.contain('\\tag{9 xxxxxxxxxxxxxxxxx}')
+      .and.contain('\\item[a b] Item')
+      .and.contain('\\bibitem[r 1]{refr1} Ref.')
+      .and.contain('{\\footnotesize \\textsuperscript{1 2} Note.\\par}')
+  })
+
+  it('escapes brackets in reference labels', function () {
+    const built = build(
+      page(1, [{ type: 'reference', label: 'A[1]', runs: [t('Ref.')] }])
+    )
+    expect(body(built)).to.contain('\\bibitem[A{[}1{]}]{refA1} Ref.')
+  })
+
+  it('keeps Latin-1 characters in verbatim listings after an unsupported character', function () {
+    const built = build(
+      page(1, [{ type: 'code', lines: ['a = "☃"', 'b = "é ü ß"'] }])
+    )
+    expect(body(built)).to.contain('a = "?"\nb = "é ü ß"')
+  })
+
+  it('starts a new list in the right column of a two-column page instead of nesting it', function () {
+    const built = build(
+      page(
+        1,
+        [
+          { type: 'item', label: '1.', bullet: 0, x: 72, runs: [t('L1')] },
+          { type: 'item', label: '2.', bullet: 0, x: 72, runs: [t('L2')] },
+          { type: 'item', label: '1.', bullet: 0, x: 310, runs: [t('R1')] },
+          { type: 'item', label: '2.', bullet: 0, x: 310, runs: [t('R2')] },
+        ],
+        { columns: 2 }
+      )
+    )
+    expect(body(built)).to.equal(
+      '\\begin{enumerate}\n\\item L1\n\\item L2\n\\end{enumerate}\n\n\\begin{enumerate}\n\\item R1\n\\item R2\n\\end{enumerate}'
+    )
+  })
+
+  it('keeps Hindi headings, tables, footnotes and text with XeLaTeX font switching', function () {
+    const built = build(
+      page(1, [
+        { type: 'heading', level: 0, runs: [t('भारत का परिचय')] },
+        { type: 'author', runs: [t('लेखक')] },
+        heading(1, '१', 'प्रस्तावना'),
+        paragraph(
+          'यह हिंदी है। क्\u200dष ',
+          t('मोटा', { b: 1 }),
+          t('1', { sup: 1 })
+        ),
+        {
+          type: 'table',
+          box: [50, 50, 300, 200],
+          rows: [
+            [[t('नाम')], [t('मान')]],
+            [[t('तांबा')], [t('25.0')]],
+          ],
+          ruled: [1],
+          walls: true,
+          align: ['l', 'r'],
+          caption: [t('तालिका')],
+          label: { number: '१' },
+        },
+        { type: 'footnote', mark: '1', runs: [t('टिप्पणी।')] },
+      ])
+    )
+    expect(built.engine).to.equal('xelatex')
+    expect(built.draft.split('\n')[0]).to.equal('% !TEX program = xelatex')
+    expect(built.draft)
+      .to.contain(
+        '\\newfontfamily\\devanagarifont[Script=Devanagari]{Noto Serif Devanagari}'
+      )
+      .and.contain('\\title{भारत का परिचय}')
+      .and.contain('\\section*{१ प्रस्तावना}')
+      .and.contain('यह हिंदी है। क्\u200dष \\textbf{मोटा}\\footnote{टिप्पणी।}')
+      .and.contain('\\renewcommand{\\thetable}{१}')
+      .and.contain('\\caption{तालिका}')
+      .and.contain('तांबा & 25.0 \\\\')
   })
 
   it('has nothing to offer for a file of empty pages', function () {

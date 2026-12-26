@@ -15,8 +15,13 @@
 local DRAWINGS = { tikzpicture = true, circuitikz = true, tikzcd = true, forest = true,
   partoforiginal = true } -- part of a page of a PDF that is made a Word file
 local VERBATIM = { verbatim = true, ['verbatim*'] = true, Verbatim = true,
+  ['Verbatim*'] = true, BVerbatim = true, ['BVerbatim*'] = true,
+  LVerbatim = true, ['LVerbatim*'] = true, SaveVerbatim = true,
   lstlisting = true, minted = true, comment = true, filecontents = true,
   ['filecontents*'] = true }
+local TO_VERBATIM = { ['Verbatim*'] = true, BVerbatim = true, ['BVerbatim*'] = true,
+  LVerbatim = true, ['LVerbatim*'] = true }
+local INLINE_MARKS = '!|=+/:;,.-?'
 local PICTURE_DPI = 200
 -- Paragraphs that mark a place in the text until it has been read
 local APPENDIX, REFERENCES = 'XXAPPENDIXXX', 'XXREFERENCESXX'
@@ -52,6 +57,51 @@ local function find_source(name)
   end
 end
 
+-- Where the code argument of \lstinline or \mintinline begins in `text` at `p`.
+local function inline_code_at(text, p)
+  return text:match('^\\lstinline%f[%A][ \t]*%b[][ \t]*()', p)
+    or text:match('^\\lstinline%f[%A][ \t]*()', p)
+    or text:match('^\\mintinline%f[%A][ \t]*%b[][ \t]*%b{}[ \t]*()', p)
+    or text:match('^\\mintinline%f[%A][ \t]*%b{}[ \t]*()', p)
+end
+
+local function inline_end(text, p)
+  local at, mark = text:match('^\\verb%*?()([^%a%s])', p)
+  if mark then return text:find(mark, at + 1, true) end
+  at = inline_code_at(text, p)
+  if not at then return nil end
+  if text:sub(at, at) == '{' then
+    local _, stop = text:find('^%b{}', at)
+    return stop
+  end
+  mark = text:match('^([^%a%s%[{])', at)
+  return mark and text:find(mark, at + 1, true)
+end
+
+-- Rewrite verbatim pieces that pandoc's LaTeX reader misreads, keeping line ends.
+local function for_pandoc(text)
+  local name, after_open = text:match('^\\begin%s*{([%a*]+)}()')
+  if name and TO_VERBATIM[name] then
+    local opt_end = text:match('^[ \t]*%b[]()', after_open)
+    local kept_lines = text:sub(1, (opt_end or after_open) - 1):gsub('[^\n]', '')
+    local close_len = #('\\end{' .. name .. '}')
+    return '\\begin{verbatim}' .. kept_lines .. text:sub(opt_end or after_open, -close_len - 1) .. '\\end{verbatim}'
+  end
+  local at = inline_code_at(text, 1)
+  if at and text:sub(at, at) == '{' then
+    local body = text:sub(at + 1, -2)
+    if body:find('[{}]') then
+      for i = 1, #INLINE_MARKS do
+        local mark = INLINE_MARKS:sub(i, i)
+        if not body:find(mark, 1, true) then
+          return text:sub(1, at - 1) .. mark .. body .. mark
+        end
+      end
+    end
+  end
+  return text
+end
+
 -- Split TeX into parts that may be changed and parts that are shown as typed.
 -- Comments are dropped.
 local function parts_of(text)
@@ -73,17 +123,11 @@ local function parts_of(text)
       from = at
     else
       local name = text:match('^\\begin%s*{([%a*]+)}', p)
-      local mark_at, mark = text:match('^\\verb%*?()([^%a%s])', p)
-      if not mark then
-        mark_at = text:match('^\\lstinline%f[%A]%s*%b[]()', p) or text:match('^\\lstinline%f[%A]()', p)
-        mark = mark_at and text:match('^([^%a%s%[{])', mark_at)
-      end
       local stop
       if name and VERBATIM[name] then
         _, stop = text:find('\\end{' .. name .. '}', p, true)
-      elseif mark then
-        local opening = text:find(mark, mark_at, true)
-        stop = opening and text:find(mark, opening + 1, true)
+      else
+        stop = inline_end(text, p)
       end
       if stop then
         tex(p - 1)
@@ -148,9 +192,11 @@ local function join(parts)
   return joined
 end
 
-local function text_of(parts)
+local function text_of(parts, transform)
   local text = {}
-  for i, part in ipairs(parts) do text[i] = part.tex or part.verbatim end
+  for i, part in ipairs(parts) do
+    text[i] = part.tex or (transform and transform(part.verbatim) or part.verbatim)
+  end
   return table.concat(text)
 end
 
@@ -863,7 +909,7 @@ local function read_project(whole, options)
     pandoc.mediabag.insert('drawing-' .. i .. '.png', 'image/png', picture)
   end
 
-  local text = text_of(parts)
+  local text = text_of(parts, for_pandoc)
   local doc = pandoc.read(text, 'latex', options)
   if doc.meta.bibliography and not doc.meta.csl then
     doc.meta.csl = reference_style(text)

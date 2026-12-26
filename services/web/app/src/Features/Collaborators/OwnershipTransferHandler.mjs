@@ -250,7 +250,8 @@ async function _transferOwnership(projectId, previousOwnerId, newOwnerId) {
   // Remove new owner from collaborators list
   await CollaboratorsHandler.promises.removeUserFromProject(
     projectId,
-    newOwnerId
+    newOwnerId,
+    { allowOwner: true }
   )
 }
 

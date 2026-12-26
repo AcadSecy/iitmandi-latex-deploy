@@ -215,6 +215,32 @@ describe('RestoreManager', function () {
       })
     )
 
+    const lockQueues = new Map()
+    const runWithLock = async (namespace, id, runner) => {
+      const key = `${namespace}:${id}`
+      const prev = lockQueues.get(key) || Promise.resolve()
+      let release
+      const next = new Promise(resolve => {
+        release = resolve
+      })
+      lockQueues.set(key, next)
+      await prev
+      try {
+        return await runner()
+      } finally {
+        release()
+        if (lockQueues.get(key) === next) {
+          lockQueues.delete(key)
+        }
+      }
+    }
+    vi.doMock('../../../../app/src/infrastructure/LockManager.mjs', () => ({
+      default: (ctx.LockManager = {
+        promises: { runWithLock },
+        withTimeout: sinon.stub().returns({ promises: { runWithLock } }),
+      }),
+    }))
+
     vi.doMock(
       '../../../../modules/storage-quota/app/src/StorageQuota.mjs',
       () => ({
@@ -654,6 +680,148 @@ describe('RestoreManager', function () {
           ).to.be.rejectedWith(Errors.NotFoundError)
           expect(ctx.RestoreManager.promises._findOrCreateFolder).not.to.have
             .been.called
+        })
+      })
+
+      describe('when preparing the restored file fails', function () {
+        it('keeps the existing binary file if downloading the snapshot fails', async function (ctx) {
+          ctx.ProjectLocator.promises.findElementByPath = sinon
+            .stub()
+            .resolves({ type: 'file', element: { _id: 'existing-file-id' } })
+          ctx.EditorController.promises.deleteEntity = sinon.stub().resolves()
+          ctx.RestoreManager.promises._writeSnapshotFileToDisk = sinon
+            .stub()
+            .rejects(new Error('history unavailable'))
+
+          await expect(
+            ctx.RestoreManager.promises.revertFile(
+              ctx.user_id,
+              ctx.project_id,
+              ctx.version,
+              'foo.png'
+            )
+          ).to.be.rejectedWith('history unavailable')
+          expect(ctx.EditorController.promises.deleteEntity).not.to.have.been
+            .called
+        })
+
+        it('keeps the existing doc if loading comment thread data fails', async function (ctx) {
+          ctx.ProjectLocator.promises.findElementByPath = sinon
+            .stub()
+            .resolves({ type: 'doc', element: { _id: 'existing-doc-id' } })
+          ctx.EditorController.promises.deleteEntity = sinon.stub().resolves()
+          ctx.ChatApiHandler.promises.generateThreadData = sinon
+            .stub()
+            .rejects(new Error('chat unavailable'))
+
+          await expect(
+            ctx.RestoreManager.promises.revertFile(
+              ctx.user_id,
+              ctx.project_id,
+              ctx.version,
+              ctx.pathname
+            )
+          ).to.be.rejectedWith('chat unavailable')
+          expect(ctx.EditorController.promises.deleteEntity).not.to.have.been
+            .called
+        })
+
+        it('keeps the existing doc if duplicating comment threads fails', async function (ctx) {
+          ctx.ProjectLocator.promises.findElementByPath = sinon
+            .stub()
+            .resolves({ type: 'doc', element: { _id: 'existing-doc-id' } })
+          ctx.EditorController.promises.deleteEntity = sinon.stub().resolves()
+          ctx.DocstoreManager.promises.getCommentThreadIds = sinon
+            .stub()
+            .resolves({ 'other-doc': [ctx.comments[0].op.t] })
+          ctx.ChatApiHandler.promises.duplicateCommentThreads = sinon
+            .stub()
+            .rejects(new Error('chat duplicate failed'))
+
+          await expect(
+            ctx.RestoreManager.promises.revertFile(
+              ctx.user_id,
+              ctx.project_id,
+              ctx.version,
+              ctx.pathname
+            )
+          ).to.be.rejectedWith('chat duplicate failed')
+          expect(ctx.EditorController.promises.deleteEntity).not.to.have.been
+            .called
+        })
+
+        it('keeps the existing doc if resolving a comment thread fails', async function (ctx) {
+          ctx.ProjectLocator.promises.findElementByPath = sinon
+            .stub()
+            .resolves({ type: 'doc', element: { _id: 'existing-doc-id' } })
+          ctx.EditorController.promises.deleteEntity = sinon.stub().resolves()
+          ctx.DocstoreManager.promises.getCommentThreadIds = sinon
+            .stub()
+            .resolves({})
+          const comment = {
+            ...ctx.comments[0],
+            op: { ...ctx.comments[0].op, resolved: true },
+          }
+          ctx.getDocUpdaterCompatibleRanges.returns({
+            changes: ctx.tracked_changes,
+            comments: [comment],
+          })
+          ctx.ChatApiHandler.promises.generateThreadData = sinon
+            .stub()
+            .resolves({ [comment.op.t]: { messages: [] } })
+          ctx.ChatApiHandler.promises.resolveThread = sinon
+            .stub()
+            .rejects(new Error('resolve failed'))
+
+          await expect(
+            ctx.RestoreManager.promises.revertFile(
+              ctx.user_id,
+              ctx.project_id,
+              ctx.version,
+              ctx.pathname
+            )
+          ).to.be.rejectedWith('resolve failed')
+          expect(ctx.EditorController.promises.deleteEntity).not.to.have.been
+            .called
+        })
+
+        it('reverts a Hindi file inside a Hindi folder', async function (ctx) {
+          const hindiPath = 'अध्याय/मुख्य.tex'
+          ctx.HistoryManager.promises.getContentAtVersion = sinon
+            .stub()
+            .resolves({
+              files: {
+                [hindiPath]: {
+                  hash: 'abcdef1234567890abcdef1234567890abcdef12',
+                  stringLength: 10,
+                },
+              },
+              timestamp: new Date().toISOString(),
+            })
+          ctx.ProjectLocator.promises.findElementByPath = sinon
+            .stub()
+            .resolves(null)
+          ctx.ChatApiHandler.promises.generateThreadData = sinon
+            .stub()
+            .resolves({})
+
+          await ctx.RestoreManager.promises.revertFile(
+            ctx.user_id,
+            ctx.project_id,
+            ctx.version,
+            hindiPath
+          )
+          expect(
+            ctx.RestoreManager.promises._findOrCreateFolder
+          ).to.have.been.calledWith(ctx.project_id, 'अध्याय', ctx.user_id)
+          expect(
+            ctx.EditorController.promises.addDocWithRanges
+          ).to.have.been.calledWith(
+            ctx.project_id,
+            ctx.folder_id,
+            'मुख्य.tex',
+            ['foo', 'bar', 'baz']
+          )
         })
       })
 
@@ -1704,6 +1872,699 @@ describe('RestoreManager', function () {
         ctx.StorageQuotaController.projectWouldExceed.calledOnceWithExactly(
           ctx.project_id,
           256
+        )
+      ).to.equal(true)
+    })
+
+    it('checks quota inside the lock and releases reserved space without deleting when preparing fails', async function (ctx) {
+      let lockHeld = false
+      const wrapped = {
+        promises: {
+          runWithLock: async (_ns, _id, runner) => {
+            lockHeld = true
+            try {
+              return await runner()
+            } finally {
+              lockHeld = false
+            }
+          },
+        },
+      }
+      vi.resetModules()
+      vi.doMock('../../../../app/src/infrastructure/LockManager.mjs', () => ({
+        default: {
+          promises: wrapped.promises,
+          withTimeout: sinon.stub().returns(wrapped),
+        },
+      }))
+      const RestoreManager = (await import(modulePath)).default
+
+      let quotaCheckedWhileLocked = false
+      ctx.StorageQuotaController.isEnabled.returns(true)
+      ctx.StorageQuotaController.projectWouldExceed = sinon
+        .stub()
+        .callsFake(async () => {
+          quotaCheckedWhileLocked = lockHeld
+          return false
+        })
+      ctx.StorageQuotaController.releaseProjectUsage = sinon.stub().resolves()
+      ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
+        overleaf: { history: { id: 7, rangesSupportEnabled: true } },
+      })
+      ctx.ProjectLocator.promises.findElementByPath = sinon
+        .stub()
+        .resolves({ type: 'doc', element: { _id: 'doc-1' } })
+      ctx.DocstoreManager.promises.getDoc = sinon
+        .stub()
+        .resolves({ lines: ['a'] })
+      ctx.EditorController.promises.deleteEntity = sinon.stub().resolves()
+      ctx.ChatApiHandler.promises.generateThreadData = sinon
+        .stub()
+        .rejects(new Error('chat unavailable'))
+
+      await expect(
+        RestoreManager.promises.revertFile(
+          ctx.user_id,
+          ctx.project_id,
+          ctx.version,
+          'main.tex'
+        )
+      ).to.be.rejectedWith('chat unavailable')
+
+      expect(quotaCheckedWhileLocked).to.equal(true)
+      expect(ctx.EditorController.promises.deleteEntity.called).to.equal(false)
+      expect(
+        ctx.StorageQuotaController.releaseProjectUsage.calledOnceWithExactly(
+          ctx.project_id,
+          10
+        )
+      ).to.equal(true)
+    })
+
+    it('checks quota inside the lock for restoreFileFromV2 and releases space on failure', async function (ctx) {
+      let lockHeld = false
+      const wrapped = {
+        promises: {
+          runWithLock: async (_ns, _id, runner) => {
+            lockHeld = true
+            try {
+              return await runner()
+            } finally {
+              lockHeld = false
+            }
+          },
+        },
+      }
+      const fsMock = {
+        promises: {
+          lstat: sinon.stub().resolves({ size: 1024 }),
+          unlink: sinon.stub().resolves(),
+        },
+      }
+      vi.resetModules()
+      vi.doMock('node:fs', () => ({ default: fsMock }))
+      vi.doMock('../../../../app/src/infrastructure/LockManager.mjs', () => ({
+        default: {
+          promises: wrapped.promises,
+          withTimeout: sinon.stub().returns(wrapped),
+        },
+      }))
+      const RestoreManager = (await import(modulePath)).default
+
+      let quotaCheckedWhileLocked = false
+      ctx.StorageQuotaController.isEnabled.returns(true)
+      ctx.StorageQuotaController.projectWouldExceed = sinon
+        .stub()
+        .callsFake(async () => {
+          quotaCheckedWhileLocked = lockHeld
+          return false
+        })
+      ctx.StorageQuotaController.releaseProjectUsage = sinon.stub().resolves()
+      RestoreManager.promises._writeFileVersionToDisk = sinon
+        .stub()
+        .resolves('/tmp/file.bin')
+      RestoreManager.promises._findOrCreateFolder = sinon
+        .stub()
+        .rejects(new Error('folder failed'))
+
+      await expect(
+        RestoreManager.promises.restoreFileFromV2(
+          ctx.user_id,
+          ctx.project_id,
+          ctx.version,
+          'file.bin'
+        )
+      ).to.be.rejectedWith('folder failed')
+
+      expect(quotaCheckedWhileLocked).to.equal(true)
+      expect(
+        ctx.StorageQuotaController.releaseProjectUsage.calledOnceWithExactly(
+          ctx.project_id,
+          1024
+        )
+      ).to.equal(true)
+      expect(
+        fsMock.promises.unlink.calledOnceWithExactly('/tmp/file.bin')
+      ).to.equal(true)
+      vi.doUnmock('node:fs')
+    })
+
+    it('checks quota inside the lock for revertProject and releases space on failure', async function (ctx) {
+      let lockHeld = false
+      const wrapped = {
+        promises: {
+          runWithLock: async (_ns, _id, runner) => {
+            lockHeld = true
+            try {
+              return await runner()
+            } finally {
+              lockHeld = false
+            }
+          },
+        },
+      }
+      vi.resetModules()
+      vi.doMock('../../../../app/src/infrastructure/LockManager.mjs', () => ({
+        default: {
+          promises: wrapped.promises,
+          withTimeout: sinon.stub().returns(wrapped),
+        },
+      }))
+      const RestoreManager = (await import(modulePath)).default
+
+      let quotaCheckedWhileLocked = false
+      ctx.StorageQuotaController.isEnabled.returns(true)
+      ctx.StorageQuotaController.projectWouldExceed = sinon
+        .stub()
+        .callsFake(async () => {
+          quotaCheckedWhileLocked = lockHeld
+          return false
+        })
+      ctx.StorageQuotaController.releaseProjectUsage = sinon.stub().resolves()
+      ctx.StorageQuota.getProjectBytes.resolves(10)
+      ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
+        overleaf: { history: { id: 7, rangesSupportEnabled: true } },
+      })
+      RestoreManager.promises._revertSingleFile = sinon
+        .stub()
+        .rejects(new Error('revert failed'))
+
+      await expect(
+        RestoreManager.promises.revertProject(
+          ctx.user_id,
+          ctx.project_id,
+          ctx.version
+        )
+      ).to.be.rejectedWith('revert failed')
+
+      expect(quotaCheckedWhileLocked).to.equal(true)
+      expect(
+        ctx.StorageQuotaController.releaseProjectUsage.calledOnceWithExactly(
+          ctx.project_id,
+          60
+        )
+      ).to.equal(true)
+    })
+
+    it('does not release space when revertFile is refused for exceeding quota', async function (ctx) {
+      ctx.StorageQuotaController.isEnabled.returns(true)
+      ctx.StorageQuotaController.projectWouldExceed.resolves(true)
+      ctx.StorageQuotaController.releaseProjectUsage = sinon.stub().resolves()
+      ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
+        overleaf: { history: { id: 7, rangesSupportEnabled: true } },
+      })
+      ctx.ProjectLocator.promises.findElementByPath = sinon
+        .stub()
+        .resolves({ type: 'doc', element: { _id: 'doc-1' } })
+      ctx.DocstoreManager.promises.getDoc = sinon
+        .stub()
+        .resolves({ lines: ['a'] })
+      ctx.EditorController.promises.deleteEntity = sinon.stub()
+
+      await expect(
+        ctx.RestoreManager.promises.revertFile(
+          ctx.user_id,
+          ctx.project_id,
+          ctx.version,
+          'main.tex'
+        )
+      ).to.be.rejectedWith(Errors.StorageQuotaExceededError)
+      expect(ctx.EditorController.promises.deleteEntity.called).to.equal(false)
+      expect(ctx.StorageQuotaController.releaseProjectUsage.called).to.equal(
+        false
+      )
+    })
+  })
+
+  describe('when two restores run at once on the same project', function () {
+    it('serializes concurrent revertProject calls', async function (ctx) {
+      ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
+        overleaf: { history: { rangesSupportEnabled: true } },
+      })
+      ctx.ProjectEntityHandler.promises.getAllEntities = sinon
+        .stub()
+        .resolves({ docs: [], files: [] })
+      ctx.HistoryManager.promises.getContentAtVersion = sinon.stub().resolves({
+        files: {
+          'main.tex': {
+            hash: 'abcdef1234567890abcdef1234567890abcdef12',
+            stringLength: 10,
+          },
+        },
+        timestamp: new Date().toISOString(),
+      })
+      let active = 0
+      let maxActive = 0
+      ctx.RestoreManager.promises._revertSingleFile = sinon
+        .stub()
+        .callsFake(async () => {
+          active += 1
+          maxActive = Math.max(maxActive, active)
+          await new Promise(resolve => setTimeout(resolve, 20))
+          active -= 1
+          return { _id: 'mock-doc-id', type: 'doc' }
+        })
+
+      await Promise.all([
+        ctx.RestoreManager.promises.revertProject(
+          ctx.user_id,
+          ctx.project_id,
+          1
+        ),
+        ctx.RestoreManager.promises.revertProject(
+          ctx.user_id,
+          ctx.project_id,
+          2
+        ),
+      ])
+
+      expect(maxActive).to.equal(1)
+    })
+
+    it('serializes revertFile with revertProject and releases the lock on error', async function (ctx) {
+      ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
+        overleaf: { history: { rangesSupportEnabled: true } },
+      })
+      ctx.ProjectEntityHandler.promises.getAllEntities = sinon
+        .stub()
+        .resolves({ docs: [], files: [] })
+      ctx.HistoryManager.promises.getContentAtVersion = sinon.stub().resolves({
+        files: {
+          'main.tex': {
+            hash: 'abcdef1234567890abcdef1234567890abcdef12',
+            stringLength: 10,
+          },
+        },
+        timestamp: new Date().toISOString(),
+      })
+      let active = 0
+      let maxActive = 0
+      ctx.RestoreManager.promises._revertSingleFile = sinon
+        .stub()
+        .callsFake(async (_u, _p, version) => {
+          active += 1
+          maxActive = Math.max(maxActive, active)
+          await new Promise(resolve => setTimeout(resolve, 20))
+          active -= 1
+          if (version === 1) {
+            throw new Error('boom')
+          }
+          return { _id: 'mock-doc-id', type: 'doc' }
+        })
+
+      const [first, second] = await Promise.allSettled([
+        ctx.RestoreManager.promises.revertProject(
+          ctx.user_id,
+          ctx.project_id,
+          1
+        ),
+        ctx.RestoreManager.promises.revertFile(
+          ctx.user_id,
+          ctx.project_id,
+          2,
+          'main.tex'
+        ),
+      ])
+
+      expect(maxActive).to.equal(1)
+      expect(first.status).to.equal('rejected')
+      expect(second.status).to.equal('fulfilled')
+    })
+
+    it('does not block restores on different projects', async function (ctx) {
+      ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
+        overleaf: { history: { rangesSupportEnabled: true } },
+      })
+      ctx.ProjectEntityHandler.promises.getAllEntities = sinon
+        .stub()
+        .resolves({ docs: [], files: [] })
+      ctx.HistoryManager.promises.getContentAtVersion = sinon.stub().resolves({
+        files: {
+          'main.tex': {
+            hash: 'abcdef1234567890abcdef1234567890abcdef12',
+            stringLength: 10,
+          },
+        },
+        timestamp: new Date().toISOString(),
+      })
+      let active = 0
+      let maxActive = 0
+      ctx.RestoreManager.promises._revertSingleFile = sinon
+        .stub()
+        .callsFake(async () => {
+          active += 1
+          maxActive = Math.max(maxActive, active)
+          await new Promise(resolve => setTimeout(resolve, 30))
+          active -= 1
+          return { _id: 'mock-doc-id', type: 'doc' }
+        })
+
+      await Promise.all([
+        ctx.RestoreManager.promises.revertProject(ctx.user_id, 'proj-a', 1),
+        ctx.RestoreManager.promises.revertProject(ctx.user_id, 'proj-b', 1),
+      ])
+
+      expect(maxActive).to.equal(2)
+    })
+
+    it('serializes restoreFileFromV2 with revertProject on the same project', async function (ctx) {
+      ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
+        overleaf: { history: { rangesSupportEnabled: true } },
+      })
+      ctx.ProjectEntityHandler.promises.getAllEntities = sinon
+        .stub()
+        .resolves({ docs: [], files: [] })
+      ctx.HistoryManager.promises.getContentAtVersion = sinon.stub().resolves({
+        files: {
+          'main.tex': {
+            hash: 'abcdef1234567890abcdef1234567890abcdef12',
+            stringLength: 10,
+          },
+        },
+        timestamp: new Date().toISOString(),
+      })
+      ctx.RestoreManager.promises._writeFileVersionToDisk = sinon
+        .stub()
+        .resolves('/tmp/mock-file')
+      let active = 0
+      let maxActive = 0
+      ctx.RestoreManager.promises._revertSingleFile = sinon
+        .stub()
+        .callsFake(async () => {
+          active += 1
+          maxActive = Math.max(maxActive, active)
+          await new Promise(resolve => setTimeout(resolve, 20))
+          active -= 1
+          return { _id: 'mock-doc-id', type: 'doc' }
+        })
+      ctx.RestoreManager.promises._findOrCreateFolder = sinon
+        .stub()
+        .callsFake(async () => {
+          active += 1
+          maxActive = Math.max(maxActive, active)
+          await new Promise(resolve => setTimeout(resolve, 20))
+          active -= 1
+          return ctx.folder_id
+        })
+      ctx.RestoreManager.promises._addEntityWithUniqueName = sinon
+        .stub()
+        .resolves({ _id: 'mock-restored-id', type: 'doc' })
+
+      await Promise.all([
+        ctx.RestoreManager.promises.revertProject(
+          ctx.user_id,
+          ctx.project_id,
+          1
+        ),
+        ctx.RestoreManager.promises.restoreFileFromV2(
+          ctx.user_id,
+          ctx.project_id,
+          1,
+          'main.tex'
+        ),
+      ])
+
+      expect(maxActive).to.equal(1)
+    })
+
+    it('keeps a 300-file revertProject serialized with a concurrent revertFile', async function (ctx) {
+      const files = {}
+      for (let i = 0; i < 300; i++) {
+        files[`dir/file-${i}.tex`] = {
+          hash: 'abcdef1234567890abcdef1234567890abcdef12',
+          stringLength: 10,
+        }
+      }
+      ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
+        overleaf: { history: { rangesSupportEnabled: true } },
+      })
+      ctx.ProjectEntityHandler.promises.getAllEntities = sinon
+        .stub()
+        .resolves({ docs: [], files: [] })
+      ctx.HistoryManager.promises.getContentAtVersion = sinon.stub().resolves({
+        files,
+        timestamp: new Date().toISOString(),
+      })
+      let active = 0
+      let maxActive = 0
+      let projectCount = 0
+      ctx.RestoreManager.promises._revertSingleFile = sinon
+        .stub()
+        .callsFake(async (_u, _p, version) => {
+          active += 1
+          maxActive = Math.max(maxActive, active)
+          if (version === 1) projectCount += 1
+          await Promise.resolve()
+          active -= 1
+          return { _id: `doc-${projectCount}`, type: 'doc' }
+        })
+
+      await Promise.all([
+        ctx.RestoreManager.promises.revertProject(
+          ctx.user_id,
+          ctx.project_id,
+          1
+        ),
+        ctx.RestoreManager.promises.revertFile(
+          ctx.user_id,
+          ctx.project_id,
+          2,
+          'dir/file-0.tex'
+        ),
+      ])
+
+      expect(projectCount).to.equal(300)
+      expect(maxActive).to.equal(1)
+    })
+
+    it('does not duplicate a doc own comments while duplicating comments shared with another doc', async function (ctx) {
+      ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
+        overleaf: { history: { id: 7, rangesSupportEnabled: true } },
+      })
+      ctx.ProjectLocator.promises.findElementByPath = sinon
+        .stub()
+        .resolves({ type: 'doc', element: { _id: 'existing-doc-id' } })
+      ctx.DocstoreManager.promises.getCommentThreadIds = sinon.stub().resolves({
+        'existing-doc-id': ['own-thread'],
+        'other-doc-id': ['shared-thread'],
+      })
+      ctx.getDocUpdaterCompatibleRanges.returns({
+        changes: [],
+        comments: [
+          { id: 'own-thread', op: { t: 'own-thread', c: '' } },
+          { id: 'shared-thread', op: { t: 'shared-thread', c: '' } },
+        ],
+      })
+      ctx.ChatApiHandler.promises.duplicateCommentThreads = sinon
+        .stub()
+        .resolves({
+          newThreads: { 'shared-thread': { duplicateId: 'dup-thread' } },
+        })
+      ctx.ChatApiHandler.promises.generateThreadData = sinon
+        .stub()
+        .resolves({ 'own-thread': {}, 'dup-thread': {} })
+      ctx.ChatManager.promises.injectUserInfoIntoThreads = sinon
+        .stub()
+        .resolves()
+      ctx.EditorRealTimeController.emitToRoom = sinon.stub()
+      ctx.EditorController.promises.deleteEntity = sinon.stub().resolves()
+      ctx.RestoreManager.promises._findOrCreateFolder = sinon
+        .stub()
+        .resolves('folder-1')
+      ctx.EditorController.promises.addDocWithRanges = sinon
+        .stub()
+        .resolves({ _id: 'new-doc-id' })
+
+      await ctx.RestoreManager.promises.revertFile(
+        ctx.user_id,
+        ctx.project_id,
+        ctx.version,
+        'main.tex'
+      )
+
+      expect(
+        ctx.ChatApiHandler.promises.duplicateCommentThreads
+      ).to.have.been.calledOnceWithExactly(ctx.project_id, ['shared-thread'])
+    })
+
+    it('rejects a folder path before quota checks or deletion', async function (ctx) {
+      ctx.StorageQuotaController.isEnabled.returns(true)
+      ctx.StorageQuotaController.projectWouldExceed = sinon.stub()
+      ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
+        overleaf: { history: { id: 7, rangesSupportEnabled: true } },
+      })
+      ctx.ProjectLocator.promises.findElementByPath = sinon
+        .stub()
+        .resolves({ type: 'folder', element: { _id: 'folder-1' } })
+      ctx.RestoreManager.promises._findOrCreateFolder = sinon.stub()
+      ctx.EditorController.promises.deleteEntity = sinon.stub()
+
+      await expect(
+        ctx.RestoreManager.promises.revertFile(
+          ctx.user_id,
+          ctx.project_id,
+          ctx.version,
+          'some-folder'
+        )
+      ).to.be.rejectedWith('unexpected file type')
+      expect(ctx.RestoreManager.promises._findOrCreateFolder.called).to.equal(
+        false
+      )
+      expect(ctx.StorageQuotaController.projectWouldExceed.called).to.equal(
+        false
+      )
+      expect(ctx.EditorController.promises.deleteEntity.called).to.equal(false)
+    })
+
+    it('unlinks temp file and skips release when restoreFileFromV2 times out waiting for lock', async function (ctx) {
+      const fsMock = {
+        promises: {
+          lstat: sinon.stub().resolves({ size: 512 }),
+          unlink: sinon.stub().resolves(),
+        },
+      }
+      const timeoutLock = {
+        promises: {
+          runWithLock: sinon.stub().rejects(new Error('Timeout')),
+        },
+      }
+      vi.resetModules()
+      vi.doMock('node:fs', () => ({ default: fsMock }))
+      vi.doMock('../../../../app/src/infrastructure/LockManager.mjs', () => ({
+        default: {
+          promises: timeoutLock.promises,
+          withTimeout: sinon.stub().returns(timeoutLock),
+        },
+      }))
+      const RestoreManager = (await import(modulePath)).default
+      ctx.StorageQuotaController.isEnabled.returns(true)
+      ctx.StorageQuotaController.releaseProjectUsage = sinon.stub().resolves()
+      RestoreManager.promises._writeFileVersionToDisk = sinon
+        .stub()
+        .resolves('/tmp/timed-out.bin')
+
+      await expect(
+        RestoreManager.promises.restoreFileFromV2(
+          ctx.user_id,
+          ctx.project_id,
+          ctx.version,
+          'अध्याय/चित्र.png'
+        )
+      ).to.be.rejectedWith('Timeout')
+      expect(
+        fsMock.promises.unlink.calledOnceWithExactly('/tmp/timed-out.bin')
+      ).to.equal(true)
+      expect(ctx.StorageQuotaController.releaseProjectUsage.called).to.equal(
+        false
+      )
+      vi.doUnmock('node:fs')
+    })
+
+    it('handles an empty 0-byte restoreFileFromV2 and releases nothing on failure', async function (ctx) {
+      const fsMock = {
+        promises: {
+          lstat: sinon.stub().resolves({ size: 0 }),
+          unlink: sinon.stub().resolves(),
+        },
+      }
+      vi.resetModules()
+      vi.doMock('node:fs', () => ({ default: fsMock }))
+      const RestoreManager = (await import(modulePath)).default
+      ctx.StorageQuotaController.isEnabled.returns(true)
+      ctx.StorageQuotaController.projectWouldExceed.resolves(false)
+      ctx.StorageQuotaController.releaseProjectUsage = sinon.stub().resolves()
+      RestoreManager.promises._writeFileVersionToDisk = sinon
+        .stub()
+        .resolves('/tmp/empty.tex')
+      RestoreManager.promises._findOrCreateFolder = sinon
+        .stub()
+        .rejects(new Error('boom'))
+
+      await expect(
+        RestoreManager.promises.restoreFileFromV2(
+          ctx.user_id,
+          ctx.project_id,
+          ctx.version,
+          'empty.tex'
+        )
+      ).to.be.rejectedWith('boom')
+      expect(
+        ctx.StorageQuotaController.projectWouldExceed.calledOnceWithExactly(
+          ctx.project_id,
+          0
+        )
+      ).to.equal(true)
+      expect(ctx.StorageQuotaController.releaseProjectUsage.called).to.equal(
+        false
+      )
+      expect(
+        fsMock.promises.unlink.calledOnceWithExactly('/tmp/empty.tex')
+      ).to.equal(true)
+      vi.doUnmock('node:fs')
+    })
+
+    it('reverts a deeply nested Hindi path and releases binary delta without deleting on download failure', async function (ctx) {
+      const longHindiPath = 'अध्याय/'.repeat(10) + 'चित्र.png'
+      ctx.StorageQuotaController.isEnabled.returns(true)
+      ctx.StorageQuotaController.projectWouldExceed.resolves(false)
+      ctx.StorageQuotaController.releaseProjectUsage = sinon.stub().resolves()
+      ctx.HistoryManager.promises.getBlobStats = sinon
+        .stub()
+        .callsFake(async (_id, hashes) => ({
+          totalBytes: hashes[0] === 'new-hash' ? 900 : 300,
+        }))
+      ctx.HistoryManager.promises.getContentAtVersion = sinon.stub().resolves({
+        files: { [longHindiPath]: { hash: 'new-hash', stringLength: 0 } },
+        timestamp: new Date().toISOString(),
+      })
+      ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
+        overleaf: { history: { id: 7, rangesSupportEnabled: true } },
+        rootFolder: [
+          {
+            fileRefs: [{ _id: 'f1', name: 'चित्र.png', hash: 'old-hash' }],
+            folders: [],
+          },
+        ],
+      })
+      ctx.ProjectLocator.promises.findElementByPath = sinon.stub().resolves({
+        type: 'file',
+        element: { _id: 'f1', hash: 'old-hash' },
+      })
+      ctx.EditorController.promises.deleteEntity = sinon.stub()
+      ctx.RestoreManager.promises._writeSnapshotFileToDisk = sinon
+        .stub()
+        .rejects(new Error('blob gone'))
+      const Snapshot = (await import('overleaf-editor-core')).Snapshot
+      Snapshot.fromRaw.callsFake(() => ({
+        getFile: () => ({
+          isEditable: () => false,
+          getHash: () => 'new-hash',
+          getMetadata: () => undefined,
+          getContent: () => null,
+        }),
+        getFilePathnames: () => [longHindiPath],
+        getTimestamp: () => new Date(),
+      }))
+
+      await expect(
+        ctx.RestoreManager.promises.revertFile(
+          ctx.user_id,
+          ctx.project_id,
+          ctx.version,
+          longHindiPath
+        )
+      ).to.be.rejectedWith('blob gone')
+      expect(
+        ctx.StorageQuotaController.projectWouldExceed.calledOnceWithExactly(
+          ctx.project_id,
+          600
+        )
+      ).to.equal(true)
+      expect(ctx.EditorController.promises.deleteEntity.called).to.equal(false)
+      expect(
+        ctx.StorageQuotaController.releaseProjectUsage.calledOnceWithExactly(
+          ctx.project_id,
+          600
         )
       ).to.equal(true)
     })

@@ -627,6 +627,9 @@ export default WebsocketController = {
 
   _assertClientCanApplyShareJsUpdate(client, docId, update, callback) {
     if (WebsocketController._isShareJsCommentUpdate(update)) {
+      if (client.ol_context.is_restricted_user) {
+        return callback(new NotAuthorizedError())
+      }
       return AuthorizationManager.assertClientCanViewProjectAndDoc(
         client,
         docId,
@@ -648,8 +651,11 @@ export default WebsocketController = {
   },
 
   _isShareJsCommentUpdate(update) {
+    if (!Array.isArray(update.op)) {
+      return false
+    }
     for (const op of update.op) {
-      if (!op.c) {
+      if (!op || typeof op !== 'object' || !op.c || 'i' in op || 'd' in op) {
         return false
       }
     }
@@ -662,6 +668,9 @@ export default WebsocketController = {
 
   _assertClientCanApplyHistoryUpdate(client, docId, update, callback) {
     if (WebsocketController._isHistoryOTCommentUpdate(update)) {
+      if (client.ol_context.is_restricted_user) {
+        return callback(new NotAuthorizedError())
+      }
       return AuthorizationManager.assertClientCanViewProjectAndDoc(
         client,
         docId,
@@ -683,6 +692,9 @@ export default WebsocketController = {
   },
 
   _isHistoryOTCommentUpdate(update) {
+    if (!Array.isArray(update.op)) {
+      return false
+    }
     for (const op of update.op) {
       if (!WebsocketController._isHistoryOTAddCommentOperation(op)) {
         return false
@@ -692,12 +704,29 @@ export default WebsocketController = {
   },
 
   _isHistoryOTAddCommentOperation(op) {
-    return typeof op === 'object' && 'commentId' in op && 'ranges' in op
+    return (
+      op !== null &&
+      typeof op === 'object' &&
+      'commentId' in op &&
+      'ranges' in op &&
+      Array.isArray(op.ranges) &&
+      !('textOperation' in op) &&
+      !('deleteComment' in op) &&
+      !('noOp' in op)
+    )
   },
 
   _isHistoryOTTrackedChangesUpdate(update) {
+    if (!Array.isArray(update.op)) {
+      return false
+    }
     for (const op of update.op) {
-      if (!('textOperation' in op)) {
+      if (
+        op === null ||
+        typeof op !== 'object' ||
+        !('textOperation' in op) ||
+        !Array.isArray(op.textOperation)
+      ) {
         return false
       }
       for (const scanOp of op.textOperation) {
@@ -706,15 +735,19 @@ export default WebsocketController = {
           continue
         }
         // Plain insertions
-        if (typeof scanOp !== 'object') {
+        if (scanOp === null || typeof scanOp !== 'object') {
           return false
         }
         // Tracked insertions
-        if ('i' in scanOp && 'tracking' in scanOp) {
+        if ('i' in scanOp && scanOp.tracking?.type === 'insert') {
           continue
         }
-        // Tracked ranges (we don't accepting by clearing tracking)
-        if ('r' in scanOp && scanOp.tracking?.type !== 'none') {
+        // Tracked ranges (we don't allow untyped retains or accepting by clearing tracking)
+        if (
+          'r' in scanOp &&
+          (scanOp.tracking?.type === 'insert' ||
+            scanOp.tracking?.type === 'delete')
+        ) {
           continue
         }
 

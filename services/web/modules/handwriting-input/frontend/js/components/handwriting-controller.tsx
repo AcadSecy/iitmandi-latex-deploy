@@ -103,6 +103,11 @@ function draw(canvas: HTMLCanvasElement, strokes: Stroke[]) {
   }
 }
 
+function appendPoint(stroke: Stroke, point: { x: number; y: number }) {
+  const last = stroke[stroke.length - 1]
+  if (!last || last.x !== point.x || last.y !== point.y) stroke.push(point)
+}
+
 function HandwritingCanvas({
   strokes,
   onStrokeEnd,
@@ -138,9 +143,26 @@ function HandwritingCanvas({
     return () => observer.disconnect()
   }, [redraw])
 
-  const pointAt = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect()
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top }
+  const pointAt = (
+    canvas: HTMLCanvasElement,
+    sample: { clientX: number; clientY: number }
+  ) => {
+    const rect = canvas.getBoundingClientRect()
+    return { x: sample.clientX - rect.left, y: sample.clientY - rect.top }
+  }
+
+  const finishStroke = (
+    event: React.PointerEvent<HTMLCanvasElement>,
+    includePoint: boolean
+  ) => {
+    if (!pointer.isActive(event)) return
+    const stroke = current.current
+    if (stroke) {
+      if (includePoint) appendPoint(stroke, pointAt(event.currentTarget, event))
+      onStrokeEnd(stroke)
+    }
+    current.current = null
+    pointer.end(event)
   }
 
   return (
@@ -161,26 +183,29 @@ function HandwritingCanvas({
         borderRadius: 4,
       }}
       onPointerDown={event => {
-        event.preventDefault()
         if (!pointer.start(event)) return
-        current.current = [pointAt(event)]
+        event.preventDefault()
+        current.current = [pointAt(event.currentTarget, event)]
         redraw(current.current)
       }}
       onPointerMove={event => {
-        if (!current.current || !pointer.isActive(event)) return
-        current.current.push(pointAt(event))
-        redraw(current.current)
+        const stroke = current.current
+        if (!stroke || !pointer.isActive(event)) return
+        const coalesced = event.nativeEvent.getCoalescedEvents?.() || []
+        const samples = coalesced.length ? coalesced : [event]
+        for (const sample of samples) {
+          appendPoint(stroke, pointAt(event.currentTarget, sample))
+        }
+        redraw(stroke)
       }}
-      onPointerUp={event => {
-        if (!pointer.isActive(event)) return
-        if (current.current) onStrokeEnd(current.current)
-        current.current = null
-      }}
+      onPointerUp={event => finishStroke(event, true)}
       onPointerCancel={event => {
         if (!pointer.isActive(event)) return
         current.current = null
+        pointer.end(event)
         redraw()
       }}
+      onLostPointerCapture={event => finishStroke(event, false)}
     />
   )
 }
@@ -264,6 +289,7 @@ function HandwritingController() {
   const [show, setShow] = useState(false)
   const [mode, setMode] = useState<'write' | 'photo'>('write')
   const [strokes, setStrokes] = useState<Stroke[]>([])
+  const strokesRef = useRef<Stroke[]>([])
   const [reading, setReading] = useState<Recognition | null>(null)
   const [latex, setLatex] = useState('')
   const [status, setStatus] = useState<Status>('idle')
@@ -308,6 +334,7 @@ function HandwritingController() {
   }
 
   const updateStrokes = (next: Stroke[]) => {
+    strokesRef.current = next
     setStrokes(next)
     inkChanged(next)
   }
@@ -419,13 +446,15 @@ function HandwritingController() {
           <>
             <HandwritingCanvas
               strokes={strokes}
-              onStrokeEnd={stroke => updateStrokes([...strokes, stroke])}
+              onStrokeEnd={stroke =>
+                updateStrokes([...strokesRef.current, stroke])
+              }
             />
             <div className="d-flex gap-2 my-2">
               <OLButton
                 variant="secondary"
                 disabled={strokes.length === 0}
-                onClick={() => updateStrokes(strokes.slice(0, -1))}
+                onClick={() => updateStrokes(strokesRef.current.slice(0, -1))}
               >
                 {t('undo')}
               </OLButton>

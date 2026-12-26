@@ -159,6 +159,10 @@ describe('CollaboratorsInviteController', function () {
       grantSessionTokenAccess: sinon.stub(),
     }
 
+    ctx.Features = {
+      hasFeature: sinon.stub().returns(true),
+    }
+
     ctx.SplitTestHandler = {
       promises: {
         getAssignment: sinon.stub().resolves({ variant: 'default' }),
@@ -280,6 +284,10 @@ describe('CollaboratorsInviteController', function () {
         default: ctx.TokenAccessHandler,
       })
     )
+
+    vi.doMock('../../../../app/src/infrastructure/Features.mjs', () => ({
+      default: ctx.Features,
+    }))
 
     ctx.CollaboratorsInviteController = (await import(MODULE_PATH)).default
 
@@ -781,6 +789,42 @@ describe('CollaboratorsInviteController', function () {
         expect(ctx.res.json.mock.calls[0][0]).to.deep.equal({
           errorReason: 'invalid_email',
         })
+      })
+
+      it('rejects empty, whitespace, and very long email addresses with invalid_email', async function (ctx) {
+        for (const badEmail of ['', '   ', `${'a'.repeat(250)}@example.com`]) {
+          ctx.res.json.mockClear()
+          ctx.res.status.mockClear()
+          ctx.req.body.email = badEmail
+          await ctx.CollaboratorsInviteController.inviteToProject(
+            ctx.req,
+            ctx.res,
+            ctx.next
+          )
+          expect(ctx.res.status).toHaveBeenCalledWith(400)
+          expect(ctx.res.json).toHaveBeenLastCalledWith({
+            errorReason: 'invalid_email',
+          })
+        }
+      })
+
+      it('accepts an email with a Hindi local part', async function (ctx) {
+        ctx.res.json.mockClear()
+        ctx.req.body.email = 'नाम@example.com'
+        ctx.req.body.privileges = 'readOnly'
+        await ctx.CollaboratorsInviteController.inviteToProject(
+          ctx.req,
+          ctx.res,
+          ctx.next
+        )
+        expect(
+          ctx.CollaboratorsInviteHandler.promises.inviteToProject
+        ).to.have.been.calledWith(
+          ctx.projectId,
+          ctx.currentUser,
+          'नाम@example.com',
+          'readOnly'
+        )
       })
 
       it('should not have called canAddXEditCollaborators', function (ctx) {
@@ -1947,6 +1991,132 @@ describe('CollaboratorsInviteController', function () {
           { invites: true, members: true }
         )
       })
+
+      it('does not upgrade from a reusable link when share links may only give view access', async function (ctx) {
+        ctx.settings.shareLinksCanEdit = false
+        await ctx.accept('readOnly', 'named', 'readAndWrite', true)
+        expect(ctx.CollaboratorsInviteHandler.promises.upgradeUserPrivileges).to
+          .not.have.been.called
+        expect(ctx.CollaboratorsInviteHandler.promises.acceptInvite).to.not.have
+          .been.called
+        expect(ctx.res.redirect).toHaveBeenLastCalledWith(
+          `/project/${ctx.projectId}`
+        )
+      })
+    })
+
+    describe('when share links may only give view access for a reusable link', function () {
+      it('adds a non-member as readOnly instead of readAndWrite', async function (ctx) {
+        ctx.settings.shareLinksCanEdit = false
+        Object.assign(ctx.invite, {
+          reusable: true,
+          privileges: 'readAndWrite',
+        })
+        await new Promise((resolve, reject) => {
+          ctx.res.callback = () => resolve()
+          ctx.CollaboratorsInviteController.acceptInvite(
+            ctx.req,
+            ctx.res,
+            reject
+          )
+        })
+        expect(
+          ctx.CollaboratorsInviteHandler.promises.acceptInvite
+        ).to.have.been.calledWith(
+          sinon.match({ _id: ctx.invite._id, privileges: 'readOnly' }),
+          ctx.projectId,
+          ctx.currentUser
+        )
+      })
+
+      it('uses toObject on a mongoose-like reusable invite document and preserves fields', async function (ctx) {
+        ctx.settings.shareLinksCanEdit = false
+        const doc = {
+          _id: ctx.invite._id,
+          reusable: true,
+          privileges: 'review',
+          sendingUserId: ctx.invite.sendingUserId,
+          email: ctx.invite.email,
+          toObject: () => ({
+            _id: ctx.invite._id,
+            reusable: true,
+            privileges: 'review',
+            sendingUserId: ctx.invite.sendingUserId,
+            email: ctx.invite.email,
+          }),
+        }
+        ctx.CollaboratorsInviteGetter.promises.getInviteByToken.resolves(doc)
+        await new Promise((resolve, reject) => {
+          ctx.res.callback = () => resolve()
+          ctx.CollaboratorsInviteController.acceptInvite(
+            ctx.req,
+            ctx.res,
+            reject
+          )
+        })
+        expect(
+          ctx.CollaboratorsInviteHandler.promises.acceptInvite
+        ).to.have.been.calledWith(
+          sinon.match({
+            _id: ctx.invite._id,
+            reusable: true,
+            privileges: 'readOnly',
+            sendingUserId: ctx.invite.sendingUserId,
+            email: ctx.invite.email,
+          }),
+          ctx.projectId,
+          ctx.currentUser
+        )
+      })
+
+      it('does not cap a single-use edit invite', async function (ctx) {
+        ctx.settings.shareLinksCanEdit = false
+        Object.assign(ctx.invite, {
+          reusable: false,
+          privileges: 'readAndWrite',
+        })
+        await new Promise((resolve, reject) => {
+          ctx.res.callback = () => resolve()
+          ctx.CollaboratorsInviteController.acceptInvite(
+            ctx.req,
+            ctx.res,
+            reject
+          )
+        })
+        expect(
+          ctx.CollaboratorsInviteHandler.promises.acceptInvite
+        ).to.have.been.calledWith(
+          sinon.match({ _id: ctx.invite._id, privileges: 'readAndWrite' }),
+          ctx.projectId,
+          ctx.currentUser
+        )
+      })
+
+      it('does not upgrade from a reusable review link', async function (ctx) {
+        ctx.settings.shareLinksCanEdit = false
+        Object.assign(ctx.invite, {
+          reusable: true,
+          privileges: 'review',
+        })
+        ctx.CollaboratorsGetter.promises.getMemberIdPrivilegeLevel.resolves(
+          'readOnly'
+        )
+        await new Promise((resolve, reject) => {
+          ctx.res.callback = () => resolve()
+          ctx.CollaboratorsInviteController.acceptInvite(
+            ctx.req,
+            ctx.res,
+            reject
+          )
+        })
+        expect(ctx.CollaboratorsInviteHandler.promises.upgradeUserPrivileges).to
+          .not.have.been.called
+        expect(ctx.CollaboratorsInviteHandler.promises.acceptInvite).to.not.have
+          .been.called
+        expect(ctx.res.redirect).toHaveBeenLastCalledWith(
+          `/project/${ctx.projectId}`
+        )
+      })
     })
 
     describe('when the project audit log entry fails', function () {
@@ -2051,6 +2221,39 @@ describe('CollaboratorsInviteController', function () {
       expect(ctx.res.json).toHaveBeenCalledTimes(1)
     })
 
+    it('rejects edit and review sharing links when share links may only give view access', async function (ctx) {
+      ctx.settings.shareLinksCanEdit = false
+      for (const privileges of ['readAndWrite', 'review']) {
+        ctx.req.body = { privileges }
+        ctx.res.statusCode = 200
+        await new Promise(resolve => {
+          ctx.res.callback = () => resolve()
+          ctx.CollaboratorsInviteController.updateSharingLink(ctx.req, ctx.res)
+        })
+        expect(ctx.res.statusCode).to.equal(403)
+        expect(ctx.res.json).toHaveBeenLastCalledWith({
+          errorReason: 'share_links_view_only',
+        })
+      }
+      expect(ctx.CollaboratorsInviteHandler.promises.createSharingLinkInvite).to
+        .not.have.been.called
+      expect(ctx.invite.save).to.not.have.been.called
+    })
+
+    it('still allows readOnly and disabled sharing links when share links may only give view access', async function (ctx) {
+      ctx.settings.shareLinksCanEdit = false
+      for (const privileges of ['readOnly', false]) {
+        ctx.req.body = { privileges }
+        ctx.res.statusCode = 200
+        await new Promise(resolve => {
+          ctx.res.callback = () => resolve()
+          ctx.CollaboratorsInviteController.updateSharingLink(ctx.req, ctx.res)
+        })
+        expect(ctx.res.statusCode).to.equal(200)
+        expect(ctx.invite.privileges).to.equal(privileges)
+      }
+    })
+
     describe('with a subscriptionId', function () {
       beforeEach(function (ctx) {
         ctx.subscriptionId = new ObjectId()
@@ -2152,6 +2355,18 @@ describe('CollaboratorsInviteController', function () {
         })
         expect(ctx.res.redirectedTo).to.equal('/register')
       })
+
+      it('redirects to login when registration-page is disabled', async function (ctx) {
+        ctx.Features.hasFeature.withArgs('registration-page').returns(false)
+        ctx.CollaboratorsInviteGetter.promises.getSharingLinkInvite.resolves(
+          null
+        )
+        await new Promise(resolve => {
+          ctx.res.callback = () => resolve()
+          ctx.CollaboratorsInviteController.viewSharingLink(ctx.req, ctx.res)
+        })
+        expect(ctx.res.redirectedTo).to.equal('/login')
+      })
     })
   })
 
@@ -2181,6 +2396,32 @@ describe('CollaboratorsInviteController', function () {
       expect(ctx.res.json).toHaveBeenCalledWith({
         valid: true,
       })
+    })
+
+    it('redirects an existing viewer for a reusable edit or review link when share links may only give view access', async function (ctx) {
+      ctx.settings.shareLinksCanEdit = false
+      ctx.invite.reusable = true
+      ctx.CollaboratorsGetter.promises.getMemberIdPrivilegeLevel.resolves(
+        'readOnly'
+      )
+      for (const privileges of ['readAndWrite', 'review']) {
+        ctx.invite.privileges = privileges
+        ctx.res.json.mockClear()
+        await new Promise(resolve => {
+          ctx.CollaboratorsInviteGetter.promises.getInviteByToken.resolves(
+            ctx.invite
+          )
+          ctx.res.callback = () => resolve()
+          ctx.CollaboratorsInviteController.validateSharingLink(
+            ctx.req,
+            ctx.res
+          )
+        })
+        expect(ctx.res.json).toHaveBeenCalledWith({
+          valid: true,
+          redirect: true,
+        })
+      }
     })
 
     it('returns valid false when subscription group check fails', async function (ctx) {

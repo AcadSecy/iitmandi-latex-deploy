@@ -18,7 +18,7 @@
 %% Released under the LaTeX Project Public License 1.3c or later.
 
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesClass{iitmandi-thesis}[2026/12/24 v1.1 IIT Mandi thesis and project report]
+\ProvidesClass{iitmandi-thesis}[2026/12/26 v1.2 IIT Mandi thesis and project report]
 
 \newif\if@iitmreport
 \newif\if@iitmcmfont
@@ -43,6 +43,12 @@
 \RequirePackage{setspace}
 \setstretch{1.5}
 
+% Load T1 font encoding only under pdfTeX, before the font packages, so
+% XeLaTeX and LuaLaTeX keep TU encoding for fontspec (e.g. Hindi).
+\RequirePackage{iftex}
+\ifPDFTeX
+  \RequirePackage[T1]{fontenc}
+\fi
 % amsmath and amsthm must come before newtxmath.
 \RequirePackage{amsmath}
 \RequirePackage{amsthm}
@@ -65,7 +71,6 @@
   \@namedef{ver@amssymb.sty}{2013/01/14 v3.01 (provided by newtxmath)}
   \@namedef{ver@amsfonts.sty}{2013/01/14 v3.01 (provided by newtxmath)}
 \fi
-\RequirePackage[T1]{fontenc}
 \RequirePackage{graphicx}
 \RequirePackage{xcolor}
 \RequirePackage[nottoc]{tocbibind}
@@ -181,7 +186,7 @@
       {\normalsize\bfseries\@submitted\par}
     \end{center}
   \end{titlepage}%
-  \setcounter{page}{1}%
+  \if@twoside\thispagestyle{empty}\null\newpage\fi%
 }
 
 %% ---------------------------------------------------------------- signature blocks
@@ -205,6 +210,7 @@
 %% Scholar's (or students') declaration.
 \newcommand{\makedeclaration}{%
   \chapter*{Declaration}
+  \phantomsection
   \addcontentsline{toc}{chapter}{Declaration}
   \noindent \@declarant\ hereby declare that the
   \if@iitmreport project report\else thesis\fi\ entitled
@@ -229,6 +235,7 @@
 %% Supervisor's certificate.
 \newcommand{\makecertificate}{%
   \chapter*{Certificate}
+  \phantomsection
   \addcontentsline{toc}{chapter}{Certificate}
   \noindent This is to certify that the
   \if@iitmreport project report\else thesis\fi\ entitled
@@ -257,7 +264,7 @@
 
 %% ---------------------------------------------------------------- front matter pages
 \newenvironment{frontchapter}[1]
-  {\chapter*{#1}\addcontentsline{toc}{chapter}{#1}}
+  {\chapter*{#1}\phantomsection\addcontentsline{toc}{chapter}{#1}}
   {\clearpage}
 
 \renewenvironment{abstract}

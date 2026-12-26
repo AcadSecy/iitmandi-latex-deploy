@@ -604,10 +604,17 @@ async function _enrichLabels(labels) {
   )
 
   // For backwards compatibility, and for anonymously created labels in SP
-  // expect missing user_id fields
+  // expect missing, null, or empty user_id fields
   uniqueUsers.delete(undefined)
+  uniqueUsers.delete(null)
+  uniqueUsers.delete('')
 
   if (!uniqueUsers.size) {
+    labels.forEach(
+      /** @param {any} label */ label => {
+        label.user_display_name = _displayNameForUser(null)
+      }
+    )
     return labels
   }
 
@@ -644,7 +651,7 @@ function _displayNameForUser(user) {
     .join(' ')
     .trim()
   if (name === '') {
-    name = user.email.split('@')[0]
+    name = typeof user.email === 'string' ? user.email.split('@')[0].trim() : ''
   }
   if (!name) {
     return '?'
@@ -899,7 +906,7 @@ const getChangesSchema = z.object({
 async function getChanges(req, res, next) {
   const { params, query } = parseReq(req, getChangesSchema)
   const projectId = params.project_id
-  let since = query.since
+  let since = query.since ?? 0
   // TODO: Transition flag; remove after a while
   const paginated = query.paginated
 
@@ -922,8 +929,8 @@ async function getChanges(req, res, next) {
         changes = response
         hasMore = false
       } else {
-        changes = response.changes
-        hasMore = response.hasMore
+        changes = Array.isArray(response?.changes) ? response.changes : []
+        hasMore = Boolean(response?.hasMore) && changes.length > 0
         since += changes.length
       }
       allChanges.push(...changes)

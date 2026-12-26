@@ -47,35 +47,56 @@ export default function SymbolPaletteDraw({ handleSelect }) {
     ]
   }
 
+  const appendPoint = (stroke, point) => {
+    const last = stroke[stroke.length - 1]
+    if (!last || point[0] !== last[0] || point[1] !== last[1]) {
+      stroke.push(point)
+    }
+  }
+
   const handlePointerDown = event => {
-    if (event.button !== 0 || pointerRef.current !== null) return
+    if (event.button !== 0) return
+    const prev = pointerRef.current
+    const held = prev !== null && event.currentTarget.hasPointerCapture(prev.id)
+    if (held && prev.id === event.pointerId) return
+    const takeover =
+      held && event.pointerType === 'pen' && prev.type === 'touch'
+    if (held && !takeover) return
     event.preventDefault()
-    generationRef.current++
-    pointerRef.current = event.pointerId
-    strokesRef.current.push([pointFromEvent(event)])
+    // Capture before updating refs so a NotFoundError cannot wedge the pad.
     event.currentTarget.setPointerCapture(event.pointerId)
+    pointerRef.current = { id: event.pointerId, type: event.pointerType }
+    if (takeover) {
+      strokesRef.current.pop()
+      if (event.currentTarget.hasPointerCapture(prev.id)) {
+        event.currentTarget.releasePointerCapture(prev.id)
+      }
+    }
+    generationRef.current++
+    strokesRef.current.push([pointFromEvent(event)])
     setHasStrokes(true)
     repaint()
   }
 
   const handlePointerMove = event => {
-    if (event.pointerId !== pointerRef.current) return
+    if (!pointerRef.current || event.pointerId !== pointerRef.current.id) return
     const events = event.nativeEvent.getCoalescedEvents?.() || []
     const stroke = strokesRef.current[strokesRef.current.length - 1]
     for (const sample of events.length ? events : [event]) {
-      stroke.push(pointFromEvent(sample))
+      appendPoint(stroke, pointFromEvent(sample))
     }
     repaint()
   }
 
   const finishStroke = event => {
-    if (event.pointerId !== pointerRef.current) return
+    if (!pointerRef.current || event.pointerId !== pointerRef.current.id) return
     if (event.type === 'pointerup') {
       // A quick stroke may end before the browser delivers a pointermove.
       const stroke = strokesRef.current[strokesRef.current.length - 1]
-      const point = pointFromEvent(event)
-      const last = stroke[stroke.length - 1]
-      if (point[0] !== last[0] || point[1] !== last[1]) stroke.push(point)
+      appendPoint(stroke, pointFromEvent(event))
+    } else if (event.type === 'pointercancel') {
+      strokesRef.current.pop()
+      generationRef.current++
     }
     // Losing capture ends drawing, but must not erase the user's existing ink.
     pointerRef.current = null

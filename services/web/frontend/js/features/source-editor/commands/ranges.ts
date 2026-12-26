@@ -220,15 +220,18 @@ const skipParentNodeTypes = [
   'CloseBrace',
 ]
 
+const hasBlankLine = (text: string) => /\n[ \t]*\n/.test(text)
+
 function getParentNode(
   position: number | SyntaxNode,
   state: EditorState,
   assoc: 0 | 1 | -1 = 1
 ): SyntaxNode | undefined {
-  const tree = ensureSyntaxTree(state, 1000)
   let node: SyntaxNode | undefined | null
   if (typeof position === 'number') {
-    node = tree?.resolveInner(position, assoc)?.parent
+    const upto = Math.min(position + 1, state.doc.length)
+    const tree = ensureSyntaxTree(state, upto, 100) ?? syntaxTree(state)
+    node = tree.resolveInner(position, assoc)?.parent
 
     const ancestorAtEndPos = lastAncestorAtEndPosition(node, position)
     if (ancestorAtEndPos?.parent) {
@@ -312,7 +315,9 @@ function adjustRangeIfNeeded(
   // 3. \textbf<{test}>
   // 4. <\textbf{test}>
   // 4. \textbf<>{test}
-  const tree = syntaxTree(state)
+  const tree =
+    ensureSyntaxTree(state, Math.min(range.to + 1, state.doc.length), 100) ??
+    syntaxTree(state)
   if (tree.length < range.to) {
     return range
   }
@@ -468,9 +473,34 @@ export function toggleRanges(command: FormattingCommand) {
               range.to === view.state.doc.length ? -1 : 1
             )
 
-        const tree = ensureSyntaxTree(view.state, 1000)
-        const nodeAtFrom = tree?.resolveInner(range.from, 1)
-        const nodeAtTo = tree?.resolveInner(range.to, -1)
+        const lineFrom = view.state.doc.lineAt(range.from).from
+        const lineEnd = view.state.doc.lineAt(range.to).to
+        const tree =
+          ensureSyntaxTree(
+            view.state,
+            Math.min(lineEnd + 1, view.state.doc.length),
+            100
+          ) ?? syntaxTree(view.state)
+        let touchesComment = false
+        tree.iterate({
+          from: lineFrom,
+          to: range.to,
+          enter(node) {
+            if (
+              node.type.is('Comment') &&
+              node.from >= lineFrom &&
+              node.from < range.to
+            ) {
+              touchesComment = true
+              return false
+            }
+          },
+        })
+        if (touchesComment) {
+          return { range }
+        }
+        const nodeAtFrom = tree.resolveInner(range.from, 1)
+        const nodeAtTo = tree.resolveInner(range.to, -1)
         const isSingleNodeSelected = nodeAtFrom === nodeAtTo
 
         if (
@@ -513,6 +543,9 @@ export function toggleRanges(command: FormattingCommand) {
                 ancestorAtStartOfRange.from,
                 ancestorAtEndOfRange.to
               )
+              if (hasBlankLine(actualContent)) {
+                return { range }
+              }
               const firstCommandArgument = view.state.sliceDoc(
                 ancestorStartArgumentNode.from,
                 ancestorStartArgumentNode.to
@@ -566,6 +599,9 @@ export function toggleRanges(command: FormattingCommand) {
               range.from,
               ancestorAtEndOfRange.to
             )
+            if (hasBlankLine(actualContent)) {
+              return { range }
+            }
             validateReplacement(
               `${contentUpToCommand}${command}{${commandContent}}`,
               actualContent
@@ -611,6 +647,9 @@ export function toggleRanges(command: FormattingCommand) {
               ancestorAtStartOfRange.from,
               range.to
             )
+            if (hasBlankLine(actualContent)) {
+              return { range }
+            }
             validateReplacement(
               `${command}{${commandContent}}${contentAfterCommand}`,
               actualContent
@@ -635,7 +674,7 @@ export function toggleRanges(command: FormattingCommand) {
         const ancestor = ancestorAtStartOfRange
 
         // Bail out in case 2
-        if (content.includes('\n\n')) {
+        if (hasBlankLine(content)) {
           // TODO: signal error to the user
           return { range }
         }

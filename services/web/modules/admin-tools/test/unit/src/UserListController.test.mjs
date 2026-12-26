@@ -47,6 +47,7 @@ describe('UserListController', function () {
     ctx.user = { email: 'old@example.com', save: sinon.stub().resolves() }
     ctx.User = {
       findById: () => ({ exec: async () => ctx.user }),
+      countDocuments: sinon.stub().resolves(1),
       updateOne: sinon.stub().returns({ exec: async () => {} }),
     }
     ctx.Registration = { promises: { registerNewUser: sinon.stub() } }
@@ -82,7 +83,7 @@ describe('UserListController', function () {
     })
     mock('Features/Errors/HttpErrorHandler', { default: ctx.HttpErrorHandler })
     mock('Features/Authentication/SessionManager', {
-      default: { getLoggedInUserId: () => 'admin-1' },
+      default: { getLoggedInUserId: () => '507f1f77bcf86cd799439011' },
     })
 
     ctx.Controller = (await import(modulePath)).default
@@ -171,5 +172,117 @@ describe('UserListController', function () {
     expect(JSON.parse(ctx.res.body).user.email).to.equal(
       'new.person@example.com'
     )
+  })
+
+  it('refuses to delete your own account before transferring projects', async function (ctx) {
+    ctx.req.params = { userId: '507f1f77bcf86cd799439011' }
+    ctx.req.body = { toUserId: NEW_OWNER_ID }
+    await ctx.Controller.deleteUser(ctx.req, ctx.res, ctx.next)
+    sinon.assert.calledOnceWithExactly(
+      ctx.HttpErrorHandler.unprocessableEntity,
+      ctx.req,
+      ctx.res,
+      'cannot_delete_own_account'
+    )
+    sinon.assert.notCalled(ctx.Transfer.promises.transferAllProjectsToUser)
+    sinon.assert.notCalled(ctx.UserDeleter.promises.deleteUser)
+  })
+
+  it('refuses to delete your own account when userId differs only by hex case', async function (ctx) {
+    ctx.req.params = { userId: '507F1F77BCF86CD799439011' }
+    ctx.req.body = { toUserId: NEW_OWNER_ID }
+    await ctx.Controller.deleteUser(ctx.req, ctx.res, ctx.next)
+    sinon.assert.calledOnceWithExactly(
+      ctx.HttpErrorHandler.unprocessableEntity,
+      ctx.req,
+      ctx.res,
+      'cannot_delete_own_account'
+    )
+    sinon.assert.notCalled(ctx.Transfer.promises.transferAllProjectsToUser)
+    sinon.assert.notCalled(ctx.UserDeleter.promises.deleteUser)
+  })
+
+  it('refuses to delete the last active admin before transferring projects', async function (ctx) {
+    ctx.user = { _id: USER_ID, isAdmin: true, suspended: false }
+    ctx.User.countDocuments.resolves(0)
+    ctx.req.body = { toUserId: NEW_OWNER_ID }
+    await ctx.Controller.deleteUser(ctx.req, ctx.res, ctx.next)
+    sinon.assert.calledOnceWithExactly(
+      ctx.HttpErrorHandler.unprocessableEntity,
+      ctx.req,
+      ctx.res,
+      'cannot_delete_last_admin'
+    )
+    sinon.assert.notCalled(ctx.Transfer.promises.transferAllProjectsToUser)
+    sinon.assert.notCalled(ctx.UserDeleter.promises.deleteUser)
+  })
+
+  it('allows deleting a suspended admin even when no other active admins exist', async function (ctx) {
+    ctx.user = { _id: USER_ID, isAdmin: true, suspended: true }
+    ctx.User.countDocuments.resolves(0)
+    ctx.req.body = {}
+    await ctx.Controller.deleteUser(ctx.req, ctx.res, ctx.next)
+    sinon.assert.notCalled(ctx.User.countDocuments)
+    sinon.assert.calledOnce(ctx.UserDeleter.promises.deleteUser)
+    expect(JSON.parse(ctx.res.body)).to.deep.equal({ deletedAt: 'today' })
+  })
+
+  it('does not query admin count when deleting a non-admin', async function (ctx) {
+    ctx.user = { _id: USER_ID, isAdmin: false, suspended: false }
+    ctx.req.body = {}
+    await ctx.Controller.deleteUser(ctx.req, ctx.res, ctx.next)
+    sinon.assert.notCalled(ctx.User.countDocuments)
+    sinon.assert.calledOnce(ctx.UserDeleter.promises.deleteUser)
+  })
+
+  it('returns 422 when deleting an invalid user id', async function (ctx) {
+    ctx.User.findById = () => ({
+      exec: async () => {
+        throw new Error('Cast to ObjectId failed')
+      },
+    })
+    ctx.req.params = { userId: 'not-an-id' }
+    ctx.req.body = {}
+    await ctx.Controller.deleteUser(ctx.req, ctx.res, ctx.next)
+    sinon.assert.calledOnce(ctx.HttpErrorHandler.unprocessableEntity)
+    sinon.assert.notCalled(ctx.UserDeleter.promises.deleteUser)
+  })
+
+  it('allows editing a newly created account right away', async function (ctx) {
+    ctx.Registration.promises.registerNewUser.resolves({
+      _id: new ObjectId(),
+      id: 'new-user',
+      email: 'new.person@example.com',
+      first_name: 'आशा',
+      last_name: 'देवी',
+    })
+    ctx.req.body = { email: 'new.person@example.com', isExternal: false }
+    await ctx.Controller.registerNewUser(ctx.req, ctx.res, ctx.next)
+    const { user } = JSON.parse(ctx.res.body)
+    expect(user.firstName).to.equal('आशा')
+    expect(user.lastName).to.equal('देवी')
+    expect(user.authMethods).to.deep.equal(['local'])
+    expect(user.allowUpdateDetails).to.equal(true)
+    expect(user.allowUpdateIsAdmin).to.equal(true)
+    expect(user.suspended).to.equal(false)
+    expect(user.loginCount).to.equal(0)
+  })
+
+  it('allows editing a newly created external account right away', async function (ctx) {
+    ctx.Registration.promises.registerNewUser.resolves({
+      _id: new ObjectId(),
+      id: 'ext-user',
+      email: 'ext.person@example.com',
+      first_name: 'New',
+      last_name: 'External',
+    })
+    ctx.req.body = { email: 'ext.person@example.com', isExternal: true }
+    await ctx.Controller.registerNewUser(ctx.req, ctx.res, ctx.next)
+    const { user } = JSON.parse(ctx.res.body)
+    expect(user.authMethods).to.deep.equal([])
+    expect(user.allowUpdateDetails).to.equal(true)
+    expect(user.allowUpdateIsAdmin).to.equal(true)
+    expect(user.suspended).to.equal(false)
+    expect(user.loginCount).to.equal(0)
   })
 })

@@ -29,6 +29,9 @@ async function getEditInviteCount(projectId) {
 }
 
 async function getInviteByToken(projectId, tokenString) {
+  if (typeof tokenString !== 'string' || tokenString === '') {
+    return null
+  }
   logger.debug({ projectId }, 'fetching invite by token')
   const invite = await ProjectInvite.findOne({
     projectId,
@@ -59,6 +62,9 @@ async function getSharingLinkInvite(projectId) {
 }
 
 async function getUsableAnonymousSharingLinkInvite(projectId, tokenString) {
+  if (typeof tokenString !== 'string' || tokenString === '') {
+    return null
+  }
   const invite = await ProjectInvite.findOne({
     projectId,
     reusable: true,

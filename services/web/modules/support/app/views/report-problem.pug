@@ -13,7 +13,7 @@ mixin messageField
 			maxlength=maxMessageLength
 			aria-describedby=sendsMail ? false : 'report-message-help'
 			required
-		)
+		)= draft ? draft.message : undefined
 		if !sendsMail
 			.form-text#report-message-help Up to #{maxMessageLength} characters, fewer in Hindi. If your text ends in "..." in the email, add the rest there.
 
@@ -21,7 +21,7 @@ mixin pageField
 	if details.page
 		input(type='hidden' name='page' value=page)
 		.form-check.mb-4
-			input.form-check-input#include-page(type='checkbox' name='include_page' value='1' checked)
+			input.form-check-input#include-page(type='checkbox' name='include_page' value='1' checked=draft ? draft.includePage : true)
 			label.form-check-label.text-break(for='include-page') Include a link to the page I was on: #{details.page}
 
 mixin whatElseIsSent
@@ -43,9 +43,14 @@ block content
 							method='POST'
 							action='/report-problem'
 						)
-							div(data-ol-not-sent)
+							div(data-ol-not-sent hidden=sent)
 								p Write to the people who run #{settings.appName}. Your message goes to them by email.
-								+formMessagesNewStyle
+								if errorMessage
+									.form-messages-bottom-margin(data-ol-form-messages-new-style='' role='alert')
+										.notification.notification-type-error
+											.notification-content.text-left(aria-live='assertive') #{errorMessage}
+								else
+									+formMessagesNewStyle
 								input(name='_csrf' type='hidden' value=csrfToken)
 								+messageField
 								if reporter
@@ -57,13 +62,14 @@ block content
 											name='email'
 											type='email'
 											autocomplete='email'
+											value=draft ? draft.email : false
 											required
 										)
 								+pageField
 								button.btn.btn-primary(type='submit' data-ol-disabled-inflight)
 									span(data-ol-inflight='idle') Send
 									span(hidden data-ol-inflight='pending') Sending…
-							div(hidden data-ol-sent)
+							div(hidden=!sent data-ol-sent)
 								.notification.notification-type-success(role='status')
 									.notification-content-and-cta
 										.notification-content
@@ -78,6 +84,9 @@ block content
 						+whatElseIsSent
 					else if email
 						p Write it here. The button opens your email app with everything filled in, so you only have to press send.
+						if errorMessage
+							.notification.notification-type-error.mb-3(role='alert')
+								.notification-content.text-left(aria-live='assertive') #{errorMessage}
 						form(method='post' action='/report-problem/email')
 							input(name='_csrf' type='hidden' value=csrfToken)
 							+messageField

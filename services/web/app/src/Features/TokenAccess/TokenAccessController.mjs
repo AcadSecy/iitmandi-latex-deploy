@@ -238,10 +238,15 @@ async function checkAndGetProjectOrResponseAction(
       throw new Error('unreachable')
     }
   }
+  const effectiveTokenType =
+    tokenType === TokenAccessHandler.TOKEN_TYPES.READ_AND_WRITE &&
+    Settings.shareLinksCanEdit === false
+      ? TokenAccessHandler.TOKEN_TYPES.READ_ONLY
+      : tokenType
   const userHasPrivilege = await _userAlreadyHasHigherPrivilege(
     userId,
     projectId,
-    tokenType
+    effectiveTokenType
   )
   logger.debug({ userHasPrivilege }, 'checking user privilege')
   if (userHasPrivilege) {
@@ -373,6 +378,26 @@ async function grantTokenAccessReadAndWrite(req, res, next) {
       !(await LimitationsManager.promises.canAcceptEditCollaboratorInvite(
         project._id
       ))
+    const targetPrivilegeLevel = pendingEditor
+      ? PrivilegeLevels.READ_ONLY
+      : PrivilegeLevels.READ_AND_WRITE
+    const isInvitedMember =
+      await CollaboratorsGetter.promises.isUserInvitedMemberOfProject(
+        userId,
+        project._id
+      )
+    if (isInvitedMember) {
+      const currentPrivilegeLevel =
+        await AuthorizationManager.promises.getPrivilegeLevelForProject(
+          userId,
+          project._id
+        )
+      if (!isPrivilegeUpgrade(currentPrivilegeLevel, targetPrivilegeLevel)) {
+        return res.json({
+          redirect: `/project/${project._id}`,
+        })
+      }
+    }
     await ProjectAuditLogHandler.promises.addEntry(
       project._id,
       'accept-via-link-sharing',
@@ -384,24 +409,35 @@ async function grantTokenAccessReadAndWrite(req, res, next) {
       }
     )
     AnalyticsManager.recordEventForSession(req.session, 'project-joined', {
-      role: pendingEditor
-        ? PrivilegeLevels.READ_ONLY
-        : PrivilegeLevels.READ_AND_WRITE,
+      role: targetPrivilegeLevel,
       ownerId: project.owner_ref.toString(),
       source: 'link-sharing',
       mode: pendingEditor ? 'view' : 'edit',
       projectId: project._id.toString(),
       ...(pendingEditor && { pendingEditor: true }),
     })
-    await CollaboratorsHandler.promises.addUserIdToProject(
-      project._id,
-      undefined,
-      userId,
-      pendingEditor
-        ? PrivilegeLevels.READ_ONLY
-        : PrivilegeLevels.READ_AND_WRITE,
-      { pendingEditor }
-    )
+    if (isInvitedMember) {
+      await CollaboratorsHandler.promises.setCollaboratorPrivilegeLevel(
+        project._id,
+        userId,
+        targetPrivilegeLevel,
+        { pendingEditor },
+        { ipAddress: req.ip, initiatorId: userId }
+      )
+      EditorRealTimeController.emitToRoom(
+        project._id,
+        'project:collaboratorAccessLevel:changed',
+        { userId }
+      )
+    } else {
+      await CollaboratorsHandler.promises.addUserIdToProject(
+        project._id,
+        undefined,
+        userId,
+        targetPrivilegeLevel,
+        { pendingEditor }
+      )
+    }
 
     // remove pending invite and notification
     const userEmails = await UserGetter.promises.getUserConfirmedEmails(userId)
@@ -626,6 +662,24 @@ async function moveReadWriteToCollaborators(req, res, next) {
     !(await LimitationsManager.promises.canAcceptEditCollaboratorInvite(
       project._id
     ))
+  if (isInvitedMember) {
+    const currentPrivilegeLevel =
+      await AuthorizationManager.promises.getPrivilegeLevelForProject(
+        userId,
+        projectId
+      )
+    if (
+      currentPrivilegeLevel === PrivilegeLevels.OWNER ||
+      currentPrivilegeLevel === PrivilegeLevels.READ_AND_WRITE ||
+      (pendingEditor && currentPrivilegeLevel === PrivilegeLevels.REVIEW)
+    ) {
+      await TokenAccessHandler.promises.removeReadAndWriteUserFromProject(
+        userId,
+        projectId
+      )
+      return res.sendStatus(204)
+    }
+  }
   await ProjectAuditLogHandler.promises.addEntry(
     projectId,
     'accept-via-link-sharing',
@@ -657,6 +711,11 @@ async function moveReadWriteToCollaborators(req, res, next) {
         : PrivilegeLevels.READ_AND_WRITE,
       { pendingEditor },
       auditInfo
+    )
+    EditorRealTimeController.emitToRoom(
+      projectId,
+      'project:collaboratorAccessLevel:changed',
+      { userId }
     )
   } else {
     // Normal case, not invited, joining via link sharing

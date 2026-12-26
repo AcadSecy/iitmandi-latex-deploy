@@ -30,27 +30,30 @@ import { db, ObjectId } from '../../../../app/src/infrastructure/mongodb.mjs'
 
 const __dirname = Path.dirname(fileURLToPath(import.meta.url))
 
-const externalAuth = process.env.EXTERNAL_AUTH ?
-                     process.env.EXTERNAL_AUTH.split(/\s+/).filter(m => m && m !== 'none') : []
+const externalAuth = process.env.EXTERNAL_AUTH
+  ? process.env.EXTERNAL_AUTH.split(/\s+/).filter(m => m && m !== 'none')
+  : []
 const availableAuthMethods = ['local', ...externalAuth]
 
 const userIsAdminUpdatedOnLogin = Object.fromEntries(
   availableAuthMethods.map(m => [
     m,
-    Boolean(Settings[m]?.attAdmin) && Boolean(Settings[m]?.valAdmin)
+    Boolean(Settings[m]?.attAdmin) && Boolean(Settings[m]?.valAdmin),
   ])
 )
 const userDetailsUpdatedOnLogin = Object.fromEntries(
   availableAuthMethods.map(m => [
     m,
-    Boolean(Settings[m]?.updateUserDetailsOnLogin)
+    Boolean(Settings[m]?.updateUserDetailsOnLogin),
   ])
 )
 
 async function _sendActivationEmail(idString) {
   const user = await User.findById(idString, { email: 1, _id: 0 }).lean()
   if (!user) {
-    throw new OError('User does not exist, cannot send activation email', { userId: idString })
+    throw new OError('User does not exist, cannot send activation email', {
+      userId: idString,
+    })
   }
   const ONE_WEEK = 7 * 24 * 60 * 60 // seconds
   const token = await OneTimeTokenHandler.promises.getNewToken(
@@ -59,9 +62,13 @@ async function _sendActivationEmail(idString) {
     { expiresIn: ONE_WEEK }
   )
   const setNewPasswordUrl = `${Settings.siteUrl}/user/activate?token=${token}&user_id=${idString}`
-  await EmailHandler.promises.sendEmail('registered', { to: user.email, setNewPasswordUrl })
+  await EmailHandler.promises
+    .sendEmail('registered', { to: user.email, setNewPasswordUrl })
     .catch(error => {
-      throw new OError('Failed to send activation email', { error: error.message, email: user.email })
+      throw new OError('Failed to send activation email', {
+        error: error.message,
+        email: user.email,
+      })
     })
   return
 }
@@ -109,14 +116,18 @@ async function manageUsersPage(req, res, next) {
 async function registerNewUser(req, res, next) {
   const { email, isExternal, isAdmin } = req.body
   if (email == null || email === '') {
-    return HttpErrorHandler.unprocessableEntity(req, res, 'Email address is empty')
+    return HttpErrorHandler.unprocessableEntity(
+      req,
+      res,
+      'Email address is empty'
+    )
   }
   delete req.body.isExternal
   req.body.password = crypto.randomBytes(32).toString('hex')
   req.body.analyticsId = crypto.randomUUID()
 
- let user
- let emailIsNotSent = false
+  let user
+  let emailIsNotSent = false
   try {
     user = await UserRegistrationHandler.promises.registerNewUser(req.body)
   } catch (err) {
@@ -124,7 +135,11 @@ async function registerNewUser(req, res, next) {
       return HttpErrorHandler.conflict(req, res, 'email_already_registered')
     }
     if (err.message === 'InvalidEmailError') {
-      return HttpErrorHandler.unprocessableEntity(req, res, 'email_address_is_invalid')
+      return HttpErrorHandler.unprocessableEntity(
+        req,
+        res,
+        'email_address_is_invalid'
+      )
     }
     if (err.message === 'InvalidPasswordError') {
       return HttpErrorHandler.unprocessableEntity(req, res, 'try_again')
@@ -142,10 +157,15 @@ async function registerNewUser(req, res, next) {
       .reverse()
       .join('')
     const update = {
-      $set: { isAdmin, emails: [{ email: user.email, reversedHostname, confirmedAt: new Date() }] },
+      $set: {
+        isAdmin,
+        emails: [
+          { email: user.email, reversedHostname, confirmedAt: new Date() },
+        ],
+      },
     }
     if (isExternal) {
-      update.$unset = { hashedPassword: "" }
+      update.$unset = { hashedPassword: '' }
     }
     await User.updateOne({ _id: user._id }, update).exec()
 
@@ -165,8 +185,28 @@ async function registerNewUser(req, res, next) {
   }
 
   const authMethods = isExternal ? [] : ['local']
+  const allowUpdateDetails =
+    authMethods.length === 0 ||
+    !authMethods.every(m => userDetailsUpdatedOnLogin[m])
+  const allowUpdateIsAdmin =
+    authMethods.length === 0 ||
+    !authMethods.every(m => userIsAdminUpdatedOnLogin[m])
   const { id, first_name, last_name, signUpDate } = user
-  const newUser = { id, email: user.email, firstName: first_name, lastName: last_name, isAdmin, signUpDate, inactive: true, deleted: false, authMethods }
+  const newUser = {
+    id,
+    email: user.email,
+    firstName: first_name,
+    lastName: last_name,
+    isAdmin,
+    loginCount: 0,
+    signUpDate,
+    suspended: false,
+    inactive: true,
+    deleted: false,
+    authMethods,
+    allowUpdateDetails,
+    allowUpdateIsAdmin,
+  }
   res.json({ user: newUser, emailIsNotSent })
 }
 
@@ -176,7 +216,11 @@ async function sendActivationEmail(req, res, next) {
     await _sendActivationEmail(userId)
   } catch (err) {
     logger.warn({ err })
-    return HttpErrorHandler.unprocessableEntity(req, res, 'Error sending activation email. Please check your SMTP configuration.')
+    return HttpErrorHandler.unprocessableEntity(
+      req,
+      res,
+      'Error sending activation email. Please check your SMTP configuration.'
+    )
   }
   res.sendStatus(200)
 }
@@ -186,7 +230,6 @@ async function getUsersJson(req, res) {
   const usersPage = await _getUsers(filters, sort, page)
   res.json(usersPage)
 }
-
 
 async function activateAccountPage(req, res, next) {
   // An 'activation' is actually just a password reset on an account that
@@ -236,7 +279,7 @@ async function _getUsers(
     thirdPartyIdentifiers: 1,
     suspended: 1,
   }
-  const projectionDeleted = {};
+  const projectionDeleted = {}
   for (const key of Object.keys(projection)) {
     projectionDeleted[key] = `$user.${key}`
   }
@@ -266,9 +309,7 @@ function _formatUsers(users) {
   yearAgo.setFullYear(yearAgo.getFullYear() - 1)
 
   for (const user of users) {
-    formattedUsers.push(
-      _formatUserInfo(user, yearAgo)
-    )
+    formattedUsers.push(_formatUserInfo(user, yearAgo))
   }
 
   return formattedUsers
@@ -283,7 +324,10 @@ function _applyFilters(users, filters) {
 
 function _sortAndPaginate(users, sort, page) {
   if (
-    (sort.by && !['lastActive', 'signUpDate', 'email', 'name', 'deletedAt'].includes(sort.by)) ||
+    (sort.by &&
+      !['lastActive', 'signUpDate', 'email', 'name', 'deletedAt'].includes(
+        sort.by
+      )) ||
     (sort.order && !['asc', 'desc'].includes(sort.order))
   ) {
     throw new OError('Invalid sorting criteria', { sort })
@@ -293,18 +337,31 @@ function _sortAndPaginate(users, sort, page) {
   const nameKey = value => (value?.trim() ? value : LAST)
   const sortedUsers =
     sort.by === 'name'
-      ? [...users].sort((a, b) =>
-          nameKey(a.lastName).localeCompare(nameKey(b.lastName), undefined, { sensitivity: 'base' }) ||
-          nameKey(a.firstName).localeCompare(nameKey(b.firstName), undefined, { sensitivity: 'base' }) ||
-          nameKey(a.email).localeCompare(nameKey(b.email), undefined, { sensitivity: 'base' })
+      ? [...users].sort(
+          (a, b) =>
+            nameKey(a.lastName).localeCompare(nameKey(b.lastName), undefined, {
+              sensitivity: 'base',
+            }) ||
+            nameKey(a.firstName).localeCompare(
+              nameKey(b.firstName),
+              undefined,
+              { sensitivity: 'base' }
+            ) ||
+            nameKey(a.email).localeCompare(nameKey(b.email), undefined, {
+              sensitivity: 'base',
+            })
         )
       : _.orderBy(
           users,
-          [u => {
-            const key = sort.by || 'signUpDate'
-            const value = u[key]
-            return typeof value === 'string' ? (value ?? LAST).toLowerCase() : value
-          }],
+          [
+            u => {
+              const key = sort.by || 'signUpDate'
+              const value = u[key]
+              return typeof value === 'string'
+                ? (value ?? LAST).toLowerCase()
+                : value
+            },
+          ],
           [sort.order || 'desc']
         )
   if (sort.by === 'name' && sort.order === 'desc') sortedUsers.reverse()
@@ -313,15 +370,30 @@ function _sortAndPaginate(users, sort, page) {
 
 function _formatUserInfo(user, maxDate) {
   let authMethods = []
-  if (availableAuthMethods.includes('local') && user.hashedPassword) authMethods.push('local')
-  if (availableAuthMethods.includes('saml') && user.samlIdentifiers?.length) authMethods.push('saml')
-  if (availableAuthMethods.includes('oidc') && user.thirdPartyIdentifiers?.length) authMethods.push('oidc')
-// If none of the above, mark as LDAP
-  if (availableAuthMethods.includes('ldap') && authMethods.length === 0 && user.loginCount !== 0) authMethods.push('ldap')
+  if (availableAuthMethods.includes('local') && user.hashedPassword)
+    authMethods.push('local')
+  if (availableAuthMethods.includes('saml') && user.samlIdentifiers?.length)
+    authMethods.push('saml')
+  if (
+    availableAuthMethods.includes('oidc') &&
+    user.thirdPartyIdentifiers?.length
+  )
+    authMethods.push('oidc')
+  // If none of the above, mark as LDAP
+  if (
+    availableAuthMethods.includes('ldap') &&
+    authMethods.length === 0 &&
+    user.loginCount !== 0
+  )
+    authMethods.push('ldap')
 
-// if not all user's authentications methods update a property on login, allow admin to update that property
-  const allowUpdateDetails = authMethods.length === 0 || !authMethods.every(m => userDetailsUpdatedOnLogin[m])
-  const allowUpdateIsAdmin = authMethods.length === 0 || !authMethods.every(m => userIsAdminUpdatedOnLogin[m])
+  // if not all user's authentications methods update a property on login, allow admin to update that property
+  const allowUpdateDetails =
+    authMethods.length === 0 ||
+    !authMethods.every(m => userDetailsUpdatedOnLogin[m])
+  const allowUpdateIsAdmin =
+    authMethods.length === 0 ||
+    !authMethods.every(m => userIsAdminUpdatedOnLogin[m])
 
   return {
     id: user._id.toString(),
@@ -382,12 +454,52 @@ function _hasActiveFilter(filters) {
   )
 }
 
+function _sameId(a, b) {
+  return (
+    a != null &&
+    b != null &&
+    String(a).trim().toLowerCase() === String(b).trim().toLowerCase()
+  )
+}
+
 async function deleteUser(req, res, next) {
   const deleterUserId = SessionManager.getLoggedInUserId(req.session)
   const { userId } = req.params
   const { sendEmail, toUserId } = req.body
 
-  logger.debug({ deleterUserId, userId }, 'admin is trying to delete user account')
+  logger.debug(
+    { deleterUserId, userId },
+    'admin is trying to delete user account'
+  )
+
+  if (_sameId(userId, deleterUserId)) {
+    const message = req.i18n.translate('cannot_delete_own_account')
+    return HttpErrorHandler.unprocessableEntity(req, res, message)
+  }
+
+  let targetUser
+  try {
+    targetUser = await User.findById(userId, {
+      isAdmin: 1,
+      suspended: 1,
+    }).exec()
+  } catch (err) {
+    logger.warn({ deleterUserId, userId }, err.message)
+    const message = 'Something went wrong. Does the account still exist?'
+    return HttpErrorHandler.unprocessableEntity(req, res, message)
+  }
+
+  if (targetUser?.isAdmin && !targetUser.suspended) {
+    const otherAdmins = await User.countDocuments({
+      isAdmin: true,
+      suspended: { $ne: true },
+      _id: { $ne: userId },
+    })
+    if (otherAdmins === 0) {
+      const message = req.i18n.translate('cannot_delete_last_admin')
+      return HttpErrorHandler.unprocessableEntity(req, res, message)
+    }
+  }
 
   let transferredProjects = []
   if (toUserId) {
@@ -409,7 +521,7 @@ async function deleteUser(req, res, next) {
 
   try {
     await UserDeleter.promises.deleteUser(userId, {
-      deleterUser: { '_id': deleterUserId },
+      deleterUser: { _id: deleterUserId },
       ipAddress: req.ip,
       skipEmail: !sendEmail,
     })
@@ -429,7 +541,10 @@ async function deleteUser(req, res, next) {
           }
         )
       } catch (e) {
-        logger.warn({ projectId, toUserId, userId }, 'Failed to transfer the project ownership back: ' + e.message)
+        logger.warn(
+          { projectId, toUserId, userId },
+          'Failed to transfer the project ownership back: ' + e.message
+        )
       }
     }
     const message = 'Something went wrong. Does the account still exist?'
@@ -437,7 +552,8 @@ async function deleteUser(req, res, next) {
   }
 
   const deletedUser = await DeletedUser.findOne(
-    { 'user._id': userId }, { 'deleterData.deletedAt': 1 }
+    { 'user._id': userId },
+    { 'deleterData.deletedAt': 1 }
   ).lean()
 
   res.json({ deletedAt: deletedUser.deleterData.deletedAt })
@@ -447,7 +563,10 @@ async function purgeDeletedUser(req, res, next) {
   const deleterUserId = SessionManager.getLoggedInUserId(req.session)
   const userId = req.params.userId
 
-  logger.debug({ deleterUserId, userId }, 'admin is trying to purge deleted user account')
+  logger.debug(
+    { deleterUserId, userId },
+    'admin is trying to purge deleted user account'
+  )
   try {
     await UserDeleter.promises.expireDeletedUser(userId)
   } catch (err) {
@@ -462,18 +581,26 @@ async function restoreDeletedUser(req, res, next) {
   const restorerId = SessionManager.getLoggedInUserId(req.session)
   const userId = req.params.userId
 
-  logger.debug({ restorerId, userId }, 'admin is trying to restore deleted user')
+  logger.debug(
+    { restorerId, userId },
+    'admin is trying to restore deleted user'
+  )
 
   let userData
   try {
-    const deletedEntry = await DeletedUser.findOne( { "user._id": userId }).lean()
+    const deletedEntry = await DeletedUser.findOne({
+      'user._id': userId,
+    }).lean()
     userData = deletedEntry?.user
     if (!userData) {
       const message = 'Something went wrong. The user is purged?'
       return HttpErrorHandler.unprocessableEntity(req, res, message)
     }
 
-    const exists = await User.findOne({ email: userData.email }, { _id: 1 }).lean()
+    const exists = await User.findOne(
+      { email: userData.email },
+      { _id: 1 }
+    ).lean()
     if (exists) {
       const message = req.i18n.translate('email_already_registered')
       return HttpErrorHandler.conflict(req, res, message)
@@ -481,12 +608,13 @@ async function restoreDeletedUser(req, res, next) {
 
     userData.suspended = false
     await User.create(userData)
-    await DeletedUser.deleteOne({ "user._id": userId })
-
+    await DeletedUser.deleteOne({ 'user._id': userId })
   } catch (err) {
     const message = req.i18n.translate('generic_something_went_wrong')
     return HttpErrorHandler.legacyInternal(
-      req, res, message,
+      req,
+      res,
+      message,
       OError.tag(err, 'problem restoring deleted user', {
         userId,
       })
@@ -494,13 +622,19 @@ async function restoreDeletedUser(req, res, next) {
   }
 
   try {
-    const projects = await DeletedProject.find({ "project.owner_ref": userId }).exec()
+    const projects = await DeletedProject.find({
+      'project.owner_ref': userId,
+    }).exec()
     logger.info(
       { userId, projectCount: projects.length },
       'found user projects to restore'
     )
     await promiseMapWithLimit(5, projects, project =>
-      ProjectDeleter.promises.undeleteProject(project.deleterData.deletedProjectId, { suffix: "" }))
+      ProjectDeleter.promises.undeleteProject(
+        project.deleterData.deletedProjectId,
+        { suffix: '' }
+      )
+    )
   } catch (err) {
     logger.info({ userId }, err.message)
   }
@@ -578,22 +712,46 @@ async function updateUser(req, res, next) {
   }
 
   const suspend = updatesInput.suspended === true
-  if (suspend && userId === actorUserId) {
+  const removeAdmin = updatesInput.isAdmin === false
+  if (suspend && _sameId(userId, actorUserId)) {
     // It would log out the only person who may be able to undo it
     const message = req.i18n.translate('cannot_suspend_own_account')
     return HttpErrorHandler.unprocessableEntity(req, res, message)
   }
+  if (removeAdmin && _sameId(userId, actorUserId)) {
+    const message = req.i18n.translate('cannot_remove_own_admin')
+    return HttpErrorHandler.unprocessableEntity(req, res, message)
+  }
 
-  const projection = Object.fromEntries(Object.keys(updatesInput).map(k => [k, 1]))
+  const projection = Object.fromEntries(
+    Object.keys(updatesInput).map(k => [k, 1])
+  )
+  if (suspend || removeAdmin) {
+    projection.isAdmin = 1
+    projection.suspended = 1
+  }
   const user = await User.findById(userId, projection).exec()
 
   if (!user) {
     throw new OError('problem updating user settings', { userId })
   }
 
+  if ((suspend || removeAdmin) && user.isAdmin && !user.suspended) {
+    const otherAdmins = await User.countDocuments({
+      isAdmin: true,
+      suspended: { $ne: true },
+      _id: { $ne: userId },
+    })
+    if (otherAdmins === 0) {
+      const message = req.i18n.translate('cannot_remove_last_admin')
+      return HttpErrorHandler.unprocessableEntity(req, res, message)
+    }
+  }
+
   let emailIsUpdated = false
   const newEmail = updatesInput.email?.trim().toLowerCase()
-  if (newEmail != null && newEmail !== user.email) { // email is updated
+  if (newEmail != null && newEmail !== user.email) {
+    // email is updated
     if (EmailHelper.parseEmail(newEmail) == null) {
       const message = req.i18n.translate('email_address_is_invalid')
       return HttpErrorHandler.unprocessableEntity(req, res, message)
@@ -610,7 +768,9 @@ async function updateUser(req, res, next) {
       } else {
         const message = req.i18n.translate('problem_changing_email_address')
         return HttpErrorHandler.legacyInternal(
-          req, res, message,
+          req,
+          res,
+          message,
           OError.tag(err, 'problem changing email address', {
             userId,
             newEmail,

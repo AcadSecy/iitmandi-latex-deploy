@@ -8,17 +8,29 @@ block body
 	- const supportEmail = rawAdminEmail && rawAdminEmail.length <= 254 && rawAdminEmail.toLowerCase() !== 'placeholder@example.com' && /^([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/.test(rawAdminEmail) ? rawAdminEmail : null
 	- const supportMailto = supportEmail ? 'mailto:' + encodeURIComponent(supportEmail).replace('%40', '@') : null
 	- const hasReportProblem = Boolean(supportEmail && settings.nav && (settings.nav.left_footer || []).some(link => link.url === '/report-problem'))
+	-
+		let statusPageHost = null
+		let safeStatusPageUrl = null
+		if (settings.statusPageUrl) {
+			try {
+				const parsed = new URL(settings.statusPageUrl)
+				if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+					statusPageHost = parsed.hostname
+					safeStatusPageUrl = parsed.href
+				}
+			} catch {}
+		}
 	body.full-height
 		main#main-content.content.content-alt.full-height
 			.container.full-height
 				.error-container.full-height
 					.error-details
 						h1.error-status Something went wrong, sorry.
-						if settings.statusPageUrl
+						if statusPageHost
 							p.error-description Our staff are probably looking into this, but if it continues, please check our status page at
 								|
 								|
-								a(href=settings.statusPageUrl target='_blank') #{new URL(settings.statusPageUrl).hostname}
+								a(href=safeStatusPageUrl target='_blank' rel='noopener noreferrer') #{statusPageHost}
 								if supportEmail
 									|
 									| or contact us at

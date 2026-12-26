@@ -202,7 +202,17 @@ export function maskLiteralText(text: string): string {
         const close = text.indexOf(text[end], end + 1)
         const lineEnd = text.indexOf('\n', end)
         if (close !== -1 && (lineEnd === -1 || close < lineEnd)) {
-          mask(end + 1, close)
+          if (text[end] === '%') {
+            // Stop tokenisers from treating the % delimiter as a comment
+            result +=
+              text.slice(copied, end) +
+              '|' +
+              letters(text.slice(end + 1, close)) +
+              '|'
+            copied = close + 1
+          } else {
+            mask(end + 1, close)
+          }
           TOKEN.lastIndex = close + 1
         }
       }
@@ -232,5 +242,14 @@ export function maskLiteralText(text: string): string {
  * >{$}c<{$}, replaced by letters: each is alone in its braces.
  */
 export function maskColumnMaths(text: string): string {
-  return text.replace(/([<>]\{[^{}$\n]*)\$([^{}$\n]*\})/g, '$1x$2')
+  return text.replace(
+    /([<>]\{[^{}$\n]*)(\$)([^{}$\n]*\})/g,
+    (match, before: string, _dollar: string, after: string) => {
+      let backslashes = 0
+      for (let i = before.length - 1; i >= 0 && before[i] === '\\'; i--) {
+        backslashes++
+      }
+      return backslashes % 2 === 1 ? match : `${before}x${after}`
+    }
+  )
 }

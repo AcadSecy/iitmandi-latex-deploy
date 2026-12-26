@@ -56,7 +56,10 @@ async function removeUserFromProject(req, res, next) {
   const projectId = params.Project_id
   const userId = params.user_id
   const sessionUserId = SessionManager.getLoggedInUserId(req.session)
-  await _removeUserIdFromProject(projectId, userId)
+  const removed = await _removeUserIdFromProject(projectId, userId)
+  if (!removed) {
+    return res.sendStatus(204)
+  }
   EditorRealTimeController.emitToRoom(projectId, 'project:membership:changed', {
     members: true,
   })
@@ -92,7 +95,10 @@ async function removeSelfFromProject(req, res, next) {
   })
   const projectId = params.Project_id
   const userId = SessionManager.getLoggedInUserId(req.session)
-  await _removeUserIdFromProject(projectId, userId)
+  const removed = await _removeUserIdFromProject(projectId, userId)
+  if (!removed) {
+    return HttpErrorHandler.forbidden(req, res)
+  }
   EditorRealTimeController.emitToRoom(projectId, 'project:membership:changed', {
     members: true,
   })
@@ -617,13 +623,20 @@ async function _notifyOwnerOfAccessRequest(
 }
 
 async function _removeUserIdFromProject(projectId, userId) {
-  await CollaboratorsHandler.promises.removeUserFromProject(projectId, userId)
+  const result = await CollaboratorsHandler.promises.removeUserFromProject(
+    projectId,
+    userId
+  )
+  if (result?.modifiedCount === 0) {
+    return false
+  }
   EditorRealTimeController.emitToRoom(
     projectId,
     'userRemovedFromProject',
     userId
   )
   await TagsHandler.promises.removeProjectFromAllTags(userId, projectId)
+  return true
 }
 
 const getShareTokensSchema = z.object({

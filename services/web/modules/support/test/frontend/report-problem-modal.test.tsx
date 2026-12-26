@@ -61,4 +61,28 @@ describe('<ReportProblemModal/>', function () {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(handleHide).to.have.been.called
   })
+
+  it('omits the page query string on secret share and invite token paths', function () {
+    const originalPath = window.location.pathname
+    try {
+      for (const secretPath of [
+        '/read/abcdefghijkl',
+        '/123456abcdef',
+        '/project/60867f47174dfd13f1e00000/invite/token/secretvalue',
+        '/subscription/invites/secretteamtoken',
+        '/foo/../read/abcdefghijkl',
+      ]) {
+        window.history.replaceState(null, '', secretPath)
+        const { unmount } = render(
+          <ReportProblemModal show handleHide={() => {}} />
+        )
+        const link = screen.getByRole('link', { name: 'Continue' })
+        expect(link.getAttribute('href')).to.equal('/report-problem')
+        expect(link.getAttribute('rel')).to.contain('noreferrer')
+        unmount()
+      }
+    } finally {
+      window.history.replaceState(null, '', originalPath)
+    }
+  })
 })

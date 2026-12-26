@@ -1,10 +1,13 @@
 %% IIT Mandi project report template: Design Practicum (DP), Interactive
 %% Socio-Technical Practicum (ISTP), Major Technical Project (MTP), and M.Tech
 %% or M.Sc projects. Fill in the details below and write the report in the
-%% sections that follow. Use [twoside] for two-sided printing.
+%% sections that follow. Options: [twoside] for two-sided printing,
+%% [cmfont] for Computer Modern, [10pt] or [11pt], and paper sizes (e.g. letterpaper).
 \documentclass[report]{iitmandi-thesis}
 
-% The class already loads amsmath, amsthm and the AMS symbols.
+% The class already loads amsmath, amsthm, AMS symbols, graphicx, xcolor,
+% setspace, geometry (use \geometry{...}, not package options) and hyperref
+% (you may still load hyperref with your own options).
 \usepackage{booktabs}
 % Draws each TikZ or pgfplots figure once and reuses it until you change it,
 % so later compiles are much faster.
@@ -18,6 +21,7 @@
 \course{DP 301P: Design Practicum}      % or: Major Technical Project (MTP), M.Tech Project, ...
 \school[SCEE]{School of Computing and Electrical Engineering}
 \supervisor{Dr.\ Faculty Mentor}{Assistant Professor}
+% \cosupervisor{Dr.\ Co-supervisor Name}{Assistant Professor}
 \submitted{November 2026}
 % \declarant{I}   % for a report by one student
 
@@ -41,6 +45,7 @@ two paragraphs.
 
 \tableofcontents
 \listoffigures
+\listoftables
 
 \mainmatter
 

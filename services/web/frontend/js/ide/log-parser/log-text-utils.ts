@@ -327,12 +327,19 @@ export function findLuaError(lines: string[], start: number): LuaError | null {
   const sourceStart = source?.index ?? 0
   const sourceEnd = source ? sourceStart + source.length : 0
   const inFile = source !== null && source.inFile
-  const before =
+  let before =
     source && !inFile
       ? firstLine.slice(0, sourceStart)
       : (firstLine
           .slice(0, source ? sourceEnd : undefined)
           .match(BEFORE_LUA_ERROR_REGEX)?.[0] ?? '')
+  if (source && inFile) {
+    if (sourceStart > before.length) {
+      before = firstLine.slice(0, sourceStart)
+    }
+    const spaces = firstLine.slice(before.length, sourceEnd).match(/^\s+/)?.[0]
+    if (spaces) before += spaces
+  }
   const messageStart = source ? sourceEnd : before.length
   const message = firstLine
     .slice(messageStart)

@@ -6,7 +6,7 @@ html(lang='en')
 	head
 		if metadata && metadata.title
 			title= metadata.title
-		if metadata && metadata.viewport
+		if !metadata || metadata.viewport !== false
 			meta(
 				name='viewport'
 				content='width=device-width, initial-scale=1.0, user-scalable=yes'

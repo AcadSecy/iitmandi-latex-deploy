@@ -1,0 +1,106 @@
+import { expect } from 'chai'
+import sinon from 'sinon'
+import { act, renderHook } from '@testing-library/react'
+import {
+  HistoryProvider,
+  useHistoryContext,
+} from '@/features/history/context/history-context'
+import * as historyApi from '@/features/history/services/api'
+import * as layoutContext from '@/shared/context/layout-context'
+import * as userContext from '@/shared/context/user-context'
+import * as projectContext from '@/shared/context/project-context'
+import * as errorBoundary from 'react-error-boundary'
+
+describe('HistoryProvider renamed file selection', function () {
+  beforeEach(function () {
+    sinon.stub(layoutContext, 'useLayoutContext').returns({
+      view: 'history',
+    } as any)
+    sinon.stub(userContext, 'useUserContext').returns({
+      id: 'user-1',
+      isAdmin: false,
+    } as any)
+    sinon.stub(projectContext, 'useProjectContext').returns({
+      projectId: 'project-1',
+      project: { owner: { _id: 'user-1' } },
+      features: { versioning: true },
+    } as any)
+    sinon.stub(errorBoundary, 'useErrorBoundary').returns({
+      showBoundary: sinon.stub(),
+    } as any)
+    sinon.stub(historyApi, 'fetchUpdates').resolves({
+      updates: [
+        {
+          fromV: 1,
+          toV: 2,
+          meta: {
+            users: [],
+            start_ts: 1000,
+            end_ts: 1000,
+          },
+          labels: [],
+          pathnames: [],
+          project_ops: [
+            {
+              rename: { pathname: 'old.tex', newPathname: 'new.tex' },
+              atV: 1,
+            },
+          ],
+        },
+      ],
+      nextBeforeTimestamp: undefined,
+    })
+    sinon.stub(historyApi, 'fetchLabels').resolves([])
+    sinon.stub(historyApi, 'diffFiles').resolves({
+      diff: [
+        {
+          pathname: 'old.tex',
+          newPathname: 'new.tex',
+          operation: 'renamed',
+          editable: true,
+        },
+      ],
+    })
+  })
+
+  afterEach(function () {
+    sinon.restore()
+  })
+
+  it('keeps selectedFile.pathname aligned with selection.files for a renamed file', async function () {
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <HistoryProvider>{children}</HistoryProvider>
+    )
+    const { result } = renderHook(() => useHistoryContext(), { wrapper })
+
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(result.current.selection.files[0].pathname).to.equal('new.tex')
+    expect(result.current.selection.selectedFile?.pathname).to.equal('new.tex')
+    expect(result.current.selection.previouslySelectedPathname).to.equal(
+      'new.tex'
+    )
+  })
+
+  it('handles an empty diff without crashing', async function () {
+    ;(historyApi.diffFiles as sinon.SinonStub).resolves({ diff: [] })
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <HistoryProvider>{children}</HistoryProvider>
+    )
+    const { result } = renderHook(() => useHistoryContext(), { wrapper })
+
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(result.current.selection.files).to.deep.equal([])
+    expect(result.current.selection.selectedFile).to.equal(undefined)
+    expect(result.current.selection.previouslySelectedPathname).to.equal(null)
+  })
+})

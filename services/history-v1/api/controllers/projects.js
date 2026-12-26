@@ -172,7 +172,10 @@ async function getLatestHistory(req, res, next) {
     const chunkResponse = new ChunkResponse(chunk)
     res.json(chunkResponse.toRaw())
   } catch (err) {
-    if (err instanceof Chunk.NotFoundError) {
+    if (
+      err instanceof Chunk.NotFoundError &&
+      !(err instanceof Chunk.NotPersistedError)
+    ) {
       render.notFound(res)
     } else {
       throw err
@@ -236,7 +239,10 @@ async function getHistoryBefore(req, res, next) {
     const chunkResponse = new ChunkResponse(chunk)
     res.json(chunkResponse.toRaw())
   } catch (err) {
-    if (err instanceof Chunk.NotFoundError) {
+    if (
+      err instanceof Chunk.NotFoundError &&
+      !(err instanceof Chunk.NotPersistedError)
+    ) {
       render.notFound(res)
     } else {
       throw err
@@ -293,7 +299,10 @@ async function getLatestZip(req, res, next) {
 
     res.setHeader('X-History-Version', chunk.getEndVersion())
   } catch (err) {
-    if (err instanceof Chunk.NotFoundError) {
+    if (
+      err instanceof Chunk.NotFoundError &&
+      !(err instanceof Chunk.NotPersistedError)
+    ) {
       return render.notFound(res)
     } else {
       throw err
@@ -315,7 +324,10 @@ async function getZip(req, res, next) {
   try {
     snapshot = await getSnapshotAtVersion(projectId, version)
   } catch (err) {
-    if (err instanceof Chunk.NotFoundError) {
+    if (
+      err instanceof Chunk.NotFoundError &&
+      !(err instanceof Chunk.NotPersistedError)
+    ) {
       return render.notFound(res)
     } else {
       throw err
@@ -364,7 +376,10 @@ async function createZip(req, res, next) {
     })
     res.status(HTTPStatus.OK).json({ zipUrl })
   } catch (error) {
-    if (error instanceof Chunk.NotFoundError) {
+    if (
+      error instanceof Chunk.NotFoundError &&
+      !(error instanceof Chunk.NotPersistedError)
+    ) {
       render.notFound(res)
     } else {
       next(error)

@@ -402,11 +402,12 @@ export const removeRowOrColumns = (
     if (selection.isRowSelected(row, table)) {
       const rowPosition = positions.rowPositions[row]
       let insert = ''
-      if (
-        row === numberOfRows - 1 &&
-        borderTheme === BorderTheme.FULLY_BORDERED
-      ) {
-        insert = '\\hline'
+      if (row === numberOfRows - 1) {
+        if (borderTheme === BorderTheme.FULLY_BORDERED) {
+          insert = '\\hline'
+        } else if (borderTheme === BorderTheme.BOOKTABS) {
+          insert = '\\bottomrule'
+        }
       }
       changes.push({
         from: rowPosition.from,
@@ -629,6 +630,30 @@ export const insertColumn = (
   const targetColumn = after ? maxX : minX
   for (let row = 0; row < positions.rowPositions.length; row++) {
     const cell = table.getCell(row, targetColumn)
+    const boundaries = table.getCellBoundaries(row, targetColumn)
+    const spansBoundary =
+      cell.multiColumn &&
+      (after ? boundaries.to > targetColumn : boundaries.from < targetColumn)
+    if (spansBoundary && cell.multiColumn) {
+      const preambleText = view.state.sliceDoc(
+        cell.multiColumn.preamble.from,
+        cell.multiColumn.preamble.to
+      )
+      const spanMatch = /\\multicolumn\s*\{\s*(\d+)\s*\}/.exec(preambleText)
+      if (spanMatch) {
+        const spanOffset = preambleText.indexOf(
+          spanMatch[1],
+          spanMatch.index + '\\multicolumn'.length
+        )
+        const spanStart = cell.multiColumn.preamble.from + spanOffset
+        changes.push({
+          from: spanStart,
+          to: spanStart + spanMatch[1].length,
+          insert: String(cell.multiColumn.columnSpan + columnsToInsert),
+        })
+        continue
+      }
+    }
     const target = cell.multiColumn ?? cell
     const from = after ? target.to : target.from
     changes.push({
@@ -728,7 +753,16 @@ export const moveCaption = (
     }
   }
 
-  const { pos, prefix, suffix } = ensureEmptyLine(view.state, cursor, target)
+  let { pos, prefix, suffix } = ensureEmptyLine(view.state, cursor, target)
+  // Keep captions inside \begin{table}...\end{table} when tabular shares a line with it
+  if (
+    tableEnvironment &&
+    (pos <= tableEnvironment.table.from || pos >= tableEnvironment.table.to)
+  ) {
+    pos = position
+    prefix = target === 'below' ? '\n' : ''
+    suffix = target === 'above' ? '\n' : ''
+  }
 
   if (!tableEnvironment?.caption) {
     let labelText = '\\label{tab:my_table}'
@@ -873,13 +907,46 @@ export const mergeCells = (
   const postamble = '}'
   const { from } = table.getCell(minY, minX)
   const { to } = table.getCell(minY, maxX)
+  const comments: string[] = []
+  for (let i = minX; i < maxX; i++) {
+    const left = table.getCell(minY, i)
+    const right = table.getCell(minY, i + 1)
+    if (left.to < right.from) {
+      comments.push(
+        ...extractCommentsBetween(view.state.sliceDoc(left.to, right.from))
+      )
+    }
+  }
+  const trailingSuffix =
+    view.state.doc.sliceString(to, to + 1) === '\n' ? '' : '\n'
+  const trailingComments = comments.length
+    ? ` ${comments.join('\n')}${trailingSuffix}`
+    : ''
   view.dispatch({
     changes: {
       from,
       to,
-      insert: `${preamble}${content}${postamble}`,
+      insert: `${preamble}${content}${postamble}${trailingComments}`,
     },
   })
+}
+
+function extractCommentsBetween(text: string): string[] {
+  const comments: string[] = []
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (ch === '\\') {
+      i++
+      continue
+    }
+    if (ch === '%') {
+      const newline = text.indexOf('\n', i)
+      const end = newline === -1 ? text.length : newline
+      comments.push(text.slice(i, end))
+      i = end
+    }
+  }
+  return comments
 }
 
 const getSuffixForUnit = (

@@ -6,6 +6,7 @@ import SourceCode from '../../../source-code/app/src/SourceCode.mjs'
 import SessionManager from '../../../../app/src/Features/Authentication/SessionManager.mjs'
 import EmailHandler from '../../../../app/src/Features/Email/EmailHandler.mjs'
 import EmailHelper from '../../../../app/src/Features/Helpers/EmailHelper.mjs'
+import UrlHelper from '../../../../app/src/Features/Helpers/UrlHelper.mjs'
 import { parseReq, z } from '../../../../app/src/infrastructure/Validation.mjs'
 
 // "Report a problem": the student writes what went wrong and can leave out the
@@ -24,17 +25,24 @@ function cleanText(text, max) {
     : ''
 }
 
-// Only the path of a page on this site is kept. Query strings and fragments
-// can carry tokens (password resets), so they never leave the platform.
+const GRAPHEME_SEGMENTER = new Intl.Segmenter(undefined, {
+  granularity: 'grapheme',
+})
+const MIN_KEPT_GRAPHEMES = 40
+
+// Only the path of a page on this site is kept. Query strings, fragments and
+// share or invite token paths can carry secrets, so they never leave here.
 function cleanPage(page) {
   if (
     typeof page !== 'string' ||
     !page.startsWith('/') ||
-    page.startsWith('//')
+    page.startsWith('//') ||
+    page.startsWith('/\\')
   ) {
     return ''
   }
-  return cleanText(page.split(/[?#]/)[0], 200)
+  const path = cleanText(page.split(/[?#]/)[0], 200)
+  return UrlHelper.isTokenPath(path) ? '' : path
 }
 
 function supportAddress() {
@@ -42,9 +50,21 @@ function supportAddress() {
   return address === 'placeholder@example.com' ? null : address
 }
 
-// Without these settings the mailer only logs what it would have sent
+function nonEmpty(value) {
+  return typeof value === 'string' && value.trim() !== ''
+}
+
+// Match EmailSender.mjs: without a host or SES credentials, the mailer either
+// fails on localhost or only logs what it would have sent.
 function canSendMail() {
-  return Boolean(Settings.email?.parameters)
+  const parameters = Settings.email?.parameters
+  if (!parameters || typeof parameters !== 'object') return false
+  const hasSes =
+    nonEmpty(parameters.AWSAccessKeyID) && nonEmpty(parameters.AWSSecretKey)
+  if (Settings.email.driver === 'ses') {
+    return hasSes
+  }
+  return nonEmpty(parameters.host) || hasSes
 }
 
 // The page a footer or error-page link was clicked on, if it is on this site.
@@ -96,19 +116,9 @@ function mailtoLink(email, details, message = '') {
   return `mailto:${encodeURIComponent(email).replace('%40', '@')}?${query.toString().replace(/\+/g, '%20')}`
 }
 
-// Hindi and other scripts take up to nine times as much room in a link, so a
-// message can still be too long. It is then cut, with "..." to show where.
-function fittedMailtoLink(email, details, message) {
-  const link = mailtoLink(email, details, message)
-  if (link.length <= MAX_MAILTO_LENGTH) return link
-
-  const chars = Array.from(message)
+function longestPrefixLink(email, details, chars) {
   const cutLink = length =>
-    mailtoLink(
-      email,
-      details,
-      length ? chars.slice(0, length).join('') + '...' : ''
-    )
+    mailtoLink(email, details, chars.slice(0, length).join('') + '...')
   let fits = 0
   let tooLong = chars.length
   while (tooLong - fits > 1) {
@@ -116,7 +126,42 @@ function fittedMailtoLink(email, details, message) {
     if (cutLink(middle).length <= MAX_MAILTO_LENGTH) fits = middle
     else tooLong = middle
   }
-  return cutLink(fits)
+  return { fits, link: cutLink(fits) }
+}
+
+// Hindi and other scripts take up to nine times as much room in a link, so a
+// message can still be too long. Prefer keeping the whole message (shedding
+// browser and page if needed); when it still must be cut, keep normal details
+// unless they squeeze the message below MIN_KEPT_GRAPHEMES, and cut between
+// grapheme clusters with "..." to show where.
+function fittedMailtoLink(email, details, message) {
+  if (!message) return mailtoLink(email, details, '')
+  const link = mailtoLink(email, details, message)
+  if (link.length <= MAX_MAILTO_LENGTH) return link
+
+  const candidates = [details]
+  const withoutBrowser =
+    details.browser !== 'unknown' ? { ...details, browser: 'unknown' } : details
+  if (withoutBrowser !== details) candidates.push(withoutBrowser)
+  if (withoutBrowser.page) {
+    candidates.push({ ...withoutBrowser, page: '' })
+  }
+
+  for (const candidate of candidates.slice(1)) {
+    const shorter = mailtoLink(email, candidate, message)
+    if (shorter.length <= MAX_MAILTO_LENGTH) return shorter
+  }
+
+  const chars = Array.from(
+    GRAPHEME_SEGMENTER.segment(message),
+    part => part.segment
+  )
+  let best
+  for (const candidate of candidates) {
+    best = longestPrefixLink(email, candidate, chars)
+    if (best.fits >= MIN_KEPT_GRAPHEMES) return best.link
+  }
+  return best.link
 }
 
 // Shared by the page and the email, so the student sends the page link they saw.
@@ -139,16 +184,17 @@ async function reportDetails(req, page, email) {
   return details
 }
 
-// Open to logged-out users: someone who cannot log in needs it most
-async function showReport(req, res) {
+function wantsHtml(req) {
+  return req.accepts(['json', 'html']) === 'html'
+}
+
+async function renderReport(
+  req,
+  res,
+  { page, email, sendsMail, reporter, status, sent, errorMessage, draft }
+) {
   res.setHeader('Cache-Control', 'no-store')
-  const page = cleanPage(
-    typeof req.query.page === 'string'
-      ? req.query.page
-      : refererPath(req.headers.referer)
-  )
-  const email = supportAddress()
-  const sendsMail = Boolean(email) && canSendMail()
+  if (status) res.status(status)
   res.render(Path.resolve(import.meta.dirname, '../views/report-problem'), {
     page,
     email,
@@ -156,9 +202,29 @@ async function showReport(req, res) {
     maxMessageLength: sendsMail
       ? MAX_MESSAGE_LENGTH
       : MAX_MAILTO_MESSAGE_LENGTH,
-    reporter: SessionManager.getSessionUser(req.session)?.email,
+    reporter,
     // only a mailto: link has a length to keep to
     details: await reportDetails(req, page, sendsMail ? null : email),
+    ...(sent !== undefined ? { sent } : {}),
+    ...(errorMessage ? { errorMessage } : {}),
+    ...(draft ? { draft } : {}),
+  })
+}
+
+// Open to logged-out users: someone who cannot log in needs it most
+async function showReport(req, res) {
+  const page = cleanPage(
+    typeof req.query.page === 'string'
+      ? req.query.page
+      : refererPath(req.headers.referer)
+  )
+  const email = supportAddress()
+  const sendsMail = Boolean(email) && canSendMail()
+  await renderReport(req, res, {
+    page,
+    email,
+    sendsMail,
+    reporter: SessionManager.getSessionUser(req.session)?.email,
   })
 }
 
@@ -175,27 +241,67 @@ function refuse(res, status, text) {
   res.status(status).json({ message: { type: 'error', text } })
 }
 
+async function sendRefusal(req, res, status, text, context) {
+  if (!wantsHtml(req)) {
+    return refuse(res, status, text)
+  }
+  await renderReport(req, res, {
+    ...context,
+    status,
+    sent: false,
+    errorMessage: text,
+  })
+}
+
 async function submitReport(req, res) {
   const { body } = parseReq(req, submitReportSchema)
   const to = supportAddress()
-  if (!to || !canSendMail()) {
-    return refuse(res, 503, 'Reports cannot be sent from here at the moment.')
+  const sendsMail = Boolean(to) && canSendMail()
+  const user = SessionManager.getSessionUser(req.session)
+  const rawPage = cleanPage(body.page)
+  const draft = {
+    message: typeof body.message === 'string' ? body.message : '',
+    email: typeof body.email === 'string' ? body.email : '',
+    includePage: Boolean(body.include_page),
+  }
+  const htmlContext = {
+    page: rawPage,
+    email: to,
+    sendsMail,
+    reporter: user?.email,
+    draft,
+  }
+  if (!to || !sendsMail) {
+    return sendRefusal(
+      req,
+      res,
+      503,
+      to
+        ? `Reports cannot be sent from here at the moment. Please write to ${to}.`
+        : 'Reports cannot be sent from here at the moment.',
+      htmlContext
+    )
   }
   const message = cleanMessage(body.message)
   if (!message || message.length > MAX_MESSAGE_LENGTH) {
-    return refuse(
+    return sendRefusal(
+      req,
       res,
       422,
-      `Please write a message of up to ${MAX_MESSAGE_LENGTH} characters.`
+      `Please write a message of up to ${MAX_MESSAGE_LENGTH} characters.`,
+      htmlContext
     )
   }
   // Someone who is logged in reports as themselves, whatever the form says
-  const user = SessionManager.getSessionUser(req.session)
   const reporter = user?.email || EmailHelper.parseEmail(body.email)
   if (!reporter) {
-    return refuse(res, 422, 'Please enter a valid email address.')
+    const text =
+      body.email === undefined
+        ? `We could not send this without a reply address. If you were signed in, reload the page and try again, or write to ${to}.`
+        : 'Please enter a valid email address.'
+    return sendRefusal(req, res, 422, text, htmlContext)
   }
-  const page = body.include_page ? cleanPage(body.page) : ''
+  const page = body.include_page ? rawPage : ''
   try {
     await EmailHandler.promises.sendEmail('problemReport', {
       to,
@@ -207,11 +313,23 @@ async function submitReport(req, res) {
     })
   } catch (err) {
     logger.error({ err, userId: user?._id }, 'could not send a problem report')
-    return refuse(
+    return sendRefusal(
+      req,
       res,
       500,
-      `Your report could not be sent. Please try again, or write to ${to}.`
+      `Your report could not be sent. Please try again, or write to ${to}.`,
+      htmlContext
     )
+  }
+  if (wantsHtml(req)) {
+    return renderReport(req, res, {
+      page: rawPage,
+      email: to,
+      sendsMail,
+      reporter: user?.email,
+      status: 200,
+      sent: true,
+    })
   }
   res.json({})
 }

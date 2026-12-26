@@ -1,6 +1,6 @@
 import { EditorSelection, EditorState, SelectionRange } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { syntaxTree } from '@codemirror/language'
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import { ancestorOfNodeWithType } from '../../utils/tree-operations/ancestors'
 import { SyntaxNode } from '@lezer/common'
 
@@ -22,9 +22,13 @@ type RangeInfo = {
 
 export const rangeInfo = (
   state: EditorState,
-  range: SelectionRange
+  range: SelectionRange,
+  ensure = false
 ): RangeInfo => {
-  const tree = syntaxTree(state)
+  const tree = ensure
+    ? (ensureSyntaxTree(state, Math.min(range.to + 1, state.doc.length), 100) ??
+      syntaxTree(state))
+    : syntaxTree(state)
 
   const fromNode = tree.resolveInner(range.from, 1)
   const fromAncestor = ancestorOfNodeWithType(fromNode, 'SectioningCommand')
@@ -61,10 +65,55 @@ export const rangeInfo = (
   return { command, ctrlSeq, level, range }
 }
 
+const lineCommentStart = (state: EditorState, pos: number): number | null => {
+  const line = state.doc.lineAt(pos)
+  const tree = ensureSyntaxTree(state, line.to, 100) ?? syntaxTree(state)
+  let commentStart: number | null = null
+  tree.iterate({
+    from: line.from,
+    to: line.to,
+    enter(node) {
+      if (
+        node.type.is('Comment') &&
+        node.from >= line.from &&
+        (commentStart === null || node.from < commentStart)
+      ) {
+        commentStart = node.from
+        return false
+      }
+    },
+  })
+  return commentStart
+}
+
+const rangeTouchesComment = (
+  state: EditorState,
+  range: SelectionRange
+): boolean => {
+  const lineFrom = state.doc.lineAt(range.from).from
+  const tree = ensureSyntaxTree(state, range.to, 100) ?? syntaxTree(state)
+  let found = false
+  tree.iterate({
+    from: lineFrom,
+    to: range.to,
+    enter(node) {
+      if (
+        node.type.is('Comment') &&
+        node.from >= lineFrom &&
+        node.from < range.to
+      ) {
+        found = true
+        return false
+      }
+    },
+  })
+  return found
+}
+
 export const setSectionHeadingLevel = (view: EditorView, level: string) => {
   view.dispatch(
     view.state.changeByRange(range => {
-      const info = rangeInfo(view.state, range)
+      const info = rangeInfo(view.state, range, true)
 
       if (level === info.level) {
         return { range }
@@ -112,9 +161,28 @@ export const setSectionHeadingLevel = (view: EditorView, level: string) => {
         const originalRange = range
         const line = view.state.doc.lineAt(range.anchor)
         if (range.empty) {
-          // expand range to cover the whole line
-          range = EditorSelection.range(line.from, line.to)
+          // expand range to cover the line, excluding any trailing comment
+          const commentStart = lineCommentStart(view.state, range.anchor)
+          let lineEnd = line.to
+          if (commentStart !== null) {
+            lineEnd =
+              line.from +
+              view.state.sliceDoc(line.from, commentStart).trimEnd().length
+            if (
+              view.state.sliceDoc(line.from, lineEnd).trim().length === 0 ||
+              originalRange.from >= commentStart
+            ) {
+              return { range: originalRange }
+            }
+          }
+          range = EditorSelection.range(line.from, lineEnd)
         } else {
+          if (
+            rangeTouchesComment(view.state, range) ||
+            /\n[ \t]*\n/.test(view.state.sliceDoc(range.from, range.to))
+          ) {
+            return { range: originalRange }
+          }
           if (range.from !== line.from) {
             insert.prefix = '\n' + insert.prefix
           }

@@ -149,11 +149,14 @@ export function UserListProvider({ children }: UserListProviderProps) {
       lastNonSearchPageRef.current = currentPage
       isSearchingRef.current = true
       setCurrentPage(1)
+      setSelectedUserIds(new Set())
     } else if (wasSearching && !willSearch) {
       isSearchingRef.current = false
       setCurrentPage(lastNonSearchPageRef.current)
+      setSelectedUserIds(new Set())
     } else if (nextTrimmed !== prev.trim()) {
       setCurrentPage(1)
+      setSelectedUserIds(new Set())
     }
 
     setSearchTextState(nextValue)
@@ -284,8 +287,8 @@ export function UserListProvider({ children }: UserListProviderProps) {
   )
 
   const selectedUsers = useMemo(() => {
-    return loadedUsers.filter(user => selectedUserIds.has(user.id))
-  }, [selectedUserIds, loadedUsers])
+    return visibleUsers.filter(user => selectedUserIds.has(user.id))
+  }, [selectedUserIds, visibleUsers])
 
   const selectOrUnselectAllUsers = useCallback(
     (checked: any) => {
@@ -337,6 +340,12 @@ export function UserListProvider({ children }: UserListProviderProps) {
   const removeUserFromView = useCallback((user: User) => {
     setLoadedUsers(loadedUsers => {
       return loadedUsers.filter(u => u.id !== user.id)
+    })
+    setSelectedUserIds(prev => {
+      if (!prev.has(user.id)) return prev
+      const next = new Set(prev)
+      next.delete(user.id)
+      return next
     })
   }, [])
 

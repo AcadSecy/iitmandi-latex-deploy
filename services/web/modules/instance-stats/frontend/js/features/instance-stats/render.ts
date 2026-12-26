@@ -55,10 +55,15 @@ function buildTraces(stat: StatConfig, points: SeriesPoint[]) {
 function buildLayout(stat: StatConfig, points: SeriesPoint[]) {
   const seriesCount = getSeriesCount(stat, points)
   const indexes = seriesCount === 2 ? [0, 1] : [0]
-  const totals = points.map(point =>
-    indexes.reduce((sum, index) => sum + (point.values[index] ?? 0), 0)
-  )
-  const ymax = totals.length > 0 ? Math.max(...totals.map(stat.transform)) : 0
+  // Disk (AOF) and RAM usage are separate quantities, not parts of one total.
+  const barmode = stat.metric === 'redis_storage' ? 'group' : 'stack'
+  const values =
+    barmode === 'group'
+      ? points.flatMap(point => indexes.map(index => point.values[index] ?? 0))
+      : points.map(point =>
+          indexes.reduce((sum, index) => sum + (point.values[index] ?? 0), 0)
+        )
+  const ymax = values.length > 0 ? Math.max(...values.map(stat.transform)) : 0
   return {
     title: { text: stat.title },
     font: { family: 'Raleway, sans-serif' },
@@ -80,9 +85,9 @@ function buildLayout(stat: StatConfig, points: SeriesPoint[]) {
     },
     yaxis: {
       title: { text: stat.ylabel || '' },
-      range: [0, ymax],
+      ...(ymax > 0 ? { range: [0, ymax] } : { rangemode: 'tozero' }),
     },
-    barmode: 'stack',
+    barmode,
   }
 }
 
@@ -116,4 +121,3 @@ export async function renderChart(stat: StatConfig, points: SeriesPoint[]) {
 
   return undefined
 }
-

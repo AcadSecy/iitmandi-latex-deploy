@@ -70,7 +70,6 @@ async function _getProjects(
   sort = { by: 'lastUpdated', order: 'desc' },
   page = { size: 20 }
 ) {
-
   const projection = {
     _id: 1,
     name: 1,
@@ -83,8 +82,10 @@ async function _getProjects(
 
   const actualProjects = await Project.find(
     userId == null ? {} : { owner_ref: userId },
-    projection,
-  ).lean().exec()
+    projection
+  )
+    .lean()
+    .exec()
 
   const delProjection = Object.fromEntries(
     Object.keys(projection).map(k => [`project.${k}`, 1])
@@ -93,13 +94,26 @@ async function _getProjects(
   delProjection['deleterData.deleterId'] = 1
 
   const deletedProjects = await DeletedProject.find(
-    userId == null ? { project: { $type: 'object' } } : { 'project.owner_ref': userId },
+    userId == null
+      ? { project: { $type: 'object' } }
+      : { 'project.owner_ref': userId },
     delProjection
-  ).lean().exec()
+  )
+    .lean()
+    .exec()
 
-  const formattedActualProjects = _formatProjects(actualProjects, _formatProjectInfo)
-  const formattedDeletedProjects = _formatProjects(deletedProjects, _formatDeletedProjectInfo)
-  const formattedProjects = [...formattedActualProjects, ...formattedDeletedProjects]
+  const formattedActualProjects = _formatProjects(
+    actualProjects,
+    _formatProjectInfo
+  )
+  const formattedDeletedProjects = _formatProjects(
+    deletedProjects,
+    _formatDeletedProjectInfo
+  )
+  const formattedProjects = [
+    ...formattedActualProjects,
+    ...formattedDeletedProjects,
+  ]
   const filteredProjects = _applyFilters(formattedProjects, filters)
   const projects = _sortAndPaginate(filteredProjects, sort, page)
 
@@ -115,14 +129,12 @@ function _formatProjects(projects, formatProjectInfo) {
   const formattedProjects = []
 
   for (const project of projects) {
-    formattedProjects.push(
-      formatProjectInfo(project, yearAgo)
-    )
+    formattedProjects.push(formatProjectInfo(project, yearAgo))
   }
   return formattedProjects
 }
 
-function _applyFilters(projects,  filters) {
+function _applyFilters(projects, filters) {
   if (!_hasActiveFilter(filters)) {
     return projects
   }
@@ -131,29 +143,29 @@ function _applyFilters(projects,  filters) {
 
 function _sortAndPaginate(projects, sort, page) {
   if (
-    (sort.by && !['lastUpdated', 'title', 'deletedAt', 'owner'].includes(sort.by)) ||
+    (sort.by &&
+      !['lastUpdated', 'title', 'deletedAt', 'owner'].includes(sort.by)) ||
     (sort.order && !['asc', 'desc'].includes(sort.order))
   ) {
     throw new OError('Invalid sorting criteria', { sort })
   }
 
-// sorting by owner is not implemented, it is not needed
+  // sorting by owner is not implemented, it is not needed
   const sortedProjects =
     sort.by === 'title'
       ? [...projects].sort((a, b) =>
           (a.name ?? '\uffff').localeCompare(b.name ?? '\uffff')
         )
-      : _.orderBy(
-          projects,
-          [sort.by || 'lastUpdated'],
-          [sort.order || 'desc']
-        )
+      : _.orderBy(projects, [sort.by || 'lastUpdated'], [sort.order || 'desc'])
+  if (sort.by === 'title' && sort.order === 'desc') sortedProjects.reverse()
   return sortedProjects
 }
 
 function _formatProjectInfo(project, maxDate) {
   const owner_ref = project.owner_ref
-  const trashed = owner_ref ? ProjectHelper.isTrashed(project, owner_ref) : false
+  const trashed = owner_ref
+    ? ProjectHelper.isTrashed(project, owner_ref)
+    : false
 
   return {
     id: project._id.toString(),
@@ -161,7 +173,7 @@ function _formatProjectInfo(project, maxDate) {
     owner: project.owner_ref,
     lastUpdated: project.lastUpdated?.toISOString(),
     lastUpdatedBy: project.lastUpdatedBy,
-    inactive: project.lastOpened < maxDate, 
+    inactive: project.lastOpened < maxDate,
     trashed,
     deleted: false,
   }
@@ -170,7 +182,9 @@ function _formatProjectInfo(project, maxDate) {
 function _formatDeletedProjectInfo(deletedProject, maxDate) {
   const project = deletedProject.project
   const owner_ref = project.owner_ref
-  const trashed = owner_ref ? ProjectHelper.isTrashed(project, owner_ref) : false
+  const trashed = owner_ref
+    ? ProjectHelper.isTrashed(project, owner_ref)
+    : false
 
   return {
     id: project._id.toString(),
@@ -196,13 +210,14 @@ function _matchesFilters(project, filters) {
   if (filters.deleted && !project.deleted) {
     return false
   }
-  if (filters.inactive && (project.trashed || project.deleted || !project.inactive)) {
+  if (
+    filters.inactive &&
+    (project.trashed || project.deleted || !project.inactive)
+  ) {
     return false
   }
-  if (
-    filters.search?.length &&
-    project.name.toLowerCase().indexOf(filters.search.toLowerCase()) === -1
-  ) {
+  const search = filters.search?.trim().toLowerCase()
+  if (search && !project.name?.toLowerCase().includes(search)) {
     return false
   }
   return true
@@ -211,23 +226,35 @@ function _matchesFilters(project, filters) {
 function _hasActiveFilter(filters) {
   return Boolean(
     filters.owned ||
-      filters.inactive ||
-      filters.trashed ||
-      filters.deleted ||
-      filters.search?.length
+    filters.inactive ||
+    filters.trashed ||
+    filters.deleted ||
+    filters.search?.trim().length
   )
+}
+
+const OBJECT_ID_RE = /^[0-9a-fA-F]{24}$/
+
+function _isValidObjectId(value) {
+  return typeof value === 'string' && OBJECT_ID_RE.test(value)
 }
 
 async function trashProjectForUser(req, res) {
   const projectId = req.params.project_id
-  const { userId } = req.body
+  const { userId } = req.body ?? {}
+  if (!_isValidObjectId(userId)) {
+    return HttpErrorHandler.unprocessableEntity(req, res, 'Invalid user id')
+  }
   await ProjectDeleter.promises.trashProject(projectId, userId)
   res.sendStatus(200)
 }
 
 async function untrashProjectForUser(req, res) {
   const projectId = req.params.project_id
-  const { userId } = req.body
+  const { userId } = req.body ?? {}
+  if (!_isValidObjectId(userId)) {
+    return HttpErrorHandler.unprocessableEntity(req, res, 'Invalid user id')
+  }
   await ProjectDeleter.promises.untrashProject(projectId, userId)
   res.sendStatus(200)
 }
@@ -235,16 +262,28 @@ async function untrashProjectForUser(req, res) {
 async function deleteProject(req, res) {
   const projectId = req.params.project_id
   const deleterId = SessionManager.getLoggedInUserId(req.session)
-  const options = { deleterUser: {_id: deleterId } }
-  const deletedProjectData = await ProjectDeleter.promises.deleteProject(projectId, options)
+  const options = { deleterUser: { _id: deleterId } }
+  const deletedProjectData = await ProjectDeleter.promises.deleteProject(
+    projectId,
+    options
+  )
   return res.json(deletedProjectData)
 }
 
 async function undeleteProject(req, res) {
   const projectId = req.params.project_id
-  const { userId } = req.body
-  const undelededProject = await ProjectDeleter.promises.undeleteProject(projectId, { userId })
-  await ProjectDeleter.promises.untrashProject(projectId, userId)
+  const { userId } = req.body ?? {}
+  if (userId != null && !_isValidObjectId(userId)) {
+    return HttpErrorHandler.unprocessableEntity(req, res, 'Invalid user id')
+  }
+  const undelededProject = await ProjectDeleter.promises.undeleteProject(
+    projectId,
+    userId ? { userId } : {}
+  )
+  const ownerId = userId ?? undelededProject?.owner_ref?.toString()
+  if (ownerId && _isValidObjectId(ownerId)) {
+    await ProjectDeleter.promises.untrashProject(projectId, ownerId)
+  }
 
   return res.json({
     name: undelededProject.name,

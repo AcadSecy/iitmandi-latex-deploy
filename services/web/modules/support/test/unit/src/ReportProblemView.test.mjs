@@ -108,4 +108,56 @@ describe('report-problem.pug', () => {
     expect(html.match(VERSION_PATTERN)?.[1]).toBe('abcdef012345')
     expect(html.match(/<code>/g)).toHaveLength(1)
   })
+
+  it('shows the sent confirmation when rendered after a plain HTML submit', () => {
+    const html = renderReport({
+      sendsMail: true,
+      maxMessageLength: 5000,
+      sent: true,
+    })
+    expect(html).toMatch(/data-ol-sent[^>]*>/)
+    expect(html).not.toMatch(/hidden[^>]*data-ol-sent/)
+    expect(html).toMatch(/data-ol-not-sent[^>]*hidden/)
+  })
+
+  it('shows the error and keeps the typed draft when a plain HTML submit fails', () => {
+    const html = renderReport({
+      sendsMail: true,
+      maxMessageLength: 5000,
+      errorMessage: 'Your report could not be sent.',
+      page: '/project/abc123',
+      details: {
+        page: 'https://latex.iitmandi.ac.in/project/abc123',
+        version: 'abcdef012345',
+        browser: 'Firefox/130',
+      },
+      draft: {
+        message: 'मेरी रिपोर्ट <tag>',
+        email: 'ravi@example.com',
+        includePage: false,
+      },
+    })
+    expect(html).toContain('Your report could not be sent.')
+    expect(html).toContain('मेरी रिपोर्ट &lt;tag&gt;')
+    expect(html).toContain('value="ravi@example.com"')
+    expect(html).not.toMatch(/id="include-page"[^>]*checked/)
+    expect(html.match(/role="alert"/g)).toHaveLength(1)
+  })
+
+  it('escapes HTML in errorMessage and draft email', () => {
+    const html = renderReport({
+      sendsMail: true,
+      maxMessageLength: 5000,
+      errorMessage: '<img src=x onerror=alert(1)>',
+      draft: {
+        message: 'ok',
+        email: 'a"@b.com<script>',
+        includePage: true,
+      },
+    })
+    expect(html).not.toContain('<img src=x')
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;')
+    expect(html).not.toContain('<script>')
+    expect(html).toContain('value="a&quot;@b.com&lt;script&gt;"')
+  })
 })

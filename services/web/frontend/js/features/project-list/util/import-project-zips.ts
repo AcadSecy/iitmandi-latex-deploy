@@ -108,11 +108,18 @@ async function readResult(response: Response): Promise<ImportResult> {
 }
 
 function wait(ms: number, signal: AbortSignal) {
+  if (signal.aborted) {
+    return Promise.reject(signal.reason)
+  }
   return new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(resolve, ms)
-    signal.addEventListener('abort', () => {
+    const onAbort = () => {
       clearTimeout(timer)
       reject(signal.reason)
-    })
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal.addEventListener('abort', onAbort, { once: true })
   })
 }

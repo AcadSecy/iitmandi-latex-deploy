@@ -53,4 +53,71 @@ describe('UnsupportedBrowserMiddleware', function () {
       })
     })
   })
+
+  describe('renderUnsupportedBrowserPage', function () {
+    it('strips query strings, omits token paths and avoids double slashes', function (ctx) {
+      ctx.settings.siteUrl = 'https://www.overleaf.com/'
+
+      ctx.req.query = { fromURL: '/project/60867f47174dfd13f1e00000' }
+      ctx.UnsupportedBrowserMiddleware.renderUnsupportedBrowserPage(
+        ctx.req,
+        ctx.res
+      )
+      expect(ctx.res.renderedVariables.fromURL).to.equal(
+        'https://www.overleaf.com/project/60867f47174dfd13f1e00000'
+      )
+
+      ctx.req.query = { fromURL: '/user/password/set?token=secret#frag' }
+      ctx.UnsupportedBrowserMiddleware.renderUnsupportedBrowserPage(
+        ctx.req,
+        ctx.res
+      )
+      expect(ctx.res.renderedVariables.fromURL).to.equal(
+        'https://www.overleaf.com/user/password/set'
+      )
+
+      for (const secretPath of [
+        '/read/abcdefghijkl',
+        '/123456abcdef',
+        '/project/60867f47174dfd13f1e00000/invite/token/secretvalue',
+        '/subscription/invites/secretteamtoken',
+        '/foo/../read/abcdefghijkl',
+      ]) {
+        ctx.req.query = { fromURL: secretPath }
+        ctx.UnsupportedBrowserMiddleware.renderUnsupportedBrowserPage(
+          ctx.req,
+          ctx.res
+        )
+        expect(ctx.res.renderedVariables.fromURL, secretPath).to.equal(
+          undefined
+        )
+      }
+    })
+  })
+
+  describe('redirect fromURL redaction', function () {
+    it('strips query strings and token paths before redirecting', function (ctx) {
+      ctx.req.headers = {
+        'user-agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/40.0.0.0 Safari/537.36',
+      }
+      ctx.req.originalUrl = '/user/password/set?token=secret'
+      ctx.UnsupportedBrowserMiddleware.unsupportedBrowserMiddleware(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+      expect(ctx.res.redirectedTo).to.equal(
+        '/unsupported-browser?fromURL=%2Fuser%2Fpassword%2Fset'
+      )
+
+      ctx.req.originalUrl = '/read/abcdefghijkl'
+      ctx.UnsupportedBrowserMiddleware.unsupportedBrowserMiddleware(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+      expect(ctx.res.redirectedTo).to.equal('/unsupported-browser')
+    })
+  })
 })

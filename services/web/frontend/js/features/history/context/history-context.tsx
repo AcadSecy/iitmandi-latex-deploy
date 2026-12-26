@@ -273,11 +273,18 @@ function useHistory() {
 
             return file
           })
+          const normalizedSelectedFile =
+            selectedFile &&
+            isFileRenamed(selectedFile) &&
+            selectedFile.newPathname
+              ? renamePathnameKey(selectedFile)
+              : selectedFile
           return {
             ...previousSelection,
             files: newFiles,
-            selectedFile,
-            previouslySelectedPathname: selectedFile.pathname,
+            selectedFile: normalizedSelectedFile,
+            previouslySelectedPathname:
+              normalizedSelectedFile?.pathname ?? null,
           }
         })
       })

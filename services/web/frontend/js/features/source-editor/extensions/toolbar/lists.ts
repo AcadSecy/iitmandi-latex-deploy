@@ -371,10 +371,16 @@ const toggleListForRange = (
               )
 
               // if the line before the command is empty, remove one unit of indentation
-              if (lineBeforeCommand.trim().length === 0) {
-                const cx = new IndentContext(view.state)
-                const indentation = cx.lineIndent(itemNode.from)
-                change.from -= Math.min(indentation ?? 0, indentUnit)
+              // without crossing the start of the line (tabs count as multiple columns)
+              if (
+                lineBeforeCommand.trim().length === 0 &&
+                lineBeforeCommand.length > 0
+              ) {
+                const trailingSpaces = / *$/.exec(lineBeforeCommand)![0].length
+                const remove = lineBeforeCommand.endsWith('\t')
+                  ? 1
+                  : Math.min(trailingSpaces, indentUnit)
+                change.from -= remove
               }
 
               changeSpec.push(change)

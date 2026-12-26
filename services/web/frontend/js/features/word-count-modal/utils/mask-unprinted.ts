@@ -112,13 +112,35 @@ const NON_FI_IFS = new Set([
   'ifbool',
   'ifboolexpr',
   'ifcsdef',
+  'ifcsempty',
+  'ifcsequal',
+  'ifcsmacro',
+  'ifcsparam',
+  'ifcsprotected',
+  'ifcsstring',
+  'ifcsstrequal',
   'ifcsundef',
   'ifcsvoid',
   'ifdef',
+  'ifdefempty',
+  'ifdefequal',
+  'ifdefmacro',
+  'ifdefparam',
+  'ifdefprotected',
+  'ifdefstring',
+  'ifdefstrequal',
+  'ifdefvoid',
   'ifdimcomp',
+  'ifdimequal',
+  'ifdimgreater',
+  'ifdimless',
   'iff',
   'ifnotblank',
   'ifnumcomp',
+  'ifnumequal',
+  'ifnumgreater',
+  'ifnumless',
+  'ifnumodd',
   'ifstrempty',
   'ifstrequal',
   'ifthenelse',
@@ -126,10 +148,11 @@ const NON_FI_IFS = new Set([
   'ifundef',
 ])
 
-// A % that starts a comment, or a command
-const TOKENS = /(?<!\\)(?:\\\\)*%.*|\\([A-Za-z@]+)\*?/g
-const ENV_MARKER = /(?<!\\)(?:\\\\)*%.*|\\(begin|end)\s*\{([A-Za-z*]+)\}/g
-const CONDITIONAL = /(?<!\\)(?:\\\\)*%.*|\\(if[a-z]*|else|fi)(?![A-Za-z])/g
+// A % that starts a comment, an escaped line break \\, or a command
+const TOKENS = /(?<!\\)(?:\\\\)*%.*|\\\\|\\([A-Za-z@]+)\*?/g
+const ENV_MARKER = /(?<!\\)(?:\\\\)*%.*|\\\\|\\(begin|end)\s*\{([A-Za-z*]+)\}/g
+const CONDITIONAL =
+  /(?<!\\)(?:\\\\)*%.*|\\\\|\\(if[a-zA-Z@]*|else|fi)(?![A-Za-z@])/g
 const ENV_NAME_AT = /\s*\{([A-Za-z*]+)\}/y
 
 const matchAt = (pattern: RegExp, text: string, from: number) => {

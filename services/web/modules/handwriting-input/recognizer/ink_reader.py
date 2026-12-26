@@ -17,12 +17,13 @@ The model files themselves are under CC BY-NC-SA 4.0 and are not part of this re
 """
 import json
 import math
-import re
 import time
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
+
+import readings
 
 PAD, BOS_L2R, BOS_R2L, EOS, UNK = range(5)
 HEIGHT, BUCKETS, MARGIN, GLYPH, SUPERSAMPLE = 192, (256, 512, 768, 1024, 1536), 12, 40.0, 3
@@ -283,14 +284,7 @@ def log_softmax(x):
     return x - np.log(np.exp(x).sum(axis=-1, keepdims=True))
 
 
-def join(tokens):
-    out, before = '', ''
-    for token in tokens:
-        if re.fullmatch(r'\\[A-Za-z]+', before) and token[:1].isalpha():
-            out += ' '
-        out += token
-        before = token
-    return out
+join = readings.join
 
 
 def named(tokens):
@@ -480,9 +474,10 @@ class Reader:
 
     def formula(self, strokes):
         image, width = draw(strokes)
-        found = self.decode(self.encode(image, width, ink_features(strokes)))
+        raw = self.decode(self.encode(image, width, ink_features(strokes)))
         # Real writers need 1 to 2.3 strokes a symbol. Many more means that part of the ink was skipped
-        symbols = sum(LETTERS.get(token, 0 if token in LAYOUT else 1) for token, _ in found['tokens'])
+        symbols = sum(LETTERS.get(token, 0 if token in LAYOUT else 1) for token, _ in raw['tokens'])
+        found = readings.apply(raw, strokes)
         if len(strokes) > 2.5 * symbols + 2:
             found['confidence'] *= 0.05
         return found

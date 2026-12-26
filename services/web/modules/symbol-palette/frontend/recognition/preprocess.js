@@ -54,8 +54,11 @@ export function rasterizeStrokes(strokes, config) {
       x * scale + margin,
       y * scale + margin,
     ])
+    const isDot = points.every(
+      ([x, y]) => x === points[0][0] && y === points[0][1]
+    )
     context.beginPath()
-    if (points.length === 1) {
+    if (isDot) {
       context.arc(...points[0], context.lineWidth / 2, 0, 2 * Math.PI)
       context.fill()
     } else {

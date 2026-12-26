@@ -41,4 +41,29 @@ describe('ErrorController', function () {
       expect(ctx.res.renderedTemplate).to.equal(undefined)
     })
   })
+
+  describe('a malformed URL parameter', function () {
+    beforeEach(async function (ctx) {
+      vi.doMock(`${FEATURES}/Authentication/SessionManager.mjs`, () => ({
+        default: { getSessionUser: () => undefined },
+      }))
+      vi.doMock(`${FEATURES}/SamlLog/SamlLogHandler.mjs`, () => ({
+        default: {},
+      }))
+      ctx.ErrorController = (
+        await import(`${FEATURES}/Errors/ErrorController.mjs`)
+      ).default
+      ctx.res = new MockResponse(vi)
+    })
+
+    it('renders the 400 error page with a plain message', async function (ctx) {
+      const req = new MockRequest(vi)
+      req.logger = { addFields: vi.fn(), setLevel: vi.fn() }
+      const error = new URIError("Failed to decode param '%E0%A4'")
+      await ctx.ErrorController.handleError(error, req, ctx.res, vi.fn())
+      expect(ctx.res.statusCode).to.equal(400)
+      expect(ctx.res.renderedTemplate).to.equal('general/400')
+      expect(ctx.res.renderedVariables.message).to.match(/not valid/i)
+    })
+  })
 })

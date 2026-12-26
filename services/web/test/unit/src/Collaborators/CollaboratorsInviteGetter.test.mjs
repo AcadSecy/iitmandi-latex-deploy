@@ -207,6 +207,33 @@ describe('CollaboratorsInviteGetter', function () {
         expect(invite).to.be.oneOf([null, undefined])
       })
     })
+
+    it('returns null without hashing for missing, empty, or non-string tokens', async function (ctx) {
+      for (const badToken of [undefined, null, '', 123, { $ne: null }, []]) {
+        const invite =
+          await ctx.CollaboratorsInviteGetter.promises.getInviteByToken(
+            ctx.projectId,
+            badToken
+          )
+        expect(invite).to.be.null
+      }
+      expect(ctx.CollaboratorsInviteHelper.hashInviteToken).to.not.have.been
+        .called
+      expect(ctx.ProjectInvite.findOne).to.not.have.been.called
+    })
+
+    it('accepts Hindi and very long token strings', async function (ctx) {
+      for (const token of ['हिंदी-टोकन', 'a'.repeat(10000)]) {
+        const invite =
+          await ctx.CollaboratorsInviteGetter.promises.getInviteByToken(
+            ctx.projectId,
+            token
+          )
+        expect(invite).to.deep.equal(ctx.fakeInvite)
+      }
+      expect(ctx.CollaboratorsInviteHelper.hashInviteToken).to.have.been
+        .calledTwice
+    })
   })
 
   describe('getSharingLinkInvite', function () {
@@ -288,6 +315,20 @@ describe('CollaboratorsInviteGetter', function () {
         const invite = await ctx.call()
         expect(invite).to.be.null
       })
+    })
+
+    it('returns null without hashing for missing, empty, or non-string tokens', async function (ctx) {
+      for (const badToken of [undefined, null, '', 123, { $ne: null }, []]) {
+        const invite =
+          await ctx.CollaboratorsInviteGetter.promises.getUsableAnonymousSharingLinkInvite(
+            ctx.projectId,
+            badToken
+          )
+        expect(invite).to.be.null
+      }
+      expect(ctx.CollaboratorsInviteHelper.hashInviteToken).to.not.have.been
+        .called
+      expect(ctx.ProjectInvite.findOne).to.not.have.been.called
     })
   })
 })
