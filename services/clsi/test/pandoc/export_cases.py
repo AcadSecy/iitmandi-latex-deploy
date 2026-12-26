@@ -19,7 +19,8 @@ import tempfile
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
-READER = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../pandoc/export.lua')
+PANDOC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../pandoc')
+READER = os.path.join(PANDOC_DIR, 'export.lua')
 PREAMBLE = (
     r'\usepackage{amsmath,amssymb,graphicx,booktabs,tikz,hyperref,siunitx,listings,'
     r'enumitem,multirow,xcolor,subcaption,cleveref,url}'
@@ -79,6 +80,20 @@ case(
     r'\begin{equation}\begin{split}a&=b\\&=c\end{split}\label{s}\end{equation}\eqref{s}',
     r'\[\(1\)\]',
     r'\(2\)',
+)
+case(
+    'the entries of a matrix are where Word looks for them',
+    r'\begin{equation}A=\begin{bmatrix}1&x\\2&y\end{bmatrix}\end{equation}',
+    r'bmatrix[\s\S]*1 & x[\s\S]*2 & y',
+    xml=r'<m:mcPr><m:count [^>]*/><m:mcJc [^>]*/></m:mcPr>',
+)
+case(
+    'the old font commands in formulas',
+    r'$R^2=1-\sum_i(y_i-\overline y_{\rm test})^2$ and $x_{\bf k}{\cal L}$ and $\rm{}12 a$ and $\text{\bf t}$'
+    r'\begin{align}{\it a}&=\rm b\\c&=d\end{align}',
+    r'test[\s\S]*mathbf\{k\}[\s\S]*L[\s\S]*12',
+    r'\\(rm|bf|it|cal)\b',
+    xml=r'<m:t>t</m:t>.*<m:t>e</m:t>|<m:t>test</m:t>',
 )
 case(
     'matrix inside align',
@@ -602,6 +617,8 @@ def check(entry):
         if unwanted and re.search(unwanted, text):
             return name, 'unwanted /%s/ in: %s' % (unwanted, text[:600])
         if xml:
+            script = os.path.join(PANDOC_DIR, 'fix-docx-math.py')
+            subprocess.run([sys.executable, script, 'out.docx'], cwd=folder, check=True, timeout=30)
             with zipfile.ZipFile(os.path.join(folder, 'out.docx')) as zf:
                 doc_xml = zf.read('word/document.xml').decode('utf-8')
             if not re.search(xml, doc_xml):

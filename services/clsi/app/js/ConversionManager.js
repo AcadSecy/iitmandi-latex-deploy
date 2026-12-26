@@ -139,7 +139,13 @@ async function convertToLaTeX(
 // report or paper needs, and is given to the sandbox with each export.
 const EXPORT_READER_DIR = Path.join(import.meta.dirname, '../../pandoc')
 const EXPORT_READER = 'export.lua'
-const EXPORT_READER_FILES = [EXPORT_READER, 'numeric.csl', 'numeric-sorted.csl']
+const EXPORT_DOCX_FIX = 'fix-docx-math.py'
+const EXPORT_READER_FILES = [
+  EXPORT_READER,
+  'numeric.csl',
+  'numeric-sorted.csl',
+  EXPORT_DOCX_FIX,
+]
 
 const LATEX_EXPORT_CONFIGS = {
   docx: {
@@ -336,6 +342,42 @@ async function convertLaTeXToDocumentInDir(
         )
       }
       checkNothingIsMissing(stderr, type)
+
+      if (type === 'docx') {
+        const remainingMs = deadline - Date.now()
+        if (remainingMs <= 0) {
+          throw Object.assign(new Error('container timed out'), {
+            timedout: true,
+          })
+        }
+        const {
+          exitCode: fixExitCode,
+          stdout: fixStdout,
+          stderr: fixStderr,
+        } = await CommandRunner.promises.run(
+          conversionId,
+          [
+            'python3',
+            '-I',
+            '-B',
+            Path.join(readerDir, EXPORT_DOCX_FIX),
+            finalOutputName,
+          ],
+          compileDir,
+          Settings.pandocImage,
+          remainingMs,
+          {},
+          'conversions',
+          null
+        )
+        if (fixExitCode !== 0) {
+          throw new OError('docx math fix failed', {
+            exitCode: fixExitCode,
+            stdout: fixStdout,
+            stderr: fixStderr,
+          })
+        }
+      }
 
       logger.debug(
         { stdout, stderr, exitCode },
