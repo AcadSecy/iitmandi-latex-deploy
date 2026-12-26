@@ -1,0 +1,27 @@
+# A small Linux machine with Docker for the throwaway portal on an Intel Mac
+# (start-portal.sh). Ubuntu 24.04, because MongoDB 8.0 refuses newer kernels.
+minimumLimaVersion: 2.0.0
+base:
+  - template:_images/ubuntu-24.04
+vmType: vz
+cpus: 2
+memory: 4GiB
+disk: 60GiB
+# The checkout, read-only
+mounts:
+  - location: "~"
+containerd:
+  system: false
+  user: false
+provision:
+  - mode: system
+    script: |
+      #!/bin/bash
+      set -eux -o pipefail
+      command -v docker > /dev/null && exit 0
+      # overlay2 keeps one copy of the image, the containerd store keeps two
+      mkdir -p /etc/docker
+      echo '{"features": {"containerd-snapshotter": false}}' > /etc/docker/daemon.json
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update -q
+      apt-get install -y -q --no-install-recommends docker.io docker-compose-v2

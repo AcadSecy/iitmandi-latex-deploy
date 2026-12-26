@@ -1,0 +1,245 @@
+name: Safari checks
+
+# The release steps in real Safari on macOS (#142) and in Mobile Safari in
+# Apple's iPhone simulator (#104), on a throwaway portal from a released image.
+on:
+  push:
+    branches: [check/safari]
+    paths: [.github/workflows/safari.yml, "doc/testing/safari-142/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/acadsecy/iitmandi-latex-server:79c8c9dfd1b2bf01df29415a0cfdb431f6a298e9
+  LIMA_VERSION: 2.3.2
+  LIMA_SHA256: ee8fdd7001c04ae27056b212cef451a5453fa9533858a2d74773dc8a179f9f6f
+
+jobs:
+  mac:
+    name: Safari on macOS
+    # Docker needs a virtual machine, which only the Intel runners can start
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lima
+        timeout-minutes: 2
+        run: |
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/lima.tar.gz" "https://github.com/lima-vm/lima/releases/download/v$LIMA_VERSION/lima-$LIMA_VERSION-Darwin-x86_64.tar.gz"
+          echo "$LIMA_SHA256  $RUNNER_TEMP/lima.tar.gz" | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/lima" && tar -xzf "$RUNNER_TEMP/lima.tar.gz" -C "$RUNNER_TEMP/lima"
+          echo "$RUNNER_TEMP/lima/bin" >> "$GITHUB_PATH"
+      - name: Warm up Safari
+        timeout-minutes: 3
+        run: |
+          sysctl -n hw.ncpu hw.memsize vm.loadavg
+          vm_stat | head -n 10
+          df -h / /System/Volumes/Data
+          sw_vers
+          defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString
+          sudo safaridriver --enable
+          open -a Safari
+          for _ in $(seq 1 30); do pgrep -x Safari > /dev/null && break; sleep 1; done
+          sleep 5
+          pkill -x Safari || true
+          for _ in $(seq 1 10); do pgrep -x Safari > /dev/null || break; sleep 1; done
+          pkill -9 -x Safari || true
+          safaridriver -p 4444 --diagnose > "$RUNNER_TEMP/warmup-safaridriver.log" 2>&1 &
+          spid=$!
+          trap 'kill "$spid" 2>/dev/null || true; pkill -x Safari 2>/dev/null || true; for _ in $(seq 1 5); do kill -0 "$spid" 2>/dev/null || break; sleep 1; done; kill -9 "$spid" 2>/dev/null || true; wait "$spid" 2>/dev/null || true; pkill -9 -x Safari 2>/dev/null || true' EXIT
+          ready=0
+          for _ in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://127.0.0.1:4444/status 2>/dev/null; then
+              ready=1
+              break
+            fi
+            kill -0 "$spid" 2>/dev/null || break
+            sleep 1
+          done
+          if [ "$ready" -eq 1 ]; then
+            python3 - <<'PY' || echo "warm-up session FAILED (continuing to round 1)"
+          import json, urllib.request
+          body = b'{"capabilities":{"alwaysMatch":{"browserName":"safari"}}}'
+          req = urllib.request.Request("http://127.0.0.1:4444/session", data=body, headers={"Content-Type": "application/json"}, method="POST")
+          with urllib.request.urlopen(req, timeout=60) as r:
+              sid = json.loads(r.read())["value"]["sessionId"]
+          urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:4444/session/{sid}", method="DELETE"), timeout=30).close()
+          print("warm-up session OK")
+          PY
+          else
+            echo "warm-up safaridriver /status not ready"
+          fi
+          cat "$RUNNER_TEMP/warmup-safaridriver.log" || true
+      - name: Portal
+        timeout-minutes: 14
+        run: bash doc/testing/safari-142/start-portal.sh "$IMAGE" "$RUNNER_TEMP/portal"
+      - name: Round 1
+        id: r1
+        timeout-minutes: 10
+        run: bash doc/testing/safari-142/round.sh mac 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.r1.outcome != 'skipped' }}
+        with:
+          name: mac-1
+          path: ${{ runner.temp }}/out/1
+          retention-days: 14
+      - name: Round 2
+        id: r2
+        timeout-minutes: 10
+        run: bash doc/testing/safari-142/round.sh mac 2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.r2.outcome != 'skipped' }}
+        with:
+          name: mac-2
+          path: ${{ runner.temp }}/out/2
+          retention-days: 14
+      - name: Round 3
+        id: r3
+        timeout-minutes: 10
+        run: bash doc/testing/safari-142/round.sh mac 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.r3.outcome != 'skipped' }}
+        with:
+          name: mac-3
+          path: ${{ runner.temp }}/out/3
+          retention-days: 14
+      - name: Round 4
+        id: r4
+        timeout-minutes: 10
+        run: bash doc/testing/safari-142/round.sh mac 4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.r4.outcome != 'skipped' }}
+        with:
+          name: mac-4
+          path: ${{ runner.temp }}/out/4
+          retention-days: 14
+      - name: Round 5
+        id: r5
+        timeout-minutes: 10
+        run: bash doc/testing/safari-142/round.sh mac 5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.r5.outcome != 'skipped' }}
+        with:
+          name: mac-5
+          path: ${{ runner.temp }}/out/5
+          retention-days: 14
+      - name: Portal logs
+        if: ${{ !cancelled() }}
+        run: |
+          sysctl -n hw.ncpu hw.memsize vm.loadavg || true
+          df -h / /System/Volumes/Data || true
+          limactl shell --workdir / portal sudo docker stats --no-stream || true
+          limactl shell --workdir / portal sudo docker logs --tail 60 iitmandi-latex || true
+          limactl shell --workdir / portal sudo docker exec iitmandi-latex sh -c 'tail -n 30 /var/log/overleaf/web.log' || true
+
+  iphone:
+    name: Safari in the iPhone simulator
+    # Docker needs a virtual machine, which only the Intel runners can start
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lima
+        timeout-minutes: 2
+        run: |
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/lima.tar.gz" "https://github.com/lima-vm/lima/releases/download/v$LIMA_VERSION/lima-$LIMA_VERSION-Darwin-x86_64.tar.gz"
+          echo "$LIMA_SHA256  $RUNNER_TEMP/lima.tar.gz" | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/lima" && tar -xzf "$RUNNER_TEMP/lima.tar.gz" -C "$RUNNER_TEMP/lima"
+          echo "$RUNNER_TEMP/lima/bin" >> "$GITHUB_PATH"
+      - name: Appium
+        timeout-minutes: 4
+        run: |
+          mkdir -p "$RUNNER_TEMP/appium" && cd "$RUNNER_TEMP/appium"
+          echo '{"private":true}' > package.json
+          npm install --no-audit --no-fund appium@4.1.0 appium-xcuitest-driver@13.13.1
+          APPIUM_HOME="$RUNNER_TEMP/appium" npx appium driver list --installed
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+      - name: Warm up Simulator
+        timeout-minutes: 6
+        run: |
+          sysctl -n hw.ncpu hw.memsize vm.loadavg
+          vm_stat | head -n 10
+          df -h / /System/Volumes/Data
+          sw_vers
+          xcodebuild -version || true
+          name="${IPHONE:-iPhone 17e}"
+          device=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          found = json.load(sys.stdin.buffer)["devices"]
+          newest = max((k for k in found if ".iOS-" in k), key=lambda k: [int(n) for n in k.split("iOS-")[1].split("-")])
+          print(next(d["udid"] for d in found[newest] if d["name"] == sys.argv[1]))' "$name")
+          if [ -z "$device" ]; then
+            echo "simulator not found: $name"
+            exit 1
+          fi
+          echo "Booting simulator $name ($device) with Simulator.app"
+          open -a Simulator --args -CurrentDeviceUDID "$device" || true
+          xcrun simctl bootstatus "$device" -b | tail -n 1
+          xcrun simctl list devices booted || true
+      - name: Portal
+        timeout-minutes: 14
+        run: bash doc/testing/safari-142/start-portal.sh "$IMAGE" "$RUNNER_TEMP/portal"
+      - name: Round 1
+        id: r1
+        timeout-minutes: 13
+        run: bash doc/testing/safari-142/round.sh iphone 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.r1.outcome != 'skipped' }}
+        with:
+          name: iphone-1
+          path: ${{ runner.temp }}/out/1
+          retention-days: 14
+      - name: Round 2
+        id: r2
+        timeout-minutes: 13
+        run: bash doc/testing/safari-142/round.sh iphone 2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.r2.outcome != 'skipped' }}
+        with:
+          name: iphone-2
+          path: ${{ runner.temp }}/out/2
+          retention-days: 14
+      - name: Round 3
+        id: r3
+        timeout-minutes: 13
+        run: bash doc/testing/safari-142/round.sh iphone 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.r3.outcome != 'skipped' }}
+        with:
+          name: iphone-3
+          path: ${{ runner.temp }}/out/3
+          retention-days: 14
+      - name: Round 4
+        id: r4
+        timeout-minutes: 13
+        run: bash doc/testing/safari-142/round.sh iphone 4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.r4.outcome != 'skipped' }}
+        with:
+          name: iphone-4
+          path: ${{ runner.temp }}/out/4
+          retention-days: 14
+      - name: Round 5
+        id: r5
+        timeout-minutes: 13
+        run: bash doc/testing/safari-142/round.sh iphone 5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.r5.outcome != 'skipped' }}
+        with:
+          name: iphone-5
+          path: ${{ runner.temp }}/out/5
+          retention-days: 14
+      - name: Portal logs
+        if: ${{ !cancelled() }}
+        run: |
+          sysctl -n hw.ncpu hw.memsize vm.loadavg || true
+          df -h / /System/Volumes/Data || true
+          limactl shell --workdir / portal sudo docker stats --no-stream || true
+          limactl shell --workdir / portal sudo docker logs --tail 60 iitmandi-latex || true
+          limactl shell --workdir / portal sudo docker exec iitmandi-latex sh -c 'tail -n 30 /var/log/overleaf/web.log' || true
