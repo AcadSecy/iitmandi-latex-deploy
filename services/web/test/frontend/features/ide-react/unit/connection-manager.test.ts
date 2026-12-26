@@ -378,4 +378,85 @@ describe('ConnectionManager', function () {
     }
     expect(manager2.state.error).to.equal('maintenance')
   })
+
+  it('reconnects when returning to visibility or pageshow and clears beforeunload state', function () {
+    const originalVisibility = Object.getOwnPropertyDescriptor(
+      document,
+      'visibilityState'
+    )
+    const setVisibility = (state: DocumentVisibilityState) => {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: state,
+      })
+    }
+
+    try {
+      // Initial non-persisted pageshow must not start a reconnect countdown.
+      const manager = new ConnectionManager()
+      window.dispatchEvent(
+        new Event('pageshow') // persisted defaults to false / undefined
+      )
+      expect(manager.state.reconnectAt).to.equal(null)
+
+      fakeSocket.trigger('joinProjectResponse', {
+        protocolVersion: 2,
+        publicId: 'P.1',
+      })
+      window.dispatchEvent(new Event('beforeunload'))
+      fakeSocket.trigger('disconnect')
+      fakeSocket.connectSpy.resetHistory()
+
+      // Hidden tab should not trigger reconnect.
+      setVisibility('hidden')
+      clock.tick(10_000)
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(fakeSocket.connectSpy).to.not.have.been.called
+
+      // Returning to foreground clears leaving flag and reconnects immediately.
+      setVisibility('visible')
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(fakeSocket.connectSpy).to.have.been.calledOnce
+
+      // Non-persisted pageshow while disconnected does not reconnect; persisted bfcache restore does.
+      window.dispatchEvent(new Event('beforeunload'))
+      fakeSocket.trigger('disconnect')
+      fakeSocket.connectSpy.resetHistory()
+      clock.tick(10_000)
+      const nonPersisted = new Event('pageshow')
+      Object.defineProperty(nonPersisted, 'persisted', { value: false })
+      window.dispatchEvent(nonPersisted)
+      expect(fakeSocket.connectSpy).to.not.have.been.called
+
+      const persisted = new Event('pageshow')
+      Object.defineProperty(persisted, 'persisted', { value: true })
+      window.dispatchEvent(persisted)
+      expect(fakeSocket.connectSpy).to.have.been.calledOnce
+
+      // Inactive (>24h) disconnect blocks visibilitychange and pageshow reconnects.
+      clock.tick(24 * 60 * 60 * 1000 + 1000)
+      fakeSocket.trigger('disconnect')
+      expect(manager.state.inactiveDisconnect).to.equal(true)
+      fakeSocket.connectSpy.resetHistory()
+      document.dispatchEvent(new Event('visibilitychange'))
+      const persistedAfterIdle = new Event('pageshow')
+      Object.defineProperty(persistedAfterIdle, 'persisted', { value: true })
+      window.dispatchEvent(persistedAfterIdle)
+      expect(fakeSocket.connectSpy).to.not.have.been.called
+
+      // Force disconnect removes both listeners.
+      manager.close('out-of-sync')
+      clock.tick(10_000)
+      fakeSocket.connectSpy.resetHistory()
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(persistedAfterIdle)
+      expect(fakeSocket.connectSpy).to.not.have.been.called
+    } finally {
+      if (originalVisibility) {
+        Object.defineProperty(document, 'visibilityState', originalVisibility)
+      } else {
+        delete (document as { visibilityState?: unknown }).visibilityState
+      }
+    }
+  })
 })

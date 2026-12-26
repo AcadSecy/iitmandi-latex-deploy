@@ -724,6 +724,25 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
     }, [openDocs])
   )
 
+  useEventListener(
+    'pagehide',
+    useCallback(() => {
+      openDocs.flushAll()
+    }, [openDocs])
+  )
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        openDocs.flushAll()
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  }, [openDocs])
+
   // Flush changes before disconnecting
   useEffect(() => {
     if (connectionState.forceDisconnected) {

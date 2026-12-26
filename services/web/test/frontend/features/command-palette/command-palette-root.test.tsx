@@ -58,4 +58,17 @@ describe('<CommandPaletteRoot />', function () {
 
     await waitFor(() => expect(screen.queryByRole('textbox')).to.not.exist)
   })
+
+  it('closes when the close button is pressed even with a long Hindi query', async function () {
+    renderWithEditorContext(<CommandPaletteRoot />)
+    pressCommandPaletteShortcut()
+    fireEvent.change(await searchBox(), {
+      target: { value: 'शोध पत्र '.repeat(120) },
+    })
+    await screen.findByText('No matches')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+
+    await waitFor(() => expect(screen.queryByRole('textbox')).to.not.exist)
+  })
 })

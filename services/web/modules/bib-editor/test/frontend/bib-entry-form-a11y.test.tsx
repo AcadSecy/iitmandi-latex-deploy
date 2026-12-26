@@ -7,6 +7,7 @@ import { BibtexEntry } from '@shared/bibtex/bibtex-entry.mts'
 import { BibtexFieldValue } from '@shared/bibtex/bibtex-field-value.mts'
 import { OLModal, OLModalBody, OLModalHeader, OLModalTitle } from '@/shared/components/ol/ol-modal'
 import BibEntryForm from '../../frontend/js/components/bib-entry-form'
+import { computeComboboxPosition } from '../../frontend/js/components/bib-entry-form-comboboxes'
 
 const COLORS_SCSS = path.resolve(
   __dirname,
@@ -373,6 +374,120 @@ describe('<BibEntryForm /> accessibility', function () {
       if (expectedMessage) expect(desc, title).to.match(expectedMessage)
       else expect(desc, title).to.equal('')
       unmount()
+    }
+  })
+
+  it('keeps bib search shrinkable, action targets at least 24px, and comboboxes inside visualViewport', function () {
+    const css = fs.readFileSync(BIB_CSS, 'utf8')
+    const searchBlock = css.match(/\.bibtex-visual-editor\s+\.bibtex-search\s*\{([^}]+)\}/)
+    expect(searchBlock?.[1]).to.match(/flex:\s*0\s+1\s+320px/)
+    expect(searchBlock?.[1]).to.match(/min-width:\s*0/)
+    expect(css).to.match(/\.bibtex-optional-field-row\s+\.bibtex-form-actions\s+\.btn\s*\{[^}]*min-width:\s*24px/)
+    expect(css).to.match(/\.bibtex-name-handle,\s*\.bibtex-name-add,\s*\.bibtex-generate-key\s*\{[^}]*min-width:\s*24px/)
+    expect(css).to.match(/\.button-autocomplete-container\s*\{[^}]*overflow:\s*hidden/)
+    expect(css).to.match(/\.button-autocomplete-container\s+\.ol-autocomplete\s*>\s*div\s*\{[^}]*flex-shrink:\s*0/)
+
+    const originalVV = Object.getOwnPropertyDescriptor(window, 'visualViewport')
+    const originalInnerHeight = Object.getOwnPropertyDescriptor(window, 'innerHeight')
+    const originalInnerWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth')
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 })
+    Object.defineProperty(window, 'visualViewport', {
+      configurable: true,
+      value: { offsetTop: 40, offsetLeft: 0, width: 360, height: 380 },
+    })
+    try {
+      // Bottom of visualViewport is 420; trigger sits near keyboard at y=360..404.
+      const pos = computeComboboxPosition(
+        { left: 260, top: 360, bottom: 404, width: 100 },
+        { preferExpandUp: true }
+      )
+      // Clamped inside right edge (360 - 8 - 280 = 72) and height bounded by space above.
+      expect(pos.left).to.equal(72)
+      expect(pos.maxWidth).to.equal(344)
+      expect(pos.maxHeight).to.equal(308)
+      expect(pos.bottom).to.equal(844 - 360 + 4)
+
+      // When preferExpandUp trigger is near the top of the visualViewport, flip downward.
+      const flippedDown = computeComboboxPosition(
+        { left: 16, top: 48, bottom: 84, width: 120 },
+        { preferExpandUp: true }
+      )
+      expect(flippedDown.bottom).to.equal(undefined)
+      expect(flippedDown.top).to.equal(88)
+      expect(flippedDown.maxHeight).to.equal(420 - 88 - 8)
+
+      // Trigger hidden behind the keyboard still anchors the upward menu above the keyboard.
+      const aboveKeyboard = computeComboboxPosition(
+        { left: 16, top: 600, bottom: 640, width: 120 },
+        { preferExpandUp: true }
+      )
+      expect(aboveKeyboard.bottom).to.equal(844 - 420 + 8)
+      expect(aboveKeyboard.maxHeight).to.equal(380 - 16)
+
+      // Opening below when keyboard leaves room keeps menu within visualViewport.
+      const below = computeComboboxPosition(
+        { left: 16, top: 80, bottom: 120, width: 320 },
+        { matchTriggerWidth: true }
+      )
+      expect(below.top).to.equal(124)
+      expect(below.maxHeight).to.equal(420 - 124 - 8)
+      expect(below.width).to.equal(320)
+
+      // Malformed/zero visualViewport falls back to layout viewport.
+      Object.defineProperty(window, 'visualViewport', {
+        configurable: true,
+        value: { offsetTop: Number.NaN, offsetLeft: 0, width: 0, height: 0 },
+      })
+      const fallback = computeComboboxPosition(
+        { left: 16, top: 80, bottom: 120, width: 320 },
+        { matchTriggerWidth: true }
+      )
+      expect(fallback.maxWidth).to.equal(344)
+      expect(fallback.top).to.equal(124)
+
+      // Deterministic fuzz across phone widths and keyboard heights.
+      let seed = 7
+      const next = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0
+        return seed / 0x100000000
+      }
+      for (let i = 0; i < 200; i++) {
+        const vw = Math.floor(next() * 300) + 120
+        const vh = Math.floor(next() * 700) + 100
+        const offsetTop = Math.floor(next() * 120)
+        const offsetLeft = Math.floor(next() * 40)
+        Object.defineProperty(window, 'visualViewport', {
+          configurable: true,
+          value: { offsetTop, offsetLeft, width: vw, height: vh },
+        })
+        const rect = {
+          left: Math.floor(next() * vw) - 20,
+          top: Math.floor(next() * 900) - 50,
+          width: Math.floor(next() * 400),
+          bottom: 0,
+        }
+        rect.bottom = rect.top + 36
+        const out = computeComboboxPosition(rect, {
+          matchTriggerWidth: next() < 0.5,
+          preferExpandUp: next() < 0.5,
+        })
+        expect(out.maxWidth).to.be.at.least(0).and.at.most(vw - 16)
+        expect(out.maxHeight).to.be.at.least(0).and.at.most(vh - 16)
+        expect(out.left).to.be.at.least(offsetLeft + 8)
+      }
+    } finally {
+      if (originalVV) {
+        Object.defineProperty(window, 'visualViewport', originalVV)
+      } else {
+        delete (window as { visualViewport?: unknown }).visualViewport
+      }
+      if (originalInnerHeight) {
+        Object.defineProperty(window, 'innerHeight', originalInnerHeight)
+      }
+      if (originalInnerWidth) {
+        Object.defineProperty(window, 'innerWidth', originalInnerWidth)
+      }
     }
   })
 })

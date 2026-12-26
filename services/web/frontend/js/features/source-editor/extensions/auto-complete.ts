@@ -138,8 +138,13 @@ const autocompleteTheme = EditorView.baseTheme({
   '.cm-tooltip.cm-tooltip-autocomplete li[role="option"]': {
     display: 'flex',
     justifyContent: 'space-between',
+    alignItems: 'center',
+    minHeight: '24px',
     lineHeight: AUTOCOMPLETE_LINE_HEIGHT, // increase the line height from default 1.2, for a larger target area
     outline: '1px solid transparent',
+  },
+  '.cm-tooltip.cm-completionInfo': {
+    maxWidth: 'min(400px, calc(100vw - 16px))',
   },
   '.cm-tooltip .cm-completionDetail': {
     flex: '1 0 auto',

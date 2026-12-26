@@ -278,9 +278,10 @@
 .symbol-palette-draw-toolbar {
   display: flex;
   flex-shrink: 0;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--spacing-04);
-  min-height: 20px;
+  gap: var(--spacing-02);
+  min-height: 24px;
   font-size: var(--font-size-01);
 }
 
@@ -291,5 +292,13 @@
   background: transparent;
   color: inherit;
   cursor: pointer;
+  min-height: 24px;
   padding: var(--spacing-01) var(--spacing-05);
+}
+
+@include phone-layout {
+  .symbol-palette-draw-canvas-panel {
+    width: 50%;
+    max-width: 220px;
+  }
 }

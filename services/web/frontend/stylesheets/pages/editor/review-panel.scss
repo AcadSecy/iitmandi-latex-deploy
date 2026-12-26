@@ -233,7 +233,7 @@ del.review-panel-content-highlight {
   --bs-popover-bg: var(--bg-light-secondary);
   --bs-popover-body-color: var(--content-secondary);
 
-  width: 280px;
+  width: min(280px, calc(100vw - 16px));
 
   .popover-body {
     overflow-y: auto;

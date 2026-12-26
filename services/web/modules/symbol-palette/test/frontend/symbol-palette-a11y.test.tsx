@@ -198,4 +198,20 @@ describe('<SymbolPaletteContent /> keyboard accessibility', function () {
     expect(contrastRatio(tokens['border-primary-dark'], tokens['bg-dark-tertiary'])).to.be.at.least(3)
     expect(contrastRatio(tokens['border-primary'], tokens['bg-light-primary'])).to.be.at.least(3)
   })
+
+  it('keeps phone draw targets at least 24px and caps canvas width', function () {
+    const scss = fs.readFileSync(SYMBOL_PALETTE_SCSS, 'utf8')
+    const clearBlock = scss.match(/\.symbol-palette-draw-clear\s*\{([^}]+)\}/)
+    expect(clearBlock?.[1]).to.match(/min-height:\s*24px/)
+    const toolbarBlock = scss.match(/\.symbol-palette-draw-toolbar\s*\{([^}]+)\}/)
+    expect(toolbarBlock?.[1]).to.match(/flex-wrap:\s*wrap/)
+    expect(scss).to.match(/@include\s+phone-layout\s*\{[\s\S]*\.symbol-palette-draw-canvas-panel[\s\S]*width:\s*50%/)
+
+    const varsScss = fs.readFileSync(
+      path.resolve(__dirname, '../../../../frontend/stylesheets/abstracts/variable-overrides.scss'),
+      'utf8'
+    )
+    expect(varsScss).to.match(/\$btn-close-padding-y:\s*7px;/)
+    expect(varsScss).to.match(/\$btn-close-padding-x:\s*7px;/)
+  })
 })

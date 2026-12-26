@@ -19,6 +19,7 @@ import {
 import { closeAllContextMenusEffect } from '../utils/close-all-context-menus-effect'
 import { isContextMenuMouseEvent } from '../utils/context-menu-mouse-event'
 import { isMobileDevice } from '../utils/isMobileDevice'
+import { clampTooltipSpace } from './tooltips-reposition'
 
 const isMobile = isMobileDevice()
 
@@ -125,6 +126,33 @@ const createTooltipView = (mousePosition: {
   }
 }
 
+export function computeContextMenuPosition(
+  mousePosition: { x: number; y: number },
+  bounds: { width: number; height: number }
+) {
+  const viewport = clampTooltipSpace(
+    { top: 0, bottom: window.innerHeight },
+    window.innerWidth
+  )
+  const left = Math.max(
+    viewport.left,
+    Math.min(
+      mousePosition.x,
+      Math.max(viewport.left, viewport.right - bounds.width)
+    )
+  )
+  const spaceBelow = viewport.bottom - mousePosition.y
+  const rawTop =
+    bounds.height > spaceBelow
+      ? mousePosition.y - bounds.height
+      : mousePosition.y
+  const top = Math.max(
+    viewport.top,
+    Math.min(rawTop, Math.max(viewport.top, viewport.bottom - bounds.height))
+  )
+  return { left, top }
+}
+
 function positionMenu(
   dom: HTMLElement,
   mousePosition: { x: number; y: number }
@@ -136,23 +164,8 @@ function positionMenu(
     return
   }
 
-  const viewportWidth = window.innerWidth
-  const viewportHeight = window.innerHeight
-  const y = mousePosition.y
-
-  // Adjust horizontal position if menu would overflow right edge
-  let left = mousePosition.x
-  if (mousePosition.x + bounds.width > viewportWidth) {
-    left = viewportWidth - bounds.width
-  }
+  const { left, top } = computeContextMenuPosition(mousePosition, bounds)
   dom.style.setProperty('--context-menu-left', `${left}px`)
-  const spaceBelow = viewportHeight - y
-  let top = y
-  if (bounds.height > spaceBelow) {
-    // Show above if menu won't fit below
-    top = y - bounds.height
-  }
-
   dom.style.setProperty('--context-menu-top', `${top}px`)
 }
 

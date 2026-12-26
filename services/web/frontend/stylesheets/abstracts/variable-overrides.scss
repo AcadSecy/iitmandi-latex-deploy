@@ -156,6 +156,9 @@ $form-validation-states: (
 $btn-close-color: $content-primary;
 $btn-close-opacity: 1;
 $btn-close-width: 10px;
+// Keep the 10px icon while giving every close button a 24px target.
+$btn-close-padding-y: 7px;
+$btn-close-padding-x: 7px;
 
 // Colors
 $primary: $bg-accent-01;
