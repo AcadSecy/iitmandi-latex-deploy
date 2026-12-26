@@ -586,4 +586,36 @@ describe('selected-text word count', function () {
       mathDisplay: 0,
     })
   })
+
+  it('counts hyphenated words in Hindi, Arabic, Urdu and English as one each', function () {
+    const content = 'a-b-c माता-पिता بھائی-بہن ال-كتاب'
+    expect(countSelection(content, 0, content.length)).to.equal(4)
+  })
+
+  it('counts Hindi, Arabic and Urdu words and sentences without Intl.Segmenter', function () {
+    const originalSegmenter = Intl.Segmenter
+    Object.defineProperty(Intl, 'Segmenter', {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    })
+    try {
+      const content = 'हिंदी क्\u200dष\u0964 दूसरा\u0965 كِتَابُ\u061f بے\u200cشک\u06d4'
+      const result = countSelectionResult(
+        content,
+        0,
+        content.length,
+        createSegmenters('hi-IN'),
+        createSentenceSegmenter('hi-IN')
+      )
+      expect(result.totalWords).to.equal(5)
+      expect(result.sentences).to.equal(4)
+    } finally {
+      Object.defineProperty(Intl, 'Segmenter', {
+        value: originalSegmenter,
+        configurable: true,
+        writable: true,
+      })
+    }
+  })
 })

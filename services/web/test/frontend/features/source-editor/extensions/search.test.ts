@@ -146,6 +146,9 @@ describe('search in a file', function () {
     const cases: [string, string, number][] = [
       ['नमस्ते दुनिया', 'नमस', 0],
       ['नमस्ते दुनिया, नमस्ते', 'नमस्ते', 2],
+      ['क\ua8e0ख क', 'क', 1],
+      ['क्\u200dष क', 'क', 1],
+      ['بے\u200cشک بے', 'بے', 1],
       ['தமிழ் தமிழ்நாடு', 'தமிழ்', 1],
       ['cafe\u0301 cafe', 'cafe', 1],
       ['cat concat cat_a cat', 'cat', 2],

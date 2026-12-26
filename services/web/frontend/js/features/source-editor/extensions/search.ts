@@ -39,7 +39,7 @@ import { beforeChangeDocEffect } from '@/features/source-editor/extensions/befor
 // own. Without them "Whole word" finds a word inside a longer one.
 const createMarks = () => {
   let marks = '\u200c\u200d' // the joiners of Indian and Persian scripts
-  for (let code = 0x0300; code < 0x3100; code++) {
+  for (let code = 0x0300; code < 0x10000; code++) {
     const char = String.fromCharCode(code)
     if (/\p{M}/u.test(char) && !/\p{Alphabetic}/u.test(char)) {
       marks += char

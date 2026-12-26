@@ -1,4 +1,5 @@
-const wordRe = /['\-.\p{L}]+/gu
+const wordRe =
+  /['\-.\p{L}\p{M}]+(?:[\u200c\u200d][\p{L}\p{M}]['\-.\p{L}\p{M}]*)*/gu
 const wordLikeRe = /\p{L}/u // must contain at least one "letter" to be a word
 const characterRe = /\S/gu
 

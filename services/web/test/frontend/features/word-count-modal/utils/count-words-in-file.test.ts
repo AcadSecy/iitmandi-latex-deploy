@@ -218,5 +218,51 @@ describe('word-count', function () {
     it('with repeated spaces and indents as one character', function () {
       expect(count('ab   cd\n    ef').textCharacters).to.equal(8)
     })
+
+    it('with hyphenated words in Hindi, Arabic, Urdu and English as one each', function () {
+      expect(words('a-b-c माता-पिता بھائی-بہن ال-كتاب')).to.equal(4)
+    })
+
+    it('keeps Hindi, Arabic and Urdu words whole without Intl.Segmenter', function () {
+      const originalSegmenter = Intl.Segmenter
+      Object.defineProperty(Intl, 'Segmenter', {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      })
+      try {
+        const data: any = { headers: 0, mathInline: 0, mathDisplay: 0 }
+        for (const part of [
+          'text',
+          'head',
+          'caption',
+          'footnote',
+          'abstract',
+          'other',
+        ]) {
+          data[`${part}Words`] = 0
+          data[`${part}Characters`] = 0
+        }
+        const content =
+          '\\begin{document}\nहिंदी क्\u200dष كِتَابُ الطَّالِبِ بے\u200cشک کتاب\u200cخانه\n\\end{document}\n'
+        countWordsInFile(
+          data,
+          {
+            locateFile: (filePath: string) => filePath,
+            getDocContents: () => content,
+          } as any,
+          'main.tex',
+          '/',
+          createSegmenters('hi-IN')
+        )
+        expect(data.textWords).to.equal(6)
+      } finally {
+        Object.defineProperty(Intl, 'Segmenter', {
+          value: originalSegmenter,
+          configurable: true,
+          writable: true,
+        })
+      }
+    })
   })
 })

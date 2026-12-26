@@ -21,8 +21,8 @@ export function generateBaseCitationKey({
 }): string {
   const firstAuthor = authors.names[0]
   if (!firstAuthor) return ''
-  const surname = firstAuthor.toLast().replace(/[^\p{L}\p{N}]/gu, '')
-  if (!surname) return ''
+  const surname = firstAuthor.toLast().replace(/[^\p{L}\p{M}\p{N}]/gu, '')
+  if (!/[\p{L}\p{N}]/u.test(surname)) return ''
   if (!YEAR_REGEX.test(year.trim())) return ''
   return surname + year.trim()
 }

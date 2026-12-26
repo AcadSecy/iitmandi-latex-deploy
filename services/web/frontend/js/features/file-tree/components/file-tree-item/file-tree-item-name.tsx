@@ -32,10 +32,13 @@ function FileTreeItemName({
 }
 
 // Runs of right-to-left letters (Hebrew, Arabic and their presentation
-// forms), with any spaces, hyphens, underscores or dots between them, so
-// "ملف-جديد" stays one run and keeps its reading order
-const RTL_RUN =
-  /([\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]+(?:[\s._-]+[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]+)*)/
+// forms), with any spaces, hyphens, underscores, dots, joiners or right-to-left
+// marks between them, and any right-to-left marks at either edge, so
+// "ملف-جديد" and "کتاب‌خانه" stay one run and keep their reading order
+const RTL_CHAR = '[\\u0590-\\u08FF\\uFB1D-\\uFDFF\\uFE70-\\uFEFF]'
+const RTL_RUN = new RegExp(
+  `(\\u200F*${RTL_CHAR}+(?:[\\s._\\u200C\\u200D\\u200F-]+${RTL_CHAR}+)*\\u200F*)`
+)
 
 // Split a name so each right-to-left run can be isolated: otherwise the
 // browser moves a following "-2" before the run, showing "notes-ملاحظات-2.tex"

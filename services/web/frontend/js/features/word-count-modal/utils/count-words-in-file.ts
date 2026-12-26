@@ -417,8 +417,8 @@ const countWordsInParsedFile = (
     const counter = counters[context as Context]
 
     for (const value of segmenters.word.segment(
-      // replace - and _ with a word character, so that hyphenated words are counted as one word
-      text.replace(/\w[-_]\w/g, 'aaa')
+      // remove - and _ inside words, so that hyphenated words in any script are counted as one word
+      text.replace(/([\p{L}\p{M}\p{N}_])[-_](?=[\p{L}\p{M}\p{N}_])/gu, '$1')
     )) {
       if (value.isWordLike) {
         data[counter.word]++

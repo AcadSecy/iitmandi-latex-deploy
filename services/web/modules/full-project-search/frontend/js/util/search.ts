@@ -16,8 +16,8 @@ export const categorizer = (char: string) => {
     return CharCategory.Space
   }
 
-  // letters of every script, with their vowel signs and accents
-  if (/[\p{L}\p{M}\p{N}_]/u.test(char)) {
+  // letters of every script, with their vowel signs, accents and joiners
+  if (/[\p{L}\p{M}\p{N}_\u200c\u200d]/u.test(char)) {
     return CharCategory.Word
   }
 

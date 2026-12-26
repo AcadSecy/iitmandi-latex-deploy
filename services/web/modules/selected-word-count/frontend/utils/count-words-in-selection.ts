@@ -737,7 +737,7 @@ export const countWordsInSelection = (
   }
 
   for (const value of segmenters.word.segment(
-    text.replace(/\w[-_]\w/g, 'aaa')
+    text.replace(/([\p{L}\p{M}\p{N}_])[-_](?=[\p{L}\p{M}\p{N}_])/gu, '$1')
   )) {
     if (value.isWordLike) {
       result.totalWords++

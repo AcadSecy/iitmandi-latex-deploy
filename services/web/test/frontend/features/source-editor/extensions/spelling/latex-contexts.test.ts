@@ -333,4 +333,33 @@ describe('Spellchecker words in LaTeX source', function () {
       view.destroy()
     }
   })
+
+  it('keeps Hindi, Arabic and Urdu words whole with the word pattern', function () {
+    const doc =
+      "हिंदी क्\u200dष's क\u093cानून क\ua8e0ख a \u093e ''\u093e'' كِتَابُ الطَّالِبِ بے\u200cشک کتاب\u200cخانه"
+    const view = createView(doc)
+    try {
+      const words = Array.from(
+        getWordsFromLine(view, view.state.doc.line(1), 'hi_IN')
+      )
+      expect(words.map(word => word.text)).to.deep.equal([
+        'हिंदी',
+        "क्\u200dष's",
+        'क\u093cानून',
+        'क\ua8e0ख',
+        'a',
+        'كِتَابُ',
+        'الطَّالِبِ',
+        'بے\u200cشک',
+        'کتاب\u200cخانه',
+      ])
+      for (const word of words) {
+        expect(view.state.doc.sliceString(word.from, word.to)).to.equal(
+          word.text
+        )
+      }
+    } finally {
+      view.destroy()
+    }
+  })
 })
