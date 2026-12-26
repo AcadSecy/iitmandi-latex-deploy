@@ -170,6 +170,9 @@ else
 fi
 if grep -i -E 'authorization:[[:space:]]*(basic|bearer)[[:space:]]' "$WORK"/logs/*.log > /dev/null; then
   fail "an Authorization header is in a log"
+  # Which line, with everything hidden that could be the secret
+  grep -i -E 'authorization:[[:space:]]*(basic|bearer)[[:space:]]' "$WORK"/logs/*.log | head -n 3 |
+    sed -E "s#^$WORK/logs/##; s/(basic|bearer)[[:space:]]+[^[:space:]\"',]+/\\1 ***/Ig; s/[A-Za-z0-9+\/_=-]{24,}/***/g" | cut -c1-700
 else
   ok "no Authorization header in logs"
 fi
