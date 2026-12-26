@@ -795,7 +795,21 @@ class DraftBuilder {
             continue
           }
           if (block.x > last.x + 6) break // deeper
-          if (Math.abs(block.x - last.x) <= 6 && kind === last.type) break
+          if (Math.abs(block.x - last.x) <= 6 && kind === last.type) {
+            if (kind === 'enumerate') {
+              const style = enumerateStyle(block.label)
+              if (
+                (last.style && style && style !== last.style) ||
+                (last.count >= 1 &&
+                  style === last.style &&
+                  isEnumerateStart(block.label))
+              ) {
+                lines.push(this.end(this.lists.pop()))
+                continue
+              }
+            }
+            break
+          }
         }
       }
       lines.push(this.end(this.lists.pop()))
@@ -817,7 +831,13 @@ class DraftBuilder {
         return this.runs(block.runs, { page }).trim() + '\n'
       }
       start = `\\begin{${kind}}\n`
-      this.open({ type: kind, x: block.x, count: 0, page: page.page })
+      this.open({
+        type: kind,
+        x: block.x,
+        count: 0,
+        page: page.page,
+        style: kind === 'enumerate' ? enumerateStyle(block.label) : null,
+      })
     }
     const list = this.lists.at(-1)
     list.count++
@@ -1473,6 +1493,26 @@ const singleLine = text => text.replace(/\n\s*\n/g, ' ')
 /** After a line break, LaTeX takes a bracket for an amount of space and a star for a part of the command */
 const afterBreak = text =>
   /^\s*[[*]/.test(text) ? `{}${text.trimStart()}` : text
+
+function enumerateStyle(label) {
+  if (/^\d+\.$/.test(label)) return '1.'
+  if (/^\d+\)$/.test(label)) return '1)'
+  if (/^\(\d+\)$/.test(label)) return '(1)'
+  if (/^\[\d+\]$/.test(label)) return '[1]'
+  if (/^[\u0966-\u096f]+\.$/.test(label)) return 'dev.'
+  if (/^[\u0966-\u096f]+\)$/.test(label)) return 'dev)'
+  if (/^[a-z]+\.$/.test(label)) return 'a.'
+  if (/^[A-Z]+\.$/.test(label)) return 'A.'
+  if (/^[a-z]+\)$/.test(label)) return 'a)'
+  if (/^[A-Z]+\)$/.test(label)) return 'A)'
+  if (/^\([a-z]+\)$/.test(label)) return '(a)'
+  if (/^\([A-Z]+\)$/.test(label)) return '(A)'
+  if (/^q\.?\s?\d+[.)]?$/i.test(label)) return 'Q1.'
+  return null
+}
+
+const isEnumerateStart = label =>
+  /^1[.)]$|^\(1\)$|^\[1\]$|^\u0967[.)]$/.test(label)
 
 const nextColumn = (last, block, page) =>
   page?.columns === 2 &&

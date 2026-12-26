@@ -496,6 +496,51 @@ describe('buildDraft', function () {
     expect(body(built)).to.contain('a = "?"\nb = "é ü ß"')
   })
 
+  it('starts a new list when numbering style changes or restarts at one', function () {
+    const text = body(
+      build(
+        page(1, [
+          { type: 'item', label: '(a)', bullet: 0, x: 72, runs: [t('Alpha')] },
+          { type: 'item', label: '(b)', bullet: 0, x: 72, runs: [t('Beta')] },
+          { type: 'item', label: '1.', bullet: 0, x: 72, runs: [t('One')] },
+          { type: 'item', label: '2.', bullet: 0, x: 72, runs: [t('Two')] },
+          {
+            type: 'item',
+            label: '1.',
+            bullet: 0,
+            x: 72,
+            runs: [t('Again one')],
+          },
+          {
+            type: 'item',
+            label: '2.',
+            bullet: 0,
+            x: 72,
+            runs: [t('Again two')],
+          },
+        ])
+      )
+    )
+    expect(text).to.equal(
+      [
+        '\\begin{enumerate}',
+        '\\item[(a)] Alpha',
+        '\\item[(b)] Beta',
+        '\\end{enumerate}',
+        '',
+        '\\begin{enumerate}',
+        '\\item One',
+        '\\item Two',
+        '\\end{enumerate}',
+        '',
+        '\\begin{enumerate}',
+        '\\item Again one',
+        '\\item Again two',
+        '\\end{enumerate}',
+      ].join('\n')
+    )
+  })
+
   it('starts a new list in the right column of a two-column page instead of nesting it', function () {
     const built = build(
       page(
@@ -1105,6 +1150,20 @@ describe('buildDraft', function () {
       expect(text.indexOf('a+b&=c')).to.be.greaterThan(-1)
       expect(text.indexOf('f&=g')).to.be.lessThan(text.indexOf('\\end{align'))
       expect(text.indexOf('x=y')).to.be.greaterThan(text.indexOf('\\end{align'))
+    })
+
+    it('collapses blank lines inside aligned equation tags', function () {
+      const text = body(
+        build(
+          page(1, [
+            line(['a=b'], { number: '1\n\n2' }),
+            line(['c=d'], { lined: 1, number: '3' }),
+          ])
+        )
+      )
+      expect(text)
+        .to.contain('a&=b \\tag{1 2} \\\\')
+        .and.contain('c&=d \\tag{3}')
     })
 
     it('stay apart when one of them was not read with certainty', function () {
