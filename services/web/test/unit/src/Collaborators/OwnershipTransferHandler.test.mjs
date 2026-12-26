@@ -456,7 +456,9 @@ describe('OwnershipTransferHandler', function () {
       )
       expect(
         ctx.CollaboratorsHandler.promises.removeUserFromProject
-      ).to.have.been.calledWith(ctx.project._id, ctx.collaborator._id)
+      ).to.have.been.calledWith(ctx.project._id, ctx.collaborator._id, {
+        allowOwner: true,
+      })
     })
 
     it('should transfer ownership of the project to a reviewer', async function (ctx) {

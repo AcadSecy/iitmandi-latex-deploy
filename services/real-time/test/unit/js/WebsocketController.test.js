@@ -1594,6 +1594,103 @@ describe('WebsocketController', function () {
       })
     })
 
+    describe('with a restricted client and a comment op', function () {
+      it('should reject a ShareJS comment op', async function (ctx) {
+        ctx.client.ol_context.is_restricted_user = true
+        await new Promise(resolve => {
+          ctx.AuthorizationManager.assertClientCanViewProjectAndDoc.yields(null)
+          ctx.WebsocketController._assertClientCanApplyUpdate(
+            ctx.client,
+            ctx.doc_id,
+            ctx.comment_update,
+            error => {
+              expect(error.message).to.equal('not authorized')
+              resolve()
+            }
+          )
+        })
+      })
+
+      it('should reject a history-OT comment op', async function (ctx) {
+        ctx.client.ol_context.is_restricted_user = true
+        await new Promise(resolve => {
+          ctx.AuthorizationManager.assertClientCanViewProjectAndDoc.yields(null)
+          ctx.WebsocketController._assertClientCanApplyUpdate(
+            ctx.client,
+            ctx.doc_id,
+            { op: [{ commentId: 'comment-id', ranges: [{ pos: 0, length: 3 }] }] },
+            error => {
+              expect(error.message).to.equal('not authorized')
+              resolve()
+            }
+          )
+        })
+      })
+
+      it('should reject ShareJS comment ops with empty, Hindi, or very long text', async function (ctx) {
+        ctx.client.ol_context.is_restricted_user = true
+        ctx.AuthorizationManager.assertClientCanViewProjectAndDoc.yields(null)
+        ctx.AuthorizationManager.assertClientCanEditProjectAndDoc.yields(
+          new Error('not authorized')
+        )
+        for (const text of ['', 'हिंदी टिप्पणी', 'क'.repeat(20000)]) {
+          await new Promise(resolve => {
+            ctx.WebsocketController._assertClientCanApplyUpdate(
+              ctx.client,
+              ctx.doc_id,
+              { op: [{ p: 0, c: text, t: 'comment-id' }] },
+              error => {
+                expect(error.message).to.equal('not authorized')
+                resolve()
+              }
+            )
+          })
+        }
+      })
+
+      it('should still allow a non-restricted viewer to send a Hindi comment op', async function (ctx) {
+        ctx.client.ol_context.is_restricted_user = false
+        ctx.AuthorizationManager.assertClientCanViewProjectAndDoc.yields(null)
+        await new Promise(resolve => {
+          ctx.WebsocketController._assertClientCanApplyUpdate(
+            ctx.client,
+            ctx.doc_id,
+            { op: [{ p: 0, c: 'हिंदी टिप्पणी', t: 'comment-id' }] },
+            error => {
+              expect(error).to.be.null
+              resolve()
+            }
+          )
+        })
+      })
+
+      it('should route mixed ShareJS comment and text edit ops to edit access', async function (ctx) {
+        ctx.client.ol_context.is_restricted_user = false
+        ctx.AuthorizationManager.assertClientCanViewProjectAndDoc.yields(null)
+        ctx.AuthorizationManager.assertClientCanEditProjectAndDoc.yields(
+          new Error('not authorized')
+        )
+        for (const op of [
+          { p: 0, c: 'note', t: 'comment-id', i: 'injected' },
+          { p: 0, c: 'हिंदी', t: 'comment-id', d: 'abc' },
+          { p: 0, c: 'note', t: 'comment-id', i: '' },
+          null,
+        ]) {
+          await new Promise(resolve => {
+            ctx.WebsocketController._assertClientCanApplyUpdate(
+              ctx.client,
+              ctx.doc_id,
+              { op: [op] },
+              error => {
+                expect(error.message).to.equal('not authorized')
+                resolve()
+              }
+            )
+          })
+        }
+      })
+    })
+
     describe('with a totally unauthorized client', function () {
       it('should return an error', async function (ctx) {
         await new Promise((resolve, reject) => {
@@ -1706,6 +1803,89 @@ describe('WebsocketController', function () {
         await expectRoutedTo(ctx, 'assertClientCanReviewProjectAndDoc', {
           op: [{ textOperation: [{ r: 3, tracking: tracking.delete }] }],
         })
+      })
+
+      it('should route a retain op without tracking to edit access', async function (ctx) {
+        await expectRoutedTo(ctx, 'assertClientCanEditProjectAndDoc', {
+          op: [{ textOperation: [{ r: 3 }] }],
+        })
+      })
+
+      it('should route a retain op with commentIds and no tracking to edit access', async function (ctx) {
+        await expectRoutedTo(ctx, 'assertClientCanEditProjectAndDoc', {
+          op: [{ textOperation: [{ r: 3, commentIds: ['507f1f77bcf86cd799439011'] }] }],
+        })
+      })
+
+      it('should route a retain op with null tracking to edit access', async function (ctx) {
+        await expectRoutedTo(ctx, 'assertClientCanEditProjectAndDoc', {
+          op: [{ textOperation: [{ r: 3, tracking: null }] }],
+        })
+      })
+
+      it('should route a retain op with empty tracking to edit access', async function (ctx) {
+        await expectRoutedTo(ctx, 'assertClientCanEditProjectAndDoc', {
+          op: [{ textOperation: [{ r: 3, tracking: {} }] }],
+        })
+      })
+
+      it('should route an insert op without valid insert tracking to edit access', async function (ctx) {
+        for (const trackingValue of [
+          null,
+          undefined,
+          {},
+          'insert',
+          tracking.none,
+          tracking.delete,
+        ]) {
+          ctx.AuthorizationManager.assertClientCanEditProjectAndDoc.resetHistory()
+          await expectRoutedTo(ctx, 'assertClientCanEditProjectAndDoc', {
+            op: [{ textOperation: [{ i: 'x', tracking: trackingValue }] }],
+          })
+        }
+        ctx.AuthorizationManager.assertClientCanEditProjectAndDoc.resetHistory()
+        await expectRoutedTo(ctx, 'assertClientCanEditProjectAndDoc', {
+          op: [{ textOperation: [{ i: 'क'.repeat(50000), tracking: null }] }],
+        })
+      })
+
+      it('should route mixed comment-and-edit and malformed history-OT ops to edit access', async function (ctx) {
+        for (const update of [
+          {
+            op: [
+              {
+                commentId: 'c1',
+                ranges: [{ pos: 0, length: 1 }],
+                textOperation: ['injected'],
+              },
+            ],
+          },
+          { op: [{ commentId: 'c1', ranges: [{ pos: 0, length: 1 }], deleteComment: 'c1' }] },
+          { op: [{ commentId: 'c1', ranges: [{ pos: 0, length: 1 }], noOp: true }] },
+          { op: [{ commentId: 'c1', ranges: 'bad' }] },
+          { op: [null] },
+          { op: [{ textOperation: null }] },
+          { op: [{ textOperation: [null] }] },
+          { op: 'not-an-array' },
+        ]) {
+          ctx.AuthorizationManager.assertClientCanEditProjectAndDoc.resetHistory()
+          await expectRoutedTo(ctx, 'assertClientCanEditProjectAndDoc', update)
+        }
+      })
+
+      it('should route a Hindi tracked insertion to review access', async function (ctx) {
+        await expectRoutedTo(ctx, 'assertClientCanReviewProjectAndDoc', {
+          op: [{ textOperation: [{ i: 'नमस्ते', tracking: tracking.insert }] }],
+        })
+      })
+
+      it('should route randomized untracked retain lengths to edit access', async function (ctx) {
+        for (const r of [1, 7, 42, 100000]) {
+          ctx.AuthorizationManager.assertClientCanEditProjectAndDoc.resetHistory()
+          await expectRoutedTo(ctx, 'assertClientCanEditProjectAndDoc', {
+            op: [{ textOperation: [{ r }] }],
+          })
+        }
       })
 
       it('should route accepting a tracked change (clearing tracking) to edit access', async function (ctx) {

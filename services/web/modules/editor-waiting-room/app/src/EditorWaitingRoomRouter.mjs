@@ -16,6 +16,7 @@ export default {
     // The editor itself; the detached PDF view does not take a place
     webRouter.get(
       '/Project/:Project_id([0-9a-f]{24})',
+      AuthorizationMiddleware.ensureUserCanReadProject,
       EditorWaitingRoomController.openEditor
     )
 

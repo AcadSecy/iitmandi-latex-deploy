@@ -451,8 +451,6 @@ async function viewSharingLink(req, res) {
 
     if (!isPublicSharingLink) {
       AuthenticationController.setRedirectInSession(req)
-      return res.redirect('/register')
-      AuthenticationController.setRedirectInSession(req)
       if (Features.hasFeature('registration-page')) {
         return res.redirect('/register')
       } else {
@@ -468,6 +466,18 @@ async function viewSharingLink(req, res) {
     projectId,
     title: 'Project Invite',
   })
+}
+
+function _effectiveInvitePrivileges(invite) {
+  if (
+    invite.reusable &&
+    Settings.shareLinksCanEdit === false &&
+    invite.privileges !== PrivilegeLevels.NONE &&
+    invite.privileges !== PrivilegeLevels.READ_ONLY
+  ) {
+    return PrivilegeLevels.READ_ONLY
+  }
+  return invite.privileges
 }
 
 const acceptInviteSchema = z.object({
@@ -516,6 +526,17 @@ async function acceptInvite(req, res) {
     }
   }
 
+  const effectivePrivileges = _effectiveInvitePrivileges(invite)
+  const effectiveInvite =
+    effectivePrivileges === invite.privileges
+      ? invite
+      : {
+          ...(typeof invite.toObject === 'function'
+            ? invite.toObject()
+            : invite),
+          privileges: effectivePrivileges,
+        }
+
   // check if the user is already a member of the project and upgrade privileges if possible
   if (currentUser) {
     const currentPrivilegeLevel =
@@ -525,18 +546,18 @@ async function acceptInvite(req, res) {
       )
 
     if (currentPrivilegeLevel !== PrivilegeLevels.NONE) {
-      if (isPrivilegeUpgrade(currentPrivilegeLevel, invite.privileges)) {
+      if (isPrivilegeUpgrade(currentPrivilegeLevel, effectivePrivileges)) {
         logger.debug(
           {
             projectId,
             userId: currentUser._id,
             currentPrivilegeLevel,
-            invitePrivilegeLevel: invite.privileges,
+            invitePrivilegeLevel: effectivePrivileges,
           },
           'existing member of project can be upgraded'
         )
         await CollaboratorsInviteHandler.promises.upgradeUserPrivileges(
-          invite,
+          effectiveInvite,
           projectId,
           currentUser
         )
@@ -558,7 +579,7 @@ async function acceptInvite(req, res) {
       // Only for the same role: accepting must never take a role away.
       const becomesNamedMember =
         !invite.reusable &&
-        invite.privileges === PrivilegeLevels.READ_ONLY &&
+        effectivePrivileges === PrivilegeLevels.READ_ONLY &&
         currentPrivilegeLevel === PrivilegeLevels.READ_ONLY &&
         !(await CollaboratorsGetter.promises.isUserInvitedMemberOfProject(
           currentUser._id,
@@ -570,7 +591,7 @@ async function acceptInvite(req, res) {
     }
   }
 
-  if (invite.privileges === PrivilegeLevels.NONE) {
+  if (effectivePrivileges === PrivilegeLevels.NONE) {
     throw new Errors.NotFoundError(
       'invite has been disabled and user is not an existing member of the project'
     )
@@ -584,12 +605,12 @@ async function acceptInvite(req, res) {
     {
       inviteId: invite._id,
       collaboratorEmail: invite.email,
-      privileges: invite.privileges,
+      privileges: effectivePrivileges,
     }
   )
 
   await CollaboratorsInviteHandler.promises.acceptInvite(
-    invite,
+    effectiveInvite,
     projectId,
     currentUser
   )
@@ -610,16 +631,16 @@ async function acceptInvite(req, res) {
   )
 
   let editMode = 'edit'
-  if (invite.privileges === PrivilegeLevels.REVIEW) {
+  if (effectivePrivileges === PrivilegeLevels.REVIEW) {
     editMode = 'review'
-  } else if (invite.privileges === PrivilegeLevels.READ_ONLY) {
+  } else if (effectivePrivileges === PrivilegeLevels.READ_ONLY) {
     editMode = 'view'
   }
   AnalyticsManager.recordEventForSession(req.session, 'project-joined', {
     projectId,
     ownerId: invite.sendingUserId, // only owner can invite others
     mode: editMode,
-    role: invite.privileges,
+    role: effectivePrivileges,
     source: urlToken ? 'email-invite' : 'sharing-link',
   })
 
@@ -707,6 +728,14 @@ async function updateSharingLink(req, res) {
   const subscriptionId = body.subscriptionId
 
   const currentUser = SessionManager.getSessionUser(req.session)
+
+  if (
+    Settings.shareLinksCanEdit === false &&
+    privileges !== PrivilegeLevels.NONE &&
+    privileges !== PrivilegeLevels.READ_ONLY
+  ) {
+    return res.status(403).json({ errorReason: 'share_links_view_only' })
+  }
 
   if (subscriptionId) {
     const subscriptions =
@@ -837,6 +866,7 @@ async function validateSharingLink(req, res) {
 
   // If the user is already a member, check if they should be redirected to the project page
   // or shown the sharing link page based on whether the invite would upgrade their privileges
+  const effectivePrivileges = _effectiveInvitePrivileges(invite)
   if (currentPrivilegeLevel !== PrivilegeLevels.NONE) {
     if (
       // User can't be upgraded any further
@@ -845,10 +875,10 @@ async function validateSharingLink(req, res) {
       ) ||
       // Invite is either disabled or read-only, so can't be an upgrade
       [PrivilegeLevels.READ_ONLY, PrivilegeLevels.NONE].includes(
-        invite.privileges
+        effectivePrivileges
       ) ||
       // User already has the privileges of the invite
-      currentPrivilegeLevel === invite.privileges
+      currentPrivilegeLevel === effectivePrivileges
     ) {
       return res.json({ valid: true, redirect: true })
     } else {

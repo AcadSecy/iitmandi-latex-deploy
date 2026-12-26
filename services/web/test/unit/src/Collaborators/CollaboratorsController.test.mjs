@@ -327,6 +327,28 @@ describe('CollaboratorsController', function () {
     })
   })
 
+  describe('removeUserFromProject when nothing was removed', function () {
+    it('returns 204 without emitting events, removing tags, or writing an audit log', async function (ctx) {
+      ctx.CollaboratorsHandler.promises.removeUserFromProject.resolves({
+        modifiedCount: 0,
+      })
+      ctx.req.params = {
+        Project_id: ctx.projectId.toString(),
+        user_id: ctx.user._id.toString(),
+      }
+      await new Promise(resolve => {
+        ctx.res.sendStatus = sinon.spy(() => resolve())
+        ctx.CollaboratorsController.removeUserFromProject(ctx.req, ctx.res)
+      })
+      expect(ctx.res.sendStatus).to.have.been.calledOnceWith(204)
+      expect(ctx.EditorRealTimeController.emitToRoom).to.not.have.been.called
+      expect(ctx.TagsHandler.promises.removeProjectFromAllTags).to.not.have.been
+        .called
+      expect(ctx.ProjectAuditLogHandler.addEntryInBackground).to.not.have.been
+        .called
+    })
+  })
+
   describe('removeUserFromProject with a malformed project id', function () {
     it('rejects the request instead of removing anyone', async function (ctx) {
       ctx.req.params = {
@@ -392,6 +414,28 @@ describe('CollaboratorsController', function () {
         ctx.user._id,
         ctx.req.ip
       )
+    })
+  })
+
+  describe('removeSelfFromProject when nothing was removed', function () {
+    it('returns 403 without emitting events, removing tags, or writing an audit log', async function (ctx) {
+      ctx.CollaboratorsHandler.promises.removeUserFromProject.resolves({
+        modifiedCount: 0,
+      })
+      ctx.req.params = { Project_id: ctx.projectId.toString() }
+      await new Promise(resolve => {
+        ctx.HttpErrorHandler.forbidden = sinon.spy(() => resolve())
+        ctx.CollaboratorsController.removeSelfFromProject(ctx.req, ctx.res)
+      })
+      expect(ctx.HttpErrorHandler.forbidden).to.have.been.calledOnceWith(
+        ctx.req,
+        ctx.res
+      )
+      expect(ctx.EditorRealTimeController.emitToRoom).to.not.have.been.called
+      expect(ctx.TagsHandler.promises.removeProjectFromAllTags).to.not.have.been
+        .called
+      expect(ctx.ProjectAuditLogHandler.addEntryInBackground).to.not.have.been
+        .called
     })
   })
 

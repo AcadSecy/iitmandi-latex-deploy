@@ -410,6 +410,143 @@ describe('TokenAccessController', function () {
           { privileges: 'readOnly' }
         )
       })
+
+      it('treats an existing reviewer as already having sufficient access', async function (ctx) {
+        ctx.TokenAccessHandler.promises.addReadOnlyUserToProject.resetHistory()
+        ctx.ProjectAuditLogHandler.promises.addEntry.resetHistory()
+        ctx.AuthorizationManager.promises.getPrivilegeLevelForProject.resolves(
+          PrivilegeLevels.REVIEW
+        )
+        await new Promise((resolve, reject) => {
+          ctx.res.callback = resolve
+          ctx.TokenAccessController.grantTokenAccessReadAndWrite(
+            ctx.req,
+            ctx.res,
+            ctx.rejectOnError(reject)
+          )
+        })
+        expect(ctx.res.json).toHaveBeenCalledWith({
+          redirect: `/project/${ctx.project._id}`,
+          higherAccess: true,
+        })
+        expect(ctx.TokenAccessHandler.promises.addReadOnlyUserToProject).to.not
+          .have.been.called
+        expect(ctx.ProjectAuditLogHandler.promises.addEntry).to.not.have.been
+          .called
+      })
+
+      it('treats an existing named viewer as already having sufficient access', async function (ctx) {
+        ctx.TokenAccessHandler.promises.addReadOnlyUserToProject.resetHistory()
+        ctx.ProjectAuditLogHandler.promises.addEntry.resetHistory()
+        ctx.AuthorizationManager.promises.getPrivilegeLevelForProject.resolves(
+          PrivilegeLevels.READ_ONLY
+        )
+        await new Promise((resolve, reject) => {
+          ctx.res.callback = resolve
+          ctx.TokenAccessController.grantTokenAccessReadAndWrite(
+            ctx.req,
+            ctx.res,
+            ctx.rejectOnError(reject)
+          )
+        })
+        expect(ctx.res.json).toHaveBeenCalledWith({
+          redirect: `/project/${ctx.project._id}`,
+          higherAccess: true,
+        })
+        expect(ctx.TokenAccessHandler.promises.addReadOnlyUserToProject).to.not
+          .have.been.called
+        expect(ctx.ProjectAuditLogHandler.promises.addEntry).to.not.have.been
+          .called
+      })
+
+      it('handles empty, Hindi, and very long tokenHashPrefix values without failing', async function (ctx) {
+        for (const prefix of ['', '#हिंदी', '#' + 'a'.repeat(10000)]) {
+          ctx.TokenAccessHandler.promises.addReadOnlyUserToProject.resetHistory()
+          ctx.res.json.mockClear()
+          ctx.AuthorizationManager.promises.getPrivilegeLevelForProject.resolves(
+            PrivilegeLevels.NONE
+          )
+          ctx.req.body = { confirmedByUser: true, tokenHashPrefix: prefix }
+          await new Promise((resolve, reject) => {
+            ctx.res.callback = resolve
+            ctx.TokenAccessController.grantTokenAccessReadAndWrite(
+              ctx.req,
+              ctx.res,
+              ctx.rejectOnError(reject)
+            )
+          })
+          expect(ctx.res.json).toHaveBeenCalledWith({
+            redirect: `/project/${ctx.project._id}`,
+          })
+        }
+      })
+    })
+
+    describe('when an invited member uses a read-and-write link', function () {
+      beforeEach(function (ctx) {
+        ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject.resolves(
+          true
+        )
+        ctx.req.params = { token: ctx.token }
+        ctx.req.body = { confirmedByUser: true, tokenHashPrefix: '#prefix' }
+      })
+
+      it('upgrades an invited viewer via setCollaboratorPrivilegeLevel', async function (ctx) {
+        ctx.AuthorizationManager.promises.getPrivilegeLevelForProject.resolves(
+          PrivilegeLevels.READ_ONLY
+        )
+        await new Promise((resolve, reject) => {
+          ctx.res.callback = resolve
+          ctx.TokenAccessController.grantTokenAccessReadAndWrite(
+            ctx.req,
+            ctx.res,
+            ctx.rejectOnError(reject)
+          )
+        })
+        expect(
+          ctx.CollaboratorsHandler.promises.setCollaboratorPrivilegeLevel
+        ).to.have.been.calledWith(
+          ctx.project._id,
+          ctx.user._id,
+          PrivilegeLevels.READ_AND_WRITE,
+          { pendingEditor: false },
+          { ipAddress: ctx.req.ip, initiatorId: ctx.user._id }
+        )
+        expect(ctx.CollaboratorsHandler.promises.addUserIdToProject).to.not.have
+          .been.called
+        expect(ctx.EditorRealTimeController.emitToRoom).to.have.been.calledWith(
+          ctx.project._id,
+          'project:collaboratorAccessLevel:changed',
+          { userId: ctx.user._id }
+        )
+      })
+
+      it('does not downgrade an invited reviewer when no edit slot is available', async function (ctx) {
+        ctx.AuthorizationManager.promises.getPrivilegeLevelForProject.resolves(
+          PrivilegeLevels.REVIEW
+        )
+        ctx.LimitationsManager.promises.canAcceptEditCollaboratorInvite.resolves(
+          false
+        )
+        await new Promise((resolve, reject) => {
+          ctx.res.callback = resolve
+          ctx.TokenAccessController.grantTokenAccessReadAndWrite(
+            ctx.req,
+            ctx.res,
+            ctx.rejectOnError(reject)
+          )
+        })
+        expect(ctx.CollaboratorsHandler.promises.setCollaboratorPrivilegeLevel)
+          .to.not.have.been.called
+        expect(ctx.CollaboratorsHandler.promises.addUserIdToProject).to.not.have
+          .been.called
+        expect(ctx.ProjectAuditLogHandler.promises.addEntry).to.not.have.been
+          .called
+        expect(ctx.EditorRealTimeController.emitToRoom).to.not.have.been.called
+        expect(ctx.res.json).toHaveBeenCalledWith({
+          redirect: `/project/${ctx.project._id}`,
+        })
+      })
     })
 
     describe('when there are no edit collaborator slots available', function () {
@@ -1239,6 +1376,38 @@ describe('TokenAccessController', function () {
           expect(ctx.res.sendStatus).toHaveBeenCalledWith(204)
         })
       })
+
+      it('emits collaboratorAccessLevel changed when promoting an invited member', async function (ctx) {
+        ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject.resolves(
+          true
+        )
+        ctx.AuthorizationManager.promises.getPrivilegeLevelForProject.resolves(
+          PrivilegeLevels.READ_ONLY
+        )
+        await new Promise((resolve, reject) => {
+          ctx.res.callback = resolve
+          ctx.TokenAccessController.moveReadWriteToCollaborators(
+            ctx.req,
+            ctx.res,
+            ctx.rejectOnError(reject)
+          )
+        })
+        expect(
+          ctx.CollaboratorsHandler.promises.setCollaboratorPrivilegeLevel
+        ).to.have.been.calledWith(
+          ctx.project._id.toString(),
+          ctx.user._id,
+          PrivilegeLevels.READ_AND_WRITE,
+          { pendingEditor: false },
+          { ipAddress: ctx.req.ip, initiatorId: ctx.user._id }
+        )
+        expect(ctx.EditorRealTimeController.emitToRoom).to.have.been.calledWith(
+          ctx.project._id.toString(),
+          'project:collaboratorAccessLevel:changed',
+          { userId: ctx.user._id }
+        )
+        expect(ctx.res.sendStatus).toHaveBeenCalledWith(204)
+      })
     })
 
     describe('when there are no edit collaborator slots available', function () {
@@ -1246,6 +1415,56 @@ describe('TokenAccessController', function () {
         ctx.LimitationsManager.promises.canAcceptEditCollaboratorInvite.resolves(
           false
         )
+      })
+
+      it('does not downgrade an invited reviewer and drops the stale token ref', async function (ctx) {
+        ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject.resolves(
+          true
+        )
+        ctx.AuthorizationManager.promises.getPrivilegeLevelForProject.resolves(
+          PrivilegeLevels.REVIEW
+        )
+        await new Promise((resolve, reject) => {
+          ctx.res.callback = resolve
+          ctx.TokenAccessController.moveReadWriteToCollaborators(
+            ctx.req,
+            ctx.res,
+            ctx.rejectOnError(reject)
+          )
+        })
+        expect(
+          ctx.TokenAccessHandler.promises.removeReadAndWriteUserFromProject
+        ).to.have.been.calledWith(ctx.user._id, ctx.project._id.toString())
+        expect(ctx.CollaboratorsHandler.promises.setCollaboratorPrivilegeLevel)
+          .to.not.have.been.called
+        expect(ctx.ProjectAuditLogHandler.promises.addEntry).to.not.have.been
+          .called
+        expect(ctx.res.sendStatus).toHaveBeenCalledWith(204)
+      })
+
+      it('does not change an owner and drops the stale token ref', async function (ctx) {
+        ctx.CollaboratorsGetter.promises.isUserInvitedMemberOfProject.resolves(
+          true
+        )
+        ctx.AuthorizationManager.promises.getPrivilegeLevelForProject.resolves(
+          PrivilegeLevels.OWNER
+        )
+        await new Promise((resolve, reject) => {
+          ctx.res.callback = resolve
+          ctx.TokenAccessController.moveReadWriteToCollaborators(
+            ctx.req,
+            ctx.res,
+            ctx.rejectOnError(reject)
+          )
+        })
+        expect(
+          ctx.TokenAccessHandler.promises.removeReadAndWriteUserFromProject
+        ).to.have.been.calledWith(ctx.user._id, ctx.project._id.toString())
+        expect(ctx.CollaboratorsHandler.promises.setCollaboratorPrivilegeLevel)
+          .to.not.have.been.called
+        expect(ctx.ProjectAuditLogHandler.promises.addEntry).to.not.have.been
+          .called
+        expect(ctx.res.sendStatus).toHaveBeenCalledWith(204)
       })
 
       describe('previously joined token access user moving to named collaborator', function () {

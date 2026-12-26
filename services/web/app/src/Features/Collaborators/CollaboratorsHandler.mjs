@@ -36,11 +36,17 @@ export default {
   },
 }
 
-async function removeUserFromProject(projectId, userId) {
+async function removeUserFromProject(
+  projectId,
+  userId,
+  { allowOwner = false } = {}
+) {
   AsyncLocalStorage.removeItem(`projectAccess:${projectId}`)
   try {
-    await Project.updateOne(
-      { _id: projectId },
+    return await Project.updateOne(
+      allowOwner
+        ? { _id: projectId }
+        : { _id: projectId, owner_ref: { $ne: userId } },
       {
         $pull: {
           collaberator_refs: userId,
@@ -313,6 +319,7 @@ async function setCollaboratorPrivilegeLevel(
     ],
   }
   let update
+  let updatedTrackChanges
 
   switch (privilegeLevel) {
     case PrivilegeLevels.READ_AND_WRITE: {
@@ -354,7 +361,8 @@ async function setCollaboratorPrivilegeLevel(
       if (newTrackChangesState[userId] !== true) {
         newTrackChangesState[userId] = true
       }
-      if (typeof project.track_changes === 'object') {
+      updatedTrackChanges = newTrackChangesState
+      if (project.track_changes && typeof project.track_changes === 'object') {
         update.$set = { [`track_changes.${userId}`]: true }
       } else {
         update.$set = { track_changes: newTrackChangesState }
@@ -407,11 +415,11 @@ async function setCollaboratorPrivilegeLevel(
     }
   )
 
-  if (update.$set?.track_changes) {
+  if (updatedTrackChanges) {
     EditorRealTimeController.emitToRoom(
       projectId,
       'toggle-track-changes',
-      update.$set.track_changes
+      updatedTrackChanges
     )
   }
 }
