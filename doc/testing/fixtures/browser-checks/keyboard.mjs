@@ -25,7 +25,10 @@ const SHORT = isWebKit ? 360 : 430
 const OFFSET_TOP = isWebKit ? 40 : 0
 const VISIBLE_BOTTOM = OFFSET_TOP + SHORT
 
-await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
+const NO_FIREFOX = 'Playwright Firefox does not support isMobile'
+const OPTIONS = { accounts: ['owner'], noFirefox: NO_FIREFOX }
+
+await run(OPTIONS, async ({ owner }, browser) => {
   const storageState = await owner.context.storageState()
 
   const one = async width => {

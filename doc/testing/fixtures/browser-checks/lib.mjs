@@ -4,14 +4,15 @@
 import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
-const { chromium, webkit, devices } = createRequire(import.meta.url)(
+const { chromium, firefox, webkit, devices } = createRequire(import.meta.url)(
   'playwright'
 )
-const BROWSERS = { chromium, webkit }
+const BROWSERS = { chromium, firefox, webkit }
 
 const env = process.env
 const args = process.argv.slice(2)
 export const browserName = env.CHECK_BROWSER?.trim().toLowerCase() || 'chromium'
+export const isFirefox = browserName === 'firefox'
 export const isWebKit = browserName === 'webkit'
 export const iphone = { ...devices['iPhone 14'] }
 delete iphone.defaultBrowserType
@@ -48,16 +49,25 @@ export async function step(page, name, fn) {
 // made, also after a fault, and ends with 1 if something failed.
 // accounts: any of owner, second, invited. files: what it needs as fixtures.
 // chromiumOnly: reason string when a check needs a Chromium-only feature.
-export async function run({ accounts, files = [], chromiumOnly }, script) {
+// noFirefox: reason string when a check uses a feature Playwright Firefox lacks.
+export async function run(
+  { accounts, files = [], chromiumOnly, noFirefox },
+  script
+) {
   if (!Object.hasOwn(BROWSERS, browserName)) {
     console.error(
-      `CHECK_BROWSER must be chromium or webkit, not ${browserName}`
+      `CHECK_BROWSER must be chromium, firefox or webkit, not ${browserName}`
     )
     process.exit(2)
   }
-  if (chromiumOnly && isWebKit) {
+  if (chromiumOnly && browserName !== 'chromium') {
     const file = path.basename(process.argv[1])
     console.error(`${file} runs in chromium only (${chromiumOnly})`)
+    process.exit(2)
+  }
+  if (noFirefox && isFirefox) {
+    const file = path.basename(process.argv[1])
+    console.error(`${file} does not run in firefox (${noFirefox})`)
     process.exit(2)
   }
   const needed = ['CHECK_PASSWORD', ...accounts.map(variable)]
@@ -147,6 +157,13 @@ const projects = []
 export function removeLater(person, id) {
   projects.push({ person, id })
   return id
+}
+
+// Stops the end-of-run clean-up from deleting a project already removed in the UI
+export function forgetProject(id) {
+  for (let i = projects.length - 1; i >= 0; i--) {
+    if (projects[i].id === id) projects.splice(i, 1)
+  }
 }
 
 // A project from the example of the app, which has "Your abstract." in it

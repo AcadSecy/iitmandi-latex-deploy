@@ -342,13 +342,18 @@ jobs:
             export NODE_CONFIG_DIR=/overleaf/services/history-v1/config
             cd /overleaf/services/history-v1 && /sbin/setuser www-data node -' < history-clean-up-test/check.js
 
-      # History, sharing, reviewing, phone layout, keyboard and Hindi in a real
-      # browser. Phone and keyboard also run in WebKit as an iPhone 14; Hindi
-      # uses CDP for the input method and stays on Chromium. Three ordinary
-      # accounts, so what they see is what students see. Pull requests only,
-      # so that publishing a merged version does not wait for it. Scripts in
-      # one group must not share an account.
-      - name: Lost connections, history, sharing, reviewing, phones (Chromium and WebKit) and Hindi in a browser
+      # History, sharing, reviewing, lost connections, desktop work, phone
+      # layout, keyboard and Hindi in a real browser. History, reject, share
+      # and connection also run in Firefox; desktop runs in Chromium, Firefox
+      # and WebKit. Phone and keyboard run in Chromium and WebKit (Playwright's
+      # Firefox does not support isMobile). Hindi uses CDP for the input method
+      # and stays on Chromium. Four ordinary accounts, so what they see is what
+      # students see and hindi.mjs can run beside reject.mjs and phone.mjs.
+      # Pull requests only, so that publishing a merged version does not wait
+      # for it. Scripts in one group must not share an account, and
+      # connection.mjs with CHECK_DISTURB runs alone because it restarts
+      # services.
+      - name: Browser checks in Chromium, Firefox and WebKit
         id: browser
         if: github.event_name == 'pull_request'
         env:
@@ -357,16 +362,18 @@ jobs:
           CHECK_OWNER: owner@iitmandi-latex.test
           CHECK_SECOND: second@iitmandi-latex.test
           CHECK_INVITED: invited@iitmandi-latex.test
+          CHECK_FOURTH: fourth@iitmandi-latex.test
         run: |
           mkdir -p "$CHECK_OUT" "$RUNNER_TEMP/playwright"
           (cd "$RUNNER_TEMP/playwright" && npm install --no-audit --no-fund playwright@1.52.0 > /dev/null &&
             npx playwright install --with-deps --only-shell chromium > /dev/null &&
+            npx playwright install --with-deps firefox > /dev/null &&
             npx playwright install --with-deps webkit > /dev/null)
           export NODE_PATH="$RUNNER_TEMP/playwright/node_modules"
           CHECK_PASSWORD=$(openssl rand -hex 12)
           echo "::add-mask::$CHECK_PASSWORD"
           export CHECK_PASSWORD
-          for email in "$CHECK_OWNER" "$CHECK_SECOND" "$CHECK_INVITED"; do
+          for email in "$CHECK_OWNER" "$CHECK_SECOND" "$CHECK_INVITED" "$CHECK_FOURTH"; do
             PASSWORD="$CHECK_PASSWORD" bash deploy/pi/create-admin.sh "$email" > /dev/null
             docker exec iitmandi-latex-mongo mongosh --quiet sharelatex --eval \
               "db.users.updateOne({ email: '$email' }, { \$set: { isAdmin: false } }).modifiedCount" | grep -qx 1
@@ -408,14 +415,18 @@ jobs:
               cat "${logs[$i]}"
             done
           }
-          run_group "history:$CHECK_OWNER" "phone:$CHECK_SECOND" "hindi:$CHECK_INVITED"
-          run_group "reject:$CHECK_OWNER" "keyboard:$CHECK_SECOND"
-          run_group "phone:$CHECK_OWNER:webkit" "keyboard:$CHECK_SECOND:webkit"
+          run_group "history:$CHECK_OWNER" "desktop:$CHECK_SECOND" "desktop:$CHECK_INVITED:webkit"
+          run_group "history:$CHECK_OWNER:firefox" "desktop:$CHECK_SECOND:firefox" "phone:$CHECK_INVITED:webkit"
+          run_group "reject:$CHECK_OWNER" "phone:$CHECK_SECOND" "hindi:$CHECK_FOURTH"
+          run_group "reject:$CHECK_OWNER:firefox" "keyboard:$CHECK_SECOND"
           # Typing goes on while the services that keep the text start again
-          export CHECK_DISTURB="docker exec iitmandi-latex sv -w 60 restart real-time-overleaf
-          docker exec iitmandi-latex sv -w 60 restart document-updater-overleaf"
-          run_group "connection:$CHECK_OWNER"
+          CHECK_DISTURB="docker exec iitmandi-latex sv -w 60 restart real-time-overleaf
+          docker exec iitmandi-latex sv -w 60 restart document-updater-overleaf" \
+            run_group "connection:$CHECK_OWNER"
+          # Firefox checks lost connections without restarting the services a second time
+          run_group "connection:$CHECK_OWNER:firefox" "keyboard:$CHECK_SECOND:webkit"
           run_group "share:$CHECK_OWNER"
+          run_group "share:$CHECK_OWNER:firefox"
           run_group "view-link:$CHECK_OWNER"
           [ -z "$failed" ] || { echo "failed:$failed"; exit 1; }
 

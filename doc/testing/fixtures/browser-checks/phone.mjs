@@ -21,7 +21,10 @@ const WIDTHS = [
 const WORD =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
-await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
+const NO_FIREFOX = 'Playwright Firefox does not support isMobile'
+const OPTIONS = { accounts: ['owner'], noFirefox: NO_FIREFOX }
+
+await run(OPTIONS, async ({ owner }, browser) => {
   const id = await newProject(owner, 'phone')
   const storageState = await owner.context.storageState()
 
