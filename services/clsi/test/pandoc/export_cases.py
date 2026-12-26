@@ -477,49 +477,6 @@ case(
 )
 case('inline code with lstinline', r'\lstinline!z % q! after', r'z % q[\s\S]*after')
 case('inline code with options', r'\lstinline[language=Python]=z % q= after', r'z % q[\s\S]*after')
-VERB_TRAP = r'\cline{1-1} \cmidrule(lr){2-3} \multicolumn{2}{c}{x} \noindent 15 \ruledtable{lc}{}'
-VERB_TRAP_WANT = r'cline\{1-1\}[\s\S]*cmidrule\(lr\)\{2-3\}[\s\S]*multicolumn\{2\}\{c\}\{x\}[\s\S]*noindent 15[\s\S]*ruledtable\{lc\}\{\}'
-case(
-    'inline code with braces in lstinline',
-    r'\lstinline{' + VERB_TRAP + r'} after',
-    VERB_TRAP_WANT + r'[\s\S]*after',
-    r'RULED|noindent\{\}',
-)
-case(
-    'inline code with options and braces in lstinline',
-    r'\lstinline[language=TeX]{' + VERB_TRAP + r'} after',
-    VERB_TRAP_WANT + r'[\s\S]*after',
-    r'RULED|noindent\{\}',
-)
-case(
-    'inline code with mintinline braces',
-    r'\mintinline[fontsize=\small]{latex}{' + VERB_TRAP + r'} after',
-    VERB_TRAP_WANT + r'[\s\S]*after',
-    r'RULED|noindent\{\}',
-    pre=r'\usepackage{minted}',
-)
-case(
-    'inline code with mintinline delimiter',
-    r'\mintinline{latex}|' + VERB_TRAP + r'| after',
-    VERB_TRAP_WANT + r'[\s\S]*after',
-    r'RULED|noindent\{\}',
-    pre=r'\usepackage{minted}',
-)
-for _env in ('Verbatim*', 'BVerbatim', 'BVerbatim*', 'LVerbatim', 'LVerbatim*'):
-    case(
-        f'{_env} environment stays untouched',
-        f'\\begin{{{_env}}}\n{VERB_TRAP} % keep\n\\end{{{_env}}}\nafter',
-        VERB_TRAP_WANT + r' % keep[\s\S]*after',
-        r'RULED|noindent\{\}',
-        pre=r'\usepackage{fancyvrb}',
-    )
-case(
-    'SaveVerbatim environment stays untouched',
-    '\\begin{SaveVerbatim}{saved}\n' + VERB_TRAP + ' % keep\n\\end{SaveVerbatim}\n\\UseVerbatim{saved}\nafter',
-    r'after',
-    r'RULED|noindent\{\}',
-    pre=r'\usepackage{fancyvrb}',
-)
 case(
     'Greek and symbols in text',
     r'\textalpha{} \texttimes{} \textmu{} \euro{} \copyright{} \dots',

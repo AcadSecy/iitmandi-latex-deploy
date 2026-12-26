@@ -15,8 +15,6 @@
 local DRAWINGS = { tikzpicture = true, circuitikz = true, tikzcd = true, forest = true,
   partoforiginal = true } -- part of a page of a PDF that is made a Word file
 local VERBATIM = { verbatim = true, ['verbatim*'] = true, Verbatim = true,
-  ['Verbatim*'] = true, BVerbatim = true, ['BVerbatim*'] = true,
-  LVerbatim = true, ['LVerbatim*'] = true, SaveVerbatim = true,
   lstlisting = true, minted = true, comment = true, filecontents = true,
   ['filecontents*'] = true }
 local PICTURE_DPI = 200
@@ -54,22 +52,6 @@ local function find_source(name)
   end
 end
 
-local function inline_end(text, p)
-  local at, mark = text:match('^\\verb%*?()([^%a%s])', p)
-  if mark then return text:find(mark, at + 1, true) end
-  at = text:match('^\\lstinline%f[%A][ \t]*%b[][ \t]*()', p)
-    or text:match('^\\lstinline%f[%A][ \t]*()', p)
-    or text:match('^\\mintinline%f[%A][ \t]*%b[][ \t]*%b{}[ \t]*()', p)
-    or text:match('^\\mintinline%f[%A][ \t]*%b{}[ \t]*()', p)
-  if not at then return nil end
-  if text:sub(at, at) == '{' then
-    local _, stop = text:find('^%b{}', at)
-    return stop
-  end
-  mark = text:match('^([^%a%s%[{])', at)
-  return mark and text:find(mark, at + 1, true)
-end
-
 -- Split TeX into parts that may be changed and parts that are shown as typed.
 -- Comments are dropped.
 local function parts_of(text)
@@ -91,11 +73,17 @@ local function parts_of(text)
       from = at
     else
       local name = text:match('^\\begin%s*{([%a*]+)}', p)
+      local mark_at, mark = text:match('^\\verb%*?()([^%a%s])', p)
+      if not mark then
+        mark_at = text:match('^\\lstinline%f[%A]%s*%b[]()', p) or text:match('^\\lstinline%f[%A]()', p)
+        mark = mark_at and text:match('^([^%a%s%[{])', mark_at)
+      end
       local stop
       if name and VERBATIM[name] then
         _, stop = text:find('\\end{' .. name .. '}', p, true)
-      else
-        stop = inline_end(text, p)
+      elseif mark then
+        local opening = text:find(mark, mark_at, true)
+        stop = opening and text:find(mark, opening + 1, true)
       end
       if stop then
         tex(p - 1)
