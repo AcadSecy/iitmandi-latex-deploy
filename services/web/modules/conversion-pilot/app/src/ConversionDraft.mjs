@@ -207,6 +207,7 @@ function readPages(result) {
       return {
         page: Number.isInteger(page?.page) ? page.page : index + 1,
         size,
+        columns: page?.columns === 2 ? 2 : 1,
         // how far the original is turned anticlockwise to stand upright
         turn: [90, 180, 270].includes(page?.turn) ? page.turn : 0,
         hidden: Boolean(page?.hidden),
@@ -345,7 +346,7 @@ class DraftBuilder {
     return escapeCharacters(value, this.found, { keepAll: this.forWord })
   }
 
-  runs(runs, { page, plain = false } = {}) {
+  runs(runs, { page, plain = false, footnotes = true, single = false } = {}) {
     let tex = ''
     for (const run of runs) {
       if (run.cut) {
@@ -372,20 +373,29 @@ class DraftBuilder {
         continue
       }
       if (run.lost && page) page.lost++
-      const note = run.sup && page && this.footnoteFor(run.text, page)
+      const note =
+        footnotes && run.sup && page && this.footnoteFor(run.text, page)
       if (note) {
         tex = tex.trimEnd() + note
         continue
       }
       tex += this.styled(run, plain)
     }
-    return tex.replace(/ {2,}/g, ' ')
+    const result = tex.replace(/ {2,}/g, ' ')
+    return single ? singleLine(result) : result
   }
 
   styled(run, plain) {
     const [, before, inner, after] = /^(\s*)([\s\S]*?)(\s*)$/.exec(run.text)
     if (!inner) return run.text ? ' ' : ''
-    let tex = this.text(inner)
+    const wrapped =
+      run.mono ||
+      run.caps ||
+      run.italic ||
+      (run.bold && !plain) ||
+      run.sup ||
+      run.sub
+    let tex = wrapped ? singleLine(this.text(inner)) : this.text(inner)
     if (this.referenceCount && !run.mono) tex = this.citations(tex)
     if (run.mono) tex = `\\texttt{${tex}}`
     if (run.caps) tex = `\\textsc{${tex}}`
@@ -409,9 +419,9 @@ class DraftBuilder {
   }
 
   footnoteFor(text, page) {
-    const note = page.footnotes.find(
-      item => !item.used && item.mark === text.trim()
-    )
+    const mark = text.trim()
+    if (!mark) return null
+    const note = page.footnotes.find(item => !item.used && item.mark === mark)
     if (!note) return null
     note.used = true
     return `\\footnote{${this.runs(note.runs)}}`
@@ -512,13 +522,13 @@ class DraftBuilder {
       for (let index = 0; index < page.blocks.length; index++) {
         const block = page.blocks[index]
         if (front.taken.has(block) || block.type === 'footnote') continue
-        lines.push(...this.closeLists(block), ...this.block(block, page))
+        lines.push(...this.closeLists(block, page), ...this.block(block, page))
         if (block.type !== 'picture') this.hasContent = true
       }
       for (const note of page.footnotes) {
         if (!note.used) {
           lines.push(
-            `{\\footnotesize \\textsuperscript{${this.text(note.mark)}} ${this.runs(note.runs)}\\par}`,
+            `{\\footnotesize \\textsuperscript{${singleLine(this.text(note.mark))}} ${this.runs(note.runs)}\\par}`,
             ''
           )
         }
@@ -576,8 +586,8 @@ class DraftBuilder {
     return {
       taken,
       lines: [
-        `\\title{${title.map(block => afterBreak(this.runs(block.runs, { plain: true }))).join(' \\\\ ')}}`,
-        `\\author{${authors.map(block => afterBreak(this.runs(block.runs, { plain: true }))).join(' \\\\\n  ')}}`,
+        `\\title{${title.map(block => afterBreak(this.runs(block.runs, { plain: true, single: true }).trim())).join(' \\\\ ')}}`,
+        `\\author{${authors.map(block => afterBreak(this.runs(block.runs, { plain: true, single: true }).trim())).join(' \\\\\n  ')}}`,
         '\\date{}',
       ],
     }
@@ -679,7 +689,12 @@ class DraftBuilder {
       return [] // thebibliography prints its own heading
     }
     const runs = withoutCommonStyle(block.runs) // a heading has its own style
-    const tex = this.runs(runs, { page, plain: true }).trim()
+    const tex = this.runs(runs, {
+      page,
+      plain: true,
+      footnotes: false,
+      single: true,
+    }).trim()
     if (
       /^abstract[.:]?$/i.test(words) &&
       this.nextIs(block, page, 'paragraph')
@@ -689,7 +704,7 @@ class DraftBuilder {
     }
     const command = SECTIONS[Math.min(2, Math.max(0, block.level - 1))]
     if (block.number && this.scheme) return [`\\${command}{${tex}}`, '']
-    const number = block.number ? `${this.text(block.number)} ` : ''
+    const number = block.number ? `${singleLine(this.text(block.number))} ` : ''
     return [`\\${command}*{${number}${tex}}`, '']
   }
 
@@ -759,7 +774,7 @@ class DraftBuilder {
   }
 
   /** End the lists that do not go on with this block */
-  closeLists(block) {
+  closeLists(block, page) {
     const lines = []
     while (this.lists.length) {
       const last = this.lists.at(-1)
@@ -775,6 +790,10 @@ class DraftBuilder {
           block.type === 'item'
         ) {
           const kind = block.bullet ? 'itemize' : 'enumerate'
+          if (nextColumn(last, block, page)) {
+            lines.push(this.end(this.lists.pop()))
+            continue
+          }
           if (block.x > last.x + 6) break // deeper
           if (Math.abs(block.x - last.x) <= 6 && kind === last.type) break
         }
@@ -798,7 +817,7 @@ class DraftBuilder {
         return this.runs(block.runs, { page }).trim() + '\n'
       }
       start = `\\begin{${kind}}\n`
-      this.open({ type: kind, x: block.x, count: 0 })
+      this.open({ type: kind, x: block.x, count: 0, page: page.page })
     }
     const list = this.lists.at(-1)
     list.count++
@@ -816,7 +835,7 @@ class DraftBuilder {
     const label =
       block.bullet || block.label === usual[depth]
         ? ''
-        : `[${this.text(block.label).replace(/([[\]])/g, '{$1}')}]`
+        : `[${singleLine(this.text(block.label)).replace(/([[\]])/g, '{$1}')}]`
     const text = this.runs(block.runs, { page }).trim()
     // An item that starts with a bracket would be read as a label
     return `${start}\\item${label} ${text.startsWith('[') && !label ? '{}' : ''}${text}`
@@ -829,7 +848,9 @@ class DraftBuilder {
         : '\\begin{thebibliography}{99}\n'
     if (start) this.open({ type: 'references' })
     const key = `ref${block.label.replace(/[^A-Za-z0-9]/g, '')}`
-    const label = this.countedReferences ? '' : `[${this.text(block.label)}]`
+    const label = this.countedReferences
+      ? ''
+      : `[${singleLine(this.text(block.label)).replace(/([[\]])/g, '{$1}')}]`
     return `${start}\\bibitem${label}{${key}} ${this.runs(block.runs, { page }).trim()}`
   }
 
@@ -858,7 +879,7 @@ class DraftBuilder {
       rows
         .map(({ left, right, number }) => {
           const label = number
-            ? star && ` \\tag{${this.text(number)}}`
+            ? star && ` \\tag{${singleLine(this.text(number))}}`
             : star
               ? ''
               : ' \\nonumber'
@@ -876,7 +897,9 @@ class DraftBuilder {
     if (aligned) return aligned
     const number = block.number
     const tag =
-      number && !this.countedEquations ? `\\tag{${this.text(number)}}` : ''
+      number && !this.countedEquations
+        ? `\\tag{${singleLine(this.text(number))}}`
+        : ''
     const star = number && this.countedEquations ? '' : '*'
     const lines =
       block.tex?.length && block.tex.every(line => !checkFormula(line))
@@ -891,12 +914,13 @@ class DraftBuilder {
           '',
         ]
       const split = lines.map(splitAtRelation)
-      const lineUp = split.every(Boolean)
-      const environment = lineUp ? 'aligned' : 'gathered'
+      const aligned = split.every(Boolean)
+      const environment = aligned ? 'aligned' : 'gathered'
+      const rows = aligned ? split.map(([a, b]) => `${a}&${b}`) : lines
       return [
         `\\begin{equation${star}}${tag}`,
         `\\begin{${environment}}[c]`, // so that a first row that begins with a bracket is not taken for an option
-        (lineUp ? split.map(([a, b]) => `${a}&${b}`) : lines).join(' \\\\\n'),
+        rows.map((row, index) => (index ? afterBreak(row) : row)).join(' \\\\\n'),
         `\\end{${environment}}`,
         `\\end{equation${star}}`,
         '',
@@ -968,7 +992,7 @@ class DraftBuilder {
     }
     this.packages.add('float')
     const caption = [
-      `\\caption{${this.runs(withoutCommonStyle(block.caption), { page }).trim()}}`,
+      `\\caption{${this.runs(withoutCommonStyle(block.caption), { page, footnotes: false, single: true }).trim()}}`,
     ]
     const number = block.label?.number
     const counted = Number(number)
@@ -978,7 +1002,9 @@ class DraftBuilder {
         setup.push(`\\setcounter{${kind}}{${counted - 1}}`)
       this.counters[kind] = counted
     } else if (number) {
-      setup.push(`\\renewcommand{\\the${kind}}{${this.text(number)}}`)
+      setup.push(
+        `\\renewcommand{\\the${kind}}{${singleLine(this.text(number))}}`
+      )
     }
     const inside = [
       ...setup.filter(line => line.startsWith('\\renew')),
@@ -1001,7 +1027,9 @@ class DraftBuilder {
     const columns = Math.max(...block.rows.map(row => row.length))
     if (!columns) return null
     const cells = block.rows.map(row =>
-      row.map(cell => this.runs(cell, { page }).trim())
+      row.map(cell =>
+        this.runs(cell, { page, footnotes: false, single: true }).trim()
+      )
     )
     const align = Array.from({ length: columns }, (_, index) =>
       ['l', 'r', 'c'].includes(block.align[index]) ? block.align[index] : 'l'
@@ -1392,16 +1420,21 @@ function dropText(runs, count) {
   return rest
 }
 
-// Split 'a = b' before its first relation outside brackets, for aligned rows
+// Split 'a = b' before its first relation outside brackets and \left...\right, for aligned rows
 function splitAtRelation(tex) {
   let depth = 0
+  let delimDepth = 0
   for (let i = 0; i < tex.length; i++) {
     const char = tex[i]
     if (char === '\\') {
       const [command] = /^\\(?:[a-zA-Z]+|.)/.exec(tex.slice(i)) ?? ['\\']
       if (command === '\\begin') return null
-      if (
+      if (command === '\\left') delimDepth++
+      else if (command === '\\right') {
+        if (--delimDepth < 0) return null
+      } else if (
         depth === 0 &&
+        delimDepth === 0 &&
         [
           '\\le',
           '\\ge',
@@ -1422,14 +1455,28 @@ function splitAtRelation(tex) {
     }
     if (char === '{') depth++
     if (char === '}') depth--
-    if (depth === 0 && (char === '=' || char === '<' || char === '>'))
+    if (
+      depth === 0 &&
+      delimDepth === 0 &&
+      (char === '=' || char === '<' || char === '>')
+    )
       return [tex.slice(0, i), tex.slice(i)]
   }
   return null
 }
 
+/** Collapse blank lines so non-long arguments and table cells never see \par */
+const singleLine = text => text.replace(/\n\s*\n/g, ' ')
+
 /** After a line break, LaTeX takes a bracket for an amount of space and a star for a part of the command */
-const afterBreak = text => (/^[[*]/.test(text) ? `{}${text}` : text)
+const afterBreak = text =>
+  /^\s*[[*]/.test(text) ? `{}${text.trimStart()}` : text
+
+const nextColumn = (last, block, page) =>
+  page?.columns === 2 &&
+  last.page === page.page &&
+  last.x < upright(page)[0] / 2 &&
+  block.x >= upright(page)[0] / 2
 
 /**
  * @param {object} result the worker's JSON for a file it accepted

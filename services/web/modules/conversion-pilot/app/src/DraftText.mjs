@@ -336,6 +336,7 @@ export function checkFormula(tex) {
     if (char === '{') depth++
     if (char === '}' && --depth < 0) return 'unbalanced'
     if ('%#~"@'.includes(char)) return 'forbidden'
+    if (char === '&' && environments.length === 0) return 'forbidden'
     if (char !== '\\') continue
     const [, name] = /^([a-zA-Z]+)/.exec(tex.slice(i + 1, i + 40)) ?? []
     if (!name) {
