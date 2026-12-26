@@ -1,12 +1,10 @@
+import { useEditorPropertiesContext } from '@/features/ide-react/context/editor-properties-context'
 import { useIdeReactContext } from '@/features/ide-react/context/ide-react-context'
-import { useTrackChangesStateContext } from '@/features/review-panel/context/track-changes-state-context'
-import { useUserContext } from '../context/user-context'
 
 type Mode = 'view' | 'review' | 'edit'
 
 export const useTrackingChangesMode = (): Mode => {
-  const trackChanges = useTrackChangesStateContext()
-  const user = useUserContext()
+  const { trackChanges } = useEditorPropertiesContext()
   const { permissionsLevel } = useIdeReactContext()
 
   if (permissionsLevel === 'readOnly') {
@@ -15,13 +13,5 @@ export const useTrackingChangesMode = (): Mode => {
     return 'review'
   }
 
-  const trackChangesForCurrentUser = user?.id
-    ? trackChanges?.onForMembers[user.id]
-    : trackChanges?.onForGuests
-
-  if (trackChangesForCurrentUser) {
-    return 'review'
-  } else {
-    return 'edit'
-  }
+  return trackChanges ? 'review' : 'edit'
 }

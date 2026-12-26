@@ -19,6 +19,8 @@ import {
   TrackChangesStateData,
 } from '@/shared/context/types/project-metadata'
 import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
+import { useModalsContext } from '@/features/ide-react/context/modals-context'
+import { useTranslation } from 'react-i18next'
 
 export type TrackChangesState = {
   onForGuests: boolean
@@ -51,9 +53,16 @@ export const TrackChangesStateProvider: FC<React.PropsWithChildren> = ({
   const { projectId, project, updateProject, features } = useProjectContext()
   const user = useUserContext()
   const { setWantTrackChanges } = useEditorPropertiesContext()
+  const { showGenericMessageModal } = useModalsContext()
+  const { t } = useTranslation()
+
+  const trackChangesForAll = project?.trackChangesState === true
 
   const trackChangesValue = useMemo<TrackChangesStateData>(() => {
-    if (typeof project?.trackChangesState === 'object') {
+    if (
+      project?.trackChangesState &&
+      typeof project.trackChangesState === 'object'
+    ) {
       return project.trackChangesState
     } else {
       return {}
@@ -72,9 +81,12 @@ export const TrackChangesStateProvider: FC<React.PropsWithChildren> = ({
   )
 
   useEffect(() => {
-    setWantTrackChanges(Boolean(trackChangesValue[user.id ?? '__guests__']))
-  }, [setWantTrackChanges, trackChangesValue, user.id])
-  const onForGuests = trackChangesValue.__guests__ === true
+    setWantTrackChanges(
+      trackChangesForAll || Boolean(trackChangesValue[user.id ?? '__guests__'])
+    )
+  }, [setWantTrackChanges, trackChangesForAll, trackChangesValue, user.id])
+  const onForGuests =
+    trackChangesForAll || trackChangesValue.__guests__ === true
 
   const onForMembers = useMemo(() => {
     const onForMembers: Record<UserId, boolean | undefined> = {}
@@ -88,17 +100,24 @@ export const TrackChangesStateProvider: FC<React.PropsWithChildren> = ({
 
   const saveTrackChanges = useCallback(
     async (trackChangesBody: SaveTrackChangesRequestBody) => {
-      postJSON(`/project/${projectId}/track_changes`, {
-        body: trackChangesBody,
-      })
+      try {
+        await postJSON(`/project/${projectId}/track_changes`, {
+          body: trackChangesBody,
+        })
+      } catch {
+        showGenericMessageModal(
+          t('generic_something_went_wrong'),
+          t('try_again')
+        )
+      }
     },
-    [projectId]
+    [projectId, showGenericMessageModal, t]
   )
 
   const saveTrackChangesForCurrentUser = useCallback(
     async (trackChanges: boolean) => {
       if (user.id) {
-        saveTrackChanges({
+        await saveTrackChanges({
           on_for: { [user.id]: trackChanges },
         })
       }
@@ -118,7 +137,7 @@ export const TrackChangesStateProvider: FC<React.PropsWithChildren> = ({
     'toggle-track-changes',
     useCallback(() => {
       if (user.id && features.trackChanges && permissions.write) {
-        const value = onForMembers[user.id]
+        const value = trackChangesForAll || onForMembers[user.id]
         actions.saveTrackChanges({
           on_for: { [user.id]: !value },
         })
@@ -128,6 +147,7 @@ export const TrackChangesStateProvider: FC<React.PropsWithChildren> = ({
       onForMembers,
       permissions.write,
       features.trackChanges,
+      trackChangesForAll,
       user.id,
     ])
   )

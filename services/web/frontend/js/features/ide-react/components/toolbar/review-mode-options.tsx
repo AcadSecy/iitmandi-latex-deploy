@@ -9,19 +9,7 @@ import { useProjectContext } from '@/shared/context/project-context'
 import { useEditorContext } from '@/shared/context/editor-context'
 import { NestedMenuBarDropdown } from '@/shared/components/menu-bar/menu-bar-dropdown'
 import { useUserContext } from '@/shared/context/user-context'
-
-function getMode(permissionsLevel: string, wantTrackChanges: boolean) {
-  if (permissionsLevel === 'readOnly') {
-    return 'view'
-  }
-  if (permissionsLevel === 'review') {
-    return 'review'
-  }
-  if (wantTrackChanges) {
-    return 'review'
-  }
-  return 'edit'
-}
+import { useTrackingChangesMode } from '@/shared/hooks/use-tracking-changes-mode'
 
 const ReviewModeOptions: React.FC = () => {
   const { t } = useTranslation()
@@ -32,7 +20,7 @@ const ReviewModeOptions: React.FC = () => {
   const { setUpgradeTrackChangesModal } = useEditorContext()
   const user = useUserContext()
 
-  const mode = getMode(permissionsLevel, wantTrackChanges)
+  const mode = useTrackingChangesMode()
   const showViewOption = mode === 'view'
 
   if (!features.trackChangesVisible) {
@@ -47,7 +35,7 @@ const ReviewModeOptions: React.FC = () => {
           as="button"
           disabled={!write || !user.id}
           onClick={() => {
-            if (mode === 'edit') {
+            if (!wantTrackChanges) {
               return
             }
             sendMB('editing-mode-change', {
@@ -66,7 +54,7 @@ const ReviewModeOptions: React.FC = () => {
           as="button"
           disabled={permissionsLevel === 'readOnly' || !user.id}
           onClick={() => {
-            if (mode === 'review') {
+            if (permissionsLevel === 'review' || wantTrackChanges) {
               return
             }
             if (!features.trackChanges) {
