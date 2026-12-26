@@ -165,8 +165,28 @@ async function registerNewUser(req, res, next) {
   }
 
   const authMethods = isExternal ? [] : ['local']
+  const allowUpdateDetails =
+    authMethods.length === 0 ||
+    !authMethods.every(m => userDetailsUpdatedOnLogin[m])
+  const allowUpdateIsAdmin =
+    authMethods.length === 0 ||
+    !authMethods.every(m => userIsAdminUpdatedOnLogin[m])
   const { id, first_name, last_name, signUpDate } = user
-  const newUser = { id, email: user.email, firstName: first_name, lastName: last_name, isAdmin, signUpDate, inactive: true, deleted: false, authMethods }
+  const newUser = {
+    id,
+    email: user.email,
+    firstName: first_name,
+    lastName: last_name,
+    isAdmin,
+    loginCount: 0,
+    signUpDate,
+    suspended: false,
+    inactive: true,
+    deleted: false,
+    authMethods,
+    allowUpdateDetails,
+    allowUpdateIsAdmin,
+  }
   res.json({ user: newUser, emailIsNotSent })
 }
 
@@ -382,12 +402,46 @@ function _hasActiveFilter(filters) {
   )
 }
 
+function _sameId(a, b) {
+  return (
+    a != null &&
+    b != null &&
+    String(a).trim().toLowerCase() === String(b).trim().toLowerCase()
+  )
+}
+
 async function deleteUser(req, res, next) {
   const deleterUserId = SessionManager.getLoggedInUserId(req.session)
   const { userId } = req.params
   const { sendEmail, toUserId } = req.body
 
   logger.debug({ deleterUserId, userId }, 'admin is trying to delete user account')
+
+  if (_sameId(userId, deleterUserId)) {
+    const message = req.i18n.translate('cannot_delete_own_account')
+    return HttpErrorHandler.unprocessableEntity(req, res, message)
+  }
+
+  let targetUser
+  try {
+    targetUser = await User.findById(userId, { isAdmin: 1, suspended: 1 }).exec()
+  } catch (err) {
+    logger.warn({ deleterUserId, userId }, err.message)
+    const message = 'Something went wrong. Does the account still exist?'
+    return HttpErrorHandler.unprocessableEntity(req, res, message)
+  }
+
+  if (targetUser?.isAdmin && !targetUser.suspended) {
+    const otherAdmins = await User.countDocuments({
+      isAdmin: true,
+      suspended: { $ne: true },
+      _id: { $ne: userId },
+    })
+    if (otherAdmins === 0) {
+      const message = req.i18n.translate('cannot_delete_last_admin')
+      return HttpErrorHandler.unprocessableEntity(req, res, message)
+    }
+  }
 
   let transferredProjects = []
   if (toUserId) {
@@ -578,17 +632,38 @@ async function updateUser(req, res, next) {
   }
 
   const suspend = updatesInput.suspended === true
-  if (suspend && userId === actorUserId) {
+  const removeAdmin = updatesInput.isAdmin === false
+  if (suspend && _sameId(userId, actorUserId)) {
     // It would log out the only person who may be able to undo it
     const message = req.i18n.translate('cannot_suspend_own_account')
     return HttpErrorHandler.unprocessableEntity(req, res, message)
   }
+  if (removeAdmin && _sameId(userId, actorUserId)) {
+    const message = req.i18n.translate('cannot_remove_own_admin')
+    return HttpErrorHandler.unprocessableEntity(req, res, message)
+  }
 
   const projection = Object.fromEntries(Object.keys(updatesInput).map(k => [k, 1]))
+  if (suspend || removeAdmin) {
+    projection.isAdmin = 1
+    projection.suspended = 1
+  }
   const user = await User.findById(userId, projection).exec()
 
   if (!user) {
     throw new OError('problem updating user settings', { userId })
+  }
+
+  if ((suspend || removeAdmin) && user.isAdmin && !user.suspended) {
+    const otherAdmins = await User.countDocuments({
+      isAdmin: true,
+      suspended: { $ne: true },
+      _id: { $ne: userId },
+    })
+    if (otherAdmins === 0) {
+      const message = req.i18n.translate('cannot_remove_last_admin')
+      return HttpErrorHandler.unprocessableEntity(req, res, message)
+    }
   }
 
   let emailIsUpdated = false

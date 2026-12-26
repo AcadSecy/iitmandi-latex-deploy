@@ -202,7 +202,7 @@ export function ProjectListProvider({
 
     return sortedProjects.filter(project => {
       if (hasSearch) {
-        if (!project.name.toLowerCase().includes(lower)) {
+        if (!project.name?.toLowerCase().includes(lower)) {
           return false
         }
       }

@@ -34,6 +34,7 @@ describe('suspending an account from the admin page', function () {
     ctx.user = { _id: USER_ID, suspended: false, save: sinon.stub().resolves() }
     ctx.User = {
       findById: sinon.stub().returns({ exec: async () => ctx.user }),
+      countDocuments: sinon.stub().resolves(1),
     }
     ctx.UserUpdater = {
       promises: {
@@ -180,5 +181,82 @@ describe('suspending an account from the admin page', function () {
       firstName: 'Usha',
     })
     sinon.assert.notCalled(ctx.UserUpdater.promises.suspendUser)
+  })
+
+  it('refuses to remove your own admin access', async function (ctx) {
+    await ctx.update(ADMIN_ID, { isAdmin: false })
+    sinon.assert.calledOnceWithExactly(
+      ctx.HttpErrorHandler.unprocessableEntity,
+      ctx.req,
+      ctx.res,
+      'cannot_remove_own_admin'
+    )
+    sinon.assert.notCalled(ctx.user.save)
+  })
+
+  it('refuses self suspend and self demote when userId differs only by hex case', async function (ctx) {
+    await ctx.update(ADMIN_ID.toUpperCase(), { suspended: true })
+    sinon.assert.calledWithExactly(
+      ctx.HttpErrorHandler.unprocessableEntity,
+      ctx.req,
+      ctx.res,
+      'cannot_suspend_own_account'
+    )
+    await ctx.update(ADMIN_ID.toUpperCase(), { isAdmin: false })
+    sinon.assert.calledWithExactly(
+      ctx.HttpErrorHandler.unprocessableEntity,
+      ctx.req,
+      ctx.res,
+      'cannot_remove_own_admin'
+    )
+    sinon.assert.notCalled(ctx.UserUpdater.promises.suspendUser)
+    sinon.assert.notCalled(ctx.user.save)
+  })
+
+  it('refuses to suspend the last active admin', async function (ctx) {
+    ctx.user.isAdmin = true
+    ctx.User.countDocuments.resolves(0)
+    await ctx.update(USER_ID, { suspended: true })
+    sinon.assert.calledOnceWithExactly(
+      ctx.HttpErrorHandler.unprocessableEntity,
+      ctx.req,
+      ctx.res,
+      'cannot_remove_last_admin'
+    )
+    sinon.assert.notCalled(ctx.UserUpdater.promises.suspendUser)
+  })
+
+  it('refuses to remove admin access from the last active admin', async function (ctx) {
+    ctx.user.isAdmin = true
+    ctx.User.countDocuments.resolves(0)
+    await ctx.update(USER_ID, { isAdmin: false })
+    sinon.assert.calledOnceWithExactly(
+      ctx.HttpErrorHandler.unprocessableEntity,
+      ctx.req,
+      ctx.res,
+      'cannot_remove_last_admin'
+    )
+    sinon.assert.notCalled(ctx.user.save)
+  })
+
+  it('allows demoting an active admin when another active admin exists', async function (ctx) {
+    ctx.user.isAdmin = true
+    ctx.user.suspended = false
+    ctx.User.countDocuments.resolves(1)
+    expect(await ctx.update(USER_ID, { isAdmin: false })).to.deep.equal({
+      isAdmin: false,
+    })
+    sinon.assert.calledOnce(ctx.user.save)
+  })
+
+  it('allows demoting an already suspended admin without another active admin', async function (ctx) {
+    ctx.user.isAdmin = true
+    ctx.user.suspended = true
+    ctx.User.countDocuments.resolves(0)
+    expect(await ctx.update(USER_ID, { isAdmin: false })).to.deep.equal({
+      isAdmin: false,
+    })
+    sinon.assert.notCalled(ctx.User.countDocuments)
+    sinon.assert.calledOnce(ctx.user.save)
   })
 })

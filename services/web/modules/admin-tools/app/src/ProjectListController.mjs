@@ -148,6 +148,7 @@ function _sortAndPaginate(projects, sort, page) {
           [sort.by || 'lastUpdated'],
           [sort.order || 'desc']
         )
+  if (sort.by === 'title' && sort.order === 'desc') sortedProjects.reverse()
   return sortedProjects
 }
 
@@ -199,10 +200,8 @@ function _matchesFilters(project, filters) {
   if (filters.inactive && (project.trashed || project.deleted || !project.inactive)) {
     return false
   }
-  if (
-    filters.search?.length &&
-    project.name.toLowerCase().indexOf(filters.search.toLowerCase()) === -1
-  ) {
+  const search = filters.search?.trim().toLowerCase()
+  if (search && !project.name?.toLowerCase().includes(search)) {
     return false
   }
   return true
@@ -214,20 +213,32 @@ function _hasActiveFilter(filters) {
       filters.inactive ||
       filters.trashed ||
       filters.deleted ||
-      filters.search?.length
+      filters.search?.trim().length
   )
+}
+
+const OBJECT_ID_RE = /^[0-9a-fA-F]{24}$/
+
+function _isValidObjectId(value) {
+  return typeof value === 'string' && OBJECT_ID_RE.test(value)
 }
 
 async function trashProjectForUser(req, res) {
   const projectId = req.params.project_id
-  const { userId } = req.body
+  const { userId } = req.body ?? {}
+  if (!_isValidObjectId(userId)) {
+    return HttpErrorHandler.unprocessableEntity(req, res, 'Invalid user id')
+  }
   await ProjectDeleter.promises.trashProject(projectId, userId)
   res.sendStatus(200)
 }
 
 async function untrashProjectForUser(req, res) {
   const projectId = req.params.project_id
-  const { userId } = req.body
+  const { userId } = req.body ?? {}
+  if (!_isValidObjectId(userId)) {
+    return HttpErrorHandler.unprocessableEntity(req, res, 'Invalid user id')
+  }
   await ProjectDeleter.promises.untrashProject(projectId, userId)
   res.sendStatus(200)
 }
@@ -242,9 +253,18 @@ async function deleteProject(req, res) {
 
 async function undeleteProject(req, res) {
   const projectId = req.params.project_id
-  const { userId } = req.body
-  const undelededProject = await ProjectDeleter.promises.undeleteProject(projectId, { userId })
-  await ProjectDeleter.promises.untrashProject(projectId, userId)
+  const { userId } = req.body ?? {}
+  if (userId != null && !_isValidObjectId(userId)) {
+    return HttpErrorHandler.unprocessableEntity(req, res, 'Invalid user id')
+  }
+  const undelededProject = await ProjectDeleter.promises.undeleteProject(
+    projectId,
+    userId ? { userId } : {}
+  )
+  const ownerId = userId ?? undelededProject?.owner_ref?.toString()
+  if (ownerId && _isValidObjectId(ownerId)) {
+    await ProjectDeleter.promises.untrashProject(projectId, ownerId)
+  }
 
   return res.json({
     name: undelededProject.name,

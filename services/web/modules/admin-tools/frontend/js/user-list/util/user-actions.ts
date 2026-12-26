@@ -57,6 +57,7 @@ export function performRestoreUser(
       ...user,
       deletedAt: undefined,
       deleted: false,
+      suspended: false,
     })
   })
 }

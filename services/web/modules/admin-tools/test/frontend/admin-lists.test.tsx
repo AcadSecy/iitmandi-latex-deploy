@@ -121,6 +121,29 @@ describe('admin user list', function () {
     act(() => list.current.selectFilter('admin'))
     expect(list.current.selectedUsers).to.deep.equal([])
   })
+
+  it('only includes selected users from the visible page', function () {
+    const list = render()
+    act(() => list.current.selectFilter('all'))
+    act(() => list.current.selectOrUnselectAllUsers(true))
+    expect(list.current.selectedUsers).to.have.length(20)
+    act(() => list.current.setCurrentPage(2))
+    expect(list.current.selectedUsers).to.deep.equal([])
+  })
+
+  it('clears selected users when the search changes and on removal', function () {
+    const list = render()
+    act(() => list.current.selectFilter('all'))
+    act(() => list.current.toggleSelectedUser('user-02', true))
+    expect(list.current.selectedUsers).to.have.length(1)
+    act(() => list.current.setSearchText('mail07'))
+    expect(list.current.selectedUsers).to.deep.equal([])
+    act(() => list.current.toggleSelectedUser('user-07', true))
+    expect(list.current.selectedUsers).to.have.length(1)
+    act(() => list.current.removeUserFromView(users[6]))
+    expect(list.current.selectedUserIds.has('user-07')).to.equal(false)
+    expect(list.current.selectedUsers).to.deep.equal([])
+  })
 })
 
 describe('admin project list', function () {
@@ -192,5 +215,67 @@ describe('admin project list', function () {
     })
     expect(list.current.currentPage).to.equal(2)
     expect(list.current.visibleProjects).to.have.length(20)
+  })
+
+  it('skips projects without a name when searching', function () {
+    window.metaAttributesCache.set('ol-prefetchedProjectsBlob', {
+      projects: [
+        ...projects,
+        {
+          id: 'project-null',
+          name: null,
+          owner: 'user-01',
+          lastUpdated: '2026-01-01T10:00:00.000Z',
+          deleted: false,
+          trashed: false,
+          inactive: false,
+        },
+        {
+          id: 'project-hindi',
+          name: 'हिंदी शोध पत्र',
+          owner: 'user-01',
+          lastUpdated: '2026-01-01T10:00:00.000Z',
+          deleted: false,
+          trashed: false,
+          inactive: false,
+        },
+        {
+          id: 'project-regex',
+          name: 'a+b*(c)?[1]\\^$',
+          owner: 'user-01',
+          lastUpdated: '2026-01-01T10:00:00.000Z',
+          deleted: false,
+          trashed: false,
+          inactive: false,
+        },
+        {
+          id: 'project-long',
+          name: 'z'.repeat(3000),
+          owner: 'user-01',
+          lastUpdated: '2026-01-01T10:00:00.000Z',
+          deleted: false,
+          trashed: false,
+          inactive: false,
+        },
+      ],
+      totalSize: projects.length + 4,
+    })
+    const list = render()
+    act(() => list.current.setSearchText('paper 09'))
+    expect(list.current.visibleProjects.map(p => p.id)).to.deep.equal([
+      'project-09',
+    ])
+    act(() => list.current.setSearchText(' हिंदी '))
+    expect(list.current.visibleProjects.map(p => p.id)).to.deep.equal([
+      'project-hindi',
+    ])
+    act(() => list.current.setSearchText('a+b*(c)?[1]\\^$'))
+    expect(list.current.visibleProjects.map(p => p.id)).to.deep.equal([
+      'project-regex',
+    ])
+    act(() => list.current.setSearchText('z'.repeat(3000)))
+    expect(list.current.visibleProjects.map(p => p.id)).to.deep.equal([
+      'project-long',
+    ])
   })
 })

@@ -21,8 +21,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     fetch('/admin/active-projects')
-      .then(res => res.json())
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        return res.json()
+      })
       .then(data => {
+        if (!Array.isArray(data)) throw new Error('Invalid response')
         container.innerHTML = renderTable(data)
         isLoaded = true
       })
