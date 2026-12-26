@@ -6,6 +6,7 @@ import {
   assembleTemplate,
   listTemplateIds,
   readTemplate,
+  TEMPLATES_DIR,
 } from '../../../scripts/assemble.mjs'
 import {
   main,
@@ -79,6 +80,201 @@ describe('IIT Mandi templates', function () {
       const { metadata } = readTemplate(id)
       expect(JSON.stringify(metadata)).not.toMatch(/overleaf/i)
     }
+  })
+
+  describe('template source checks', function () {
+    const read = (...parts) =>
+      fs.readFileSync(path.join(TEMPLATES_DIR, ...parts), 'utf8')
+    const stripComments = text =>
+      text
+        .split('\n')
+        .map(line => line.replace(/((?:^|[^\\])(?:\\\\)*)%.*$/, '$1'))
+        .join('\n')
+
+    it('gives unnumbered thesis chapters a hyperref anchor before adding them to the ToC', function () {
+      const cls = stripComments(read('shared', 'iitmandi-thesis.cls'))
+      const matches = [...cls.matchAll(/\\addcontentsline\{toc\}\{chapter\}/g)]
+      expect(matches.length).toBe(3)
+      for (const match of matches) {
+        const before = cls.slice(Math.max(0, match.index - 40), match.index)
+        expect(before).toMatch(/\\phantomsection\s*$/)
+      }
+    })
+
+    it('leaves the back of the title page blank in twoside mode', function () {
+      const cls = stripComments(read('shared', 'iitmandi-thesis.cls'))
+      const start = cls.indexOf('\\renewcommand{\\maketitle}')
+      const end = cls.indexOf('\\newcommand{\\iitm@signature}')
+      expect(start).toBeGreaterThan(-1)
+      expect(end).toBeGreaterThan(start)
+      const maketitle = cls.slice(start, end)
+      expect(maketitle).not.toContain('\\setcounter{page}{1}')
+      expect(maketitle).toContain(
+        '\\if@twoside\\thispagestyle{empty}\\null\\newpage\\fi'
+      )
+    })
+
+    it('loads T1 fontenc only under pdfTeX and before font packages', function () {
+      const cls = stripComments(read('shared', 'iitmandi-thesis.cls'))
+      const iftex = cls.indexOf('\\RequirePackage{iftex}')
+      const fontenc = cls.indexOf('\\RequirePackage[T1]{fontenc}')
+      const ifcmfont = cls.indexOf('\\if@iitmcmfont', iftex)
+      const lmodern = cls.indexOf('\\RequirePackage{lmodern}')
+      const newtxtext = cls.indexOf('\\RequirePackage{newtxtext}')
+      expect(iftex).toBeGreaterThan(-1)
+      expect(fontenc).toBeGreaterThan(iftex)
+      expect(ifcmfont).toBeGreaterThan(fontenc)
+      expect(fontenc).toBeLessThan(lmodern)
+      expect(fontenc).toBeLessThan(newtxtext)
+      expect(cls.slice(iftex, fontenc)).toContain('\\ifPDFTeX')
+      expect(cls.slice(fontenc, ifcmfont)).toContain('\\fi')
+    })
+
+    it('includes a list of tables in the project report front matter', function () {
+      const report = stripComments(read('project-report', 'main.tex'))
+      expect(report).toContain('\\begin{table}')
+      const front = report.slice(
+        report.indexOf('\\frontmatter'),
+        report.indexOf('\\mainmatter')
+      )
+      expect(front).toContain('\\listoftables')
+    })
+
+    it('documents class options, preloaded packages, degree and cosupervisor clearly', function () {
+      const thesis = read('thesis', 'main.tex')
+      const report = read('project-report', 'main.tex')
+      for (const tex of [thesis, report]) {
+        const comments = tex
+          .split('\n')
+          .filter(line => line.trimStart().startsWith('%'))
+          .join('\n')
+        expect(comments).toMatch(/\[10pt\].*\[11pt\]/)
+        expect(comments).toContain('geometry')
+        expect(comments).toContain('hyperref')
+        expect(comments).toContain('own options')
+      }
+      const reportComments = report
+        .split('\n')
+        .filter(line => line.trimStart().startsWith('%'))
+        .join('\n')
+      expect(thesis).toMatch(/^%.*Master of Technology \(by Research\)|^\s*\\degree\{[^}]+\}\s*%.*Master of Technology \(by Research\)/m)
+      expect(reportComments).toContain('[cmfont]')
+      expect(reportComments).toContain('\\cosupervisor')
+    })
+
+    it('ends the assignment header rule with \\par for even spacing', function () {
+      const assignment = stripComments(read('assignment', 'main.tex'))
+      expect(assignment).toContain(
+        '\\noindent\\rule{\\textwidth}{0.8pt}\\par\n\\noindent\\textbf{Name:}'
+      )
+    })
+
+    it('warns poster users about blocktitlefgcolor when switching away from Simple', function () {
+      const poster = read('poster', 'main.tex')
+      expect(poster).toContain('\\colorlet{blocktitlebgcolor}{iitmnavy}')
+      expect(poster).toContain('\\colorlet{blocktitlefgcolor}{iitmnavy}')
+      expect(poster).toMatch(/%.*Simple.*blocktitlefgcolor/)
+    })
+
+    it('assembles every template with balanced structure and resolving local targets', function () {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'templates-check-'))
+      try {
+        for (const id of listTemplateIds()) {
+          const out = path.join(dir, id)
+          const { metadata } = assembleTemplate(id, out)
+          const files = fs
+            .readdirSync(out, { recursive: true })
+            .map(String)
+            .filter(name => /\.(tex|sty|cls)$/.test(name))
+          const bibFiles = fs
+            .readdirSync(out, { recursive: true })
+            .map(String)
+            .filter(name => /\.bib$/.test(name))
+          const combined = files
+            .map(name => stripComments(fs.readFileSync(path.join(out, name), 'utf8')))
+            .join('\n')
+
+          // Brace and environment balance per source file
+          for (const name of files) {
+            const stripped = stripComments(
+              fs.readFileSync(path.join(out, name), 'utf8')
+            )
+            const code = stripped.replace(/\\./g, '')
+            let depth = 0
+            for (const ch of code) {
+              if (ch === '{') depth++
+              else if (ch === '}') depth--
+              expect(depth, `${id}/${name}`).toBeGreaterThanOrEqual(0)
+            }
+            expect(depth, `${id}/${name}`).toBe(0)
+            const envStack = []
+            let envCount = 0
+            for (const [, kind, env] of stripped
+              .replace(/\\\\/g, '')
+              .matchAll(/\\(begin|end)\{([^}]+)\}/g)) {
+              if (kind === 'begin') {
+                envStack.push(env)
+                envCount++
+              } else {
+                expect(envStack.pop(), `${id}/${name}: \\end{${env}}`).toBe(env)
+              }
+            }
+            if (name === metadata.mainFile) {
+              expect(envCount, `${id}/${name}`).toBeGreaterThan(0)
+            }
+            expect(envStack, `${id}/${name}`).toEqual([])
+          }
+
+          // Local \input, \include, \addbibresource, \usetheme and \includegraphics targets exist
+          for (const match of combined.matchAll(/\\(?:input|include)\{([^}]+)\}/g)) {
+            const target = match[1].endsWith('.tex') ? match[1] : `${match[1]}.tex`
+            expect(fs.existsSync(path.join(out, target)), `${id}: ${target}`).toBe(true)
+          }
+          for (const match of combined.matchAll(/\\addbibresource\{([^}]+)\}/g)) {
+            expect(fs.existsSync(path.join(out, match[1])), `${id}: ${match[1]}`).toBe(true)
+          }
+          for (const match of combined.matchAll(/\\usetheme\{([^}]+)\}/g)) {
+            const sty = `beamertheme${match[1]}.sty`
+            if (fs.readdirSync(out).some(f => f.startsWith('beamertheme'))) {
+              expect(fs.existsSync(path.join(out, sty)), `${id}: ${sty}`).toBe(true)
+            }
+          }
+          for (const match of combined.matchAll(/\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}/g)) {
+            if (match[1].startsWith('\\')) continue
+            const base = path.join(out, match[1])
+            const exists = [base, `${base}.jpg`, `${base}.png`, `${base}.pdf`].some(p =>
+              fs.existsSync(p)
+            )
+            expect(exists, `${id}: ${match[1]}`).toBe(true)
+          }
+
+          // Every \ref/\eqref matches a \label and every \cite matches a .bib entry
+          const labels = new Set([...combined.matchAll(/\\label\{([^}]+)\}/g)].map(m => m[1]))
+          for (const match of combined.matchAll(/\\(?:eq)?ref\{([^}]+)\}/g)) {
+            expect(labels.has(match[1]), `${id}: ref ${match[1]}`).toBe(true)
+          }
+          const bibKeys = new Set(
+            bibFiles.flatMap(name =>
+              [
+                ...fs
+                  .readFileSync(path.join(out, name), 'utf8')
+                  .matchAll(/@\w+\{([^,\s]+),/g),
+              ].map(m => m[1])
+            )
+          )
+          for (const match of combined.matchAll(/\\cite\{([^}]+)\}/g)) {
+            for (const key of match[1].split(',').map(s => s.trim())) {
+              expect(bibKeys.has(key), `${id}: cite ${key}`).toBe(true)
+            }
+          }
+
+          // Main file exists in assembled output
+          expect(fs.existsSync(path.join(out, metadata.mainFile))).toBe(true)
+        }
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true })
+      }
+    })
   })
 
   describe('assembleTemplate', function () {
