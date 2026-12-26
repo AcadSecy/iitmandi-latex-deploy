@@ -319,13 +319,14 @@ describe('EmailBuilder', function () {
             'canceledSubscription',
             ctx.opts
           )
-          ctx.expectedUrl =
-            'https://docs.google.com/forms/d/e/1FAIpQLSfa7z_s-cucRRXm70N4jEcSbFsZeb0yuKThHGQL8ySEaQzF0Q/viewform?usp=sf_link'
+          ctx.expectedUrl = `${ctx.settings.siteUrl}/contact`
         })
 
         it('should build the email', function (ctx) {
           expect(ctx.email.html).to.exist
           expect(ctx.email.text).to.exist
+          expect(ctx.email.html).to.not.contain('docs.google.com')
+          expect(ctx.email.text).to.not.contain('docs.google.com')
         })
 
         describe('HTML email', function () {
