@@ -19,8 +19,8 @@ export async function performDeleteUser(
   options: { sendEmail: boolean; toUserId: string | null }
 ) {
   return deleteUser(user.id, options).then(data => {
-    postActions.toggleSelectedUser(user.id, false)
-    postActions.updateUserViewData({
+    postActions.toggleSelectedUser?.(user.id, false)
+    postActions.updateUserViewData?.({
       ...user,
       ...data,
       deleted: true,
@@ -43,8 +43,8 @@ export function performUpdateUser(
   }
 
   return updateUser(user.id, dataToUpdate).then(data => {
-    postActions.toggleSelectedUser(user.id, false)
-    postActions.updateUserViewData({
+    postActions.toggleSelectedUser?.(user.id, false)
+    postActions.updateUserViewData?.({
       ...user,
       ...data,
     })
@@ -53,8 +53,8 @@ export function performUpdateUser(
 
 export function performRestoreUser(user: User, postActions: PostActions) {
   return restoreUser(user.id).then(() => {
-    postActions.toggleSelectedUser(user.id, false)
-    postActions.updateUserViewData({
+    postActions.toggleSelectedUser?.(user.id, false)
+    postActions.updateUserViewData?.({
       ...user,
       deletedAt: undefined,
       deleted: false,
@@ -65,12 +65,12 @@ export function performRestoreUser(user: User, postActions: PostActions) {
 
 export function performPurgeUser(user: User, postActions: PostActions) {
   return purgeUser(user.id).then(() => {
-    postActions.removeUserFromView(user)
+    postActions.removeUserFromView?.(user)
   })
 }
 
 export function performSendRegEmail(user: User, postActions: PostActions) {
   return sendRegEmail(user.id).then(() => {
-    postActions.toggleSelectedUser(user.id, false)
+    postActions.toggleSelectedUser?.(user.id, false)
   })
 }
