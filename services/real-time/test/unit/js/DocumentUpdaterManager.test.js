@@ -64,6 +64,7 @@ describe('DocumentUpdaterManager', function () {
     vi.doMock('@overleaf/metrics', () => ({
       default: (ctx.Metrics = {
         summary: sinon.stub(),
+        inc: sinon.stub(),
         Timer,
       }),
     }))
@@ -116,6 +117,62 @@ describe('DocumentUpdaterManager', function () {
             ctx.fromVersion
           )
         ).to.be.rejectedWith(ctx.error)
+      })
+    })
+
+    describe('when the document updater is starting again', function () {
+      const nobodyThere = code =>
+        Object.assign(new Error('request failed'), { code })
+
+      beforeEach(function () {
+        vi.useFakeTimers({ toFake: ['Date', 'setTimeout'] })
+      })
+
+      afterEach(function () {
+        vi.useRealTimers()
+      })
+
+      it('should wait for it and return the document', async function (ctx) {
+        ctx.fetchJson.onCall(0).rejects(nobodyThere('ECONNRESET'))
+        ctx.fetchJson.onCall(1).rejects(nobodyThere('ECONNREFUSED'))
+        ctx.fetchJson.onCall(2).rejects(
+          Object.assign(new Error('tagged'), {
+            cause: nobodyThere('ECONNREFUSED'),
+          })
+        )
+        ctx.fetchJson.resolves({ lines: ctx.lines, version: ctx.version })
+        const result = ctx.DocumentUpdaterManager.promises.getDocument(
+          ctx.project_id,
+          ctx.doc_id,
+          2
+        )
+        await vi.advanceTimersByTimeAsync(2000)
+        expect((await result).lines).to.deep.equal(ctx.lines)
+        expect(ctx.fetchJson.callCount).to.equal(4)
+      })
+
+      it('should give up when it does not come back', async function (ctx) {
+        ctx.fetchJson.rejects(nobodyThere('ECONNREFUSED'))
+        const result = ctx.DocumentUpdaterManager.promises
+          .getDocument(ctx.project_id, ctx.doc_id, 2)
+          .catch(err => err)
+        await vi.advanceTimersByTimeAsync(9000)
+        const tries = ctx.fetchJson.callCount
+        expect(tries).to.be.within(30, 40)
+        await vi.advanceTimersByTimeAsync(5000)
+        expect((await result).code).to.equal('ECONNREFUSED')
+        expect(ctx.fetchJson.callCount).to.be.within(tries, 42)
+      })
+
+      it('should not ask twice when it answers with an error', async function (ctx) {
+        ctx.fetchJson.rejects(
+          new ctx.RequestFailedError('error', 'url', {}, { status: 500 }, null)
+        )
+        const err = await ctx.DocumentUpdaterManager.promises
+          .getDocument(ctx.project_id, ctx.doc_id, 2)
+          .catch(err => err)
+        expect(err.message).to.match(/non-success/)
+        expect(ctx.fetchJson.callCount).to.equal(1)
       })
     })
     ;[404, 422].forEach(statusCode =>
