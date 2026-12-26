@@ -211,9 +211,12 @@ describe('LinkedFilesHandler', function () {
           },
         })
       )
-      vi.doMock('../../../../app/src/Features/History/HistoryManager.mjs', () => ({
-        default: HistoryManager,
-      }))
+      vi.doMock(
+        '../../../../app/src/Features/History/HistoryManager.mjs',
+        () => ({
+          default: HistoryManager,
+        })
+      )
       vi.doMock(
         '../../../../modules/storage-quota/app/src/StorageQuotaController.mjs',
         () => ({ default: StorageQuotaController })
@@ -230,7 +233,10 @@ describe('LinkedFilesHandler', function () {
     }
 
     it('refuses importFromStream when fetched bytes exceed quota and cleans up temp file', async function () {
-      const m = await loadHandlerWithMocks({ incomingBytes: 4096, exceeds: true })
+      const m = await loadHandlerWithMocks({
+        incomingBytes: 4096,
+        exceeds: true,
+      })
       try {
         const err = await getRejection(
           m.handler.promises.importFromStream(
@@ -271,7 +277,9 @@ describe('LinkedFilesHandler', function () {
           'u1'
         )
         expect(file._id).to.equal('new-file-id')
-        expect(m.StorageQuotaController.projectWouldExceed.called).to.equal(false)
+        expect(m.StorageQuotaController.projectWouldExceed.called).to.equal(
+          false
+        )
         expect(m.upsertFile.calledOnce).to.equal(true)
       } finally {
         await m.cleanup()

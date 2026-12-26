@@ -1155,12 +1155,16 @@ templates.welcomeWithoutCTA = NoCTAEmailTemplate({
 templates.removeGroupMember = NoCTAEmailTemplate({
   subject(opts) {
     const adminName = _text(opts.adminName)
-    const groupOwner = adminName ? `${_.escape(adminName)}’s group` : 'your group'
+    const groupOwner = adminName
+      ? `${_.escape(adminName)}’s group`
+      : 'your group'
     return `Your ${settings.appName} account has been removed from ${groupOwner}`
   },
   title(opts) {
     const adminName = _text(opts.adminName)
-    const groupOwner = adminName ? `${_.escape(adminName)}’s group` : 'your group'
+    const groupOwner = adminName
+      ? `${_.escape(adminName)}’s group`
+      : 'your group'
     return `Your ${settings.appName} account has been removed from ${groupOwner}`
   },
   greeting() {

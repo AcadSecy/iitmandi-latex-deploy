@@ -869,9 +869,8 @@ describe('ProjectController', function () {
     })
 
     it('should release charged quota if request validation throws', async function (ctx) {
-      const { setReqValidationModeForTests } = await import(
-        '@overleaf/validation-tools/parseReq'
-      )
+      const { setReqValidationModeForTests } =
+        await import('@overleaf/validation-tools/parseReq')
       setReqValidationModeForTests('enforce')
       try {
         ctx.req.params.Project_id = 'not-an-object-id'

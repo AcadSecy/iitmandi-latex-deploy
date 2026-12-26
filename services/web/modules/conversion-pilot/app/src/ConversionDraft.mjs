@@ -1159,9 +1159,7 @@ class DraftBuilder {
       const valid = ['l', 'r', 'c'].includes(own)
       const side = valid ? own : 'l'
       const override = across === 1 && valid && side !== align[column]
-      const plain = block.rows[row][column]
-        .map(run => run.text ?? '')
-        .join('')
+      const plain = block.rows[row][column].map(run => run.text ?? '').join('')
       const width = shares
         ?.slice(column, column + across)
         .reduce((sum, share) => sum + share, 0.028 * (across - 1))

@@ -1453,9 +1453,9 @@ describe('RestoreManager', function () {
       expect(ctx.FileSystemImportManager.promises.addEntity.called).to.equal(
         false
       )
-      expect(fsMock.promises.unlink.calledOnceWithExactly('/tmp/big.bin')).to.equal(
-        true
-      )
+      expect(
+        fsMock.promises.unlink.calledOnceWithExactly('/tmp/big.bin')
+      ).to.equal(true)
       vi.doUnmock('node:fs')
     })
 
@@ -1628,7 +1628,10 @@ describe('RestoreManager', function () {
       ctx.HistoryManager.promises.getBlobStats = sinon
         .stub()
         .resolves({ totalBytes: 512 })
-      let nested = { fileRefs: [{ _id: 'deep', name: 'd.bin', hash: 'h1' }], folders: [] }
+      let nested = {
+        fileRefs: [{ _id: 'deep', name: 'd.bin', hash: 'h1' }],
+        folders: [],
+      }
       for (let i = 0; i < 50; i++) {
         nested = { fileRefs: [], folders: [nested] }
       }

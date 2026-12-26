@@ -617,7 +617,11 @@ describe('CompileQueue', function () {
     it('reports waitingForOwnProject when another project of the same user is paused', async function () {
       vi.useFakeTimers()
       const queue = new CompileQueue({ slots: 1, turnMs: 1000 })
-      await queue.acquire({ userKey: 'a', projectId: 'p1', isAutoCompile: true })
+      await queue.acquire({
+        userKey: 'a',
+        projectId: 'p1',
+        isAutoCompile: true,
+      })
       queue.allowPausing('p1', 'a', pauseHandlers())
       track(queue, { userKey: 'b', projectId: 'p2' }, started)
       await vi.advanceTimersByTimeAsync(1000)
@@ -898,10 +902,7 @@ describe('CompileQueue', function () {
             )
           pending.push({ item, p })
         } else if (roll < 0.65 && active.length > 0) {
-          const [item] = active.splice(
-            Math.floor(rand() * active.length),
-            1
-          )
+          const [item] = active.splice(Math.floor(rand() * active.length), 1)
           item.release()
           item.release()
         } else if (roll < 0.8) {

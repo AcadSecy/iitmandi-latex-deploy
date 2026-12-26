@@ -106,10 +106,12 @@ const TemplatesController = {
         if (req.accepts?.(['html', 'json']) === 'json') {
           return res.status(422).json({ success: false, error: message })
         }
-        return res.status(422).render(
-          path.resolve(import.meta.dirname, '../../../views/general/400'),
-          { title: req.i18n.translate('storage'), message }
-        )
+        return res
+          .status(422)
+          .render(
+            path.resolve(import.meta.dirname, '../../../views/general/400'),
+            { title: req.i18n.translate('storage'), message }
+          )
       }
       throw err
     }

@@ -58,7 +58,10 @@ function contentLength(req) {
 
 function isBase64EncodedUpload(req) {
   const raw = req.headers[UPLOAD_ENCODING_HEADER.toLowerCase()]
-  return typeof raw === 'string' && raw.trim().toLowerCase() === UPLOAD_ENCODING_BASE64
+  return (
+    typeof raw === 'string' &&
+    raw.trim().toLowerCase() === UPLOAD_ENCODING_BASE64
+  )
 }
 
 function isDeferredUpload(req) {

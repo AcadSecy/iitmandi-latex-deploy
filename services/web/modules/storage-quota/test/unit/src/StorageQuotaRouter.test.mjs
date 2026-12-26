@@ -30,14 +30,11 @@ describe('StorageQuotaRouter', function () {
         },
       })
     )
-    vi.doMock(
-      `${appSrc}/Features/Authentication/SessionManager.mjs`,
-      () => ({
-        default: {
-          isUserLoggedIn: () => ctx.loggedIn,
-        },
-      })
-    )
+    vi.doMock(`${appSrc}/Features/Authentication/SessionManager.mjs`, () => ({
+      default: {
+        isUserLoggedIn: () => ctx.loggedIn,
+      },
+    }))
     vi.doMock(
       `${appSrc}/Features/Authorization/AuthorizationMiddleware.mjs`,
       () => ({
@@ -66,7 +63,8 @@ describe('StorageQuotaRouter', function () {
           ctx.checkLinkedFileCalled = true
           next()
         },
-        checkProjectUpload: (req, res, next) => res.json({ route: 'new-upload' }),
+        checkProjectUpload: (req, res, next) =>
+          res.json({ route: 'new-upload' }),
         checkClone: (req, res, next) => next(),
         getUserStorage: sinon.stub(),
         getUserProjectSizes: sinon.stub(),
@@ -79,9 +77,12 @@ describe('StorageQuotaRouter', function () {
     app.post('/Project/:Project_id/upload', (req, res) => {
       res.json({ route: 'file-upload' })
     })
-    app.post('/project/:project_id/linked_file/:file_id/refresh', (req, res) => {
-      res.json({ route: 'refresh' })
-    })
+    app.post(
+      '/project/:project_id/linked_file/:file_id/refresh',
+      (req, res) => {
+        res.json({ route: 'refresh' })
+      }
+    )
     app.post('/Project/:Project_id/clone', (req, res) => {
       ctx.fallbackCloneHit = true
       res.json({ redir: '/register' })

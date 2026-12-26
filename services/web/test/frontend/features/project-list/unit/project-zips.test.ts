@@ -234,17 +234,19 @@ describe('project zips', function () {
         id: 'new',
         lastUpdated: '2026-02-01T00:00:00.000Z',
       })
-      expect(findExistingProjects([zip('Thesis')], [newer, older])[0]?.id).to.equal(
-        'new'
-      )
-      expect(findExistingProjects([zip('Thesis')], [older, newer])[0]?.id).to.equal(
-        'new'
-      )
+      expect(
+        findExistingProjects([zip('Thesis')], [newer, older])[0]?.id
+      ).to.equal('new')
+      expect(
+        findExistingProjects([zip('Thesis')], [older, newer])[0]?.id
+      ).to.equal('new')
       const invalid = project('Thesis', { id: 'bad', lastUpdated: 'nope' })
       const missing = project('Thesis', { id: 'none', lastUpdated: undefined })
       expect(
-        findExistingProjects([zip('Thesis')], [invalid, missing, older, newer])[0]
-          ?.id
+        findExistingProjects(
+          [zip('Thesis')],
+          [invalid, missing, older, newer]
+        )[0]?.id
       ).to.equal('new')
       let seed = 1337
       const next = () => {

@@ -28,15 +28,15 @@ function normalizeAndValidateFilePath(fileName) {
   if (normalized === '.git' || normalized.startsWith('.git/')) return null
 
   return normalized
-}   
+}
 
 function validateFileName(fileName) {
   const normalized = normalizeAndValidateFilePath(fileName)
 
-// if normalized path is not acceptable: error
-// if normalized path differs from original: suggest rename
-// if the project can't hold a file of this name: suggest rename
-// otherwise the filename is valid
+  // if normalized path is not acceptable: error
+  // if normalized path differs from original: suggest rename
+  // if the project can't hold a file of this name: suggest rename
+  // otherwise the filename is valid
   if (!normalized) {
     return { file: fileName, state: 'error' }
   }
@@ -171,7 +171,6 @@ function hasOtherChanges({ update, downloads, before, after }) {
 // baseVersion is the version of the project that the push was made from.
 
 async function pushUpdate(projectId, update, postbackUrl, userId, baseVersion) {
-
   const invalidFiles = []
 
   update.forEach(file => {
@@ -180,7 +179,7 @@ async function pushUpdate(projectId, update, postbackUrl, userId, baseVersion) {
   })
 
   if (invalidFiles.length > 0) {
-    await postback(postbackUrl, { code: 'invalidFiles', errors: invalidFiles  })
+    await postback(postbackUrl, { code: 'invalidFiles', errors: invalidFiles })
     return
   }
 
@@ -225,21 +224,28 @@ async function pushUpdate(projectId, update, postbackUrl, userId, baseVersion) {
     reserved = added
 
     await applyUpdate({
-      projectId, update, userId, baseVersion, before, downloads
+      projectId,
+      update,
+      userId,
+      baseVersion,
+      before,
+      downloads,
     })
 
-    const { version } = await fetchJson(`${PROJECT_HISTORY}/project/${projectId}/version`)
+    const { version } = await fetchJson(
+      `${PROJECT_HISTORY}/project/${projectId}/version`
+    )
     const after = await getSnapshot(projectId, version)
 
     // git-bridge asks for the versions after the one it gets here. With other
     // changes in the project, it has to see this version as a new one, so that
     // the next pull brings them.
     const latestVerId =
-      version > baseVersion && hasOtherChanges({ update, downloads, before, after })
+      version > baseVersion &&
+      hasOtherChanges({ update, downloads, before, after })
         ? version - 1
         : version
     await postback(postbackUrl, { code: 'upToDate', latestVerId })
-
   } catch (err) {
     if (reserved > 0) {
       await StorageQuotaController.releaseProjectUsage(projectId, reserved)
@@ -247,13 +253,21 @@ async function pushUpdate(projectId, update, postbackUrl, userId, baseVersion) {
     await postback(postbackUrl, { code: 'error' })
     throw err
   } finally {
-    await fsPromises.rm(downloadFolder, { recursive: true, force: true })
-      .catch(err => logger.warn({ err, projectId }, 'error deleting downloads of a push'))
+    await fsPromises
+      .rm(downloadFolder, { recursive: true, force: true })
+      .catch(err =>
+        logger.warn({ err, projectId }, 'error deleting downloads of a push')
+      )
   }
 }
 
 async function applyUpdate({
-  projectId, update, userId, baseVersion, before, downloads
+  projectId,
+  update,
+  userId,
+  baseVersion,
+  before,
+  downloads,
 }) {
   const { docs, files, folders } =
     await ProjectEntityHandler.promises.getAllEntities(projectId)
@@ -305,7 +319,12 @@ async function applyUpdate({
   )
 
   for (const path of deletedPaths) {
-    await UpdateMerger.promises.deleteUpdate(userId, projectId, path, 'git-bridge')
+    await UpdateMerger.promises.deleteUpdate(
+      userId,
+      projectId,
+      path,
+      'git-bridge'
+    )
   }
 
   // Remove an empty folder in the place of a file of the update, but keep it
@@ -317,7 +336,12 @@ async function applyUpdate({
       keptFolders.add(path)
       continue
     }
-    await UpdateMerger.promises.deleteUpdate(userId, projectId, path, 'git-bridge')
+    await UpdateMerger.promises.deleteUpdate(
+      userId,
+      projectId,
+      path,
+      'git-bridge'
+    )
   }
 
   // Apply file updates received from git-bridge
@@ -381,17 +405,17 @@ Error: no storage space left. The lines are shown to the person who pushed.
 */
 
 async function postback(postbackUrl, code) {
-
   try {
     await fetchJson(postbackUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(code),
     })
-
   } catch (err) {
-    logger.error({ err, postbackUrl, code }, 'Failed to post back to git-bridge')
-
+    logger.error(
+      { err, postbackUrl, code },
+      'Failed to post back to git-bridge'
+    )
   }
 }
 

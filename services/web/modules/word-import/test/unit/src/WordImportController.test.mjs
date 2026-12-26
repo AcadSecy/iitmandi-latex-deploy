@@ -45,12 +45,15 @@ describe('WordImportController', function () {
       convertWordFile: ctx.convertWordFile,
       WordImportRefusedError: ctx.WordImportRefusedError,
     }))
-    vi.doMock('../../../../storage-quota/app/src/StorageQuotaController.mjs', () => ({
-      default: {
-        refuseIfExceeds: ctx.refuseIfExceeds,
-        releaseUsage: ctx.releaseUsage,
-      },
-    }))
+    vi.doMock(
+      '../../../../storage-quota/app/src/StorageQuotaController.mjs',
+      () => ({
+        default: {
+          refuseIfExceeds: ctx.refuseIfExceeds,
+          releaseUsage: ctx.releaseUsage,
+        },
+      })
+    )
     vi.doMock(`${features}/Authentication/SessionManager.mjs`, () => ({
       default: { getLoggedInUserId: () => ctx.userId },
     }))
@@ -189,14 +192,16 @@ describe('WordImportController', function () {
     const url = `/word-import/${body.import.id}/project`
     ctx.createProject.mockRejectedValueOnce(new Error('no database'))
     expect((await ctx.post(url, { name: 'x' })).status).to.equal(500)
-    expect(ctx.releaseUsage).toHaveBeenCalledWith(USER, Buffer.byteLength('project'))
+    expect(ctx.releaseUsage).toHaveBeenCalledWith(
+      USER,
+      Buffer.byteLength('project')
+    )
     expect((await ctx.post(url, { name: 'x' })).status).to.equal(200)
   })
 
   it('releases the import and refunds usage when the extracted project exceeds quota', async function (ctx) {
-    const { StorageQuotaExceededError } = await import(
-      '../../../../../app/src/Features/Errors/Errors.js'
-    )
+    const { StorageQuotaExceededError } =
+      await import('../../../../../app/src/Features/Errors/Errors.js')
     const { body } = await ctx.convert()
     const url = `/word-import/${body.import.id}/project`
     ctx.createProject.mockRejectedValueOnce(new StorageQuotaExceededError())
@@ -208,7 +213,10 @@ describe('WordImportController', function () {
     expect(ctx.createProject.mock.calls[0][4]).to.deep.equal({
       alreadyChargedBytes: Buffer.byteLength('project'),
     })
-    expect(ctx.releaseUsage).toHaveBeenCalledWith(USER, Buffer.byteLength('project'))
+    expect(ctx.releaseUsage).toHaveBeenCalledWith(
+      USER,
+      Buffer.byteLength('project')
+    )
     expect((await ctx.post(url, { name: 'x' })).status).to.equal(200)
   })
 

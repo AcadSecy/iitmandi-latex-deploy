@@ -76,7 +76,9 @@ export function createController(store) {
     let charged = 0
     try {
       const { size } = await fs.stat(taken.archive)
-      if (await StorageQuotaController.refuseIfExceeds(req, res, userId, size)) {
+      if (
+        await StorageQuotaController.refuseIfExceeds(req, res, userId, size)
+      ) {
         await store.release(userId, importId)
         return
       }

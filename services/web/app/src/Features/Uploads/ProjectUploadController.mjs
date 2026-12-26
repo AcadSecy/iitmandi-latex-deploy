@@ -134,10 +134,7 @@ function uploadProject(req, res) {
       return res.json({ success: true, project_id: project._id })
     }
   }
-  if (
-    typeof req.refuseUploadOf === 'function' ||
-    req.quotaChargedBytes > 0
-  ) {
+  if (typeof req.refuseUploadOf === 'function' || req.quotaChargedBytes > 0) {
     req.refuseUploadOf = undefined
     return ProjectUploadManager.promises
       .createProjectFromZipArchive(userId, name, path, {

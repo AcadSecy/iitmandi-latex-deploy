@@ -506,8 +506,7 @@ export async function receiveUploadChunk(req, res, next) {
       return await fail(400, 'invalid_chunk_size')
     }
 
-    const uploadFolder =
-      Settings.path?.uploadFolder || Path.dirname(tempPath)
+    const uploadFolder = Settings.path?.uploadFolder || Path.dirname(tempPath)
     await maybeCleanupStaleUploadChunks(uploadFolder)
 
     const resolved = resolveChunkDir(uploadFolder, uploadId)
@@ -581,7 +580,10 @@ export function createFinalizeChunkedUpload(options = {}) {
 
     const fail = async (status, body) => {
       await req.releaseQuota?.()
-      await Promise.all([safeUnlink(assembledPath), safeUnlink(placeholderPath)])
+      await Promise.all([
+        safeUnlink(assembledPath),
+        safeUnlink(placeholderPath),
+      ])
       assembledPath = undefined
       placeholderPath = undefined
       return res.status(status).json(body)
@@ -611,7 +613,9 @@ export function createFinalizeChunkedUpload(options = {}) {
         })
       }
 
-      const total = parseStrictInteger(getHeader(req, UPLOAD_CHUNK_TOTAL_HEADER))
+      const total = parseStrictInteger(
+        getHeader(req, UPLOAD_CHUNK_TOTAL_HEADER)
+      )
       if (total === null || total < 1 || total > UPLOAD_CHUNK_MAX_TOTAL) {
         return await fail(400, {
           success: false,
@@ -730,7 +734,10 @@ export function createFinalizeChunkedUpload(options = {}) {
       return next()
     } catch (err) {
       await req.releaseQuota?.()
-      await Promise.all([safeUnlink(assembledPath), safeUnlink(placeholderPath)])
+      await Promise.all([
+        safeUnlink(assembledPath),
+        safeUnlink(placeholderPath),
+      ])
       return next(err)
     }
   }
@@ -756,9 +763,7 @@ export function createChunkMulterMiddleware() {
   return function chunkMulterMiddleware(req, res, next) {
     const dest = Settings.path?.uploadFolder
     if (!dest) {
-      return res
-        .status(500)
-        .json({ success: false, error: 'upload_failed' })
+      return res.status(500).json({ success: false, error: 'upload_failed' })
     }
     if (!cachedUpload || cachedDest !== dest) {
       cachedDest = dest
@@ -770,27 +775,34 @@ export function createChunkMulterMiddleware() {
         },
       })
     }
-    return cachedUpload.single('qqfile')(req, res, /** @param {any} err */ err => {
-      if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
-        return res
-          .status(413)
-          .json({ success: false, error: 'chunk_too_large' })
-      }
-      if (err) {
-        if (req.destroyed) {
-          if (req.file?.path) {
-            fs.unlink(req.file.path, () => {})
-          }
-          return
+    return cachedUpload.single('qqfile')(
+      req,
+      res,
+      /** @param {any} err */ err => {
+        if (
+          err instanceof multer.MulterError &&
+          err.code === 'LIMIT_FILE_SIZE'
+        ) {
+          return res
+            .status(413)
+            .json({ success: false, error: 'chunk_too_large' })
         }
-        return next(err)
+        if (err) {
+          if (req.destroyed) {
+            if (req.file?.path) {
+              fs.unlink(req.file.path, () => {})
+            }
+            return
+          }
+          return next(err)
+        }
+        if (!req.file?.path) {
+          return res
+            .status(400)
+            .json({ success: false, error: 'invalid_upload_request' })
+        }
+        return next()
       }
-      if (!req.file?.path) {
-        return res
-          .status(400)
-          .json({ success: false, error: 'invalid_upload_request' })
-      }
-      return next()
-    })
+    )
   }
 }

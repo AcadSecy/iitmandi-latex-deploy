@@ -84,7 +84,9 @@ const RestoreManager = {
     try {
       if (StorageQuotaController.isEnabled()) {
         const stat = await fs.promises.lstat(fsPath)
-        if (await StorageQuotaController.projectWouldExceed(projectId, stat.size)) {
+        if (
+          await StorageQuotaController.projectWouldExceed(projectId, stat.size)
+        ) {
           throw new Errors.StorageQuotaExceededError()
         }
         reserved = stat.size
@@ -252,191 +254,198 @@ const RestoreManager = {
     }
 
     try {
-    let hadDeletedRootFile = false
-    if (file) {
-      if (file.type !== 'doc' && file.type !== 'file') {
-        throw new OError('unexpected file type', { type: file.type })
-      }
-      logger.debug(
-        { projectId, fileId: file.element._id },
-        'deleting entity before reverting it'
-      )
-      await EditorController.promises.deleteEntity(
-        projectId,
-        file.element._id,
-        file.type,
-        options.origin,
-        userId
-      )
-
-      if (
-        file.element._id &&
-        project.rootDoc_id &&
-        file.element._id.toString() === project.rootDoc_id.toString()
-      ) {
-        hadDeletedRootFile = true
-      }
-
-      threadIds.delete(file.element._id.toString())
-    }
-
-    // Look for metadata indicating a linked file.
-    const fileMetadata = snapshotFile.getMetadata()
-    const isLinkedFile = fileMetadata && 'provider' in fileMetadata
-
-    logger.debug({ fileMetadata }, 'metadata from history')
-
-    if (
-      isLinkedFile ||
-      !snapshotFile.isEditable() ||
-      !FileTypeManager.isEditable(snapshotFile.getContent(), {
-        filename: pathname,
-      })
-    ) {
-      const fsPath = await RestoreManager._writeSnapshotFileToDisk(
-        historyId,
-        snapshotFile
-      )
-      try {
-        const newFile = await EditorController.promises.upsertFile(
+      let hadDeletedRootFile = false
+      if (file) {
+        if (file.type !== 'doc' && file.type !== 'file') {
+          throw new OError('unexpected file type', { type: file.type })
+        }
+        logger.debug(
+          { projectId, fileId: file.element._id },
+          'deleting entity before reverting it'
+        )
+        await EditorController.promises.deleteEntity(
           projectId,
-          parentFolderId,
-          basename,
-          fsPath,
-          fileMetadata,
+          file.element._id,
+          file.type,
           options.origin,
           userId
         )
 
-        endTimer({ type: 'file' })
-        return {
-          _id: newFile._id,
-          type: 'file',
+        if (
+          file.element._id &&
+          project.rootDoc_id &&
+          file.element._id.toString() === project.rootDoc_id.toString()
+        ) {
+          hadDeletedRootFile = true
         }
-      } finally {
-        await fs.promises.unlink(fsPath).catch(() => {})
+
+        threadIds.delete(file.element._id.toString())
       }
-    }
 
-    const ranges = getDocUpdaterCompatibleRanges(snapshotFile)
+      // Look for metadata indicating a linked file.
+      const fileMetadata = snapshotFile.getMetadata()
+      const isLinkedFile = fileMetadata && 'provider' in fileMetadata
 
-    const documentCommentIds = new Set(
-      ranges.comments?.map(({ op: { t } }) => t)
-    )
-    const commentIdsToDuplicate = Array.from(documentCommentIds).filter(id => {
-      for (const ids of threadIds.values()) {
-        if (ids.has(id)) return true
-      }
-      return false
-    })
+      logger.debug({ fileMetadata }, 'metadata from history')
 
-    const newRanges = { changes: ranges.changes, comments: [] }
-
-    if (commentIdsToDuplicate.length > 0) {
-      const { newThreads: newCommentIds } =
-        await ChatApiHandler.promises.duplicateCommentThreads(
-          projectId,
-          commentIdsToDuplicate
+      if (
+        isLinkedFile ||
+        !snapshotFile.isEditable() ||
+        !FileTypeManager.isEditable(snapshotFile.getContent(), {
+          filename: pathname,
+        })
+      ) {
+        const fsPath = await RestoreManager._writeSnapshotFileToDisk(
+          historyId,
+          snapshotFile
         )
+        try {
+          const newFile = await EditorController.promises.upsertFile(
+            projectId,
+            parentFolderId,
+            basename,
+            fsPath,
+            fileMetadata,
+            options.origin,
+            userId
+          )
 
-      logger.debug({ mapping: newCommentIds }, 'replacing comment threads')
-
-      for (const comment of ranges.comments ?? []) {
-        if (Object.prototype.hasOwnProperty.call(newCommentIds, comment.op.t)) {
-          const result = newCommentIds[comment.op.t]
-          if (result.error) {
-            // We couldn't duplicate the thread, so we need to delete it from
-            // the resulting ranges.
-            continue
+          endTimer({ type: 'file' })
+          return {
+            _id: newFile._id,
+            type: 'file',
           }
-          // We have a new id for this comment thread
-          comment.id = result.duplicateId
-          comment.op.t = result.duplicateId
+        } finally {
+          await fs.promises.unlink(fsPath).catch(() => {})
         }
-        newRanges.comments.push(comment)
       }
-    } else {
-      newRanges.comments = ranges.comments
-    }
 
-    const newCommentThreadData =
-      await ChatApiHandler.promises.generateThreadData(
-        projectId,
-        newRanges.comments.map(({ op: { t } }) => t)
+      const ranges = getDocUpdaterCompatibleRanges(snapshotFile)
+
+      const documentCommentIds = new Set(
+        ranges.comments?.map(({ op: { t } }) => t)
+      )
+      const commentIdsToDuplicate = Array.from(documentCommentIds).filter(
+        id => {
+          for (const ids of threadIds.values()) {
+            if (ids.has(id)) return true
+          }
+          return false
+        }
       )
 
-    // Resolve/reopen threads in chat service to match what is in history
-    for (const commentRange of newRanges.comments) {
-      const threadData = newCommentThreadData[commentRange.op.t]
-      if (!threadData) {
-        // comment thread was deleted
-        continue
+      const newRanges = { changes: ranges.changes, comments: [] }
+
+      if (commentIdsToDuplicate.length > 0) {
+        const { newThreads: newCommentIds } =
+          await ChatApiHandler.promises.duplicateCommentThreads(
+            projectId,
+            commentIdsToDuplicate
+          )
+
+        logger.debug({ mapping: newCommentIds }, 'replacing comment threads')
+
+        for (const comment of ranges.comments ?? []) {
+          if (
+            Object.prototype.hasOwnProperty.call(newCommentIds, comment.op.t)
+          ) {
+            const result = newCommentIds[comment.op.t]
+            if (result.error) {
+              // We couldn't duplicate the thread, so we need to delete it from
+              // the resulting ranges.
+              continue
+            }
+            // We have a new id for this comment thread
+            comment.id = result.duplicateId
+            comment.op.t = result.duplicateId
+          }
+          newRanges.comments.push(comment)
+        }
+      } else {
+        newRanges.comments = ranges.comments
       }
 
-      if (commentRange.op.resolved && threadData.resolved == null) {
-        // The history snapshot stores the comment's resolved property as a boolean,
-        // but it does not include information about who resolved the comment or the timestamp.
-        // Until this is fixed, we will resolve the thread with the current user and the current timestamp.
-        await ChatApiHandler.promises.resolveThread(
+      const newCommentThreadData =
+        await ChatApiHandler.promises.generateThreadData(
           projectId,
-          commentRange.op.t,
-          userId
+          newRanges.comments.map(({ op: { t } }) => t)
         )
-        threadData.resolved = true
-        threadData.resolved_by_user_id = userId
-        threadData.resolved_at = new Date().toISOString()
-      } else if (!commentRange.op.resolved && threadData.resolved != null) {
-        await ChatApiHandler.promises.reopenThread(projectId, commentRange.op.t)
-        delete threadData.resolved
-        delete threadData.resolved_by_user_id
-        delete threadData.resolved_at
+
+      // Resolve/reopen threads in chat service to match what is in history
+      for (const commentRange of newRanges.comments) {
+        const threadData = newCommentThreadData[commentRange.op.t]
+        if (!threadData) {
+          // comment thread was deleted
+          continue
+        }
+
+        if (commentRange.op.resolved && threadData.resolved == null) {
+          // The history snapshot stores the comment's resolved property as a boolean,
+          // but it does not include information about who resolved the comment or the timestamp.
+          // Until this is fixed, we will resolve the thread with the current user and the current timestamp.
+          await ChatApiHandler.promises.resolveThread(
+            projectId,
+            commentRange.op.t,
+            userId
+          )
+          threadData.resolved = true
+          threadData.resolved_by_user_id = userId
+          threadData.resolved_at = new Date().toISOString()
+        } else if (!commentRange.op.resolved && threadData.resolved != null) {
+          await ChatApiHandler.promises.reopenThread(
+            projectId,
+            commentRange.op.t
+          )
+          delete threadData.resolved
+          delete threadData.resolved_by_user_id
+          delete threadData.resolved_at
+        }
       }
-    }
 
-    await ChatManager.promises.injectUserInfoIntoThreads(newCommentThreadData)
+      await ChatManager.promises.injectUserInfoIntoThreads(newCommentThreadData)
 
-    // Only keep restored comment ranges that point to a valid thread.
-    // The chat service won't have generated thread data for deleted threads.
-    newRanges.comments = newRanges.comments.filter(
-      comment => newCommentThreadData[comment.op.t] != null
-    )
+      // Only keep restored comment ranges that point to a valid thread.
+      // The chat service won't have generated thread data for deleted threads.
+      newRanges.comments = newRanges.comments.filter(
+        comment => newCommentThreadData[comment.op.t] != null
+      )
 
-    logger.debug({ newCommentThreadData }, 'emitting new comment threads')
-    EditorRealTimeController.emitToRoom(
-      projectId,
-      'new-comment-threads',
-      newCommentThreadData
-    )
+      logger.debug({ newCommentThreadData }, 'emitting new comment threads')
+      EditorRealTimeController.emitToRoom(
+        projectId,
+        'new-comment-threads',
+        newCommentThreadData
+      )
 
-    const lines = snapshotFile
-      .getContent({ filterTrackedDeletes: true })
-      .split('\n')
+      const lines = snapshotFile
+        .getContent({ filterTrackedDeletes: true })
+        .split('\n')
 
-    const { _id } = await EditorController.promises.addDocWithRanges(
-      projectId,
-      parentFolderId,
-      basename,
-      lines,
-      newRanges,
-      options.origin,
-      userId
-    )
+      const { _id } = await EditorController.promises.addDocWithRanges(
+        projectId,
+        parentFolderId,
+        basename,
+        lines,
+        newRanges,
+        options.origin,
+        userId
+      )
 
-    if (hadDeletedRootFile) {
-      await EditorController.promises.setRootDoc(projectId, _id)
-    }
+      if (hadDeletedRootFile) {
+        await EditorController.promises.setRootDoc(projectId, _id)
+      }
 
-    // For revertProject: The next doc that gets reverted will need to duplicate all the threads seen here.
-    threadIds.set(
-      _id.toString(),
-      new Set(newRanges.comments.map(({ op: { t } }) => t))
-    )
+      // For revertProject: The next doc that gets reverted will need to duplicate all the threads seen here.
+      threadIds.set(
+        _id.toString(),
+        new Set(newRanges.comments.map(({ op: { t } }) => t))
+      )
 
-    endTimer({ type: 'doc' })
-    return {
-      _id,
-      type: 'doc',
-    }
+      endTimer({ type: 'doc' })
+      return {
+        _id,
+        type: 'doc',
+      }
     } catch (err) {
       if (reserved > 0) {
         await StorageQuotaController.releaseProjectUsage(projectId, reserved)

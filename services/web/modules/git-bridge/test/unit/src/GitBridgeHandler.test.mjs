@@ -364,9 +364,9 @@ describe('GitBridgeHandler.pushUpdate', function () {
   it('reuses the base snapshot when version did not advance during deletion check', async function (ctx) {
     await ctx.push({ 'main.tex': 'Main two' })
     expect(ctx.flushProjectToMongo).toHaveBeenCalledExactlyOnceWith('p1')
-    expect(ctx.UpdateMerger.deleteUpdate.mock.calls.map(c => c[2])).to.deep.equal([
-      '/notes.tex',
-    ])
+    expect(
+      ctx.UpdateMerger.deleteUpdate.mock.calls.map(c => c[2])
+    ).to.deep.equal(['/notes.tex'])
     expect(ctx.versionCalls).to.equal(2)
     expect(ctx.snapshotCalls).to.equal(2)
   })
@@ -446,7 +446,13 @@ describe('GitBridgeHandler.pushUpdate', function () {
     const handler = (await import(modulePath)).default
     const url = 'http://git-bridge/huge.bin'
     ctx.downloads[url] = '0123456789'
-    await handler.pushUpdate('p1', [{ name: 'huge.bin', url }], POSTBACK, 'u1', 5)
+    await handler.pushUpdate(
+      'p1',
+      [{ name: 'huge.bin', url }],
+      POSTBACK,
+      'u1',
+      5
+    )
     expect(ctx.projectWouldExceed).not.toHaveBeenCalled()
     expect(ctx.UpdateMerger.mergeUpdate).not.toHaveBeenCalled()
     expect(ctx.postbacks).to.deep.equal([

@@ -119,11 +119,7 @@ async function createProjectFromZipArchive(
       importEntries,
       addedByManager: added,
       excessCharged,
-    } = await prepareProjectContents(
-      ownerId,
-      contentsPath,
-      alreadyChargedBytes
-    )
+    } = await prepareProjectContents(ownerId, contentsPath, alreadyChargedBytes)
     addedByManager = added
     const { path, content } =
       await ProjectRootDocManager.promises.findRootDocFileFromDirectory(

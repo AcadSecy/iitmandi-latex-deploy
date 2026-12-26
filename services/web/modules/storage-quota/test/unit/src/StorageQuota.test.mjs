@@ -127,9 +127,7 @@ describe('StorageQuota', function () {
 
     it('uses a per-user quota set by an admin', async function (ctx) {
       ctx.overrides.findOne.resolves({ quotaMB: 2000 })
-      expect(await ctx.StorageQuota.getQuotaBytes(USER_ID)).to.equal(
-        2000 * MB
-      )
+      expect(await ctx.StorageQuota.getQuotaBytes(USER_ID)).to.equal(2000 * MB)
     })
 
     it('treats a per-user quota of 0 as no limit', async function (ctx) {
@@ -289,12 +287,22 @@ describe('StorageQuota', function () {
 
   describe('getUsage with corrupted cache value', function () {
     it('recomputes when cached value is not a finite non-negative number', async function (ctx) {
-      for (const bad of ['NaN', '-100', 'Infinity', '-Infinity', '', '   ', '12abc']) {
+      for (const bad of [
+        'NaN',
+        '-100',
+        'Infinity',
+        '-Infinity',
+        '',
+        '   ',
+        '12abc',
+      ]) {
         ctx.rclient.get.resolves(bad)
         expect(await ctx.StorageQuota.getUsage(USER_ID)).to.equal(32 * MB)
       }
       ctx.rclient.get.resolves('-0')
-      expect(Object.is(await ctx.StorageQuota.getUsage(USER_ID), 0)).to.equal(true)
+      expect(Object.is(await ctx.StorageQuota.getUsage(USER_ID), 0)).to.equal(
+        true
+      )
     })
   })
 
@@ -302,7 +310,9 @@ describe('StorageQuota', function () {
     it('still counts files when the history id is 0', async function (ctx) {
       ctx.projects[0].overleaf.history.id = 0
       const usage = await ctx.StorageQuota.getUsage(USER_ID)
-      expect(ctx.HistoryManager.promises.getBlobStats.calledWith(0, ['aaa', 'bbb'])).to.equal(true)
+      expect(
+        ctx.HistoryManager.promises.getBlobStats.calledWith(0, ['aaa', 'bbb'])
+      ).to.equal(true)
       expect(usage).to.equal(32 * MB)
     })
   })
@@ -357,7 +367,9 @@ describe('StorageQuota', function () {
         const raw = rand() * 100000 + 0.01
         await ctx.StorageQuota.addToUsage(USER_ID, raw)
         const arg = ctx.rclient.eval.lastCall.args[3]
-        expect(Number.isSafeInteger(arg) && arg >= Math.ceil(raw)).to.equal(true)
+        expect(Number.isSafeInteger(arg) && arg >= Math.ceil(raw)).to.equal(
+          true
+        )
         await ctx.StorageQuota.subtractFromUsage(USER_ID, raw)
         const subArg = ctx.rclient.eval.lastCall.args[3]
         expect(Number.isSafeInteger(subArg) && subArg === arg).to.equal(true)

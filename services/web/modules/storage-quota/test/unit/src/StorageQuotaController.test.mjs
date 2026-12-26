@@ -363,9 +363,9 @@ describe('StorageQuotaController', function () {
       expect(ctx.next.calledOnce).to.equal(true)
       expect(ctx.StorageQuota.addToUsage.called).to.equal(false)
       expect(await ctx.req.refuseUploadOf(5 * MB)).to.equal(null)
-      expect(ctx.StorageQuota.addToUsage.calledWith('owner-1', 5 * MB)).to.equal(
-        true
-      )
+      expect(
+        ctx.StorageQuota.addToUsage.calledWith('owner-1', 5 * MB)
+      ).to.equal(true)
       // one-shot: calling again does not double-count
       expect(await ctx.req.refuseUploadOf(5 * MB)).to.equal(null)
       expect(ctx.StorageQuota.addToUsage.callCount).to.equal(1)
@@ -442,7 +442,14 @@ describe('StorageQuotaController', function () {
     })
 
     it('defers malformed, fractional, scientific, zero, array, and unsafe Content-Length values', async function (ctx) {
-      for (const bad of ['0', '-5', '123.9', '1e5', '999999999999999999999999', ['10', '20']]) {
+      for (const bad of [
+        '0',
+        '-5',
+        '123.9',
+        '1e5',
+        '999999999999999999999999',
+        ['10', '20'],
+      ]) {
         ctx.next.resetHistory()
         delete ctx.req.refuseUploadOf
         ctx.StorageQuota.addToUsage.resetHistory()

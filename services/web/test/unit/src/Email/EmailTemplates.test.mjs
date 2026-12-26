@@ -482,7 +482,7 @@ describe('Email templates', function () {
         const emptyBold = cheerio
           .load(email.html)('b')
           .toArray()
-          .some((el) => cheerio.load(email.html)(el).text() === blank)
+          .some(el => cheerio.load(email.html)(el).text() === blank)
         expect(emptyBold, `${name} blank <b>`).to.equal(false)
       }
     })

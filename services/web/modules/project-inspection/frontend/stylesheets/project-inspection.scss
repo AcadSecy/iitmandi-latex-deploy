@@ -145,7 +145,6 @@
       max-width: 100%;
       min-width: 0;
     }
-
   }
 
   .project-inspection-count {
@@ -336,7 +335,8 @@
   .project-inspection-secondary-location {
     margin-left: 0;
     margin-top: var(--spacing-01);
-    padding: var(--spacing-01) 0 var(--spacing-02) calc(20px + var(--spacing-02));
+    padding: var(--spacing-01) 0 var(--spacing-02)
+      calc(20px + var(--spacing-02));
   }
 }
 
@@ -464,7 +464,9 @@
 .project-inspection-panel .project-inspection-section summary::after {
   content: none;
 }
-.project-inspection-panel .project-inspection-section summary::-webkit-details-marker {
+.project-inspection-panel
+  .project-inspection-section
+  summary::-webkit-details-marker {
   display: none;
 }
 .project-inspection-panel .project-inspection-caret {
@@ -479,12 +481,13 @@
 .project-inspection-panel .project-inspection-count {
   margin-inline-start: auto;
 }
-.project-inspection-panel .project-inspection-section .project-inspection-children {
+.project-inspection-panel
+  .project-inspection-section
+  .project-inspection-children {
   margin-inline-start: 0.5rem;
   padding-inline-start: 0.5rem;
   border-inline-start: 1px solid var(--project-inspection-line-guide-color);
 }
-
 
 // Match the outline's hover colors for expandable rows and navigation buttons.
 .project-inspection-panel {
@@ -508,4 +511,3 @@
     }
   }
 }
-

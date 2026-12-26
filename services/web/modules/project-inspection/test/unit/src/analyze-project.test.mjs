@@ -121,9 +121,7 @@ See \ref{tab:example-data}.`
     )
 
     const figure = result.graph.nodes.find(
-      node =>
-        node.kind === 'figure' &&
-        node.label === 'fig:example-diagram'
+      node => node.kind === 'figure' && node.label === 'fig:example-diagram'
     )
     const image = result.graph.nodes.find(
       node =>
@@ -131,19 +129,14 @@ See \ref{tab:example-data}.`
         node.label === 'assets/example-diagram.png'
     )
     const table = result.graph.nodes.find(
-      node =>
-        node.kind === 'table' &&
-        node.label === 'tab:example-data'
+      node => node.kind === 'table' && node.label === 'tab:example-data'
     )
     const label = result.graph.nodes.find(
-      node =>
-        node.kind === 'label' &&
-        node.label === 'tab:example-data'
+      node => node.kind === 'label' && node.label === 'tab:example-data'
     )
     const reference = result.graph.nodes.find(
       node =>
-        node.kind === 'reference' &&
-        node.label === 'sections/example.tex:11'
+        node.kind === 'reference' && node.label === 'sections/example.tex:11'
     )
 
     expect(figure).toMatchObject({
@@ -224,8 +217,7 @@ Third \cite{sample2026reference} and \cite{sample2026reference}.`
     const occurrences = result.graph.nodes
       .filter(
         node =>
-          node.kind === 'citation-occurrence' &&
-          node.parentId === groups[0].id
+          node.kind === 'citation-occurrence' && node.parentId === groups[0].id
       )
       .sort((left, right) => left.location.from - right.location.from)
     expect(occurrences.map(node => node.label)).toEqual([
@@ -272,8 +264,9 @@ Third \cite{sample2026reference} and \cite{sample2026reference}.`
       'file:b.tex',
     ])
     expect(
-      groups.map(group =>
-        result.graph.nodes.filter(node => node.parentId === group.id).length
+      groups.map(
+        group =>
+          result.graph.nodes.filter(node => node.parentId === group.id).length
       )
     ).toEqual([1, 1])
   })
@@ -378,11 +371,7 @@ Third \cite{sample2026reference} and \cite{sample2026reference}.`
       snapshot({
         entryPointIds: ['main'],
         documents: [
-          document(
-            'main',
-            'main.tex',
-            String.raw`\bibliography{references}`
-          ),
+          document('main', 'main.tex', String.raw`\bibliography{references}`),
           document(
             'bib',
             'references.bib',
@@ -572,7 +561,9 @@ content
         to: 'file:projectreport.cls',
       })
     )
-    expect(settingsCommand).toMatchObject({ parentId: 'file:projectreport.cls' })
+    expect(settingsCommand).toMatchObject({
+      parentId: 'file:projectreport.cls',
+    })
     expect(result.graph.edges).toContainEqual(
       expect.objectContaining({
         kind: 'include',
@@ -676,8 +667,7 @@ content
     expect(
       result.graph.nodes.some(
         node =>
-          node.kind === 'include' &&
-          ['local', 'required'].includes(node.label)
+          node.kind === 'include' && ['local', 'required'].includes(node.label)
       )
     ).toBe(false)
     expect(result.overview.fileCount).toBe(1)
@@ -776,9 +766,7 @@ content
     const result = analyzeProject(
       snapshot({
         entryPointIds: ['main'],
-        documents: [
-          document('main', 'main.tex', String.raw`\input{main}`),
-        ],
+        documents: [document('main', 'main.tex', String.raw`\input{main}`)],
       })
     )
 
@@ -932,11 +920,7 @@ content
       snapshot({
         entryPointIds: ['main'],
         documents: [
-          document(
-            'main',
-            'main.tex',
-            String.raw`\bibliography{references}`
-          ),
+          document('main', 'main.tex', String.raw`\bibliography{references}`),
           document(
             'bib',
             'references.bib',
@@ -951,7 +935,9 @@ content
       item => item.type === 'duplicate-bibliography-title'
     )
     expect(issues).toHaveLength(1)
-    expect(issues[0].title).toBe('inspection_issue_duplicate_bibliography_title')
+    expect(issues[0].title).toBe(
+      'inspection_issue_duplicate_bibliography_title'
+    )
     expect(issues[0].target).toBe('A Sample Document')
     expect(issues[0].locations).toEqual([
       expect.objectContaining({
@@ -973,11 +959,7 @@ content
       snapshot({
         entryPointIds: ['main'],
         documents: [
-          document(
-            'main',
-            'main.tex',
-            String.raw`\bibliography{references}`
-          ),
+          document('main', 'main.tex', String.raw`\bibliography{references}`),
           document(
             'bib',
             'references.bib',
@@ -999,11 +981,7 @@ content
       snapshot({
         entryPointIds: ['main'],
         documents: [
-          document(
-            'main',
-            'main.tex',
-            String.raw`\bibliography{references}`
-          ),
+          document('main', 'main.tex', String.raw`\bibliography{references}`),
           document(
             'bib',
             'references.bib',
@@ -1044,11 +1022,7 @@ content
 \end{figure}
 \ref{fig:plot}`
           ),
-          document(
-            'other',
-            'other.tex',
-            String.raw`\includegraphics{plot}`
-          ),
+          document('other', 'other.tex', String.raw`\includegraphics{plot}`),
         ],
         files: [{ id: 'plot', path: 'images/plot.png' }],
       })
@@ -1064,9 +1038,7 @@ content
     expect(missingFigures[0].entryPoints).toEqual(['other'])
     expect(issueTypes(result)).not.toContain('unreferenced-figure')
     expect(
-      result.graph.nodes.find(node =>
-        node.id.startsWith('figure-file:ch1:')
-      )
+      result.graph.nodes.find(node => node.id.startsWith('figure-file:ch1:'))
     ).toMatchObject({ path: 'images/plot.png', entityId: 'plot' })
   })
 
@@ -1176,8 +1148,7 @@ k2}.
     ).toEqual([['duplicate-figure-caption', 'Cap 1']])
     const k1Citation = result.graph.nodes.find(
       node =>
-        node.kind === 'citation-occurrence' &&
-        node.parentId.endsWith(':k1')
+        node.kind === 'citation-occurrence' && node.parentId.endsWith(':k1')
     )
     expect(k1Citation.location.column).toBe(47)
   })
@@ -1422,8 +1393,12 @@ See \textbf{\cites{a}{b}}, \parencites[p.~1]{a}[p.~2]{c} and trailing {notakey}.
         documents: [
           document('main', 'main.tex', String.raw`\usepackage{local}`),
           document('local', 'local.sty', String.raw`\input{helper}`),
-          document('helper', 'helper.tex', String.raw`\input{subhelper}
-\RequirePackage{subpkg}`),
+          document(
+            'helper',
+            'helper.tex',
+            String.raw`\input{subhelper}
+\RequirePackage{subpkg}`
+          ),
           document('subhelper', 'subhelper.def', 'helper def'),
           document('subpkg', 'subpkg.sty', 'sub package'),
           document('unused', 'unused.tex', 'unused'),

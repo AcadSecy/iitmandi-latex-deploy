@@ -314,7 +314,12 @@ describe('UploadBypass', function () {
         vi.fn()
       )
       expect(res0Retry.statusCode).toBe(200)
-      const chunkPath = Path.join(uploadDir, 'chunks', uploadId.toLowerCase(), '0')
+      const chunkPath = Path.join(
+        uploadDir,
+        'chunks',
+        uploadId.toLowerCase(),
+        '0'
+      )
       expect(fs.readFileSync(chunkPath, 'utf8')).toBe('chunk-0-v2')
       expect(fs.existsSync(file0.path)).toBe(false)
       expect(fs.existsSync(file0Retry.path)).toBe(false)
@@ -345,7 +350,10 @@ describe('UploadBypass', function () {
       }
       for (let i = 0; i < 4; i++) {
         expect(
-          fs.readFileSync(Path.join(uploadDir, 'chunks', uploadId, String(i)), 'utf8')
+          fs.readFileSync(
+            Path.join(uploadDir, 'chunks', uploadId, String(i)),
+            'utf8'
+          )
         ).toBe(`part-${i}`)
       }
     })
@@ -409,7 +417,11 @@ describe('UploadBypass', function () {
 
     it.each([
       ['missing uploadId', {}, 400],
-      ['path traversal uploadId', { [UPLOAD_CHUNK_ID_HEADER]: '../escape' }, 400],
+      [
+        'path traversal uploadId',
+        { [UPLOAD_CHUNK_ID_HEADER]: '../escape' },
+        400,
+      ],
       ['non-uuid uploadId', { [UPLOAD_CHUNK_ID_HEADER]: 'not-a-uuid' }, 400],
       [
         'negative index',
@@ -725,7 +737,9 @@ describe('UploadBypass', function () {
       expect(largeRes.statusCode).toBe(413)
       expect(largeRes.body).toEqual({ success: false, error: 'too_large' })
       expect(fs.existsSync(p3.path)).toBe(false)
-      expect(fs.existsSync(Path.join(uploadDir, 'chunks', uploadId))).toBe(false)
+      expect(fs.existsSync(Path.join(uploadDir, 'chunks', uploadId))).toBe(
+        false
+      )
     })
 
     it('refuses an upload that does not fit in the storage, by its whole size', async function () {
@@ -765,7 +779,9 @@ describe('UploadBypass', function () {
       expect(res.body).toEqual(refusal)
       expect(next).not.toHaveBeenCalled()
       expect(fs.existsSync(placeholder.path)).toBe(false)
-      expect(fs.existsSync(Path.join(uploadDir, 'chunks', uploadId))).toBe(false)
+      expect(fs.existsSync(Path.join(uploadDir, 'chunks', uploadId))).toBe(
+        false
+      )
     })
 
     it('rejects oversized chunk above UPLOAD_CHUNK_RAW_BYTES if placed on disk', async function () {
