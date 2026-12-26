@@ -1,6 +1,7 @@
 // @ts-check
 
 const { callbackifyAll } = require('@overleaf/promise-utils')
+const Settings = require('@overleaf/settings')
 const ProjectLockManager = require('./ProjectLockManager')
 const RedisManager = require('./RedisManager')
 const ProjectHistoryRedisManager = require('./ProjectHistoryRedisManager')
@@ -84,7 +85,14 @@ const UpdateManager = {
     }
     /** @type {Error | undefined} */
     let firstError
-    for (const f of ['before']) if (require('node:fs').existsSync('/tmp/die-' + f)) { require('node:fs').unlinkSync('/tmp/die-' + f); process.kill(process.pid, 'SIGKILL') }
+    for (const how of ['term', 'kill']) {
+      const f = `/tmp/die-${how}-before`
+      if (require('node:fs').existsSync(f)) {
+        require('node:fs').unlinkSync(f)
+        process.kill(process.pid, how === 'kill' ? 'SIGKILL' : 'SIGTERM')
+        await new Promise(resolve => setTimeout(resolve, 2500))
+      }
+    }
     for (const update of updates) {
       const docId = update.doc
       try {
@@ -111,9 +119,13 @@ const UpdateManager = {
   async continueProcessingUpdatesWithLock(projectId) {
     const length =
       await RealTimeRedisManager.promises.getProjectUpdatesLength(projectId)
-    if (length > 0) {
-      await UpdateManager.processOutstandingUpdatesWithLock(projectId)
+    if (length === 0) return
+    if (Settings.shuttingDown) {
+      // The next process goes on with them
+      await RealTimeRedisManager.promises.announcePendingUpdates(projectId)
+      return
     }
+    await UpdateManager.processOutstandingUpdatesWithLock(projectId)
   },
 
   /**
@@ -216,7 +228,14 @@ const UpdateManager = {
       )
       profile.log('RedisManager.updateDocument')
 
-    for (const f of ['after']) if (require('node:fs').existsSync('/tmp/die-' + f)) { require('node:fs').unlinkSync('/tmp/die-' + f); process.kill(process.pid, 'SIGKILL') }
+    for (const how of ['term', 'kill']) {
+      const f = `/tmp/die-${how}-after`
+      if (require('node:fs').existsSync(f)) {
+        require('node:fs').unlinkSync(f)
+        process.kill(process.pid, how === 'kill' ? 'SIGKILL' : 'SIGTERM')
+        await new Promise(resolve => setTimeout(resolve, 2500))
+      }
+    }
       for (const op of appliedOps) {
         RealTimeRedisManager.sendData({
           project_id: projectId,

@@ -12,7 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [before, after]
+        code: [old, new]
+        how: [term-before, term-after, kill-before, kill-after]
     runs-on: ubuntu-22.04
     timeout-minutes: 40
     steps:
@@ -36,7 +37,7 @@ jobs:
           cp ../pi/ldap.cfg ../pi/ldap.env .
           docker compose up -d
           for i in $(seq 1 120); do curl -fsS -o /dev/null http://127.0.0.1:8080/status && break; sleep 3; done
-          if [ -d ../../patched ]; then docker cp ../../patched/. iitmandi-latex:/overleaf/; docker exec iitmandi-latex sh -c 'sv -w 60 restart document-updater-overleaf real-time-overleaf'; sleep 5; fi
+          if [ -d ../../patched-${{ matrix.code }} ]; then docker cp ../../patched-${{ matrix.code }}/. iitmandi-latex:/overleaf/; docker exec iitmandi-latex sh -c 'sv -w 60 restart document-updater-overleaf real-time-overleaf'; sleep 5; fi
       - name: Drill
         env:
           CHECK_BASE: http://127.0.0.1:8080
@@ -51,7 +52,7 @@ jobs:
             docker exec iitmandi-latex-mongo mongosh --quiet sharelatex --eval "db.users.updateOne({ email: '$email' }, { \$set: { isAdmin: false } }).modifiedCount"
           done
           docker exec iitmandi-latex chmod 1777 /tmp
-          export CHECK_DISTURB="docker exec -u www-data iitmandi-latex touch /tmp/die-${{ matrix.run }}"
+          export CHECK_DISTURB="docker exec -u www-data iitmandi-latex touch /tmp/die-${{ matrix.how }}"
           for n in 1 2; do
             echo "== round $n"
             node doc/testing/fixtures/browser-checks/connection.mjs > "$CHECK_OUT/log-$n.txt" 2>&1 || bad=1
@@ -62,6 +63,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: typing-${{ matrix.run }}
+          name: ${{ matrix.code }}-${{ matrix.how }}
           path: ${{ runner.temp }}/out
           retention-days: 3
