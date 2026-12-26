@@ -1,12 +1,14 @@
 // Hindi typed through an input method, in Code and in Visual: a word goes in
 // once, one undo takes it back, and typing after a slash is not disturbed by
-// the menu. A reload shows that it was saved. Takes about 40 seconds.
+// the menu. A reload shows that it was saved. Uses CDP for the input method,
+// so it runs in Chromium only. Takes about 40 seconds.
 // usage: CHECK_PASSWORD=... CHECK_OWNER=... node hindi.mjs <base> <outdir>
 import { check, newProject, open, run, shot, step, text } from './lib.mjs'
 
 const count = (all, word) => all.split(word).length - 1
+const CDP = 'uses CDP for the input method'
 
-await run({ accounts: ['owner'] }, async ({ owner }) => {
+await run({ accounts: ['owner'], chromiumOnly: CDP }, async ({ owner }) => {
   const { page, context } = owner
   const cdp = await context.newCDPSession(page)
   const menus = () => page.locator('.cm-tooltip-autocomplete').count()

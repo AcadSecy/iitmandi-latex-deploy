@@ -4,10 +4,17 @@
 import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
-const { chromium } = createRequire(import.meta.url)('playwright')
+const { chromium, webkit, devices } = createRequire(import.meta.url)(
+  'playwright'
+)
+const BROWSERS = { chromium, webkit }
 
 const env = process.env
 const args = process.argv.slice(2)
+export const browserName = env.CHECK_BROWSER?.trim().toLowerCase() || 'chromium'
+export const isWebKit = browserName === 'webkit'
+export const iphone = { ...devices['iPhone 14'] }
+delete iphone.defaultBrowserType
 export const base = (args[0] ?? env.CHECK_BASE ?? '').replace(/\/+$/, '')
 const out = args[1] ?? env.CHECK_OUT
 const fixtures = args[2] ?? env.CHECK_FIXTURES
@@ -40,7 +47,19 @@ export async function step(page, name, fn) {
 // Signs in the accounts that a script names, runs it, removes the projects it
 // made, also after a fault, and ends with 1 if something failed.
 // accounts: any of owner, second, invited. files: what it needs as fixtures.
-export async function run({ accounts, files = [] }, script) {
+// chromiumOnly: reason string when a check needs a Chromium-only feature.
+export async function run({ accounts, files = [], chromiumOnly }, script) {
+  if (!Object.hasOwn(BROWSERS, browserName)) {
+    console.error(
+      `CHECK_BROWSER must be chromium or webkit, not ${browserName}`
+    )
+    process.exit(2)
+  }
+  if (chromiumOnly && isWebKit) {
+    const file = path.basename(process.argv[1])
+    console.error(`${file} runs in chromium only (${chromiumOnly})`)
+    process.exit(2)
+  }
   const needed = ['CHECK_PASSWORD', ...accounts.map(variable)]
   const unset = needed.filter(name => !env[name])
   if (!base || !out || unset.length || (files.length && !fixtures)) {
@@ -59,7 +78,7 @@ export async function run({ accounts, files = [] }, script) {
     process.exit(2)
   }
   fs.mkdirSync(out, { recursive: true })
-  const browser = await chromium.launch()
+  const browser = await BROWSERS[browserName].launch()
   try {
     const people = await Promise.all(
       accounts.map(name => signIn(browser, name))
