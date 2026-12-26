@@ -35,12 +35,15 @@ class SnapshotSafety(unittest.TestCase):
         (root/'compose').mkdir()
         (root/'compose/secrets.env').write_text('private-config')
         self.calls=[]
+        def ok_run(*a, **k):
+            self.calls.append(a)
+            return types.SimpleNamespace(stdout='OK\n', stderr='')
         self.patches=[patch.object(b,'ROOT',root),patch.object(b,'STORE',root/'backups'),
             patch.object(b.shutil,'disk_usage',return_value=types.SimpleNamespace(free=100*1024**3)),
             patch.object(b.sp,'check_output',return_value='tested-image\n'),
             patch.object(b.sp,'Popen',return_value=types.SimpleNamespace(pid=12345,poll=lambda:None)),
             patch.object(b.os,'killpg'),
-            patch.object(b,'run',side_effect=lambda *a,**k:self.calls.append(a))]
+            patch.object(b,'run',side_effect=ok_run)]
         for p in self.patches:p.start()
     def tearDown(self):
         for p in reversed(self.patches):p.stop()
@@ -71,6 +74,7 @@ class SnapshotSafety(unittest.TestCase):
             self.calls.append(args)
             if args == ('docker', 'unpause', b.APP):
                 raise RuntimeError('simulated Docker unpause failure')
+            return types.SimpleNamespace(stdout='OK\n', stderr='')
         with patch.object(b, 'run', side_effect=fail_unpause):
             with patch.object(b, 'capture', side_effect=RuntimeError('simulated dump failure')):
                 with self.assertRaisesRegex(RuntimeError, 'unpause failure'):
@@ -86,6 +90,7 @@ class SnapshotSafety(unittest.TestCase):
             self.calls.append(args)
             if args == ('docker', 'pause', b.APP):
                 raise RuntimeError('simulated pause timeout')
+            return types.SimpleNamespace(stdout='OK\n', stderr='')
         with patch.object(b, 'run', side_effect=fail_pause):
             with self.assertRaisesRegex(RuntimeError, 'pause timeout'):
                 b.main()
@@ -111,6 +116,7 @@ class SnapshotSafety(unittest.TestCase):
         watchdogs = []
         def record_run(*args, **kwargs):
             recorded.append((args, kwargs))
+            return types.SimpleNamespace(stdout='OK\n', stderr='')
         def record_popen(args, **kwargs):
             watchdogs.append(args)
             return types.SimpleNamespace(pid=12345, poll=lambda: None)
@@ -250,6 +256,138 @@ class SnapshotSafety(unittest.TestCase):
         self.assertIn('last successful backup snapshot is missing', issues)
         self.assertTrue(any('1 failed backup attempt' in issue for issue in issues))
         self.assertEqual(data['failed_backup_attempts'], ['20261207T214501Z.partial'])
+
+    def test_backward_wall_clock_jump_still_rejects_expired_freeze_window(self):
+        wall = iter([1000.0, 940.0, 940.0, 940.0, 940.0])
+        mono = iter([0.0, 100.0, 395.0, 395.0, 395.0])
+        with patch.object(b.time, 'time', side_effect=lambda: next(wall, 940.0)), \
+             patch.object(b.time, 'monotonic', side_effect=lambda: next(mono, 395.0)), \
+             patch.object(b, 'capture', side_effect=self.fake_capture):
+            with self.assertRaisesRegex(RuntimeError, 'safe freeze window'):
+                b.main()
+        self.assertFalse((b.STORE/'last-success.json').exists())
+
+    def test_forward_wall_clock_jump_does_not_abort_fast_snapshot(self):
+        wall = iter([1000.0, 1600.0, 1600.0, 1600.0, 1600.0])
+        mono = iter([0.0, 100.0, 101.0, 101.5, 101.5])
+        with patch.object(b.time, 'time', side_effect=lambda: next(wall, 1600.0)), \
+             patch.object(b.time, 'monotonic', side_effect=lambda: next(mono, 101.5)), \
+             patch.object(b, 'capture', side_effect=self.fake_capture), \
+             patch('builtins.print'):
+            b.main()
+        info = json.loads((b.STORE/'last-success.json').read_text())
+        self.assertLess(info['freeze_seconds'], 10)
+
+
+class BackupSubprocess(unittest.TestCase):
+    """Run backup.py as a real process against a stand-in docker command."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root/'deploy').mkdir()
+        (self.root/'compose').mkdir()
+        (self.root/'compose/secrets.env').write_text('private-config')
+        self.bindir = self.root/'bin'
+        self.bindir.mkdir()
+        self.log = self.root/'docker.log'
+        self.launcher = self.root/'run_backup.py'
+        self.launcher.write_text(f"""
+import importlib.util, shutil, types
+from pathlib import Path
+spec = importlib.util.spec_from_file_location('backup', {str(Path(__file__).with_name('backup.py'))!r})
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+shutil.disk_usage = lambda _p: types.SimpleNamespace(free=100 * 1024**3)
+mod.main()
+""")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_redis_save_error_reply_fails_and_does_not_publish(self):
+        import shutil
+        import subprocess as sp
+        fake_docker = self.bindir/'docker'
+        fake_docker.write_text(f"""#!/bin/sh
+echo "$*" >> "{self.log}"
+case "$1 $2" in
+  "inspect -f") echo tested-image ;;
+  "pause "*|"unpause "*) exit 0 ;;
+  "exec "*)
+    case "$*" in
+      *"redis-cli SAVE"*) printf '%b\\n' "$FAKE_REDIS_REPLY"; exit 0 ;;
+      *"cat /data/dump.rdb"*) printf 'stale-rdb' ;;
+      *) printf 'data' ;;
+    esac ;;
+  "run "*) printf 'app-tar' ;;
+  *) exit 1 ;;
+esac
+""")
+        fake_docker.chmod(0o755)
+        for reply in ('ERR Background save already in progress',
+                      'MISCONF Redis is configured to save RDB snapshots',
+                      '',
+                      '\\377\\376ERR',
+                      'सहेजना विफल'):
+            with self.subTest(reply=reply):
+                if (self.root/'backups').exists():
+                    shutil.rmtree(self.root/'backups')
+                self.log.write_text('')
+                env = dict(os.environ, LATEX_ROOT=str(self.root),
+                           PATH=str(self.bindir) + os.pathsep + os.environ['PATH'],
+                           FAKE_REDIS_REPLY=reply)
+                proc = sp.run([os.sys.executable, str(self.launcher)],
+                              env=env, capture_output=True, text=True, timeout=15)
+                self.assertNotEqual(proc.returncode, 0, f'redis-cli reply {reply!r} was accepted')
+                self.assertFalse((self.root/'backups/scheduled/last-success.json').exists())
+                calls = self.log.read_text()
+                self.assertIn('pause iitmandi-latex', calls)
+                self.assertIn('unpause iitmandi-latex', calls)
+                partial, = (self.root/'backups/scheduled').glob('*.partial')
+                self.assertTrue((partial/'failure.json').is_file())
+
+    def test_sigterm_during_capture_unpauses_app_and_records_failure(self):
+        import signal
+        import subprocess as sp
+        ready = self.root/'ready'
+        fake_docker = self.bindir/'docker'
+        fake_docker.write_text(f"""#!/bin/sh
+echo "$1 $2" >> "{self.log}"
+case "$1 $2" in
+  "inspect -f") echo tested-image ;;
+  "pause "*) exit 0 ;;
+  "unpause "*) sleep 0.3; echo "unpause-done" >> "{self.log}"; exit 0 ;;
+  "exec "*)
+    case "$*" in
+      *"mongodump"*) touch "{ready}"; exec sleep 30 ;;
+      *) printf '{{"users":0,"projects":0,"docs":0}}' ;;
+    esac ;;
+  *) exit 0 ;;
+esac
+""")
+        fake_docker.chmod(0o755)
+        env = dict(os.environ, LATEX_ROOT=str(self.root),
+                   PATH=str(self.bindir) + os.pathsep + os.environ['PATH'])
+        proc = sp.Popen([os.sys.executable, str(self.launcher)],
+                        env=env, stdout=sp.PIPE, stderr=sp.PIPE, text=True)
+        deadline = time.monotonic() + 5
+        while not ready.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(ready.exists(), 'backup.py did not reach mongodump')
+        proc.send_signal(signal.SIGTERM)
+        time.sleep(0.1)
+        # Second SIGTERM during unpause must not abort unpause.
+        proc.send_signal(signal.SIGTERM)
+        _, stderr = proc.communicate(timeout=5)
+        self.assertNotEqual(proc.returncode, 0)
+        events = self.log.read_text().splitlines()
+        self.assertIn('unpause iitmandi-latex', events, stderr)
+        self.assertIn('unpause-done', events, stderr)
+        self.assertFalse((self.root/'backups/scheduled/last-success.json').exists())
+        partial, = (self.root/'backups/scheduled').glob('*.partial')
+        failure = json.loads((partial/'failure.json').read_text())
+        self.assertIn('SIGTERM', failure['error'])
 
 
 class RestoredConfigPermissions(unittest.TestCase):
@@ -427,5 +565,90 @@ class RestoredConfigPermissions(unittest.TestCase):
         self.assertIn(server_name, rm_calls)
         self.assertTrue((self.root/'operations/last-restore-test.json').is_file())
         self.assertFalse((self.root/'operations/last-restore-test.json.tmp').exists())
+
+    def _make_snapshot(self):
+        snap = self.root/'backups/scheduled/20261206T214501Z'
+        snap.mkdir(parents=True, exist_ok=True)
+        self.archive().replace(snap/'compose.tar.gz')
+        counts = {'users': 1, 'projects': 2, 'docs': 3}
+        (snap/'counts.json').write_text(json.dumps(counts))
+        for name in ('mongo.archive.gz', 'redis.rdb'):
+            (snap/name).write_bytes(b'data')
+        with tarfile.open(snap/'app.tar.gz', 'w:gz'):
+            pass
+        sums = {p.name: restore.sha256_file(p) for p in snap.iterdir() if p.name != 'manifest.json'}
+        (self.root/'operations').mkdir(exist_ok=True)
+        return snap, counts, sums
+
+    def test_verify_rejects_missing_required_files_traversal_and_empty_snapshot(self):
+        snap, counts, sums = self._make_snapshot()
+        bad_records = [
+            {'snapshot': '', 'sha256': sums},
+            {'snapshot': str(snap), 'sha256': {}},
+            {'snapshot': str(snap), 'sha256': {k: v for k, v in sums.items() if k != 'redis.rdb'}},
+            {'snapshot': str(snap), 'sha256': {k: v for k, v in sums.items() if k != 'counts.json'}},
+            {'snapshot': str(snap), 'sha256': {k: v for k, v in sums.items() if k != 'mongo.archive.gz'}},
+            {'snapshot': str(snap), 'sha256': sums | {'../outside': restore.sha256_file(snap/'redis.rdb')}},
+        ]
+        for record in bad_records:
+            with self.subTest(record=record):
+                (snap.parent/'last-success.json').write_text(json.dumps(record))
+                with patch.object(restore, 'ROOT', self.root), \
+                     patch.object(restore, 'DEPLOY_UNIT', self.unit), \
+                     patch.object(restore, 'run') as docker_run, \
+                     patch.object(restore.time, 'sleep'), \
+                     patch.object(restore.sp, 'run', return_value=types.SimpleNamespace(returncode=0)), \
+                     patch.object(restore.sp, 'check_output', return_value=json.dumps(counts)):
+                    with self.assertRaises(RuntimeError):
+                        restore.main()
+                    docker_run.assert_not_called()
+
+    def test_verify_rejects_missing_counts_and_manifest_mismatch(self):
+        snap, counts, sums = self._make_snapshot()
+        (snap/'counts.json').unlink()
+        (snap.parent/'last-success.json').write_text(json.dumps({'snapshot': str(snap), 'sha256': sums}))
+        with patch.object(restore, 'ROOT', self.root), patch.object(restore, 'DEPLOY_UNIT', self.unit), \
+             patch.object(restore, 'run'), patch.object(restore.time, 'sleep'), \
+             patch.object(restore.sp, 'run', return_value=types.SimpleNamespace(returncode=0)), \
+             patch.object(restore.sp, 'check_output', return_value=json.dumps(counts)):
+            with self.assertRaises((RuntimeError, FileNotFoundError)):
+                restore.main()
+        # Restore counts.json, then write a disagreeing manifest.json.
+        (snap/'counts.json').write_text(json.dumps(counts))
+        sums['counts.json'] = restore.sha256_file(snap/'counts.json')
+        (snap/'manifest.json').write_text(json.dumps({'sha256': sums | {'redis.rdb': '0' * 64}}))
+        (snap.parent/'last-success.json').write_text(json.dumps({'snapshot': str(snap), 'sha256': sums}))
+        with patch.object(restore, 'ROOT', self.root), patch.object(restore, 'DEPLOY_UNIT', self.unit), \
+             patch.object(restore, 'run') as docker_run, \
+             patch.object(restore.time, 'sleep'), \
+             patch.object(restore.sp, 'run', return_value=types.SimpleNamespace(returncode=0)), \
+             patch.object(restore.sp, 'check_output', return_value=json.dumps(counts)):
+            with self.assertRaisesRegex(RuntimeError, 'manifest'):
+                restore.main()
+            docker_run.assert_not_called()
+
+    def test_verify_rejects_count_mismatch_even_with_python_optimized(self):
+        import subprocess as sp
+        snap, counts, sums = self._make_snapshot()
+        (snap.parent/'last-success.json').write_text(json.dumps({'snapshot': str(snap), 'sha256': sums}))
+        driver = self.root/'run_verify.py'
+        driver.write_text(f"""
+import importlib.util, json, types
+from pathlib import Path
+from unittest.mock import patch
+spec = importlib.util.spec_from_file_location('verify_backup', {str(Path(__file__).with_name('verify-backup.py'))!r})
+r = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(r)
+wrong = json.dumps({{'users': 999, 'projects': 2, 'docs': 3}})
+with patch.object(r, 'ROOT', Path({str(self.root)!r})), \\
+     patch.object(r, 'DEPLOY_UNIT', Path({str(self.unit)!r})), \\
+     patch.object(r, 'run'), patch.object(r.time, 'sleep'), \\
+     patch.object(r.sp, 'run', return_value=types.SimpleNamespace(returncode=0)), \\
+     patch.object(r.sp, 'check_output', side_effect=lambda a, **k: wrong if 'mongosh' in a else '7\\n'):
+    r.main()
+""")
+        proc = sp.run([os.sys.executable, '-O', str(driver)], capture_output=True, text=True, timeout=15)
+        self.assertNotEqual(proc.returncode, 0, 'count mismatch passed under python -O')
+        self.assertIn('counts differ', proc.stderr)
 
 if __name__=='__main__':unittest.main()

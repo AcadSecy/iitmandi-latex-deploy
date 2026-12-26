@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess as sp
 import tarfile
 import time
@@ -110,7 +111,12 @@ def snapshot(work, stamp):
     image = sp.check_output(['docker', 'inspect', '-f', '{{.Config.Image}}', APP], text=True).strip()
     pause_attempted = False
     watchdog = None
-    start = time.time()
+    start_mono = time.monotonic()
+
+    def handle_term(signum, frame):
+        raise RuntimeError('interrupted by SIGTERM')
+
+    previous_term = signal.signal(signal.SIGTERM, handle_term)
     try:
         # Watchdog is independent of this process, including on SIGKILL.
         watchdog = sp.Popen(['sh', '-c', 'sleep 300; docker unpause "$1" >/dev/null 2>&1', 'sh', APP],
@@ -123,7 +129,10 @@ def snapshot(work, stamp):
                 '--eval', 'print(JSON.stringify({users:db.users.countDocuments({}),projects:db.projects.countDocuments({}),docs:db.docs.countDocuments({})}))')
         capture(work/'mongo.archive.gz', 'docker', 'exec', MONGO,
                 'mongodump', '--quiet', '--oplog', '--gzip', '--archive')
-        run('docker', 'exec', REDIS, 'redis-cli', 'SAVE', stdout=sp.DEVNULL)
+        save = run('docker', 'exec', REDIS, 'redis-cli', 'SAVE', capture_output=True, text=True, errors='replace')
+        if save.stdout.strip() != 'OK':
+            detail = (save.stdout.strip() or save.stderr.strip() or 'empty reply')[:200]
+            raise RuntimeError(f'redis SAVE failed: {detail}')
         capture(work/'redis.rdb', 'docker', 'exec', REDIS, 'cat', '/data/dump.rdb')
         capture(work/'app.tar.gz', 'docker', 'run', '--rm', '--network', 'none', '--read-only',
                 '--user', '33:33', '--volumes-from', APP + ':ro', '--entrypoint', 'tar', image,
@@ -131,28 +140,32 @@ def snapshot(work, stamp):
                 '--exclude=./data/cache', '--exclude=./tmp', '-C', '/var/lib/overleaf', '.')
         with tarfile.open(work/'compose.tar.gz', 'w:gz') as archive:
             archive.add(ROOT/'compose', arcname='compose')
-        if watchdog.poll() is not None or time.time()-start >= 290:
+        if watchdog.poll() is not None or time.monotonic()-start_mono >= 290:
             raise RuntimeError('snapshot exceeded safe freeze window')
     finally:
-        # Do not disarm the independent watchdog until Docker has actually
-        # confirmed the app is unpaused. If this call fails (for example,
-        # because the daemon briefly stops responding), the detached
-        # watchdog must remain alive as a second chance to unpause.
-        if pause_attempted:
-            run('docker', 'unpause', APP, timeout=30, stdout=sp.DEVNULL)
-        if watchdog is not None:
-            # Unpause was confirmed, or no pause was attempted.
-            # Terminate the whole process group, including sleep.
-            import signal
-            try:
-                os.killpg(watchdog.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
+        # Do not let a second SIGTERM interrupt unpause or disarming the watchdog.
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        try:
+            # Do not disarm the independent watchdog until Docker has actually
+            # confirmed the app is unpaused. If this call fails (for example,
+            # because the daemon briefly stops responding), the detached
+            # watchdog must remain alive as a second chance to unpause.
+            if pause_attempted:
+                run('docker', 'unpause', APP, timeout=30, stdout=sp.DEVNULL)
+            if watchdog is not None:
+                # Unpause was confirmed, or no pause was attempted.
+                # Terminate the whole process group, including sleep.
+                try:
+                    os.killpg(watchdog.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+        finally:
+            signal.signal(signal.SIGTERM, previous_term)
     files = {}
     for path in work.iterdir():
         if path.is_file():
             files[path.name] = sha256_file(path)
-    manifest = {'created_at': time.time(), 'freeze_seconds': round(time.time()-start, 2),
+    manifest = {'created_at': time.time(), 'freeze_seconds': round(time.monotonic()-start_mono, 2),
                 'image': image, 'sha256': files, 'off_host': False}
     (work/'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
     final = work.with_name(stamp)

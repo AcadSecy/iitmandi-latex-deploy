@@ -169,8 +169,19 @@ def read_meminfo():
                 (line.split(':', 1) for line in MEMINFO.read_text().splitlines()))
 
 
+def _reject_non_finite(token):
+    raise ValueError('non-finite JSON number: ' + token)
+
+
+def _finite_float(token):
+    value = float(token)
+    if not math.isfinite(value):
+        raise ValueError('non-finite JSON number: ' + token)
+    return value
+
+
 def read_json(path):
-    return json.loads(path.read_text())
+    return json.loads(path.read_text(), parse_constant=_reject_non_finite, parse_float=_finite_float)
 
 
 def write_json(path, value):
@@ -188,6 +199,8 @@ def backup_problems(store, data, now):
         data['backup_age_hours'] = round((now - backup['created_at']) / 3600, 2)
         if data['backup_age_hours'] > 30:
             problems['backup'] = 'backup older than 30 hours'
+        elif data['backup_age_hours'] < -1:
+            problems['backup'] = 'last backup time is in the future; check the host clock'
         snapshot = backup['snapshot']
         if not isinstance(snapshot, str) or not snapshot or not (Path(snapshot) / 'manifest.json').is_file():
             problems['backup-snapshot'] = 'last successful backup snapshot is missing'
@@ -269,7 +282,7 @@ def disk_use_per_day(state, now, free_gib):
         days = [[float(at), float(free)] for at, free in state.get('disk_history', [])]
     except (TypeError, ValueError):
         days = []
-    days = [d for d in days if d[0] <= now and math.isfinite(d[1])]
+    days = [d for d in days if math.isfinite(d[0]) and d[0] <= now and math.isfinite(d[1])]
     if not days or now - days[-1][0] >= DAY:
         days.append([now, free_gib])
     while len(days) > 1 and now - days[1][0] >= 7 * DAY:
@@ -382,7 +395,8 @@ def collect(now, problems=None, state=None):
                                        'deployed until deploy.py --resume' % HOLD_ALERT_HOURS)
     try:
         restore = read_json(ROOT / 'operations/last-restore-test.json')
-        if now - restore['at'] > 8 * 86400 or not restore['ok']:
+        restore_age = now - restore['at']
+        if restore_age > 8 * 86400 or restore_age < -3600 or restore['ok'] is not True:
             problems['restore'] = 'restore verification overdue or failed'
     except (OSError, ValueError, KeyError, TypeError):
         problems['restore'] = 'no successful restore verification recorded'
@@ -392,6 +406,8 @@ def collect(now, problems=None, state=None):
             try:
                 status = read_json(attempt)
                 state, started = status['state'], float(status['at'])
+                if not math.isfinite(started):
+                    raise ValueError('non-finite attempt time')
             except (OSError, ValueError, KeyError, TypeError):
                 problems[job + '-job'] = job + ' job status unreadable'
                 continue
@@ -399,6 +415,10 @@ def collect(now, problems=None, state=None):
                 problems[job + '-job'] = job + ' job failed; inspect journal logs'
             elif state == 'running' and now - started > 1200:
                 problems[job + '-job'] = job + ' job stalled'
+            elif state == 'running' and started - now > 3600:
+                problems[job + '-job'] = job + ' job start time is in the future; check the host clock'
+            elif state not in ('running', 'success'):
+                problems[job + '-job'] = job + ' job status unreadable'
 
     def compile_wait():
         wait = data['compile_wait_seconds'] = read_compile_wait()
@@ -545,7 +565,7 @@ def stamp(t):
 
 
 def duration(seconds):
-    minutes = int(seconds // 60)
+    minutes = int(max(0, seconds) // 60)
     if minutes < 60:
         return '%d min' % minutes
     if minutes < 48 * 60:
@@ -594,6 +614,9 @@ def track(state, problems, now, config, unread=()):
             else:
                 resolved.append(dict(p, key=key))
     open_keys = [k for k, p in tracked.items() if p['alerted_at'] is not None]
+    for k in open_keys:
+        if tracked[k].get('reminded_at', now) > now:
+            tracked[k]['reminded_at'] = now
     reminders = [k for k in open_keys if repeat and not tracked[k].get('passes')
                  and now - tracked[k]['reminded_at'] >= repeat]
     if new or resolved or reminders:
@@ -670,19 +693,22 @@ def make_event(kind, now, data, tracked, new, resolved, config):
 
 def record(state_dir, entry):
     events = state_dir / 'alert-events.jsonl'
-    if events.exists() and events.stat().st_size > EVENTS_LIMIT_BYTES:
-        # Keep the newest lines that fit in half the limit.
-        kept, size = [], 0
-        for line in reversed(events.read_text().splitlines()):
-            size += len(line) + 1
-            if size > EVENTS_LIMIT_BYTES // 2:
-                break
-            kept.append(line)
-        tmp = events.with_name(events.name + '.tmp')
-        tmp.write_text(''.join(line + '\n' for line in reversed(kept)))
-        tmp.replace(events)
-    with events.open('a') as f:
-        f.write(json.dumps(entry) + '\n')
+    try:
+        if events.exists() and events.stat().st_size > EVENTS_LIMIT_BYTES:
+            # Keep the newest lines that fit in half the limit.
+            kept, size = [], 0
+            for line in reversed(events.read_text(encoding='utf-8', errors='replace').splitlines()):
+                size += len(line.encode('utf-8')) + 1
+                if size > EVENTS_LIMIT_BYTES // 2:
+                    break
+                kept.append(line)
+            tmp = events.with_name(events.name + '.tmp')
+            tmp.write_text(''.join(line + '\n' for line in reversed(kept)), encoding='utf-8')
+            tmp.replace(events)
+        with events.open('a', encoding='utf-8') as f:
+            f.write(json.dumps(entry) + '\n')
+    except OSError as e:
+        print('Could not write %s: %s' % (events, e))
 
 
 def announce(event):
@@ -813,7 +839,10 @@ def run(argv=()):
             previous = {}
         if not isinstance(previous, dict):
             previous = {}
-        write_json(health, data)
+        try:
+            write_json(health, data)
+        except OSError as e:
+            print('Could not write %s: %s' % (health, e))
         if data['alerts'] != previous.get('alerts') or data['unread'] != previous.get('unread', {}):
             print(json.dumps(data))
         new, reminders, resolved = track(state, problems, now, config, data['unread'])
@@ -833,7 +862,10 @@ def run(argv=()):
             record(state_dir, event)
         deliver(state, state_dir, event, config, now)
         state['last_check'] = now
-        write_json(state_dir / 'alert-state.json', state)
+        try:
+            write_json(state_dir / 'alert-state.json', state)
+        except OSError as e:
+            print('Could not write %s: %s' % (state_dir / 'alert-state.json', e))
         return data['healthy']
 
 

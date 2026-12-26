@@ -36,6 +36,7 @@ CREDENTIALS = ('secrets.env', 'ldap.env', 'ldap.cfg', 'campus-ldap.env', 'google
 # image runs first-start scripts as mongodb (999:999); without them the replica
 # set is never initiated and the app never starts. glauth and nginx read as root.
 CONTAINER_READERS = {'mongodb-init-replica-set.js': (999, 999)}
+REQUIRED_BACKUP = ('counts.json', 'mongo.archive.gz', 'redis.rdb', 'app.tar.gz', 'compose.tar.gz')
 
 def run(*args, **kw):
     return sp.run(args, check=True, timeout=kw.pop('timeout',120), **kw)
@@ -180,8 +181,26 @@ def check_config(path, unit=None):
 def main():
     os.umask(0o077)
     info=json.loads((ROOT/'backups/scheduled/last-success.json').read_text())
-    snap=Path(info['snapshot'])
-    for name,digest in info['sha256'].items():
+    snapshot=info.get('snapshot') if isinstance(info,dict) else None
+    if not isinstance(snapshot,str) or not snapshot:
+        raise RuntimeError('last-success.json has no snapshot path')
+    snap=Path(snapshot)
+    if not snap.is_dir():
+        raise RuntimeError(f'snapshot directory not found: {snap}')
+    hashes=info.get('sha256')
+    if not isinstance(hashes,dict):
+        raise RuntimeError('last-success.json has no sha256 map')
+    missing=[name for name in REQUIRED_BACKUP if name not in hashes]
+    if missing:
+        raise RuntimeError('snapshot record missing required files: '+', '.join(missing))
+    manifest_path=snap/'manifest.json'
+    if manifest_path.is_file():
+        manifest=json.loads(manifest_path.read_text())
+        if not isinstance(manifest,dict) or manifest.get('sha256')!=hashes:
+            raise RuntimeError('snapshot manifest.json does not match last-success.json')
+    for name,digest in hashes.items():
+        if not isinstance(name,str) or not name or Path(name).name!=name or name in ('.','..'):
+            raise RuntimeError(f'invalid backup file name: {name!r}')
         if sha256_file(snap / name) != digest:
             raise RuntimeError(f'hash mismatch: {name}')
     for name in ['app.tar.gz','compose.tar.gz']:
@@ -217,8 +236,9 @@ def main():
             '--name',redis_check,'--mount',f'type=bind,src={snap},dst=/backup,readonly',
             '--entrypoint','redis-check-rdb','redis:7.4-alpine','/backup/redis.rdb',stdout=sp.DEVNULL)
         restored_counts=json.loads(counts)
-        if (snap/'counts.json').exists():
-            assert restored_counts==json.loads((snap/'counts.json').read_text()), 'Restored collection counts differ from snapshot'
+        expected_counts=json.loads((snap/'counts.json').read_text())
+        if restored_counts!=expected_counts:
+            raise RuntimeError('Restored collection counts differ from snapshot')
         run('docker','run','-d','--rm','--network','none','--memory','128m',
             '--name',redis,'--mount',f'type=bind,src={snap},dst=/backup,readonly',
             '--user','0:0','--entrypoint','redis-server','redis:7.4-alpine',

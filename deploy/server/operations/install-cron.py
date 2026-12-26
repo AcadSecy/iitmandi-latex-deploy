@@ -7,13 +7,29 @@ zone=sp.check_output(['timedatectl','show','-p','Timezone','--value'],text=True)
 if zone not in ('UTC','Etc/UTC'):
     raise SystemExit('Review cron schedules for non-UTC server timezone: '+zone)
 r=sp.run(['crontab','-l'],capture_output=True,text=True)
-if r.returncode not in (0,1):
-    raise RuntimeError(r.stderr)
-old=r.stdout
-if start in old:
-    before,tail=old.split(start,1)
-    _,after=tail.split(end,1)
-    old=before+after
+if r.returncode==1 and 'no crontab for' in r.stderr.lower():
+    old=''
+elif r.returncode!=0:
+    raise RuntimeError(r.stderr.strip() or f'crontab -l exit status {r.returncode}')
+else:
+    old=r.stdout
+kept=[]
+inside=False
+for line in old.splitlines(keepends=True):
+    stripped=line.strip()
+    if stripped==start:
+        if inside:
+            raise SystemExit(f'Refusing to edit crontab: nested {start} without {end}')
+        inside=True
+        continue
+    if stripped==end and inside:
+        inside=False
+        continue
+    if not inside:
+        kept.append(line)
+if inside:
+    raise SystemExit(f'Refusing to edit crontab: {start} is missing matching {end}')
+old=''.join(kept)
 block='''# BEGIN IITMANDI LATEX OPERATIONS
 # Host UTC: daily 03:15 IST, Sunday restore check 03:45 IST.
 45 21 * * * /usr/bin/python3 /srv/iitmandi-latex/operations/job.py backup 2>&1 | /usr/bin/logger -t iitmandi-latex-backup
