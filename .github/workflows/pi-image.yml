@@ -421,7 +421,8 @@ jobs:
           run_group "reject:$CHECK_OWNER:firefox" "keyboard:$CHECK_SECOND"
           # Typing goes on while the services that keep the text start again
           CHECK_DISTURB="docker exec iitmandi-latex sv -w 60 restart real-time-overleaf
-          docker exec iitmandi-latex sv -w 60 restart document-updater-overleaf" \
+          docker exec iitmandi-latex sv -w 60 restart document-updater-overleaf
+          docker restart iitmandi-latex-redis" \
             run_group "connection:$CHECK_OWNER"
           # Firefox checks lost connections without restarting the services a second time
           run_group "connection:$CHECK_OWNER:firefox" "keyboard:$CHECK_SECOND:webkit"
