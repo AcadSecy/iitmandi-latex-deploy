@@ -212,90 +212,6 @@ BibtexParser.prototype.error_ = function (text) {
   this.ERRORS_.push([this.LINE_, this.CHAR_IN_LINE_, this.CHAR_, text])
 }
 
-BibtexParser.prototype.getCharConvIndex_ = function () {
-  const conv = this.CHARCONV_
-  if (BibtexParser.charConvIndex_ && BibtexParser.charConvSource_ === conv) {
-    return BibtexParser.charConvIndex_
-  }
-  const bySecond = new Map()
-  const always = []
-  const entries = new Array(conv.length)
-  for (let i = 0; i < conv.length; i++) {
-    const re = conv[i][0]
-    const rep = conv[i][1]
-    const stripped = re.source.replace(/\\./g, '')
-    const hasMeta = /[+*?()[\]|^$.]/.test(stripped)
-    const unescaped = re.source.replace(/\\(.)/g, '$1')
-    const literal = hasMeta ? null : unescaped
-    entries[i] = [re, rep, literal, rep.indexOf('\\') !== -1]
-    if (
-      re.source.length >= 3 &&
-      re.source[0] === '\\' &&
-      re.source[1] === '\\' &&
-      !/[+*?()[\]|^$.]/.test(re.source[2])
-    ) {
-      const ch = re.source[2] === '\\' ? re.source[3] : re.source[2]
-      let bucket = bySecond.get(ch)
-      if (!bucket) {
-        bucket = []
-        bySecond.set(ch, bucket)
-      }
-      bucket.push(i)
-    } else {
-      always.push(i)
-    }
-  }
-  const index = { bySecond, always, entries }
-  BibtexParser.charConvSource_ = conv
-  BibtexParser.charConvIndex_ = index
-  return index
-}
-
-BibtexParser.prototype.applyCharConv_ = function (raw) {
-  let idx = raw.indexOf('\\')
-  if (idx === -1) {
-    return raw
-  }
-  const conv = this.CHARCONV_
-  const { bySecond, always, entries } = this.getCharConvIndex_()
-  const seen = new Set()
-  while (idx !== -1 && idx + 1 < raw.length) {
-    seen.add(raw[idx + 1])
-    idx = raw.indexOf('\\', idx + 1)
-  }
-  const indices = always.slice()
-  for (const ch of seen) {
-    const bucket = bySecond.get(ch)
-    if (bucket) {
-      for (let j = 0; j < bucket.length; j++) {
-        indices.push(bucket[j])
-      }
-    }
-  }
-  if (indices.length > 1) {
-    indices.sort((a, b) => a - b)
-  }
-  for (let k = 0; k < indices.length; k++) {
-    const ruleIndex = indices[k]
-    const [re, rep, literal, repHasBackslash] = entries[ruleIndex]
-    if (literal !== null && raw.indexOf(literal) === -1) {
-      continue
-    }
-    raw = raw.replace(re, rep)
-    if (repHasBackslash) {
-      for (
-        let i = ruleIndex + 1;
-        i < conv.length && raw.indexOf('\\') !== -1;
-        i++
-      ) {
-        raw = raw.replace(conv[i][0], conv[i][1])
-      }
-      break
-    }
-  }
-  return raw
-}
-
 /**
  * Called after an entire entry has been parsed from the stream.
  * Performs post-processing and invokes the entry callback pointed to by
@@ -308,9 +224,16 @@ BibtexParser.prototype.processEntry_ = function () {
       let raw = data.Fields[f]
 
       // Convert Latex/Bibtex special characters to UTF-8 equivalents
-      // (every pattern starts with a backslash). Check only the rules whose
-      // character after '\' appears in the value, in original order.
-      raw = this.applyCharConv_(raw)
+      // (every pattern starts with a backslash)
+      for (
+        let i = 0;
+        i < this.CHARCONV_.length && raw.indexOf('\\') !== -1;
+        i++
+      ) {
+        const re = this.CHARCONV_[i][0]
+        const rep = this.CHARCONV_[i][1]
+        raw = raw.replace(re, rep)
+      }
 
       // Basic substitutions
       raw = raw
