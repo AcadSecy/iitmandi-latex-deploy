@@ -12,6 +12,7 @@ logger.logger.addSerializers(require('./app/js/LoggerSerializers'))
 const RedisManager = require('./app/js/RedisManager')
 const DispatchManager = require('./app/js/DispatchManager')
 const DeleteQueueManager = require('./app/js/DeleteQueueManager')
+const ProjectLockManager = require('./app/js/ProjectLockManager')
 const Errors = require('./app/js/Errors')
 const { handleValidationError } = require('@overleaf/validation-tools')
 const HttpController = require('./app/js/HttpController')
@@ -211,6 +212,8 @@ app.use((error, req, res, next) => {
   }
 })
 
+const MAX_WAIT_FOR_EDITS_MS = 15000
+
 const shutdownCleanly = signal => () => {
   logger.info({ signal }, 'received interrupt, cleaning up')
   if (Settings.shuttingDown) {
@@ -220,10 +223,20 @@ const shutdownCleanly = signal => () => {
   Settings.shuttingDown = true
   // record the time we started shutting down
   Settings.shutDownTime = Date.now()
-  setTimeout(() => {
+  const latest =
+    Date.now() + Settings.gracefulShutdownDelayInMs + MAX_WAIT_FOR_EDITS_MS
+  const exitWhenIdle = () => {
+    // An edit that is being saved has to be finished. Else it is stored and
+    // nobody is told, or it is lost and its lock stays.
+    const busy = ProjectLockManager.held.size > 0 || DispatchManager.isBusy()
+    if (busy && Date.now() < latest) {
+      setTimeout(exitWhenIdle, 10)
+      return
+    }
     logger.info({ signal }, 'shutting down')
     process.exit()
-  }, Settings.gracefulShutdownDelayInMs)
+  }
+  setTimeout(exitWhenIdle, Settings.gracefulShutdownDelayInMs)
 }
 
 const watchForEvent = eventName => {

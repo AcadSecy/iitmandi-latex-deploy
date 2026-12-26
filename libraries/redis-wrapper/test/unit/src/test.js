@@ -7,6 +7,7 @@
 require('chai').should()
 const SandboxedModule = require('sandboxed-module')
 const assert = require('node:assert')
+const os = require('node:os')
 const path = require('node:path')
 const sinon = require('sinon')
 const modulePath = path.join(__dirname, './../../../index.js')
@@ -78,6 +79,76 @@ describe('index', function () {
         Math,
         Buffer,
       },
+    })
+  })
+
+  describe('a process that stops', function () {
+    beforeEach(function () {
+      this.stored = null
+      this.rclient = {
+        set: sinon.spy((key, value, ex, ttl, nx, cb) => {
+          if (this.stored == null) this.stored = value
+          setImmediate(cb, null, this.stored === value ? 'OK' : null)
+        }),
+        get: (key, cb) => setImmediate(cb, null, this.stored),
+        eval: (script, keys, key, value, cb) => {
+          const mine = this.stored === value
+          if (mine) this.stored = null
+          setImmediate(cb, null, mine ? 1 : 0)
+        },
+      }
+      this.locker = new this.RedisLocker({
+        rclient: this.rclient,
+        getKey: id => id,
+        wrapTimeoutError: err => err,
+        metricsPrefix: 'test',
+      })
+      this.holder = (host, pid, random = 'abcdef01') =>
+        `locked:host=${host}:pid=${pid}:random=${random}:time=1:count=0`
+    })
+
+    it('knows its locks from the question to redis until the release', async function () {
+      const lock = this.locker.promises.getLock('doc')
+      expect(this.locker.held.size).to.equal(1)
+      const value = await lock
+      expect(this.locker.held.size).to.equal(1)
+      await this.locker.promises.releaseLock('doc', value)
+      expect(this.locker.held.size).to.equal(0)
+    })
+
+    it('does not count a lock that it did not get', async function () {
+      this.stored = this.holder('elsewhere', 1)
+      expect(await this.locker.promises.tryLock('doc')).to.equal(null)
+      expect(this.locker.held.size).to.equal(0)
+    })
+
+    it('takes over the lock of a dead process on this machine at once', async function () {
+      this.stored = this.holder(os.hostname(), 2 ** 22 + 1)
+      const start = Date.now()
+      const value = await this.locker.promises.getLock('doc')
+      expect(this.stored).to.equal(value)
+      expect(Date.now() - start).to.be.below(1000)
+    })
+
+    it('takes over the lock of an earlier process that had the same number', async function () {
+      this.stored = this.holder(os.hostname(), process.pid)
+      const value = await this.locker.promises.getLock('doc')
+      expect(this.stored).to.equal(value)
+    })
+
+    it('waits for a process that runs, and for one on another machine', async function () {
+      this.locker.MAX_LOCK_WAIT_TIME = 200
+      for (const holder of [
+        this.holder(os.hostname(), process.ppid),
+        this.holder('elsewhere', 2 ** 22 + 1),
+      ]) {
+        this.stored = holder
+        const error = await this.locker.promises
+          .getLock('doc')
+          .catch(err => err)
+        expect(error.message).to.equal('Timeout')
+        expect(this.stored).to.equal(holder)
+      }
     })
   })
 
@@ -160,6 +231,7 @@ describe('index', function () {
             callback(null, 'OK')
           })
         }),
+        get: (key, callback) => setImmediate(callback, null, store.get(key)),
         eval: sinon.spy((script, numKeys, key, value, callback) => {
           setImmediate(() => {
             if (store.get(key) !== value) return callback(null, 0)

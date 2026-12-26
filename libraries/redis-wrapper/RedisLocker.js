@@ -8,6 +8,7 @@ const HOST = os.hostname()
 const PID = process.pid
 const RND = crypto.randomBytes(4).toString('hex')
 let COUNT = 0
+const HOLDER = /^locked:host=(.*):pid=(\d+):random=([0-9a-f]+):/
 
 const MAX_REDIS_REQUEST_LENGTH = 5000 // 5 seconds
 
@@ -17,6 +18,15 @@ const UNLOCK_SCRIPT =
 // section does not let the lock expire from under us.
 const EXTEND_SCRIPT =
   'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("expire", KEYS[1], ARGV[2]) else return 0 end'
+
+function isRunning(pid) {
+  try {
+    process.kill(pid, 0) // sends nothing, only looks
+    return true
+  } catch (err) {
+    return err.code !== 'ESRCH'
+  }
+}
 
 module.exports = class RedisLocker {
   /**
@@ -71,6 +81,11 @@ module.exports = class RedisLocker {
     // they asked. Only the first in a queue asks redis for the lock.
     this.queues = new Map()
 
+    // Locks that this process holds or has asked for. While there are any, it
+    // must not exit: it would leave its work half done and keep others waiting
+    // until the lock expires.
+    this.held = new Set()
+
     // read-only copy for unit tests
     this.unlockScript = UNLOCK_SCRIPT
 
@@ -116,6 +131,7 @@ module.exports = class RedisLocker {
     const lockValue = this.randomLock()
     const key = this.getKey(id)
     const startTime = Date.now()
+    this.held.add(lockValue)
     this.rclient.set(
       key,
       lockValue,
@@ -123,6 +139,7 @@ module.exports = class RedisLocker {
       this.LOCK_TTL,
       'NX',
       (err, gotLock) => {
+        if (gotLock !== 'OK') this.held.delete(lockValue)
         if (err != null) {
           return callback(err)
         }
@@ -146,6 +163,24 @@ module.exports = class RedisLocker {
         }
       }
     )
+  }
+
+  /**
+   * Free a lock whose holder was killed: a process on this machine that is not
+   * there any more. Without this everybody would wait until the lock expires.
+   *
+   * @param {string} id
+   * @param {function(): void} callback
+   */
+  freeLockOfDeadProcess(id, callback) {
+    const key = this.getKey(id)
+    this.rclient.get(key, (err, lockValue) => {
+      const [, host, pid, random] = HOLDER.exec(lockValue ?? '') ?? []
+      if (err != null || host !== HOST || random === RND) return callback()
+      if (Number(pid) !== PID && isRunning(Number(pid))) return callback()
+      logger.warn({ id, lockValue }, 'freeing the lock of a dead process')
+      this.rclient.eval(UNLOCK_SCRIPT, 1, key, lockValue, () => callback())
+    })
   }
 
   /**
@@ -174,6 +209,7 @@ module.exports = class RedisLocker {
       testInterval: this.LOCK_TEST_INTERVAL,
       asking: false, // a request to redis is under way
       askAgain: false, // the lock was released during that request
+      checkedHolder: false, // looked whether the holder is still running
       pollTimer: null,
       expired: false,
     }
@@ -228,8 +264,13 @@ module.exports = class RedisLocker {
             timeout()
           } else if (waiter.askAgain) {
             waiter.attempt()
-          } else {
+          } else if (waiter.checkedHolder) {
             waiter.poll()
+          } else {
+            waiter.checkedHolder = true
+            this.freeLockOfDeadProcess(id, () => {
+              if (queue.includes(waiter)) waiter.poll()
+            })
           }
         })
       } catch (error) {
@@ -329,6 +370,7 @@ module.exports = class RedisLocker {
   releaseLock(id, lockValue, callback) {
     const key = this.getKey(id)
     this.rclient.eval(UNLOCK_SCRIPT, 1, key, lockValue, (err, result) => {
+      this.held.delete(lockValue)
       if (err == null) {
         this.queues.get(key)?.[0].attempt()
       }
