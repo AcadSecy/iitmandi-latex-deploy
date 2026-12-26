@@ -474,6 +474,17 @@ type ParsedTableBody = {
   rowSeparators: RowSeparator[]
 }
 
+function hasCommentDescendant(node: SyntaxNode): boolean {
+  let found = false
+  node.cursor().iterate(ref => {
+    if (ref.type.is('Comment')) {
+      found = true
+      return false
+    }
+  })
+  return found
+}
+
 function parseTabularBody(
   node: SyntaxNode,
   state: EditorState
@@ -500,12 +511,21 @@ function parseTabularBody(
   function getLastCell(): ParsedCell | undefined {
     return getLastRow().cells[getLastRow().cells.length - 1]
   }
+  // Buffer whitespace and comments after cell content so trailing comments
+  // stay outside cell.position.to (and are not escaped as \% on edit).
+  let pendingTrailing = ''
+  let pendingTrailingHasComment = false
+  const resetPendingTrailing = () => {
+    pendingTrailing = ''
+    pendingTrailingHasComment = false
+  }
   for (
     let currentChild: SyntaxNode | null = firstChild;
     currentChild;
     currentChild = currentChild.nextSibling
   ) {
     if (isRowSeparator(currentChild)) {
+      resetPendingTrailing()
       const lastRow = getLastRow()
       body.rows.push({
         cells: [],
@@ -521,6 +541,7 @@ function parseTabularBody(
       })
       continue
     } else if (currentChild.type.is('Ampersand')) {
+      resetPendingTrailing()
       // Add another cell
       getLastRow().cells.push({
         content: '',
@@ -531,6 +552,7 @@ function parseTabularBody(
         to: currentChild.to,
       })
     } else if (isMultiColumn(currentChild)) {
+      resetPendingTrailing()
       // do stuff
       const multiColumn = currentChild
         .getChild('KnownCommand')!
@@ -572,6 +594,12 @@ function parseTabularBody(
         tabularArgument.from,
         tabularArgument.to
       )
+      if (
+        state.sliceDoc(currentChild.from, currentChild.to).includes('%') &&
+        hasCommentDescendant(currentChild)
+      ) {
+        throw new Error('Comments inside a table cell are not supported')
+      }
       if (!getLastCell()) {
         getLastRow().cells.push({
           content: '',
@@ -611,16 +639,19 @@ function parseTabularBody(
             lastCell.position.from = currentChild.to
             lastCell.position.to = currentChild.to
           } else {
-            lastCell.content += state.sliceDoc(
+            pendingTrailing += state.sliceDoc(
               currentChild.from,
               currentChild.to
             )
-            lastCell.position.to = currentChild.to
+            if (currentChild.type.is('Comment')) {
+              pendingTrailingHasComment = true
+            }
           }
         }
       }
       // Try to preserve whitespace by skipping past it when locating cells
     } else if (isHLine(currentChild)) {
+      resetPendingTrailing()
       const lastCell = getLastCell()
       if (lastCell?.content.trim()) {
         throw new Error('\\hline must be at the start of a row')
@@ -638,6 +669,9 @@ function parseTabularBody(
       })
     } else {
       // Add to the last cell
+      if (pendingTrailingHasComment) {
+        throw new Error('Comments inside a table cell are not supported')
+      }
       if (!getLastCell()) {
         getLastRow().cells.push({
           content: '',
@@ -645,8 +679,29 @@ function parseTabularBody(
         })
       }
       const lastCell = getLastCell()!
-      lastCell.content += state.sliceDoc(currentChild.from, currentChild.to)
-      lastCell.position.to = currentChild.to
+      if (pendingTrailing) {
+        lastCell.content += pendingTrailing
+        resetPendingTrailing()
+      }
+      const tokenText = state.sliceDoc(currentChild.from, currentChild.to)
+      if (tokenText.includes('%') && hasCommentDescendant(currentChild)) {
+        throw new Error('Comments inside a table cell are not supported')
+      }
+      const trimmedLen = tokenText.trimEnd().length
+      if (trimmedLen === 0) {
+        if (lastCell.content.trim() === '') {
+          lastCell.position.from = currentChild.to
+          lastCell.position.to = currentChild.to
+        } else {
+          pendingTrailing += tokenText
+        }
+      } else {
+        lastCell.content += tokenText.slice(0, trimmedLen)
+        lastCell.position.to = currentChild.from + trimmedLen
+        if (trimmedLen < tokenText.length) {
+          pendingTrailing = tokenText.slice(trimmedLen)
+        }
+      }
     }
     getLastRow().position.to = currentChild.to
   }

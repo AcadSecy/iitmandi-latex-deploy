@@ -285,7 +285,11 @@ export const Table: FC = () => {
       const changes: ChangeSpec[] = []
       const data = event.clipboardData?.getData('text/plain')
       if (data) {
-        const cells = data.split(/\r\n?|\n/).map(row => row.split('\t'))
+        // Spreadsheets append one trailing line break when copying cells
+        const cells = data
+          .replace(/(?:\r\n?|\n)$/, '')
+          .split(/\r\n?|\n/)
+          .map(row => row.split('\t'))
         const { minY, minX } = selection.normalized()
         for (let row = 0; row < cells.length; ++row) {
           const rowIndex = minY + row
