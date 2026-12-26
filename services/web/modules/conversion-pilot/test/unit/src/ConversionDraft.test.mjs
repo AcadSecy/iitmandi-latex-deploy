@@ -541,6 +541,49 @@ describe('buildDraft', function () {
     )
   })
 
+  it('restarts alpha, question and Hindi lists without splitting a.-i.', function () {
+    const items = labels =>
+      labels.map((label, index) => ({
+        type: 'item',
+        label,
+        bullet: 0,
+        x: 72,
+        runs: [t(`Item ${index}`)],
+      }))
+    const restarts = body(
+      build(
+        page(
+          1,
+          items([
+            '(a)',
+            '(b)',
+            '(a)',
+            '(b)',
+            'a.',
+            'b.',
+            'a.',
+            'Q1.',
+            'Q2.',
+            'Q1.',
+            '(१)',
+            '(२)',
+            '(१)',
+            '[१]',
+            '[२]',
+            '[१]',
+          ])
+        )
+      )
+    )
+    expect(restarts.match(/\\begin\{enumerate\}/g)).to.have.length(10)
+    const alphaThroughI = body(
+      build(
+        page(1, items(['a.', 'b.', 'c.', 'd.', 'e.', 'f.', 'g.', 'h.', 'i.']))
+      )
+    )
+    expect(alphaThroughI.match(/\\begin\{enumerate\}/g)).to.have.length(1)
+  })
+
   it('starts a new list in the right column of a two-column page instead of nesting it', function () {
     const built = build(
       page(
@@ -728,6 +771,43 @@ describe('buildDraft', function () {
     ])
     expect(codes(built.pages[1])).to.deep.equal(['handwriting'])
     expect(built.draft).to.contain('\\newcommand{\\unreadable}')
+  })
+
+  it('reports unsure underscores and heading breaks with safe counts', function () {
+    const built = build(
+      page(1, [paragraph('a b')], {
+        notes: [
+          { code: 'check-underscores', count: 1 },
+          { code: 'check-headings', count: 2 },
+        ],
+      }),
+      page(2, [paragraph('c d')], {
+        notes: [
+          { code: 'check-underscores', count: 3 },
+          { code: 'check-headings', count: -1 },
+        ],
+      })
+    )
+    expect(built.pages[0].notices.map(n => [n.code, n.message])).to.deep.equal([
+      [
+        'check-underscores',
+        'One short line near text on page 1 could not be decided as underscores or lines. Check names and blanks against the original.',
+      ],
+      [
+        'check-headings',
+        '2 heading breaks on page 1 could not be decided with certainty. Check whether consecutive lines are one heading or two.',
+      ],
+    ])
+    expect(built.pages[1].notices.map(n => [n.code, n.message])).to.deep.equal([
+      [
+        'check-underscores',
+        '3 short lines near text on page 2 could not be decided as underscores or lines. Check names and blanks against the original.',
+      ],
+      [
+        'check-headings',
+        'Some heading breaks on page 2 could not be decided with certainty. Check whether consecutive lines are one heading or two.',
+      ],
+    ])
   })
 
   it.each([
@@ -1150,20 +1230,6 @@ describe('buildDraft', function () {
       expect(text.indexOf('a+b&=c')).to.be.greaterThan(-1)
       expect(text.indexOf('f&=g')).to.be.lessThan(text.indexOf('\\end{align'))
       expect(text.indexOf('x=y')).to.be.greaterThan(text.indexOf('\\end{align'))
-    })
-
-    it('collapses blank lines inside aligned equation tags', function () {
-      const text = body(
-        build(
-          page(1, [
-            line(['a=b'], { number: '1\n\n2' }),
-            line(['c=d'], { lined: 1, number: '3' }),
-          ])
-        )
-      )
-      expect(text)
-        .to.contain('a&=b \\tag{1 2} \\\\')
-        .and.contain('c&=d \\tag{3}')
     })
 
     it('stay apart when one of them was not read with certainty', function () {

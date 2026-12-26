@@ -767,6 +767,10 @@ class Converter:
                         layout.finish_code(block)
                 if builder.left_out:
                     self.note(number, 'left-out', text='; '.join(builder.left_out)[:200])
+                if builder.unsure_rules:
+                    self.note(number, 'check-underscores', count=builder.unsure_rules)
+                if builder.unsure_headings:
+                    self.note(number, 'check-headings', count=builder.unsure_headings)
                 if entry['columns'] == 2:
                     self.note(number, 'columns')
             way_back = entry.get('way_back')

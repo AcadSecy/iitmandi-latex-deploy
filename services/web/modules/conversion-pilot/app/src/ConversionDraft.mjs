@@ -1359,6 +1359,32 @@ class DraftBuilder {
         'too-detailed',
         `Page ${p} is very detailed, and part of it may be missing.`
       )
+    const underscores = page.notes.find(
+      note => note?.code === 'check-underscores'
+    )
+    if (underscores) {
+      const count =
+        Number.isInteger(underscores.count) && underscores.count > 0
+          ? Math.min(underscores.count, 10_000)
+          : 0
+      add(
+        'check-underscores',
+        `${count === 1 ? 'One short line' : count > 1 ? `${count} short lines` : 'Some short lines'} near text on page ${p} could not be decided as underscores or lines. Check names and blanks against the original.`,
+        count ? { count } : {}
+      )
+    }
+    const headings = page.notes.find(note => note?.code === 'check-headings')
+    if (headings) {
+      const count =
+        Number.isInteger(headings.count) && headings.count > 0
+          ? Math.min(headings.count, 10_000)
+          : 0
+      add(
+        'check-headings',
+        `${count === 1 ? 'One heading break' : count > 1 ? `${count} heading breaks` : 'Some heading breaks'} on page ${p} could not be decided with certainty. Check whether consecutive lines are one heading or two.`,
+        count ? { count } : {}
+      )
+    }
     const left = page.notes.find(note => note?.code === 'left-out')
     if (left)
       add(
@@ -1501,6 +1527,8 @@ function enumerateStyle(label) {
   if (/^\[\d+\]$/.test(label)) return '[1]'
   if (/^[\u0966-\u096f]+\.$/.test(label)) return 'dev.'
   if (/^[\u0966-\u096f]+\)$/.test(label)) return 'dev)'
+  if (/^\([\u0966-\u096f]+\)$/.test(label)) return '(dev)'
+  if (/^\[[\u0966-\u096f]+\]$/.test(label)) return '[dev]'
   if (/^[a-z]+\.$/.test(label)) return 'a.'
   if (/^[A-Z]+\.$/.test(label)) return 'A.'
   if (/^[a-z]+\)$/.test(label)) return 'a)'
@@ -1512,7 +1540,9 @@ function enumerateStyle(label) {
 }
 
 const isEnumerateStart = label =>
-  /^1[.)]$|^\(1\)$|^\[1\]$|^\u0967[.)]$/.test(label)
+  /^1[.)]$|^\(1\)$|^\[1\]$|^\u0967[.)]$|^\(\u0967\)$|^\[\u0967\]$|^[aA][.)]$|^\([aA]\)$|^q\.?\s?1[.)]?$/i.test(
+    label
+  )
 
 const nextColumn = (last, block, page) =>
   page?.columns === 2 &&

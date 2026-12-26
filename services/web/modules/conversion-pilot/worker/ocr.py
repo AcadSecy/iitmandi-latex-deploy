@@ -118,11 +118,11 @@ def is_doubtful(line):
 
 def is_prose_token(text):
     stripped = text.strip('.,;:()।॥')
-    return len(stripped) >= 3 and all(is_letter(char) and not char.isdigit() for char in stripped)
+    return len(stripped) >= 3 and all(is_letter(char) and not char.isnumeric() and char not in '।॥॰' for char in stripped)
 
 
 def is_prose(word):
-    return sum(char.isalpha() for char in word.text) >= 3
+    return sum(is_letter(char) and not char.isnumeric() and char not in '।॥॰' for char in word.text) >= 3
 
 
 def group(line):

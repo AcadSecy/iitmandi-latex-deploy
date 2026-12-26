@@ -35,6 +35,7 @@ from collections import Counter
 
 import grids
 import maths
+from glyphs import Glyph
 from maths import NotReadable
 
 BULLETS = set('•◦▪▫■□‣⁃●○◆◇➢➤►▶✓✔❖∙·⋄∗–—-*')
@@ -177,6 +178,92 @@ def clean(page):
         result.append(glyph)
         previous = glyph
     page.glyphs = place_marks(result)
+    return restore_underscores(page)
+
+
+def restore_underscores(page):
+    """Turn short baseline rules drawn by LaTeX for \\_ between two letters into '_' glyphs.
+
+    Returns how many short baseline rules could not be decided cleanly.
+    """
+    if not page.rules:
+        return 0
+    glyphs = sorted((g for g in page.glyphs if g.c != ' ' and not g.font.whole), key=lambda g: g.x0)
+    if not glyphs:
+        return 0
+    xs = [g.x0 for g in glyphs]
+    max_size = max(g.size for g in glyphs)
+    kept = []
+    inserted = {}
+    unsure = 0
+    for rule in page.rules:
+        x0, y0, x1, y1 = rule
+        width, height = x1 - x0, y1 - y0
+        if width < 1.5 or height > 2.0 or width > 1.5 * max_size or width < 2 * height:
+            kept.append(rule)
+            continue
+        y_mid = (y0 + y1) / 2
+        near = glyphs[bisect(xs, x0 - 2.0 * max_size):bisect(xs, x1 + 0.5 * max_size)]
+        line = [g for g in near if abs(y_mid - g.base) <= 0.45 * g.size]
+        if not line:
+            kept.append(rule)
+            continue
+        # A real underline, strikethrough or overline overlaps a character horizontally
+        if any(min(g.x1, x1) - max(g.x0, x0) > 0.25 * min(width, max(g.x1 - g.x0, 0.1)) for g in line):
+            kept.append(rule)
+            continue
+        # A fraction bar has characters directly above and directly below it
+        has_over = any(min(g.x1, x1) > max(g.x0, x0) and -0.25 * g.size < y_mid - g.base < 0.9 * g.size for g in near)
+        has_under = any(min(g.x1, x1) > max(g.x0, x0) and -0.25 * g.size < (g.base - 0.72 * g.size) - y_mid < 0.65 * g.size for g in near)
+        if has_over and has_under:
+            kept.append(rule)
+            continue
+        lefts = [g for g in line if g.x1 <= x0 + 0.25 * width]
+        rights = [g for g in line if g.x0 >= x1 - 0.25 * width]
+        left = max(lefts, key=lambda g: g.x1) if lefts else None
+        right = min(rights, key=lambda g: g.x0) if rights else None
+        if left is not None and right is not None:
+            size = max(left.size, right.size)
+            base = (left.base + right.base) / 2
+            same_line = abs(left.base - right.base) <= 0.1 * size and min(left.size, right.size) >= 0.85 * size
+            thin = height <= max(1.0, 0.15 * size)
+            offset = (y_mid - base) / size
+            gap_l, gap_r = x0 - left.x1, right.x0 - x1
+            near_l = -0.25 * width <= gap_l <= 0.25 * size
+            near_r = -0.25 * width <= gap_r <= 0.25 * size
+            if same_line and thin and left.font.kind == 'text' and right.font.kind == 'text':
+                if (0.20 * size <= width <= 0.90 * size and -0.10 <= offset <= 0.12 and near_l and near_r
+                        and left.c.isalnum() and right.c.isalnum()):
+                    gx0 = min(x0, left.x1 + 0.1 * size)
+                    gx1 = max(x1, right.x0 - 0.1 * size)
+                    inserted.setdefault(id(left), []).append(
+                        Glyph('_', gx0, left.y0, gx1, left.y1, left.base, left.size, left.font)
+                    )
+                    continue
+                if (0.15 * size <= width <= 1.50 * size and -0.16 <= offset <= 0.22
+                        and gap_l <= 0.6 * size and gap_r <= 0.6 * size):
+                    unsure += 1
+        elif left is not None or right is not None:
+            neighbor = left if left is not None else right
+            size = neighbor.size
+            thin = height <= max(1.0, 0.15 * size)
+            offset = (y_mid - neighbor.base) / size
+            gap = (x0 - neighbor.x1) if left is not None else (neighbor.x0 - x1)
+            if (thin and neighbor.font.kind == 'text' and neighbor.c.isalnum()
+                    and 0.20 * size <= width <= 0.90 * size and -0.10 <= offset <= 0.12
+                    and -0.25 * width <= gap <= 0.25 * size):
+                unsure += 1
+        kept.append(rule)
+    if inserted:
+        rebuilt = []
+        for glyph in page.glyphs:
+            rebuilt.append(glyph)
+            extra = inserted.get(id(glyph))
+            if extra:
+                rebuilt.extend(sorted(extra, key=lambda g: g.x0))
+        page.glyphs = rebuilt
+        page.rules = kept
+    return unsure
 
 
 def place_marks(glyphs):
@@ -708,12 +795,12 @@ def tables_split(by_base, bases, group, rule, upright, body):
     if not rows:
         return False
     width = x1 - x0
-    boundary_gap = rows[0][0][0].base - top[3] > 1.5 * body or rule[1] - rows[-1][0][0].base > 1.5 * body
+    boundary_gap = rows[0][0][0].base - top[3] > 2.0 * body or rule[1] - rows[-1][0][0].base > 2.0 * body
     for hit in rows:
         joined = [g for piece in hit for g in piece]
         row = Row(joined)
         match = CAPTION.match(row.text)
-        if match and len(hit) == 1:
+        if match and len(hit) == 1 and match.end() < len(row.text.strip()):
             return True
         if len(hit) != 1 or len(row.words()) < 6:
             continue
@@ -1084,6 +1171,8 @@ def find_gutter(atoms, width, boxes=()):
     excluded = lone_centred(atoms, width)
     voting = [a for a in atoms if id(a) not in excluded]
     voting_total = sum(count[id(a)] for a in voting)
+    if voting_total < 0.65 * total:
+        voting, voting_total = atoms, total
     if voting_total < 200:
         return short_column(atoms, width, boxes, count, total)
     best = None
@@ -1486,7 +1575,7 @@ class Document:
 
     def add(self, page, recognised=False):
         """Read one page. The page's characters can be dropped afterwards."""
-        clean(page)
+        unsure_rules = clean(page)
         sizes = Counter()
         for glyph in page.glyphs:
             if glyph.c != ' ' and glyph.font.kind != 'big':
@@ -1539,7 +1628,7 @@ class Document:
                     self.running[round(above.size, 1)] += 1
         entry = {'page': page, 'rows': rows, 'graphics': graphics, 'tables': found_tables, 'columns': 2 if gutter else 1,
                  'gutter': gutter, 'bands': bands,
-                 'recognised': recognised, 'body': body}
+                 'recognised': recognised, 'body': body, 'unsure_rules': unsure_rules}
         for row in at_margins(rows, page):
             self.margins[margin_key(row, page)] += 1
         page.glyphs = []  # the rows keep what they need
@@ -1615,6 +1704,8 @@ class PageBlocks:
         self.page = entry['page']
         self.body = document.body_size() if not entry['recognised'] else entry['body']
         self.left_out = []
+        self.unsure_rules = entry.get('unsure_rules', 0)
+        self.unsure_headings = 0
         self.blocks = []
         self.lost_formulas = 0
 
@@ -1903,13 +1994,28 @@ class PageBlocks:
             heading = None
         if heading is not None:
             level = heading
-            if current and current['type'] == 'heading' and current['level'] == level and same_zone and step < 1.9 and \
-                    abs(previous.size - row.size) < 0.3 and not starts_with_number(row) and \
-                    previous.font_signature == signature(row) and is_hindi(previous) == is_hindi(row) and len(plain(current['runs'])) + len(text) < 260:
-                join_lines(current['runs'], row_runs(row))
-                current['last'] = row
-                row.font_signature = signature(row)
-                return current
+            limit = 1.9 if current and current['type'] == 'heading' and current['level'] == 0 else max(self.leading * 1.28, self.leading + 0.25)
+            same_style = (
+                current is not None
+                and current['type'] == 'heading'
+                and (current['level'] == 0) == (level == 0)
+                and same_zone
+                and step is not None
+                and step > 0
+                and abs(previous.size - row.size) < 0.3
+                and not starts_with_number(row)
+                and previous.font_signature == signature(row)
+                and same_font(previous, row)
+                and is_hindi(previous) == is_hindi(row)
+            )
+            if same_style:
+                if step <= limit and len(plain(current['runs'])) + len(text) < 260:
+                    join_lines(current['runs'], row_runs(row))
+                    current['last'] = row
+                    row.font_signature = signature(row)
+                    return current
+                if step < 1.9:
+                    self.unsure_headings += 1
             row.font_signature = signature(row)
             number_text, runs = heading_number(row_runs(row)) if starts_with_number(row) else (None, row_runs(row))
             return self.start({'type': 'heading', 'level': level, 'number': number_text, 'runs': runs}, row)
@@ -1927,6 +2033,12 @@ class PageBlocks:
                 return self.start({'type': 'reference', 'label': match.group(1), 'runs': runs}, row, indent=first)
             return self.start({'type': 'item', 'label': label_text, 'bullet': bullet, 'x': round(row.x0, 1), 'runs': runs}, row, indent=first)
 
+        if current and current['type'] == 'heading' and current['level'] > 0 and same_zone and not row.tall \
+                and step is not None and 0 < step <= max(self.leading * 1.28, self.leading + 0.25) \
+                and abs(previous.size - row.size) < 0.3 and not starts_with_number(row) \
+                and previous.font_signature == signature(row) and same_font(previous, row) \
+                and is_hindi(previous) == is_hindi(row):
+            self.unsure_headings += 1
         if current and current['type'] in ('paragraph', 'item', 'reference') and self.belongs(row, current, same_zone, step, width):
             join_lines(current['runs'], row_runs(row))
             current['last'] = row
@@ -2224,7 +2336,17 @@ def text_starts_small(row):
 
 
 def signature(row):
-    return (round(row.size, 0), row.share(lambda g: g.font.bold) > 0.85, row.share(lambda g: g.font.italic) > 0.85)
+    return (round(row.size, 0), row.share(lambda g: g.font.bold) > 0.85,
+            row.share(lambda g: g.font.italic) > 0.85, row.share(lambda g: g.font.caps) > 0.8)
+
+
+def same_font(first, second):
+    def main_font(row):
+        counts = Counter(g.font.name for g in row.glyphs if g.c != ' ' and g.font.kind == 'text' and not g.font.mono)
+        return counts.most_common(1)[0][0] if counts else None
+
+    a, b = main_font(first), main_font(second)
+    return a == b or a is None or b is None
 
 
 def starts_with_number(row):
