@@ -22,8 +22,10 @@ import {
 const WIDTHS = isWebKit ? [iphone.viewport.width] : [360, 412]
 const TALL = isWebKit ? iphone.viewport.height : 780
 const SHORT = isWebKit ? 360 : 430
+const SMALL = 260
 const OFFSET_TOP = isWebKit ? 40 : 0
 const VISIBLE_BOTTOM = OFFSET_TOP + SHORT
+const SMALL_VISIBLE_BOTTOM = OFFSET_TOP + SMALL
 
 const NO_FIREFOX = 'Playwright Firefox does not support isMobile'
 const OPTIONS = { accounts: ['owner'], noFirefox: NO_FIREFOX }
@@ -46,7 +48,7 @@ await run(OPTIONS, async ({ owner }, browser) => {
     )
     context.setDefaultTimeout(9000)
     const page = await context.newPage()
-    const keyboard = async open => {
+    const keyboard = async (open, height = SHORT) => {
       if (isWebKit) {
         await page.evaluate(
           ([open, height, offsetTop]) => {
@@ -86,10 +88,10 @@ await run(OPTIONS, async ({ owner }, browser) => {
             window.__checkViewport.offsetTop = open ? offsetTop : null
             vv.dispatchEvent(new Event('resize'))
           },
-          [open, SHORT, OFFSET_TOP]
+          [open, height, OFFSET_TOP]
         )
       } else {
-        await page.setViewportSize({ width, height: open ? SHORT : TALL })
+        await page.setViewportSize({ width, height: open ? height : TALL })
       }
       await page.waitForTimeout(700)
     }
@@ -216,16 +218,165 @@ await run(OPTIONS, async ({ owner }, browser) => {
       await page.keyboard.press('Escape')
     })
 
+    const checkMenu = async (name, visibleBottom, { nested = false } = {}) => {
+      await page.waitForTimeout(500)
+      const result = await page.evaluate(
+        ({ width, offsetTop, visibleBottom, nested }) => {
+          const round = n => Math.round(n)
+          const rectOf = el => {
+            const r = el.getBoundingClientRect()
+            return {
+              left: r.left,
+              top: r.top,
+              right: r.right,
+              bottom: r.bottom,
+              width: r.width,
+              height: r.height,
+            }
+          }
+          const menu = document.querySelector(
+            '.dropdown-menu.show:not(.nested-menu-bar-menu)'
+          )
+          if (!menu) return { ok: false, detail: 'no open menu' }
+          const menuRect = rectOf(menu)
+          const problems = []
+          if (
+            menuRect.left < -1 ||
+            menuRect.top < offsetTop - 1 ||
+            menuRect.right > width + 1 ||
+            menuRect.bottom > visibleBottom + 1
+          ) {
+            problems.push(
+              `frame [${[menuRect.left, menuRect.top, menuRect.right, menuRect.bottom].map(round)}] outside [0,${offsetTop},${width},${visibleBottom}]`
+            )
+          }
+          if (nested) {
+            const nestedMenu = menu.querySelector('.nested-menu-bar-menu.show')
+            const toggle = nestedMenu?.previousElementSibling
+            if (!nestedMenu || !toggle) {
+              problems.push('nested download menu is missing')
+            } else {
+              const nr = rectOf(nestedMenu)
+              const tr = rectOf(toggle)
+              if (nr.top < tr.bottom - 1) {
+                problems.push(
+                  `nested top ${round(nr.top)} above toggle bottom ${round(tr.bottom)}`
+                )
+              }
+              if (
+                nr.left < menuRect.left - 1 ||
+                nr.right > menuRect.right + 1
+              ) {
+                problems.push(
+                  `nested x [${round(nr.left)},${round(nr.right)}] outside menu [${round(menuRect.left)},${round(menuRect.right)}]`
+                )
+              }
+            }
+          }
+          const items = [...menu.querySelectorAll('.dropdown-item')]
+          if (!items.length) problems.push('no menu items')
+          const savedScroll = menu.scrollTop
+          for (const item of items) {
+            const before = rectOf(item)
+            const curMenu = rectOf(menu)
+            if (before.height >= curMenu.height) {
+              menu.scrollTop += before.top - curMenu.top
+            } else {
+              menu.scrollTop +=
+                before.top - curMenu.top - (curMenu.height - before.height) / 2
+            }
+            const r = rectOf(item)
+            const m = rectOf(menu)
+            const minLeft = Math.max(-1, m.left - 1)
+            const maxRight = Math.min(width, m.right) + 1
+            const minTop = Math.max(offsetTop, m.top) - 1
+            const maxBottom = Math.min(visibleBottom, m.bottom) + 1
+            const probeX = r.left + r.width / 2
+            const probeY =
+              (Math.max(r.top, m.top) + Math.min(r.bottom, m.bottom)) / 2
+            const hit =
+              r.width > 0 && r.height > 0
+                ? document.elementFromPoint(probeX, probeY)
+                : null
+            const itemBox = item.closest('li') ?? item
+            const disabled = getComputedStyle(item).pointerEvents === 'none'
+            const hitOk = Boolean(
+              hit && (disabled ? itemBox.contains(hit) : item.contains(hit))
+            )
+            if (
+              !r.width ||
+              !r.height ||
+              r.left < minLeft ||
+              r.right > maxRight ||
+              r.top < minTop ||
+              r.bottom > maxBottom ||
+              !hitOk
+            ) {
+              const label = (item.textContent ?? '').trim().slice(0, 40)
+              problems.push(
+                `${label}: [${[r.left, r.top, r.right, r.bottom].map(round)}] menu=[${[m.left, m.top, m.right, m.bottom].map(round)}] hit=${hitOk}`
+              )
+            }
+          }
+          menu.scrollTop = savedScroll
+          return {
+            ok: problems.length === 0,
+            detail: problems.length
+              ? problems.join('; ')
+              : `${items.length} items`,
+          }
+        },
+        { width, offsetTop: OFFSET_TOP, visibleBottom, nested }
+      )
+      check(
+        `${width}: ${name} stays above the keyboard`,
+        result.ok,
+        result.detail
+      )
+      await shot(page, `${width} ${name}`)
+    }
+
     await step(page, `${width} file menu`, async () => {
       const file = page.locator('.menu-bar-toggle', { hasText: /^File$/ })
-      await file
-        .or(page.getByRole('button', { name: /^(file|menu)$/i }))
-        .locator('visible=true')
-        .first()
-        .tap()
-      // Its entries, not its frame. On a phone with less than 350 pixels left
-      // the last entries are behind the keyboard until it is closed.
-      await inside('the file menu', '.dropdown-menu.show .dropdown-item')
+      const openFile = () =>
+        file
+          .or(page.getByRole('button', { name: /^(file|menu)$/i }))
+          .locator('visible=true')
+          .first()
+          .tap()
+      const openDownload = () =>
+        page
+          .locator('.dropdown-menu.show')
+          .getByRole('menuitem', { name: /download/i })
+          .first()
+          .tap()
+
+      await openFile()
+      await checkMenu('the file menu', VISIBLE_BOTTOM)
+      await openDownload()
+      await checkMenu('the file menu with download open', VISIBLE_BOTTOM, {
+        nested: true,
+      })
+
+      await keyboard(true, SMALL)
+      await checkMenu(
+        'the file menu with download open and 260px left',
+        SMALL_VISIBLE_BOTTOM,
+        { nested: true }
+      )
+      await page.keyboard.press('Escape')
+
+      await openFile()
+      await checkMenu(
+        'the file menu opened with 260px left',
+        SMALL_VISIBLE_BOTTOM
+      )
+      await openDownload()
+      await checkMenu(
+        'the download menu opened with 260px left',
+        SMALL_VISIBLE_BOTTOM,
+        { nested: true }
+      )
       await page.keyboard.press('Escape')
     })
 

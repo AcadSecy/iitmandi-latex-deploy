@@ -3,13 +3,41 @@ import {
   OLDropdownMenu,
   OLDropdownToggle,
 } from '@/shared/components/ol/ol-dropdown-menu'
-import { FC, forwardRef, useCallback, useEffect, useRef } from 'react'
+import { FC, forwardRef, useCallback, useEffect, useRef, useState } from 'react'
 import classNames from 'classnames'
 import { useNestableDropdown } from '@/shared/hooks/use-nestable-dropdown'
 import { NestableDropdownContextProvider } from '@/shared/context/nestable-dropdown-context'
 import { AnchorProps } from 'react-bootstrap'
 import MaterialIcon from '../material-icon'
 import { OLDropdownMenuProps } from '@/shared/components/types/dropdown-menu-props'
+import { fitViewportHeightModifier } from '@/features/ide-react/components/toolbar/mobile-toolbar-actions'
+import { PHONE_LAYOUT_QUERY } from '@/utils/phone-layout'
+
+function usePhoneLayout() {
+  const [isPhone, setIsPhone] = useState(
+    () => window.matchMedia(PHONE_LAYOUT_QUERY).matches
+  )
+
+  useEffect(() => {
+    const query = window.matchMedia(PHONE_LAYOUT_QUERY)
+    const update = () => setIsPhone(query.matches)
+    update()
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+
+  return isPhone
+}
+
+const MENU_BAR_POPPER_CONFIG = {
+  modifiers: [
+    fitViewportHeightModifier,
+    {
+      name: 'preventOverflow',
+      options: { padding: 8 },
+    },
+  ],
+}
 
 type MenuBarDropdownProps = {
   title: string
@@ -22,6 +50,7 @@ export const MenuBarDropdown: FC<
   React.PropsWithChildren<MenuBarDropdownProps>
 > = ({ title, children, id, className, align = 'start' }) => {
   const { menuId, selected, setSelected } = useNestableDropdown()
+  const isPhone = usePhoneLayout()
 
   const onToggle = useCallback(
     (show: boolean) => {
@@ -51,7 +80,13 @@ export const MenuBarDropdown: FC<
         {title}
       </OLDropdownToggle>
       {active && (
-        <NestableDropdownMenu renderOnMount id={`${menuId}-${id}`}>
+        <NestableDropdownMenu
+          renderOnMount
+          key={isPhone ? 'phone' : 'desktop'}
+          id={`${menuId}-${id}`}
+          className="menu-bar-dropdown-menu"
+          popperConfig={isPhone ? MENU_BAR_POPPER_CONFIG : undefined}
+        >
           {children}
         </NestableDropdownMenu>
       )}
@@ -138,6 +173,7 @@ export const NestedMenuBarDropdown: FC<
   }>
 > = ({ children, id, title, drop = 'end' }) => {
   const { menuId, selected, setSelected } = useNestableDropdown()
+  const isPhone = usePhoneLayout()
   const closeTimerRef = useRef<number | null>(null)
 
   const clearCloseTimer = useCallback(() => {
@@ -198,16 +234,27 @@ export const NestedMenuBarDropdown: FC<
         >
           {title}
         </OLDropdownToggle>
-        {active && (
-          <NestableDropdownMenu
-            renderOnMount
-            id={`${menuId}-${id}`}
-            className="nested-menu-bar-menu"
-            popperConfig={NESTED_MENU_POPPER_CONFIG[drop]}
-          >
-            {children}
-          </NestableDropdownMenu>
-        )}
+        {active &&
+          (isPhone ? (
+            <ul
+              role="menu"
+              aria-labelledby={`${menuId}-${id}`}
+              className="dropdown-menu show nested-menu-bar-menu nested-menu-bar-menu-inline"
+            >
+              <NestableDropdownContextProvider id={`${menuId}-${id}`}>
+                {children}
+              </NestableDropdownContextProvider>
+            </ul>
+          ) : (
+            <NestableDropdownMenu
+              renderOnMount
+              id={`${menuId}-${id}`}
+              className="nested-menu-bar-menu"
+              popperConfig={NESTED_MENU_POPPER_CONFIG[drop]}
+            >
+              {children}
+            </NestableDropdownMenu>
+          ))}
       </OLDropdown>
     </li>
   )

@@ -24,3 +24,36 @@
     overflow-wrap: anywhere;
   }
 }
+
+@include phone-layout {
+  .dropdown-menu.menu-bar-dropdown-menu {
+    max-width: calc(100vw - 2 * var(--spacing-04));
+    overflow-y: auto;
+    overflow-x: hidden;
+
+    .dropdown-item {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .dropdown-menu.nested-menu-bar-menu-inline {
+    position: static;
+    inset: auto;
+    transform: none;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    max-height: none;
+    overflow: visible;
+    box-shadow: none;
+    border: 0;
+    margin: 0;
+    padding: 0 0 var(--spacing-01) var(--spacing-04);
+    background-color: transparent;
+  }
+
+  .nested-dropdown-toggle.nested-dropdown-toggle-shown > .material-symbols {
+    transform: rotate(90deg);
+  }
+}
