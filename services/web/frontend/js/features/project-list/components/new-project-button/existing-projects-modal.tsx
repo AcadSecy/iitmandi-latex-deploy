@@ -35,9 +35,12 @@ function ExistingProjectsModal({
 }: ExistingProjectsModalProps) {
   const { t } = useTranslation()
   const themed = useFeatureFlag('themed-modals')
-  const { data, isError, runAsync } = useAsync<GetProjectsResponseBody>()
+  const { data, isError, isLoading, runAsync } =
+    useAsync<GetProjectsResponseBody>()
   // The projects to import although they exist
   const [again, setAgain] = useState<ReadonlySet<ProjectZip>>(new Set())
+  // Keeps the modal mounted while retrying so focus stays on "Try again"
+  const [retrying, setRetrying] = useState(false)
 
   // Asks the server: the list on the page is as old as the page
   const load = useCallback(() => {
@@ -45,6 +48,12 @@ function ExistingProjectsModal({
       debugConsole.error
     )
   }, [runAsync])
+
+  const retry = () => {
+    if (isLoading) return
+    setRetrying(true)
+    load()
+  }
 
   useEffect(load, [load])
 
@@ -55,7 +64,7 @@ function ExistingProjectsModal({
     if (noneExist) onChoose(zips)
   }, [noneExist, onChoose, zips])
 
-  if (!isError && (!existing || noneExist)) {
+  if ((!isError && !retrying && !existing) || noneExist) {
     return <FullSizeLoadingSpinner delay={500} />
   }
 
@@ -104,17 +113,26 @@ function ExistingProjectsModal({
                 const project = existing[index]
                 return project ? (
                   // Two projects can have the same name
-                  <li key={index} className="d-flex gap-2">
+                  <li
+                    key={index}
+                    className="d-flex flex-wrap align-items-baseline gap-2"
+                  >
                     <OLFormCheckbox
                       id={`skip-existing-project-${index}`}
-                      label={<span translate="no">{zip.name}</span>}
+                      className="form-checkbox mw-100"
+                      style={{ minWidth: 0 }}
+                      label={
+                        <span className="text-break" translate="no">
+                          {zip.name}
+                        </span>
+                      }
                       checked={!again.has(zip)}
                       onChange={event =>
                         setSkipped([zip], event.target.checked)
                       }
                     />
                     <a
-                      className="small"
+                      className="small flex-shrink-0"
                       href={`/project/${project.id}`}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -154,7 +172,7 @@ function ExistingProjectsModal({
             {t('import')}
           </OLButton>
         ) : (
-          <OLButton variant="primary" onClick={load}>
+          <OLButton variant="primary" onClick={retry} aria-busy={isLoading}>
             {t('reconnect')}
           </OLButton>
         )}

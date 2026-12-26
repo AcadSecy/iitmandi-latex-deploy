@@ -283,6 +283,7 @@ describe('importing a .zip file of several projects', function () {
       name,
       archived: false,
       trashed: false,
+      accessLevel: 'owner' as const,
     })
     const skipBox = (name: string) =>
       screen.getByRole<HTMLInputElement>('checkbox', { name })
@@ -375,11 +376,40 @@ describe('importing a .zip file of several projects', function () {
       )
       expect(names).to.have.length(0)
 
+      let finishRetry!: (value: { totalSize: number; projects: [] }) => void
       fetchMock.modifyRoute('projects', {
-        response: { totalSize: 0, projects: [] },
+        response: () =>
+          new Promise(resolve => {
+            finishRetry = resolve
+          }),
       })
-      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      const modal = document.getElementById('existing-projects-modal')
+      const retryButton = screen.getByRole('button', { name: 'Try again' })
+      retryButton.focus()
+      fireEvent.click(retryButton)
+      expect(document.getElementById('existing-projects-modal')).to.equal(modal)
+      expect(document.activeElement).to.equal(retryButton)
+
+      finishRetry({ totalSize: 0, projects: [] })
       await screen.findByText('Created 1 of 1 projects.')
+    })
+
+    it('wraps long project names without shrinking the open link', async function () {
+      const longName = 'VeryLongProjectNameWithoutSpaces'.repeat(4)
+      existingProjects = [existingProject('id-long', longName)]
+      await chooseFile(await downloadOf(longName))
+
+      const checkbox = await screen.findByRole('checkbox', { name: longName })
+      const item = checkbox.closest('li')!
+      const link = screen.getByRole('link', {
+        name: `Open Project: ${longName}`,
+      })
+      const checkWrapper = checkbox.closest('.form-checkbox') as HTMLElement
+      expect(item.className).to.include('flex-wrap')
+      expect(checkWrapper.style.minWidth).to.equal('0')
+      expect(checkWrapper.className).to.include('mw-100')
+      expect(item.querySelector('.text-break')?.textContent).to.equal(longName)
+      expect(link.className).to.include('flex-shrink-0')
     })
   })
 

@@ -177,7 +177,14 @@ describe('project zips', function () {
       headerOffset: 0,
     })
     const project = (name: string, state = {}) =>
-      ({ id: name, name, archived: false, trashed: false, ...state }) as Project
+      ({
+        id: name,
+        name,
+        archived: false,
+        trashed: false,
+        accessLevel: 'owner',
+        ...state,
+      }) as Project
     const found = (names: string[], projects: Project[]) =>
       findExistingProjects(names.map(zip), projects).map(match => !!match)
 
@@ -202,18 +209,113 @@ describe('project zips', function () {
       ).to.deep.equal([true, false])
     })
 
+    it('matches only projects owned by the user', function () {
+      expect(
+        found(
+          ['Owned', 'SharedRW', 'SharedRO', 'SharedRAW', 'Review', 'Missing'],
+          [
+            project('Owned', { accessLevel: 'owner' }),
+            project('SharedRW', { accessLevel: 'readWrite' }),
+            project('SharedRO', { accessLevel: 'readOnly' }),
+            project('SharedRAW', { accessLevel: 'readAndWrite' }),
+            project('Review', { accessLevel: 'review' }),
+            project('Missing', { accessLevel: undefined }),
+          ]
+        )
+      ).to.deep.equal([true, false, false, false, false, false])
+    })
+
+    it('keeps the newest project when several owned projects share a name', function () {
+      const older = project('Thesis', {
+        id: 'old',
+        lastUpdated: '2026-01-01T00:00:00.000Z',
+      })
+      const newer = project('Thesis', {
+        id: 'new',
+        lastUpdated: '2026-02-01T00:00:00.000Z',
+      })
+      expect(findExistingProjects([zip('Thesis')], [newer, older])[0]?.id).to.equal(
+        'new'
+      )
+      expect(findExistingProjects([zip('Thesis')], [older, newer])[0]?.id).to.equal(
+        'new'
+      )
+      const invalid = project('Thesis', { id: 'bad', lastUpdated: 'nope' })
+      const missing = project('Thesis', { id: 'none', lastUpdated: undefined })
+      expect(
+        findExistingProjects([zip('Thesis')], [invalid, missing, older, newer])[0]
+          ?.id
+      ).to.equal('new')
+      let seed = 1337
+      const next = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0
+        return seed / 0x100000000
+      }
+      for (let trial = 0; trial < 30; trial++) {
+        const items = Array.from({ length: 12 }, (_, i) =>
+          project('Thesis', {
+            id: `p-${i}`,
+            lastUpdated: new Date(Date.UTC(2026, 0, 1 + i)).toISOString(),
+            accessLevel: i === 11 ? 'readWrite' : 'owner',
+            trashed: i === 10,
+          })
+        )
+        for (let i = items.length - 1; i > 0; i--) {
+          const j = Math.floor(next() * (i + 1))
+          ;[items[i], items[j]] = [items[j], items[i]]
+        }
+        expect(findExistingProjects([zip('Thesis')], items)[0]?.id).to.equal(
+          'p-9'
+        )
+      }
+    })
+
     it('compares names as the app stores them', function () {
       expect(
         found(
-          [' Lab report ', 'Re\u0301sume\u0301', 'शोध\u200b', 'x'.repeat(160)],
+          [
+            ' Lab report ',
+            'Re\u0301sume\u0301',
+            'शोध\u200b',
+            'x'.repeat(160),
+            '',
+            '   \u200b  ',
+            '\t\r\n\u200c\u200d\u2060\ufeff'.repeat(50),
+            'क्\u200dषेत्र',
+            'क्\u200cषेत्र',
+            'می\u200cروم',
+            '👨\u200d👩\u200d👧',
+            'a\u200cb',
+            'a'.repeat(149) + ' \u200b b',
+          ],
           [
             project('Lab report'),
             project('R\u00e9sum\u00e9'),
             project('शोध'),
             project('x'.repeat(150)),
+            project('Untitled'),
+            project('क्षेत्र'),
+            project('میروم'),
+            project('👨👩👧'),
+            project('ab'),
+            project('a'.repeat(149)),
           ]
         )
-      ).to.deep.equal([true, true, true, true])
+      ).to.deep.equal([
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+      ])
     })
   })
 })
