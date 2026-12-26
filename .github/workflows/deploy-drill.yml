@@ -1,0 +1,496 @@
+name: Deploy drill
+
+# Rehearses deploy/server/deploy.py against two real released images on this
+# runner: installs `from` with its own script, upgrades to `to` with the
+# branch's script, repeats it as a no-op, sets --fewer-than and --hold, cuts
+# updates off with SIGKILL at three moments and recovers, then forces a failed
+# container start and verifies rollback to `to`.
+#
+# Disk space: two server images of about 11 GB each, one or two compile base
+# images (about 7 GB each if `from` and `to` use different base digests),
+# MongoDB/Redis/glauth (about 1 GB), and deploy.py's own 15 GiB free-space
+# floor on /srv/iitmandi-latex. Shared layers lower the real total, so the
+# cleanup step frees unused SDKs first and warns below 40 GiB free on /.
+#
+# Started by hand only. All checks in deploy.py stay on; every explicit
+# install uses --commit with a full 40-character SHA.
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: "Older released commit to install first (40 characters)"
+        type: string
+        required: true
+      to:
+        description: "Newer released commit to upgrade to (40 characters); empty: the newest one on staging"
+        type: string
+        default: ""
+
+concurrency:
+  group: deploy-drill-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  FROM: ${{ inputs.from }}
+  TO: ${{ inputs.to }}
+  LATEX_URL: http://127.0.0.1:8080
+
+jobs:
+  drill:
+    name: Update and recovery drill
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            deploy
+
+      - name: Check branch script and inputs
+        run: |
+          python3 -m py_compile deploy/server/deploy.py
+          python3 deploy/server/deploy.py --help > /dev/null
+          REPO=$(python3 -c 'import sys; sys.path.insert(0, "deploy/server"); import deploy; print(deploy.REPO)')
+          IMAGE=$(python3 -c 'import sys; sys.path.insert(0, "deploy/server"); import deploy; print(deploy.IMAGE)')
+          ACCOUNT=$(sed -n 's/^User=//p' deploy/server/iitmandi-latex-deploy.service)
+          [ -n "$ACCOUNT" ]
+          echo "::add-mask::$ACCOUNT"
+          if [ -z "$TO" ]; then
+            TO=$(git ls-remote "$REPO" refs/heads/staging | cut -f1)
+          fi
+          # Match only ASCII hex digits, not locale collation digits such as Devanagari.
+          export LC_ALL=C
+          [[ "$FROM" =~ ^[0-9a-f]{40}$ ]] || { echo "from must be a 40-character lowercase commit SHA" >&2; exit 1; }
+          [[ "$TO" =~ ^[0-9a-f]{40}$ ]] || { echo "to must be a 40-character lowercase commit SHA" >&2; exit 1; }
+          [ "$FROM" != "$TO" ] || { echo "from and to must be different commits" >&2; exit 1; }
+          {
+            echo "REPO=$REPO"
+            echo "IMAGE=$IMAGE"
+            echo "ACCOUNT=$ACCOUNT"
+            echo "TO=$TO"
+            echo "R=/srv/iitmandi-latex"
+          } >> "$GITHUB_ENV"
+          echo "from $FROM to $TO"
+
+      - name: Free disk space and check the runner
+        run: |
+          # Two ~11 GB versions plus 1-2 ~7 GB compile base images, support
+          # images (~1 GB), and deploy.py's 15 GiB floor on /srv/iitmandi-latex
+          # can need 40 GiB or more when layers are not shared.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          sudo apt-get clean
+          docker image prune -af > /dev/null
+          uname -r
+          free -h
+          df -h / /mnt
+          docker version --format 'docker server: {{.Server.Version}}'
+          docker compose version
+          docker info -f 'storage: {{.Driver}} {{json .DriverStatus}}'
+          avail_kib=$(df --output=avail / | tail -n 1 | tr -d ' ')
+          if [ "$avail_kib" -lt $((40 * 1024 * 1024)) ]; then
+            echo "::warning::Only $((avail_kib / 1024 / 1024)) GiB free on /; two 11 GB versions, base image(s) and deploy.py's 15 GiB floor may need 40 GiB or more unless layers are shared."
+          fi
+
+      - name: Set up host, registry login, settings and helpers
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          id "$ACCOUNT" > /dev/null 2>&1 || sudo useradd --create-home --shell /bin/bash --groups docker "$ACCOUNT"
+          sudo install -d -o "$ACCOUNT" -g "$ACCOUNT" "$R" "$R/data" "$R/deploy" "$R/backups"
+          sudo install -d -o "$ACCOUNT" -g "$ACCOUNT" -m 700 "$R/compose"
+          sudo install -d -o "$USER" -m 755 /work /work/evidence /work/from-compose /work/to-compose
+          sudo install -d -o "$ACCOUNT" -g "$ACCOUNT" -m 700 /work/pid
+          sudo install -d -o "$USER" -m 700 /work/secrets
+
+          printf '%s' "$GH_TOKEN" | sudo -u "$ACCOUNT" -H docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          sudo -u "$ACCOUNT" -H docker manifest inspect "$IMAGE:$FROM" > /dev/null
+          sudo -u "$ACCOUNT" -H docker manifest inspect "$IMAGE:$TO" > /dev/null
+
+          # Fetch the two released commits so we can use from's own script and
+          # compare every managed file and deployed script after each step.
+          git init -q /work/repo
+          git -C /work/repo fetch --depth=1 "$REPO" "$FROM"
+          git -C /work/repo fetch --depth=1 "$REPO" "$TO"
+          for pair in "from:$FROM" "to:$TO"; do
+            tag=${pair%%:*}
+            sha=${pair#*:}
+            git -C /work/repo show "$sha:deploy/server/deploy.py" > "/work/${tag}-deploy.py"
+            for name in docker-compose.yml server.env mongodb-init-replica-set.js; do
+              git -C /work/repo show "$sha:deploy/server/$name" > "/work/${tag}-compose/$name"
+            done
+            if git -C /work/repo cat-file -e "$sha:deploy/server/git-access.yml" 2> /dev/null; then
+              git -C /work/repo show "$sha:deploy/server/git-access.yml" > "/work/${tag}-compose/git-access.yml"
+            fi
+          done
+          cp deploy/server/deploy.py /work/new-deploy.py
+          chmod 644 /work/new-deploy.py /work/from-deploy.py /work/to-deploy.py /work/from-compose/* /work/to-compose/*
+
+          # Made-up settings matching host-drill's old-host.sh and pi-image.yml.
+          # LATEX_APP_CPUS matches the runner; Docker rejects a limit above nproc.
+          work=$(mktemp -d)
+          cp /work/from-compose/* "$work/"
+          cp deploy/server/operations/capacity.override.yml "$work/docker-compose.override.yml"
+          printf 'OVERLEAF_INVITE_TOKEN_SECRET=%s\nOVERLEAF_SESSION_SECRET=%s\n' \
+            "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > "$work/secrets.env"
+          ldap_work=$(mktemp -d)
+          cp deploy/pi/ldap-users.sh "$ldap_work/"
+          PASSWORDS_FILE=/work/secrets/ldap-users.txt EXTRA_USERS=b00002 bash "$ldap_work/ldap-users.sh" b00001 > /dev/null
+          mv "$ldap_work/ldap.cfg" "$ldap_work/ldap.env" "$work/"
+          rm -rf "$ldap_work"
+          printf 'OVERLEAF_SITE_URL=%s\n' "$LATEX_URL" > "$work/site-url.env"
+          printf 'LATEX_IMAGE=%s:%s\nLATEX_DATA=%s/data\nLATEX_PORT=8080\nLATEX_APP_CPUS=%s\n' \
+            "$IMAGE" "$FROM" "$R" "$(nproc)" > "$work/.env"
+          chmod 600 "$work"/* "$work/.env"
+          chmod 644 "$work/mongodb-init-replica-set.js" "$work/ldap.cfg"
+          for file in "$work"/* "$work/.env"; do
+            sudo install -o "$ACCOUNT" -g "$ACCOUNT" -m "$(stat -c '%a' "$file")" "$file" "$R/compose/$(basename "$file")"
+          done
+          rm -rf "$work"
+          sudo sha256sum "$R/compose/secrets.env" "$R/compose/ldap.env" "$R/compose/ldap.cfg" \
+            "$R/compose/site-url.env" "$R/compose/docker-compose.override.yml" \
+            | sudo tee /work/private-hashes.txt > /dev/null
+          sudo chmod 600 /work/private-hashes.txt
+          sudo install -o "$ACCOUNT" -g "$ACCOUNT" -m 644 /work/from-deploy.py "$R/deploy.py"
+
+          cat > /work/check-state.sh <<'SH'
+          #!/bin/bash
+          set -euo pipefail
+          sha=$1
+          tag=$2
+          prev=${3:-skip}
+          R=$4
+          IMAGE=$5
+          URL=$6
+          CPUS=$7
+
+          curl -fsS --max-time 10 "$URL/status"
+          echo
+          actual=$(docker inspect -f '{{.Config.Image}} {{.State.Running}}' iitmandi-latex)
+          [ "$actual" = "$IMAGE:$sha true" ]
+          [ ! -e "$R/deploy/attempt.json" ]
+          left=$(find "$R" "$R/deploy" "$R/compose" -maxdepth 1 \( -name '.*-*' -o -name 'source-*' \) -print -quit)
+          [ -z "$left" ] || { echo "leftover temp file: $left" >&2; exit 1; }
+          [ "$(cat "$R/deploy/deployed-commit")" = "$sha" ]
+          python3 - "$R" "$IMAGE" "$sha" "$prev" "$CPUS" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+
+          root, image, sha, prev, cpus = sys.argv[1:6]
+          last = json.loads((Path(root) / "deploy/last-success.json").read_text(encoding="utf-8"))
+          assert last["commit"] == sha, last
+          assert last["image"] == f"{image}:{sha}", last
+          assert Path(last["config_backup"]).is_dir(), last
+          if prev != "skip":
+              assert last["previous_image"] == f"{image}:{prev}", last
+          settings = dict(
+              line.split("=", 1)
+              for line in (Path(root) / "compose/.env").read_text(encoding="utf-8").splitlines()
+              if line and not line.startswith("#") and "=" in line
+          )
+          assert settings["LATEX_IMAGE"] == f"{image}:{sha}", settings
+          assert settings["LATEX_PORT"] == "8080", settings
+          assert settings["LATEX_DATA"] == f"{root}/data", settings
+          assert settings["LATEX_APP_CPUS"] == cpus, settings
+          PY
+          [ "$(stat -c '%a' "$R/compose/.env")" = 600 ]
+          [ "$(stat -c '%a' "$R/compose/mongodb-init-replica-set.js")" = 644 ]
+          [ "$(stat -c '%a' "$R/compose/ldap.cfg")" = 644 ]
+          for name in docker-compose.yml server.env mongodb-init-replica-set.js; do
+            cmp "$R/compose/$name" "/work/${tag}-compose/$name"
+          done
+          if [ -f "/work/${tag}-compose/git-access.yml" ]; then
+            cmp "$R/compose/git-access.yml" "/work/${tag}-compose/git-access.yml"
+          else
+            [ ! -e "$R/compose/git-access.yml" ]
+          fi
+          sha256sum -c --quiet /work/private-hashes.txt
+          cmp "$R/deploy.py" "/work/${tag}-deploy.py"
+          compile_name=$(sed -n 's/^TEX_LIVE_DOCKER_IMAGE=//p' "$R/compose/server.env" | tail -n 1)
+          [ -n "$compile_name" ]
+          expected_base=$(docker image inspect -f '{{index .Config.Labels "org.iitmandi.compile-image"}}' "$IMAGE:$sha")
+          expected_base_id=$(docker image inspect -f '{{.Id}}' "$expected_base")
+          actual_alias_id=$(docker image inspect -f '{{.Id}}' "$compile_name")
+          [ -n "$expected_base_id" ] && [ "$actual_alias_id" = "$expected_base_id" ]
+          if [ -f /work/settings-hashes.txt ]; then
+            sha256sum -c --quiet /work/settings-hashes.txt
+          fi
+          echo "state ok: $tag ($sha)"
+          SH
+
+          cat > /work/drill-run.py <<'PY'
+          import importlib.util
+          import os
+          from pathlib import Path
+          import re
+          import signal
+          import subprocess
+          import sys
+
+          mode, script, *args = sys.argv[1:]
+          spec = importlib.util.spec_from_file_location("latex_deploy", script)
+          deploy = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(deploy)
+
+          if mode == "after-attempt":
+              orig_replace = os.replace
+              target = deploy.STATE / "attempt.json"
+
+              def replace_and_kill(src, dst):
+                  orig_replace(src, dst)
+                  if Path(dst) == target:
+                      print("drill: SIGKILL right after attempt.json", flush=True)
+                      os.kill(os.getpid(), signal.SIGKILL)
+
+              os.replace = replace_and_kill
+          elif mode == "after-files":
+              orig_sub_run = subprocess.run
+
+              def run_and_kill(cmd, *a, **kw):
+                  if list(cmd[:3]) == ["docker", "compose", "up"]:
+                      print("drill: SIGKILL right before docker compose up", flush=True)
+                      os.kill(os.getpid(), signal.SIGKILL)
+                  return orig_sub_run(cmd, *a, **kw)
+
+              subprocess.run = run_and_kill
+          elif mode == "bad-start":
+              orig_replace = os.replace
+              target = deploy.COMPOSE / "docker-compose.yml"
+              injected = False
+
+              def replace_broken(src, dst):
+                  global injected
+                  if not injected and Path(dst) == target:
+                      text = Path(src).read_text(encoding="utf-8")
+                      marker = "  sharelatex:\n"
+                      if text.count(marker) != 1:
+                          raise RuntimeError("drill: unexpected docker-compose.yml layout")
+                      if re.search(r"^\s+entrypoint:", text, re.M):
+                          raise RuntimeError("drill: docker-compose.yml already sets entrypoint")
+                      if not re.search(r"^\s+restart:\s*unless-stopped\s*$", text, re.M):
+                          raise RuntimeError("drill: docker-compose.yml lacks restart: unless-stopped")
+                      text = text.replace(
+                          marker,
+                          marker
+                          + '    entrypoint: ["/bin/sh", "-c", "echo deploy-drill forced failure >&2; sleep 2; exit 1"]\n',
+                          1,
+                      )
+                      Path(src).write_text(text, encoding="utf-8")
+                      injected = True
+                      print("drill: injected failing entrypoint once into docker-compose.yml", flush=True)
+                  orig_replace(src, dst)
+
+              os.replace = replace_broken
+          else:
+              raise SystemExit(f"unknown drill mode: {mode}")
+
+          if len(args) != 2 or args[0] != "--commit":
+              raise SystemExit("drill: expected --commit SHA")
+          deploy.deploy(commit=args[1])
+          PY
+          chmod 644 /work/check-state.sh /work/drill-run.py
+          echo "DRILL_READY=true" >> "$GITHUB_ENV"
+
+      - name: Install from with its own script
+        run: |
+          sudo -u "$ACCOUNT" -H bash -c 'umask 077; export PYTHONUNBUFFERED=1; exec python3 "$1" --commit "$2"' _ "$R/deploy.py" "$FROM" \
+            2>&1 | tee /work/evidence/install-from.txt
+          sudo bash /work/check-state.sh "$FROM" from skip "$R" "$IMAGE" "$LATEX_URL" "$(nproc)" \
+            | tee -a /work/evidence/install-from.txt
+          df -h / /mnt | tee /work/evidence/disk-after-from.txt
+          docker system df | tee -a /work/evidence/disk-after-from.txt
+
+      - name: Upgrade to the newer version with the new script
+        run: |
+          sudo -u "$ACCOUNT" -H bash -c 'umask 077; export PYTHONUNBUFFERED=1; exec python3 /work/new-deploy.py --commit "$1"' _ "$TO" \
+            2>&1 | tee /work/evidence/upgrade-to.txt
+          sudo bash /work/check-state.sh "$TO" to "$FROM" "$R" "$IMAGE" "$LATEX_URL" "$(nproc)" \
+            | tee -a /work/evidence/upgrade-to.txt
+          df -h / /mnt | tee /work/evidence/disk-after-to.txt
+          docker system df | tee -a /work/evidence/disk-after-to.txt
+
+      - name: Run the new script again and check it changes nothing
+        run: |
+          before_container=$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' iitmandi-latex)
+          before_ls=$(sudo ls -1 "$R/deploy" | sort)
+          before_stat=$(sudo stat -c '%Y %s' "$R/deploy/last-success.json")
+          before_hashes=$(sudo sha256sum "$R/deploy/last-success.json" "$R/deploy/deployed-commit" "$R/compose/.env" "$R/deploy.py")
+          sudo -u "$ACCOUNT" -H bash -c 'umask 077; export PYTHONUNBUFFERED=1; exec python3 /work/new-deploy.py --commit "$1"' _ "$TO" \
+            2>&1 | tee /work/evidence/noop.txt
+          grep -q "already running $TO" /work/evidence/noop.txt
+          [ "$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' iitmandi-latex)" = "$before_container" ]
+          [ "$(sudo ls -1 "$R/deploy" | sort)" = "$before_ls" ]
+          [ "$(sudo stat -c '%Y %s' "$R/deploy/last-success.json")" = "$before_stat" ]
+          [ "$(sudo sha256sum "$R/deploy/last-success.json" "$R/deploy/deployed-commit" "$R/compose/.env" "$R/deploy.py")" = "$before_hashes" ]
+          sudo bash /work/check-state.sh "$TO" to "$FROM" "$R" "$IMAGE" "$LATEX_URL" "$(nproc)" \
+            | tee -a /work/evidence/noop.txt
+
+      - name: Set --fewer-than and --hold
+        run: |
+          sudo -u "$ACCOUNT" -H bash -c 'umask 077; export PYTHONUNBUFFERED=1; exec python3 /work/new-deploy.py --fewer-than 3' \
+            | tee /work/evidence/settings.txt
+          sudo -u "$ACCOUNT" -H bash -c 'umask 077; export PYTHONUNBUFFERED=1; exec python3 /work/new-deploy.py --hold "deploy drill"' \
+            | tee -a /work/evidence/settings.txt
+          [ "$(sudo cat "$R/deploy/fewer-than")" = 3 ]
+          sudo grep -q 'deploy drill$' "$R/deploy/hold"
+          sudo sha256sum "$R/deploy/fewer-than" "$R/deploy/hold" | sudo tee /work/settings-hashes.txt > /dev/null
+          sudo chmod 600 /work/settings-hashes.txt
+          sudo -u "$ACCOUNT" -H bash -c 'umask 077; export PYTHONUNBUFFERED=1; exec python3 /work/new-deploy.py' \
+            2>&1 | tee -a /work/evidence/settings.txt
+          grep -q 'held, staging is not followed:' /work/evidence/settings.txt
+          sudo bash /work/check-state.sh "$TO" to "$FROM" "$R" "$IMAGE" "$LATEX_URL" "$(nproc)" \
+            | tee -a /work/evidence/settings.txt
+
+      - name: Cut off right after attempt.json is written
+        run: |
+          rc=0
+          sudo -u "$ACCOUNT" -H bash -c 'umask 077; export PYTHONUNBUFFERED=1; exec python3 /work/drill-run.py after-attempt /work/new-deploy.py --commit "$1"' _ "$FROM" \
+            > /work/evidence/cut-1.txt 2>&1 || rc=$?
+          cat /work/evidence/cut-1.txt
+          echo "exit code: $rc" | tee -a /work/evidence/cut-1.txt
+          [ "$rc" -eq 137 ]
+          [ "$(sudo jq -r .commit "$R/deploy/attempt.json")" = "$FROM" ]
+          [ "$(sudo cat "$R/deploy/deployed-commit")" = "$TO" ]
+          [ "$(sudo sed -n 's/^LATEX_IMAGE=//p' "$R/compose/.env")" = "$IMAGE:$TO" ]
+          [ "$(docker inspect -f '{{.Config.Image}}' iitmandi-latex)" = "$IMAGE:$TO" ]
+          sudo -u "$ACCOUNT" -H bash -c 'umask 077; export PYTHONUNBUFFERED=1; exec python3 /work/new-deploy.py --commit "$1"' _ "$FROM" \
+            2>&1 | tee /work/evidence/recover-1.txt
+          grep -q 'the last deployment was cut off' /work/evidence/recover-1.txt
+          sudo bash /work/check-state.sh "$FROM" from "$TO" "$R" "$IMAGE" "$LATEX_URL" "$(nproc)" \
+            | tee -a /work/evidence/recover-1.txt
+
+      - name: Cut off after the files are copied
+        run: |
+          rc=0
+          sudo -u "$ACCOUNT" -H bash -c 'umask 077; export PYTHONUNBUFFERED=1; exec python3 /work/drill-run.py after-files /work/new-deploy.py --commit "$1"' _ "$TO" \
+            > /work/evidence/cut-2.txt 2>&1 || rc=$?
+          cat /work/evidence/cut-2.txt
+          echo "exit code: $rc" | tee -a /work/evidence/cut-2.txt
+          [ "$rc" -eq 137 ]
+          [ "$(sudo jq -r .commit "$R/deploy/attempt.json")" = "$TO" ]
+          [ "$(sudo cat "$R/deploy/deployed-commit")" = "$FROM" ]
+          [ "$(sudo sed -n 's/^LATEX_IMAGE=//p' "$R/compose/.env")" = "$IMAGE:$TO" ]
+          sudo cmp -s "$R/compose/docker-compose.yml" /work/to-compose/docker-compose.yml
+          [ "$(docker inspect -f '{{.Config.Image}}' iitmandi-latex)" = "$IMAGE:$FROM" ]
+          sudo -u "$ACCOUNT" -H bash -c 'umask 077; export PYTHONUNBUFFERED=1; exec python3 /work/new-deploy.py --commit "$1"' _ "$TO" \
+            2>&1 | tee /work/evidence/recover-2.txt
+          grep -q 'the last deployment was cut off' /work/evidence/recover-2.txt
+          sudo bash /work/check-state.sh "$TO" to "$FROM" "$R" "$IMAGE" "$LATEX_URL" "$(nproc)" \
+            | tee -a /work/evidence/recover-2.txt
+
+      - name: Cut off while the new container starts, then recover while held
+        run: |
+          sudo rm -f /work/pid/deploy.pid
+          sudo -u "$ACCOUNT" -H bash -c 'umask 077; export PYTHONUNBUFFERED=1; echo $$ > /work/pid/deploy.pid; exec python3 /work/new-deploy.py --commit "$1"' _ "$FROM" \
+            > /work/evidence/cut-3.txt 2>&1 &
+          sudopid=$!
+          killed=false
+          for _ in $(seq 1 3000); do
+            if ! sudo kill -0 "$sudopid" 2> /dev/null; then
+              cat /work/evidence/cut-3.txt
+              echo "deploy exited before the new container was killed" >&2
+              exit 1
+            fi
+            state=$(docker inspect -f '{{.Config.Image}} {{.State.Running}}' iitmandi-latex 2> /dev/null) || state=
+            if [ "$state" = "$IMAGE:$FROM true" ] && sudo test -f "$R/deploy/attempt.json"; then
+              pypid=$(sudo cat /work/pid/deploy.pid 2> /dev/null) || pypid=
+              if [ -n "$pypid" ]; then
+                sudo kill -9 "$pypid"
+                killed=true
+                break
+              fi
+            fi
+            sleep 0.2
+          done
+          wait "$sudopid" || true
+          [ "$killed" = true ]
+          for _ in $(seq 1 60); do
+            pgrep -u "$ACCOUNT" -f 'docker[ -]compose' > /dev/null || break
+            sleep 0.5
+          done
+          cat /work/evidence/cut-3.txt
+          if curl -fsS --max-time 2 "$LATEX_URL/status" > /dev/null 2>&1; then
+            echo "note: /status already answered before recovery" | tee -a /work/evidence/cut-3.txt
+          else
+            echo "cut before /status answered" | tee -a /work/evidence/cut-3.txt
+          fi
+          [ "$(sudo jq -r .commit "$R/deploy/attempt.json")" = "$FROM" ]
+          [ "$(sudo cat "$R/deploy/deployed-commit")" = "$TO" ]
+          [ "$(docker inspect -f '{{.Config.Image}}' iitmandi-latex)" = "$IMAGE:$FROM" ]
+          # Recover through the held path with no --commit so undo_cut_off_attempt
+          # restores `to` and restarts its container without following staging.
+          sudo -u "$ACCOUNT" -H bash -c 'umask 077; export PYTHONUNBUFFERED=1; exec python3 /work/new-deploy.py' \
+            2>&1 | tee /work/evidence/recover-3.txt
+          grep -q 'held, staging is not followed:' /work/evidence/recover-3.txt
+          grep -q 'the last deployment was cut off' /work/evidence/recover-3.txt
+          sudo bash /work/check-state.sh "$TO" to "$FROM" "$R" "$IMAGE" "$LATEX_URL" "$(nproc)" \
+            | tee -a /work/evidence/recover-3.txt
+
+      - name: Make a version fail its start and check rollback
+        run: |
+          # Inject a failing entrypoint once into the candidate compose file so
+          # deploy.py runs compose config, starts the container, hits crash-loop
+          # detection in ~3 minutes, and rolls back to `to`.
+          rc=0
+          sudo -u "$ACCOUNT" -H bash -c 'umask 077; export PYTHONUNBUFFERED=1; exec python3 /work/drill-run.py bad-start /work/new-deploy.py --commit "$1"' _ "$FROM" \
+            > /work/evidence/bad-start.txt 2>&1 || rc=$?
+          cat /work/evidence/bad-start.txt
+          echo "exit code: $rc" | tee -a /work/evidence/bad-start.txt
+          [ "$rc" -ne 0 ]
+          grep -q 'app keeps restarting' /work/evidence/bad-start.txt
+          grep -q 'deployment failed; restoring previous configuration and image' /work/evidence/bad-start.txt
+          sudo bash /work/check-state.sh "$TO" to "$FROM" "$R" "$IMAGE" "$LATEX_URL" "$(nproc)" \
+            | tee -a /work/evidence/bad-start.txt
+
+      - name: Result
+        if: always() && env.ACCOUNT
+        run: |
+          sudo rm -f "/home/$ACCOUNT/.docker/config.json"
+          [ -d /work/evidence ] || exit 0
+          find /work/evidence -type f -exec sed -i "s/$ACCOUNT/DEPLOY-USER/g" {} +
+          part() { if [ -s "/work/evidence/$2" ]; then printf '\n### %s\n\n```\n' "$1"; tail -n 40 "/work/evidence/$2"; printf '```\n'; fi; }
+          {
+            echo "## Deploy drill: $FROM to $TO"
+            part "Disk after installing from" disk-after-from.txt
+            part "Disk after upgrading to to" disk-after-to.txt
+            part "Install from with its own script" install-from.txt
+            part "Upgrade to to with the new script" upgrade-to.txt
+            part "No-op second run" noop.txt
+            part "--fewer-than and --hold" settings.txt
+            part "Recovery after cut right after attempt.json" recover-1.txt
+            part "Recovery after cut after files copied" recover-2.txt
+            part "Recovery after cut while new container starts" recover-3.txt
+            part "Rollback after failed start" bad-start.txt
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Container logs
+        if: failure() && env.DRILL_READY
+        run: |
+          docker ps -a
+          sudo ls -la "$R/deploy" "$R/compose" || true
+          for file in attempt.json deployed-commit last-success.json; do
+            if sudo test -f "$R/deploy/$file"; then
+              echo "== $file"
+              sudo head -n 50 "$R/deploy/$file"
+            fi
+          done
+          for c in iitmandi-latex iitmandi-latex-mongo iitmandi-latex-redis iitmandi-latex-ldap; do
+            echo "== $c"
+            docker logs --tail 60 "$c" 2>&1 || true
+          done
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && env.DRILL_READY
+        with:
+          name: deploy-drill
+          path: /work/evidence
+          retention-days: 30

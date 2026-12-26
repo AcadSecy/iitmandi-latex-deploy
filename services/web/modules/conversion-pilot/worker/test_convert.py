@@ -633,6 +633,250 @@ class OcrBold(unittest.TestCase):
         self.assertFalse(ocr.is_bold(words, 0.0))
         self.assertTrue(ocr.is_bold(words, 0.02))
 
+    @unittest.skipUnless(HAS_OCR_UNIT, 'NumPy or pdfminer is not installed')
+    def test_hindi_lines_with_punctuation_are_not_doubtful(self):
+        def make_line(text):
+            words = []
+            for tok in text.split():
+                word = ocr.Word()
+                word.text, word.confidence = tok, 95.0
+                word.x0, word.y0, word.x1, word.y1 = 0, 0, 50, 14
+                word.line = (1, 1, 1)
+                words.append(word)
+            return words
+
+        self.assertFalse(ocr.is_doubtful(make_line('सभी छात्रों को सूचित किया जाता है (पुस्तकालय बंद)।')))
+        self.assertFalse(ocr.is_doubtful(make_line('समय — सोमवार से शुक्रवार')))
+        self.assertTrue(ocr.is_doubtful(make_line('a + b = c')))
+        self.assertTrue(ocr.is_doubtful(make_line('E = mc^2')))
+
+
+class PageRouting(unittest.TestCase):
+    """Checks for page_routing.find_gutter without requiring optional worker packages."""
+
+    @staticmethod
+    def line(x0, y0, x1, y1, text):
+        words = text.split()
+        step = (x1 - x0) / max(1, len(words))
+        return {
+            'box': (x0, y0, x1, y1),
+            'words': [{'text': word, 'box': (x0 + i * step, y0, x0 + (i + 1) * step, y1)} for i, word in enumerate(words)],
+        }
+
+    def test_four_column_table_is_not_split_into_two_columns(self):
+        import page_routing
+        lines = []
+        for row in range(10):
+            y = 100 + row * 20
+            lines += [
+                self.line(54, y, 80, y + 10, str(row + 1)),
+                self.line(100, y, 220, y + 10, f'Item {row + 1}'),
+                self.line(310, y, 390, y + 10, f'Lab {row % 5 + 1}'),
+                self.line(420, y, 470, y + 10, str((row + 1) * 2)),
+            ]
+        self.assertIsNone(page_routing.find_gutter(lines, 595))
+
+    def test_two_column_short_centred_title_keeps_true_gutter(self):
+        import page_routing
+        lines = [
+            self.line(255, 60, 340, 76, 'A Brief Note'),
+            self.line(278, 84, 317, 96, 'J. Doe'),
+        ]
+        for row in range(8):
+            y = 130 + row * 16
+            lines.append(self.line(50, y, 240, y + 10, f'left word {row} alpha beta gamma'))
+            lines.append(self.line(315, y, 545, y + 10, f'right word {row} delta epsilon zeta'))
+        gutter = page_routing.find_gutter(lines, 595)
+        self.assertIsNotNone(gutter)
+        self.assertGreater(gutter, 255)
+        self.assertLess(gutter, 315)
+
+
+@needs_worker
+class LayoutDetails(unittest.TestCase):
+    """Targeted layout and maths checks that do not require TeX or Tesseract."""
+
+    class Font:
+        def __init__(self, name='Times', kind='text', bold=False, italic=False, whole=False):
+            self.name, self.kind, self.bold, self.italic = name, kind, bold, italic
+            self.mono = self.caps = self.legacy = self.cut = False
+            self.whole, self.table = whole, None
+
+    @classmethod
+    def add_line(cls, page, x, base, text, size=10.0, font=None, center=None):
+        import glyphs
+        font = font or cls.Font()
+        cw, sw = 0.5 * size, 0.28 * size
+        if center is not None:
+            x = center - sum(sw if ch == ' ' else cw for ch in text) / 2
+        if font.whole:
+            for word in text.split(' '):
+                if not word:
+                    x += sw
+                    continue
+                width = len(word) * cw
+                page.glyphs.append(glyphs.Glyph(word, x, base - 0.75 * size, x + width, base + 0.22 * size, base, size, font))
+                x += width + sw
+            return
+        for ch in text:
+            width = sw if ch == ' ' else cw
+            if ch != ' ':
+                page.glyphs.append(glyphs.Glyph(ch, x, base - 0.75 * size, x + width, base + 0.22 * size, base, size, font))
+            x += width
+
+    @staticmethod
+    def build(page, recognised=False):
+        import layout
+        doc = layout.Document()
+        entry = doc.add(page, recognised=recognised)
+        return layout.PageBlocks(doc, entry, 0).build(), entry
+
+    def test_two_column_short_centred_title_and_authors_stay_in_order(self):
+        import glyphs
+        page = glyphs.Page(1, 595, 842, 0)
+        bold, reg = self.Font(bold=True), self.Font()
+        self.add_line(page, 0, 75, 'A Two-Column Study', 16, bold, center=297.5)
+        self.add_line(page, 0, 96, 'A. One    B. Two', 11, reg, center=297.5)
+        for index in range(6):
+            self.add_line(page, 50, 148 + index * 14, f'L{index} northern slope survey line data.', 10, reg)
+            self.add_line(page, 315, 148 + index * 14, f'R{index} southern slope survey line data.', 10, reg)
+        self.add_line(page, 315, 240, '1. Right column first item.', 10, reg)
+        self.add_line(page, 315, 256, '2. Right column second item.', 10, reg)
+        blocks, entry = self.build(page)
+        self.assertEqual(entry['columns'], 2)
+        self.assertEqual(blocks[0]['type'], 'heading')
+        self.assertEqual(blocks[0]['level'], 0)
+        self.assertEqual(words_of(blocks[0]['runs']), 'A Two-Column Study')
+        self.assertEqual(blocks[1]['type'], 'author')
+        self.assertEqual(words_of(blocks[1]['runs']), 'A. One B. Two')
+        self.assertEqual([b['label'] for b in blocks if b['type'] == 'item'], ['1.', '2.'])
+
+    def test_hindi_numbered_list_items_are_not_headings(self):
+        import glyphs
+        for whole, recognised in ((False, False), (True, True)):
+            with self.subTest(recognised=recognised):
+                page = glyphs.Page(1, 595, 842, 0)
+                bold, reg = self.Font(bold=True, whole=whole), self.Font(whole=whole)
+                self.add_line(page, 0, 70, 'सूचना', 14, bold, center=297.5)
+                self.add_line(page, 54, 110, 'सभी छात्रों को सूचित किया जाता है।', 11, reg)
+                self.add_line(page, 54, 140, '१. पहली शर्त का पालन करें।', 11, reg)
+                self.add_line(page, 54, 160, '२. दूसरी शर्त भी आवश्यक है।', 11, reg)
+                self.add_line(page, 54, 190, '1. पुस्तकालय नौ बजे खुलेगा।', 11, reg)
+                self.add_line(page, 54, 210, '2. पठन कक्ष शाम पाँच बजे बंद होगा।', 11, reg)
+                blocks, _ = self.build(page, recognised=recognised)
+                self.assertEqual([b['label'] for b in blocks if b['type'] == 'item'], ['१.', '२.', '1.', '2.'])
+                self.assertEqual([words_of(b['runs']) for b in blocks if b['type'] == 'heading'], ['सूचना'])
+
+    def test_separate_booktabs_tables_stay_apart(self):
+        import glyphs
+        for between in ('Table 3: Second table', 'This prose paragraph sits strictly between the two tables without rules.'):
+            with self.subTest(between=between):
+                page = glyphs.Page(1, 595, 842, 0)
+                bold, reg = self.Font(bold=True), self.Font()
+                self.add_line(page, 54, 70, 'Intro paragraph that spans across the page before the first table.', 10, reg)
+                page.rules += [(54, 90, 450, 90.5), (54, 109, 450, 109.5), (54, 146, 450, 146.5)]
+                self.add_line(page, 60, 104, 'Name', 10, bold)
+                self.add_line(page, 220, 104, 'Score', 10, bold)
+                self.add_line(page, 60, 123, 'Alpha', 10, reg)
+                self.add_line(page, 220, 123, '90', 10, reg)
+                self.add_line(page, 60, 139, 'Beta', 10, reg)
+                self.add_line(page, 220, 139, '80', 10, reg)
+                self.add_line(page, 54, 180, between, 10, reg)
+                page.rules += [(54, 210, 450, 210.5), (54, 229, 450, 229.5), (54, 266, 450, 266.5)]
+                self.add_line(page, 60, 224, 'City', 10, bold)
+                self.add_line(page, 220, 224, 'Rain', 10, bold)
+                self.add_line(page, 60, 243, 'North', 10, reg)
+                self.add_line(page, 220, 243, '100', 10, reg)
+                self.add_line(page, 60, 259, 'South', 10, reg)
+                self.add_line(page, 220, 259, '80', 10, reg)
+                blocks, _ = self.build(page)
+                tables = [b for b in blocks if b['type'] == 'table']
+                self.assertEqual(len(tables), 2)
+                self.assertEqual(len(tables[0]['rows']), 3)
+                self.assertEqual(len(tables[1]['rows']), 3)
+
+        # Single booktabs table with a two-line note row right before bottomrule stays one table
+        page = glyphs.Page(1, 595, 842, 0)
+        bold, reg = self.Font(bold=True), self.Font()
+        page.rules += [(54, 80, 450, 80.5), (54, 100, 450, 100.5), (54, 136, 450, 136.5), (54, 175, 450, 175.5)]
+        self.add_line(page, 60, 94, 'Method', 10, bold)
+        self.add_line(page, 220, 94, 'Error', 10, bold)
+        self.add_line(page, 60, 114, 'First', 10, reg)
+        self.add_line(page, 220, 114, '1.2', 10, reg)
+        self.add_line(page, 60, 128, 'Second', 10, reg)
+        self.add_line(page, 220, 128, '1.4', 10, reg)
+        self.add_line(page, 60, 150, 'Note: all times were measured on a single core using default flags', 10, reg)
+        self.add_line(page, 60, 164, 'and averaged over ten independent runs across all test sets.', 10, reg)
+        blocks, _ = self.build(page)
+        tables = [b for b in blocks if b['type'] == 'table']
+        self.assertEqual(len(tables), 1)
+        self.assertEqual(len(tables[0]['rows']), 5)
+
+        # Table whose data cells start with "Table N" or "Fig. N." stays one table
+        page = glyphs.Page(1, 595, 842, 0)
+        page.rules += [(54, 80, 450, 80.5), (54, 100, 450, 100.5), (54, 130, 450, 130.5), (54, 180, 450, 180.5)]
+        self.add_line(page, 60, 94, 'Reference', 10, bold)
+        self.add_line(page, 260, 94, 'Count', 10, bold)
+        self.add_line(page, 60, 116, 'Table 1:', 10, reg)
+        self.add_line(page, 260, 116, '42', 10, reg)
+        self.add_line(page, 60, 148, 'Fig. 2.', 10, reg)
+        self.add_line(page, 260, 148, '55', 10, reg)
+        self.add_line(page, 60, 166, 'Table 3', 10, reg)
+        self.add_line(page, 260, 166, '61', 10, reg)
+        blocks, _ = self.build(page)
+        tables = [b for b in blocks if b['type'] == 'table']
+        self.assertEqual(len(tables), 1)
+        self.assertEqual(len(tables[0]['rows']), 4)
+
+        # A one-line note overhanging a rule by 2-3 pt stays inside its table
+        page = glyphs.Page(1, 595, 842, 0)
+        page.rules += [(54, 80, 450, 80.5), (54, 100, 450, 100.5), (54, 130, 450, 130.5), (54, 152, 450, 152.5)]
+        self.add_line(page, 60, 94, 'A', 10, bold)
+        self.add_line(page, 260, 94, 'B', 10, bold)
+        self.add_line(page, 60, 118, '1', 10, reg)
+        self.add_line(page, 260, 118, '2', 10, reg)
+        self.add_line(page, 52, 143, 'Note: long description filling the whole width of this table row right across the edge.', 10, reg)
+        blocks, _ = self.build(page)
+        tables = [b for b in blocks if b['type'] == 'table']
+        self.assertEqual(len(tables), 1)
+        self.assertEqual(len(tables[0]['rows']), 3)
+
+    def test_title_case_headings_starting_with_a_or_i_keep_first_word(self):
+        import glyphs
+        page = glyphs.Page(1, 595, 842, 0)
+        bold, reg = self.Font(bold=True), self.Font()
+        entries = [
+            ('A Plan for Labs', None, 'A Plan for Labs'),
+            ('I Saw the Slope', None, 'I Saw the Slope'),
+            ('A. Background', 'A.', 'Background'),
+            ('A.1 Detail', 'A.1', 'Detail'),
+            ('I. First', 'I.', 'First'),
+        ]
+        for index, (text, _, _) in enumerate(entries):
+            self.add_line(page, 54, 80 + index * 32, text, 12, bold)
+            self.add_line(page, 54, 96 + index * 32, 'Ordinary body text under the heading.', 10, reg)
+        blocks, _ = self.build(page)
+        headings = [(b['number'], words_of(b['runs'])) for b in blocks if b['type'] == 'heading']
+        self.assertEqual(headings, [(number, title) for _, number, title in entries])
+
+    def test_degree_symbol_avoids_double_superscript(self):
+        import glyphs
+        import maths
+        reg = self.Font()
+        math_font = self.Font(name='CMMI10', kind='math', italic=True)
+        raised = [
+            glyphs.Glyph('9', 10, 2, 15, 10, 10, 10, reg),
+            glyphs.Glyph('0', 15.5, 2, 20.5, 10, 10, 10, reg),
+            glyphs.Glyph('°', 21, 0, 24, 5, 6.5, 7, reg),
+        ]
+        self.assertEqual(maths.to_tex(raised, []), r'90^{\circ}')
+        baseline = [
+            glyphs.Glyph('x', 10, 2, 15, 10, 10, 10, math_font),
+            glyphs.Glyph('°', 15.5, 2, 19, 10, 10, 10, reg),
+            glyphs.Glyph('2', 19.5, 0, 23, 5, 6.2, 7, reg),
+        ]
+        self.assertEqual(maths.to_tex(baseline, []), r'x^{\circ}{}^{2}')
+
 
 if __name__ == '__main__':
     if not (PACKAGES and POPPLER and TESSERACT and TEX):

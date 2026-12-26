@@ -652,11 +652,14 @@ def find_tables(page, body):
             frames += [(x0, y0, x1, y0 + 0.3), (x0, y1 - 0.3, x1, y1), (x0, y0, x0 + 0.3, y1), (x1 - 0.3, y0, x1, y1)]
     flat, upright = join_rules([*page.rules, *(frames if len(frames) >= 16 else [])][:6000])
     flat = [rule for rule in flat if rule[2] - rule[0] > 4 * body]
+    by_base = sorted((g for g in page.glyphs if g.c != ' '), key=lambda g: g.base)
+    bases = [g.base for g in by_base]
     groups = []
     for rule in sorted(flat, key=lambda r: r[1]):
         for group in groups:
             top = group[-1]
-            if abs(top[0] - rule[0]) < 4 and abs(top[2] - rule[2]) < 4 and rule[1] - top[1] < 0.45 * page.height:
+            if abs(top[0] - rule[0]) < 4 and abs(top[2] - rule[2]) < 4 and rule[1] - top[1] < 0.45 * page.height \
+                    and not tables_split(by_base, bases, group, rule, upright, body):
                 group.append(rule)
                 break
         else:
@@ -683,6 +686,43 @@ def find_tables(page, body):
         if (len(columns) >= 2 and full <= 0.4 * len(rows)) or (inner and len(columns) >= 1):
             boxes.append(box)
     return merge_boxes(boxes, 0)
+
+
+def tables_split(by_base, bases, group, rule, upright, body):
+    """Whether a caption or full-width prose separates a closed rule group from the next rule."""
+    top = group[-1]
+    if len({round(r[1]) for r in group}) < 2 or rule[1] - top[3] < 1.2 * body:
+        return False
+    x0, x1 = min(r[0] for r in group), max(r[2] for r in group)
+    if any(x0 - 3 < r[0] < x1 + 3 and r[1] <= top[3] + 2 and r[3] >= rule[1] - 2 for r in upright):
+        return False
+    window = by_base[bisect(bases, top[3] + 1):bisect(bases, rule[1] + 2 * body)]
+    between = [g for g in window if top[3] + 1 < g.base - 0.3 * g.size < rule[1] - 1]
+    if not between:
+        return False
+    rows = []
+    for line in plain_rows(between):
+        hit = [piece for piece in row_pieces(line, body) if piece[0].x0 <= x1 + 4 and max(g.x1 for g in piece) >= x0 - 4]
+        if hit:
+            rows.append(hit)
+    if not rows:
+        return False
+    width = x1 - x0
+    boundary_gap = rows[0][0][0].base - top[3] > 1.5 * body or rule[1] - rows[-1][0][0].base > 1.5 * body
+    for hit in rows:
+        joined = [g for piece in hit for g in piece]
+        row = Row(joined)
+        match = CAPTION.match(row.text)
+        if match and len(hit) == 1:
+            return True
+        if len(hit) != 1 or len(row.words()) < 6:
+            continue
+        left, right = hit[0][0].x0, max(g.x1 for g in hit[0])
+        if left < x0 - 8 or right > x1 + 8:
+            return True
+        if right - left > 0.75 * width and boundary_gap:
+            return True
+    return False
 
 
 def plain_rows(glyphs):
@@ -1012,6 +1052,26 @@ def align_of(entries):
 # Columns
 
 
+def lone_centred(atoms, width):
+    """Atoms in short centred bands, such as a title or caption, which should not pull the gutter off centre."""
+    if not atoms:
+        return set()
+    page_left = percentile([a.x0 for a in atoms], 0.05)
+    page_right = percentile([a.x1 for a in atoms], 0.95)
+    bands = []
+    for atom in sorted(atoms, key=lambda a: (a.y0, a.x0)):
+        if bands and min(atom.y1, bands[-1][1]) - max(atom.y0, bands[-1][0]) > 0.4 * min(atom.y1 - atom.y0, bands[-1][1] - bands[-1][0]):
+            bands[-1][2].append(atom)
+        else:
+            bands.append([atom.y0, atom.y1, [atom]])
+    excluded = set()
+    for _, _, group in bands:
+        x0, x1 = min(a.x0 for a in group), max(a.x1 for a in group)
+        if x0 > page_left + 0.08 * width and x1 < page_right - 0.08 * width and abs((x0 + x1) / 2 - width / 2) < 0.06 * width:
+            excluded.update(id(a) for a in group)
+    return excluded
+
+
 def find_gutter(atoms, width, boxes=()):
     """The x of the space between two columns, or None.
 
@@ -1021,17 +1081,22 @@ def find_gutter(atoms, width, boxes=()):
     total = sum(count.values())
     if total < 200:
         return None
+    excluded = lone_centred(atoms, width)
+    voting = [a for a in atoms if id(a) not in excluded]
+    voting_total = sum(count[id(a)] for a in voting)
+    if voting_total < 200:
+        return short_column(atoms, width, boxes, count, total)
     best = None
     for x in range(int(width * 0.32), int(width * 0.68) + 1, 2):
         left = right = across = 0
-        for atom in atoms:
+        for atom in voting:
             if atom.x1 <= x + 1:
                 left += count[id(atom)]
             elif atom.x0 >= x - 1:
                 right += count[id(atom)]
             else:
                 across += count[id(atom)]
-        if left >= 0.18 * total and right >= 0.18 * total and across <= 0.4 * total:
+        if left >= 0.18 * voting_total and right >= 0.18 * voting_total and across <= 0.4 * voting_total:
             key = (across, abs(x - width / 2))
             if best is None or key < best[0]:
                 best = (key, x)
@@ -1039,13 +1104,13 @@ def find_gutter(atoms, width, boxes=()):
         return short_column(atoms, width, boxes, count, total)
     # Real columns have lines side by side at many heights
     x = best[1]
-    if any(g.font.whole for a in atoms for g in a.glyphs):
-        lefts = plain_rows([g for a in atoms if a.x1 <= x + 1 for g in a.glyphs])
-        rights = plain_rows([g for a in atoms if a.x0 >= x - 1 for g in a.glyphs])
+    if any(g.font.whole for a in voting for g in a.glyphs):
+        lefts = plain_rows([g for a in voting if a.x1 <= x + 1 for g in a.glyphs])
+        rights = plain_rows([g for a in voting if a.x0 >= x - 1 for g in a.glyphs])
         lefts, rights = ([row for row in side if row[-1].x1 - row[0].x0 > 0.2 * width] for side in (lefts, rights))
     else:
-        lefts = [a for a in atoms if a.x1 <= x + 1 and a.x1 - a.x0 > 0.2 * width]
-        rights = [a for a in atoms if a.x0 >= x - 1 and a.x1 - a.x0 > 0.2 * width]
+        lefts = [a for a in voting if a.x1 <= x + 1 and a.x1 - a.x0 > 0.2 * width]
+        rights = [a for a in voting if a.x0 >= x - 1 and a.x1 - a.x0 > 0.2 * width]
     if len(lefts) < 5 or len(rights) < 3:
         return short_column(atoms, width, boxes, count, total)
     return x
@@ -1069,7 +1134,7 @@ def names_under_title(left, right, full, width):
     if not full:
         return []
     columns = [*left, *right]
-    start = min((a.y0 for a in columns if a.x1 - a.x0 > 0.3 * width), default=0)
+    start = min((a.y0 for a in columns if a.x1 - a.x0 > 0.2 * width), default=0)
     top, edge = min(a.y0 for a in full), min(a.x0 for a in (*columns, *full))
     found = {}
     for atom in right:
@@ -1846,7 +1911,7 @@ class PageBlocks:
                 row.font_signature = signature(row)
                 return current
             row.font_signature = signature(row)
-            number_text, runs = heading_number(row_runs(row))
+            number_text, runs = heading_number(row_runs(row)) if starts_with_number(row) else (None, row_runs(row))
             return self.start({'type': 'heading', 'level': level, 'number': number_text, 'runs': runs}, row)
 
         # List items and references
@@ -1973,7 +2038,7 @@ class PageBlocks:
             return None
         if ratio > 1 and not bold and self.document.runs_on(row.size):
             ratio = 1.0
-        caps = row.share(lambda g: g.font.caps) > 0.8 or (text.upper() == text and sum(c.isalpha() for c in text) > 3)
+        caps = row.share(lambda g: g.font.caps) > 0.8 or (text.upper() == text and sum(c.isupper() for c in text) > 3)
         numbered = starts_with_number(row)
         width = max(1.0, row.right - row.left)
         short = row.x1 - row.x0 < 0.9 * width or self.is_centred(row)

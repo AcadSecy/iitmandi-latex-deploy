@@ -341,6 +341,40 @@ describe('tooltipsReposition, context menu, and visualViewport helpers', functio
         cb(new Event('resize'))
       }
       expect(dispatchSpy).to.have.been.calledOnce
+
+      // Multi-step animated keyboard shrink (30px per frame) still triggers once >= 40px total.
+      focusedStub.get(() => true)
+      coordsStub.returns({ left: 0, right: 10, top: 780, bottom: 800 })
+      fakeVV.height = 844
+      for (const cb of listeners.get('resize') ?? []) {
+        cb(new Event('resize'))
+      }
+      fakeVV.height = 814
+      for (const cb of listeners.get('resize') ?? []) {
+        cb(new Event('resize'))
+      }
+      expect(dispatchSpy).to.have.been.calledOnce
+      fakeVV.height = 784
+      for (const cb of listeners.get('resize') ?? []) {
+        cb(new Event('resize'))
+      }
+      expect(dispatchSpy).to.have.been.calledTwice
+
+      // Scrolling visualViewport updates lastTop so a subsequent keyboard open still scrolls the caret.
+      fakeVV.height = 844
+      for (const cb of listeners.get('resize') ?? []) {
+        cb(new Event('resize'))
+      }
+      fakeVV.offsetTop = 200
+      for (const cb of listeners.get('scroll') ?? []) {
+        cb(new Event('scroll'))
+      }
+      coordsStub.returns({ left: 0, right: 10, top: 950, bottom: 970 })
+      fakeVV.height = 420
+      for (const cb of listeners.get('resize') ?? []) {
+        cb(new Event('resize'))
+      }
+      expect(dispatchSpy).to.have.been.calledThrice
       coordsStub.restore()
 
       view.destroy()
