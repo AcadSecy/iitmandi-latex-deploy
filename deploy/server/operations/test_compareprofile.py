@@ -59,7 +59,7 @@ def copied_into_compose(source):
         if not (isinstance(loop, ast.For) and isinstance(loop.target, ast.Name)):
             continue
         for call in ast.walk(loop):
-            if (isinstance(call, ast.Call) and ast.unparse(call.func) == 'shutil.copy2'
+            if (isinstance(call, ast.Call) and ast.unparse(call.func) in ('shutil.copy2', 'copy_atomic')
                     and ast.unparse(call.args[0]) == f'source / {loop.target.id}'
                     and ast.unparse(call.args[1]) == f'COMPOSE / {loop.target.id}'):
                 names.update(constants[loop.iter.id] if isinstance(loop.iter, ast.Name)

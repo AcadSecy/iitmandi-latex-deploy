@@ -49,7 +49,7 @@ def run(*args, cwd=None, capture=False):
 def env(path):
     if not path.exists():
         return {}
-    return dict(line.split("=", 1) for line in path.read_text().splitlines()
+    return dict(line.split("=", 1) for line in path.read_text(encoding="utf-8").splitlines()
                 if line and not line.startswith("#") and "=" in line)
 
 
@@ -69,16 +69,20 @@ def held(commit):
     if commit:
         return False
     try:
-        reason = (STATE / "hold").read_text().strip()
+        reason = (STATE / "hold").read_text(encoding="utf-8").strip()
     except FileNotFoundError:
         return False
-    print("held, staging is not followed: " + reason, flush=True)
+    try:
+        print("held, staging is not followed: " + reason, flush=True)
+    except UnicodeEncodeError:
+        safe = reason.encode("ascii", "backslashreplace").decode("ascii")
+        print("held, staging is not followed: " + safe, flush=True)
     return True
 
 
 def hold(reason):
     STATE.mkdir(parents=True, exist_ok=True)
-    (STATE / "hold").write_text(time.strftime("%Y-%m-%dT%H:%M:%S%z ") + reason + "\n")
+    write_setting("hold", time.strftime("%Y-%m-%dT%H:%M:%S%z ") + reason)
     print("held until --resume; --commit still deploys", flush=True)
 
 
@@ -104,17 +108,53 @@ def parse_hours(text):
             datetime.time(int(match[3]), int(match[4])))
 
 
-def write_setting(name, text):
-    """Replace a one-line file in STATE in one step."""
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{name}-", dir=STATE)
+def _fsync_dir(directory):
+    try:
+        fd = os.open(directory, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def write_atomic(path, data, mode=None):
+    """Write `data` to `path` via a temp file, fsync, and os.replace."""
+    if isinstance(data, str):
+        data = data.encode()
+    path = Path(path)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}-", dir=path.parent)
     tmp_path = Path(tmp_name)
     try:
-        with os.fdopen(fd, "w") as handle:
-            handle.write(text + "\n")
-        os.replace(tmp_path, STATE / name)
-    except Exception:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if mode is not None:
+            os.chmod(tmp_path, mode)
+        os.replace(tmp_path, path)
+        _fsync_dir(path.parent)
+    except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise
+
+
+def copy_atomic(src, dst, mode=None):
+    """Copy `src` to `dst` atomically, keeping `src`'s mode unless `mode` is set."""
+    src = Path(src)
+    dst = Path(dst)
+    data = src.read_bytes()
+    if mode is None:
+        mode = src.stat().st_mode & 0o777
+    write_atomic(dst, data, mode=mode)
+
+
+def write_setting(name, text):
+    """Replace a one-line file in STATE in one step."""
+    write_atomic(STATE / name, text + "\n")
 
 
 def set_hours(text):
@@ -133,7 +173,7 @@ def outside_hours(commit, sha):
     if commit:
         return False
     try:
-        text = (STATE / "hours").read_text()
+        text = (STATE / "hours").read_text(encoding="utf-8")
     except FileNotFoundError:
         return False
     start, end = parse_hours(text)
@@ -195,7 +235,7 @@ def too_many_people(commit, sha):
     if commit:
         return False
     try:
-        text = (STATE / "fewer-than").read_text()
+        text = (STATE / "fewer-than").read_text(encoding="utf-8")
     except FileNotFoundError:
         return False
     limit = parse_fewer_than(text)
@@ -337,45 +377,123 @@ def restore_configuration(backup):
         saved = backup / name
         destination = COMPOSE / name
         if saved.is_file():
-            shutil.copy2(saved, destination)
+            saved_mode = saved.stat().st_mode & 0o777
+            if (destination.is_file()
+                    and (destination.stat().st_mode & 0o777) == saved_mode
+                    and destination.read_bytes() == saved.read_bytes()):
+                continue
+            copy_atomic(saved, destination, mode=saved_mode)
         else:
             destination.unlink(missing_ok=True)
 
 
-def undo_cut_off_attempt():
+def inspect_image_id(name):
+    return subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}}", name],
+                          text=True, capture_output=True).stdout.strip()
+
+
+def restore_compile_image(compile_name, previous_base):
+    """Point `compile_name` back at `previous_base`, or remove it if it was absent."""
+    if not compile_name:
+        return
+    current_id = inspect_image_id(compile_name)
+    if previous_base:
+        if current_id != previous_base:
+            run("docker", "tag", previous_base, compile_name)
+    elif current_id:
+        run("docker", "image", "rm", compile_name)
+
+
+def is_installed(settings, image, sha):
+    deployed = STATE / "deployed-commit"
+    return (settings.get("LATEX_IMAGE") == image
+            and deployed.is_file()
+            and deployed.read_text(encoding="utf-8").strip() == sha)
+
+
+def clear_completed_attempt():
+    """If last-success.json already records attempt.json, finish its cleanup."""
+    try:
+        attempt = json.loads((STATE / "attempt.json").read_text(encoding="utf-8"))
+        last = json.loads((STATE / "last-success.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return False
+    commit = attempt.get("commit") if isinstance(attempt, dict) else None
+    backup = attempt.get("config_backup") if isinstance(attempt, dict) else None
+    if not (isinstance(last, dict)
+            and isinstance(commit, str) and re.fullmatch(r"[0-9a-f]{40}", commit)
+            and isinstance(backup, str) and backup
+            and last.get("commit") == commit
+            and last.get("config_backup") == backup):
+        return False
+    deployed = STATE / "deployed-commit"
+    if not deployed.is_file() or deployed.read_text(encoding="utf-8").strip() != commit:
+        write_atomic(deployed, commit + "\n")
+    (STATE / "attempt.json").unlink(missing_ok=True)
+    return True
+
+
+def undo_cut_off_attempt(restore_services=False):
     """Undo an attempt that a reboot or a killed script cut off before its end.
 
     Its configuration is in place, so without this the version it was
-    installing would count as the one to fall back to. Returns what the attempt
-    wrote down when it started, or None if the last one ended by itself.
+    installing would count as the one to fall back to. When `restore_services`
+    is True, also bring the containers back to that configuration and remove
+    attempt.json. Returns what the attempt wrote down when it started, or None
+    if the last one ended by itself.
     """
+    if clear_completed_attempt():
+        return None  # finished; cut off only before removing attempt.json
     try:
-        attempt = json.loads((STATE / "attempt.json").read_text())
+        attempt = json.loads((STATE / "attempt.json").read_text(encoding="utf-8"))
         backup = Path(attempt["config_backup"])
         installing = IMAGE + ":" + attempt["commit"]
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    try:
-        last = json.loads((STATE / "last-success.json").read_text())
-    except (OSError, ValueError, TypeError):
-        last = None
-    if (isinstance(last, dict)
-            and last.get("commit") == attempt["commit"]
-            and last.get("config_backup") == attempt["config_backup"]):
-        (STATE / "attempt.json").unlink(missing_ok=True)
-        return None  # finished; cut off only before removing attempt.json
     if not attempt["config_backup"] or not backup.is_dir():
         return None
     before = env(backup / ".env").get("LATEX_IMAGE")
-    current_image = env(COMPOSE / ".env").get("LATEX_IMAGE")
+    current = env(COMPOSE / ".env")
+    current_image = current.get("LATEX_IMAGE")
     if before:
         if current_image not in (installing, before):
             return None  # someone has set up another version by hand since
     elif current_image not in (installing, None):
         return None  # someone has set up another version by hand since
     print("the last deployment was cut off; starting again from " + backup.parent.name, flush=True)
+    if restore_services and not before and current_image == installing:
+        compose("stop", "sharelatex", *(["git"] if reads_git_file(current) else []))
     restore_configuration(backup)
+    if isinstance(attempt.get("git_access"), bool):
+        if attempt["git_access"]:
+            (STATE / "git-access").touch()
+        else:
+            (STATE / "git-access").unlink(missing_ok=True)
+    if isinstance(attempt.get("compile_image"), str):
+        compile_name = (attempt.get("compile_image_name")
+                        or env(COMPOSE / "server.env").get("TEX_LIVE_DOCKER_IMAGE")
+                        or env(backup / "server.env").get("TEX_LIVE_DOCKER_IMAGE"))
+        restore_compile_image(compile_name, attempt["compile_image"])
+    if restore_services:
+        if before:
+            compose("up", "-d", "--remove-orphans")
+            wait_ready(before)
+            if reads_git_file(env(backup / ".env")):
+                wait_git()
+        (STATE / "attempt.json").unlink(missing_ok=True)
     return attempt
+
+
+def recover_cut_off_attempt(quiet=False):
+    """Best-effort recovery when a run exits before replacing the cut-off attempt."""
+    if not (STATE / "attempt.json").exists():
+        return
+    try:
+        undo_cut_off_attempt(restore_services=True)
+    except Exception as error:
+        if not quiet:
+            raise
+        print(f"could not finish recovering the cut-off deployment: {error}", flush=True)
 
 
 def app_log_tail(lines=15):
@@ -443,6 +561,18 @@ def pull(image, sha, signed):
     return labels
 
 
+def pull_git_if_ready(image, sha, commit, git):
+    """Pull and verify the `-git` image unless waiting on CI or a poll gate."""
+    if not commit and subprocess.run(["docker", "manifest", "inspect", image + "-git"],
+                                     stdout=subprocess.DEVNULL).returncode:
+        print("waiting for the checked Git image of " + sha, flush=True)
+        return False
+    pull(image + "-git", sha, signed=not commit or bool(git))
+    if held(commit) or outside_hours(commit, sha) or too_many_people(commit, sha):
+        return False  # it changed while the Git image was fetched
+    return True
+
+
 def deploy(commit=None, git=None):
     """Install `commit`, or the head of staging.
 
@@ -459,109 +589,137 @@ def deploy(commit=None, git=None):
                 return
             print("waiting for the running deployment to finish", flush=True)
             fcntl.flock(lock, fcntl.LOCK_EX)
-        if git is not None:
-            deployed = STATE / "deployed-commit"
-            if not deployed.is_file() or not deployed.read_text().strip():
-                raise RuntimeError("no version is deployed yet; install a version before changing Git access")
-            commit = deployed.read_text().strip()
-        if held(commit):
-            return
-        sha = commit or run("git", "ls-remote", REPO, "refs/heads/staging", capture=True).split()[0]
-        if not re.fullmatch(r"[0-9a-f]{40}", sha):
-            raise ValueError("a full commit SHA is required")
-        image = IMAGE + ":" + sha
-        current = env(COMPOSE / ".env")
-        git_on = (STATE / "git-access").exists() if git is None else git
-        installed = current.get("LATEX_IMAGE") == image and (STATE / "deployed-commit").exists() and (STATE / "deployed-commit").read_text().strip() == sha
-        if installed and reads_git_file(current) == git_on and not (git is not None and (STATE / "attempt.json").exists()):
-            wait_ready(image)
-            (STATE / "attempt.json").unlink(missing_ok=True)
-            print("already running " + sha, flush=True)
-            return
-        if outside_hours(commit, sha):
-            return
-        # An unpublished commit is still being checked by GitHub Actions.
-        published = subprocess.run(["docker", "manifest", "inspect", image], stdout=subprocess.DEVNULL)
-        if published.returncode:
-            if commit:
-                raise RuntimeError("candidate image has not been published")
-            print("waiting for the checked image of " + sha, flush=True)
-            return
-        if too_many_people(commit, sha):
-            return
-        if shutil.disk_usage(ROOT).free < 15 * 1024**3:
-            raise RuntimeError("less than 15 GiB free; deployment refused")
-        labels = pull(image, sha, signed=not commit)
-        base = labels.get("org.iitmandi.compile-image", "")
-        if not (base.startswith("ghcr.io/acadsecy/iitmandi-latex-server-base:")
-                or base.startswith("ghcr.io/acadsecy/iitmandi-latex-server-base@sha256:")):
-            raise RuntimeError("unexpected compile image")
-        run("docker", "pull", base)
         for left in STATE.glob("source-*"):  # of an attempt that was cut off
             shutil.rmtree(left, ignore_errors=True)
+        if git is not None:
+            deployed = STATE / "deployed-commit"
+            if not deployed.is_file() or not deployed.read_text(encoding="utf-8").strip():
+                raise RuntimeError("no version is deployed yet; install a version before changing Git access")
+            commit = deployed.read_text(encoding="utf-8").strip()
+        if held(commit):
+            recover_cut_off_attempt()
+            return
+        try:
+            sha = commit or run("git", "ls-remote", REPO, "refs/heads/staging", capture=True).split()[0]
+            if not re.fullmatch(r"[0-9a-f]{40}", sha):
+                raise ValueError("a full commit SHA is required")
+            image = IMAGE + ":" + sha
+            if (STATE / "attempt.json").exists():
+                clear_completed_attempt()
+            current = env(COMPOSE / ".env")
+            git_on = (STATE / "git-access").exists() if git is None else git
+            installed = is_installed(current, image, sha)
+            if installed and reads_git_file(current) == git_on and not (STATE / "attempt.json").exists():
+                wait_ready(image)
+                if git is False and (STATE / "git-access").exists():
+                    (STATE / "git-access").unlink(missing_ok=True)
+                    print("Git access is off", flush=True)
+                print("already running " + sha, flush=True)
+                return
+            if outside_hours(commit, sha):
+                recover_cut_off_attempt()
+                return
+            # An unpublished commit is still being checked by GitHub Actions.
+            published = subprocess.run(["docker", "manifest", "inspect", image], stdout=subprocess.DEVNULL)
+            if published.returncode:
+                if commit:
+                    raise RuntimeError("candidate image has not been published")
+                print("waiting for the checked image of " + sha, flush=True)
+                recover_cut_off_attempt()
+                return
+            if too_many_people(commit, sha):
+                recover_cut_off_attempt()
+                return
+            if shutil.disk_usage(ROOT).free < 15 * 1024**3:
+                raise RuntimeError("less than 15 GiB free; deployment refused")
+            labels = pull(image, sha, signed=not commit)
+            base = labels.get("org.iitmandi.compile-image", "")
+            if not (base.startswith("ghcr.io/acadsecy/iitmandi-latex-server-base:")
+                    or base.startswith("ghcr.io/acadsecy/iitmandi-latex-server-base@sha256:")):
+                raise RuntimeError("unexpected compile image")
+            run("docker", "pull", base)
+        except Exception:
+            recover_cut_off_attempt(quiet=True)
+            raise
         with tempfile.TemporaryDirectory(prefix="source-", dir=STATE) as work:
-            checkout = Path(work) / "source"
-            run("git", "init", "-q", str(checkout))
-            run("git", "-C", str(checkout), "fetch", "--depth=1", REPO, sha)
-            run("git", "-C", str(checkout), "checkout", "--detach", "FETCH_HEAD")
-            if held(commit) or outside_hours(commit, sha) or too_many_people(commit, sha):
-                return  # it changed while the images or the source were fetched
-            source = checkout / "deploy/server"
-            if not (source / "docker-compose.yml").is_file():
-                raise RuntimeError("commit has no server deployment configuration")
-            if git_on and not (source / GIT_FILE).is_file():
-                if git:
-                    raise RuntimeError("the installed version has no Git access")
-                print("this version has no Git access, so it is off until a newer one is installed", flush=True)
-                git_on = False
-                if installed and reads_git_file(current) == git_on:
-                    (STATE / "attempt.json").unlink(missing_ok=True)
-                    return
-            if git_on:
-                if not commit and subprocess.run(["docker", "manifest", "inspect", image + "-git"],
-                                                 stdout=subprocess.DEVNULL).returncode:
-                    print("waiting for the checked Git image of " + sha, flush=True)
-                    return
-                pull(image + "-git", sha, signed=not commit or bool(git))
-            compile_name = env(source / "server.env")["TEX_LIVE_DOCKER_IMAGE"]
-            previous_base = subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}}", compile_name],
-                                           text=True, capture_output=True).stdout.strip()
-            cut_off = undo_cut_off_attempt()
-            if cut_off:
-                current = env(COMPOSE / ".env")
-                if isinstance(cut_off.get("compile_image"), str):
-                    previous_base = cut_off["compile_image"]
-            backup = Path(tempfile.mkdtemp(prefix=time.strftime("before-%Y%m%d-%H%M%S-"),
-                                           dir=STATE)) / "compose"
-            shutil.copytree(COMPOSE, backup)
-            prune_config_copies()
-            old_image = current.get("LATEX_IMAGE")
-            if old_image == image and not installed:
-                # A first install names the candidate in .env so that mongo, redis and
-                # ldap can start; there is no earlier image to fall back to.
-                old_image = None
-            elif old_image and subprocess.run(
-                ["docker", "image", "inspect", old_image], stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            ).returncode:
-                old_image = None
-            tagged = False
-            activation_attempted = False
-            (STATE / "attempt.json").write_text(json.dumps({
-                "commit": sha, "config_backup": str(backup), "compile_image": previous_base}) + "\n")
+            try:
+                checkout = Path(work) / "source"
+                run("git", "init", "-q", str(checkout))
+                run("git", "-C", str(checkout), "fetch", "--depth=1", REPO, sha)
+                run("git", "-C", str(checkout), "checkout", "--detach", "FETCH_HEAD")
+                if held(commit) or outside_hours(commit, sha) or too_many_people(commit, sha):
+                    recover_cut_off_attempt()
+                    return  # it changed while the images or the source were fetched
+                source = checkout / "deploy/server"
+                if not (source / "docker-compose.yml").is_file():
+                    raise RuntimeError("commit has no server deployment configuration")
+                if git_on and not (source / GIT_FILE).is_file():
+                    if git:
+                        raise RuntimeError("the installed version has no Git access")
+                    print("this version has no Git access, so it is off until a newer one is installed", flush=True)
+                    git_on = False
+                    if installed and reads_git_file(current) == git_on and not (STATE / "attempt.json").exists():
+                        return
+                git_pulled = False
+                if git_on:
+                    if not pull_git_if_ready(image, sha, commit, git):
+                        recover_cut_off_attempt()
+                        return
+                    git_pulled = True
+                compile_name = env(source / "server.env")["TEX_LIVE_DOCKER_IMAGE"]
+                previous_base = inspect_image_id(compile_name)
+                cut_off = undo_cut_off_attempt()
+                if cut_off:
+                    current = env(COMPOSE / ".env")
+                    installed = is_installed(current, image, sha)
+                    if isinstance(cut_off.get("compile_image"), str):
+                        previous_base = cut_off["compile_image"]
+                    if git is None and isinstance(cut_off.get("git_access"), bool):
+                        git_on = cut_off["git_access"]
+                        if git_on and not git_pulled:
+                            if not (source / GIT_FILE).is_file():
+                                git_on = False
+                            elif not pull_git_if_ready(image, sha, commit, git):
+                                recover_cut_off_attempt()
+                                return
+                backup = Path(tempfile.mkdtemp(prefix=time.strftime("before-%Y%m%d-%H%M%S-"),
+                                               dir=STATE)) / "compose"
+                shutil.copytree(COMPOSE, backup)
+                prune_config_copies()
+                old_image = current.get("LATEX_IMAGE")
+                if old_image == image and not installed:
+                    # A first install names the candidate in .env so that mongo, redis and
+                    # ldap can start; there is no earlier image to fall back to.
+                    old_image = None
+                elif old_image and subprocess.run(
+                    ["docker", "image", "inspect", old_image], stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                ).returncode:
+                    old_image = None
+                tagged = False
+                activation_attempted = False
+                attempt_record = {
+                    "commit": sha, "config_backup": str(backup),
+                    "compile_image": previous_base, "compile_image_name": compile_name,
+                }
+                if git is not None:
+                    attempt_record["git_access"] = (STATE / "git-access").exists()
+                write_atomic(STATE / "attempt.json", json.dumps(attempt_record) + "\n")
+            except Exception:
+                recover_cut_off_attempt(quiet=True)
+                raise
             try:
                 for name in MANAGED_FILES:
                     if name == GIT_FILE and not (source / name).is_file():
                         (COMPOSE / name).unlink(missing_ok=True)
                     else:
-                        shutil.copy2(source / name, COMPOSE / name)
-                # MongoDB runs this as its own user (999) when it starts on an empty
-                # data directory, as after a restore onto a new host. The checkout is
-                # 0600 under the unit's UMask=0077, which stops that first start.
-                os.chmod(COMPOSE / "mongodb-init-replica-set.js", 0o644)
+                        # MongoDB runs its init script as user 999 on an empty data
+                        # directory; the checkout is 0600 under UMask=0077.
+                        mode = 0o644 if name == "mongodb-init-replica-set.js" else None
+                        copy_atomic(source / name, COMPOSE / name, mode=mode)
                 current["LATEX_IMAGE"] = image
                 use_git_file(current, git_on)
-                (COMPOSE / ".env").write_text("".join(f"{k}={v}\n" for k, v in current.items()))
+                write_atomic(COMPOSE / ".env", "".join(f"{k}={v}\n" for k, v in current.items()), mode=0o600)
                 run("docker", "tag", base, compile_name)
                 tagged = True
                 compose("config", "--quiet")
@@ -582,29 +740,29 @@ def deploy(commit=None, git=None):
                             run("docker", "tag", previous_base, compile_name)
                         else:
                             run("docker", "image", "rm", compile_name)
-                (STATE / "attempt.json").unlink(missing_ok=True)
                 if old_image:
                     compose("up", "-d", "--remove-orphans")
                     wait_ready(old_image)
                     if reads_git_file(env(backup / ".env")):
                         wait_git()
+                (STATE / "attempt.json").unlink(missing_ok=True)
                 raise
             # Keep the deployed script in step with its source revision.
-            shutil.copy2(source / "deploy.py", ROOT / "deploy.py")
+            copy_atomic(source / "deploy.py", ROOT / "deploy.py")
             if git is not None:
                 if git:
                     (STATE / "git-access").touch()
                 else:
                     (STATE / "git-access").unlink(missing_ok=True)
                 print("Git access is " + ("on" if git else "off"), flush=True)
-            (STATE / "deployed-commit").write_text(sha + "\n")
             if installed:  # keep the version and the copy to go back to
                 (STATE / "attempt.json").unlink(missing_ok=True)
                 return
-            (STATE / "last-success.json").write_text(json.dumps({
+            write_atomic(STATE / "last-success.json", json.dumps({
                 "commit": sha, "image": image, "previous_image": old_image,
                 "config_backup": str(backup), "at": time.time(),
             }, indent=2) + "\n")
+            write_atomic(STATE / "deployed-commit", sha + "\n")
             (STATE / "attempt.json").unlink(missing_ok=True)
             print("live: " + sha, flush=True)
 
