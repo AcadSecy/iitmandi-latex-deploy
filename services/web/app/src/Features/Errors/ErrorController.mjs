@@ -76,7 +76,10 @@ async function handleError(error, req, res, next) {
     req.logger.setLevel('warn')
     if (shouldSendErrorResponse) {
       res.status(400)
-      res.render('general/500', { title: 'Invalid Error' })
+      res.render('general/400', {
+        title: 'Client Error',
+        message: 'The page address is incomplete or not valid.',
+      })
     }
   } else if (error instanceof Errors.ForbiddenError) {
     req.logger.setLevel('warn')

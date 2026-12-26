@@ -86,9 +86,47 @@ describe('ReportProblemController', function () {
     })
 
     it('ignores pages on other sites', async function (ctx) {
-      for (const page of ['//evil.example.com/x', 'https://evil.example.com']) {
+      for (const page of [
+        '//evil.example.com/x',
+        '/\\evil.example.com/x',
+        'https://evil.example.com',
+      ]) {
         ctx.req.query.page = page
         expect((await ctx.preview()).page).toBe('')
+      }
+    })
+
+    it('drops secret share and invite token paths from query and referrer', async function (ctx) {
+      const secretPaths = [
+        '/read/abcdefghijkl',
+        '/read/abcdefghijkl/grant',
+        '/READ/ABCDEFGHIJKL',
+        '/%72ead/abcdefghijkl',
+        '/read//abcdefghijkl',
+        '/123456abcdef',
+        '/123456abcdef/grant',
+        '/%3123456abcdef',
+        '/project/60867f47174dfd13f1e00000/invite/token/secretvalue',
+        '/project/60867f47174dfd13f1e00000/invite/token/secretvalue/accept',
+        '/project/60867f47174dfd13f1e00000/invite/%74oken/secretvalue',
+        '/subscription/invites/secretteamtoken',
+        '/foo/../read/abcdefghijkl',
+        '/./123456abcdef',
+        '/project/abc/x/../../../read/abcdefghijkl',
+        '/read/abcdefghijkl%zz',
+      ]
+      for (const secretPath of secretPaths) {
+        ctx.req.query.page = secretPath
+        delete ctx.req.headers.referer
+        const fromQuery = await ctx.preview()
+        expect(fromQuery.page, secretPath).toBe('')
+        expect(fromQuery.details.page, secretPath).toBe('')
+
+        delete ctx.req.query.page
+        ctx.req.headers.referer = `https://latex.example.com${secretPath}`
+        const fromReferer = await ctx.preview()
+        expect(fromReferer.page, secretPath).toBe('')
+        expect(fromReferer.details.page, secretPath).toBe('')
       }
     })
 
@@ -138,6 +176,52 @@ describe('ReportProblemController', function () {
       ctx.Settings.email = SMTP
       ctx.Settings.adminEmail = 'placeholder@example.com'
       expect((await ctx.preview()).sendsMail).toBe(false)
+    })
+
+    it('does not offer to send when email parameters have no transport', async function (ctx) {
+      for (const email of [
+        {
+          fromAddress: 'noreply@example.com',
+          parameters: {
+            AWSAccessKeyID: undefined,
+            AWSSecretKey: undefined,
+            region: 'us-east-1',
+            host: undefined,
+            port: undefined,
+          },
+        },
+        { fromAddress: 'noreply@example.com', parameters: { host: '   ' } },
+        {
+          fromAddress: 'noreply@example.com',
+          parameters: { AWSAccessKeyID: 'key-only' },
+        },
+        { fromAddress: 'noreply@example.com', parameters: {} },
+        { fromAddress: 'noreply@example.com', parameters: { service: 'gmail' } },
+        {
+          fromAddress: 'noreply@example.com',
+          parameters: { url: 'smtp://smtp.example.com' },
+        },
+        { fromAddress: 'noreply@example.com', parameters: { sendmail: true } },
+        {
+          fromAddress: 'noreply@example.com',
+          driver: 'ses',
+          parameters: { host: 'smtp.example.com' },
+        },
+        {
+          fromAddress: 'noreply@example.com',
+          driver: 'ses',
+          parameters: { AWSAccessKeyID: '   ', AWSSecretKey: 'secret' },
+        },
+      ]) {
+        ctx.Settings.email = email
+        expect((await ctx.preview()).sendsMail).toBe(false)
+      }
+      ctx.Settings.email = {
+        fromAddress: 'noreply@example.com',
+        driver: 'ses',
+        parameters: { AWSAccessKeyID: 'key', AWSSecretKey: 'secret' },
+      }
+      expect((await ctx.preview()).sendsMail).toBe(true)
     })
   })
 
@@ -225,7 +309,62 @@ describe('ReportProblemController', function () {
 
     it('never claims to send without mail settings', async function (ctx) {
       delete ctx.Settings.email
-      ctx.expectRefused(await ctx.submit(), 503)
+      const answer = await ctx.submit()
+      ctx.expectRefused(answer, 503)
+      expect(answer.message.text).toContain('admin@example.com')
+    })
+
+    it('explains a missing reply address when the form omitted the email box', async function (ctx) {
+      const answer = await ctx.submit({ email: undefined })
+      ctx.expectRefused(answer, 422)
+      expect(answer.message.text).toContain('reload the page')
+      expect(answer.message.text).toContain('admin@example.com')
+    })
+
+    it('drops secret share and invite token paths even on submit', async function (ctx) {
+      await ctx.submit({
+        page: '/project/60867f47174dfd13f1e00000/invite/token/secretvalue',
+        include_page: '1',
+      })
+      expect(ctx.sendEmail.firstCall.args[1].details.page).toBe('')
+    })
+
+    it('renders a confirmation page for a plain HTML form post', async function (ctx) {
+      ctx.req.accepts = types => types.find(type => ['html'].includes(type))
+      ctx.req.body = {
+        message: 'It broke',
+        email: 'ravi@example.com',
+      }
+      await ctx.Controller.submitReport(ctx.req, ctx.res)
+      expect(ctx.res.statusCode).toBe(200)
+      expect(ctx.res.renderedTemplate).toMatch(/views\/report-problem$/)
+      expect(ctx.res.renderedVariables.sent).toBe(true)
+      expect(ctx.res.headers['Cache-Control']).toBe('no-store')
+      sinon.assert.calledOnce(ctx.sendEmail)
+    })
+
+    it('re-renders the form with the typed message when a plain HTML post fails', async function (ctx) {
+      ctx.sendEmail.rejects(new Error('smtp down'))
+      ctx.req.accepts = types => types.find(type => ['html'].includes(type))
+      ctx.req.body = {
+        message: 'मेरी रिपोर्ट',
+        email: 'ravi@example.com',
+        page: '/project/abc123',
+        include_page: '1',
+      }
+      await ctx.Controller.submitReport(ctx.req, ctx.res)
+      expect(ctx.res.statusCode).toBe(500)
+      expect(ctx.res.renderedTemplate).toMatch(/views\/report-problem$/)
+      expect(ctx.res.renderedVariables.sent).toBe(false)
+      expect(ctx.res.renderedVariables.errorMessage).toContain(
+        'admin@example.com'
+      )
+      expect(ctx.res.renderedVariables.draft).toEqual({
+        message: 'मेरी रिपोर्ट',
+        email: 'ravi@example.com',
+        includePage: true,
+      })
+      expect(ctx.res.headers['Cache-Control']).toBe('no-store')
     })
   })
 
@@ -300,6 +439,122 @@ describe('ReportProblemController', function () {
       expect(ctx.res.redirectedTo.length).toBeLessThanOrEqual(1900)
       expect(body).toMatch(/^क{50,}\.\.\.\r\n/)
       expect(body).toContain('version: 0123456789ab')
+    })
+
+    it('cuts Hindi text between grapheme clusters, not inside a vowel sign', async function (ctx) {
+      ctx.req.method = 'POST'
+      for (const prefix of ['', 'अ', 'अआ']) {
+        ctx.req.body = { message: prefix + 'कि'.repeat(500) }
+        const body = (await ctx.send()).searchParams.get('body')
+        expect(ctx.res.redirectedTo.length).toBeLessThanOrEqual(1900)
+        expect(body).toMatch(new RegExp(`^${prefix}(?:कि)+\\.\\.\\.\\r\\n`))
+      }
+    })
+
+    it('sheds browser and page before dropping a user message', async function (ctx) {
+      ctx.req.method = 'POST'
+      ctx.req.headers['user-agent'] = 'Mozilla/5.0 ' + 'x'.repeat(250)
+      ctx.req.body = {
+        message: 'क'.repeat(100),
+        page: '/' + 'é'.repeat(199),
+        include_page: '1',
+      }
+      const body = (await ctx.send()).searchParams.get('body')
+
+      expect(ctx.res.redirectedTo.length).toBeLessThanOrEqual(1900)
+      expect(body).toContain('क'.repeat(100))
+      expect(body).not.toContain('What went wrong')
+    })
+
+    it('keeps a normal page link and browser when a long Hindi paste still must be cut', async function (ctx) {
+      ctx.req.method = 'POST'
+      ctx.req.body = {
+        message: 'क'.repeat(1000),
+        page: '/project/60867f47174dfd13f1e00000',
+        include_page: '1',
+      }
+      const body = (await ctx.send()).searchParams.get('body')
+
+      expect(ctx.res.redirectedTo.length).toBeLessThanOrEqual(1900)
+      expect(body).toMatch(/^क{40,}\.\.\.\r\n/)
+      expect(body).toContain(
+        'page: https://latex.example.com/project/60867f47174dfd13f1e00000'
+      )
+      expect(body).toContain('browser: Mozilla/5.0 (X11; Linux) Firefox/130')
+    })
+
+    it('handles Hindi conjuncts, ZWJ emoji, lone surrogates, shell syntax and fuzz inputs safely', async function (ctx) {
+      ctx.req.method = 'POST'
+      const samples = [
+        'क्ष ज्ञ प्र स्त्री हिन्दी मैं हूँ '.repeat(40),
+        '👨‍👩‍👧‍👦'.repeat(200),
+        'a\uD83Db\uDC00c'.repeat(50),
+        '$(id) ${HOME}; rm -rf / & + = ? # %',
+        '\r\n\r\n   \t\u0000\u2028\u2029   ',
+        'आ'.repeat(100000),
+      ]
+      for (const message of samples) {
+        ctx.req.body = {
+          message,
+          page: '/project/60867f47174dfd13f1e00000',
+          include_page: '1',
+        }
+        const url = await ctx.send()
+        expect(url.protocol + url.pathname).toBe('mailto:admin@example.com')
+        expect([...url.searchParams.keys()]).toEqual(['subject', 'body'])
+        expect(ctx.res.redirectedTo).not.toContain('+')
+        expect(ctx.res.redirectedTo.length).toBeLessThanOrEqual(1900)
+        expect(url.searchParams.get('body')).not.toMatch(/[^\r]\n/)
+      }
+      // Deterministic pseudo-random combinations of scripts, delimiters and lengths
+      let seed = 42
+      const nextInt = max => {
+        seed = (seed * 1664525 + 1013904223) >>> 0
+        return seed % max
+      }
+      const alphabet = [
+        'a',
+        ' ',
+        '\n',
+        '+',
+        '&',
+        '%',
+        'क',
+        'ि',
+        '्',
+        'र',
+        '😀',
+        '\t',
+      ]
+      for (let i = 0; i < 60; i++) {
+        const len = nextInt(1200)
+        let message = ''
+        for (let j = 0; j < len; j++) {
+          message += alphabet[nextInt(alphabet.length)]
+        }
+        ctx.req.body = {
+          message,
+          page: nextInt(2) ? '/' + 'é'.repeat(nextInt(199)) : '/project/abc',
+          include_page: nextInt(2) ? '1' : undefined,
+        }
+        ctx.req.headers['user-agent'] = 'UA-' + 'x'.repeat(nextInt(300))
+        const url = await ctx.send()
+        expect(url.protocol).toBe('mailto:')
+        expect([...url.searchParams.keys()]).toEqual(['subject', 'body'])
+        expect(ctx.res.redirectedTo).not.toContain('+')
+        expect(ctx.res.redirectedTo.length).toBeLessThanOrEqual(1900)
+        expect(url.searchParams.get('body')).not.toMatch(/[^\r]\n/)
+      }
+    })
+
+    it('never replaces a message with the placeholder when nothing fits', async function (ctx) {
+      ctx.req.method = 'POST'
+      ctx.Settings.appName = 'A'.repeat(1850)
+      ctx.req.body = { message: 'मेरा बग' }
+      const body = (await ctx.send()).searchParams.get('body')
+
+      expect(body).not.toContain('What went wrong')
+      expect(body).toMatch(/^\.\.\.\r\n/)
     })
 
     it('leaves out a page link that is too long, and keeps the message', async function (ctx) {
