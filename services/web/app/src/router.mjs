@@ -22,6 +22,7 @@ import UserInfoController from './Features/User/UserInfoController.mjs'
 import UserController from './Features/User/UserController.mjs'
 import UserEmailsController from './Features/User/UserEmailsController.mjs'
 import UserPagesController from './Features/User/UserPagesController.mjs'
+import { createHelpPictureLookup } from './Features/StaticPages/HelpPictures.mjs'
 import TutorialController from './Features/Tutorial/TutorialController.mjs'
 import DocumentController from './Features/Documents/DocumentController.mjs'
 import CompileManager from './Features/Compile/CompileManager.mjs'
@@ -1377,7 +1378,9 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
   // Help links throughout the UI point here; see tools/branding/rewrite-help-links.mjs
   AuthenticationController.addEndpointToLoginWhitelist('/learn')
   webRouter.get(['/learn', '/learn/*'], (req, res) => {
-    res.render('general/help')
+    res.render('general/help', {
+      helpPictureFile: createHelpPictureLookup(),
+    })
   })
 
   // The AGPL's legal notices, linked from the footer; readable without logging in

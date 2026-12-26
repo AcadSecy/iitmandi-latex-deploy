@@ -1,16 +1,87 @@
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import cheerio from 'cheerio'
 import pug from 'pug'
 import { describe, expect, it } from 'vitest'
 import { HELP_PICTURES } from '../../../../../../doc/testing/fixtures/editor-features/help-pictures.mjs'
+import { GUIDE_PICTURES } from '../../../../../../doc/testing/fixtures/browser-checks/guide-pictures.mjs'
+import {
+  HELP_PICTURES_DIR,
+  createHelpPictureLookup,
+} from '../../../../app/src/Features/StaticPages/HelpPictures.mjs'
 
-const viewsDir = path.resolve(
+const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  '../../../../app/views'
+  '../../../../../..'
+)
+const viewsDir = path.join(repoRoot, 'services/web/app/views')
+const helpPicturesScriptPath = path.join(
+  repoRoot,
+  'doc/testing/fixtures/editor-features/help-pictures.mjs'
+)
+const guidePicturesScriptPath = path.join(
+  repoRoot,
+  'doc/testing/fixtures/browser-checks/guide-pictures.mjs'
+)
+const contentScssPath = path.join(
+  repoRoot,
+  'services/web/frontend/stylesheets/pages/content.scss'
 )
 
-function renderHelp(settings) {
+const ALL_PICTURES = [...HELP_PICTURES, ...GUIDE_PICTURES]
+
+function getSetting(settings, pathKey) {
+  return pathKey.split('.').reduce((value, key) => value?.[key], settings)
+}
+
+function setSetting(pathKey, value) {
+  const parts = pathKey.split('.')
+  const root = {}
+  let current = root
+  for (let i = 0; i < parts.length - 1; i++) {
+    current[parts[i]] = {}
+    current = current[parts[i]]
+  }
+  current[parts[parts.length - 1]] = value
+  return root
+}
+
+function stripJsComments(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:\\])\/\/[^\n]*/gm, '$1')
+}
+
+function extractScriptStepNames(scriptSource) {
+  const names = new Set()
+  const cleaned = stripJsComments(scriptSource)
+  const stepRe =
+    /\b(?:step|capture)\(\s*(?:[A-Za-z_$][\w$]*\s*,\s*)?['"]([a-z0-9-]+)['"]/g
+  let match
+  while ((match = stepRe.exec(cleaned)) !== null) {
+    names.add(match[1])
+  }
+  return names
+}
+
+function findUnmatchedGuidePictures(guides, scriptSteps) {
+  const missing = []
+  for (const { guide, pictures } of guides) {
+    for (const name of pictures) {
+      if (!scriptSteps.has(name)) {
+        missing.push(`${guide}: ${name}`)
+      }
+    }
+  }
+  return missing
+}
+
+function renderHelp(
+  settings,
+  { helpPictureFile = name => `${name}.webp` } = {}
+) {
   return pug.renderFile(path.join(viewsDir, 'general/help.pug'), {
     basedir: viewsDir,
     // compile the page once, not for every test: on a busy machine that took
@@ -48,6 +119,7 @@ function renderHelp(settings) {
     getSessionUser: () => undefined,
     moduleIncludes: () => '',
     ExposedSettings: {},
+    helpPictureFile,
   })
 }
 
@@ -425,34 +497,36 @@ describe('help.pug', () => {
     expect(html).toContain('href="/license"')
   })
 
-  it('lists every picture in the shared script list with alt text, size, lazy loading and caption', () => {
+  it('lists every picture in the shared script lists with alt text, size, lazy loading and caption', () => {
     expect(HELP_PICTURES.length).toBeGreaterThan(0)
     expect(HELP_PICTURES.length).toBeLessThanOrEqual(8)
-    const names = HELP_PICTURES.map(picture => picture.name)
+    expect(GUIDE_PICTURES.length).toBeGreaterThan(0)
+    const names = ALL_PICTURES.map(picture => picture.name)
     expect(new Set(names).size).toBe(names.length)
-    for (const picture of HELP_PICTURES) {
+    for (const picture of ALL_PICTURES) {
       expect(picture.name).toMatch(/^[a-z0-9-]+$/)
       expect(Number.isInteger(picture.width) && picture.width > 0).toBe(true)
       expect(Number.isInteger(picture.height) && picture.height > 0).toBe(true)
     }
 
     const $ = cheerio.load(renderHelp(EVERYTHING_ON))
-    const byName = new Map(
-      HELP_PICTURES.map(picture => [picture.name, picture])
-    )
+    const byName = new Map(ALL_PICTURES.map(picture => [picture.name, picture]))
     const imgs = $('main img').get()
     const seen = []
 
     for (const img of imgs) {
       const el = $(img)
       const src = el.attr('src') || ''
-      const match = src.match(/^\/img\/help\/([a-z0-9-]+)\.webp$/)
+      const match = src.match(/^\/img\/help\/([a-z0-9-]+)\.(webp|png)$/)
       expect(match, `unexpected image src: ${src}`).not.toBeNull()
       const name = match[1]
       seen.push(name)
 
       const entry = byName.get(name)
-      expect(entry, `${name} must be in HELP_PICTURES`).toBeDefined()
+      expect(
+        entry,
+        `${name} must be in HELP_PICTURES or GUIDE_PICTURES`
+      ).toBeDefined()
       expect((el.attr('alt') || '').trim().length, name).toBeGreaterThanOrEqual(
         10
       )
@@ -472,6 +546,190 @@ describe('help.pug', () => {
     expect(seen.sort()).toEqual([...names].sort())
   })
 
+  it('reports any guide that names a picture with no matching step in the scripts', () => {
+    const scriptSteps = new Set([
+      ...extractScriptStepNames(
+        fs.readFileSync(helpPicturesScriptPath, 'utf8')
+      ),
+      ...extractScriptStepNames(
+        fs.readFileSync(guidePicturesScriptPath, 'utf8')
+      ),
+    ])
+    const $ = cheerio.load(renderHelp(EVERYTHING_ON))
+    const guides = []
+    $('main img').each((_, img) => {
+      const el = $(img)
+      const src = el.attr('src') || ''
+      const match = src.match(/^\/img\/help\/([a-z0-9-]+)\.(webp|png)$/)
+      const section =
+        el.closest('details[id]').attr('id') ||
+        el.closest('figure').prevAll('h2[id], h3[id]').first().attr('id') ||
+        el.closest('ul, ol').prevAll('h2[id], h3[id]').first().attr('id') ||
+        'learn'
+      guides.push({
+        guide: `help.pug#${section}`,
+        pictures: [match ? match[1] : src],
+      })
+    })
+    expect(findUnmatchedGuidePictures(guides, scriptSteps)).toEqual([])
+    expect(
+      findUnmatchedGuidePictures(
+        [{ guide: 'help.pug#templates', pictures: ['missing-step-picture'] }],
+        scriptSteps
+      )
+    ).toEqual(['help.pug#templates: missing-step-picture'])
+    // Comments, uppercase, underscores and non-ASCII names must not match.
+    const commentedOnly = extractScriptStepNames(
+      "// capture('ghost-pic')\n/* step('block-ghost', () => {}) */\nstep(page, 'real-step', () => {})"
+    )
+    expect([...commentedOnly]).toEqual(['real-step'])
+    expect(
+      findUnmatchedGuidePictures(
+        [
+          {
+            guide: 'help.pug#templates',
+            pictures: ['ghost-pic', 'block-ghost', 'चित्र.webp', 'BAD_NAME'],
+          },
+        ],
+        commentedOnly
+      )
+    ).toEqual([
+      'help.pug#templates: ghost-pic',
+      'help.pug#templates: block-ghost',
+      'help.pug#templates: चित्र.webp',
+      'help.pug#templates: BAD_NAME',
+    ])
+    for (const picture of GUIDE_PICTURES) {
+      expect(
+        scriptSteps.has(picture.name),
+        `guide-pictures.mjs has no step for ${picture.name}`
+      ).toBe(true)
+    }
+  })
+
+  it('shows a picture only when the file exists and prefers WebP over PNG', () => {
+    const parentDir = fs.mkdtempSync(path.join(os.tmpdir(), 'help-pics-'))
+    const dir = path.join(parentDir, 'help')
+    try {
+      fs.mkdirSync(dir)
+      fs.writeFileSync(path.join(dir, 'template-gallery.png'), 'png')
+      fs.writeFileSync(path.join(dir, 'compiler-settings.png'), 'png')
+      fs.writeFileSync(path.join(dir, 'compiler-settings.webp'), 'webp')
+      fs.writeFileSync(path.join(dir, 'page-setup-window.webp'), '')
+      fs.writeFileSync(path.join(dir, 'चित्र.webp'), 'hindi')
+      fs.writeFileSync(path.join(dir, 'UPPER.WEBP'), 'upper')
+      fs.writeFileSync(path.join(dir, 'bad_name.png'), 'underscore')
+      fs.writeFileSync(path.join(dir, `${'a'.repeat(200)}.webp`), 'long')
+      fs.mkdirSync(path.join(dir, 'storage-settings.webp'))
+      fs.writeFileSync(path.join(parentDir, 'outside.webp'), 'no')
+      fs.symlinkSync(
+        path.join(dir, 'template-gallery.png'),
+        path.join(dir, 'git-clone-window.png')
+      )
+
+      const lookup = createHelpPictureLookup(dir)
+      expect(lookup('template-gallery')).toBe('template-gallery.png')
+      expect(lookup('compiler-settings')).toBe('compiler-settings.webp')
+      expect(lookup('page-setup-window')).toBeNull()
+      expect(lookup('storage-settings')).toBeNull()
+      expect(lookup('git-clone-window')).toBeNull()
+      expect(lookup('चित्र')).toBeNull()
+      expect(lookup('UPPER')).toBeNull()
+      expect(lookup('bad_name')).toBeNull()
+      expect(lookup('../outside')).toBeNull()
+      expect(lookup('__proto__')).toBeNull()
+      expect(lookup('constructor')).toBeNull()
+      expect(lookup('toString')).toBeNull()
+      expect(lookup('')).toBeNull()
+      expect(lookup(null)).toBeNull()
+      expect(lookup('a'.repeat(10000))).toBeNull()
+      expect(lookup('missing')).toBeNull()
+
+      // Random inputs must never throw or resolve outside the folder.
+      let seed = 42
+      const next = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32
+      const chars = 'abcXYZ0123456789-_./\\अआि\0 '
+      for (let i = 0; i < 100; i++) {
+        let token = ''
+        const len = Math.floor(next() * 40)
+        for (let j = 0; j < len; j++) {
+          token += chars[Math.floor(next() * chars.length)]
+        }
+        const resolved = lookup(token)
+        if (resolved !== null) {
+          expect(resolved).toMatch(/^[a-z0-9-]+\.(webp|png)$/)
+        }
+      }
+
+      const $ = cheerio.load(
+        renderHelp(EVERYTHING_ON, { helpPictureFile: lookup })
+      )
+      const srcs = $('main img')
+        .get()
+        .map(img => $(img).attr('src'))
+        .sort()
+      expect(srcs).toEqual([
+        '/img/help/compiler-settings.webp',
+        '/img/help/template-gallery.png',
+      ])
+
+      const missingDirLookup = createHelpPictureLookup(path.join(dir, 'nope'))
+      expect(missingDirLookup('template-gallery')).toBeNull()
+      const fileAsDirLookup = createHelpPictureLookup(
+        path.join(dir, 'template-gallery.png')
+      )
+      expect(fileAsDirLookup('template-gallery')).toBeNull()
+      expect(
+        cheerio.load(
+          renderHelp(EVERYTHING_ON, { helpPictureFile: missingDirLookup })
+        )('main img').length
+      ).toBe(0)
+      expect(
+        cheerio.load(renderHelp(EVERYTHING_ON, { helpPictureFile: null }))(
+          'main img'
+        ).length
+      ).toBe(0)
+    } finally {
+      fs.rmSync(parentDir, { recursive: true, force: true })
+    }
+  })
+
+  it('renders only committed help pictures from the real public directory', () => {
+    const expectedDir = path.join(repoRoot, 'services/web/public/img/help')
+    expect(HELP_PICTURES_DIR).toBe(expectedDir)
+    const lookup = createHelpPictureLookup()
+    const $ = cheerio.load(
+      renderHelp(EVERYTHING_ON, { helpPictureFile: lookup })
+    )
+    const srcs = $('main img')
+      .get()
+      .map(img => $(img).attr('src'))
+    for (const src of srcs) {
+      const filePath = path.join(expectedDir, path.basename(src))
+      expect(fs.existsSync(filePath), filePath).toBe(true)
+    }
+    for (const picture of HELP_PICTURES) {
+      expect(srcs).toContain(`/img/help/${picture.name}.webp`)
+    }
+  })
+
+  it('keeps help figures within the text column on narrow screens and matches button labels', () => {
+    const scss = fs.readFileSync(contentScssPath, 'utf8')
+    const imgRule = scss.match(/\.help-figure\s*\{[\s\S]*?img\s*\{([^}]+)\}/)
+    expect(imgRule?.[1]).toMatch(/max-width:\s*100%/)
+    expect(imgRule?.[1]).toMatch(/height:\s*auto/)
+
+    const managedAskAi = renderHelp({
+      askAi: { name: 'Helper', managed: { mode: 'local' } },
+    })
+    expect(managedAskAi).toContain('<strong>Apply replacement</strong>')
+    expect(managedAskAi).not.toContain('choose Apply.')
+
+    const gitHtml = renderHelp({ enableGitBridge: true })
+    expect(gitHtml).toContain('<strong>Generate token</strong>')
+    expect(gitHtml).toContain('<strong>Add another token</strong>')
+  })
+
   it.each([
     ['everything off', EVERYTHING_OFF],
     ['no setting at all', {}],
@@ -482,13 +740,18 @@ describe('help.pug', () => {
       const srcs = $('main img')
         .get()
         .map(img => $(img).attr('src'))
-      const expected = HELP_PICTURES.filter(picture => !picture.setting)
+      const expected = ALL_PICTURES.filter(picture => !picture.setting)
         .map(picture => `/img/help/${picture.name}.webp`)
         .sort()
 
       expect(srcs.sort()).toEqual(expected)
-      for (const picture of HELP_PICTURES.filter(item => item.setting)) {
-        const single = cheerio.load(renderHelp({ [picture.setting]: true }))
+      for (const picture of ALL_PICTURES.filter(item => item.setting)) {
+        const singleSettings = setSetting(picture.setting, true)
+        if (picture.setting === 'storageQuota.defaultMB') {
+          singleSettings.storageQuota.defaultMB = 500
+        }
+        expect(Boolean(getSetting(singleSettings, picture.setting))).toBe(true)
+        const single = cheerio.load(renderHelp(singleSettings))
         const singleSrcs = single('main img')
           .get()
           .map(img => single(img).attr('src'))

@@ -27,15 +27,17 @@ block content
 	- const texLiveChoices = settings.allowedImageNames || []
 
 	mixin helpFigure(name, width, height, alt, caption)
-		figure.help-figure
-			img(
-				src=buildImgPath(`help/${name}.webp`)
-				alt=alt
-				width=width
-				height=height
-				loading='lazy'
-			)
-			figcaption= caption
+		- const pictureFile = typeof helpPictureFile === 'function' ? helpPictureFile(name) : null
+		if pictureFile
+			figure.help-figure
+				img(
+					src=buildImgPath(`help/${pictureFile}`)
+					alt=alt
+					width=width
+					height=height
+					loading='lazy'
+				)
+				figcaption= caption
 
 	mixin helpContents
 		ul
@@ -111,6 +113,7 @@ block content
 							|
 							a(href='#which-template') Which template to use
 							| ). The gallery shows a few at a time: type the name in <strong>Search</strong>, or click <strong>Next</strong> to see more.
+							+helpFigure('template-gallery', 960, 560, 'Template gallery showing the search box, template cards, and pagination controls.', 'The template gallery with Search and template cards.')
 						li Click <strong>Open as Template</strong>; this makes your own copy. Click <strong>Recompile</strong>, then replace the sample text, such as <em>Your Name</em>, with your own.
 						li To change the font size, line spacing or margins, choose <strong>Format › Page setup…</strong>. See #[a(href='#visual-editor') Editing without knowing LaTeX].
 					h3.h4#which-template Which template to use
@@ -182,6 +185,7 @@ block content
 							| Write an Arabic paragraph between <code>\begin{otherlanguage}{arabic}</code> and <code>\end{otherlanguage}</code>. For Urdu, write <code>urdu</code> in place of <code>arabic</code>.
 						li
 							| Keep the line that ends in <code>{english}</code>. The Arabic and Urdu fonts have no English letters, so without it an English word inside such a paragraph comes out as empty boxes.
+					+helpFigure('compiler-settings', 960, 562, 'Settings window open to the Compiler tab with the main document, the compiler, the TeX Live version and the compile mode.', 'Settings with the Compiler tab open.')
 
 					h2.h3#existing-work Bring in existing work
 					if settings.enableWordImport
@@ -287,6 +291,7 @@ block content
 									|
 									a(href='#existing-work') Bring in existing work
 									| .
+							+helpFigure('project-export-menu', 250, 299, 'Open project name menu showing options to export as Word document, Markdown, and HTML.', 'The project name menu with export options.')
 					details.help-question#faq-tex-live-year
 						summary Which TeX Live year should I choose?
 						if texLiveChoices.length > 1
@@ -345,6 +350,7 @@ block content
 							|
 							code \documentclass
 							| .
+							+helpFigure('page-setup-window', 520, 600, 'Page setup dialog showing choices for font size, line spacing, margins, paper size, font, and the Apply and recompile button.', 'The Page setup window.')
 						li
 							strong Insert › IIT Mandi logo
 							|
@@ -377,6 +383,7 @@ block content
 							| If you don't know the command for a symbol, click <strong>Insert symbol</strong> (Ω) in the editor toolbar, then the pen button, <strong>Draw a symbol</strong>. Draw it with a mouse, pen or finger, and click the right one among the results. It goes in where the cursor is.
 						p
 							| The first time, your browser loads about 43 MB for this. Your drawing stays in your browser.
+						+helpFigure('symbol-draw-panel', 420, 340, 'Insert symbol panel with the Draw a symbol pen button active, a drawing box, and space for matching commands.', 'The Insert symbol panel with Draw a symbol open.')
 
 					h2.h3#learning Learning LaTeX
 					ul
@@ -430,9 +437,11 @@ block content
 					ul
 						li
 							| <strong>Project health</strong>, on the left edge of the editor, lists the citations and references that the last compile could not find, and the labels that are defined twice.
+							+helpFigure('project-health-panel', 189, 464, 'Project health panel listing an undefined citation found in the last compile, with a link to its line.', 'The Project health panel.')
 						if hasProjectInspection
 							li
 								| <strong>Project inspection</strong>, also on the left edge, reads the files themselves. Click <strong>Analyze Project</strong> to find missing files, citations that are not in the .bib file, references without a label, duplicates, and things that are never used. It only shows them and changes nothing.
+								+helpFigure('project-inspection-panel', 300, 520, 'Project inspection panel showing the Analyze Project button and categories for missing, duplicate, and unused items.', 'The Project inspection panel.')
 
 					h2.h3#compile-time Long documents and compile time
 					ul
@@ -536,6 +545,7 @@ block content
 							strong Reviewer
 							|
 							| role. A reviewer can comment and suggest changes, but cannot change the text directly. Give it to a supervisor who should mark up a draft without editing it.
+					+helpFigure('review-comment-suggestion', 920, 420, 'Editor in Reviewing mode with a highlighted comment and a suggested change beside the open Review panel showing accept and reject buttons.', 'A comment and a suggested change in Reviewing mode, with the Review panel open.')
 
 					h2.h3#projects Projects
 					ul
@@ -569,6 +579,7 @@ block content
 								else
 									| contact the Institute's IT support team
 								| .
+						+helpFigure('storage-settings', 1156, 254, 'Storage space section in account settings showing used space and the list of largest projects.', 'Storage space in account settings.')
 
 					if hasAskAi
 						h2.h3#ask-ai Ask AI
@@ -581,7 +592,7 @@ block content
 								li
 									| The review shows the configured service and its data notice. Credential detection cannot find every secret. No project files are uploaded automatically. Editing and compilation work without assistance.
 								li
-									| Review any suggested replacement before you choose Apply. Undo restores the original text. If the document changes while waiting, select it again for a fresh suggestion.
+									| Review any suggested replacement before you choose <strong>Apply replacement</strong>. Undo restores the original text. If the document changes while waiting, select it again for a fresh suggestion.
 							else
 								li
 									| Select some text and click <strong>Ask AI</strong> in the editor toolbar, or click the sparkle button on a compile error. A window shows the text that will be sent.
@@ -613,6 +624,7 @@ block content
 								| puts the LaTeX at the cursor, replacing any selected text. In the text of a LaTeX file it adds #[code \( \)] around the formula; inside math, such as between #[code $ $] or in an #[code equation] environment, it does not. One Undo removes it. Copy puts it on the clipboard instead. Several lines of working need #[code \usepackage{amsmath}] in the document.
 							li
 								| You can also type LaTeX in the field without writing anything. The panel only opens in projects you can edit.
+						+helpFigure('handwriting-panel', 560, 520, 'Handwriting to LaTeX dialog with Write and Photo tabs, a drawing box, the LaTeX field, preview area, and Copy and Insert buttons.', 'The Handwriting to LaTeX dialog.')
 
 					if hasWaitingRoom
 						h2.h3#editor-waiting-room When the editor is full
@@ -643,7 +655,7 @@ block content
 								| and click
 								|
 								strong Generate token
-								| . Copy the token and keep it safe: it is shown only once.
+								|  (or <strong>Add another token</strong> if you already have one). Copy the token and keep it safe: it is shown only once.
 							li
 								| Open the project, click
 								|
@@ -657,6 +669,7 @@ block content
 								code git clone
 								|
 								| command it shows and run it in a terminal.
+								+helpFigure('git-clone-window', 720, 260, 'Clone with Git dialog showing the git clone command with a copy button and a link to account settings.', 'The Clone with Git dialog.')
 							li
 								| If git asks for a username, enter #[code git]. When git asks for a password, paste the token. Your sign-in password does not work here. Never put the token in the username field.
 							li
