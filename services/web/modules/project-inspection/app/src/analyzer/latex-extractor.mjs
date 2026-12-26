@@ -604,7 +604,10 @@ export function extractLatex(doc) {
         return
       }
 
-      if (type === 'UnknownCommand') {
+      if (
+        type === 'UnknownCommand' ||
+        type === 'DefinitionFragmentUnknownCommand'
+      ) {
         const name = commandName(raw)
         const value = topLevelBraceArguments(raw).at(-1)?.value ?? ''
         const location = commandLocation(

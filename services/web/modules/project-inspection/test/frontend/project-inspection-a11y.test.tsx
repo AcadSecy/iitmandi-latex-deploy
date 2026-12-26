@@ -259,6 +259,13 @@ describe('<ProjectInspectionPanel /> accessibility', function () {
       ).to.be.at.least(4.5)
     }
     expect(scss).to.match(/\.project-inspection-tree-toggle,[\s\S]*?:focus\s*\{/)
+    const toggleBlock =
+      scss.match(/\.project-inspection-tree-toggle\s*\{([\s\S]*?)\}/)?.[1] || ''
+    const minWidth = Number(toggleBlock.match(/min-width:\s*(\d+)px/)?.[1])
+    const minHeight = Number(toggleBlock.match(/min-height:\s*(\d+)px/)?.[1])
+    expect(minWidth).to.be.at.least(24)
+    expect(minHeight).to.be.at.least(24)
+    expect(scss).to.match(/grid-template-columns:\s*minmax\(24px,\s*1\.5rem\)\s+20px\s+minmax\(0,\s*1fr\);/)
   })
 
   it('handles deeply nested, Hindi, long, circular, and empty graphs without nested summary buttons', async function () {

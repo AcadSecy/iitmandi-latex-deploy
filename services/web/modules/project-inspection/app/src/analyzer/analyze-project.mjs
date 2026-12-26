@@ -253,7 +253,6 @@ function resolveRelations(parsed, availablePaths) {
         sourcePath: parsed.path,
         availablePaths,
         extensions: IMAGE_EXTENSIONS,
-        additionalRoots: parsed.graphicPaths,
       }),
     })
   }
@@ -364,6 +363,7 @@ function collectScope(
   const bibliographies = new Set()
   const queue = [rootPath]
   const scopeGraphicRootSet = new Set()
+  const rootDir = path.posix.dirname(rootPath)
   let bibliographyIncomplete = false
 
   while (queue.length > 0) {
@@ -371,11 +371,10 @@ function collectScope(
     if (documents.has(current) || !latexByPath.has(current)) continue
     documents.add(current)
     const parsed = latexByPath.get(current)
-    const currentDir = path.posix.dirname(current)
     for (const graphicPath of parsed.graphicPaths) {
       scopeGraphicRootSet.add(graphicPath)
-      if (currentDir !== '.') {
-        scopeGraphicRootSet.add(path.posix.join(currentDir, graphicPath))
+      if (rootDir !== '.') {
+        scopeGraphicRootSet.add(path.posix.join(rootDir, graphicPath))
       }
     }
     if (
@@ -989,6 +988,23 @@ export function analyzeProject(snapshot) {
         if (!visitedPkgSources.has(targetPath)) {
           visitedPkgSources.add(targetPath)
           pkgQueue.push(targetPath)
+        }
+      }
+    }
+    if (usedPackageFiles.has(pkgSourcePath)) {
+      for (const include of relationsByPath.get(pkgSourcePath)?.includes ?? []) {
+        const targets =
+          include.resolution.status === 'resolved'
+            ? [include.resolution.path]
+            : include.resolution.status === 'ambiguous'
+              ? include.resolution.candidates
+              : []
+        for (const targetPath of targets) {
+          usedPackageFiles.add(targetPath)
+          if (!visitedPkgSources.has(targetPath)) {
+            visitedPkgSources.add(targetPath)
+            pkgQueue.push(targetPath)
+          }
         }
       }
     }
