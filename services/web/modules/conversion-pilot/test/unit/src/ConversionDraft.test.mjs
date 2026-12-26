@@ -773,19 +773,24 @@ describe('buildDraft', function () {
     expect(built.draft).to.contain('\\newcommand{\\unreadable}')
   })
 
-  it('reports unsure underscores and heading breaks with safe counts', function () {
+  it('reports unsure underscores, heading breaks and caption breaks with safe counts', function () {
     const built = build(
       page(1, [paragraph('a b')], {
         notes: [
           { code: 'check-underscores', count: 1 },
           { code: 'check-headings', count: 2 },
+          { code: 'check-captions', count: 1 },
         ],
       }),
       page(2, [paragraph('c d')], {
         notes: [
           { code: 'check-underscores', count: 3 },
           { code: 'check-headings', count: -1 },
+          { code: 'check-captions', count: 4 },
         ],
+      }),
+      page(3, [paragraph('e f')], {
+        notes: [{ code: 'check-captions', count: 0 }],
       })
     )
     expect(built.pages[0].notices.map(n => [n.code, n.message])).to.deep.equal([
@@ -797,6 +802,10 @@ describe('buildDraft', function () {
         'check-headings',
         '2 heading breaks on page 1 could not be decided with certainty. Check whether consecutive lines are one heading or two.',
       ],
+      [
+        'check-captions',
+        'One caption break on page 1 could not be decided with certainty. Check whether the text after the caption belongs inside it.',
+      ],
     ])
     expect(built.pages[1].notices.map(n => [n.code, n.message])).to.deep.equal([
       [
@@ -806,6 +815,16 @@ describe('buildDraft', function () {
       [
         'check-headings',
         'Some heading breaks on page 2 could not be decided with certainty. Check whether consecutive lines are one heading or two.',
+      ],
+      [
+        'check-captions',
+        '4 caption breaks on page 2 could not be decided with certainty. Check whether the text after the caption belongs inside it.',
+      ],
+    ])
+    expect(built.pages[2].notices.map(n => [n.code, n.message])).to.deep.equal([
+      [
+        'check-captions',
+        'Some caption breaks on page 3 could not be decided with certainty. Check whether the text after the caption belongs inside it.',
       ],
     ])
   })

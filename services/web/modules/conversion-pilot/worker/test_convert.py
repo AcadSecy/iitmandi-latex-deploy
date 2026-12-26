@@ -1007,11 +1007,40 @@ class LayoutDetails(unittest.TestCase):
         tt_runs = [r for b in blocks if b['type'] == 'paragraph' for r in b['runs'] if r.get('tt')]
         self.assertIn({'t': 'load_digits()', 'tt': 1}, tt_runs)
         # Keep literal '_' in typewriter line whether emitted as code or paragraph
+        import layout
+        for block in blocks:
+            if block['type'] == 'code':
+                layout.finish_code(block)
         all_text = ' '.join(
             [words_of(b.get('runs')) for b in blocks if b['type'] == 'paragraph']
-            + [' '.join(r.text for r in b.get('lines', [])) for b in blocks if b['type'] == 'code']
+            + [' '.join(b.get('lines', [])) for b in blocks if b['type'] == 'code']
         )
         self.assertEqual(all_text.count('kpca_preimage_rbf'), 2)
+
+        # OT1 typewriter code line with rule underscores survives finish_code
+        page = glyphs.Page(1, 595, 842, 0)
+        add_with_rules(page, 54, 100, 'load_digits()', 10.0, cmtt, rule_w=0.315, gap_l=0.063)
+        blocks, entry = self.build(page)
+        self.assertEqual(entry['unsure_rules'], 0)
+        [code_block] = [b for b in blocks if b['type'] == 'code']
+        layout.finish_code(code_block)
+        self.assertEqual(code_block['lines'], ['load_digits()'])
+
+        # Explicit space glyph inside the rule gap does not split the identifier
+        page = glyphs.Page(1, 595, 842, 0)
+        x = 54.0
+        for ch in 'kpca':
+            page.glyphs.append(glyphs.Glyph(ch, x, 92.5, x + 5.0, 102.2, 100.0, 10.0, cmr))
+            x += 5.0
+        page.glyphs.append(glyphs.Glyph(' ', x, 92.5, x + 4.6, 102.2, 100.0, 10.0, cmr))
+        page.rules.append((x + 1.6, 99.6, x + 4.6, 100.0))
+        x += 4.6
+        for ch in 'preimage':
+            page.glyphs.append(glyphs.Glyph(ch, x, 92.5, x + 5.0, 102.2, 100.0, 10.0, cmr))
+            x += 5.0
+        blocks, entry = self.build(page)
+        self.assertEqual(entry['unsure_rules'], 0)
+        self.assertEqual([words_of(b.get('runs')) for b in blocks if b['type'] == 'paragraph'], ['kpca_preimage'])
 
         # Real underlines, fraction bar, table lines and footnote line must not become '_'
         page = glyphs.Page(1, 595, 842, 0)
@@ -1067,6 +1096,18 @@ class LayoutDetails(unittest.TestCase):
                 blocks, entry = self.build(page)
                 self.assertGreater(entry['unsure_rules'], 0)
                 self.assertNotIn('_', ' '.join(words_of(b.get('runs')) for b in blocks if 'runs' in b))
+
+        # Non-finite rule coordinates and empty pages with rules are handled cleanly
+        page = glyphs.Page(1, 595, 842, 0)
+        self.add_line(page, 54, 100, 'ab', 10.0, cmr)
+        page.rules += [(float('nan'), 99, 62, 100), (54, float('inf'), 62, float('inf'))]
+        blocks, entry = self.build(page)
+        self.assertEqual(entry['unsure_rules'], 0)
+        self.assertEqual([words_of(b.get('runs')) for b in blocks if 'runs' in b], ['ab'])
+        empty = glyphs.Page(1, 595, 842, 0)
+        empty.rules = [(50, 50, 54, 50.4), (50, 100, 300, 100.4)]
+        blocks, entry = self.build(empty)
+        self.assertEqual((blocks, entry['unsure_rules']), ([], 0))
 
     def test_two_line_headings_stay_one_heading(self):
         import glyphs
@@ -1165,6 +1206,66 @@ class LayoutDetails(unittest.TestCase):
         )
         self.assertEqual(builder.unsure_headings, 0)
 
+        # Small caps vs plain heading at same size and boldness stays separate
+        caps12 = self.Font(name='CMBX12', bold=True, caps=True)
+        page = glyphs.Page(1, 595, 842, 0)
+        self.add_line(page, 54, 70, 'First Heading', 12.0, caps12)
+        self.add_line(page, 54, 85, 'Second Heading', 12.0, bold12)
+        add_body(page, 105)
+        doc = layout.Document()
+        doc_entry = doc.add(page)
+        builder = layout.PageBlocks(doc, doc_entry, 0)
+        blocks = builder.build()
+        self.assertEqual([words_of(b['runs']) for b in blocks if b['type'] == 'heading'], ['First Heading', 'Second Heading'])
+        self.assertEqual(builder.unsure_headings, 0)
+
+        # Heading line 1 dominated in length by bold mono text still merges with line 2 in main font
+        tt_bold12 = self.Font(name='CMTT12', bold=True, mono=True)
+        page = glyphs.Page(1, 595, 842, 0)
+        self.add_line(page, 54, 70, '1.1 Using ', 12.0, bold12)
+        self.add_line(page, 114, 70, 'kpca_preimage_rbf', 12.0, tt_bold12)
+        self.add_line(page, 54, 85, 'for digits', 12.0, bold12)
+        add_body(page, 105)
+        doc = layout.Document()
+        doc_entry = doc.add(page)
+        builder = layout.PageBlocks(doc, doc_entry, 0)
+        blocks = builder.build()
+        self.assertEqual(
+            [(b['level'], b['number'], words_of(b['runs'])) for b in blocks if b['type'] == 'heading'],
+            [(2, '1.1', 'Using kpca_preimage_rbf for digits')],
+        )
+        self.assertEqual(builder.unsure_headings, 0)
+
+        # Very long consecutive heading lines (>= 260 chars) stay separate and raise unsure_headings
+        page = glyphs.Page(1, 595, 842, 0)
+        self.add_line(page, 54, 70, '1. ' + 'Alpha ' * 24, 12.0, bold12)
+        self.add_line(page, 54, 85, 'Beta ' * 24, 12.0, bold12)
+        add_body(page, 105)
+        doc = layout.Document()
+        doc_entry = doc.add(page)
+        builder = layout.PageBlocks(doc, doc_entry, 0)
+        blocks = builder.build()
+        self.assertEqual(len([b for b in blocks if b['type'] == 'heading']), 2)
+        self.assertEqual(builder.unsure_headings, 1)
+
+        # Hindi two-line numbered heading stays one heading
+        hfont = self.Font(name='NotoSerifDev-Bold', bold=True)
+        rfont = self.Font(name='NotoSerifDev')
+        page = glyphs.Page(1, 595, 842, 0)
+        self.add_line(page, 54, 70, '१. मुख्य शीर्षक का पहला भाग', 12.0, hfont)
+        self.add_line(page, 54, 85, 'दूसरा भाग यहाँ है', 12.0, hfont)
+        for i in range(4):
+            self.add_line(page, 54, 105 + i * 12, 'यह सामान्य पाठ की पंक्ति है जो पूरे पृष्ठ पर जाती है।', 10.0, rfont)
+        doc = layout.Document()
+        doc_entry = doc.add(page)
+        builder = layout.PageBlocks(doc, doc_entry, 0)
+        blocks = builder.build()
+        self.assertEqual(
+            [(b['level'], b['number'], words_of(b['runs'])) for b in blocks if b['type'] == 'heading'],
+            [(1, '१.', 'मुख्य शीर्षक का पहला भाग दूसरा भाग यहाँ है')],
+        )
+        self.assertEqual(builder.unsure_headings, 0)
+
     def test_two_column_table_between_equations_caption_separate(self):
         import glyphs
 
@@ -1219,6 +1320,496 @@ class LayoutDetails(unittest.TestCase):
                 self.assertNotIn('Here we give the second relation.', words_of(table['caption']))
                 self.assertIn('Here we give the second relation.', [words_of(b.get('runs')) for b in blocks if b['type'] == 'paragraph'])
                 self.assertEqual([b['number'] for b in blocks if b['type'] == 'equation'], ['1', '2'])
+
+    def build_with_builder(self, page, recognised=False):
+        import layout
+        doc = layout.Document()
+        entry = doc.add(page, recognised=recognised)
+        builder = layout.PageBlocks(doc, entry, 0)
+        return builder.build(), builder, entry
+
+    @staticmethod
+    def add_rule_table(page, x0, top, x1, bold, reg, headers=('Name', 'Value'), rows=(('One', '10'), ('Two', '20'))):
+        page.rules += [(x0, top, x1, top + 0.5), (x0, top + 16, x1, top + 16.5), (x0, top + 44, x1, top + 44.5)]
+        mid = (x0 + x1) / 2 + 10
+        LayoutDetails.add_line(page, x0 + 10, top + 12, headers[0], 10.0, bold)
+        LayoutDetails.add_line(page, mid, top + 12, headers[1], 10.0, bold)
+        for index, (left, right) in enumerate(rows):
+            y = top + 28 + index * 12
+            LayoutDetails.add_line(page, x0 + 10, y, left, 10.0, reg)
+            LayoutDetails.add_line(page, mid, y, right, 10.0, reg)
+
+    def test_centred_short_caption_above_full_width_sentence(self):
+        import glyphs
+        reg = self.Font(name='CMR10')
+        bold = self.Font(name='CMBX10', bold=True)
+        body_line = 'Ordinary body text fills this full line from the left margin all the way to the right margin on this page.'
+        full_sentence = 'The committee met in March to discuss the new library plan across all rooms and wings on this floor today.'
+        hindi_sentence = 'यहाँ हम सभी केंद्रों के लिए दूसरा संबंध विस्तार से प्रस्तुत करते हैं और उसकी तुलना आज के मानों से करते हैं।'
+        # 1-column (body size and equal smaller size) and 2-column
+        for label, two_col, cap_size, cap_text, sentence, is_fig in (
+            ('one-col-body', False, 10.0, 'Table 1: Measured error.', full_sentence, False),
+            ('one-col-small', False, 9.0, 'Table 1: Measured error.', full_sentence + ' Yes indeed.', False),
+            ('two-col-body', True, 10.0, 'Table 1: Error.', 'Left column text fills this line up well yes.', False),
+            ('one-col-hindi-table', False, 10.0, 'तालिका 1: मापी गई त्रुटि।', hindi_sentence, False),
+            ('one-col-hindi-figure', False, 10.0, 'चित्र 2: मापा गया ग्राफ।', hindi_sentence, True),
+        ):
+            with self.subTest(label=label):
+                page = glyphs.Page(1, 595, 842, 0)
+                if two_col:
+                    for i in range(10):
+                        self.add_line(page, 50, 80 + i * 12, 'Left column text fills this line up well yes.', 10.0, reg)
+                        self.add_line(page, 315, 80 + i * 12, 'Right column text fills this line up well yes.', 10.0, reg)
+                    x0, x1, centre = 50, 268, 153.7
+                    top = 216
+                else:
+                    for i in range(6):
+                        self.add_line(page, 54, 80 + i * 12, body_line, 10.0, reg)
+                    x0, x1, centre = 54, 541, 297.5
+                    top = 180
+                if is_fig:
+                    page.images.append((54, top, 360, top + 60))
+                    cap_y = top + 76
+                else:
+                    self.add_rule_table(page, x0, top, x1, bold, reg)
+                    cap_y = top + 62
+                self.add_line(page, 0, cap_y, cap_text, cap_size, reg, center=centre)
+                self.add_line(page, x0, cap_y + 12, sentence, cap_size, reg)
+                blocks, builder, entry = self.build_with_builder(page)
+                self.assertEqual(entry['columns'], 2 if two_col else 1)
+                self.assertEqual(builder.unsure_captions, 0)
+                [obj] = [b for b in blocks if b['type'] == ('figure' if is_fig else 'table')]
+                self.assertNotIn(sentence, words_of(obj['caption']))
+                self.assertIn(sentence, [words_of(b.get('runs')) for b in blocks if b['type'] == 'paragraph'])
+
+        # Genuine 2-line centred caption (lowercase continuation) stays joined
+        page = glyphs.Page(1, 595, 842, 0)
+        for i in range(6):
+            self.add_line(page, 54, 80 + i * 12, body_line, 10.0, reg)
+        self.add_rule_table(page, 54, 180, 541, bold, reg)
+        self.add_line(page, 0, 242, 'Table 1: Measured error across all stations', 10.0, reg, center=297.5)
+        self.add_line(page, 0, 254, 'during the summer of 2026.', 10.0, reg, center=297.5)
+        self.add_line(page, 54, 266, full_sentence, 10.0, reg)
+        blocks, builder, _ = self.build_with_builder(page)
+        self.assertEqual(builder.unsure_captions, 0)
+        [table] = [b for b in blocks if b['type'] == 'table']
+        self.assertEqual(words_of(table['caption']), 'Measured error across all stations during the summer of 2026.')
+        self.assertIn(full_sentence, [words_of(b.get('runs')) for b in blocks if b['type'] == 'paragraph'])
+
+        # Full-width caption line 1 with short centred lowercase line 2 stays joined
+        full_cap_1 = 'Table 1: Measured error across all northern slope stations recorded carefully from the start of the long'
+        page = glyphs.Page(1, 595, 842, 0)
+        for i in range(6):
+            self.add_line(page, 54, 80 + i * 12, body_line, 10.0, reg)
+        self.add_rule_table(page, 54, 180, 541, bold, reg)
+        self.add_line(page, 54, 242, full_cap_1, 10.0, reg)
+        self.add_line(page, 0, 254, 'summer months of 2026.', 10.0, reg, center=297.5)
+        blocks, builder, _ = self.build_with_builder(page)
+        self.assertEqual(builder.unsure_captions, 0)
+        [table] = [b for b in blocks if b['type'] == 'table']
+        self.assertEqual(words_of(table['caption']),
+                         'Measured error across all northern slope stations recorded carefully from the start of the long summer months of 2026.')
+
+    def test_full_width_caption_above_sentence_keeps_sentence_out_and_notes(self):
+        import glyphs
+        reg = self.Font(name='CMR10')
+        bold = self.Font(name='CMBX10', bold=True)
+        body_line = 'Ordinary body text fills this full line from the left margin all the way to the right margin on this page.'
+        full_cap_period = 'Table 1: Measured error across all stations recorded during the summer survey of 2026 across every site.'
+        full_cap_plain = 'Table 1: Measured error across all stations recorded during the summer survey of 2026 across every site'
+        full_cap_small = 'Table 1: Measured error across all stations recorded during the summer survey of 2026 across every single site here.'
+        full_cap_hindi = 'तालिका 1: वर्ष 2026 के ग्रीष्म सर्वेक्षण के दौरान सभी केंद्रों पर मापी गई कुल त्रुटि तथा सभी नमूनों का औसत मान दिया।'
+        cases = (
+            ('one-col-period', False, False, 10.0, full_cap_period,
+             'Here we give the second relation for the model.',
+             full_cap_period.removeprefix('Table 1: ')),
+            ('one-col-no-period', False, False, 10.0, full_cap_plain,
+             'Here we give the second relation for the model.',
+             full_cap_plain.removeprefix('Table 1: ')),
+            ('one-col-small-equal', False, False, 9.0, full_cap_small,
+             'Here we give the second relation for the model.',
+             full_cap_small.removeprefix('Table 1: ')),
+            ('one-col-above', False, True, 10.0, full_cap_period,
+             'Here we give the second relation for the model.',
+             full_cap_period.removeprefix('Table 1: ')),
+            ('two-col-below', True, False, 10.0,
+             'Table 1: Measured values for all runs here.',
+             'Here we give the second relation.', 'Measured values for all runs here.'),
+            ('two-col-above', True, True, 10.0,
+             'Table 1: Measured values for all runs here.',
+             'Here we give the second relation.', 'Measured values for all runs here.'),
+            ('one-col-hindi', False, False, 10.0, full_cap_hindi,
+             'यहाँ हम दूसरा संबंध विस्तार से प्रस्तुत करते हैं।',
+             full_cap_hindi.removeprefix('तालिका 1: ')),
+        )
+        for label, two_col, above, cap_size, cap_text, sentence, expected_cap in cases:
+            with self.subTest(label=label):
+                page = glyphs.Page(1, 595, 842, 0)
+                if two_col:
+                    for i in range(10):
+                        self.add_line(page, 50, 80 + i * 12, 'Left column text fills this line up well yes.', 10.0, reg)
+                        self.add_line(page, 315, 80 + i * 12, 'Right column text fills this line up well yes.', 10.0, reg)
+                    x0, x1 = 50, 268
+                    cap_y = 216
+                else:
+                    for i in range(6):
+                        self.add_line(page, 54, 80 + i * 12, body_line, 10.0, reg)
+                    x0, x1 = 54, 541
+                    cap_y = 180
+                if above:
+                    self.add_line(page, x0, cap_y, cap_text, cap_size, reg)
+                    self.add_line(page, x0, cap_y + 12, sentence, cap_size, reg)
+                    self.add_rule_table(page, x0, cap_y + 20, x1, bold, reg)
+                else:
+                    self.add_rule_table(page, x0, cap_y, x1, bold, reg)
+                    self.add_line(page, x0, cap_y + 62, cap_text, cap_size, reg)
+                    self.add_line(page, x0, cap_y + 74, sentence, cap_size, reg)
+                blocks, builder, entry = self.build_with_builder(page)
+                self.assertEqual(entry['columns'], 2 if two_col else 1)
+                self.assertEqual(builder.unsure_captions, 1)
+                [table] = [b for b in blocks if b['type'] == 'table']
+                self.assertEqual(words_of(table['caption']), expected_cap)
+                self.assertIn(sentence, [words_of(b.get('runs')) for b in blocks if b['type'] == 'paragraph'])
+
+        # Genuine multi-line captions stay joined with no unsure note
+        for label, two_col, above, line1, line2, expected in (
+            ('one-col-wrap', False, False,
+             'Table 1: Measured error across all stations recorded carefully during the summer survey across every in the',
+             'northern slope survey area.',
+             'Measured error across all stations recorded carefully during the summer survey across every in the northern slope survey area.'),
+            ('two-col-above-wrap', True, True,
+             'Table 1: Measured values for all runs in the',
+             'northern slope area.',
+             'Measured values for all runs in the northern slope area.'),
+            ('one-col-prep-proper', False, False,
+             'Table 1: Measured error across all stations recorded carefully during the summer survey across all sites in',
+             'India during 2026.',
+             'Measured error across all stations recorded carefully during the summer survey across all sites in India during 2026.'),
+            ('one-col-hindi-cont', False, False,
+             'तालिका 1: वर्ष 2026 के ग्रीष्म सर्वेक्षण के दौरान सभी केंद्रों पर मापी गई त्रुटि तथा सभी नमूनों का औसत मान और',
+             'औसत मान नीचे दिखाए गए हैं।',
+             'वर्ष 2026 के ग्रीष्म सर्वेक्षण के दौरान सभी केंद्रों पर मापी गई त्रुटि तथा सभी नमूनों का औसत मान और औसत मान नीचे दिखाए गए हैं।'),
+        ):
+            with self.subTest(label=label):
+                page = glyphs.Page(1, 595, 842, 0)
+                if two_col:
+                    for i in range(10):
+                        self.add_line(page, 50, 80 + i * 12, 'Left column text fills this line up well yes.', 10.0, reg)
+                        self.add_line(page, 315, 80 + i * 12, 'Right column text fills this line up well yes.', 10.0, reg)
+                    x0, x1, y = 50, 268, 216
+                else:
+                    for i in range(6):
+                        self.add_line(page, 54, 80 + i * 12, body_line, 10.0, reg)
+                    x0, x1, y = 54, 541, 180
+                if above:
+                    self.add_line(page, x0, y, line1, 10.0, reg)
+                    self.add_line(page, x0, y + 12, line2, 10.0, reg)
+                    self.add_rule_table(page, x0, y + 20, x1, bold, reg)
+                else:
+                    self.add_rule_table(page, x0, y, x1, bold, reg)
+                    self.add_line(page, x0, y + 62, line1, 10.0, reg)
+                    self.add_line(page, x0, y + 74, line2, 10.0, reg)
+                blocks, builder, _ = self.build_with_builder(page)
+                self.assertEqual(builder.unsure_captions, 0)
+                [table] = [b for b in blocks if b['type'] == 'table']
+                self.assertEqual(words_of(table['caption']), expected)
+
+        # Bold label prefix with regular caption text joins line 2; hanging indent keeps body outside
+        page = glyphs.Page(1, 595, 842, 0)
+        for i in range(6):
+            self.add_line(page, 54, 80 + i * 12, body_line, 10.0, reg)
+        self.add_rule_table(page, 54, 180, 541, bold, reg)
+        self.add_line(page, 54, 242, 'Table 1:', 10.0, bold)
+        self.add_line(page, 94.6, 242, 'Measured error across all stations recorded carefully during the summer survey across every in the', 10.0, reg)
+        self.add_line(page, 94.6, 254, 'northern slope survey area.', 10.0, reg)
+        self.add_line(page, 54, 266, 'Body text resumes at the left margin here.', 10.0, reg)
+        blocks, builder, _ = self.build_with_builder(page)
+        self.assertEqual(builder.unsure_captions, 0)
+        [table] = [b for b in blocks if b['type'] == 'table']
+        self.assertEqual(words_of(table['caption']),
+                         'Measured error across all stations recorded carefully during the summer survey across every in the northern slope survey area.')
+        self.assertIn('Body text resumes at the left margin here.',
+                      [words_of(b.get('runs')) for b in blocks if b['type'] == 'paragraph'])
+
+    def test_caption_ends_on_font_size_indent_or_gap_change(self):
+        import glyphs
+        reg = self.Font(name='CMR10')
+        sans = self.Font(name='CMSS10')
+        italic = self.Font(name='CMTI10', italic=True)
+        bold = self.Font(name='CMBX10', bold=True)
+        body_line = 'Ordinary body text fills this full line from the left margin all the way to the right margin on this page.'
+        full_cap = 'Table 1: Measured error across all stations recorded during the summer survey of 2026 across every site in'
+        for label, cap_font, cap_size, sent_x, sent_size, gap in (
+            ('font-family', sans, 10.0, 54, 10.0, 12),
+            ('italic-to-roman', italic, 10.0, 54, 10.0, 12),
+            ('bold-to-roman', bold, 10.0, 54, 10.0, 12),
+            ('size-change', reg, 9.5, 54, 10.0, 12),
+            ('indent-change', reg, 10.0, 74, 10.0, 12),
+            ('gap-grew', reg, 10.0, 54, 10.0, 15),
+        ):
+            with self.subTest(label=label):
+                page = glyphs.Page(1, 595, 842, 0)
+                for i in range(6):
+                    self.add_line(page, 54, 80 + i * 12, body_line, 10.0, reg)
+                self.add_rule_table(page, 54, 180, 541, bold, reg)
+                self.add_line(page, 54, 242, full_cap, cap_size, cap_font)
+                self.add_line(page, sent_x, 242 + gap, 'Here we give the second relation for the model.', sent_size, reg)
+                blocks, builder, _ = self.build_with_builder(page)
+                self.assertEqual(builder.unsure_captions, 0)
+                [table] = [b for b in blocks if b['type'] == 'table']
+                self.assertNotIn('Here we give the second relation for the model.', words_of(table['caption']))
+                self.assertIn('Here we give the second relation for the model.',
+                              [words_of(b.get('runs')) for b in blocks if b['type'] == 'paragraph'])
+
+        # Gap growth relative to a tighter 2-line caption (11pt -> 14pt, below 1.45 * size)
+        page = glyphs.Page(1, 595, 842, 0)
+        for i in range(6):
+            self.add_line(page, 54, 80 + i * 12, body_line, 10.0, reg)
+        self.add_rule_table(page, 54, 180, 541, bold, reg)
+        self.add_line(page, 54, 242, full_cap, 10.0, reg)
+        self.add_line(page, 54, 253, 'northern slope survey stations recorded carefully during the summer survey across every site in', 10.0, reg)
+        self.add_line(page, 54, 267, 'Here we give the second relation for the model.', 10.0, reg)
+        blocks, builder, _ = self.build_with_builder(page)
+        self.assertEqual(builder.unsure_captions, 0)
+        [table] = [b for b in blocks if b['type'] == 'table']
+        self.assertNotIn('Here we give the second relation for the model.', words_of(table['caption']))
+        self.assertIn('Here we give the second relation for the model.',
+                      [words_of(b.get('runs')) for b in blocks if b['type'] == 'paragraph'])
+
+    def test_table_reference_sentence_without_separator_stays_text(self):
+        import glyphs
+        reg = self.Font(name='CMR10')
+        bold = self.Font(name='CMBX10', bold=True)
+        italic = self.Font(name='CMTI10', italic=True)
+        sans = self.Font(name='CMSS10')
+        for label, two_col, is_fig, text, trailing_line in (
+            ('one-col-standalone', False, False, 'Table 1 reports the measured values below.', False),
+            ('one-col-paragraph', False, False, 'Table 1 reports the measured values below.', True),
+            ('two-col-paragraph', True, False, 'Table 1 reports the measured values below.', True),
+            ('one-col-figure-ref', False, True, 'Figure 2 shows the growth rate below.', True),
+            ('one-col-hindi-table-ref', False, False, 'तालिका 1 नीचे मापे गए मान दिखाती है।', False),
+            ('one-col-hindi-figure-ref', False, True, 'चित्र 2 इस वृद्धि को दर्शाता है।', False),
+        ):
+            with self.subTest(label=label):
+                page = glyphs.Page(1, 595, 842, 0)
+                if two_col:
+                    for i in range(10):
+                        self.add_line(page, 50, 80 + i * 12, 'Left column text fills this line up well yes.', 10.0, reg)
+                        self.add_line(page, 315, 80 + i * 12, 'Right column text fills this line up well yes.', 10.0, reg)
+                    x0, x1, top = 50, 268, 216
+                else:
+                    for i in range(6):
+                        self.add_line(page, 54, 80 + i * 12, 'Ordinary body text fills this full line from the left margin to the right margin well.', 10.0, reg)
+                    x0, x1, top = 54, 541, 180
+                if is_fig:
+                    page.images.append((54, top, 360, top + 60))
+                    y = top + 76
+                else:
+                    self.add_rule_table(page, x0, top, x1, bold, reg)
+                    y = top + 62
+                self.add_line(page, x0, y, text, 10.0, reg)
+                if trailing_line:
+                    self.add_line(page, x0, y + 12, 'Further details follow in the next paragraph.', 10.0, reg)
+                blocks, builder, entry = self.build_with_builder(page)
+                self.assertEqual(entry['columns'], 2 if two_col else 1)
+                self.assertEqual(builder.unsure_captions, 0)
+                [obj] = [b for b in blocks if b['type'] == ('figure' if is_fig else 'table')]
+                self.assertIsNone(obj['label'])
+                self.assertEqual(obj['caption'], [])
+                self.assertTrue(any(text in words_of(b.get('runs')) for b in blocks if b['type'] == 'paragraph'))
+
+        # Bold label alone inside a prose sentence ("**Table 1** reports ...") still stays a sentence
+        page = glyphs.Page(1, 595, 842, 0)
+        for i in range(6):
+            self.add_line(page, 54, 80 + i * 12, 'Ordinary body text fills this full line from the left margin to the right margin well.', 10.0, reg)
+        self.add_rule_table(page, 54, 180, 541, bold, reg)
+        self.add_line(page, 54, 242, 'Table 1', 10.0, bold)
+        self.add_line(page, 91.8, 242, 'reports the measured values below.', 10.0, reg)
+        blocks, builder, _ = self.build_with_builder(page)
+        self.assertEqual(builder.unsure_captions, 0)
+        [table] = [b for b in blocks if b['type'] == 'table']
+        self.assertIsNone(table['label'])
+        self.assertEqual(table['caption'], [])
+        self.assertIn('Table 1 reports the measured values below.',
+                      [words_of(b.get('runs')) for b in blocks if b['type'] == 'paragraph'])
+
+        # Real caption above wins over a "Table 1 reports ..." sentence right below
+        page = glyphs.Page(1, 595, 842, 0)
+        for i in range(6):
+            self.add_line(page, 54, 80 + i * 12, 'Ordinary body text fills this full line from the left margin to the right margin well.', 10.0, reg)
+        self.add_line(page, 54, 174, 'Table 1: Measured error.', 10.0, reg)
+        self.add_rule_table(page, 54, 186, 541, bold, reg)
+        self.add_line(page, 54, 240, 'Table 1 reports the measured values below.', 10.0, reg)
+        blocks, builder, _ = self.build_with_builder(page)
+        self.assertEqual(builder.unsure_captions, 0)
+        [table] = [b for b in blocks if b['type'] == 'table']
+        self.assertEqual(words_of(table['caption']), 'Measured error.')
+        self.assertIn('Table 1 reports the measured values below.',
+                      [words_of(b.get('runs')) for b in blocks if b['type'] == 'paragraph'])
+
+        # Standalone centred or other-font line without separator IS taken as caption
+        for label, cap_font, cap_size, centre in (
+            ('centred', reg, 10.0, 297.5),
+            ('italic', italic, 10.0, None),
+            ('bold', bold, 10.0, None),
+            ('sans', sans, 10.0, None),
+            ('smaller', reg, 9.0, None),
+        ):
+            with self.subTest(label=label):
+                page = glyphs.Page(1, 595, 842, 0)
+                for i in range(6):
+                    self.add_line(page, 54, 80 + i * 12, 'Ordinary body text fills this full line from the left margin to the right margin well.', 10.0, reg)
+                self.add_rule_table(page, 54, 180, 541, bold, reg)
+                self.add_line(page, 54, 242, 'Table 1 Measured values', cap_size, cap_font, center=centre)
+                self.add_line(page, 54, 266, 'Next paragraph after a gap.', 10.0, reg)
+                blocks, builder, _ = self.build_with_builder(page)
+                self.assertEqual(builder.unsure_captions, 0)
+                [table] = [b for b in blocks if b['type'] == 'table']
+                self.assertEqual(table['label'], {'word': 'Table', 'number': '1'})
+                self.assertEqual(words_of(table['caption']), 'Measured values')
+
+        # Non-standalone other-font line without separator stays outside and is noted
+        page = glyphs.Page(1, 595, 842, 0)
+        for i in range(6):
+            self.add_line(page, 54, 80 + i * 12, 'Ordinary body text fills this full line from the left margin to the right margin well.', 10.0, reg)
+        self.add_rule_table(page, 54, 180, 541, bold, reg)
+        self.add_line(page, 54, 242, 'Table 1 Measured values', 10.0, italic)
+        self.add_line(page, 54, 254, 'for all runs.', 10.0, italic)
+        blocks, builder, _ = self.build_with_builder(page)
+        self.assertEqual(builder.unsure_captions, 1)
+        [table] = [b for b in blocks if b['type'] == 'table']
+        self.assertIsNone(table['label'])
+
+        # Full stop, dashes and multi-part Hindi caption numbers are accepted
+        for cap_text, expected_num in (
+            ('Table 1. Measured error.', '1'),
+            ('Table 1 - Measured error.', '1'),
+            ('Table 1–Measured error.', '1'),
+            ('Table 1—Measured error.', '1'),
+            ('तालिका १.२: मापी गई त्रुटि।', '१.२'),
+        ):
+            with self.subTest(cap_text=cap_text):
+                page = glyphs.Page(1, 595, 842, 0)
+                for i in range(6):
+                    self.add_line(page, 54, 80 + i * 12, 'Ordinary body text fills this full line from the left margin to the right margin well.', 10.0, reg)
+                self.add_rule_table(page, 54, 180, 541, bold, reg)
+                self.add_line(page, 54, 242, cap_text, 10.0, reg)
+                blocks, builder, _ = self.build_with_builder(page)
+                self.assertEqual(builder.unsure_captions, 0)
+                [table] = [b for b in blocks if b['type'] == 'table']
+                self.assertEqual(table['label']['number'], expected_num)
+
+    def test_caption_edge_cases_quotes_bullets_abbrevs_hindi_and_limits(self):
+        import glyphs
+        reg = self.Font(name='CMR10')
+        bold = self.Font(name='CMBX10', bold=True)
+        italic = self.Font(name='CMTI10', italic=True)
+        mono = self.Font(name='CMTT10', mono=True)
+        body_line = 'Ordinary body text fills this full line from the left margin all the way to the right margin on this page.'
+
+        # Opening smart quote after full-width caption stays outside with a note
+        page = glyphs.Page(1, 595, 842, 0)
+        for i in range(6):
+            self.add_line(page, 54, 80 + i * 12, body_line, 10.0, reg)
+        self.add_rule_table(page, 54, 180, 541, bold, reg)
+        self.add_line(page, 54, 242, 'Table 1: Measured error across all stations recorded during the summer survey of 2026 across every site.', 10.0, reg)
+        self.add_line(page, 54, 254, '“Here we quote the second relation.”', 10.0, reg)
+        blocks, builder, _ = self.build_with_builder(page)
+        self.assertEqual(builder.unsure_captions, 1)
+        [table] = [b for b in blocks if b['type'] == 'table']
+        self.assertNotIn('quote', words_of(table['caption']))
+
+        # ASCII dash list item after full-width caption stays outside
+        page = glyphs.Page(1, 595, 842, 0)
+        for i in range(6):
+            self.add_line(page, 54, 80 + i * 12, body_line, 10.0, reg)
+        self.add_rule_table(page, 54, 180, 541, bold, reg)
+        self.add_line(page, 54, 242, 'Table 1: Measured error across all stations recorded during the summer survey of 2026 across every site.', 10.0, reg)
+        self.add_line(page, 54, 254, '- first item after table', 10.0, reg)
+        blocks, builder, _ = self.build_with_builder(page)
+        self.assertEqual(builder.unsure_captions, 0)
+        [table] = [b for b in blocks if b['type'] == 'table']
+        self.assertNotIn('first item', words_of(table['caption']))
+
+        # Full-width caption ending with an abbreviation (Prof. / fig.) stays joined
+        for line1, line2 in (
+            ('Table 1: Measured error across all stations recorded during the summer survey of 2026 across all by Prof.', 'Sharma and colleagues.'),
+            ('Table 1: Measured error across all stations recorded during the summer survey of 2026 across all in fig.', '2 for all sites.'),
+        ):
+            with self.subTest(line2=line2):
+                page = glyphs.Page(1, 595, 842, 0)
+                for i in range(6):
+                    self.add_line(page, 54, 80 + i * 12, body_line, 10.0, reg)
+                self.add_rule_table(page, 54, 180, 541, bold, reg)
+                self.add_line(page, 54, 242, line1, 10.0, reg)
+                self.add_line(page, 54, 254, line2, 10.0, reg)
+                blocks, builder, _ = self.build_with_builder(page)
+                self.assertEqual(builder.unsure_captions, 0)
+                [table] = [b for b in blocks if b['type'] == 'table']
+                self.assertIn(line2, words_of(table['caption']))
+
+        # Balanced 2-line centred Hindi caption without danda stays joined
+        page = glyphs.Page(1, 595, 842, 0)
+        for i in range(6):
+            self.add_line(page, 54, 80 + i * 12, body_line, 10.0, reg)
+        self.add_rule_table(page, 54, 180, 541, bold, reg)
+        self.add_line(page, 0, 242, 'तालिका 1: सभी केंद्रों पर मापी गई', 10.0, reg, center=297.5)
+        self.add_line(page, 0, 254, 'त्रुटि और औसत मान।', 10.0, reg, center=297.5)
+        blocks, builder, _ = self.build_with_builder(page)
+        self.assertEqual(builder.unsure_captions, 0)
+        [table] = [b for b in blocks if b['type'] == 'table']
+        self.assertEqual(words_of(table['caption']), 'सभी केंद्रों पर मापी गई त्रुटि और औसत मान।')
+
+        # Shifted centred line below a centred caption breaks cleanly
+        page = glyphs.Page(1, 595, 842, 0)
+        for i in range(6):
+            self.add_line(page, 54, 80 + i * 12, body_line, 10.0, reg)
+        self.add_rule_table(page, 54, 180, 541, bold, reg)
+        self.add_line(page, 0, 242, 'Table 1: Measured error.', 10.0, reg, center=260.0)
+        self.add_line(page, 0, 254, 'more details here.', 10.0, reg, center=320.0)
+        blocks, builder, _ = self.build_with_builder(page)
+        self.assertEqual(builder.unsure_captions, 0)
+        [table] = [b for b in blocks if b['type'] == 'table']
+        self.assertEqual(words_of(table['caption']), 'Measured error.')
+
+        # 7pt italic line without separator sitting 12pt above a 10pt body line does not stand alone
+        page = glyphs.Page(1, 595, 842, 0)
+        for i in range(6):
+            self.add_line(page, 54, 80 + i * 12, body_line, 10.0, reg)
+        self.add_rule_table(page, 54, 180, 541, bold, reg)
+        self.add_line(page, 54, 242, 'Table 1 Measured values', 7.0, italic)
+        self.add_line(page, 54, 254, 'Next body line right below it.', 10.0, reg)
+        blocks, builder, _ = self.build_with_builder(page)
+        self.assertEqual(builder.unsure_captions, 1)
+        [table] = [b for b in blocks if b['type'] == 'table']
+        self.assertIsNone(table['label'])
+
+        # Code-heavy page (mostly mono) still treats plain prose "Table 1 reports ..." as a sentence
+        page = glyphs.Page(1, 595, 842, 0)
+        for i in range(12):
+            self.add_line(page, 54, 70 + i * 12, 'for item in items: value = compute_metric(item, default_weight=1)', 10.0, mono)
+        self.add_line(page, 54, 226, body_line, 10.0, reg)
+        self.add_rule_table(page, 54, 240, 541, bold, reg)
+        self.add_line(page, 54, 302, 'Table 1 reports the measured values below.', 10.0, reg)
+        blocks, builder, _ = self.build_with_builder(page)
+        self.assertEqual(builder.unsure_captions, 0)
+        [table] = [b for b in blocks if b['type'] == 'table']
+        self.assertIsNone(table['label'])
+
+        # Empty page, zero-size glyph row, and very long caption label number never crash
+        empty_blocks, empty_builder, _ = self.build_with_builder(glyphs.Page(1, 595, 842, 0))
+        self.assertEqual(empty_blocks, [])
+        self.assertEqual(empty_builder.unsure_captions, 0)
+
+        page = glyphs.Page(1, 595, 842, 0)
+        for i in range(6):
+            self.add_line(page, 54, 80 + i * 12, body_line, 10.0, reg)
+        self.add_rule_table(page, 54, 180, 541, bold, reg)
+        self.add_line(page, 54, 242, 'Table ' + '1' * 120 + ': Measured error.', 10.0, reg)
+        page.glyphs.append(glyphs.Glyph('x', 54, 254, 54, 254, 254, 0.0, reg))
+        blocks, _, _ = self.build_with_builder(page)
+        [table] = [b for b in blocks if b['type'] == 'table']
+        self.assertEqual(words_of(table['caption']), 'Measured error.')
 
 
 if __name__ == '__main__':

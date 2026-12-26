@@ -44,7 +44,15 @@ NUMBERED_ITEM = re.compile(r'^(\(?(?:\d{1,3}|[a-zA-Z]|[ivxlIVXL]{1,5})[.)]|\[\d{
 REFERENCE = re.compile(r'^\[(\d{1,3}|[A-Za-z][A-Za-z+]{0,8}\d{0,4}[a-z]?)\]$')
 HEADING_NUMBER = re.compile(r'^((?:\d{1,2}|[A-Z])(?:\.\d{1,2}){0,3}|[IVX]{1,5}|Chapter\s\d{1,2}|Appendix\s[A-Z])[.:)]?$')
 CAPTION = re.compile(r'^(Figure|Fig\.?|FIGURE|FIG\.?|Table|TABLE|Tab\.?|Scheme|Chart|Algorithm|Listing|चित्र|तालिका|सारणी)\s*'
-                     r'([0-9]+(?:[.\-–][0-9]+)*[a-z]?|[IVXL]+|[A-Z]\.?\d+|[०-९]+)\s*([:.|\-–—]?)')
+                     r'([0-9]+(?:[.\-–][0-9]+)*[a-z]?|[IVXL]+|[A-Z]\.?\d+|[०-९]+(?:[.\-–][०-९]+)*)\s*([:.|\-–—]?)')
+SENTENCE_END = set('.!?।॥')
+CAPTION_CONT_EN = frozenset(('a', 'an', 'the', 'of', 'in', 'on', 'at', 'to', 'for', 'by', 'from', 'with', 'as', 'or', 'and',
+                             'but', 'nor', 'than', 'that', 'which', 'who', 'whose', 'into', 'over', 'under', 'after',
+                             'before', 'between', 'during', 'through', 'without', 'within', 'is', 'are', 'was', 'were',
+                             'be', 'been', 'its', 'their', 'our', 'this', 'these', 'those'))
+CAPTION_CONT_HI = frozenset(('में', 'का', 'की', 'के', 'को', 'से', 'पर', 'और', 'तथा', 'या', 'एवं', 'व', 'ने', 'तक', 'लिए',
+                             'द्वारा', 'साथ', 'अथवा', 'कि', 'जो'))
+CAPTION_ABBREV = re.compile(r'\b(?:Dr|Prof|Mr|Mrs|Ms|Fig|Eq|Sec|No|Ref|vs|e\.g|i\.e)\.$', re.I)
 EQUATION_NUMBER = re.compile(r'^\((\d{1,3}(?:\.\d{1,3}){0,2}[a-z]?|[A-Z]\.?\d{1,3}[a-z]?|[ivx]{1,4})\)$')
 TERMINAL = set('.!?:;।॥')
 SPACING_ACCENTS = {'´': '\u0301', '`': '\u0300', '¨': '\u0308', 'ˆ': '\u0302', '˜': '\u0303', '¯': '\u0304', '˘': '\u0306',
@@ -188,22 +196,47 @@ def restore_underscores(page):
     """
     if not page.rules:
         return 0
-    glyphs = sorted((g for g in page.glyphs if g.c != ' ' and not g.font.whole), key=lambda g: g.x0)
+    glyphs = sorted(
+        (g for g in page.glyphs if g.c != ' ' and not g.font.whole and 0 < g.size <= 48.0
+         and math.isfinite(g.x0) and math.isfinite(g.x1) and math.isfinite(g.base)),
+        key=lambda g: g.x0,
+    )
     if not glyphs:
         return 0
-    xs = [g.x0 for g in glyphs]
+    strip = 16.0
+    buckets = {}
+    for g in glyphs:
+        first = int((g.base - 1.37 * g.size) // strip)
+        last = int((g.base + 0.9 * g.size) // strip)
+        for key in range(first, last + 1):
+            buckets.setdefault(key, []).append(g)
+    index = {
+        key: ([g.x0 for g in group], group, max(g.size for g in group))
+        for key, group in buckets.items()
+    }
+    spaces = {}
+    for g in page.glyphs:
+        if g.c == ' ' and not g.font.whole and math.isfinite(g.base):
+            spaces.setdefault(int(g.base // strip), []).append(g)
     max_size = max(g.size for g in glyphs)
     kept = []
     inserted = {}
+    dropped = set()
     unsure = 0
     for rule in page.rules:
         x0, y0, x1, y1 = rule
         width, height = x1 - x0, y1 - y0
-        if width < 1.5 or height > 2.0 or width > 1.5 * max_size or width < 2 * height:
+        if not (math.isfinite(x0) and math.isfinite(y0) and math.isfinite(x1) and math.isfinite(y1)
+                and 1.5 <= width <= 1.5 * max_size and 0.0 <= height <= 2.0 and width >= 2 * height):
             kept.append(rule)
             continue
         y_mid = (y0 + y1) / 2
-        near = glyphs[bisect(xs, x0 - 2.0 * max_size):bisect(xs, x1 + 0.5 * max_size)]
+        bucket = index.get(int(y_mid // strip))
+        if bucket is None:
+            kept.append(rule)
+            continue
+        xs, group, strip_max = bucket
+        near = group[bisect(xs, x0 - 2.0 * strip_max):bisect(xs, x1 + 0.5 * strip_max)]
         line = [g for g in near if abs(y_mid - g.base) <= 0.45 * g.size]
         if not line:
             kept.append(rule)
@@ -239,6 +272,12 @@ def restore_underscores(page):
                     inserted.setdefault(id(left), []).append(
                         Glyph('_', gx0, left.y0, gx1, left.y1, left.base, left.size, left.font)
                     )
+                    # Drop any space glyph inside the gap so split_words keeps one identifier
+                    for key in range(int((base - 0.45 * size) // strip), int((base + 0.45 * size) // strip) + 1):
+                        for sp in spaces.get(key, ()):
+                            if (abs(sp.base - base) <= 0.45 * size and sp.x0 >= left.x1 - 0.1 * size
+                                    and sp.x1 <= right.x0 + 0.1 * size):
+                                dropped.add(id(sp))
                     continue
                 if (0.15 * size <= width <= 1.50 * size and -0.16 <= offset <= 0.22
                         and gap_l <= 0.6 * size and gap_r <= 0.6 * size):
@@ -257,6 +296,8 @@ def restore_underscores(page):
     if inserted:
         rebuilt = []
         for glyph in page.glyphs:
+            if id(glyph) in dropped:
+                continue
             rebuilt.append(glyph)
             extra = inserted.get(id(glyph))
             if extra:
@@ -1706,14 +1747,15 @@ class PageBlocks:
         self.left_out = []
         self.unsure_rules = entry.get('unsure_rules', 0)
         self.unsure_headings = 0
+        self.unsure_captions = 0
         self.blocks = []
         self.lost_formulas = 0
 
     def build(self):
         rows = self.without_margins(self.entry['rows'])
         rows, notes = self.take_footnotes(rows)
-        anchored = self.place_objects(rows)
         self.leading = self.usual_leading(rows)
+        anchored = self.place_objects(rows)
         for row, below in zip(anchored, anchored[1:]):
             if not isinstance(row, dict) and not isinstance(below, dict) and row.zone == below.zone:
                 row.below = below
@@ -1889,7 +1931,9 @@ class PageBlocks:
     def take_caption(self, thing, rows, taken):
         x0, y0, x1, y1 = thing['box']
         wanted = ('t', 'त', 'स') if thing['type'] == 'table' else ('f', 's', 'c', 'च', 'a', 'l')
+        body_font, body_style = self.body_style(rows)
         best = None
+        unsure_candidate = False
         for index, row in enumerate(rows):
             if id(row) in taken or row.tall:
                 continue
@@ -1900,10 +1944,19 @@ class PageBlocks:
             if distance > 3.2 * self.body or distance < -4:
                 continue
             fits = match.group(1).lower().startswith(wanted)
+            if not match.group(3) and row.text[match.end():].strip():
+                ref = caption_style_ref(row, match.end()) or row
+                distinct = self.is_centred(row) or self.differs_from_body(ref, body_font, body_style)
+                if not (distinct and self.stands_alone(index, rows, thing['box'])):
+                    if distinct and fits:
+                        unsure_candidate = True
+                    continue
             key = (not fits, distance)
             if best is None or key < best[0]:
                 best = (key, index, match)
         if best is None:
+            if unsure_candidate:
+                self.unsure_captions += 1
             return
         _, index, match = best
         first = rows[index]
@@ -1913,21 +1966,130 @@ class PageBlocks:
         runs = drop_text(row_runs(first), match.end())
         taken.add(id(first))
         last = first
+        above = first.y1 <= y0 + 3
+        style_ref = caption_style_ref(first, match.end())
+        raw_after = after_label(first, match.end())
+        text_x0 = next((g.x0 for g in raw_after if g.c != ' ' and g.c not in '.:|-–—'), None)
+        cap_step = None
         for row in rows[index + 1:]:
-            if row.zone != first.zone or row.tall or abs(row.size - first.size) > 0.4 or row.base - last.base > 1.45 * row.size or \
-                    row.base <= last.base or CAPTION.match(row.text):
+            text = row.text.strip()
+            if row.zone != first.zone or row.tall or row.base <= last.base or not text or row.size <= 0 or CAPTION.match(text):
                 break
-            above = first.y1 <= y0 + 3
-            if above and row.y0 > y0 or row.text[:1] in BULLET_FONT_CHARS:
+            if above and row.y0 > y0 or text[:1] in BULLET_FONT_CHARS or text[:2] in ('- ', '– ', '— ', '* '):
                 break
-            # A caption line that ends early is the last
-            if plain(runs).strip() and last.x1 < last.right - 0.12 * (last.right - last.left) and abs((last.x0 + last.x1) - (row.x0 + row.x1)) > 6 and \
-                    abs(first.size - self.body) < 0.4:
+            if abs(row.size - first.size) > 0.3:
                 break
+            step = (row.base - last.base) / row.size
+            if step > self.caption_step_limit(cap_step):
+                break
+            if style_ref is not None and (not same_font(style_ref, row) or caption_style(style_ref) != caption_style(row)):
+                break
+            early = caption_ended_early(last, row)
+            last_centred = self.is_centred(last)
+            row_centred = self.is_centred(row)
+            has_text = bool(plain(runs).strip())
+            if last_centred and not row_centred:
+                break
+            if not last_centred and row_centred and (early or not has_text):
+                break
+            if last_centred and row_centred and abs((last.x0 + last.x1) / 2 - (row.x0 + row.x1) / 2) > max(4.0, 0.02 * max(1.0, last.right - last.left)):
+                break
+            hanging = last is first and text_x0 is not None and not early and abs(row.x0 - text_x0) < 0.8 * row.size
+            if not last_centred and not row_centred:
+                if row.x0 < first.x0 - 0.8 * row.size:
+                    break
+                if row.x0 - last.x0 > 0.8 * row.size and not hanging:
+                    break
+                if last.x0 - row.x0 > 0.8 * row.size:
+                    break
+            if has_text:
+                ended = ends_sentence(last.text)
+                cont = continues_line(last.text)
+                lead = text.lstrip('“‘"\'')
+                first_char = lead[:1]
+                starts_cap = first_char.isupper()
+                starts_hindi = '\u0900' <= first_char <= '\u097f'
+                starts_digit = first_char.isdigit()
+                if early:
+                    if starts_cap or (ended and (starts_hindi or starts_digit)):
+                        break
+                    if ended and first_char not in '([' and not first_char.islower():
+                        self.unsure_captions += 1
+                        break
+                    if starts_hindi and not cont and first_char not in '([' and not (last_centred and row_centred):
+                        self.unsure_captions += 1
+                        break
+                elif ended and (starts_cap or starts_hindi or starts_digit):
+                    self.unsure_captions += 1
+                    break
+                elif not cont and starts_cap:
+                    self.unsure_captions += 1
+                    break
+            elif not match.group(3) and not self.is_centred(first) and not self.differs_from_body(first, body_font, body_style):
+                break
+            if cap_step is None:
+                cap_step = step
+            if style_ref is None:
+                row_alnum = [g for g in row.glyphs if g.font.kind == 'text' and any(ch.isalnum() for ch in g.c)]
+                if row_alnum:
+                    style_ref = rebuild(row, row_alnum)
             join_lines(runs, row_runs(row))
             taken.add(id(row))
             last = row
         thing['caption'] = tidy(runs)
+
+    def caption_step_limit(self, cap_step=None):
+        usual = min(self.leading, 1.6)
+        limit = max(usual * 1.18, usual + 0.18)
+        if cap_step is not None:
+            limit = min(limit, max(cap_step * 1.15, cap_step + 0.15))
+        return limit
+
+    def stands_alone(self, index, rows, box):
+        row = rows[index]
+        _, y0, _, y1 = box
+        limit = self.caption_step_limit()
+        if index > 0:
+            prev = rows[index - 1]
+            if prev.zone == row.zone and not (row.y0 >= y1 - 3 and prev.y1 <= y0 + 3) and prev.base < row.base:
+                size = max(row.size, prev.size)
+                gap = row.y0 - prev.y1 if (prev.tall or row.tall) else None
+                if (gap < 0.75 * size) if gap is not None else (row.base - prev.base <= limit * size):
+                    return False
+        if index + 1 < len(rows):
+            nxt = rows[index + 1]
+            if nxt.zone == row.zone and not (row.y1 <= y0 + 3 and nxt.y0 >= y1 - 3) and nxt.base > row.base:
+                size = max(row.size, nxt.size)
+                gap = nxt.y0 - row.y1 if (nxt.tall or row.tall) else None
+                if (gap < 0.75 * size) if gap is not None else (nxt.base - row.base <= limit * size):
+                    return False
+        return True
+
+    def body_style(self, rows):
+        fonts, styles, all_styles = Counter(), Counter(), Counter()
+        for row in rows:
+            if row.tall:
+                continue
+            for glyph in row.glyphs:
+                if glyph.c != ' ' and glyph.font.kind == 'text':
+                    weight = len(glyph.c)
+                    key = (glyph.font.bold, glyph.font.italic, glyph.font.caps, glyph.font.mono)
+                    all_styles[key] += weight
+                    if not glyph.font.mono:
+                        fonts[glyph.font.name] += weight
+                        styles[key] += weight
+        font = fonts.most_common(1)[0][0] if fonts else None
+        chosen = styles or all_styles
+        style = chosen.most_common(1)[0][0] if chosen else None
+        return font, style
+
+    def differs_from_body(self, row, body_font, body_style):
+        if abs(row.size - self.body) >= 0.3:
+            return True
+        if body_style is not None and caption_style(row) != body_style:
+            return True
+        row_font = main_font(row)
+        return body_font is not None and row_font is not None and row_font != body_font
 
     # -- text
 
@@ -2340,13 +2502,70 @@ def signature(row):
             row.share(lambda g: g.font.italic) > 0.85, row.share(lambda g: g.font.caps) > 0.8)
 
 
-def same_font(first, second):
-    def main_font(row):
-        counts = Counter(g.font.name for g in row.glyphs if g.c != ' ' and g.font.kind == 'text' and not g.font.mono)
-        return counts.most_common(1)[0][0] if counts else None
+def main_font(row):
+    counts = Counter()
+    for glyph in row.glyphs:
+        if glyph.c != ' ' and glyph.font.kind == 'text' and not glyph.font.mono:
+            counts[glyph.font.name] += len(glyph.c)
+    return counts.most_common(1)[0][0] if counts else None
 
+
+def same_font(first, second):
     a, b = main_font(first), main_font(second)
     return a == b or a is None or b is None
+
+
+def caption_style(row):
+    text = [g for g in row.glyphs if g.c != ' ' and g.font.kind == 'text']
+    total = sum(len(g.c) for g in text)
+    if not total:
+        return None
+    return (
+        sum(len(g.c) for g in text if g.font.bold) / total > 0.85,
+        sum(len(g.c) for g in text if g.font.italic) / total > 0.85,
+        sum(len(g.c) for g in text if g.font.caps) / total > 0.85,
+        sum(len(g.c) for g in text if g.font.mono) / total > 0.85,
+    )
+
+
+def after_label(row, count):
+    """Glyphs of row after the first count characters of row.text."""
+    pos, kept = 0, []
+    for index, word in enumerate(row.words()):
+        if index:
+            pos += 1
+        for glyph in word:
+            if pos >= count:
+                kept.append(glyph)
+            pos += len(glyph.c)
+    return kept
+
+
+def caption_style_ref(row, count):
+    rest = [g for g in after_label(row, count) if g.font.kind == 'text' and any(ch.isalnum() for ch in g.c)]
+    return rebuild(row, rest) if rest else None
+
+
+def caption_ended_early(last, row):
+    words = row.words()
+    first_word = words[0][-1].x1 - words[0][0].x0 if words else 0
+    width = max(1.0, last.right - last.left)
+    return last.right - last.x1 > max(first_word + 0.6 * row.size, 0.08 * width)
+
+
+def ends_sentence(text):
+    stripped = text.rstrip(' \t”’"\')]')
+    return bool(stripped) and stripped[-1] in SENTENCE_END and not CAPTION_ABBREV.search(stripped)
+
+
+def continues_line(text):
+    stripped = text.rstrip()
+    if not stripped:
+        return False
+    if stripped[-1] in ',-\u00ad\u2010:;–—(/[' or CAPTION_ABBREV.search(stripped.rstrip('”’"\')]')):
+        return True
+    last_word = stripped.rsplit(None, 1)[-1].lstrip('([{"\'“‘')
+    return last_word.lower() in CAPTION_CONT_EN or last_word in CAPTION_CONT_HI
 
 
 def starts_with_number(row):

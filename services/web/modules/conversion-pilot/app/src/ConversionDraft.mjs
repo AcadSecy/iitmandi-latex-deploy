@@ -1385,6 +1385,18 @@ class DraftBuilder {
         count ? { count } : {}
       )
     }
+    const captions = page.notes.find(note => note?.code === 'check-captions')
+    if (captions) {
+      const count =
+        Number.isInteger(captions.count) && captions.count > 0
+          ? Math.min(captions.count, 10_000)
+          : 0
+      add(
+        'check-captions',
+        `${count === 1 ? 'One caption break' : count > 1 ? `${count} caption breaks` : 'Some caption breaks'} on page ${p} could not be decided with certainty. Check whether the text after the caption belongs inside it.`,
+        count ? { count } : {}
+      )
+    }
     const left = page.notes.find(note => note?.code === 'left-out')
     if (left)
       add(
