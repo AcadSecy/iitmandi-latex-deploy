@@ -151,8 +151,10 @@ class Cff:
                 while 'f' not in text and at < end:
                     text += f'{self.data[at]:02x}'
                     at += 1
-                text = text.split('f')[0].replace('c', 'e-').replace('b', 'e').replace('a', '.').replace('ee-', 'e-')
-                numbers.append(float(text.replace('d', '-').replace('e-', 'E-').replace('e', 'E') or 0))
+                text = text.split('f')[0].replace('a', '.').replace('b', 'E').replace('c', 'E-').replace('e', '-')
+                if 'd' in text:
+                    raise NotKnown('a bad number')
+                numbers.append(float(text or 0))
             elif byte >= 32:
                 value, at = self.number(byte, at)
                 numbers.append(value)

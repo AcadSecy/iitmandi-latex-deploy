@@ -122,7 +122,10 @@ def document_info(pdf, max_pages):
     fields = dict(line.split(':', 1) for line in info.splitlines() if ':' in line)
     if fields.get('Encrypted', 'no').strip().startswith('yes'):
         raise RouteError('the PDF is encrypted; remove the password and upload it again', 'encrypted')
-    pages = int(fields.get('Pages', '0'))
+    try:
+        pages = int(fields.get('Pages', '0').strip())
+    except ValueError as error:
+        raise RouteError(f'could not read page count: {error}', 'unreadable') from error
     if pages < 1:
         raise RouteError('the PDF has no pages', 'no-pages')
     if pages > max_pages:
@@ -255,6 +258,8 @@ def uncovered_ink(raster, words, scale):
         left, top, right, bottom = word['box']
         x0 = max(0, int(left * scale) - WORD_MARGIN)
         x1 = min(width, math.ceil(right * scale) + WORD_MARGIN)
+        if x1 <= x0:
+            continue
         for y in range(max(0, int(top * scale) - WORD_MARGIN), min(height, math.ceil(bottom * scale) + WORD_MARGIN)):
             blank[y * width + x0:y * width + x1] = b'\xff' * (x1 - x0)
     mask = blank.translate(INK_TABLE)
@@ -720,7 +725,8 @@ def compare_page(result, page):
         # A region goes to recognition when it and an area for recognition lie almost wholly inside one
         # another: paragraph boxes span the full measure, while the areas fit the ink.
         areas = [(overlap(bbox, box) / min(size(bbox), size(box)), index)
-                 for index, (text, box) in enumerate(sequence) if text is None]
+                 for index, (text, box) in enumerate(sequence)
+                 if text is None and min(size(bbox), size(box)) > 0]
         covered, area_index = max(areas, default=(0.0, None))
         if mine:
             routed = 'text' if covered < 0.5 else 'text and ocr'
@@ -738,10 +744,11 @@ def compare_page(result, page):
             row['position'] = min(mine) if routed == 'text' else area_index
         if routed == 'text' and region['transcribe'] and region.get('text'):
             reference = normalized(region['text'])
-            actual = normalized(' '.join(sequence[index][0] for index in mine))
-            row['cer'] = round(distance(reference, actual) / len(reference), 3)
-            reference, actual = reference.replace(' ', ''), actual.replace(' ', '')
-            row['cerIgnoringSpaces'] = round(distance(reference, actual) / len(reference), 3)
+            if reference:
+                actual = normalized(' '.join(sequence[index][0] for index in mine))
+                row['cer'] = round(distance(reference, actual) / len(reference), 3)
+                reference, actual = reference.replace(' ', ''), actual.replace(' ', '')
+                row['cerIgnoringSpaces'] = round(distance(reference, actual) / len(reference), 3)
         regions.append(row)
     placed = {row['id']: (row['position'], index) for index, row in enumerate(regions) if 'position' in row}
     expected_order = [rid for rid in page['readingOrder'] if rid in placed]
