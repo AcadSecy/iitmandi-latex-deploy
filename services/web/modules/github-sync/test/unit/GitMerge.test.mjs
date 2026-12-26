@@ -4,19 +4,25 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import UpdateMerger from '../../../../app/src/Features/ThirdPartyDataStore/UpdateMerger.mjs'
 import api from '../../app/src/GitHubApiClient.mjs'
 import { doGitMerge, generateBranchName } from '../../app/src/GitMerge.mjs'
-import { GitConflictError } from '../../app/src/GitSyncErrors.mjs'
+import { GitConflictError, InvalidTokenError } from '../../app/src/GitSyncErrors.mjs'
 import HistoryManager from '../../app/src/HistoryManager.mjs'
 import SyncStateManager from '../../app/src/SyncStateManager.mjs'
 import TokenManager from '../../app/src/TokenManager.mjs'
 
+const lockState = vi.hoisted(() => ({ timeout: null }))
+const lockWithTimeout = vi.hoisted(() =>
+  vi.fn(timeout => {
+    lockState.timeout = timeout
+    return {
+      promises: { runWithLock: (namespace, id, runner) => runner() },
+    }
+  })
+)
+
 vi.mock('@overleaf/settings', () => ({ default: { appName: 'Test LaTeX' } }))
 vi.mock('../../../../app/src/infrastructure/mongodb.mjs', () => ({ ObjectId: String }))
 vi.mock('../../../../app/src/infrastructure/LockManager.mjs', () => ({
-  default: {
-    withTimeout: () => ({
-      promises: { runWithLock: (namespace, id, runner) => runner() },
-    }),
-  },
+  default: { withTimeout: lockWithTimeout },
 }))
 vi.mock('../../../../app/src/Features/Project/ProjectEntityHandler.mjs', () => ({
   default: {},
@@ -589,5 +595,546 @@ describe('changes that people make while a sync runs', function () {
     await expect(sync()).to.be.rejectedWith('GitHub request timed out')
     expect(SyncStateManager.updateProjectState).not.toHaveBeenCalled()
     expect(UpdateMerger.promises.mergeUpdate).not.toHaveBeenCalled()
+  })
+})
+
+describe('sync lock timeout', function () {
+  it('holds the lock at least as long as a long GitHub request (600s)', function () {
+    expect(lockState.timeout).toBeGreaterThanOrEqual(600)
+  })
+})
+
+describe('conflict resolution guards', function () {
+  const hash = text =>
+    createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0${text}`).digest('hex')
+
+  beforeEach(function () {
+    vi.clearAllMocks()
+    TokenManager.getProjectToken.mockResolvedValue('editor-token')
+    SyncStateManager.getProjectState.mockResolvedValue({
+      projectId: 'project',
+      repoFullName: 'fixture/repo',
+      defaultBranchName: 'main',
+      mergeStatus: 'conflict',
+      lastSyncCommit: 'conflict-gh',
+      lastSyncVersion: 10,
+      conflictVersion: 11,
+      unmergedBranchName: 'overleaf-2026-12-26-000000-abcdef',
+      unmergedBranchHead: 'ol-conflict-commit',
+    })
+    HistoryManager.latestVersion.mockReset()
+    HistoryManager.latestVersion.mockResolvedValue(11)
+    api.getBranchHead.mockReset()
+    api.getBranchHead.mockResolvedValue('conflict-gh')
+    api.listBlobsAtCommit.mockReset()
+  })
+
+  it('refuses to overwrite local work when continuing before the conflict branch is merged', async function () {
+    const error = await doGitMerge('editor', 'project', 'message', true).catch(err => err)
+
+    expect(error).toBeInstanceOf(GitConflictError)
+    expect(UpdateMerger.promises.mergeUpdate).not.toHaveBeenCalled()
+    expect(UpdateMerger.promises.deleteUpdate).not.toHaveBeenCalled()
+    expect(SyncStateManager.updateProjectState).not.toHaveBeenCalled()
+  })
+
+  it('refuses to create another conflict branch when continuing with local edits before merging', async function () {
+    HistoryManager.latestVersion.mockReset()
+    HistoryManager.latestVersion.mockResolvedValue(12)
+
+    const error = await doGitMerge('editor', 'project', 'message', true).catch(err => err)
+
+    expect(error).toBeInstanceOf(GitConflictError)
+    expect(api.createCommit).not.toHaveBeenCalled()
+    expect(api.createBranch).not.toHaveBeenCalled()
+    expect(SyncStateManager.updateProjectState).not.toHaveBeenCalled()
+  })
+
+  it('saves the moved branch head as lastSyncCommit when a clean push falls back to a conflicting merge', async function () {
+    SyncStateManager.getProjectState.mockResolvedValue({
+      projectId: 'project',
+      repoFullName: 'fixture/repo',
+      defaultBranchName: 'main',
+      mergeStatus: 'clean',
+      lastSyncCommit: 'last-sync',
+      lastSyncVersion: 10,
+    })
+    HistoryManager.latestVersion.mockReset()
+    HistoryManager.latestVersion.mockResolvedValue(11)
+    HistoryManager.getProjectFileTreeDiff.mockResolvedValue([
+      { pathname: 'main.tex', operation: 'edited' },
+    ])
+    HistoryManager.getPathsAtVersion.mockResolvedValue({ paths: ['main.tex'] })
+    HistoryManager.getProjectFileBuffer.mockResolvedValue(Buffer.from('ol\n').toString('base64'))
+    api.getBranchHead
+      .mockResolvedValueOnce('last-sync')
+      .mockResolvedValueOnce('moved-gh')
+    api.listBlobsAtCommit.mockResolvedValue([{ path: 'main.tex', sha: hash('base\n') }])
+    api.uploadBlob.mockResolvedValue(hash('ol\n'))
+    api.getCommitTree.mockResolvedValue('base-tree')
+    api.createTree.mockResolvedValue('ol-tree')
+    api.createCommit.mockResolvedValue('ol-commit')
+    api.updateBranch.mockRejectedValue(new GitConflictError('The branch has moved', { status: 409 }))
+    api.createBranch.mockResolvedValue({})
+    api.mergeBranch.mockRejectedValue(new GitConflictError('Git conflict', { status: 409 }))
+
+    const result = await doGitMerge('editor', 'project', 'edit', false)
+
+    expect(result.mergeStatus).toBe('conflict')
+    expect(SyncStateManager.updateProjectState).toHaveBeenCalledExactlyOnceWith('project', {
+      mergeStatus: 'conflict',
+      lastSyncCommit: 'moved-gh',
+      unmergedBranchName: result.unmergedBranchName,
+      unmergedBranchHead: 'ol-commit',
+      conflictVersion: 11,
+    })
+  })
+
+  it('saves the moved branch head when a follow-up conflict happens during conflict resolution', async function () {
+    HistoryManager.latestVersion.mockReset()
+    HistoryManager.latestVersion.mockResolvedValue(12)
+    HistoryManager.getProjectFileTreeDiff.mockResolvedValue([
+      { pathname: 'main.tex', operation: 'edited' },
+    ])
+    HistoryManager.getPathsAtVersion.mockResolvedValue({ paths: ['main.tex'] })
+    HistoryManager.getProjectFileBuffer.mockResolvedValue(Buffer.from('ol2\n').toString('base64'))
+    api.getBranchHead
+      .mockResolvedValueOnce('gh-after-merge')
+      .mockResolvedValueOnce('gh-moved-again')
+    api.listBlobsAtCommit.mockResolvedValue([{ path: 'main.tex', sha: hash('ol1\n') }])
+    api.uploadBlob.mockResolvedValue(hash('ol2\n'))
+    api.getCommitTree.mockResolvedValue('prev-tree')
+    api.createTree.mockResolvedValue('ol2-tree')
+    api.createCommit.mockResolvedValue('ol2-commit')
+    api.createBranch.mockResolvedValue({})
+    api.mergeBranch.mockRejectedValue(new GitConflictError('Git conflict', { status: 409 }))
+
+    const result = await doGitMerge('editor', 'project', 'edit', true)
+
+    expect(result.mergeStatus).toBe('conflict')
+    expect(SyncStateManager.updateProjectState).toHaveBeenCalledExactlyOnceWith('project', {
+      mergeStatus: 'conflict',
+      lastSyncCommit: 'gh-moved-again',
+      unmergedBranchName: result.unmergedBranchName,
+      unmergedBranchHead: 'ol2-commit',
+      conflictVersion: 12,
+    })
+  })
+})
+
+describe('token revocation mid-sync', function () {
+  const hash = text =>
+    createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0${text}`).digest('hex')
+
+  beforeEach(function () {
+    vi.clearAllMocks()
+    TokenManager.getProjectToken.mockResolvedValue('editor-token')
+    HistoryManager.latestVersion.mockReset()
+    HistoryManager.latestVersion.mockResolvedValue(11)
+    HistoryManager.getProjectFileTreeDiff.mockResolvedValue([
+      { pathname: 'main.tex', operation: 'edited' },
+    ])
+    HistoryManager.getPathsAtVersion.mockResolvedValue({ paths: ['main.tex'] })
+    HistoryManager.getProjectFileBuffer.mockResolvedValue(Buffer.from('two\n').toString('base64'))
+    HistoryManager.getProjectSnapshot.mockReset()
+    HistoryManager.getProjectSnapshot.mockResolvedValue({
+      'main.tex': { data: { content: 'two\n' } },
+    })
+    api.getBranchHead.mockReset()
+    api.listBlobsAtCommit.mockReset()
+    api.uploadBlob.mockResolvedValue(hash('two\n'))
+    api.getCommitTree.mockResolvedValue('base-tree')
+    api.createTree.mockResolvedValue('new-tree')
+    api.createCommit.mockReset()
+    api.createCommit.mockResolvedValue('ol-commit')
+    api.updateBranch.mockReset()
+    api.updateBranch.mockResolvedValue({})
+    api.createBranch.mockReset()
+    api.createBranch.mockResolvedValue({})
+    api.mergeBranch.mockReset()
+    api.deleteBranch.mockReset()
+    api.deleteBranch.mockResolvedValue({})
+  })
+
+  it('checkpoints the pushed commit when the token is revoked after fast-forward push', async function () {
+    SyncStateManager.getProjectState.mockResolvedValue({
+      projectId: 'project',
+      repoFullName: 'fixture/repo',
+      defaultBranchName: 'main',
+      mergeStatus: 'clean',
+      lastSyncCommit: 'base-commit',
+      lastSyncVersion: 10,
+    })
+    api.getBranchHead.mockResolvedValue('base-commit')
+    api.listBlobsAtCommit
+      .mockResolvedValueOnce([{ path: 'main.tex', sha: hash('one\n') }])
+      .mockRejectedValueOnce(new InvalidTokenError('Invalid token', { status: 401 }))
+
+    const error = await doGitMerge('editor', 'project', 'edit', false).catch(err => err)
+
+    expect(error).toBeInstanceOf(InvalidTokenError)
+    expect(SyncStateManager.updateProjectState).toHaveBeenCalledExactlyOnceWith(
+      'project',
+      { lastSyncVersion: 11, lastSyncCommit: 'ol-commit' },
+      { mergeStatus: 'clean', lastSyncCommit: 'base-commit' }
+    )
+  })
+
+  it('rethrows the original token error even if saving the checkpoint fails', async function () {
+    SyncStateManager.getProjectState.mockResolvedValue({
+      projectId: 'project',
+      repoFullName: 'fixture/repo',
+      defaultBranchName: 'main',
+      mergeStatus: 'clean',
+      lastSyncCommit: 'base-commit',
+      lastSyncVersion: 10,
+    })
+    api.getBranchHead.mockResolvedValue('base-commit')
+    api.listBlobsAtCommit
+      .mockResolvedValueOnce([{ path: 'main.tex', sha: hash('one\n') }])
+      .mockRejectedValueOnce(new InvalidTokenError('Invalid token', { status: 401 }))
+    SyncStateManager.updateProjectState.mockRejectedValueOnce(new Error('mongo down'))
+
+    const error = await doGitMerge('editor', 'project', 'edit', false).catch(err => err)
+
+    expect(error).toBeInstanceOf(InvalidTokenError)
+  })
+
+  it('checkpoints olBranchHead (not mergeCommit) when the token is revoked after a clean merge', async function () {
+    SyncStateManager.getProjectState.mockResolvedValue({
+      projectId: 'project',
+      repoFullName: 'fixture/repo',
+      defaultBranchName: 'main',
+      mergeStatus: 'clean',
+      lastSyncCommit: 'base-commit',
+      lastSyncVersion: 10,
+    })
+    api.getBranchHead.mockResolvedValue('gh-commit')
+    api.mergeBranch.mockResolvedValue('merge-commit')
+    api.listBlobsAtCommit
+      .mockResolvedValueOnce([{ path: 'main.tex', sha: hash('one\n') }])
+      .mockRejectedValueOnce(new InvalidTokenError('Invalid token', { status: 401 }))
+
+    const error = await doGitMerge('editor', 'project', 'edit', false).catch(err => err)
+
+    expect(error).toBeInstanceOf(InvalidTokenError)
+    expect(SyncStateManager.updateProjectState).toHaveBeenCalledExactlyOnceWith(
+      'project',
+      { lastSyncVersion: 11, lastSyncCommit: 'ol-commit' },
+      { mergeStatus: 'clean', lastSyncCommit: 'base-commit' }
+    )
+  })
+
+  it('clears conflict state to newOlBranchHead when the token is revoked after conflict resolution merge', async function () {
+    SyncStateManager.getProjectState.mockResolvedValue({
+      projectId: 'project',
+      repoFullName: 'fixture/repo',
+      defaultBranchName: 'main',
+      mergeStatus: 'conflict',
+      lastSyncCommit: 'old-gh',
+      lastSyncVersion: 9,
+      conflictVersion: 10,
+      unmergedBranchName: 'overleaf-old',
+      unmergedBranchHead: 'ol-prev',
+    })
+    api.getBranchHead.mockResolvedValue('gh-merged')
+    api.mergeBranch.mockResolvedValue('merge-commit')
+    api.listBlobsAtCommit
+      .mockResolvedValueOnce([{ path: 'main.tex', sha: hash('one\n') }])
+      .mockRejectedValueOnce(new InvalidTokenError('Invalid token', { status: 401 }))
+
+    const error = await doGitMerge('editor', 'project', 'edit', true).catch(err => err)
+
+    expect(error).toBeInstanceOf(InvalidTokenError)
+    expect(SyncStateManager.updateProjectState).toHaveBeenCalledExactlyOnceWith(
+      'project',
+      {
+        mergeStatus: 'clean',
+        lastSyncVersion: 11,
+        lastSyncCommit: 'ol-commit',
+        conflictVersion: null,
+        unmergedBranchName: null,
+        unmergedBranchHead: null,
+      },
+      { mergeStatus: 'conflict', lastSyncCommit: 'old-gh' }
+    )
+  })
+})
+
+describe('detached sync safety', function () {
+  const hash = text =>
+    createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0${text}`).digest('hex')
+
+  beforeEach(function () {
+    vi.clearAllMocks()
+    TokenManager.getProjectToken.mockResolvedValue('editor-token')
+    SyncStateManager.getProjectState.mockResolvedValue({
+      projectId: 'project',
+      repoFullName: 'fixture/repo',
+      defaultBranchName: 'main',
+      mergeStatus: 'diverged',
+      lastSyncCommit: 'gone-commit',
+      lastSyncVersion: 10,
+    })
+    HistoryManager.latestVersion.mockReset()
+    HistoryManager.latestVersion.mockResolvedValue(11)
+    HistoryManager.getProjectSnapshot.mockReset()
+    api.getBranchHead.mockReset()
+    api.getBranchHead.mockResolvedValue('force-pushed-head')
+    api.listBlobsAtCommit.mockReset()
+    api.getCommitTree.mockResolvedValue('tree')
+    api.createTree.mockResolvedValue('new-tree')
+    api.createCommit.mockReset()
+    api.createCommit
+      .mockResolvedValueOnce('base-commit')
+      .mockResolvedValueOnce('remote-replay-commit')
+      .mockResolvedValueOnce('ol-replay-commit')
+    api.createBranch.mockReset()
+    api.createBranch.mockResolvedValue({})
+    api.mergeBranch.mockReset()
+    api.deleteBranch.mockReset()
+    api.deleteBranch.mockResolvedValue({})
+    api.updateBranch.mockReset()
+    api.updateBranch.mockResolvedValue({})
+  })
+
+  it('does not modify the default branch when token is revoked while merging a detached conflict', async function () {
+    HistoryManager.getProjectSnapshot.mockImplementation(async (id, version) => ({
+      'main.tex': { data: { content: version === 10 ? 'base\n' : 'local\n' } },
+    }))
+    api.listBlobsAtCommit.mockResolvedValue([{ path: 'main.tex', sha: hash('remote\n') }])
+    api.uploadBlob.mockResolvedValue(hash('local\n'))
+    api.mergeBranch.mockRejectedValue(new InvalidTokenError('Invalid token', { status: 401 }))
+
+    const error = await doGitMerge('editor', 'project', 'edit', false).catch(err => err)
+
+    expect(error).toBeInstanceOf(InvalidTokenError)
+    expect(api.updateBranch).not.toHaveBeenCalled()
+    expect(SyncStateManager.updateProjectState).not.toHaveBeenCalled()
+  })
+
+  it('fast-forwards default branch directly to the merge commit when a detached conflict auto-merges', async function () {
+    HistoryManager.getProjectSnapshot.mockImplementation(async (id, version) => ({
+      'main.tex': { data: { content: version === 10 ? 'base\n' : 'local\n' } },
+    }))
+    api.listBlobsAtCommit.mockImplementation(async (token, repo, commit) =>
+      commit === 'merge-commit'
+        ? [{ path: 'main.tex', sha: hash('local\n') }]
+        : [{ path: 'main.tex', sha: hash('remote\n') }]
+    )
+    api.uploadBlob.mockResolvedValue(hash('local\n'))
+    api.mergeBranch.mockResolvedValue('merge-commit')
+    api.getBlobStream.mockResolvedValue(Readable.from([Buffer.from('local\n')]))
+
+    const result = await doGitMerge('editor', 'project', 'edit', false)
+
+    expect(api.updateBranch).toHaveBeenCalledExactlyOnceWith(
+      'editor-token',
+      'fixture/repo',
+      'main',
+      'merge-commit'
+    )
+    expect(result.mergeStatus).toBe('clean')
+  })
+
+  it('pushes replay commit and saves conflict state only after temp merge confirms conflict', async function () {
+    HistoryManager.getProjectSnapshot.mockImplementation(async (id, version) => ({
+      'main.tex': { data: { content: version === 10 ? 'base\n' : 'local\n' } },
+    }))
+    api.listBlobsAtCommit.mockResolvedValue([{ path: 'main.tex', sha: hash('remote\n') }])
+    api.uploadBlob.mockResolvedValue(hash('local\n'))
+    api.mergeBranch.mockRejectedValue(new GitConflictError('Git conflict', { status: 409 }))
+
+    const result = await doGitMerge('editor', 'project', 'edit', false)
+
+    expect(api.createBranch).toHaveBeenCalledTimes(2)
+    const remoteTempBranch = api.createBranch.mock.calls[0][2]
+    const olTempBranch = api.createBranch.mock.calls[1][2]
+    expect(remoteTempBranch).not.toBe('main')
+    expect(olTempBranch).not.toBe('main')
+    expect(olTempBranch).not.toBe(remoteTempBranch)
+    expect(api.mergeBranch).toHaveBeenCalledExactlyOnceWith(
+      'editor-token',
+      'fixture/repo',
+      remoteTempBranch,
+      olTempBranch
+    )
+    expect(api.mergeBranch.mock.invocationCallOrder[0]).toBeLessThan(
+      api.updateBranch.mock.invocationCallOrder[0]
+    )
+    expect(api.updateBranch).toHaveBeenCalledExactlyOnceWith(
+      'editor-token',
+      'fixture/repo',
+      'main',
+      'remote-replay-commit'
+    )
+    expect(result.mergeStatus).toBe('conflict')
+    expect(SyncStateManager.updateProjectState).toHaveBeenCalledExactlyOnceWith('project', {
+      mergeStatus: 'conflict',
+      lastSyncCommit: 'remote-replay-commit',
+      unmergedBranchName: result.unmergedBranchName,
+      unmergedBranchHead: 'ol-replay-commit',
+      conflictVersion: 11,
+    })
+  })
+
+  it('cleans up temp conflict branch and leaves state diverged if replay push fails', async function () {
+    HistoryManager.getProjectSnapshot.mockImplementation(async (id, version) => ({
+      'main.tex': { data: { content: version === 10 ? 'base\n' : 'local\n' } },
+    }))
+    api.listBlobsAtCommit.mockResolvedValue([{ path: 'main.tex', sha: hash('remote\n') }])
+    api.uploadBlob.mockResolvedValue(hash('local\n'))
+    api.mergeBranch.mockRejectedValue(new GitConflictError('Git conflict', { status: 409 }))
+    api.updateBranch.mockRejectedValue(new GitConflictError('The branch has moved', { status: 409 }))
+
+    const error = await doGitMerge('editor', 'project', 'edit', false).catch(err => err)
+
+    expect(error).toBeInstanceOf(GitConflictError)
+    expect(api.deleteBranch).toHaveBeenCalledTimes(2)
+    expect(SyncStateManager.updateProjectState).not.toHaveBeenCalled()
+  })
+
+  it('uses the SHA returned by uploadBlob instead of discarding it', async function () {
+    HistoryManager.getProjectSnapshot.mockImplementation(async (id, version) => ({
+      'main.tex': { data: { content: version === 10 ? 'base\n' : 'local\n' } },
+    }))
+    api.listBlobsAtCommit.mockResolvedValue([{ path: 'main.tex', sha: hash('base\n') }])
+    api.uploadBlob.mockResolvedValue('uploaded-blob-sha')
+    api.createCommit.mockReset()
+    api.createCommit.mockResolvedValue('new-commit')
+
+    await doGitMerge('editor', 'project', 'edit', false)
+
+    expect(api.createTree).toHaveBeenCalledExactlyOnceWith(
+      'editor-token',
+      'fixture/repo',
+      [{ path: 'main.tex', sha: 'uploaded-blob-sha' }],
+      'tree'
+    )
+  })
+
+  it('does not treat Object.prototype keys as existing remote files', async function () {
+    HistoryManager.getProjectSnapshot.mockImplementation(async (id, version) =>
+      version === 10
+        ? { toString: { data: { content: 'old\n' } } }
+        : { 'main.tex': { data: { content: 'ok\n' } } }
+    )
+    HistoryManager.getProjectFileTreeDiff.mockResolvedValue([
+      { pathname: 'toString', operation: 'removed' },
+      { pathname: 'main.tex', operation: 'added' },
+    ])
+    HistoryManager.getPathsAtVersion.mockResolvedValue({ paths: ['toString'] })
+    HistoryManager.getProjectFileBuffer.mockResolvedValue(Buffer.from('ok\n').toString('base64'))
+    SyncStateManager.getProjectState.mockResolvedValue({
+      projectId: 'project',
+      repoFullName: 'fixture/repo',
+      defaultBranchName: 'main',
+      mergeStatus: 'clean',
+      lastSyncCommit: 'base-commit',
+      lastSyncVersion: 10,
+    })
+    api.getBranchHead.mockResolvedValue('base-commit')
+    api.listBlobsAtCommit.mockResolvedValue([{ path: 'other.tex', sha: hash('other\n') }])
+    api.uploadBlob.mockResolvedValue(hash('ok\n'))
+    api.createCommit.mockReset()
+    api.createCommit.mockResolvedValue('new-commit')
+
+    await doGitMerge('editor', 'project', 'edit', false)
+
+    expect(api.createTree).toHaveBeenCalledExactlyOnceWith(
+      'editor-token',
+      'fixture/repo',
+      [{ path: 'main.tex', sha: hash('ok\n') }],
+      'tree'
+    )
+  })
+
+  it('ignores multiple Object.prototype keys while handling a Hindi rename and empty file', async function () {
+    const protoKeys = ['toString', 'constructor', 'hasOwnProperty', 'valueOf']
+    const oldHindi = 'अध्याय/पुराना.tex'
+    const newHindi = 'अध्याय/नया.tex'
+    HistoryManager.getProjectSnapshot.mockResolvedValue({
+      [newHindi]: { data: { content: 'नमस्ते\n' } },
+      'empty.tex': { data: { content: '' } },
+    })
+    HistoryManager.getProjectFileTreeDiff.mockResolvedValue([
+      ...protoKeys.map(pathname => ({ pathname, operation: 'removed' })),
+      { pathname: oldHindi, newPathname: newHindi, operation: 'renamed' },
+      { pathname: 'empty.tex', operation: 'added' },
+    ])
+    HistoryManager.getPathsAtVersion.mockResolvedValue({ paths: [...protoKeys, oldHindi] })
+    HistoryManager.getProjectFileBuffer.mockImplementation(async (id, version, path) =>
+      path === 'empty.tex' ? '' : Buffer.from('नमस्ते\n').toString('base64')
+    )
+    SyncStateManager.getProjectState.mockResolvedValue({
+      projectId: 'project',
+      repoFullName: 'fixture/repo',
+      defaultBranchName: 'main',
+      mergeStatus: 'clean',
+      lastSyncCommit: 'base-commit',
+      lastSyncVersion: 10,
+    })
+    api.getBranchHead.mockResolvedValue('base-commit')
+    api.listBlobsAtCommit.mockResolvedValue([{ path: oldHindi, sha: hash('old\n') }])
+    api.uploadBlob.mockImplementation(async (token, repo, base64) =>
+      hash(Buffer.from(base64, 'base64').toString('utf8'))
+    )
+    api.createCommit.mockReset()
+    api.createCommit.mockResolvedValue('new-commit')
+
+    await doGitMerge('editor', 'project', 'rename', false)
+
+    expect(api.createTree).toHaveBeenCalledExactlyOnceWith(
+      'editor-token',
+      'fixture/repo',
+      [
+        { path: oldHindi, sha: null },
+        { path: newHindi, sha: hash('नमस्ते\n') },
+        { path: 'empty.tex', sha: hash('') },
+      ],
+      'tree'
+    )
+  })
+
+  it('uses uploaded SHA for empty and very long Hindi files in detached sync', async function () {
+    const longHindi = 'नमस्ते भारत '.repeat(10000)
+    const hindiPath = 'अध्याय/लंबा.tex'
+    HistoryManager.getProjectSnapshot.mockImplementation(async (id, version) =>
+      version === 10
+        ? { [hindiPath]: { data: { content: 'शुरुआत\n' } }, 'empty.tex': { data: { content: 'x' } } }
+        : { [hindiPath]: { data: { content: longHindi } }, 'empty.tex': { data: { content: '' } } }
+    )
+    api.listBlobsAtCommit.mockResolvedValue([
+      { path: hindiPath, sha: hash('शुरुआत\n') },
+      { path: 'empty.tex', sha: hash('x') },
+    ])
+    api.uploadBlob.mockImplementation(async (token, repo, base64) =>
+      base64 === '' ? 'uploaded-empty-sha' : 'uploaded-long-hindi-sha'
+    )
+    api.createCommit.mockReset()
+    api.createCommit.mockResolvedValue('new-commit')
+
+    await doGitMerge('editor', 'project', 'edit', false)
+
+    expect(api.createTree).toHaveBeenCalledExactlyOnceWith(
+      'editor-token',
+      'fixture/repo',
+      [
+        { path: hindiPath, sha: 'uploaded-long-hindi-sha' },
+        { path: 'empty.tex', sha: 'uploaded-empty-sha' },
+      ],
+      'tree'
+    )
+  })
+
+  it('generates 200 distinct branch names in the same millisecond', function () {
+    const now = new Date(2026, 11, 26, 2, 55, 0)
+    const names = new Set()
+    for (let i = 0; i < 200; i++) {
+      const name = generateBranchName(now)
+      expect(name).toMatch(BRANCH_NAME)
+      names.add(name)
+    }
+    expect(names.size).toBe(200)
   })
 })

@@ -125,3 +125,49 @@ it('returns the changed files of a comparison', async function () {
     { filename: 'main.tex' },
   ])
 })
+
+it('refuses a truncated repository tree instead of hiding omitted files', async function () {
+  fetchJson.mockResolvedValue({
+    tree: [{ path: 'main.tex', sha: 'blob-sha', type: 'blob' }],
+    truncated: true,
+  })
+
+  const error = await api
+    .listBlobsAtCommit('mock-token', 'fixture/repo', 'commit-sha')
+    .catch(err => err)
+
+  expect(error).toBeInstanceOf(ProviderRequestError)
+  expect(error.info.status).toBe(413)
+})
+
+it.each([
+  ['null body', null],
+  ['empty object', {}],
+  ['non-array tree', { tree: 'not-an-array' }],
+])('refuses a malformed repository tree (%s) instead of returning an empty list', async function ([, body]) {
+  fetchJson.mockResolvedValue(body)
+
+  const error = await api
+    .listBlobsAtCommit('mock-token', 'fixture/repo', 'commit-sha')
+    .catch(err => err)
+
+  expect(error).toBeInstanceOf(ProviderRequestError)
+  expect(error.info.status).toBe(502)
+})
+
+it('accepts an empty tree and preserves Hindi and long blob paths', async function () {
+  fetchJson.mockResolvedValueOnce({ tree: [], truncated: false })
+  expect(await api.listBlobsAtCommit('mock-token', 'fixture/repo', 'empty-sha')).toEqual([])
+
+  const longPath = `${'अ'.repeat(40)}/${'x'.repeat(200)}.tex`
+  fetchJson.mockResolvedValueOnce({
+    tree: [
+      { path: 'sub', sha: 'tree-sha', type: 'tree' },
+      { path: longPath, sha: 'blob-sha', type: 'blob' },
+    ],
+    truncated: false,
+  })
+  expect(await api.listBlobsAtCommit('mock-token', 'fixture/repo', 'commit-sha')).toEqual([
+    { sha: 'blob-sha', path: longPath },
+  ])
+})

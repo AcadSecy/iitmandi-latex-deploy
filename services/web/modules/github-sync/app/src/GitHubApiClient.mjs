@@ -406,14 +406,20 @@ function listBlobsAtCommit(token, repoFullName, commit) {
   return fetchGitHubJson(`${GITHUB_API_BASE}/repos/${repoFullName}/git/trees/${commit}?recursive=1`, {
     headers: buildHeaders(token),
     signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS)
-  }, 'listBlobsAtCommit').then(r =>
-    (r.tree || [])
+  }, 'listBlobsAtCommit').then(r => {
+    if (r?.truncated) {
+      throw new ProviderRequestError('Repository tree is too large to sync', { status: 413 })
+    }
+    if (!Array.isArray(r?.tree)) {
+      throw new ProviderRequestError('Invalid repository tree response', { status: 502 })
+    }
+    return r.tree
       .filter(entry => entry.type === 'blob')
       .map(entry => ({
         sha: entry.sha,
         path: entry.path
       }))
-  )
+  })
 }
 
 async function listNewCommitsWithStatus(token, fullName, branchName, fromCommit) {

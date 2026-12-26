@@ -113,7 +113,11 @@ async function getMergeOverview(userId, projectId) {
   try {
     const commitsAndStatus = await api.listNewCommitsWithStatus(token, repoFullName, defaultBranchName, lastSyncCommit)
     if(commitsAndStatus.diverged) {
-      await SyncStateManager.updateProjectState(projectId, { mergeStatus: 'diverged' } )
+      await SyncStateManager.updateProjectState(
+        projectId,
+        { mergeStatus: 'diverged' },
+        { mergeStatus: 'clean', lastSyncCommit }
+      )
     }
     return { ...commitsAndStatus, isProjectUpdated }
   } catch (err) {
@@ -127,7 +131,11 @@ async function getMergeOverview(userId, projectId) {
         canPush = false
       }
       if (!canPush) throw err
-      await SyncStateManager.updateProjectState(projectId, { mergeStatus: 'diverged' } )
+      await SyncStateManager.updateProjectState(
+        projectId,
+        { mergeStatus: 'diverged' },
+        { mergeStatus: 'clean', lastSyncCommit }
+      )
       return { commits: [], diverged: true, isProjectUpdated }
     } else {
       throw err

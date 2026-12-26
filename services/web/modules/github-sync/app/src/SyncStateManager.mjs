@@ -13,9 +13,12 @@ function createProjectState(projectId, data) {
   })
 }
 
-function updateProjectState(projectId, data) {
+function updateProjectState(projectId, data, condition) {
+  const query = condition
+    ? { ...condition, ...normalizeQuery({ projectId }) }
+    : normalizeQuery({ projectId })
   return GitHubSyncProjectStates.updateOne(
-    normalizeQuery({ projectId }),
+    query,
     { $set: data },
   )
 }

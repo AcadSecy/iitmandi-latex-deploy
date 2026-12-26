@@ -10,7 +10,11 @@ import ProjectGetter from '../../../../app/src/Features/Project/ProjectGetter.mj
 import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
 import api from '../../app/src/GitHubApiClient.mjs'
 import Handler from '../../app/src/GitHubSyncHandler.mjs'
-import { GitConflictError, PermissionDeniedError } from '../../app/src/GitSyncErrors.mjs'
+import {
+  GitConflictError,
+  NotFoundError,
+  PermissionDeniedError,
+} from '../../app/src/GitSyncErrors.mjs'
 import HistoryManager from '../../app/src/HistoryManager.mjs'
 import SyncStateManager from '../../app/src/SyncStateManager.mjs'
 import TokenManager from '../../app/src/TokenManager.mjs'
@@ -47,7 +51,7 @@ vi.mock('../../app/src/HistoryManager.mjs', () => ({
   default: { latestVersion: vi.fn(), getPathsAtVersion: vi.fn(), getProjectFileBuffer: vi.fn() },
 }))
 vi.mock('../../app/src/SyncStateManager.mjs', () => ({
-  default: { getProjectState: vi.fn(), createProjectState: vi.fn() },
+  default: { getProjectState: vi.fn(), createProjectState: vi.fn(), updateProjectState: vi.fn() },
 }))
 vi.mock('../../app/src/TokenManager.mjs', () => ({
   default: { getUserToken: vi.fn(), getProjectToken: vi.fn() },
@@ -131,6 +135,46 @@ describe('GitHubSyncHandler private repository access', function () {
   it('checks caller access before returning the merge overview', async function () {
     await assert.rejects(Handler.getMergeOverview('editor', 'project'), PermissionDeniedError)
     expect(api.listNewCommitsWithStatus).not.toHaveBeenCalled()
+  })
+})
+
+describe('GitHubSyncHandler merge overview state updates', function () {
+  beforeEach(function () {
+    SyncStateManager.getProjectState.mockResolvedValue({
+      repoFullName: 'fixture/repo',
+      defaultBranchName: 'main',
+      lastSyncCommit: 'c1',
+      lastSyncVersion: 5,
+      mergeStatus: 'clean',
+    })
+    TokenManager.getProjectToken.mockResolvedValue('editor-token')
+    HistoryManager.latestVersion.mockResolvedValue(5)
+    SyncStateManager.updateProjectState.mockClear()
+  })
+
+  it('guards diverged updates so a concurrent conflict state is not overwritten', async function () {
+    api.listNewCommitsWithStatus.mockResolvedValue({ commits: [], diverged: true })
+
+    await Handler.getMergeOverview('editor', 'project')
+
+    expect(SyncStateManager.updateProjectState).toHaveBeenCalledExactlyOnceWith(
+      'project',
+      { mergeStatus: 'diverged' },
+      { mergeStatus: 'clean', lastSyncCommit: 'c1' }
+    )
+  })
+
+  it('guards diverged updates after a missing-commit 404', async function () {
+    api.listNewCommitsWithStatus.mockRejectedValue(new NotFoundError('missing commit'))
+    api.getPushPermission = vi.fn().mockResolvedValue(true)
+
+    await Handler.getMergeOverview('editor', 'project')
+
+    expect(SyncStateManager.updateProjectState).toHaveBeenCalledExactlyOnceWith(
+      'project',
+      { mergeStatus: 'diverged' },
+      { mergeStatus: 'clean', lastSyncCommit: 'c1' }
+    )
   })
 })
 
