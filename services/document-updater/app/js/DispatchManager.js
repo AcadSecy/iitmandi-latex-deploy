@@ -98,8 +98,13 @@ module.exports = DispatchManager = {
     return worker
   },
 
+  isBusy() {
+    return DispatchManager.rateLimiter?.ActiveWorkerCount > 0
+  },
+
   createAndStartDispatchers(number) {
     const RateLimiter = new RateLimitManager(number)
+    DispatchManager.rateLimiter = RateLimiter
     _.times(number, function (shardNumber) {
       return DispatchManager.createDispatcher(RateLimiter, shardNumber).run()
     })

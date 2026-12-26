@@ -95,6 +95,7 @@ describe('UpdateManager', function () {
     this.buildSparseChangePreviews = sinon.stub().returns([])
     this.UpdateManager = SandboxedModule.require(MODULE_PATH, {
       requires: {
+        '@overleaf/settings': (this.settings = {}),
         './ProjectLockManager': this.ProjectLockManager,
         './RedisManager': this.RedisManager,
         './RealTimeRedisManager': this.RealTimeRedisManager,
@@ -112,6 +113,39 @@ describe('UpdateManager', function () {
           buildSparseChangePreviews: this.buildSparseChangePreviews,
         },
       },
+    })
+  })
+
+  describe('continueProcessingUpdatesWithLock', function () {
+    beforeEach(function () {
+      this.process =
+        this.UpdateManager.promises.processOutstandingUpdatesWithLock = sinon
+          .stub()
+          .resolves()
+      this.RealTimeRedisManager.promises.getProjectUpdatesLength = sinon
+        .stub()
+        .resolves(3)
+      this.announce =
+        this.RealTimeRedisManager.promises.announcePendingUpdates = sinon
+          .stub()
+          .resolves()
+    })
+
+    it('goes on with the updates that wait', async function () {
+      await this.UpdateManager.promises.continueProcessingUpdatesWithLock(
+        this.project_id
+      )
+      expect(this.process).to.have.been.calledWith(this.project_id)
+      expect(this.announce).not.to.have.been.called
+    })
+
+    it('leaves them to the next process when this one stops', async function () {
+      this.settings.shuttingDown = true
+      await this.UpdateManager.promises.continueProcessingUpdatesWithLock(
+        this.project_id
+      )
+      expect(this.announce).to.have.been.calledWith(this.project_id)
+      expect(this.process).not.to.have.been.called
     })
   })
 

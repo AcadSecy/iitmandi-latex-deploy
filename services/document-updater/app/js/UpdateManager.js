@@ -1,6 +1,7 @@
 // @ts-check
 
 const { callbackifyAll } = require('@overleaf/promise-utils')
+const Settings = require('@overleaf/settings')
 const ProjectLockManager = require('./ProjectLockManager')
 const RedisManager = require('./RedisManager')
 const ProjectHistoryRedisManager = require('./ProjectHistoryRedisManager')
@@ -110,9 +111,13 @@ const UpdateManager = {
   async continueProcessingUpdatesWithLock(projectId) {
     const length =
       await RealTimeRedisManager.promises.getProjectUpdatesLength(projectId)
-    if (length > 0) {
-      await UpdateManager.processOutstandingUpdatesWithLock(projectId)
+    if (length === 0) return
+    if (Settings.shuttingDown) {
+      // The next process goes on with them
+      await RealTimeRedisManager.promises.announcePendingUpdates(projectId)
+      return
     }
+    await UpdateManager.processOutstandingUpdatesWithLock(projectId)
   },
 
   /**

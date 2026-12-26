@@ -107,6 +107,16 @@ const RealTimeRedisManager = {
   },
 
   /**
+   * Put a project on the list that the dispatchers wait for.
+   *
+   * @param {string} projectId
+   * @param {function(Error, number=): void} callback
+   */
+  announcePendingUpdates(projectId, callback) {
+    rclient.rpush('pending-updates-list', projectId, callback)
+  },
+
+  /**
    * Publish an applied op or an error for a doc back to real-time.
    *
    * The message is published on the project's editor-events channel, which
