@@ -5,8 +5,14 @@ import sinon from 'sinon'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { BibtexEntry } from '@shared/bibtex/bibtex-entry.mts'
 import { BibtexFieldValue } from '@shared/bibtex/bibtex-field-value.mts'
-import { OLModal, OLModalBody, OLModalHeader, OLModalTitle } from '@/shared/components/ol/ol-modal'
+import {
+  OLModal,
+  OLModalBody,
+  OLModalHeader,
+  OLModalTitle,
+} from '@/shared/components/ol/ol-modal'
 import BibEntryForm from '../../frontend/js/components/bib-entry-form'
+import { computeComboboxPosition } from '../../frontend/js/components/bib-entry-form-comboboxes'
 
 const COLORS_SCSS = path.resolve(
   __dirname,
@@ -58,16 +64,26 @@ function contrastRatio(fgHex: string, bgHex: string) {
 }
 
 function describedByText(el: HTMLElement) {
-  const ids = (el.getAttribute('aria-describedby') || '').trim().split(/\s+/).filter(Boolean)
+  const ids = (el.getAttribute('aria-describedby') || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
   return ids.map(id => document.getElementById(id)?.textContent || '').join(' ')
 }
 
-function makeEntry(key: string, fields: Record<string, string>, type = 'article') {
+function makeEntry(
+  key: string,
+  fields: Record<string, string>,
+  type = 'article'
+) {
   return new BibtexEntry({
     type,
     key,
     fields: new Map(
-      Object.entries(fields).map(([k, v]) => [k, new BibtexFieldValue().addString(v)])
+      Object.entries(fields).map(([k, v]) => [
+        k,
+        new BibtexFieldValue().addString(v),
+      ])
     ),
   })
 }
@@ -91,7 +107,9 @@ describe('<BibEntryForm /> accessibility', function () {
       />
     )
 
-    const citationKey = document.getElementById('a11y-ref-key') as HTMLInputElement
+    const citationKey = document.getElementById(
+      'a11y-ref-key'
+    ) as HTMLInputElement
     expect(citationKey.getAttribute('aria-invalid')).to.equal('true')
     expect(describedByText(citationKey)).to.match(/invalid/i)
     expect(describedByText(citationKey)).to.match(/generated/i)
@@ -108,7 +126,9 @@ describe('<BibEntryForm /> accessibility', function () {
     expect(year.getAttribute('aria-invalid')).to.equal('true')
     expect(describedByText(year)).to.include('YYYY')
 
-    const authorRow2 = document.getElementById('a11y-author-1') as HTMLInputElement
+    const authorRow2 = document.getElementById(
+      'a11y-author-1'
+    ) as HTMLInputElement
     expect(authorRow2.getAttribute('aria-invalid')).to.equal('true')
     expect(describedByText(authorRow2)).to.match(/curly braces/i)
 
@@ -161,7 +181,9 @@ describe('<BibEntryForm /> accessibility', function () {
       </OLModal>
     )
 
-    const typeButton = document.getElementById('combo-ref-type') as HTMLButtonElement
+    const typeButton = document.getElementById(
+      'combo-ref-type'
+    ) as HTMLButtonElement
     expect(typeButton.getAttribute('aria-haspopup')).to.equal('listbox')
     expect(typeButton.getAttribute('aria-expanded')).to.equal('false')
 
@@ -237,16 +259,24 @@ describe('<BibEntryForm /> accessibility', function () {
 
     const bannerBlock = css.match(/\.bibtex-write-failure-banner\s*\{([^}]+)\}/)
     expect(bannerBlock).to.not.equal(null)
-    const bannerFgMatch = bannerBlock![1].match(/color:\s*var\(--([a-z0-9-]+)\)/)
-    const bannerBgMatch = bannerBlock![1].match(/background(?:-color)?:\s*var\(--([a-z0-9-]+)\)/)
+    const bannerFgMatch = bannerBlock![1].match(
+      /color:\s*var\(--([a-z0-9-]+)\)/
+    )
+    const bannerBgMatch = bannerBlock![1].match(
+      /background(?:-color)?:\s*var\(--([a-z0-9-]+)\)/
+    )
     expect(bannerFgMatch).to.not.equal(null)
     expect(bannerBgMatch).to.not.equal(null)
 
     const readThemeVar = (scope: RegExp, name: string) =>
-      css.match(scope)?.[0].match(new RegExp(`--${name}:\\s*var\\(--([a-z0-9-]+)\\)`))?.[1]
+      css
+        .match(scope)?.[0]
+        .match(new RegExp(`--${name}:\\s*var\\(--([a-z0-9-]+)\\)`))?.[1]
 
     const resolveBanner = (matchName: string, light: boolean) => {
-      const scope = light ? /\[data-theme='light'\]\s*\{[^}]*\}/s : /:root\s*\{[^}]*\}/s
+      const scope = light
+        ? /\[data-theme='light'\]\s*\{[^}]*\}/s
+        : /:root\s*\{[^}]*\}/s
       const mapped = readThemeVar(scope, matchName)
       return resolveSemantic(mapped ?? matchName, light)
     }
@@ -268,16 +298,26 @@ describe('<BibEntryForm /> accessibility', function () {
     const fbWarning = css.match(/\.bibtex-entry-feedback-warning\s*\{([^}]+)\}/)
     expect(fbError?.[1]).to.include('var(--content-danger-themed)')
     expect(fbWarning?.[1]).to.include('var(--content-warning-themed)')
-    expect(contrastRatio(tokens['content-danger-dark'], tokens['bg-dark-primary'])).to.be.at.least(4.5)
-    expect(contrastRatio(tokens['content-danger'], tokens['bg-light-primary'])).to.be.at.least(4.5)
-    expect(contrastRatio(tokens['content-warning-dark'], tokens['bg-dark-primary'])).to.be.at.least(4.5)
-    expect(contrastRatio(tokens['content-warning'], tokens['bg-light-primary'])).to.be.at.least(4.5)
+    expect(
+      contrastRatio(tokens['content-danger-dark'], tokens['bg-dark-primary'])
+    ).to.be.at.least(4.5)
+    expect(
+      contrastRatio(tokens['content-danger'], tokens['bg-light-primary'])
+    ).to.be.at.least(4.5)
+    expect(
+      contrastRatio(tokens['content-warning-dark'], tokens['bg-dark-primary'])
+    ).to.be.at.least(4.5)
+    expect(
+      contrastRatio(tokens['content-warning'], tokens['bg-light-primary'])
+    ).to.be.at.least(4.5)
   })
 
   it('handles empty entries, Hindi names, very long values, and text-mode author lists without dangling ids', function () {
     const longTitle = 'अ'.repeat(500) + '{'
     const longAuthor = 'शर्मा, '.padEnd(128, 'क')
-    const manyAuthors = Array.from({ length: 25 }, (_, i) => `लेखक ${i + 1}, नाम`).join(' and ') + ' and {broken'
+    const manyAuthors =
+      Array.from({ length: 25 }, (_, i) => `लेखक ${i + 1}, नाम`).join(' and ') +
+      ' and {broken'
     const entry = makeEntry('', {
       title: longTitle,
       author: `${longAuthor} and डॉ. अशोक शर्मा and श्रीमती मीरा पटेल`,
@@ -297,19 +337,36 @@ describe('<BibEntryForm /> accessibility', function () {
 
     // No dangling aria-describedby ids anywhere in the form
     container.querySelectorAll('[aria-describedby]').forEach(el => {
-      const ids = (el.getAttribute('aria-describedby') || '').trim().split(/\s+/).filter(Boolean)
+      const ids = (el.getAttribute('aria-describedby') || '')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
       for (const id of ids) {
-        expect(document.getElementById(id), `missing id ${id}`).to.not.equal(null)
+        expect(document.getElementById(id), `missing id ${id}`).to.not.equal(
+          null
+        )
       }
     })
 
     // Feedback uses themed semantic classes instead of low-contrast Bootstrap utilities
-    expect(container.querySelectorAll('.text-danger, .text-warning')).to.have.length(0)
-    expect(container.querySelector('.bibtex-entry-feedback-error')).to.not.equal(null)
+    expect(
+      container.querySelectorAll('.text-danger, .text-warning')
+    ).to.have.length(0)
+    expect(
+      container.querySelector('.bibtex-entry-feedback-error')
+    ).to.not.equal(null)
 
     // Hindi additional author rows stay uniquely labelled
-    expect((document.getElementById('edge-author-1') as HTMLInputElement).getAttribute('aria-label')).to.equal('Author 2')
-    expect((document.getElementById('edge-author-2') as HTMLInputElement).getAttribute('aria-label')).to.equal('Author 3')
+    expect(
+      (
+        document.getElementById('edge-author-1') as HTMLInputElement
+      ).getAttribute('aria-label')
+    ).to.equal('Author 2')
+    expect(
+      (
+        document.getElementById('edge-author-2') as HTMLInputElement
+      ).getAttribute('aria-label')
+    ).to.equal('Author 3')
 
     // Over-limit editor field falls back to text mode with linked brace error and help text
     const editor = document.getElementById('edge-editor') as HTMLTextAreaElement
@@ -331,7 +388,9 @@ describe('<BibEntryForm /> accessibility', function () {
       />
     )
 
-    const typeButton = document.getElementById('ime-ref-type') as HTMLButtonElement
+    const typeButton = document.getElementById(
+      'ime-ref-type'
+    ) as HTMLButtonElement
     fireEvent.click(typeButton)
     const typeInput = screen.getByPlaceholderText(/enter type/i)
     fireEvent.keyDown(typeInput, { key: 'Escape', isComposing: true })
@@ -361,18 +420,167 @@ describe('<BibEntryForm /> accessibility', function () {
     for (const [idx, [title, expectedMessage]] of samples.entries()) {
       const { unmount } = render(
         <BibEntryForm
-          entry={makeEntry(`k${idx}`, { title, author: 'Doe, Jane', journal: 'J', year: '2025' })}
+          entry={makeEntry(`k${idx}`, {
+            title,
+            author: 'Doe, Jane',
+            journal: 'J',
+            year: '2025',
+          })}
           kind="existing"
           onFormChange={() => {}}
           idPrefix={`fuzz-${idx}-`}
         />
       )
-      const input = document.getElementById(`fuzz-${idx}-title`) as HTMLTextAreaElement
-      expect(input.getAttribute('aria-invalid'), title).to.equal(expectedMessage ? 'true' : null)
+      const input = document.getElementById(
+        `fuzz-${idx}-title`
+      ) as HTMLTextAreaElement
+      expect(input.getAttribute('aria-invalid'), title).to.equal(
+        expectedMessage ? 'true' : null
+      )
       const desc = describedByText(input)
       if (expectedMessage) expect(desc, title).to.match(expectedMessage)
       else expect(desc, title).to.equal('')
       unmount()
+    }
+  })
+
+  it('keeps bib search shrinkable, action targets at least 24px, and comboboxes inside visualViewport', function () {
+    const css = fs.readFileSync(BIB_CSS, 'utf8')
+    const searchBlock = css.match(
+      /\.bibtex-visual-editor\s+\.bibtex-search\s*\{([^}]+)\}/
+    )
+    expect(searchBlock?.[1]).to.match(/flex:\s*0\s+1\s+320px/)
+    expect(searchBlock?.[1]).to.match(/min-width:\s*0/)
+    expect(css).to.match(
+      /\.bibtex-optional-field-row\s+\.bibtex-form-actions\s+\.btn\s*\{[^}]*min-width:\s*24px/
+    )
+    expect(css).to.match(
+      /\.bibtex-name-handle,\s*\.bibtex-name-add,\s*\.bibtex-generate-key\s*\{[^}]*min-width:\s*24px/
+    )
+    expect(css).to.match(
+      /\.button-autocomplete-container\s*\{[^}]*overflow:\s*hidden/
+    )
+    expect(css).to.match(
+      /\.button-autocomplete-container\s+\.ol-autocomplete\s*>\s*div\s*\{[^}]*flex-shrink:\s*0/
+    )
+
+    const originalVV = Object.getOwnPropertyDescriptor(window, 'visualViewport')
+    const originalInnerHeight = Object.getOwnPropertyDescriptor(
+      window,
+      'innerHeight'
+    )
+    const originalInnerWidth = Object.getOwnPropertyDescriptor(
+      window,
+      'innerWidth'
+    )
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      value: 360,
+    })
+    Object.defineProperty(window, 'innerHeight', {
+      configurable: true,
+      value: 844,
+    })
+    Object.defineProperty(window, 'visualViewport', {
+      configurable: true,
+      value: { offsetTop: 40, offsetLeft: 0, width: 360, height: 380 },
+    })
+    try {
+      // Bottom of visualViewport is 420; trigger sits near keyboard at y=360..404.
+      const pos = computeComboboxPosition(
+        { left: 260, top: 360, bottom: 404, width: 100 },
+        { preferExpandUp: true }
+      )
+      // Clamped inside right edge (360 - 8 - 280 = 72) and height bounded by space above.
+      expect(pos.left).to.equal(72)
+      expect(pos.maxWidth).to.equal(344)
+      expect(pos.maxHeight).to.equal(308)
+      expect(pos.bottom).to.equal(844 - 360 + 4)
+
+      // When preferExpandUp trigger is near the top of the visualViewport, flip downward.
+      const flippedDown = computeComboboxPosition(
+        { left: 16, top: 48, bottom: 84, width: 120 },
+        { preferExpandUp: true }
+      )
+      expect(flippedDown.bottom).to.equal(undefined)
+      expect(flippedDown.top).to.equal(88)
+      expect(flippedDown.maxHeight).to.equal(420 - 88 - 8)
+
+      // Trigger hidden behind the keyboard still anchors the upward menu above the keyboard.
+      const aboveKeyboard = computeComboboxPosition(
+        { left: 16, top: 600, bottom: 640, width: 120 },
+        { preferExpandUp: true }
+      )
+      expect(aboveKeyboard.bottom).to.equal(844 - 420 + 8)
+      expect(aboveKeyboard.maxHeight).to.equal(380 - 16)
+
+      // Opening below when keyboard leaves room keeps menu within visualViewport.
+      const below = computeComboboxPosition(
+        { left: 16, top: 80, bottom: 120, width: 320 },
+        { matchTriggerWidth: true }
+      )
+      expect(below.top).to.equal(124)
+      expect(below.maxHeight).to.equal(420 - 124 - 8)
+      expect(below.width).to.equal(320)
+
+      // Malformed/zero visualViewport falls back to layout viewport.
+      Object.defineProperty(window, 'visualViewport', {
+        configurable: true,
+        value: { offsetTop: Number.NaN, offsetLeft: 0, width: 0, height: 0 },
+      })
+      const fallback = computeComboboxPosition(
+        { left: 16, top: 80, bottom: 120, width: 320 },
+        { matchTriggerWidth: true }
+      )
+      expect(fallback.maxWidth).to.equal(344)
+      expect(fallback.top).to.equal(124)
+
+      // Deterministic fuzz across phone widths and keyboard heights.
+      let seed = 7
+      const next = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0
+        return seed / 0x100000000
+      }
+      for (let i = 0; i < 200; i++) {
+        const vw = Math.floor(next() * 300) + 120
+        const vh = Math.floor(next() * 700) + 100
+        const offsetTop = Math.floor(next() * 120)
+        const offsetLeft = Math.floor(next() * 40)
+        Object.defineProperty(window, 'visualViewport', {
+          configurable: true,
+          value: { offsetTop, offsetLeft, width: vw, height: vh },
+        })
+        const rect = {
+          left: Math.floor(next() * vw) - 20,
+          top: Math.floor(next() * 900) - 50,
+          width: Math.floor(next() * 400),
+          bottom: 0,
+        }
+        rect.bottom = rect.top + 36
+        const out = computeComboboxPosition(rect, {
+          matchTriggerWidth: next() < 0.5,
+          preferExpandUp: next() < 0.5,
+        })
+        expect(out.maxWidth)
+          .to.be.at.least(0)
+          .and.at.most(vw - 16)
+        expect(out.maxHeight)
+          .to.be.at.least(0)
+          .and.at.most(vh - 16)
+        expect(out.left).to.be.at.least(offsetLeft + 8)
+      }
+    } finally {
+      if (originalVV) {
+        Object.defineProperty(window, 'visualViewport', originalVV)
+      } else {
+        delete (window as { visualViewport?: unknown }).visualViewport
+      }
+      if (originalInnerHeight) {
+        Object.defineProperty(window, 'innerHeight', originalInnerHeight)
+      }
+      if (originalInnerWidth) {
+        Object.defineProperty(window, 'innerWidth', originalInnerWidth)
+      }
     }
   })
 })

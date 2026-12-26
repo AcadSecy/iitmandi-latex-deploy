@@ -14,15 +14,34 @@ export const fitViewportHeightModifier = {
   phase: 'beforeWrite' as const,
   requires: ['computeStyles', 'popperOffsets'],
   fn({ state }: { state: any }) {
-    const viewportHeight = window.visualViewport?.height ?? window.innerHeight
+    const vv = window.visualViewport
+    const viewportHeight =
+      vv && Number.isFinite(vv.height) && vv.height > 0
+        ? vv.height
+        : window.innerHeight
+    const viewportTop = vv && Number.isFinite(vv.offsetTop) ? vv.offsetTop : 0
+    const viewportBottom = viewportTop + viewportHeight
     const isTopPlacement = state.placement?.startsWith('top')
-    const menuTop =
+    // Prefer viewport coordinates so overlays portaled inside a lower
+    // container (such as the editor view) are not measured against that box.
+    const refRect = state.elements?.reference?.getBoundingClientRect?.()
+    const refTop = refRect ? refRect.top : state.rects.reference.y
+    const refBottom = refRect
+      ? refRect.bottom
+      : state.rects.reference.y + state.rects.reference.height
+    const rawMenuTop =
       state.modifiersData.popperOffsets?.y ??
       state.rects.reference.y + state.rects.reference.height
+    const offsetDelta =
+      rawMenuTop - (state.rects.reference.y + state.rects.reference.height)
+    const menuTop = refRect ? refBottom + offsetDelta : rawMenuTop
     const available = isTopPlacement
-      ? state.rects.reference.y - 8
-      : viewportHeight - menuTop - 8
-    const maxHeight = Math.max(120, Math.floor(available))
+      ? refTop - viewportTop - 8
+      : viewportBottom - menuTop - 8
+    const maxHeight = Math.max(
+      0,
+      Math.floor(Math.min(available, viewportHeight - 16))
+    )
     if (state.styles.popper) {
       state.styles.popper.maxHeight = `${maxHeight}px`
     }

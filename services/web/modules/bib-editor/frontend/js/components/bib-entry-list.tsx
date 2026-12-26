@@ -2,12 +2,21 @@
  * Filtered entry-list view. It derives the visible rows from the parsed source
  * list and passes each row to BibEntryCard; it does not own bibliography state.
  */
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PositionedBibtexEntry } from '../utils/bib-types'
 import BibEntryCard from './bib-entry-card'
 import { displayCitationKey } from '../utils/bib-key-generation'
-import { captureBibListPosition, restoreBibListPosition } from '../utils/bib-list-position'
+import {
+  captureBibListPosition,
+  restoreBibListPosition,
+} from '../utils/bib-list-position'
 import type { BibListPosition } from '../utils/bib-list-position'
 
 type Props = {
@@ -42,6 +51,7 @@ function BibEntryList({
   const { t } = useTranslation()
 
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds])
+  const existingIdSet = useMemo(() => new Set(existingIds), [existingIds])
   const listRef = useRef<HTMLDivElement>(null)
   const restoredKeyRef = useRef<string | null>(null)
   const visibleRef = useRef(false)
@@ -55,7 +65,8 @@ function BibEntryList({
     const rect = list.getBoundingClientRect()
     if (!visibleRef.current || rect.width === 0 || rect.height === 0) return
     const restorePosition = getRestorePosition?.()
-    if (restorePosition && !restoreBibListPosition(list, restorePosition)) return
+    if (restorePosition && !restoreBibListPosition(list, restorePosition))
+      return
     restoredKeyRef.current = restoreKey
   }, [restoreKey, getRestorePosition])
 
@@ -117,7 +128,11 @@ function BibEntryList({
             >
               <BibEntryCard
                 entry={entry}
-                displayKey={displayCitationKey(entry.entry, existingIds)}
+                displayKey={displayCitationKey(
+                  entry.entry,
+                  existingIds,
+                  existingIdSet
+                )}
                 onSelect={onSelect}
                 previewing={previewId === rowId}
                 checked={selectedIdSet.has(rowId)}

@@ -72,4 +72,58 @@ describe('DocumentContainer doc:changed', function () {
     clock.tick(60)
     expect(events).to.equal(1)
   })
+
+  it('flushes pending doc:changed once on cleanUp instead of dropping it', function () {
+    doc.submitOp({ p: 0, i: 'hello' })
+    ;(doc.doc as any).clearInflightAndPendingOps()
+    doc.cleanUp()
+    expect(events).to.equal(1)
+    clock.tick(1000)
+    expect(events).to.equal(1)
+  })
+
+  it('flushes pending doc:saved once on cleanUp instead of dropping it', function () {
+    let savedEvents = 0
+    const onDocSaved = () => {
+      savedEvents++
+    }
+    window.addEventListener('doc:saved', onDocSaved)
+    try {
+      ;(doc.doc as any).emit('saved')
+      expect(savedEvents).to.equal(0)
+      doc.cleanUp()
+      expect(savedEvents).to.equal(1)
+      clock.tick(1000)
+      expect(savedEvents).to.equal(1)
+    } finally {
+      window.removeEventListener('doc:saved', onDocSaved)
+    }
+  })
+
+  it('coalesces rapid consistency checks and cancels them on detachFromCM6', function () {
+    let getValueCalls = 0
+    const editor: any = {
+      on() {},
+      off() {},
+      getValue() {
+        getValueCalls++
+        return ''
+      },
+    }
+    ;(doc.doc as any).attachToCM6 = () => {}
+    ;(doc.doc as any).detachFromCM6 = () => {}
+    doc.attachToCM6(editor)
+
+    const check = (doc as any).checkConsistency
+    check(editor)
+    check(editor)
+    check(editor)
+    clock.tick(1)
+    expect(getValueCalls).to.equal(1)
+
+    check(editor)
+    doc.detachFromCM6()
+    clock.tick(10)
+    expect(getValueCalls).to.equal(1)
+  })
 })

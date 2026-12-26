@@ -123,4 +123,28 @@ describe('marks of suggested changes and comments', function () {
     })
     expect(marks()).to.include('focus-i 0-5')
   })
+
+  it('cancels the pending viewport-changed event timer on destroy', async function () {
+    let fired = 0
+    const onViewportChanged = () => fired++
+    window.addEventListener('editor:viewport-changed', onViewportChanged)
+    try {
+      const parent = document.body.appendChild(document.createElement('div'))
+      view = new EditorView({
+        state: EditorState.create({
+          doc: 'line\n'.repeat(200),
+          extensions: [ranges()],
+        }),
+        parent,
+      })
+      view.dispatch({ changes: { from: 0, insert: 'x\n'.repeat(50) } })
+      view.destroy()
+      await new Promise(resolve => setTimeout(resolve, 50))
+      expect(fired).to.equal(0)
+      // Keep afterEach safe
+      view = new EditorView({ state: EditorState.create({ doc: '' }) })
+    } finally {
+      window.removeEventListener('editor:viewport-changed', onViewportChanged)
+    }
+  })
 })

@@ -18,6 +18,9 @@ import PdfSpreadModeMenuItems, {
   isSpreadModeEventKey,
 } from './pdf-spread-mode-menu-items'
 import { requestPresenterView } from '../util/presenter-view'
+import { fitViewportHeightModifier } from '@/features/ide-react/components/toolbar/mobile-toolbar-actions'
+
+const zoomMenuPopperConfig = { modifiers: [fitViewportHeightModifier] }
 
 const shortcuts = isMac
   ? {
@@ -100,7 +103,10 @@ function PdfZoomDropdown({
       >
         {rawScaleToPercentage(rawScale)}
       </OLDropdownToggle>
-      <OLDropdownMenu className="pdfjs-zoom-dropdown-menu">
+      <OLDropdownMenu
+        className="pdfjs-zoom-dropdown-menu"
+        popperConfig={zoomMenuPopperConfig}
+      >
         <li role="none">
           <OLDropdownItem
             disabled

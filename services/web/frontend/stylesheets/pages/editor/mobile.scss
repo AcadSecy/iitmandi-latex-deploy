@@ -701,6 +701,9 @@
 @media (pointer: coarse) {
   .ide-redesign-main .file-tree-filter input,
   .ide-redesign-main .chat textarea,
+  .ide-redesign-main .symbol-palette-search,
+  .ide-redesign-main .pdfjs-page-number-input input,
+  .ide-redesign-main .bibtex-search input,
   .ide-settings-modal-body .form-select {
     font-size: var(--font-size-03);
   }

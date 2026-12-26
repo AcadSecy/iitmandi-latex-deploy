@@ -36,8 +36,7 @@ export class GraphBuilder {
       const node = this.nodes.get(nodeId)
       if (
         node &&
-        (STATUS_PRIORITY[status] || 0) >
-          (STATUS_PRIORITY[node.status] || 0)
+        (STATUS_PRIORITY[status] || 0) > (STATUS_PRIORITY[node.status] || 0)
       ) {
         node.status = status
       }
@@ -61,8 +60,9 @@ export class GraphBuilder {
     const orderedIds = []
     const visited = new Set()
     const queue = [...roots]
-    while (queue.length > 0) {
-      const nodeId = queue.shift()
+    let queueIndex = 0
+    while (queueIndex < queue.length) {
+      const nodeId = queue[queueIndex++]
       if (visited.has(nodeId) || !this.nodes.has(nodeId)) continue
       visited.add(nodeId)
       orderedIds.push(nodeId)

@@ -251,7 +251,8 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
         }
         if (
           update.meta.type === 'external' &&
-          (update.meta.source === 'git-bridge' || update.meta.source === 'github')
+          (update.meta.source === 'git-bridge' ||
+            update.meta.source === 'github')
         ) {
           return
         }
@@ -723,6 +724,25 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
       openDocs.flushAll()
     }, [openDocs])
   )
+
+  useEventListener(
+    'pagehide',
+    useCallback(() => {
+      openDocs.flushAll()
+    }, [openDocs])
+  )
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        openDocs.flushAll()
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  }, [openDocs])
 
   // Flush changes before disconnecting
   useEffect(() => {

@@ -1,4 +1,10 @@
-import { EditorView, showTooltip, Tooltip, TooltipView } from '@codemirror/view'
+import {
+  EditorView,
+  ViewPlugin,
+  showTooltip,
+  Tooltip,
+  TooltipView,
+} from '@codemirror/view'
 import {
   Extension,
   StateField,
@@ -50,6 +56,7 @@ const reviewTooltipMenu = (): Extension => {
   const disableMouseUpListener = () => {
     if (mouseUpListener) {
       document.removeEventListener('mouseup', mouseUpListener)
+      mouseUpListener = null
     }
   }
 
@@ -57,6 +64,11 @@ const reviewTooltipMenu = (): Extension => {
     reviewTooltipTheme,
     reviewTooltipField,
     mouseDownStateField,
+    ViewPlugin.define(() => ({
+      destroy() {
+        disableMouseUpListener()
+      },
+    })),
     EditorView.domEventHandlers({
       mousedown: (event, view) => {
         // Hide tooltip when opening the context menu

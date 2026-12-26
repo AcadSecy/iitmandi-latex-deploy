@@ -1,5 +1,12 @@
 /** Entry-type and optional-field pickers, independent of draft and save state. */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import type { RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BIBTEX_IDENTIFIER_REGEX } from '@shared/bibtex/bibtex-identifier.mts'
@@ -14,6 +21,111 @@ import { fieldGroupLabel } from '../utils/bib-field-labels'
 export const displayCustomType = (type: string) =>
   type.charAt(0).toUpperCase() + type.slice(1)
 
+export type ComboboxMenuPosition = {
+  left: number
+  width?: number
+  maxWidth: number
+  maxHeight: number
+  top?: number
+  bottom?: number
+}
+
+const COMBOBOX_EDGE_MARGIN = 8
+const COMBOBOX_GAP = 4
+const COMBOBOX_MIN_HEIGHT = 120
+const COMBOBOX_EXPAND_UP_THRESHOLD = 360
+
+function readViewportBox() {
+  const layoutHeight = typeof window !== 'undefined' ? window.innerHeight : 800
+  const layoutWidth = typeof window !== 'undefined' ? window.innerWidth : 800
+  const vv = typeof window !== 'undefined' ? window.visualViewport : null
+  const valid =
+    vv &&
+    Number.isFinite(vv.offsetTop) &&
+    Number.isFinite(vv.offsetLeft) &&
+    Number.isFinite(vv.height) &&
+    Number.isFinite(vv.width) &&
+    vv.height > 0 &&
+    vv.width > 0
+  const top = valid ? vv.offsetTop : 0
+  const left = valid ? vv.offsetLeft : 0
+  const height = valid ? vv.height : layoutHeight
+  const width = valid ? vv.width : layoutWidth
+  return {
+    top,
+    left,
+    width,
+    height,
+    bottom: top + height,
+    right: left + width,
+    layoutHeight,
+  }
+}
+
+/**
+ * Place a fixed-position bibliography picker inside the visual viewport so an
+ * open phone keyboard or narrow screen cannot hide or clip the menu.
+ */
+export function computeComboboxPosition(
+  rect: { left: number; top: number; bottom: number; width: number },
+  options: { matchTriggerWidth?: boolean; preferExpandUp?: boolean } = {}
+): ComboboxMenuPosition {
+  const vp = readViewportBox()
+  const maxWidth = Math.max(0, Math.floor(vp.width - 2 * COMBOBOX_EDGE_MARGIN))
+  const width = options.matchTriggerWidth
+    ? Math.max(0, Math.min(rect.width, maxWidth))
+    : undefined
+  const minLeft = vp.left + COMBOBOX_EDGE_MARGIN
+  const rightLimit = vp.right - COMBOBOX_EDGE_MARGIN
+  const estimatedWidth = width ?? Math.min(280, maxWidth)
+  const left = Math.max(
+    minLeft,
+    Math.min(rect.left, rightLimit - estimatedWidth)
+  )
+
+  const spaceBelow =
+    vp.bottom - rect.bottom - COMBOBOX_EDGE_MARGIN - COMBOBOX_GAP
+  const spaceAbove = rect.top - vp.top - COMBOBOX_EDGE_MARGIN - COMBOBOX_GAP
+  const expandUp = options.preferExpandUp
+    ? spaceAbove >= COMBOBOX_MIN_HEIGHT || spaceAbove >= spaceBelow
+    : spaceBelow < COMBOBOX_EXPAND_UP_THRESHOLD && spaceAbove > spaceBelow
+
+  if (expandUp) {
+    const minBottom = Math.max(
+      COMBOBOX_EDGE_MARGIN,
+      vp.layoutHeight - vp.bottom + COMBOBOX_EDGE_MARGIN
+    )
+    const maxBottom = Math.max(
+      minBottom,
+      vp.layoutHeight - vp.top - COMBOBOX_EDGE_MARGIN
+    )
+    const bottom = Math.max(
+      minBottom,
+      Math.min(maxBottom, vp.layoutHeight - rect.top + COMBOBOX_GAP)
+    )
+    const availableAbove =
+      vp.layoutHeight - bottom - vp.top - COMBOBOX_EDGE_MARGIN
+    return {
+      left,
+      ...(width !== undefined && { width }),
+      maxWidth,
+      maxHeight: Math.max(0, Math.floor(availableAbove)),
+      bottom,
+    }
+  }
+  const minTop = vp.top + COMBOBOX_EDGE_MARGIN
+  const maxTop = Math.max(minTop, vp.bottom - COMBOBOX_EDGE_MARGIN)
+  const top = Math.max(minTop, Math.min(maxTop, rect.bottom + COMBOBOX_GAP))
+  const availableBelow = vp.bottom - top - COMBOBOX_EDGE_MARGIN
+  return {
+    left,
+    ...(width !== undefined && { width }),
+    maxWidth,
+    maxHeight: Math.max(0, Math.floor(availableBelow)),
+    top,
+  }
+}
+
 /** Keep a fixed-position combobox aligned with its trigger while open. */
 function useTrackMenuPosition(
   open: boolean,
@@ -24,14 +136,22 @@ function useTrackMenuPosition(
     if (!open) return
     const onScroll = (event: Event) => {
       // Scrolling the dropdown itself should not reposition its trigger.
-      if (event.target instanceof Node && menuRef?.current?.contains(event.target)) return
+      if (
+        event.target instanceof Node &&
+        menuRef?.current?.contains(event.target)
+      )
+        return
       updatePosition()
     }
     window.addEventListener('resize', updatePosition)
     window.addEventListener('scroll', onScroll, true)
+    window.visualViewport?.addEventListener('resize', updatePosition)
+    window.visualViewport?.addEventListener('scroll', updatePosition)
     return () => {
       window.removeEventListener('resize', updatePosition)
       window.removeEventListener('scroll', onScroll, true)
+      window.visualViewport?.removeEventListener('resize', updatePosition)
+      window.visualViewport?.removeEventListener('scroll', updatePosition)
     }
   }, [open, updatePosition, menuRef])
 }
@@ -52,12 +172,7 @@ export function BibEntryTypeCombobox({
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  const [position, setPosition] = useState<{
-    left: number
-    width: number
-    top?: number
-    bottom?: number
-  } | null>(null)
+  const [position, setPosition] = useState<ComboboxMenuPosition | null>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -65,15 +180,7 @@ export function BibEntryTypeCombobox({
   const updatePosition = useCallback(() => {
     const rect = buttonRef.current?.getBoundingClientRect()
     if (!rect) return
-    const spaceBelow = window.innerHeight - rect.bottom
-    const expandUp = spaceBelow < 360 && rect.top > spaceBelow
-    setPosition({
-      left: rect.left,
-      width: rect.width,
-      ...(expandUp
-        ? { bottom: window.innerHeight - rect.top + 4 }
-        : { top: rect.bottom + 4 }),
-    })
+    setPosition(computeComboboxPosition(rect, { matchTriggerWidth: true }))
   }, [])
 
   const close = useCallback(() => {
@@ -87,21 +194,29 @@ export function BibEntryTypeCombobox({
 
   useTrackMenuPosition(open, updatePosition, menuRef)
 
-  const select = useCallback((name: string) => {
-    const type = name.trim().toLowerCase()
-    if (!BIBTEX_IDENTIFIER_REGEX.test(type)) return
-    if (NON_BIBLIOGRAPHY_ENTRY_TYPES.has(type)) return
-    onSelect(type)
-    close()
-  }, [close, onSelect])
+  const select = useCallback(
+    (name: string) => {
+      const type = name.trim().toLowerCase()
+      if (!BIBTEX_IDENTIFIER_REGEX.test(type)) return
+      if (NON_BIBLIOGRAPHY_ENTRY_TYPES.has(type)) return
+      onSelect(type)
+      close()
+    },
+    [close, onSelect]
+  )
 
-  const canCreate = useCallback((name: string) => {
-    const type = name.trim().toLowerCase()
-    return BIBTEX_IDENTIFIER_REGEX.test(type) &&
-      !NON_BIBLIOGRAPHY_ENTRY_TYPES.has(type) &&
-      type !== currentType &&
-      !entryTypes.some(entryType => entryType.key === type)
-  }, [currentType, entryTypes])
+  const canCreate = useCallback(
+    (name: string) => {
+      const type = name.trim().toLowerCase()
+      return (
+        BIBTEX_IDENTIFIER_REGEX.test(type) &&
+        !NON_BIBLIOGRAPHY_ENTRY_TYPES.has(type) &&
+        type !== currentType &&
+        !entryTypes.some(entryType => entryType.key === type)
+      )
+    },
+    [currentType, entryTypes]
+  )
 
   return (
     <div
@@ -158,8 +273,14 @@ export function BibEntryTypeCombobox({
                 value: entryType.key,
                 label: entryType.label,
               })),
-              ...(currentType && !entryTypes.some(entryType => entryType.key === currentType)
-                ? [{ value: currentType, label: displayCustomType(currentType) }]
+              ...(currentType &&
+              !entryTypes.some(entryType => entryType.key === currentType)
+                ? [
+                    {
+                      value: currentType,
+                      label: displayCustomType(currentType),
+                    },
+                  ]
                 : []),
             ]}
             onChange={select}
@@ -198,11 +319,11 @@ export function BibAddFieldCombobox({
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  const [menuPosition, setMenuPosition] = useState<{
-    left: number
-    bottom: number
-  } | null>(null)
+  const [menuPosition, setMenuPosition] = useState<ComboboxMenuPosition | null>(
+    null
+  )
   const buttonRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
   const filterInputRef = useRef<HTMLInputElement>(null)
 
   const items = useMemo(() => {
@@ -232,7 +353,9 @@ export function BibAddFieldCombobox({
       const name = input.trim()
       if (!BIBTEX_IDENTIFIER_REGEX.test(name)) return false
       const normalized = name.toLowerCase()
-      return !standardFieldSet.has(normalized) && !existingFieldSet.has(normalized)
+      return (
+        !standardFieldSet.has(normalized) && !existingFieldSet.has(normalized)
+      )
     },
     [existingFieldSet, standardFieldSet]
   )
@@ -241,11 +364,11 @@ export function BibAddFieldCombobox({
     const button = buttonRef.current
     if (!button) return
 
-    const rect = button.getBoundingClientRect()
-    setMenuPosition({
-      left: rect.left,
-      bottom: Math.max(8, window.innerHeight - rect.top + 4),
-    })
+    setMenuPosition(
+      computeComboboxPosition(button.getBoundingClientRect(), {
+        preferExpandUp: true,
+      })
+    )
   }, [])
 
   const close = useCallback(() => {
@@ -258,17 +381,20 @@ export function BibAddFieldCombobox({
     setOpen(true)
   }, [updateMenuPosition])
 
-  useTrackMenuPosition(open, updateMenuPosition)
+  useTrackMenuPosition(open, updateMenuPosition, menuRef)
 
-  const handleSelect = useCallback((field: string) => {
-    if (!field) {
-      filterInputRef.current?.focus()
-      return
-    }
+  const handleSelect = useCallback(
+    (field: string) => {
+      if (!field) {
+        filterInputRef.current?.focus()
+        return
+      }
 
-    onSelect(field)
-    close()
-  }, [close, onSelect])
+      onSelect(field)
+      close()
+    },
+    [close, onSelect]
+  )
 
   return (
     <div
@@ -311,12 +437,25 @@ export function BibAddFieldCombobox({
 
       {open && menuPosition !== null && (
         <div
-          className="button-autocomplete-container position-fixed rounded-1 shadow p-2 expand-up"
-          style={{
-            top: 'auto',
-            bottom: menuPosition.bottom,
-            left: menuPosition.left,
-          }}
+          ref={menuRef}
+          className={`button-autocomplete-container position-fixed rounded-1 shadow p-2${menuPosition.bottom !== undefined ? ' expand-up' : ''}`}
+          style={
+            menuPosition.bottom !== undefined
+              ? {
+                  top: 'auto',
+                  bottom: menuPosition.bottom,
+                  left: menuPosition.left,
+                  maxWidth: menuPosition.maxWidth,
+                  maxHeight: menuPosition.maxHeight,
+                }
+              : {
+                  top: menuPosition.top,
+                  bottom: 'auto',
+                  left: menuPosition.left,
+                  maxWidth: menuPosition.maxWidth,
+                  maxHeight: menuPosition.maxHeight,
+                }
+          }
         >
           <OLAutocomplete
             key="optional-field-autocomplete"
@@ -327,7 +466,7 @@ export function BibAddFieldCombobox({
             showLabel={false}
             allowCreate={canCreate}
             createOptionPrefix="+ Create"
-            expandUp
+            expandUp={menuPosition.bottom !== undefined}
             isOpen={open}
             ref={filterInputRef}
           />
@@ -336,4 +475,3 @@ export function BibAddFieldCombobox({
     </div>
   )
 }
-

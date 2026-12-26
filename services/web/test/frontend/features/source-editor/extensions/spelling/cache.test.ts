@@ -57,5 +57,27 @@ describe('WordCache', function () {
         { text: 'zaz', from: 4 },
       ])
     })
+
+    it('treats Object prototype property names as unknown words and handles Hindi and empty strings', function () {
+      const wordsToCheck = [
+        { text: 'constructor', from: 0 },
+        { text: 'toString', from: 12 },
+        { text: 'hasOwnProperty', from: 21 },
+        { text: '__proto__', from: 36 },
+        { text: 'valueOf', from: 46 },
+        { text: 'हिन्दी', from: 54 },
+        { text: '', from: 61 },
+      ] as Word[]
+      const result = cache.checkWords(lang, wordsToCheck)
+      expect(result.knownMisspelledWords).to.deep.equal([])
+      expect(result.unknownWords).to.deep.equal(wordsToCheck)
+      cache.set(lang, '__proto__', false)
+      const second = cache.checkWords(lang, [
+        { text: '__proto__', from: 0 },
+      ] as Word[])
+      expect(second.knownMisspelledWords).to.deep.equal([
+        { text: '__proto__', from: 0 },
+      ])
+    })
   })
 })

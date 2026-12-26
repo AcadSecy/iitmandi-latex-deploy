@@ -28,6 +28,8 @@ export const useHunspell = (spellCheckLanguage: string | null) => {
       } else {
         setHunspellManager(undefined)
       }
+    } else {
+      setHunspellManager(undefined)
     }
   }, [spellCheckLanguage])
 

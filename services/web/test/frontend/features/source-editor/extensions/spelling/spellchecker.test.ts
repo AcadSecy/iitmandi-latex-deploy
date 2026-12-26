@@ -4,13 +4,18 @@ import {
   buildSpellCheckResult,
   Word,
 } from '@/features/source-editor/extensions/spelling/spellchecker'
+import {
+  addMisspelledWords,
+  misspelledWordsField,
+} from '@/features/source-editor/extensions/spelling/misspelled-words'
 import { expect } from 'chai'
-import { ChangeSet } from '@codemirror/state'
+import { ChangeSet, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { LaTeXLanguage } from '@/features/source-editor/languages/latex/latex-language'
+import { parserWatcher } from '@/features/source-editor/extensions/wait-for-parser'
 import { LanguageSupport } from '@codemirror/language'
 
-const extensions = [new LanguageSupport(LaTeXLanguage)]
+const extensions = [new LanguageSupport(LaTeXLanguage), parserWatcher]
 
 describe('SpellChecker', function () {
   it('checks a line with very many words', function () {
@@ -176,5 +181,103 @@ describe('SpellChecker', function () {
         'fff',
       ])
     })
+  })
+
+  describe('misspelledWordsField', function () {
+    it('replaces marks only on affected lines and keeps marks on other lines', function () {
+      const doc = 'aaa bbb\nccc ddd\neee fff\n'
+      const word = (text: string, from: number, lineNumber: number) =>
+        new Word({ text, from, to: from + text.length, lineNumber, lang: 'en' })
+      let state = EditorState.create({
+        doc,
+        extensions: [misspelledWordsField],
+      })
+      state = state.update({
+        effects: addMisspelledWords.of([
+          word('aaa', 0, 1),
+          word('bbb', 4, 1),
+          word('ccc', 8, 2),
+          word('eee', 16, 3),
+        ]),
+      }).state
+      state = state.update({
+        effects: addMisspelledWords.of([word('ddd', 12, 2)]),
+      }).state
+
+      const ranges: string[] = []
+      state.field(misspelledWordsField).between(0, doc.length, (from, to) => {
+        ranges.push(doc.slice(from, to))
+      })
+      expect(ranges).to.deep.equal(['aaa', 'bbb', 'ddd', 'eee'])
+    })
+
+    it('matches line-based replacement with Hindi, empty lines, out-of-order inputs, and long lines', function () {
+      const lines = [
+        'शब्द पहला गलत',
+        '',
+        'alpha ' + 'x'.repeat(200) + ' beta',
+        'दो तीन चार',
+        'five six',
+      ]
+      const doc = lines.join('\n')
+      const makeWord = (text: string, lineNumber: number, occurrence = 0) => {
+        let start = 0
+        for (let i = 0; i < lineNumber - 1; i++) start += lines[i].length + 1
+        const idx = lines[lineNumber - 1].indexOf(text, occurrence)
+        return new Word({
+          text,
+          from: start + idx,
+          to: start + idx + text.length,
+          lineNumber,
+          lang: 'en',
+        })
+      }
+      let state = EditorState.create({
+        doc,
+        extensions: [misspelledWordsField],
+      })
+      state = state.update({
+        effects: addMisspelledWords.of([
+          makeWord('five', 5),
+          makeWord('शब्द', 1),
+          makeWord('beta', 3),
+          makeWord('गलत', 1),
+          makeWord('तीन', 4),
+        ]),
+      }).state
+      // Replace lines 4 and 1 (out of order) while keeping lines 3 and 5
+      state = state.update({
+        effects: addMisspelledWords.of([
+          makeWord('चार', 4),
+          makeWord('पहला', 1),
+        ]),
+      }).state
+      const ranges: string[] = []
+      state.field(misspelledWordsField).between(0, doc.length, (from, to) => {
+        ranges.push(doc.slice(from, to))
+      })
+      expect(ranges).to.deep.equal(['पहला', 'beta', 'चार', 'five'])
+    })
+  })
+
+  it('does not spellcheck after destroy while waiting for the parser', async function () {
+    let performCalls = 0
+    const view = new EditorView({ doc: 'hello', extensions })
+    try {
+      const checker = Object.assign(Object.create(SpellChecker.prototype), {
+        waitingForParser: false,
+        destroyed: false,
+        _performSpellCheck() {
+          performCalls++
+        },
+      })
+      checker._spellCheckWhenParserReady(view)
+      checker.destroy()
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(performCalls).to.equal(0)
+    } finally {
+      view.destroy()
+    }
   })
 })

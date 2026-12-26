@@ -33,4 +33,42 @@ describe('splitRtlRuns', function () {
   it('puts a name that is all right-to-left at an odd index', function () {
     expect(splitRtlRuns('ملاحظات')).to.deep.equal(['', 'ملاحظات', ''])
   })
+
+  it('keeps zero-width joiners and non-joiners inside an RTL run', function () {
+    expect(splitRtlRuns('کتاب\u200cخانه.tex')).to.deep.equal([
+      '',
+      'کتاب\u200cخانه',
+      '.tex',
+    ])
+    expect(splitRtlRuns('بے\u200cشک-2.tex')).to.deep.equal([
+      '',
+      'بے\u200cشک',
+      '-2.tex',
+    ])
+    expect(splitRtlRuns('شخص\u200dمهم-2.tex')).to.deep.equal([
+      '',
+      'شخص\u200dمهم',
+      '-2.tex',
+    ])
+  })
+
+  it('keeps right-to-left marks inside the RTL run instead of leaking to digits', function () {
+    expect(splitRtlRuns('مقالة\u200f-2.tex')).to.deep.equal([
+      '',
+      'مقالة\u200f',
+      '-2.tex',
+    ])
+    expect(splitRtlRuns('a-\u200fمقالة\u200f-2.tex')).to.deep.equal([
+      'a-',
+      '\u200fمقالة\u200f',
+      '-2.tex',
+    ])
+  })
+
+  it('leaves left-to-right names with joiners unsplit', function () {
+    expect(splitRtlRuns('हिंदी\u200cभाषा-2.tex')).to.deep.equal([
+      'हिंदी\u200cभाषा-2.tex',
+    ])
+    expect(splitRtlRuns('a\u200cb.tex')).to.deep.equal(['a\u200cb.tex'])
+  })
 })

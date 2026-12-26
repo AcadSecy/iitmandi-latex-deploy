@@ -43,9 +43,13 @@ const toolbarTheme = EditorView.theme({
   },
   '#popover-toolbar-overflow': {
     padding: 0,
+    maxWidth: 'calc(100vw - 16px)',
     border: '1px solid var(--editor-toolbar-popover-border-color)',
     backgroundColor: 'var(--editor-toolbar-bg)',
     color: 'var(--toolbar-btn-color)',
+    '&:not(:has(.popover.show, .dropdown-menu.show))': {
+      overflowY: 'auto',
+    },
     '& .popover-content, & .popover-body': {
       padding: 0,
     },

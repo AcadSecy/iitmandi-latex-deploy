@@ -21,6 +21,7 @@ import usePersistedState from '../../../shared/hooks/use-persisted-state'
 import usePreviousValue from '../../../shared/hooks/use-previous-value'
 import { useFileTreeMainContext } from '@/features/file-tree/contexts/file-tree-main'
 import { FindResult } from '@/features/file-tree/util/path'
+import { FileTreeFindResult } from '@/features/ide-react/types/file-tree'
 import { fileCollator } from '@/features/file-tree/util/file-collator'
 import { Folder } from '../../../../../types/folder'
 import { FileTreeEntity } from '../../../../../types/file-tree-entity'
@@ -168,12 +169,22 @@ export const FileTreeSelectableProvider: FC<
   // fills `selectedEntityParentIds` set
   useEffect(() => {
     const ids = new Set<string>()
-    selectedEntityIds.forEach(id => {
-      const found = findInTree(fileTreeData, id)
-      if (found) {
-        found.path.forEach((pathItem: any) => ids.add(pathItem))
-      }
-    })
+    if (selectedEntityIds.size > 1) {
+      const byId = indexTreeById(fileTreeData)
+      selectedEntityIds.forEach(id => {
+        const found = byId.get(id)
+        if (found) {
+          found.path.forEach(pathItem => ids.add(pathItem))
+        }
+      })
+    } else {
+      selectedEntityIds.forEach(id => {
+        const found = findInTree(fileTreeData, id)
+        if (found) {
+          found.path.forEach((pathItem: any) => ids.add(pathItem))
+        }
+      })
+    }
     setSelectedEntityParentIds(ids)
   }, [fileTreeData, selectedEntityIds])
 
@@ -183,8 +194,9 @@ export const FileTreeSelectableProvider: FC<
     if (_.isEqual(selectedEntityIds, previousSelectedEntityIds)) {
       return
     }
+    const byId = selectedEntityIds.size > 1 ? indexTreeById(fileTreeData) : null
     const _selectedEntities = Array.from(selectedEntityIds)
-      .map(id => findInTree(fileTreeData, id))
+      .map(id => (byId ? (byId.get(id) ?? null) : findInTree(fileTreeData, id)))
       .filter(entity => entity !== null)
     onSelect(_selectedEntities)
     setSelectedEntities(_selectedEntities)
@@ -232,16 +244,26 @@ export const FileTreeSelectableProvider: FC<
     []
   )
 
-  // TODO: wrap in useMemo
-  const value = {
-    selectedEntityIds,
-    selectedEntityParentIds,
-    select,
-    unselect,
-    selectOrMultiSelectEntity,
-    isRootFolderSelected,
-    setIsRootFolderSelected,
-  }
+  const value = useMemo(
+    () => ({
+      selectedEntityIds,
+      selectedEntityParentIds,
+      select,
+      unselect,
+      selectOrMultiSelectEntity,
+      isRootFolderSelected,
+      setIsRootFolderSelected,
+    }),
+    [
+      selectedEntityIds,
+      selectedEntityParentIds,
+      select,
+      unselect,
+      selectOrMultiSelectEntity,
+      isRootFolderSelected,
+      setIsRootFolderSelected,
+    ]
+  )
 
   return (
     <FileTreeSelectableContext.Provider value={value}>
@@ -412,6 +434,54 @@ export function useFileTreeSelectable() {
 
 const alphabetical = (a: FileTreeEntity, b: FileTreeEntity) =>
   fileCollator.compare(a.name, b.name)
+
+function indexTreeById(
+  tree: Folder,
+  path: string[] = [tree._id],
+  byId = new Map<string, FileTreeFindResult>()
+): Map<string, FileTreeFindResult> {
+  for (let i = 0; i < tree.docs.length; i++) {
+    const doc = tree.docs[i]
+    if (!byId.has(doc._id)) {
+      byId.set(doc._id, {
+        entity: doc,
+        type: 'doc',
+        parent: tree.docs,
+        parentFolderId: tree._id,
+        path,
+        index: i,
+      })
+    }
+  }
+  for (let i = 0; i < tree.fileRefs.length; i++) {
+    const file = tree.fileRefs[i]
+    if (!byId.has(file._id)) {
+      byId.set(file._id, {
+        entity: file,
+        type: 'fileRef',
+        parent: tree.fileRefs,
+        parentFolderId: tree._id,
+        path,
+        index: i,
+      })
+    }
+  }
+  for (let i = 0; i < tree.folders.length; i++) {
+    const folder = tree.folders[i]
+    if (!byId.has(folder._id)) {
+      byId.set(folder._id, {
+        entity: folder,
+        type: 'folder',
+        parent: tree.folders,
+        parentFolderId: tree._id,
+        path,
+        index: i,
+      })
+    }
+    indexTreeById(folder, path.concat(folder._id), byId)
+  }
+  return byId
+}
 
 function* sortedItems(folder: Folder): Generator<string> {
   yield folder._id

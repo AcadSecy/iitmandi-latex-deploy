@@ -61,6 +61,16 @@ export const MetadataProvider: FC<React.PropsWithChildren> = ({ children }) => {
   const debouncerRef = useRef<Map<string, number>>(new Map()) // DocId => Timeout
 
   useEffect(() => {
+    const timers = debouncerRef.current
+    return () => {
+      for (const timer of timers.values()) {
+        window.clearTimeout(timer)
+      }
+      timers.clear()
+    }
+  }, [])
+
+  useEffect(() => {
     const handleEntityDeleted = ({
       detail: [entity],
     }: CustomEvent<IdeEvents['entity:deleted']>) => {
@@ -176,6 +186,7 @@ export const MetadataProvider: FC<React.PropsWithChildren> = ({ children }) => {
   }, [permissions])
 
   useEffect(() => {
+    let initialLoadTimer: number | null = null
     const handleProjectJoined = ({
       detail: [{ project }],
     }: CustomEvent<IdeEvents['project:joined']>) => {
@@ -185,7 +196,11 @@ export const MetadataProvider: FC<React.PropsWithChildren> = ({ children }) => {
           t('project_renamed_or_deleted_detail')
         )
       }
-      window.setTimeout(() => {
+      if (initialLoadTimer !== null) {
+        window.clearTimeout(initialLoadTimer)
+      }
+      initialLoadTimer = window.setTimeout(() => {
+        initialLoadTimer = null
         if (
           permissionsRef.current.write ||
           permissionsRef.current.trackedWrite
@@ -199,6 +214,10 @@ export const MetadataProvider: FC<React.PropsWithChildren> = ({ children }) => {
 
     return () => {
       eventEmitter.off('project:joined', handleProjectJoined)
+      if (initialLoadTimer !== null) {
+        window.clearTimeout(initialLoadTimer)
+        initialLoadTimer = null
+      }
     }
   }, [eventEmitter, loadProjectMetaFromServer, showGenericMessageModal, t])
 

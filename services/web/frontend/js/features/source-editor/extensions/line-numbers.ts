@@ -7,6 +7,7 @@ import {
 import {
   BlockInfo,
   EditorView,
+  ViewPlugin,
   lineNumbers as _lineNumbers,
 } from '@codemirror/view'
 import { DebouncedFunc, throttle } from 'lodash'
@@ -67,49 +68,56 @@ export function lineNumbers(): Extension {
   }
 
   // Wrapper around the built-in codemirror lineNumbers() extension
-  return _lineNumbers({
-    domEventHandlers: {
-      mousedown: (view, line, event) => {
-        // Disable default focusing of line number
-        event.preventDefault()
-
-        // If we already have a listener, disable it
+  return [
+    ViewPlugin.define(() => ({
+      destroy() {
         disableListener()
-        view.dispatch({
-          selection: selection(view, line, line),
-        })
+      },
+    })),
+    _lineNumbers({
+      domEventHandlers: {
+        mousedown: (view, line, event) => {
+          // Disable default focusing of line number
+          event.preventDefault()
 
-        // Focus the editor
-        view.contentDOM.focus()
-
-        // Set up new listener to track the mouse position
-        listener = throttle((event: MouseEvent) => {
-          // Check if we've missed a mouseup event by validating that the
-          // primary mouse button is still being held
-          if (event.buttons !== 1) {
-            disableListener()
-            return false
-          }
-
-          // Map the mouse cursor to the document, and select the lines matched
-          const documentPosition = view.posAtCoords({
-            x: event.pageX,
-            y: event.pageY,
+          // If we already have a listener, disable it
+          disableListener()
+          view.dispatch({
+            selection: selection(view, line, line),
           })
-          if (documentPosition) {
-            const endLine = view.lineBlockAt(documentPosition)
-            view.dispatch({
-              selection: selection(view, line, endLine),
+
+          // Focus the editor
+          view.contentDOM.focus()
+
+          // Set up new listener to track the mouse position
+          listener = throttle((event: MouseEvent) => {
+            // Check if we've missed a mouseup event by validating that the
+            // primary mouse button is still being held
+            if (event.buttons !== 1) {
+              disableListener()
+              return false
+            }
+
+            // Map the mouse cursor to the document, and select the lines matched
+            const documentPosition = view.posAtCoords({
+              x: event.pageX,
+              y: event.pageY,
             })
-          }
-        }, 50)
-        document.addEventListener('mousemove', listener)
-        return false
+            if (documentPosition) {
+              const endLine = view.lineBlockAt(documentPosition)
+              view.dispatch({
+                selection: selection(view, line, endLine),
+              })
+            }
+          }, 50)
+          document.addEventListener('mousemove', listener)
+          return false
+        },
+        mouseup: () => {
+          disableListener()
+          return false
+        },
       },
-      mouseup: () => {
-        disableListener()
-        return false
-      },
-    },
-  })
+    }),
+  ]
 }

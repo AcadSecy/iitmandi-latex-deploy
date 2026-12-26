@@ -25,6 +25,7 @@ import {
 } from '@/features/source-editor/extensions/project-members-info'
 import { useProjectContext } from '@/shared/context/project-context'
 import { membersToIdMap, mentionsFeatureEnabled } from '@/shared/utils/mentions'
+import { clampTooltipSpace } from '@/features/source-editor/extensions/tooltips-reposition'
 
 export type MentionsInputHandle = {
   // Returns true if the editor was focused, false if the view isn't ready yet.
@@ -194,7 +195,14 @@ export const MentionsInput = forwardRef<
         placeholderExt(placeholder),
         ...(mentionsEnabled
           ? [
-              tooltips({ parent: document.body }),
+              tooltips({
+                parent: document.body,
+                tooltipSpace: () =>
+                  clampTooltipSpace(
+                    { top: 0, bottom: window.innerHeight },
+                    window.innerWidth
+                  ),
+              }),
               mentions(),
               autocompletion({
                 override: [mentionCompletions],

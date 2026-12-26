@@ -66,6 +66,44 @@ const ENVIRONMENT_NODE_TYPES = new Set([
   'Environment',
 ])
 
+export function assignContainingEnvironment(
+  items,
+  environments,
+  kindFilter,
+  onMatch
+) {
+  if (items.length === 0 || environments.length === 0) return
+  const stack = []
+  let envIndex = 0
+  for (const item of items) {
+    const itemFrom = item.location.from
+    const itemTo = item.location.to
+    while (
+      envIndex < environments.length &&
+      environments[envIndex].from <= itemFrom
+    ) {
+      stack.push(environments[envIndex++])
+    }
+    while (stack.length > 0 && stack[stack.length - 1].to < itemFrom) {
+      stack.pop()
+    }
+    let containing = null
+    let bestSpan = Infinity
+    for (let i = stack.length - 1; i >= 0; i--) {
+      const environment = stack[i]
+      if (kindFilter && environment.kind !== kindFilter) continue
+      if (itemFrom >= environment.from && itemTo <= environment.to) {
+        const span = environment.to - environment.from
+        if (span <= bestSpan) {
+          bestSpan = span
+          containing = environment
+        }
+      }
+    }
+    if (containing) onMatch(containing, item)
+  }
+}
+
 function commandName(raw) {
   return raw.match(/^\\([A-Za-z@]+)/)?.[1]?.toLowerCase() ?? ''
 }
@@ -775,48 +813,35 @@ export function extractLatex(doc) {
     },
   })
 
-  for (const label of result.labels) {
-    const containing = result.environments
-      .filter(
-        environment =>
-          label.location.from >= environment.from &&
-          label.location.to <= environment.to
-      )
-      .sort((left, right) => left.to - left.from - (right.to - right.from))[0]
-    if (containing) {
+  assignContainingEnvironment(
+    result.labels,
+    result.environments,
+    null,
+    (containing, label) => {
       containing.labels.push(label.key)
       label.environmentKind = containing.kind
     }
-  }
+  )
 
-  for (const caption of result.captions) {
-    const containing = result.environments
-      .filter(
-        environment =>
-          caption.location.from >= environment.from &&
-          caption.location.to <= environment.to
-      )
-      .sort((left, right) => left.to - left.from - (right.to - right.from))[0]
-    if (containing) {
+  assignContainingEnvironment(
+    result.captions,
+    result.environments,
+    null,
+    (containing, caption) => {
       containing.captions.push(caption)
       caption.environmentKind = containing.kind
     }
-  }
+  )
 
-  for (const figure of result.figures) {
-    const containing = result.environments
-      .filter(
-        environment =>
-          environment.kind === 'figure' &&
-          figure.location.from >= environment.from &&
-          figure.location.to <= environment.to
-      )
-      .sort((left, right) => left.to - left.from - (right.to - right.from))[0]
-    if (containing) {
+  assignContainingEnvironment(
+    result.figures,
+    result.environments,
+    'figure',
+    (containing, figure) => {
       containing.figures.push(figure)
       figure.environmentFrom = containing.from
     }
-  }
+  )
 
   return result
 }

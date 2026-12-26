@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { CommandPaletteSearchResult } from '../types'
 import { OLModal, OLModalBody } from '@/shared/components/ol/ol-modal'
+import OLIconButton from '@/shared/components/ol/ol-icon-button'
 import classNames from 'classnames'
 import useEventListener from '@/shared/hooks/use-event-listener'
 import useCommandPaletteResults from '../hooks/use-command-palette-results'
@@ -121,6 +122,15 @@ const CommandPaletteBody: FC<CommandPaletteBodyProps> = ({ show, onHide }) => {
           <SplitTestBadge
             displayOnVariants={['enabled']}
             splitTestName="command-palette"
+          />
+          <OLIconButton
+            type="button"
+            icon="close"
+            variant="ghost"
+            size="sm"
+            accessibilityLabel={t('close')}
+            onClick={onHide}
+            className="command-palette-close"
           />
         </div>
         <ul ref={resultsRef} className="command-palette-results">

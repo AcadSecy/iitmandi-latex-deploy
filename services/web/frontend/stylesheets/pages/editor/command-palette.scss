@@ -34,6 +34,7 @@
   .command-palette-input {
     input {
       flex: 1;
+      min-width: 0;
       background: transparent;
       color: var(--content-primary-themed);
       font-size: var(--font-size-03);
@@ -59,7 +60,7 @@
     list-style: none;
     margin: 0;
     padding: var(--spacing-02);
-    max-height: 50vh;
+    max-height: min(50dvh, calc(100dvh - 120px));
     overflow-y: auto;
     color: var(--content-primary-themed);
 

@@ -208,6 +208,13 @@
       }
     }
 
+    // Touch screens have no hover, so keep edit/delete reachable.
+    @media (hover: none), (pointer: coarse) {
+      .message-dropdown:not(.show) {
+        visibility: visible;
+      }
+    }
+
     .message-dropdown-menu-btn {
       @include reset-button;
       @include action-button;

@@ -30,6 +30,7 @@ function ProjectListTable() {
     visibleProjects,
     sort,
     selectedProjects,
+    selectedProjectIds,
     selectOrUnselectAllProjects,
     searchText,
   } = useProjectListContext()
@@ -146,7 +147,7 @@ function ProjectListTable() {
           visibleProjects.map(p => (
             <ProjectListTableRow
               project={p}
-              selected={selectedProjects.some(({ id }) => id === p.id)}
+              selected={selectedProjectIds.has(p.id)}
               key={p.id}
             />
           ))

@@ -75,6 +75,7 @@ const OutlineItem = memo(function OutlineItem({
           className={itemLinkClasses}
           onClick={handleOutlineItemLinkClick}
           ref={titleElementRef}
+          dir="auto"
         >
           {outlineItem.title}
         </button>

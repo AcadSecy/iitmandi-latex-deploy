@@ -111,6 +111,16 @@ describe('full project replace', function () {
       expect(replaceWord('कमल कमला कमलम्', 'कमल')).to.equal('x कमला कमलम्')
       expect(replaceWord('कमल कमला', 'कमल', true)).to.equal('x कमला')
       expect(replaceWord('caf café Cafés', 'caf')).to.equal('x café Cafés')
+      // joiners keep a word whole in Hindi, Arabic and Urdu
+      expect(replaceWord('بے\u200cشک بے', 'بے')).to.equal('بے\u200cشک x')
+      expect(replaceWord('بے\u200cشک بے', 'بے', true)).to.equal('بے\u200cشک x')
+      expect(replaceWord('کتاب\u200cخانه کتاب', 'کتاب')).to.equal(
+        'کتاب\u200cخانه x'
+      )
+      expect(replaceWord('हिंदी\u200cभाषा हिंदी', 'हिंदी')).to.equal(
+        'हिंदी\u200cभाषा x'
+      )
+      expect(replaceWord('क्\u200dष क', 'क')).to.equal('क्\u200dष x')
     })
 
     it('expands groups in regular expression mode', function () {

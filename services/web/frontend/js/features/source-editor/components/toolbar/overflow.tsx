@@ -5,6 +5,9 @@ import MaterialIcon from '@/shared/components/material-icon'
 import { useCodeMirrorViewContext } from '../codemirror-context'
 import OLOverlay from '@/shared/components/ol/ol-overlay'
 import OLPopover from '@/shared/components/ol/ol-popover'
+import { fitViewportHeightModifier } from '@/features/ide-react/components/toolbar/mobile-toolbar-actions'
+
+const overflowPopperConfig = { modifiers: [fitViewportHeightModifier] }
 
 export const ToolbarOverflow: FC<
   React.PropsWithChildren<{
@@ -101,6 +104,7 @@ export const ToolbarOverflow: FC<
         target={buttonRef.current}
         placement="bottom"
         container={view.dom}
+        popperConfig={overflowPopperConfig}
         // containerPadding={0}
         transition
         rootClose

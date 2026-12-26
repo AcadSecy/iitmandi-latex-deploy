@@ -8,7 +8,8 @@ export type SentenceSegmenter = {
   }
 }
 
-const sentenceRe = /[^.!?。！？…]+(?:[.!?。！？…]+|$)/gu
+const sentenceRe =
+  /[^.!?\u0964\u0965\u061f\u06d4。！？…]+(?:[.!?\u0964\u0965\u061f\u06d4。！？…]+|$)/gu
 
 const fallbackSentenceSegmenter: SentenceSegmenter = {
   segment(input: string) {

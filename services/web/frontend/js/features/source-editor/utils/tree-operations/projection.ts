@@ -116,12 +116,85 @@ export function getUpdatedProjection<T extends ProjectionItem>(
 ): ProjectionResult<T> {
   // Only reuse results from a Complete parse, otherwise we may drop entries.
   // We keep items that lie outside the change range, and update their positions.
-  const items: T[] =
-    previousResult.status === ProjectionStatus.Complete
-      ? previousResult
-          .items!.filter(item => !intersects(item.from, item.to, fromA, toA))
-          .map(x => updatePosition(x, transaction))
-      : []
+  const items: T[] = []
+  let needsSort = false
+  let lastFrom = -Infinity
+  const pushItem = (item: T) => {
+    if (item.from < lastFrom) {
+      needsSort = true
+    } else {
+      lastFrom = item.from
+    }
+    items.push(item)
+  }
+
+  if (previousResult.status === ProjectionStatus.Complete) {
+    let firstChangeFrom = fromA
+    let singleRange: {
+      fromA: number
+      toA: number
+      charDelta: number
+      endLineA: number
+      lineDelta: number
+    } | null = null
+    if (transaction && transaction.docChanged) {
+      let count = 0
+      let rFromA = 0
+      let rToA = 0
+      let rToB = 0
+      transaction.changes.iterChangedRanges((cFromA, cToA, _cFromB, cToB) => {
+        if (cFromA < firstChangeFrom) firstChangeFrom = cFromA
+        count++
+        if (count === 1) {
+          rFromA = cFromA
+          rToA = cToA
+          rToB = cToB
+        }
+      })
+      if (count === 1) {
+        const endLineA = transaction.startState.doc.lineAt(rToA).number
+        const endLineB = transaction.state.doc.lineAt(rToB).number
+        singleRange = {
+          fromA: rFromA,
+          toA: rToA,
+          charDelta: rToB - rToA,
+          endLineA,
+          lineDelta: endLineB - endLineA,
+        }
+      }
+    }
+
+    for (const item of previousResult.items) {
+      if (intersects(item.from, item.to, fromA, toA)) {
+        continue
+      }
+      if (
+        !transaction ||
+        !transaction.docChanged ||
+        item.to < firstChangeFrom
+      ) {
+        pushItem(item)
+      } else if (
+        singleRange &&
+        item.from > singleRange.toA &&
+        item.line > singleRange.endLineA
+      ) {
+        if (singleRange.charDelta === 0 && singleRange.lineDelta === 0) {
+          pushItem(item)
+        } else {
+          pushItem({
+            ...item,
+            from: item.from + singleRange.charDelta,
+            to: item.to + singleRange.charDelta,
+            line: item.line + singleRange.lineDelta,
+            toLine: item.toLine + singleRange.lineDelta,
+          })
+        }
+      } else {
+        pushItem(updatePosition(item, transaction))
+      }
+    }
+  }
 
   if (previousResult.status !== ProjectionStatus.Complete) {
     // We have previously tried to compute the projection, but unsuccessfully,
@@ -135,6 +208,7 @@ export function getUpdatedProjection<T extends ProjectionItem>(
     initialParse ? FIVE_HUNDRED_MS : TWENTY_MS
   )
   if (tree) {
+    const prevLength = items.length
     tree.iterate({
       from: fromB,
       to: toB,
@@ -146,10 +220,20 @@ export function getUpdatedProjection<T extends ProjectionItem>(
       },
       mode: IterMode.IgnoreMounts | IterMode.IgnoreOverlays,
     })
+    for (let i = prevLength; i < items.length; i++) {
+      if (items[i].from < lastFrom) {
+        needsSort = true
+        break
+      }
+      lastFrom = items[i].from
+    }
+    if (needsSort) {
+      items.sort((a, b) => a.from - b.from)
+    }
     // We know the exact projection. Return it.
     return {
       status: ProjectionStatus.Complete,
-      items: items.sort((a, b) => a.from - b.from),
+      items,
     }
   } else if (previousResult.status !== ProjectionStatus.Pending) {
     // We don't know the latest projection, but we have an idea of a previous

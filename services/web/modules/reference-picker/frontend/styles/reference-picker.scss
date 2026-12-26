@@ -53,10 +53,9 @@
     background-color: var(--badge-close-bg-color-hover);
   }
 
-
   .search-results {
     .search-results-scroll-container {
-      max-height: calc(100vh - 330px);
+      max-height: max(120px, calc(100dvh - 330px));
       overflow-y: auto;
     }
     .search-result-hit {

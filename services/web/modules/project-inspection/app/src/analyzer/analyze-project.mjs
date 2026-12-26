@@ -352,8 +352,9 @@ function collectScope(
   const rootDir = path.posix.dirname(rootPath)
   let bibliographyIncomplete = false
 
-  while (queue.length > 0) {
-    const current = queue.shift()
+  let queueIndex = 0
+  while (queueIndex < queue.length) {
+    const current = queue[queueIndex++]
     if (documents.has(current) || !latexByPath.has(current)) continue
     documents.add(current)
     const parsed = latexByPath.get(current)
@@ -953,8 +954,9 @@ export function analyzeProject(snapshot) {
   const pkgQueue = [...reachableDocuments]
   const visitedPkgSources = new Set(reachableDocuments)
   const allTexExtensions = [...TEX_EXTENSIONS]
-  while (pkgQueue.length > 0) {
-    const pkgSourcePath = pkgQueue.shift()
+  let pkgQueueIndex = 0
+  while (pkgQueueIndex < pkgQueue.length) {
+    const pkgSourcePath = pkgQueue[pkgQueueIndex++]
     const pkgSource = latexByPath.get(pkgSourcePath)
     if (!pkgSource) continue
     for (const pkg of pkgSource.packages) {
@@ -1001,7 +1003,11 @@ export function analyzeProject(snapshot) {
 
   for (const sourcePath of reachableDocuments) {
     const parsed = latexByPath.get(sourcePath)
+    const firstLabelByKey = new Map()
     for (const label of parsed.labels) {
+      if (!firstLabelByKey.has(label.key)) {
+        firstLabelByKey.set(label.key, label)
+      }
       const nodeId = occurrenceNodeId('label', label.location, label.key)
       if (usedLabels.has(nodeId) || reachableDynamicKinds.has('reference')) {
         continue
@@ -1044,7 +1050,7 @@ export function analyzeProject(snapshot) {
       } else if (
         !reachableDynamicKinds.has('reference') &&
         environment.labels.every(labelKey => {
-          const label = parsed.labels.find(item => item.key === labelKey)
+          const label = firstLabelByKey.get(labelKey)
           return (
             !label ||
             !usedLabels.has(

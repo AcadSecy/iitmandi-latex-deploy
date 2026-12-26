@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { analyzeProject } from '../../../app/src/analyzer/analyze-project.mjs'
+import { assignContainingEnvironment } from '../../../app/src/analyzer/latex-extractor.mjs'
 
 function document(id, path, content) {
   return { id, path, content, revision: 1 }
@@ -1449,5 +1450,119 @@ See \textbf{\cites{a}{b}}, \parencites[p.~1]{a}[p.~2]{c} and trailing {notakey}.
       ['possibly-unused-file', 'ghostcls.cls'],
       ['unreferenced-figure', 'शोध/अध्याय/चित्र/plot.png'],
     ])
+  })
+
+  it('assigns labels, captions, and figures to the innermost containing environment', function () {
+    const result = analyzeProject(
+      snapshot({
+        entryPointIds: ['main'],
+        documents: [
+          document(
+            'main',
+            'main.tex',
+            String.raw`\begin{figure}
+\begin{figure}
+\includegraphics{inner.png}
+\caption{Inner caption}
+\label{fig:inner}
+\end{figure}
+\caption{Outer caption}
+\label{fig:outer}
+\end{figure}
+See \ref{fig:inner}.`
+          ),
+        ],
+        files: [{ id: 'inner-img', path: 'inner.png' }],
+      })
+    )
+
+    const outer = result.graph.nodes.find(
+      node => node.kind === 'figure' && node.label === 'fig:outer'
+    )
+    const inner = result.graph.nodes.find(
+      node => node.kind === 'figure' && node.label === 'fig:inner'
+    )
+    const innerImg = result.graph.nodes.find(
+      node => node.kind === 'figure-file' && node.label === 'inner.png'
+    )
+    expect(outer).toBeDefined()
+    expect(inner).toBeDefined()
+    expect(innerImg.parentId).toBe(inner.id)
+    expect(
+      Object.values(result.issues.byId)
+        .filter(issue => issue.type === 'unreferenced-figure')
+        .map(issue => issue.target)
+    ).toEqual(['fig:outer'])
+  })
+
+  it('handles 3-deep nested environments, empty files, Hindi names, and a 550-file include chain', function () {
+    const docs = [
+      document(
+        'root',
+        'main.tex',
+        String.raw`\documentclass{article}
+\begin{document}
+\begin{figure}
+\begin{table}
+\begin{figure}
+\includegraphics{शोध/अंदर.png}
+\caption{भीतरी चित्र}
+\label{fig:deep}
+\end{figure}
+\caption{तालिका}
+\label{tab:mid}
+\end{table}
+\caption{बाहरी चित्र}
+\label{fig:top}
+\end{figure}
+\input{empty}
+\input{chain0}
+See \ref{fig:deep} and \ref{tab:mid}.
+\end{document}`
+      ),
+      document('empty', 'empty.tex', ''),
+    ]
+    for (let i = 0; i < 550; i++) {
+      docs.push(
+        document(
+          `c${i}`,
+          `chain${i}.tex`,
+          i < 549 ? `\\input{chain${i + 1}}\nText ${i}.\n` : 'End.\n'
+        )
+      )
+    }
+    const result = analyzeProject(
+      snapshot({
+        entryPointIds: ['root'],
+        documents: docs,
+        files: [{ id: 'img', path: 'शोध/अंदर.png' }],
+      })
+    )
+    const deep = result.graph.nodes.find(
+      node => node.kind === 'figure' && node.label === 'fig:deep'
+    )
+    const img = result.graph.nodes.find(
+      node => node.kind === 'figure-file' && node.label === 'शोध/अंदर.png'
+    )
+    expect(deep).toBeDefined()
+    expect(img?.parentId).toBe(deep.id)
+    expect(
+      Object.values(result.issues.byId)
+        .filter(issue => issue.type === 'unreferenced-figure')
+        .map(issue => issue.target)
+    ).toEqual(['fig:top'])
+  })
+
+  it('picks the earlier environment when two containing environments share the same span', function () {
+    const first = { name: 'first', kind: 'figure', from: 0, to: 100 }
+    const second = { name: 'second', kind: 'figure', from: 0, to: 100 }
+    const matches = []
+    assignContainingEnvironment(
+      [{ location: { from: 10, to: 20 } }],
+      [first, second],
+      null,
+      containing => matches.push(containing.name)
+    )
+    expect(matches).toEqual(['first'])
   })
 })

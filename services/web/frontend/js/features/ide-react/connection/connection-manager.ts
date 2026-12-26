@@ -55,6 +55,9 @@ export class ConnectionManager extends EventTarget {
   private connectRetryTimeout: number | null = null
   private cleanupReconnectListeners: (() => void) | null = null
   private readonly handleOnline = () => this.onOnline()
+  private readonly handleVisibilityChange = () => this.onVisibilityChange()
+  private readonly handlePageShow = (event: PageTransitionEvent) =>
+    this.onPageShow(event)
   readonly socket: Socket
   private userIsLeavingPage = false
   private externalHeartbeatInterval?: number
@@ -73,6 +76,8 @@ export class ConnectionManager extends EventTarget {
     }, ONE_HOUR_IN_MS)
 
     window.addEventListener('online', this.handleOnline)
+    window.addEventListener('pageshow', this.handlePageShow)
+    document.addEventListener('visibilitychange', this.handleVisibilityChange)
     window.addEventListener('beforeunload', () => {
       // Websockets close automatically on page unload.
       this.userIsLeavingPage = true
@@ -197,6 +202,33 @@ export class ConnectionManager extends EventTarget {
 
   private onOnline() {
     if (!this.state.inactiveDisconnect) this.ensureIsConnected()
+  }
+
+  private reconnectOnReturn() {
+    this.userIsLeavingPage = false
+    if (this.state.inactiveDisconnect || this.state.forceDisconnected) return
+    // visibilitychange and pageshow can both fire on return; avoid scheduling
+    // a second reconnect countdown when an attempt just started.
+    if (
+      this.state.readyState === WebSocket.CONNECTING &&
+      this.hasReconnectedRecently(USER_ACTIVITY_RECONNECT_DELAY)
+    ) {
+      return
+    }
+    this.ensureIsConnected()
+  }
+
+  private onVisibilityChange() {
+    if (document.visibilityState === 'visible') {
+      this.reconnectOnReturn()
+    }
+  }
+
+  private onPageShow(event: PageTransitionEvent) {
+    // Only reconnect when restored from bfcache; initial loads emit pageshow
+    // with persisted=false while the constructor's connection is still opening.
+    if (!event.persisted) return
+    this.reconnectOnReturn()
   }
 
   private onConnectionRejected(err: any) {
@@ -333,6 +365,11 @@ export class ConnectionManager extends EventTarget {
     this.clearConnectRetryTimeout()
     this.cleanupReconnectListeners?.()
     window.removeEventListener('online', this.handleOnline)
+    window.removeEventListener('pageshow', this.handlePageShow)
+    document.removeEventListener(
+      'visibilitychange',
+      this.handleVisibilityChange
+    )
 
     window.setTimeout(() => this.disconnect(), 1000 * delay)
 

@@ -1,5 +1,6 @@
 import path from 'path-browserify'
 import { EditorState } from '@codemirror/state'
+import { Tree, TreeFragment } from '@lezer/common'
 import { LaTeXLanguage } from '@/features/source-editor/languages/latex/latex-language'
 import {
   enterNode,
@@ -28,14 +29,68 @@ export type WholeDocumentOutlineCache = Map<
   { content: string; entries: FileEntry[] }
 >
 
+// Keep only the most recently parsed file's syntax tree per cache so edits
+// to the open file can reuse Lezer fragments without holding trees for every
+// included file in memory.
+const lastParsedTrees = new WeakMap<
+  WholeDocumentOutlineCache,
+  { path: string; content: string; tree: Tree }
+>()
+
 // A limit on the files read, in case of a very deep tree of includes
 const MAX_FILES = 500
 
 const includeArguments = ['IncludeArgument', 'InputArgument', 'SubfileArgument']
 
-const readEntries = (content: string): FileEntry[] => {
+const findSingleChange = (prev: string, next: string) => {
+  const minLen = Math.min(prev.length, next.length)
+  let prefix = 0
+  while (
+    prefix < minLen &&
+    prev.charCodeAt(prefix) === next.charCodeAt(prefix)
+  ) {
+    prefix++
+  }
+  let suffix = 0
+  const maxSuffix = minLen - prefix
+  while (
+    suffix < maxSuffix &&
+    prev.charCodeAt(prev.length - 1 - suffix) ===
+      next.charCodeAt(next.length - 1 - suffix)
+  ) {
+    suffix++
+  }
+  return {
+    fromA: prefix,
+    toA: prev.length - suffix,
+    fromB: prefix,
+    toB: next.length - suffix,
+  }
+}
+
+const parseWithReuse = (
+  content: string,
+  prev?: { content: string; tree: Tree }
+): Tree => {
+  if (!prev) {
+    return LaTeXLanguage.parser.parse(content)
+  }
+  const change = findSingleChange(prev.content, content)
+  if (change.fromA === 0 && change.toA === prev.content.length) {
+    return LaTeXLanguage.parser.parse(content)
+  }
+  const fragments = TreeFragment.applyChanges(TreeFragment.addTree(prev.tree), [
+    change,
+  ])
+  return LaTeXLanguage.parser.parse(content, fragments)
+}
+
+const readEntries = (
+  content: string,
+  prev?: { content: string; tree: Tree }
+): { entries: FileEntry[]; tree: Tree } => {
   const state = EditorState.create({ doc: content })
-  const tree = LaTeXLanguage.parser.parse(content)
+  const tree = parseWithReuse(content, prev)
   const entries: FileEntry[] = []
   const headings: FlatOutlineItem[] = []
 
@@ -59,7 +114,7 @@ const readEntries = (content: string): FileEntry[] => {
     },
   })
 
-  return entries
+  return { entries, tree }
 }
 
 /**
@@ -76,6 +131,8 @@ export const buildWholeDocumentOutline = (
   const items: WholeDocumentOutlineItem[] = []
   // the files being visited, for detecting include cycles
   const visiting = new Set<string>()
+  // every file reached in this walk, so removed or unincluded files can be dropped from the cache
+  const visited = new Set<string>()
   let filesRead = 0
 
   const walk = (filePath: string, basePath: string) => {
@@ -89,11 +146,16 @@ export const buildWholeDocumentOutline = (
       return
     }
     filesRead++
+    visited.add(docPath)
 
     let cached = cache.get(docPath)
     if (!cached || cached.content !== content) {
-      cached = { content, entries: readEntries(content) }
+      const last = lastParsedTrees.get(cache)
+      const prev = last?.path === docPath ? last : undefined
+      const parsed = readEntries(content, prev)
+      cached = { content, entries: parsed.entries }
       cache.set(docPath, cached)
+      lastParsedTrees.set(cache, { path: docPath, content, tree: parsed.tree })
     }
 
     // locateFile expects an absolute folder as its base path
@@ -116,6 +178,18 @@ export const buildWholeDocumentOutline = (
   }
 
   walk(rootPath, '/')
+
+  if (filesRead < MAX_FILES) {
+    for (const key of cache.keys()) {
+      if (!visited.has(key)) {
+        cache.delete(key)
+      }
+    }
+    const last = lastParsedTrees.get(cache)
+    if (last && !visited.has(last.path)) {
+      lastParsedTrees.delete(cache)
+    }
+  }
 
   return items
 }

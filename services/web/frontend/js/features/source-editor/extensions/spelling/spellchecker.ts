@@ -241,6 +241,9 @@ export class SpellChecker {
     this.waitingForParser = true
     waitForParser(view, view => view.viewport.to).then(() => {
       this.waitingForParser = false
+      if (this.destroyed) {
+        return
+      }
       this._performSpellCheck(view)
     })
   }
@@ -450,7 +453,8 @@ export function* getWordsFromLine(
           word = word.slice(1)
           from++
         }
-        if (isSkipped(from, from + word.length)) continue
+        if (!/\p{L}/u.test(word) || isSkipped(from, from + word.length))
+          continue
         yield new Word({
           text: word,
           from,

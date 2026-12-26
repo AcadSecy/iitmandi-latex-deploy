@@ -1363,6 +1363,22 @@ describe('ProjectListController', function () {
       sinon.assert.notCalled(ctx.next)
     })
 
+    it('handles missing tags when filtering by tag', async function (ctx) {
+      ctx.TagsHandler.promises.getAllTags.resolves(null)
+      ctx.req.body = {
+        filters: { tag: 'thesis' },
+      }
+      await new Promise(resolve => {
+        ctx.res.json = data => {
+          expect(data.totalSize).to.equal(0)
+          expect(data.projects).to.deep.equal([])
+          resolve()
+        }
+        ctx.ProjectListController.getProjectsJson(ctx.req, ctx.res, ctx.next)
+      })
+      sinon.assert.notCalled(ctx.next)
+    })
+
     it('should work with only a sort and no filters/page', async function (ctx) {
       ctx.req.body = { sort: { by: 'title', order: 'asc' } }
       await new Promise(resolve => {
