@@ -2,7 +2,7 @@ import classNames from 'classnames'
 import OutlineItem from './outline-item'
 import { memo } from 'react'
 import { OutlineItemData } from '@/features/ide-react/types/outline'
-import getChildrenLines from '../util/get-children-lines'
+import { containsOutlineLine } from '../util/get-children-lines'
 
 const OutlineList = memo(function OutlineList({
   outline,
@@ -29,7 +29,7 @@ const OutlineList = memo(function OutlineList({
           highlightedLine !== undefined &&
           highlightedLine !== null &&
           containsHighlightedLine &&
-          getChildrenLines(outlineItem.children).includes(highlightedLine)
+          containsOutlineLine(outlineItem.children, highlightedLine)
 
         // highlightedLine is only provided to the item if the item matches or
         // contains the highlighted line. This means that whenever the item does

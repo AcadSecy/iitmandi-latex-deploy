@@ -1,6 +1,6 @@
 import path from 'path-browserify'
 import { EditorState } from '@codemirror/state'
-import { Tree, TreeFragment } from '@lezer/common'
+import { NodeType, Tree, TreeFragment } from '@lezer/common'
 import { LaTeXLanguage } from '@/features/source-editor/languages/latex/latex-language'
 import {
   enterNode,
@@ -40,7 +40,12 @@ const lastParsedTrees = new WeakMap<
 // A limit on the files read, in case of a very deep tree of includes
 const MAX_FILES = 500
 
-const includeArguments = ['IncludeArgument', 'InputArgument', 'SubfileArgument']
+const includeArguments = new Set([
+  'IncludeArgument',
+  'InputArgument',
+  'SubfileArgument',
+])
+const ignoredOutlineNodeTypes = new WeakSet<NodeType>()
 
 const findSingleChange = (prev: string, next: string) => {
   const minLen = Math.min(prev.length, next.length)
@@ -96,12 +101,22 @@ const readEntries = (
 
   tree.iterate({
     enter(nodeRef) {
-      if (includeArguments.includes(nodeRef.type.name)) {
+      if (ignoredOutlineNodeTypes.has(nodeRef.type)) {
+        return
+      }
+      if (includeArguments.has(nodeRef.type.name)) {
         const includePath = readIncludedFilePath(content, nodeRef)
         if (includePath) {
           entries.push({ type: 'include', path: includePath })
         }
         return false
+      }
+      if (
+        !nodeRef.type.is('SectioningCommand') &&
+        !nodeRef.type.is('$Environment')
+      ) {
+        ignoredOutlineNodeTypes.add(nodeRef.type)
+        return
       }
 
       const count = headings.length

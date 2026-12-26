@@ -5,7 +5,7 @@ import {
 import { useFileTreeOpenContext } from '@/features/ide-react/context/file-tree-open-context'
 import { useOutlineContext } from '@/features/ide-react/context/outline-context'
 import useNestedOutline from '@/features/outline/hooks/use-nested-outline'
-import getChildrenLines from '@/features/outline/util/get-children-lines'
+import { containsOutlineLine } from '@/features/outline/util/get-children-lines'
 import MaterialIcon from '@/shared/components/material-icon'
 import { useFileTreeData } from '@/shared/context/file-tree-data-context'
 import { Fragment, useMemo } from 'react'
@@ -22,8 +22,7 @@ const constructOutlineHierarchy = (
       return outlineHierarchy
     }
 
-    const childLines = getChildrenLines(item.children)
-    if (childLines.includes(highlightedLine)) {
+    if (containsOutlineLine(item.children, highlightedLine)) {
       outlineHierarchy.push(item)
       return constructOutlineHierarchy(
         item.children as Outline[],

@@ -144,17 +144,9 @@ export const ranges = () => [
             }
 
             if (transaction.selection) {
-              this.decorations = updateDeleteWidgetHighlight(
+              this.decorations = syncDeleteWidgetFocus(
                 this.decorations,
-                (_widget, position) =>
-                  isWithin(position, transaction.newSelection.main),
-                'focus'
-              )
-              this.decorations = updateDeleteWidgetHighlight(
-                this.decorations,
-                (_widget, position) =>
-                  !isWithin(position, transaction.newSelection.main),
-                null
+                transaction.newSelection.main
               )
             }
           }
@@ -241,28 +233,19 @@ export const ranges = () => [
             return
           }
           const { changes, comments } = rangesData.ranges
-          const unresolvedComments = rangesData.threads
-            ? comments.filter(
-                comment =>
-                  comment.op.t &&
-                  rangesData.threads[comment.op.t] &&
-                  !rangesData.threads[comment.op.t].resolved
-              )
-            : []
-
           const { main } = update.state.selection
-          for (const { op } of [...changes, ...unresolvedComments]) {
+          const applyFocus = (op: AnyOperation) => {
             let from = op.p
             let to = op.p + visibleTextLength(op)
             if (changesSince) {
               if (to > changesSince.length) {
-                continue
+                return false
               }
               from = changesSince.mapPos(from, 1)
               to = Math.max(from, changesSince.mapPos(to, -1))
             }
             if (!isDeleteOperation(op) && from === to) {
-              continue
+              return false
             }
             if (main.to >= from && main.from <= to) {
               if (!isDeleteOperation(op)) {
@@ -273,7 +256,28 @@ export const ranges = () => [
                   { from, to }
                 )
               }
+              return true
+            }
+            return false
+          }
+
+          let matched = false
+          for (const { op } of changes) {
+            if (applyFocus(op)) {
+              matched = true
               break
+            }
+          }
+          if (!matched && rangesData.threads) {
+            for (const { op } of comments) {
+              if (
+                op.t &&
+                rangesData.threads[op.t] &&
+                !rangesData.threads[op.t].resolved &&
+                applyFocus(op)
+              ) {
+                break
+              }
             }
           }
         },
@@ -314,28 +318,13 @@ const buildChangeDecorations = (data: RangesData, docLength: number) => {
   return Decoration.set(decorations, true)
 }
 
-const updateDeleteWidgetHighlight = (
+const replaceDeleteWidgetHighlights = (
   decorations: DecorationSet,
-  predicate: (widget: ChangeDeletedWidget, position: number) => boolean,
-  highlightType?: 'focus' | 'highlight' | null
+  widgetsToReplace: Map<
+    ChangeDeletedWidget,
+    { position: number; highlightType: 'focus' | 'highlight' | null }
+  >
 ) => {
-  if (decorations === Decoration.none) {
-    return decorations
-  }
-  // where each widget is now: its change may still have an older position
-  const widgetsToReplace = new Map<ChangeDeletedWidget, number>()
-  const cursor = decorations.iter()
-  while (cursor.value) {
-    const widget = cursor.value.spec?.widget
-    if (
-      widget instanceof ChangeDeletedWidget &&
-      predicate(widget, cursor.from)
-    ) {
-      widgetsToReplace.set(widget, cursor.from)
-    }
-    cursor.next()
-  }
-
   if (widgetsToReplace.size === 0) {
     return decorations
   }
@@ -345,16 +334,78 @@ const updateDeleteWidgetHighlight = (
     filter: (from, to, decoration) => {
       return !widgetsToReplace.has(decoration.spec?.widget)
     },
-    add: [...widgetsToReplace].map(([{ change }, position]) =>
-      Decoration.widget({
-        widget: new ChangeDeletedWidget(change, highlightType),
-        side: 1,
-        opType: 'd',
-        id: change.id,
-        metadata: change.metadata,
-      }).range(position, position)
+    add: [...widgetsToReplace].map(
+      ([{ change }, { position, highlightType }]) =>
+        Decoration.widget({
+          widget: new ChangeDeletedWidget(change, highlightType),
+          side: 1,
+          opType: 'd',
+          id: change.id,
+          metadata: change.metadata,
+        }).range(position, position)
     ),
   })
+}
+
+const syncDeleteWidgetFocus = (
+  decorations: DecorationSet,
+  selection: SelectionRange
+) => {
+  if (decorations === Decoration.none) {
+    return decorations
+  }
+  const widgetsToReplace = new Map<
+    ChangeDeletedWidget,
+    { position: number; highlightType: 'focus' | 'highlight' | null }
+  >()
+  const cursor = decorations.iter()
+  while (cursor.value) {
+    const widget = cursor.value.spec?.widget
+    if (widget instanceof ChangeDeletedWidget) {
+      const nextHighlight = isWithin(cursor.from, selection) ? 'focus' : null
+      if ((widget.highlightType ?? null) !== nextHighlight) {
+        widgetsToReplace.set(widget, {
+          position: cursor.from,
+          highlightType: nextHighlight,
+        })
+      }
+    }
+    cursor.next()
+  }
+  return replaceDeleteWidgetHighlights(decorations, widgetsToReplace)
+}
+
+const updateDeleteWidgetHighlight = (
+  decorations: DecorationSet,
+  predicate: (widget: ChangeDeletedWidget, position: number) => boolean,
+  highlightType?: 'focus' | 'highlight' | null
+) => {
+  if (decorations === Decoration.none) {
+    return decorations
+  }
+  const target = highlightType ?? null
+  // where each widget is now: its change may still have an older position
+  const widgetsToReplace = new Map<
+    ChangeDeletedWidget,
+    { position: number; highlightType: 'focus' | 'highlight' | null }
+  >()
+  const cursor = decorations.iter()
+  while (cursor.value) {
+    const widget = cursor.value.spec?.widget
+    if (
+      widget instanceof ChangeDeletedWidget &&
+      (widget.highlightType ?? null) !== target &&
+      predicate(widget, cursor.from)
+    ) {
+      widgetsToReplace.set(widget, {
+        position: cursor.from,
+        highlightType: target,
+      })
+    }
+    cursor.next()
+  }
+
+  return replaceDeleteWidgetHighlights(decorations, widgetsToReplace)
 }
 
 const buildHighlightDecorations = (

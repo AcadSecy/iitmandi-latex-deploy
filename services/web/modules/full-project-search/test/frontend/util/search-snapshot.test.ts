@@ -1,4 +1,6 @@
 import { expect } from 'chai'
+import sinon from 'sinon'
+import { Text } from '@codemirror/state'
 import { SearchQuery } from '@codemirror/search'
 import type { ProjectSnapshot } from '@/infrastructure/project-snapshot'
 import { searchSnapshot } from '../../../frontend/js/util/search-snapshot'
@@ -54,6 +56,76 @@ describe('searchSnapshot', function () {
     expect(results?.[0].hits).to.deep.equal([
       { lineIndex: 0, matchIndex: 2, length: 6 },
       { lineIndex: 1, matchIndex: 12, length: 6 },
+    ])
+  })
+
+  it('builds a Text object only for files that contain a literal query', async function () {
+    const spy = sinon.spy(Text, 'of')
+    try {
+      const results = await searchSnapshot(
+        projectSnapshot,
+        new SearchQuery({ search: 'sky', literal: true })
+      )
+      expect(results?.map(file => file.path)).to.deep.equal(['main.tex'])
+      expect(spy.callCount).to.equal(1)
+    } finally {
+      spy.restore()
+    }
+  })
+
+  it('handles empty, Hindi, case-folding, CRLF, whole-word, regexp, and very long lines', async function () {
+    const edgeContents: Record<string, string> = {
+      'empty.tex': '',
+      'hindi.tex': 'यह हिंदी पाठ है।',
+      'unicode.tex': 'İstanbul and straße',
+      'crlf.tex': 'first\r\nsecond\r\nthird',
+      'long.tex': 'a'.repeat(50000) + ' needleword ' + 'b'.repeat(1000),
+    }
+    const edgeSnapshot = {
+      getDocPaths: () => Object.keys(edgeContents),
+      getDocContents: (path: string) => edgeContents[path] ?? null,
+    } as unknown as ProjectSnapshot
+
+    expect(
+      await searchSnapshot(
+        edgeSnapshot,
+        new SearchQuery({ search: '   ', literal: true })
+      )
+    ).to.equal(undefined)
+
+    const hindi = await searchSnapshot(
+      edgeSnapshot,
+      new SearchQuery({ search: 'हिंदी', literal: true, wholeWord: true })
+    )
+    expect(hindi?.map(file => file.path)).to.deep.equal(['hindi.tex'])
+
+    const turkish = await searchSnapshot(
+      edgeSnapshot,
+      new SearchQuery({ search: 'i\u0307stanbul', literal: true })
+    )
+    expect(turkish?.map(file => file.path)).to.deep.equal(['unicode.tex'])
+
+    const sharpS = await searchSnapshot(
+      edgeSnapshot,
+      new SearchQuery({ search: 'STRASSE', literal: true })
+    )
+    expect(sharpS).to.deep.equal([])
+
+    const crlf = await searchSnapshot(
+      edgeSnapshot,
+      new SearchQuery({ search: 'second', literal: true })
+    )
+    expect(crlf?.[0].hits).to.deep.equal([
+      { lineIndex: 1, matchIndex: 0, length: 6 },
+    ])
+
+    const regex = await searchSnapshot(
+      edgeSnapshot,
+      new SearchQuery({ search: 'needle\\w+', regexp: true })
+    )
+    expect(regex?.[0].path).to.equal('long.tex')
+    expect(regex?.[0].hits).to.deep.equal([
+      { lineIndex: 0, matchIndex: 50001, length: 10 },
     ])
   })
 })

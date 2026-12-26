@@ -54,9 +54,24 @@ export const searchSnapshot = async (
     ? projectSnapshot.getDocPaths().filter(fileFilter)
     : projectSnapshot.getDocPaths()
 
+  const isLiteral = !searchQuery.regexp
+  const literalNeedle = isLiteral
+    ? searchQuery.caseSensitive
+      ? searchQuery.search
+      : toLowerCase(searchQuery.search)
+    : ''
+
   for (const path of docPaths) {
     const content = projectSnapshot.getDocContents(path)
     if (content) {
+      if (isLiteral) {
+        const haystack = searchQuery.caseSensitive
+          ? content
+          : toLowerCase(content)
+        if (!haystack.includes(literalNeedle)) {
+          continue
+        }
+      }
       const lines = content.split('\n')
       const text = Text.of(lines)
 
