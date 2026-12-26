@@ -112,6 +112,8 @@ export const tooltipsReposition = () => [
       repositionTooltips(view)
       const current = getVisualViewport()
       if (current && (current.scale ?? 1) <= PINCH_ZOOM_THRESHOLD) {
+        // Keep lastTop current so wasVisible stays accurate if a keyboard opens after scrolling.
+        lastTop = current.offsetTop
         view.requestMeasure()
       }
     }
@@ -125,13 +127,17 @@ export const tooltipsReposition = () => [
       }
       const prevHeight = lastHeight
       const prevTop = lastTop
-      lastHeight = current.height
       lastTop = current.offsetTop
-      if (
-        prevHeight === null ||
-        prevHeight - current.height < MIN_KEYBOARD_SHRINK_PX ||
-        !view.hasFocus
-      ) {
+      // Keep the pre-shrink height across small steps so animated keyboards still trigger once.
+      if (prevHeight === null || current.height > prevHeight) {
+        lastHeight = current.height
+        return
+      }
+      if (prevHeight - current.height < MIN_KEYBOARD_SHRINK_PX) {
+        return
+      }
+      lastHeight = current.height
+      if (!view.hasFocus) {
         return
       }
       const head = view.state.selection.main.head

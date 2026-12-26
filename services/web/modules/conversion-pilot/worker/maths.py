@@ -584,6 +584,9 @@ def scripts_tex(run, depth):
         raise NotReadable('too deep')
     if all(item.char == '′' for item in run):
         return r'\prime' * len(run) if len(run) > 1 else r'\prime'
+    for item in run:
+        if item.char == '°':
+            item.tex = r'\circ'
     size = max(item.size for item in run)
     lines = baselines(run, size)
     if len(lines) > 1:
@@ -632,7 +635,7 @@ def write(line, main, tight=False):
             if item.sub:
                 text += f'_{{{item.sub}}}'
             if item.sup:
-                text += f'^{{{item.sup}}}' if not item.tex.endswith('}^{\\circ}') else ''
+                text += f'{{}}^{{{item.sup}}}' if item.tex.endswith('^{\\circ}') else f'^{{{item.sup}}}'
         out.append((text, item))
         index += 1
     tex, before = '', None

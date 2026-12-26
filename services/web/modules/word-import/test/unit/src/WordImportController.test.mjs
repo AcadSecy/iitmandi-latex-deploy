@@ -108,6 +108,11 @@ describe('WordImportController', function () {
       }
     }
     ctx.convert = () => ctx.post('/word-import', { name: 'My thesis.docx' })
+    // The answer is sent just before the upload is removed
+    ctx.uploadIsRemoved = () =>
+      vi.waitFor(() =>
+        expect(fs.access(ctx.upload)).to.be.rejectedWith('ENOENT')
+      )
     ctx.waiting = async () =>
       (
         await fs
@@ -133,7 +138,7 @@ describe('WordImportController', function () {
     })
     expect(ctx.createProject.mock.calls).to.deep.equal([])
     expect((await ctx.waiting()).length).to.equal(2)
-    await expect(fs.access(ctx.upload)).to.be.rejectedWith('ENOENT')
+    await ctx.uploadIsRemoved()
   })
 
   it('makes the project once the user agrees', async function (ctx) {
@@ -280,7 +285,7 @@ describe('WordImportController', function () {
       })
       expect(await ctx.waiting()).to.deep.equal([])
       expect(ctx.createProject.mock.calls).to.deep.equal([])
-      await expect(fs.access(ctx.upload)).to.be.rejectedWith('ENOENT')
+      await ctx.uploadIsRemoved()
     })
   }
 

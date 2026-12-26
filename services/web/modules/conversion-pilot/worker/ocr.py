@@ -111,9 +111,14 @@ def is_doubtful(line):
     letters = sum(len(w.text) for w in line)
     if confidence(line) < UNSURE_LINE or letters >= 4 and sum(is_letter(c) for w in line for c in w.text) < 0.45 * letters:
         return True
-    prose = sum(1 for w in line if len(w.text) >= 3 and w.text.strip('.,;:()').isalpha() and w.confidence > 70)
+    prose = sum(1 for w in line if is_prose_token(w.text) and w.confidence > 70)
     signs = '=+|^_{}<>~\\' + ('()—–' if len(line) > 3 else '')
     return prose <= 0.2 * len(line) and any(c in signs for w in line for c in w.text) and letters < 60
+
+
+def is_prose_token(text):
+    stripped = text.strip('.,;:()।॥')
+    return len(stripped) >= 3 and all(is_letter(char) and not char.isdigit() for char in stripped)
 
 
 def is_prose(word):

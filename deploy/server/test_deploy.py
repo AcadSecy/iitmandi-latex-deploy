@@ -1,6 +1,8 @@
+import errno
 import fcntl
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -555,6 +557,12 @@ class DeploymentSafety(unittest.TestCase):
         with patch.object(m, 'compose', side_effect=self.fake_compose):
             m.deploy(SHA)
         self.assertEqual(list(m.STATE.glob('source-*')), [])
+    def test_downloads_of_a_cut_off_deployment_are_cleared_while_held(self):
+        (m.STATE/'source-left'/'source').mkdir(parents=True)
+        m.hold('checking')
+        with patch.object(m, 'compose', side_effect=self.fake_compose):
+            m.deploy()
+        self.assertEqual(list(m.STATE.glob('source-*')), [])
     def test_a_version_set_up_by_hand_after_a_cut_off_is_kept(self):
         self.cut_off()
         (self.compose/'.env').write_text('LATEX_IMAGE=by-hand\nLATEX_PORT=8080\n')
@@ -1045,6 +1053,808 @@ class CrashLoop(unittest.TestCase):
         # Restarts counted on a replaced container do not carry over.
         ended, error, _ = self.wait(lambda t: 40 if t < 100 else 1, ready_at=400)
         self.assertEqual((ended, error), (400, None))
+
+class _SimulatedKill(BaseException):
+    """Models SIGKILL or sudden power loss: skips except Exception and finally."""
+
+class _FaultHost:
+    """In-memory Docker/remote simulator with real filesystem and step-level fault injection."""
+    SHA_A = 'a' * 40
+    SHA_B = 'b' * 40
+    SHA_C = 'c' * 40
+    SHA_OLD = 'd' * 40
+    BASE_FOR = {
+        SHA_A: 'ghcr.io/acadsecy/iitmandi-latex-server-base@sha256:' + '1' * 64,
+        SHA_B: 'ghcr.io/acadsecy/iitmandi-latex-server-base@sha256:' + '2' * 64,
+        SHA_C: 'ghcr.io/acadsecy/iitmandi-latex-server-base@sha256:' + '3' * 64,
+        SHA_OLD: 'ghcr.io/acadsecy/iitmandi-latex-server-base@sha256:' + '4' * 64,
+    }
+    ID_FOR = {
+        BASE_FOR[SHA_A]: 'sha256:baseA',
+        BASE_FOR[SHA_B]: 'sha256:baseB',
+        BASE_FOR[SHA_C]: 'sha256:baseC',
+        BASE_FOR[SHA_OLD]: 'sha256:baseOLD',
+    }
+    SOURCE_TEXT = SCRIPT.read_text()
+
+    def __init__(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.compose = self.root / 'compose'
+        self.state = self.root / 'deploy'
+        self.compose.mkdir()
+        self.state.mkdir()
+        (self.compose / 'secrets.env').write_text('INVITE_SECRET=keep-me\n')
+        (self.compose / 'ldap.env').write_text('LDAP_SECRET=keep-me\n')
+        (self.compose / 'docker-compose.override.yml').write_text('services: {}\n')
+        (self.root / 'deploy.py').write_text(self.SOURCE_TEXT)
+
+        self.staging = self.SHA_A
+        self.network_down = False
+        self.sigstore_down = False
+        self.free_bytes = 100 * 1024 ** 3
+        self.hour = 4
+        self.online_users = []
+        self.images = {}
+        self.alias_target = None
+        self.sharelatex = None
+        self.git_container = None
+        self.fail_wait_ready_on = set()
+        self.partial_compose_up = False
+        self.fail_rollback_compose_up = False
+        self.compose_up_count = 0
+        self.recording = False
+        self.events = []
+        self.event_idx = 0
+        self.cut_at = None
+        self.cut_kind = None
+        self.fault_fired = False
+        self.in_hook = False
+        self.on_command = None
+        self._pending_checkout = None
+        self._pending_sha = None
+
+    def close(self):
+        self.tmp.cleanup()
+
+    def _is_tracked(self, path):
+        if path is None:
+            return False
+        try:
+            return Path(path).is_relative_to(self.root)
+        except TypeError:
+            return False
+
+    def _rel(self, path):
+        return str(Path(path).relative_to(self.root))
+
+    def _step(self, label, write_target=None, is_in_place=False):
+        if self.in_hook:
+            return
+        idx = self.event_idx
+        self.event_idx += 1
+        if self.recording:
+            self.events.append((idx, label))
+            return
+        if self.cut_at is not None and idx == self.cut_at and not self.fault_fired:
+            self.fault_fired = True
+            if self.cut_kind == 'kill':
+                raise _SimulatedKill(f'kill at {idx}: {label}')
+            if self.cut_kind == 'power':
+                if write_target is not None and is_in_place:
+                    Path(write_target).parent.mkdir(parents=True, exist_ok=True)
+                    with open(write_target, 'w') as handle:
+                        handle.write('TRUNC')
+                raise _SimulatedKill(f'power loss at {idx}: {label}')
+            if self.cut_kind == 'enospc':
+                if write_target is not None and is_in_place:
+                    Path(write_target).parent.mkdir(parents=True, exist_ok=True)
+                    with open(write_target, 'w') as handle:
+                        handle.write('')
+                raise OSError(errno.ENOSPC, f'no space at {idx}: {label}')
+
+    def _check_compose(self):
+        env_path = self.compose / '.env'
+        if not env_path.is_file():
+            raise RuntimeError('missing compose/.env')
+        settings = m.env(env_path)
+        if 'LATEX_IMAGE' not in settings:
+            raise RuntimeError('LATEX_IMAGE missing from compose/.env')
+        if settings.get('LATEX_PORT') != '8080':
+            raise RuntimeError(f'LATEX_PORT lost: {settings.get("LATEX_PORT")!r}')
+        if settings.get('LATEX_DATA') != str(self.root / 'data'):
+            raise RuntimeError(f'LATEX_DATA lost: {settings.get("LATEX_DATA")!r}')
+        dc = (self.compose / 'docker-compose.yml').read_text()
+        if not dc.startswith('# compose for '):
+            raise RuntimeError(f'corrupt docker-compose.yml: {dc[:30]!r}')
+        if not (self.compose / 'server.env').read_text().startswith('# server.env for '):
+            raise RuntimeError('corrupt server.env')
+        mi = self.compose / 'mongodb-init-replica-set.js'
+        if not mi.read_text().startswith('// mongo init for '):
+            raise RuntimeError('corrupt mongodb-init-replica-set.js')
+        if (mi.stat().st_mode & 0o777) != 0o644:
+            raise RuntimeError(f'bad mongodb-init-replica-set.js mode: {oct(mi.stat().st_mode & 0o777)}')
+        git_on = m.reads_git_file(settings)
+        if git_on and not (self.compose / 'git-access.yml').read_text().startswith('# git-access.yml for '):
+            raise RuntimeError('corrupt git-access.yml')
+        return settings, git_on
+
+    def _fake_checkout(self, dest, sha):
+        prev = self.in_hook
+        self.in_hook = True
+        try:
+            srv = Path(dest) / 'deploy/server'
+            srv.mkdir(parents=True, exist_ok=True)
+            (srv / 'docker-compose.yml').write_text(f'# compose for {sha}\n')
+            (srv / 'server.env').write_text(f'# server.env for {sha}\nTEX_LIVE_DOCKER_IMAGE={ALIAS}\n')
+            (srv / 'mongodb-init-replica-set.js').write_text(f'// mongo init for {sha}\n')
+            (srv / 'mongodb-init-replica-set.js').chmod(0o600)
+            if sha != self.SHA_OLD:
+                (srv / 'git-access.yml').write_text(f'# git-access.yml for {sha}\n')
+            (srv / 'deploy.py').write_text(self.SOURCE_TEXT)
+        finally:
+            self.in_hook = prev
+
+    def _fake_run(self, *args, cwd=None, capture=False):
+        if self.on_command is not None:
+            self.on_command(args)
+        if args[:2] == ('git', 'ls-remote'):
+            self._step('git ls-remote')
+            if self.network_down:
+                raise subprocess.CalledProcessError(128, args)
+            return f'{self.staging}\trefs/heads/staging\n'
+        if args[:2] == ('git', 'init'):
+            self._step('git init')
+            self._pending_checkout = Path(args[-1])
+            self._pending_checkout.mkdir(parents=True, exist_ok=True)
+            return ''
+        if args[:2] == ('git', '-C') and args[3] == 'fetch':
+            self._step('git fetch')
+            if self.network_down:
+                raise subprocess.CalledProcessError(128, args)
+            self._pending_sha = args[-1]
+            return ''
+        if args[:2] == ('git', '-C') and args[3] == 'checkout':
+            self._step('git checkout')
+            self._fake_checkout(self._pending_checkout, self._pending_sha)
+            return ''
+        if args[:2] == ('docker', 'pull'):
+            img = args[2]
+            self._step(f'docker pull {img}')
+            if self.network_down:
+                raise subprocess.CalledProcessError(1, args)
+            if img.startswith('ghcr.io/acadsecy/iitmandi-latex-server-base@'):
+                self.images[img] = {'Id': self.ID_FOR[img]}
+            elif img.endswith('-git'):
+                sha = img.removeprefix(m.IMAGE + ':').removesuffix('-git')
+                self.images[img] = {
+                    'Architecture': 'amd64',
+                    'RepoDigests': [f'{m.IMAGE}@sha256:' + sha[0] * 64],
+                    'Config': {'Labels': {'com.overleaf.ce.revision': sha}},
+                }
+            else:
+                sha = img.removeprefix(m.IMAGE + ':')
+                self.images[img] = {
+                    'Architecture': 'amd64',
+                    'RepoDigests': [f'{m.IMAGE}@sha256:' + sha[0] * 64],
+                    'Config': {'Labels': {'com.overleaf.ce.revision': sha, 'org.iitmandi.compile-image': self.BASE_FOR[sha]}},
+                }
+            return ''
+        if args[:3] == ('docker', 'image', 'inspect'):
+            img = args[-1]
+            if img not in self.images:
+                raise subprocess.CalledProcessError(1, args)
+            return json.dumps([self.images[img]])
+        if args[:2] == ('docker', 'run') and m.COSIGN in args:
+            self._step('cosign verify')
+            if self.sigstore_down or self.network_down:
+                raise subprocess.CalledProcessError(1, args)
+            return 'verified\n'
+        if args[:2] == ('docker', 'tag'):
+            src, dst = args[2], args[3]
+            self._step(f'docker tag {dst}')
+            self.alias_target = self.images[src]['Id'] if src in self.images else src
+            return ''
+        if args[:3] == ('docker', 'image', 'rm'):
+            self._step(f'docker image rm {args[3]}')
+            if args[3] == ALIAS:
+                self.alias_target = None
+            return ''
+        if args[:3] == ('docker', 'compose', 'config'):
+            self._step('docker compose config')
+            self._check_compose()
+            return ''
+        if args[:3] == ('docker', 'compose', 'up'):
+            self._step('docker compose up')
+            settings, git_on = self._check_compose()
+            img = settings['LATEX_IMAGE']
+            self.compose_up_count += 1
+            if self.fail_rollback_compose_up and self.compose_up_count >= 2:
+                self.fail_rollback_compose_up = False
+                raise subprocess.CalledProcessError(1, args)
+            self.sharelatex = {'image': img, 'running': True, 'git_enabled': git_on}
+            if self.partial_compose_up:
+                self.partial_compose_up = False
+                raise _SimulatedKill('cut between sharelatex and git')
+            self.git_container = {'image': img + '-git', 'healthy': True} if git_on else None
+            return ''
+        if args[:3] == ('docker', 'compose', 'stop'):
+            self._step('docker compose stop')
+            if 'sharelatex' in args:
+                self.sharelatex = None
+            if 'git' in args:
+                self.git_container = None
+            return ''
+        if args[:3] == ('docker', 'compose', 'ps'):
+            return ''
+        if args[:2] == ('docker', 'inspect'):
+            target = args[-1]
+            if target == 'iitmandi-latex-git':
+                if not self.git_container:
+                    raise subprocess.CalledProcessError(1, args)
+                return ('healthy' if self.git_container['healthy'] else 'unhealthy') + '\n'
+            if target == 'iitmandi-latex':
+                if not self.sharelatex:
+                    raise subprocess.CalledProcessError(1, args)
+                return ('true' if self.sharelatex['running'] else 'false') + '\n'
+            raise subprocess.CalledProcessError(1, args)
+        if args[:3] == ('docker', 'exec', 'iitmandi-latex'):
+            self._step('docker exec curl clients')
+            return json.dumps(self.online_users)
+        raise AssertionError(f'unhandled run: {args}')
+
+    def _fake_subprocess_run(self, args, *a, **kw):
+        if args[:3] == ['docker', 'manifest', 'inspect']:
+            self._step(f'docker manifest inspect {args[3][-12:]}')
+            if self.network_down:
+                return types.SimpleNamespace(returncode=1, stdout='')
+            img = args[3]
+            if img.endswith('-git'):
+                sha = img.removeprefix(m.IMAGE + ':').removesuffix('-git')
+                return types.SimpleNamespace(returncode=1 if sha == self.SHA_OLD else 0, stdout='')
+            return types.SimpleNamespace(returncode=0, stdout='')
+        if args[:3] == ['docker', 'image', 'inspect']:
+            target = args[-1]
+            if target == ALIAS:
+                return types.SimpleNamespace(returncode=0 if self.alias_target else 1,
+                                             stdout=(self.alias_target + '\n') if self.alias_target else '')
+            return types.SimpleNamespace(returncode=0 if target in self.images else 1, stdout='')
+        return types.SimpleNamespace(returncode=0, stdout='')
+
+    def _fake_wait_ready(self, image):
+        self._step(f'wait_ready {image[-8:]}')
+        if image in self.fail_wait_ready_on or not self.sharelatex or self.sharelatex['image'] != image:
+            raise RuntimeError('app did not become ready within 15 minutes')
+
+    def _fake_wait_git(self):
+        self._step('wait_git')
+        if not self.git_container or not self.git_container['healthy']:
+            raise RuntimeError('the Git service is not healthy after 3 minutes')
+
+    def deploy(self, commit=None, git=None):
+        orig_write_text = Path.write_text
+        orig_unlink = Path.unlink
+        orig_touch = Path.touch
+        orig_copy2 = shutil.copy2
+        orig_copytree = shutil.copytree
+        orig_replace = os.replace
+        orig_chmod = os.chmod
+        orig_mkstemp = tempfile.mkstemp
+        host = self
+
+        def wrap_write_text(path_self, data, *a, **kw):
+            if host._is_tracked(path_self):
+                host._step(f'write_text {host._rel(path_self)}', path_self, True)
+            host.in_hook = True
+            try:
+                return orig_write_text(path_self, data, *a, **kw)
+            finally:
+                host.in_hook = False
+
+        def wrap_unlink(path_self, missing_ok=False):
+            if host._is_tracked(path_self) and Path(path_self).name != 'lock':
+                host._step(f'unlink {host._rel(path_self)}')
+            host.in_hook = True
+            try:
+                return orig_unlink(path_self, missing_ok=missing_ok)
+            finally:
+                host.in_hook = False
+
+        def wrap_touch(path_self, *a, **kw):
+            if host._is_tracked(path_self):
+                host._step(f'touch {host._rel(path_self)}')
+            host.in_hook = True
+            try:
+                return orig_touch(path_self, *a, **kw)
+            finally:
+                host.in_hook = False
+
+        def wrap_copy2(src, dst, *a, **kw):
+            if host._is_tracked(dst) and not host._rel(dst).startswith('deploy/before-'):
+                host._step(f'copy2 {host._rel(dst)}', dst, True)
+            host.in_hook = True
+            try:
+                return orig_copy2(src, dst, *a, **kw)
+            finally:
+                host.in_hook = False
+
+        def wrap_copytree(src, dst, *a, **kw):
+            if host._is_tracked(dst):
+                host._step(f'copytree {host._rel(dst)}')
+            host.in_hook = True
+            try:
+                return orig_copytree(src, dst, *a, **kw)
+            finally:
+                host.in_hook = False
+
+        def wrap_replace(src, dst):
+            if host._is_tracked(dst):
+                host._step(f'replace {host._rel(dst)}')
+            host.in_hook = True
+            try:
+                return orig_replace(src, dst)
+            finally:
+                host.in_hook = False
+
+        def wrap_chmod(path, mode, *a, **kw):
+            if host._is_tracked(path):
+                host._step(f'chmod {host._rel(path)}')
+            host.in_hook = True
+            try:
+                return orig_chmod(path, mode, *a, **kw)
+            finally:
+                host.in_hook = False
+
+        def wrap_mkstemp(*a, **kw):
+            d = kw.get('dir')
+            if d and host._is_tracked(d):
+                host._step(f'mkstemp {host._rel(d)}/{kw.get("prefix", "")}')
+            return orig_mkstemp(*a, **kw)
+
+        patches = [
+            patch.object(m, 'ROOT', self.root),
+            patch.object(m, 'COMPOSE', self.compose),
+            patch.object(m, 'STATE', self.state),
+            patch.object(m, 'run', self._fake_run),
+            patch.object(m.subprocess, 'run', self._fake_subprocess_run),
+            patch.object(m.shutil, 'disk_usage', lambda _: types.SimpleNamespace(free=self.free_bytes)),
+            patch.object(m, 'wait_ready', self._fake_wait_ready),
+            patch.object(m, 'wait_git', self._fake_wait_git),
+            patch.object(m, 'now_in_india', lambda: m.datetime.datetime(2026, 12, 26, self.hour, 0, tzinfo=m.INDIA)),
+            patch.object(m.time, 'sleep', lambda _: None),
+            patch('builtins.print'),
+            patch.object(Path, 'write_text', wrap_write_text),
+            patch.object(Path, 'unlink', wrap_unlink),
+            patch.object(Path, 'touch', wrap_touch),
+            patch.object(shutil, 'copy2', wrap_copy2),
+            patch.object(shutil, 'copytree', wrap_copytree),
+            patch.object(os, 'replace', wrap_replace),
+            patch.object(os, 'chmod', wrap_chmod),
+            patch.object(tempfile, 'mkstemp', wrap_mkstemp),
+        ]
+        for p in patches:
+            p.start()
+        try:
+            return m.deploy(commit=commit, git=git)
+        finally:
+            for p in reversed(patches):
+                p.stop()
+
+    def seed(self, sha, git_on=False):
+        self.staging = sha
+        (self.compose / '.env').write_text(
+            f'LATEX_DATA={self.root / "data"}\nLATEX_PORT=8080\nLATEX_IMAGE={m.IMAGE}:{sha}\n'
+        )
+        (self.compose / 'docker-compose.yml').write_text('# bootstrap\n')
+        self.deploy(commit=sha)
+        if git_on:
+            self.deploy(git=True)
+
+    def problems(self, expected_sha=None, expected_git=None):
+        issues = []
+        if (self.compose / 'secrets.env').read_text() != 'INVITE_SECRET=keep-me\n':
+            issues.append('secrets.env modified')
+        if (self.compose / 'ldap.env').read_text() != 'LDAP_SECRET=keep-me\n':
+            issues.append('ldap.env modified')
+        if (self.compose / 'docker-compose.override.yml').read_text() != 'services: {}\n':
+            issues.append('override modified')
+        deployed_py = self.root / 'deploy.py'
+        if not deployed_py.is_file() or deployed_py.read_text() != self.SOURCE_TEXT:
+            issues.append('deploy.py damaged')
+        try:
+            settings, git_in_env = self._check_compose()
+        except Exception as error:
+            return issues + [f'compose invalid: {error}']
+        env_img = settings['LATEX_IMAGE']
+        env_sha = env_img.removeprefix(m.IMAGE + ':')
+        if expected_sha and env_sha != expected_sha:
+            issues.append(f'.env {env_sha[:8]} != {expected_sha[:8]}')
+        dep = self.state / 'deployed-commit'
+        dep_sha = dep.read_text().strip() if dep.is_file() else None
+        if dep_sha != env_sha:
+            issues.append(f'deployed-commit {dep_sha} != {env_sha[:8]}')
+        dc_sha = (self.compose / 'docker-compose.yml').read_text().splitlines()[0].removeprefix('# compose for ').strip()
+        if dc_sha != env_sha:
+            issues.append(f'docker-compose.yml {dc_sha[:8]} != {env_sha[:8]}')
+        if not self.sharelatex or not self.sharelatex['running']:
+            issues.append('sharelatex not running')
+        elif self.sharelatex['image'] != env_img or self.sharelatex['git_enabled'] != git_in_env:
+            issues.append('sharelatex image or git mode mismatched')
+        if self.alias_target != self.ID_FOR[self.BASE_FOR[env_sha]]:
+            issues.append(f'compile alias {self.alias_target} != {self.ID_FOR[self.BASE_FOR[env_sha]]}')
+        git_marker = (self.state / 'git-access').exists()
+        if env_sha == self.SHA_OLD:
+            if git_in_env or self.git_container is not None:
+                issues.append('git active on commit without git-access.yml')
+        else:
+            if git_in_env != git_marker:
+                issues.append(f'COMPOSE_FILE git={git_in_env} != marker={git_marker}')
+            if expected_git is not None and git_in_env != expected_git:
+                issues.append(f'git={git_in_env} != expected {expected_git}')
+            if git_in_env:
+                if not self.git_container or not self.git_container['healthy']:
+                    issues.append('git container missing or unhealthy')
+                elif self.git_container['image'] != env_img + '-git':
+                    issues.append('git container image mismatched')
+            elif self.git_container is not None:
+                issues.append('git container still running')
+        if (self.state / 'attempt.json').exists():
+            issues.append('attempt.json left behind')
+        ls = self.state / 'last-success.json'
+        if not ls.is_file():
+            issues.append('last-success.json missing')
+        else:
+            try:
+                record = json.loads(ls.read_text())
+                if record.get('commit') != env_sha:
+                    issues.append(f'last-success.json {record.get("commit")} != {env_sha[:8]}')
+                if not Path(record.get('config_backup', '')).is_dir():
+                    issues.append('last-success.json config_backup missing')
+            except ValueError as error:
+                issues.append(f'last-success.json corrupt: {error}')
+        return issues
+
+class FaultRecovery(unittest.TestCase):
+    def test_atomic_writes_leave_existing_files_intact_on_disk_full(self):
+        host = _FaultHost()
+        self.addCleanup(host.close)
+        host.seed(host.SHA_A, git_on=True)
+        orig_mkstemp = tempfile.mkstemp
+        def fail_hold(*a, **kw):
+            if kw.get('dir') == host.state and str(kw.get('prefix', '')).startswith('.hold-'):
+                raise OSError(errno.ENOSPC, 'No space left on device')
+            return orig_mkstemp(*a, **kw)
+        with patch.object(m, 'STATE', host.state), patch.object(tempfile, 'mkstemp', fail_hold):
+            with self.assertRaises(OSError):
+                m.hold('reason')
+        self.assertFalse((host.state / 'hold').exists())
+        target = host.root / 'deploy.py'
+        before = target.read_text()
+        with patch.object(m.os, 'fsync', side_effect=OSError(errno.ENOSPC, 'No space left on device')):
+            with self.assertRaises(OSError):
+                m.write_atomic(target, 'partial')
+        self.assertEqual(target.read_text(), before)
+        self.assertEqual(list(host.root.glob('.deploy.py-*')), [])
+
+    def test_cut_off_deployment_recovers_before_gates_network_or_sigstore(self):
+        for reason in ('hours_closed', 'fewer_than', 'hold', 'network_down', 'sigstore_down'):
+            with self.subTest(reason=reason):
+                host = _FaultHost()
+                self.addCleanup(host.close)
+                host.seed(host.SHA_A, git_on=True)
+                host.staging = host.SHA_B
+                host.partial_compose_up = True
+                with self.assertRaises(_SimulatedKill):
+                    host.deploy()
+                with patch.object(m, 'STATE', host.state):
+                    if reason == 'hours_closed':
+                        m.set_hours('03:00-06:00')
+                        host.hour = 14
+                    elif reason == 'fewer_than':
+                        m.set_fewer_than('2')
+                        host.online_users = [{'client_id': '1', 'project_id': 'p', 'user_id': 'u1'},
+                                             {'client_id': '2', 'project_id': 'p', 'user_id': 'u2'}]
+                    elif reason == 'hold':
+                        m.hold('stop')
+                    elif reason == 'network_down':
+                        host.network_down = True
+                    elif reason == 'sigstore_down':
+                        host.sigstore_down = True
+                try:
+                    host.deploy()
+                except (RuntimeError, subprocess.CalledProcessError):
+                    pass
+                self.assertEqual(host.problems(expected_sha=host.SHA_A, expected_git=True), [])
+                with patch.object(m, 'STATE', host.state):
+                    m.resume()
+                    m.set_hours('any')
+                    m.set_fewer_than('any')
+                host.network_down = False
+                host.sigstore_down = False
+                host.staging = host.SHA_C
+                host.deploy()
+                self.assertEqual(host.problems(expected_sha=host.SHA_C, expected_git=True), [])
+
+    def test_kill_between_compose_copy_and_env_write_recovers_on_revert(self):
+        rec = _FaultHost()
+        self.addCleanup(rec.close)
+        rec.seed(rec.SHA_A, git_on=True)
+        rec.staging = rec.SHA_B
+        rec.recording = True
+        rec.deploy()
+        stop_at = next(i for i, lbl in rec.events if lbl == 'replace compose/server.env')
+        host = _FaultHost()
+        self.addCleanup(host.close)
+        host.seed(host.SHA_A, git_on=True)
+        host.staging = host.SHA_B
+        host.cut_at = stop_at
+        host.cut_kind = 'kill'
+        with self.assertRaises(_SimulatedKill):
+            host.deploy()
+        host.cut_at = None
+        host.staging = host.SHA_A
+        host.deploy()
+        self.assertEqual(host.problems(expected_sha=host.SHA_A, expected_git=True), [])
+
+    def test_cut_between_last_success_and_deployed_commit_stays_consistent(self):
+        rec = _FaultHost()
+        self.addCleanup(rec.close)
+        rec.seed(rec.SHA_A, git_on=True)
+        rec.staging = rec.SHA_B
+        rec.recording = True
+        rec.deploy()
+        cut_at = next(i for i, lbl in rec.events if lbl == 'replace deploy/deployed-commit')
+        for next_staging, fail_c in ((rec.SHA_B, False), (rec.SHA_C, True)):
+            with self.subTest(next_staging=next_staging[:8], fail_c=fail_c):
+                host = _FaultHost()
+                self.addCleanup(host.close)
+                host.seed(host.SHA_A, git_on=True)
+                host.staging = host.SHA_B
+                host.cut_at = cut_at
+                host.cut_kind = 'kill'
+                with self.assertRaises(_SimulatedKill):
+                    host.deploy()
+                host.cut_at = None
+                host.staging = next_staging
+                if fail_c:
+                    host.fail_wait_ready_on.add(f'{m.IMAGE}:{host.SHA_C}')
+                    with self.assertRaises(RuntimeError):
+                        host.deploy()
+                else:
+                    host.deploy()
+                self.assertEqual(host.problems(expected_sha=host.SHA_B, expected_git=True), [])
+
+    def test_failed_rollback_compose_up_keeps_attempt_and_next_run_heals(self):
+        host = _FaultHost()
+        self.addCleanup(host.close)
+        host.seed(host.SHA_A, git_on=True)
+        host.staging = host.SHA_B
+        host.fail_wait_ready_on.add(f'{m.IMAGE}:{host.SHA_B}')
+        host.compose_up_count = 0
+        host.fail_rollback_compose_up = True
+        with self.assertRaises(subprocess.CalledProcessError):
+            host.deploy()
+        self.assertTrue((host.state / 'attempt.json').exists())
+        host.fail_wait_ready_on.clear()
+        host.staging = host.SHA_A
+        host.deploy()
+        self.assertEqual(host.problems(expected_sha=host.SHA_A, expected_git=True), [])
+
+    def test_cut_after_compile_tag_restores_alias_when_retry_fails_before_tag(self):
+        rec = _FaultHost()
+        self.addCleanup(rec.close)
+        rec.seed(rec.SHA_A, git_on=False)
+        rec.staging = rec.SHA_B
+        rec.recording = True
+        rec.event_idx = 0
+        rec.deploy()
+        after_tag = next(i for i, lbl in rec.events if lbl.startswith('docker tag ')) + 1
+        host = _FaultHost()
+        self.addCleanup(host.close)
+        host.seed(host.SHA_A, git_on=False)
+        host.staging = host.SHA_B
+        host.event_idx = 0
+        host.cut_at = after_tag
+        host.cut_kind = 'kill'
+        with self.assertRaises(_SimulatedKill):
+            host.deploy()
+        self.assertEqual(host.alias_target, host.ID_FOR[host.BASE_FOR[host.SHA_B]])
+        host.cut_at = None
+        orig_write_atomic = m.write_atomic
+        def fail_env_write(path, data, mode=None):
+            raw = data if isinstance(data, bytes) else data.encode()
+            if Path(path) == host.compose / '.env' and f'LATEX_IMAGE={m.IMAGE}:{host.SHA_B}'.encode() in raw:
+                raise OSError(errno.ENOSPC, 'No space left on device')
+            return orig_write_atomic(path, data, mode=mode)
+        with patch.object(m, 'write_atomic', side_effect=fail_env_write):
+            with self.assertRaises(OSError):
+                host.deploy()
+        self.assertEqual(host.problems(expected_sha=host.SHA_A, expected_git=False), [])
+
+    def test_rollback_commit_after_cut_off_does_not_stop_the_site(self):
+        rec = _FaultHost()
+        self.addCleanup(rec.close)
+        rec.seed(rec.SHA_A, git_on=False)
+        rec.staging = rec.SHA_B
+        rec.recording = True
+        rec.deploy()
+        after_up = next(i for i, lbl in rec.events if lbl == 'docker compose up') + 1
+        host = _FaultHost()
+        self.addCleanup(host.close)
+        host.seed(host.SHA_A, git_on=False)
+        host.staging = host.SHA_B
+        host.cut_at = after_up
+        host.cut_kind = 'kill'
+        with self.assertRaises(_SimulatedKill):
+            host.deploy()
+        host.cut_at = None
+        host.fail_wait_ready_on.add(f'{m.IMAGE}:{host.SHA_A}')
+        with self.assertRaises(RuntimeError):
+            host.deploy(commit=host.SHA_A)
+        self.assertIsNotNone(host.sharelatex)
+
+    def test_gates_rechecked_after_git_pull_and_git_off_clears_marker_on_old_commit(self):
+        for gate in ('hold', 'hours', 'fewer_than'):
+            with self.subTest(gate=gate):
+                host = _FaultHost()
+                self.addCleanup(host.close)
+                host.seed(host.SHA_A, git_on=True)
+                host.staging = host.SHA_B
+                with patch.object(m, 'STATE', host.state):
+                    if gate == 'hours':
+                        m.set_hours('03:00-06:00')
+                        host.hour = 5
+                    elif gate == 'fewer_than':
+                        m.set_fewer_than('2')
+                def flip(args):
+                    if args == ('docker', 'pull', f'{m.IMAGE}:{host.SHA_B}-git'):
+                        if gate == 'hold':
+                            with patch.object(m, 'STATE', host.state):
+                                m.hold('placed during git pull')
+                        elif gate == 'hours':
+                            host.hour = 6
+                        else:
+                            host.online_users = [{'client_id': '1', 'project_id': 'p', 'user_id': 'u1'},
+                                                 {'client_id': '2', 'project_id': 'p', 'user_id': 'u2'}]
+                host.on_command = flip
+                host.deploy()
+                self.assertEqual(host.problems(expected_sha=host.SHA_A, expected_git=True), [])
+
+        host = _FaultHost()
+        self.addCleanup(host.close)
+        host.seed(host.SHA_A, git_on=True)
+        host.deploy(commit=host.SHA_OLD)
+        host.deploy(git=False)
+        host.staging = host.SHA_C
+        host.deploy()
+        self.assertEqual(host.problems(expected_sha=host.SHA_C, expected_git=False), [])
+
+    def test_clear_completed_attempt_rejects_malformed_records(self):
+        host = _FaultHost()
+        self.addCleanup(host.close)
+        bad_records = [
+            ({'commit': 123, 'config_backup': 'x'}, {'commit': 123, 'config_backup': 'x'}),
+            ({'commit': host.SHA_A, 'config_backup': 456}, {'commit': host.SHA_A, 'config_backup': 456}),
+            ({'commit': 'bad/../../sha', 'config_backup': 'x'}, {'commit': 'bad/../../sha', 'config_backup': 'x'}),
+            (['not', 'a', 'dict'], ['not', 'a', 'dict']),
+        ]
+        with patch.object(m, 'STATE', host.state):
+            for attempt, last in bad_records:
+                with self.subTest(attempt=attempt):
+                    (host.state / 'attempt.json').write_text(json.dumps(attempt))
+                    (host.state / 'last-success.json').write_text(json.dumps(last))
+                    self.assertFalse(m.clear_completed_attempt())
+                    self.assertTrue((host.state / 'attempt.json').exists())
+                    self.assertFalse((host.state / 'deployed-commit').exists())
+
+    def test_hindi_hold_and_env_round_trip_under_ascii_locale(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / 'deploy'
+            compose = Path(tmp) / 'compose'
+            compose.mkdir()
+            env_vars = {**os.environ, 'LC_ALL': 'C', 'PYTHONUTF8': '0', 'PYTHONCOERCECLOCALE': '0'}
+            code = (
+                'import importlib.util, pathlib\n'
+                f'spec = importlib.util.spec_from_file_location("d", {str(SCRIPT)!r})\n'
+                'mod = importlib.util.module_from_spec(spec)\n'
+                'spec.loader.exec_module(mod)\n'
+                f'mod.STATE = pathlib.Path({str(state)!r})\n'
+                f'mod.COMPOSE = pathlib.Path({str(compose)!r})\n'
+                'mod.hold("\\u0930\\u0916\\u0930\\u0916\\u093e\\u0935")\n'
+                'assert mod.held(None) is True\n'
+                'mod.write_atomic(mod.COMPOSE / ".env", "NOTE=\\u0939\\u093f\\u0928\\u094d\\u0926\\u0940\\nLATEX_IMAGE=x\\n")\n'
+                'assert mod.env(mod.COMPOSE / ".env")["NOTE"] == "\\u0939\\u093f\\u0928\\u094d\\u0926\\u0940"\n'
+            )
+            result = subprocess.run(['python3', '-c', code], env=env_vars, capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_cut_off_git_off_recovers_when_next_git_image_is_unpublished(self):
+        rec = _FaultHost()
+        self.addCleanup(rec.close)
+        rec.seed(rec.SHA_A, git_on=True)
+        rec.recording = True
+        rec.event_idx = 0
+        rec.deploy(git=False)
+        after_unlink = next(i for i, lbl in rec.events if lbl == 'unlink deploy/git-access') + 1
+        host = _FaultHost()
+        self.addCleanup(host.close)
+        host.seed(host.SHA_A, git_on=True)
+        host.event_idx = 0
+        host.cut_at = after_unlink
+        host.cut_kind = 'kill'
+        with self.assertRaises(_SimulatedKill):
+            host.deploy(git=False)
+        host.cut_at = None
+        host.staging = host.SHA_B
+        orig_sub = host._fake_subprocess_run
+        def hide_b_git(args, *a, **kw):
+            if args[:3] == ['docker', 'manifest', 'inspect'] and args[3] == f'{m.IMAGE}:{host.SHA_B}-git':
+                return types.SimpleNamespace(returncode=1, stdout='')
+            return orig_sub(args, *a, **kw)
+        with patch.object(host, '_fake_subprocess_run', side_effect=hide_b_git):
+            host.deploy()
+        self.assertEqual(host.problems(expected_sha=host.SHA_A, expected_git=True), [])
+
+    def test_step_by_step_cuts_recover_and_allow_later_updates(self):
+        scenarios = [
+            ('poll_git_off', lambda h: (h.seed(h.SHA_A, git_on=False), setattr(h, 'staging', h.SHA_B)),
+             lambda h: h.deploy(), lambda h: h.deploy(), None, False),
+            ('poll_git_on', lambda h: (h.seed(h.SHA_A, git_on=True), setattr(h, 'staging', h.SHA_B)),
+             lambda h: h.deploy(), lambda h: h.deploy(), None, True),
+            ('poll_git_on_revert', lambda h: (h.seed(h.SHA_A, git_on=True), setattr(h, 'staging', h.SHA_B)),
+             lambda h: h.deploy(), lambda h: (setattr(h, 'staging', h.SHA_A), h.deploy()), None, True),
+            ('git_on', lambda h: h.seed(h.SHA_A, git_on=False),
+             lambda h: h.deploy(git=True), lambda h: h.deploy(), _FaultHost.SHA_A, None),
+            ('git_off', lambda h: h.seed(h.SHA_A, git_on=True),
+             lambda h: h.deploy(git=False), lambda h: h.deploy(), _FaultHost.SHA_A, None),
+            ('rollback_old_no_git', lambda h: (h.seed(h.SHA_A, git_on=True), setattr(h, 'staging', h.SHA_OLD)),
+             lambda h: h.deploy(commit=h.SHA_OLD), lambda h: h.deploy(commit=h.SHA_OLD), _FaultHost.SHA_OLD, None),
+            ('first_install', lambda h: (
+                (h.compose / '.env').write_text(
+                    f'LATEX_DATA={h.root / "data"}\nLATEX_PORT=8080\nLATEX_IMAGE={m.IMAGE}:{h.SHA_A}\n'),
+                (h.compose / 'docker-compose.yml').write_text(f'# compose for {h.SHA_A}\n'),
+                (h.compose / 'server.env').write_text(f'# server.env for {h.SHA_A}\nTEX_LIVE_DOCKER_IMAGE={ALIAS}\n'),
+                (h.compose / 'mongodb-init-replica-set.js').write_text(f'// mongo init for {h.SHA_A}\n'),
+                (h.compose / 'mongodb-init-replica-set.js').chmod(0o644),
+                setattr(h, 'staging', h.SHA_A)),
+             lambda h: h.deploy(commit=h.SHA_A), lambda h: h.deploy(commit=h.SHA_A), _FaultHost.SHA_A, False),
+        ]
+        for name, setup, action, recover, exp_sha, exp_git in scenarios:
+            rec = _FaultHost()
+            try:
+                setup(rec)
+                rec.recording = True
+                rec.event_idx = 0
+                action(rec)
+                steps = list(rec.events)
+            finally:
+                rec.close()
+            for idx, label in steps:
+                # Test kill and enospc on every step; power truncation on in-place writes too.
+                kinds = ('kill', 'enospc') if 'mkstemp' in label or 'inspect' in label else ('kill', 'power', 'enospc')
+                for kind in kinds:
+                    host = _FaultHost()
+                    try:
+                        setup(host)
+                        host.event_idx = 0
+                        host.cut_at = idx
+                        host.cut_kind = kind
+                        try:
+                            action(host)
+                        except BaseException:
+                            pass
+                        self.assertTrue(host.fault_fired, f'{name} step {idx} ({label}) did not fire')
+                        host.cut_at = None
+                        compile((host.root / 'deploy.py').read_text(), 'deploy.py', 'exec')
+                        recover(host)
+                        self.assertEqual(host.problems(expected_sha=exp_sha, expected_git=exp_git), [],
+                                         f'{name} step={idx} ({label}) kind={kind}')
+                        host.staging = host.SHA_C
+                        host.deploy()
+                        self.assertEqual(host.problems(expected_sha=host.SHA_C, expected_git=exp_git), [],
+                                         f'{name} later update step={idx} ({label}) kind={kind}')
+                    finally:
+                        host.close()
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

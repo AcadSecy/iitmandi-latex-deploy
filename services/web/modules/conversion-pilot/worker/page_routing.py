@@ -349,19 +349,44 @@ def leave_out_margins(blocks, page_height):
     return kept, left_out
 
 
+def lone_centred_lines(lines, page_width):
+    """Lines in short centred bands, such as a title or caption, which should not pull the gutter off centre."""
+    if not lines:
+        return set()
+    x0s = sorted(line['box'][0] for line in lines)
+    x1s = sorted(line['box'][2] for line in lines)
+    page_left = x0s[int(0.05 * (len(x0s) - 1))]
+    page_right = x1s[int(0.95 * (len(x1s) - 1))]
+    bands = []
+    for line in sorted(lines, key=lambda item: (item['box'][1], item['box'][0])):
+        top, bottom = line['box'][1], line['box'][3]
+        if bands and min(bottom, bands[-1][1]) - max(top, bands[-1][0]) > 0.4 * min(bottom - top, bands[-1][1] - bands[-1][0]):
+            bands[-1][2].append(line)
+        else:
+            bands.append([top, bottom, [line]])
+    excluded = set()
+    for _, _, group in bands:
+        x0, x1 = min(item['box'][0] for item in group), max(item['box'][2] for item in group)
+        if x0 > page_left + 0.08 * page_width and x1 < page_right - 0.08 * page_width and abs((x0 + x1) / 2 - page_width / 2) < 0.06 * page_width:
+            excluded.update(id(item) for item in group)
+    return excluded
+
+
 def find_gutter(lines, page_width):
     """Return the x of a column gutter, or None for a single column.
 
     A gutter is a vertical line in the middle 40% of the page that few lines cross,
     with at least a fifth of the words entirely on each side of it.
     """
-    total = sum(len(line['words']) for line in lines)
+    excluded = lone_centred_lines(lines, page_width)
+    voting = [line for line in lines if id(line) not in excluded]
+    total = sum(len(line['words']) for line in voting)
     if total < 20:
         return None
     best = None
     for x in range(int(page_width * 0.3), int(page_width * 0.7) + 1):
         left = right = across = 0
-        for line in lines:
+        for line in voting:
             count = len(line['words'])
             if line['box'][2] <= x:
                 left += count
@@ -373,7 +398,17 @@ def find_gutter(lines, page_width):
             key = (across, abs(x - page_width / 2))
             if best is None or key < best[0]:
                 best = (key, x)
-    return None if best is None else best[1]
+    if best is None:
+        return None
+    gutter = best[1]
+    # A table with four or more columns also has an empty corridor down its middle
+    left_rows = rows([line for line in voting if line['box'][2] <= gutter])
+    right_rows = rows([line for line in voting if line['box'][0] >= gutter])
+    if len(left_rows) >= 4 and len(right_rows) >= 4 and \
+            sum(len(row) >= 2 for row in left_rows) > 0.5 * len(left_rows) and \
+            sum(len(row) >= 2 for row in right_rows) > 0.5 * len(right_rows):
+        return None
+    return gutter
 
 
 def rows(lines):
