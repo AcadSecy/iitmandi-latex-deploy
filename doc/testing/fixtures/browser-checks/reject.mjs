@@ -69,6 +69,9 @@ await run({ accounts: ['owner', 'invited'] }, async ({ owner, invited }) => {
       .getByRole('button', { name: /^reviewing/i })
       .first()
       .waitFor()
+    // The button changes before the mode has come back from the server. What is
+    // deleted in that moment is not suggested, it is just deleted.
+    await a.waitForTimeout(1200)
   })
 
   for (const [n, [word, wait]] of ROUNDS.entries()) {

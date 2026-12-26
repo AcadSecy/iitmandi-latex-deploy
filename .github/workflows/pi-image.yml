@@ -344,7 +344,7 @@ jobs:
       # browser. Three ordinary accounts, so what they see is what students see.
       # Pull requests only, so that publishing a merged version does not wait
       # for it. Scripts that share an account cannot sign in at the same time.
-      - name: History, sharing, reviewing, phones, keyboard and Hindi in a browser
+      - name: Lost connections, history, sharing, reviewing, phones and Hindi in a browser
         id: browser
         if: github.event_name == 'pull_request'
         env:
@@ -391,6 +391,10 @@ jobs:
           run_group "history:$CHECK_OWNER" "phone:$CHECK_SECOND"
           run_group "keyboard:$CHECK_SECOND" "hindi:$CHECK_INVITED"
           run_group "reject:$CHECK_OWNER"
+          # Typing goes on while the services that keep the text start again
+          export CHECK_DISTURB="docker exec iitmandi-latex sv restart real-time-overleaf
+          docker exec iitmandi-latex sv restart document-updater-overleaf"
+          run_group "connection:$CHECK_OWNER"
           run_group "share:$CHECK_OWNER"
           run_group "view-link:$CHECK_OWNER"
           [ -z "$failed" ] || { echo "failed:$failed"; exit 1; }
