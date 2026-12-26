@@ -340,17 +340,19 @@ jobs:
             export NODE_CONFIG_DIR=/overleaf/services/history-v1/config
             cd /overleaf/services/history-v1 && /sbin/setuser www-data node -' < history-clean-up-test/check.js
 
-      # The editor in a real browser: at the size of a phone, with the keyboard
-      # open, and Hindi through an input method. An ordinary account, so what it
-      # sees is what a student sees. Pull requests only, so that publishing a
-      # merged version does not wait for it.
-      - name: Phones, their keyboard and Hindi in a browser
+      # History, sharing, reviewing, phone layout, keyboard and Hindi in a real
+      # browser. Three ordinary accounts, so what they see is what students see.
+      # Pull requests only, so that publishing a merged version does not wait
+      # for it. Scripts that share an account cannot sign in at the same time.
+      - name: History, sharing, reviewing, phones, keyboard and Hindi in a browser
         id: browser
         if: github.event_name == 'pull_request'
         env:
           CHECK_BASE: http://127.0.0.1:8080
           CHECK_OUT: ${{ runner.temp }}/browser-checks
           CHECK_OWNER: owner@iitmandi-latex.test
+          CHECK_SECOND: second@iitmandi-latex.test
+          CHECK_INVITED: invited@iitmandi-latex.test
         run: |
           mkdir -p "$CHECK_OUT" "$RUNNER_TEMP/playwright"
           (cd "$RUNNER_TEMP/playwright" && npm install --no-audit --no-fund playwright@1.52.0 > /dev/null &&
@@ -359,14 +361,38 @@ jobs:
           CHECK_PASSWORD=$(openssl rand -hex 12)
           echo "::add-mask::$CHECK_PASSWORD"
           export CHECK_PASSWORD
-          PASSWORD="$CHECK_PASSWORD" bash deploy/pi/create-admin.sh "$CHECK_OWNER" > /dev/null
-          docker exec iitmandi-latex-mongo mongosh --quiet sharelatex --eval \
-            "db.users.updateOne({ email: '$CHECK_OWNER' }, { \$set: { isAdmin: false } }).modifiedCount" | grep -qx 1
-          failed=
-          for name in phone keyboard hindi; do
-            echo "== $name"
-            node "doc/testing/fixtures/browser-checks/$name.mjs" || failed="$failed $name"
+          for email in "$CHECK_OWNER" "$CHECK_SECOND" "$CHECK_INVITED"; do
+            PASSWORD="$CHECK_PASSWORD" bash deploy/pi/create-admin.sh "$email" > /dev/null
+            docker exec iitmandi-latex-mongo mongosh --quiet sharelatex --eval \
+              "db.users.updateOne({ email: '$email' }, { \$set: { isAdmin: false } }).modifiedCount" | grep -qx 1
           done
+          failed=
+          run_group() {
+            local names=() pids=()
+            local spec name owner i
+            for spec in "$@"; do
+              name=${spec%%:*}
+              owner=${spec#*:}
+              CHECK_OWNER="$owner" node "doc/testing/fixtures/browser-checks/$name.mjs" > "$CHECK_OUT/$name.log" 2>&1 &
+              names+=("$name")
+              pids+=("$!")
+            done
+            for i in "${!pids[@]}"; do
+              name=${names[$i]}
+              if wait "${pids[$i]}"; then
+                echo "== $name (PASS)"
+              else
+                echo "== $name (FAIL)"
+                failed="$failed $name"
+              fi
+              cat "$CHECK_OUT/$name.log"
+            done
+          }
+          run_group "history:$CHECK_OWNER" "phone:$CHECK_SECOND"
+          run_group "keyboard:$CHECK_SECOND" "hindi:$CHECK_INVITED"
+          run_group "reject:$CHECK_OWNER"
+          run_group "share:$CHECK_OWNER"
+          run_group "view-link:$CHECK_OWNER"
           [ -z "$failed" ] || { echo "failed:$failed"; exit 1; }
 
       - name: Pictures of the browser checks

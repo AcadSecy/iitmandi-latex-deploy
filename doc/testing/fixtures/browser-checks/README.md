@@ -21,7 +21,7 @@ Small scripts that do in a browser what people do in the portal, and say PASS or
 
 `lib.mjs` and `write-requests.mjs` hold what they share. They are not checks.
 
-Every pull request runs `phone.mjs`, `keyboard.mjs` and `hindi.mjs` against the image it builds, and keeps their pictures for a week.
+Every pull request runs `history.mjs`, `share.mjs`, `reject.mjs`, `view-link.mjs`, `phone.mjs`, `keyboard.mjs` and `hindi.mjs` against the image it builds, and keeps their pictures for a week.
 
 ## Before the first run
 

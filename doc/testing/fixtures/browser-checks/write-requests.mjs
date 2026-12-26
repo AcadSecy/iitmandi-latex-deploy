@@ -13,19 +13,24 @@ export const live = (page, project, doc, ops, meta) =>
     ([project, doc, ops, meta]) =>
       new Promise(resolve => {
         const answer = { said: [] }
+        let done = false
+        let timer
         const socket = window.io.connect(window.location.origin, {
           'force new connection': true,
           reconnect: false,
           query: `projectId=${project}`,
         })
         const end = more => {
+          if (done) return
+          done = true
+          clearTimeout(timer)
           Object.assign(answer, more)
           setTimeout(() => {
             socket.disconnect()
             resolve(answer)
           }, 700)
         }
-        setTimeout(() => end({ late: true }), 9000)
+        timer = setTimeout(() => end({ late: true }), 9000)
         const why = error => error && (error.message || JSON.stringify(error))
         socket.on('connectionRejected', error => end({ refused: why(error) }))
         socket.on('otUpdateError', error =>
