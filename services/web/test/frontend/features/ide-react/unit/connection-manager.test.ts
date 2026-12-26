@@ -431,6 +431,20 @@ describe('ConnectionManager', function () {
       document.dispatchEvent(new Event('visibilitychange'))
       expect(fakeSocket.connectSpy).to.have.been.calledTwice
 
+      // Reverse order: persisted pageshow followed immediately by visibilitychange.
+      window.dispatchEvent(new Event('beforeunload'))
+      fakeSocket.trigger('disconnect')
+      fakeSocket.connectSpy.resetHistory()
+      clock.tick(10_000)
+      const firstPersisted = new Event('pageshow')
+      Object.defineProperty(firstPersisted, 'persisted', { value: true })
+      window.dispatchEvent(firstPersisted)
+      expect(fakeSocket.connectSpy).to.have.been.calledOnce
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(manager.state.reconnectAt).to.equal(null)
+      clock.tick(20_000)
+      expect(fakeSocket.connectSpy).to.have.been.calledOnce
+
       // Non-persisted pageshow while disconnected does not reconnect; persisted bfcache restore does.
       window.dispatchEvent(new Event('beforeunload'))
       fakeSocket.trigger('disconnect')
