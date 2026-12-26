@@ -17,7 +17,10 @@ import {
 } from './lib.mjs'
 
 // how many milliseconds the first person stays away in each round
-const AWAY = [900, 5600, 7500, 2500]
+const AWAY = (process.env.CHECK_AWAY ?? '900 5600 7500 2500')
+  .split(' ')
+  .filter(Boolean)
+  .map(Number)
 const DISTURB = (process.env.CHECK_DISTURB ?? '').split('\n').filter(Boolean)
 const OWNER_LINE = '% AAA end of the first line'
 const INVITED_LINE = '% EEE end of the second line'
@@ -89,6 +92,11 @@ await run({ accounts: ['owner', 'invited'] }, async ({ owner, invited }) => {
     }
   }
 
+  for (const [who, page] of [['A', a], ['B', b]]) {
+    page.on('console', m => /sync|error|denied/i.test(m.text()) && console.log('CONSOLE', who, new Date().toISOString(), m.text().slice(0, 300)))
+    page.on('websocket', ws => { ws.on('framereceived', f => /otUpdateError|reconnectGracefully|forceDisconnect/.test(String(f.payload)) && console.log('FRAME', who, new Date().toISOString(), String(f.payload).slice(0, 400))) })
+  }
+
   for (const [round, away] of AWAY.entries()) {
     await step(a, `round ${round + 1}`, async () => {
       const both = Promise.all([
@@ -118,6 +126,7 @@ await run({ accounts: ['owner', 'invited'] }, async ({ owner, invited }) => {
         type(b, INVITED_LINE, 'q', 30),
       ])
       await a.waitForTimeout(400)
+      console.log('RESTART', new Date().toISOString())
       const done = promisify(exec)(command, { timeout: 90000 })
       await Promise.all([both, done])
       await same(name, command)

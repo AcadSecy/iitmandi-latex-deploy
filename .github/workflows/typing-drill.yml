@@ -1,0 +1,68 @@
+name: Typing drill
+on:
+  push:
+    branches: [check/typing]
+permissions:
+  contents: read
+  packages: read
+env:
+  IMAGE: ghcr.io/acadsecy/iitmandi-latex-server:a4794cad2186749d01c45a8a85d34de488620738
+jobs:
+  drill:
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Room and image
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          docker pull -q "$IMAGE" & (mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm install --no-audit --no-fund playwright@1.52.0 > /dev/null && npx playwright install --with-deps --only-shell chromium > /dev/null) & wait
+          docker image inspect -f '{{.Id}}' "$IMAGE"
+      - name: Start
+        working-directory: deploy/server
+        env:
+          LATEX_DATA: ${{ runner.temp }}/data
+          LATEX_PORT: "8080"
+          LATEX_APP_CPUS: "4"
+        run: |
+          export LATEX_IMAGE="$IMAGE"
+          docker tag "$IMAGE" "$(sed -n 's/^TEX_LIVE_DOCKER_IMAGE=//p' server.env)"
+          printf 'OVERLEAF_INVITE_TOKEN_SECRET=%s\nOVERLEAF_SESSION_SECRET=%s\nLOG_LEVEL=debug\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > secrets.env
+          PASSWORDS_FILE="$RUNNER_TEMP/ldap-users.txt" EXTRA_USERS=b00002 bash ../pi/ldap-users.sh b00001
+          cp ../pi/ldap.cfg ../pi/ldap.env .
+          docker compose up -d
+          for i in $(seq 1 120); do curl -fsS -o /dev/null http://127.0.0.1:8080/status && break; sleep 3; done
+          if [ -d ../../patched ]; then docker cp ../../patched/. iitmandi-latex:/overleaf/; docker exec iitmandi-latex sh -c 'sv -w 60 restart document-updater-overleaf real-time-overleaf'; sleep 5; fi
+      - name: Drill
+        env:
+          CHECK_BASE: http://127.0.0.1:8080
+          CHECK_OUT: ${{ runner.temp }}/out
+          CHECK_OWNER: owner@iitmandi-latex.test
+          CHECK_INVITED: invited@iitmandi-latex.test
+          CHECK_AWAY: " "
+        run: |
+          mkdir -p "$CHECK_OUT"; export NODE_PATH="$RUNNER_TEMP/pw/node_modules" CHECK_PASSWORD=$(openssl rand -hex 12)
+          for email in "$CHECK_OWNER" "$CHECK_INVITED"; do
+            PASSWORD="$CHECK_PASSWORD" bash deploy/pi/create-admin.sh "$email" > /dev/null
+            docker exec iitmandi-latex-mongo mongosh --quiet sharelatex --eval "db.users.updateOne({ email: '$email' }, { \$set: { isAdmin: false } }).modifiedCount"
+          done
+          one="docker exec iitmandi-latex sv -w 60 restart document-updater-overleaf"
+          export CHECK_DISTURB="$(for i in 1 2 3 4 5; do echo "$one"; done)"
+          for n in 1 2 3; do
+            echo "== round $n"
+            node doc/testing/fixtures/browser-checks/connection.mjs > "$CHECK_OUT/log-$n.txt" 2>&1 || bad=1
+            cut -c1-500 "$CHECK_OUT/log-$n.txt"
+            [ -z "$bad" ] || break
+          done
+          docker cp iitmandi-latex:/var/log/overleaf/document-updater.log "$CHECK_OUT/" ; docker cp iitmandi-latex:/var/log/overleaf/real-time.log "$CHECK_OUT/"
+          [ -z "$bad" ]
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: typing-${{ matrix.run }}
+          path: ${{ runner.temp }}/out
+          retention-days: 3
