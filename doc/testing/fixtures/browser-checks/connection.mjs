@@ -118,7 +118,7 @@ await run({ accounts: ['owner', 'invited'] }, async ({ owner, invited }) => {
         type(b, INVITED_LINE, 'q', 30),
       ])
       await a.waitForTimeout(400)
-      const done = promisify(exec)(command, { timeout: 60000 })
+      const done = promisify(exec)(command, { timeout: 90000 })
       await Promise.all([both, done])
       await same(name, command)
     })

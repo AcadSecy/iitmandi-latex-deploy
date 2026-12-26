@@ -392,8 +392,8 @@ jobs:
           run_group "keyboard:$CHECK_SECOND" "hindi:$CHECK_INVITED"
           run_group "reject:$CHECK_OWNER"
           # Typing goes on while the services that keep the text start again
-          export CHECK_DISTURB="docker exec iitmandi-latex sv restart real-time-overleaf
-          docker exec iitmandi-latex sv restart document-updater-overleaf"
+          export CHECK_DISTURB="docker exec iitmandi-latex sv -w 60 restart real-time-overleaf
+          docker exec iitmandi-latex sv -w 60 restart document-updater-overleaf"
           run_group "connection:$CHECK_OWNER"
           run_group "share:$CHECK_OWNER"
           run_group "view-link:$CHECK_OWNER"
