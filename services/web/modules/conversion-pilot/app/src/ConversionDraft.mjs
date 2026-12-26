@@ -920,7 +920,9 @@ class DraftBuilder {
       return [
         `\\begin{equation${star}}${tag}`,
         `\\begin{${environment}}[c]`, // so that a first row that begins with a bracket is not taken for an option
-        rows.map((row, index) => (index ? afterBreak(row) : row)).join(' \\\\\n'),
+        rows
+          .map((row, index) => (index ? afterBreak(row) : row))
+          .join(' \\\\\n'),
         `\\end{${environment}}`,
         `\\end{equation${star}}`,
         '',

@@ -36,9 +36,8 @@ describe('active projects tab', function () {
   afterEach(function () {
     global.fetch = originalFetch
     document.body.innerHTML = ''
-    const modulePath = require.resolve(
-      '../../frontend/js/pages/active-projects.js'
-    )
+    const modulePath =
+      require.resolve('../../frontend/js/pages/active-projects.js')
     delete require.cache[modulePath]
   })
 

@@ -1553,9 +1553,8 @@ describe('TokenAccessController', function () {
         expect(
           ctx.TokenAccessHandler.promises.removeReadAndWriteUserFromProject
         ).to.have.been.calledWith(ctx.user._id, ctx.project._id.toString())
-        expect(
-          ctx.TokenAccessHandler.promises.moveReadAndWriteUserToReadOnly
-        ).to.not.have.been.called
+        expect(ctx.TokenAccessHandler.promises.moveReadAndWriteUserToReadOnly)
+          .to.not.have.been.called
         expect(ctx.CollaboratorsHandler.promises.setCollaboratorPrivilegeLevel)
           .to.not.have.been.called
         expect(ctx.CollaboratorsHandler.promises.addUserIdToProject).to.not.have

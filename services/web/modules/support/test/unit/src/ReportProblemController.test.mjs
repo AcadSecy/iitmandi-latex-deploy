@@ -196,7 +196,10 @@ describe('ReportProblemController', function () {
           parameters: { AWSAccessKeyID: 'key-only' },
         },
         { fromAddress: 'noreply@example.com', parameters: {} },
-        { fromAddress: 'noreply@example.com', parameters: { service: 'gmail' } },
+        {
+          fromAddress: 'noreply@example.com',
+          parameters: { service: 'gmail' },
+        },
         {
           fromAddress: 'noreply@example.com',
           parameters: { url: 'smtp://smtp.example.com' },

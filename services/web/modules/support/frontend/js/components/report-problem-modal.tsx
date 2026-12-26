@@ -48,7 +48,9 @@ function isTokenPath(path: string): boolean {
     decoded,
     resolvePath(decoded),
   ]
-  return candidates.some(candidate => TOKEN_PATHS.some(re => re.test(candidate)))
+  return candidates.some(candidate =>
+    TOKEN_PATHS.some(re => re.test(candidate))
+  )
 }
 
 // Fills the contactUsModal slot, which "Contact us" in the editor's Help

@@ -102,15 +102,32 @@ describe('ProjectListController', function () {
 
   it('matches Hindi, regex special characters, and very long searches literally', async function (ctx) {
     ctx.projects = [
-      { _id: 'h1', name: 'हिंदी शोध पत्र', owner_ref: OWNER_ID, lastUpdated: new Date() },
-      { _id: 'r1', name: 'a+b*(c)?[1]\\^$', owner_ref: OWNER_ID, lastUpdated: new Date() },
-      { _id: 'l1', name: 'x'.repeat(5000), owner_ref: OWNER_ID, lastUpdated: new Date() },
+      {
+        _id: 'h1',
+        name: 'हिंदी शोध पत्र',
+        owner_ref: OWNER_ID,
+        lastUpdated: new Date(),
+      },
+      {
+        _id: 'r1',
+        name: 'a+b*(c)?[1]\\^$',
+        owner_ref: OWNER_ID,
+        lastUpdated: new Date(),
+      },
+      {
+        _id: 'l1',
+        name: 'x'.repeat(5000),
+        owner_ref: OWNER_ID,
+        lastUpdated: new Date(),
+      },
     ]
     expect(
       (await ctx.list({ filters: { search: ' हिंदी ' } })).map(p => p.id)
     ).to.deep.equal(['h1'])
     expect(
-      (await ctx.list({ filters: { search: 'a+b*(c)?[1]\\^$' } })).map(p => p.id)
+      (await ctx.list({ filters: { search: 'a+b*(c)?[1]\\^$' } })).map(
+        p => p.id
+      )
     ).to.deep.equal(['r1'])
     expect(
       (await ctx.list({ filters: { search: 'x'.repeat(5000) } })).map(p => p.id)
@@ -139,7 +156,15 @@ describe('ProjectListController', function () {
   })
 
   it('rejects trash and untrash requests without a valid user id', async function (ctx) {
-    for (const userId of [undefined, null, '', '123456789012', 'bad-id', 123, { $ne: null }]) {
+    for (const userId of [
+      undefined,
+      null,
+      '',
+      '123456789012',
+      'bad-id',
+      123,
+      { $ne: null },
+    ]) {
       ctx.req.body = { userId }
       await ctx.Controller.trashProjectForUser(ctx.req, ctx.res, ctx.next)
       await ctx.Controller.untrashProjectForUser(ctx.req, ctx.res, ctx.next)

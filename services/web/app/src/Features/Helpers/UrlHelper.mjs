@@ -61,7 +61,9 @@ function isTokenPath(path) {
     decoded,
     resolvePath(decoded),
   ]
-  return candidates.some(candidate => TOKEN_PATHS.some(re => re.test(candidate)))
+  return candidates.some(candidate =>
+    TOKEN_PATHS.some(re => re.test(candidate))
+  )
 }
 
 export default {

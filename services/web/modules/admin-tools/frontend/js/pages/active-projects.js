@@ -62,24 +62,28 @@ function renderTable(data) {
     `
   }
 
-  const rows = data.map((project, projectIndex) => {
-    const users = project.activeUsers || []
+  const rows = data
+    .map((project, projectIndex) => {
+      const users = project.activeUsers || []
 
-    const mailto = users
-      .map(u => u.email)
-      .filter(Boolean)
-      .join(',')
+      const mailto = users
+        .map(u => u.email)
+        .filter(Boolean)
+        .join(',')
 
-    const projectName = mailto
-      ? `<a href="mailto:${escape(mailto)}" style="text-decoration:none;">${escape(project.name)}</a>`
-      : escape(project.name)
+      const projectName = mailto
+        ? `<a href="mailto:${escape(mailto)}" style="text-decoration:none;">${escape(project.name)}</a>`
+        : escape(project.name)
 
-    const stripedStyle = projectIndex % 2 === 1
-      ? 'background-color: var(--bs-table-striped-bg);'
-      : ''
+      const stripedStyle =
+        projectIndex % 2 === 1
+          ? 'background-color: var(--bs-table-striped-bg);'
+          : ''
 
-    const usersHtml = users.length
-      ? users.map(user => `
+      const usersHtml = users.length
+        ? users
+            .map(
+              user => `
           <div>
             ${
               user.email
@@ -87,10 +91,12 @@ function renderTable(data) {
                 : escape(user.name)
             }
           </div>
-        `).join('')
-      : '<em>None detected</em>'
+        `
+            )
+            .join('')
+        : '<em>None detected</em>'
 
-    return `
+      return `
       <div style="
         display:grid;
         grid-template-columns:70% 30%;
@@ -106,7 +112,8 @@ function renderTable(data) {
         </div>
       </div>
     `
-  }).join('')
+    })
+    .join('')
 
   return `
     <p class="small">

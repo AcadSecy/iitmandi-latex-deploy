@@ -93,7 +93,9 @@ it('keeps other validation failures as request failures', async function () {
 })
 
 it('reports a merge conflict with a status', async function () {
-  fetchJson.mockRejectedValue(await requestFailed(409, { message: 'Merge conflict' }))
+  fetchJson.mockRejectedValue(
+    await requestFailed(409, { message: 'Merge conflict' })
+  )
 
   const error = await api
     .mergeBranch('mock-token', 'fixture/repo', 'main', 'overleaf-branch')
@@ -113,7 +115,9 @@ it('reads the number of parallel requests from the environment as a number', asy
 })
 
 it('takes a 429 for a rate limit when GitHub sends no headers about it', async function () {
-  fetchJson.mockRejectedValue(await requestFailed(429, { message: 'Too many requests' }))
+  fetchJson.mockRejectedValue(
+    await requestFailed(429, { message: 'Too many requests' })
+  )
   const error = await api.getUser('mock-token').catch(err => err)
   expect(error).toBeInstanceOf(RateLimitError)
 })
@@ -121,9 +125,9 @@ it('takes a 429 for a rate limit when GitHub sends no headers about it', async f
 it('returns the changed files of a comparison', async function () {
   fetchJson.mockResolvedValue({ files: [{ filename: 'main.tex' }] })
 
-  expect(await api.compareCommits('mock-token', 'fixture/repo', 'a', 'b')).to.deep.equal([
-    { filename: 'main.tex' },
-  ])
+  expect(
+    await api.compareCommits('mock-token', 'fixture/repo', 'a', 'b')
+  ).to.deep.equal([{ filename: 'main.tex' }])
 })
 
 it('refuses a truncated repository tree instead of hiding omitted files', async function () {
@@ -144,20 +148,25 @@ it.each([
   ['null body', null],
   ['empty object', {}],
   ['non-array tree', { tree: 'not-an-array' }],
-])('refuses a malformed repository tree (%s) instead of returning an empty list', async function ([, body]) {
-  fetchJson.mockResolvedValue(body)
+])(
+  'refuses a malformed repository tree (%s) instead of returning an empty list',
+  async function ([, body]) {
+    fetchJson.mockResolvedValue(body)
 
-  const error = await api
-    .listBlobsAtCommit('mock-token', 'fixture/repo', 'commit-sha')
-    .catch(err => err)
+    const error = await api
+      .listBlobsAtCommit('mock-token', 'fixture/repo', 'commit-sha')
+      .catch(err => err)
 
-  expect(error).toBeInstanceOf(ProviderRequestError)
-  expect(error.info.status).toBe(502)
-})
+    expect(error).toBeInstanceOf(ProviderRequestError)
+    expect(error.info.status).toBe(502)
+  }
+)
 
 it('accepts an empty tree and preserves Hindi and long blob paths', async function () {
   fetchJson.mockResolvedValueOnce({ tree: [], truncated: false })
-  expect(await api.listBlobsAtCommit('mock-token', 'fixture/repo', 'empty-sha')).toEqual([])
+  expect(
+    await api.listBlobsAtCommit('mock-token', 'fixture/repo', 'empty-sha')
+  ).toEqual([])
 
   const longPath = `${'अ'.repeat(40)}/${'x'.repeat(200)}.tex`
   fetchJson.mockResolvedValueOnce({
@@ -167,7 +176,7 @@ it('accepts an empty tree and preserves Hindi and long blob paths', async functi
     ],
     truncated: false,
   })
-  expect(await api.listBlobsAtCommit('mock-token', 'fixture/repo', 'commit-sha')).toEqual([
-    { sha: 'blob-sha', path: longPath },
-  ])
+  expect(
+    await api.listBlobsAtCommit('mock-token', 'fixture/repo', 'commit-sha')
+  ).toEqual([{ sha: 'blob-sha', path: longPath }])
 })

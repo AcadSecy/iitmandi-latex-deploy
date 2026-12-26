@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const ROUTER = '../../../../app/src/Features/LinkedFiles/LinkedFilesRouter.mjs'
-const AUTH = '../../../../app/src/Features/Authentication/AuthenticationController.mjs'
-const AUTHZ = '../../../../app/src/Features/Authorization/AuthorizationMiddleware.mjs'
-const CTRL = '../../../../app/src/Features/LinkedFiles/LinkedFilesController.mjs'
+const AUTH =
+  '../../../../app/src/Features/Authentication/AuthenticationController.mjs'
+const AUTHZ =
+  '../../../../app/src/Features/Authorization/AuthorizationMiddleware.mjs'
+const CTRL =
+  '../../../../app/src/Features/LinkedFiles/LinkedFilesController.mjs'
 const RL = '../../../../app/src/Features/Security/RateLimiterMiddleware.mjs'
 const LIMITER = '../../../../app/src/infrastructure/RateLimiter.mjs'
 
@@ -21,7 +24,10 @@ describe('LinkedFilesRouter', function () {
       },
     }))
     vi.doMock(CTRL, () => ({
-      default: new Proxy({}, { get: (_, name) => `controller.${String(name)}` }),
+      default: new Proxy(
+        {},
+        { get: (_, name) => `controller.${String(name)}` }
+      ),
     }))
     vi.doMock(RL, () => ({ default: { rateLimit: () => 'rateLimit' } }))
     vi.doMock(LIMITER, () => ({ RateLimiter: class {} }))

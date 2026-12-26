@@ -1618,7 +1618,11 @@ describe('WebsocketController', function () {
           ctx.WebsocketController._assertClientCanApplyUpdate(
             ctx.client,
             ctx.doc_id,
-            { op: [{ commentId: 'comment-id', ranges: [{ pos: 0, length: 3 }] }] },
+            {
+              op: [
+                { commentId: 'comment-id', ranges: [{ pos: 0, length: 3 }] },
+              ],
+            },
             error => {
               expect(error.message).to.equal('not authorized')
               resolve()
@@ -1813,7 +1817,13 @@ describe('WebsocketController', function () {
 
       it('should route a retain op with commentIds and no tracking to edit access', async function (ctx) {
         await expectRoutedTo(ctx, 'assertClientCanEditProjectAndDoc', {
-          op: [{ textOperation: [{ r: 3, commentIds: ['507f1f77bcf86cd799439011'] }] }],
+          op: [
+            {
+              textOperation: [
+                { r: 3, commentIds: ['507f1f77bcf86cd799439011'] },
+              ],
+            },
+          ],
         })
       })
 
@@ -1860,8 +1870,20 @@ describe('WebsocketController', function () {
               },
             ],
           },
-          { op: [{ commentId: 'c1', ranges: [{ pos: 0, length: 1 }], deleteComment: 'c1' }] },
-          { op: [{ commentId: 'c1', ranges: [{ pos: 0, length: 1 }], noOp: true }] },
+          {
+            op: [
+              {
+                commentId: 'c1',
+                ranges: [{ pos: 0, length: 1 }],
+                deleteComment: 'c1',
+              },
+            ],
+          },
+          {
+            op: [
+              { commentId: 'c1', ranges: [{ pos: 0, length: 1 }], noOp: true },
+            ],
+          },
           { op: [{ commentId: 'c1', ranges: 'bad' }] },
           { op: [null] },
           { op: [{ textOperation: null }] },

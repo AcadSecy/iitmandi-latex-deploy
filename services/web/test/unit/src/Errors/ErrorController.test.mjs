@@ -59,7 +59,7 @@ describe('ErrorController', function () {
     it('renders the 400 error page with a plain message', async function (ctx) {
       const req = new MockRequest(vi)
       req.logger = { addFields: vi.fn(), setLevel: vi.fn() }
-      const error = new URIError('Failed to decode param \'%E0%A4\'')
+      const error = new URIError("Failed to decode param '%E0%A4'")
       await ctx.ErrorController.handleError(error, req, ctx.res, vi.fn())
       expect(ctx.res.statusCode).to.equal(400)
       expect(ctx.res.renderedTemplate).to.equal('general/400')

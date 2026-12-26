@@ -166,7 +166,9 @@ function parseFirstTable(view: EditorView) {
   const tabularNode = foundTabular as SyntaxNode | null
   const tableNode = foundTable as SyntaxNode | null
   if (!tabularNode) {
-    throw new Error(`No TabularEnvironment found in:\n${view.state.doc.toString()}`)
+    throw new Error(
+      `No TabularEnvironment found in:\n${view.state.doc.toString()}`
+    )
   }
   const parsed = generateTable(tabularNode, view.state)
   const positions: Positions = {
@@ -240,7 +242,8 @@ describe('Visual editor source preservation', function () {
     })
 
     it('removes only one tab when indentUnit is 4 spaces', function () {
-      const doc = 'prev\n\\begin{itemize}\n\t\\item a\n\t\\item b\n\\end{itemize}'
+      const doc =
+        'prev\n\\begin{itemize}\n\t\\item a\n\t\\item b\n\\end{itemize}'
       const view = new EditorView({
         state: EditorState.create({
           doc,
@@ -345,9 +348,10 @@ describe('Visual editor source preservation', function () {
         'foo\n \t \nbar',
       ]
       for (const doc of cases) {
-        const end = doc.includes('\nNext') || doc.includes('\nअगला')
-          ? doc.lastIndexOf('\n')
-          : doc.length
+        const end =
+          doc.includes('\nNext') || doc.includes('\nअगला')
+            ? doc.lastIndexOf('\n')
+            : doc.length
         expect(
           withView(doc, EditorSelection.range(0, end), v =>
             setSectionHeadingLevel(v, 'section')
@@ -435,7 +439,8 @@ describe('Visual editor source preservation', function () {
     })
 
     it('preserves comments outside \\multicolumn when merging cells', function () {
-      const doc = '\\begin{tabular}{ccc}\na % note\n & b & c \\\\\n\\end{tabular}'
+      const doc =
+        '\\begin{tabular}{ccc}\na % note\n & b & c \\\\\n\\end{tabular}'
       const view = new EditorView({
         state: EditorState.create({ doc, extensions: [LaTeXLanguage] }),
       })
@@ -484,7 +489,10 @@ describe('Visual editor source preservation', function () {
         '\\begin{table}\\begin{tabular}{c}a\\\\\\end{tabular}\\end{table}'
       for (const target of ['above', 'below'] as const) {
         const view = new EditorView({
-          state: EditorState.create({ doc: startDoc, extensions: [LaTeXLanguage] }),
+          state: EditorState.create({
+            doc: startDoc,
+            extensions: [LaTeXLanguage],
+          }),
         })
         try {
           const { positions, tableEnv } = parseFirstTable(view)
@@ -686,10 +694,22 @@ describe('Visual editor source preservation', function () {
 
       // Also verify CR-only, trailing double newline, empty CRLF, and Hindi
       for (const [payload, expected] of [
-        ['x\ry\r', '\\begin{tabular}{cc}\nx & b \\\\\ny & d \\\\\ne & f \\\\\n\\end{tabular}'],
-        ['x\n\n', '\\begin{tabular}{cc}\nx & b \\\\\n & d \\\\\ne & f \\\\\n\\end{tabular}'],
-        ['\r\n', '\\begin{tabular}{cc}\n & b \\\\\nc & d \\\\\ne & f \\\\\n\\end{tabular}'],
-        ['हिंदी\tक्षेत्र\r\nज़िन्दगी\tनहीं\r\n', '\\begin{tabular}{cc}\nहिंदी & क्षेत्र \\\\\nज़िन्दगी & नहीं \\\\\ne & f \\\\\n\\end{tabular}'],
+        [
+          'x\ry\r',
+          '\\begin{tabular}{cc}\nx & b \\\\\ny & d \\\\\ne & f \\\\\n\\end{tabular}',
+        ],
+        [
+          'x\n\n',
+          '\\begin{tabular}{cc}\nx & b \\\\\n & d \\\\\ne & f \\\\\n\\end{tabular}',
+        ],
+        [
+          '\r\n',
+          '\\begin{tabular}{cc}\n & b \\\\\nc & d \\\\\ne & f \\\\\n\\end{tabular}',
+        ],
+        [
+          'हिंदी\tक्षेत्र\r\nज़िन्दगी\tनहीं\r\n',
+          '\\begin{tabular}{cc}\nहिंदी & क्षेत्र \\\\\nज़िन्दगी & नहीं \\\\\ne & f \\\\\n\\end{tabular}',
+        ],
       ] as const) {
         const v = new EditorView({
           state: EditorState.create({ doc, extensions: [LaTeXLanguage] }),
@@ -837,7 +857,9 @@ describe('Visual editor source preservation', function () {
           parsed.table
         )
         const after = view.state.doc.toString()
-        expect(after).to.include('\\multicolumn{ 2 }{c}{AB} & & \\multicolumn{2}{c}{CD}')
+        expect(after).to.include(
+          '\\multicolumn{ 2 }{c}{AB} & & \\multicolumn{2}{c}{CD}'
+        )
         expect(after).to.include('\\multicolumn{3}{c}{23}')
         const p2 = parseFirstTable(view).parsed
         expect(validateParsedTable(p2)).to.equal(true)
@@ -899,7 +921,10 @@ describe('Visual editor source preservation', function () {
       expect(
         withView(
           rightDoc,
-          EditorSelection.range(rightRaw.indexOf('<'), rightRaw.indexOf('>') - 1),
+          EditorSelection.range(
+            rightRaw.indexOf('<'),
+            rightRaw.indexOf('>') - 1
+          ),
           toggleRanges('\\textbf')
         )
       ).to.equal(rightDoc)
@@ -946,7 +971,10 @@ describe('Visual editor source preservation', function () {
       expect(
         withView(
           hindiDoc,
-          EditorSelection.range(hindiRaw.indexOf('<'), hindiRaw.indexOf('>') - 1),
+          EditorSelection.range(
+            hindiRaw.indexOf('<'),
+            hindiRaw.indexOf('>') - 1
+          ),
           toggleRanges('\\textbf')
         )
       ).to.equal('परीक्षा \\textbf{नहीं क्षेत्र ज़िन्दगी} समाप्त')
@@ -962,16 +990,26 @@ describe('Visual editor source preservation', function () {
         toggleRanges('\\textbf'),
         false
       )
-      expect(bigAfter.slice(bigPrefix.length)).to.equal('हिंदी\n\\end{document}')
+      expect(bigAfter.slice(bigPrefix.length)).to.equal(
+        'हिंदी\n\\end{document}'
+      )
     })
 
     it('leaves a multi-line selection spanning a comment untouched', function () {
       const doc = 'foo % keep note\nbar'
       expect(
-        withView(doc, EditorSelection.range(0, doc.length), toggleRanges('\\textbf'))
+        withView(
+          doc,
+          EditorSelection.range(0, doc.length),
+          toggleRanges('\\textbf')
+        )
       ).to.equal(doc)
       expect(
-        withView(doc, EditorSelection.range(doc.length, 0), toggleRanges('\\textbf'))
+        withView(
+          doc,
+          EditorSelection.range(doc.length, 0),
+          toggleRanges('\\textbf')
+        )
       ).to.equal(doc)
 
       const hindiDoc = 'छात्र % टिप्पणी\nअध्ययन'
@@ -1182,15 +1220,27 @@ describe('Visual editor source preservation', function () {
             else indentDecrease(view)
           }
         )
-        expect(after.startsWith(SENTINEL_PRE + '\n\n'), `op=${op} doc=${doc}`).to.equal(true)
-        expect(after.endsWith('\n\n' + SENTINEL_POST), `op=${op} doc=${doc}`).to.equal(true)
+        expect(
+          after.startsWith(SENTINEL_PRE + '\n\n'),
+          `op=${op} doc=${doc}`
+        ).to.equal(true)
+        expect(
+          after.endsWith('\n\n' + SENTINEL_POST),
+          `op=${op} doc=${doc}`
+        ).to.equal(true)
         expect(countUnescapedBraces(after), `op=${op} doc=${doc}`).to.equal(0)
         const afterComments = extractComments(after)
         for (const c of baseComments) {
-          expect(afterComments, `op=${op} lost ${c}\nBEFORE=${doc}\nAFTER=${after}`).to.include(c)
+          expect(
+            afterComments,
+            `op=${op} lost ${c}\nBEFORE=${doc}\nAFTER=${after}`
+          ).to.include(c)
         }
         const afterHindi = (after.match(/[\u0900-\u097F]+/g) || []).join('|')
-        expect(afterHindi, `op=${op} hindi\nBEFORE=${doc}\nAFTER=${after}`).to.equal(baseHindi)
+        expect(
+          afterHindi,
+          `op=${op} hindi\nBEFORE=${doc}\nAFTER=${after}`
+        ).to.equal(baseHindi)
       }
     })
 
@@ -1230,39 +1280,134 @@ describe('Visual editor source preservation', function () {
           const r = randInt(0, rows - 1)
           const c = randInt(0, cols - 1)
           if (op === 'insertRowAbove')
-            insertRow(view, new TableSelection({ row: r, cell: c }), positions, false, parsed.rowSeparators, parsed.table)
+            insertRow(
+              view,
+              new TableSelection({ row: r, cell: c }),
+              positions,
+              false,
+              parsed.rowSeparators,
+              parsed.table
+            )
           else if (op === 'insertRowBelow')
-            insertRow(view, new TableSelection({ row: r, cell: c }), positions, true, parsed.rowSeparators, parsed.table)
+            insertRow(
+              view,
+              new TableSelection({ row: r, cell: c }),
+              positions,
+              true,
+              parsed.rowSeparators,
+              parsed.table
+            )
           else if (op === 'insertColLeft')
-            insertColumn(view, new TableSelection({ row: r, cell: c }), positions, false, parsed.table)
+            insertColumn(
+              view,
+              new TableSelection({ row: r, cell: c }),
+              positions,
+              false,
+              parsed.table
+            )
           else if (op === 'insertColRight')
-            insertColumn(view, new TableSelection({ row: r, cell: c }), positions, true, parsed.table)
+            insertColumn(
+              view,
+              new TableSelection({ row: r, cell: c }),
+              positions,
+              true,
+              parsed.table
+            )
           else if (op === 'removeRow')
-            removeRowOrColumns(view, new TableSelection({ row: r, cell: 0 }, { row: r, cell: cols - 1 }), positions, parsed.cellSeparators, parsed.table)
+            removeRowOrColumns(
+              view,
+              new TableSelection(
+                { row: r, cell: 0 },
+                { row: r, cell: cols - 1 }
+              ),
+              positions,
+              parsed.cellSeparators,
+              parsed.table
+            )
           else if (op === 'removeCol') {
-            const sel = new TableSelection({ row: 0, cell: c }, { row: rows - 1, cell: c }).explode(parsed.table)
+            const sel = new TableSelection(
+              { row: 0, cell: c },
+              { row: rows - 1, cell: c }
+            ).explode(parsed.table)
             if (sel.spansEntireTable(parsed.table)) continue
-            removeRowOrColumns(view, sel, positions, parsed.cellSeparators, parsed.table)
+            removeRowOrColumns(
+              view,
+              sel,
+              positions,
+              parsed.cellSeparators,
+              parsed.table
+            )
           } else if (op === 'merge' && cols >= 2) {
             const c2 = Math.min(cols - 1, c + 1)
             const c1 = Math.max(0, c2 - 1)
-            const sel = new TableSelection({ row: r, cell: c1 }, { row: r, cell: c2 })
+            const sel = new TableSelection(
+              { row: r, cell: c1 },
+              { row: r, cell: c2 }
+            )
             if (!sel.isMergeableCells(parsed.table)) continue
             mergeCells(view, sel, parsed.table)
           } else if (op === 'unmerge')
-            unmergeCells(view, new TableSelection({ row: r, cell: c }), parsed.table)
+            unmergeCells(
+              view,
+              new TableSelection({ row: r, cell: c }),
+              parsed.table
+            )
           else if (op === 'bordersAll')
-            setBorders(view, BorderTheme.FULLY_BORDERED, positions, parsed.rowSeparators, parsed.table)
+            setBorders(
+              view,
+              BorderTheme.FULLY_BORDERED,
+              positions,
+              parsed.rowSeparators,
+              parsed.table
+            )
           else if (op === 'bordersNone')
-            setBorders(view, BorderTheme.NO_BORDERS, positions, parsed.rowSeparators, parsed.table)
+            setBorders(
+              view,
+              BorderTheme.NO_BORDERS,
+              positions,
+              parsed.rowSeparators,
+              parsed.table
+            )
           else if (op === 'bordersBooktabs')
-            setBorders(view, BorderTheme.BOOKTABS, positions, parsed.rowSeparators, parsed.table)
+            setBorders(
+              view,
+              BorderTheme.BOOKTABS,
+              positions,
+              parsed.rowSeparators,
+              parsed.table
+            )
           else if (op === 'alignCenter')
-            setAlignment(view, new TableSelection({ row: 0, cell: c }, { row: rows - 1, cell: c }), 'center', positions, parsed.table)
+            setAlignment(
+              view,
+              new TableSelection(
+                { row: 0, cell: c },
+                { row: rows - 1, cell: c }
+              ),
+              'center',
+              positions,
+              parsed.table
+            )
           else if (op === 'setWidth')
-            setColumnWidth(view, new TableSelection({ row: 0, cell: c }, { row: rows - 1, cell: c }), { unit: 'cm', width: 3 }, positions, parsed.table)
+            setColumnWidth(
+              view,
+              new TableSelection(
+                { row: 0, cell: c },
+                { row: rows - 1, cell: c }
+              ),
+              { unit: 'cm', width: 3 },
+              positions,
+              parsed.table
+            )
           else if (op === 'removeWidth')
-            removeColumnWidths(view, new TableSelection({ row: 0, cell: c }, { row: rows - 1, cell: c }), positions, parsed.table)
+            removeColumnWidths(
+              view,
+              new TableSelection(
+                { row: 0, cell: c },
+                { row: rows - 1, cell: c }
+              ),
+              positions,
+              parsed.table
+            )
           else if (op === 'captionAbove' && tableEnv)
             moveCaption(view, positions, 'above', tableEnv)
           else if (op === 'captionBelow' && tableEnv)
@@ -1286,8 +1431,14 @@ describe('Visual editor source preservation', function () {
           }
 
           const after = view.state.doc.toString()
-          expect(after.startsWith(SENTINEL_PRE + '\n\n'), `op=${op}\n${tbl}\n=>\n${after}`).to.equal(true)
-          expect(after.endsWith('\n\n' + SENTINEL_POST), `op=${op}\n${tbl}\n=>\n${after}`).to.equal(true)
+          expect(
+            after.startsWith(SENTINEL_PRE + '\n\n'),
+            `op=${op}\n${tbl}\n=>\n${after}`
+          ).to.equal(true)
+          expect(
+            after.endsWith('\n\n' + SENTINEL_POST),
+            `op=${op}\n${tbl}\n=>\n${after}`
+          ).to.equal(true)
           if ((op === 'captionAbove' || op === 'captionBelow') && tableEnv) {
             const tbStart = after.indexOf('\\begin{table}')
             const tbEnd = after.indexOf('\\end{table}')
@@ -1300,11 +1451,17 @@ describe('Visual editor source preservation', function () {
           if (!['removeRow', 'removeCol', 'removeCaption'].includes(op)) {
             const afterComments = extractComments(after)
             for (const cmt of baseComments) {
-              expect(afterComments, `op=${op} lost ${cmt}\nBEFORE=${tbl}\nAFTER=${after}`).to.include(cmt)
+              expect(
+                afterComments,
+                `op=${op} lost ${cmt}\nBEFORE=${tbl}\nAFTER=${after}`
+              ).to.include(cmt)
             }
           }
           const { parsed: p2 } = parseFirstTable(view)
-          expect(validateParsedTable(p2), `op=${op} invalid\nBEFORE=${tbl}\nAFTER=${after}`).to.equal(true)
+          expect(
+            validateParsedTable(p2),
+            `op=${op} invalid\nBEFORE=${tbl}\nAFTER=${after}`
+          ).to.equal(true)
         } finally {
           view.destroy()
         }
@@ -1365,8 +1522,14 @@ describe('Visual editor source preservation', function () {
           else setSectionHeadingLevel(view, op)
 
           const after = view.state.doc.toString()
-          expect(after.startsWith(SENTINEL_PRE + '\n'), `op=${op}\n${after}`).to.equal(true)
-          expect(after.endsWith('\n' + SENTINEL_POST), `op=${op}\n${after}`).to.equal(true)
+          expect(
+            after.startsWith(SENTINEL_PRE + '\n'),
+            `op=${op}\n${after}`
+          ).to.equal(true)
+          expect(
+            after.endsWith('\n' + SENTINEL_POST),
+            `op=${op}\n${after}`
+          ).to.equal(true)
           expect(countUnescapedBraces(after), `op=${op}\n${after}`).to.equal(0)
           const cmts = shareDoc.snapshot.getComments().toArray()
           const c1 = cmts.find((c: any) => c.id === 'c1')

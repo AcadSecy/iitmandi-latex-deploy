@@ -252,7 +252,9 @@ describe('error and report-problem views', () => {
       path.join(viewsDir, 'general/unsupported-browser.pug'),
       baseLocals({ adminEmail: 'help+browser@example.edu' })
     )
-    expect(valid.match(/href="mailto:help%2Bbrowser@example\.edu"/g)).toHaveLength(3)
+    expect(
+      valid.match(/href="mailto:help%2Bbrowser@example\.edu"/g)
+    ).toHaveLength(3)
   })
 
   it('report-problem.pug only links to #storage when storageQuota is enabled', () => {

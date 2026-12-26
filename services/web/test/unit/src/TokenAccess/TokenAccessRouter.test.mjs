@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const ROUTER = '../../../../app/src/Features/TokenAccess/TokenAccessRouter.mjs'
-const AUTH = '../../../../app/src/Features/Authentication/AuthenticationController.mjs'
-const AUTHZ = '../../../../app/src/Features/Authorization/AuthorizationMiddleware.mjs'
-const CTRL = '../../../../app/src/Features/TokenAccess/TokenAccessController.mjs'
+const AUTH =
+  '../../../../app/src/Features/Authentication/AuthenticationController.mjs'
+const AUTHZ =
+  '../../../../app/src/Features/Authorization/AuthorizationMiddleware.mjs'
+const CTRL =
+  '../../../../app/src/Features/TokenAccess/TokenAccessController.mjs'
 
 const RULES = [
   ['get', '/project/:Project_id/sharing-updates'],
@@ -18,7 +21,10 @@ describe('TokenAccessRouter', function () {
       default: { ensureUserCanReadProject: 'ensureUserCanReadProject' },
     }))
     vi.doMock(CTRL, () => ({
-      default: new Proxy({}, { get: (_, name) => `controller.${String(name)}` }),
+      default: new Proxy(
+        {},
+        { get: (_, name) => `controller.${String(name)}` }
+      ),
     }))
     ctx.routes = []
     const add =

@@ -1,13 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const ROUTER = '../../../../app/src/Features/Collaborators/CollaboratorsRouter.mjs'
-const AUTH = '../../../../app/src/Features/Authentication/AuthenticationController.mjs'
-const AUTHZ = '../../../../app/src/Features/Authorization/AuthorizationMiddleware.mjs'
-const COLLAB = '../../../../app/src/Features/Collaborators/CollaboratorsController.mjs'
-const INVITE = '../../../../app/src/Features/Collaborators/CollaboratorsInviteController.mjs'
+const ROUTER =
+  '../../../../app/src/Features/Collaborators/CollaboratorsRouter.mjs'
+const AUTH =
+  '../../../../app/src/Features/Authentication/AuthenticationController.mjs'
+const AUTHZ =
+  '../../../../app/src/Features/Authorization/AuthorizationMiddleware.mjs'
+const COLLAB =
+  '../../../../app/src/Features/Collaborators/CollaboratorsController.mjs'
+const INVITE =
+  '../../../../app/src/Features/Collaborators/CollaboratorsInviteController.mjs'
 const RL = '../../../../app/src/Features/Security/RateLimiterMiddleware.mjs'
 const LIMITER = '../../../../app/src/infrastructure/RateLimiter.mjs'
-const ANALYTICS = '../../../../app/src/Features/Analytics/AnalyticsRegistrationSourceMiddleware.mjs'
+const ANALYTICS =
+  '../../../../app/src/Features/Analytics/AnalyticsRegistrationSourceMiddleware.mjs'
 const SPLIT = '../../../../app/src/Features/SplitTests/SplitTestMiddleware.mjs'
 
 const LOGIN = 'requireLogin'
@@ -24,7 +30,11 @@ const RULES = [
   ['post', '/project/:Project_id/request-access', [LOGIN, READ]],
   ['get', '/project/:Project_id/access-requests', [LOGIN, ADMIN]],
   ['delete', '/project/:Project_id/access-requests/:user_id', [LOGIN, ADMIN]],
-  ['post', '/project/:Project_id/access-requests/:user_id/grant', [LOGIN, ADMIN]],
+  [
+    'post',
+    '/project/:Project_id/access-requests/:user_id/grant',
+    [LOGIN, ADMIN],
+  ],
   ['post', '/project/:Project_id/transfer-ownership', [LOGIN, ADMIN]],
   ['post', '/project/:Project_id/invite', [LOGIN, ADMIN]],
   ['get', '/project/:Project_id/invites', [LOGIN, ADMIN]],

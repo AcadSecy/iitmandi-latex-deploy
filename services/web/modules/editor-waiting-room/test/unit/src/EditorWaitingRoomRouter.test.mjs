@@ -29,9 +29,8 @@ describe('EditorWaitingRoomRouter', function () {
       method =>
       (path, ...handlers) =>
         ctx.routes.push({ method, path, handlers })
-    const { default: router } = await import(
-      '../../../app/src/EditorWaitingRoomRouter.mjs'
-    )
+    const { default: router } =
+      await import('../../../app/src/EditorWaitingRoomRouter.mjs')
     router.apply({ get: add('get'), post: add('post') })
   })
 

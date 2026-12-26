@@ -110,7 +110,11 @@ describe('report-problem.pug', () => {
   })
 
   it('shows the sent confirmation when rendered after a plain HTML submit', () => {
-    const html = renderReport({ sendsMail: true, maxMessageLength: 5000, sent: true })
+    const html = renderReport({
+      sendsMail: true,
+      maxMessageLength: 5000,
+      sent: true,
+    })
     expect(html).toMatch(/data-ol-sent[^>]*>/)
     expect(html).not.toMatch(/hidden[^>]*data-ol-sent/)
     expect(html).toMatch(/data-ol-not-sent[^>]*hidden/)

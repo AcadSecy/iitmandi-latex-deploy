@@ -88,7 +88,9 @@ describe('UnsupportedBrowserMiddleware', function () {
           ctx.req,
           ctx.res
         )
-        expect(ctx.res.renderedVariables.fromURL, secretPath).to.equal(undefined)
+        expect(ctx.res.renderedVariables.fromURL, secretPath).to.equal(
+          undefined
+        )
       }
     })
   })

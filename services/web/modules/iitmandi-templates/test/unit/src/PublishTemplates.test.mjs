@@ -157,7 +157,9 @@ describe('IIT Mandi templates', function () {
         .split('\n')
         .filter(line => line.trimStart().startsWith('%'))
         .join('\n')
-      expect(thesis).toMatch(/^%.*Master of Technology \(by Research\)|^\s*\\degree\{[^}]+\}\s*%.*Master of Technology \(by Research\)/m)
+      expect(thesis).toMatch(
+        /^%.*Master of Technology \(by Research\)|^\s*\\degree\{[^}]+\}\s*%.*Master of Technology \(by Research\)/m
+      )
       expect(reportComments).toContain('[cmfont]')
       expect(reportComments).toContain('\\cosupervisor')
     })
@@ -191,7 +193,9 @@ describe('IIT Mandi templates', function () {
             .map(String)
             .filter(name => /\.bib$/.test(name))
           const combined = files
-            .map(name => stripComments(fs.readFileSync(path.join(out, name), 'utf8')))
+            .map(name =>
+              stripComments(fs.readFileSync(path.join(out, name), 'utf8'))
+            )
             .join('\n')
 
           // Brace and environment balance per source file
@@ -226,30 +230,51 @@ describe('IIT Mandi templates', function () {
           }
 
           // Local \input, \include, \addbibresource, \usetheme and \includegraphics targets exist
-          for (const match of combined.matchAll(/\\(?:input|include)\{([^}]+)\}/g)) {
-            const target = match[1].endsWith('.tex') ? match[1] : `${match[1]}.tex`
-            expect(fs.existsSync(path.join(out, target)), `${id}: ${target}`).toBe(true)
+          for (const match of combined.matchAll(
+            /\\(?:input|include)\{([^}]+)\}/g
+          )) {
+            const target = match[1].endsWith('.tex')
+              ? match[1]
+              : `${match[1]}.tex`
+            expect(
+              fs.existsSync(path.join(out, target)),
+              `${id}: ${target}`
+            ).toBe(true)
           }
-          for (const match of combined.matchAll(/\\addbibresource\{([^}]+)\}/g)) {
-            expect(fs.existsSync(path.join(out, match[1])), `${id}: ${match[1]}`).toBe(true)
+          for (const match of combined.matchAll(
+            /\\addbibresource\{([^}]+)\}/g
+          )) {
+            expect(
+              fs.existsSync(path.join(out, match[1])),
+              `${id}: ${match[1]}`
+            ).toBe(true)
           }
           for (const match of combined.matchAll(/\\usetheme\{([^}]+)\}/g)) {
             const sty = `beamertheme${match[1]}.sty`
             if (fs.readdirSync(out).some(f => f.startsWith('beamertheme'))) {
-              expect(fs.existsSync(path.join(out, sty)), `${id}: ${sty}`).toBe(true)
+              expect(fs.existsSync(path.join(out, sty)), `${id}: ${sty}`).toBe(
+                true
+              )
             }
           }
-          for (const match of combined.matchAll(/\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}/g)) {
+          for (const match of combined.matchAll(
+            /\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}/g
+          )) {
             if (match[1].startsWith('\\')) continue
             const base = path.join(out, match[1])
-            const exists = [base, `${base}.jpg`, `${base}.png`, `${base}.pdf`].some(p =>
-              fs.existsSync(p)
-            )
+            const exists = [
+              base,
+              `${base}.jpg`,
+              `${base}.png`,
+              `${base}.pdf`,
+            ].some(p => fs.existsSync(p))
             expect(exists, `${id}: ${match[1]}`).toBe(true)
           }
 
           // Every \ref/\eqref matches a \label and every \cite matches a .bib entry
-          const labels = new Set([...combined.matchAll(/\\label\{([^}]+)\}/g)].map(m => m[1]))
+          const labels = new Set(
+            [...combined.matchAll(/\\label\{([^}]+)\}/g)].map(m => m[1])
+          )
           for (const match of combined.matchAll(/\\(?:eq)?ref\{([^}]+)\}/g)) {
             expect(labels.has(match[1]), `${id}: ref ${match[1]}`).toBe(true)
           }
@@ -408,7 +433,9 @@ describe('IIT Mandi templates', function () {
     })
 
     it('fails for an unknown owner', async function () {
-      expect(await main(['--owner=nobody@iitmandi.ac.in'], fakeServices())).toBe(1)
+      expect(
+        await main(['--owner=nobody@iitmandi.ac.in'], fakeServices())
+      ).toBe(1)
     })
 
     it('publishes the selected templates', async function () {

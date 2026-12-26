@@ -17,31 +17,36 @@ import DocumentUpdaterHandler from '../../../../app/src/Features/DocumentUpdater
 
 const SyncLockManager = LockManager.withTimeout(600) // 10 min, match GitHubApiClient long request timeout
 
-export async function doGitMerge(userId, projectId, message, claimConflictIsResolved) {
-  return await SyncLockManager.promises.runWithLock(
-    'gitSync',
-    projectId,
-    () => doGitMergeWithoutLock(userId, projectId, message, claimConflictIsResolved)
+export async function doGitMerge(
+  userId,
+  projectId,
+  message,
+  claimConflictIsResolved
+) {
+  return await SyncLockManager.promises.runWithLock('gitSync', projectId, () =>
+    doGitMergeWithoutLock(userId, projectId, message, claimConflictIsResolved)
   )
 }
 
-async function doGitMergeWithoutLock(userId, projectId, message, claimConflictIsResolved) {
+async function doGitMergeWithoutLock(
+  userId,
+  projectId,
+  message,
+  claimConflictIsResolved
+) {
   const projectSyncState = await SyncStateManager.getProjectState(projectId)
   if (!projectSyncState) throw new GitNotLinkedError(projectId)
-  const {
-    repoFullName,
-    defaultBranchName,
-    mergeStatus,
-    unmergedBranchName
-  } = projectSyncState
+  const { repoFullName, defaultBranchName, mergeStatus, unmergedBranchName } =
+    projectSyncState
 
   const token = await TokenManager.getProjectToken(userId, repoFullName)
   // do nothing if conflict is not yet resolved and 'Sync' button is pushed
   // do nothing if conflict is already resolved and 'I have manually merged' button is pushed
   if (
-    !claimConflictIsResolved && mergeStatus === 'conflict' ||
-    claimConflictIsResolved && mergeStatus !== 'conflict'
-  ) return { mergeStatus, repoFullName, unmergedBranchName }
+    (!claimConflictIsResolved && mergeStatus === 'conflict') ||
+    (claimConflictIsResolved && mergeStatus !== 'conflict')
+  )
+    return { mergeStatus, repoFullName, unmergedBranchName }
 
   await DocumentUpdaterHandler.promises.flushProjectToMongo(projectId)
 
@@ -58,14 +63,19 @@ async function doGitMergeWithoutLock(userId, projectId, message, claimConflictIs
     (projectSyncState.conflictVersion == null ||
       projectSyncState.conflictVersion > currentVersion)
   ) {
-    throw new Error('Saved conflict version is not available in project history')
+    throw new Error(
+      'Saved conflict version is not available in project history'
+    )
   }
-  const defaultBranchHead = await api.getBranchHead(token, repoFullName, defaultBranchName)
+  const defaultBranchHead = await api.getBranchHead(
+    token,
+    repoFullName,
+    defaultBranchName
+  )
 
   let newUnmergedBranchName
 
   switch (mergeStatus) {
-
     case 'clean':
       newUnmergedBranchName = await resolveCleanSyncState(
         token,
@@ -73,7 +83,7 @@ async function doGitMergeWithoutLock(userId, projectId, message, claimConflictIs
         projectSyncState,
         currentVersion,
         defaultBranchHead,
-        message,
+        message
       )
       break
 
@@ -94,7 +104,7 @@ async function doGitMergeWithoutLock(userId, projectId, message, claimConflictIs
         projectSyncState,
         currentVersion,
         defaultBranchHead,
-        message,
+        message
       )
       break
 
@@ -103,7 +113,11 @@ async function doGitMergeWithoutLock(userId, projectId, message, claimConflictIs
   }
 
   const newMergeStatus = newUnmergedBranchName ? 'conflict' : 'clean'
-  return { mergeStatus: newMergeStatus, repoFullName, unmergedBranchName: newUnmergedBranchName }
+  return {
+    mergeStatus: newMergeStatus,
+    repoFullName,
+    unmergedBranchName: newUnmergedBranchName,
+  }
 }
 
 // ----------- clean flow
@@ -113,7 +127,7 @@ async function resolveCleanSyncState(
   projectSyncState,
   currentVersion,
   defaultBranchHead,
-  message,
+  message
 ) {
   const { projectId, repoFullName, defaultBranchName } = projectSyncState
 
@@ -133,25 +147,29 @@ async function resolveCleanSyncState(
       lastSyncCommit,
     })
 
-    await SyncStateManager.updateProjectState(projectId, { lastSyncVersion, lastSyncCommit })
+    await SyncStateManager.updateProjectState(projectId, {
+      lastSyncVersion,
+      lastSyncCommit,
+    })
     return null
   }
 
   // Possible changes in OL
-  const olBranchHead =
-    await exportChangesToGit({
-      token,
-      projectId,
-      repoFullName,
-      lastSyncVersion: projectSyncState.lastSyncVersion,
-      currentVersion,
-      message,
-      baseCommit: projectSyncState.lastSyncCommit,
-    })
+  const olBranchHead = await exportChangesToGit({
+    token,
+    projectId,
+    repoFullName,
+    lastSyncVersion: projectSyncState.lastSyncVersion,
+    currentVersion,
+    message,
+    baseCommit: projectSyncState.lastSyncCommit,
+  })
 
   if (!olBranchHead) {
-    if ( defaultBranchHead === projectSyncState.lastSyncCommit) {
-      await SyncStateManager.updateProjectState(projectId, { lastSyncVersion: currentVersion })
+    if (defaultBranchHead === projectSyncState.lastSyncCommit) {
+      await SyncStateManager.updateProjectState(projectId, {
+        lastSyncVersion: currentVersion,
+      })
       return null
     }
 
@@ -164,14 +182,22 @@ async function resolveCleanSyncState(
       repoFullName,
       lastSyncCommit,
     })
-    await SyncStateManager.updateProjectState(projectId, { lastSyncVersion, lastSyncCommit })
+    await SyncStateManager.updateProjectState(projectId, {
+      lastSyncVersion,
+      lastSyncCommit,
+    })
     return null
   }
 
   if (defaultBranchHead === projectSyncState.lastSyncCommit) {
     // Trying to FF
     try {
-      await api.updateBranch(token, repoFullName, defaultBranchName, olBranchHead)
+      await api.updateBranch(
+        token,
+        repoFullName,
+        defaultBranchName,
+        olBranchHead
+      )
 
       const lastSyncCommit = olBranchHead
       let lastSyncVersion
@@ -188,15 +214,22 @@ async function resolveCleanSyncState(
         await saveSyncCheckpoint(
           projectId,
           { lastSyncVersion: currentVersion, lastSyncCommit: olBranchHead },
-          { mergeStatus: 'clean', lastSyncCommit: projectSyncState.lastSyncCommit }
+          {
+            mergeStatus: 'clean',
+            lastSyncCommit: projectSyncState.lastSyncCommit,
+          }
         )
         throw err
       }
-      await SyncStateManager.updateProjectState(projectId, { lastSyncVersion, lastSyncCommit })
+      await SyncStateManager.updateProjectState(projectId, {
+        lastSyncVersion,
+        lastSyncCommit,
+      })
       return null
-
     } catch (err) {
-      if (!(err instanceof GitConflictError)) { throw err }
+      if (!(err instanceof GitConflictError)) {
+        throw err
+      }
     }
   }
 
@@ -209,7 +242,11 @@ async function resolveCleanSyncState(
   )
 
   if (conflict) {
-    const conflictBaseCommit = await api.getBranchHead(token, repoFullName, defaultBranchName)
+    const conflictBaseCommit = await api.getBranchHead(
+      token,
+      repoFullName,
+      defaultBranchName
+    )
     await SyncStateManager.updateProjectState(projectId, {
       mergeStatus: 'conflict',
       lastSyncCommit: conflictBaseCommit,
@@ -237,11 +274,17 @@ async function resolveCleanSyncState(
       await saveSyncCheckpoint(
         projectId,
         { lastSyncVersion: currentVersion, lastSyncCommit: olBranchHead },
-        { mergeStatus: 'clean', lastSyncCommit: projectSyncState.lastSyncCommit }
+        {
+          mergeStatus: 'clean',
+          lastSyncCommit: projectSyncState.lastSyncCommit,
+        }
       )
       throw err
     }
-    await SyncStateManager.updateProjectState(projectId, { lastSyncVersion, lastSyncCommit })
+    await SyncStateManager.updateProjectState(projectId, {
+      lastSyncVersion,
+      lastSyncCommit,
+    })
     return null
   }
 }
@@ -254,7 +297,8 @@ async function resolveConflictSyncState(
   currentVersion,
   defaultBranchHead
 ) {
-  const { projectId, repoFullName, defaultBranchName, conflictVersion } = projectSyncState
+  const { projectId, repoFullName, defaultBranchName, conflictVersion } =
+    projectSyncState
 
   // Guard against continuing before the conflict branch has been merged on
   // GitHub; otherwise pulling defaultBranchHead discards local edits.
@@ -283,7 +327,7 @@ async function resolveConflictSyncState(
       lastSyncCommit,
       conflictVersion: null,
       unmergedBranchName: null,
-      unmergedBranchHead: null
+      unmergedBranchHead: null,
     })
     return null
   }
@@ -320,7 +364,7 @@ async function resolveConflictSyncState(
       lastSyncCommit,
       conflictVersion: null,
       unmergedBranchName: null,
-      unmergedBranchHead: null
+      unmergedBranchHead: null,
     })
     return null
   }
@@ -330,12 +374,16 @@ async function resolveConflictSyncState(
     token,
     repoFullName,
     defaultBranchName,
-    newOlBranchHead,
+    newOlBranchHead
   )
 
   if (conflict) {
     // conflict must be resolved manually
-    const conflictBaseCommit = await api.getBranchHead(token, repoFullName, defaultBranchName)
+    const conflictBaseCommit = await api.getBranchHead(
+      token,
+      repoFullName,
+      defaultBranchName
+    )
     await SyncStateManager.updateProjectState(projectId, {
       mergeStatus: 'conflict',
       lastSyncCommit: conflictBaseCommit,
@@ -368,7 +416,10 @@ async function resolveConflictSyncState(
           unmergedBranchName: null,
           unmergedBranchHead: null,
         },
-        { mergeStatus: 'conflict', lastSyncCommit: projectSyncState.lastSyncCommit }
+        {
+          mergeStatus: 'conflict',
+          lastSyncCommit: projectSyncState.lastSyncCommit,
+        }
       )
       throw err
     }
@@ -378,7 +429,7 @@ async function resolveConflictSyncState(
       lastSyncCommit,
       conflictVersion: null,
       unmergedBranchName: null,
-      unmergedBranchHead: null
+      unmergedBranchHead: null,
     })
     return null
   }
@@ -392,7 +443,7 @@ async function resolveDetachedSyncState(
   projectSyncState,
   currentVersion,
   defaultBranchHead,
-  message,
+  message
 ) {
   const { projectId, repoFullName, defaultBranchName } = projectSyncState
 
@@ -407,14 +458,28 @@ async function resolveDetachedSyncState(
       repoFullName,
       lastSyncCommit,
     })
-    await SyncStateManager.updateProjectState(projectId, { mergeStatus: 'clean', lastSyncVersion, lastSyncCommit })
+    await SyncStateManager.updateProjectState(projectId, {
+      mergeStatus: 'clean',
+      lastSyncVersion,
+      lastSyncCommit,
+    })
     return null
   }
 
   // Need to compare lastSync OL version (base), current OL version (local) and GH version (remote)
-  const baseSnapshot = await HistoryManager.getProjectSnapshot(projectId, projectSyncState.lastSyncVersion)
-  const localSnapshot = await HistoryManager.getProjectSnapshot(projectId, currentVersion)
-  const remoteBlobMap = await getGitBlobMap(token, repoFullName, defaultBranchHead)
+  const baseSnapshot = await HistoryManager.getProjectSnapshot(
+    projectId,
+    projectSyncState.lastSyncVersion
+  )
+  const localSnapshot = await HistoryManager.getProjectSnapshot(
+    projectId,
+    currentVersion
+  )
+  const remoteBlobMap = await getGitBlobMap(
+    token,
+    repoFullName,
+    defaultBranchHead
+  )
 
   const {
     cleanLocalEntries,
@@ -422,7 +487,7 @@ async function resolveDetachedSyncState(
     conflictLocalEntries,
     conflictBaseEntries,
     hasConflicts,
-    hasChanges
+    hasChanges,
   } = await buildDetachedSyncPlan({
     token,
     repoFullName,
@@ -436,9 +501,9 @@ async function resolveDetachedSyncState(
   // were any changes introduced in GH?
   if (!hasChanges) {
     await SyncStateManager.updateProjectState(projectId, {
-       mergeStatus: 'clean',
-       lastSyncVersion: currentVersion,
-       lastSyncCommit: defaultBranchHead
+      mergeStatus: 'clean',
+      lastSyncVersion: currentVersion,
+      lastSyncCommit: defaultBranchHead,
     })
     return null
   }
@@ -453,7 +518,12 @@ async function resolveDetachedSyncState(
         entries: cleanLocalEntries,
         message,
       })
-      await api.updateBranch(token, repoFullName, defaultBranchName, lastSyncCommit)
+      await api.updateBranch(
+        token,
+        repoFullName,
+        defaultBranchName,
+        lastSyncCommit
+      )
     }
     const lastSyncVersion = await applyGitSnapshotToProject({
       token,
@@ -463,7 +533,11 @@ async function resolveDetachedSyncState(
       repoFullName,
       lastSyncCommit,
     })
-    await SyncStateManager.updateProjectState(projectId, { mergeStatus: 'clean', lastSyncVersion, lastSyncCommit })
+    await SyncStateManager.updateProjectState(projectId, {
+      mergeStatus: 'clean',
+      lastSyncVersion,
+      lastSyncCommit,
+    })
     return null
   }
 
@@ -519,7 +593,12 @@ async function resolveDetachedSyncState(
   // token does not leave unconfirmed commits on the default branch.
   const remoteTempBranchName = generateBranchName()
   const tempBranchName = generateBranchName()
-  await api.createBranch(token, repoFullName, remoteTempBranchName, remoteChangesCommit)
+  await api.createBranch(
+    token,
+    repoFullName,
+    remoteTempBranchName,
+    remoteChangesCommit
+  )
   try {
     await api.createBranch(token, repoFullName, tempBranchName, olChangesCommit)
   } catch (err) {
@@ -530,7 +609,12 @@ async function resolveDetachedSyncState(
   let mergeCommit = null
   let conflict = false
   try {
-    mergeCommit = await api.mergeBranch(token, repoFullName, remoteTempBranchName, tempBranchName)
+    mergeCommit = await api.mergeBranch(
+      token,
+      repoFullName,
+      remoteTempBranchName,
+      tempBranchName
+    )
   } catch (err) {
     if (err instanceof GitConflictError) {
       conflict = true
@@ -556,14 +640,23 @@ async function resolveDetachedSyncState(
       repoFullName,
       lastSyncCommit,
     })
-    await SyncStateManager.updateProjectState(projectId, { mergeStatus: 'clean', lastSyncVersion, lastSyncCommit })
+    await SyncStateManager.updateProjectState(projectId, {
+      mergeStatus: 'clean',
+      lastSyncVersion,
+      lastSyncCommit,
+    })
     return null
   }
 
   // merge failed: push the replay base only now so the conflict branch can
   // be merged manually against the restored sync base
   try {
-    await api.updateBranch(token, repoFullName, defaultBranchName, remoteChangesCommit)
+    await api.updateBranch(
+      token,
+      repoFullName,
+      defaultBranchName,
+      remoteChangesCommit
+    )
   } catch (err) {
     await deleteTempBranch(token, repoFullName, tempBranchName)
     throw err
@@ -590,12 +683,14 @@ async function applyGitSnapshotToProject({
   lastSyncCommit,
   baseVersion,
 }) {
-
   const invalidFiles = []
   const updates = []
   const deletions = []
 
-  const historySnapshot = await HistoryManager.getProjectSnapshot(projectId, baseVersion)
+  const historySnapshot = await HistoryManager.getProjectSnapshot(
+    projectId,
+    baseVersion
+  )
   const blobMap = await getGitBlobMap(token, repoFullName, lastSyncCommit)
   const blobPaths = new Set()
 
@@ -623,7 +718,10 @@ async function applyGitSnapshotToProject({
 
   // TODO: do not silently ignore invalidFiles, inform user about them
   if (invalidFiles.length > 0) {
-    logger.warn({ projectId, invalidFiles }, 'Invalid file paths detected at Git server')
+    logger.warn(
+      { projectId, invalidFiles },
+      'Invalid file paths detected at Git server'
+    )
   }
   const appliedUpdates = []
   if (deletions.length > 0 || updates.length > 0) {
@@ -640,13 +738,21 @@ async function applyGitSnapshotToProject({
         : await HistoryManager.getProjectSnapshot(projectId, beforeApplyVersion)
 
     const remainingPaths = new Set(
-      Object.keys(beforeApplySnapshot).filter(path => beforeApplySnapshot[path]?.data)
+      Object.keys(beforeApplySnapshot).filter(
+        path => beforeApplySnapshot[path]?.data
+      )
     )
     const safeDeletions = []
     for (const path of deletions) {
       if (!remainingPaths.has(path)) continue
-      if (getEntryHash(beforeApplySnapshot[path]) !== getEntryHash(historySnapshot[path])) {
-        logger.warn({ projectId, path }, 'Keeping file edited during GitHub sync despite remote deletion')
+      if (
+        getEntryHash(beforeApplySnapshot[path]) !==
+        getEntryHash(historySnapshot[path])
+      ) {
+        logger.warn(
+          { projectId, path },
+          'Keeping file edited during GitHub sync despite remote deletion'
+        )
         continue
       }
       safeDeletions.push(path)
@@ -655,14 +761,24 @@ async function applyGitSnapshotToProject({
 
     const localLimit = pLimit(5)
     await Promise.all(
-      safeDeletions.map(path => localLimit(() => {
-        return UpdateMerger.promises.deleteUpdate(userId, projectId, '/' + path, 'github')
-      }))
+      safeDeletions.map(path =>
+        localLimit(() => {
+          return UpdateMerger.promises.deleteUpdate(
+            userId,
+            projectId,
+            '/' + path,
+            'github'
+          )
+        })
+      )
     )
 
     const safeUpdates = updates.filter(path => {
       if (hasPathCollision(remainingPaths, path)) {
-        logger.warn({ projectId, path }, 'Skipping GitHub update that collides with a local file or folder')
+        logger.warn(
+          { projectId, path },
+          'Skipping GitHub update that collides with a local file or folder'
+        )
         return false
       }
       return true
@@ -671,11 +787,30 @@ async function applyGitSnapshotToProject({
 
     const limit = pLimit(api.maxConcurrency)
     await Promise.all(
-      safeUpdates.map(path => limit(async () => {
-        const stream = await api.getBlobStream(token, repoFullName, lastSyncCommit, path)
-        const baseText = await getTextInSnapshot(projectId, baseVersion, historySnapshot, path)
-        return UpdateMerger.promises.mergeUpdate(userId, projectId, '/' + path, stream, 'github', baseText)
-      }))
+      safeUpdates.map(path =>
+        limit(async () => {
+          const stream = await api.getBlobStream(
+            token,
+            repoFullName,
+            lastSyncCommit,
+            path
+          )
+          const baseText = await getTextInSnapshot(
+            projectId,
+            baseVersion,
+            historySnapshot,
+            path
+          )
+          return UpdateMerger.promises.mergeUpdate(
+            userId,
+            projectId,
+            '/' + path,
+            stream,
+            'github',
+            baseText
+          )
+        })
+      )
     )
   }
 
@@ -684,7 +819,10 @@ async function applyGitSnapshotToProject({
 
   // With other people's changes in it, the project is not what the commit
   // holds. Then keep the older version, so the next sync sends their changes.
-  const latestSnapshot = await HistoryManager.getProjectSnapshot(projectId, latestVersion)
+  const latestSnapshot = await HistoryManager.getProjectSnapshot(
+    projectId,
+    latestVersion
+  )
   const otherChanges = await hasOtherChanges({
     token,
     projectId,
@@ -728,7 +866,11 @@ async function getTextInSnapshot(projectId, version, snapshot, path) {
   const data = snapshot[path]?.data
   if (!data) return ''
   if (data.content != null) return data.content
-  const buffer = await HistoryManager.getProjectFileBuffer(projectId, version, path)
+  const buffer = await HistoryManager.getProjectFileBuffer(
+    projectId,
+    version,
+    path
+  )
   return decodeUtf8Text(Buffer.from(buffer, 'base64')) ?? ''
 }
 
@@ -762,7 +904,11 @@ async function hasOtherChanges({
         ? data.content
         : decodeUtf8Text(
             Buffer.from(
-              await HistoryManager.getProjectFileBuffer(projectId, version, path),
+              await HistoryManager.getProjectFileBuffer(
+                projectId,
+                version,
+                path
+              ),
               'base64'
             )
           )
@@ -780,7 +926,7 @@ async function buildDetachedSyncPlan({
   currentVersion,
   baseSnapshot,
   localSnapshot,
-  remoteBlobMap
+  remoteBlobMap,
 }) {
   const cleanLocalEntries = []
   const conflictRemoteEntries = []
@@ -806,9 +952,15 @@ async function buildDetachedSyncPlan({
     if (localHash && localHash !== baseHash && localHash !== remoteHash) {
       let buffer
       if (localSnapshot[path].data?.content != null) {
-        buffer = Buffer.from(localSnapshot[path].data.content, 'utf8').toString('base64')
+        buffer = Buffer.from(localSnapshot[path].data.content, 'utf8').toString(
+          'base64'
+        )
       } else {
-        buffer = await HistoryManager.getProjectFileBuffer(projectId, currentVersion, path)
+        buffer = await HistoryManager.getProjectFileBuffer(
+          projectId,
+          currentVersion,
+          path
+        )
       }
       localSha = await api.uploadBlob(token, repoFullName, buffer)
     }
@@ -866,7 +1018,10 @@ async function saveSyncCheckpoint(projectId, data, condition) {
   try {
     await SyncStateManager.updateProjectState(projectId, data, condition)
   } catch (checkpointErr) {
-    logger.warn({ err: checkpointErr, projectId }, 'Failed to save GitHub sync checkpoint')
+    logger.warn(
+      { err: checkpointErr, projectId },
+      'Failed to save GitHub sync checkpoint'
+    )
   }
 }
 
@@ -874,7 +1029,10 @@ async function deleteTempBranch(token, repoFullName, tempBranchName) {
   try {
     await api.deleteBranch(token, repoFullName, tempBranchName)
   } catch (err) {
-    logger.warn({ err, repoFullName, tempBranchName }, 'Delete temp branch failed')
+    logger.warn(
+      { err, repoFullName, tempBranchName },
+      'Delete temp branch failed'
+    )
   }
 }
 
@@ -886,21 +1044,19 @@ async function mergeWithTempBranch(
 ) {
   const tempBranchName = generateBranchName()
 
-  await api.createBranch(
-    token,
-    repoFullName,
-    tempBranchName,
-    updateCommit
-  )
+  await api.createBranch(token, repoFullName, tempBranchName, updateCommit)
 
   try {
-    const mergeCommit =
-      await api.mergeBranch(token, repoFullName, branchName, tempBranchName)
+    const mergeCommit = await api.mergeBranch(
+      token,
+      repoFullName,
+      branchName,
+      tempBranchName
+    )
 
     await deleteTempBranch(token, repoFullName, tempBranchName)
 
     return { conflict: false, mergeCommit }
-
   } catch (err) {
     if (err instanceof GitConflictError) {
       return { conflict: true, tempBranchName }
@@ -924,7 +1080,10 @@ async function exportChangesToGit({
     currentVersion
   )
 
-  const { paths } = await HistoryManager.getPathsAtVersion(projectId, lastSyncVersion)
+  const { paths } = await HistoryManager.getPathsAtVersion(
+    projectId,
+    lastSyncVersion
+  )
   const existedAtLastSync = new Set(paths)
 
   const deletePaths = new Set()
@@ -961,7 +1120,11 @@ async function exportChangesToGit({
   const upsertEntries = await Promise.all(
     [...upsertPaths].map(path =>
       limit(async () => {
-        const buffer = await HistoryManager.getProjectFileBuffer(projectId, currentVersion, path)
+        const buffer = await HistoryManager.getProjectFileBuffer(
+          projectId,
+          currentVersion,
+          path
+        )
         const sha = await api.uploadBlob(token, repoFullName, buffer)
         return { path, sha }
       })
@@ -1012,10 +1175,7 @@ async function getGitBlobMap(token, repoFullName, commit) {
 
 function getEntryHash(entry) {
   if (!entry?.data) return null
-  return (
-    entry.data.hash ||
-    gitBlobShaFromString(entry.data.content)
-  )
+  return entry.data.hash || gitBlobShaFromString(entry.data.content)
 }
 
 function gitBlobShaFromString(str) {
@@ -1028,11 +1188,8 @@ function gitBlobShaFromString(str) {
 }
 
 function validateFileName(name) {
-  if (
-    typeof name !== 'string' ||
-    name.length === 0 ||
-    name.includes('\0')
-  ) return { name }
+  if (typeof name !== 'string' || name.length === 0 || name.includes('\0'))
+    return { name }
 
   const normalized = normalize(name)
 
@@ -1042,7 +1199,8 @@ function validateFileName(name) {
     normalized === '..' ||
     normalized.startsWith('../') ||
     !SafePath.isCleanPath(name)
-  ) return { name }
+  )
+    return { name }
 
   return null
 }

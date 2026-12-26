@@ -29,7 +29,7 @@ async function getGitConnState(userId) {
     return true
   } catch (err) {
     if (err instanceof InvalidTokenError) {
-      logger.debug( { err, userId }, 'token invalid, treating as not connected')
+      logger.debug({ err, userId }, 'token invalid, treating as not connected')
       return false
     }
     throw OError.tag(err, 'failed to validate token', { userId })
@@ -38,18 +38,25 @@ async function getGitConnState(userId) {
 
 async function getProjectState(userId, projectId) {
   let pss = null
-  const projection = { _id: 0, mergeStatus: 1, repoFullName: 1, unmergedBranchName: 1 }
+  const projection = {
+    _id: 0,
+    mergeStatus: 1,
+    repoFullName: 1,
+    unmergedBranchName: 1,
+  }
   pss = await SyncStateManager.getProjectState(projectId, projection)
   if (!pss) {
     pss = { mergeStatus: 'need-export' }
     try {
-      const { owner_ref } = await ProjectGetter.promises.getProject(projectId, { owner_ref: 1 })
+      const { owner_ref } = await ProjectGetter.promises.getProject(projectId, {
+        owner_ref: 1,
+      })
       if (owner_ref.toString() !== userId) {
         pss.ownerEmail = await UserGetter.promises.getUserEmail(owner_ref)
       }
     } catch (err) {
       pss.ownerEmail = 'nobody@nowhere'
-      logger.error({ err }, "failed get user email")
+      logger.error({ err }, 'failed get user email')
     }
     return pss
   }
@@ -61,12 +68,14 @@ async function getProjectState(userId, projectId) {
     // send owner's email to collaborator
     // send nothing to the owner
     try {
-      const { owner_ref } = await ProjectGetter.promises.getProject(projectId, { owner_ref: 1 })
+      const { owner_ref } = await ProjectGetter.promises.getProject(projectId, {
+        owner_ref: 1,
+      })
       if (owner_ref.toString() !== userId) {
         pss.ownerEmail = await UserGetter.promises.getUserEmail(owner_ref)
       }
     } catch (err) {
-      logger.error({ err, userId }, "failed get user email")
+      logger.error({ err, userId }, 'failed get user email')
       pss.ownerEmail = 'nobody@nowhere'
     }
   }
@@ -74,13 +83,15 @@ async function getProjectState(userId, projectId) {
 }
 
 async function unlinkRepo(userId, projectId) {
-  const { owner_ref } = await ProjectGetter.promises.getProject(projectId, { owner_ref: 1 })
+  const { owner_ref } = await ProjectGetter.promises.getProject(projectId, {
+    owner_ref: 1,
+  })
   if (owner_ref.toString() !== userId) {
     let ownerEmail
     try {
       ownerEmail = await UserGetter.promises.getUserEmail(owner_ref)
     } catch (err) {
-      logger.error({ err, userId }, "failed get user email")
+      logger.error({ err, userId }, 'failed get user email')
       ownerEmail = 'nobody@nowhere'
     }
     return ownerEmail
@@ -88,7 +99,6 @@ async function unlinkRepo(userId, projectId) {
   await SyncStateManager.removeProjectState(projectId)
   return null
 }
-
 
 async function listUserRepos(userId) {
   const token = await TokenManager.getUserToken(userId)
@@ -103,16 +113,29 @@ async function getUserAndOrgs(userId) {
 async function getMergeOverview(userId, projectId) {
   const projectSyncState = await SyncStateManager.getProjectState(projectId)
   if (!projectSyncState) throw new GitNotLinkedError(projectId)
-  const { repoFullName, defaultBranchName, lastSyncCommit, lastSyncVersion, mergeStatus } = projectSyncState
+  const {
+    repoFullName,
+    defaultBranchName,
+    lastSyncCommit,
+    lastSyncVersion,
+    mergeStatus,
+  } = projectSyncState
 
   const token = await TokenManager.getProjectToken(userId, repoFullName)
   if (mergeStatus === 'conflict') return null
 
-  const currentVersion = await HistoryManager.latestVersion(projectId.toString())
+  const currentVersion = await HistoryManager.latestVersion(
+    projectId.toString()
+  )
   const isProjectUpdated = currentVersion !== lastSyncVersion
   try {
-    const commitsAndStatus = await api.listNewCommitsWithStatus(token, repoFullName, defaultBranchName, lastSyncCommit)
-    if(commitsAndStatus.diverged) {
+    const commitsAndStatus = await api.listNewCommitsWithStatus(
+      token,
+      repoFullName,
+      defaultBranchName,
+      lastSyncCommit
+    )
+    if (commitsAndStatus.diverged) {
       await SyncStateManager.updateProjectState(
         projectId,
         { mergeStatus: 'diverged' },
@@ -127,7 +150,7 @@ async function getMergeOverview(userId, projectId) {
       try {
         canPush = await api.getPushPermission(token, repoFullName)
       } catch (e) {
-        logger.error({ error: e }, "failed to check push permission")
+        logger.error({ error: e }, 'failed to check push permission')
         canPush = false
       }
       if (!canPush) throw err
@@ -151,7 +174,12 @@ function limitBytes(maxBytes) {
     transform(chunk, encoding, callback) {
       total += chunk.length
       if (total > maxBytes) {
-        callback(new OError('Repository is too large to import', { status: 413, maxBytes }))
+        callback(
+          new OError('Repository is too large to import', {
+            status: 413,
+            maxBytes,
+          })
+        )
       } else {
         callback(null, chunk)
       }
@@ -159,49 +187,70 @@ function limitBytes(maxBytes) {
   })
 }
 
-async function importRepo(userId, projectName, repoFullName, defaultBranchName) {
+async function importRepo(
+  userId,
+  projectName,
+  repoFullName,
+  defaultBranchName
+) {
   const token = await TokenManager.getUserToken(userId)
-  const defaultBranchHead = await api.getBranchHead(token, repoFullName, defaultBranchName)
-  const fsPath = Path.join(Settings.path.dumpFolder, `github_import_${crypto.randomUUID()}`)
+  const defaultBranchHead = await api.getBranchHead(
+    token,
+    repoFullName,
+    defaultBranchName
+  )
+  const fsPath = Path.join(
+    Settings.path.dumpFolder,
+    `github_import_${crypto.randomUUID()}`
+  )
 
   let project_id
 
   try {
-    const stream = await api.getRepoZipball(token, repoFullName, defaultBranchHead)
+    const stream = await api.getRepoZipball(
+      token,
+      repoFullName,
+      defaultBranchHead
+    )
     await pipeline(
       stream,
       limitBytes(Settings.maxUploadSize || 50 * 1024 * 1024),
       fs.createWriteStream(fsPath)
     )
 
-    const { project } = await ProjectUploadManager.promises.createProjectFromZipArchiveWithName(
-      userId,
-      projectName,
-      fsPath
-    )
+    const { project } =
+      await ProjectUploadManager.promises.createProjectFromZipArchiveWithName(
+        userId,
+        projectName,
+        fsPath
+      )
 
     project_id = project?._id
   } catch (err) {
-    throw OError.tag(
-      err,
-      'failed importing git repo',
-      { userId, projectName, repoFullName, defaultBranchName, fsPath }
-    )
+    throw OError.tag(err, 'failed importing git repo', {
+      userId,
+      projectName,
+      repoFullName,
+      defaultBranchName,
+      fsPath,
+    })
   } finally {
     fs.promises.rm(fsPath, { force: true }).catch(() => {})
   }
 
   try {
-    const projectVersion = await HistoryManager.latestVersion(project_id.toString())
+    const projectVersion = await HistoryManager.latestVersion(
+      project_id.toString()
+    )
     await SyncStateManager.createProjectState(project_id, {
       repoFullName,
       mergeStatus: 'clean',
       lastSyncCommit: defaultBranchHead,
       defaultBranchName,
-      lastSyncVersion: projectVersion
+      lastSyncVersion: projectVersion,
     })
   } catch (err) {
-// don't throw up
+    // don't throw up
     logger.error(
       { err, userId, projectId: project_id.toString(), repoFullName },
       'Failed to create state of imported repo'
@@ -212,9 +261,14 @@ async function importRepo(userId, projectName, repoFullName, defaultBranchName) 
 }
 
 async function exportProject(userId, projectId, repoOptions) {
-  const project = await ProjectGetter.promises.getProject(projectId, { owner_ref: 1 })
+  const project = await ProjectGetter.promises.getProject(projectId, {
+    owner_ref: 1,
+  })
   if (project?.owner_ref?.toString() !== userId.toString()) {
-    throw new PermissionDeniedError('Only the project owner can export to GitHub', { status: 403 })
+    throw new PermissionDeniedError(
+      'Only the project owner can export to GitHub',
+      { status: 403 }
+    )
   }
 
   const isLinked = await SyncStateManager.getProjectState(projectId)
@@ -226,23 +280,45 @@ async function exportProject(userId, projectId, repoOptions) {
 
   const { full_name: repoFullName, default_branch: defaultBranchName } =
     await api.createRepo(token, repoOptions)
-  const initialHead = await api.getBranchHead(token, repoFullName, defaultBranchName)
+  const initialHead = await api.getBranchHead(
+    token,
+    repoFullName,
+    defaultBranchName
+  )
   const initialCommit = await api.getCommit(token, repoFullName, initialHead)
-  const initialFiles = await api.listBlobsAtCommit(token, repoFullName, initialHead)
-  if (initialCommit.parents.length !== 0 || initialFiles.length !== 1 || initialFiles[0].path !== 'README.md') {
-    throw new OError('The new GitHub repository has changed. Review it before exporting.', { status: 409 })
+  const initialFiles = await api.listBlobsAtCommit(
+    token,
+    repoFullName,
+    initialHead
+  )
+  if (
+    initialCommit.parents.length !== 0 ||
+    initialFiles.length !== 1 ||
+    initialFiles[0].path !== 'README.md'
+  ) {
+    throw new OError(
+      'The new GitHub repository has changed. Review it before exporting.',
+      { status: 409 }
+    )
   }
 
   await DocumentUpdaterHandler.promises.flushProjectToMongo(projectId)
 
   const currentVersion = await HistoryManager.latestVersion(projectId)
-  const currentPaths = await HistoryManager.getPathsAtVersion(projectId, currentVersion)
+  const currentPaths = await HistoryManager.getPathsAtVersion(
+    projectId,
+    currentVersion
+  )
 
   const limit = pLimit(api.maxConcurrency)
   const blobData = await Promise.all(
-    currentPaths.paths.map((path) =>
+    currentPaths.paths.map(path =>
       limit(async () => {
-        const buffer = await HistoryManager.getProjectFileBuffer(projectId, currentVersion, path)
+        const buffer = await HistoryManager.getProjectFileBuffer(
+          projectId,
+          currentVersion,
+          path
+        )
         const sha = await api.uploadBlob(token, repoFullName, buffer)
         return { path, sha }
       })

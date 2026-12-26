@@ -520,7 +520,11 @@ describe('buildDraft', function () {
         { type: 'heading', level: 0, runs: [t('भारत का परिचय')] },
         { type: 'author', runs: [t('लेखक')] },
         heading(1, '१', 'प्रस्तावना'),
-        paragraph('यह हिंदी है। क्\u200dष ', t('मोटा', { b: 1 }), t('1', { sup: 1 })),
+        paragraph(
+          'यह हिंदी है। क्\u200dष ',
+          t('मोटा', { b: 1 }),
+          t('1', { sup: 1 })
+        ),
         {
           type: 'table',
           box: [50, 50, 300, 200],
@@ -540,7 +544,9 @@ describe('buildDraft', function () {
     expect(built.engine).to.equal('xelatex')
     expect(built.draft.split('\n')[0]).to.equal('% !TEX program = xelatex')
     expect(built.draft)
-      .to.contain('\\newfontfamily\\devanagarifont[Script=Devanagari]{Noto Serif Devanagari}')
+      .to.contain(
+        '\\newfontfamily\\devanagarifont[Script=Devanagari]{Noto Serif Devanagari}'
+      )
       .and.contain('\\title{भारत का परिचय}')
       .and.contain('\\section*{१ प्रस्तावना}')
       .and.contain('यह हिंदी है। क्\u200dष \\textbf{मोटा}\\footnote{टिप्पणी।}')

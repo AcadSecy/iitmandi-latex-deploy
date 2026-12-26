@@ -24,7 +24,7 @@ import {
 const GITHUB_URL = 'https://github.com'
 const GITHUB_API_BASE = 'https://api.github.com'
 const GITHUB_GRAPHQL = 'https://api.github.com/graphql'
-const MAX_PER_PAGE = 100  // GitHub REST API limit
+const MAX_PER_PAGE = 100 // GitHub REST API limit
 
 const REQUEST_TIMEOUT_MS = 60 * 1000
 const REQUEST_LONG_TIMEOUT_MS = 600 * 1000
@@ -71,11 +71,12 @@ function isRepositoryAlreadyExistsError(err) {
     return false
   }
 
-  return errors.some(error =>
-    error?.resource === 'Repository' &&
-    error?.field === 'name' &&
-    typeof error?.message === 'string' &&
-    error.message.toLowerCase().includes('already exists')
+  return errors.some(
+    error =>
+      error?.resource === 'Repository' &&
+      error?.field === 'name' &&
+      typeof error?.message === 'string' &&
+      error.message.toLowerCase().includes('already exists')
   )
 }
 
@@ -102,11 +103,19 @@ function normalizeGitHubError(err, operation) {
   logger.error({ operation }, 'GitHub API request failed')
 
   if (err.name === 'AbortError') {
-    throw new ProviderRequestError('GitHub request timed out', { status: 504 }, err)
+    throw new ProviderRequestError(
+      'GitHub request timed out',
+      { status: 504 },
+      err
+    )
   }
 
   if (!(err instanceof RequestFailedError)) {
-    throw new ProviderRequestError('Something wrong with GitHub request', { status: 500 }, err)
+    throw new ProviderRequestError(
+      'Something wrong with GitHub request',
+      { status: 500 },
+      err
+    )
   }
 
   const status = err.response?.status || 500
@@ -125,7 +134,8 @@ function normalizeGitHubError(err, operation) {
 
   if (status === 403 || status === 429) {
     // a 429 is always about the rate, also without the headers that say more
-    if (status === 429 || isRateLimitError(err.response)) throw new RateLimitError('Rate limit exeeded', { status: 429 }, err)
+    if (status === 429 || isRateLimitError(err.response))
+      throw new RateLimitError('Rate limit exeeded', { status: 429 }, err)
     throw new PermissionDeniedError('Permission denied', { status: 403 }, err)
   }
 
@@ -184,41 +194,53 @@ function getOAuth2Url() {
 }
 
 function exchangeCodeForToken(code) {
-  return fetchGitHubJson(`${GITHUB_URL}/login/oauth/access_token`, {
-    method: 'POST',
-    // github.com replies form-encoded here unless Accept is application/json;
-    // the REST media type from buildHeaders gets text, which fetchJson cannot parse.
-    headers: { ...buildHeaders(), Accept: 'application/json' },
-    json: {
-      code,
-      client_id: Settings.githubSync.clientID,
-      client_secret: Settings.githubSync.clientSecret,
-      redirect_uri: Settings.githubSync.callbackURL,
+  return fetchGitHubJson(
+    `${GITHUB_URL}/login/oauth/access_token`,
+    {
+      method: 'POST',
+      // github.com replies form-encoded here unless Accept is application/json;
+      // the REST media type from buildHeaders gets text, which fetchJson cannot parse.
+      headers: { ...buildHeaders(), Accept: 'application/json' },
+      json: {
+        code,
+        client_id: Settings.githubSync.clientID,
+        client_secret: Settings.githubSync.clientSecret,
+        redirect_uri: Settings.githubSync.callbackURL,
+      },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  }, 'exchangeCodeForToken').then(r => r.access_token)
+    'exchangeCodeForToken'
+  ).then(r => r.access_token)
 }
 
 function revokeToken(token) {
   const { clientID, clientSecret } = Settings.githubSync
-  return fetchGitHubNothing(`${GITHUB_API_BASE}/applications/${clientID}/token`, {
-    method: 'DELETE',
-    headers: buildHeaders(),
-    basicAuth: {
-      user: clientID,
-      password: clientSecret,
+  return fetchGitHubNothing(
+    `${GITHUB_API_BASE}/applications/${clientID}/token`,
+    {
+      method: 'DELETE',
+      headers: buildHeaders(),
+      basicAuth: {
+        user: clientID,
+        password: clientSecret,
+      },
+      json: { access_token: token },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     },
-    json: { access_token: token },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  }, 'revokeToken')
+    'revokeToken'
+  )
 }
 
 // user, orgs, permissions
 function getUser(token) {
-  return fetchGitHubJson(`${GITHUB_API_BASE}/user`, {
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  }, 'getUser').then(({ id, login, name }) => ({ id, login, name }))
+  return fetchGitHubJson(
+    `${GITHUB_API_BASE}/user`,
+    {
+      headers: buildHeaders(token),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    },
+    'getUser'
+  ).then(({ id, login, name }) => ({ id, login, name }))
 }
 
 /*
@@ -259,42 +281,56 @@ async function getUserAndOrgs(token) {
       }
     }
   `
-  const json = await fetchGitHubJson(GITHUB_GRAPHQL, {
-    method: 'POST',
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    json: { query }
-  }, 'getUserAndOrgs')
+  const json = await fetchGitHubJson(
+    GITHUB_GRAPHQL,
+    {
+      method: 'POST',
+      headers: buildHeaders(token),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      json: { query },
+    },
+    'getUserAndOrgs'
+  )
 
   const viewer = json.data.viewer
 
   return {
     user: viewer.login,
-    orgs: viewer.organizations.nodes.map(o => o.login)
+    orgs: viewer.organizations.nodes.map(o => o.login),
   }
 }
 
 function getPushPermission(token, repoFullName) {
-  return fetchGitHubJson(`${GITHUB_API_BASE}/repos/${repoFullName}`, {
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  }, 'getPushPrmission').then(repo => (repo.permissions?.push === true))
+  return fetchGitHubJson(
+    `${GITHUB_API_BASE}/repos/${repoFullName}`,
+    {
+      headers: buildHeaders(token),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    },
+    'getPushPrmission'
+  ).then(repo => repo.permissions?.push === true)
 }
 
 // repos
 function createRepo(token, { name, description, isPublic, org }) {
-  const url = org ? `${GITHUB_API_BASE}/orgs/${org}/repos` : `${GITHUB_API_BASE}/user/repos`
-  return fetchGitHubJson(url, {
-    method: 'POST',
-    headers: buildHeaders(token),
-    json: {
-      name,
-      description,
-      private: !isPublic,
-      auto_init: true,
+  const url = org
+    ? `${GITHUB_API_BASE}/orgs/${org}/repos`
+    : `${GITHUB_API_BASE}/user/repos`
+  return fetchGitHubJson(
+    url,
+    {
+      method: 'POST',
+      headers: buildHeaders(token),
+      json: {
+        name,
+        description,
+        private: !isPublic,
+        auto_init: true,
+      },
+      signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS),
     },
-    signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS)
-  }, 'createRepo')
+    'createRepo'
+  )
 }
 
 async function _listUserReposPage(token, page) {
@@ -303,10 +339,14 @@ async function _listUserReposPage(token, page) {
     per_page: MAX_PER_PAGE.toString(),
   })
 
-  const { json, response } = await fetchGitHubJsonWithResponse(`${GITHUB_API_BASE}/user/repos?${params}`, {
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  }, '_listUserReposPage')
+  const { json, response } = await fetchGitHubJsonWithResponse(
+    `${GITHUB_API_BASE}/user/repos?${params}`,
+    {
+      headers: buildHeaders(token),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    },
+    '_listUserReposPage'
+  )
 
   const link = response.headers.get('link') || ''
   const hasNext = link.includes('rel="next"')
@@ -337,64 +377,84 @@ async function listUserRepos(token) {
 
 // Git (blobs / trees / commits)
 function uploadBlob(token, repoFullName, buffer) {
-  return fetchGitHubJson(`${GITHUB_API_BASE}/repos/${repoFullName}/git/blobs`, {
-    method: 'POST',
-    headers: buildHeaders(token),
-    json: {
-      content: buffer,
-      encoding: 'base64',
+  return fetchGitHubJson(
+    `${GITHUB_API_BASE}/repos/${repoFullName}/git/blobs`,
+    {
+      method: 'POST',
+      headers: buildHeaders(token),
+      json: {
+        content: buffer,
+        encoding: 'base64',
+      },
+      signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS),
     },
-    signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS)
-  }, 'uploadBlob').then(r => r.sha)
+    'uploadBlob'
+  ).then(r => r.sha)
 }
 
 function getBlobStream(token, repoFullName, ref, path) {
   const encodedPath = encodeURIComponent(path).replace(/%2F/g, '/')
 
-  return fetchGitHubStream(`${GITHUB_API_BASE}/repos/${repoFullName}/contents/${encodedPath}?ref=${ref}`, {
-    headers: {
-      ...buildHeaders(token),
-      Accept: 'application/vnd.github.raw',
+  return fetchGitHubStream(
+    `${GITHUB_API_BASE}/repos/${repoFullName}/contents/${encodedPath}?ref=${ref}`,
+    {
+      headers: {
+        ...buildHeaders(token),
+        Accept: 'application/vnd.github.raw',
+      },
+      signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS),
     },
-    signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS),
-  }, 'getBlobStream')
+    'getBlobStream'
+  )
 }
 
 function createTree(token, repoFullName, entries, base_tree) {
-  return fetchGitHubJson(`${GITHUB_API_BASE}/repos/${repoFullName}/git/trees`, {
-    method: 'POST',
-    headers: buildHeaders(token),
-    json: {
-      tree: entries.map(e => ({
-        path: e.path,
-        sha: e.sha,
-        mode: '100644',
-        type: 'blob',
-      })),
-      ...(base_tree && { base_tree }),
+  return fetchGitHubJson(
+    `${GITHUB_API_BASE}/repos/${repoFullName}/git/trees`,
+    {
+      method: 'POST',
+      headers: buildHeaders(token),
+      json: {
+        tree: entries.map(e => ({
+          path: e.path,
+          sha: e.sha,
+          mode: '100644',
+          type: 'blob',
+        })),
+        ...(base_tree && { base_tree }),
+      },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  }, 'createTree').then(r => r.sha)
+    'createTree'
+  ).then(r => r.sha)
 }
 
 function createCommit(token, repoFullName, { tree, message, parents = [] }) {
-  return fetchGitHubJson(`${GITHUB_API_BASE}/repos/${repoFullName}/git/commits`, {
-    method: 'POST',
-    headers: buildHeaders(token),
-    json: {
-      tree,
-      message,
-      parents,
+  return fetchGitHubJson(
+    `${GITHUB_API_BASE}/repos/${repoFullName}/git/commits`,
+    {
+      method: 'POST',
+      headers: buildHeaders(token),
+      json: {
+        tree,
+        message,
+        parents,
+      },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  }, 'createCommit').then(r => r.sha)
+    'createCommit'
+  ).then(r => r.sha)
 }
 
 function getCommit(token, repoFullName, commit) {
-  return fetchGitHubJson(`${GITHUB_API_BASE}/repos/${repoFullName}/git/commits/${commit}`, {
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  }, 'getCommit')
+  return fetchGitHubJson(
+    `${GITHUB_API_BASE}/repos/${repoFullName}/git/commits/${commit}`,
+    {
+      headers: buildHeaders(token),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    },
+    'getCommit'
+  )
 }
 
 function getCommitTree(token, repoFullName, commit) {
@@ -402,32 +462,49 @@ function getCommitTree(token, repoFullName, commit) {
 }
 
 function listBlobsAtCommit(token, repoFullName, commit) {
-// can use commit sha here instead of tree sha
-  return fetchGitHubJson(`${GITHUB_API_BASE}/repos/${repoFullName}/git/trees/${commit}?recursive=1`, {
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS)
-  }, 'listBlobsAtCommit').then(r => {
+  // can use commit sha here instead of tree sha
+  return fetchGitHubJson(
+    `${GITHUB_API_BASE}/repos/${repoFullName}/git/trees/${commit}?recursive=1`,
+    {
+      headers: buildHeaders(token),
+      signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS),
+    },
+    'listBlobsAtCommit'
+  ).then(r => {
     if (r?.truncated) {
-      throw new ProviderRequestError('Repository tree is too large to sync', { status: 413 })
+      throw new ProviderRequestError('Repository tree is too large to sync', {
+        status: 413,
+      })
     }
     if (!Array.isArray(r?.tree)) {
-      throw new ProviderRequestError('Invalid repository tree response', { status: 502 })
+      throw new ProviderRequestError('Invalid repository tree response', {
+        status: 502,
+      })
     }
     return r.tree
       .filter(entry => entry.type === 'blob')
       .map(entry => ({
         sha: entry.sha,
-        path: entry.path
+        path: entry.path,
       }))
   })
 }
 
-async function listNewCommitsWithStatus(token, fullName, branchName, fromCommit) {
+async function listNewCommitsWithStatus(
+  token,
+  fullName,
+  branchName,
+  fromCommit
+) {
   const url = `${GITHUB_API_BASE}/repos/${fullName}/compare/${fromCommit}...${encodeURIComponent(branchName)}`
-  const data = await fetchGitHubJson(url, {
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS)
-  }, 'listNewCommitsWithStatus')
+  const data = await fetchGitHubJson(
+    url,
+    {
+      headers: buildHeaders(token),
+      signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS),
+    },
+    'listNewCommitsWithStatus'
+  )
 
   const commits = (data.commits || []).map(c => ({
     message: c.commit?.message || '',
@@ -438,70 +515,98 @@ async function listNewCommitsWithStatus(token, fullName, branchName, fromCommit)
     },
     sha: c.sha,
   }))
-  const diverged = (data.status === 'diverged' || data.status === 'behind')
+  const diverged = data.status === 'diverged' || data.status === 'behind'
   return { commits, diverged }
 }
 
 // branches
 function getBranchHead(token, repoFullName, branchName) {
-  return fetchGitHubJson(`${GITHUB_API_BASE}/repos/${repoFullName}/git/ref/heads/${encodeURIComponent(branchName)}`, {
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  }, 'getBranchHead').then(r => r.object.sha)
+  return fetchGitHubJson(
+    `${GITHUB_API_BASE}/repos/${repoFullName}/git/ref/heads/${encodeURIComponent(branchName)}`,
+    {
+      headers: buildHeaders(token),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    },
+    'getBranchHead'
+  ).then(r => r.object.sha)
 }
 
 function createBranch(token, repoFullName, branchName, sha) {
-  return fetchGitHubJson(`${GITHUB_API_BASE}/repos/${repoFullName}/git/refs`, {
-    method: 'POST',
-    headers: buildHeaders(token),
-    json: {
-      ref: `refs/heads/${branchName}`,
-      sha,
+  return fetchGitHubJson(
+    `${GITHUB_API_BASE}/repos/${repoFullName}/git/refs`,
+    {
+      method: 'POST',
+      headers: buildHeaders(token),
+      json: {
+        ref: `refs/heads/${branchName}`,
+        sha,
+      },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  }, 'createBranch')
+    'createBranch'
+  )
 }
 
 function updateBranch(token, repoFullName, branchName, sha) {
-  return fetchGitHubJson(`${GITHUB_API_BASE}/repos/${repoFullName}/git/refs/heads/${encodeURIComponent(branchName)}`, {
-    method: 'PATCH',
-    headers: buildHeaders(token),
-    json: { sha, force: false },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  }, 'updateBranch')
+  return fetchGitHubJson(
+    `${GITHUB_API_BASE}/repos/${repoFullName}/git/refs/heads/${encodeURIComponent(branchName)}`,
+    {
+      method: 'PATCH',
+      headers: buildHeaders(token),
+      json: { sha, force: false },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    },
+    'updateBranch'
+  )
 }
 
 function deleteBranch(token, repoFullName, branchName) {
-  return fetchGitHubNothing(`${GITHUB_API_BASE}/repos/${repoFullName}/git/refs/heads/${encodeURIComponent(branchName)}`, {
-    method: 'DELETE',
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  }, 'deleteBranch')
+  return fetchGitHubNothing(
+    `${GITHUB_API_BASE}/repos/${repoFullName}/git/refs/heads/${encodeURIComponent(branchName)}`,
+    {
+      method: 'DELETE',
+      headers: buildHeaders(token),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    },
+    'deleteBranch'
+  )
 }
 
 // merge / compare
 function mergeBranch(token, repoFullName, base, head) {
-  return fetchGitHubJson(`${GITHUB_API_BASE}/repos/${repoFullName}/merges`, {
-    method: 'POST',
-    headers: buildHeaders(token),
-    json: { base, head },
-    signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS)
-  }, 'mergeBranch').then(r => r.sha)
+  return fetchGitHubJson(
+    `${GITHUB_API_BASE}/repos/${repoFullName}/merges`,
+    {
+      method: 'POST',
+      headers: buildHeaders(token),
+      json: { base, head },
+      signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS),
+    },
+    'mergeBranch'
+  ).then(r => r.sha)
 }
 
 function compareCommits(token, repoFullName, from, to) {
-  return fetchGitHubJson(`${GITHUB_API_BASE}/repos/${repoFullName}/compare/${from}...${to}`, {
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  }, 'compareCommits').then(r => r.files || [])
+  return fetchGitHubJson(
+    `${GITHUB_API_BASE}/repos/${repoFullName}/compare/${from}...${to}`,
+    {
+      headers: buildHeaders(token),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    },
+    'compareCommits'
+  ).then(r => r.files || [])
 }
 
 // zip
 function getRepoZipball(token, repoFullName, sha) {
-  return fetchGitHubStream(`${GITHUB_API_BASE}/repos/${repoFullName}/zipball/${sha}`, {
-    headers: buildHeaders(token),
-    signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS),
-  }, 'getRepoZipball')
+  return fetchGitHubStream(
+    `${GITHUB_API_BASE}/repos/${repoFullName}/zipball/${sha}`,
+    {
+      headers: buildHeaders(token),
+      signal: AbortSignal.timeout(REQUEST_LONG_TIMEOUT_MS),
+    },
+    'getRepoZipball'
+  )
 }
 
 export default {

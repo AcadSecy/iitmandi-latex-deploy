@@ -121,4 +121,3 @@ export async function renderChart(stat: StatConfig, points: SeriesPoint[]) {
 
   return undefined
 }
-

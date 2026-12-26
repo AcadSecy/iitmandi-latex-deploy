@@ -792,11 +792,7 @@ describe('CollaboratorsInviteController', function () {
       })
 
       it('rejects empty, whitespace, and very long email addresses with invalid_email', async function (ctx) {
-        for (const badEmail of [
-          '',
-          '   ',
-          `${'a'.repeat(250)}@example.com`,
-        ]) {
+        for (const badEmail of ['', '   ', `${'a'.repeat(250)}@example.com`]) {
           ctx.res.json.mockClear()
           ctx.res.status.mockClear()
           ctx.req.body.email = badEmail

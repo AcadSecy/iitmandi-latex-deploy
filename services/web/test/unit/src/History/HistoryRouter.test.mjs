@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const ROUTER = '../../../../app/src/Features/History/HistoryRouter.mjs'
-const AUTH = '../../../../app/src/Features/Authentication/AuthenticationController.mjs'
-const AUTHZ = '../../../../app/src/Features/Authorization/AuthorizationMiddleware.mjs'
+const AUTH =
+  '../../../../app/src/Features/Authentication/AuthenticationController.mjs'
+const AUTHZ =
+  '../../../../app/src/Features/Authorization/AuthorizationMiddleware.mjs'
 const CTRL = '../../../../app/src/Features/History/HistoryController.mjs'
 const RL = '../../../../app/src/Features/Security/RateLimiterMiddleware.mjs'
 const LIMITER = '../../../../app/src/infrastructure/RateLimiter.mjs'
@@ -23,7 +25,11 @@ const WEB_RULES = [
   ['post', '/project/:project_id/restore_file', [WRITE]],
   ['post', '/project/:project_id/revert_file', [WRITE]],
   ['post', '/project/:project_id/revert-project', [WRITE]],
-  ['get', '/project/:project_id/version/:version/zip', [BLOCK_RESTRICTED, READ]],
+  [
+    'get',
+    '/project/:project_id/version/:version/zip',
+    [BLOCK_RESTRICTED, READ],
+  ],
   ['post', '/project/:Project_id/flush', [BLOCK_RESTRICTED, READ]],
   ['get', '/project/:Project_id/labels', [BLOCK_RESTRICTED, READ]],
   ['post', '/project/:Project_id/labels', [WRITE_OR_REVIEW]],
@@ -49,7 +55,10 @@ describe('HistoryRouter', function () {
       },
     }))
     vi.doMock(CTRL, () => ({
-      default: new Proxy({}, { get: (_, name) => `controller.${String(name)}` }),
+      default: new Proxy(
+        {},
+        { get: (_, name) => `controller.${String(name)}` }
+      ),
     }))
     vi.doMock(RL, () => ({ default: { rateLimit: () => 'rateLimit' } }))
     vi.doMock(LIMITER, () => ({ RateLimiter: class {} }))
@@ -78,7 +87,10 @@ describe('HistoryRouter', function () {
         r => r.method === method && r.path === path
       )
       const middleware = route.handlers.filter(
-        h => h !== 'rateLimit' && h !== 'als' && !String(h).startsWith('controller.')
+        h =>
+          h !== 'rateLimit' &&
+          h !== 'als' &&
+          !String(h).startsWith('controller.')
       )
       expect(middleware).to.deep.equal(expected)
     })
