@@ -125,7 +125,7 @@ async function getFileBytes(projects) {
   const sizes = await promiseMapWithLimit(5, projects, async project => {
     const historyId = project.overleaf?.history?.id
     const hashes = collectFileHashes(project.rootFolder?.[0])
-    if (!historyId || hashes.length === 0) return 0
+    if (historyId == null || hashes.length === 0) return 0
     const stats = await HistoryManager.promises.getBlobStats(historyId, hashes)
     return stats.totalBytes
   })
@@ -192,7 +192,10 @@ async function getUsage(userId, { fresh = false } = {}) {
   const client = getClient()
   if (!fresh) {
     const cached = await client.get(usageKey(userId))
-    if (cached != null) return Number(cached)
+    if (cached != null && String(cached).trim() !== '') {
+      const value = Number(cached)
+      if (Number.isFinite(value) && value >= 0) return value === 0 ? 0 : value
+    }
   }
   const usage = await computeUsage(userId)
   await client.set(usageKey(userId), usage, 'EX', USAGE_CACHE_SECONDS)
@@ -207,10 +210,42 @@ if redis.call('EXISTS', KEYS[1]) == 1 then
 end
 return false`
 
+const DECREMENT_IF_CACHED = `
+if redis.call('EXISTS', KEYS[1]) == 1 then
+  local next = redis.call('INCRBY', KEYS[1], -tonumber(ARGV[1]))
+  if next < 0 then
+    local ttl = redis.call('PTTL', KEYS[1])
+    if ttl > 0 then
+      redis.call('SET', KEYS[1], 0, 'PX', ttl)
+    else
+      redis.call('SET', KEYS[1], 0)
+    end
+    return 0
+  end
+  return next
+end
+return false`
+
+function normalizeUsageDelta(bytes) {
+  const value = Number(bytes)
+  if (!Number.isFinite(value) || value <= 0) return 0
+  const rounded = Math.ceil(value)
+  return Number.isSafeInteger(rounded) ? rounded : 0
+}
+
 // Count an upload that was allowed, until the cached usage is next refreshed
 async function addToUsage(userId, bytes) {
-  if (bytes > 0) {
-    await getClient().eval(INCREMENT_IF_CACHED, 1, usageKey(userId), bytes)
+  const amount = normalizeUsageDelta(bytes)
+  if (amount > 0) {
+    await getClient().eval(INCREMENT_IF_CACHED, 1, usageKey(userId), amount)
+  }
+}
+
+// Roll back cached usage when an allowed operation is refused later or fails
+async function subtractFromUsage(userId, bytes) {
+  const amount = normalizeUsageDelta(bytes)
+  if (amount > 0) {
+    await getClient().eval(DECREMENT_IF_CACHED, 1, usageKey(userId), amount)
   }
 }
 
@@ -307,5 +342,6 @@ export default {
   setQuotaMB,
   getProjectBytes,
   addToUsage,
+  subtractFromUsage,
   collectFileHashes,
 }

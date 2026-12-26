@@ -124,4 +124,217 @@ describe('LinkedFilesHandler', function () {
       })
     })
   })
+
+  describe('storage quota on import', function () {
+    async function loadHandlerWithMocks({
+      incomingBytes,
+      existingBytes = 0,
+      sharedHash = false,
+      exceeds = false,
+      upsertError = null,
+    }) {
+      const fsPromises = await import('node:fs/promises')
+      const os = await import('node:os')
+      const path = await import('node:path')
+      const dir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'lf-quota-'))
+      const fsPath = path.join(dir, 'file.bin')
+      await fsPromises.writeFile(fsPath, Buffer.alloc(incomingBytes))
+      const StorageQuotaController = {
+        isEnabled: sinon.stub().returns(true),
+        projectWouldExceed: sinon.stub().resolves(exceeds),
+        releaseProjectUsage: sinon.stub().resolves(),
+      }
+      const upsertFile = upsertError
+        ? sinon.stub().rejects(upsertError)
+        : sinon.stub().resolves({ _id: 'new-file-id' })
+      const FileWriter = {
+        promises: {
+          writeStreamToDisk: sinon.stub().resolves(fsPath),
+          writeContentToDisk: sinon.stub().resolves(fsPath),
+        },
+      }
+      const ProjectLocator = {
+        promises: {
+          findElement: sinon.stub().resolves({
+            element: {
+              fileRefs: existingBytes
+                ? [{ name: 'figure.pdf', hash: 'a'.repeat(40) }]
+                : [],
+              docs: [],
+            },
+          }),
+        },
+      }
+      const HistoryManager = {
+        promises: {
+          getBlobStats: sinon.stub().resolves({ totalBytes: existingBytes }),
+        },
+      }
+      vi.resetModules()
+      vi.doMock('../../../../app/src/infrastructure/FileWriter', () => ({
+        default: FileWriter,
+      }))
+      vi.doMock('../../../../app/src/Features/Editor/EditorController', () => ({
+        default: { promises: { upsertFile } },
+      }))
+      vi.doMock('../../../../app/src/Features/Project/ProjectLocator', () => ({
+        default: ProjectLocator,
+      }))
+      vi.doMock('../../../../app/src/Features/Project/ProjectGetter', () => ({
+        default: {
+          promises: {
+            getProject: sinon.stub().resolves({
+              overleaf: { history: { id: 99 } },
+              rootFolder: [
+                {
+                  fileRefs: sharedHash
+                    ? [
+                        { name: 'figure.pdf', hash: 'a'.repeat(40) },
+                        { name: 'copy.pdf', hash: 'a'.repeat(40) },
+                      ]
+                    : existingBytes
+                      ? [{ name: 'figure.pdf', hash: 'a'.repeat(40) }]
+                      : [],
+                  folders: [],
+                },
+              ],
+            }),
+          },
+        },
+      }))
+      vi.doMock(
+        '../../../../modules/storage-quota/app/src/StorageQuota.mjs',
+        () => ({
+          default: {
+            collectFileHashes: folder =>
+              (folder?.fileRefs || []).map(f => f.hash).filter(Boolean),
+          },
+        })
+      )
+      vi.doMock('../../../../app/src/Features/History/HistoryManager.mjs', () => ({
+        default: HistoryManager,
+      }))
+      vi.doMock(
+        '../../../../modules/storage-quota/app/src/StorageQuotaController.mjs',
+        () => ({ default: StorageQuotaController })
+      )
+      const handler = (await import(modulePath)).default
+      return {
+        handler,
+        dir,
+        fsPath,
+        StorageQuotaController,
+        upsertFile,
+        cleanup: () => fsPromises.rm(dir, { recursive: true, force: true }),
+      }
+    }
+
+    it('refuses importFromStream when fetched bytes exceed quota and cleans up temp file', async function () {
+      const m = await loadHandlerWithMocks({ incomingBytes: 4096, exceeds: true })
+      try {
+        const err = await getRejection(
+          m.handler.promises.importFromStream(
+            '507f1f77bcf86cd799439011',
+            null,
+            { provider: 'url' },
+            'figure.pdf',
+            '507f191e810c19729de860eb',
+            'u1'
+          )
+        )
+        expect(err?.name).to.equal('StorageQuotaExceededError')
+        expect(
+          m.StorageQuotaController.projectWouldExceed.calledOnceWithExactly(
+            '507f1f77bcf86cd799439011',
+            4096
+          )
+        ).to.equal(true)
+        expect(m.upsertFile.called).to.equal(false)
+      } finally {
+        await m.cleanup()
+      }
+    })
+
+    it('checks only the delta when refreshing an existing linked file and allows shrinking', async function () {
+      const m = await loadHandlerWithMocks({
+        incomingBytes: 1000,
+        existingBytes: 4000,
+        exceeds: true,
+      })
+      try {
+        const file = await m.handler.promises.importContent(
+          '507f1f77bcf86cd799439011',
+          'x',
+          { provider: 'project_file' },
+          'figure.pdf',
+          '507f191e810c19729de860eb',
+          'u1'
+        )
+        expect(file._id).to.equal('new-file-id')
+        expect(m.StorageQuotaController.projectWouldExceed.called).to.equal(false)
+        expect(m.upsertFile.calledOnce).to.equal(true)
+      } finally {
+        await m.cleanup()
+      }
+    })
+
+    it('releases reserved quota if upsertFile throws', async function () {
+      const m = await loadHandlerWithMocks({
+        incomingBytes: 2048,
+        existingBytes: 512,
+        upsertError: new Error('db fail'),
+      })
+      try {
+        const err = await getRejection(
+          m.handler.promises.importFromStream(
+            '507f1f77bcf86cd799439011',
+            null,
+            { provider: 'url' },
+            'figure.pdf',
+            '507f191e810c19729de860eb',
+            'u1'
+          )
+        )
+        expect(err?.message).to.equal('db fail')
+        expect(
+          m.StorageQuotaController.releaseProjectUsage.calledOnceWithExactly(
+            '507f1f77bcf86cd799439011',
+            1536
+          )
+        ).to.equal(true)
+      } finally {
+        await m.cleanup()
+      }
+    })
+
+    it('does not credit an existing linked file hash shared with another file', async function () {
+      const m = await loadHandlerWithMocks({
+        incomingBytes: 1000,
+        existingBytes: 4000,
+        sharedHash: true,
+        exceeds: true,
+      })
+      try {
+        const err = await getRejection(
+          m.handler.promises.importFromStream(
+            '507f1f77bcf86cd799439011',
+            null,
+            { provider: 'url' },
+            'figure.pdf',
+            '507f191e810c19729de860eb',
+            'u1'
+          )
+        )
+        expect(err?.name).to.equal('StorageQuotaExceededError')
+        expect(
+          m.StorageQuotaController.projectWouldExceed.calledOnceWithExactly(
+            '507f1f77bcf86cd799439011',
+            1000
+          )
+        ).to.equal(true)
+      } finally {
+        await m.cleanup()
+      }
+    })
+  })
 })

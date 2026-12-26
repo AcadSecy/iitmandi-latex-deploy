@@ -21,6 +21,51 @@ import ProjectGetter from '../Project/ProjectGetter.mjs'
 import ProjectEntityHandler from '../Project/ProjectEntityHandler.mjs'
 import HistoryManager from './HistoryManager.mjs'
 import { Snapshot, getDocUpdaterCompatibleRanges } from 'overleaf-editor-core'
+import StorageQuota from '../../../../modules/storage-quota/app/src/StorageQuota.mjs'
+import StorageQuotaController from '../../../../modules/storage-quota/app/src/StorageQuotaController.mjs'
+
+function docBytesFromLines(lines) {
+  let total = 0
+  for (const line of lines || []) {
+    total += Buffer.byteLength(line) + 1
+  }
+  return total
+}
+
+async function snapshotFileBytes(historyId, snapshotFile, pathname) {
+  if (snapshotFile.isEditable()) {
+    const metadata = snapshotFile.getMetadata()
+    const isLinkedFile = metadata && 'provider' in metadata
+    if (
+      isLinkedFile ||
+      !FileTypeManager.isEditable(snapshotFile.getContent(), {
+        filename: pathname,
+      })
+    ) {
+      return Buffer.byteLength(snapshotFile.getContent() || '')
+    }
+    return docBytesFromLines(
+      snapshotFile.getContent({ filterTrackedDeletes: true }).split('\n')
+    )
+  }
+  const hash = snapshotFile.getHash()
+  if (hash) {
+    const stats = await HistoryManager.promises.getBlobStats(historyId, [hash])
+    return stats.totalBytes
+  }
+  return snapshotFile.getByteLength?.() || 0
+}
+
+function isHashSharedInProject(rootFolder, hash) {
+  let count = 0
+  for (const existingHash of StorageQuota.collectFileHashes(rootFolder)) {
+    if (existingHash === hash) {
+      count++
+      if (count > 1) return true
+    }
+  }
+  return false
+}
 
 async function getCommentThreadIds(projectId) {
   await DocumentUpdaterHandler.promises.flushProjectToMongo(projectId)
@@ -35,7 +80,15 @@ const RestoreManager = {
       version,
       pathname
     )
+    let reserved = 0
     try {
+      if (StorageQuotaController.isEnabled()) {
+        const stat = await fs.promises.lstat(fsPath)
+        if (await StorageQuotaController.projectWouldExceed(projectId, stat.size)) {
+          throw new Errors.StorageQuotaExceededError()
+        }
+        reserved = stat.size
+      }
       const basename = Path.basename(pathname)
       let dirname = Path.dirname(pathname)
       if (dirname === '.') {
@@ -60,6 +113,11 @@ const RestoreManager = {
         addEntityWithName,
         basename
       )
+    } catch (err) {
+      if (reserved > 0) {
+        await StorageQuotaController.releaseProjectUsage(projectId, reserved)
+      }
+      throw err
     } finally {
       await fs.promises.unlink(fsPath).catch(() => {})
     }
@@ -115,6 +173,7 @@ const RestoreManager = {
     const project = await ProjectGetter.promises.getProject(projectId, {
       overleaf: true,
       rootDoc_id: true,
+      rootFolder: true,
     })
     if (!project?.overleaf?.history?.rangesSupportEnabled) {
       throw new OError('project does not have ranges support', { projectId })
@@ -148,6 +207,51 @@ const RestoreManager = {
       })
       .catch(() => null)
 
+    let reserved = 0
+    if (!options.skipQuotaCheck && StorageQuotaController.isEnabled()) {
+      const snapshotHash = !snapshotFile.isEditable()
+        ? snapshotFile.getHash()
+        : null
+      const hashAlreadyInProject =
+        Boolean(snapshotHash) &&
+        StorageQuota.collectFileHashes(project.rootFolder?.[0]).includes(
+          snapshotHash
+        )
+      const incomingBytes = hashAlreadyInProject
+        ? 0
+        : await snapshotFileBytes(historyId, snapshotFile, pathname)
+      let existingBytes = 0
+      if (
+        !hashAlreadyInProject &&
+        file?.type === 'file' &&
+        file.element?.hash &&
+        !isHashSharedInProject(project.rootFolder?.[0], file.element.hash)
+      ) {
+        const stats = await HistoryManager.promises.getBlobStats(historyId, [
+          file.element.hash,
+        ])
+        existingBytes = stats.totalBytes
+      } else if (
+        !hashAlreadyInProject &&
+        file?.type === 'doc' &&
+        file.element?._id
+      ) {
+        const doc = await DocstoreManager.promises.getDoc(
+          projectId,
+          file.element._id
+        )
+        existingBytes = docBytesFromLines(doc?.lines)
+      }
+      const delta = incomingBytes - existingBytes
+      if (delta > 0) {
+        if (await StorageQuotaController.projectWouldExceed(projectId, delta)) {
+          throw new Errors.StorageQuotaExceededError()
+        }
+        reserved = delta
+      }
+    }
+
+    try {
     let hadDeletedRootFile = false
     if (file) {
       if (file.type !== 'doc' && file.type !== 'file') {
@@ -333,6 +437,12 @@ const RestoreManager = {
       _id,
       type: 'doc',
     }
+    } catch (err) {
+      if (reserved > 0) {
+        await StorageQuotaController.releaseProjectUsage(projectId, reserved)
+      }
+      throw err
+    }
   },
 
   async _findOrCreateFolder(projectId, dirname, userId) {
@@ -389,44 +499,88 @@ const RestoreManager = {
     }
     const threadIds = await getCommentThreadIds(projectId)
 
-    const reverted = []
-    for (const pathname of pathsAtPastVersion) {
-      const res = await RestoreManager._revertSingleFile(
-        userId,
-        projectId,
-        version,
-        pathname,
-        threadIds,
-        snapshot,
-        { origin }
-      )
-      reverted.push({
-        id: res._id,
-        type: res.type,
-        path: pathname,
-      })
+    let reserved = 0
+    if (StorageQuotaController.isEnabled()) {
+      const historyId = project.overleaf.history.id
+      let incomingBytes = 0
+      const binaryHashes = new Set()
+      for (const pathname of pathsAtPastVersion) {
+        const snapshotFile = snapshot.getFile(pathname)
+        if (!snapshotFile) continue
+        if (snapshotFile.isEditable()) {
+          incomingBytes += await snapshotFileBytes(
+            historyId,
+            snapshotFile,
+            pathname
+          )
+        } else if (snapshotFile.getHash()) {
+          binaryHashes.add(snapshotFile.getHash())
+        } else {
+          incomingBytes += snapshotFile.getByteLength?.() || 0
+        }
+      }
+      if (binaryHashes.size > 0) {
+        const stats = await HistoryManager.promises.getBlobStats(
+          historyId,
+          Array.from(binaryHashes)
+        )
+        incomingBytes += stats.totalBytes
+      }
+      const currentBytes = await StorageQuota.getProjectBytes(projectId)
+      const delta = incomingBytes - currentBytes
+      if (delta > 0) {
+        if (await StorageQuotaController.projectWouldExceed(projectId, delta)) {
+          throw new Errors.StorageQuotaExceededError()
+        }
+        reserved = delta
+      }
     }
 
-    const entitiesAtLiveVersion =
-      await ProjectEntityHandler.promises.getAllEntities(projectId)
-
-    const trimLeadingSlash = path => path.replace(/^\//, '')
-
-    const pathsAtLiveVersion = entitiesAtLiveVersion.docs
-      .map(doc => doc.path)
-      .concat(entitiesAtLiveVersion.files.map(file => file.path))
-      .map(trimLeadingSlash)
-
-    // Delete files that were not present at the reverted version
-    for (const path of pathsAtLiveVersion) {
-      if (!pathsAtPastVersion.includes(path)) {
-        await EditorController.promises.deleteEntityWithPath(
+    const reverted = []
+    try {
+      for (const pathname of pathsAtPastVersion) {
+        const res = await RestoreManager._revertSingleFile(
+          userId,
           projectId,
-          path,
-          origin,
-          userId
+          version,
+          pathname,
+          threadIds,
+          snapshot,
+          { origin, skipQuotaCheck: true }
         )
+        reverted.push({
+          id: res._id,
+          type: res.type,
+          path: pathname,
+        })
       }
+
+      const entitiesAtLiveVersion =
+        await ProjectEntityHandler.promises.getAllEntities(projectId)
+
+      const trimLeadingSlash = path => path.replace(/^\//, '')
+
+      const pathsAtLiveVersion = entitiesAtLiveVersion.docs
+        .map(doc => doc.path)
+        .concat(entitiesAtLiveVersion.files.map(file => file.path))
+        .map(trimLeadingSlash)
+
+      // Delete files that were not present at the reverted version
+      for (const path of pathsAtLiveVersion) {
+        if (!pathsAtPastVersion.includes(path)) {
+          await EditorController.promises.deleteEntityWithPath(
+            projectId,
+            path,
+            origin,
+            userId
+          )
+        }
+      }
+    } catch (err) {
+      if (reserved > 0) {
+        await StorageQuotaController.releaseProjectUsage(projectId, reserved)
+      }
+      throw err
     }
 
     endTimer()

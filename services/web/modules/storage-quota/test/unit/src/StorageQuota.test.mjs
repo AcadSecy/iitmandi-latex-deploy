@@ -257,5 +257,111 @@ describe('StorageQuota', function () {
       await ctx.StorageQuota.addToUsage(USER_ID, 0)
       expect(ctx.rclient.eval.called).to.equal(false)
     })
+
+    it('rounds fractional bytes up to a positive integer and ignores invalid values', async function (ctx) {
+      await ctx.StorageQuota.addToUsage(USER_ID, 100.2)
+      expect(ctx.rclient.eval.firstCall.args[3]).to.equal(101)
+      ctx.rclient.eval.resetHistory()
+      await ctx.StorageQuota.addToUsage(USER_ID, Number.NaN)
+      await ctx.StorageQuota.addToUsage(USER_ID, -5)
+      expect(ctx.rclient.eval.called).to.equal(false)
+    })
+  })
+
+  describe('subtractFromUsage', function () {
+    it('subtracts from the cached figure only and clamps at zero', async function (ctx) {
+      await ctx.StorageQuota.subtractFromUsage(USER_ID, MB)
+      const [script, numberOfKeys, key, bytes] = ctx.rclient.eval.firstCall.args
+      expect(script).to.match(/EXISTS/)
+      expect(script).to.match(/next < 0/)
+      expect(numberOfKeys).to.equal(1)
+      expect(key).to.equal(`storage-usage:${USER_ID}`)
+      expect(bytes).to.equal(MB)
+    })
+
+    it('ignores empty, negative, or non-numeric amounts', async function (ctx) {
+      await ctx.StorageQuota.subtractFromUsage(USER_ID, 0)
+      await ctx.StorageQuota.subtractFromUsage(USER_ID, -10)
+      await ctx.StorageQuota.subtractFromUsage(USER_ID, Number.NaN)
+      expect(ctx.rclient.eval.called).to.equal(false)
+    })
+  })
+
+  describe('getUsage with corrupted cache value', function () {
+    it('recomputes when cached value is not a finite non-negative number', async function (ctx) {
+      for (const bad of ['NaN', '-100', 'Infinity', '-Infinity', '', '   ', '12abc']) {
+        ctx.rclient.get.resolves(bad)
+        expect(await ctx.StorageQuota.getUsage(USER_ID)).to.equal(32 * MB)
+      }
+      ctx.rclient.get.resolves('-0')
+      expect(Object.is(await ctx.StorageQuota.getUsage(USER_ID), 0)).to.equal(true)
+    })
+  })
+
+  describe('getUsage with history id 0', function () {
+    it('still counts files when the history id is 0', async function (ctx) {
+      ctx.projects[0].overleaf.history.id = 0
+      const usage = await ctx.StorageQuota.getUsage(USER_ID)
+      expect(ctx.HistoryManager.promises.getBlobStats.calledWith(0, ['aaa', 'bbb'])).to.equal(true)
+      expect(usage).to.equal(32 * MB)
+    })
+  })
+
+  describe('edge cases and randomized inputs', function () {
+    it('collects hashes from very deeply nested folders including empty and missing entries', function (ctx) {
+      let folder = { fileRefs: [{ hash: 'h0' }], folders: [] }
+      const root = folder
+      for (let i = 1; i <= 50; i++) {
+        const next = {
+          fileRefs: i % 2 === 0 ? [{ hash: `h${i}` }, {}] : [],
+          folders: [],
+        }
+        folder.folders.push(next)
+        folder = next
+      }
+      const hashes = ctx.StorageQuota.collectFileHashes(root)
+      expect(hashes.length).to.equal(26)
+      expect(hashes[0]).to.equal('h0')
+      expect(hashes[25]).to.equal('h50')
+      expect(ctx.StorageQuota.collectFileHashes(null)).to.deep.equal([])
+    })
+
+    it('handles randomized valid and malformed usage deltas safely', async function (ctx) {
+      let seed = 42
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0
+        return seed / 0x100000000
+      }
+      const badValues = [
+        0,
+        -0,
+        -1,
+        -999999,
+        Number.NaN,
+        Number.POSITIVE_INFINITY,
+        Number.NEGATIVE_INFINITY,
+        '',
+        'abc',
+        null,
+        undefined,
+        Number.MAX_SAFE_INTEGER + 1024,
+        1e30,
+      ]
+      for (const bad of badValues) {
+        await ctx.StorageQuota.addToUsage(USER_ID, bad)
+        await ctx.StorageQuota.subtractFromUsage(USER_ID, bad)
+      }
+      expect(ctx.rclient.eval.called).to.equal(false)
+
+      for (let i = 0; i < 40; i++) {
+        const raw = rand() * 100000 + 0.01
+        await ctx.StorageQuota.addToUsage(USER_ID, raw)
+        const arg = ctx.rclient.eval.lastCall.args[3]
+        expect(Number.isSafeInteger(arg) && arg >= Math.ceil(raw)).to.equal(true)
+        await ctx.StorageQuota.subtractFromUsage(USER_ID, raw)
+        const subArg = ctx.rclient.eval.lastCall.args[3]
+        expect(Number.isSafeInteger(subArg) && subArg === arg).to.equal(true)
+      }
+    })
   })
 })

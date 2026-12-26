@@ -856,14 +856,37 @@ describe('ProjectController', function () {
 
     it('should forward other errors to next', async function (ctx) {
       const err = new Error('boom')
+      ctx.req.releaseQuota = sinon.stub().resolves()
       ctx.ProjectDuplicator.promises.duplicate = sinon.stub().rejects(err)
       await new Promise(resolve => {
         const next = forwardedErr => {
           expect(forwardedErr).to.equal(err)
+          expect(ctx.req.releaseQuota.calledOnce).to.equal(true)
           resolve()
         }
         ctx.ProjectController.cloneProject(ctx.req, ctx.res, next)
       })
+    })
+
+    it('should release charged quota if request validation throws', async function (ctx) {
+      const { setReqValidationModeForTests } = await import(
+        '@overleaf/validation-tools/parseReq'
+      )
+      setReqValidationModeForTests('enforce')
+      try {
+        ctx.req.params.Project_id = 'not-an-object-id'
+        ctx.req.releaseQuota = sinon.stub().resolves()
+        await new Promise(resolve => {
+          const next = forwardedErr => {
+            expect(forwardedErr.name).to.equal('InvalidParamsError')
+            expect(ctx.req.releaseQuota.calledOnce).to.equal(true)
+            resolve()
+          }
+          ctx.ProjectController.cloneProject(ctx.req, ctx.res, next)
+        })
+      } finally {
+        setReqValidationModeForTests(undefined)
+      }
     })
   })
 

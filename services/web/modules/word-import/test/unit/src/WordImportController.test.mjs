@@ -39,13 +39,17 @@ describe('WordImportController', function () {
     })
     ctx.normalizeCompiler = vi.fn(compiler => compiler)
     ctx.refuseIfExceeds = vi.fn().mockResolvedValue(false)
+    ctx.releaseUsage = vi.fn().mockResolvedValue(undefined)
     const features = '../../../../../app/src/Features'
     vi.doMock('../../../app/src/WordImportClient.mjs', () => ({
       convertWordFile: ctx.convertWordFile,
       WordImportRefusedError: ctx.WordImportRefusedError,
     }))
     vi.doMock('../../../../storage-quota/app/src/StorageQuotaController.mjs', () => ({
-      default: { refuseIfExceeds: ctx.refuseIfExceeds },
+      default: {
+        refuseIfExceeds: ctx.refuseIfExceeds,
+        releaseUsage: ctx.releaseUsage,
+      },
     }))
     vi.doMock(`${features}/Authentication/SessionManager.mjs`, () => ({
       default: { getLoggedInUserId: () => ctx.userId },
@@ -68,6 +72,10 @@ describe('WordImportController', function () {
     const controller = createController(ctx.store)
     const app = express()
     app.use(express.json())
+    app.use((req, res, next) => {
+      req.i18n = { translate: key => key }
+      next()
+    })
     app.post(
       '/word-import',
       (req, res, next) => {
@@ -181,6 +189,26 @@ describe('WordImportController', function () {
     const url = `/word-import/${body.import.id}/project`
     ctx.createProject.mockRejectedValueOnce(new Error('no database'))
     expect((await ctx.post(url, { name: 'x' })).status).to.equal(500)
+    expect(ctx.releaseUsage).toHaveBeenCalledWith(USER, Buffer.byteLength('project'))
+    expect((await ctx.post(url, { name: 'x' })).status).to.equal(200)
+  })
+
+  it('releases the import and refunds usage when the extracted project exceeds quota', async function (ctx) {
+    const { StorageQuotaExceededError } = await import(
+      '../../../../../app/src/Features/Errors/Errors.js'
+    )
+    const { body } = await ctx.convert()
+    const url = `/word-import/${body.import.id}/project`
+    ctx.createProject.mockRejectedValueOnce(new StorageQuotaExceededError())
+    const result = await ctx.post(url, { name: 'x' })
+    expect(result).to.deep.equal({
+      status: 422,
+      body: { success: false, error: 'storage_quota_exceeded' },
+    })
+    expect(ctx.createProject.mock.calls[0][4]).to.deep.equal({
+      alreadyChargedBytes: Buffer.byteLength('project'),
+    })
+    expect(ctx.releaseUsage).toHaveBeenCalledWith(USER, Buffer.byteLength('project'))
     expect((await ctx.post(url, { name: 'x' })).status).to.equal(200)
   })
 

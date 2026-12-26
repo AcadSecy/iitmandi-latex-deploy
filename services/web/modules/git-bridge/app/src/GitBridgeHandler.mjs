@@ -13,6 +13,8 @@ import DocumentUpdaterHandler from '../../../../app/src/Features/DocumentUpdater
 import ProjectEntityHandler from '../../../../app/src/Features/Project/ProjectEntityHandler.mjs'
 import SafePath from '../../../../app/src/Features/Project/SafePath.mjs'
 import UpdateMerger from '../../../../app/src/Features/ThirdPartyDataStore/UpdateMerger.mjs'
+import { FileTooLargeError } from '../../../../app/src/Features/Errors/Errors.js'
+import { SizeLimitedStream } from '../../../../app/src/infrastructure/FileWriter.mjs'
 import StorageQuotaController from '../../../storage-quota/app/src/StorageQuotaController.mjs'
 
 const PROJECT_HISTORY = settings.apis.project_history.url
@@ -104,7 +106,20 @@ async function downloadFiles(update, folder) {
   for (const [index, { name, url }] of update.entries()) {
     if (!url) continue
     const fsPath = path.join(folder, String(index))
-    await pipeline(await fetchStream(url), fs.createWriteStream(fsPath))
+    const stream = await fetchStream(url)
+    const maxBytes =
+      Number.isFinite(settings.maxUploadSize) && settings.maxUploadSize > 0
+        ? settings.maxUploadSize
+        : 0
+    if (maxBytes > 0) {
+      await pipeline(
+        stream,
+        new SizeLimitedStream({ maxSizeBytes: maxBytes }),
+        fs.createWriteStream(fsPath)
+      )
+    } else {
+      await pipeline(stream, fs.createWriteStream(fsPath))
+    }
     const content = await fsPromises.readFile(fsPath)
     const text = decodeUtf8Text(content)
     const hashes = [gitHash(content)]
@@ -174,10 +189,23 @@ async function pushUpdate(projectId, update, postbackUrl, userId, baseVersion) {
     `${projectId}_${crypto.randomUUID()}_git-push`
   )
 
+  let reserved = 0
   try {
     await fsPromises.mkdir(downloadFolder, { recursive: true })
     const before = await getSnapshot(projectId, baseVersion)
-    const downloads = await downloadFiles(update, downloadFolder)
+    let downloads
+    try {
+      downloads = await downloadFiles(update, downloadFolder)
+    } catch (err) {
+      if (err instanceof FileTooLargeError) {
+        await postback(postbackUrl, {
+          code: 'invalidProject',
+          errors: ['One or more files exceed the maximum allowed file size.'],
+        })
+        return
+      }
+      throw err
+    }
 
     const added = addedBytes(downloads, before)
     if (
@@ -194,6 +222,7 @@ async function pushUpdate(projectId, update, postbackUrl, userId, baseVersion) {
       })
       return
     }
+    reserved = added
 
     await applyUpdate({
       projectId, update, userId, baseVersion, before, downloads
@@ -212,6 +241,9 @@ async function pushUpdate(projectId, update, postbackUrl, userId, baseVersion) {
     await postback(postbackUrl, { code: 'upToDate', latestVerId })
 
   } catch (err) {
+    if (reserved > 0) {
+      await StorageQuotaController.releaseProjectUsage(projectId, reserved)
+    }
     await postback(postbackUrl, { code: 'error' })
     throw err
   } finally {

@@ -471,4 +471,25 @@ describe('decodeEncodedUpload', function () {
     expect(next.mock.calls[0][0]).toBeInstanceOf(Error)
     expect(fs.readdirSync(uploadDir)).toEqual([])
   })
+
+  it('releases charged quota before forwarding an error in multerErrorHandler', async function () {
+    const { multerErrorHandler } = await import(modulePath)
+    const err = new Error('validation failed')
+    let released = false
+    const req = {
+      releaseQuota: vi.fn(async () => {
+        await Promise.resolve()
+        released = true
+      }),
+    }
+    const res = makeRes()
+    await new Promise(resolve => {
+      multerErrorHandler(err, req, res, forwarded => {
+        expect(released).toBe(true)
+        expect(forwarded).toBe(err)
+        resolve()
+      })
+    })
+    expect(req.releaseQuota).toHaveBeenCalledOnce()
+  })
 })

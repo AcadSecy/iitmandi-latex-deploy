@@ -160,6 +160,58 @@ describe('TemplatesController', function () {
       })
     })
 
+    describe('when storage quota is exceeded', function () {
+      it('renders a 422 page for HTML form posts', async function (ctx) {
+        const Errors = (
+          await import('../../../../app/src/Features/Errors/Errors.js')
+        ).default
+        ctx.req.body.templateId = '507f191e810c19729de860ea'
+        ctx.req.i18n = { translate: key => `t:${key}` }
+        ctx.req.accepts = () => 'html'
+        ctx.res.status = sinon.stub().returns(ctx.res)
+        ctx.TemplatesManager.promises.createProjectFromV1Template.rejects(
+          new Errors.StorageQuotaExceededError()
+        )
+        await ctx.TemplatesController.createProjectFromV1Template(
+          ctx.req,
+          ctx.res,
+          ctx.next
+        )
+        expect(ctx.res.status.calledOnceWithExactly(422)).to.equal(true)
+        expect(ctx.res.render.calledOnce).to.equal(true)
+        expect(ctx.res.render.firstCall.args[1]).to.deep.equal({
+          title: 't:storage',
+          message: 't:storage_quota_exceeded',
+        })
+      })
+
+      it('returns 422 JSON when the client accepts JSON', async function (ctx) {
+        const Errors = (
+          await import('../../../../app/src/Features/Errors/Errors.js')
+        ).default
+        ctx.req.body.templateId = '507f191e810c19729de860ea'
+        ctx.req.i18n = { translate: key => `t:${key}` }
+        ctx.req.accepts = () => 'json'
+        ctx.res.status = sinon.stub().returns(ctx.res)
+        ctx.res.json = sinon.stub().returns(ctx.res)
+        ctx.TemplatesManager.promises.createProjectFromV1Template.rejects(
+          new Errors.StorageQuotaExceededError()
+        )
+        await ctx.TemplatesController.createProjectFromV1Template(
+          ctx.req,
+          ctx.res,
+          ctx.next
+        )
+        expect(ctx.res.status.calledOnceWithExactly(422)).to.equal(true)
+        expect(
+          ctx.res.json.calledOnceWithExactly({
+            success: false,
+            error: 't:storage_quota_exceeded',
+          })
+        ).to.equal(true)
+      })
+    })
+
     describe('on error', function () {
       beforeEach(function (ctx) {
         ctx.TemplatesManager.promises.createProjectFromV1Template.rejects(

@@ -580,6 +580,7 @@ export function createFinalizeChunkedUpload(options = {}) {
     let assembledPath
 
     const fail = async (status, body) => {
+      await req.releaseQuota?.()
       await Promise.all([safeUnlink(assembledPath), safeUnlink(placeholderPath)])
       assembledPath = undefined
       placeholderPath = undefined
@@ -728,6 +729,7 @@ export function createFinalizeChunkedUpload(options = {}) {
 
       return next()
     } catch (err) {
+      await req.releaseQuota?.()
       await Promise.all([safeUnlink(assembledPath), safeUnlink(placeholderPath)])
       return next(err)
     }

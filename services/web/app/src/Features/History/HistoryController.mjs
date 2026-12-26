@@ -311,6 +311,15 @@ const restoreFileFromV2FallbackSchema = z.object({
   }),
 })
 
+function sendIfQuotaExceeded(err, req, res) {
+  if (!(err instanceof Errors.StorageQuotaExceededError)) return false
+  res.status(422).json({
+    success: false,
+    error: req.i18n.translate('storage_quota_exceeded'),
+  })
+  return true
+}
+
 /**
  * @param {Request} req
  * @param {Response} res
@@ -324,12 +333,18 @@ async function restoreFileFromV2(req, res, next) {
   const { version, pathname } = body
   const userId = SessionManager.getLoggedInUserId(req.session)
 
-  const entity = await RestoreManager.promises.restoreFileFromV2(
-    userId,
-    projectId,
-    version,
-    pathname
-  )
+  let entity
+  try {
+    entity = await RestoreManager.promises.restoreFileFromV2(
+      userId,
+      projectId,
+      version,
+      pathname
+    )
+  } catch (err) {
+    if (sendIfQuotaExceeded(err, req, res)) return
+    throw err
+  }
 
   ProjectAuditLogHandler.addEntryIfManagedInBackground(
     projectId,
@@ -385,13 +400,19 @@ async function revertFile(req, res, next) {
   const { version, pathname } = body
   const userId = SessionManager.getLoggedInUserId(req.session)
 
-  const entity = await RestoreManager.promises.revertFile(
-    userId,
-    projectId,
-    version,
-    pathname,
-    {}
-  )
+  let entity
+  try {
+    entity = await RestoreManager.promises.revertFile(
+      userId,
+      projectId,
+      version,
+      pathname,
+      {}
+    )
+  } catch (err) {
+    if (sendIfQuotaExceeded(err, req, res)) return
+    throw err
+  }
 
   ProjectAuditLogHandler.addEntryIfManagedInBackground(
     projectId,
@@ -445,11 +466,17 @@ async function revertProject(req, res, next) {
   const { version } = body
   const userId = SessionManager.getLoggedInUserId(req.session)
 
-  const reverted = await RestoreManager.promises.revertProject(
-    userId,
-    projectId,
-    version
-  )
+  let reverted
+  try {
+    reverted = await RestoreManager.promises.revertProject(
+      userId,
+      projectId,
+      version
+    )
+  } catch (err) {
+    if (sendIfQuotaExceeded(err, req, res)) return
+    throw err
+  }
 
   ProjectAuditLogHandler.addEntryIfManagedInBackground(
     projectId,

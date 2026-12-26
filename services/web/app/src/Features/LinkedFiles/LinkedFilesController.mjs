@@ -20,6 +20,7 @@ import LinkedFilesErrors from './LinkedFilesErrors.mjs'
 import {
   OutputFileFetchFailedError,
   FileTooLargeError,
+  StorageQuotaExceededError,
   TooManyFilesError,
 } from '../Errors/Errors.js'
 import Modules from '../../infrastructure/Modules.mjs'
@@ -467,6 +468,10 @@ export default LinkedFilesController = {
     } else if (error instanceof FileTooLargeError) {
       res.status(422)
       plainTextResponse(res, 'File too large')
+    } else if (error instanceof StorageQuotaExceededError) {
+      res.status(400).json({
+        message: res.locals.translate('storage_quota_exceeded'),
+      })
     } else {
       next(error)
     }

@@ -63,6 +63,12 @@ export function multerErrorHandler(err, req, res, next) {
       }
     })
   }
+  if (typeof req.releaseQuota === 'function') {
+    Promise.resolve(req.releaseQuota())
+      .catch(() => {})
+      .finally(() => next(err))
+    return
+  }
   next(err)
 }
 

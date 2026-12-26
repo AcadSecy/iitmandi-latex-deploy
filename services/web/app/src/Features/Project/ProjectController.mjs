@@ -394,23 +394,25 @@ const _ProjectController = {
   async cloneProject(req, res, next) {
     res.setTimeout(5 * 60 * 1000) // allow extra time for the copy to complete
     metrics.inc('cloned-project')
-    const { params, body } = parseReq(req, cloneProjectSchema, {
-      logOnly: true,
-    })
-    const projectId = params.Project_id
-    let { projectName, isDebugCopy, cloneHistory, cloneRanges, tags } = body
-    const currentUser = SessionManager.getSessionUser(req.session)
-    if (!hasAdminAccess(currentUser)) {
-      isDebugCopy = false
-      cloneHistory = false
-      cloneRanges = false
-    }
-    logger.debug({ projectId, projectName, isDebugCopy }, 'cloning project')
-    if (!SessionManager.isUserLoggedIn(req.session)) {
-      return res.json({ redir: '/register' })
-    }
-    const { first_name: firstName, last_name: lastName, email } = currentUser
+    let projectId
+    let currentUser
     try {
+      const { params, body } = parseReq(req, cloneProjectSchema, {
+        logOnly: true,
+      })
+      projectId = params.Project_id
+      let { projectName, isDebugCopy, cloneHistory, cloneRanges, tags } = body
+      currentUser = SessionManager.getSessionUser(req.session)
+      if (!hasAdminAccess(currentUser)) {
+        isDebugCopy = false
+        cloneHistory = false
+        cloneRanges = false
+      }
+      logger.debug({ projectId, projectName, isDebugCopy }, 'cloning project')
+      if (!SessionManager.isUserLoggedIn(req.session)) {
+        return res.json({ redir: '/register' })
+      }
+      const { first_name: firstName, last_name: lastName, email } = currentUser
       const project = await ProjectDuplicator.promises.duplicate(
         currentUser,
         projectId,
@@ -437,9 +439,10 @@ const _ProjectController = {
         },
       })
     } catch (err) {
+      await req.releaseQuota?.()
       OError.tag(err, 'error cloning project', {
         projectId,
-        userId: currentUser._id,
+        userId: currentUser?._id,
       })
       const { path, size } = OError.getFullInfo(err)
       if (err instanceof FileTooLargeError && path) {

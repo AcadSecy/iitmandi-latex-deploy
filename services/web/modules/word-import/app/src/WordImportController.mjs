@@ -73,12 +73,14 @@ export function createController(store) {
       return res.status(404).json({ error: 'not-found' })
     }
     let project
+    let charged = 0
     try {
       const { size } = await fs.stat(taken.archive)
       if (await StorageQuotaController.refuseIfExceeds(req, res, userId, size)) {
         await store.release(userId, importId)
         return
       }
+      charged = size
       const compiler = ProjectOptionsHandler.promises.normalizeCompiler(
         taken.details.engine
       )
@@ -87,10 +89,20 @@ export function createController(store) {
           userId,
           body.name,
           taken.archive,
-          { compiler }
+          { compiler },
+          { alreadyChargedBytes: charged }
         ))
     } catch (err) {
+      if (charged > 0) {
+        await StorageQuotaController.releaseUsage(userId, charged)
+      }
       await store.release(userId, importId)
+      if (err?.name === 'StorageQuotaExceededError') {
+        return res.status(422).json({
+          success: false,
+          error: req.i18n.translate('storage_quota_exceeded'),
+        })
+      }
       throw err
     }
     await store

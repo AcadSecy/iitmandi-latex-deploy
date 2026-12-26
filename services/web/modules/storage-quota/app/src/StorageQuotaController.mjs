@@ -2,7 +2,11 @@ import logger from '@overleaf/logger'
 import { expressify } from '@overleaf/promise-utils'
 import SessionManager from '../../../../app/src/Features/Authentication/SessionManager.mjs'
 import ProjectGetter from '../../../../app/src/Features/Project/ProjectGetter.mjs'
-import { UPLOAD_CHUNK_FINALIZE_HEADER } from '../../../../shared/upload-bypass.mjs'
+import {
+  UPLOAD_CHUNK_FINALIZE_HEADER,
+  UPLOAD_ENCODING_BASE64,
+  UPLOAD_ENCODING_HEADER,
+} from '../../../../shared/upload-bypass.mjs'
 import StorageQuota from './StorageQuota.mjs'
 
 function isExceeded({ usedBytes, limitBytes }, incomingBytes) {
@@ -32,7 +36,7 @@ async function wouldExceed(userId, incomingBytes) {
         incomingBytes
       )
     }
-    if (!exceeded) {
+    if (!exceeded && incomingBytes > 0) {
       await StorageQuota.addToUsage(userId, incomingBytes)
     }
     return exceeded
@@ -44,18 +48,85 @@ async function wouldExceed(userId, incomingBytes) {
 
 // Close to the size of an upload, available before the body is read
 function contentLength(req) {
-  return Number(req.headers['content-length']) || 0
+  const raw = req.headers['content-length']
+  if (typeof raw !== 'string') return 0
+  const trimmed = raw.trim()
+  if (!/^\d+$/.test(trimmed)) return 0
+  const value = Number(trimmed)
+  return Number.isSafeInteger(value) && value > 0 ? value : 0
 }
 
-// A large upload arrives in parts, and this request only puts them together.
-// Its size is known once that is done, so finalizeChunkedUpload calls
-// `refuseUploadOf` with it; until then, refuse only a user at the limit.
-async function uploadWouldExceed(req, userId, answer) {
-  if (req.headers[UPLOAD_CHUNK_FINALIZE_HEADER.toLowerCase()] === undefined) {
-    return await wouldExceed(userId, contentLength(req))
+function isBase64EncodedUpload(req) {
+  const raw = req.headers[UPLOAD_ENCODING_HEADER.toLowerCase()]
+  return typeof raw === 'string' && raw.trim().toLowerCase() === UPLOAD_ENCODING_BASE64
+}
+
+function isDeferredUpload(req) {
+  return (
+    req.headers[UPLOAD_CHUNK_FINALIZE_HEADER.toLowerCase()] !== undefined ||
+    isBase64EncodedUpload(req) ||
+    req.headers['transfer-encoding'] !== undefined ||
+    contentLength(req) <= 0
+  )
+}
+
+function attachRelease(req, userId, initialBytes) {
+  let charged = initialBytes
+  req.quotaChargedBytes = initialBytes
+  req.releaseQuota = async () => {
+    const bytes = charged
+    charged = 0
+    req.quotaChargedBytes = 0
+    if (bytes > 0) await releaseUsage(userId, bytes)
   }
-  req.refuseUploadOf = async bytes =>
-    (await wouldExceed(userId, bytes)) ? answer : null
+  return bytes => {
+    charged = bytes
+    req.quotaChargedBytes = bytes
+  }
+}
+
+async function releaseUsage(userId, bytes) {
+  if (!StorageQuota.enabled() || !userId || !(bytes > 0)) return
+  try {
+    await StorageQuota.subtractFromUsage(userId, bytes)
+  } catch (err) {
+    logger.warn({ err, userId, bytes }, 'could not release storage quota usage')
+  }
+}
+
+async function releaseProjectUsage(projectId, bytes) {
+  if (!StorageQuota.enabled() || !projectId || !(bytes > 0)) return
+  try {
+    const ownerId = await getOwnerId(projectId)
+    if (ownerId) await releaseUsage(ownerId, bytes)
+  } catch (err) {
+    logger.warn(
+      { err, projectId, bytes },
+      'could not release project storage quota usage'
+    )
+  }
+}
+
+// A large upload arrives in parts, a base64 upload is larger on the wire than
+// the file itself, and a chunked transfer has no Content-Length. Check the
+// exact size once the file is decoded or assembled; until then, refuse only a
+// user already at the limit.
+async function uploadWouldExceed(req, userId, answer) {
+  if (!isDeferredUpload(req)) {
+    const bytes = contentLength(req)
+    const exceeded = await wouldExceed(userId, bytes)
+    if (!exceeded) attachRelease(req, userId, bytes)
+    return exceeded
+  }
+  const setCharged = attachRelease(req, userId, 0)
+  let checked = false
+  req.refuseUploadOf = async bytes => {
+    if (checked) return null
+    checked = true
+    if (await wouldExceed(userId, bytes)) return answer
+    setCharged(bytes)
+    return null
+  }
   return await wouldExceed(userId, 0)
 }
 
@@ -120,7 +191,10 @@ async function checkClone(req, res, next) {
     logger.err({ err }, 'could not size project for storage quota')
     return next()
   }
-  if (!(await wouldExceed(userId, projectBytes))) return next()
+  if (!(await wouldExceed(userId, projectBytes))) {
+    attachRelease(req, userId, projectBytes)
+    return next()
+  }
   // The clone dialog shows the message of a 400 response
   res.status(400).json({ message: quotaExceededText(req) })
 }
@@ -158,6 +232,10 @@ async function getUserProjectSizes(req, res) {
 }
 
 export default {
+  isEnabled: () => StorageQuota.enabled(),
+  wouldExceed,
+  releaseUsage,
+  releaseProjectUsage,
   checkFileUpload: expressify(checkFileUpload),
   checkProjectUpload: expressify(checkProjectUpload),
   refuseIfExceeds,

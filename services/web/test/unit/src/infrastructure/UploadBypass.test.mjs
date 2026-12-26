@@ -788,5 +788,42 @@ describe('UploadBypass', function () {
       expect(res.body.error).toBe('invalid_chunk_size')
       expect(fs.existsSync(huge.path)).toBe(false)
     })
+
+    it('releases charged quota when chunk assembly fails after refuseUploadOf accepted the size', async function () {
+      const uploadId = crypto.randomUUID()
+      await UploadBypass.receiveUploadChunk(
+        makeReq({
+          headers: {
+            [UPLOAD_CHUNK_ID_HEADER]: uploadId,
+            [UPLOAD_CHUNK_INDEX_HEADER]: '0',
+            [UPLOAD_CHUNK_TOTAL_HEADER]: '1',
+          },
+          file: makeTempFile(Buffer.alloc(100, 0x61)),
+        }),
+        makeRes(),
+        vi.fn()
+      )
+      const placeholder = makeTempFile('x')
+      const req = makeReq({
+        headers: {
+          [UPLOAD_CHUNK_FINALIZE_HEADER]: uploadId,
+          [UPLOAD_CHUNK_TOTAL_HEADER]: '1',
+        },
+        file: placeholder,
+      })
+      req.refuseUploadOf = vi.fn().mockResolvedValue(null)
+      req.releaseQuota = vi.fn().mockResolvedValue(undefined)
+      const fsPromises = await import('node:fs/promises')
+      vi.spyOn(fsPromises.default, 'stat').mockResolvedValueOnce({ size: 50 })
+      const res = makeRes()
+      const next = vi.fn()
+      await UploadBypass.finalizeChunkedUpload(req, res, next)
+
+      expect(req.refuseUploadOf).toHaveBeenCalledExactlyOnceWith(100)
+      expect(req.releaseQuota).toHaveBeenCalledOnce()
+      expect(res.statusCode).toBe(500)
+      expect(res.body.error).toBe('upload_assembly_failed')
+      expect(next).not.toHaveBeenCalled()
+    })
   })
 })

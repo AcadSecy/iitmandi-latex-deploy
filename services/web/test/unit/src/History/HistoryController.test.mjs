@@ -601,6 +601,26 @@ describe('HistoryController', function () {
       ctx.next.firstCall.args[0].should.be.an.instanceof(Error)
       ctx.RestoreManager.promises.revertProject.should.not.have.been.called
     })
+
+    it('returns 422 when restoring exceeds storage quota', async function (ctx) {
+      ctx.res.status = sinon.stub().returns(ctx.res)
+      ctx.req = {
+        params: { project_id: ctx.project_id },
+        body: { version: 42 },
+        session: {},
+        ip: '1.2.3.4',
+        i18n: { translate: key => `t:${key}` },
+      }
+      ctx.RestoreManager.promises.revertProject.rejects(
+        new Errors.StorageQuotaExceededError()
+      )
+      await ctx.HistoryController.revertProject(ctx.req, ctx.res, ctx.next)
+      expect(ctx.res.status.calledWith(422)).to.equal(true)
+      expect(ctx.res.json.firstCall.args[0]).to.deep.equal({
+        success: false,
+        error: 't:storage_quota_exceeded',
+      })
+    })
   })
 
   describe('getLabels', function () {
