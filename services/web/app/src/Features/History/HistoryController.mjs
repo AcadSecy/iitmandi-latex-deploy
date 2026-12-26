@@ -610,9 +610,11 @@ async function _enrichLabels(labels) {
   uniqueUsers.delete('')
 
   if (!uniqueUsers.size) {
-    labels.forEach(/** @param {any} label */ label => {
-      label.user_display_name = _displayNameForUser(null)
-    })
+    labels.forEach(
+      /** @param {any} label */ label => {
+        label.user_display_name = _displayNameForUser(null)
+      }
+    )
     return labels
   }
 
@@ -649,8 +651,7 @@ function _displayNameForUser(user) {
     .join(' ')
     .trim()
   if (name === '') {
-    name =
-      typeof user.email === 'string' ? user.email.split('@')[0].trim() : ''
+    name = typeof user.email === 'string' ? user.email.split('@')[0].trim() : ''
   }
   if (!name) {
     return '?'

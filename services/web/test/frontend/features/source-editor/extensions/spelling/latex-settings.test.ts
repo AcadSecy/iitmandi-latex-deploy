@@ -70,11 +70,19 @@ describe('latex-settings', function () {
 
     it('keeps prose optional arguments on captions and theorem environments while treating key=value options as settings', function () {
       const caption = String.raw`\caption[A=B short title]{Full}`
-      const capOpt = nodeContaining(caption, '[A=B short title]', 'OptionalArgument')
+      const capOpt = nodeContaining(
+        caption,
+        '[A=B short title]',
+        'OptionalArgument'
+      )
       expect(isSettingsArgument(capOpt.state, capOpt.node)).to.equal(false)
 
       const thm = String.raw`\begin{theorem}[Note: x=1 holds]`
-      const thmOpt = nodeContaining(thm, '[Note: x=1 holds]', 'OptionalArgument')
+      const thmOpt = nodeContaining(
+        thm,
+        '[Note: x=1 holds]',
+        'OptionalArgument'
+      )
       expect(isSettingsArgument(thmOpt.state, thmOpt.node)).to.equal(false)
 
       const img = String.raw`\includegraphics[width=0.5\textwidth]{fig.png}`
@@ -86,7 +94,11 @@ describe('latex-settings', function () {
       expect(isSettingsArgument(imgOpt.state, imgOpt.node)).to.equal(true)
 
       const plainOpt = String.raw`\foo[plain note]{bar}`
-      const plainNode = nodeContaining(plainOpt, '[plain note]', 'OptionalArgument')
+      const plainNode = nodeContaining(
+        plainOpt,
+        '[plain note]',
+        'OptionalArgument'
+      )
       expect(isSettingsArgument(plainNode.state, plainNode.node)).to.equal(
         false
       )
@@ -124,9 +136,9 @@ describe('latex-settings', function () {
       ).to.deep.equal(['My Thesis'])
 
       const customHit = nodeContaining(braced, 'NotProse', 'Normal')
-      expect(findProseInSettings(customHit.state, customHit.node)).to.deep.equal(
-        []
-      )
+      expect(
+        findProseInSettings(customHit.state, customHit.node)
+      ).to.deep.equal([])
 
       const unbraced = String.raw`\begin{tcolorbox}[title=Hello \emph{world}, colback=red]`
       const emphHit = nodeContaining(unbraced, 'world', 'Normal')

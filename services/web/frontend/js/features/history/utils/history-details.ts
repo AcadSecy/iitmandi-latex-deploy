@@ -8,8 +8,7 @@ export const formatUserName = (user: User) => {
     .join(' ')
     .trim()
   if (name === '') {
-    name =
-      typeof user.email === 'string' ? user.email.split('@')[0].trim() : ''
+    name = typeof user.email === 'string' ? user.email.split('@')[0].trim() : ''
   }
   if (name == null || name === '') {
     return '?'

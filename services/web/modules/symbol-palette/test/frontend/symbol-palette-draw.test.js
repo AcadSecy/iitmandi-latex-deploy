@@ -1,6 +1,12 @@
 import { expect } from 'chai'
 import sinon from 'sinon'
-import { createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import path from 'node:path'
 import preprocessing from '../../frontend/recognition/assets/preprocessing.json'
 import { rasterizeStrokes } from '../../frontend/recognition/preprocess'
@@ -198,7 +204,9 @@ describe('symbol palette draw', function () {
     pointer(canvas, 'move', 1, [40, 40], 'touch')
     pointer(canvas, 'cancel', 1, [40, 40], 'touch')
     expect(recognize).not.to.have.been.called
-    expect(screen.getByRole('button', { name: /clear/i }).disabled).to.equal(true)
+    expect(screen.getByRole('button', { name: /clear/i }).disabled).to.equal(
+      true
+    )
   })
 
   it('drops duplicate consecutive points from coalesced moves', async function () {

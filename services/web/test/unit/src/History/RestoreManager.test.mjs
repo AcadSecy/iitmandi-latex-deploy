@@ -2104,17 +2104,15 @@ describe('RestoreManager', function () {
       ctx.ProjectEntityHandler.promises.getAllEntities = sinon
         .stub()
         .resolves({ docs: [], files: [] })
-      ctx.HistoryManager.promises.getContentAtVersion = sinon
-        .stub()
-        .resolves({
-          files: {
-            'main.tex': {
-              hash: 'abcdef1234567890abcdef1234567890abcdef12',
-              stringLength: 10,
-            },
+      ctx.HistoryManager.promises.getContentAtVersion = sinon.stub().resolves({
+        files: {
+          'main.tex': {
+            hash: 'abcdef1234567890abcdef1234567890abcdef12',
+            stringLength: 10,
           },
-          timestamp: new Date().toISOString(),
-        })
+        },
+        timestamp: new Date().toISOString(),
+      })
       let active = 0
       let maxActive = 0
       ctx.RestoreManager.promises._revertSingleFile = sinon
@@ -2150,17 +2148,15 @@ describe('RestoreManager', function () {
       ctx.ProjectEntityHandler.promises.getAllEntities = sinon
         .stub()
         .resolves({ docs: [], files: [] })
-      ctx.HistoryManager.promises.getContentAtVersion = sinon
-        .stub()
-        .resolves({
-          files: {
-            'main.tex': {
-              hash: 'abcdef1234567890abcdef1234567890abcdef12',
-              stringLength: 10,
-            },
+      ctx.HistoryManager.promises.getContentAtVersion = sinon.stub().resolves({
+        files: {
+          'main.tex': {
+            hash: 'abcdef1234567890abcdef1234567890abcdef12',
+            stringLength: 10,
           },
-          timestamp: new Date().toISOString(),
-        })
+        },
+        timestamp: new Date().toISOString(),
+      })
       let active = 0
       let maxActive = 0
       ctx.RestoreManager.promises._revertSingleFile = sinon
@@ -2202,17 +2198,15 @@ describe('RestoreManager', function () {
       ctx.ProjectEntityHandler.promises.getAllEntities = sinon
         .stub()
         .resolves({ docs: [], files: [] })
-      ctx.HistoryManager.promises.getContentAtVersion = sinon
-        .stub()
-        .resolves({
-          files: {
-            'main.tex': {
-              hash: 'abcdef1234567890abcdef1234567890abcdef12',
-              stringLength: 10,
-            },
+      ctx.HistoryManager.promises.getContentAtVersion = sinon.stub().resolves({
+        files: {
+          'main.tex': {
+            hash: 'abcdef1234567890abcdef1234567890abcdef12',
+            stringLength: 10,
           },
-          timestamp: new Date().toISOString(),
-        })
+        },
+        timestamp: new Date().toISOString(),
+      })
       let active = 0
       let maxActive = 0
       ctx.RestoreManager.promises._revertSingleFile = sinon
@@ -2240,17 +2234,15 @@ describe('RestoreManager', function () {
       ctx.ProjectEntityHandler.promises.getAllEntities = sinon
         .stub()
         .resolves({ docs: [], files: [] })
-      ctx.HistoryManager.promises.getContentAtVersion = sinon
-        .stub()
-        .resolves({
-          files: {
-            'main.tex': {
-              hash: 'abcdef1234567890abcdef1234567890abcdef12',
-              stringLength: 10,
-            },
+      ctx.HistoryManager.promises.getContentAtVersion = sinon.stub().resolves({
+        files: {
+          'main.tex': {
+            hash: 'abcdef1234567890abcdef1234567890abcdef12',
+            stringLength: 10,
           },
-          timestamp: new Date().toISOString(),
-        })
+        },
+        timestamp: new Date().toISOString(),
+      })
       ctx.RestoreManager.promises._writeFileVersionToDisk = sinon
         .stub()
         .resolves('/tmp/mock-file')
@@ -2309,12 +2301,10 @@ describe('RestoreManager', function () {
       ctx.ProjectEntityHandler.promises.getAllEntities = sinon
         .stub()
         .resolves({ docs: [], files: [] })
-      ctx.HistoryManager.promises.getContentAtVersion = sinon
-        .stub()
-        .resolves({
-          files,
-          timestamp: new Date().toISOString(),
-        })
+      ctx.HistoryManager.promises.getContentAtVersion = sinon.stub().resolves({
+        files,
+        timestamp: new Date().toISOString(),
+      })
       let active = 0
       let maxActive = 0
       let projectCount = 0

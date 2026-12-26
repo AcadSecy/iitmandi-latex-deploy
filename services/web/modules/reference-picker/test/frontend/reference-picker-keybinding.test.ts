@@ -66,7 +66,9 @@ describe('reference-picker-keybinding', function () {
   it('refuses stale modal insertion when a collaborator deletes a brace, edits the replaced key, or empties the cite', function () {
     // 1. Collaborator deletes the closing brace
     const doc1 = '\\cite{smith2020}'
-    const view1 = track(makeView(doc1, doc1.indexOf('smith'), doc1.indexOf('}')))
+    const view1 = track(
+      makeView(doc1, doc1.indexOf('smith'), doc1.indexOf('}'))
+    )
     openPickerIfInCite(view1)
     const insert1 = opened.pop()!.detail.insert
     view1.dispatch({
@@ -80,11 +82,17 @@ describe('reference-picker-keybinding', function () {
 
     // 2. Collaborator edits the selected key being replaced
     const doc2 = '\\cite{smith2020, jones2021}'
-    const view2 = track(makeView(doc2, doc2.indexOf('smith'), doc2.indexOf(',')))
+    const view2 = track(
+      makeView(doc2, doc2.indexOf('smith'), doc2.indexOf(','))
+    )
     openPickerIfInCite(view2)
     const insert2 = opened.pop()!.detail.insert
     view2.dispatch({
-      changes: { from: doc2.indexOf('2020'), to: doc2.indexOf(','), insert: '2024' },
+      changes: {
+        from: doc2.indexOf('2020'),
+        to: doc2.indexOf(','),
+        insert: '2024',
+      },
       annotations: Transaction.remote.of(true),
     })
     insert2((target: any) =>

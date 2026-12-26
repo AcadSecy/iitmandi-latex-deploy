@@ -3,7 +3,8 @@ import { maskUnprinted } from '@/features/word-count-modal/utils/mask-unprinted'
 
 describe('mask-unprinted', function () {
   it('blanks unprinted command arguments while preserving offsets and newlines', function () {
-    const src = 'Before \\vspace*{2cm}\n\\definecolor{myred}{RGB}{255,0,0} After'
+    const src =
+      'Before \\vspace*{2cm}\n\\definecolor{myred}{RGB}{255,0,0} After'
     const masked = maskUnprinted(src)
     expect(masked.length).to.equal(src.length)
     expect(masked).to.equal(
@@ -68,7 +69,8 @@ describe('mask-unprinted', function () {
   })
 
   it('does not treat a word right after a \\\\ line break as a command', function () {
-    const src = 'Line one\\\\vspace{1cm}\nLine two\\\\color{red}\nLine three\\\\iffalse foo \\fi bar'
+    const src =
+      'Line one\\\\vspace{1cm}\nLine two\\\\color{red}\nLine three\\\\iffalse foo \\fi bar'
     const masked = maskUnprinted(src)
     expect(masked).to.equal(src)
   })
@@ -133,9 +135,9 @@ describe('mask-unprinted', function () {
         .replace(/\s+/g, ' ')
         .trim()
     ).to.equal('नमस्ते\\\\vspace{1cm} दुनिया {भारत}')
-    expect(
-      maskUnprinted('a\\\\%\\vspace{1cm}\n\\color{red}b').trim()
-    ).to.equal('a\\\\%\\vspace{1cm}\n           b')
+    expect(maskUnprinted('a\\\\%\\vspace{1cm}\n\\color{red}b').trim()).to.equal(
+      'a\\\\%\\vspace{1cm}\n           b'
+    )
     expect(
       maskUnprinted('a\\\\\\vspace{1cm}b').replace(/\s+/g, ' ').trim()
     ).to.equal('a\\\\ b')

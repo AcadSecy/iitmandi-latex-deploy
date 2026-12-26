@@ -127,7 +127,9 @@ describe('upload-pasted-image', function () {
   })
 
   it('enforces maxUploadSize in checkUploadSize', function () {
-    expect(() => checkUploadSize(new Blob([new Uint8Array(100)]))).to.not.throw()
+    expect(() =>
+      checkUploadSize(new Blob([new Uint8Array(100)]))
+    ).to.not.throw()
     expect(() => checkUploadSize(new Blob([new Uint8Array(101)]))).to.throw(
       PasteImageError,
       'upload-too-large'

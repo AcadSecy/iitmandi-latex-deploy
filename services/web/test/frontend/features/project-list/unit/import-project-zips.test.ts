@@ -16,9 +16,8 @@ async function makeArchive(entries: { name: string; content: Buffer }[]) {
   const bytes = await buildZip(entries)
   const blob = new Blob([bytes], { type: 'application/zip' })
   // Parse the zip central directory offset using project-zips's reader
-  const { readProjectZips } = await import(
-    '@/features/project-list/util/project-zips'
-  )
+  const { readProjectZips } =
+    await import('@/features/project-list/util/project-zips')
   const zips = (await readProjectZips(blob))!
   return { blob, zips }
 }

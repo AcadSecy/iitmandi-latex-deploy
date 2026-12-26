@@ -61,9 +61,9 @@ describe('log-text-utils', function () {
       expect(
         isTexDistroFile('/usr/local/texlive/2025/texmf-dist/tex/latex/base.sty')
       ).to.equal(true)
-      expect(
-        isTexDistroFile('texmf-local\\tex\\latex\\custom.CLS')
-      ).to.equal(true)
+      expect(isTexDistroFile('texmf-local\\tex\\latex\\custom.CLS')).to.equal(
+        true
+      )
       expect(isTexDistroFile('./chapters/intro.tex')).to.equal(false)
       expect(
         isTexDistroFile('/usr/share/texlive/texmf-dist/fonts/cmr10.tfm')
@@ -95,16 +95,18 @@ describe('log-text-utils', function () {
   describe('splitFilePath', function () {
     it('handles spaces, bracketed filenames, and rejects non-paths', function () {
       expect(splitFilePath('not a path')).to.deep.equal([null, 'not a path'])
-      expect(
-        splitFilePath('./chapters/chapter (copy).tex [1]')
-      ).to.deep.equal(['./chapters/chapter (copy).tex', ' [1]'])
+      expect(splitFilePath('./chapters/chapter (copy).tex [1]')).to.deep.equal([
+        './chapters/chapter (copy).tex',
+        ' [1]',
+      ])
       expect(splitFilePath('./my dir/main.tex rest')).to.deep.equal([
         './my dir/main.tex',
         ' rest',
       ])
-      expect(
-        splitFilePath('./chapters/draft (1) (final).tex)')
-      ).to.deep.equal(['./chapters/draft (1) (final).tex', ')'])
+      expect(splitFilePath('./chapters/draft (1) (final).tex)')).to.deep.equal([
+        './chapters/draft (1) (final).tex',
+        ')',
+      ])
       expect(splitFilePath('./chapters/a.tex (./b.tex)')).to.deep.equal([
         './chapters/a.tex',
         ' (./b.tex)',
@@ -143,9 +145,9 @@ describe('log-text-utils', function () {
       expect(
         removeImageNames('before <./figs/img(1.png> after <./figs/cut(')
       ).to.equal('before  after ')
-      expect(
-        removeImageNames('system(ls)...executed ok')
-      ).to.equal('executed ok')
+      expect(removeImageNames('system(ls)...executed ok')).to.equal(
+        'executed ok'
+      )
     })
   })
 
@@ -261,9 +263,10 @@ describe('log-text-utils', function () {
 
     it('handles empty, Hindi, and very long lines without stalling', function () {
       expect(getFileStackAtLine([], 5)).to.deep.equal([])
-      expect(
-        splitFilePath('./अध्याय/पाठ (नया).tex [2]')
-      ).to.deep.equal(['./अध्याय/पाठ (नया).tex', ' [2]'])
+      expect(splitFilePath('./अध्याय/पाठ (नया).tex [2]')).to.deep.equal([
+        './अध्याय/पाठ (नया).tex',
+        ' [2]',
+      ])
       const longLine = 'a'.repeat(50_000) + ' (./x.lua:1: err'
       expect(
         findLuaError(

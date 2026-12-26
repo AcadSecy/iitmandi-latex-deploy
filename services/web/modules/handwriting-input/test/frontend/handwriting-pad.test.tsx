@@ -315,7 +315,9 @@ describe('handwriting', function () {
       const { pad } = openPanel()
       pointer(pad, 'down', 1, [10, 10], 'touch')
       // simulate a browser that did not clear capture before the next stroke
-      const origDelete = (pad as any).captured.delete.bind((pad as any).captured)
+      const origDelete = (pad as any).captured.delete.bind(
+        (pad as any).captured
+      )
       ;(pad as any).captured.delete = () => false
       pointer(pad, 'up', 1, [20, 10], 'touch')
       ;(pad as any).captured.delete = origDelete
