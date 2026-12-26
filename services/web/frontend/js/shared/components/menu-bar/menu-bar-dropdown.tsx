@@ -214,7 +214,9 @@ export const NestedMenuBarDropdown: FC<
     <li
       role="none"
       onPointerLeave={e => {
-        if (e.pointerType !== 'touch') scheduleClose()
+        // On a phone the menu moves when the keyboard opens. The browser then
+        // reports that the pointer left, although nobody moved it
+        if (e.pointerType !== 'touch' && !isPhone) scheduleClose()
       }}
       onMouseEnter={clearCloseTimer}
     >

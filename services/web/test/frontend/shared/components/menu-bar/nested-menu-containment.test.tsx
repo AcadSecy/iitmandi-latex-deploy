@@ -262,6 +262,47 @@ describe('nested menu and conversion error containment (#285)', function () {
     fireEvent.click(option)
     expect(clicked).to.equal(1)
   })
+  ;[
+    { layout: 'a phone', phone: true },
+    { layout: 'a computer', phone: false },
+  ].forEach(({ layout, phone }) =>
+    it(`${phone ? 'keeps' : 'closes'} the nested menu when the pointer leaves on ${layout}`, async function () {
+      const originalMatchMedia = window.matchMedia
+      window.matchMedia = query =>
+        ({
+          matches: phone && query === PHONE_LAYOUT_QUERY,
+          media: query,
+          addEventListener() {},
+          removeEventListener() {},
+        }) as unknown as MediaQueryList
+      try {
+        render(
+          <MenuBar id="leave-menu">
+            <MenuBarDropdown title="File" id="file">
+              <NestedMenuBarDropdown title="Download" id="download">
+                <MenuBarOption title="Export as Markdown (.md)" />
+              </NestedMenuBarDropdown>
+            </MenuBarDropdown>
+          </MenuBar>
+        )
+        fireEvent.click(screen.getByRole('button', { name: 'File' }))
+        const download = screen.getByRole('menuitem', { name: 'Download' })
+        fireEvent.click(download)
+        expect(document.querySelector('.nested-menu-bar-menu')).to.not.equal(
+          null
+        )
+        fireEvent.pointerLeave(download.closest('li')!, {
+          pointerType: 'mouse',
+        })
+        await act(() => new Promise(resolve => setTimeout(resolve, 250)))
+        expect(
+          Boolean(document.querySelector('.nested-menu-bar-menu'))
+        ).to.equal(phone)
+      } finally {
+        window.matchMedia = originalMatchMedia
+      }
+    })
+  )
 
   it('caps menu bar height to visualViewport and opens nested menus inline on phones', async function () {
     const originalMatchMedia = window.matchMedia
