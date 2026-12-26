@@ -247,6 +247,46 @@ the origin and public `/status` rows still pass.
 service runs inside the app container, so the monitor stays healthy when only
 the editor path is down. Run `smoke-check.py` to detect that case.
 
+### Timed check after an update
+
+After an update, run the timed check with a test account (never a person's):
+
+```
+SMOKE_EMAIL=<test account> SMOKE_PASSWORD=<password> \
+    python3 /srv/iitmandi-latex/operations/smoke-check.py --timed \
+    --public https://latex.iitmandi.ac.in
+```
+
+On a terminal you can omit `SMOKE_PASSWORD` and enter it at the hidden prompt.
+The command refuses to run if three or more people have a project open in
+`iitmandi-latex`, if the container is missing or stopped, or if Docker cannot
+read that count. Pass `--force` to run anyway. Use `--container` if the app
+container has another name.
+
+It signs in, opens the project list, makes an example project, compiles it,
+waits for the PDF, reads its history, deletes the project and signs out. It
+prints each step's time, limit and reason, then one line `PASS` or `FAIL`. It
+also deletes the project if stopped with Ctrl-C or `SIGTERM`. The delete step
+uses the normal HTTP delete route, so the project moves to `DeletedProject`
+until retention expires. That matches deleting a project in the web interface.
+The password is never printed or saved.
+
+Exit codes: `0` for `PASS`, `1` for `FAIL`, `2` when refused because three or
+more people are online, `128 + signal` when stopped, `64` for a usage error and
+`70` for a script error.
+
+When `/srv/iitmandi-latex/operations` exists (or `LATEX_ROOT` points to a root
+whose `operations` folder exists), the latest result goes to
+`operations/last-timed-check.json`. Pass `--timed-record PATH` to pick another
+file, and `--out DIR` to also save a timestamped `timed-<UTC time>.json`.
+
+`monitor.py` reads `operations/last-timed-check.json` when present and shows it
+in `health.json` and notices, including `monitor.py --summary`. That summary
+prints current health, open problems and the last timed check, and sends it to
+any configured alert destination without changing `alert-state.json`. A missing
+result is omitted. A failing timed check does not mark the monitor unhealthy.
+An unreadable result is listed under `unread`.
+
 ## Mail relay check
 
 `smtp-check.mjs` tests the approved relay with the same `OVERLEAF_EMAIL_*`
@@ -315,7 +355,10 @@ reminders are dropped first and the oldest alert is always kept. Delivery
 errors never print the webhook URL or the command and its arguments. After any
 change run `python3 monitor.py --test-alert`: it reports each destination and
 exits 1 if one failed or none is configured. It does not change the alert
-state. Other destinations can be added as a sender factory in `SINKS`. No
+state. Run `python3 monitor.py --summary` to print and send a daily summary
+with current health, open problems and the last timed check when one exists.
+It does not change the alert state, and exits 0 when no destination is
+configured. Other destinations can be added as a sender factory in `SINKS`. No
 destination is configured on the Institute server yet; until one is, alerts
 reach only the journal.
 
