@@ -37,11 +37,9 @@ async function computeImportEntriesBytes(importEntries) {
 
 async function prepareProjectContents(
   ownerId,
-  contentsPath,
+  topLevelDir,
   alreadyChargedBytes = 0
 ) {
-  const topLevelDir =
-    await ArchiveManager.promises.findTopLevelDirectory(contentsPath)
   const importEntries =
     await FileSystemImportManager.promises.importDir(topLevelDir)
   let releaseAdded
@@ -65,7 +63,7 @@ async function prepareProjectContents(
     }
     archiveBytes = Math.min(credited, extractedBytes)
   }
-  return { topLevelDir, importEntries, releaseAdded, archiveBytes }
+  return { importEntries, releaseAdded, archiveBytes }
 }
 
 function createProjectFromZipArchiveCallback(
@@ -110,19 +108,28 @@ async function createProjectFromZipArchive(
   zipPath,
   options = {}
 ) {
-  const { keepName = false, alreadyChargedBytes, commitQuota } = options || {}
+  const {
+    keepName = false,
+    alreadyChargedBytes,
+    commitQuota,
+    findExistingProject,
+  } = options || {}
   const contentsPath = await _extractZip(zipPath)
   let releaseAdded
   let project
   try {
     // Only the contents of a single top-level folder are imported, so the path
     // of the main file has to start there too
+    const topLevelDir =
+      await ArchiveManager.promises.findTopLevelDirectory(contentsPath)
+    const existingProject = await findExistingProject?.(topLevelDir)
+    if (existingProject) return existingProject
+
     const {
-      topLevelDir,
       importEntries,
       releaseAdded: release,
       archiveBytes,
-    } = await prepareProjectContents(ownerId, contentsPath, alreadyChargedBytes)
+    } = await prepareProjectContents(ownerId, topLevelDir, alreadyChargedBytes)
     releaseAdded = release
     const { path, content } =
       await ProjectRootDocManager.promises.findRootDocFileFromDirectory(
@@ -176,13 +183,15 @@ async function createProjectFromZipArchiveWithName(
   const contentsPath = await _extractZip(zipPath)
   let releaseAdded
   try {
+    const topLevelDir =
+      await ArchiveManager.promises.findTopLevelDirectory(contentsPath)
     const {
       importEntries,
       releaseAdded: release,
       archiveBytes,
     } = await prepareProjectContents(
       ownerId,
-      contentsPath,
+      topLevelDir,
       options?.alreadyChargedBytes
     )
     releaseAdded = release

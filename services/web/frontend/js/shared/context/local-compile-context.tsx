@@ -11,6 +11,7 @@ import {
   SetStateAction,
 } from 'react'
 import usePersistedState from '../hooks/use-persisted-state'
+import { COMPILER_NAMES } from '@/shared/utils/compiler-names'
 import useAbortController from '../hooks/use-abort-controller'
 import DocumentCompiler from '../../features/pdf-preview/util/compiler'
 import {
@@ -145,13 +146,6 @@ export type CompileContext = {
 export const LocalCompileContext = createContext<CompileContext | undefined>(
   undefined
 )
-
-const COMPILER_NAMES: Record<string, string> = {
-  pdflatex: 'pdfLaTeX',
-  latex: 'LaTeX',
-  xelatex: 'XeLaTeX',
-  lualatex: 'LuaLaTeX',
-}
 
 // Answers to a request that compiled nothing: the logs and the list of files of
 // the compile before it are still the last ones.

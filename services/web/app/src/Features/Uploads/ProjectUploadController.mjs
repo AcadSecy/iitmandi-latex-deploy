@@ -28,6 +28,7 @@ import {
   multerUploadHandler,
 } from '../../infrastructure/Multer.mjs'
 import { parseReq, z, zz } from '../../infrastructure/Validation.mjs'
+import ProjectImport from '../../../../modules/project-import/app/src/ProjectImport.mjs'
 
 /**
  * @typedef {import('express').Request} Request
@@ -44,6 +45,9 @@ const uploadProjectSchema = z.object({
     relativePath: zz.filepath().or(z.literal('')).optional(),
     // name the project after the file, whatever title its document has
     keepName: z.literal('true').optional(),
+    // Present for batch imports, even on the first project
+    importedProjectIds: z.string().optional(),
+    importAsCopy: z.literal('true').optional(),
   }),
   file: zz.uploadedFile(),
 })
@@ -108,7 +112,7 @@ function uploadProject(req, res, next) {
   }
   const name = Path.basename(body.name).replace(/\.zip$/i, '')
   const options = { keepName: body.keepName === 'true' }
-  const finish = function (error, project) {
+  const finish = function (error, project, details) {
     fs.unlink(path, function () {})
     timer.done()
     if (error != null) {
@@ -144,22 +148,45 @@ function uploadProject(req, res, next) {
         return Promise.resolve(req.releaseQuota()).finally(sendError)
       }
       return sendError()
+    } else if (details?.unchanged) {
+      return Promise.resolve(req.releaseQuota?.()).then(() =>
+        res.json({ success: true, project_id: project._id, ...details })
+      )
     } else {
       // The project now owns the charge, even if writing the response fails.
       req.releaseQuota = undefined
-      return res.json({ success: true, project_id: project._id })
+      return res.json({ success: true, project_id: project._id, ...details })
     }
   }
-  if (typeof req.refuseUploadOf === 'function' || req.quotaChargedBytes > 0) {
+  if (
+    body.importedProjectIds != null ||
+    typeof req.refuseUploadOf === 'function' ||
+    req.quotaChargedBytes > 0
+  ) {
     req.refuseUploadOf = undefined
-    return ProjectUploadManager.promises
-      .createProjectFromZipArchive(userId, name, path, {
-        ...options,
-        alreadyChargedBytes: req.quotaChargedBytes || 0,
-        commitQuota: req.commitQuota,
-      })
+    const quotaOptions = {
+      ...options,
+      alreadyChargedBytes: req.quotaChargedBytes || 0,
+      commitQuota: req.commitQuota,
+    }
+    const upload =
+      body.importedProjectIds == null
+        ? ProjectUploadManager.promises
+            .createProjectFromZipArchive(userId, name, path, quotaOptions)
+            .then(project => ({ project }))
+        : ProjectImport.importProject(
+            userId,
+            name,
+            path,
+            body.importedProjectIds,
+            {
+              ...quotaOptions,
+              importAsCopy: body.importAsCopy === 'true',
+            }
+          )
+    return upload
       .then(
-        project => finish(null, project),
+        ({ project, details }) => finish(null, project, details),
         error => finish(error)
       )
       .catch(next)

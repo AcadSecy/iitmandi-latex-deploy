@@ -116,6 +116,7 @@ export const ProjectSchema = new Schema(
     ],
     deferredTpdsFlushCounter: { type: Number },
     referenceFormat: { type: String },
+    importedFilesHash: { type: String }, // see modules/project-import
   },
   { minimize: false }
 )

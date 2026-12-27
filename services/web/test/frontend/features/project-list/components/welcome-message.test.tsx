@@ -3,6 +3,7 @@ import WelcomeMessageComponent from '../../../../../frontend/js/features/project
 import { expect } from 'chai'
 import getMeta from '@/utils/meta'
 import { SplitTestProvider } from '@/shared/context/split-test-context'
+import { UserSettingsProvider } from '@/shared/context/user-settings-context'
 
 const WelcomeMessage = () => {
   return (
@@ -227,7 +228,11 @@ describe('<WelcomeMessage />', function () {
     })
 
     it('offers to import from Overleaf in the create a new project dropdown', function () {
-      render(<WelcomeMessage />)
+      render(
+        <UserSettingsProvider>
+          <WelcomeMessage />
+        </UserSettingsProvider>
+      )
 
       const button = screen.getByRole('button', {
         name: 'Create a new project',
@@ -239,7 +244,7 @@ describe('<WelcomeMessage />', function () {
       expect(
         screen.queryByRole('menu')?.classList.contains('show')
       ).to.not.equal(true)
-      screen.getByRole('heading', { name: 'Import a project from Overleaf' })
+      screen.getByRole('heading', { name: 'Import projects from Overleaf' })
 
       fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }))
       expect(screen.queryByRole('dialog')).to.be.null

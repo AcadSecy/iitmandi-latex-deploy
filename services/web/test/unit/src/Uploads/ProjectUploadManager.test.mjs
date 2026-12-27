@@ -255,6 +255,32 @@ describe('ProjectUploadManager', function () {
   })
 
   describe('createProjectFromZipArchive', function () {
+    it('compares the unwrapped directory and returns an existing project before charging for extracted files', async function (ctx) {
+      ctx.StorageQuotaController.isEnabled.returns(true)
+      const existing = { _id: new ObjectId() }
+      const findExistingProject = sinon.stub().resolves(existing)
+      const commitQuota = sinon.stub().resolves()
+      const project =
+        await ctx.ProjectUploadManager.promises.createProjectFromZipArchive(
+          ctx.ownerId,
+          ctx.projectName,
+          ctx.zipPath,
+          { findExistingProject, alreadyChargedBytes: 200, commitQuota }
+        )
+
+      expect(project).to.equal(existing)
+      sinon.assert.calledOnceWithExactly(
+        findExistingProject,
+        ctx.topLevelDestination
+      )
+      sinon.assert.notCalled(ctx.StorageQuotaController.reserveUsage)
+      sinon.assert.notCalled(commitQuota)
+      sinon.assert.notCalled(
+        ctx.ProjectCreationHandler.promises.createBlankProject
+      )
+      ctx.fs.promises.rm.should.have.been.calledWith(ctx.extractedZipPath)
+    })
+
     describe('when the title can be read from the root document', function () {
       beforeEach(async function (ctx) {
         await ctx.ProjectUploadManager.promises.createProjectFromZipArchive(

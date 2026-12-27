@@ -622,6 +622,74 @@ ul.project-list-filters {
   }
 }
 
+.import-from-overleaf {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-08);
+
+  @include media-breakpoint-up(md) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.import-from-overleaf .import-from-overleaf-heading {
+  @include body-base;
+
+  font-weight: 600;
+  margin-bottom: var(--spacing-02);
+}
+
+.import-projects-progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin-bottom: var(--spacing-06);
+  accent-color: var(--bg-accent-01);
+}
+
+.import-projects-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: var(--spacing-05);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-projects-item {
+  @include body-sm;
+
+  display: flex;
+  gap: var(--spacing-04);
+  padding: var(--spacing-05);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-base);
+}
+
+.import-projects-item-waiting {
+  border-style: dashed;
+}
+
+.import-projects-item-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  a,
+  strong {
+    @include body-base;
+
+    font-weight: 600;
+  }
+}
+
+.import-projects-icon-done {
+  color: var(--content-positive-themed);
+}
+
+.import-projects-icon-problem {
+  color: var(--content-danger-themed);
+}
+
 /* stylelint-disable selector-class-pattern */
 .project-list-upload-project-modal-uppy-dashboard .uppy-Root {
   .uppy-Dashboard-AddFiles-title {

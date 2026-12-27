@@ -1,5 +1,5 @@
-// Import three projects, then invite people from the report. The test copy
-// must restrict invitations to existing accounts. See the README.
+// Import three projects, check their compiles, then invite people from the
+// report. The test copy must restrict invitations to existing accounts.
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
@@ -10,13 +10,20 @@ import io, sys, zipfile
 
 out = io.BytesIO()
 with zipfile.ZipFile(out, 'w') as archive:
-    for number, name in enumerate(sys.argv[1:], 1):
+    for number, name in enumerate(sys.argv[2:], 1):
         project = io.BytesIO()
+        source = r'\documentclass{article}' '\n'
+        if number == 3:
+            source += (r'\usepackage{fontspec}' '\n'
+                       r'\setmainfont{Missing Import Fixture Font}' '\n'
+                       r'\begin{document}\end{document}' '\n'
+                       f'% Imported project {number}.\n')
+        else:
+            source += (r'\begin{document}' '\n'
+                       f'Imported project {number}.\n'
+                       r'\end{document}' '\n')
         with zipfile.ZipFile(project, 'w') as inner:
-            inner.writestr('main.tex', r'\documentclass{article}' '\n'
-                           r'\begin{document}' '\n'
-                           f'Imported project {number}.\n'
-                           r'\end{document}' '\n')
+            inner.writestr(sys.argv[1] + 'main.tex', source)
         archive.writestr(name + '.zip', project.getvalue())
 sys.stdout.buffer.write(out.getvalue())
 `
@@ -129,7 +136,7 @@ await run(
       const names = ['Notes', 'शोधपत्र', 'LongProjectName'.repeat(8)].map(
         name => `${prefix} ${name}`.slice(0, 150)
       )
-      const zip = execFileSync('python3', ['-I', '-c', MAKE_ZIP, ...names])
+      const zip = execFileSync('python3', ['-I', '-c', MAKE_ZIP, '', ...names])
       const report = page.getByRole('dialog', {
         name: 'Import projects',
         exact: true,
@@ -153,7 +160,9 @@ await run(
           new URL(response.url()).pathname === '/project/new/upload'
         ) {
           uploads.push(
-            response.json().then(({ project_id: id }) => removeLater(owner, id))
+            response.json().then(({ project_id: id, unchanged }) => {
+              if (!unchanged) removeLater(owner, id)
+            })
           )
         }
       }
@@ -186,34 +195,45 @@ await run(
         person.page.getByRole('alert').filter({
           has: person.page.getByText(name, { exact: true }),
         })
+      const menu = button(page, /^(New project|Create a new project)$/i)
+        .locator('visible=true')
+        .first()
+      const openUpload = async () => {
+        await menu.click()
+        await page
+          .getByRole('menuitem', {
+            name: 'Import from Overleaf',
+            exact: true,
+          })
+          .click()
+        return page.getByRole('dialog', {
+          name: 'Import projects from Overleaf',
+        })
+      }
+      const selectDownload = (upload, buffer) =>
+        upload.locator('input[type=file]').first().setInputFiles({
+          name: 'import-share.zip',
+          mimeType: 'application/zip',
+          buffer,
+        })
 
       page.on('request', watchInvites)
       page.on('response', watchUploads)
       try {
         await loadList(owner)
-        const menu = button(page, /^(New project|Create a new project)$/i)
-          .locator('visible=true')
-          .first()
-        await menu.click()
-        await page
-          .getByRole('menuitem', { name: 'Import from Overleaf', exact: true })
-          .click()
-        const uploadButton = button(page, 'Upload .zip file')
-        await picture(page, 'import-guide', uploadButton)
-        await uploadButton.click()
-        const upload = page.getByRole('dialog', {
-          name: 'Upload Zipped Project',
-        })
-        await picture(page, 'select-zip', upload)
+        const upload = await openUpload()
+        await picture(
+          page,
+          'import-guide',
+          upload,
+          upload.locator('.modal-content')
+        )
+        await picture(page, 'select-zip', button(upload, 'Select a .zip file'))
         const contactsLoaded = page.waitForResponse(
           response => new URL(response.url()).pathname === '/user/contacts',
           { timeout: 40000 }
         )
-        await upload.locator('input[type=file]').first().setInputFiles({
-          name: 'import-share.zip',
-          mimeType: 'application/zip',
-          buffer: zip,
-        })
+        await selectDownload(upload, zip)
         const [, contactsResponse] = await Promise.all([
           report
             .getByText('Created 3 of 3 projects.')
@@ -233,6 +253,25 @@ await run(
             address => address.toLowerCase() === contact.email?.toLowerCase()
           )
         )
+        for (const [index, name] of names.entries()) {
+          const card = report
+            .getByRole('listitem')
+            .filter({ has: page.getByRole('link', { name, exact: true }) })
+          await card.getByText('Main file: main.tex').waitFor()
+          if (index === 2) {
+            await card.getByText(/^The first compile failed/).waitFor({
+              timeout: 60000,
+            })
+            await card.getByText('Compiler: XeLaTeX').waitFor()
+            await card
+              .getByText(/^Fonts not found here: Missing Import Fixture Font\./)
+              .waitFor()
+          } else {
+            await card.getByText('The first compile made a PDF.').waitFor({
+              timeout: 60000,
+            })
+          }
+        }
         await reportPicture(
           'report',
           report.getByRole('heading', { name: 'Import projects' })
@@ -469,6 +508,66 @@ await run(
             canWrite === (role === 'Editor')
           )
           await picture(second.page, `project-${number}-editor`)
+        }
+
+        if (width === 1280 && theme === 'light') {
+          const { name, path } = projects[0]
+          const wrappedZip = execFileSync('python3', [
+            '-I',
+            '-c',
+            MAKE_ZIP,
+            'wrapper/',
+            name,
+          ])
+          await loadList(owner)
+          await selectDownload(await openUpload(), wrappedZip)
+          verify(
+            'a project with the same name is checked to skip',
+            await report
+              .getByRole('checkbox', { name, exact: true })
+              .isChecked()
+          )
+          verify(
+            'the same-name review blocks importing when every project is skipped',
+            await button(report, 'Import').isDisabled()
+          )
+          await button(report, 'Cancel').click()
+
+          const renamed = await api(owner, 'POST', `${path}/rename`, {
+            newProjectName: `${name} renamed`,
+          })
+          verify(
+            'renamed the earlier import',
+            renamed.status === 200,
+            renamed.status
+          )
+          await loadList(owner)
+          const repeatUpload = await openUpload()
+          const storageBefore = await api(owner, 'GET', '/user/storage')
+          verify('storage endpoint responds', storageBefore.status === 200)
+          await selectDownload(repeatUpload, wrappedZip)
+          await report.getByText('Created 0 of 1 projects.').waitFor()
+          await report.getByText(/^Skipped\. Its files are the same/).waitFor()
+          verify(
+            'the wrapped download links to the earlier import',
+            (await report
+              .getByRole('link', { name, exact: true })
+              .getAttribute('href')) === path
+          )
+          verify(
+            'the skipped import cannot be shared from the report',
+            (await button(report, 'Invite').count()) === 0
+          )
+          if (storageBefore.body?.enabled) {
+            // The cached figure includes upload reservations.
+            const storageAfter = (await api(owner, 'GET', '/user/storage')).body
+            verify(
+              'the skipped import leaves storage usage unchanged',
+              Number.isFinite(storageBefore.body.usedBytes) &&
+                storageAfter?.usedBytes === storageBefore.body.usedBytes
+            )
+          }
+          await button(report, 'Done').click()
         }
       } finally {
         page.off('request', watchInvites)

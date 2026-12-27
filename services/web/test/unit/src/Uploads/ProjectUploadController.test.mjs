@@ -108,6 +108,12 @@ describe('ProjectUploadController', function () {
       })
     )
 
+    ctx.ProjectImport = { importProject: sinon.stub() }
+    vi.doMock(
+      '../../../../modules/project-import/app/src/ProjectImport.mjs',
+      () => ({ default: ctx.ProjectImport })
+    )
+
     vi.doMock('@overleaf/metrics', () => ({
       default: ctx.metrics,
     }))
@@ -207,6 +213,84 @@ describe('ProjectUploadController', function () {
       )
     })
 
+    describe('from a download of several projects', function () {
+      beforeEach(function (ctx) {
+        ctx.req.body.importedProjectIds = ''
+        ctx.req.body.keepName = 'true'
+        ctx.req.startQuotaUsage = sinon.stub().returns(true)
+        ctx.req.releaseQuota = sinon.stub().resolves()
+        ctx.req.commitQuota = sinon.stub().resolves()
+        ctx.req.quotaChargedBytes = 1234
+      })
+
+      it('reports an unchanged project and releases its upload reservation', async function (ctx) {
+        ctx.ProjectImport.importProject.resolves({
+          project: ctx.project,
+          details: { unchanged: true },
+        })
+        await ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+        sinon.assert.callOrder(
+          ctx.req.startQuotaUsage,
+          ctx.ProjectImport.importProject,
+          ctx.req.releaseQuota
+        )
+        sinon.assert.calledOnceWithExactly(
+          ctx.ProjectImport.importProject,
+          ctx.user_id,
+          'filename',
+          ctx.path,
+          '',
+          {
+            keepName: true,
+            importAsCopy: false,
+            alreadyChargedBytes: 1234,
+            commitQuota: ctx.req.commitQuota,
+          }
+        )
+        sinon.assert.notCalled(ctx.req.commitQuota)
+        expect(JSON.parse(ctx.res.body)).to.deep.equal({
+          success: true,
+          project_id: ctx.project_id,
+          unchanged: true,
+        })
+        ctx.fs.unlink.calledWith(ctx.path).should.equal(true)
+      })
+
+      it('forwards an explicit copy request and reports the new project', async function (ctx) {
+        ctx.req.body.importAsCopy = 'true'
+        ctx.ProjectImport.importProject.resolves({
+          project: ctx.project,
+          details: { mainFile: 'main.tex', compiler: 'pdflatex' },
+        })
+        await ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+        expect(ctx.ProjectImport.importProject.firstCall.args[4]).to.include({
+          importAsCopy: true,
+          commitQuota: ctx.req.commitQuota,
+        })
+        expect(JSON.parse(ctx.res.body)).to.deep.equal({
+          success: true,
+          project_id: ctx.project_id,
+          mainFile: 'main.tex',
+          compiler: 'pdflatex',
+        })
+        expect(ctx.req.releaseQuota).to.equal(undefined)
+      })
+
+      it('releases the reservation and reports an error', async function (ctx) {
+        ctx.ProjectImport.importProject.rejects(new Error('oops'))
+        await ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+        expect(ctx.res.statusCode).to.equal(500)
+        sinon.assert.calledOnce(ctx.req.releaseQuota)
+      })
+
+      it('does not start the import after the connection closes', function (ctx) {
+        ctx.req.startQuotaUsage.returns(false)
+        ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+        sinon.assert.notCalled(ctx.ProjectImport.importProject)
+        sinon.assert.calledOnce(ctx.fs.unlink)
+      })
+    })
+
     describe('successfully', function () {
       beforeEach(function (ctx) {
         ctx.ProjectUploadManager.createProjectFromZipArchive = sinon
@@ -219,6 +303,10 @@ describe('ProjectUploadController', function () {
         ctx.ProjectUploadManager.createProjectFromZipArchive
           .calledWith(ctx.user_id)
           .should.equal(true)
+      })
+
+      it('should not look for an earlier import', function (ctx) {
+        sinon.assert.notCalled(ctx.ProjectImport.importProject)
       })
 
       it('should create a project with the same name as the zip archive', function (ctx) {
