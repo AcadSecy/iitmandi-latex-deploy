@@ -24,5 +24,9 @@ describe('loadMathJax', function () {
     expect(window.MathJax.loader.paths['mathjax-newcm']).to.equal(
       new URL('/js/libs/mathjax-0.0.0/font', document.baseURI).href
     )
+    // \ce, \mathbbm and \mathds ask for `[fonts]/mathjax-NAME-font-extension`
+    expect(window.MathJax.loader.paths.fonts).to.equal(
+      new URL('/js/libs/mathjax-0.0.0/font-extensions', document.baseURI).href
+    )
   })
 })
