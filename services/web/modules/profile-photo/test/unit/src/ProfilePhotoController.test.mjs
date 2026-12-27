@@ -1,68 +1,62 @@
+import { handleValidationError } from '@overleaf/validation-tools'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import * as path from 'node:path'
-import sinon from 'sinon'
-import MockRequest from '../../../../../test/unit/src/helpers/MockRequest.mjs'
 import MockResponse from '../../../../../test/unit/src/helpers/MockResponse.mjs'
+import ProfilePhoto from '../../../app/src/ProfilePhoto.mjs'
+import Controller from '../../../app/src/ProfilePhotoController.mjs'
 
-const modulePath = path.join(
-  import.meta.dirname,
-  '../../../app/src/ProfilePhotoController.mjs'
-)
+vi.mock('../../../app/src/ProfilePhoto.mjs', () => ({
+  default: { get: vi.fn(), set: vi.fn(), remove: vi.fn() },
+}))
 
-const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])
+const jpeg = Buffer.from('ffd8ffe000104a46494600ffd9', 'hex')
 
 describe('ProfilePhotoController', function () {
-  beforeEach(async function (ctx) {
-    ctx.ProfilePhoto = {
-      get: sinon.stub().resolves(JPEG),
-      set: sinon.stub().resolves(),
-      remove: sinon.stub().resolves(),
-    }
-    vi.doMock('../../../app/src/ProfilePhoto.mjs', () => ({
-      default: ctx.ProfilePhoto,
-    }))
-    vi.doMock(
-      '../../../../../app/src/Features/Authentication/SessionManager.mjs',
-      () => ({ default: { getLoggedInUserId: () => 'user-1' } })
-    )
-    ctx.Controller = (await import(modulePath)).default
-    ctx.req = new MockRequest(vi)
+  beforeEach(function (ctx) {
+    ctx.req = { session: { user: { _id: 'owner' } }, is: () => true }
     ctx.res = new MockResponse(vi)
   })
 
-  it('sends the photo of the logged-in user', async function (ctx) {
-    await ctx.Controller.getPhoto(ctx.req, ctx.res)
-    sinon.assert.calledWith(ctx.ProfilePhoto.get, 'user-1')
-    expect(ctx.res.body).to.equal(JPEG)
-  })
+  it.for([jpeg, null])(
+    'reads only the session owner’s photo (%#)',
+    async (stored, { req, res }) => {
+      req.query = { userId: 'other' }
+      ProfilePhoto.get.mockResolvedValue(stored)
+      await Controller.getPhoto(req, res)
+      expect(ProfilePhoto.get).toHaveBeenCalledWith('owner')
+      expect(res.headers['Cache-Control']).to.equal('private, no-store')
+      expect(res.statusCode).to.equal(stored ? 200 : 204)
+      expect(res.body).to.equal(stored ?? undefined)
+    }
+  )
 
-  it('sends 204 when there is no photo', async function (ctx) {
-    ctx.ProfilePhoto.get.resolves(null)
-    await ctx.Controller.getPhoto(ctx.req, ctx.res)
-    expect(ctx.res.statusCode).to.equal(204)
-  })
-
-  it('stores a JPEG for the logged-in user', async function (ctx) {
-    ctx.req.body = JPEG
-    await ctx.Controller.setPhoto(ctx.req, ctx.res)
-    sinon.assert.calledWith(ctx.ProfilePhoto.set, 'user-1', JPEG)
-    expect(ctx.res.statusCode).to.equal(204)
+  it('stores a JPEG for the session owner', async function ({ req, res }) {
+    req.body = { photo: jpeg.toString('base64') }
+    await Controller.setPhoto(req, res)
+    expect(ProfilePhoto.set).toHaveBeenCalledWith('owner', jpeg)
+    expect(res.statusCode).to.equal(204)
   })
 
   it.for([
-    ['another kind of file', Buffer.from('<svg onload="alert(1)"/>')],
-    ['an empty body', Buffer.alloc(0)],
-    ['a body that is not image/jpeg', {}],
-  ])('refuses %s', async function ([, body], ctx) {
-    ctx.req.body = body
-    await ctx.Controller.setPhoto(ctx.req, ctx.res)
-    expect(ctx.res.statusCode).to.equal(400)
-    sinon.assert.notCalled(ctx.ProfilePhoto.set)
-  })
+    [42, 400],
+    [Buffer.from('not a JPEG').toString('base64'), 400],
+    [Buffer.from('<svg onload="x"/>').toString('base64'), 400],
+    [Buffer.alloc(200 * 1024 + 1).toString('base64'), 413],
+    [Buffer.alloc(201 * 1024).toString('base64'), 413],
+  ])(
+    'refuses invalid or oversized data (%#)',
+    async function ([value, status], { req, res }) {
+      req.body = { photo: value }
+      await Controller.setPhoto(req, res, error =>
+        handleValidationError(error, req, res, expect.fail)
+      )
+      expect(res.statusCode).to.equal(status)
+      expect(ProfilePhoto.set).not.toHaveBeenCalled()
+    }
+  )
 
-  it('removes the photo of the logged-in user', async function (ctx) {
-    await ctx.Controller.deletePhoto(ctx.req, ctx.res)
-    sinon.assert.calledWith(ctx.ProfilePhoto.remove, 'user-1')
-    expect(ctx.res.statusCode).to.equal(204)
+  it('removes the owner’s photo', async function ({ req, res }) {
+    await Controller.deletePhoto(req, res)
+    expect(ProfilePhoto.remove).toHaveBeenCalledWith('owner')
+    expect(res.statusCode).to.equal(204)
   })
 })

@@ -108,6 +108,7 @@ export const db = {
   projectHistorySyncState: internalDb.collection('projectHistorySyncState'),
   projectInvites: internalDb.collection('projectInvites'),
   projects: internalDb.collection('projects'),
+  profilePhotos: internalDb.collection('profilePhotos'),
   publishers: internalDb.collection('publishers'),
   rooms: internalDb.collection('rooms'),
   samlCache: internalDb.collection('samlCache'),

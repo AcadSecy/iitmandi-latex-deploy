@@ -1,10 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import pug from 'pug'
 import MockRequest from '../helpers/MockRequest.mjs'
 import MockResponse from '../helpers/MockResponse.mjs'
+import HttpErrorHandler from '../../../../app/src/Features/Errors/HttpErrorHandler.mjs'
 
 const FEATURES = '../../../../app/src/Features'
 
 describe('ErrorController', function () {
+  it('renders 413 before the page locals have been set', function () {
+    const req = new MockRequest(vi)
+    req.accepts = () => 'html'
+    const res = new MockResponse(vi)
+    res.render.mockImplementation((view, locals) =>
+      pug.renderFile(`app/views/${view}.pug`, locals)
+    )
+    HttpErrorHandler.handleErrorByStatusCode(req, res, new Error(), 413)
+    expect(res.statusCode).to.equal(413)
+    expect(res.render).toHaveReturned()
+  })
+
   describe('a form sent from a page that is out of date', function () {
     beforeEach(async function (ctx) {
       vi.doMock(`${FEATURES}/Authentication/SessionManager.mjs`, () => ({

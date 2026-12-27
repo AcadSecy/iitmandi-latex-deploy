@@ -79,6 +79,8 @@ export type LoggedOutUser = {
   email?: undefined
   first_name?: undefined
   last_name?: undefined
+  role?: undefined
+  institution?: undefined
   signUpDate?: undefined
   labsProgram?: undefined
   alphaProgram?: undefined

@@ -34,6 +34,7 @@ export type ExposedSettings = {
   askAiName?: string
   askAiManaged?: boolean
   storageQuotaEnabled?: boolean
+  profilePhotoEnabled?: boolean
   handwritingEnabled?: boolean
   shareLinksCanEdit?: boolean
   methodOverride?: boolean

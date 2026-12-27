@@ -16,7 +16,6 @@ describe('<SettingsPageRoot />', function () {
       isOverleaf: true,
     })
     window.metaAttributesCache.set('ol-user', {
-      email: 'sherlock@holmes.co.uk',
       features: { github: true, dropbox: true, mendeley: true, zotero: true },
       refProviders: {
         mendeley: true,

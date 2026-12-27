@@ -24,11 +24,11 @@ function AccountInfoSection() {
   )
   const shouldAllowEditingDetails = getMeta('ol-shouldAllowEditingDetails')
   const {
-    first_name: initialFirstName,
-    last_name: initialLastName,
-    email: initialEmail,
-    role: initialRole = '',
-    institution: initialDepartment = '',
+    first_name: initialFirstName = '',
+    last_name: initialLastName = '',
+    email: initialEmail = '',
+    role: initialRole,
+    institution: initialDepartment,
   } = useUserContext()
 
   const [email, setEmail] = useState(initialEmail)
@@ -128,7 +128,7 @@ function AccountInfoSection() {
         <OLFormGroup controlId="role-input">
           <OLFormLabel>{t('role')}</OLFormLabel>
           <OLFormSelect
-            value={role}
+            value={role ?? ''}
             onChange={event => setRole(event.target.value)}
           >
             <option value="">{t('not_set')}</option>
@@ -144,7 +144,7 @@ function AccountInfoSection() {
           type="text"
           label={t('department_or_office')}
           maxLength={255}
-          value={department}
+          value={department ?? ''}
           handleChange={event => setDepartment(event.target.value)}
           canEdit
           required={false}

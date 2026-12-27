@@ -14,7 +14,7 @@ function renderSectionWithUserProvider() {
 describe('<AccountInfoSection />', function () {
   beforeEach(function () {
     window.metaAttributesCache.set('ol-user', {
-      email: 'sherlock@holmes.co.uk',
+      email: 'profile@example.com',
       first_name: 'Sherlock',
       last_name: 'Holmes',
     })
@@ -37,7 +37,7 @@ describe('<AccountInfoSection />', function () {
     renderSectionWithUserProvider()
 
     fireEvent.change(screen.getByLabelText('Email'), {
-      target: { value: 'john@watson.co.uk' },
+      target: { value: 'profile-edit@example.com' },
     })
     fireEvent.change(screen.getByLabelText('First name'), {
       target: { value: 'John' },
@@ -49,7 +49,7 @@ describe('<AccountInfoSection />', function () {
       target: { value: 'student' },
     })
     fireEvent.change(screen.getByLabelText('Department or office'), {
-      target: { value: 'SCEE' },
+      target: { value: 'Campus Office' },
     })
     fireEvent.click(
       screen.getByRole('button', {
@@ -60,11 +60,11 @@ describe('<AccountInfoSection />', function () {
     expect(
       JSON.parse(updateMock.callHistory.calls().at(-1)?.options.body as string)
     ).to.deep.equal({
-      email: 'john@watson.co.uk',
+      email: 'profile-edit@example.com',
       first_name: 'John',
       last_name: 'Watson',
       role: 'student',
-      institution: 'SCEE',
+      institution: 'Campus Office',
     })
   })
 
@@ -172,8 +172,6 @@ describe('<AccountInfoSection />', function () {
     ).to.deep.equal({
       first_name: 'Sherlock',
       last_name: 'Holmes',
-      role: '',
-      institution: '',
     })
   })
 
@@ -205,8 +203,6 @@ describe('<AccountInfoSection />', function () {
     ).to.deep.equal({
       first_name: 'Sherlock',
       last_name: 'Holmes',
-      role: '',
-      institution: '',
     })
   })
 
@@ -233,9 +229,7 @@ describe('<AccountInfoSection />', function () {
     expect(
       JSON.parse(updateMock.callHistory.calls().at(-1)?.options.body as string)
     ).to.deep.equal({
-      email: 'sherlock@holmes.co.uk',
-      role: '',
-      institution: '',
+      email: 'profile@example.com',
     })
   })
 })

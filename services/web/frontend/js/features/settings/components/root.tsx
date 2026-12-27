@@ -44,6 +44,8 @@ function SettingsPageRoot() {
   )
 }
 
+const sectionClass = 'border rounded mb-3 p-3'
+
 function SettingsPageContent() {
   const { t } = useTranslation()
   const { isOverleaf, labsEnabled } = getMeta('ol-ExposedSettings')
@@ -60,15 +62,15 @@ function SettingsPageContent() {
           <SSOAlert />
           <OLRow>
             <OLCol lg={8}>
-              <div className="account-settings-section">
+              <div className={sectionClass}>
                 <AccountInfoSection />
               </div>
             </OLCol>
             <OLCol lg={4}>
-              <div className="account-settings-section">
+              <div className={sectionClass}>
                 <PasswordSection />
               </div>
-              <div className="account-settings-section">
+              <div className={sectionClass}>
                 <SessionsSection />
               </div>
             </OLCol>
@@ -89,9 +91,7 @@ function SettingsPageContent() {
             </>
           ) : null}
           {settingsEntries.map(({ import: { default: Entry }, path }) => (
-            <div key={path} className="account-settings-section">
-              <Entry />
-            </div>
+            <Entry key={path} />
           ))}
           {isOverleaf ? (
             <>

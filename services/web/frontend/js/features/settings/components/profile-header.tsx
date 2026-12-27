@@ -1,47 +1,45 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { deleteJSON } from '@/infrastructure/fetch-json'
+import { deleteJSON, postJSON } from '@/infrastructure/fetch-json'
 import { useUserContext } from '@/shared/context/user-context'
 import OLButton from '@/shared/components/ol/ol-button'
 import Notification from '@/shared/components/notification'
 import getMeta from '@/utils/meta'
 import { formatDate } from '@/utils/dates'
+import firstCharacter from '@/shared/utils/first-character'
+import {
+  encodeBlobToBase64,
+  readUploadBytes,
+} from '@/shared/utils/upload-transport'
 import { scalePhoto } from '../util/scale-photo'
 
 const PHOTO_URL = '/user/photo'
+const HINDI_INITIAL =
+  /^\p{Script=Devanagari}(?:\u094d\u200d?\p{Script=Devanagari}|\p{M})*/u
 
 async function uploadPhoto(file: File) {
-  const response = await fetch(PHOTO_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'image/jpeg',
-      'X-Csrf-Token': getMeta('ol-csrfToken'),
-    },
-    body: await scalePhoto(file),
-  })
-  if (!response.ok) throw new Error(`photo upload: ${response.status}`)
+  const encoded = await encodeBlobToBase64(await scalePhoto(file))
+  const photo = new TextDecoder().decode(await readUploadBytes(encoded))
+  await postJSON(PHOTO_URL, { body: { photo } })
 }
 
-// Who is signed in: their photo, or their initials without one, name and email
 function ProfileHeader() {
   const { t } = useTranslation()
-  const {
-    first_name: first,
-    last_name: last,
-    email,
-    signUpDate,
-  } = useUserContext()
+  const { profilePhotoEnabled } = getMeta('ol-ExposedSettings')
+  const { first_name, last_name, email, signUpDate } = useUserContext()
   const input = useRef<HTMLInputElement>(null)
-  // A new address makes the browser load the photo again after a change
   const [version, setVersion] = useState(0)
   const [hasPhoto, setHasPhoto] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const name = [first, last].filter(Boolean).join(' ')
-  const initials = ([first, last].filter(Boolean) as string[])
-    .map(part => Array.from(part)[0])
+  const names = [first_name?.trim() ?? '', last_name?.trim() ?? '']
+  const name = names.join(' ').trim()
+  const initials = names
+    .map(part => part.match(HINDI_INITIAL)?.[0] ?? firstCharacter(part))
     .join('')
+  const fallback = initials || firstCharacter(email ?? '')
+  const joined = signUpDate && formatDate(signUpDate, 'MMMM YYYY')
 
   const save = async (change: () => Promise<unknown>, message: string) => {
     setSaving(true)
@@ -58,75 +56,75 @@ function ProfileHeader() {
   }
 
   return (
-    <div className="profile-header">
-      <div className="profile-photo">
-        {hasPhoto ? null : (
-          <span aria-hidden="true">{initials || Array.from(email)[0]}</span>
+    <div className="d-flex flex-wrap align-items-center gap-3 mb-3">
+      <div className="profile-photo d-flex flex-shrink-0 align-items-center justify-content-center rounded-circle overflow-hidden text-uppercase">
+        {!hasPhoto && <span aria-hidden="true">{fallback}</span>}
+        {profilePhotoEnabled && (
+          <img
+            className="w-100 h-100 object-fit-cover"
+            key={version}
+            src={`${PHOTO_URL}?v=${version}`}
+            alt={t('your_photo')}
+            hidden={!hasPhoto}
+            onLoad={() => setHasPhoto(true)}
+          />
         )}
-        <img
-          key={version}
-          src={`${PHOTO_URL}?v=${version}`}
-          alt={t('your_photo')}
-          hidden={!hasPhoto}
-          onLoad={() => setHasPhoto(true)}
-          onError={() => setHasPhoto(false)}
-        />
       </div>
       <div className="profile-header-text">
-        <div className="profile-header-name" translate="no">
+        <div className="fw-bold" translate="no">
           {name || email}
         </div>
-        {name ? <div translate="no">{email}</div> : null}
-        {signUpDate ? (
-          <div>
-            {t('member_since_date', {
-              date: formatDate(signUpDate, 'MMMM YYYY'),
-            })}
-          </div>
-        ) : null}
+        {name && <div translate="no">{email}</div>}
+        {joined && <div>{t('member_since_date', { date: joined })}</div>}
       </div>
-      <div className="profile-header-actions">
-        <input
-          ref={input}
-          type="file"
-          accept="image/*"
-          hidden
-          aria-label={t('your_photo')}
-          onChange={event => {
-            const file = event.target.files?.[0]
-            // Lets the same file be chosen again after an error
-            event.target.value = ''
-            if (file) {
-              save(() => uploadPhoto(file), t('photo_could_not_be_saved'))
-            }
-          }}
-        />
-        <OLButton
-          variant="secondary"
-          size="sm"
-          disabled={saving}
-          onClick={() => input.current?.click()}
-        >
-          {hasPhoto ? t('change_photo') : t('add_photo')}
-        </OLButton>
-        {hasPhoto ? (
+      {profilePhotoEnabled && (
+        <div className="d-flex gap-2">
+          <input
+            ref={input}
+            type="file"
+            accept="image/jpeg,image/png"
+            hidden
+            aria-label={t('your_photo')}
+            onChange={event => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              if (file)
+                save(() => uploadPhoto(file), t('photo_could_not_be_saved'))
+            }}
+          />
           <OLButton
-            variant="ghost"
+            variant="secondary"
             size="sm"
             disabled={saving}
-            onClick={() =>
-              save(() => deleteJSON(PHOTO_URL), t('photo_could_not_be_removed'))
-            }
+            onClick={() => input.current?.click()}
           >
-            {t('remove_photo')}
+            {hasPhoto ? t('change_photo') : t('add_photo')}
           </OLButton>
-        ) : null}
-      </div>
-      {error ? (
-        <div className="profile-header-error">
-          <Notification type="error" content={error} ariaLive="polite" />
+          {hasPhoto && (
+            <OLButton
+              variant="ghost"
+              size="sm"
+              disabled={saving}
+              onClick={() =>
+                save(
+                  () => deleteJSON(PHOTO_URL),
+                  t('photo_could_not_be_removed')
+                )
+              }
+            >
+              {t('remove_photo')}
+            </OLButton>
+          )}
         </div>
-      ) : null}
+      )}
+      {error && (
+        <Notification
+          className="w-100"
+          type="error"
+          content={error}
+          ariaLive="polite"
+        />
+      )}
     </div>
   )
 }

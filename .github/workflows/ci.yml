@@ -473,6 +473,7 @@ jobs:
               test/frontend/features/project-list/components/new-project-button/import-projects-share.test.tsx \
               test/frontend/features/project-list/unit/import-project-zips.test.ts \
               test/frontend/shared/accessibility/browser-audit-fixes.test.tsx \
+              test/frontend/features/settings/components/root.test.tsx \
               test/frontend/features/file-tree/hooks/file-tree-socket-listener.test.tsx \
               test/frontend/features/history/components/document-diff-viewer.test.tsx \
               test/frontend/features/ide-react/components/rail/rail-tabs-a11y.test.tsx \
@@ -664,6 +665,7 @@ jobs:
           modules/arxiv-export
           modules/handwriting-input
           modules/admin-tools/test/unit/src
+          modules/profile-photo/test/unit/src
           test/unit/src/Compile/CompileTelemetry.test.mjs
 
       - name: Unit tests (conversion pilot settings, draft, jobs and routes)

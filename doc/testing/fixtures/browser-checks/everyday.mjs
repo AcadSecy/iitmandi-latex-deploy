@@ -726,5 +726,38 @@ await run(
         await other.close()
       }
     })
+
+    await step(a, '12 a photo on the account', async () => {
+      const photo = page =>
+        page.getByRole('img', { name: 'Your photo', exact: true })
+      await a.goto(`${base}/user/settings`)
+      const add = button(a, 'Add photo')
+      await add.waitFor()
+      check('there is no photo at first', !(await photo(a).isVisible()))
+      await a
+        .locator('input[type=file][accept="image/jpeg,image/png"]')
+        .setInputFiles(picture)
+      await photo(a).waitFor()
+      check('the photo is shown', true)
+      await shot(a, 'everyday 12 photo')
+      await a.reload()
+      await photo(a).waitFor()
+      const sizes = await photo(a).evaluate(img => [
+        img.naturalWidth,
+        img.naturalHeight,
+      ])
+      check(
+        'it is there after a reload, small and square',
+        sizes.join() === '256,256',
+        sizes
+      )
+      const others = await b.context().request.get(`${base}/user/photo`)
+      check('nobody else gets it', others.status() === 204, others.status())
+      await button(a, 'Remove photo').click()
+      await add.waitFor()
+      await a.reload()
+      await add.waitFor()
+      check('it can be removed', !(await photo(a).isVisible()))
+    })
   }
 )
