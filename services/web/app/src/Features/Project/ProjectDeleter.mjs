@@ -230,31 +230,7 @@ async function deleteProject(projectId, options = {}) {
       )
     }
 
-    try {
-      // OPTIMIZATION: flush docs out of mongo
-      await DocstoreManager.promises.archiveProject(projectId)
-    } catch (err) {
-      // It is OK to fail here, the docs will get hard-deleted eventually after
-      //  the grace-period for soft-deleted projects has passed.
-      logger.warn(
-        { projectId, err },
-        'failed archiving doc via docstore as part of project soft-deletion'
-      )
-    }
-
     const memberIds = await CollaboratorsGetter.promises.getMemberIds(projectId)
-
-    // fire these jobs in the background
-    for (const memberId of memberIds) {
-      TagsHandler.promises
-        .removeProjectFromAllTags(memberId, projectId)
-        .catch(err => {
-          logger.err(
-            { err, memberId, projectId },
-            'failed to remove project from tags'
-          )
-        })
-    }
 
     const deleterData = {
       deletedAt: new Date(),
@@ -297,6 +273,27 @@ async function deleteProject(projectId, options = {}) {
 
     // and those who were back before that
     EditorRealTimeController.emitToRoom(projectId, 'project:deleted')
+
+    try {
+      await DocstoreManager.promises.archiveProject(projectId)
+    } catch (err) {
+      // The docs will still be deleted when the soft-deleted project expires.
+      logger.warn(
+        { projectId, err },
+        'failed archiving doc via docstore as part of project soft-deletion'
+      )
+    }
+
+    for (const memberId of memberIds) {
+      TagsHandler.promises
+        .removeProjectFromAllTags(memberId, projectId)
+        .catch(err => {
+          logger.err(
+            { err, memberId, projectId },
+            'failed to remove project from tags'
+          )
+        })
+    }
 
     CollaboratorsInviteHandler.promises
       .cancelInviteNotifications(projectId)

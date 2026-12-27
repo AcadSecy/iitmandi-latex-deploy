@@ -44,8 +44,8 @@ async function prepareProjectContents(
     await ArchiveManager.promises.findTopLevelDirectory(contentsPath)
   const importEntries =
     await FileSystemImportManager.promises.importDir(topLevelDir)
-  let addedByManager = 0
-  let excessCharged = 0
+  let releaseAdded
+  let archiveBytes = 0
   if (StorageQuotaController.isEnabled()) {
     const extractedBytes = await computeImportEntriesBytes(importEntries)
     const credited =
@@ -54,15 +54,18 @@ async function prepareProjectContents(
         : 0
     const delta = extractedBytes - credited
     if (delta > 0) {
-      if (await StorageQuotaController.wouldExceed(ownerId, delta)) {
+      const { exceeded, release } = await StorageQuotaController.reserveUsage(
+        ownerId,
+        delta
+      )
+      if (exceeded) {
         throw new StorageQuotaExceededError()
       }
-      addedByManager = delta
-    } else if (delta < 0) {
-      excessCharged = -delta
+      releaseAdded = release
     }
+    archiveBytes = Math.min(credited, extractedBytes)
   }
-  return { topLevelDir, importEntries, addedByManager, excessCharged }
+  return { topLevelDir, importEntries, releaseAdded, archiveBytes }
 }
 
 function createProjectFromZipArchiveCallback(
@@ -107,9 +110,9 @@ async function createProjectFromZipArchive(
   zipPath,
   options = {}
 ) {
-  const { keepName = false, alreadyChargedBytes } = options || {}
+  const { keepName = false, alreadyChargedBytes, commitQuota } = options || {}
   const contentsPath = await _extractZip(zipPath)
-  let addedByManager = 0
+  let releaseAdded
   let project
   try {
     // Only the contents of a single top-level folder are imported, so the path
@@ -117,10 +120,10 @@ async function createProjectFromZipArchive(
     const {
       topLevelDir,
       importEntries,
-      addedByManager: added,
-      excessCharged,
+      releaseAdded: release,
+      archiveBytes,
     } = await prepareProjectContents(ownerId, contentsPath, alreadyChargedBytes)
-    addedByManager = added
+    releaseAdded = release
     const { path, content } =
       await ProjectRootDocManager.promises.findRootDocFileFromDirectory(
         topLevelDir
@@ -145,27 +148,18 @@ async function createProjectFromZipArchive(
         )
       }
     } catch (err) {
-      // no need to wait for the cleanup here
-      ProjectDeleter.promises
-        .deleteProject(project._id, {
-          deletedReason: DeletedProjectReasons.ZIP_IMPORT_FAILURE,
-        })
-        .catch(err =>
-          logger.error(
-            { err, projectId: project._id },
-            'there was an error cleaning up project after importing a zip failed'
-          )
-        )
+      if (!(await _deleteFailedImport(project._id))) {
+        await releaseAdded?.(Infinity)
+        releaseAdded = undefined
+        await commitQuota?.(archiveBytes)
+      }
       throw err
     }
-    if (excessCharged > 0) {
-      await StorageQuotaController.releaseUsage(ownerId, excessCharged)
-    }
+    await releaseAdded?.(Infinity)
+    await commitQuota?.(archiveBytes)
     return project
   } catch (err) {
-    if (addedByManager > 0) {
-      await StorageQuotaController.releaseUsage(ownerId, addedByManager)
-    }
+    await releaseAdded?.()
     throw err
   } finally {
     await fs.promises.rm(contentsPath, { recursive: true, force: true })
@@ -180,18 +174,18 @@ async function createProjectFromZipArchiveWithName(
   options = {}
 ) {
   const contentsPath = await _extractZip(zipPath)
-  let addedByManager = 0
+  let releaseAdded
   try {
     const {
       importEntries,
-      addedByManager: added,
-      excessCharged,
+      releaseAdded: release,
+      archiveBytes,
     } = await prepareProjectContents(
       ownerId,
       contentsPath,
       options?.alreadyChargedBytes
     )
-    addedByManager = added
+    releaseAdded = release
     const uniqueName = await _generateUniqueName(ownerId, proposedName)
     const project = await ProjectCreationHandler.promises.createBlankProject(
       ownerId,
@@ -210,31 +204,34 @@ async function createProjectFromZipArchiveWithName(
           project._id
         )
       if (result) project.rootDoc_id = result.rootDocId
-      if (excessCharged > 0) {
-        await StorageQuotaController.releaseUsage(ownerId, excessCharged)
-      }
+      await releaseAdded?.(Infinity)
+      await options?.commitQuota?.(archiveBytes)
       return { fileEntries, docEntries, project }
     } catch (err) {
-      // no need to wait for the cleanup here
-      ProjectDeleter.promises
-        .deleteProject(project._id, {
-          deletedReason: DeletedProjectReasons.ZIP_IMPORT_FAILURE,
-        })
-        .catch(err =>
-          logger.error(
-            { err, projectId: project._id },
-            'there was an error cleaning up project after importing a zip failed'
-          )
-        )
+      if (!(await _deleteFailedImport(project._id))) {
+        await releaseAdded?.(Infinity)
+        releaseAdded = undefined
+        await options?.commitQuota?.(archiveBytes)
+      }
       throw err
     }
   } catch (err) {
-    if (addedByManager > 0) {
-      await StorageQuotaController.releaseUsage(ownerId, addedByManager)
-    }
+    await releaseAdded?.()
     throw err
   } finally {
     await fs.promises.rm(contentsPath, { recursive: true, force: true })
+  }
+}
+
+async function _deleteFailedImport(projectId) {
+  try {
+    await ProjectDeleter.promises.deleteProject(projectId, {
+      deletedReason: DeletedProjectReasons.ZIP_IMPORT_FAILURE,
+    })
+    return true
+  } catch (err) {
+    logger.error({ err, projectId }, 'could not delete the failed ZIP import')
+    return false
   }
 }
 

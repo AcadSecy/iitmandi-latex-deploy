@@ -266,7 +266,19 @@ describe('RestoreManager', function () {
       () => ({
         default: (ctx.StorageQuotaController = {
           isEnabled: sinon.stub().returns(false),
-          projectWouldExceed: sinon.stub().resolves(false),
+          reserveProjectUsage: sinon
+            .stub()
+            .callsFake(async (projectId, bytes) => ({
+              exceeded: false,
+              release:
+                bytes > 0
+                  ? () =>
+                      ctx.StorageQuotaController.releaseProjectUsage(
+                        projectId,
+                        bytes
+                      )
+                  : undefined,
+            })),
           releaseProjectUsage: sinon.stub().resolves(),
         }),
       })
@@ -602,7 +614,9 @@ describe('RestoreManager', function () {
             op: { t: 'single-comment', p: 10, c: 'bar' },
           },
         ]
-        ctx.ProjectLocator.promises.findElementByPath = sinon.stub().rejects()
+        ctx.ProjectLocator.promises.findElementByPath = sinon
+          .stub()
+          .rejects(new Errors.NotFoundError())
         ctx.DocstoreManager.promises.getCommentThreadIds = sinon
           .stub()
           .resolves({ 'other-doc': [ctx.comments[0].op.t] })
@@ -684,6 +698,46 @@ describe('RestoreManager', function () {
       })
 
       describe('when preparing the restored file fails', function () {
+        it('keeps the live document if saving the restored document fails', async function (ctx) {
+          ctx.ProjectLocator.promises.findElementByPath.resolves({
+            type: 'doc',
+            element: { _id: 'live-doc', name: ctx.pathname },
+          })
+          ctx.EditorController.promises.deleteEntity = sinon.stub().resolves()
+          ctx.EditorController.promises.addDocWithRanges.rejects(
+            new Error('could not save restored document')
+          )
+
+          await expect(
+            ctx.RestoreManager.promises.revertFile(
+              ctx.user_id,
+              ctx.project_id,
+              ctx.version,
+              ctx.pathname
+            )
+          ).to.be.rejectedWith('could not save restored document')
+
+          sinon.assert.notCalled(ctx.EditorController.promises.deleteEntity)
+        })
+
+        it('stops before changing the project if the live file lookup fails', async function (ctx) {
+          const error = new Error('could not read the project')
+          ctx.ProjectLocator.promises.findElementByPath.rejects(error)
+
+          await expect(
+            ctx.RestoreManager.promises.revertFile(
+              ctx.user_id,
+              ctx.project_id,
+              ctx.version,
+              ctx.pathname
+            )
+          ).to.be.rejectedWith(error)
+          sinon.assert.notCalled(
+            ctx.RestoreManager.promises._findOrCreateFolder
+          )
+          sinon.assert.notCalled(ctx.EditorController.promises.addDocWithRanges)
+        })
+
         it('keeps the existing binary file if downloading the snapshot fails', async function (ctx) {
           ctx.ProjectLocator.promises.findElementByPath = sinon
             .stub()
@@ -882,21 +936,14 @@ describe('RestoreManager', function () {
           )
         })
 
-        it('should delete the existing file', async function (ctx) {
+        it('replaces the existing file as part of saving the restore', function (ctx) {
+          sinon.assert.notCalled(ctx.EditorController.promises.deleteEntity)
           expect(
-            ctx.EditorController.promises.deleteEntity
-          ).to.have.been.calledWith(
-            ctx.project_id,
-            'mock-file-id',
-            'file',
-            {
-              kind: 'file-restore',
-              path: ctx.pathname,
-              version: ctx.version,
-              timestamp: new Date(ctx.endTs).toISOString(),
-            },
-            ctx.user_id
-          )
+            ctx.EditorController.promises.addDocWithRanges.firstCall.args[7]
+          ).to.deep.equal({
+            type: 'file',
+            element: { _id: 'mock-file-id' },
+          })
         })
       })
 
@@ -922,21 +969,14 @@ describe('RestoreManager', function () {
           )
         })
 
-        it('should delete the existing document', async function (ctx) {
+        it('replaces the existing document as part of saving the restore', function (ctx) {
+          sinon.assert.notCalled(ctx.EditorController.promises.deleteEntity)
           expect(
-            ctx.EditorController.promises.deleteEntity
-          ).to.have.been.calledWith(
-            ctx.project_id,
-            'mock-file-id',
-            'doc',
-            {
-              kind: 'file-restore',
-              path: ctx.pathname,
-              version: ctx.version,
-              timestamp: new Date(ctx.endTs).toISOString(),
-            },
-            ctx.user_id
-          )
+            ctx.EditorController.promises.addDocWithRanges.firstCall.args[7]
+          ).to.deep.equal({
+            type: 'doc',
+            element: { _id: 'mock-file-id' },
+          })
         })
 
         it('should flush the document before fetching ranges', function (ctx) {
@@ -1164,7 +1204,6 @@ describe('RestoreManager', function () {
           ctx.EditorController.promises.addDocWithRanges = sinon
             .stub()
             .resolves((ctx.addedFile = { _id: 'new-doc-id', type: 'doc' }))
-          ctx.EditorController.promises.setRootDoc = sinon.stub().resolves()
 
           ctx.data = await ctx.RestoreManager.promises.revertFile(
             ctx.user_id,
@@ -1174,21 +1213,14 @@ describe('RestoreManager', function () {
           )
         })
 
-        it('should delete the existing root document', async function (ctx) {
+        it('passes the old root to the operation that replaces it', function (ctx) {
+          sinon.assert.notCalled(ctx.EditorController.promises.deleteEntity)
           expect(
-            ctx.EditorController.promises.deleteEntity
-          ).to.have.been.calledWith(
-            ctx.project_id,
-            'root-doc-id',
-            'doc',
-            {
-              kind: 'file-restore',
-              path: ctx.pathname,
-              version: ctx.version,
-              timestamp: new Date(ctx.endTs).toISOString(),
-            },
-            ctx.user_id
-          )
+            ctx.EditorController.promises.addDocWithRanges.firstCall.args[7]
+          ).to.deep.equal({
+            type: 'doc',
+            element: { _id: 'root-doc-id' },
+          })
         })
 
         it('should import the file', function (ctx) {
@@ -1213,18 +1245,14 @@ describe('RestoreManager', function () {
           expect(ctx.data).to.deep.equal(ctx.addedFile)
           expect(ctx.data._id).to.equal('new-doc-id')
         })
-
-        it('should set the restored document as the new root doc', function (ctx) {
-          expect(
-            ctx.EditorController.promises.setRootDoc
-          ).to.have.been.calledWith(ctx.project_id, ctx.addedFile._id)
-        })
       })
     })
 
     describe('reverting a file or document with metadata', function () {
       beforeEach(function (ctx) {
-        ctx.ProjectLocator.promises.findElementByPath = sinon.stub().rejects()
+        ctx.ProjectLocator.promises.findElementByPath = sinon
+          .stub()
+          .rejects(new Errors.NotFoundError())
         ctx.EditorController.promises.addDocWithRanges = sinon.stub()
         ctx.RestoreManager.promises._getUpdatesFromHistory = sinon
           .stub()
@@ -1386,6 +1414,29 @@ describe('RestoreManager', function () {
           .resolves([{ toV: ctx.version, meta: { end_ts: Date.now() } }])
       })
 
+      for (const type of ['file', 'doc']) {
+        it(`keeps the existing ${type} when the replacement cannot be uploaded`, async function (ctx) {
+          ctx.ProjectLocator.promises.findElementByPath = sinon
+            .stub()
+            .resolves({
+              type,
+              element: { _id: 'existing-file-id', name: ctx.pathname },
+            })
+          const error = new Error('could not upload replacement')
+          ctx.EditorController.promises.upsertFile.rejects(error)
+
+          await expect(
+            ctx.RestoreManager.promises.revertFile(
+              ctx.user_id,
+              ctx.project_id,
+              ctx.version,
+              ctx.pathname
+            )
+          ).to.be.rejectedWith(error)
+          sinon.assert.notCalled(ctx.EditorController.promises.deleteEntity)
+        })
+      }
+
       it('should return the created entity if file exists', async function (ctx) {
         ctx.ProjectLocator.promises.findElementByPath = sinon
           .stub()
@@ -1402,7 +1453,9 @@ describe('RestoreManager', function () {
       })
 
       it('should return the created entity if file does not exists', async function (ctx) {
-        ctx.ProjectLocator.promises.findElementByPath = sinon.stub().rejects()
+        ctx.ProjectLocator.promises.findElementByPath = sinon
+          .stub()
+          .rejects(new Errors.NotFoundError())
 
         const revertRes = await ctx.RestoreManager.promises.revertFile(
           ctx.user_id,
@@ -1411,7 +1464,32 @@ describe('RestoreManager', function () {
           ctx.pathname
         )
 
-        expect(revertRes).to.deep.equal({ _id: 'mock-file-id', type: 'file' })
+        expect(revertRes).to.deep.equal({
+          _id: 'mock-file-id',
+          type: 'file',
+        })
+      })
+
+      it('looks up the exact path used by file replacement', async function (ctx) {
+        ctx.ProjectLocator.promises.findElementByPath = sinon
+          .stub()
+          .rejects(new Errors.NotFoundError())
+
+        await ctx.RestoreManager.promises.revertFile(
+          ctx.user_id,
+          ctx.project_id,
+          ctx.version,
+          ctx.pathname
+        )
+
+        sinon.assert.calledWithExactly(
+          ctx.ProjectLocator.promises.findElementByPath,
+          {
+            project_id: ctx.project_id,
+            path: 'foo.png',
+            exactCaseMatch: true,
+          }
+        )
       })
     })
   })
@@ -1584,6 +1662,35 @@ describe('RestoreManager', function () {
   })
 
   describe('storage quota checks', function () {
+    it('invalidates the quota count when a later file fails', async function (ctx) {
+      ctx.StorageQuotaController.isEnabled.returns(true)
+      const release = sinon.stub().resolves()
+      ctx.StorageQuotaController.reserveProjectUsage.resolves({
+        exceeded: false,
+        release,
+      })
+      ctx.StorageQuota.getProjectBytes.onFirstCall().resolves(10)
+      ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
+        overleaf: { history: { id: 7, rangesSupportEnabled: true } },
+      })
+      const revert = sinon.stub()
+      revert.onFirstCall().resolves({ _id: 'doc-1', type: 'doc' })
+      revert
+        .onSecondCall()
+        .rejects(new Error('failed to restore the next file'))
+      ctx.RestoreManager.promises._revertSingleFile = revert
+
+      await expect(
+        ctx.RestoreManager.promises.revertProject(
+          ctx.user_id,
+          ctx.project_id,
+          ctx.version
+        )
+      ).to.be.rejectedWith('failed to restore the next file')
+
+      sinon.assert.calledOnceWithExactly(release, null)
+    })
+
     it('refuses restoreFileFromV2 when restored file exceeds project quota', async function (ctx) {
       const fsMock = {
         promises: {
@@ -1595,7 +1702,9 @@ describe('RestoreManager', function () {
       vi.doMock('node:fs', () => ({ default: fsMock }))
       const RestoreManager = (await import(modulePath)).default
       ctx.StorageQuotaController.isEnabled.returns(true)
-      ctx.StorageQuotaController.projectWouldExceed.resolves(true)
+      ctx.StorageQuotaController.reserveProjectUsage.resolves({
+        exceeded: true,
+      })
       RestoreManager.promises._writeFileVersionToDisk = sinon
         .stub()
         .resolves('/tmp/big.bin')
@@ -1613,7 +1722,7 @@ describe('RestoreManager', function () {
         )
       ).to.be.rejectedWith(Errors.StorageQuotaExceededError)
       expect(
-        ctx.StorageQuotaController.projectWouldExceed.calledOnceWithExactly(
+        ctx.StorageQuotaController.reserveProjectUsage.calledOnceWithExactly(
           ctx.project_id,
           2048
         )
@@ -1629,7 +1738,9 @@ describe('RestoreManager', function () {
 
     it('refuses revertFile before deleting the existing file when growth exceeds quota', async function (ctx) {
       ctx.StorageQuotaController.isEnabled.returns(true)
-      ctx.StorageQuotaController.projectWouldExceed.resolves(true)
+      ctx.StorageQuotaController.reserveProjectUsage.resolves({
+        exceeded: true,
+      })
       ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
         overleaf: { history: { id: 7, rangesSupportEnabled: true } },
       })
@@ -1655,7 +1766,7 @@ describe('RestoreManager', function () {
       ).to.be.rejectedWith(Errors.StorageQuotaExceededError)
       // Existing content is 'a\n' (2 bytes); restored content is 'foo\nbar\nbaz' (12 bytes with newline each)
       expect(
-        ctx.StorageQuotaController.projectWouldExceed.calledOnceWithExactly(
+        ctx.StorageQuotaController.reserveProjectUsage.calledOnceWithExactly(
           ctx.project_id,
           10
         )
@@ -1665,7 +1776,9 @@ describe('RestoreManager', function () {
 
     it('refuses revertProject before modifying any file when snapshot exceeds current size plus quota', async function (ctx) {
       ctx.StorageQuotaController.isEnabled.returns(true)
-      ctx.StorageQuotaController.projectWouldExceed.resolves(true)
+      ctx.StorageQuotaController.reserveProjectUsage.resolves({
+        exceeded: true,
+      })
       ctx.StorageQuota.getProjectBytes.resolves(10)
       ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
         overleaf: { history: { id: 7, rangesSupportEnabled: true } },
@@ -1681,7 +1794,7 @@ describe('RestoreManager', function () {
       ).to.be.rejectedWith(Errors.StorageQuotaExceededError)
       // 4 editable docs (12 bytes each with line endings) + 2 linked files (11 raw bytes each) = 70; delta = 70 - 10 = 60
       expect(
-        ctx.StorageQuotaController.projectWouldExceed.calledOnceWithExactly(
+        ctx.StorageQuotaController.reserveProjectUsage.calledOnceWithExactly(
           ctx.project_id,
           60
         )
@@ -1693,7 +1806,9 @@ describe('RestoreManager', function () {
 
     it('does not credit an existing file blob hash that is shared with another file', async function (ctx) {
       ctx.StorageQuotaController.isEnabled.returns(true)
-      ctx.StorageQuotaController.projectWouldExceed.resolves(true)
+      ctx.StorageQuotaController.reserveProjectUsage.resolves({
+        exceeded: true,
+      })
       ctx.HistoryManager.promises.getBlobStats = sinon
         .stub()
         .resolves({ totalBytes: 500 })
@@ -1728,7 +1843,7 @@ describe('RestoreManager', function () {
       ).to.be.rejectedWith(Errors.StorageQuotaExceededError)
       // Existing hash h1 is shared, so existingBytes is 0; incoming is 'foo\nbar\nbaz' (12 bytes)
       expect(
-        ctx.StorageQuotaController.projectWouldExceed.calledOnceWithExactly(
+        ctx.StorageQuotaController.reserveProjectUsage.calledOnceWithExactly(
           ctx.project_id,
           12
         )
@@ -1738,7 +1853,9 @@ describe('RestoreManager', function () {
 
     it('allows reverting a binary file to a hash already stored in the project', async function (ctx) {
       ctx.StorageQuotaController.isEnabled.returns(true)
-      ctx.StorageQuotaController.projectWouldExceed.resolves(true)
+      ctx.StorageQuotaController.reserveProjectUsage.resolves({
+        exceeded: true,
+      })
       ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
         overleaf: { history: { id: 7, rangesSupportEnabled: true } },
         rootFolder: [
@@ -1785,14 +1902,16 @@ describe('RestoreManager', function () {
       )
 
       expect(result).to.deep.equal({ _id: 'f1-new', type: 'file' })
-      expect(ctx.StorageQuotaController.projectWouldExceed.called).to.equal(
+      expect(ctx.StorageQuotaController.reserveProjectUsage.called).to.equal(
         false
       )
     })
 
     it('handles deeply nested existing hash, switching hashes, and empty/missing hashes safely', async function (ctx) {
       ctx.StorageQuotaController.isEnabled.returns(true)
-      ctx.StorageQuotaController.projectWouldExceed.resolves(true)
+      ctx.StorageQuotaController.reserveProjectUsage.resolves({
+        exceeded: true,
+      })
       ctx.HistoryManager.promises.getBlobStats = sinon
         .stub()
         .resolves({ totalBytes: 512 })
@@ -1840,7 +1959,7 @@ describe('RestoreManager', function () {
         { origin: { kind: 'file-restore' } }
       )
       expect(res).to.deep.equal({ _id: 'f1-new', type: 'file' })
-      expect(ctx.StorageQuotaController.projectWouldExceed.called).to.equal(
+      expect(ctx.StorageQuotaController.reserveProjectUsage.called).to.equal(
         false
       )
 
@@ -1869,7 +1988,7 @@ describe('RestoreManager', function () {
         )
       ).to.be.rejectedWith(Errors.StorageQuotaExceededError)
       expect(
-        ctx.StorageQuotaController.projectWouldExceed.calledOnceWithExactly(
+        ctx.StorageQuotaController.reserveProjectUsage.calledOnceWithExactly(
           ctx.project_id,
           256
         )
@@ -1901,12 +2020,13 @@ describe('RestoreManager', function () {
 
       let quotaCheckedWhileLocked = false
       ctx.StorageQuotaController.isEnabled.returns(true)
-      ctx.StorageQuotaController.projectWouldExceed = sinon
-        .stub()
-        .callsFake(async () => {
-          quotaCheckedWhileLocked = lockHeld
-          return false
-        })
+      ctx.StorageQuotaController.reserveProjectUsage.callsFake(async () => {
+        quotaCheckedWhileLocked = lockHeld
+        return {
+          exceeded: false,
+          release: ctx.StorageQuotaController.releaseProjectUsage,
+        }
+      })
       ctx.StorageQuotaController.releaseProjectUsage = sinon.stub().resolves()
       ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
         overleaf: { history: { id: 7, rangesSupportEnabled: true } },
@@ -1935,8 +2055,7 @@ describe('RestoreManager', function () {
       expect(ctx.EditorController.promises.deleteEntity.called).to.equal(false)
       expect(
         ctx.StorageQuotaController.releaseProjectUsage.calledOnceWithExactly(
-          ctx.project_id,
-          10
+          null
         )
       ).to.equal(true)
     })
@@ -1973,12 +2092,13 @@ describe('RestoreManager', function () {
 
       let quotaCheckedWhileLocked = false
       ctx.StorageQuotaController.isEnabled.returns(true)
-      ctx.StorageQuotaController.projectWouldExceed = sinon
-        .stub()
-        .callsFake(async () => {
-          quotaCheckedWhileLocked = lockHeld
-          return false
-        })
+      ctx.StorageQuotaController.reserveProjectUsage.callsFake(async () => {
+        quotaCheckedWhileLocked = lockHeld
+        return {
+          exceeded: false,
+          release: ctx.StorageQuotaController.releaseProjectUsage,
+        }
+      })
       ctx.StorageQuotaController.releaseProjectUsage = sinon.stub().resolves()
       RestoreManager.promises._writeFileVersionToDisk = sinon
         .stub()
@@ -1999,8 +2119,7 @@ describe('RestoreManager', function () {
       expect(quotaCheckedWhileLocked).to.equal(true)
       expect(
         ctx.StorageQuotaController.releaseProjectUsage.calledOnceWithExactly(
-          ctx.project_id,
-          1024
+          null
         )
       ).to.equal(true)
       expect(
@@ -2034,12 +2153,13 @@ describe('RestoreManager', function () {
 
       let quotaCheckedWhileLocked = false
       ctx.StorageQuotaController.isEnabled.returns(true)
-      ctx.StorageQuotaController.projectWouldExceed = sinon
-        .stub()
-        .callsFake(async () => {
-          quotaCheckedWhileLocked = lockHeld
-          return false
-        })
+      ctx.StorageQuotaController.reserveProjectUsage.callsFake(async () => {
+        quotaCheckedWhileLocked = lockHeld
+        return {
+          exceeded: false,
+          release: ctx.StorageQuotaController.releaseProjectUsage,
+        }
+      })
       ctx.StorageQuotaController.releaseProjectUsage = sinon.stub().resolves()
       ctx.StorageQuota.getProjectBytes.resolves(10)
       ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
@@ -2060,15 +2180,16 @@ describe('RestoreManager', function () {
       expect(quotaCheckedWhileLocked).to.equal(true)
       expect(
         ctx.StorageQuotaController.releaseProjectUsage.calledOnceWithExactly(
-          ctx.project_id,
-          60
+          null
         )
       ).to.equal(true)
     })
 
     it('does not release space when revertFile is refused for exceeding quota', async function (ctx) {
       ctx.StorageQuotaController.isEnabled.returns(true)
-      ctx.StorageQuotaController.projectWouldExceed.resolves(true)
+      ctx.StorageQuotaController.reserveProjectUsage.resolves({
+        exceeded: true,
+      })
       ctx.StorageQuotaController.releaseProjectUsage = sinon.stub().resolves()
       ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
         overleaf: { history: { id: 7, rangesSupportEnabled: true } },
@@ -2389,7 +2510,7 @@ describe('RestoreManager', function () {
 
     it('rejects a folder path before quota checks or deletion', async function (ctx) {
       ctx.StorageQuotaController.isEnabled.returns(true)
-      ctx.StorageQuotaController.projectWouldExceed = sinon.stub()
+      ctx.StorageQuotaController.reserveProjectUsage = sinon.stub()
       ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
         overleaf: { history: { id: 7, rangesSupportEnabled: true } },
       })
@@ -2410,7 +2531,7 @@ describe('RestoreManager', function () {
       expect(ctx.RestoreManager.promises._findOrCreateFolder.called).to.equal(
         false
       )
-      expect(ctx.StorageQuotaController.projectWouldExceed.called).to.equal(
+      expect(ctx.StorageQuotaController.reserveProjectUsage.called).to.equal(
         false
       )
       expect(ctx.EditorController.promises.deleteEntity.called).to.equal(false)
@@ -2471,7 +2592,6 @@ describe('RestoreManager', function () {
       vi.doMock('node:fs', () => ({ default: fsMock }))
       const RestoreManager = (await import(modulePath)).default
       ctx.StorageQuotaController.isEnabled.returns(true)
-      ctx.StorageQuotaController.projectWouldExceed.resolves(false)
       ctx.StorageQuotaController.releaseProjectUsage = sinon.stub().resolves()
       RestoreManager.promises._writeFileVersionToDisk = sinon
         .stub()
@@ -2489,7 +2609,7 @@ describe('RestoreManager', function () {
         )
       ).to.be.rejectedWith('boom')
       expect(
-        ctx.StorageQuotaController.projectWouldExceed.calledOnceWithExactly(
+        ctx.StorageQuotaController.reserveProjectUsage.calledOnceWithExactly(
           ctx.project_id,
           0
         )
@@ -2506,7 +2626,6 @@ describe('RestoreManager', function () {
     it('reverts a deeply nested Hindi path and releases binary delta without deleting on download failure', async function (ctx) {
       const longHindiPath = 'अध्याय/'.repeat(10) + 'चित्र.png'
       ctx.StorageQuotaController.isEnabled.returns(true)
-      ctx.StorageQuotaController.projectWouldExceed.resolves(false)
       ctx.StorageQuotaController.releaseProjectUsage = sinon.stub().resolves()
       ctx.HistoryManager.promises.getBlobStats = sinon
         .stub()
@@ -2555,7 +2674,7 @@ describe('RestoreManager', function () {
         )
       ).to.be.rejectedWith('blob gone')
       expect(
-        ctx.StorageQuotaController.projectWouldExceed.calledOnceWithExactly(
+        ctx.StorageQuotaController.reserveProjectUsage.calledOnceWithExactly(
           ctx.project_id,
           600
         )

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import logger from '@overleaf/logger'
 import { expressify } from '@overleaf/promise-utils'
 import SessionManager from '../../../../app/src/Features/Authentication/SessionManager.mjs'
@@ -23,27 +24,62 @@ function isExceeded({ usedBytes, limitBytes }, incomingBytes) {
  * the cached usage. If usage cannot be worked out, the upload is allowed
  * rather than blocked.
  */
-async function wouldExceed(userId, incomingBytes) {
+async function reserveUsage(userId, incomingBytes) {
   try {
-    let exceeded = isExceeded(
-      await StorageQuota.getStatus(userId),
-      incomingBytes
-    )
-    if (exceeded) {
-      // The figure can be some minutes old, from before the user made room
-      exceeded = isExceeded(
-        await StorageQuota.getStatus(userId, { fresh: true }),
-        incomingBytes
+    const reservationId = randomUUID()
+    const wouldExceed = async options => {
+      const status = await StorageQuota.getStatus(userId, options)
+      if (isExceeded(status, incomingBytes)) return true
+      if (incomingBytes <= 0) return false
+      return await StorageQuota.addToUsage(
+        userId,
+        incomingBytes,
+        status.limitBytes,
+        reservationId
       )
     }
-    if (!exceeded && incomingBytes > 0) {
-      await StorageQuota.addToUsage(userId, incomingBytes)
+    // Recount before refusing, even if other uploads are still reserved.
+    if ((await wouldExceed()) && (await wouldExceed({ refresh: true }))) {
+      return { exceeded: true, charged: 0 }
     }
-    return exceeded
+    if (incomingBytes <= 0) return { exceeded: false, charged: 0 }
+    // Nobody may be left to release it, so it is not renewed for ever.
+    const renewUntil = Date.now() + 60 * 60_000
+    const timer = setInterval(() => {
+      if (Date.now() > renewUntil) return clearInterval(timer)
+      StorageQuota.renewUsage(userId, reservationId).catch(err => {
+        logger.warn({ err, userId }, 'could not renew storage reservation')
+      })
+    }, 60_000)
+    timer.unref()
+    let settled = false
+    // A null size means the operation may have written data before it failed.
+    const release = async (retainedBytes = 0) => {
+      if (settled) return
+      settled = true
+      clearInterval(timer)
+      try {
+        await StorageQuota.settleUsage(
+          userId,
+          retainedBytes === null
+            ? null
+            : Math.min(incomingBytes, retainedBytes),
+          reservationId
+        )
+      } catch (err) {
+        logger.warn({ err, userId }, 'could not settle storage reservation')
+      }
+    }
+    return { exceeded: false, charged: incomingBytes, release }
   } catch (err) {
     logger.err({ err, userId }, 'could not check storage quota, allowing it')
-    return false
+    return { exceeded: false, charged: 0 }
   }
+}
+
+async function isAtLimit(userId) {
+  const { exceeded } = await reserveUsage(userId, 0)
+  return exceeded
 }
 
 // Close to the size of an upload, available before the body is read
@@ -73,40 +109,25 @@ function isDeferredUpload(req) {
   )
 }
 
-function attachRelease(req, userId, initialBytes) {
-  let charged = initialBytes
-  req.quotaChargedBytes = initialBytes
-  req.releaseQuota = async () => {
-    const bytes = charged
-    charged = 0
+function attachRelease(req, res, reservation = { charged: 0 }) {
+  req.quotaChargedBytes = reservation.charged
+  req.releaseQuota = async (retainedBytes = 0) => {
+    const { release } = reservation
+    reservation = { charged: 0 }
     req.quotaChargedBytes = 0
-    if (bytes > 0) await releaseUsage(userId, bytes)
+    await release?.(retainedBytes)
   }
-  return bytes => {
-    charged = bytes
-    req.quotaChargedBytes = bytes
-  }
-}
-
-async function releaseUsage(userId, bytes) {
-  if (!StorageQuota.enabled() || !userId || !(bytes > 0)) return
-  try {
-    await StorageQuota.subtractFromUsage(userId, bytes)
-  } catch (err) {
-    logger.warn({ err, userId, bytes }, 'could not release storage quota usage')
-  }
-}
-
-async function releaseProjectUsage(projectId, bytes) {
-  if (!StorageQuota.enabled() || !projectId || !(bytes > 0)) return
-  try {
-    const ownerId = await getOwnerId(projectId)
-    if (ownerId) await releaseUsage(ownerId, bytes)
-  } catch (err) {
-    logger.warn(
-      { err, projectId, bytes },
-      'could not release project storage quota usage'
-    )
+  req.commitQuota = (retainedBytes = Infinity) =>
+    req.releaseQuota(retainedBytes)
+  // A later middleware can reject a request before the upload handler runs.
+  res.on('finish', () => req.releaseQuota?.())
+  res.on('close', () => {
+    if (!req.complete) return req.releaseQuota?.()
+  })
+  if (res.destroyed && !req.complete) void req.releaseQuota()
+  return result => {
+    reservation = result
+    req.quotaChargedBytes = result.charged
   }
 }
 
@@ -114,23 +135,23 @@ async function releaseProjectUsage(projectId, bytes) {
 // the file itself, and a chunked transfer has no Content-Length. Check the
 // exact size once the file is decoded or assembled; until then, refuse only a
 // user already at the limit.
-async function uploadWouldExceed(req, userId, answer) {
+async function uploadWouldExceed(req, res, userId, answer) {
   if (!isDeferredUpload(req)) {
-    const bytes = contentLength(req)
-    const exceeded = await wouldExceed(userId, bytes)
-    if (!exceeded) attachRelease(req, userId, bytes)
-    return exceeded
+    const reservation = await reserveUsage(userId, contentLength(req))
+    if (!reservation.exceeded) attachRelease(req, res, reservation)
+    return reservation.exceeded
   }
-  const setCharged = attachRelease(req, userId, 0)
+  const setReservation = attachRelease(req, res)
   let checked = false
   req.refuseUploadOf = async bytes => {
     if (checked) return null
     checked = true
-    if (await wouldExceed(userId, bytes)) return answer
-    setCharged(bytes)
+    const reservation = await reserveUsage(userId, bytes)
+    if (reservation.exceeded) return answer
+    setReservation(reservation)
     return null
   }
-  return await wouldExceed(userId, 0)
+  return await isAtLimit(userId)
 }
 
 async function getOwnerId(projectId) {
@@ -150,23 +171,29 @@ async function checkFileUpload(req, res, next) {
   if (!StorageQuota.enabled()) return next()
   const ownerId = await getOwnerId(req.params.Project_id)
   const answer = { success: false, error: 'storage-quota-exceeded' }
-  if (!ownerId || !(await uploadWouldExceed(req, ownerId, answer))) {
+  if (!ownerId || !(await uploadWouldExceed(req, res, ownerId, answer))) {
     return next()
   }
   res.status(422).json(answer)
 }
 
 // Whether `incomingBytes` more in a project would take its owner past the limit
-async function projectWouldExceed(projectId, incomingBytes) {
-  if (!StorageQuota.enabled()) return false
+async function reserveProjectUsage(projectId, incomingBytes) {
+  if (!StorageQuota.enabled()) return { exceeded: false }
   const ownerId = await getOwnerId(projectId)
-  return Boolean(ownerId) && (await wouldExceed(ownerId, incomingBytes))
+  if (!ownerId) return { exceeded: false }
+  return await reserveUsage(ownerId, incomingBytes)
 }
 
 // Refuse with 422 when adding `incomingBytes` would take the user past their limit
-async function refuseIfExceeds(req, res, userId, incomingBytes) {
+async function refuseIfExceeds(req, res, userId, incomingBytes, beforeRefusal) {
   if (!StorageQuota.enabled() || !userId) return false
-  if (!(await wouldExceed(userId, incomingBytes))) return false
+  const reservation = await reserveUsage(userId, incomingBytes)
+  if (!reservation.exceeded) {
+    attachRelease(req, res, reservation)
+    return false
+  }
+  await beforeRefusal?.()
   res.status(422).json({ success: false, error: quotaExceededText(req) })
   return true
 }
@@ -176,7 +203,7 @@ async function checkProjectUpload(req, res, next) {
   if (!StorageQuota.enabled()) return next()
   const userId = SessionManager.getLoggedInUserId(req.session)
   const answer = { success: false, error: quotaExceededText(req) }
-  if (!userId || !(await uploadWouldExceed(req, userId, answer))) {
+  if (!userId || !(await uploadWouldExceed(req, res, userId, answer))) {
     return next()
   }
   res.status(422).json(answer)
@@ -194,8 +221,9 @@ async function checkClone(req, res, next) {
     logger.err({ err }, 'could not size project for storage quota')
     return next()
   }
-  if (!(await wouldExceed(userId, projectBytes))) {
-    attachRelease(req, userId, projectBytes)
+  const reservation = await reserveUsage(userId, projectBytes)
+  if (!reservation.exceeded) {
+    attachRelease(req, res, reservation)
     return next()
   }
   // The clone dialog shows the message of a 400 response
@@ -207,7 +235,7 @@ async function checkClone(req, res, next) {
 async function checkLinkedFile(req, res, next) {
   if (!StorageQuota.enabled()) return next()
   const ownerId = await getOwnerId(req.params.project_id)
-  if (!ownerId || !(await wouldExceed(ownerId, 0))) return next()
+  if (!ownerId || !(await isAtLimit(ownerId))) return next()
   res.status(400).json({ message: quotaExceededText(req) })
 }
 
@@ -236,13 +264,11 @@ async function getUserProjectSizes(req, res) {
 
 export default {
   isEnabled: () => StorageQuota.enabled(),
-  wouldExceed,
-  releaseUsage,
-  releaseProjectUsage,
+  reserveUsage,
   checkFileUpload: expressify(checkFileUpload),
   checkProjectUpload: expressify(checkProjectUpload),
   refuseIfExceeds,
-  projectWouldExceed,
+  reserveProjectUsage,
   checkClone: expressify(checkClone),
   checkLinkedFile: expressify(checkLinkedFile),
   getUserStorage: expressify(getUserStorage),

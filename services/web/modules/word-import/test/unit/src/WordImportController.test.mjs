@@ -39,7 +39,11 @@ describe('WordImportController', function () {
       return { project: { _id: 'project-id' } }
     })
     ctx.normalizeCompiler = vi.fn(compiler => compiler)
-    ctx.refuseIfExceeds = vi.fn().mockResolvedValue(false)
+    ctx.refuseIfExceeds = vi.fn(async (req, _res, userId, bytes) => {
+      req.quotaChargedBytes = bytes
+      req.releaseQuota = () => ctx.releaseUsage(userId, bytes)
+      return false
+    })
     ctx.releaseUsage = vi.fn().mockResolvedValue(undefined)
     const features = '../../../../../app/src/Features'
     vi.doMock('../../../app/src/WordImportClient.mjs', () => ({
@@ -51,7 +55,6 @@ describe('WordImportController', function () {
       () => ({
         default: {
           refuseIfExceeds: ctx.refuseIfExceeds,
-          releaseUsage: ctx.releaseUsage,
         },
       })
     )
@@ -164,6 +167,32 @@ describe('WordImportController', function () {
     await ctx.uploadIsRemoved()
   })
 
+  it('passes no archive credit to project creation if quota was not charged', async function (ctx) {
+    const { id, archive } = await ctx.store.reserve(USER)
+    await fs.writeFile(archive, 'project')
+    await ctx.store.save(USER, id, {
+      engine: 'lualatex',
+      fileName: 'paper.docx',
+    })
+    const error = new Error('could not create project')
+    ctx.refuseIfExceeds.mockResolvedValueOnce(false)
+    ctx.createProject.mockRejectedValue(error)
+    const next = vi.fn()
+
+    await ctx.controller.createProject(
+      { params: { importId: id }, body: { name: 'Paper' } },
+      {},
+      next
+    )
+
+    expect(ctx.createProject.mock.calls[0][4]).to.deep.equal({
+      alreadyChargedBytes: 0,
+      commitQuota: undefined,
+    })
+    expect(ctx.releaseUsage).not.toHaveBeenCalled()
+    expect(next).toHaveBeenCalledExactlyOnceWith(error)
+  })
+
   it('makes the project once the user agrees', async function (ctx) {
     const { body } = await ctx.convert()
     const url = `/word-import/${body.import.id}/project`
@@ -180,7 +209,7 @@ describe('WordImportController', function () {
     expect(ctx.attributes).to.deep.equal({ compiler: 'lualatex' })
     expect(ctx.normalizeCompiler.mock.calls).to.deep.equal([['lualatex']])
     expect(ctx.refuseIfExceeds).toHaveBeenCalledOnce()
-    expect(ctx.refuseIfExceeds.mock.calls[0].slice(2)).to.deep.equal([
+    expect(ctx.refuseIfExceeds.mock.calls[0].slice(2, 4)).to.deep.equal([
       USER,
       Buffer.byteLength('project'),
     ])
@@ -240,6 +269,7 @@ describe('WordImportController', function () {
     })
     expect(ctx.createProject.mock.calls[0][4]).to.deep.equal({
       alreadyChargedBytes: Buffer.byteLength('project'),
+      commitQuota: undefined,
     })
     expect(ctx.releaseUsage).toHaveBeenCalledWith(
       USER,
@@ -262,16 +292,66 @@ describe('WordImportController', function () {
   it('releases the import when quota refuses the archive', async function (ctx) {
     const { body } = await ctx.convert()
     const url = `/word-import/${body.import.id}/project`
-    ctx.refuseIfExceeds.mockImplementationOnce(async (req, res) => {
-      res.status(422).json({ success: false, error: 'quota' })
-      return true
-    })
+    ctx.refuseIfExceeds.mockImplementationOnce(
+      async (_req, res, _userId, _bytes, beforeRefusal) => {
+        await beforeRefusal()
+        res.status(422).json({ success: false, error: 'quota' })
+        return true
+      }
+    )
     expect(await ctx.post(url, { name: 'x' })).to.deep.equal({
       status: 422,
       body: { success: false, error: 'quota' },
     })
     expect(ctx.createProject.mock.calls).to.deep.equal([])
     expect((await ctx.post(url, { name: 'x' })).status).to.equal(200)
+  })
+
+  it('makes the import available again before sending a quota refusal', async function (ctx) {
+    const { id, archive } = await ctx.store.reserve(USER)
+    await fs.writeFile(archive, 'project')
+    await ctx.store.save(USER, id, {
+      engine: 'lualatex',
+      fileName: 'paper.docx',
+    })
+    const releasing = Promise.withResolvers()
+    const released = Promise.withResolvers()
+    const release = ctx.store.release.bind(ctx.store)
+    vi.spyOn(ctx.store, 'release').mockImplementationOnce(
+      async (userId, id) => {
+        releasing.resolve()
+        await released.promise
+        await release(userId, id)
+      }
+    )
+    ctx.refuseIfExceeds.mockImplementationOnce(
+      async (_req, res, _userId, _bytes, beforeRefusal) => {
+        await beforeRefusal?.()
+        res
+          .status(422)
+          .json({ success: false, error: 'storage_quota_exceeded' })
+        return true
+      }
+    )
+    const res = { status: vi.fn().mockReturnThis(), json: vi.fn() }
+    const next = vi.fn()
+    const result = ctx.controller.createProject(
+      { params: { importId: id }, body: { name: 'Paper' } },
+      res,
+      next
+    )
+    await releasing.promise
+    try {
+      expect(res.status).not.toHaveBeenCalled()
+    } finally {
+      released.resolve()
+      await result
+    }
+    expect(res.status).toHaveBeenCalledExactlyOnceWith(422)
+    const retry = await ctx.store.claim(USER, id)
+    expect(retry).not.toBeNull()
+    expect(await fs.readFile(retry.archive, 'utf8')).to.equal('project')
+    expect(next).not.toHaveBeenCalled()
   })
 
   it('still returns the project if removing the waiting import fails', async function (ctx) {

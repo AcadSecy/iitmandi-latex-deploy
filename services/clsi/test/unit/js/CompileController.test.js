@@ -67,6 +67,48 @@ describe('CompileController', () => {
     ctx.next = sinon.stub()
   })
 
+  it('passes the build ID through a stop request', ctx => {
+    const buildId = '00000000000-0000000000000001'
+    const projectId = '5a9414f259776c7900b300e6'
+    ctx.req.params = { project_id: projectId }
+    ctx.req.query = { buildId }
+    ctx.CompileManager.stopCompile = sinon.stub().callsArg(3)
+    ctx.res.sendStatus = sinon.stub()
+
+    ctx.CompileController.stopCompile(ctx.req, ctx.res, ctx.next)
+
+    sinon.assert.calledOnceWithExactly(
+      ctx.CompileManager.stopCompile,
+      projectId,
+      undefined,
+      buildId,
+      sinon.match.func
+    )
+    sinon.assert.calledOnceWithExactly(ctx.res.sendStatus, 204)
+  })
+
+  for (const method of ['suspendCompile', 'resumeCompile']) {
+    it(`passes the build ID through ${method}`, ctx => {
+      const buildId = '00000000000-0000000000000001'
+      const projectId = '5a9414f259776c7900b300e6'
+      ctx.req.params = { project_id: projectId }
+      ctx.req.query = { buildId }
+      ctx.CompileManager[method] = sinon.stub().callsArg(3)
+      ctx.res.sendStatus = sinon.stub()
+
+      ctx.CompileController[method](ctx.req, ctx.res, ctx.next)
+
+      sinon.assert.calledOnceWithExactly(
+        ctx.CompileManager[method],
+        projectId,
+        undefined,
+        buildId,
+        sinon.match.func
+      )
+      sinon.assert.calledOnceWithExactly(ctx.res.sendStatus, 204)
+    })
+  }
+
   describe('compile', () => {
     beforeEach(ctx => {
       ctx.req.body = {
@@ -152,6 +194,7 @@ describe('CompileController', () => {
               })),
               clsiCacheShard: undefined,
               baseHistoryVersion: undefined,
+              engineSwitch: undefined,
               instanceType: 'c4d',
               zone: 'b',
               isSpotInstance: true,
@@ -184,6 +227,7 @@ describe('CompileController', () => {
               })),
               clsiCacheShard: undefined,
               baseHistoryVersion: undefined,
+              engineSwitch: undefined,
               instanceType: 'c4d',
               zone: 'b',
               isSpotInstance: true,
@@ -273,6 +317,7 @@ describe('CompileController', () => {
             })),
             clsiCacheShard: undefined,
             baseHistoryVersion: undefined,
+            engineSwitch: undefined,
             instanceType: 'c4d',
             zone: 'b',
             isSpotInstance: true,
@@ -325,6 +370,7 @@ describe('CompileController', () => {
             })),
             clsiCacheShard: undefined,
             baseHistoryVersion: undefined,
+            engineSwitch: undefined,
             instanceType: 'c4d',
             zone: 'b',
             isSpotInstance: true,
@@ -361,6 +407,7 @@ describe('CompileController', () => {
               timings: ctx.timings,
               clsiCacheShard: undefined,
               baseHistoryVersion: undefined,
+              engineSwitch: undefined,
               instanceType: 'c4d',
               zone: 'b',
               isSpotInstance: true,
@@ -400,6 +447,7 @@ describe('CompileController', () => {
               buildId: undefined,
               clsiCacheShard: undefined,
               baseHistoryVersion: undefined,
+              engineSwitch: undefined,
               instanceType: 'c4d',
               zone: 'b',
               isSpotInstance: true,
@@ -438,6 +486,7 @@ describe('CompileController', () => {
               buildId: undefined,
               clsiCacheShard: undefined,
               baseHistoryVersion: undefined,
+              engineSwitch: undefined,
               instanceType: 'c4d',
               zone: 'b',
               isSpotInstance: true,
@@ -474,6 +523,7 @@ describe('CompileController', () => {
               buildId: undefined,
               clsiCacheShard: undefined,
               baseHistoryVersion: undefined,
+              engineSwitch: undefined,
               instanceType: 'c4d',
               zone: 'b',
               isSpotInstance: true,

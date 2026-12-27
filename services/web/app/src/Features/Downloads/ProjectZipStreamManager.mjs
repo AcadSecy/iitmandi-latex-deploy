@@ -101,7 +101,7 @@ function fillArchive(projectId, archive, options) {
               { name: 'Some files - not downloaded.txt' }
             )
           }
-          archive.finalize()
+          archive.finalize().catch(err => archive.destroy(err))
         }
       )
     }
@@ -170,22 +170,14 @@ export default ProjectZipStreamManager = {
               }
               // An error in an entry would end the whole archive, so the
               // archive reads from a stream that only ever ends
-              let settled = false
               const entry = new PassThrough()
-              stream.on('error', error => {
-                if (settled) return
-                settled = true
-                stream.unpipe(entry)
-                entry.end()
-                skipProject(projectId, name, error, cb)
-              })
-              stream.on('end', () => {
-                if (settled) return
-                settled = true
-                logger.debug(
-                  { projectId, name: project.name },
-                  'zip stream ended'
-                )
+              finished(stream, { writable: false }, error => {
+                if (error) {
+                  stream.unpipe(entry)
+                  stream.destroy()
+                  entry.end()
+                  return skipProject(projectId, name, error, cb)
+                }
                 cb()
               })
               stream.pipe(entry)
@@ -201,7 +193,7 @@ export default ProjectZipStreamManager = {
         { projectIds },
         'finished creating zip stream of multiple projects'
       )
-      archive.finalize()
+      archive.finalize().catch(err => archive.destroy(err))
     })
   },
 

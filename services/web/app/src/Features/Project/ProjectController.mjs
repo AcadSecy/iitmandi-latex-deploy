@@ -420,6 +420,7 @@ const _ProjectController = {
         tags,
         { isDebugCopy, cloneHistory, cloneRanges }
       )
+      await req.commitQuota?.()
       ProjectAuditLogHandler.addEntryIfManagedInBackground(
         projectId,
         'project-cloned',

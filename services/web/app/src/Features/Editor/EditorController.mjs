@@ -33,8 +33,13 @@ const EditorController = {
     docRanges,
     source,
     userId,
+    replacement,
     callback
   ) {
+    if (typeof replacement === 'function') {
+      callback = replacement
+      replacement = undefined
+    }
     docName = docName.trim()
     Metrics.inc('editor.add-doc')
     ProjectEntityUpdateHandler.addDocWithRanges(
@@ -45,7 +50,8 @@ const EditorController = {
       docRanges,
       userId,
       source,
-      (err, doc, folderId) => {
+      ...(replacement ? [replacement] : []),
+      (err, doc, folderId, rootDocChanged) => {
         if (err) {
           OError.tag(err, 'error adding doc without lock', {
             projectId,
@@ -61,6 +67,13 @@ const EditorController = {
           source,
           userId
         )
+        if (rootDocChanged) {
+          EditorRealTimeController.emitToRoom(
+            projectId,
+            'rootDocUpdated',
+            doc._id
+          )
+        }
         callback(err, doc)
       }
     )
@@ -342,33 +355,35 @@ const EditorController = {
     )
   },
 
-  mkdirp(projectId, path, userId, callback) {
+  mkdirp(projectId, path, userId, options, callback) {
+    if (typeof options === 'function') {
+      callback = options
+      options = {}
+    }
     logger.debug({ projectId, path }, "making directories if they don't exist")
-    ProjectEntityUpdateHandler.mkdirp(
-      projectId,
-      path,
-      userId,
-      (err, newFolders, lastFolder) => {
-        if (err) {
-          OError.tag(err, 'could not mkdirp', {
-            projectId,
-            path,
-          })
-          return callback(err)
-        }
-
-        EditorController._notifyProjectUsersOfNewFolders(
+    const mkdirp = options.exactCaseMatch
+      ? ProjectEntityUpdateHandler.mkdirpWithExactCase
+      : ProjectEntityUpdateHandler.mkdirp
+    mkdirp(projectId, path, userId, (err, newFolders, lastFolder) => {
+      if (err) {
+        OError.tag(err, 'could not mkdirp', {
           projectId,
-          newFolders,
-          function (err) {
-            if (err) {
-              return callback(err)
-            }
-            callback(null, newFolders, lastFolder)
-          }
-        )
+          path,
+        })
+        return callback(err)
       }
-    )
+
+      EditorController._notifyProjectUsersOfNewFolders(
+        projectId,
+        newFolders,
+        function (err) {
+          if (err) {
+            return callback(err)
+          }
+          callback(null, newFolders, lastFolder)
+        }
+      )
+    })
   },
 
   deleteEntity(projectId, entityId, entityType, source, userId, callback) {

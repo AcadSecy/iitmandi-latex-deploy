@@ -44,8 +44,10 @@ describe('CompileManager', () => {
     ctx.outputDir = `${ctx.outputBaseDir}/${ctx.projectId}-${ctx.userId}`
 
     ctx.LatexRunner = {
+      isRunning: sinon.stub().returns(false),
       promises: {
         runLatex: sinon.stub().resolves({}),
+        killLatex: sinon.stub().resolves(),
         killLatexNow: sinon.stub().resolves(),
         suspendLatex: sinon.stub().resolves(),
         resumeLatex: sinon.stub().resolves(),
@@ -124,9 +126,11 @@ describe('CompileManager', () => {
     }
     ctx.lock = {
       release: sinon.stub(),
+      waitForRelease: sinon.stub().resolves(),
     }
     ctx.LockManager = {
       acquire: sinon.stub().returns(ctx.lock),
+      getExistingLock: sinon.stub().returns(ctx.lock),
     }
     ctx.SynctexOutputParser = {
       parseViewOutput: sinon.stub(),
@@ -318,6 +322,73 @@ describe('CompileManager', () => {
       }
     })
 
+    it('ignores a delayed stop for an earlier build while a new build runs', async ctx => {
+      const { promise: running, resolve: finish } = Promise.withResolvers()
+      ctx.request.buildId = ctx.buildId
+      ctx.LatexRunner.promises.runLatex.returns(running)
+      const compile = ctx.CompileManager.promises.doCompileWithLock(
+        ctx.request,
+        {},
+        {}
+      )
+      try {
+        await vi.waitFor(() =>
+          sinon.assert.calledOnce(ctx.LatexRunner.promises.runLatex)
+        )
+        ctx.LatexRunner.isRunning.returns(true)
+        await ctx.CompileManager.promises.stopCompile(
+          ctx.projectId,
+          ctx.userId,
+          '00000000000-0000000000000001'
+        )
+        sinon.assert.notCalled(ctx.LatexRunner.promises.killLatex)
+        await ctx.CompileManager.promises.stopCompile(
+          ctx.projectId,
+          ctx.userId,
+          ctx.buildId
+        )
+        sinon.assert.calledOnceWithExactly(
+          ctx.LatexRunner.promises.killLatex,
+          `${ctx.projectId}-${ctx.userId}`
+        )
+      } finally {
+        finish({})
+        await compile
+      }
+    })
+
+    it('stops the build before starting LaTeX if resource sync is in progress', async ctx => {
+      const syncing = Promise.withResolvers()
+      const synced = Promise.withResolvers()
+      const released = Promise.withResolvers()
+      ctx.lock.release.callsFake(released.resolve)
+      ctx.lock.waitForRelease.returns(released.promise)
+      ctx.request.buildId = ctx.buildId
+      ctx.ResourceWriter.promises.syncResourcesToDisk.callsFake(() => {
+        syncing.resolve()
+        return synced.promise
+      })
+      const compile = ctx.CompileManager.promises.doCompileWithLock(
+        ctx.request,
+        {},
+        {}
+      )
+      const result = compile.catch(err => err)
+
+      await syncing.promise
+      const stopped = ctx.CompileManager.promises.stopCompile(
+        ctx.projectId,
+        ctx.userId,
+        ctx.buildId
+      )
+      synced.resolve(ctx.resources)
+      await stopped
+
+      expect(await result).to.have.property('terminated', true)
+      sinon.assert.notCalled(ctx.LatexRunner.promises.runLatex)
+      sinon.assert.calledOnce(ctx.lock.release)
+    })
+
     describe('when the project is locked', () => {
       beforeEach(async ctx => {
         const error = new Error('locked')
@@ -327,10 +398,8 @@ describe('CompileManager', () => {
         ).to.be.rejectedWith(error)
       })
 
-      it('should ensure that the compile directory exists', ctx => {
-        expect(ctx.fsPromises.mkdir).to.have.been.calledWith(ctx.compileDir, {
-          recursive: true,
-        })
+      it('leaves the compile directory alone', ctx => {
+        expect(ctx.fsPromises.mkdir).not.to.have.been.called
       })
 
       it('should not run LaTeX', ctx => {
@@ -1147,6 +1216,21 @@ describe('CompileManager', () => {
   })
 
   describe('suspendCompile and resumeCompile', () => {
+    for (const method of ['suspendCompile', 'resumeCompile']) {
+      it(`${method} refuses a request for an earlier build`, async ctx => {
+        ctx.lock.buildId = ctx.buildId
+        await expect(
+          ctx.CompileManager.promises[method](
+            ctx.projectId,
+            ctx.userId,
+            '00000000000-0000000000000001'
+          )
+        ).to.be.rejectedWith('no running compile')
+        sinon.assert.notCalled(ctx.LatexRunner.promises.suspendLatex)
+        sinon.assert.notCalled(ctx.LatexRunner.promises.resumeLatex)
+      })
+    }
+
     it('pause and resume the running compile', async ctx => {
       await ctx.CompileManager.promises.suspendCompile(
         ctx.projectId,

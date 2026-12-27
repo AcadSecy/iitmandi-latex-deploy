@@ -61,7 +61,7 @@ async function getExistingEntityBytes(projectId, parentFolderId, name) {
 }
 
 async function reserveQuotaForImport(projectId, parentFolderId, name, fsPath) {
-  if (!StorageQuotaController.isEnabled()) return 0
+  if (!StorageQuotaController.isEnabled()) return
   const stat = await fs.promises.lstat(fsPath)
   const existingBytes = await getExistingEntityBytes(
     projectId,
@@ -69,11 +69,13 @@ async function reserveQuotaForImport(projectId, parentFolderId, name, fsPath) {
     name
   )
   const delta = stat.size - existingBytes
-  if (delta <= 0) return 0
-  if (await StorageQuotaController.projectWouldExceed(projectId, delta)) {
+  if (delta <= 0) return
+  const { exceeded, release } =
+    await StorageQuotaController.reserveProjectUsage(projectId, delta)
+  if (exceeded) {
     throw new Errors.StorageQuotaExceededError()
   }
-  return delta
+  return release
 }
 
 const { ObjectId } = mongodb
@@ -149,15 +151,15 @@ const LinkedFilesHandler = {
       readStream
     )
 
-    let reserved = 0
+    let releaseQuota
     try {
-      reserved = await reserveQuotaForImport(
+      releaseQuota = await reserveQuotaForImport(
         projectId,
         parentFolderId,
         name,
         fsPath
       )
-      return await EditorController.promises.upsertFile(
+      const file = await EditorController.promises.upsertFile(
         projectId,
         parentFolderId,
         name,
@@ -166,10 +168,10 @@ const LinkedFilesHandler = {
         'upload',
         userId
       )
+      await releaseQuota?.(Infinity)
+      return file
     } catch (err) {
-      if (reserved > 0) {
-        await StorageQuotaController.releaseProjectUsage(projectId, reserved)
-      }
+      await releaseQuota?.(null)
       throw err
     } finally {
       await fs.promises.unlink(fsPath).catch(() => {})
@@ -189,15 +191,15 @@ const LinkedFilesHandler = {
       content
     )
 
-    let reserved = 0
+    let releaseQuota
     try {
-      reserved = await reserveQuotaForImport(
+      releaseQuota = await reserveQuotaForImport(
         projectId,
         parentFolderId,
         name,
         fsPath
       )
-      return await EditorController.promises.upsertFile(
+      const file = await EditorController.promises.upsertFile(
         projectId,
         parentFolderId,
         name,
@@ -206,10 +208,10 @@ const LinkedFilesHandler = {
         'upload',
         userId
       )
+      await releaseQuota?.(Infinity)
+      return file
     } catch (err) {
-      if (reserved > 0) {
-        await StorageQuotaController.releaseProjectUsage(projectId, reserved)
-      }
+      await releaseQuota?.(null)
       throw err
     } finally {
       await fs.promises.unlink(fsPath).catch(() => {})

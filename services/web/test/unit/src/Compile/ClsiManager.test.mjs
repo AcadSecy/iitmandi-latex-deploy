@@ -503,7 +503,9 @@ describe('ClsiManager', function () {
         })
         expect(
           result.outputFiles.find(f => f.path === 'output.pdf').url
-        ).to.equal(`/project/${ctx.project._id}/build/${buildId}/output/output.pdf`)
+        ).to.equal(
+          `/project/${ctx.project._id}/build/${buildId}/output/output.pdf`
+        )
       })
 
       it('should return the buildId', function (ctx) {
@@ -746,6 +748,21 @@ describe('ClsiManager', function () {
           ).to.equal(2)
           expect(ctx.result.status).to.equal('success')
         })
+      })
+
+      it('falls back to a full snapshot if a history page cannot advance', async function (ctx) {
+        const getChanges = ctx.HistoryManager.promises.getChangesWithHistoryId
+        getChanges.onFirstCall().resolves({ changes: [], hasMore: true })
+
+        const result = await sendHistoryRequest(ctx, {
+          baseHistoryVersion: 5,
+        })
+
+        sinon.assert.calledOnce(getChanges)
+        sinon.assert.calledOnce(
+          ctx.HistoryManager.promises.getLatestHistoryWithHistoryId
+        )
+        expect(result.status).to.equal('success')
       })
 
       describe('when getting the chunk fails on every attempt', function () {
@@ -2052,6 +2069,40 @@ describe('ClsiManager', function () {
         )
       })
     })
+  })
+
+  describe('compile actions', function () {
+    it('sends the build ID for a stop of an abandoned compile', async function (ctx) {
+      const buildId = '00000000000-0000000000000001'
+      await ctx.ClsiManager.promises.stopCompile(ctx.project._id, undefined, {
+        compileBackendClass: 'free',
+        compileGroup: 'standard',
+        buildId,
+      })
+      sinon.assert.calledWith(
+        ctx.FetchUtils.fetchStringWithResponse,
+        sinon.match(url => url.searchParams.get('buildId') === buildId)
+      )
+    })
+
+    for (const action of ['suspend', 'resume']) {
+      it(`sends the build ID on a ${action} request`, async function (ctx) {
+        const buildId = '00000000000-0000000000000001'
+        await ctx.ClsiManager.promises[`${action}Compile`](
+          ctx.project._id,
+          ctx.user_id,
+          { buildId, compileGroup: 'standard', compileBackendClass: 'free' }
+        )
+        sinon.assert.calledWith(
+          ctx.FetchUtils.fetchStringWithResponse,
+          sinon.match(
+            url =>
+              url.pathname.endsWith(`/compile/${action}`) &&
+              url.searchParams.get('buildId') === buildId
+          )
+        )
+      })
+    }
   })
 })
 

@@ -215,17 +215,26 @@ const projectOrUserOnlyParamsSchema = z.object({
 })
 
 function stopCompile(req, res, next) {
-  const { params } = parseReq(req, projectOrUserOnlyParamsSchema, {
+  const { params, query } = parseReq(req, compileActionSchema, {
     logOnly: true,
   })
   const { project_id: projectId, user_id: userId } = params
-  CompileManager.stopCompile(projectId, userId, function (error) {
-    if (error) {
-      return next(error)
+  CompileManager.stopCompile(
+    projectId,
+    userId,
+    query.buildId,
+    function (error) {
+      if (error) {
+        return next(error)
+      }
+      res.sendStatus(204)
     }
-    res.sendStatus(204)
-  })
+  )
 }
+
+const compileActionSchema = projectOrUserOnlyParamsSchema.extend({
+  query: z.object({ buildId: zz.buildId().optional() }),
+})
 
 // Pause or resume a running compile, so that the web compile queue can give
 // its CPU to someone waiting. 404 when no compile is running.
@@ -238,11 +247,11 @@ function resumeCompile(req, res, next) {
 }
 
 function _pauseOrResume(action, req, res, next) {
-  const { params } = parseReq(req, projectOrUserOnlyParamsSchema, {
+  const { params, query } = parseReq(req, compileActionSchema, {
     logOnly: true,
   })
   const { project_id: projectId, user_id: userId } = params
-  action(projectId, userId, function (error) {
+  action(projectId, userId, query.buildId, function (error) {
     if (error?.name === 'NotFoundError') {
       return res.sendStatus(404)
     }
@@ -258,7 +267,7 @@ function clearCache(req, res, next) {
     logOnly: true,
   })
   const { project_id: projectId, user_id: userId } = params
-  CompileManager.stopCompile(projectId, userId, error => {
+  CompileManager.stopCompile(projectId, userId, undefined, error => {
     if (error) return next(OError.tag(error, 'stop compile'))
     ProjectPersistenceManager.clearProject(projectId, userId, error => {
       if (error) return next(OError.tag(error, 'clear project'))

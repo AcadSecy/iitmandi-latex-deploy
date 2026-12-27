@@ -133,11 +133,13 @@ async function downloadFiles(update, folder) {
 }
 
 // How much more a push puts into the project: the whole size of a file, as
-// for an upload, less the old text of a document where the history gives it.
-function addedBytes(downloads, before) {
+// for an upload, less the old text of a document that is still in the project.
+function addedBytes(downloads, before, liveDocPaths) {
   let bytes = 0
   for (const [name, download] of downloads) {
-    const text = before.files?.[name]?.data?.content
+    const text = liveDocPaths.has('/' + name)
+      ? before.files?.[name]?.data?.content
+      : undefined
     const had = text == null ? 0 : Buffer.byteLength(text)
     bytes += Math.max(0, download.bytes - had)
   }
@@ -188,7 +190,7 @@ async function pushUpdate(projectId, update, postbackUrl, userId, baseVersion) {
     `${projectId}_${crypto.randomUUID()}_git-push`
   )
 
-  let reserved = 0
+  let releaseQuota
   try {
     await fsPromises.mkdir(downloadFolder, { recursive: true })
     const before = await getSnapshot(projectId, baseVersion)
@@ -206,22 +208,26 @@ async function pushUpdate(projectId, update, postbackUrl, userId, baseVersion) {
       throw err
     }
 
-    const added = addedBytes(downloads, before)
-    if (
-      added > 0 &&
-      (await StorageQuotaController.projectWouldExceed(projectId, added))
-    ) {
-      await postback(postbackUrl, {
-        code: 'invalidProject',
-        errors: [
-          'There is not enough storage space left for this push.',
-          'The project owner can free some by deleting files or projects,',
-          'or ask an administrator for more.',
-        ],
-      })
-      return
+    const entities =
+      await ProjectEntityHandler.promises.getAllEntities(projectId)
+    const liveDocPaths = new Set(entities.docs.map(doc => doc.path))
+    const added = addedBytes(downloads, before, liveDocPaths)
+    if (added > 0) {
+      const { exceeded, release } =
+        await StorageQuotaController.reserveProjectUsage(projectId, added)
+      if (exceeded) {
+        await postback(postbackUrl, {
+          code: 'invalidProject',
+          errors: [
+            'There is not enough storage space left for this push.',
+            'The project owner can free some by deleting files or projects,',
+            'or ask an administrator for more.',
+          ],
+        })
+        return
+      }
+      releaseQuota = release
     }
-    reserved = added
 
     await applyUpdate({
       projectId,
@@ -230,7 +236,10 @@ async function pushUpdate(projectId, update, postbackUrl, userId, baseVersion) {
       baseVersion,
       before,
       downloads,
+      entities,
     })
+    await releaseQuota?.(Infinity)
+    releaseQuota = undefined
 
     const { version } = await fetchJson(
       `${PROJECT_HISTORY}/project/${projectId}/version`
@@ -247,9 +256,7 @@ async function pushUpdate(projectId, update, postbackUrl, userId, baseVersion) {
         : version
     await postback(postbackUrl, { code: 'upToDate', latestVerId })
   } catch (err) {
-    if (reserved > 0) {
-      await StorageQuotaController.releaseProjectUsage(projectId, reserved)
-    }
+    await releaseQuota?.(null)
     await postback(postbackUrl, { code: 'error' })
     throw err
   } finally {
@@ -268,10 +275,8 @@ async function applyUpdate({
   baseVersion,
   before,
   downloads,
+  entities: { docs, files, folders },
 }) {
-  const { docs, files, folders } =
-    await ProjectEntityHandler.promises.getAllEntities(projectId)
-
   const entityPaths = [...docs.map(d => d.path), ...files.map(f => f.path)]
   // prepend '/', paths in the entities have it
   const pathsInUpdate = new Set(update.map(f => '/' + f.name))

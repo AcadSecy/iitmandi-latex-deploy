@@ -13,6 +13,16 @@ const modulePath = path.join(
 
 const MB = 1024 * 1024
 const USER_ID = '5a9414f259776c7900b300e6'
+const RESERVATION_ID = 'reservation-1'
+
+function balance(usage, countedAt = Date.now(), reservations = {}) {
+  return JSON.stringify({
+    usage,
+    countedAt,
+    reservations,
+    revision: 'initial',
+  })
+}
 
 describe('StorageQuota', function () {
   beforeEach(async function (ctx) {
@@ -41,7 +51,9 @@ describe('StorageQuota', function () {
       },
       docs: {
         aggregate: sinon.stub().returns({
-          toArray: async () => [{ bytes: 2 * MB }],
+          toArray: async () => [
+            { _id: ctx.projects[0]._id, bytes: 2 * MB, archivedDocIds: [] },
+          ],
         }),
       },
     }
@@ -52,14 +64,18 @@ describe('StorageQuota', function () {
     }
     ctx.rclient = {
       get: sinon.stub().resolves(null),
-      set: sinon.stub().resolves('OK'),
-      eval: sinon.stub().resolves(1),
+      eval: sinon
+        .stub()
+        .callsFake(async (_script, _keys, _key, _revision, usage, countedAt) =>
+          balance(usage, countedAt)
+        ),
     }
     ctx.HistoryManager = {
       promises: {
         getBlobStats: sinon.stub().resolves({ totalBytes: 30 * MB }),
       },
     }
+    ctx.DocstoreManager = { promises: { getDoc: sinon.stub() } }
 
     vi.doMock('@overleaf/settings', () => ({ default: ctx.Settings }))
     vi.doMock('../../../../../app/src/infrastructure/mongodb.mjs', () => ({
@@ -74,6 +90,10 @@ describe('StorageQuota', function () {
       '../../../../../app/src/Features/History/HistoryManager.mjs',
       () => ({ default: ctx.HistoryManager })
     )
+    vi.doMock(
+      '../../../../../app/src/Features/Docstore/DocstoreManager.mjs',
+      () => ({ default: ctx.DocstoreManager })
+    )
 
     ctx.StorageQuota = (await import(modulePath)).default
   })
@@ -85,6 +105,30 @@ describe('StorageQuota', function () {
   })
 
   describe('getUsage', function () {
+    it('counts archived text still belonging to a live project', async function (ctx) {
+      const projectId = ctx.projects[0]._id
+      const docId = new ObjectId()
+      ctx.db.docs.aggregate.returns({
+        toArray: async () => [
+          { _id: projectId, bytes: 2 * MB, archivedDocIds: [docId] },
+        ],
+      })
+      ctx.DocstoreManager.promises.getDoc.resolves({ lines: ['é', 'x'] })
+
+      expect(await ctx.StorageQuota.getUsage(USER_ID)).to.equal(32 * MB + 5)
+      expect(await ctx.StorageQuota.getProjectBytes(projectId)).to.equal(
+        32 * MB + 5
+      )
+      const [project] = await ctx.StorageQuota.getProjectSizes(USER_ID)
+      expect(project.bytes).to.equal(32 * MB + 5)
+      sinon.assert.alwaysCalledWithExactly(
+        ctx.DocstoreManager.promises.getDoc,
+        projectId,
+        docId,
+        { peek: true }
+      )
+    })
+
     it('adds up current files and documents of owned projects', async function (ctx) {
       const usage = await ctx.StorageQuota.getUsage(USER_ID)
       // Only the first project has files; the second is skipped
@@ -96,18 +140,11 @@ describe('StorageQuota', function () {
         ])
       ).to.equal(true)
       expect(usage).to.equal(32 * MB)
-      expect(
-        ctx.rclient.set.calledWith(
-          `storage-usage:${USER_ID}`,
-          32 * MB,
-          'EX',
-          300
-        )
-      ).to.equal(true)
+      sinon.assert.calledOnce(ctx.rclient.eval)
     })
 
     it('uses the cached figure when there is one', async function (ctx) {
-      ctx.rclient.get.resolves(String(7 * MB))
+      ctx.rclient.get.resolves(balance(7 * MB))
       expect(await ctx.StorageQuota.getUsage(USER_ID)).to.equal(7 * MB)
       expect(ctx.db.projects.find.called).to.equal(false)
     })
@@ -117,6 +154,83 @@ describe('StorageQuota', function () {
       expect(
         await ctx.StorageQuota.getUsage(USER_ID, { fresh: true })
       ).to.equal(32 * MB)
+    })
+
+    it('refreshes counted bytes while keeping reservations out of the fresh figure', async function (ctx) {
+      const now = Date.now()
+      const reservations = {
+        [RESERVATION_ID]: { bytes: 3 * MB, expiresAt: now + 300_000 },
+      }
+      ctx.rclient.get.resolves(balance(40 * MB, now, reservations))
+      ctx.rclient.eval.callsFake(
+        async (_script, _keys, _key, _revision, usage, countedAt) => {
+          const refreshed = balance(usage, countedAt, reservations)
+          ctx.rclient.get.resolves(refreshed)
+          return refreshed
+        }
+      )
+
+      expect(
+        await ctx.StorageQuota.getUsage(USER_ID, { fresh: true })
+      ).to.equal(32 * MB)
+      expect(await ctx.StorageQuota.getUsage(USER_ID)).to.equal(35 * MB)
+      sinon.assert.calledOnce(ctx.db.projects.find)
+    })
+
+    it('recounts at five minutes even if an upload recently renewed its reservation', async function (ctx) {
+      const now = Date.now()
+      const reservations = {
+        [RESERVATION_ID]: { bytes: 3 * MB, expiresAt: now + 300_000 },
+      }
+      ctx.rclient.get
+        .onFirstCall()
+        .resolves(balance(40 * MB, now - 240_000, reservations))
+        .onSecondCall()
+        .resolves(balance(40 * MB, now - 300_000, reservations))
+      ctx.rclient.eval.callsFake(
+        async (_script, _keys, _key, revision, usage, countedAt) => {
+          expect(revision).to.equal('initial')
+          return balance(usage, countedAt, reservations)
+        }
+      )
+
+      expect(await ctx.StorageQuota.getUsage(USER_ID)).to.equal(43 * MB)
+      sinon.assert.notCalled(ctx.db.projects.find)
+      expect(await ctx.StorageQuota.getUsage(USER_ID)).to.equal(35 * MB)
+      sinon.assert.calledOnce(ctx.db.projects.find)
+    })
+
+    it('recounts before refusing even while another reservation is active', async function (ctx) {
+      const now = Date.now()
+      const reservations = {
+        [RESERVATION_ID]: { bytes: 3 * MB, expiresAt: now + 300_000 },
+      }
+      ctx.rclient.get.resolves(balance(40 * MB, now, reservations))
+      ctx.rclient.eval.callsFake(
+        async (_script, _keys, _key, _revision, usage, countedAt) =>
+          balance(usage, countedAt, reservations)
+      )
+
+      expect(
+        await ctx.StorageQuota.getUsage(USER_ID, { refresh: true })
+      ).to.equal(35 * MB)
+      sinon.assert.calledOnce(ctx.db.projects.find)
+    })
+
+    it('retries a count if a reservation commits during it', async function (ctx) {
+      ctx.rclient.eval.onFirstCall().resolves(null)
+      ctx.rclient.get.onSecondCall().resolves(
+        JSON.stringify({
+          usage: 40 * MB,
+          countedAt: Date.now() - 300_000,
+          revision: 'committed',
+          reservations: {},
+        })
+      )
+
+      expect(await ctx.StorageQuota.getUsage(USER_ID)).to.equal(32 * MB)
+      sinon.assert.calledTwice(ctx.db.projects.find)
+      expect(ctx.rclient.eval.secondCall.args[3]).to.equal('committed')
     })
   })
 
@@ -212,8 +326,8 @@ describe('StorageQuota', function () {
       ctx.projects[1].trashed = [owner]
       ctx.db.docs.aggregate.returns({
         toArray: async () => [
-          { _id: ctx.projects[0]._id, bytes: 2 * MB },
-          { _id: ctx.projects[1]._id, bytes: 1 * MB },
+          { _id: ctx.projects[0]._id, bytes: 2 * MB, archivedDocIds: [] },
+          { _id: ctx.projects[1]._id, bytes: 1 * MB, archivedDocIds: [] },
         ],
       })
       const sizes = await ctx.StorageQuota.getProjectSizes(USER_ID)
@@ -242,13 +356,35 @@ describe('StorageQuota', function () {
   })
 
   describe('addToUsage', function () {
-    it('adds to the cached figure only', async function (ctx) {
-      await ctx.StorageQuota.addToUsage(USER_ID, MB)
-      const [script, numberOfKeys, key, bytes] = ctx.rclient.eval.firstCall.args
-      expect(script).to.match(/EXISTS/)
+    it('returns the outcome of checking and reserving against the cached figure', async function (ctx) {
+      ctx.rclient.eval.onFirstCall().resolves(0)
+      ctx.rclient.eval.onSecondCall().resolves(1)
+      expect(
+        await ctx.StorageQuota.addToUsage(USER_ID, MB, 40 * MB, RESERVATION_ID)
+      ).to.equal(false)
+      expect(
+        await ctx.StorageQuota.addToUsage(USER_ID, MB, 40 * MB, RESERVATION_ID)
+      ).to.equal(true)
+      const [script, numberOfKeys, key, bytes, limit, reservationId, expiry] =
+        ctx.rclient.eval.firstCall.args
+      expect(script).to.match(/GET/)
       expect(numberOfKeys).to.equal(1)
       expect(key).to.equal(`storage-usage:${USER_ID}`)
       expect(bytes).to.equal(MB)
+      expect(limit).to.equal(40 * MB)
+      expect(reservationId).to.equal(RESERVATION_ID)
+      expect(expiry).to.equal(300)
+    })
+
+    it('recounts if the balance expires before a reservation', async function (ctx) {
+      ctx.rclient.eval.onFirstCall().resolves(-1)
+      ctx.rclient.eval.onThirdCall().resolves(1)
+
+      expect(
+        await ctx.StorageQuota.addToUsage(USER_ID, MB, 32 * MB, RESERVATION_ID)
+      ).to.equal(true)
+      sinon.assert.calledOnce(ctx.db.projects.find)
+      sinon.assert.calledThrice(ctx.rclient.eval)
     })
 
     it('ignores empty uploads', async function (ctx) {
@@ -257,7 +393,7 @@ describe('StorageQuota', function () {
     })
 
     it('rounds fractional bytes up to a positive integer and ignores invalid values', async function (ctx) {
-      await ctx.StorageQuota.addToUsage(USER_ID, 100.2)
+      await ctx.StorageQuota.addToUsage(USER_ID, 100.2, null, RESERVATION_ID)
       expect(ctx.rclient.eval.firstCall.args[3]).to.equal(101)
       ctx.rclient.eval.resetHistory()
       await ctx.StorageQuota.addToUsage(USER_ID, Number.NaN)
@@ -266,27 +402,43 @@ describe('StorageQuota', function () {
     })
   })
 
-  describe('subtractFromUsage', function () {
-    it('subtracts from the cached figure only and clamps at zero', async function (ctx) {
-      await ctx.StorageQuota.subtractFromUsage(USER_ID, MB)
-      const [script, numberOfKeys, key, bytes] = ctx.rclient.eval.firstCall.args
-      expect(script).to.match(/EXISTS/)
-      expect(script).to.match(/next < 0/)
+  describe('settleUsage', function () {
+    it('settles only against the original reservation', async function (ctx) {
+      await ctx.StorageQuota.settleUsage(USER_ID, MB, RESERVATION_ID)
+      const [script, numberOfKeys, key, bytes, reservationId, expiry] =
+        ctx.rclient.eval.firstCall.args
+      expect(script).to.match(/GET/)
       expect(numberOfKeys).to.equal(1)
       expect(key).to.equal(`storage-usage:${USER_ID}`)
       expect(bytes).to.equal(MB)
+      expect(reservationId).to.equal(RESERVATION_ID)
+      expect(expiry).to.equal(300)
+      expect(script).to.match(/balance.reservations\[ARGV\[2\]\]/)
     })
 
-    it('ignores empty, negative, or non-numeric amounts', async function (ctx) {
-      await ctx.StorageQuota.subtractFromUsage(USER_ID, 0)
-      await ctx.StorageQuota.subtractFromUsage(USER_ID, -10)
-      await ctx.StorageQuota.subtractFromUsage(USER_ID, Number.NaN)
-      expect(ctx.rclient.eval.called).to.equal(false)
+    it('invalidates the count when the retained size is unknown', async function (ctx) {
+      await ctx.StorageQuota.settleUsage(USER_ID, null, RESERVATION_ID)
+      expect(ctx.rclient.eval.firstCall.args.slice(3)).to.deep.equal([
+        '',
+        RESERVATION_ID,
+        300,
+      ])
+    })
+
+    it('can settle without retaining any charge', async function (ctx) {
+      for (const bytes of [0, -10, Number.NaN]) {
+        await ctx.StorageQuota.settleUsage(USER_ID, bytes, RESERVATION_ID)
+        expect(ctx.rclient.eval.lastCall.args.slice(3)).to.deep.equal([
+          0,
+          RESERVATION_ID,
+          300,
+        ])
+      }
     })
   })
 
   describe('getUsage with corrupted cache value', function () {
-    it('recomputes when cached value is not a finite non-negative number', async function (ctx) {
+    it('recomputes an old or invalid cache value', async function (ctx) {
       for (const bad of [
         'NaN',
         '-100',
@@ -359,7 +511,6 @@ describe('StorageQuota', function () {
       ]
       for (const bad of badValues) {
         await ctx.StorageQuota.addToUsage(USER_ID, bad)
-        await ctx.StorageQuota.subtractFromUsage(USER_ID, bad)
       }
       expect(ctx.rclient.eval.called).to.equal(false)
 
@@ -370,7 +521,7 @@ describe('StorageQuota', function () {
         expect(Number.isSafeInteger(arg) && arg >= Math.ceil(raw)).to.equal(
           true
         )
-        await ctx.StorageQuota.subtractFromUsage(USER_ID, raw)
+        await ctx.StorageQuota.settleUsage(USER_ID, raw, RESERVATION_ID)
         const subArg = ctx.rclient.eval.lastCall.args[3]
         expect(Number.isSafeInteger(subArg) && subArg === arg).to.equal(true)
       }

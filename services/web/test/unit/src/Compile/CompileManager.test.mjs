@@ -453,6 +453,28 @@ describe('CompileManager', function () {
       expect(ctx.ClsiManager.promises.sendRequest.callCount).to.equal(1)
     })
 
+    it('stops the shared compile when per-user compiles are disabled', async function (ctx) {
+      ctx.settings.disablePerUserCompiles = true
+      const compile = ctx.CompileManager.promises.compile(
+        'project-1',
+        'user-1',
+        {}
+      )
+      await vi.waitFor(() =>
+        expect(ctx.ClsiManager.promises.sendRequest.calledOnce).to.equal(true)
+      )
+
+      await ctx.CompileManager.promises.stopCompile('project-1', 'user-1')
+      finishFirstCompile()
+      await compile
+
+      const compileUser = ctx.ClsiManager.promises.sendRequest.firstCall.args[2]
+      expect(compileUser).to.be.undefined
+      expect(ctx.ClsiManager.promises.stopCompile.firstCall.args[1]).to.equal(
+        compileUser
+      )
+    })
+
     it('leaves the queue when the request is aborted', async function (ctx) {
       const first = ctx.CompileManager.promises.compile(
         'project-1',
@@ -544,7 +566,7 @@ describe('CompileManager', function () {
         expect(ctx.ClsiManager.promises.stopCompile.called).to.equal(false)
       })
 
-      it('waits for an in-flight stop before starting the next compile', async function (ctx) {
+      it('waits for the stop of the abandoned build before starting the next compile before starting the next compile', async function (ctx) {
         let finishStop
         ctx.ClsiManager.promises.stopCompile.returns(
           new Promise(resolve => {
@@ -569,6 +591,15 @@ describe('CompileManager', function () {
         finishFirstCompile()
         await new Promise(resolve => setTimeout(resolve, 20))
         expect(ctx.ClsiManager.promises.sendRequest.callCount).to.equal(1)
+        sinon.assert.calledOnceWithExactly(
+          ctx.ClsiManager.promises.stopCompile,
+          'project-1',
+          'user-1',
+          sinon.match({
+            buildId:
+              ctx.ClsiManager.promises.sendRequest.firstCall.args[3].buildId,
+          })
+        )
         finishStop()
         await first
         expect((await second).status).to.equal('success')
@@ -703,16 +734,22 @@ describe('CompileManager', function () {
       )
 
       expect((await second).status).to.equal('success')
+      const { buildId } = ctx.ClsiManager.promises.sendRequest.firstCall.args[3]
+      expect(buildId).to.be.a('string')
       expect(
         ctx.ClsiManager.promises.suspendCompile
       ).to.have.been.calledWithMatch('project-1', 'user-1', {
         compileGroup: 'standard',
+        buildId,
       })
 
       // the free slot goes back to the paused compile
       await vi.waitFor(() =>
         expect(ctx.ClsiManager.promises.resumeCompile.callCount).to.equal(1)
       )
+      expect(
+        ctx.ClsiManager.promises.resumeCompile
+      ).to.have.been.calledWithMatch('project-1', 'user-1', { buildId })
       expect(
         ctx.CompileManager.getCompileQueueStatus('project-1', 'user-1').state
       ).to.equal('running')

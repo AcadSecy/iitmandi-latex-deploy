@@ -141,7 +141,10 @@ describe('LinkedFilesHandler', function () {
       await fsPromises.writeFile(fsPath, Buffer.alloc(incomingBytes))
       const StorageQuotaController = {
         isEnabled: sinon.stub().returns(true),
-        projectWouldExceed: sinon.stub().resolves(exceeds),
+        reserveProjectUsage: sinon.stub().callsFake(async () => ({
+          exceeded: exceeds,
+          release: StorageQuotaController.releaseProjectUsage,
+        })),
         releaseProjectUsage: sinon.stub().resolves(),
       }
       const upsertFile = upsertError
@@ -250,7 +253,7 @@ describe('LinkedFilesHandler', function () {
         )
         expect(err?.name).to.equal('StorageQuotaExceededError')
         expect(
-          m.StorageQuotaController.projectWouldExceed.calledOnceWithExactly(
+          m.StorageQuotaController.reserveProjectUsage.calledOnceWithExactly(
             '507f1f77bcf86cd799439011',
             4096
           )
@@ -277,7 +280,7 @@ describe('LinkedFilesHandler', function () {
           'u1'
         )
         expect(file._id).to.equal('new-file-id')
-        expect(m.StorageQuotaController.projectWouldExceed.called).to.equal(
+        expect(m.StorageQuotaController.reserveProjectUsage.called).to.equal(
           false
         )
         expect(m.upsertFile.calledOnce).to.equal(true)
@@ -286,7 +289,7 @@ describe('LinkedFilesHandler', function () {
       }
     })
 
-    it('releases reserved quota if upsertFile throws', async function () {
+    it('recounts storage if upsertFile throws', async function () {
       const m = await loadHandlerWithMocks({
         incomingBytes: 2048,
         existingBytes: 512,
@@ -306,10 +309,35 @@ describe('LinkedFilesHandler', function () {
         expect(err?.message).to.equal('db fail')
         expect(
           m.StorageQuotaController.releaseProjectUsage.calledOnceWithExactly(
-            '507f1f77bcf86cd799439011',
-            1536
+            null
           )
         ).to.equal(true)
+      } finally {
+        await m.cleanup()
+      }
+    })
+
+    it('recounts storage when sending a saved linked file to history fails', async function () {
+      const error = new Error('document updater unavailable')
+      const m = await loadHandlerWithMocks({
+        incomingBytes: 2048,
+        upsertError: error,
+      })
+      try {
+        await expect(
+          m.handler.promises.importContent(
+            '507f1f77bcf86cd799439011',
+            'file content',
+            { provider: 'url' },
+            'figure.pdf',
+            '507f191e810c19729de860eb',
+            'u1'
+          )
+        ).to.be.rejectedWith(error)
+        sinon.assert.calledOnceWithExactly(
+          m.StorageQuotaController.releaseProjectUsage,
+          null
+        )
       } finally {
         await m.cleanup()
       }
@@ -335,7 +363,7 @@ describe('LinkedFilesHandler', function () {
         )
         expect(err?.name).to.equal('StorageQuotaExceededError')
         expect(
-          m.StorageQuotaController.projectWouldExceed.calledOnceWithExactly(
+          m.StorageQuotaController.reserveProjectUsage.calledOnceWithExactly(
             '507f1f77bcf86cd799439011',
             1000
           )
