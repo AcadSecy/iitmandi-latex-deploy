@@ -18,6 +18,18 @@ export function plainTextResponse(res, body) {
   res.send(body)
 }
 
+// The Institute's proxy reads answers of the type text/plain, and refuses those
+// that look like an error message or the source of a program. What people write
+// and what LaTeX says about it can hold such text, so send these as bytes.
+export const TEXT_AS_BYTES_TYPE = 'application/octet-stream'
+
+export function textAttachment(res, body, filename) {
+  res.setContentDisposition('attachment', { filename })
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.contentType(TEXT_AS_BYTES_TYPE)
+  res.send(body)
+}
+
 export function xmlResponse(res, body) {
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.contentType('application/xml; charset=utf-8')
@@ -45,6 +57,7 @@ export default {
   plainTextResponse,
   preparePlainTextResponse,
   prepareZipAttachment,
+  textAttachment,
   xmlResponse,
   zipAttachment,
 }

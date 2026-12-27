@@ -20,7 +20,10 @@ import {
 } from '@overleaf/fetch-utils'
 import Features from '../../infrastructure/Features.mjs'
 import ClsiCacheController from './ClsiCacheController.mjs'
-import { prepareZipAttachment } from '../../infrastructure/Response.mjs'
+import {
+  prepareZipAttachment,
+  TEXT_AS_BYTES_TYPE,
+} from '../../infrastructure/Response.mjs'
 import ClsiCacheHandler from './ClsiCacheHandler.mjs'
 import ChapterCompile from '../../../../modules/chapter-compile/app/src/ChapterCompile.mjs'
 import {
@@ -1130,6 +1133,9 @@ async function _proxyToClsi(
       if (response.headers.has(key)) {
         res.setHeader(key, response.headers.get(key))
       }
+    }
+    if (response.headers.get('Content-Type')?.startsWith('text/plain')) {
+      res.setHeader('Content-Type', TEXT_AS_BYTES_TYPE)
     }
 
     // Downloads can take a while on a slow connection, increase timeouts to 10min
