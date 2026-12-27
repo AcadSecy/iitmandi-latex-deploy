@@ -294,6 +294,9 @@ jobs:
           # A test directory: b00001 may log in; b00002 is in it but not on the allowlist
           PASSWORDS_FILE="$RUNNER_TEMP/ldap-users.txt" EXTRA_USERS=b00002 bash ../pi/ldap-users.sh b00001
           cp ../pi/ldap.cfg ../pi/ldap.env .
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            echo 'OVERLEAF_RESTRICT_INVITES_TO_EXISTING_ACCOUNTS=true' >> ldap.env
+          fi
           docker compose up -d
           for i in $(seq 1 120); do
             curl -fsS -o /dev/null http://127.0.0.1:8080/status && break
@@ -342,13 +345,14 @@ jobs:
             export NODE_CONFIG_DIR=/overleaf/services/history-v1/config
             cd /overleaf/services/history-v1 && /sbin/setuser www-data node -' < history-clean-up-test/check.js
 
-      # History, sharing, reviewing, lost connections, desktop work, phone
-      # layout, keyboard and Hindi in a real browser. History, reject, share
+      # History, sharing, import, reviewing, lost connections, desktop work,
+      # phone layout, keyboard and Hindi in a real browser. History, reject, share
       # and connection also run in Firefox; desktop runs in Chromium, Firefox
       # and WebKit. Phone and keyboard run in Chromium and WebKit (Playwright's
       # Firefox does not support isMobile). Hindi uses CDP for the input method
-      # and stays on Chromium. Four ordinary accounts, so what they see is what
-      # students see and hindi.mjs can run beside reject.mjs and phone.mjs.
+      # and stays on Chromium. Four ordinary accounts let hindi.mjs run beside
+      # import-share.mjs, which uses the other three. A fifth account lets
+      # view-link.mjs create a pending invite while invites require an account.
       # Pull requests only, so that publishing a merged version does not wait
       # for it. Scripts in one group must not share an account, and
       # connection.mjs with CHECK_DISTURB runs alone because it restarts
@@ -373,7 +377,7 @@ jobs:
           CHECK_PASSWORD=$(openssl rand -hex 12)
           echo "::add-mask::$CHECK_PASSWORD"
           export CHECK_PASSWORD
-          for email in "$CHECK_OWNER" "$CHECK_SECOND" "$CHECK_INVITED" "$CHECK_FOURTH"; do
+          for email in "$CHECK_OWNER" "$CHECK_SECOND" "$CHECK_INVITED" "$CHECK_FOURTH" later@checks.test; do
             PASSWORD="$CHECK_PASSWORD" bash deploy/pi/create-admin.sh "$email" > /dev/null
             docker exec iitmandi-latex-mongo mongosh --quiet sharelatex --eval \
               "db.users.updateOne({ email: '$email' }, { \$set: { isAdmin: false } }).modifiedCount" | grep -qx 1
@@ -417,7 +421,7 @@ jobs:
           }
           run_group "history:$CHECK_OWNER" "desktop:$CHECK_SECOND" "desktop:$CHECK_INVITED:webkit"
           run_group "history:$CHECK_OWNER:firefox" "desktop:$CHECK_SECOND:firefox" "phone:$CHECK_INVITED:webkit"
-          run_group "reject:$CHECK_OWNER" "phone:$CHECK_SECOND" "hindi:$CHECK_FOURTH"
+          run_group "reject:$CHECK_OWNER" "phone:$CHECK_SECOND"
           run_group "reject:$CHECK_OWNER:firefox" "keyboard:$CHECK_SECOND"
           # Typing goes on while the services that keep the text start again
           CHECK_DISTURB="docker exec iitmandi-latex sv -w 60 restart real-time-overleaf
@@ -429,6 +433,7 @@ jobs:
           run_group "share:$CHECK_OWNER"
           run_group "share:$CHECK_OWNER:firefox"
           run_group "view-link:$CHECK_OWNER"
+          run_group "import-share:$CHECK_OWNER" "hindi:$CHECK_FOURTH"
           [ -z "$failed" ] || { echo "failed:$failed"; exit 1; }
 
       - name: Pictures of the browser checks
