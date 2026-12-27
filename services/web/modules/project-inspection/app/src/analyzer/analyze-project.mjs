@@ -22,6 +22,25 @@ const TEX_EXTENSIONS = new Set([
   '.inc',
 ])
 const IMAGE_EXTENSIONS = ['.pdf', '.png', '.jpg', '.jpeg', '.eps', '.svg']
+// LaTeX tries these too: the camera names of many phones end in .JPG
+const IMAGE_SEARCH_EXTENSIONS = [
+  ...IMAGE_EXTENSIONS,
+  '.PDF',
+  '.PNG',
+  '.JPG',
+  '.JPEG',
+]
+// Files that LaTeX brings along and that are often used from a project
+const TEX_DISTRIBUTION_FILES = new Map([
+  ['missing-file', /^(?:glyphtounicode|binhex)(?:\.tex)?$/],
+  ['missing-figure', /^example-(?:image|grid)(?:-[\w-]+)?(?:\.\w+)?$/],
+  [
+    'missing-bibliography',
+    /^(?:IEEEabrv|IEEEfull|IEEEexample|biblatex-examples|xampl)(?:\.bib)?$/,
+  ],
+])
+// Labels that the packages lastpage and totpages set
+const PACKAGE_LABELS = new Set(['LastPage', 'VeryLastPage', 'TotPages'])
 const BIB_EXTENSIONS = ['.bib', '.bibtex']
 const PROJECT_CLASS_RELATIONS = new Set([
   'documentclass',
@@ -245,7 +264,8 @@ function resolveRelations(parsed, availablePaths) {
         target: item.target,
         sourcePath: parsed.path,
         availablePaths,
-        extensions: IMAGE_EXTENSIONS,
+        extensions: IMAGE_SEARCH_EXTENSIONS,
+        knownExtensions: IMAGE_EXTENSIONS,
       }),
     })
   }
@@ -409,7 +429,8 @@ function collectScope(
         target: item.target,
         sourcePath: '.',
         availablePaths,
-        extensions: IMAGE_EXTENSIONS,
+        extensions: IMAGE_SEARCH_EXTENSIONS,
+        knownExtensions: IMAGE_EXTENSIONS,
         additionalRoots: scopeGraphicRoots,
       })
       return retry.status === 'missing' ? item : { ...item, resolution: retry }
@@ -643,6 +664,7 @@ export function analyzeProject(snapshot) {
       ]) {
         for (const item of items) {
           if (item.resolution.status !== 'missing') continue
+          if (TEX_DISTRIBUTION_FILES.get(type).test(item.target)) continue
           const kind = type.replace('missing-', '')
           const commandId =
             type === 'missing-figure'
@@ -758,7 +780,7 @@ export function analyzeProject(snapshot) {
       )
       if (definitions.length === 0) {
         attachNodeToFile(graph, referenceId, reference.location.path)
-        if (!labelsIncomplete) {
+        if (!labelsIncomplete && !PACKAGE_LABELS.has(reference.key)) {
           addIssue(
             componentIssueKey('missing-reference', reference.key),
             {
@@ -1009,7 +1031,11 @@ export function analyzeProject(snapshot) {
         firstLabelByKey.set(label.key, label)
       }
       const nodeId = occurrenceNodeId('label', label.location, label.key)
-      if (usedLabels.has(nodeId) || reachableDynamicKinds.has('reference')) {
+      if (
+        label.fromOption ||
+        usedLabels.has(nodeId) ||
+        reachableDynamicKinds.has('reference')
+      ) {
         continue
       }
       addIssue(

@@ -1565,4 +1565,101 @@ See \ref{fig:deep} and \ref{tab:mid}.
     )
     expect(matches).toEqual(['first'])
   })
+
+  function missing(files, uploads = []) {
+    const result = analyzeProject(
+      snapshot({
+        entryPointIds: ['main.tex'],
+        documents: Object.entries(files).map(([path, content]) =>
+          document(path, path, content)
+        ),
+        files: uploads.map(path => ({ id: path, path })),
+      })
+    )
+    return Object.values(result.issues.byId)
+      .filter(issue =>
+        /^missing|^unreferenced-label|^possibly-unused/.test(issue.type)
+      )
+      .map(issue => `${issue.type}: ${issue.target}`)
+  }
+
+  it('knows the labels that listings, slides and boxes take as an option', function () {
+    expect(
+      missing({
+        'main.tex': String.raw`\ref{lst:a} \ref{lst:b} \ref{lst:c} \ref{fr} \ref{box}
+\begin{lstlisting}[language=C, caption={One, two}, label={lst:a}]
+x[label=no]
+\end{lstlisting}
+\begin{lstlisting}[label=lst:b,
+  caption=B]
+\end{lstlisting}
+\lstinputlisting[caption=C, label=lst:c]{c.c}
+\begin{frame}[label=fr, fragile]{Title}\end{frame}
+\begin{tcolorbox}[title=T, label=box]\end{tcolorbox}`,
+      })
+    ).toEqual([])
+  })
+
+  it('still reports a reference that no listing defines, and does not take the label of a list for one', function () {
+    expect(
+      missing({
+        'main.tex': String.raw`\ref{lst:b} \ref{a}
+\begin{lstlisting}[label=lst:a]
+\end{lstlisting}
+\begin{enumerate}[label=a]\item x\end{enumerate}`,
+      })
+    ).toEqual(['missing-reference: a', 'missing-reference: lst:b'])
+  })
+
+  it('reports no missing reference when labels come from another document or from a theorem box', function () {
+    expect(
+      missing({ 'main.tex': String.raw`\externaldocument{other}\ref{o}` })
+    ).toEqual([])
+    expect(
+      missing({
+        'main.tex': String.raw`\newtcbtheorem{theo}{Theorem}{}{th}
+\begin{theo}{Name}{one}x\end{theo}\ref{th:one}`,
+      })
+    ).toEqual([])
+    expect(
+      missing({ 'main.tex': String.raw`Page \thepage\ of \pageref{LastPage}` })
+    ).toEqual([])
+  })
+
+  it('finds pictures whose file name ends in capital letters', function () {
+    expect(
+      missing(
+        {
+          'main.tex': String.raw`\graphicspath{{images/}}
+\includegraphics{photo}\includegraphics{scan}\includegraphics{none}`,
+        },
+        ['photo.JPG', 'images/scan.PNG']
+      )
+    ).toEqual(['missing-figure: none'])
+  })
+
+  it('does not report files that LaTeX brings along', function () {
+    expect(
+      missing({
+        'main.tex': String.raw`\input{glyphtounicode}
+\includegraphics{example-image}\includegraphics{example-image-a.pdf}
+\bibliography{IEEEabrv,refs}`,
+        'refs.bib': '',
+      })
+    ).toEqual([])
+  })
+
+  it('follows import and subimport into their folder', function () {
+    expect(
+      missing(
+        {
+          'main.tex': String.raw`\import{chapters/}{one}\subimport{chapters}{two.tex}
+\import{chapters/}{three}\ref{sec:one}`,
+          'chapters/one.tex': String.raw`\section{One}\label{sec:one}\includegraphics{plot}`,
+          'chapters/two.tex': 'Two',
+        },
+        ['chapters/plot.png']
+      )
+    ).toEqual(['missing-file: chapters/three'])
+  })
 })

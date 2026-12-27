@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { parser as LaTeXParser } from '../../../../../frontend/js/features/source-editor/lezer-latex/latex.mjs'
 import { createLineIndex, createLocation } from './source-location.mjs'
 
@@ -48,6 +49,29 @@ const MULTICITE_COMMANDS = new Set([
   'footcites',
   'footnotecites',
 ])
+// \import{folder/}{file} and its relatives: the path is in two arguments
+const IMPORT_COMMANDS = new Set([
+  'import',
+  'subimport',
+  'includefrom',
+  'subincludefrom',
+  'inputfrom',
+  'subinputfrom',
+])
+// Environments and commands that take their label as an option, label={key}
+const OPTION_LABEL_ENVIRONMENTS = new Set([
+  'lstlisting',
+  'frame',
+  'tcolorbox',
+  'tcblisting',
+])
+const OPTION_LABEL_COMMANDS = new Set(['lstinputlisting'])
+// They give labels that no command in the source shows
+const HIDDEN_LABEL_COMMANDS = new Set([
+  'externaldocument',
+  'newtcbtheorem',
+  'renewtcbtheorem',
+])
 const FIGURE_COMMANDS = new Map([
   ['IncludeGraphics', 'includegraphics'],
   ['IncludeSvg', 'includesvg'],
@@ -59,6 +83,7 @@ const SUPPORTED_ENVIRONMENTS = new Map([
   ['table*', 'table'],
   ['longtable', 'table'],
 ])
+const MAX_OPTIONS_LENGTH = 2000
 const ENVIRONMENT_NODE_TYPES = new Set([
   'FigureEnvironment',
   'TableEnvironment',
@@ -210,6 +235,16 @@ function staticValue(value) {
   const trimmed = stripLatexComments(value).trim()
   if (!trimmed || /[\\#]/.test(trimmed)) return null
   return trimmed
+}
+
+// The value of label= in the options in square brackets at the start of raw
+function optionLabel(raw) {
+  const options = raw.match(/^\s*\[/) && topLevelBracketArguments(raw)[0]
+  if (!options) return null
+  const match = stripLatexComments(options.value).match(
+    /(?:^|,)\s*label\s*=\s*(?:\{([^{}]*)\}|([^,{}]*))/
+  )
+  return match ? { value: match[1] ?? match[2] ?? '' } : null
 }
 
 function splitStaticList(value) {
@@ -371,6 +406,18 @@ export function extractLatex(doc) {
   }
   let macroDepth = 0
 
+  function addOptionLabel(node, options) {
+    const label = optionLabel(options)
+    if (!label) return
+    const key = staticValue(label.value)
+    const location = fullCommandLocation(source, lineStarts, doc, node)
+    if (key && macroDepth === 0) {
+      result.labels.push({ key, location, fromOption: true })
+    } else {
+      result.dynamicReferences.push({ kind: 'label', location })
+    }
+  }
+
   tree.iterate({
     enter(node) {
       const type = node.type.name
@@ -426,6 +473,16 @@ export function extractLatex(doc) {
           }
         } else {
           result.dynamicReferences.push({ kind: 'package', location })
+        }
+        return
+      }
+
+      if (type === 'BeginEnv') {
+        // The options of a listing are part of its text, not of BeginEnv
+        const begin = raw.match(/^\\begin\s*\{([^}]+)\}/)
+        if (begin && OPTION_LABEL_ENVIRONMENTS.has(begin[1].trim())) {
+          const rest = node.from + begin[0].length
+          addOptionLabel(node, source.slice(rest, rest + MAX_OPTIONS_LENGTH))
         }
         return
       }
@@ -660,7 +717,24 @@ export function extractLatex(doc) {
           raw,
           value
         )
-        if (PROJECT_CLASS_COMMANDS.has(name)) {
+        if (IMPORT_COMMANDS.has(name)) {
+          const [folder, file] = topLevelBraceArguments(raw).map(argument =>
+            staticValue(argument.value)
+          )
+          if (file && macroDepth === 0) {
+            result.includes.push({
+              relation: name,
+              target: folder ? path.posix.join(folder, file) : file,
+              location,
+            })
+          } else {
+            result.dynamicReferences.push({ kind: 'input', location })
+          }
+        } else if (OPTION_LABEL_COMMANDS.has(name)) {
+          addOptionLabel(node, raw.replace(/^\\[A-Za-z]+/, ''))
+        } else if (HIDDEN_LABEL_COMMANDS.has(name)) {
+          result.dynamicReferences.push({ kind: 'label', location })
+        } else if (PROJECT_CLASS_COMMANDS.has(name)) {
           if (macroDepth > 0) return
           const target = staticValue(value)
           if (target) {
