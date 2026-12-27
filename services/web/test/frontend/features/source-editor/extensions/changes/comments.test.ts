@@ -1,6 +1,6 @@
 import { expect } from 'chai'
 import { EventEmitter } from 'events'
-import { EditorState } from '@codemirror/state'
+import { EditorState, Transaction } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { history, undo } from '@codemirror/commands'
 import {
@@ -486,5 +486,24 @@ describe('historyOT comments', function () {
     expect(comment.ranges[0].length).to.equal(3)
     expect(comment.ranges[1].pos).to.equal(4)
     expect(comment.ranges[1].length).to.equal(4)
+  })
+
+  it('keeps a comment on a Hindi word after a mixed-script remote edit', function () {
+    const word = 'क्ष\u200dत्र'
+    const base = `हिंदी ${word} अंत ०१२३`
+    const { view, shareDoc } = setup(base, [
+      { id: 'c1', ranges: [{ pos: base.indexOf(word), length: word.length }] },
+    ])
+    const insert = 'اردو کتاب\u200cخانه ٠١٢٣ '
+    const op = new TextOperation().insert(insert).retain(base.length)
+    shareDoc.snapshot = historyOTType.apply(shareDoc.snapshot, [op])
+    view.dispatch({
+      changes: { from: 0, insert },
+      annotations: Transaction.remote.of(true),
+    })
+
+    const mark = view.contentDOM.querySelector('.ol-cm-change-c')
+    expect(mark?.textContent).to.equal(word)
+    view.destroy()
   })
 })

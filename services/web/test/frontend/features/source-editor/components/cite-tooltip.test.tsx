@@ -201,5 +201,47 @@ describe('Citation details', function () {
       expect(screen.queryByRole('button')).to.equal(null)
       view.destroy()
     })
+
+    it('opens a Hindi citation and gives its mixed-script details auto direction', async function () {
+      const indicBib = [
+        '% हिंदी टिप्पणी',
+        '@article{संदर्भ2024,',
+        '  author = {مؤلف, مجهول},',
+        '  title = {مقدمة (1) क्ष\u200dत्र},',
+        '  year = {2024},',
+        '}',
+        '',
+      ].join('\n')
+      const indicFiles: MockFile[] = [
+        {
+          id: 'main',
+          path: 'main.tex',
+          content: 'हिंदी \\cite{संदर्भ2024} اردو\n',
+        },
+        { id: 'refs', path: 'refs.bib', content: indicBib },
+      ]
+
+      const view = createView('हिंदी \\cite{संद|र्भ2024} اردو')
+      const { openDocWithId } = renderInTooltipProviders(
+        view,
+        <CiteTooltipContent />,
+        { files: indicFiles, currentDocId: 'main' }
+      )
+
+      const button = await screen.findByRole('button', {
+        name: /Open entry in refs\.bib/,
+      })
+      const title = screen.getByText('مقدمة (1) क्ष\u200dत्र')
+      const authors = screen.getByText('مجهول مؤلف')
+
+      fireEvent.click(button)
+      expect(openDocWithId.firstCall.args).to.deep.equal([
+        'refs',
+        { gotoLine: 2, gotoColumn: 9, selectText: 'संदर्भ2024' },
+      ])
+      expect(title.getAttribute('dir')).to.equal('auto')
+      expect(authors.getAttribute('dir')).to.equal('auto')
+      view.destroy()
+    })
   })
 })

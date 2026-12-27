@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import {
+  Decoration,
   EditorView,
   keymap,
   tooltips,
@@ -105,6 +106,16 @@ const reviewPanelInputTheme = EditorView.theme({
   },
 })
 
+// CodeMirror reads the direction of each line for bidirectional cursor motion.
+const autoDirection = Decoration.line({ attributes: { dir: 'auto' } })
+const lineDirections = EditorView.decorations.compute(['doc'], ({ doc }) => {
+  const lines = []
+  for (let number = 1; number <= doc.lines; number++) {
+    lines.push(autoDirection.range(doc.line(number).from))
+  }
+  return Decoration.set(lines)
+})
+
 // A small CodeMirror 6 input that supports `@mention` autocompletion. Shared by
 // the review panel's add-comment, reply, and edit fields so all of them get the
 // same mention behaviour.
@@ -189,6 +200,8 @@ export const MentionsInput = forwardRef<
       extensions: [
         projectMembersInfo,
         EditorView.lineWrapping,
+        EditorView.perLineTextDirection.of(true),
+        lineDirections,
         drawSelection(),
         mentionsInputTheme,
         reviewPanelInputTheme,
@@ -214,9 +227,10 @@ export const MentionsInput = forwardRef<
             ]
           : []),
         editableConf.current.of(EditorView.editable.of(!disabled)),
-        ...(ariaLabel
-          ? [EditorView.contentAttributes.of({ 'aria-label': ariaLabel })]
-          : []),
+        EditorView.contentAttributes.of({
+          dir: 'auto',
+          ...(ariaLabel ? { 'aria-label': ariaLabel } : {}),
+        }),
         EditorView.updateListener.of(update => {
           if (update.docChanged) {
             onChangeRef.current?.(update.state.doc.toString())

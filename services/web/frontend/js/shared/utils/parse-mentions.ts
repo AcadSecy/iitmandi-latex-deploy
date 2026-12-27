@@ -41,6 +41,30 @@ export function countMentionedUsers(content: string): number {
 
 const MENTION_RAW_LENGTH = 27 // @[ + 24 hex chars + ]
 
+function sliceText(text: string, limit: number): string {
+  const segments = Intl.Segmenter
+    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)
+    : undefined
+  let end = segments?.containing(limit)?.index ?? limit
+
+  while (end > 0) {
+    const before = text.slice(0, end)
+    const after = text.slice(end)
+    // Older Unicode segmentation can put a break inside a Hindi conjunct.
+    const splitsConjunct =
+      /\u094d\u200d?$/.test(before) &&
+      /^(?=\p{L})\p{Script=Devanagari}/u.test(after)
+    const splitsCharacter =
+      !segments &&
+      (/^[\p{M}\u200c\u200d\udc00-\udfff]/u.test(after) ||
+        (/\u200d$/.test(before) && /^\p{Extended_Pictographic}/u.test(after)))
+    if (!splitsConjunct && !splitsCharacter) break
+
+    end = segments?.containing(end - 1)?.index ?? end - 1
+  }
+  return text.slice(0, end)
+}
+
 export function sliceMentionSegments(
   segments: MentionSegment[],
   limit: number
@@ -62,7 +86,10 @@ export function sliceMentionSegments(
     }
 
     if (segment.type === 'text') {
-      result.push({ type: 'text', value: segment.value.slice(0, remaining) })
+      const sliced = sliceText(segment.value, remaining)
+      if (sliced) {
+        result.push({ type: 'text', value: sliced })
+      }
     }
     break
   }

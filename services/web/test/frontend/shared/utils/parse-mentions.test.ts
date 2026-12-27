@@ -162,4 +162,51 @@ describe('sliceMentionSegments', function () {
       { type: 'text', value: ' and ' },
     ])
   })
+
+  it('does not split Devanagari matras, conjuncts, ZWJ, ZWNJ, Arabic harakat, or surrogate pairs', function () {
+    expect(sliceText('हिंदी', 2)).to.equal('')
+    expect(sliceText('हिंदी', 3)).to.equal('हिं')
+    expect(sliceText('हिंदी', 4)).to.equal('हिं')
+    expect(sliceText('क्\u200dषत्र', 3)).to.equal('')
+    expect(sliceText('क्\u200dषत्र', 4)).to.equal('क्\u200dष')
+    expect(sliceText('کتاب\u200cخانه', 4)).to.equal('کتا')
+    expect(sliceText('کتاب\u200cخانه', 5)).to.equal('کتاب\u200c')
+    expect(sliceText('مُحمّد', 1)).to.equal('')
+    expect(sliceText('مُحمّد', 2)).to.equal('مُ')
+    expect(sliceText('a\uD801\uDC37b', 2)).to.equal('a')
+    expect(
+      sliceMentionSegments(parseMentions('हिंदी क्ष\u200dत्र ०१२३'), 4)
+    ).to.deep.equal([{ type: 'text', value: 'हिं' }])
+    expect(sliceMentionSegments(parseMentions('कि'), 1)).to.deep.equal([])
+  })
+
+  it('keeps combining marks and joiners at the right boundary without Intl.Segmenter', function () {
+    const originalSegmenter = Intl.Segmenter
+    Object.defineProperty(Intl, 'Segmenter', {
+      value: undefined,
+      configurable: true,
+    })
+    try {
+      expect(sliceText('हिंदी', 2)).to.equal('')
+      expect(sliceText('हिंदी', 4)).to.equal('हिं')
+      expect(sliceText('क्\u200dषत्र', 2)).to.equal('')
+      expect(sliceText('क्\u200d ख', 3)).to.equal('क्\u200d')
+      expect(sliceText('अक् ख', 3)).to.equal('अक्')
+      expect(sliceText('क्\u200cष', 2)).to.equal('')
+      expect(sliceText('کتاب\u200cخانه', 5)).to.equal('کتاب\u200c')
+      expect(sliceText('مُحمّد', 1)).to.equal('')
+      expect(sliceText('a\uD801\uDC37b', 2)).to.equal('a')
+    } finally {
+      Object.defineProperty(Intl, 'Segmenter', {
+        value: originalSegmenter,
+        configurable: true,
+      })
+    }
+  })
 })
+
+function sliceText(text: string, limit: number) {
+  return sliceMentionSegments(parseMentions(text), limit)
+    .map(segment => (segment.type === 'text' ? segment.value : ''))
+    .join('')
+}
