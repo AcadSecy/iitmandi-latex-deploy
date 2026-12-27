@@ -26,6 +26,12 @@ const MAX_RECONNECT_GRACEFULLY_INTERVAL_MS = getMeta(
 )
 
 const MAX_RETRY_CONNECT = 5
+// After so many failures of WebSocket in a row, polling takes its place
+const MAX_WEBSOCKET_FAILURES = 2
+// Some networks never answer a WebSocket. Nothing else can be done with the
+// editor meanwhile, so change to polling soon.
+const WEBSOCKET_CONNECT_TIMEOUT = 10 * 1000
+const CONNECT_TIMEOUT = 30 * 1000
 
 const externalSocketHeartbeat = isSplitTestEnabled('external-socket-heartbeat')
 
@@ -53,12 +59,14 @@ export class ConnectionManager extends EventTarget {
   private readonly idleDisconnectInterval: number
   private reconnectCountdownInterval = 0
   private retryJoinAt = 0
+  private websocketFailureCount = 0
   private connectRetryTimeout: number | null = null
   private cleanupReconnectListeners: (() => void) | null = null
   private readonly handleOnline = () => this.onOnline()
   private readonly handleVisibilityChange = () => this.onVisibilityChange()
   private readonly handlePageShow = (event: PageTransitionEvent) =>
     this.onPageShow(event)
+  private readonly handlePageHide = () => this.onPageHide()
   readonly socket: Socket
   private userIsLeavingPage = false
   private externalHeartbeatInterval?: number
@@ -83,6 +91,7 @@ export class ConnectionManager extends EventTarget {
       // Websockets close automatically on page unload.
       this.userIsLeavingPage = true
     })
+    window.addEventListener('pagehide', this.handlePageHide)
 
     const parsedURL = new URL(
       getMeta('ol-wsUrl') || '/socket.io',
@@ -102,7 +111,7 @@ export class ConnectionManager extends EventTarget {
     const socket = SocketIoShim.connect(parsedURL.origin, {
       resource: parsedURL.pathname.slice(1),
       'auto connect': false,
-      'connect timeout': 30 * 1000,
+      'connect timeout': CONNECT_TIMEOUT,
       'force new connection': true,
       query: query.toString(),
       reconnect: false,
@@ -128,8 +137,14 @@ export class ConnectionManager extends EventTarget {
 
     socket.on('connect', () => this.onConnect())
     socket.on('disconnect', () => this.onDisconnect())
-    socket.on('error', () => this.onConnectError())
-    socket.on('connect_failed', () => this.onConnectError())
+    socket.on('error', err => this.onConnectError(err))
+    socket.on('connect_failed', () => {
+      // WebSocket did not answer in time: do not wait for it again
+      if (this.connectsWithWebsocket()) {
+        this.websocketFailureCount = Infinity
+      }
+      this.onConnectError()
+    })
     socket.on('joinProjectResponse', body => this.onJoinProjectResponse(body))
     socket.on('connectionRejected', err => this.onConnectionRejected(err))
     socket.on('reconnectGracefully', () => this.onReconnectGracefully())
@@ -272,6 +287,20 @@ export class ConnectionManager extends EventTarget {
     }
   }
 
+  private onPageHide() {
+    if (
+      this.state.readyState !== WebSocket.OPEN ||
+      this.connectsWithWebsocket()
+    ) {
+      return
+    }
+    // Nothing tells the server that a polling page is gone, and others would
+    // see this person in the project for another minute.
+    this.userIsLeavingPage = true
+    this.socket.forceDisconnectWithoutEvent()
+    this.socket.socket.disconnect()
+  }
+
   private clearConnectRetryTimeout() {
     if (this.connectRetryTimeout !== null) {
       window.clearTimeout(this.connectRetryTimeout)
@@ -279,21 +308,48 @@ export class ConnectionManager extends EventTarget {
     }
   }
 
-  private onConnectError() {
+  private connectsWithWebsocket() {
+    return this.socket.socket.transport?.name === 'websocket'
+  }
+
+  // Before every attempt, since socket.io empties the list as it goes
+  private setTransport() {
+    const polls = this.websocketFailureCount >= MAX_WEBSOCKET_FAILURES
+    const { socket } = this.socket
+    socket.transports = [polls ? 'xhr-polling' : 'websocket']
+    socket.options['connect timeout'] = polls
+      ? CONNECT_TIMEOUT
+      : WEBSOCKET_CONNECT_TIMEOUT
+  }
+
+  private onConnectError(err?: unknown) {
     if (this.connectionAttempt === null || this.state.forceDisconnected) return // ignore errors once connected or force-disconnected.
+    // An event comes from the WebSocket itself. A text is about the request
+    // before it, which says that the server is away, not that WebSocket is.
+    if (this.connectsWithWebsocket() && err instanceof Event) {
+      this.websocketFailureCount++
+    }
+    // The server is there, so the change to polling need not wait
+    const startsPolling =
+      this.connectsWithWebsocket() &&
+      this.websocketFailureCount >= MAX_WEBSOCKET_FAILURES
     if (this.connectionAttempt++ < MAX_RETRY_CONNECT) {
       this.clearConnectRetryTimeout()
       this.connectRetryTimeout = window.setTimeout(
         () => {
           this.connectRetryTimeout = null
-          if (this.canReconnect()) this.socket.socket.connect()
+          if (!this.canReconnect()) return
+          this.setTransport()
+          this.socket.socket.connect()
         },
         // slow down when potentially offline
         (navigator.onLine ? 0 : BACK_OFF_RECONNECT_OFFLINE) +
           // add jitter to spread reconnects
-          this.connectionAttempt *
-            (1 + Math.random()) *
-            CONNECTION_ERROR_RECONNECT_DELAY
+          (startsPolling
+            ? 0
+            : this.connectionAttempt *
+              (1 + Math.random()) *
+              CONNECTION_ERROR_RECONNECT_DELAY)
       )
     } else {
       if (!this.switchToWsFallbackIfPossible()) {
@@ -324,6 +380,10 @@ export class ConnectionManager extends EventTarget {
 
   private onConnect() {
     this.clearConnectRetryTimeout()
+    // Where only polling works, the next connection tries WebSocket once more
+    this.websocketFailureCount = this.connectsWithWebsocket()
+      ? 0
+      : this.websocketFailureCount - 1
     if (externalSocketHeartbeat) {
       if (this.externalHeartbeatInterval) {
         window.clearInterval(this.externalHeartbeatInterval)
@@ -525,9 +585,7 @@ export class ConnectionManager extends EventTarget {
     })
 
     this.addReconnectListeners()
-    // The Institute proxy blocks xhr-polling POSTs, so falling back to
-    // polling would leave a failed WebSocket with no working fallback.
-    this.socket.socket.transports = ['websocket']
+    this.setTransport()
     if (this.socket.socket.connecting || this.socket.socket.connected) {
       // Ensure the old transport has been cleaned up.
       // Socket.disconnect() does not accept a parameter. Go one level deeper.

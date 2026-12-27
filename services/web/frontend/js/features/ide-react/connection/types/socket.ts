@@ -40,6 +40,7 @@ export type Socket = {
       name: string
     }
     transports: string[]
+    options: Record<string, unknown>
   }
   disconnect(): void
   reconnectAfter(delay: number): void

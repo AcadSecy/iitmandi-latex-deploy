@@ -2,6 +2,7 @@
 
 import { debugConsole } from '@/utils/debugging'
 import EventEmitter from '@/utils/EventEmitter'
+import { encodePollingTransport } from './polling-transport'
 
 class SocketShimBase {
   // unused vars kept to document the interface
@@ -276,6 +277,7 @@ if (typeof io === 'undefined' || !io) {
   current = SocketShimNoop
 } else if (typeof io.version === 'string' && io.version.slice(0, 1) === '0') {
   debugConsole.log('[socket.io] Shim: detected v0')
+  encodePollingTransport(io)
   current = SocketShimV0
 } else {
   // socket.io v2 does not have a global io.version attribute.

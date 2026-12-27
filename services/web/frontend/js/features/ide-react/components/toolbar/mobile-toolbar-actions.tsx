@@ -1,4 +1,11 @@
-import { PropsWithChildren, ReactNode, useContext } from 'react'
+import {
+  MouseEvent,
+  PropsWithChildren,
+  ReactNode,
+  useCallback,
+  useContext,
+  useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   OLDropdown,
@@ -75,6 +82,17 @@ export default function MobileToolbarActions({
 }>) {
   const { t } = useTranslation()
   const menuBar = useContext(NestableDropdownContext)
+  const [open, setOpen] = useState(false)
+
+  // The menu stays open for a tap in the project name and its own menu below,
+  // but a command is done once it is chosen, and the menu covers the text.
+  const closeAfterCommand = useCallback((event: MouseEvent) => {
+    const item = (event.target as Element).closest('.dropdown-item')
+    if (item && item.getAttribute('aria-disabled') !== 'true') {
+      setOpen(false)
+    }
+  }, [])
+
   if (!mobile) return <>{children}</>
   return (
     <OLDropdown
@@ -85,8 +103,10 @@ export default function MobileToolbarActions({
           ? 'mobile-toolbar-actions mobile-project-actions'
           : 'mobile-toolbar-actions'
       }
+      show={open}
       onToggle={open => {
         if (open) menuBar?.setSelected(null)
+        setOpen(open)
       }}
     >
       <OLDropdownToggle
@@ -105,7 +125,12 @@ export default function MobileToolbarActions({
       >
         {commands && (
           <li role="none" className="mobile-toolbar-command-sections-item">
-            <ul role="group" className="mobile-toolbar-command-sections">
+            {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
+            <ul
+              role="group"
+              className="mobile-toolbar-command-sections"
+              onClick={closeAfterCommand}
+            >
               {commands}
             </ul>
           </li>

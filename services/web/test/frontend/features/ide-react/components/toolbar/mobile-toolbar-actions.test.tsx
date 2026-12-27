@@ -1,5 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { expect } from 'chai'
+import DropdownListItem from '../../../../../../frontend/js/shared/components/dropdown/dropdown-list-item'
+import { OLDropdownItem } from '../../../../../../frontend/js/shared/components/ol/ol-dropdown-menu'
 import MobileToolbarActions, {
   fitViewportHeightModifier,
 } from '../../../../../../frontend/js/features/ide-react/components/toolbar/mobile-toolbar-actions'
@@ -33,6 +35,53 @@ describe('<MobileToolbarActions />', function () {
     expect(container.querySelector('.mobile-toolbar-actions-content')).to.equal(
       null
     )
+  })
+})
+
+describe('<MobileToolbarActions /> after a choice', function () {
+  function openMenu() {
+    const chosen: string[] = []
+    render(
+      <MobileToolbarActions
+        mobile
+        commands={
+          <>
+            <DropdownListItem>
+              <OLDropdownItem as="button" onClick={() => chosen.push('Bold')}>
+                Bold
+              </OLDropdownItem>
+            </DropdownListItem>
+            <DropdownListItem>
+              <OLDropdownItem as="button" disabled>
+                Redo
+              </OLDropdownItem>
+            </DropdownListItem>
+          </>
+        }
+      >
+        <button type="button">Project title</button>
+      </MobileToolbarActions>
+    )
+    const toggle = screen.getByRole('button', { name: 'More options' })
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).to.equal('true')
+    return { chosen, toggle }
+  }
+
+  it('closes the menu, which covers the text, once a command is chosen', function () {
+    const { chosen, toggle } = openMenu()
+    fireEvent.click(screen.getByText('Bold'))
+    expect(chosen).to.deep.equal(['Bold'])
+    expect(toggle.getAttribute('aria-expanded')).to.equal('false')
+    // one tap opens it again
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).to.equal('true')
+  })
+
+  it('stays open for the project name below the commands', function () {
+    const { toggle } = openMenu()
+    fireEvent.click(screen.getByText('Project title'))
+    expect(toggle.getAttribute('aria-expanded')).to.equal('true')
   })
 })
 

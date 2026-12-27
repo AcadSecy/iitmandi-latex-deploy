@@ -102,5 +102,10 @@ describe('DocumentUpdaterController', function () {
         filename: ctx.doc.name,
       })
     })
+
+    it('should not send it as text, which the proxy searches for error messages and code', async function (ctx) {
+      await ctx.controller.getDoc(ctx.req, ctx.res)
+      expect(ctx.res.type).to.equal('application/octet-stream')
+    })
   })
 })

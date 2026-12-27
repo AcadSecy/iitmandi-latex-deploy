@@ -1655,6 +1655,20 @@ describe('CompileController', function () {
       })
     })
 
+    describe('when the log comes as text', function () {
+      it('should pass it on as bytes, which the proxy does not search for error messages and code', async function (ctx) {
+        ctx.clsiResponse.headers.set('Content-Type', 'text/plain')
+        await ctx.CompileController.getCompileLogFromClsi(
+          ctx.req,
+          ctx.res,
+          ctx.next
+        )
+        expect(ctx.res.headers['Content-Type']).to.equal(
+          'application/octet-stream'
+        )
+      })
+    })
+
     describe('with the user_id param and frontend query params', function () {
       beforeEach(async function (ctx) {
         ctx.req.params.user_id = ctx.user_id

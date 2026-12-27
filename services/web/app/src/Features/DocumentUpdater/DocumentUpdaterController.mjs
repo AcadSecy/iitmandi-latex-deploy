@@ -1,7 +1,7 @@
 import logger from '@overleaf/logger'
 import DocumentUpdaterHandler from './DocumentUpdaterHandler.mjs'
 import ProjectLocator from '../Project/ProjectLocator.mjs'
-import { plainTextResponse } from '../../infrastructure/Response.mjs'
+import { textAttachment } from '../../infrastructure/Response.mjs'
 import { expressify } from '@overleaf/promise-utils'
 import { z, zz, parseReq } from '../../infrastructure/Validation.mjs'
 
@@ -30,8 +30,7 @@ async function getDoc(req, res) {
       -1 // latest version only
     )
 
-    res.setContentDisposition('attachment', { filename: doc.name })
-    plainTextResponse(res, lines.join('\n'))
+    textAttachment(res, lines.join('\n'), doc.name)
   } catch (err) {
     if (err.name === 'NotFoundError') {
       logger.warn(
