@@ -102,6 +102,10 @@ function uploadProject(req, res, next) {
     logOnly: true,
   })
   const { path } = file
+  if (req.startQuotaUsage?.() === false) {
+    timer.done()
+    return fs.unlink(path, function () {})
+  }
   const name = Path.basename(body.name).replace(/\.zip$/i, '')
   const options = { keepName: body.keepName === 'true' }
   const finish = function (error, project) {
@@ -184,6 +188,10 @@ async function uploadFile(req, res) {
   const { params, query, body, file } = parseReq(req, uploadFileSchema)
   const name = body.name
   const { path } = file
+  const unlink = () =>
+    fsPromises.unlink(path).catch(unlinkErr => {
+      logger.warn({ err: unlinkErr, path }, 'error unlinking uploaded file')
+    })
   const projectId = params.Project_id
   const userId = SessionManager.getLoggedInUserId(req.session)
   let folderId = query.folder_id
@@ -194,9 +202,7 @@ async function uploadFile(req, res) {
     !SafePath.isCleanFilename(name)
   ) {
     await req.releaseQuota?.()
-    await fsPromises.unlink(path).catch(unlinkErr => {
-      logger.warn({ err: unlinkErr, path }, 'error unlinking uploaded file')
-    })
+    await unlink()
     return res.status(422).json({
       success: false,
       error: 'invalid_filename',
@@ -204,6 +210,24 @@ async function uploadFile(req, res) {
   }
 
   try {
+    if (typeof req.refuseUploadOf === 'function') {
+      const fileSize = Number.isFinite(file.size)
+        ? file.size
+        : (await fsPromises.lstat(path)).size
+      const refusal = await req.refuseUploadOf(fileSize)
+      if (refusal) {
+        await unlink()
+        timer.done()
+        return res.status(422).json(refusal)
+      }
+    }
+
+    if (req.startQuotaUsage?.() === false) {
+      await unlink()
+      timer.done()
+      return
+    }
+
     // preserve the directory structure from an uploaded folder
     const { relativePath } = body
     // NOTE: Uppy sends a "null" string for `relativePath` when the file is not nested in a folder
@@ -222,24 +246,8 @@ async function uploadFile(req, res) {
     }
   } catch (error) {
     await req.releaseQuota?.()
-    await fsPromises.unlink(path).catch(unlinkErr => {
-      logger.warn({ err: unlinkErr, path }, 'error unlinking uploaded file')
-    })
+    await unlink()
     throw error
-  }
-
-  if (typeof req.refuseUploadOf === 'function') {
-    const fileSize = Number.isFinite(file.size)
-      ? file.size
-      : (await fsPromises.lstat(path)).size
-    const refusal = await req.refuseUploadOf(fileSize)
-    if (refusal) {
-      await fsPromises.unlink(path).catch(unlinkErr => {
-        logger.warn({ err: unlinkErr, path }, 'error unlinking uploaded file')
-      })
-      timer.done()
-      return res.status(422).json(refusal)
-    }
   }
 
   return FileSystemImportManager.addEntity(

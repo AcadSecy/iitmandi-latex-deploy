@@ -134,6 +134,26 @@ describe('EditorController', function () {
     })
   })
 
+  it('does not announce a restored replacement a second time', async function (ctx) {
+    const replacement = { type: 'doc', element: { _id: 'old-doc' } }
+    ctx.ProjectEntityUpdateHandler.addDocWithRanges = sinon
+      .stub()
+      .yields(null, ctx.doc, ctx.folder_id)
+
+    await ctx.EditorController.promises.addDocWithRanges(
+      ctx.project_id,
+      ctx.folder_id,
+      ctx.docName,
+      ctx.docLines,
+      {},
+      ctx.source,
+      ctx.user_id,
+      { replacement, commentThreads: {} }
+    )
+
+    sinon.assert.notCalled(ctx.EditorRealTimeController.emitToRoom)
+  })
+
   describe('addFile', function () {
     beforeEach(function (ctx) {
       ctx.ProjectEntityUpdateHandler.addFile = sinon

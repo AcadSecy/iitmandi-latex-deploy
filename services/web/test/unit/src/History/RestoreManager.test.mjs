@@ -195,10 +195,11 @@ describe('RestoreManager', function () {
       default: (ctx.ChatManager = { promises: {} }),
     }))
 
+    ctx.EditorRealTimeController = { emitToRoom: sinon.stub() }
     vi.doMock(
       '../../../../app/src/Features/Editor/EditorRealTimeController',
       () => ({
-        default: (ctx.EditorRealTimeController = {}),
+        default: ctx.EditorRealTimeController,
       })
     )
 
@@ -655,7 +656,6 @@ describe('RestoreManager', function () {
           .stub()
           .resolves(ctx.threadData)
 
-        ctx.EditorRealTimeController.emitToRoom = sinon.stub()
         ctx.tracked_changes = [
           {
             op: { pos: 4, i: 'bar' },
@@ -718,6 +718,27 @@ describe('RestoreManager', function () {
           ).to.be.rejectedWith('could not save restored document')
 
           sinon.assert.notCalled(ctx.EditorController.promises.deleteEntity)
+        })
+
+        it('does not announce restored comments if the document could not be saved', async function (ctx) {
+          ctx.EditorController.promises.addDocWithRanges.rejects(
+            new Error('could not save restored document')
+          )
+
+          await expect(
+            ctx.RestoreManager.promises.revertFile(
+              ctx.user_id,
+              ctx.project_id,
+              ctx.version,
+              ctx.pathname
+            )
+          ).to.be.rejectedWith('could not save restored document')
+
+          sinon.assert.neverCalledWith(
+            ctx.EditorRealTimeController.emitToRoom,
+            ctx.project_id,
+            'new-comment-threads'
+          )
         })
 
         it('stops before changing the project if the live file lookup fails', async function (ctx) {
@@ -941,8 +962,8 @@ describe('RestoreManager', function () {
           expect(
             ctx.EditorController.promises.addDocWithRanges.firstCall.args[7]
           ).to.deep.equal({
-            type: 'file',
-            element: { _id: 'mock-file-id' },
+            replacement: { type: 'file', element: { _id: 'mock-file-id' } },
+            commentThreads: ctx.threadData,
           })
         })
       })
@@ -974,8 +995,8 @@ describe('RestoreManager', function () {
           expect(
             ctx.EditorController.promises.addDocWithRanges.firstCall.args[7]
           ).to.deep.equal({
-            type: 'doc',
-            element: { _id: 'mock-file-id' },
+            replacement: { type: 'doc', element: { _id: 'mock-file-id' } },
+            commentThreads: ctx.threadData,
           })
         })
 
@@ -1218,8 +1239,8 @@ describe('RestoreManager', function () {
           expect(
             ctx.EditorController.promises.addDocWithRanges.firstCall.args[7]
           ).to.deep.equal({
-            type: 'doc',
-            element: { _id: 'root-doc-id' },
+            replacement: { type: 'doc', element: { _id: 'root-doc-id' } },
+            commentThreads: ctx.threadData,
           })
         })
 
@@ -1276,7 +1297,6 @@ describe('RestoreManager', function () {
         ctx.ChatManager.promises.injectUserInfoIntoThreads = sinon
           .stub()
           .resolves({})
-        ctx.EditorRealTimeController.emitToRoom = sinon.stub()
       })
 
       describe('when reverting a linked file', function () {
@@ -2487,7 +2507,6 @@ describe('RestoreManager', function () {
       ctx.ChatManager.promises.injectUserInfoIntoThreads = sinon
         .stub()
         .resolves()
-      ctx.EditorRealTimeController.emitToRoom = sinon.stub()
       ctx.EditorController.promises.deleteEntity = sinon.stub().resolves()
       ctx.RestoreManager.promises._findOrCreateFolder = sinon
         .stub()

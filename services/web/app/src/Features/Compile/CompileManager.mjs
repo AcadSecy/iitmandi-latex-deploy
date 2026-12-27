@@ -15,6 +15,7 @@ import Errors from '../Errors/Errors.js'
 let CompileManager
 const rclient = RedisWrapper.client('clsi_recently_compiled')
 const compileQueue = new CompileQueue(Settings.compileQueue)
+const compileRequests = new Map()
 
 // When each compile that is waiting for a slot began to wait, oldest first.
 const slotWaits = new Set()
@@ -34,7 +35,7 @@ new Metrics.prom.Gauge({
 function _longestSlotWaitSeconds() {
   const { running, slots } = compileQueue.getSummary()
   const [oldest] = slotWaits
-  // While a slot is free, a compile waits only for the same user's earlier one.
+  // With a free slot, requests may still wait for the same user or compiler.
   if (!oldest || running < slots) {
     return 0
   }
@@ -60,6 +61,32 @@ function generateBuildId() {
 }
 
 async function compile(projectId, userId, options = {}, { signal } = {}) {
+  if (signal?.aborted) return { status: 'terminated', outputFiles: [] }
+  const key = projectId.toString()
+  const requests = compileRequests.get(key) ?? new Set()
+  const controller = new AbortController()
+  const request = {
+    userId: userId?.toString(),
+    compileId: options.compileId,
+    controller,
+  }
+  requests.add(request)
+  compileRequests.set(key, requests)
+  const compileSignal = signal
+    ? AbortSignal.any([signal, controller.signal])
+    : controller.signal
+  try {
+    return await _compile(projectId, userId, options, compileSignal)
+  } catch (error) {
+    if (compileSignal.aborted) return { status: 'terminated', outputFiles: [] }
+    throw error
+  } finally {
+    requests.delete(request)
+    if (requests.size === 0) compileRequests.delete(key)
+  }
+}
+
+async function _compile(projectId, userId, options, signal) {
   const recentlyCompiled = await CompileManager._checkIfRecentlyCompiled(
     projectId,
     userId
@@ -128,6 +155,7 @@ async function _waitForCompileSlot(projectId, userId, options, signal) {
     const release = await compileQueue.acquire({
       userKey: _compileQueueUserKey(projectId, userId),
       projectId: projectId.toString(),
+      sharedProject: Settings.disablePerUserCompiles,
       isAutoCompile: options.isAutoCompile,
       signal,
     })
@@ -393,7 +421,24 @@ async function syncTeX(
   })
 }
 
-async function stopCompile(projectId, userId) {
+function stopProjectCompiles(projectId) {
+  for (const request of compileRequests.get(projectId.toString()) ?? []) {
+    request.controller.abort()
+  }
+}
+
+async function stopCompile(projectId, userId, compileId) {
+  if (compileId) {
+    const requestUserId = userId?.toString()
+    for (const request of compileRequests.get(projectId.toString()) ?? []) {
+      if (request.compileId === compileId && request.userId === requestUserId) {
+        request.controller.abort()
+        return true
+      }
+    }
+    return false
+  }
+
   const userKey = _compileQueueUserKey(projectId, userId)
   const cancelled = compileQueue.cancel(projectId.toString(), userKey)
   // The project may be open in two tabs: one compile waits while the other
@@ -470,6 +515,7 @@ export default CompileManager = {
   ]),
 
   stopCompile: callbackify(stopCompile),
+  stopProjectCompiles,
 
   deleteAuxFiles: callbackify(deleteAuxFiles),
 

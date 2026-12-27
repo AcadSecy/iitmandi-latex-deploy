@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 
 import { useUserContext } from '../../../shared/context/user-context'
 import { useFileTreeData } from '../../../shared/context/file-tree-data-context'
@@ -25,6 +25,9 @@ export function useFileTreeSocketListener(
     useFileTreeSelectable()
   const { socket } = useIdeContext()
   const { fileTreeFromHistory } = useSnapshotContext()
+  // the document that takes the place of the selected one when a file is
+  // restored; it comes into the tree a moment later
+  const restoredDocId = useRef<string | null>(null)
 
   const selectEntityIfCreatedByUser = useCallback(
     // hack to automatically re-open refreshed linked files
@@ -58,9 +61,14 @@ export function useFileTreeSocketListener(
     if (fileTreeFromHistory) return
     function handleDispatchDelete(
       entityId: string,
-      origin?: { kind: string } | string
+      origin?: { kind: string } | string,
+      _userId?: string,
+      restoredDoc?: { _id: string }
     ) {
       const entity = findInTree(fileTreeData, entityId)
+      if (restoredDoc && selectedEntityIds.has(entityId)) {
+        restoredDocId.current = restoredDoc._id
+      }
       unselect(entityId)
       if (selectedEntityParentIds.has(entityId)) {
         // we're deleting a folder with a selected children so we need to
@@ -130,12 +138,16 @@ export function useFileTreeSocketListener(
       _source: unknown
     ) {
       dispatchCreateDoc(parentFolderId, doc)
+      if (doc._id === restoredDocId.current) {
+        restoredDocId.current = null
+        select(doc._id)
+      }
     }
     if (socket) socket.on('reciveNewDoc', handleDispatchCreateDoc)
     return () => {
       if (socket) socket.removeListener('reciveNewDoc', handleDispatchCreateDoc)
     }
-  }, [socket, dispatchCreateDoc, fileTreeFromHistory])
+  }, [socket, dispatchCreateDoc, select, fileTreeFromHistory])
 
   useEffect(() => {
     if (fileTreeFromHistory) return

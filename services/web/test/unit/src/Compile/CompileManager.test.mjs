@@ -331,8 +331,8 @@ describe('CompileManager', function () {
         .resolves({ status: 'success', outputFiles: [] })
       ctx.ClsiManager.promises.sendRequest.onFirstCall().returns(
         new Promise(resolve => {
-          finishFirstCompile = () =>
-            resolve({ status: 'success', outputFiles: [] })
+          finishFirstCompile = (status = 'success') =>
+            resolve({ status, outputFiles: [] })
         })
       )
     })
@@ -473,6 +473,142 @@ describe('CompileManager', function () {
       expect(ctx.ClsiManager.promises.stopCompile.firstCall.args[1]).to.equal(
         compileUser
       )
+    })
+
+    it('stops the requested build on a shared compiler and ignores a stale stop', async function (ctx) {
+      ctx.settings.disablePerUserCompiles = true
+      const compileId = 'current-request'
+      const options = { compileId }
+      const compile = ctx.CompileManager.promises.compile(
+        'project-1',
+        'user-1',
+        options
+      )
+      await vi.waitFor(() =>
+        sinon.assert.calledOnce(ctx.ClsiManager.promises.sendRequest)
+      )
+
+      const stop = id =>
+        ctx.CompileManager.promises.stopCompile('project-1', 'user-1', id)
+      try {
+        expect(await stop('previous-request')).to.equal(false)
+        expect(
+          await ctx.CompileManager.promises.stopCompile(
+            'project-1',
+            'user-2',
+            compileId
+          )
+        ).to.equal(false)
+        sinon.assert.notCalled(ctx.ClsiManager.promises.stopCompile)
+        expect(await stop(compileId)).to.equal(true)
+        sinon.assert.calledWith(
+          ctx.ClsiManager.promises.stopCompile,
+          'project-1',
+          undefined,
+          sinon.match.has('buildId', options.buildId)
+        )
+      } finally {
+        finishFirstCompile()
+        await compile
+      }
+      expect(await stop(compileId)).to.equal(false)
+    })
+
+    it('ends a running and a queued compile for a deleted project', async function (ctx) {
+      ctx.ClsiManager.promises.stopCompile.callsFake(async () => {
+        finishFirstCompile('terminated')
+      })
+      const first = ctx.CompileManager.promises.compile('project-1', 'user-1')
+      await vi.waitFor(() =>
+        sinon.assert.calledOnce(ctx.ClsiManager.promises.sendRequest)
+      )
+      const second = ctx.CompileManager.promises.compile('project-1', 'user-2')
+      await vi.waitFor(() => {
+        expect(
+          ctx.CompileManager.getCompileQueueStatus('project-1', 'user-2').state
+        ).to.equal('waiting')
+      })
+
+      try {
+        ctx.CompileManager.stopProjectCompiles('project-1')
+        expect((await second).status).to.equal('terminated')
+        sinon.assert.calledOnce(ctx.ClsiManager.promises.stopCompile)
+        expect((await first).status).to.equal('terminated')
+        sinon.assert.calledOnce(ctx.ClsiManager.promises.sendRequest)
+      } finally {
+        finishFirstCompile()
+        await first
+      }
+    })
+
+    it('ends a compile when deletion removes the project during main file lookup', async function (ctx) {
+      const lookup = Promise.withResolvers()
+      const started = Promise.withResolvers()
+      ctx.ProjectRootDocManager.promises.ensureRootDocumentIsValid.callsFake(
+        () => {
+          started.resolve()
+          return lookup.promise
+        }
+      )
+
+      const compile = ctx.CompileManager.promises.compile('project-1', 'user-1')
+      await started.promise
+      ctx.CompileManager.stopProjectCompiles('project-1')
+      lookup.reject(new Error('project not found'))
+
+      expect(await compile).to.deep.equal({
+        status: 'terminated',
+        outputFiles: [],
+      })
+      sinon.assert.notCalled(ctx.ClsiManager.promises.sendRequest)
+    })
+
+    it('does not use the compile rate limit after the connection has closed', async function (ctx) {
+      const result = await ctx.CompileManager.promises.compile(
+        'project-1',
+        'user-1',
+        {},
+        { signal: AbortSignal.abort() }
+      )
+
+      expect(result.status).to.equal('terminated')
+      sinon.assert.notCalled(ctx.CompileManager._checkIfRecentlyCompiled)
+    })
+
+    it('stops a queued compile by ID while another tab keeps compiling', async function (ctx) {
+      const first = ctx.CompileManager.promises.compile('project-1', 'user-1', {
+        compileId: 'running',
+      })
+      await vi.waitFor(() =>
+        sinon.assert.calledOnce(ctx.ClsiManager.promises.sendRequest)
+      )
+      const second = ctx.CompileManager.promises.compile(
+        'project-1',
+        'user-1',
+        {
+          compileId: 'waiting',
+        }
+      )
+      try {
+        await vi.waitFor(() =>
+          expect(
+            ctx.CompileManager.getCompileQueueStatus('project-1', 'user-1')
+              .state
+          ).to.equal('waiting')
+        )
+        expect(
+          await ctx.CompileManager.promises.stopCompile(
+            'project-1',
+            'user-1',
+            'waiting'
+          )
+        ).to.equal(true)
+        expect((await second).status).to.equal('terminated')
+        sinon.assert.notCalled(ctx.ClsiManager.promises.stopCompile)
+      } finally {
+        finishFirstCompile()
+        await Promise.all([first, second])
+      }
     })
 
     it('leaves the queue when the request is aborted', async function (ctx) {

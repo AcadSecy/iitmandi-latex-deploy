@@ -63,7 +63,7 @@ export const IdeReactProvider: FC<React.PropsWithChildren> = ({ children }) => {
   const [projectJoined, setProjectJoined] = useState(false)
 
   const { socket, getSocketDebuggingInfo } = useConnectionContext()
-  const { joinProject, project } = useProjectContext()
+  const { joinProject, project, updateProject } = useProjectContext()
   const spellCheckLanguage = project?.spellCheckLanguage
 
   const reportError = useCallback(
@@ -134,6 +134,25 @@ export const IdeReactProvider: FC<React.PropsWithChildren> = ({ children }) => {
       socket.removeListener('joinProjectResponse', handleJoinProjectResponse)
     }
   }, [socket, eventEmitter, joinProject])
+
+  useEffect(() => {
+    if (!projectJoined) return
+
+    function setRootDoc(rootDocId: string) {
+      updateProject({ rootDocId })
+    }
+    function clearRemovedRootDoc(docId: string) {
+      updateProject(project =>
+        project.rootDocId === docId ? { rootDocId: undefined } : {}
+      )
+    }
+    socket.on('rootDocUpdated', setRootDoc)
+    socket.on('removeEntity', clearRemovedRootDoc)
+    return () => {
+      socket.removeListener('rootDocUpdated', setRootDoc)
+      socket.removeListener('removeEntity', clearRemovedRootDoc)
+    }
+  }, [socket, projectJoined, updateProject])
 
   const ide = useMemo(() => {
     return {

@@ -412,6 +412,7 @@ const _ProjectController = {
       if (!SessionManager.isUserLoggedIn(req.session)) {
         return res.json({ redir: '/register' })
       }
+      if (req.startQuotaUsage?.() === false) return
       const { first_name: firstName, last_name: lastName, email } = currentUser
       const project = await ProjectDuplicator.promises.duplicate(
         currentUser,
@@ -440,7 +441,8 @@ const _ProjectController = {
         },
       })
     } catch (err) {
-      await req.releaseQuota?.()
+      // The failed copy may still exist if its cleanup also failed.
+      await req.releaseQuota?.(null)
       OError.tag(err, 'error cloning project', {
         projectId,
         userId: currentUser?._id,

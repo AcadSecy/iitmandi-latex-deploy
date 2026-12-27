@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import logger from '@overleaf/logger'
 import { expressify } from '@overleaf/promise-utils'
 import SessionManager from '../../../../app/src/Features/Authentication/SessionManager.mjs'
+import DocumentUpdaterHandler from '../../../../app/src/Features/DocumentUpdater/DocumentUpdaterHandler.mjs'
 import ProjectGetter from '../../../../app/src/Features/Project/ProjectGetter.mjs'
 import {
   UPLOAD_CHUNK_FINALIZE_HEADER,
@@ -102,6 +103,7 @@ function isBase64EncodedUpload(req) {
 
 function isDeferredUpload(req) {
   return (
+    /^multipart\/form-data\b/i.test(req.headers['content-type'] || '') ||
     req.headers[UPLOAD_CHUNK_FINALIZE_HEADER.toLowerCase()] !== undefined ||
     isBase64EncodedUpload(req) ||
     req.headers['transfer-encoding'] !== undefined ||
@@ -109,7 +111,18 @@ function isDeferredUpload(req) {
   )
 }
 
-function attachRelease(req, res, reservation = { charged: 0 }) {
+function attachRelease(
+  req,
+  res,
+  reservation = { charged: 0 },
+  started = false
+) {
+  let closed = res.destroyed
+  req.startQuotaUsage = () => {
+    if (closed) return false
+    started = true
+    return true
+  }
   req.quotaChargedBytes = reservation.charged
   req.releaseQuota = async (retainedBytes = 0) => {
     const { release } = reservation
@@ -120,21 +133,25 @@ function attachRelease(req, res, reservation = { charged: 0 }) {
   req.commitQuota = (retainedBytes = Infinity) =>
     req.releaseQuota(retainedBytes)
   // A later middleware can reject a request before the upload handler runs.
-  res.on('finish', () => req.releaseQuota?.())
-  res.on('close', () => {
-    if (!req.complete) return req.releaseQuota?.()
+  res.on('finish', () => {
+    closed = true
+    return req.releaseQuota?.()
   })
-  if (res.destroyed && !req.complete) void req.releaseQuota()
+  const close = () => {
+    closed = true
+    if (!started) return req.releaseQuota?.()
+  }
+  res.on('close', close)
+  if (closed) void close()
   return result => {
+    if (closed) return result.release?.()
     reservation = result
     req.quotaChargedBytes = result.charged
   }
 }
 
-// A large upload arrives in parts, a base64 upload is larger on the wire than
-// the file itself, and a chunked transfer has no Content-Length. Check the
-// exact size once the file is decoded or assembled; until then, refuse only a
-// user already at the limit.
+// Multipart framing and base64 make the request larger than the file.
+// Check the size once the file is read, decoded or assembled.
 async function uploadWouldExceed(req, res, userId, answer) {
   if (!isDeferredUpload(req)) {
     const reservation = await reserveUsage(userId, contentLength(req))
@@ -148,7 +165,7 @@ async function uploadWouldExceed(req, res, userId, answer) {
     checked = true
     const reservation = await reserveUsage(userId, bytes)
     if (reservation.exceeded) return answer
-    setReservation(reservation)
+    await setReservation(reservation)
     return null
   }
   return await isAtLimit(userId)
@@ -190,7 +207,7 @@ async function refuseIfExceeds(req, res, userId, incomingBytes, beforeRefusal) {
   if (!StorageQuota.enabled() || !userId) return false
   const reservation = await reserveUsage(userId, incomingBytes)
   if (!reservation.exceeded) {
-    attachRelease(req, res, reservation)
+    attachRelease(req, res, reservation, true)
     return false
   }
   await beforeRefusal?.()
@@ -214,14 +231,21 @@ async function checkClone(req, res, next) {
   if (!StorageQuota.enabled()) return next()
   const userId = SessionManager.getLoggedInUserId(req.session)
   if (!userId) return next()
-  let projectBytes
+  const projectId = req.params.Project_id
+  let reservation
   try {
-    projectBytes = await StorageQuota.getProjectBytes(req.params.Project_id)
+    const projectBytes = await StorageQuota.getProjectBytes(projectId)
+    reservation = await reserveUsage(userId, projectBytes)
+    if (reservation.exceeded) {
+      // The copy uses the text in the editor, which may be shorter.
+      await DocumentUpdaterHandler.promises.flushProjectToMongo(projectId)
+      const savedBytes = await StorageQuota.getProjectBytes(projectId)
+      reservation = await reserveUsage(userId, savedBytes)
+    }
   } catch (err) {
     logger.err({ err }, 'could not size project for storage quota')
-    return next()
+    if (!reservation?.exceeded) return next()
   }
-  const reservation = await reserveUsage(userId, projectBytes)
   if (!reservation.exceeded) {
     attachRelease(req, res, reservation)
     return next()

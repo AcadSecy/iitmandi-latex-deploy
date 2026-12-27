@@ -174,11 +174,14 @@ describe('CompileController', function () {
       })
     )
 
-    vi.doMock('../../../../app/src/Features/Editor/EditorController.mjs', () => ({
-      default: (ctx.EditorController = {
-        promises: { setCompiler: sinon.stub().resolves() },
-      }),
-    }))
+    vi.doMock(
+      '../../../../app/src/Features/Editor/EditorController.mjs',
+      () => ({
+        default: (ctx.EditorController = {
+          promises: { setCompiler: sinon.stub().resolves() },
+        }),
+      })
+    )
 
     vi.doMock(
       '../../../../modules/chapter-compile/app/src/ChapterCompile.mjs',
@@ -222,6 +225,38 @@ describe('CompileController', function () {
         outputUrlPrefix: undefined,
         buildId: ctx.build_id,
       })
+    })
+
+    it('passes the compile ID from the query in enforce mode', async function (ctx) {
+      const compileId = '10000000-0000-4000-8000-000000000001'
+      ctx.req.query = { compileId }
+      setReqValidationModeForTests('enforce')
+      try {
+        await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+      } finally {
+        setReqValidationModeForTests(null)
+      }
+
+      expect(ctx.res.statusCode).to.equal(200)
+      sinon.assert.calledWith(
+        ctx.CompileManager.promises.compile,
+        ctx.projectId,
+        ctx.user_id,
+        sinon.match.has('compileId', compileId)
+      )
+    })
+
+    it('passes an aborted signal when the connection already closed', async function (ctx) {
+      ctx.res.destroyed = true
+      await ctx.CompileController.compile(ctx.req, ctx.res, ctx.next)
+
+      sinon.assert.calledWith(
+        ctx.CompileManager.promises.compile,
+        ctx.projectId,
+        ctx.user_id,
+        sinon.match.object,
+        sinon.match.has('signal', sinon.match.has('aborted', true))
+      )
     })
 
     describe('pdfDownloadDomain', function () {
@@ -716,17 +751,36 @@ describe('CompileController', function () {
       ctx.req.params = { Project_id: ctx.projectId }
       ctx.req.session = {}
       ctx.res.sendStatus = sinon.stub()
+    })
+
+    it('should stop the compile for the project without a compile ID', async function (ctx) {
       await ctx.CompileController.stopCompile(ctx.req, ctx.res, ctx.next)
+      sinon.assert.calledOnceWithExactly(
+        ctx.CompileManager.promises.stopCompile,
+        ctx.projectId,
+        ctx.user_id
+      )
     })
 
-    it('should stop the compile for the project', function (ctx) {
-      ctx.CompileManager.promises.stopCompile
-        .calledWith(ctx.projectId, ctx.user_id)
-        .should.equal(true)
-    })
-
-    it('should return a 200', function (ctx) {
+    it('should return a 200', async function (ctx) {
+      await ctx.CompileController.stopCompile(ctx.req, ctx.res, ctx.next)
       ctx.res.sendStatus.calledWith(200).should.equal(true)
+    })
+
+    it('returns 404 when the matching compile already ended', async function (ctx) {
+      const compileId = '10000000-0000-4000-8000-000000000001'
+      ctx.req.query = { compileId }
+      ctx.CompileManager.promises.stopCompile.resolves(false)
+
+      await ctx.CompileController.stopCompile(ctx.req, ctx.res, ctx.next)
+
+      sinon.assert.calledOnceWithExactly(
+        ctx.CompileManager.promises.stopCompile,
+        ctx.projectId,
+        ctx.user_id,
+        compileId
+      )
+      sinon.assert.calledOnceWithExactly(ctx.res.sendStatus, 404)
     })
   })
 

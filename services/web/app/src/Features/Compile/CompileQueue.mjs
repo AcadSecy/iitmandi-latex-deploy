@@ -122,11 +122,18 @@ export class CompileQueue {
    * @param {Object} request
    * @param {string} request.userKey
    * @param {string} request.projectId
+   * @param {boolean} [request.sharedProject] Whether the project uses one compiler
    * @param {boolean} [request.isAutoCompile]
    * @param {AbortSignal} [request.signal]
    * @returns {Promise<() => void>}
    */
-  acquire({ userKey, projectId, isAutoCompile = false, signal }) {
+  acquire({
+    userKey,
+    projectId,
+    sharedProject,
+    isAutoCompile = false,
+    signal,
+  }) {
     if (!this.enabled) {
       return Promise.resolve(() => {})
     }
@@ -137,6 +144,7 @@ export class CompileQueue {
       const entry = {
         userKey,
         projectId,
+        sharedProject,
         isAutoCompile: Boolean(isAutoCompile),
         resolve,
         reject,
@@ -151,6 +159,7 @@ export class CompileQueue {
         activeMs: 0,
         turnTimer: null,
         pausing: false,
+        pauseRetryAt: 0,
         resuming: false,
         paused: false,
         pausedAt: 0,
@@ -317,11 +326,15 @@ export class CompileQueue {
     if (entry.paused) {
       return true
     }
+    const sameCompiler = other =>
+      entry.sharedProject && entry.projectId === other.projectId
     return (
       !this.#runningUsers.has(entry.userKey) &&
       !this.#pausedUsers.has(entry.userKey) &&
+      ![...this.#running].some(sameCompiler) &&
+      !this.#waiting.some(other => other.paused && sameCompiler(other)) &&
       ![...this.#settlingSuspends].some(
-        settling => settling.userKey === entry.userKey
+        settling => settling.userKey === entry.userKey || sameCompiler(settling)
       )
     )
   }
@@ -373,7 +386,13 @@ export class CompileQueue {
   }
 
   #mayPause(entry, now) {
-    if (!entry.handlers || entry.pausing || entry.resuming || entry.released) {
+    if (
+      !entry.handlers ||
+      entry.pausing ||
+      entry.resuming ||
+      entry.released ||
+      now < entry.pauseRetryAt
+    ) {
       return false
     }
     const turnMs = now - entry.turnStartedAt
@@ -428,13 +447,19 @@ export class CompileQueue {
           entry.turnTimer.unref?.()
           this.#dispatch()
         },
-        () => {
-          // The compile has just finished, or cannot be paused: let it run.
+        error => {
           entry.pausing = false
-          entry.handlers = null
           if (entry.released || !this.#running.has(entry)) {
             settleReleased()
             return
+          }
+          // The compile may still be starting on the CLSI.
+          if (error?.response?.status === 404) {
+            entry.pauseRetryAt = Date.now() + this.#turnMs
+            entry.turnTimer = setTimeout(() => this.#dispatch(), this.#turnMs)
+            entry.turnTimer.unref?.()
+          } else {
+            entry.handlers = null
           }
           this.#dispatch()
         }

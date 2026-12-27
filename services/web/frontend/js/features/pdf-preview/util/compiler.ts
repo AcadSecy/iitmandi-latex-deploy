@@ -1,3 +1,4 @@
+import { v4 as uuid } from 'uuid'
 import getMeta from '../../../utils/meta'
 import {
   deleteJSON,
@@ -36,6 +37,7 @@ export default class DocumentCompiler {
   // the compile that is running, until its answer has arrived
   current: {
     controller: AbortController
+    id: string
     sent: boolean
     stopTimer?: ReturnType<typeof setTimeout>
     stopRequest?: Promise<unknown>
@@ -142,6 +144,7 @@ export default class DocumentCompiler {
 
     const current: NonNullable<DocumentCompiler['current']> = {
       controller: new AbortController(),
+      id: uuid(),
       sent: false,
     }
     this.current = current
@@ -162,6 +165,7 @@ export default class DocumentCompiler {
       this.setChangedAt(0) // TODO: wait for doc:saved?
 
       const params = this.buildCompileParams(options)
+      params.set('compileId', current.id)
 
       const t0 = performance.now()
 
@@ -285,25 +289,29 @@ export default class DocumentCompiler {
   // send a request to stop the current compile
   stopCompile() {
     const current = this.current
-    if (current?.stopRequest) {
-      return current.stopRequest
-    }
-    if (current?.sent) {
-      current.stopTimer = setTimeout(
-        () => current.controller.abort(),
-        STOP_MAX_WAIT
-      )
-    } else {
-      current?.controller.abort()
+    if (!current) return
+    if (current.stopRequest) return current.stopRequest
+    if (!current.sent) {
+      current.controller.abort()
+      return
     }
 
+    current.stopTimer = setTimeout(
+      () => current.controller.abort(),
+      STOP_MAX_WAIT
+    )
     const params = this.buildPostCompileParams()
+    params.set('compileId', current.id)
 
     const stopRequest = postJSON(
       `/project/${this.projectId}/compile/stop?${params}`,
       { signal: this.signal }
     )
       .catch(error => {
+        if (error.info?.statusCode === 404) {
+          current.controller.abort()
+          return
+        }
         debugConsole.error(error)
         if (this.current === current) {
           this.setError('error')
@@ -316,7 +324,7 @@ export default class DocumentCompiler {
           this.setCompiling(false)
         }
       })
-    if (current) current.stopRequest = stopRequest
+    current.stopRequest = stopRequest
     return stopRequest
   }
 

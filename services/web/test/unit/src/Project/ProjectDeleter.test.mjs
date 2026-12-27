@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import sinon from 'sinon'
 import tk from 'timekeeper'
@@ -11,6 +13,26 @@ const modulePath = '../../../../app/src/Features/Project/ProjectDeleter'
 const { ObjectId, ReadPreference } = mongodb
 vi.mock('../../../../app/src/Features/Errors/Errors.js', () =>
   vi.importActual('../../../../app/src/Features/Errors/Errors.js')
+)
+
+it.each([
+  ['project deletion module', `${modulePath}.mjs`],
+  ['web router', '../../../../app/src/router.mjs'],
+])(
+  'imports the real %s',
+  async function (_name, path) {
+    await promisify(execFile)(
+      process.execPath,
+      [
+        '--input-type=module',
+        '--eval',
+        'await import(process.argv[1]); process.exit(0)',
+        new URL(path, import.meta.url).href,
+      ],
+      { timeout: 55_000 }
+    )
+  },
+  60_000
 )
 
 describe('ProjectDeleter', function () {
@@ -237,6 +259,20 @@ describe('ProjectDeleter', function () {
       ProjectAuditLogEntry: ctx.ProjectAuditLogEntry,
     }))
 
+    ctx.session = {}
+    ctx.transaction = sinon.stub().callsFake(run => run(ctx.session))
+    vi.doMock('../../../../app/src/infrastructure/Mongoose.mjs', () => ({
+      default: { connection: { transaction: ctx.transaction } },
+    }))
+
+    ctx.stopProjectCompiles = sinon.stub()
+    vi.doMock(
+      '../../../../app/src/Features/Compile/CompileManager.mjs',
+      () => ({
+        default: { stopProjectCompiles: ctx.stopProjectCompiles },
+      })
+    )
+
     ctx.ProjectDeleter = (await import(modulePath)).default
   })
 
@@ -304,12 +340,11 @@ describe('ProjectDeleter', function () {
       for (const project of ctx.projects) {
         ctx.ProjectMock.expects('findOne')
           .withArgs({ _id: project._id })
+          .returns({ exec: async () => project })
+        ctx.ProjectMock.expects('findOneAndDelete')
+          .withArgs({ _id: project._id }, { session: ctx.session })
           .chain('exec')
           .resolves(project)
-        ctx.ProjectMock.expects('deleteOne')
-          .withArgs({ _id: project._id })
-          .chain('exec')
-          .resolves()
         ctx.DeletedProjectMock.expects('updateOne')
           .withArgs(
             { 'deleterData.deletedProjectId': project._id },
@@ -317,7 +352,7 @@ describe('ProjectDeleter', function () {
               project,
               deleterData: sinon.match.has('deletedReason', 'account-deletion'),
             },
-            { upsert: true }
+            { upsert: true, session: ctx.session }
           )
           .resolves()
       }
@@ -372,7 +407,9 @@ describe('ProjectDeleter', function () {
       ctx.deleterData.deleterId = ctx.user._id
       ctx.deleterData.deletedReason = 'user'
 
-      ctx.ProjectMock.expects('deleteOne').chain('exec').resolves()
+      ctx.ProjectMock.expects('findOneAndDelete')
+        .chain('exec')
+        .resolves(ctx.project)
       ctx.DeletedProjectMock.expects('updateOne')
         .withArgs(
           { 'deleterData.deletedProjectId': ctx.project._id },
@@ -380,7 +417,7 @@ describe('ProjectDeleter', function () {
             project: ctx.project,
             deleterData: ctx.deleterData,
           },
-          { upsert: true }
+          { upsert: true, session: ctx.session }
         )
         .resolves()
 
@@ -392,8 +429,49 @@ describe('ProjectDeleter', function () {
       ctx.DeletedProjectMock.verify()
     })
 
+    it('keeps an upload that finished while deletion was flushing the project', async function (ctx) {
+      const latest = {
+        ...ctx.project,
+        rootFolder: [{ docs: [], fileRefs: [{ name: 'added.png' }] }],
+      }
+      let liveProject = ctx.project
+      ctx.DocumentUpdaterHandler.promises.flushProjectToMongoAndDelete.callsFake(
+        async () => {
+          liveProject = latest
+        }
+      )
+      ctx.ProjectMock.expects('findOneAndDelete')
+        .withArgs({ _id: ctx.project._id }, { session: ctx.session })
+        .returns({ exec: async () => liveProject })
+      ctx.DeletedProjectMock.expects('updateOne')
+        .withArgs(
+          { 'deleterData.deletedProjectId': ctx.project._id },
+          sinon.match.has('project', latest),
+          { upsert: true, session: ctx.session }
+        )
+        .resolves()
+
+      await ctx.ProjectDeleter.promises.deleteProject(ctx.project._id)
+      ctx.DeletedProjectMock.verify()
+    })
+
+    it('does not overwrite the archive or unblock editing when another request deleted the project', async function (ctx) {
+      ctx.ProjectMock.expects('findOneAndDelete').chain('exec').resolves(null)
+      ctx.DeletedProjectMock.expects('updateOne').never()
+
+      await expect(
+        ctx.ProjectDeleter.promises.deleteProject(ctx.project._id)
+      ).to.be.rejectedWith(Errors.NotFoundError, 'project not found')
+
+      ctx.DeletedProjectMock.verify()
+      sinon.assert.notCalled(ctx.DocumentUpdaterHandler.promises.unblockProject)
+      sinon.assert.notCalled(ctx.stopProjectCompiles)
+    })
+
     it('should flushProjectToMongoAndDelete in doc updater', async function (ctx) {
-      ctx.ProjectMock.expects('deleteOne').chain('exec').resolves()
+      ctx.ProjectMock.expects('findOneAndDelete')
+        .chain('exec')
+        .resolves(ctx.project)
       ctx.DeletedProjectMock.expects('updateOne').resolves()
 
       await ctx.ProjectDeleter.promises.deleteProject(ctx.project._id, {
@@ -406,7 +484,9 @@ describe('ProjectDeleter', function () {
     })
 
     it('should disconnect everybody who has the project open, before and after', async function (ctx) {
-      ctx.ProjectMock.expects('deleteOne').chain('exec').resolves()
+      ctx.ProjectMock.expects('findOneAndDelete')
+        .chain('exec')
+        .resolves(ctx.project)
       ctx.DeletedProjectMock.expects('updateOne').resolves()
 
       await ctx.ProjectDeleter.promises.deleteProject(ctx.project._id)
@@ -425,7 +505,38 @@ describe('ProjectDeleter', function () {
       sinon.assert.notCalled(ctx.DocumentUpdaterHandler.promises.unblockProject)
     })
 
+    it('stops project compiles only after the deletion commits', async function (ctx) {
+      const archived = Promise.withResolvers()
+      const committed = Promise.withResolvers()
+      ctx.transaction.callsFake(async run => {
+        const result = await run(ctx.session)
+        archived.resolve()
+        await committed.promise
+        return result
+      })
+      ctx.ProjectMock.expects('findOneAndDelete')
+        .chain('exec')
+        .resolves(ctx.project)
+      ctx.DeletedProjectMock.expects('updateOne').resolves()
+
+      const deletion = ctx.ProjectDeleter.promises.deleteProject(
+        ctx.project._id
+      )
+      await Promise.race([archived.promise, deletion])
+      sinon.assert.notCalled(ctx.stopProjectCompiles)
+      committed.resolve()
+      await deletion
+
+      sinon.assert.calledOnceWithExactly(
+        ctx.stopProjectCompiles,
+        ctx.project._id
+      )
+    })
+
     it('should let people edit on when the project could not be deleted', async function (ctx) {
+      ctx.ProjectMock.expects('findOneAndDelete')
+        .chain('exec')
+        .resolves(ctx.project)
       ctx.DeletedProjectMock.expects('updateOne').rejects(new Error('no mongo'))
 
       await expect(
@@ -452,6 +563,9 @@ describe('ProjectDeleter', function () {
     })
 
     it('should wait for unblock before rejecting when deletion fails after blocking', async function (ctx) {
+      ctx.ProjectMock.expects('findOneAndDelete')
+        .chain('exec')
+        .resolves(ctx.project)
       ctx.DeletedProjectMock.expects('updateOne').rejects(new Error('no mongo'))
       let resolveUnblock
       ctx.DocumentUpdaterHandler.promises.unblockProject.returns(
@@ -477,7 +591,9 @@ describe('ProjectDeleter', function () {
     })
 
     it('should flush docs out of mongo', async function (ctx) {
-      ctx.ProjectMock.expects('deleteOne').chain('exec').resolves()
+      ctx.ProjectMock.expects('findOneAndDelete')
+        .chain('exec')
+        .resolves(ctx.project)
       ctx.DeletedProjectMock.expects('updateOne').resolves()
       await ctx.ProjectDeleter.promises.deleteProject(ctx.project._id, {
         deleterUser: ctx.user,
@@ -489,7 +605,9 @@ describe('ProjectDeleter', function () {
     })
 
     it('should flush docs out of mongo and ignore errors', async function (ctx) {
-      ctx.ProjectMock.expects('deleteOne').chain('exec').resolves()
+      ctx.ProjectMock.expects('findOneAndDelete')
+        .chain('exec')
+        .resolves(ctx.project)
       ctx.DeletedProjectMock.expects('updateOne').resolves()
       ctx.DocstoreManager.promises.archiveProject.rejects(new Error('foo'))
       await ctx.ProjectDeleter.promises.deleteProject(ctx.project._id, {
@@ -499,7 +617,9 @@ describe('ProjectDeleter', function () {
     })
 
     it('should removeProjectFromAllTags', async function (ctx) {
-      ctx.ProjectMock.expects('deleteOne').chain('exec').resolves()
+      ctx.ProjectMock.expects('findOneAndDelete')
+        .chain('exec')
+        .resolves(ctx.project)
       ctx.DeletedProjectMock.expects('updateOne').resolves()
 
       await ctx.ProjectDeleter.promises.deleteProject(ctx.project._id)
@@ -516,8 +636,8 @@ describe('ProjectDeleter', function () {
     })
 
     it('keeps project tags if deleting the project fails', async function (ctx) {
-      ctx.DeletedProjectMock.expects('updateOne').resolves()
-      ctx.ProjectMock.expects('deleteOne')
+      ctx.DeletedProjectMock.expects('updateOne').never()
+      ctx.ProjectMock.expects('findOneAndDelete')
         .chain('exec')
         .rejects(new Error('mongo write failed'))
 
@@ -528,8 +648,8 @@ describe('ProjectDeleter', function () {
     })
 
     it('keeps live document content in Mongo if deleting the project fails', async function (ctx) {
-      ctx.DeletedProjectMock.expects('updateOne').resolves()
-      ctx.ProjectMock.expects('deleteOne')
+      ctx.DeletedProjectMock.expects('updateOne').never()
+      ctx.ProjectMock.expects('findOneAndDelete')
         .chain('exec')
         .rejects(new Error('mongo write failed'))
 
@@ -540,7 +660,9 @@ describe('ProjectDeleter', function () {
     })
 
     it('should take back the notices about open invitations', async function (ctx) {
-      ctx.ProjectMock.expects('deleteOne').chain('exec').resolves()
+      ctx.ProjectMock.expects('findOneAndDelete')
+        .chain('exec')
+        .resolves(ctx.project)
       ctx.DeletedProjectMock.expects('updateOne').resolves()
 
       await ctx.ProjectDeleter.promises.deleteProject(ctx.project._id)
@@ -554,7 +676,9 @@ describe('ProjectDeleter', function () {
       ctx.CollaboratorsInviteHandler.promises.cancelInviteNotifications.rejects(
         new Error('no notifications service')
       )
-      ctx.ProjectMock.expects('deleteOne').chain('exec').resolves()
+      ctx.ProjectMock.expects('findOneAndDelete')
+        .chain('exec')
+        .resolves(ctx.project)
       ctx.DeletedProjectMock.expects('updateOne').resolves()
 
       await ctx.ProjectDeleter.promises.deleteProject(ctx.project._id)
@@ -562,6 +686,9 @@ describe('ProjectDeleter', function () {
     })
 
     it('should keep the notices about open invitations when deleting the project fails', async function (ctx) {
+      ctx.ProjectMock.expects('findOneAndDelete')
+        .chain('exec')
+        .resolves(ctx.project)
       ctx.DeletedProjectMock.expects('updateOne').rejects(
         new Error('mongo write failed')
       )
@@ -575,10 +702,10 @@ describe('ProjectDeleter', function () {
     })
 
     it('should remove the project from Mongo', async function (ctx) {
-      ctx.ProjectMock.expects('deleteOne')
-        .withArgs({ _id: ctx.project._id })
+      ctx.ProjectMock.expects('findOneAndDelete')
+        .withArgs({ _id: ctx.project._id }, { session: ctx.session })
         .chain('exec')
-        .resolves()
+        .resolves(ctx.project)
       ctx.DeletedProjectMock.expects('updateOne').resolves()
 
       await ctx.ProjectDeleter.promises.deleteProject(ctx.project._id)

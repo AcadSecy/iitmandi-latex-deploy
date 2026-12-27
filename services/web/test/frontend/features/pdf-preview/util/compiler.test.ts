@@ -86,6 +86,43 @@ describe('DocumentCompiler', function () {
       expect(setData).to.have.been.calledOnce
     })
 
+    it('sends the same compile ID on both URLs and keeps the old request body', async function () {
+      fetchMock.post(STOP, 200)
+      const finished = compiler.compile()
+      await settled()
+      await compiler.stopCompile()
+
+      const [compile] = fetchMock.callHistory.calls(COMPILE)
+      const [stop] = fetchMock.callHistory.calls(STOP)
+      const compileId = new URL(compile.url, location.href).searchParams.get(
+        'compileId'
+      )
+      expect(compileId).to.match(/^[0-9a-f-]{36}$/)
+      expect(
+        new URL(stop.url, location.href).searchParams.get('compileId')
+      ).to.equal(compileId)
+      expect(JSON.parse(compile.options.body as string)).not.to.have.property(
+        'compileId'
+      )
+
+      answer({ status: 'terminated', outputFiles: [] })
+      await finished
+    })
+
+    it('aborts the compile request immediately if the stop cannot find it', async function () {
+      fetchMock.post(STOP, 404)
+      const finished = compiler.compile()
+      await settled()
+
+      await compiler.stopCompile()
+      await settled()
+
+      expect(compiling).to.equal(false)
+      expect(setError).to.have.been.calledOnceWith('terminated')
+      expect(clock.countTimers()).to.equal(0)
+      await finished
+    })
+
     for (const [name, response] of [
       ['the stopped compile never answers', 200],
       ['the stop fails and the compile never answers', 500],
@@ -182,6 +219,7 @@ describe('DocumentCompiler', function () {
       await finished
       expect(compiling).to.equal(false)
       expect(compileCalls()).to.equal(0)
+      expect(fetchMock.callHistory.calls(STOP)).to.have.length(0)
     })
   })
 })

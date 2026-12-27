@@ -5,6 +5,7 @@ import {
   READ_PREFERENCE_SECONDARY,
 } from '../../infrastructure/mongodb.mjs'
 import Modules from '../../infrastructure/Modules.mjs'
+import mongoose from '../../infrastructure/Mongoose.mjs'
 import { callbackify } from 'node:util'
 import { Project } from '../../models/Project.mjs'
 import { DeletedProject } from '../../models/DeletedProject.mjs'
@@ -23,6 +24,7 @@ import DocstoreManager from '../Docstore/DocstoreManager.mjs'
 import EditorRealTimeController from '../Editor/EditorRealTimeController.mjs'
 import HistoryManager from '../History/HistoryManager.mjs'
 import ChatApiHandler from '../Chat/ChatApiHandler.mjs'
+import CompileManager from '../Compile/CompileManager.mjs'
 import { promiseMapWithLimit } from '@overleaf/promise-utils'
 import { DeletedProjectReasons } from './DeletedProjectReasons.mjs'
 
@@ -232,44 +234,18 @@ async function deleteProject(projectId, options = {}) {
 
     const memberIds = await CollaboratorsGetter.promises.getMemberIds(projectId)
 
-    const deleterData = {
-      deletedAt: new Date(),
-      deleterId:
-        options.deleterUser != null ? options.deleterUser._id : undefined,
-      deleterIpAddress: options.ipAddress,
-      deletedReason: options.deletedReason,
-      deletedProjectId: project._id,
-      deletedProjectOwnerId: project.owner_ref,
-      deletedProjectCollaboratorIds: project.collaberator_refs,
-      deletedProjectReadOnlyIds: project.readOnly_refs,
-      deletedProjectReviewerIds: project.reviewer_refs,
-      deletedProjectReadWriteTokenAccessIds:
-        project.tokenAccessReadAndWrite_refs,
-      deletedProjectOverleafId: project.overleaf
-        ? project.overleaf.id
-        : undefined,
-      deletedProjectOverleafHistoryId:
-        project.overleaf && project.overleaf.history
-          ? project.overleaf.history.id
-          : undefined,
-      deletedProjectReadOnlyTokenAccessIds: project.tokenAccessReadOnly_refs,
-      deletedProjectReadWriteToken: project.tokens.readAndWrite,
-      deletedProjectReadOnlyToken: project.tokens.readOnly,
-      deletedProjectLastUpdatedAt: project.lastUpdated,
-    }
-
-    Object.keys(deleterData).forEach(key =>
-      deleterData[key] === undefined ? delete deleterData[key] : ''
-    )
-
-    await DeletedProject.updateOne(
-      { 'deleterData.deletedProjectId': projectId },
-      { project, deleterData },
-      { upsert: true }
-    )
-
-    await Project.deleteOne({ _id: projectId }).exec()
+    const deleterData = await mongoose.connection.transaction(async session => {
+      const project = await Project.findOneAndDelete(
+        { _id: projectId },
+        { session }
+      ).exec()
+      if (project) return await saveDeletedProject(project, options, session)
+    })
     blocked = false
+    if (!deleterData) {
+      throw new Errors.NotFoundError('project not found')
+    }
+    CompileManager.stopProjectCompiles(projectId)
 
     // and those who were back before that
     EditorRealTimeController.emitToRoom(projectId, 'project:deleted')
@@ -321,6 +297,45 @@ async function deleteProject(projectId, options = {}) {
     }
     throw err
   }
+}
+
+async function saveDeletedProject(project, options, session) {
+  const deleterData = {
+    deletedAt: new Date(),
+    deleterId:
+      options.deleterUser != null ? options.deleterUser._id : undefined,
+    deleterIpAddress: options.ipAddress,
+    deletedReason: options.deletedReason,
+    deletedProjectId: project._id,
+    deletedProjectOwnerId: project.owner_ref,
+    deletedProjectCollaboratorIds: project.collaberator_refs,
+    deletedProjectReadOnlyIds: project.readOnly_refs,
+    deletedProjectReviewerIds: project.reviewer_refs,
+    deletedProjectReadWriteTokenAccessIds: project.tokenAccessReadAndWrite_refs,
+    deletedProjectOverleafId: project.overleaf
+      ? project.overleaf.id
+      : undefined,
+    deletedProjectOverleafHistoryId:
+      project.overleaf && project.overleaf.history
+        ? project.overleaf.history.id
+        : undefined,
+    deletedProjectReadOnlyTokenAccessIds: project.tokenAccessReadOnly_refs,
+    deletedProjectReadWriteToken: project.tokens.readAndWrite,
+    deletedProjectReadOnlyToken: project.tokens.readOnly,
+    deletedProjectLastUpdatedAt: project.lastUpdated,
+  }
+
+  Object.keys(deleterData).forEach(key =>
+    deleterData[key] === undefined ? delete deleterData[key] : ''
+  )
+
+  await DeletedProject.updateOne(
+    { 'deleterData.deletedProjectId': project._id },
+    { project, deleterData },
+    { upsert: true, session }
+  )
+
+  return deleterData
 }
 
 async function undeleteProject(projectId, options = {}) {
