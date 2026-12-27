@@ -11,6 +11,7 @@ Small scripts that do in a browser what people do in the portal, and say PASS or
 | `desktop.mjs`        | owner                  | One person's desktop session in Chromium, Firefox and WebKit: create a project from the Example project template, type, compile, open the PDF, jump from PDF to source and back, switch to Visual and back, search and replace, upload a picture, add a comment, download the PDF and source ZIP, rename, copy, trash and permanently delete the project                                                                                                                                  |
 | `word.mjs`           | owner                  | Six Word files become projects with a PDF. The review can be cancelled and leaves nothing. Two pictures of one name stay two. A project is exported to Word, HTML and Markdown                                                                                                                                                                                                                                                                                                            |
 | `share.mjs`          | owner, second, invited | "Get a new link" ends the old view link and the open session of whoever used it. The invited person keeps the project and can still write. Runs in Chromium and Firefox                                                                                                                                                                                                                                                                                                                   |
+| `import-share.mjs`   | owner, second, invited | Import three projects from one ZIP, then invite two accounts and an address with no account. Check the results, repeated sends, keyboard, and access after joining. Take pictures at 1280 and 360 pixels in light and dark.                                                                                                                                                                                                                                                               |
 | `reject.mjs`         | owner, invited         | Two people reject the same suggested deletion, 0 to 500 ms apart. The word comes back once. Runs in Chromium and Firefox                                                                                                                                                                                                                                                                                                                                                                  |
 | `connection.mjs`     | owner, invited         | Two people type in one file while one loses the connection four times, for 1 to 8 seconds. Every word is there once for both, also after a reload. `CHECK_DISTURB` holds commands, one on each line, that it runs while both are typing, such as a restart of Redis. Runs in Chromium and Firefox                                                                                                                                                                                         |
 | `view-link.mjs`      | owner, second, invited | Somebody who came in with a view link, or with an edit link from earlier, tries 49 requests that change the project or show who is in it, and six changes over the live connection. All are refused and the project stays the same. Also: logged out, sharing off and on, copying, and invited people who open the links                                                                                                                                                                  |
@@ -25,29 +26,32 @@ Small scripts that do in a browser what people do in the portal, and say PASS or
 
 `lib.mjs` and `write-requests.mjs` hold what they share. They are not checks.
 
-Every pull request runs the checks against the image it builds and keeps their pictures for a week. Firefox logs and pictures go in `firefox/`, and WebKit ones go in `webkit/`. Scripts in one group use separate accounts. Pull requests make a fourth ordinary account so `hindi.mjs` can run alongside `reject.mjs` and `phone.mjs` and keep the step under twelve minutes.
+Every pull request runs the checks below against the image it builds and keeps their pictures for a week. Firefox logs and pictures go in `firefox/`, and WebKit ones go in `webkit/`. Scripts in one group use separate accounts. Pull requests make a fourth ordinary account so `hindi.mjs` can run alongside `import-share.mjs`.
 
-| Group | Runs side by side                                                             | Engine                     |
-| ----- | ----------------------------------------------------------------------------- | -------------------------- |
-| 1     | `history.mjs`, `desktop.mjs`, `desktop.mjs`                                   | Chromium, Chromium, WebKit |
-| 2     | `history.mjs`, `desktop.mjs`, `phone.mjs`                                     | Firefox, Firefox, WebKit   |
-| 3     | `reject.mjs`, `phone.mjs`, `hindi.mjs`                                        | Chromium                   |
-| 4     | `reject.mjs`, `keyboard.mjs`                                                  | Firefox, Chromium          |
-| 5     | `connection.mjs` (restarts editor services while typing)                      | Chromium                   |
-| 6     | `connection.mjs` (without service restarts), `keyboard.mjs`, `accessible.mjs` | Firefox, WebKit, Chromium  |
-| 7     | `share.mjs` (uses all three accounts)                                         | Chromium                   |
-| 8     | `share.mjs` (uses all three accounts)                                         | Firefox                    |
-| 9     | `view-link.mjs` (uses all three accounts)                                     | Chromium                   |
+| Group | Runs side by side                                                          | Engine                     |
+| ----- | -------------------------------------------------------------------------- | -------------------------- |
+| 1     | `history.mjs`, `desktop.mjs`, `desktop.mjs`                                | Chromium, Chromium, WebKit |
+| 2     | `history.mjs`, `desktop.mjs`, `phone.mjs`                                  | Firefox, Firefox, WebKit   |
+| 3     | `reject.mjs`, `phone.mjs`                                                  | Chromium                   |
+| 4     | `reject.mjs`, `keyboard.mjs`                                               | Firefox, Chromium          |
+| 5     | `connection.mjs` (restarts editor services while typing)                   | Chromium                   |
+| 6     | `connection.mjs` (without service restarts), `keyboard.mjs`                | Firefox, WebKit            |
+| 7     | `share.mjs` (uses all three accounts)                                      | Chromium                   |
+| 8     | `share.mjs` (uses all three accounts)                                      | Firefox                    |
+| 9     | `view-link.mjs` (uses all three accounts)                                  | Chromium                   |
+| 10    | `import-share.mjs` (uses all three accounts), `hindi.mjs` (fourth account) | Chromium                   |
 
 `hindi.mjs` stays on Chromium because it uses CDP for the input method. `phone.mjs` and `keyboard.mjs` skip Firefox because Playwright's Firefox does not support `isMobile`. `connection.mjs` runs in Firefox without `CHECK_DISTURB` because the Chromium run already restarts the editor services. `keyboard.mjs` calls `page.touchscreen.tap` to focus the editor; that can differ between WebKit on Linux and Safari on a real iPhone, so a real phone is still needed for touch focus and native keyboard animation.
 
-The pull request step is estimated at about eleven and a half minutes (about 75 s to install Playwright and the three browsers, plus roughly 10 min for the nine groups). If a real runner goes past twelve minutes, drop `connection.mjs` in Firefox first (or move `history.mjs` in Firefox out of pull requests) and keep `desktop.mjs` in all three engines.
+The pull request step runs these ten groups in order. If a real runner goes past twelve minutes, drop `connection.mjs` in Firefox first (or move `history.mjs` in Firefox out of pull requests) and keep `desktop.mjs` in all three engines.
 
 ## Before the first run
 
-**The test copy** needs Word import, the document exports, PDF to Word and Handwriting to LaTeX turned on, and its pages in English. [`deploy/server/README.md`](../../../../deploy/server/README.md) says how.
+**The test copy** needs its pages in English. The Word, PDF and handwriting checks need their matching features turned on. [`deploy/server/README.md`](../../../../deploy/server/README.md) says how.
 
 **Three test accounts** with the same password. They must be ordinary accounts, not administrators. An administrator can open every project without an invitation, so `share.mjs`, `reject.mjs` and `view-link.mjs` report a FAIL for one.
+
+For `import-share.mjs`, set `OVERLEAF_RESTRICT_INVITES_TO_EXISTING_ACCOUNTS=true` on the test server before it starts. Give the owner room for three editors on a new project so the missing account reaches the account check. The script makes its ZIP and the address with no account. If `view-link.mjs` runs on the same server, create an account for `later@checks.test` too.
 
 **Playwright** with Chromium, Firefox, and WebKit for the iPhone and desktop runs, in a folder of its own. Version 1.52 was used so far. Python 3 is needed too.
 
@@ -78,6 +82,7 @@ export CHECK_INVITED=invited@example.org
 read -rs CHECK_PASSWORD && export CHECK_PASSWORD
 
 node share.mjs http://localhost:PORT ~/check-results
+node import-share.mjs http://localhost:PORT ~/check-results
 node word.mjs http://localhost:PORT ~/check-results ~/check-files
 ```
 
@@ -97,7 +102,7 @@ CHECK_BROWSER=webkit node keyboard.mjs http://localhost:PORT ~/check-results/web
 Then all of them in Chromium, one after the other:
 
 ```
-for name in desktop word share reject view-link history phone keyboard handwriting hindi pdf-to-word; do node $name.mjs; done
+for name in desktop word share import-share reject view-link history phone keyboard handwriting hindi pdf-to-word; do node $name.mjs; done
 ```
 
 - Each script takes between half a minute and a minute and a half.

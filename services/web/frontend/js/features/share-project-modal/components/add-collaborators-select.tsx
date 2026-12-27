@@ -1,5 +1,6 @@
 import { useMemo, useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { useMultipleSelection } from 'downshift'
 import { Select } from '@/shared/components/select'
 import ClickableElementEnhancer from '@/shared/components/clickable-element-enhancer'
@@ -30,6 +31,75 @@ type AddCollaboratorsSelectProps = {
   hasErrors?: boolean
 }
 
+export type PrivilegeOption = {
+  key: PermissionsLevel
+  label: string
+  description?: string | null
+  icon: AvailableUnfilledIcon
+}
+
+export function buildPrivilegeOptions(
+  t: TFunction,
+  features: { trackChanges?: boolean; trackChangesVisible?: boolean }
+): PrivilegeOption[] {
+  const options: PrivilegeOption[] = [
+    {
+      key: 'readAndWrite',
+      label: t('editor'),
+      icon: 'edit',
+    },
+  ]
+
+  if (features.trackChangesVisible) {
+    options.push({
+      key: 'review',
+      label: t('reviewer'),
+      description: !features.trackChanges
+        ? t('comment_only_upgrade_for_track_changes')
+        : null,
+      icon: 'mode_comment',
+    })
+  }
+
+  options.push({
+    key: 'readOnly',
+    label: t('viewer'),
+    icon: 'visibility',
+  })
+
+  return options
+}
+
+export function readSelectedEmails(
+  selectedItems: ContactItem[],
+  inputValue?: string
+): string[] | null {
+  const text = inputValue?.trim()
+  if (!selectedItems.length || (text && !isValidEmail(text))) {
+    return null
+  }
+  const seen = new Set<string>()
+  const emails: string[] = []
+  for (const contact of selectedItems) {
+    const email = contact.type === 'user' ? contact.email : contact.display
+    const normalized = email.toLowerCase()
+    if (!seen.has(normalized)) {
+      seen.add(normalized)
+      emails.push(email)
+    }
+  }
+  return emails
+}
+
+export function inviteErrorCode(error: any): string {
+  return (
+    error?.data?.errorReason ||
+    (error?.response?.status === 429
+      ? 'too_many_requests'
+      : 'generic_something_went_wrong')
+  )
+}
+
 function AddCollaboratorsSelect({
   readOnly,
   multipleSelectionProps,
@@ -51,39 +121,14 @@ function AddCollaboratorsSelect({
   const sendInviteHook = useSendInvite()
   const { members, invites } = project || {}
 
-  const privilegeOptions = useMemo(() => {
-    const options: {
-      key: PermissionsLevel
-      label: string
-      description?: string | null
-      icon: AvailableUnfilledIcon
-    }[] = [
-      {
-        key: 'readAndWrite',
-        label: t('editor'),
-        icon: 'edit',
-      },
-    ]
-
-    if (features.trackChangesVisible) {
-      options.push({
-        key: 'review',
-        label: t('reviewer'),
-        description: !features.trackChanges
-          ? t('comment_only_upgrade_for_track_changes')
-          : null,
-        icon: 'mode_comment',
-      })
-    }
-
-    options.push({
-      key: 'readOnly',
-      label: t('viewer'),
-      icon: 'visibility',
-    })
-
-    return options
-  }, [features.trackChanges, features.trackChangesVisible, t])
+  const privilegeOptions = useMemo(
+    () =>
+      buildPrivilegeOptions(t, {
+        trackChanges: features.trackChanges,
+        trackChangesVisible: features.trackChangesVisible,
+      }),
+    [features.trackChanges, features.trackChangesVisible, t]
+  )
 
   const { reset, selectedItems } = multipleSelectionProps
 
@@ -95,8 +140,8 @@ function AddCollaboratorsSelect({
 
   const handleSubmit = useCallback(async () => {
     // text left in the box was not accepted as an email address
-    const text = inputValue?.trim()
-    if (!selectedItems.length || (text && !isValidEmail(text))) {
+    const emails = readSelectedEmails(selectedItems, inputValue)
+    if (!emails) {
       setError('incomplete_email')
       return
     }
@@ -119,13 +164,12 @@ function AddCollaboratorsSelect({
     // A second e-mail would end the link in the first one
     const handled = new Set(currentMemberEmails)
 
-    for (const contact of selectedItems) {
+    for (const email of emails) {
       // unmounting means can't add any more collaborators
       if (!isMounted.current) {
         break
       }
 
-      const email = contact.type === 'user' ? contact.email : contact.display
       const normalisedEmail = email.toLowerCase()
 
       if (handled.has(normalisedEmail)) {
@@ -191,12 +235,7 @@ function AddCollaboratorsSelect({
         } else {
           setInFlight(false)
         }
-        setError(
-          error.data?.errorReason ||
-            (error.response?.status === 429
-              ? 'too_many_requests'
-              : 'generic_something_went_wrong')
-        )
+        setError(inviteErrorCode(error))
         break
       }
 

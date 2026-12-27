@@ -16,6 +16,7 @@ import json
 import os
 from pathlib import Path
 import pwd
+import signal
 import stat
 import subprocess as sp
 import sys
@@ -128,6 +129,8 @@ def config_problems(entries, service):
         if kind not in ('dir', 'file'):
             problems.append(f'{shown}: {kind}, expected a regular file or directory')
             continue
+        if rel in REQUIRED_CONFIG and kind != 'file':
+            problems.append(f'{shown}: expected a regular file')
         if entry['uid'] != service['uid'] and entry.get('user') != service['user']:
             owner = f"{entry['user']} (uid {entry['uid']})" if entry.get('user') else f"uid {entry['uid']}"
             problems.append(f"{shown}: owner {owner}, but the deploy unit runs as "
@@ -219,6 +222,12 @@ def main():
     mongo='latex-restore-check-'+suffix
     redis='latex-redis-check-'+suffix
     redis_check=redis+'-rdb'
+
+    def handle_term(signum, frame):
+        raise RuntimeError('interrupted by SIGTERM')
+
+    previous_term=signal.signal(signal.SIGTERM,handle_term)
+    cleanup_failed=False
     try:
         run('docker','run','-d','--rm','--network','none','--memory','1g','--cpus','1',
             '--name',mongo,'--tmpfs','/data/db:size=2g','mongo:8.0',
@@ -246,7 +255,8 @@ def main():
             '--dir','/backup','--dbfilename','redis.rdb','--appendonly','no','--save','',
             stdout=sp.DEVNULL)
         for _ in range(20):
-            if sp.run(['docker','exec',redis,'redis-cli','PING'],stdout=sp.DEVNULL,stderr=sp.DEVNULL).returncode==0:
+            ping=sp.run(['docker','exec',redis,'redis-cli','PING'],capture_output=True,text=True,timeout=10)
+            if ping.returncode==0 and ping.stdout.strip()=='PONG':
                 break
             time.sleep(1)
         else:
@@ -254,17 +264,34 @@ def main():
         redis_keys=int(sp.check_output(['docker','exec',redis,'redis-cli','DBSIZE'],text=True))
         result={'ok':config['ok'],'at':time.time(),'snapshot':str(snap),'restored_counts':restored_counts,
                 'redis_keys':redis_keys,'config':{k:config[k] for k in ('service_user','problems')}}
-        result_path=ROOT/'operations/last-restore-test.json'
-        tmp_path=result_path.with_name(result_path.name+'.tmp')
+    finally:
+        signal.signal(signal.SIGTERM,signal.SIG_IGN)
+        try:
+            for container in [mongo,redis,redis_check]:
+                try:
+                    removed=sp.run(['docker','rm','-f',container],stdout=sp.DEVNULL,stderr=sp.PIPE,
+                                   encoding='utf-8',errors='replace',timeout=10)
+                    if removed.returncode and not removed.stderr.rstrip().endswith(f'No such container: {container}'):
+                        cleanup_failed=True
+                        print(f'could not remove {container}',file=sys.stderr)
+                except sp.TimeoutExpired:
+                    cleanup_failed=True
+                    print(f'timed out removing {container}',file=sys.stderr)
+        finally:
+            signal.signal(signal.SIGTERM,previous_term)
+    if cleanup_failed:
+        raise RuntimeError('could not finish removing the restore containers')
+    result_path=ROOT/'operations/last-restore-test.json'
+    tmp_path=result_path.with_name(result_path.name+'.'+suffix+'.tmp')
+    try:
         tmp_path.write_text(json.dumps(result,indent=2)+'\n')
         tmp_path.replace(result_path)
-        print(json.dumps(result))
-        if not config['ok']:
-            raise RuntimeError('saved configuration would not start under the deploy unit: '
-                               + '; '.join(config['problems']))
     finally:
-        for container in [mongo,redis,redis_check]:
-            sp.run(['docker','rm','-f',container],stdout=sp.DEVNULL,stderr=sp.DEVNULL)
+        tmp_path.unlink(missing_ok=True)
+    print(json.dumps(result))
+    if not config['ok']:
+        raise RuntimeError('saved configuration would not start under the deploy unit: '
+                           + '; '.join(config['problems']))
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)

@@ -66,7 +66,7 @@ function CommonNotification({ notification }: CommonNotificationProps) {
             accepted ? (
               <Trans
                 i18nKey="notification_project_invite_accepted_message"
-                components={{ b: <b /> }}
+                components={{ b: <b className="text-break" /> }}
                 values={{ projectName: notification.messageOpts.projectName }}
                 shouldUnescape
                 tOptions={{ interpolation: { escapeValue: true } }}
@@ -74,7 +74,7 @@ function CommonNotification({ notification }: CommonNotificationProps) {
             ) : (
               <Trans
                 i18nKey="notification_project_invite_message"
-                components={{ b: <b /> }}
+                components={{ b: <b className="text-break" /> }}
                 values={{
                   userName: notification.messageOpts.userName,
                   projectName: notification.messageOpts.projectName,

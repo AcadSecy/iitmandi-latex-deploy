@@ -13,6 +13,7 @@ import PackageVersions from './PackageVersions.js'
 import Modules from './Modules.mjs'
 import Errors from '../Features/Errors/Errors.js'
 import AdminAuthorizationHelper from '../Features/Helpers/AdminAuthorizationHelper.mjs'
+import EmailHelper from '../Features/Helpers/EmailHelper.mjs'
 import { addOptionalCleanupHandlerAfterDrainingConnections } from './GracefulShutdown.mjs'
 import { sanitizeSessionUserForFrontEnd } from './FrontEndUser.mjs'
 import { expressify } from '@overleaf/promise-utils'
@@ -439,6 +440,7 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
       enablePandocImports: Settings.enablePandocImports,
       conversionPilot: Settings.conversionPilot,
       wordImport: Boolean(Settings.enableWordImport),
+      emailEnabled: EmailHelper.canSendMail(Settings.email),
       inviteEmailDomains: exposedInviteEmailDomains(),
       enableProjectInspection: !!Settings.projectInspection?.enable,
       enableBibEditor: Boolean(Settings.enableBibEditor),

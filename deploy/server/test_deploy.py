@@ -437,7 +437,7 @@ class DeploymentSafety(unittest.TestCase):
 
         def docker_call(args, **_kwargs):
             if args[:3] == ['docker', 'image', 'inspect']:
-                return types.SimpleNamespace(returncode=1, stdout='')
+                return subprocess.CompletedProcess(args, 1, '', f'Error: No such image: {args[-1]}\n')
             return types.SimpleNamespace(returncode=0, stdout='')
 
         with patch.object(m.subprocess, 'run', side_effect=docker_call), \
@@ -467,12 +467,106 @@ class DeploymentSafety(unittest.TestCase):
         (self.compose / 'server.env').write_text('operator copy of server.env\n')
         return env_text
 
+    def test_first_install_retries_stopping_the_app_before_restoring_files(self):
+        (self.compose / '.env').unlink()
+        stop_error = subprocess.TimeoutExpired(['docker', 'compose', 'stop'], 30)
+
+        def fail_stop(*args):
+            if args[0] == 'stop':
+                raise stop_error
+            self.fake_compose(*args)
+
+        with patch.object(m, 'compose', side_effect=fail_stop), \
+             patch.object(m, 'wait_ready', side_effect=RuntimeError('failed readiness')), \
+             self.assertRaises(subprocess.TimeoutExpired):
+            m.deploy(SHA)
+
+        m.hold('checking')
+        with patch.object(m, 'compose', side_effect=self.fake_compose) as activation:
+            m.deploy()
+        self.assertEqual(activation.call_args_list, [STOP])
+        self.assertIsNone(self.container)
+        self.assertFalse((self.compose / '.env').exists())
+        self.assertFalse((m.STATE / 'attempt.json').exists())
+
+    def test_a_bootstrap_env_does_not_make_an_interrupted_first_install_successful(self):
+        for after_up in (False, True):
+            with self.subTest(after_up=after_up):
+                env_text = self.first_install()
+                self.container = None
+
+                def interrupt(*args):
+                    if not after_up and args[0] == 'config':
+                        raise _SimulatedKill()
+                    self.fake_compose(*args)
+
+                with patch.object(m, 'compose', side_effect=interrupt), \
+                     patch.object(m, 'wait_ready', side_effect=_SimulatedKill), \
+                     self.assertRaises(_SimulatedKill):
+                    m.deploy(SHA)
+                m.hold('checking')
+                with patch.object(m, 'compose', side_effect=self.fake_compose) as activation:
+                    m.deploy()
+                self.assertEqual(activation.call_args_list, [STOP] if after_up else [])
+                self.assertIsNone(self.container)
+                self.assertEqual((self.compose / '.env').read_text(), env_text)
+                self.assertFalse((m.STATE / 'attempt.json').exists())
+                m.resume()
+
+    def test_legacy_attempt_recovers_an_interrupted_first_install(self):
+        env_text = self.first_install()
+        self.container = None
+        with patch.object(m, 'wait_ready', side_effect=_SimulatedKill), \
+             self.assertRaises(_SimulatedKill):
+            m.deploy(SHA)
+        record = m.STATE / 'attempt.json'
+        attempt = json.loads(record.read_text())
+        attempt.pop('previous_image', None)
+        attempt.pop('activating', None)
+        record.write_text(json.dumps(attempt))
+
+        m.hold('checking')
+        with patch.object(m, 'compose', side_effect=self.fake_compose) as activation:
+            m.deploy()
+        self.assertEqual(activation.call_args_list, [STOP])
+        self.assertIsNone(self.container)
+        self.assertEqual((self.compose / '.env').read_text(), env_text)
+        self.assertFalse(record.exists())
+
+    def test_a_failed_new_candidate_does_not_start_an_unfinished_first_install(self):
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy):
+                self.start_over('8080', self.status_url)
+                env_text = self.first_install()
+                self.container = None
+                self.revision = SHA
+                with patch.object(m, 'compose', side_effect=self.fake_compose), \
+                     patch.object(m, 'wait_ready', side_effect=_SimulatedKill), \
+                     self.assertRaises(_SimulatedKill):
+                    m.deploy(SHA)
+                if legacy:
+                    record = m.STATE / 'attempt.json'
+                    attempt = json.loads(record.read_text())
+                    attempt.pop('previous_image', None)
+                    attempt.pop('activating', None)
+                    record.write_text(json.dumps(attempt))
+
+                self.revision = 'b' * 40
+                with patch.object(m, 'compose', side_effect=self.fake_compose) as activation, \
+                     patch.object(m, 'wait_ready', side_effect=[RuntimeError('failed readiness'), None]), \
+                     self.assertRaisesRegex(RuntimeError, 'failed readiness'):
+                    m.deploy(self.revision)
+                self.assertEqual(activation.call_args_list, [STOP, CONFIG, UP, STOP])
+                self.assertIsNone(self.container)
+                self.assertEqual((self.compose / '.env').read_text(), env_text)
+                self.assertFalse((m.STATE / 'last-success.json').exists())
+
     def candidate_pulled_alias_missing(self, args, **_kwargs):
         # deploy.py has already pulled the candidate; the compile-image alias does not exist.
         if args[:3] == ['docker', 'image', 'inspect'] and args[-1] == IMAGE:
-            return types.SimpleNamespace(returncode=0, stdout='')
+            return types.SimpleNamespace(returncode=0, stdout='sha256:candidate\n')
         if args[:3] == ['docker', 'image', 'inspect']:
-            return types.SimpleNamespace(returncode=1, stdout='')
+            return subprocess.CompletedProcess(args, 1, '', f'Error: No such image: {args[-1]}\n')
         return types.SimpleNamespace(returncode=0, stdout='')
 
     def test_failed_first_install_with_candidate_in_env_stops_app(self):
@@ -1235,6 +1329,7 @@ class _FaultHost:
             else:
                 sha = img.removeprefix(m.IMAGE + ':')
                 self.images[img] = {
+                    'Id': 'sha256:' + sha[0] * 64,
                     'Architecture': 'amd64',
                     'RepoDigests': [f'{m.IMAGE}@sha256:' + sha[0] * 64],
                     'Config': {'Labels': {'com.overleaf.ce.revision': sha, 'org.iitmandi.compile-image': self.BASE_FOR[sha]}},
@@ -1315,10 +1410,10 @@ class _FaultHost:
             return types.SimpleNamespace(returncode=0, stdout='')
         if args[:3] == ['docker', 'image', 'inspect']:
             target = args[-1]
-            if target == ALIAS:
-                return types.SimpleNamespace(returncode=0 if self.alias_target else 1,
-                                             stdout=(self.alias_target + '\n') if self.alias_target else '')
-            return types.SimpleNamespace(returncode=0 if target in self.images else 1, stdout='')
+            image_id = self.alias_target if target == ALIAS else self.images.get(target, {}).get('Id')
+            if not image_id:
+                return subprocess.CompletedProcess(args, 1, '', f'Error: No such image: {target}\n')
+            return subprocess.CompletedProcess(args, 0, image_id + '\n', '')
         return types.SimpleNamespace(returncode=0, stdout='')
 
     def _fake_wait_ready(self, image):
@@ -1515,6 +1610,183 @@ class _FaultHost:
         return issues
 
 class FaultRecovery(unittest.TestCase):
+    def test_unreadable_commit_marker_does_not_block_completed_attempt_cleanup(self):
+        host = _FaultHost()
+        self.addCleanup(host.close)
+        host.seed(host.SHA_A)
+        host.staging = host.SHA_B
+        marker = host.state / 'deployed-commit'
+        original_write = m.write_atomic
+
+        def cut_before_marker(path, data, mode=None):
+            if path == marker:
+                raise _SimulatedKill()
+            original_write(path, data, mode)
+
+        with patch.object(m, 'write_atomic', side_effect=cut_before_marker), \
+             self.assertRaises(_SimulatedKill):
+            host.deploy()
+        marker.write_bytes(b'\xff')
+        host.network_down = True
+        host.deploy(commit=host.SHA_B)
+        self.assertEqual(host.problems(expected_sha=host.SHA_B), [])
+
+    def test_failed_image_inspection_keeps_the_live_release(self):
+        for inspect_name in (ALIAS, f'{m.IMAGE}:{_FaultHost.SHA_A}'):
+            with self.subTest(inspect_name=inspect_name):
+                host = _FaultHost()
+                self.addCleanup(host.close)
+                host.seed(host.SHA_A)
+                host.staging = host.SHA_B
+                original_run = host._fake_subprocess_run
+
+                def unavailable(args, **kwargs):
+                    if args[:3] == ['docker', 'image', 'inspect'] and args[-1] == inspect_name:
+                        return subprocess.CompletedProcess(args, 1, '', 'Cannot connect to the Docker daemon\n')
+                    return original_run(args, **kwargs)
+
+                with patch.object(host, '_fake_subprocess_run', side_effect=unavailable), \
+                     self.assertRaises(subprocess.CalledProcessError):
+                    host.deploy()
+                self.assertEqual(host.problems(expected_sha=host.SHA_A), [])
+
+    def test_empty_or_partial_commit_record_keeps_the_last_successful_release(self):
+        for damaged in ('', 'a' * 20):
+            with self.subTest(damaged=damaged):
+                host = _FaultHost()
+                self.addCleanup(host.close)
+                host.seed(host.SHA_A)
+                success = host.state / 'last-success.json'
+                previous = success.read_bytes()
+                marker = host.state / 'deployed-commit'
+                marker.write_text(damaged)
+                host.network_down = True
+
+                host.deploy(commit=host.SHA_A)
+
+                self.assertEqual(marker.read_text(), host.SHA_A + '\n')
+                self.assertEqual(success.read_bytes(), previous)
+                self.assertEqual(host.problems(expected_sha=host.SHA_A), [])
+
+    def test_failed_attempt_directory_sync_prevents_activation(self):
+        host = _FaultHost()
+        self.addCleanup(host.close)
+        host.seed(host.SHA_A)
+        host.staging = host.SHA_B
+        real_fsync = os.fsync
+        failed_once = False
+
+        def fail_attempt_sync(fd):
+            nonlocal failed_once
+            if (not failed_once and (host.state / 'attempt.json').exists()
+                    and os.fstat(fd).st_ino == host.state.stat().st_ino):
+                failed_once = True
+                raise OSError(errno.ENOSPC, 'no space to save the attempt')
+            real_fsync(fd)
+
+        with patch.object(m.os, 'fsync', side_effect=fail_attempt_sync), \
+             self.assertRaisesRegex(OSError, 'no space to save the attempt'):
+            host.deploy()
+        self.assertEqual(host.problems(expected_sha=host.SHA_A), [])
+
+    def test_tag_timeout_after_docker_changes_the_compile_alias(self):
+        host = _FaultHost()
+        self.addCleanup(host.close)
+        host.seed(host.SHA_A)
+        host.staging = host.SHA_B
+        fake_run = host._fake_run
+
+        def lose_tag_reply(*args, **kwargs):
+            output = fake_run(*args, **kwargs)
+            if args[:3] == ('docker', 'tag', host.BASE_FOR[host.SHA_B]):
+                raise subprocess.TimeoutExpired(args, 1800)
+            return output
+
+        with patch.object(host, '_fake_run', side_effect=lose_tag_reply), \
+             self.assertRaises(subprocess.TimeoutExpired):
+            host.deploy()
+        self.assertEqual(host.problems(expected_sha=host.SHA_A), [])
+
+    def test_disk_full_flushing_the_rollback_copy_prevents_activation(self):
+        host = _FaultHost()
+        self.addCleanup(host.close)
+        host.seed(host.SHA_A)
+        host.staging = host.SHA_B
+        real_fsync = os.fsync
+
+        def fail_config_copy(fd):
+            inode = os.fstat(fd).st_ino
+            saved = host.state.glob('before-*/compose/server.env')
+            if any(path.stat().st_ino == inode for path in saved):
+                raise OSError(errno.ENOSPC, 'no space for the configuration copy')
+            real_fsync(fd)
+
+        with patch.object(m.os, 'fsync', side_effect=fail_config_copy), \
+             self.assertRaisesRegex(OSError, 'no space for the configuration copy'):
+            host.deploy()
+        self.assertEqual(host.problems(expected_sha=host.SHA_A), [])
+
+    def test_clock_rollback_keeps_the_configuration_needed_for_a_failed_update(self):
+        host = _FaultHost()
+        self.addCleanup(host.close)
+        host.seed(host.SHA_A)
+        for day in range(1, m.KEEP_CONFIG_COPIES + 1):
+            (host.state / f'before-209901{day:02d}-000000-copy' / 'compose').mkdir(parents=True)
+        host.staging = host.SHA_B
+        host.fail_wait_ready_on.add(f'{m.IMAGE}:{host.SHA_B}')
+        with self.assertRaisesRegex(RuntimeError, 'did not become ready'):
+            host.deploy()
+        self.assertEqual(host.problems(expected_sha=host.SHA_A), [])
+
+    def test_deployer_is_replaced_only_after_success_is_recorded(self):
+        host = _FaultHost()
+        self.addCleanup(host.close)
+        host.seed(host.SHA_A)
+        installed_script = host.root / 'deploy.py'
+        old_script = installed_script.read_text()
+        new_script = '# different release\n' + old_script
+        original_write = m.write_atomic
+
+        def cut_before_success(path, data, mode=None):
+            if path == host.state / 'last-success.json':
+                self.assertEqual(installed_script.read_text(), old_script)
+                raise _SimulatedKill()
+            original_write(path, data, mode)
+
+        host.staging = host.SHA_B
+        with patch.object(host, 'SOURCE_TEXT', new_script), \
+             patch.object(m, 'write_atomic', side_effect=cut_before_success), \
+             self.assertRaises(_SimulatedKill):
+            host.deploy()
+        host.network_down = True
+        with self.assertRaises(subprocess.CalledProcessError):
+            host.deploy()
+        self.assertEqual(host.problems(expected_sha=host.SHA_A), [])
+
+    def test_failed_deployer_copy_is_retried_without_the_network(self):
+        host = _FaultHost()
+        self.addCleanup(host.close)
+        host.seed(host.SHA_A)
+        installed_script = host.root / 'deploy.py'
+        new_script = '# different release\n' + host.SOURCE_TEXT
+        original_write = m.write_atomic
+
+        def fail_copy(path, data, mode=None):
+            if path == installed_script:
+                raise OSError(errno.ENOSPC, 'no space for deploy.py')
+            original_write(path, data, mode)
+
+        host.staging = host.SHA_B
+        with patch.object(host, 'SOURCE_TEXT', new_script), \
+             patch.object(m, 'write_atomic', side_effect=fail_copy), \
+             self.assertRaises(OSError):
+            host.deploy()
+        host.network_down = True
+        with self.assertRaises(subprocess.CalledProcessError):
+            host.deploy()
+        self.assertEqual(installed_script.read_text(), new_script)
+        self.assertEqual((host.state / 'deployed-commit').read_text().strip(), host.SHA_B)
+
     def test_atomic_writes_leave_existing_files_intact_on_disk_full(self):
         host = _FaultHost()
         self.addCleanup(host.close)
