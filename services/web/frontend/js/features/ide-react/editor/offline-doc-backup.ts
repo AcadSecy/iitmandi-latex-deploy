@@ -86,6 +86,17 @@ export class OfflineDocBackup {
     this.doc.on(`saved.${EVENT_NAMESPACE}`, this.onSaved)
     this.doc.on(`change.${EVENT_NAMESPACE}`, this.scheduleWrite)
     this.doc.on(`acknowledge.${EVENT_NAMESPACE}`, this.scheduleWrite)
+    this.doc.on(`disconnected.${EVENT_NAMESPACE}`, () => {
+      if (this.doc.hasBufferedOps()) {
+        this.write()
+      }
+    })
+    this.doc.on(`op:submitted.${EVENT_NAMESPACE}`, () => {
+      // A reload can happen before the replay is acknowledged.
+      if (OfflineDocBackup.read(this.projectId, this.doc.doc_id)) {
+        this.write()
+      }
+    })
     this.doc.on(
       `flipped_pending_to_inflight.${EVENT_NAMESPACE}`,
       this.scheduleWrite
@@ -99,7 +110,7 @@ export class OfflineDocBackup {
   private isSavingStalled() {
     const oldestOpCreatedAt =
       this.doc.getInflightOpCreatedAt() ?? this.doc.getPendingOpCreatedAt()
-    if (!oldestOpCreatedAt) {
+    if (oldestOpCreatedAt === null) {
       return false
     }
     const unsavedSeconds = (performance.now() - oldestOpCreatedAt) / 1000
@@ -158,11 +169,6 @@ export class OfflineDocBackup {
         snapshot = apply(snapshot, invert(op.filter(isEditOperation)))
       }
     }
-    const inflightSubmittedIds = new Set(this.doc.getInflightSubmittedIds())
-    if (inflightOp) {
-      // A reload can happen before a disconnect records the sending socket.
-      inflightSubmittedIds.add(this.doc.connection.id)
-    }
     const record: OfflineDocBackupRecord = {
       docId: this.doc.doc_id,
       projectId: this.projectId,
@@ -175,7 +181,7 @@ export class OfflineDocBackup {
       // buffered op was made under.
       trackChanges: this.doc.track_changes,
       updatedAt: Date.now(),
-      inflightSubmittedIds: Array.from(inflightSubmittedIds),
+      inflightSubmittedIds: [...this.doc.getInflightSubmittedIds()],
     }
     customSessionStorage.setItem(this.key, record)
   }
@@ -195,6 +201,8 @@ export class OfflineDocBackup {
     this.doc.off(`saved.${EVENT_NAMESPACE}`)
     this.doc.off(`change.${EVENT_NAMESPACE}`)
     this.doc.off(`acknowledge.${EVENT_NAMESPACE}`)
+    this.doc.off(`disconnected.${EVENT_NAMESPACE}`)
+    this.doc.off(`op:submitted.${EVENT_NAMESPACE}`)
     this.doc.off(`flipped_pending_to_inflight.${EVENT_NAMESPACE}`)
 
     // Don't clear the stored record here. This also runs when the doc is torn

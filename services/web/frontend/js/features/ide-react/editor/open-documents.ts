@@ -20,16 +20,18 @@ export class OpenDocuments {
   ) {}
 
   getDocument(docId: string) {
+    // Let concurrent callers join the same document instance.
     // Try to clean up existing docs before reopening them. If the doc has no
     // buffered ops then it will be deleted by _cleanup() and a new instance
     // of the document created below. This prevents us trying to follow the
     // joinDoc:existing code path on an existing doc that doesn't have any
     // local changes and getting an error if its version is too old.
-    if (this.openDocs.has(docId)) {
+    const existingDoc = this.openDocs.get(docId)
+    if (existingDoc && !existingDoc.isJoining()) {
       debugConsole.log(
         `[getDocument] Cleaning up existing document instance for ${docId}`
       )
-      this.openDocs.get(docId)?.cleanUp()
+      existingDoc.cleanUp()
     }
     if (!this.openDocs.has(docId)) {
       debugConsole.log(

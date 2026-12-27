@@ -1,0 +1,108 @@
+name: Typing drill
+on:
+  push:
+    branches: [check/unsent]
+permissions:
+  contents: read
+  packages: read
+env:
+  IMAGE: ghcr.io/acadsecy/iitmandi-latex-server:be7bc6e5099b41e83c5c872b45c9eca2e4fcd032
+jobs:
+  pages:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 2 }
+      - name: Pages with the change
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          docker run -d --name pages --entrypoint sleep "$IMAGE" infinity
+          docker cp services/web/frontend/js/features/ide-react pages:/overleaf/services/web/frontend/js/features/
+          docker cp services/web/frontend/js/vendor/libs/sharejs.js pages:/overleaf/services/web/frontend/js/vendor/libs/sharejs.js
+          docker exec -w /overleaf pages sh -c 'yarn workspaces focus @overleaf/web > /tmp/focus.log 2>&1 || { tail -40 /tmp/focus.log; exit 1; }'
+          docker exec -w /overleaf/services/web pages sh -c 'OVERLEAF_CONFIG= yarn run webpack:production > /tmp/build.log 2>&1 || { tail -60 /tmp/build.log; exit 1; }; tail -5 /tmp/build.log'
+          docker exec pages grep -rlE "reconnectAfter" /overleaf/services/web/public/js | head -3
+          docker exec -w /overleaf/services/web pages tar czf /tmp/public.tgz public
+          docker cp pages:/tmp/public.tgz public.tgz; ls -la public.tgz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: pages, path: public.tgz, retention-days: 3 }
+  drill:
+    needs: pages
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [live, new]
+        how: [kill, away, restart]
+        run: [1, 2]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: pages }
+      - name: Room and image
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          docker pull -q "$IMAGE" & (mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm install --no-audit --no-fund playwright@1.52.0 > /dev/null && npx playwright install --with-deps --only-shell chromium > /dev/null) & wait
+          docker image inspect -f '{{.Id}}' "$IMAGE"
+      - name: Start
+        working-directory: deploy/server
+        env:
+          LATEX_DATA: ${{ runner.temp }}/data
+          LATEX_PORT: "8080"
+          LATEX_APP_CPUS: "4"
+        run: |
+          export LATEX_IMAGE="$IMAGE"
+          docker tag "$IMAGE" "$(sed -n 's/^TEX_LIVE_DOCKER_IMAGE=//p' server.env)"
+          printf 'OVERLEAF_INVITE_TOKEN_SECRET=%s\nOVERLEAF_SESSION_SECRET=%s\nLOG_LEVEL=debug\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > secrets.env
+          PASSWORDS_FILE="$RUNNER_TEMP/ldap-users.txt" EXTRA_USERS=b00002 bash ../pi/ldap-users.sh b00001
+          cp ../pi/ldap.cfg ../pi/ldap.env .
+          docker compose up -d
+          for i in $(seq 1 120); do curl -fsS -o /dev/null http://127.0.0.1:8080/status && break; sleep 3; done
+          docker cp ../../patched/. iitmandi-latex:/overleaf/
+          if [ ${{ matrix.code }} = new ]; then
+            docker exec iitmandi-latex rm -rf /overleaf/services/web/public/js /overleaf/services/web/public/manifest.json
+            docker exec -i -w /overleaf/services/web iitmandi-latex tar xzf - < ../../public.tgz
+            docker exec -w /overleaf/services/web iitmandi-latex sh -c '. /etc/overleaf/env.sh 2>/dev/null; OVERLEAF_CONFIG= node app/src/infrastructure/Views.mjs' | tail -3
+          fi
+          docker exec iitmandi-latex sh -c 'sv -w 60 restart web-overleaf document-updater-overleaf real-time-overleaf'; sleep 8
+          for i in $(seq 1 60); do curl -fsS -o /dev/null http://127.0.0.1:8080/status && break; sleep 2; done
+          docker exec iitmandi-latex sh -c 'grep -rlE "reconnectAfter" /overleaf/services/web/public/js | wc -l'
+      - name: Drill
+        env:
+          CHECK_BASE: http://127.0.0.1:8080
+          CHECK_OUT: ${{ runner.temp }}/out
+          CHECK_OWNER: owner@iitmandi-latex.test
+          CHECK_INVITED: invited@iitmandi-latex.test
+          CHECK_AWAY: " "
+        run: |
+          mkdir -p "$CHECK_OUT"; export NODE_PATH="$RUNNER_TEMP/pw/node_modules" CHECK_PASSWORD=$(openssl rand -hex 12)
+          for email in "$CHECK_OWNER" "$CHECK_INVITED"; do
+            PASSWORD="$CHECK_PASSWORD" bash deploy/pi/create-admin.sh "$email" > /dev/null
+            docker exec iitmandi-latex-mongo mongosh --quiet sharelatex --eval "db.users.updateOne({ email: '$email' }, { \$set: { isAdmin: false } }).modifiedCount"
+          done
+          docker exec iitmandi-latex chmod 1777 /tmp
+          rt="docker exec iitmandi-latex sv -w 60 restart real-time-overleaf"
+          du="docker exec iitmandi-latex sv -w 60 restart document-updater-overleaf"
+          kill="docker exec -u www-data iitmandi-latex touch /tmp/die-kill-after"
+          away="docker exec iitmandi-latex sh -c 'sv -w 60 force-stop document-updater-overleaf; sv -w 60 restart real-time-overleaf; sleep 16; sv start document-updater-overleaf'"
+          case ${{ matrix.how }} in
+            kill) lines=("$kill" "$kill" "$kill") ;;
+            away) lines=("$away" "$away") ;;
+            restart) lines=("$rt" "$du" "$rt" "$du" "$rt" "$du") ;;
+          esac
+          export CHECK_DISTURB="$(printf '%s\n' "${lines[@]}")"
+          for n in 1 2 3; do
+            echo "== round $n"
+            node doc/testing/fixtures/browser-checks/connection.mjs > "$CHECK_OUT/log-$n.txt" 2>&1 || bad=1
+            cut -c1-500 "$CHECK_OUT/log-$n.txt"
+          done
+          docker cp iitmandi-latex:/var/log/overleaf/document-updater.log "$CHECK_OUT/" ; docker cp iitmandi-latex:/var/log/overleaf/real-time.log "$CHECK_OUT/"
+          [ -z "$bad" ]
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: ${{ matrix.code }}-${{ matrix.how }}-${{ matrix.run }}
+          path: ${{ runner.temp }}/out
+          retention-days: 3

@@ -14,7 +14,6 @@
 import { generateSHA1Hash } from '../../shared/utils/sha1'
 import { debugging, debugConsole } from '@/utils/debugging'
 import getMeta from '@/utils/meta'
-import { postJSON } from '@/infrastructure/fetch-json'
 
 var _createClass = function () { function defineProperties(target, props) { for (var i = 0; i < props.length; i++) { var descriptor = props[i]; descriptor.enumerable = descriptor.enumerable || false; descriptor.configurable = true; if ("value" in descriptor) descriptor.writable = true; Object.defineProperty(target, descriptor.key, descriptor); } } return function (Constructor, protoProps, staticProps) { if (protoProps) defineProperties(Constructor.prototype, protoProps); if (staticProps) defineProperties(Constructor, staticProps); return Constructor; }; }();
 
@@ -984,12 +983,6 @@ export const { Doc } = (() => {
         switch (state) {
           case 'disconnected':
             this.state = 'closed';
-            // This is used by the server to make sure that when an op is resubmitted it
-            // doesn't end up getting applied twice.
-            if (this.inflightOp) {
-              this.inflightSubmittedIds.push(this.connection.id);
-            }
-
             this.emit('closed');
             break;
 
@@ -1123,38 +1116,20 @@ export const { Doc } = (() => {
           // (handled below).
 
         } else if (msg.op === undefined && msg.v !== undefined || msg.op && Array.from(this.inflightSubmittedIds).includes(msg.meta.source)) {
-          // Overleaf: avoid clearing inflightOp on repeated acknowledgement of operations on the same version
-          if (!msg.error) {
-            if (msg.op === undefined && msg.v !== undefined) {
-              if (msg.v < this.version) {
-                debugConsole.warn('Received an ack for an op with an outdated version.')
-                return
-              }
-            } else {
-              if (msg.v < this.version) {
-                postJSON('/error/client', {
-                  body: {
-                    error: {
-                      message: 'out-of-order-self-op-ignored'
-                    },
-                    meta: { msg: { v: msg.v }, version: this.version }
-                  }
-                })
-                // return // TODO: enable this?
-              }
-            }
+          // Validate the acknowledgement before touching the inflight edit.
+          if (this.inflightOp === null || msg.v < this.version) {
+            return;
+          }
+          if (!msg.error && msg.v !== this.version) {
+            throw new Error('Invalid version from server');
           }
 
-          // Our inflight op has been acknowledged.
           var callback = void 0;
           var oldInflightOp = this.inflightOp;
+          var ackCallbacks = this.inflightCallbacks;
           this.inflightOp = null;
+          this.inflightCallbacks = [];
           this.inflightSubmittedIds.length = 0;
-
-          if (this.pendingOp === null) {
-            // All ops are acked
-            this.emit('saved');
-          }
 
           var error = msg.error;
 
@@ -1189,7 +1164,6 @@ export const { Doc } = (() => {
                   pendingCallbacks.forEach(function (callback) {
                     callback(null);
                   });
-                  this.emit('saved');
                 }
               }
 
@@ -1200,6 +1174,9 @@ export const { Doc } = (() => {
               // if the client's op is rejected by the server, the editor window should update
               // to reflect the undo.
               this._otApply(undo, true, msg);
+              if (this.inflightOp === null && this.pendingOp === null) {
+                this.emit('saved');
+              }
             } else {
               this.emit('error', 'Op apply failed (' + error + ') and the op could not be reverted');
             }
@@ -1209,7 +1186,7 @@ export const { Doc } = (() => {
             var _iteratorError12 = undefined;
 
             try {
-              for (var _iterator12 = Array.from(this.inflightCallbacks)[Symbol.iterator](), _step12; !(_iteratorNormalCompletion12 = (_step12 = _iterator12.next()).done); _iteratorNormalCompletion12 = true) {
+              for (var _iterator12 = Array.from(ackCallbacks)[Symbol.iterator](), _step12; !(_iteratorNormalCompletion12 = (_step12 = _iterator12.next()).done); _iteratorNormalCompletion12 = true) {
                 callback = _step12.value;
                 callback(error);
               }
@@ -1230,26 +1207,18 @@ export const { Doc } = (() => {
           } else {
             // The op applied successfully.
 
-            // We may get multiple acks of the same message if we retried it,
-            // so its ok if we receive an ack for a version that we've already gone past.
-            // If so, just ignore it
-            if (msg.v < this.version) {
-              return;
-            }
-
-            if (msg.v !== this.version) {
-              throw new Error('Invalid version from server');
-            }
-
             this.version++;
             this.lastServerActivity = performance.now()
+            if (this.pendingOp === null) {
+              this.emit('saved');
+            }
             this.emit('acknowledge', oldInflightOp);
             var _iteratorNormalCompletion13 = true;
             var _didIteratorError13 = false;
             var _iteratorError13 = undefined;
 
             try {
-              for (var _iterator13 = Array.from(this.inflightCallbacks)[Symbol.iterator](), _step13; !(_iteratorNormalCompletion13 = (_step13 = _iterator13.next()).done); _iteratorNormalCompletion13 = true) {
+              for (var _iterator13 = Array.from(ackCallbacks)[Symbol.iterator](), _step13; !(_iteratorNormalCompletion13 = (_step13 = _iterator13.next()).done); _iteratorNormalCompletion13 = true) {
                 callback = _step13.value;
                 callback(null, oldInflightOp);
               }
@@ -1283,15 +1252,16 @@ export const { Doc } = (() => {
           }
 
           if (msg.doc !== this.name) {
-            return this.emit('error', 'Expected docName \'' + this.name + '\' but got ' + msg.doc);
+            throw new Error('Expected docName \'' + this.name + '\' but got ' + msg.doc);
           }
           if (msg.v !== this.version) {
-            return this.emit('error', 'Expected version ' + this.version + ' but got ' + msg.v);
+            throw new Error('Expected version ' + this.version + ' but got ' + msg.v);
           }
 
           //    p "if: #{i @inflightOp} pending: #{i @pendingOp} doc '#{@snapshot}' op: #{i msg.op}"
 
           var docOp = msg.op;
+          var pendingCancelled = false;
           if (this.inflightOp !== null) {
             var _Array$from9 = Array.from(this._xf(this.inflightOp, docOp));
 
@@ -1320,16 +1290,18 @@ export const { Doc } = (() => {
               pendingCallbacks.forEach(function (callback) {
                 callback(null);
               });
-              if (this.inflightOp === null) {
-                this.emit('saved');
-              }
+              pendingCancelled = this.inflightOp === null;
             }
           }
 
           this.version++;
           this.lastServerActivity = performance.now()
           // Finally, apply the op to @snapshot and trigger any event listeners
-          return this._otApply(docOp, true, msg);
+          this._otApply(docOp, true, msg);
+          if (pendingCancelled && this.inflightOp === null && this.pendingOp === null) {
+            this.emit('saved');
+          }
+          return;
         } else if (msg.meta) {
           var _msg$meta = msg.meta,
               path = _msg$meta.path,

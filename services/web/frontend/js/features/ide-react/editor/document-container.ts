@@ -24,6 +24,7 @@ import {
 } from '@/utils/operations'
 import { decodeUtf8 } from '@/utils/decode-utf8'
 import {
+  Message as ShareJsMessage,
   ShareJsOperation,
   TrackChangesIdSeeds,
 } from '@/features/ide-react/editor/types/document'
@@ -40,6 +41,17 @@ import {
 } from '../../../../../types/share-doc'
 
 const MAX_PENDING_OP_SIZE = 64
+const JOIN_TIMEOUT = 30_000
+const MAX_JOIN_RETRY_DELAY = 30_000
+
+function isRetryableJoinError(error: Error) {
+  // The real-time service hides upstream errors behind this message, including
+  // a refused connection while the document updater is starting.
+  return (
+    error.message === 'Something went wrong in real-time service' ||
+    error.message === 'no project_id found on client'
+  )
+}
 
 type JoinCallback = (error?: Error) => void
 type LeaveCallback = JoinCallback
@@ -104,6 +116,9 @@ export type RangesTrackerWithResolvedThreadIds = _RangesTracker & {
 
 export class DocumentContainer extends EventEmitter {
   private connected: boolean
+  private connectionId: string
+  private joinTimer: number | null = null
+  private joinRetryDelay = 1000
   private wantToBeJoined = false
   private chaosMonkeyTimer: number | null = null
   private checkConsistencyTimer: number | null = null
@@ -161,6 +176,7 @@ export class DocumentContainer extends EventEmitter {
   ) {
     super()
     this.connected = this.socket.socket.connected
+    this.connectionId = this.socket.publicId
     this.bindToEditorEvents()
     this.bindToSocketEvents()
   }
@@ -383,9 +399,15 @@ export class DocumentContainer extends EventEmitter {
     if (callback) {
       this.joinCallbacks.push(callback)
     }
-    if (this.connected && !this.updatesWhileJoining) {
-      this.joinDoc(error => this.callJoinCallbacks(error))
+    if (this.joined) {
+      this.callJoinCallbacks()
+    } else if (this.connected) {
+      this.joinDoc()
     }
+  }
+
+  isJoining() {
+    return this.wantToBeJoined && !this.joined
   }
 
   leave(callback?: LeaveCallback) {
@@ -399,7 +421,10 @@ export class DocumentContainer extends EventEmitter {
       if (callback) {
         this.leaveCallbacks.push(callback)
       }
-    } else if (!this.connected) {
+      return
+    }
+    this.clearJoinAttempt()
+    if (!this.connected) {
       debugConsole.log('[leave] Not connected, returning now')
       callback?.()
     } else {
@@ -512,23 +537,28 @@ export class DocumentContainer extends EventEmitter {
       // ranges in that reply determine which of these updates we still need.
       this.updatesWhileJoining.push(update)
     } else if (this.joined && this.doc) {
-      // FIXME: change this back to processUpdateFromServer when redis fixed
       this.doc.processUpdateFromServerInOrder(update)
 
-      if (!this.wantToBeJoined) {
+      if (this.joined && !this.wantToBeJoined) {
         return this.leave()
       }
     }
   }
 
   private applyUpdatesWhileJoining() {
-    const updates = this.updatesWhileJoining ?? []
-    this.updatesWhileJoining = null
     const doc = this.doc!
-    for (const update of updates) {
+    for (const update of this.updatesWhileJoining!) {
       if (update.v >= doc.getVersion()) {
-        doc.processUpdateFromServerInOrder(update)
+        doc.processUpdateFromServerInOrder(update, { rethrow: true })
       }
+    }
+  }
+
+  private clearJoinAttempt() {
+    this.updatesWhileJoining = null
+    if (this.joinTimer !== null) {
+      window.clearTimeout(this.joinTimer)
+      this.joinTimer = null
     }
   }
 
@@ -536,35 +566,19 @@ export class DocumentContainer extends EventEmitter {
     debugConsole.log('[onDisconnect] disconnecting')
     this.connected = false
     this.joined = false
-    this.updatesWhileJoining = null
+    this.clearJoinAttempt()
     this.doc?.updateConnectionState('disconnected')
-    this.offlineBackup?.scheduleWrite()
   }
 
   private onReconnect = () => {
     debugConsole.log('[onReconnect] reconnected (joined project)')
-
+    if (this.connected && this.connectionId !== this.socket.publicId) {
+      this.onDisconnect()
+    }
+    this.connectionId = this.socket.publicId
     this.connected = true
-    if (this.wantToBeJoined || this.doc?.hasBufferedOps()) {
-      debugConsole.log(
-        `[onReconnect] Rejoining (wantToBeJoined: ${
-          this.wantToBeJoined
-        } OR hasBufferedOps: ${this.doc?.hasBufferedOps()})`
-      )
-      this.joinDoc((error?: Error) => {
-        if (error) {
-          this.callJoinCallbacks(error)
-          this.onError(error)
-          return
-        }
-        this.doc?.updateConnectionState('ok')
-        this.doc?.flushPendingOps()
-        if (!this.wantToBeJoined) {
-          this.leave()
-          return
-        }
-        this.callJoinCallbacks()
-      })
+    if (!this.joined) {
+      this.joinDoc()
     }
   }
 
@@ -580,68 +594,132 @@ export class DocumentContainer extends EventEmitter {
     }
   }
 
-  private joinDoc(callback?: JoinCallback) {
-    const updatesWhileJoining = (this.updatesWhileJoining = [])
-    if (this.doc) {
-      return this.socket.emit(
-        'joinDoc',
-        this.doc_id,
-        this.doc.getVersion(),
-        {
-          encodeRanges: true,
-          age: this.doc.getTimeSinceLastServerActivity(),
-          supportsHistoryOT: true,
-        },
-        (
-          error,
-          docLines,
-          version,
-          updates,
-          ranges,
-          type = 'sharejs-text-ot',
-          options: JoinDocResponseOptions = {}
-        ) => {
-          if (this.updatesWhileJoining !== updatesWhileJoining) {
-            return
-          }
-          if (error) {
-            this.updatesWhileJoining = null
-            callback?.(error)
-            return
-          }
-          this.joined = true
-          this.canSkipLeaveDoc = options.canSkipLeaveDoc ?? false
-          this.doc?.catchUp(updates)
-          if (this.doc?.getType() !== type) {
-            // TODO(24596): page reload after checking for pending ops?
-            throw new OError('ot type mismatch', {
-              got: type,
-              want: this.doc?.getType(),
-            })
-          }
-          if (type === 'sharejs-text-ot') {
-            this.decodeRanges(ranges)
-            this.catchUpRanges(ranges?.changes, ranges?.comments)
-          }
-          this.applyUpdatesWhileJoining()
-          callback?.()
+  private joinDoc() {
+    if (
+      !this.connected ||
+      this.updatesWhileJoining ||
+      (!this.wantToBeJoined && !this.doc?.hasBufferedOps())
+    ) {
+      return
+    }
+    const joining = (this.updatesWhileJoining = [])
+    this.joined = false
+    const doc = this.doc
+    if (doc?.connection.state === 'ok') {
+      doc.updateConnectionState('disconnected', { catchingUp: true })
+    }
+
+    const retry = () => {
+      this.clearJoinAttempt()
+      const delay = this.joinRetryDelay
+      this.joinRetryDelay = Math.min(delay * 2, MAX_JOIN_RETRY_DELAY)
+      this.socket.reconnectAfter(delay)
+    }
+    const finish: JoinCallback = error => {
+      if (error && isRetryableJoinError(error)) {
+        retry()
+        return
+      }
+      this.clearJoinAttempt()
+      if (error) {
+        this.wantToBeJoined = false
+        this.callJoinCallbacks(error)
+        if (doc) {
+          this.onError(error)
         }
-      )
-    } else {
+        return
+      }
+
+      this.joinRetryDelay = 1000
+      this.joined = true
+      this.doc!.resumeAfterJoin()
+      if (this.joined && !this.wantToBeJoined) {
+        this.leave()
+      }
+      this.callJoinCallbacks()
+      this.maybeRefetchRangesAfterRecovery()
+    }
+
+    // Allow the real-time service to wait for the document updater.
+    this.joinTimer = window.setTimeout(retry, JOIN_TIMEOUT)
+    if (!doc) {
       const record = OfflineDocBackup.readRecoverable(
         getMeta('ol-project_id'),
         this.doc_id
       )
       if (record) {
-        this.recoverAtBaseline(record, callback)
+        this.recoverAtBaseline(record, finish)
       } else {
-        this.joinFreshDoc(callback)
+        this.joinFreshDoc(finish)
       }
+      return
     }
+
+    const fromVersion = doc.getVersion()
+    this.socket.emit(
+      'joinDoc',
+      this.doc_id,
+      fromVersion,
+      {
+        encodeRanges: true,
+        age: doc.getTimeSinceLastServerActivity(),
+        supportsHistoryOT: true,
+      },
+      (
+        error,
+        docLines,
+        version,
+        updates,
+        ranges,
+        type = 'sharejs-text-ot',
+        options: JoinDocResponseOptions = {}
+      ) => {
+        if (this.updatesWhileJoining !== joining) {
+          return
+        }
+        if (error) {
+          finish(error)
+          return
+        }
+        try {
+          if (doc.getType() !== type) {
+            throw new OError('ot type mismatch', {
+              got: type,
+              want: doc.getType(),
+            })
+          }
+          this.catchUpJoinedDoc(fromVersion, version, updates, ranges, options)
+        } catch (error) {
+          finish(error as Error)
+          return
+        }
+        finish()
+      }
+    )
   }
 
-  private joinFreshDoc(callback?: JoinCallback) {
-    const updatesWhileJoining = (this.updatesWhileJoining ??= [])
+  private catchUpJoinedDoc(
+    fromVersion: number,
+    version: number,
+    updates: ShareJsMessage[],
+    ranges: RangesTracker,
+    options: JoinDocResponseOptions
+  ) {
+    const doc = this.doc!
+    if (version < fromVersion || updates.length !== version - fromVersion) {
+      throw new Error('Missing updates from server')
+    }
+    doc.catchUp(updates, { fromVersion, rethrow: true })
+    this.canSkipLeaveDoc = options.canSkipLeaveDoc ?? false
+    if (doc.getType() === 'sharejs-text-ot' && doc.getVersion() === version) {
+      this.decodeRanges(ranges)
+      this.catchUpRanges(ranges?.changes, ranges?.comments)
+    }
+    this.applyUpdatesWhileJoining()
+  }
+
+  private joinFreshDoc(callback: JoinCallback) {
+    const updatesWhileJoining = this.updatesWhileJoining
     this.socket.emit(
       'joinDoc',
       this.doc_id,
@@ -651,13 +729,18 @@ export class DocumentContainer extends EventEmitter {
           return
         }
         if (error) {
-          this.updatesWhileJoining = null
-          callback?.(error)
+          callback(error)
           return
         }
         this.createJoinedDoc(docLines, version, ranges, type, options)
-        this.applyUpdatesWhileJoining()
-        callback?.()
+        try {
+          this.applyUpdatesWhileJoining()
+        } catch (error) {
+          callback(error as Error)
+          this.cleanUp()
+          return
+        }
+        callback()
       }
     )
   }
@@ -669,7 +752,6 @@ export class DocumentContainer extends EventEmitter {
     type: OTType = 'sharejs-text-ot',
     options: JoinDocResponseOptions = {}
   ) {
-    this.joined = true
     this.canSkipLeaveDoc = options.canSkipLeaveDoc ?? false
     this.doc = new ShareJsDoc(
       this.doc_id,
@@ -680,6 +762,7 @@ export class DocumentContainer extends EventEmitter {
       this.ideEventEmitter,
       type
     )
+    this.doc.updateConnectionState('disconnected')
     if (type === 'sharejs-text-ot') {
       this.decodeRanges(ranges)
     }
@@ -691,11 +774,10 @@ export class DocumentContainer extends EventEmitter {
   // with the buffered edits restored, then re-join from that version so the
   // server streams the ops that landed while we were away. catchUp transforms
   // and dedupes the buffered edits onto the current version, which we then
-  // send. Any failure falls back to a normal join, so a bad backup can never
-  // block opening the doc.
+  // send. Fall back to a normal join if the backup cannot be replayed.
   private recoverAtBaseline(
     record: OfflineDocBackupRecord,
-    callback?: JoinCallback
+    callback: JoinCallback
   ) {
     const updatesWhileJoining = this.updatesWhileJoining
     const loadWithoutRecovery = (error: unknown) => {
@@ -722,6 +804,7 @@ export class DocumentContainer extends EventEmitter {
       })
       OfflineDocBackup.remove(record.projectId, record.docId)
       this.doc?.clearInflightAndPendingOps()
+      this.offlineBackup?.disconnect()
       this.doc = undefined
       this.joinFreshDoc(callback)
     }
@@ -738,6 +821,7 @@ export class DocumentContainer extends EventEmitter {
         'sharejs-text-ot'
       )
 
+      doc.updateConnectionState('disconnected')
       doc.restoreFromOfflineBackup(record)
     } catch (error) {
       loadWithoutRecovery(error)
@@ -764,7 +848,11 @@ export class DocumentContainer extends EventEmitter {
         // Versioned join failed (e.g. the baseline aged out of the server's op
         // window); we can't catch up, so load normally.
         if (error) {
-          loadWithoutRecovery(error)
+          if (isRetryableJoinError(error)) {
+            callback(error)
+          } else {
+            loadWithoutRecovery(error)
+          }
           return
         }
         // The backup only holds sharejs-text-ot state; if the doc has since
@@ -780,19 +868,18 @@ export class DocumentContainer extends EventEmitter {
           this.bindToShareJsDocEvents()
           this.pinTrackChangesForRecovery(record)
           this.needsRangesRefetchAfterRecovery = record.trackChanges
-          this.joined = true
-          this.canSkipLeaveDoc = options.canSkipLeaveDoc ?? false
-          // rethrow errors to catch them here and revert to fresh load
-          doc.catchUp(updates, { rethrow: true })
-          this.decodeRanges(ranges)
-          this.catchUpRanges(ranges?.changes, ranges?.comments)
-          this.applyUpdatesWhileJoining()
-          doc.sendRecoveredOps()
+          this.catchUpJoinedDoc(
+            record.version,
+            version,
+            updates,
+            ranges,
+            options
+          )
         } catch (err) {
           loadWithoutRecovery(err)
           return
         }
-        callback?.()
+        callback()
       }
     )
   }
@@ -842,13 +929,14 @@ export class DocumentContainer extends EventEmitter {
     })
   }
 
-  private finishLeaveDoc() {
+  private finishLeaveDoc(error?: Error) {
     this.joined = false
-    for (const leaveCallback of this.leaveCallbacks) {
-      debugConsole.log('[_leaveDoc] Calling buffered callback', leaveCallback)
-      leaveCallback()
-    }
+    const callbacks = this.leaveCallbacks
     this.leaveCallbacks = []
+    for (const leaveCallback of callbacks) {
+      debugConsole.log('[_leaveDoc] Calling buffered callback', leaveCallback)
+      leaveCallback(error)
+    }
   }
 
   cleanUp() {
@@ -862,10 +950,14 @@ export class DocumentContainer extends EventEmitter {
 
     this.detachDoc(this.doc_id, this)
 
-    this.updatesWhileJoining = null
+    this.connected = false
+    this.joined = false
+    this.wantToBeJoined = false
+    this.clearJoinAttempt()
     this.clearPendingDocTimers()
     this.releaseTrackChangesPin()
     this.offlineBackup?.disconnect()
+    this.doc?.updateConnectionState('disconnected')
 
     this.unBindFromEditorEvents()
     this.unBindFromSocketEvents()
@@ -946,6 +1038,7 @@ export class DocumentContainer extends EventEmitter {
       })
       return this.trigger('op:acknowledged')
     })
+    this.doc.on('catch-up needed', () => this.joinDoc())
     this.doc.on('op:timeout', () => {
       this.trigger('op:timeout')
       return this.onError(new Error('op timed out'))
@@ -997,10 +1090,7 @@ export class DocumentContainer extends EventEmitter {
     this.doc.on('saved', () => {
       this.releaseTrackChangesPin()
       this.trigger('saved')
-      if (this.needsRangesRefetchAfterRecovery) {
-        this.needsRangesRefetchAfterRecovery = false
-        this.refetchRangesAfterRecovery()
-      }
+      this.maybeRefetchRangesAfterRecovery()
       if (this.docSavedTimeout !== null) {
         window.clearTimeout(this.docSavedTimeout)
       }
@@ -1018,11 +1108,19 @@ export class DocumentContainer extends EventEmitter {
   // nothing), so once it has our ops we take its ranges as authoritative rather
   // than trusting the guess. Until this lands, recovered edits may show as plain
   // text; the text itself is correct throughout.
-  private refetchRangesAfterRecovery() {
-    if (!this.doc) {
+  private maybeRefetchRangesAfterRecovery() {
+    const doc = this.doc
+    if (
+      !this.joined ||
+      !this.needsRangesRefetchAfterRecovery ||
+      !doc ||
+      doc.hasBufferedOps()
+    ) {
       return
     }
-    const version = this.doc.getVersion()
+    this.needsRangesRefetchAfterRecovery = false
+    const connectionId = this.connectionId
+    const version = doc.getVersion()
     this.socket.emit(
       'joinDoc',
       this.doc_id,
@@ -1044,9 +1142,11 @@ export class DocumentContainer extends EventEmitter {
         // Otherwise leave the ids we guessed alone: they may be wrong, but they
         // are at least positioned against the text we have.
         if (
-          !this.doc ||
-          this.doc.getVersion() !== serverVersion ||
-          this.doc.hasBufferedOps()
+          !this.joined ||
+          this.connectionId !== connectionId ||
+          this.doc !== doc ||
+          doc.getVersion() !== serverVersion ||
+          doc.hasBufferedOps()
         ) {
           return
         }
@@ -1091,6 +1191,7 @@ export class DocumentContainer extends EventEmitter {
     // the disconnect event, which means we try to leaveDoc when the connection comes back.
     // This could interfere with the new connection of a new instance of this document.
     this.cleanUp()
+    this.finishLeaveDoc(error)
   }
 
   private applyOpsToRanges(ops: AnyOperation[], msg?: Message) {
