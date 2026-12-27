@@ -7,6 +7,7 @@ block vars
 block content
 	- const hasStorageQuota = settings.storageQuota && settings.storageQuota.defaultMB > 0
 	- const compileTimeoutSeconds = settings.defaultFeatures && settings.defaultFeatures.compileTimeout
+	- const maxUploadMB = settings.maxUploadSize ? Math.round((settings.maxUploadSize / (1024 * 1024)) * 10) / 10 : null
 	-
 		const formatQuotaMB = mb => {
 			if (mb >= 1024) {
@@ -46,6 +47,8 @@ block content
 			li: a(href='#hindi') Hindi in a template
 			li: a(href='#arabic-urdu') Arabic and Urdu
 			li: a(href='#existing-work') Bring in existing work
+			li: a(href='#import') Import LaTeX projects
+			li: a(href='#import-check') Check each imported project
 			li: a(href='#mendeley') References from Mendeley
 			li: a(href='#faq') Common questions
 			li: a(href='#visual-editor') Editing without knowing LaTeX
@@ -198,10 +201,23 @@ block content
 							li Click <strong>Create project</strong>. The list is also in the project, in the file <code>import-notes.txt</code>.
 							li Click <strong>Recompile</strong> and compare the PDF with your Word document. The pages do not break at the same places as in Word.
 						+helpFigure('word-import-review', 960, 575, 'Word import review window listing what was kept, changed, and left out, with the Create project button at the bottom.', 'The review screen shown before the project is created.')
-					p
-						| If your project is in another LaTeX editor, download it there as a .zip file. Then click <strong>New project</strong>, choose <strong>Existing project (.zip)</strong> and select the file. The files come across, but not the history, the comments or the people you shared it with.
-					p
-						| To bring several projects from Overleaf at once, choose <strong>Import from Overleaf</strong> instead. It shows the steps. Each project in the .zip file becomes a project here.
+					h3.h4#import Import LaTeX projects
+					p Open <strong>New project</strong> (on your first visit, <strong>Create a new project</strong>).
+					ul
+						li For one project, download its source as a .zip file or zip the project folder on your computer. Choose <strong>Existing project (.zip)</strong> and select the file. The project opens after the upload.
+						li For several projects, select them on your Overleaf projects page and download them together. The download contains one .zip file per project. Choose <strong>Import from Overleaf</strong>, then <strong>Select a .zip file</strong>. Upload the whole download without unpacking it.
+					p The dialog lists projects with the same name. Leave a project checked to skip it by name. Unchecked projects are imported as new copies.
+					p A project whose name and files are the same as in an earlier import is skipped, and the report links to the project of that import.
+					if maxUploadMB
+						p Each project's .zip file can be at most #{maxUploadMB} MB.
+					p If the download is too large or has too many projects, download fewer projects at a time.
+					p Only the files come across. The original history, comments and sharing settings stay with the original project. Use <strong>Share</strong> in the report to invite people to the new projects.
+					h3.h4#import-check Check each imported project
+					ol
+						li Wait for the first compile results in the report for a download of several projects. Open each new project to compare its PDF with the original. If the compile failed or could not be checked, open the project and click <strong>Recompile</strong>.
+						li Open <strong>Settings</strong> and choose <strong>Compiler</strong>. Check that <strong>Main document</strong> is the file you want to compile.
+						li Check the <strong>Compiler</strong> setting. The import picks a default. A compile can switch to XeLaTeX or LuaLaTeX if the document requires it.
+						li If the report or the compile log shows a missing font, choose another font or add the font file to the project and load it by file name.
 					h3.h4#mendeley References from Mendeley
 					ol
 						li In Mendeley, select your references and export them as BibTeX (.bib). <a href="https://www.elsevier.support/mendeley/answer/how-can-i-export-my-library" target="_blank" rel="noopener noreferrer">Mendeley's own help</a> shows how.

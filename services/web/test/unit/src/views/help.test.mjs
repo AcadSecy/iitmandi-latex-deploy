@@ -123,6 +123,43 @@ function renderHelp(
   })
 }
 
+describe('import help', () => {
+  it('explains how to import projects, with the size limit from settings.maxUploadSize', () => {
+    const html = renderHelp({ maxUploadSize: 20 * 1024 * 1024 })
+    expect(html).toContain('href="#import"')
+    expect(html).toContain('id="import"')
+    expect(html).toContain('.zip file can be at most 20 MB.')
+    expect(renderHelp({})).not.toContain('.zip file can be at most')
+
+    expect(html).toContain('<strong>Import from Overleaf</strong>')
+    expect(html).toContain('<strong>Select a .zip file</strong>')
+    expect(html).toContain('The download contains one .zip file per project.')
+    expect(html).toContain('Unchecked projects are imported as new copies.')
+    expect(html).toContain('the same as in an earlier import is skipped')
+    expect(html).toContain('first compile results')
+    expect(html).toContain('<strong>Share</strong> in the report')
+  })
+
+  it('lists the import instructions and compile checks in reading order', () => {
+    const html = renderHelp({})
+    const links = html.matchAll(
+      /href="#(existing-work|import|import-check|mendeley)"/g
+    )
+    const importSections = [
+      'existing-work',
+      'import',
+      'import-check',
+      'mendeley',
+    ]
+    // The page has a wide and a narrow table of contents.
+    expect(Array.from(links, ([, id]) => id)).toEqual([
+      ...importSections,
+      ...importSections,
+    ])
+    expect(html).toContain('id="import-check"')
+  })
+})
+
 const EVERYTHING_ON = {
   oidc: { enable: true },
   defaultFeatures: { compileTimeout: 120 },

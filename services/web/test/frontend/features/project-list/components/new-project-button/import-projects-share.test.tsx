@@ -47,6 +47,10 @@ describe('sharing projects after importing from Overleaf', function () {
     })
     window.metaAttributesCache.set('ol-csrfToken', 'csrf-token')
     reload = sinon.stub(location, 'reload')
+    fetchMock.post('express:/project/:id/compile', {
+      status: 'success',
+      outputFiles: [],
+    })
     fetchMock.get(
       CONTACTS_URL,
       {

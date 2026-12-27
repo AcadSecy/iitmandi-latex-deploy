@@ -1,5 +1,11 @@
 import { expect } from 'chai'
-import { act, renderHook } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render as renderUi,
+  renderHook,
+  screen,
+} from '@testing-library/react'
 import { StrictMode, type ReactNode } from 'react'
 import {
   UserListProvider,
@@ -10,6 +16,7 @@ import {
   ProjectListProvider,
   useProjectListContext,
 } from '../../frontend/js/project-list/context/project-list-context'
+import ProjectSortByDropdown from '../../frontend/js/project-list/components/dropdown/sort-by-dropdown'
 
 // 45 people: Person 01 to Person 45, twenty to a page
 const users: any[] = Array.from({ length: 45 }, (_, i) => {
@@ -277,5 +284,26 @@ describe('admin project list', function () {
     expect(list.current.visibleProjects.map(p => p.id)).to.deep.equal([
       'project-long',
     ])
+  })
+
+  it('shows Owner on the sort dropdown after sorting by owner', function () {
+    localStorage.clear()
+    window.metaAttributesCache.set('ol-prefetchedProjectsBlob', {
+      projects: [],
+      totalSize: 0,
+    })
+    renderUi(
+      <UserIdentityProvider users={[]}>
+        <ProjectListProvider projectsOwnerId={null}>
+          <ProjectSortByDropdown />
+        </ProjectListProvider>
+      </UserIdentityProvider>
+    )
+    const toggle = screen.getByRole('button', { name: 'Sort projects' })
+    for (const label of ['Title', 'Owner', 'Last modified']) {
+      fireEvent.click(toggle)
+      fireEvent.click(screen.getByRole('menuitem', { name: label }))
+      expect(toggle.textContent?.trim()).to.equal(label)
+    }
   })
 })

@@ -66,6 +66,23 @@ export function fold(text: string): string {
     .replace(/[øłđðþßæœı]/g, letter => LETTERS[letter])
 }
 
+// Formulas as people type them: H$_2$O, H\textsubscript{2}O and H₂O become H2O.
+// The parser has already taken out braces and most backslashes.
+function plainFormulas(text: string): string {
+  return text
+    .normalize('NFKC')
+    .replace(/text(?:sub|super)script/g, '')
+    .replace(/\$([^$]+)\$/g, (_, formula) =>
+      formula.replace(/(?:math|text)(?:rm|it|bf|sf)|text|[\\_^\s]/g, '')
+    )
+}
+
+// What a search looks through: the text as written, and with plain formulas
+function searchable(text: string): string {
+  const plain = plainFormulas(text)
+  return fold(plain === text ? text : `${text} ${plain}`)
+}
+
 // A search hit, with every entry that defines its key when there is more than
 // one, so the picker can warn that BibTeX may print a different copy.
 // copies[i] is the entry from files[i]; copies[0] is _source. A file that
@@ -111,7 +128,12 @@ export default class AdvancedReferenceIndex extends ReferenceIndex {
         path,
         this.parseEntries(content).map(entry => {
           const fields = FIELDS.map(name => entry.Fields[name])
-          return { entry, text: fold([entry.EntryKey, ...fields].join(' ')) }
+          return {
+            entry,
+            text: [entry.EntryKey, ...fields]
+              .map(field => searchable(field ?? ''))
+              .join(' '),
+          }
         })
       )
     }

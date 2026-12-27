@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect } from 'chai'
+import { Blob } from 'node:buffer'
 import fetchMock from 'fetch-mock'
 import sinon from 'sinon'
 import ImportFromOverleafModal from '../../../../../../frontend/js/features/project-list/components/new-project-button/import-from-overleaf-modal'
@@ -11,6 +12,7 @@ import { Project } from '../../../../../../types/project/dashboard/api'
 import { buildZip, projectZip, zipFile } from '../../helpers/multi-project-zip'
 
 const UPLOAD_URL = '/project/new/upload'
+const COMPILE_URL = 'express:/project/:id/compile'
 const PROJECTS_URL = '/api/project'
 const MB = 1024 * 1024
 
@@ -36,6 +38,11 @@ describe('importing a .zip file of several projects', function () {
     getMeta('ol-ExposedSettings').maxUploadSize = MB
     window.metaAttributesCache.set('ol-csrfToken', 'csrf-token')
     reload = sinon.stub(location, 'reload')
+    fetchMock.post(
+      COMPILE_URL,
+      { status: 'success', outputFiles: [] },
+      { name: 'compile' }
+    )
     fetchMock.post(
       PROJECTS_URL,
       () => ({
@@ -64,8 +71,6 @@ describe('importing a .zip file of several projects', function () {
         </UserSettingsProvider>
       </SplitTestProvider>
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Upload .zip file' }))
-    await screen.findByRole('heading', { name: 'Upload Zipped Project' })
     const input = await waitFor(() => {
       const element = document.querySelector('input[type="file"]')
       expect(element).not.to.equal(null)
@@ -115,11 +120,165 @@ describe('importing a .zip file of several projects', function () {
     expect(options.headers).to.include({ 'x-csrf-token': 'csrf-token' })
     // Named as in the download, not after the title in the document
     expect((options.body as FormData).get('keepName')).to.equal('true')
+    expect((options.body as FormData).has('importAsCopy')).to.equal(false)
+    expect(
+      links.map(link => link.closest('.import-projects-item'))
+    ).to.deep.equal(
+      Array.from(document.querySelectorAll('.import-projects-item'))
+    )
     expect(openProject).not.to.have.been.called
 
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(onHide).to.have.been.calledOnce
     expect(reload).to.have.been.calledOnce
+  })
+
+  it('skips an unchanged project and links to the existing one', async function () {
+    answerUploads(
+      {
+        status: 200,
+        body: { success: true, project_id: 'old-id', unchanged: true },
+      },
+      created('id-2')
+    )
+    await chooseFile(
+      zipFile(
+        await buildZip([
+          { name: 'Same.zip', content: await projectZip('one') },
+          { name: 'Edited.zip', content: await projectZip('two') },
+        ])
+      )
+    )
+
+    await screen.findByText('The first compile made a PDF.')
+    screen.getByText('Created 1 of 2 projects.')
+    screen.getByText('Skipped. Its files are the same as in an earlier import.')
+    const link = screen.getByRole('link', { name: 'Same' })
+    expect(link.getAttribute('href')).to.equal('/project/old-id')
+    expect(screen.queryByRole('region', { name: 'Share: Same' })).to.be.null
+    screen.getByRole('region', { name: 'Share: Edited' })
+    const progress = screen.getByRole<HTMLProgressElement>('progressbar')
+    expect(progress.value).to.equal(2)
+    expect(progress.max).to.equal(2)
+    // Only the new project is compiled
+    const compiles = fetchMock.callHistory.calls('compile')
+    expect(compiles).to.have.length(1)
+    expect(compiles[0].url).to.match(/\/project\/id-2\/compile$/)
+    // The second upload names the project that the first one matched
+    expect(
+      fetchMock.callHistory
+        .calls(UPLOAD_URL)
+        .map(({ options }: any) => options.body.get('importedProjectIds'))
+    ).to.deep.equal(['', 'old-id'])
+  })
+
+  it('compiles the new projects one at a time and shows the checks', async function () {
+    fetchMock.removeRoute('compile')
+    answerUploads(
+      {
+        status: 200,
+        body: {
+          success: true,
+          project_id: 'id-1',
+          mainFile: 'thesis.tex',
+          compiler: 'pdflatex',
+        },
+      },
+      created('id-2'),
+      created('id-3')
+    )
+    let finishFirst: (response: object) => void
+    fetchMock.post(
+      'end:/project/id-1/compile',
+      new Promise<object>(resolve => {
+        finishFirst = resolve
+      })
+    )
+    fetchMock.post('end:/project/id-2/compile', {
+      status: 'failure',
+      outputFiles: [],
+    })
+    fetchMock.post('end:/project/id-3/compile', 429)
+    // The Response of the tests has no web stream
+    const log = Object.defineProperty(new Response(), 'body', {
+      value: new Blob([
+        [
+          'This is XeTeX',
+          '! Package fontspec Error: ',
+          '(fontspec)                The font "Nofont Sans" cannot be found; this may',
+          '(fontspec)                be but usually is not a fontspec bug.',
+          '',
+          'For immediate help type H <return>.',
+          ' ...                                              ',
+          '',
+          'l.4 \\setmainfont{Nofont Sans}',
+          '',
+        ].join('\n'),
+      ]).stream(),
+    })
+    log.clone = () => log
+    fetchMock.get({
+      url: 'path:/output.log',
+      query: { clsiserverid: 'compile-server', compileGroup: 'standard' },
+      response: log,
+    })
+    await chooseFile(
+      zipFile(
+        await buildZip([
+          { name: 'One.zip', content: await projectZip('one') },
+          { name: 'Two.zip', content: await projectZip('two') },
+          { name: 'Three.zip', content: await projectZip('three') },
+        ])
+      )
+    )
+
+    await screen.findByText('Compiling…')
+    screen.getByText('Main file: thesis.tex')
+    // The uploads do not wait for the compile. Once they are done the dialog can be closed
+    await screen.findByRole('button', { name: 'Done' })
+    screen.getByText(/Compiling the new projects one at a time/)
+    expect(fetchMock.callHistory.calls(/compile$/)).to.have.length(1)
+
+    finishFirst!({
+      status: 'success',
+      engineSwitch: { from: 'pdflatex', to: 'xelatex' },
+      outputFiles: [{ path: 'output.log', url: '/output.log' }],
+      clsiServerId: 'compile-server',
+      compileGroup: 'standard',
+    })
+    await screen.findByText('The first compile made a PDF.')
+    screen.getByText('Compiler: XeLaTeX')
+    screen.getByText(/Fonts not found here: Nofont Sans\./)
+    await screen.findByText(/The first compile failed/)
+    // A busy server says nothing about the project
+    await screen.findByText(/could not be checked/)
+    expect(screen.queryByText(/Compiling the new projects/)).to.equal(null)
+  })
+
+  it('compiles a new project while the next one uploads', async function () {
+    let finishUpload: (response: object) => void
+    const secondUpload = new Promise<object>(resolve => {
+      finishUpload = resolve
+    })
+    let uploads = 0
+    fetchMock.post(UPLOAD_URL, () =>
+      uploads++ === 0 ? created('id-1') : secondUpload
+    )
+    await chooseFile(
+      zipFile(
+        await buildZip([
+          { name: 'One.zip', content: await projectZip('one') },
+          { name: 'Two.zip', content: await projectZip('two') },
+        ])
+      )
+    )
+
+    await screen.findByText('The first compile made a PDF.')
+    screen.getByText('Created 1 of 2 projects.')
+    screen.getByText('Importing')
+
+    finishUpload!(created('id-2'))
+    await screen.findByText('Created 2 of 2 projects.')
   })
 
   it('carries on after a project fails, and gives the reason', async function () {
@@ -348,6 +507,8 @@ describe('importing a .zip file of several projects', function () {
       fireEvent.click(importButton())
       await screen.findByText('Created 1 of 1 projects.')
       expect(names).to.deep.equal(['Paper.zip'])
+      const { options } = fetchMock.callHistory.calls(UPLOAD_URL)[0]
+      expect((options.body as FormData).get('importAsCopy')).to.equal('true')
     })
 
     it('can take all of them again, or skip them all', async function () {

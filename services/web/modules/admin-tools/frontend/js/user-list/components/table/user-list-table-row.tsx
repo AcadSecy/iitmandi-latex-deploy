@@ -30,8 +30,14 @@ function UserListTableRow({ user, selected, filter }: UserListTableRowProps) {
           role="link"
           tabIndex={0}
           translate="no"
-          onClick={() => { 
+          onClick={() => {
             showProjects(user.id)
+          }}
+          onKeyDown={e => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              showProjects(user.id)
+            }
           }}
           style={{ cursor: 'pointer' }}
         >

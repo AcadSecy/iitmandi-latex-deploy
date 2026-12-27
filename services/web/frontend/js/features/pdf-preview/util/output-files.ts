@@ -11,7 +11,11 @@ import { dirname, findEntityByPath } from '@/features/file-tree/util/path'
 import '@/utils/readable-stream-async-iterator-polyfill'
 import { EDITOR_SESSION_ID } from '@/features/pdf-preview/util/metrics'
 import { LogEntry } from './types'
-import { CompileResponseData, PDFFile } from '@ol-types/compile'
+import {
+  CompileOutputFile,
+  CompileResponseData,
+  PDFFile,
+} from '@ol-types/compile'
 import {
   findRunawayArgumentLine,
   LatexLogEntry,
@@ -82,7 +86,7 @@ type LogResult = {
   }
 }
 export async function handleLogFiles(
-  outputFiles: Map<string, PDFFile>,
+  outputFiles: Map<string, CompileOutputFile>,
   data: CompileResponseData,
   signal: AbortSignal,
   getSource?: (file: string) => string | undefined
@@ -285,7 +289,7 @@ export const buildRuleDeltas = (
   return counts
 }
 
-function buildURL(file: PDFFile, pdfDownloadDomain?: string): string {
+function buildURL(file: CompileOutputFile, pdfDownloadDomain?: string): string {
   if (file.build && pdfDownloadDomain) {
     // Downloads from the compiles domain must include a build id.
     // The build id is used implicitly for access control.

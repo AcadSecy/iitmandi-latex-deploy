@@ -3,6 +3,7 @@ import { expect } from 'chai'
 import fetchMock from 'fetch-mock'
 import NewProjectButton from '../../../../../frontend/js/features/project-list/components/new-project-button'
 import { renderWithProjectListContext } from '../helpers/render-with-context'
+import { UserSettingsProvider } from '@/shared/context/user-settings-context'
 import getMeta from '@/utils/meta'
 
 describe('<NewProjectButton />', function () {
@@ -26,7 +27,11 @@ describe('<NewProjectButton />', function () {
         ],
       })
 
-      renderWithProjectListContext(<NewProjectButton id="test" />)
+      renderWithProjectListContext(
+        <UserSettingsProvider>
+          <NewProjectButton id="test" />
+        </UserSettingsProvider>
+      )
 
       const newProjectButton = screen.getByRole('button', {
         name: 'New project',
@@ -75,13 +80,15 @@ describe('<NewProjectButton />', function () {
       screen.getByLabelText(/Project name/i)
     })
 
-    it('opens the Overleaf import guide when clicking at Import from Overleaf', function () {
+    it('opens the import guide from the menu', async function () {
       fireEvent.click(
         screen.getByRole('menuitem', { name: 'Import from Overleaf' })
       )
 
-      screen.getByRole('heading', { name: 'Import a project from Overleaf' })
-      screen.getByRole('button', { name: 'Upload .zip file' })
+      screen.getByRole('heading', {
+        name: 'Import projects from Overleaf',
+      })
+      await screen.findByRole('button', { name: 'Select a .zip file' })
     })
 
     it('close the new project modal when clicking at the top right "x" button', function () {

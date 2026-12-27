@@ -72,6 +72,49 @@ describe('AdvancedReferenceIndex', function () {
     ])
   })
 
+  it('finds a formula in a title by its plain text', async function () {
+    const titles = {
+      dollars: 'Splitting H$_2$O with light',
+      braces: 'Splitting {H$_{2}$O} with light',
+      roman: 'Splitting $\\mathrm{H}_2\\mathrm{O}$ with light',
+      command: 'Splitting H\\textsubscript{2}O with light',
+      unicode: 'Splitting H₂O with light',
+      greek: 'The $\\alpha$-helix',
+      price: 'From \\$5 to \\$6',
+    }
+    this.index.updateIndex({
+      updates: [
+        {
+          path: 'formulas.bib',
+          content: Object.entries(titles)
+            .map(([key, title]) => `@article{${key}_a, title = {${title}}}`)
+            .concat('@article{two_a, title = {Cost \\$7}, author = {\\$Smith}}')
+            .join('\n'),
+        },
+      ],
+      deletes: [],
+    })
+    expect(keys(await this.index.search('h2o'))).to.deep.equal([
+      'dollars_a',
+      'braces_a',
+      'roman_a',
+      'command_a',
+      'unicode_a',
+    ])
+    // The parser drops the braces, so both spellings read the same
+    expect(keys(await this.index.search('H$_2$O'))).to.deep.equal([
+      'dollars_a',
+      'braces_a',
+    ])
+    expect(keys(await this.index.search('alpha-helix'))).to.deep.equal([
+      'greek_a',
+    ])
+    expect(keys(await this.index.search('$5 $6'))).to.deep.equal(['price_a'])
+    expect(keys(await this.index.search('price_a'))).to.deep.equal(['price_a'])
+    // Dollar signs in two fields are not a formula
+    expect(keys(await this.index.search('7Smith'))).to.deep.equal([])
+  })
+
   it('finds a title that has braces in it', async function () {
     expect(keys(await this.index.search('deep learning'))).to.deep.equal([
       'mueller2020',

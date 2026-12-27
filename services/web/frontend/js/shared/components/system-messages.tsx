@@ -7,7 +7,8 @@ import getMeta from '../../utils/meta'
 import { SystemMessage as TSystemMessage } from '../../../../types/system-message'
 import { debugConsole } from '@/utils/debugging'
 
-const MESSAGE_POLL_INTERVAL = 15 * 60 * 1000
+// An announced restart has to reach people who have a project open in time
+const MESSAGE_POLL_INTERVAL = 2 * 60 * 1000
 
 function SystemMessages() {
   const { data: messages, runAsync } = useAsync<TSystemMessage[]>()

@@ -13,10 +13,12 @@ import { useFeatureFlag } from '@/shared/context/split-test-context'
 import { maxUploadSizeInMB } from '@/shared/utils/upload-refusal'
 import getMeta from '@/utils/meta'
 import { ProjectZip } from '../../util/project-zips'
-import ExistingProjectsModal from './existing-projects-modal'
+import ExistingProjectsModal, {
+  ImportSelection,
+} from './existing-projects-modal'
 import ImportProjectsModal from './import-projects-modal'
 
-const UploadProjectModal = lazy(() => import('./upload-project-modal'))
+const UploadProjectForm = lazy(() => import('./upload-project-form'))
 
 // Overleaf's own instructions, for when its menus change
 const OVERLEAF_DOWNLOAD_HELP_URL =
@@ -27,54 +29,37 @@ type ImportFromOverleafModalProps = {
   openProject: (projectId: string) => void
 }
 
-// Explains how to download a project from overleaf.com as a .zip file, then
-// hands over to the Upload Zipped Project dialog. When the file is a download
-// of several projects, ExistingProjectsModal asks about those the user already
-// has, and ImportProjectsModal imports the rest. Nothing is fetched from
-// Overleaf: the user downloads the file and uploads it here.
+// Shows the download steps next to the upload box. A download of several
+// projects goes through the existing-project review before the batch import.
 function ImportFromOverleafModal({
   onHide,
   openProject,
 }: ImportFromOverleafModalProps) {
   const { t } = useTranslation()
   const themed = useFeatureFlag('themed-modals')
-  const [showUpload, setShowUpload] = useState(false)
+  const maxSize = maxUploadSizeInMB(getMeta('ol-ExposedSettings').maxUploadSize)
   const [download, setDownload] = useState<{
     file: Blob
     zips: ProjectZip[]
   } | null>(null)
-  const [chosenZips, setChosenZips] = useState<ProjectZip[] | null>(null)
-  const maxSize = maxUploadSizeInMB(getMeta('ol-ExposedSettings').maxUploadSize)
+  const [selection, setSelection] = useState<ImportSelection | null>(null)
 
-  if (download && chosenZips) {
+  if (download && selection) {
     return (
       <ImportProjectsModal
         file={download.file}
-        zips={chosenZips}
+        {...selection}
         onHide={onHide}
       />
     )
   }
-
   if (download) {
     return (
       <ExistingProjectsModal
         zips={download.zips}
         onHide={onHide}
-        onChoose={setChosenZips}
+        onChoose={setSelection}
       />
-    )
-  }
-
-  if (showUpload) {
-    return (
-      <Suspense fallback={<FullSizeLoadingSpinner delay={500} />}>
-        <UploadProjectModal
-          onHide={onHide}
-          openProject={openProject}
-          onProjectZips={(file, zips) => setDownload({ file, zips })}
-        />
-      </Suspense>
     )
   }
 
@@ -84,6 +69,8 @@ function ImportFromOverleafModal({
       animation
       onHide={onHide}
       id="import-from-overleaf-modal"
+      size="lg"
+      backdrop="static"
       themed={themed}
     >
       <OLModalHeader>
@@ -91,51 +78,61 @@ function ImportFromOverleafModal({
       </OLModalHeader>
       <OLModalBody>
         <p>{t('import_from_overleaf_intro')}</p>
-        <ol>
-          <li>{t('import_from_overleaf_step_open')}</li>
-          <li>
-            <Trans
-              i18nKey="import_from_overleaf_step_download"
-              components={[<strong />]} // eslint-disable-line react/jsx-key
-            />
-          </li>
-          <li>
-            <Trans
-              i18nKey="import_from_overleaf_step_upload"
-              components={[<strong />]} // eslint-disable-line react/jsx-key
-            />
-          </li>
-        </ol>
-        {maxSize ? (
-          <p>{t('import_from_overleaf_size_limit', { size: maxSize })}</p>
-        ) : null}
-        <p>
-          <Trans
-            i18nKey="import_from_overleaf_projects_page"
-            components={[<strong />]} // eslint-disable-line react/jsx-key
-          />
-        </p>
-        <p>{t('import_from_overleaf_files_only')}</p>
-        <p className="mb-0">
-          <Trans
-            i18nKey="import_from_overleaf_help"
-            components={[
-              // eslint-disable-next-line jsx-a11y/anchor-has-content, react/jsx-key
-              <a
-                href={OVERLEAF_DOWNLOAD_HELP_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-              />,
-            ]}
-          />
+        <div className="import-from-overleaf">
+          <div>
+            <h3 className="import-from-overleaf-heading">
+              {t('import_from_overleaf_one_project')}
+            </h3>
+            <p>
+              <Trans
+                i18nKey="import_from_overleaf_step_download"
+                components={[<strong />]} // eslint-disable-line react/jsx-key
+              />
+            </p>
+            <h3 className="import-from-overleaf-heading">
+              {t('import_from_overleaf_several_projects')}
+            </h3>
+            <p>
+              <Trans
+                i18nKey="import_from_overleaf_projects_page"
+                components={[<strong />]} // eslint-disable-line react/jsx-key
+              />
+            </p>
+            <p className="small mb-0">
+              <Trans
+                i18nKey="import_from_overleaf_help"
+                components={[
+                  // eslint-disable-next-line jsx-a11y/anchor-has-content, react/jsx-key
+                  <a
+                    href={OVERLEAF_DOWNLOAD_HELP_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  />,
+                ]}
+              />
+            </p>
+          </div>
+          <div>
+            <Suspense fallback={<FullSizeLoadingSpinner delay={500} />}>
+              <UploadProjectForm
+                openProject={openProject}
+                onProjectZips={(file, zips) => setDownload({ file, zips })}
+              />
+            </Suspense>
+          </div>
+        </div>
+        <p className="small mt-3 mb-0">
+          {maxSize ? (
+            <span>
+              {t('import_from_overleaf_size_limit', { size: maxSize })}{' '}
+            </span>
+          ) : null}
+          <span>{t('import_from_overleaf_files_only')}</span>
         </p>
       </OLModalBody>
       <OLModalFooter>
         <OLButton variant="secondary" onClick={onHide}>
           {t('cancel')}
-        </OLButton>
-        <OLButton variant="primary" onClick={() => setShowUpload(true)}>
-          {t('upload_zip_file')}
         </OLButton>
       </OLModalFooter>
     </OLModal>

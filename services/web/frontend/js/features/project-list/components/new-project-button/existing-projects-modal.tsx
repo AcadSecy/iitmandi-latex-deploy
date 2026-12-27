@@ -18,11 +18,16 @@ import { GetProjectsResponseBody } from '../../../../../../types/project/dashboa
 import { getProjects } from '../../util/api'
 import { findExistingProjects, ProjectZip } from '../../util/project-zips'
 
+export type ImportSelection = {
+  zips: ProjectZip[]
+  copyZips?: ReadonlySet<ProjectZip>
+}
+
 type ExistingProjectsModalProps = {
   zips: ProjectZip[]
   onHide: () => void
   // Called with the projects to import. Must be stable.
-  onChoose: (zips: ProjectZip[]) => void
+  onChoose: (selection: ImportSelection) => void
 }
 
 // Lists the projects of a download that the user already has here, by name, and
@@ -61,7 +66,7 @@ function ExistingProjectsModal({
   const noneExist = existing?.every(project => !project)
 
   useEffect(() => {
-    if (noneExist) onChoose(zips)
+    if (noneExist) onChoose({ zips })
   }, [noneExist, onChoose, zips])
 
   if ((!isError && !retrying && !existing) || noneExist) {
@@ -167,7 +172,7 @@ function ExistingProjectsModal({
           <OLButton
             variant="primary"
             disabled={chosen.length === 0}
-            onClick={() => onChoose(chosen)}
+            onClick={() => onChoose({ zips: chosen, copyZips: again })}
           >
             {t('import')}
           </OLButton>

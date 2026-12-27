@@ -8,8 +8,11 @@ import {
   OLModalTitle,
 } from '@/shared/components/ol/ol-modal'
 import OLButton from '@/shared/components/ol/ol-button'
+import OLSpinner from '@/shared/components/ol/ol-spinner'
+import MaterialIcon from '@/shared/components/material-icon'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
 import { useLocation } from '@/shared/hooks/use-location'
+import { COMPILER_NAMES } from '@/shared/utils/compiler-names'
 import { maxUploadSizeInMB } from '@/shared/utils/upload-refusal'
 import getMeta from '@/utils/meta'
 import {
@@ -23,18 +26,25 @@ import ImportProjectsShare from './import-projects-share'
 type ImportProjectsModalProps = {
   file: Blob
   zips: ProjectZip[]
+  copyZips?: ReadonlySet<ProjectZip>
   onHide: () => void
 }
 
 // Creates a project from each .zip in a download of several projects, one
-// after the other, and shows how each one went.
-function ImportProjectsModal({ file, zips, onHide }: ImportProjectsModalProps) {
+// after the other, and shows how each one went in a box of its own.
+function ImportProjectsModal({
+  file,
+  zips,
+  copyZips,
+  onHide,
+}: ImportProjectsModalProps) {
   const { t } = useTranslation()
   const themed = useFeatureFlag('themed-modals')
   const location = useLocation()
   const [results, setResults] = useState<ImportResult[]>(() =>
     zips.map(() => ({ status: 'waiting' }))
   )
+
   const [sendingInvites, setSendingInvites] = useState(false)
 
   useEffect(() => {
@@ -46,10 +56,11 @@ function ImportProjectsModal({ file, zips, onHide }: ImportProjectsModalProps) {
         setResults(current =>
           current.map((previous, i) => (i === index ? result : previous))
         ),
-      controller.signal
+      controller.signal,
+      copyZips
     )
     return () => controller.abort()
-  }, [file, zips])
+  }, [file, zips, copyZips])
 
   const createdProjects = useMemo(
     () =>
@@ -62,13 +73,22 @@ function ImportProjectsModal({ file, zips, onHide }: ImportProjectsModalProps) {
   )
   const createdCount = createdProjects.length
   const finished = results.every(
-    result => result.status === 'created' || result.status === 'failed'
+    result => 'projectId' in result || result.status === 'failed'
+  )
+  const settledCount = results.filter(
+    result =>
+      result.status === 'unchanged' ||
+      result.status === 'failed' ||
+      (result.status === 'created' && typeof result.check === 'object')
+  ).length
+  const checking = results.some(
+    result =>
+      result.status === 'created' &&
+      (!result.check || result.check === 'running')
   )
 
   const handleHide = () => {
-    if (sendingInvites) {
-      return
-    }
+    if (sendingInvites) return
     // The project list is loaded with the page. A project whose upload is
     // cancelled may still be created.
     if (
@@ -110,18 +130,55 @@ function ImportProjectsModal({ file, zips, onHide }: ImportProjectsModalProps) {
         return t('import_projects_rate_limited')
       case 'created':
         return t('created')
+      case 'unchanged':
+        return t('import_from_overleaf_unchanged')
       case 'failed':
         return result.message ?? failureText(result.failure)
     }
+  }
+
+  const checkTexts = (result: ImportResult) => {
+    if (result.status !== 'created') return []
+    const { mainFile, check } = result
+    const texts = []
+    if (mainFile) {
+      texts.push(t('import_from_overleaf_main_file', { file: mainFile }))
+    }
+    if (check === 'running') texts.push(t('import_from_overleaf_compiling'))
+    if (!check || check === 'running') return texts
+    if (check.compile === 'unknown') {
+      return [...texts, t('import_from_overleaf_compile_unknown')]
+    }
+    const compiler = check.compiler ?? result.compiler
+    if (compiler) {
+      texts.push(
+        t('import_from_overleaf_compiler', {
+          compiler: COMPILER_NAMES[compiler] ?? compiler,
+        })
+      )
+    }
+    texts.push(
+      check.compile === 'success'
+        ? t('import_from_overleaf_compile_success')
+        : t('import_from_overleaf_compile_failure')
+    )
+    if (check.missingFonts.length > 0) {
+      texts.push(
+        t('import_from_overleaf_missing_fonts', {
+          fonts: check.missingFonts.join(', '),
+        })
+      )
+    }
+    return texts
   }
 
   return (
     <OLModal
       show
       animation
-      size={finished && createdCount > 0 ? 'lg' : undefined}
       onHide={handleHide}
       id="import-projects-modal"
+      size="lg"
       backdrop="static"
       keyboard={finished && !sendingInvites}
       themed={themed}
@@ -137,30 +194,48 @@ function ImportProjectsModal({ file, zips, onHide }: ImportProjectsModalProps) {
           })}
         </p>
         {finished ? null : <p>{t('import_projects_keep_open')}</p>}
-        <ul className="mb-0" aria-live="polite">
+        {finished && checking ? (
+          <p>{t('import_from_overleaf_checking')}</p>
+        ) : null}
+        <progress
+          className="import-projects-progress"
+          value={settledCount}
+          max={results.length}
+          aria-label={t('import_projects_title')}
+        />
+        <ul className="import-projects-list" role="list" aria-live="polite">
           {results.map((result, index) => (
             // Two projects can have the same name
-            <li key={index} className="text-break" aria-atomic="true">
-              {result.status === 'created' ? (
-                <a
-                  href={`/project/${result.projectId}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  translate="no"
+            <li
+              key={index}
+              aria-atomic="true"
+              className={`import-projects-item text-break${result.status === 'waiting' ? ' import-projects-item-waiting' : ''}`}
+            >
+              <ResultIcon result={result} />
+              <div className="import-projects-item-text">
+                {'projectId' in result ? (
+                  <a
+                    href={`/project/${result.projectId}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    translate="no"
+                  >
+                    {zips[index].name}
+                  </a>
+                ) : (
+                  <strong translate="no">{zips[index].name}</strong>
+                )}
+                <div
+                  className={
+                    result.status === 'failed' ? 'text-danger' : undefined
+                  }
                 >
-                  {zips[index].name}
-                </a>
-              ) : (
-                <span translate="no">{zips[index].name}</span>
-              )}
-              {': '}
-              <span
-                className={
-                  result.status === 'failed' ? 'text-danger' : undefined
-                }
-              >
-                {resultText(result)}
-              </span>
+                  {resultText(result)}
+                </div>
+                {checkTexts(result).map(text => (
+                  <div key={text}>{text}</div>
+                ))}
+              </div>
             </li>
           ))}
         </ul>
@@ -182,6 +257,27 @@ function ImportProjectsModal({ file, zips, onHide }: ImportProjectsModalProps) {
       </OLModalFooter>
     </OLModal>
   )
+}
+
+function ResultIcon({ result }: { result: ImportResult }) {
+  if (result.status === 'waiting') {
+    return <MaterialIcon type="hourglass_empty" />
+  }
+  if (result.status === 'failed') {
+    return (
+      <MaterialIcon type="error" className="import-projects-icon-problem" />
+    )
+  }
+  if (result.status === 'unchanged') return <MaterialIcon type="info" />
+  if (result.status === 'created' && typeof result.check === 'object') {
+    const { compile, missingFonts } = result.check
+    return compile === 'success' && missingFonts.length === 0 ? (
+      <MaterialIcon type="check_circle" className="import-projects-icon-done" />
+    ) : (
+      <MaterialIcon type="warning" className="import-projects-icon-problem" />
+    )
+  }
+  return <OLSpinner size="sm" />
 }
 
 export default ImportProjectsModal

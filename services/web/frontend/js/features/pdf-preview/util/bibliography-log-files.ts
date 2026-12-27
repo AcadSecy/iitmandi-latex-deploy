@@ -1,4 +1,4 @@
-import { PDFFile } from '@ol-types/compile'
+import { CompileOutputFile } from '@ol-types/compile'
 import {
   isMissingFileInLog,
   unwrapLogLines,
@@ -13,11 +13,11 @@ const BIBLATEX_LOG_REGEX = /(?:^Package:? biblatex\b|\bbiblatex\.sty\b)/m
  * hiding a real bibliography error.
  */
 export function selectActiveBlgFiles(
-  outputFiles: Map<string, PDFFile>,
+  outputFiles: Map<string, CompileOutputFile>,
   mainLog: string | null,
   maxLogSize: number
-): PDFFile[] {
-  const blgEntries: Array<[string, PDFFile]> = []
+): CompileOutputFile[] {
+  const blgEntries: Array<[string, CompileOutputFile]> = []
 
   for (const [filename, file] of outputFiles) {
     if (filename.endsWith('.blg')) {

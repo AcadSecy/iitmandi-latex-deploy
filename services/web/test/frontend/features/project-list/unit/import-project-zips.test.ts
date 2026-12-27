@@ -209,6 +209,10 @@ describe('importProjectZips', function () {
       return realSetTimeout(cb, ms, ...args)
     }) as typeof setTimeout)
 
+    fetchMock.post('/project/hi-id/compile', {
+      status: 'success',
+      outputFiles: [],
+    })
     const controller = new AbortController()
     const addSpy = sinon.spy(controller.signal, 'addEventListener')
     const removeSpy = sinon.spy(controller.signal, 'removeEventListener')
@@ -228,7 +232,13 @@ describe('importProjectZips', function () {
     ])
     expect(events[events.length - 1]).to.deep.equal([
       1,
-      { status: 'created', projectId: 'hi-id' },
+      {
+        status: 'created',
+        projectId: 'hi-id',
+        mainFile: undefined,
+        compiler: undefined,
+        check: { compile: 'success', compiler: undefined, missingFonts: [] },
+      },
     ])
     expect(removeSpy.callCount).to.equal(1)
     expect(addSpy.callCount).to.be.greaterThan(0)
