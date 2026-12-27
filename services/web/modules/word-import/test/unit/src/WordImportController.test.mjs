@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import fs from 'node:fs/promises'
 import http from 'node:http'
 import os from 'node:os'
@@ -73,6 +74,7 @@ describe('WordImportController', function () {
     ctx.cleanFileName = cleanFileName
     ctx.store = new WordImportStore(Path.join(ctx.root, 'imports'))
     const controller = createController(ctx.store)
+    ctx.controller = controller
     const app = express()
     app.use(express.json())
     app.use((req, res, next) => {
@@ -91,8 +93,11 @@ describe('WordImportController', function () {
     app.post('/word-import/:importId/discard', controller.discard)
     app.use((err, req, res, next) => res.status(500).json({ thrown: err.name }))
     ctx.server = http.createServer(app)
-    await new Promise(resolve => ctx.server.listen(0, '127.0.0.1', resolve))
     ctx.post = async (path, body = {}) => {
+      if (!ctx.server.listening) {
+        ctx.server.listen(0, '127.0.0.1')
+        await once(ctx.server, 'listening')
+      }
       const response = await fetch(
         `http://127.0.0.1:${ctx.server.address().port}${path}`,
         {
@@ -122,8 +127,26 @@ describe('WordImportController', function () {
   })
 
   afterEach(async function (ctx) {
-    await new Promise(resolve => ctx.server.close(resolve))
+    if (ctx.server.listening) {
+      await new Promise(resolve => ctx.server.close(resolve))
+    }
     await fs.rm(ctx.root, { recursive: true, force: true })
+  })
+
+  it('removes the upload when reserving a place for it fails', async function (ctx) {
+    const error = Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+    vi.spyOn(ctx.store, 'reserve').mockRejectedValueOnce(error)
+
+    const req = {
+      session: {},
+      file: { path: ctx.upload, originalname: 'upload' },
+    }
+    const caught = await new Promise(resolve =>
+      ctx.controller.convert(req, null, resolve)
+    )
+    expect(caught).to.equal(error)
+    expect(ctx.convertWordFile).not.toHaveBeenCalled()
+    await expect(fs.access(ctx.upload)).to.be.rejectedWith('ENOENT')
   })
 
   it('shows the report and makes no project', async function (ctx) {

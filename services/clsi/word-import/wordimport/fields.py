@@ -100,15 +100,19 @@ def make(reader, field, paragraph):
         return kids
     if kind == 'BIB':
         return kids
-    if kind == 'CITE-CSL':
-        return csl_citation(reader, code, kids)
-    if kind == 'CITE-ENDNOTE':
-        return endnote_citation(reader, field, code, kids)
+    if kind in ('CITE-CSL', 'CITE-ENDNOTE', 'CITE-WORD'):
+        if kind == 'CITE-CSL':
+            citation = csl_citation(reader, code, kids)
+        elif kind == 'CITE-ENDNOTE':
+            citation = endnote_citation(reader, field, code, kids)
+        else:
+            citation = word_citation(reader, words, kids)
+        if citation is kids:
+            report.add('citation-unread')
+        return citation
     if kind == 'CITE-DATA':
         reader.endnote_data = field.get('data')
         return []
-    if kind == 'CITE-WORD':
-        return word_citation(reader, words, kids)
     if kind == 'SYMBOL' and len(words) > 1:
         return symbol(words) or kids
     if kind in ('FORMTEXT', 'FORMDROPDOWN'):

@@ -42,15 +42,17 @@ export function createController(store) {
       return res.status(400).json({ error: 'no-file' })
     }
     const fileName = cleanFileName(req.body?.name || req.file.originalname)
-    const { id, archive } = await store.reserve(userId)
+    let id
     try {
-      const report = await convertWordFile(upload, fileName, archive)
+      const reserved = await store.reserve(userId)
+      id = reserved.id
+      const report = await convertWordFile(upload, fileName, reserved.archive)
       const { engine, counts, items } = report
       await store.save(userId, id, { engine, fileName })
       record(req, 'converted')
       res.json({ import: { id, fileName, engine, counts, items } })
     } catch (err) {
-      await store.remove(userId, id)
+      if (id) await store.remove(userId, id)
       record(req, 'failure')
       if (!(err instanceof WordImportRefusedError)) throw err
       logger.debug({ err, userId }, 'Word file refused')

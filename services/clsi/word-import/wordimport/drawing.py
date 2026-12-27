@@ -353,12 +353,13 @@ class DrawingReader:
         shape = self.shape(item, Transform())
         if shape is None:
             blocks = self.shape_text(item, WPS)
-            return [Box(blocks=blocks, width=width)] if blocks else []
+            return [Box(blocks=blocks, width=width, anchored=anchored)] if blocks else []
         fill = item.find(f'{WPS}spPr/{A}blipFill/{A}blip')
         if fill is not None and fill.get(q('r:embed')) and not has_text(shape):
             return [self.picture(fill.get(q('r:embed')), width, height, alt,
                                  anchored=anchored)]
-        return self.loose(shape, frame, width, lambda: by_itself(shape, width, self.report))
+        return self.loose(
+            shape, frame, width, lambda: by_itself(shape, width, self.report, anchored))
 
     def loose(self, shape, frame, width, alone):
         """A shape that may be a part of a drawing made of loose shapes."""
@@ -448,7 +449,7 @@ class DrawingReader:
         if words is not None and words.get('string'):
             out.append(Box(blocks=[Para(kids=[Text(text=words.get('string'), fmt={'b': True})],
                                         props={'align': 'center'}, base={})],
-                           width=width))
+                           width=width, anchored=loose))
             return
         if name == 'group':
             shapes = []
@@ -472,7 +473,7 @@ class DrawingReader:
             place = shape.x, shape.y, vml_paper(looks)
 
         def alone():
-            return by_itself(shape, shape.w, self.report)
+            return by_itself(shape, shape.w, self.report, loose)
         if place is None:
             out.extend(alone())
         else:
