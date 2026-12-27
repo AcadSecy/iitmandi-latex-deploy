@@ -626,6 +626,9 @@ and login audit logs (`lastLoginIp`) distinguish users.
 
 ## Upload limits
 
+To change one person's storage limit, open Admin › Manage Users › Update. Leave the field blank for the site default, or enter 0 for no limit.
+On the server, `node modules/storage-quota/scripts/set-storage-quota.mjs --email=EMAIL` shows the limit. Add `--mb=2000`, `--unlimited` or `--default` to change it.
+
 `https://latex.iitmandi.ac.in` goes through the Institute's Apache proxy. It
 answers exactly as ModSecurity does with its recommended settings. Single HTTP
 requests are still capped at 13,107,200 bytes (12.5 MiB) by the proxy, so
@@ -933,13 +936,16 @@ app's nginx. After the change both come from nginx.
 
 ## Real-time transport
 
-The Institute proxy answers 403 (`Apache`) to `POST /socket.io/1/xhr-polling/...`
-while allowing `GET /socket.io/1/` handshakes and WebSocket upgrades.
-`services/real-time` and the editor's connection manager therefore offer and
-use `websocket` only (without falling back to `xhr-polling` after repeated
-WebSocket failures, which previously left the editor stuck on a blocked
-transport), and `operations/smoke-check.py`'s test-account editor row
-connects over WebSocket.
+The editor uses WebSocket. On a network that blocks it, the editor changes to
+`xhr-polling` after two failures in a row, or once WebSocket has not answered
+for 10 seconds, and tries WebSocket again on a later connection.
+
+The Institute proxy answers 403 (`Apache`) to the `text/plain` bodies that
+socket.io posts to `/socket.io/1/xhr-polling/...`. The editor therefore sends
+them as base64 in JSON, or as a file when they are larger than 120 KiB, and
+`services/real-time` takes them out again and answers with
+`application/octet-stream`. `operations/smoke-check.py`'s test-account editor
+row connects over WebSocket.
 
 ## Rollback limits
 

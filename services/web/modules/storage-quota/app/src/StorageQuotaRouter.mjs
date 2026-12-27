@@ -80,5 +80,15 @@ export default {
       AuthenticationController.requireLogin(),
       StorageQuotaController.getUserProjectSizes
     )
+    webRouter.get(
+      '/admin/user/:userId/storage',
+      AuthorizationMiddleware.ensureUserIsSiteAdmin,
+      StorageQuotaController.getAdminStorage
+    )
+    webRouter.post(
+      '/admin/user/:userId/storage',
+      AuthorizationMiddleware.ensureUserIsSiteAdmin,
+      StorageQuotaController.setAdminStorage
+    )
   },
 }

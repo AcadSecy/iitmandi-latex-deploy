@@ -1,6 +1,9 @@
 import { expect } from 'chai'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactElement } from 'react'
+import fetchMock from 'fetch-mock'
+import sinon from 'sinon'
+import getMeta, { type PartialMeta } from '@/utils/meta'
 import {
   UsersPageProvider,
   useUsersPageContext,
@@ -10,6 +13,7 @@ import { UserCheckbox } from '../../frontend/js/user-list/components/table/user-
 import UsersSortByDropdown from '../../frontend/js/user-list/components/dropdown/sort-by-dropdown'
 import UserListTable from '../../frontend/js/user-list/components/table/user-list-table'
 import SendRegEmailModal from '../../frontend/js/user-list/components/modals/send-reg-email-modal'
+import UpdateUserModal from '../../frontend/js/user-list/components/modals/update-user-modal'
 
 const person = (email: string, more = {}): any => ({
   id: email,
@@ -22,6 +26,125 @@ const person = (email: string, more = {}): any => ({
   inactive: false,
   signUpDate: '2026-01-01T00:00:00.000Z',
   ...more,
+})
+
+describe('admin storage limit field', function () {
+  const user = person('second@example.org', { id: 'user-1' })
+  const path = '/admin/user/user-1/storage'
+  let originalSettings: PartialMeta['ol-ExposedSettings']
+
+  beforeEach(function () {
+    originalSettings = getMeta('ol-ExposedSettings')
+    window.metaAttributesCache.set('ol-ExposedSettings', {
+      ...originalSettings,
+      storageQuotaEnabled: true,
+    })
+  })
+
+  afterEach(function () {
+    window.metaAttributesCache.set('ol-ExposedSettings', originalSettings)
+    fetchMock.removeRoutes().clearHistory()
+  })
+
+  function openModal() {
+    const actionHandler = sinon.stub().resolves()
+    const handleCloseModal = sinon.stub()
+    render(
+      <UpdateUserModal
+        user={user}
+        actionHandler={actionHandler}
+        showModal
+        handleCloseModal={handleCloseModal}
+      />
+    )
+    return { actionHandler, handleCloseModal }
+  }
+
+  function respondWithQuota(
+    quotaMB: number | null,
+    maxMB: number | null = null
+  ) {
+    fetchMock.get(path, {
+      enabled: true,
+      quotaMB,
+      defaultMB: 500,
+      maxMB,
+      usedBytes: 6 * 1024 * 1024,
+    })
+  }
+
+  for (const [quotaMB, value] of [
+    [null, ''],
+    [0, '0'],
+    [75, '75'],
+  ] as const) {
+    it(`shows quota ${quotaMB} and current use`, async function () {
+      respondWithQuota(quotaMB)
+      openModal()
+      const field = await screen.findByRole<HTMLInputElement>('textbox', {
+        name: 'Storage limit (MB)',
+      })
+      expect(field.value).to.equal(value)
+      expect(field.placeholder).to.equal('500')
+      screen.getByText(/6\.0 MB used/)
+      expect(screen.queryByText(/while the server has room/)).to.equal(null)
+    })
+  }
+
+  it('says how far everybody may go while the server has room', async function () {
+    respondWithQuota(null, 800)
+    openModal()
+    await screen.findByText(/Everybody can use up to 800 MB/)
+  })
+
+  it('keeps an invalid limit in the modal and shows the server message', async function () {
+    respondWithQuota(75)
+    fetchMock.post(path, {
+      status: 422,
+      body: { message: 'Enter a whole number of MB.' },
+    })
+    const { actionHandler } = openModal()
+    const field = await screen.findByRole<HTMLInputElement>('textbox', {
+      name: 'Storage limit (MB)',
+    })
+    fireEvent.change(field, { target: { value: '1.5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    await screen.findByText('Enter a whole number of MB.')
+    expect(field.value).to.equal('1.5')
+    expect(actionHandler.called).to.equal(false)
+  })
+
+  it('clears the storage limit without updating the profile', async function () {
+    respondWithQuota(75)
+    fetchMock.post(path, { quotaMB: null }, { body: { quotaMB: '' } })
+    const { actionHandler, handleCloseModal } = openModal()
+    const field = await screen.findByRole('textbox', {
+      name: 'Storage limit (MB)',
+    })
+    fireEvent.change(field, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    await waitFor(() => expect(handleCloseModal.calledOnce).to.equal(true))
+    expect(actionHandler.called).to.equal(false)
+    expect(fetchMock.callHistory.calls(path)).to.have.lengthOf(2)
+  })
+
+  it('still saves profile edits when quotas are off', async function () {
+    window.metaAttributesCache.set('ol-ExposedSettings', {
+      ...originalSettings,
+      storageQuotaEnabled: false,
+    })
+    const { actionHandler } = openModal()
+    expect(screen.queryByLabelText('Storage limit (MB)')).to.equal(null)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Email address' }), {
+      target: { value: 'changed@example.org' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    await waitFor(() => expect(actionHandler.calledOnce).to.equal(true))
+    expect(actionHandler.firstCall.args[1].userData.email).to.equal(
+      'changed@example.org'
+    )
+    expect(fetchMock.callHistory.calls()).to.have.lengthOf(0)
+  })
 })
 
 describe('admin people page', function () {
