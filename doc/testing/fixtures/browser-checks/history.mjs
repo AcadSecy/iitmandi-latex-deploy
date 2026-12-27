@@ -15,6 +15,7 @@ import {
   run,
   shot,
   step,
+  until,
 } from './lib.mjs'
 import { live } from './write-requests.mjs'
 
@@ -201,16 +202,16 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
     await page.getByRole('button', { name: 'Restore this version' }).click()
     await confirm('history 5 restore file')
     const now = await files()
-    const restored = await page
-      .waitForFunction(
-        t =>
-          document
-            .querySelector('.cm-content')
-            ?.cmView?.view?.state.doc.toString()
-            .includes(t),
-        FIRST,
-        { timeout: 10000 }
-      )
+    const restored = await until(
+      page,
+      t =>
+        document
+          .querySelector('.cm-content')
+          ?.cmView?.view?.state.doc.toString()
+          .includes(t),
+      FIRST,
+      10000
+    )
       .then(() => true)
       .catch(() => false)
     await shot(page, 'history 6 file restored')
@@ -277,7 +278,8 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
 
   await open(page, id)
   await page.getByRole('treeitem', { name: 'main.tex' }).first().click()
-  await page.waitForFunction(
+  await until(
+    page,
     t =>
       document
         .querySelector('.cm-content')

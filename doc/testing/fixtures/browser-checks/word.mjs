@@ -57,7 +57,7 @@ await run(
         .first()
         .click()
       await page
-        .getByRole('menuitem', { name: 'Word document', exact: true })
+        .getByRole('menuitem', { name: 'Import Word document', exact: true })
         .click()
       await page.locator('.modal input[type=file]').setInputFiles(fixture(file))
       await page.getByRole('button', { name: 'Convert', exact: true }).click()

@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { base, check, removeLater, run, shot, step } from './lib.mjs'
+import { base, check, removeLater, run, shot, step, until } from './lib.mjs'
 
 const MAIN_LINES = 15000
 const BIB_ENTRIES = 2000
@@ -188,7 +188,8 @@ const reportMetric = (mode, label, valueMs, limit, extra = '') => {
 }
 
 async function waitUntilTypeable(page, isVisual) {
-  await page.waitForFunction(
+  await until(
+    page,
     expectParsed => {
       const content = document.querySelector('.cm-content')
       if (!content || content.getAttribute('contenteditable') !== 'true') {
@@ -203,7 +204,7 @@ async function waitUntilTypeable(page, isVisual) {
       return true
     },
     isVisual,
-    { timeout: 60000 }
+    60000
   )
 }
 
@@ -354,7 +355,8 @@ async function measureFileSearch(page) {
   await input.waitFor({ timeout: 10000 })
   const start = Date.now()
   await input.fill(MAIN_NEEDLE)
-  await page.waitForFunction(
+  await until(
+    page,
     needle => {
       const pos = document.querySelector('.ol-cm-search-form-position')
       const { view } = document.querySelector('.cm-content').cmView
@@ -365,7 +367,7 @@ async function measureFileSearch(page) {
       )
     },
     MAIN_NEEDLE,
-    { timeout: 15000 }
+    15000
   )
   const ms = Date.now() - start
   await page.keyboard.press('Escape')
@@ -379,13 +381,14 @@ async function measureProjectSearch(page) {
   await input.fill(SMALL_NEEDLE)
   const start = Date.now()
   await page.locator('#full-project-search button[type="submit"]').click()
-  await page.waitForFunction(
+  await until(
+    page,
     () => {
       const matches = document.querySelector('.matched-files')
       return matches?.textContent?.includes('note-150.tex') ?? false
     },
     null,
-    { timeout: 45000 }
+    45000
   )
   return Date.now() - start
 }
