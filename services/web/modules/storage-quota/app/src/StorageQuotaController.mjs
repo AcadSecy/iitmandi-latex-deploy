@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import logger from '@overleaf/logger'
 import { expressify } from '@overleaf/promise-utils'
+import Settings from '@overleaf/settings'
+import { ObjectId } from 'mongodb'
 import SessionManager from '../../../../app/src/Features/Authentication/SessionManager.mjs'
 import DocumentUpdaterHandler from '../../../../app/src/Features/DocumentUpdater/DocumentUpdaterHandler.mjs'
 import ProjectGetter from '../../../../app/src/Features/Project/ProjectGetter.mjs'
+import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
 import {
   UPLOAD_CHUNK_FINALIZE_HEADER,
   UPLOAD_ENCODING_BASE64,
@@ -286,6 +289,56 @@ async function getUserProjectSizes(req, res) {
   res.json({ projects })
 }
 
+async function getAdminStorage(req, res) {
+  if (!StorageQuota.enabled()) return res.json({ enabled: false })
+  const { userId } = req.params
+  if (
+    !ObjectId.isValid(userId) ||
+    !(await UserGetter.promises.getUser(userId, { _id: 1 }))
+  ) {
+    return res.sendStatus(404)
+  }
+  const [quotaMB, usedBytes] = await Promise.all([
+    StorageQuota.getQuotaOverrideMB(userId),
+    StorageQuota.getUsage(userId, { fresh: true }),
+  ])
+  res.json({
+    enabled: true,
+    quotaMB,
+    defaultMB: Settings.storageQuota.defaultMB,
+    // How far everybody may go while the server has room
+    maxMB: StorageQuota.flexible() ? Settings.storageQuota.maxMB : null,
+    usedBytes,
+  })
+}
+
+async function setAdminStorage(req, res) {
+  if (!StorageQuota.enabled()) return res.sendStatus(404)
+  const input = req.body?.quotaMB
+  const value = typeof input === 'string' ? input.trim() : undefined
+  const quotaMB = value === '' ? null : Number(value)
+  if (
+    quotaMB !== null &&
+    (!/^\d+$/.test(value) || !Number.isSafeInteger(quotaMB))
+  ) {
+    return res.status(422).json({
+      message: req.i18n.translate('storage_limit_invalid'),
+    })
+  }
+
+  const { userId } = req.params
+  if (
+    !ObjectId.isValid(userId) ||
+    !(await UserGetter.promises.getUser(userId, { _id: 1 }))
+  ) {
+    return res.sendStatus(404)
+  }
+  await StorageQuota.setQuotaMB(userId, quotaMB)
+  const actorUserId = SessionManager.getLoggedInUserId(req.session)
+  logger.info({ actorUserId, userId, quotaMB }, 'updated user storage quota')
+  res.json({ quotaMB })
+}
+
 export default {
   isEnabled: () => StorageQuota.enabled(),
   reserveUsage,
@@ -297,4 +350,6 @@ export default {
   checkLinkedFile: expressify(checkLinkedFile),
   getUserStorage: expressify(getUserStorage),
   getUserProjectSizes: expressify(getUserProjectSizes),
+  getAdminStorage: expressify(getAdminStorage),
+  setAdminStorage: expressify(setAdminStorage),
 }

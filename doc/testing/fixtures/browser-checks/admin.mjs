@@ -1,8 +1,8 @@
 // Checks the pages and actions for portal administrators: the Admin menu and
 // every page behind it in light and dark at 1280 and 390 pixels, the user list,
-// the project list, the statistics pages, system messages, suspending and
-// resuming an account, access refusals for an ordinary account, and publishing
-// then deleting a template.
+// storage limits, the project list, the statistics pages, system messages,
+// suspending and resuming an account, access refusals for an ordinary account,
+// and publishing then deleting a template.
 // usage: CHECK_PASSWORD=... CHECK_ADMIN=... CHECK_SECOND=... node admin.mjs <base> <outdir>
 import {
   api,
@@ -396,7 +396,7 @@ await run(
       //   services/web/modules/admin-tools/frontend/js/user-list/components/table/cells/action-buttons/update-user-button.tsx
       //   services/web/modules/admin-tools/frontend/js/user-list/components/modals/update-user-modal.tsx
       //   services/web/modules/admin-tools/app/src/UserListController.mjs
-      //   services/web/modules/storage-quota/scripts/set-storage-quota.mjs
+      //   services/web/modules/storage-quota/app/src/StorageQuotaRouter.mjs
       //   services/web/locales/en.json
       await step(admin.page, 'user list', async () => {
         await admin.page.goto(`${base}/admin/user`)
@@ -491,6 +491,112 @@ await run(
           .getByRole('button', { name: 'Close', exact: true })
           .click()
         await infoModal.waitFor({ state: 'detached' })
+
+        await step(admin.page, 'user storage limit', async () => {
+          if (!secondUserId) throw new Error('Could not find the account ID')
+          const before = await api(second, 'GET', '/user/storage')
+          if (before.status !== 200) {
+            throw new Error(`Storage status ${before.status}`)
+          }
+          await secondRow
+            .getByRole('button', { name: 'Update', exact: true })
+            .click()
+          const modal = admin.page.locator('#action-user-modal')
+          await modal.waitFor()
+          const field = modal.getByLabel('Storage limit (MB)', { exact: true })
+          if (before.body.enabled === false) {
+            check(
+              'storage field is hidden when quotas are off',
+              (await field.count()) === 0
+            )
+            await modal
+              .getByRole('button', { name: 'Cancel', exact: true })
+              .click()
+            await modal.waitFor({ state: 'detached' })
+            return
+          }
+
+          const storagePath = `/admin/user/${secondUserId}/storage`
+          const saved = await api(admin, 'GET', storagePath)
+          if (saved.status !== 200 || !saved.body?.enabled) {
+            throw new Error(`Could not read the saved limit (${saved.status})`)
+          }
+          const original = String(saved.body.quotaMB ?? '')
+          check(
+            'the modal shows the saved limit',
+            (await field.inputValue()) === original
+          )
+          await shot(admin.page, 'admin user storage limit')
+          const MB = 1024 * 1024
+          const limit = before.body.quotaBytes === 2 * MB ? 3 : 2
+          try {
+            await field.fill(String(limit))
+            await modal
+              .getByRole('button', { name: 'Confirm', exact: true })
+              .click()
+            await modal.waitFor({ state: 'detached' })
+            const changed = await api(second, 'GET', '/user/storage')
+            check(
+              'the account sees the new storage limit',
+              changed.status === 200 && changed.body?.quotaBytes === limit * MB
+            )
+            // Probe only if the file fit before the change.
+            if (
+              changed.body?.limitBytes === limit * MB &&
+              (before.body.limitBytes === null ||
+                before.body.usedBytes + 4 * MB <= before.body.limitBytes)
+            ) {
+              const name = 'quota-check.bin'
+              const type = 'application/octet-stream'
+              const upload = await second.context.request.post(
+                `${base}/project/${secondProjectId}/upload`,
+                {
+                  headers: { 'x-csrf-token': second.csrf },
+                  multipart: {
+                    name,
+                    type,
+                    qqfile: {
+                      name,
+                      mimeType: type,
+                      buffer: Buffer.alloc(4 * MB),
+                    },
+                  },
+                }
+              )
+              check(
+                'the next upload is refused at the new limit',
+                upload.status() === 422 &&
+                  (await upload.json()).error === 'storage-quota-exceeded'
+              )
+            }
+
+            // Above the site's own maximum, and without a limit
+            for (const [quotaMB, limitBytes] of [
+              ['5000', 5000 * MB],
+              ['0', null],
+            ]) {
+              await api(admin, 'POST', storagePath, { quotaMB })
+              const { body } = await api(second, 'GET', '/user/storage')
+              check(
+                `the account can use ${quotaMB === '0' ? 'any amount' : `${quotaMB} MB`}`,
+                body?.limitBytes === limitBytes,
+                body?.limitBytes
+              )
+            }
+          } finally {
+            const restored = await api(admin, 'POST', storagePath, {
+              quotaMB: original,
+            })
+            const after = await api(second, 'GET', '/user/storage')
+            check(
+              'the original storage limit is restored',
+              restored.status === 200 &&
+                restored.body?.quotaMB === saved.body.quotaMB &&
+                after.status === 200 &&
+                after.body?.quotaBytes === before.body.quotaBytes
+            )
+          }
+        })
 
         // Open the user's projects via keyboard Enter on the Name link.
         const userLink = secondRow.locator('td.dash-cell-name [role="link"]')
@@ -923,6 +1029,17 @@ await run(
               url: `/admin/user/${DUMMY_ID}/update`,
               accept: 'application/json',
               data: { suspended: true },
+            },
+            {
+              method: 'GET',
+              url: `/admin/user/${DUMMY_ID}/storage`,
+              accept: 'application/json',
+            },
+            {
+              method: 'POST',
+              url: `/admin/user/${DUMMY_ID}/storage`,
+              accept: 'application/json',
+              data: { quotaMB: '2' },
             },
             {
               method: 'DELETE',

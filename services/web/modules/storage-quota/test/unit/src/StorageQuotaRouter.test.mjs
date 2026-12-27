@@ -15,6 +15,9 @@ describe('StorageQuotaRouter', function () {
     ctx.checkFileUploadCalled = false
     ctx.fallbackCloneHit = false
     ctx.fallbackNewUploadHit = false
+    ctx.ensureUserIsSiteAdmin = sinon.stub()
+    ctx.getAdminStorage = sinon.stub()
+    ctx.setAdminStorage = sinon.stub()
 
     vi.doMock('@overleaf/settings', () => ({ default: ctx.Settings }))
 
@@ -47,6 +50,7 @@ describe('StorageQuotaRouter', function () {
             ctx.canReadCalled = true
             next()
           },
+          ensureUserIsSiteAdmin: ctx.ensureUserIsSiteAdmin,
         },
       })
     )
@@ -68,11 +72,15 @@ describe('StorageQuotaRouter', function () {
         checkClone: (req, res, next) => next(),
         getUserStorage: sinon.stub(),
         getUserProjectSizes: sinon.stub(),
+        getAdminStorage: ctx.getAdminStorage,
+        setAdminStorage: ctx.setAdminStorage,
       },
     }))
 
     const router = (await import(routerPath)).default
     const app = express()
+    ctx.getRoute = sinon.spy(app, 'get')
+    ctx.postRoute = sinon.spy(app, 'post')
     router.apply(app)
     app.post('/Project/:Project_id/upload', (req, res) => {
       res.json({ route: 'file-upload' })
@@ -92,8 +100,12 @@ describe('StorageQuotaRouter', function () {
       res.json({ route: 'new-upload' })
     })
 
-    ctx.server = http.createServer(app)
-    await new Promise(resolve => ctx.server.listen(0, '127.0.0.1', resolve))
+    ctx.startServer = async () => {
+      ctx.server = http.createServer(app)
+      await new Promise((resolve, reject) => {
+        ctx.server.once('error', reject).listen(0, '127.0.0.1', resolve)
+      })
+    }
     ctx.post = async pathname => {
       const response = await fetch(
         `http://127.0.0.1:${ctx.server.address().port}${pathname}`,
@@ -103,7 +115,24 @@ describe('StorageQuotaRouter', function () {
     }
   })
 
+  it('runs the site admin check before reading or changing a storage quota', function (ctx) {
+    const path = '/admin/user/:userId/storage'
+    sinon.assert.calledWithExactly(
+      ctx.getRoute,
+      path,
+      ctx.ensureUserIsSiteAdmin,
+      ctx.getAdminStorage
+    )
+    sinon.assert.calledWithExactly(
+      ctx.postRoute,
+      path,
+      ctx.ensureUserIsSiteAdmin,
+      ctx.setAdminStorage
+    )
+  })
+
   it('hands logged-out clone requests to the existing route instead of blocking with login', async function (ctx) {
+    await ctx.startServer()
     try {
       ctx.loggedIn = false
       const result = await ctx.post('/Project/507f191e810c19729de860ea/clone')
@@ -119,6 +148,7 @@ describe('StorageQuotaRouter', function () {
   })
 
   it('skips the project file upload check for /project/NEW/upload regardless of case', async function (ctx) {
+    await ctx.startServer()
     try {
       ctx.loggedIn = true
       const result = await ctx.post('/project/NEW/upload')
@@ -133,6 +163,7 @@ describe('StorageQuotaRouter', function () {
   })
 
   it('checks quota for anonymous uploads when allowAnonymousReadAndWriteSharing is enabled', async function (ctx) {
+    await ctx.startServer()
     try {
       ctx.loggedIn = false
       ctx.Settings.allowAnonymousReadAndWriteSharing = true
@@ -149,6 +180,7 @@ describe('StorageQuotaRouter', function () {
   })
 
   it('lets linked file refresh reach LinkedFilesHandler instead of pre-blocking at quota', async function (ctx) {
+    await ctx.startServer()
     try {
       ctx.loggedIn = true
       const result = await ctx.post(

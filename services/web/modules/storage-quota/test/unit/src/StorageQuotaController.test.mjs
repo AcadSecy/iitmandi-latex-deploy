@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as path from 'node:path'
 import sinon from 'sinon'
+import logger from '@overleaf/logger'
+import { RequestLogger } from '@overleaf/metrics/http.js'
 import MockRequest from '../../../../../test/unit/src/helpers/MockRequest.mjs'
 import MockResponse from '../../../../../test/unit/src/helpers/MockResponse.mjs'
 
@@ -10,11 +12,13 @@ const modulePath = path.join(
 )
 
 const MB = 1024 * 1024
+const TARGET_USER_ID = '507f191e810c19729de860ea'
 
 describe('StorageQuotaController', function () {
   beforeEach(async function (ctx) {
     ctx.StorageQuota = {
       enabled: sinon.stub().returns(true),
+      flexible: sinon.stub().returns(false),
       getStatus: sinon.stub().resolves({
         usedBytes: 100 * MB,
         quotaBytes: 500 * MB,
@@ -26,7 +30,17 @@ describe('StorageQuotaController', function () {
       settleUsage: sinon.stub().resolves(),
       renewUsage: sinon.stub().resolves(),
       getProjectBytes: sinon.stub().resolves(10 * MB),
+      getQuotaOverrideMB: sinon.stub().resolves(null),
+      getUsage: sinon.stub().resolves(100 * MB),
+      setQuotaMB: sinon.stub().resolves(),
     }
+    ctx.getUser = sinon.stub().resolves({ _id: TARGET_USER_ID })
+    vi.doMock('@overleaf/settings', () => ({
+      default: { storageQuota: { defaultMB: 500, maxMB: 800 } },
+    }))
+    vi.doMock('../../../../../app/src/Features/User/UserGetter.mjs', () => ({
+      default: { promises: { getUser: ctx.getUser } },
+    }))
     ctx.ProjectGetter = {
       promises: {
         getProject: sinon.stub().resolves({ owner_ref: 'owner-1' }),
@@ -56,10 +70,108 @@ describe('StorageQuotaController', function () {
     ctx.req.params = {
       Project_id: 'project-1',
       project_id: 'project-1',
+      userId: TARGET_USER_ID,
     }
     ctx.req.headers['content-length'] = String(1 * MB)
     ctx.res = new MockResponse(vi)
     ctx.next = sinon.stub()
+  })
+
+  describe('admin storage quota', function () {
+    beforeEach(function (ctx) {
+      ctx.logInfo = vi.spyOn(logger, 'info').mockImplementation(() => {})
+      ctx.req.logger = new RequestLogger(logger, 'debug')
+    })
+
+    afterEach(function (ctx) {
+      ctx.logInfo.mockRestore()
+    })
+
+    it('returns the saved override separately from the site default', async function (ctx) {
+      for (const quotaMB of [null, 0, 75]) {
+        ctx.StorageQuota.getQuotaOverrideMB.resolves(quotaMB)
+        await ctx.Controller.getAdminStorage(ctx.req, ctx.res, ctx.next)
+        expect(JSON.parse(ctx.res.body)).to.deep.equal({
+          enabled: true,
+          quotaMB,
+          defaultMB: 500,
+          maxMB: null,
+          usedBytes: 100 * MB,
+        })
+      }
+      sinon.assert.alwaysCalledWithExactly(
+        ctx.StorageQuota.getUsage,
+        TARGET_USER_ID,
+        { fresh: true }
+      )
+    })
+
+    it('tells how far everybody may go when quotas are flexible', async function (ctx) {
+      ctx.StorageQuota.flexible.returns(true)
+      await ctx.Controller.getAdminStorage(ctx.req, ctx.res, ctx.next)
+      expect(JSON.parse(ctx.res.body).maxMB).to.equal(800)
+    })
+
+    it('saves a positive limit, unlimited, and the default and logs the two IDs', async function (ctx) {
+      for (const [input, quotaMB] of [
+        ['75', 75],
+        ['0', 0],
+        ['', null],
+      ]) {
+        ctx.req.body = { quotaMB: input }
+        await ctx.Controller.setAdminStorage(ctx.req, ctx.res, ctx.next)
+        sinon.assert.notCalled(ctx.next)
+        expect(JSON.parse(ctx.res.body)).to.deep.equal({ quotaMB })
+        sinon.assert.calledWithExactly(
+          ctx.StorageQuota.setQuotaMB,
+          TARGET_USER_ID,
+          quotaMB
+        )
+        expect(ctx.logInfo).toHaveBeenLastCalledWith(
+          { actorUserId: 'user-1', userId: TARGET_USER_ID, quotaMB },
+          'updated user storage quota'
+        )
+      }
+    })
+
+    it('rejects invalid input with an explanation before saving', async function (ctx) {
+      for (const quotaMB of [
+        '-1',
+        '1.5',
+        'wrong',
+        '9007199254740992',
+        null,
+        undefined,
+      ]) {
+        ctx.req.body = { quotaMB }
+        await ctx.Controller.setAdminStorage(ctx.req, ctx.res, ctx.next)
+        expect(ctx.res.statusCode).to.equal(422)
+        expect(JSON.parse(ctx.res.body)).to.deep.equal({
+          message: 'storage_limit_invalid',
+        })
+      }
+      sinon.assert.notCalled(ctx.StorageQuota.setQuotaMB)
+      expect(ctx.logInfo).not.toHaveBeenCalled()
+    })
+
+    it('hides the quota and refuses writes when quotas are off', async function (ctx) {
+      ctx.StorageQuota.enabled.returns(false)
+      await ctx.Controller.getAdminStorage(ctx.req, ctx.res, ctx.next)
+      expect(JSON.parse(ctx.res.body)).to.deep.equal({ enabled: false })
+      ctx.req.body = { quotaMB: '75' }
+      await ctx.Controller.setAdminStorage(ctx.req, ctx.res, ctx.next)
+      expect(ctx.res.statusCode).to.equal(404)
+      sinon.assert.notCalled(ctx.StorageQuota.getUsage)
+      sinon.assert.notCalled(ctx.StorageQuota.setQuotaMB)
+    })
+
+    it('does not save an override for a missing user', async function (ctx) {
+      ctx.getUser.resolves(null)
+      ctx.req.body = { quotaMB: '75' }
+      await ctx.Controller.setAdminStorage(ctx.req, ctx.res, ctx.next)
+      expect(ctx.res.statusCode).to.equal(404)
+      sinon.assert.notCalled(ctx.StorageQuota.setQuotaMB)
+    })
   })
 
   describe('checkFileUpload', function () {

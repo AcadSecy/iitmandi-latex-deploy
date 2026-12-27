@@ -251,6 +251,22 @@ describe('StorageQuota', function () {
   })
 
   describe('getStatus', function () {
+    it('uses a new override on the next check even with cached usage', async function (ctx) {
+      ctx.rclient.get.resolves(balance(7 * MB))
+      ctx.overrides.updateOne.callsFake(async (_filter, update) => {
+        ctx.overrides.findOne.resolves(update.$set)
+      })
+
+      expect((await ctx.StorageQuota.getStatus(USER_ID)).limitBytes).to.equal(
+        500 * MB
+      )
+      await ctx.StorageQuota.setQuotaMB(USER_ID, 6)
+      const status = await ctx.StorageQuota.getStatus(USER_ID)
+      expect(status.limitBytes).to.equal(6 * MB)
+      expect(status.usedBytes).to.equal(7 * MB)
+      sinon.assert.notCalled(ctx.db.projects.find)
+    })
+
     it('holds users to their quota when storage is not flexible', async function (ctx) {
       expect(await ctx.StorageQuota.getStatus(USER_ID)).to.deep.equal({
         usedBytes: 32 * MB,

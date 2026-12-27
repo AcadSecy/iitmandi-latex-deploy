@@ -626,6 +626,9 @@ and login audit logs (`lastLoginIp`) distinguish users.
 
 ## Upload limits
 
+To change one person's storage limit, open Admin › Manage Users › Update. Leave the field blank for the site default, or enter 0 for no limit.
+On the server, `node modules/storage-quota/scripts/set-storage-quota.mjs --email=EMAIL` shows the limit. Add `--mb=2000`, `--unlimited` or `--default` to change it.
+
 `https://latex.iitmandi.ac.in` goes through the Institute's Apache proxy. It
 answers exactly as ModSecurity does with its recommended settings. Single HTTP
 requests are still capped at 13,107,200 bytes (12.5 MiB) by the proxy, so

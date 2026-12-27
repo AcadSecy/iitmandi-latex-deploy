@@ -659,7 +659,6 @@ jobs:
           yarn vitest run --project=Parallel
           modules/editor-waiting-room
           modules/storage-quota
-          modules/profile-photo
           modules/source-code
           modules/retention
           modules/iitmandi-logo

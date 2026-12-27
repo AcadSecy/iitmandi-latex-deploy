@@ -42,10 +42,15 @@ function flexible() {
   return maxMB > defaultMB
 }
 
-// Per-user quotas set by admins (scripts/set_storage_quota.mjs) live in their
-// own collection, so the user model is left alone.
+// Admin overrides live in their own collection.
 async function getQuotaOverrides() {
   return await getCollectionInternal('storageQuotas')
+}
+
+async function getQuotaOverrideMB(userId) {
+  const overrides = await getQuotaOverrides()
+  const override = await overrides.findOne({ userId: new ObjectId(userId) })
+  return override?.quotaMB ?? null
 }
 
 /**
@@ -53,9 +58,8 @@ async function getQuotaOverrides() {
  * 0 MB means no limit.
  */
 async function getQuotaBytes(userId) {
-  const overrides = await getQuotaOverrides()
-  const override = await overrides.findOne({ userId: new ObjectId(userId) })
-  const quotaMB = override?.quotaMB ?? Settings.storageQuota.defaultMB
+  const quotaMB =
+    (await getQuotaOverrideMB(userId)) ?? Settings.storageQuota.defaultMB
   return quotaMB > 0 ? quotaMB * MB : null
 }
 
@@ -459,6 +463,7 @@ export default {
   isServerLowOnSpace,
   getUsage,
   getQuotaBytes,
+  getQuotaOverrideMB,
   setQuotaMB,
   getProjectBytes,
   addToUsage,
