@@ -272,6 +272,7 @@ export const Table: FC = () => {
   )
 
   useEffect(() => {
+    const table = tableRef.current!
     const onPaste = (event: ClipboardEvent) => {
       if (view.state.readOnly) {
         return false
@@ -346,11 +347,11 @@ export const Table: FC = () => {
       const content = cells.map(row => row.join('\t')).join('\n')
       navigator.clipboard.writeText(content)
     }
-    window.addEventListener('paste', onPaste)
-    window.addEventListener('copy', onCopy)
+    table.addEventListener('paste', onPaste)
+    table.addEventListener('copy', onCopy)
     return () => {
-      window.removeEventListener('paste', onPaste)
-      window.removeEventListener('copy', onCopy)
+      table.removeEventListener('paste', onPaste)
+      table.removeEventListener('copy', onCopy)
     }
   }, [cellData, selection, tableData, view, columnWidthModalShown])
 

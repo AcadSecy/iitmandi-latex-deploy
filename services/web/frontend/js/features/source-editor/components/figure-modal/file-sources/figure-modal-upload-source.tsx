@@ -81,8 +81,23 @@ export const FigureModalUploadFileSource: FC = () => {
           const fileTreeUpdate = waitForFileTreeUpdate(view)
           const uploadResult = await uppy.upload()
           await fileTreeUpdate.withTimeout(500)
-          if (!uploadResult.successful) {
-            throw new Error('Upload failed')
+          if (!uploadResult?.successful.length) {
+            const failed = uploadResult?.failed[0] as UppyFile | undefined
+            const response = failed?.response
+            switch (response?.status) {
+              case 429:
+                throw new Error(
+                  'Unable to process your file. Please try again later.'
+                )
+              case 403:
+                throw new Error('Your session has expired')
+              default: {
+                const message = response?.body?.error
+                throw new Error(
+                  typeof message === 'string' ? message : t('upload_failed')
+                )
+              }
+            }
           }
           const uploadFolder = folder ?? rootFile
           return uploadFolder.path === '' && uploadFolder.name === 'rootFolder'
@@ -93,7 +108,7 @@ export const FigureModalUploadFileSource: FC = () => {
         },
       })
     },
-    [dispatch, rootFile, uppy, view]
+    [dispatch, rootFile, t, uppy, view]
   )
 
   useLayoutEffect(() => {
@@ -146,30 +161,9 @@ export const FigureModalUploadFileSource: FC = () => {
     }
 
     // handle upload errors
-    const onError = (
-      _file: UppyFile | undefined,
-      error: any,
-      response: any
-    ) => {
+    const onError = (_file: UppyFile | undefined, error: any) => {
       setUploading(false)
       setUploadError(error)
-      switch (response?.status) {
-        case 429:
-          dispatch({
-            error: 'Unable to process your file. Please try again later.',
-          })
-          break
-
-        case 403:
-          dispatch({ error: 'Your session has expired' })
-          break
-
-        default:
-          dispatch({
-            error: response?.body?.error ?? 'An unknown error occured',
-          })
-          break
-      }
     }
 
     uppy
@@ -196,7 +190,6 @@ export const FigureModalUploadFileSource: FC = () => {
     dispatchUploadAction,
     projectId,
     file,
-    dispatch,
   ])
 
   useEffect(() => {
