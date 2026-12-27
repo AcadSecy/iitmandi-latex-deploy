@@ -3,12 +3,24 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { expect } from 'chai'
 import { render, screen, fireEvent } from '@testing-library/react'
+import { EditorState } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
 import {
   OLDropdown,
   OLDropdownHeader,
   OLDropdownItem,
   OLDropdownMenu,
 } from '@/shared/components/ol/ol-dropdown-menu'
+import { MenuBar } from '@/shared/components/menu-bar/menu-bar'
+import { MenuBarDropdown } from '@/shared/components/menu-bar/menu-bar-dropdown'
+import { MenuBarOption } from '@/shared/components/menu-bar/menu-bar-option'
+import { FigureData } from '@/features/source-editor/extensions/figure-modal'
+import { filePreview } from '@/features/source-editor/extensions/file-preview'
+import { GraphicsWidget } from '@/features/source-editor/extensions/visual/visual-widgets/graphics'
+import '@/features/source-editor/extensions/visual/visual'
+import { EditableGraphicsWidget } from '@/features/source-editor/extensions/visual/visual-widgets/editable-graphics'
+import { EditableInlineGraphicsWidget } from '@/features/source-editor/extensions/visual/visual-widgets/editable-inline-graphics'
+import { InlineGraphicsWidget } from '@/features/source-editor/extensions/visual/visual-widgets/inline-graphics'
 import DefaultNavbar from '@/shared/components/navbar/default-navbar'
 import Pagination from '@/shared/components/pagination-cep'
 import { ToolbarLogos } from '@/features/ide-react/components/toolbar/logos'
@@ -420,5 +432,285 @@ describe('browser accessibility audit fixes', function () {
     expect(
       contrastRatio(tokens['content-secondary-dark'], tokens['bg-dark-primary'])
     ).to.be.at.least(4.5)
+  })
+
+  it('renders MenuBar without role="menubar" so dropdown triggers remain accessible buttons', async function () {
+    const { container } = render(
+      <MenuBar className="ide-redesign-toolbar-menu-bar" id="toolbar-menu">
+        <MenuBarDropdown title="File" id="file">
+          <MenuBarOption title="Settings" />
+        </MenuBarDropdown>
+        <MenuBarDropdown title="View" id="view">
+          <MenuBarOption title="Split view" />
+        </MenuBarDropdown>
+      </MenuBar>
+    )
+
+    expect(container.querySelector('[role="menubar"]')).to.equal(null)
+    const fileButton = screen.getByRole('button', { name: 'File' })
+    const win = container.ownerDocument.defaultView as Window & {
+      eval: (src: string) => void
+      axe?: {
+        run: (
+          node: Node,
+          opts: object
+        ) => Promise<{ violations: Array<{ id: string }> }>
+      }
+    }
+    if (!win.axe) win.eval(axeSource)
+    const opts = {
+      runOnly: {
+        type: 'tag',
+        values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'],
+      },
+      rules: {
+        'color-contrast': { enabled: false },
+        region: { enabled: false },
+      },
+    }
+
+    const closed = await win.axe!.run(container, opts)
+    expect(closed.violations.map(v => v.id)).to.deep.equal([])
+
+    fireEvent.click(fileButton)
+    const open = await win.axe!.run(container, opts)
+    expect(open.violations.map(v => v.id)).to.deep.equal([])
+
+    // Hindi, special characters, very long unbroken label, and empty MenuBar
+    const longLabel = 'ख'.repeat(200)
+    const i18n = render(
+      <MenuBar className="ide-redesign-toolbar-menu-bar" id="i18n-menu">
+        <MenuBarDropdown title='फ़ाइल <a&b> "c"' id="file-hi">
+          <MenuBarOption title={longLabel} />
+        </MenuBarDropdown>
+      </MenuBar>
+    )
+    expect(i18n.container.querySelector('[role="menubar"]')).to.equal(null)
+    fireEvent.click(screen.getByRole('button', { name: 'फ़ाइल <a&b> "c"' }))
+    const i18nOut = await win.axe!.run(i18n.container, opts)
+    expect(i18nOut.violations.map(v => v.id)).to.deep.equal([])
+    i18n.unmount()
+
+    const empty = render(<MenuBar id="empty-menu" />)
+    expect(empty.container.querySelector('[role="menubar"]')).to.equal(null)
+    const emptyOut = await win.axe!.run(empty.container, opts)
+    expect(emptyOut.violations.map(v => v.id)).to.deep.equal([])
+    empty.unmount()
+  })
+
+  it('gives Visual editor graphics widgets accessible alt text and updates it in place', async function () {
+    const makeFigure = (altText?: string, width = 0.5) =>
+      new FigureData({
+        from: 0,
+        to: 10,
+        caption: null,
+        label: null,
+        width,
+        altText,
+        graphicsCommandArguments: null,
+        graphicsCommand: { from: 0, to: 5 },
+        file: { from: 6, to: 9, path: 'figures/plot.png' },
+      })
+
+    const state = EditorState.create({
+      doc: '',
+      extensions: [
+        filePreview(filePath => {
+          if (filePath.startsWith('missing/')) return null
+          const extension = filePath.split('.').pop() ?? ''
+          return { url: `data:image/png;base64,AA==#${filePath}`, extension }
+        }),
+      ],
+    })
+    const parent = document.createElement('div')
+    document.body.appendChild(parent)
+    const view = new EditorView({ state, parent })
+    const origFetch = globalThis.fetch
+    globalThis.fetch = () => new Promise<Response>(() => {})
+
+    try {
+      const raster = new GraphicsWidget(
+        'figures/plot.png',
+        false,
+        makeFigure('  Plot of results  ')
+      )
+      const rasterDom = raster.toDOM(view)
+      const rasterImg =
+        rasterDom.querySelector<HTMLImageElement>('img.ol-cm-graphics')!
+      expect(rasterImg.alt).to.equal('Plot of results')
+
+      parent.appendChild(rasterDom)
+      const win = parent.ownerDocument.defaultView as Window & {
+        eval: (src: string) => void
+        axe?: {
+          run: (
+            node: Node,
+            opts: object
+          ) => Promise<{ violations: Array<{ id: string }> }>
+        }
+      }
+      if (!win.axe) win.eval(axeSource)
+      const axeOut = await win.axe!.run(rasterDom, {
+        runOnly: { type: 'rule', values: ['image-alt'] },
+      })
+      expect(axeOut.violations.map(v => v.id)).to.deep.equal([])
+
+      // updateDOM fast path updates alt when filePath and width are unchanged
+      const updatedRaster = new GraphicsWidget(
+        'figures/plot.png',
+        false,
+        makeFigure('Updated description')
+      )
+      updatedRaster.updateDOM(rasterDom as HTMLImageElement, view)
+      expect(rasterImg.alt).to.equal('Updated description')
+
+      // Whitespace-only alt falls back to filePath
+      const blankAlt = new GraphicsWidget(
+        'figures/plot.png',
+        false,
+        makeFigure('   ')
+      )
+      blankAlt.updateDOM(rasterDom as HTMLImageElement, view)
+      expect(rasterImg.alt).to.equal('figures/plot.png')
+
+      // Editable and inline widgets also set and update alt
+      const editable = new EditableGraphicsWidget(
+        'figures/plot.png',
+        false,
+        makeFigure('Initial alt')
+      )
+      const editableDom = editable.toDOM(view)
+      const editableImg =
+        editableDom.querySelector<HTMLImageElement>('img.ol-cm-graphics')!
+      expect(editableImg.alt).to.equal('Initial alt')
+      new EditableGraphicsWidget(
+        'figures/plot.png',
+        false,
+        makeFigure('Edited alt')
+      ).updateDOM(editableDom as HTMLImageElement, view)
+      expect(editableImg.alt).to.equal('Edited alt')
+
+      const inlineDom = new InlineGraphicsWidget(
+        'inline.png',
+        false,
+        null
+      ).toDOM(view)
+      expect(
+        inlineDom.querySelector<HTMLImageElement>('img.ol-cm-graphics')!.alt
+      ).to.equal('inline.png')
+
+      const editableInlineDom = new EditableInlineGraphicsWidget(
+        'diagram.svg',
+        false,
+        null
+      ).toDOM(view)
+      expect(
+        editableInlineDom.querySelector<HTMLImageElement>('img.ol-cm-graphics')!
+          .alt
+      ).to.equal('diagram.svg')
+
+      // PDF canvas exposes role="img" and aria-label and updates in place
+      const pdfWidget = new GraphicsWidget(
+        'chart.PDF',
+        false,
+        makeFigure('Bar chart')
+      )
+      const pdfDom = pdfWidget.toDOM(view)
+      const canvas = pdfDom.querySelector('canvas.ol-cm-graphics')!
+      expect(canvas.getAttribute('role')).to.equal('img')
+      expect(canvas.getAttribute('aria-label')).to.equal('Bar chart')
+      parent.appendChild(pdfDom)
+      const pdfAxeOut = await win.axe!.run(pdfDom, {
+        runOnly: { type: 'rule', values: ['role-img-alt'] },
+      })
+      expect(pdfAxeOut.violations.map(v => v.id)).to.deep.equal([])
+      new GraphicsWidget(
+        'chart.PDF',
+        false,
+        makeFigure('Updated chart')
+      ).updateDOM(pdfDom as HTMLImageElement, view)
+      expect(canvas.getAttribute('aria-label')).to.equal('Updated chart')
+      pdfWidget.destroy()
+
+      // Uppercase SVG, Hindi, special chars, very long alt, empty filePath, missing preview
+      const svgUpper = new GraphicsWidget(
+        'आकृति.SVG',
+        false,
+        makeFigure('  चित्र <a&b> "उदाहरण" \\alpha  ')
+      ).toDOM(view)
+      expect(
+        svgUpper.querySelector<HTMLImageElement>('img.ol-cm-graphics')!.alt
+      ).to.equal('चित्र <a&b> "उदाहरण" \\alpha')
+
+      const longAlt = 'आ'.repeat(500)
+      const longDom = new GraphicsWidget(
+        'long.PNG',
+        false,
+        makeFigure(longAlt)
+      ).toDOM(view)
+      expect(
+        longDom.querySelector<HTMLImageElement>('img.ol-cm-graphics')!.alt
+      ).to.equal(longAlt)
+
+      const emptyBoth = new GraphicsWidget('', false, makeFigure('')).toDOM(
+        view
+      )
+      expect(emptyBoth.querySelector('.ol-cm-graphics-error')).to.equal(null)
+      expect(
+        emptyBoth.querySelector<HTMLImageElement>('img.ol-cm-graphics')!.alt
+      ).to.equal('')
+
+      const missingWidget = new GraphicsWidget(
+        'missing/fig.png',
+        false,
+        makeFigure('Missing')
+      )
+      const missingDom = missingWidget.toDOM(view)
+      expect(missingDom.querySelector('.ol-cm-graphics-error')).to.not.equal(
+        null
+      )
+      expect(() =>
+        new GraphicsWidget(
+          'missing/fig.png',
+          false,
+          makeFigure('Still missing')
+        ).updateDOM(missingDom as HTMLImageElement, view)
+      ).to.not.throw()
+
+      // Deterministic random updateDOM sequence preserves altText.trim() || filePath
+      const pool = [
+        undefined,
+        '',
+        '   \t\n  ',
+        'Plot 1',
+        'हिन्दी शीर्षक',
+        '<script>alert(1)</script> & "x"',
+        'x'.repeat(250),
+      ]
+      let seed = 42
+      const nextInt = (max: number) => {
+        seed = (seed * 1664525 + 1013904223) >>> 0
+        return seed % max
+      }
+      const seqDom = new GraphicsWidget(
+        'figures/seq.png',
+        false,
+        makeFigure(undefined)
+      ).toDOM(view)
+      const seqImg =
+        seqDom.querySelector<HTMLImageElement>('img.ol-cm-graphics')!
+      for (let i = 0; i < 40; i++) {
+        const raw = pool[nextInt(pool.length)]
+        new GraphicsWidget('figures/seq.png', false, makeFigure(raw)).updateDOM(
+          seqDom as HTMLImageElement,
+          view
+        )
+        expect(seqImg.alt).to.equal(raw?.trim() || 'figures/seq.png')
+      }
+    } finally {
+      globalThis.fetch = origFetch
+      view.destroy()
+      parent.remove()
+    }
   })
 })

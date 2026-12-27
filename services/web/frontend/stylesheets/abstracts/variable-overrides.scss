@@ -33,6 +33,10 @@ $btn-border-radius: $border-radius-full;
 $btn-border-radius-lg: $border-radius-full;
 $btn-border-radius-sm: $border-radius-full;
 $btn-white-space: nowrap;
+$btn-transition:
+  color 0.15s ease-in-out,
+  background-color 0.15s ease-in-out,
+  border-color 0.15s ease-in-out;
 
 // Tables
 $table-cell-padding-y: $spacing-04;
@@ -92,6 +96,7 @@ $input-border-radius-lg: $border-radius-base;
 $input-focus-border-color: var(--border-active);
 $input-placeholder-color: var(--content-placeholder);
 $input-plaintext-color: $content-primary;
+$input-transition: border-color 0.15s ease-in-out;
 $input-height-border: calc(
   #{$input-border-width} * 2
 ); // stylelint-disable-line function-disallowed-list

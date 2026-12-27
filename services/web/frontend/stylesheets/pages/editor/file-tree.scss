@@ -675,8 +675,11 @@
     }
 
     .btn:focus-within {
-      outline: none;
       text-decoration: none;
+
+      &:not(:focus-visible) {
+        outline: none;
+      }
     }
   }
 }
@@ -706,9 +709,12 @@
       }
 
       .btn:focus {
-        outline: none;
         text-decoration: none;
         background-color: var(--bg-primary-themed);
+
+        &:not(:focus-visible) {
+          outline: none;
+        }
       }
     }
 

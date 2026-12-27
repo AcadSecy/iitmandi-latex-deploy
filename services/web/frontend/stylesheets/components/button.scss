@@ -102,10 +102,12 @@
 
 .btn {
   // Focus style for all buttons
-  --bs-btn-focus-box-shadow: 0 0 0 2px var(--border-active-dark);
+  --bs-btn-focus-box-shadow: none;
 
   &:focus-visible {
     background-color: var(--bs-btn-bg);
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
   }
 
   // Sizes

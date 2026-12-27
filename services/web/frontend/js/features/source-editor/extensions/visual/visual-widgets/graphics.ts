@@ -65,6 +65,7 @@ export class GraphicsWidget extends WidgetType {
       this.filePath === element.dataset.filepath &&
       element.dataset.width === String(this.figureData?.width?.toString())
     ) {
+      this.updateGraphicAlt(element)
       return true
     }
     if (this.pdfInstance) {
@@ -125,6 +126,8 @@ export class GraphicsWidget extends WidgetType {
         {
           const canvas = document.createElement('canvas')
           canvas.classList.add('ol-cm-graphics')
+          canvas.setAttribute('role', 'img')
+          canvas.setAttribute('aria-label', this.getImageAlt())
           this.renderPDF(view, canvas, preview.url).catch(err => {
             if (!this.destroyed) {
               debugConsole.error('Failed to render PDF graphics widget', err)
@@ -145,6 +148,24 @@ export class GraphicsWidget extends WidgetType {
     }
   }
 
+  getImageAlt(): string {
+    return this.figureData?.altText?.trim() || this.filePath
+  }
+
+  updateGraphicAlt(element: HTMLElement) {
+    const alt = this.getImageAlt()
+    const image = element.querySelector<HTMLImageElement>('img.ol-cm-graphics')
+    if (image) {
+      image.alt = alt
+    }
+    const canvas = element.querySelector<HTMLCanvasElement>(
+      'canvas.ol-cm-graphics'
+    )
+    if (canvas) {
+      canvas.setAttribute('aria-label', alt)
+    }
+  }
+
   getFigureWidth() {
     if (this.figureData?.width) {
       return `min(100%, ${this.figureData.width * 100}%)`
@@ -157,6 +178,7 @@ export class GraphicsWidget extends WidgetType {
     const image = document.createElement('img')
     image.classList.add('ol-cm-graphics')
     image.classList.add('ol-cm-graphics-loading')
+    image.alt = this.getImageAlt()
     const width = this.getFigureWidth()
     image.style.width = width
     image.style.maxWidth = width
@@ -189,6 +211,7 @@ export class GraphicsWidget extends WidgetType {
     const image = document.createElement('img')
     image.classList.add('ol-cm-graphics')
     image.classList.add('ol-cm-graphics-loading')
+    image.alt = this.getImageAlt()
     const width = this.getFigureWidth()
     image.style.width = width
     image.style.maxWidth = width
