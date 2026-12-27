@@ -163,7 +163,7 @@ export function isRiskyBody(json: string): boolean {
 
 // Encode UTF-8 bytes in chunks so large payloads don't overflow the call stack
 // with String.fromCharCode(...bytes) and non-Latin-1 text doesn't throw in btoa.
-function encodeBase64Utf8(text: string): string {
+export function encodeBase64Utf8(text: string): string {
   const bytes = new TextEncoder().encode(text)
   const chunks: string[] = []
   for (let i = 0; i < bytes.length; i += BASE64_CHUNK_SIZE) {

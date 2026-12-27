@@ -14,6 +14,7 @@ import CookieParser from 'cookie-parser'
 import DrainManager from './app/js/DrainManager.js'
 import HealthCheckManager from './app/js/HealthCheckManager.js'
 import DeploymentManager from './app/js/DeploymentManager.js'
+import { adaptPollingToProxy } from './app/js/PollingTransport.js'
 import Path from 'node:path'
 import socketIO from 'socket.io'
 import socketIOClient from 'socket.io-client'
@@ -86,8 +87,9 @@ io.configure(function () {
   // See http://answers.dotcloud.com/question/578/problem-with-websocket-over-ssl-in-safari-with
   io.set('match origin protocol', true)
 
-  // The Institute proxy refuses xhr-polling POSTs; WebSocket is the supported transport.
-  io.set('transports', ['websocket'])
+  // WebSocket, and polling for the networks that block it
+  io.set('transports', ['websocket', 'xhr-polling'])
+  adaptPollingToProxy()
 
   if (Settings.allowedCorsOrigins) {
     // Create a regex for matching origins, allowing wildcard subdomains

@@ -37,6 +37,7 @@ function createFakeSocket(): FakeSocket {
       sessionid: 'sid-1',
       transport: { name: 'websocket' },
       transports: [],
+      options: {},
     },
     disconnect: disconnectSpy,
     reconnectAfter() {},
@@ -102,6 +103,7 @@ describe('ConnectionManager', function () {
     new ConnectionManager()
 
     expect(fakeSocket.socket.transports).to.deep.equal(['websocket'])
+    expect(fakeSocket.socket.options['connect timeout']).to.equal(10_000)
     expect(fakeSocket.connectSpy).to.have.been.calledOnce
   })
 
@@ -127,23 +129,115 @@ describe('ConnectionManager', function () {
     expect(fakeSocket.connectSpy).to.have.been.calledOnce
   })
 
-  it('keeps websocket only after repeated connection errors', function () {
-    const manager = new ConnectionManager()
+  describe('when WebSocket does not work on this network', function () {
+    const failWebsocket = () =>
+      fakeSocket.trigger('error', new window.Event('error'))
 
-    // Exceed the previous 3-failure WebSocket retry threshold and exhaust
-    // MAX_RETRY_CONNECT, then let auto-reconnect and tryReconnectNow run.
-    for (let i = 0; i <= 5; i++) {
-      fakeSocket.trigger('error', new Event('error'))
+    // socket.io notes the transport of the attempt that it is making
+    const connected = (name: string) => {
+      fakeSocket.socket.transport = { name }
+      fakeSocket.trigger('connect')
+      fakeSocket.trigger('joinProjectResponse', {
+        protocolVersion: 1,
+        publicId: 'client-1',
+      })
     }
 
-    expect(manager.state.error).to.equal('unable-to-connect')
-    expect(fakeSocket.socket.transports).to.deep.equal(['websocket'])
+    it('changes to polling after the second failure, without a wait', function () {
+      new ConnectionManager()
+      failWebsocket()
+      clock.tick(2_000)
+      expect(fakeSocket.socket.transports).to.deep.equal(['websocket'])
+      expect(fakeSocket.connectSpy).to.have.been.calledTwice
 
-    clock.tick(60_000)
-    expect(fakeSocket.socket.transports).to.deep.equal(['websocket'])
+      failWebsocket()
+      clock.tick(0)
+      expect(fakeSocket.socket.transports).to.deep.equal(['xhr-polling'])
+      expect(fakeSocket.connectSpy).to.have.been.calledThrice
+    })
 
-    manager.tryReconnectNow()
-    expect(fakeSocket.socket.transports).to.deep.equal(['websocket'])
+    it('tries WebSocket once more at the next connection', function () {
+      const manager = new ConnectionManager()
+      failWebsocket()
+      failWebsocket()
+      clock.tick(0)
+      connected('xhr-polling')
+      expect(manager.state.readyState).to.equal(WebSocket.OPEN)
+
+      fakeSocket.trigger('disconnect')
+      clock.tick(10_000)
+      expect(fakeSocket.socket.transports).to.deep.equal(['websocket'])
+
+      fakeSocket.socket.transport = { name: 'websocket' }
+      failWebsocket()
+      clock.tick(0)
+      expect(fakeSocket.socket.transports).to.deep.equal(['xhr-polling'])
+    })
+
+    it('starts over with WebSocket once that has worked', function () {
+      new ConnectionManager()
+      failWebsocket()
+      connected('websocket')
+      fakeSocket.trigger('disconnect')
+      clock.tick(10_000)
+      failWebsocket()
+      clock.tick(2_000)
+      expect(fakeSocket.socket.transports).to.deep.equal(['websocket'])
+    })
+
+    it('does not wait for WebSocket again after it gave no answer', function () {
+      new ConnectionManager()
+      fakeSocket.trigger('connect_failed')
+      clock.tick(0)
+      expect(fakeSocket.socket.transports).to.deep.equal(['xhr-polling'])
+      expect(fakeSocket.socket.options['connect timeout']).to.equal(30_000)
+
+      connected('xhr-polling')
+      fakeSocket.trigger('disconnect')
+      clock.tick(10_000)
+      expect(fakeSocket.socket.transports).to.deep.equal(['xhr-polling'])
+    })
+
+    it('stays with WebSocket while the server is away', function () {
+      const manager = new ConnectionManager()
+      for (let i = 0; i <= 5; i++) {
+        // the answer to the request before the WebSocket is opened
+        fakeSocket.trigger('error', '<html>502 Bad Gateway</html>')
+      }
+      expect(manager.state.error).to.equal('unable-to-connect')
+      manager.tryReconnectNow()
+      expect(fakeSocket.socket.transports).to.deep.equal(['websocket'])
+    })
+
+    it('says goodbye when a page that polls is left, and connects again when it comes back', function () {
+      const manager = new ConnectionManager()
+      failWebsocket()
+      failWebsocket()
+      clock.tick(0)
+      connected('xhr-polling')
+      fakeSocket.connectSpy.resetHistory()
+
+      window.dispatchEvent(new Event('pagehide'))
+      expect(fakeSocket.forceDisconnectWithoutEventSpy).to.have.been.calledOnce
+      expect(fakeSocket.disconnectTransportSpy).to.have.been.calledOnce
+      fakeSocket.trigger('disconnect')
+      clock.tick(60_000)
+      expect(fakeSocket.connectSpy).to.not.have.been.called
+
+      window.dispatchEvent(
+        Object.assign(new Event('pageshow'), { persisted: true })
+      )
+      expect(manager.state.readyState).to.equal(WebSocket.CONNECTING)
+      expect(fakeSocket.connectSpy).to.have.been.calledOnce
+    })
+
+    it('leaves a WebSocket to the browser when the page is left', function () {
+      new ConnectionManager()
+      connected('websocket')
+      window.dispatchEvent(new Event('pagehide'))
+      expect(fakeSocket.forceDisconnectWithoutEventSpy).to.not.have.been.called
+      expect(fakeSocket.disconnectTransportSpy).to.not.have.been.called
+    })
   })
 
   it('cleans up an active attempt before reconnecting over websocket', function () {
@@ -276,7 +370,7 @@ describe('ConnectionManager', function () {
     expect(fakeSocket.connectSpy.callCount).to.be.greaterThan(
       callsBeforeCountdown
     )
-    expect(fakeSocket.socket.transports).to.deep.equal(['websocket'])
+    expect(fakeSocket.socket.transports).to.deep.equal(['xhr-polling'])
   })
 
   it('reconnects when the countdown ends a little before its time', function () {
