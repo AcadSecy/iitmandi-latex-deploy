@@ -391,7 +391,7 @@ const readOptionalArgumentWithUnderscores = function (
   // Quick check for arguments like [label]
   if (params && params[1] === 'Text') {
     const paramNum = text.substring(params[2], params[3])
-    if (paramNum.match(/^(\[[^\]]*\])*\s*$/)) {
+    if (paramNum.match(/^\s*(\[[^\]]*\])*\s*$/)) {
       return k + 1 // got it
     }
   }
@@ -434,7 +434,7 @@ const readOptionalArgumentWithUnderscores = function (
 
   if (label.length === 0) {
     return null
-  } else if (label.length > 0 && /^\[[^\]]*\]\s*$/.test(label)) {
+  } else if (label.length > 0 && /^\s*\[[^\]]*\]\s*$/.test(label)) {
     // make sure the label is of the form [label]
     return j - 1 // advance past these tokens
   } else {
@@ -593,6 +593,59 @@ const readDefinition = function (TokeniseResult: TokeniseResult, k: number) {
   }
 
   return null
+}
+
+const readFileNamesAndOptions = function (
+  TokeniseResult: TokeniseResult,
+  k: number
+) {
+  // read the arguments of a command that takes names of fonts or packages,
+  // where an underscore is a letter like any other, for example
+  //   \newfontfamily\hindi[Path=my_fonts/]{Lohit_x}[Scale=1]
+  const Tokens = TokeniseResult.tokens
+  const text = TokeniseResult.text
+
+  let braces = 0
+  let brackets = 0
+  let last = k
+  for (let j = k + 1; j < Tokens.length; j++) {
+    const [, type, start, end] = Tokens[j]
+    if (type === '{') {
+      braces++
+    } else if (type === '}') {
+      braces--
+      if (braces < 0) {
+        break
+      }
+    } else if (type === 'Text' && braces === 0) {
+      let stop = false
+      for (const char of text.substring(start, end)) {
+        if (char === '[') {
+          brackets++
+        } else if (char === ']' && brackets > 0) {
+          brackets--
+        } else if (brackets === 0 && !/[\s*]/.test(char)) {
+          stop = true
+          break
+        }
+      }
+      if (stop) {
+        // the text after the last ] is ordinary text
+        return brackets === 0 && last > k ? last : null
+      }
+    } else if (type === '\\') {
+      // only the name in \newfontfamily\hindi stands outside the brackets
+      if (braces === 0 && brackets === 0 && j > k + 1) {
+        break
+      }
+    } else if (type !== 'Text' && (type !== '_' || braces + brackets === 0)) {
+      break
+    }
+    if (braces === 0 && brackets === 0) {
+      last = j
+    }
+  }
+  return last > k ? last : null
 }
 
 const readVerb = function (TokeniseResult: TokeniseResult, k: number) {
@@ -915,6 +968,7 @@ const InterpretTokens = function (
       } else if (
         seq === 'newcommand' ||
         seq === 'renewcommand' ||
+        seq === 'providecommand' ||
         seq === 'DeclareRobustCommand'
       ) {
         // Parse command definitions in a limited way, to
@@ -1044,6 +1098,35 @@ const InterpretTokens = function (
         if (newPos === null) {
           /* do nothing */
         } else {
+          i = newPos
+        }
+      } else if (
+        typeof seq === 'string' &&
+        seq.match(/^(New|Renew|Provide|Declare)(Expandable)?DocumentCommand$/)
+      ) {
+        // \NewDocumentCommand{\foo}{arguments}{definition}
+        const start = Tokens[i + 1]
+        const space = start && start[1] === 'Text'
+        const nameEnd = read1arg(TokeniseResult, space ? i + 1 : i)
+        if (nameEnd === null) {
+          continue
+        }
+        i = nameEnd
+        for (let n = 0; n < 2; n++) {
+          const newPos = readDefinition(TokeniseResult, i)
+          if (newPos === null) {
+            break
+          }
+          i = newPos
+        }
+      } else if (
+        typeof seq === 'string' &&
+        seq.match(
+          /^(set(main|sans|mono|math)font|(new|renew|set|provide)fontfa(mily|ce)|fontspec|usepackage|RequirePackage)$/
+        )
+      ) {
+        const newPos = readFileNamesAndOptions(TokeniseResult, i)
+        if (newPos !== null) {
           i = newPos
         }
       } else if (

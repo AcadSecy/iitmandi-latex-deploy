@@ -17,6 +17,51 @@ describe('LatexLinter', function () {
     assert.equal(errors.length, 0)
   })
 
+  it('should accept definitions with \\NewDocumentCommand', function () {
+    for (const definition of [
+      '\\NewDocumentCommand{\\avg}{m}{\\left\\langle #1 \\right\\rangle}',
+      '\\NewDocumentCommand\\avg{s o m}{\\left\\langle #3 \\right\\rangle}',
+      '\\RenewDocumentCommand \\avg { m } { \\left\\langle #1 \\right\\rangle }',
+      '\\DeclareExpandableDocumentCommand{\\beq}{}{\\begin{equation}}',
+      '\\providecommand{\\beq}{\\begin{equation}}',
+    ]) {
+      const { errors } = Parse(`${definition}\n\\section{Next}\n`)
+      assert.deepEqual(errors, [], definition)
+    }
+  })
+
+  it('should still check the text after \\NewDocumentCommand', function () {
+    const { errors } = Parse(
+      '\\NewDocumentCommand{\\a}{m}{x}\n\\begin{center}\na_b\n\\end{itemize}\n'
+    )
+    assert.isAtLeast(errors.length, 1)
+  })
+
+  it('should accept underscores in names of fonts and in package options', function () {
+    for (const line of [
+      '\\setmainfont{Source_Serif}[UprightFont=*_regular]',
+      '\\setmainfont[\n  Path=my_fonts/, % where they are\n  BoldFont={*_bold}\n]{Lohit_x}',
+      '\\newfontfamily\\hindifont[Path=my_fonts/]{Lohit_x}[Scale=1.1]',
+      '{\\fontspec{Kruti_Dev} text}',
+      '\\usepackage[\n  pt_precision=1, % fullpage\n]{x_y}',
+    ]) {
+      const { errors } = Parse(`${line}\n\\section{Next}\n`)
+      assert.deepEqual(errors, [], line)
+    }
+    const { errors } = Parse('\\setmainfont{Lohit} a_b\n')
+    assert.equal(errors.length, 1)
+  })
+
+  it('should accept options of \\documentclass on the next line', function () {
+    for (const line of [
+      '\\documentclass%\n\t[12pt, a4paper]{report}',
+      '\\documentclass\n  [\n    12pt,\n  ]\n  {report}',
+    ]) {
+      const { errors } = Parse(`${line}\n`)
+      assert.deepEqual(errors, [], line)
+    }
+  })
+
   it('should accept newcomlumntype', function () {
     const { errors } = Parse(
       'hello\n' +
