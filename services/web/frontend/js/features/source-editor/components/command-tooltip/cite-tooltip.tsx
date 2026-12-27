@@ -51,9 +51,11 @@ export const CiteTooltipContent: FC = () => {
           translate="no"
         >
           {details.title && (
-            <div className="ol-cm-citation-title">{details.title}</div>
+            <div className="ol-cm-citation-title" dir="auto">
+              {details.title}
+            </div>
           )}
-          {details.authors && <div>{details.authors}</div>}
+          {details.authors && <div dir="auto">{details.authors}</div>}
           {details.year && <div>{details.year}</div>}
         </div>
       )}

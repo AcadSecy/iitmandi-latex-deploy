@@ -128,5 +128,58 @@ describe('Cross-file labels', function () {
       expect(view.state.doc.toString()).to.equal('See \\ref{nowhere}.\n')
       view.destroy()
     })
+
+    it('jumps from \\ref with Hindi and Urdu around it in the same file', async function () {
+      const view = createView(
+        '\\section{परिचय (१)}\\label{sec:क्ष\u200dत्र}\nاردو \\ref{sec:क्ष\u200d|त्र} हिंदी\n'
+      )
+      const { openDocWithId } = renderInTooltipProviders(
+        view,
+        <RefTooltipContent />,
+        { files, currentDocId: 'one' }
+      )
+
+      fireEvent.click(await screen.findByRole('button'))
+
+      const { from, to } = view.state.selection.main
+      expect(from).to.equal(view.state.doc.line(1).text.indexOf('sec:'))
+      expect(view.state.sliceDoc(from, to)).to.equal('sec:क्ष\u200dत्र')
+      expect(openDocWithId.called).to.equal(false)
+      view.destroy()
+    })
+
+    it('jumps from \\ref with Hindi around it to a label in another file', async function () {
+      const label = 'شکل:کتاب\u200cخانه'
+      const indicFiles: MockFile[] = [
+        {
+          id: 'one',
+          path: 'one.tex',
+          content: `हिंदी \\ref{${label}} ०१२३\n`,
+        },
+        {
+          id: 'two',
+          path: 'two.tex',
+          content: `اردو 𐐷 \\label{${label}} ٠١٢٣\n`,
+        },
+      ]
+      const expectedCol = 'اردو 𐐷 \\label{'.length
+      const view = createView(
+        `हिंदी \\ref{${label.slice(0, 4)}|${label.slice(4)}} ०१२३`
+      )
+      const { openDocWithId } = renderInTooltipProviders(
+        view,
+        <RefTooltipContent />,
+        { files: indicFiles, currentDocId: 'one' }
+      )
+
+      fireEvent.click(await screen.findByRole('button'))
+
+      await waitFor(() => expect(openDocWithId.calledOnce).to.equal(true))
+      expect(openDocWithId.firstCall.args).to.deep.equal([
+        'two',
+        { gotoLine: 1, gotoColumn: expectedCol, selectText: label },
+      ])
+      view.destroy()
+    })
   })
 })

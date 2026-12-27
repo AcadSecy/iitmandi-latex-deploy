@@ -565,4 +565,31 @@ describe('CodeMirror LaTeX-FileOutline', function () {
       })
     })
   })
+
+  describe('for Devanagari, Urdu and mixed headings', function () {
+    it('keeps conjuncts, joiners, digits and line numbers intact without labels', function () {
+      const content = [
+        '% اردو کتاب\u200cخانه ۰۱۲۳',
+        '\\section{परिचय क्ष\u200dत्र (१)\\label{sec:परिचय}}',
+        'हिंदी ०१२३',
+        '\\subsection{مقدمة کتاب\u200cخانه ٠١٢٣}',
+      ]
+      const view = makeView(content)
+      const outline = getOutline(view)
+      expect(
+        outline?.map(({ title, line, level }) => ({ title, line, level }))
+      ).to.deep.equal([
+        {
+          title: 'परिचय क्ष\u200dत्र (१)',
+          line: 2,
+          level: SECTION_LEVEL,
+        },
+        {
+          title: 'مقدمة کتاب\u200cخانه ٠١٢٣',
+          line: 4,
+          level: SUB_SECTION_LEVEL,
+        },
+      ])
+    })
+  })
 })

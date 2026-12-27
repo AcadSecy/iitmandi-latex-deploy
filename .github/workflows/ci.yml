@@ -470,6 +470,11 @@ jobs:
               test/frontend/features/project-list/components/new-project-button/import-projects-modal.test.tsx \
               test/frontend/features/project-list/components/new-project-button/import-projects-share.test.tsx \
               test/frontend/shared/accessibility/browser-audit-fixes.test.tsx \
+              test/frontend/features/review-panel/expandable-content.test.tsx \
+              test/frontend/features/source-editor/extensions/changes/comments.test.ts \
+              test/frontend/features/source-editor/languages/latex/latex-outline.test.ts \
+              test/frontend/shared/components/mentions-input.test.tsx \
+              test/frontend/shared/utils/parse-mentions.test.ts \
               test/frontend/features/project-list/unit/project-zips.test.ts \
               modules/ask-ai/test/frontend/open-assistant.test.ts \
               modules/page-setup/test/frontend/preamble.test.ts \
