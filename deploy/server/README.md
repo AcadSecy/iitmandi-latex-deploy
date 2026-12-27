@@ -601,6 +601,9 @@ to an address that answers `POST {"strokes": …}` and `{"picture": …}` as
 `services/web/modules/handwriting-input/recognizer/server.py` does; the one in
 the image then stays idle.
 
+Set `PROFILE_PHOTO_ENABLED=false` in `server.env` to turn off account photos.
+Recreate the `sharelatex` container. Deleting an account still removes its photo.
+
 ## Login limits behind the proxy
 
 All traffic through `https://latex.iitmandi.ac.in` currently reaches the app

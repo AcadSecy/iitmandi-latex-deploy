@@ -35,6 +35,7 @@ function handleGeneric400Error(req, res, statusCode, message, info = {}) {
       return res.render('general/400', {
         title: 'Client Error',
         message,
+        settings: Settings,
       })
     case 'json':
       return renderJSONError(res, message, info)

@@ -9,6 +9,32 @@
   overflow-wrap: anywhere;
 }
 
+.profile-photo {
+  width: 80px;
+  height: 80px;
+  background-color: var(--bg-accent-01);
+  color: var(--white);
+  font-size: 28px;
+}
+
+.profile-header-text {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#account-info-form {
+  @include media-breakpoint-up(md) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: var(--spacing-08);
+
+    > :has(#email-input, .notification-list, [type='submit']) {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
 .affiliations-table {
   table-layout: fixed;
 }

@@ -39,7 +39,7 @@ describe('<SettingsPageRoot />', function () {
       screen.getByText('Account settings')
     })
     screen.getByText('Emails and affiliations')
-    screen.getByText('Update account info')
+    screen.getByRole('heading', { name: 'Profile' })
     screen.getByText('Change password')
     screen.getByText('Overleaf beta program')
     screen.getByText('Sessions')
@@ -60,7 +60,7 @@ describe('<SettingsPageRoot />', function () {
       screen.getByText('Account settings')
     })
     expect(screen.queryByText('Emails and affiliations')).to.not.exist
-    screen.getByText('Update account info')
+    screen.getByRole('heading', { name: 'Profile' })
     screen.getByText('Change password')
     expect(screen.queryByText('Overleaf beta program')).to.not.exist
     screen.getByText('Sessions')

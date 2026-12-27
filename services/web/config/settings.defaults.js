@@ -1559,6 +1559,7 @@ module.exports = {
     'zotero',
     'editor-waiting-room',
     'storage-quota',
+    'profile-photo',
     'source-code',
     'iitmandi-logo',
     'retention',
@@ -1601,6 +1602,7 @@ module.exports = {
   // The visual editor of .bib files, and finding a symbol by drawing it
   enableBibEditor: process.env.BIB_EDITOR_ENABLED === 'true',
   enableSymbolRecognition: process.env.SYMBOL_RECOGNITION_ENABLED === 'true',
+  enableProfilePhoto: process.env.PROFILE_PHOTO_ENABLED !== 'false',
   enablePandocConversions: ['true', 'export'].includes(
     process.env.ENABLE_PANDOC_CONVERSIONS
   ),
