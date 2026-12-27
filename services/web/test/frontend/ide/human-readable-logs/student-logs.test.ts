@@ -73,7 +73,11 @@ describe('Student log parsing and hints', function () {
 
     const { errors } = new LatexLogParser(log).parse()
     expect(errors.map(e => [e.file, e.line, e.message])).to.deep.equal([
-      ['./main.tex', null, 'Package fontspec Error: The font "MyFont.12" cannot be found.'],
+      [
+        './main.tex',
+        null,
+        'Package fontspec Error: The font "MyFont.12" cannot be found.',
+      ],
       ['./main.tex', 20, 'Undefined control sequence.'],
     ])
   })
@@ -206,7 +210,9 @@ describe('Student log parsing and hints', function () {
     const { errors } = new BibLogParser(log, {}).parse()
     expect(errors).to.have.length(1)
     expect(errors[0].level).to.equal('error')
-    expect(errors[0].message).to.include("Cannot find control file 'output.bcf'!")
+    expect(errors[0].message).to.include(
+      "Cannot find control file 'output.bcf'!"
+    )
   })
 
   it('gives a brace hint instead of a math $ hint for Missing { and Missing }', function () {
@@ -342,7 +348,9 @@ describe('Student log parsing and hints', function () {
     expect(warnings.map(w => w.message)).to.deep.equal([
       'Unused global option(s): [13pt].',
     ])
-    expect(errors.map(e => [e.file, e.line])).to.deep.equal([['./child.tex', 2]])
+    expect(errors.map(e => [e.file, e.line])).to.deep.equal([
+      ['./child.tex', 2],
+    ])
   })
 
   it('does not treat a quoted BibTeX entry line as a BST error', function () {
@@ -360,7 +368,9 @@ describe('Student log parsing and hints', function () {
   })
 
   it('handles empty, CRLF, Hindi, and 1 MiB logs quickly', function () {
-    expect(HumanReadableLogs.parse('', { ignoreDuplicates: true }).all).to.deep.equal([])
+    expect(
+      HumanReadableLogs.parse('', { ignoreDuplicates: true }).all
+    ).to.deep.equal([])
 
     const hindiLog = [
       'This is XeTeX, Version 3.141592653-2.6-0.999998 (TeX Live 2026)',
@@ -368,8 +378,7 @@ describe('Student log parsing and hints', function () {
       'l.15 \\गलत',
       'LaTeX Warning: Unused global option(s):',
       '    [हिन्दी].',
-    ]
-      .join('\r\n')
+    ].join('\r\n')
     const hindi = HumanReadableLogs.parse(hindiLog, { ignoreDuplicates: true })
     expect(hindi.errors.map(e => [e.file, e.line])).to.deep.equal([
       ['मुख्य.tex', '15'],
@@ -388,5 +397,64 @@ describe('Student log parsing and hints', function () {
       { ignoreDuplicates: true }
     )
     expect(Date.now() - start).to.be.below(1000)
+  })
+
+  describe('hints for what students meet often', function () {
+    const parsed = (line: string) =>
+      HumanReadableLogs.parse(`${PDFTEX_HEADER}\n! ${line}\n\nl.4 x\n\n)\n`, {
+        ignoreDuplicates: true,
+      }).errors[0]
+
+    it('tells Greek letters and signs apart from other scripts', function () {
+      const ruleId = (char: string, code: string) =>
+        parsed(
+          `LaTeX Error: Unicode character ${char} (U+${code})\n               not set up for use with LaTeX.`
+        ).ruleId
+      expect(ruleId('α', '03B1')).to.equal('hint_unicode_math_symbol')
+      expect(ruleId('≤', '2264')).to.equal('hint_unicode_math_symbol')
+      expect(ruleId('→', '2192')).to.equal('hint_unicode_math_symbol')
+      expect(ruleId('₹', '20B9')).to.equal('hint_rupee_sign')
+      expect(ruleId('ह', '0939')).to.equal('hint_unicode_character')
+      expect(renderHint('hint_rupee_sign')).to.include('\\usepackage{tfrupee}')
+    })
+
+    it('does not ask for another font where nothing is printed', function () {
+      const { warnings } = HumanReadableLogs.parse(
+        `${PDFTEX_HEADER}\nMissing character: There is no ; in font nullfont!\n)\n`,
+        { ignoreDuplicates: true }
+      )
+      expect(warnings.map(w => w.ruleId)).to.deep.equal([
+        'hint_text_where_nothing_is_printed',
+      ])
+      expect(renderHint(warnings[0].ruleId)).to.include('tikzpicture')
+    })
+
+    it('explains why LaTeX ran out of room', function () {
+      const ruleId = (what: string) =>
+        parsed(`TeX capacity exceeded, sorry [${what}].`).ruleId
+      expect(ruleId('input stack size=10000')).to.equal(
+        'hint_command_calls_itself'
+      )
+      expect(ruleId('parameter stack size=20000')).to.equal(
+        'hint_command_calls_itself'
+      )
+      expect(ruleId('main memory size=5000000')).to.equal(
+        'hint_out_of_main_memory'
+      )
+    })
+
+    it('names the programs that the compile server does not have', function () {
+      expect(
+        parsed('Package svg Error: Inkscape version not detected.').ruleId
+      ).to.equal('hint_inkscape_not_installed')
+      expect(
+        parsed("Package svg Error: File `f_svg-tex.pdf' is missing.").ruleId
+      ).to.equal('hint_inkscape_not_installed')
+      expect(
+        parsed(
+          "Package pgfplots Error: Sorry, the gnuplot-result file 'output.pgf-plot.table' could not be found."
+        ).ruleId
+      ).to.equal('hint_gnuplot_not_installed')
+    })
   })
 })
