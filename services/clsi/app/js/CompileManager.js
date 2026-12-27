@@ -67,18 +67,19 @@ function getOutputDir(projectId, userId) {
 
 async function doCompileWithLock(request, stats, timings) {
   const compileDir = getCompileDir(request.project_id, request.user_id)
-  request.isInitialCompile =
-    (await fsPromises.mkdir(compileDir, { recursive: true })) === compileDir
   // prevent simultaneous compiles
   const lock = LockManager.acquire(compileDir)
+  lock.buildId = request.buildId
   try {
-    return await doCompile(request, stats, timings)
+    request.isInitialCompile =
+      (await fsPromises.mkdir(compileDir, { recursive: true })) === compileDir
+    return await doCompile(request, stats, timings, lock)
   } finally {
     lock.release()
   }
 }
 
-async function doCompile(request, stats, timings) {
+async function doCompile(request, stats, timings, lock) {
   const { project_id: projectId, user_id: userId } = request
   const compileDir = getCompileDir(request.project_id, request.user_id)
 
@@ -243,9 +244,14 @@ async function doCompile(request, stats, timings) {
   enableLatexMkMetrics(stats)
 
   let terminatedByOom = false
+  let stoppedBeforeRun = false
   try {
     const forceRebuild =
       (await _readChapterMarker(compileDir)) !== (request.includeOnly || '')
+    if (lock.stopRequested) {
+      stoppedBeforeRun = true
+      throw Object.assign(new Error('terminated'), { terminated: true })
+    }
     ;({ terminatedByOom } = await _runLatexGuarded(compileName, {
       directory: compileDir,
       mainFile: request.rootResourcePath,
@@ -273,6 +279,7 @@ async function doCompile(request, stats, timings) {
       throw validationError
     }
   } catch (originalError) {
+    if (stoppedBeforeRun) throw originalError
     let error = originalError
     // request was for validation only
     if (request.check === 'validate' && !error.validate) {
@@ -582,28 +589,42 @@ async function _readFdbFile(compileDir) {
   return result
 }
 
-async function stopCompile(projectId, userId) {
+async function stopCompile(projectId, userId, buildId) {
   const compileName = getCompileName(projectId, userId)
   const lock = LockManager.getExistingLock(getCompileDir(projectId, userId))
+  if (buildId != null && lock?.buildId !== buildId) return
   let lockReleased
   if (lock) {
+    lock.stopRequested = true
     lockReleased = lock.waitForRelease()
   } else {
     if (!LatexRunner.isRunning(compileName)) return
     logger.warn({ projectId, userId }, 'found running compile without lock')
     lockReleased = Promise.resolve()
   }
-  await LatexRunner.promises.killLatex(compileName)
+  if (LatexRunner.isRunning(compileName)) {
+    await LatexRunner.promises.killLatex(compileName)
+  }
   await lockReleased
 }
 
 // Pauses a running compile, which keeps its processes but frees the CPU, or
 // resumes it. Throws NotFoundError when no compile is running.
-async function suspendCompile(projectId, userId) {
+function checkCompileBuild(projectId, userId, buildId) {
+  if (buildId == null) return
+  const lock = LockManager.getExistingLock(getCompileDir(projectId, userId))
+  if (lock?.buildId !== buildId) {
+    throw new Errors.NotFoundError('no running compile')
+  }
+}
+
+async function suspendCompile(projectId, userId, buildId) {
+  checkCompileBuild(projectId, userId, buildId)
   await LatexRunner.promises.suspendLatex(getCompileName(projectId, userId))
 }
 
-async function resumeCompile(projectId, userId) {
+async function resumeCompile(projectId, userId, buildId) {
+  checkCompileBuild(projectId, userId, buildId)
   await LatexRunner.promises.resumeLatex(getCompileName(projectId, userId))
 }
 

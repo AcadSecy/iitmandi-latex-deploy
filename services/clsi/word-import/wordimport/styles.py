@@ -405,15 +405,16 @@ class Numbering:
         if index in counters:
             counters[index] += 1
         else:
-            counters[index] = levels[index].start
+            counters[index] = starts.get(index, levels[index].start)
         for deeper in [k for k in counters if k > index]:
             restart = levels[deeper].restart if deeper in levels else None
-            if restart == 0:
+            # 0 is never; another number is the level, from 1, that starts it again
+            if restart is not None and (restart == 0 or index >= restart):
                 continue
             del counters[deeper]
         for higher in range(index):
             if higher not in counters and higher in levels:
-                counters[higher] = levels[higher].start
+                counters[higher] = starts.get(higher, levels[higher].start)
         return [counters.get(k, 1) for k in range(index + 1)]
 
     def label(self, number, index, counters):

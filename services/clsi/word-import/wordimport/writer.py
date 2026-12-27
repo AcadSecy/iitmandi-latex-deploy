@@ -1085,8 +1085,8 @@ class Writer:
         if not kids:
             return None
         align = props.get('align') or 'left'
-        floating = [k for k in kids if isinstance(k, PICTURES + (Box,)) and (
-            getattr(k, 'anchored', None) or isinstance(k, Box)) ]
+        floating = [k for k in kids if isinstance(k, PICTURES + (Box,)) and
+                    getattr(k, 'anchored', None)]
         words = plain([k for k in kids if k not in floating]).strip()
         extra = []
         if floating and words:

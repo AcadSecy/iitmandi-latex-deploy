@@ -152,6 +152,7 @@ function uploadProject(req, res, next) {
       .createProjectFromZipArchive(userId, name, path, {
         ...options,
         alreadyChargedBytes: req.quotaChargedBytes || 0,
+        commitQuota: req.commitQuota,
       })
       .then(
         project => finish(null, project),
@@ -248,7 +249,7 @@ async function uploadFile(req, res) {
     name,
     path,
     true,
-    function (error, entity) {
+    async function (error, entity) {
       fs.unlink(path, function () {})
       timer.done()
       if (error != null) {
@@ -302,11 +303,11 @@ async function uploadFile(req, res) {
             return res.status(422).json({ success: false })
           }
         }
-        if (typeof req.releaseQuota === 'function') {
-          return Promise.resolve(req.releaseQuota()).finally(sendError)
-        }
+        // The entity may already have been saved when a later step failed.
+        await req.releaseQuota?.(null)
         return sendError()
       } else {
+        await req.commitQuota?.()
         return res.json({
           success: true,
           entity_id: entity?._id,

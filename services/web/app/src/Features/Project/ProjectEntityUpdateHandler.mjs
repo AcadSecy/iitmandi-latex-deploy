@@ -253,7 +253,8 @@ const addDocWithRanges = wrapWithLock({
     docLines,
     ranges,
     userId,
-    source
+    source,
+    replacement
   ) {
     if (!SafePath.isCleanFilename(docName)) {
       throw new Errors.InvalidNameError('invalid element name')
@@ -261,15 +262,9 @@ const addDocWithRanges = wrapWithLock({
     // Put doc in docstore first, so that if it errors, we don't have a doc_id in the project
     // which hasn't been created in docstore.
     const doc = new Doc({ name: docName })
-    const { rev } = await DocstoreManager.promises.updateDoc(
-      projectId.toString(),
-      doc._id.toString(),
-      docLines,
-      0,
-      ranges
-    )
-
-    doc.rev = rev
+    if (!replacement) {
+      await saveDocWithRanges(projectId, doc, docLines, ranges)
+    }
     return {
       projectId,
       folderId,
@@ -279,6 +274,7 @@ const addDocWithRanges = wrapWithLock({
       ranges,
       userId,
       source,
+      replacement,
     }
   },
   async withLock({
@@ -290,15 +286,80 @@ const addDocWithRanges = wrapWithLock({
     ranges,
     userId,
     source,
+    replacement,
   }) {
-    const { result, project } =
-      await ProjectEntityUpdateHandler._addDocAndSendToTpds(
+    let project, docPath, oldEntity
+    const changes = {}
+    if (replacement) {
+      const {
+        type,
+        element: { _id: entityId },
+      } = replacement
+      const { element, path, folder } =
+        await ProjectLocator.promises.findElement({
+          project_id: projectId,
+          element_id: entityId,
+          type,
+        })
+      if (
+        element.name !== docName ||
+        folder._id.toString() !== folderId.toString()
+      ) {
+        throw new Errors.NotFoundError('entity to restore has moved')
+      }
+      oldEntity = element
+      docPath = path.fileSystem
+      if (type === 'doc') {
+        await DocumentUpdaterHandler.promises.flushDocToMongo(
+          projectId,
+          entityId
+        )
+      }
+      await saveDocWithRanges(projectId, doc, docLines, ranges)
+      try {
+        if (type === 'doc') {
+          project =
+            await ProjectEntityMongoUpdateHandler.promises.replaceDocWithDoc(
+              projectId,
+              entityId,
+              doc,
+              userId
+            )
+          changes.oldDocs = [{ doc: element, path: docPath }]
+        } else {
+          project =
+            await ProjectEntityMongoUpdateHandler.promises.replaceFileWithDoc(
+              projectId,
+              entityId,
+              doc,
+              userId
+            )
+          changes.oldFiles = [{ file: element, path: docPath }]
+        }
+      } catch (err) {
+        if (err instanceof Errors.NotFoundError) {
+          await removeStagedDoc(projectId, doc)
+        }
+        throw err
+      }
+      await TpdsUpdateSender.promises.addDoc({
+        projectId,
+        docId: doc._id,
+        path: docPath,
+        projectName: project.name,
+        rev: 0,
+        folderId,
+      })
+    } else {
+      const added = await ProjectEntityUpdateHandler._addDocAndSendToTpds(
         projectId,
         folderId,
         doc,
         userId
       )
-    const docPath = result?.path?.fileSystem
+      project = added.project
+      docPath = added.result?.path?.fileSystem
+    }
     const projectHistoryId = project?.overleaf?.history?.id
     const newDocs = [
       {
@@ -312,12 +373,57 @@ const addDocWithRanges = wrapWithLock({
       projectId,
       projectHistoryId,
       userId,
-      { newDocs, newProject: project },
+      { ...changes, newDocs, newProject: project },
       source
     )
-    return { doc, folderId: folderId || project.rootFolder[0]._id }
+    if (oldEntity) {
+      if (replacement.type === 'doc') {
+        await ProjectEntityUpdateHandler._cleanUpDoc(project, oldEntity)
+      }
+      EditorRealTimeController.emitToRoom(
+        projectId,
+        'removeEntity',
+        oldEntity._id,
+        source,
+        userId
+      )
+    }
+    return {
+      doc,
+      folderId: folderId || project.rootFolder[0]._id,
+      rootDocChanged: Boolean(
+        replacement && project.rootDoc_id?.toString() === doc._id.toString()
+      ),
+    }
   },
 })
+
+async function saveDocWithRanges(projectId, doc, lines, ranges) {
+  const { rev } = await DocstoreManager.promises.updateDoc(
+    projectId.toString(),
+    doc._id.toString(),
+    lines,
+    0,
+    ranges
+  )
+  doc.rev = rev
+}
+
+async function removeStagedDoc(projectId, doc) {
+  try {
+    await DocstoreManager.promises.deleteDoc(
+      projectId,
+      doc._id,
+      doc.name,
+      new Date()
+    )
+  } catch (err) {
+    logger.warn(
+      { err, projectId, docId: doc._id },
+      'failed to remove staged document'
+    )
+  }
+}
 
 const addFile = wrapWithLock({
   async beforeLock(
@@ -640,6 +746,10 @@ const upsertFile = wrapWithLock({
       } catch (err) {
         throw new Error("couldn't find existing file")
       }
+      await DocumentUpdaterHandler.promises.flushDocToMongo(
+        projectId,
+        existingDoc._id
+      )
       const project =
         await ProjectEntityMongoUpdateHandler.promises.replaceDocWithFile(
           projectId,
@@ -676,6 +786,7 @@ const upsertFile = wrapWithLock({
         },
         source
       )
+      await ProjectEntityUpdateHandler._cleanUpDoc(project, existingDoc)
       EditorRealTimeController.emitToRoom(
         projectId,
         'removeEntity',
@@ -1214,6 +1325,7 @@ const ProjectEntityUpdateHandler = {
   addDocWithRanges: callbackifyMultiResult(addDocWithRanges, [
     'doc',
     'folderId',
+    'rootDocChanged',
   ]),
 
   addFile: callbackifyMultiResult(addFile, [

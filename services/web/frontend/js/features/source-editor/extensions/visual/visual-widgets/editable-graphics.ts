@@ -28,6 +28,7 @@ export class EditableGraphicsWidget extends GraphicsWidget {
       this.filePath === element.dataset.filepath &&
       element.dataset.width === String(this.figureData?.width?.toString())
     ) {
+      this.updateGraphicAlt(element)
       // Figure remained the same, so just update the event listener on the button
       const button = element.querySelector<HTMLButtonElement>(
         '.ol-cm-graphics-edit-button'

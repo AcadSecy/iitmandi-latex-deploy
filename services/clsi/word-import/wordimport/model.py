@@ -79,7 +79,7 @@ class Remark(Node):
 
 class Box(Node):
     """A text box: its paragraphs, and how it looks."""
-    __slots__ = ('blocks', 'width', 'line', 'fill')
+    __slots__ = ('blocks', 'width', 'line', 'fill', 'anchored')
 
 
 class Drawing(Node):

@@ -1121,6 +1121,30 @@ describe('ProjectUploadController', function () {
       expect(releasedBeforeResponse).to.equal(true)
     })
 
+    it('recounts quota when the saved file could not be sent to history', async function (ctx) {
+      const error = new Error('document updater unavailable')
+      ctx.req.params = { Project_id: '507f191e810c19729de860ea' }
+      ctx.req.query = { folder_id: '507f191e810c19729de860eb' }
+      ctx.req.body = { name: 'figure.pdf' }
+      ctx.req.file = uploadedFile('/tmp/figure.pdf')
+      ctx.req.releaseQuota = sinon.stub().resolves()
+      ctx.req.commitQuota = sinon.stub().resolves()
+      ctx.fs.unlink = sinon.stub()
+      ctx.FileSystemImportManager.addEntity = sinon
+        .stub()
+        .callsArgWith(6, error)
+      const done = new Promise(resolve => {
+        ctx.res.callback = resolve
+      })
+
+      await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+      await done
+
+      sinon.assert.notCalled(ctx.req.commitQuota)
+      sinon.assert.calledOnceWithExactly(ctx.req.releaseQuota, null)
+      expect(ctx.res.statusCode).to.equal(422)
+    })
+
     it('importDocument returns 422 when quota is exceeded on extracted project', async function (ctx) {
       const Errors = (
         await import('../../../../app/src/Features/Errors/Errors.js')
@@ -1163,7 +1187,11 @@ describe('ProjectUploadController', function () {
           ctx.user_id,
           'Overleaf',
           '/tmp/overleaf.zip',
-          { keepName: true, alreadyChargedBytes: 2048 }
+          {
+            keepName: true,
+            alreadyChargedBytes: 2048,
+            commitQuota: ctx.req.commitQuota,
+          }
         )
       ).to.equal(true)
       expect(releaseQuota.called).to.equal(false)
@@ -1302,7 +1330,7 @@ describe('ProjectUploadController', function () {
           ctx.user_id,
           'मेरा शोध',
           '/tmp/hindi.zip',
-          { keepName: true, alreadyChargedBytes: 0 }
+          { keepName: true, alreadyChargedBytes: 0, commitQuota: undefined }
         )
       ).to.equal(true)
 

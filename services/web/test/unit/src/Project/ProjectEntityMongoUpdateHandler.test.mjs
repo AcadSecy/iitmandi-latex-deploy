@@ -1125,10 +1125,11 @@ describe('ProjectEntityMongoUpdateHandler', function () {
 
   describe('replaceDocWithFile', function () {
     it('should simultaneously remove the doc and add the file', async function (ctx) {
+      delete ctx.project.rootDoc_id
       const userId = new ObjectId().toString()
       ctx.ProjectMock.expects('findOneAndUpdate')
         .withArgs(
-          { _id: ctx.project._id, 'rootFolder.0': { $exists: true } },
+          { _id: ctx.project._id, 'rootFolder.0.docs.0._id': ctx.doc._id },
           {
             $pull: { 'rootFolder.0.docs': { _id: ctx.doc._id } },
             $push: { 'rootFolder.0.fileRefs': ctx.file },
@@ -1147,14 +1148,61 @@ describe('ProjectEntityMongoUpdateHandler', function () {
       )
       ctx.ProjectMock.verify()
     })
+
+    it('clears the root reference in the write that replaces the root with a file', async function (ctx) {
+      ctx.project.rootDoc_id = ctx.doc._id
+      ctx.ProjectMock.expects('findOneAndUpdate')
+        .withArgs(
+          { _id: ctx.project._id, 'rootFolder.0.docs.0._id': ctx.doc._id },
+          sinon.match.has('$unset', { rootDoc_id: 1 }),
+          { new: true }
+        )
+        .chain('exec')
+        .resolves(ctx.project)
+
+      await ctx.subject.promises.replaceDocWithFile(
+        ctx.project._id,
+        ctx.doc._id,
+        ctx.file,
+        new ObjectId()
+      )
+      ctx.ProjectMock.verify()
+    })
   })
 
   describe('replaceFileWithDoc', function () {
+    it('requires the original file to still exist before installing the document', async function (ctx) {
+      ctx.ProjectMock.expects('findOneAndUpdate')
+        .withArgs(
+          {
+            _id: ctx.project._id,
+            'rootFolder.0.fileRefs.0._id': ctx.file._id,
+          },
+          sinon.match.object,
+          { new: true }
+        )
+        .chain('exec')
+        .resolves(null)
+
+      await expect(
+        ctx.subject.promises.replaceFileWithDoc(
+          ctx.project._id,
+          ctx.file._id,
+          ctx.doc,
+          new ObjectId()
+        )
+      ).to.be.rejectedWith(Errors.NotFoundError)
+      ctx.ProjectMock.verify()
+    })
+
     it('should simultaneously remove the file and add the doc', async function (ctx) {
       const userId = new ObjectId().toString()
       ctx.ProjectMock.expects('findOneAndUpdate')
         .withArgs(
-          { _id: ctx.project._id, 'rootFolder.0': { $exists: true } },
+          {
+            _id: ctx.project._id,
+            'rootFolder.0.fileRefs.0._id': ctx.file._id,
+          },
           {
             $pull: { 'rootFolder.0.fileRefs': { _id: ctx.file._id } },
             $push: { 'rootFolder.0.docs': ctx.doc },
@@ -1173,5 +1221,35 @@ describe('ProjectEntityMongoUpdateHandler', function () {
       )
       ctx.ProjectMock.verify()
     })
+  })
+
+  it('replaces a restored root document and its root reference in one write', async function (ctx) {
+    const userId = new ObjectId()
+    const doc = { ...ctx.doc, _id: new ObjectId() }
+    ctx.project.rootDoc_id = ctx.doc._id
+    ctx.ProjectMock.expects('findOneAndUpdate')
+      .withExactArgs(
+        { _id: ctx.project._id, 'rootFolder.0.docs.0._id': ctx.doc._id },
+        {
+          $set: {
+            'rootFolder.0.docs.0': doc,
+            rootDoc_id: doc._id,
+            lastUpdated: new Date(),
+            lastUpdatedBy: userId,
+          },
+          $inc: { version: 1 },
+        },
+        { new: true }
+      )
+      .chain('exec')
+      .resolves(ctx.project)
+
+    await ctx.subject.promises.replaceDocWithDoc(
+      ctx.project._id,
+      ctx.doc._id,
+      doc,
+      userId
+    )
+    ctx.ProjectMock.verify()
   })
 })

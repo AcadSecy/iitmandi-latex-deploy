@@ -88,6 +88,32 @@ case(
     xml=r'<m:mcPr><m:count [^>]*/><m:mcJc [^>]*/></m:mcPr>',
 )
 case(
+    'a matrix row starts with the letters rm',
+    r'$\begin{bmatrix}a&b\\rm&d\end{bmatrix}$',
+    r'bmatrix[\s\S]*a & b[\s\S]*r\s*m & d',
+    xml=r'<m:mr>',
+)
+case(
+    'old font before a subscript with an ampersand',
+    r'$\rm R_{\text{R\&D}}+S$',
+    r'R[\s\S]*D[\s\S]*S',
+    r'\\rm\b',
+    xml=r'<m:sSub>',
+)
+case(
+    'old font before a pair of math delimiters',
+    r'$\rm \left(x+1\right)+y$',
+    r'x[\s\S]*\+[\s\S]*1[\s\S]*\+[\s\S]*y',
+    xml=r'<m:d>',
+)
+case(
+    'old font before a matrix with its own font change',
+    r'$\rm A=\begin{bmatrix}a&\bf b\\c&d\end{bmatrix}$',
+    r'bmatrix[\s\S]*a\}*\s*&[^&]*b[\s\S]*c\}*\s*&[^&]*d',
+    r'\\(rm|bf)\b',
+    xml=r'<m:mr>[\s\S]*<m:mr>',
+)
+case(
     'the old font commands in formulas',
     r'$R^2=1-\sum_i(y_i-\overline y_{\rm test})^2$ and $x_{\bf k}{\cal L}$ and $\rm{}12 a$ and $\text{\bf t}$'
     r'\begin{align}{\it a}&=\rm b\\c&=d\end{align}',

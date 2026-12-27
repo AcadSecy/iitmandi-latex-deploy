@@ -173,6 +173,10 @@ SENTENCES = {
     'watermark': (
         'changed', 'The watermark is set at the top of main.tex.',
         'The watermark is set at the top of main.tex.'),
+    'citation-unread': (
+        'check',
+        '1 citation could not be rebuilt. Any text it showed was kept.',
+        '{n} citations could not be rebuilt. Any text they showed was kept.'),
     'field': (
         'changed',
         '1 automatic field was kept as the text it showed.',

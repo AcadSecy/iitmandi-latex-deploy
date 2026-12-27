@@ -515,6 +515,30 @@ describe('ProjectDeleter', function () {
       )
     })
 
+    it('keeps project tags if deleting the project fails', async function (ctx) {
+      ctx.DeletedProjectMock.expects('updateOne').resolves()
+      ctx.ProjectMock.expects('deleteOne')
+        .chain('exec')
+        .rejects(new Error('mongo write failed'))
+
+      await expect(
+        ctx.ProjectDeleter.promises.deleteProject(ctx.project._id)
+      ).to.be.rejectedWith('mongo write failed')
+      sinon.assert.notCalled(ctx.TagsHandler.promises.removeProjectFromAllTags)
+    })
+
+    it('keeps live document content in Mongo if deleting the project fails', async function (ctx) {
+      ctx.DeletedProjectMock.expects('updateOne').resolves()
+      ctx.ProjectMock.expects('deleteOne')
+        .chain('exec')
+        .rejects(new Error('mongo write failed'))
+
+      await expect(
+        ctx.ProjectDeleter.promises.deleteProject(ctx.project._id)
+      ).to.be.rejectedWith('mongo write failed')
+      sinon.assert.notCalled(ctx.DocstoreManager.promises.archiveProject)
+    })
+
     it('should take back the notices about open invitations', async function (ctx) {
       ctx.ProjectMock.expects('deleteOne').chain('exec').resolves()
       ctx.DeletedProjectMock.expects('updateOne').resolves()

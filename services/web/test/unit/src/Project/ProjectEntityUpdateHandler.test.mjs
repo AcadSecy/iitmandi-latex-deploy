@@ -146,6 +146,7 @@ describe('ProjectEntityUpdateHandler', function () {
         renameEntity: sinon.stub().resolves({}),
         deleteEntity: sinon.stub(),
         replaceDocWithFile: sinon.stub(),
+        replaceDocWithDoc: sinon.stub(),
         replaceFileWithDoc: sinon.stub(),
       },
     }
@@ -275,6 +276,127 @@ describe('ProjectEntityUpdateHandler', function () {
     }))
 
     ctx.ProjectEntityUpdateHandler = (await import(MODULE_PATH)).default
+  })
+
+  it('writes a restored document before replacing the live entry', async function (ctx) {
+    const previous = { _id: 'old-doc', name: ctx.docName, rev: 1 }
+    const path = '/doc-name'
+    const ranges = { comments: [] }
+    const project = { ...ctx.project, rootDoc_id: docId }
+    ctx.ProjectLocator.promises.findElement.resolves({
+      element: previous,
+      path: { fileSystem: path },
+      folder: { _id: folderId },
+    })
+    ctx.DocstoreManager.promises.updateDoc.resolves({ rev: 0 })
+    ctx.ProjectEntityMongoUpdateHandler.promises.replaceDocWithDoc.resolves(
+      project
+    )
+
+    const result =
+      await ctx.ProjectEntityUpdateHandler.promises.addDocWithRanges(
+        projectId,
+        folderId,
+        ctx.docName,
+        ctx.docLines,
+        ranges,
+        userId,
+        ctx.source,
+        { type: 'doc', element: previous }
+      )
+
+    sinon.assert.callOrder(
+      ctx.DocstoreManager.promises.updateDoc,
+      ctx.ProjectEntityMongoUpdateHandler.promises.replaceDocWithDoc,
+      ctx.DocumentUpdaterHandler.promises.updateProjectStructure,
+      ctx.DocstoreManager.promises.deleteDoc
+    )
+    sinon.assert.calledWith(
+      ctx.DocumentUpdaterHandler.promises.updateProjectStructure,
+      projectId,
+      projectHistoryId,
+      userId,
+      {
+        oldDocs: [{ doc: previous, path }],
+        newDocs: [
+          {
+            doc: result.doc,
+            path,
+            docLines: ctx.docLines.join('\n'),
+            ranges,
+          },
+        ],
+        newProject: project,
+      },
+      ctx.source
+    )
+    expect(result.rootDocChanged).to.equal(true)
+  })
+
+  it('does not stage a document if the live entry has moved', async function (ctx) {
+    const original = { _id: 'old-doc', name: ctx.docName }
+    ctx.ProjectLocator.promises.findElement.resolves({
+      element: { ...original, name: 'renamed.tex' },
+      path: { fileSystem: '/renamed.tex' },
+      folder: { _id: folderId },
+    })
+    ctx.DocstoreManager.promises.updateDoc.resolves({ rev: 0 })
+
+    await expect(
+      ctx.ProjectEntityUpdateHandler.promises.addDocWithRanges(
+        projectId,
+        folderId,
+        ctx.docName,
+        ctx.docLines,
+        { comments: [] },
+        userId,
+        ctx.source,
+        { type: 'doc', element: original }
+      )
+    ).to.be.rejectedWith('entity to restore has moved')
+
+    sinon.assert.notCalled(ctx.DocstoreManager.promises.updateDoc)
+  })
+
+  it('removes the staged document if the replacement no longer matches', async function (ctx) {
+    const previous = { _id: 'old-doc', name: ctx.docName, rev: 1 }
+    const error = new Errors.NotFoundError(
+      'document to replace no longer exists'
+    )
+    ctx.ProjectLocator.promises.findElement.resolves({
+      element: previous,
+      path: { fileSystem: '/doc-name' },
+      folder: { _id: folderId },
+    })
+    ctx.DocstoreManager.promises.updateDoc.resolves({ rev: 0 })
+    ctx.DocstoreManager.promises.deleteDoc.resolves()
+    ctx.ProjectEntityMongoUpdateHandler.promises.replaceDocWithDoc.rejects(
+      error
+    )
+
+    await expect(
+      ctx.ProjectEntityUpdateHandler.promises.addDocWithRanges(
+        projectId,
+        folderId,
+        ctx.docName,
+        ctx.docLines,
+        { comments: [] },
+        userId,
+        ctx.source,
+        { type: 'doc', element: previous }
+      )
+    ).to.be.rejectedWith(error)
+
+    sinon.assert.calledOnceWithExactly(
+      ctx.DocstoreManager.promises.deleteDoc,
+      projectId,
+      docId,
+      ctx.docName,
+      sinon.match.date
+    )
+    sinon.assert.notCalled(
+      ctx.DocumentUpdaterHandler.promises.updateProjectStructure
+    )
   })
 
   describe('updateDocLines', function () {
@@ -1445,6 +1567,7 @@ describe('ProjectEntityUpdateHandler', function () {
           linkedFileData: ctx.linkedFileData,
         }
         ctx.newProject = {
+          _id: ctx.project._id,
           name: 'new project',
           overleaf: { history: { id: projectHistoryId } },
         }
@@ -1506,6 +1629,23 @@ describe('ProjectEntityUpdateHandler', function () {
           updates,
           ctx.source
         )
+      })
+
+      it('flushes the old doc before replacing it and cleans it up afterwards', function (ctx) {
+        sinon.assert.callOrder(
+          ctx.DocumentUpdaterHandler.promises.flushDocToMongo,
+          ctx.ProjectEntityMongoUpdateHandler.promises.replaceDocWithFile,
+          ctx.DocumentUpdaterHandler.promises.updateProjectStructure,
+          ctx.DocstoreManager.promises.deleteDoc,
+          ctx.DocumentUpdaterHandler.promises.deleteDoc
+        )
+        sinon.assert.calledWith(
+          ctx.DocstoreManager.promises.deleteDoc,
+          projectId,
+          ctx.existingDoc._id.toString(),
+          ctx.existingDoc.name
+        )
+        sinon.assert.notCalled(ctx.ProjectModel.updateOne)
       })
 
       it('tells everyone in the room the doc is removed', function (ctx) {

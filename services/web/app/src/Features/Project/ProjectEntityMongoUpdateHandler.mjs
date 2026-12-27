@@ -80,6 +80,7 @@ export default {
     addFolder: wrapWithLock(addFolder),
     replaceFileWithNew: wrapWithLock(replaceFileWithNew),
     replaceDocWithFile: wrapWithLock(replaceDocWithFile),
+    replaceDocWithDoc: wrapWithLock(replaceDocWithDoc),
     replaceFileWithDoc: wrapWithLock(replaceFileWithDoc),
     mkdirp: wrapWithLock(mkdirp),
     moveEntity: wrapWithLock(moveEntity),
@@ -198,7 +199,7 @@ async function replaceFileWithNew(projectId, fileId, newFileRef, userId) {
 async function replaceDocWithFile(projectId, docId, fileRef, userId) {
   const project = await ProjectGetter.promises.getProjectWithoutLock(
     projectId,
-    { rootFolder: true, name: true, overleaf: true }
+    { rootFolder: true, rootDoc_id: true }
   )
   const { path } = await ProjectLocator.promises.findElement({
     project,
@@ -206,18 +207,22 @@ async function replaceDocWithFile(projectId, docId, fileRef, userId) {
     type: 'doc',
   })
   const folderMongoPath = _getParentMongoPath(path.mongo)
-  const newProject = await Project.findOneAndUpdate(
-    { _id: project._id, [folderMongoPath]: { $exists: true } },
-    {
-      $pull: {
-        [`${folderMongoPath}.docs`]: { _id: docId },
-      },
-      $push: {
-        [`${folderMongoPath}.fileRefs`]: fileRef,
-      },
-      $inc: { version: 1 },
-      $set: { lastUpdated: new Date(), lastUpdatedBy: userId },
+  const update = {
+    $pull: {
+      [`${folderMongoPath}.docs`]: { _id: docId },
     },
+    $push: {
+      [`${folderMongoPath}.fileRefs`]: fileRef,
+    },
+    $inc: { version: 1 },
+    $set: { lastUpdated: new Date(), lastUpdatedBy: userId },
+  }
+  if (project.rootDoc_id?.toString() === docId.toString()) {
+    update.$unset = { rootDoc_id: 1 }
+  }
+  const newProject = await Project.findOneAndUpdate(
+    { _id: project._id, [`${path.mongo}._id`]: docId },
+    update,
     { new: true }
   ).exec()
   if (newProject == null) {
@@ -241,7 +246,7 @@ async function replaceFileWithDoc(projectId, fileId, newDoc, userId) {
   })
   const folderMongoPath = _getParentMongoPath(path.mongo)
   const newProject = await Project.findOneAndUpdate(
-    { _id: project._id, [folderMongoPath]: { $exists: true } },
+    { _id: project._id, [`${path.mongo}._id`]: fileId },
     {
       $pull: {
         [`${folderMongoPath}.fileRefs`]: { _id: fileId },
@@ -255,12 +260,38 @@ async function replaceFileWithDoc(projectId, fileId, newDoc, userId) {
     { new: true }
   ).exec()
   if (newProject == null) {
-    throw new OError('Project not found or path not found in filetree', {
-      projectId,
-      path,
-    })
+    throw new Errors.NotFoundError('file to replace no longer exists')
   }
   return newProject
+}
+
+async function replaceDocWithDoc(projectId, docId, doc, userId) {
+  const project = await ProjectGetter.promises.getProjectWithoutLock(
+    projectId,
+    { rootFolder: true, rootDoc_id: true }
+  )
+  const { path } = await ProjectLocator.promises.findElement({
+    project,
+    element_id: docId,
+    type: 'doc',
+  })
+  const $set = {
+    [path.mongo]: doc,
+    lastUpdated: new Date(),
+    lastUpdatedBy: userId,
+  }
+  if (project.rootDoc_id?.toString() === docId.toString()) {
+    $set.rootDoc_id = doc._id
+  }
+  const updatedProject = await Project.findOneAndUpdate(
+    { _id: project._id, [`${path.mongo}._id`]: docId },
+    { $set, $inc: { version: 1 } },
+    { new: true }
+  ).exec()
+  if (!updatedProject) {
+    throw new Errors.NotFoundError('document to replace no longer exists')
+  }
+  return updatedProject
 }
 
 async function mkdirp(projectId, path, userId, options = {}) {

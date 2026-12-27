@@ -115,24 +115,81 @@ function loadAxeSource() {
 
 const axe = loadAxeSource()
 console.log('INFO axe-core loaded from', path.relative(REPO_ROOT, axe.from))
+console.log(
+  'INFO exclusions: color-contrast skips .cm-editor .tok-comment and .cm-editor .cm-lineNumbers (user-chosen editor colour themes); scrollable-region-focusable skips .cm-scroller when it contains a focusable .cm-content (axe-core 4.11.3 ignores contenteditable="true" without tabindex)'
+)
 
 async function runAxe(page, label, extraNote = '') {
   await page.waitForTimeout(300)
   const hasAxe = await page.evaluate(() => Boolean(window.axe))
   if (!hasAxe) await page.addScriptTag({ content: axe.source })
   const result = await page.evaluate(async tags => {
-    const out = await window.axe.run(document, {
-      runOnly: { type: 'tag', values: tags },
-    })
+    const violations = []
+    let incomplete = 0
+    const collect = out => {
+      violations.push(...out.violations)
+      incomplete += out.incomplete.length
+    }
+
+    // Run all rules except the two that need targeted exclusions below.
+    collect(
+      await window.axe.run(document, {
+        runOnly: { type: 'tag', values: tags },
+        rules: {
+          'color-contrast': { enabled: false },
+          'scrollable-region-focusable': { enabled: false },
+        },
+      })
+    )
+
+    // The user chooses the editor colour theme (for example, default textmate
+    // uses pale comments and muted line numbers), so skip those tokens in
+    // color-contrast only. All other rules still inspect them.
+    const themeIgnored = Array.from(
+      document.querySelectorAll(
+        '.cm-editor .tok-comment, .cm-editor .cm-lineNumbers'
+      )
+    )
+    collect(
+      await window.axe.run(
+        themeIgnored.length
+          ? { include: [document], exclude: themeIgnored }
+          : document,
+        { runOnly: { type: 'rule', values: ['color-contrast'] } }
+      )
+    )
+
+    // CodeMirror 6 gives .cm-scroller tabindex="-1" and puts the focusable
+    // .cm-content inside it. axe-core 4.11.3 does not count contenteditable
+    // without tabindex as tabbable, so it reports a false positive in edit
+    // mode. Skip .cm-scroller only while it holds a focusable .cm-content.
+    const scrollerIgnored = Array.from(
+      document.querySelectorAll('.cm-scroller')
+    ).filter(el =>
+      Boolean(
+        el.querySelector(
+          '.cm-content[contenteditable="true"], .cm-content[tabindex="0"]'
+        )
+      )
+    )
+    collect(
+      await window.axe.run(
+        scrollerIgnored.length
+          ? { include: [document], exclude: scrollerIgnored }
+          : document,
+        { runOnly: { type: 'rule', values: ['scrollable-region-focusable'] } }
+      )
+    )
+
     return {
       dataTheme: document.body.dataset.theme ?? 'unset',
-      violations: out.violations.map(v => ({
+      violations: violations.map(v => ({
         id: v.id,
         impact: v.impact,
         count: v.nodes.length,
         target: v.nodes[0]?.target?.join(' ') ?? '',
       })),
-      incomplete: out.incomplete.length,
+      incomplete,
     }
   }, AXE_TAGS)
   const summary = result.violations
@@ -213,6 +270,7 @@ async function readFocusState(page) {
       visible: Boolean(indicator) && onScreen,
       hasIndicator: Boolean(indicator),
       onScreen,
+      focusVisible: el.matches(':focus-visible'),
       desc,
     }
   })
@@ -222,6 +280,12 @@ async function switchEditorMode(page, mode) {
   const pattern = new RegExp(`^${mode}$`, 'i')
   const radio = page.getByRole('radio', { name: pattern })
   if (await radio.count()) {
+    if (await radio.first().isChecked()) {
+      return
+    }
+    if (await radio.first().isDisabled()) {
+      throw new Error(`editor mode "${mode}" is disabled`)
+    }
     const id = await radio.first().getAttribute('id')
     if (id) {
       await page.locator(`label[for="${id}"]`).first().click()
@@ -241,9 +305,11 @@ async function switchEditorMode(page, mode) {
 }
 
 async function ensureEditorPane(page, paneName) {
-  const tab = page
-    .getByRole('tab', { name: new RegExp(`^${paneName}$`, 'i') })
-    .or(page.getByRole('button', { name: new RegExp(`^${paneName}$`, 'i') }))
+  const pattern = new RegExp(`^(?:${paneName})$`, 'i')
+  const switcher = page.locator('.mobile-pane-switcher')
+  const tab = switcher
+    .getByRole('tab', { name: pattern })
+    .or(switcher.getByRole('button', { name: pattern }))
     .locator('visible=true')
   if (await tab.count()) {
     await tab.first().click()
@@ -371,13 +437,61 @@ await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
         })
 
         await step(page, `${tag} bibliography form`, async () => {
+          const bibEditorEnabled = await page.evaluate(() => {
+            const raw = document
+              .querySelector('meta[name="ol-ExposedSettings"]')
+              ?.getAttribute('content')
+            try {
+              return Boolean(JSON.parse(raw || '{}').enableBibEditor)
+            } catch {
+              return false
+            }
+          })
+          if (!bibEditorEnabled) {
+            console.log(
+              `INFO skipping ${tag} bibliography form (enableBibEditor is false)`
+            )
+            return
+          }
           await ensureEditorPane(page, 'files')
           const bibItem = page
             .getByRole('treeitem', { name: /sample\.bib/i })
             .first()
           await bibItem.waitFor()
           await bibItem.click()
+          await page.waitForFunction(() => {
+            const treeSelected = Array.from(
+              document.querySelectorAll('[role="treeitem"]')
+            ).some(
+              el =>
+                el.getAttribute('aria-selected') === 'true' &&
+                /sample\.bib/i.test(
+                  el.getAttribute('aria-label') || el.textContent || ''
+                )
+            )
+            const tabRow = document.querySelector('.editor-tabs-row')
+            const tabSelected =
+              !tabRow ||
+              Array.from(tabRow.querySelectorAll('[role="tab"]')).some(
+                el =>
+                  el.getAttribute('aria-selected') === 'true' &&
+                  /sample\.bib/i.test(
+                    el.getAttribute('aria-label') || el.textContent || ''
+                  )
+              )
+            return treeSelected && tabSelected
+          })
           await ensureEditorPane(page, 'code|editor')
+          await page.waitForFunction(
+            () => {
+              const input = document.querySelector(
+                'input[name="editor"][value="rich-text"]'
+              )
+              return Boolean(input && !input.disabled)
+            },
+            undefined,
+            { timeout: 15000 }
+          )
           await switchEditorMode(page, 'visual')
           await page.locator('.bibtex-visual-editor').first().waitFor()
           const card = page.locator('.bibtex-entry-card').first()
@@ -406,7 +520,39 @@ await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
             .getByRole('treeitem', { name: /main\.tex/i })
             .first()
             .click()
+          await page.waitForFunction(() => {
+            const treeSelected = Array.from(
+              document.querySelectorAll('[role="treeitem"]')
+            ).some(
+              el =>
+                el.getAttribute('aria-selected') === 'true' &&
+                /main\.tex/i.test(
+                  el.getAttribute('aria-label') || el.textContent || ''
+                )
+            )
+            const tabRow = document.querySelector('.editor-tabs-row')
+            const tabSelected =
+              !tabRow ||
+              Array.from(tabRow.querySelectorAll('[role="tab"]')).some(
+                el =>
+                  el.getAttribute('aria-selected') === 'true' &&
+                  /main\.tex/i.test(
+                    el.getAttribute('aria-label') || el.textContent || ''
+                  )
+              )
+            return treeSelected && tabSelected
+          })
           await ensureEditorPane(page, 'code|editor')
+          await page.waitForFunction(
+            () => {
+              const input = document.querySelector(
+                'input[name="editor"][value="cm6"]'
+              )
+              return Boolean(input && !input.disabled)
+            },
+            undefined,
+            { timeout: 15000 }
+          )
           await switchEditorMode(page, 'code')
         })
 
@@ -498,7 +644,7 @@ await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
           stops++
           if (state.lost || !state.visible) {
             problems.push(
-              `stop ${stops} (${state.desc}): lost=${state.lost} visible=${state.visible}`
+              `stop ${stops} (${state.desc}): lost=${state.lost} visible=${state.visible} focusVisible=${state.focusVisible}`
             )
           }
           const wrapped = await walkPage.evaluate(() => {
@@ -536,17 +682,34 @@ await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
             'a[href], button:not([disabled]), input:not([disabled]), [tabindex="0"]'
           )
           if (!first) return false
+          window.__axeWalkFirst = first
           window.__axeWalkSeen = new Set([first])
           first.focus()
           return true
         }, selector)
         if (!started) throw new Error(`no focusable item in ${selector}`)
         try {
+          // Programmatic focus after a mouse click can leave :focus-visible
+          // false; bounce with Tab and Shift+Tab so the first stop is reached
+          // in keyboard modality.
+          const isFocusVisible = await walkPage.evaluate(() =>
+            Boolean(document.activeElement?.matches(':focus-visible'))
+          )
+          if (!isFocusVisible) {
+            await walkPage.keyboard.press('Tab')
+            await walkPage.keyboard.press('Shift+Tab')
+            const backOnFirst = await walkPage.evaluate(
+              () => document.activeElement === window.__axeWalkFirst
+            )
+            if (!backOnFirst) {
+              await walkPage.evaluate(() => window.__axeWalkFirst?.focus())
+            }
+          }
           const firstState = await readFocusState(walkPage)
           stops++
           if (firstState.lost || !firstState.visible) {
             problems.push(
-              `${selector} stop 0 (${firstState.desc}): lost=${firstState.lost} visible=${firstState.visible}`
+              `${selector} stop 0 (${firstState.desc}): lost=${firstState.lost} visible=${firstState.visible} focusVisible=${firstState.focusVisible}`
             )
           }
           for (let i = 0; i < 40; i++) {
@@ -567,13 +730,14 @@ await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
             if (info.isModeSwitch) sawModeSwitch = true
             if (state.lost || !state.visible) {
               problems.push(
-                `${selector} stop ${i + 1} (${state.desc}): lost=${state.lost} visible=${state.visible}`
+                `${selector} stop ${i + 1} (${state.desc}): lost=${state.lost} visible=${state.visible} focusVisible=${state.focusVisible}`
               )
             }
             if (info.wrapped && i > 3) break
           }
         } finally {
           await walkPage.evaluate(() => {
+            delete window.__axeWalkFirst
             delete window.__axeWalkSeen
           })
         }
@@ -627,7 +791,7 @@ await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
         stops++
         if (state.lost || !state.visible || !inside) {
           problems.push(
-            `stop ${stops} (${state.desc}): lost=${state.lost} visible=${state.visible} inside=${inside}`
+            `stop ${stops} (${state.desc}): lost=${state.lost} visible=${state.visible} focusVisible=${state.focusVisible} inside=${inside}`
           )
         }
         await walkPage.keyboard.press('Tab')

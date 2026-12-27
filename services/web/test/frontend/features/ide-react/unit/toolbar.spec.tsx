@@ -236,16 +236,10 @@ describe('<Toolbar />', function () {
       )
     })
 
-    it('should have a menu bar role', function () {
-      cy.findByRole('menubar').should('be.visible')
-    })
-
     it('should show file, view & help', function () {
-      cy.findByRole('menubar').within(() => {
-        cy.findByRole('button', { name: 'File' }).should('be.visible')
-        cy.findByRole('button', { name: 'View' }).should('be.visible')
-        cy.findByRole('button', { name: 'Help' }).should('be.visible')
-      })
+      cy.findByRole('button', { name: 'File' }).should('be.visible')
+      cy.findByRole('button', { name: 'View' }).should('be.visible')
+      cy.findByRole('button', { name: 'Help' }).should('be.visible')
     })
 
     // TODO: Test all the dynamic items

@@ -42,15 +42,17 @@ export function createController(store) {
       return res.status(400).json({ error: 'no-file' })
     }
     const fileName = cleanFileName(req.body?.name || req.file.originalname)
-    const { id, archive } = await store.reserve(userId)
+    let id
     try {
-      const report = await convertWordFile(upload, fileName, archive)
+      const reserved = await store.reserve(userId)
+      id = reserved.id
+      const report = await convertWordFile(upload, fileName, reserved.archive)
       const { engine, counts, items } = report
       await store.save(userId, id, { engine, fileName })
       record(req, 'converted')
       res.json({ import: { id, fileName, engine, counts, items } })
     } catch (err) {
-      await store.remove(userId, id)
+      if (id) await store.remove(userId, id)
       record(req, 'failure')
       if (!(err instanceof WordImportRefusedError)) throw err
       logger.debug({ err, userId }, 'Word file refused')
@@ -73,16 +75,22 @@ export function createController(store) {
       return res.status(404).json({ error: 'not-found' })
     }
     let project
-    let charged = 0
     try {
       const { size } = await fs.stat(taken.archive)
       if (
-        await StorageQuotaController.refuseIfExceeds(req, res, userId, size)
+        await StorageQuotaController.refuseIfExceeds(
+          req,
+          res,
+          userId,
+          size,
+          () =>
+            store.release(userId, importId).catch(err => {
+              logger.warn({ err, importId }, 'could not release Word import')
+            })
+        )
       ) {
-        await store.release(userId, importId)
         return
       }
-      charged = size
       const compiler = ProjectOptionsHandler.promises.normalizeCompiler(
         taken.details.engine
       )
@@ -92,12 +100,13 @@ export function createController(store) {
           body.name,
           taken.archive,
           { compiler },
-          { alreadyChargedBytes: charged }
+          {
+            alreadyChargedBytes: req.quotaChargedBytes || 0,
+            commitQuota: req.commitQuota,
+          }
         ))
     } catch (err) {
-      if (charged > 0) {
-        await StorageQuotaController.releaseUsage(userId, charged)
-      }
+      await req.releaseQuota?.()
       await store.release(userId, importId)
       if (err?.name === 'StorageQuotaExceededError') {
         return res.status(422).json({

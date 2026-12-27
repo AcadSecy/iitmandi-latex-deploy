@@ -212,7 +212,7 @@
       }
     }
 
-    &:focus {
+    &:focus:not(:focus-visible) {
       outline: none;
     }
   }
@@ -230,7 +230,7 @@
       }
     }
 
-    &:focus {
+    &:focus:not(:focus-visible) {
       outline: none;
     }
   }

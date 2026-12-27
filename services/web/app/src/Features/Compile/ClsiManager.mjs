@@ -214,7 +214,7 @@ async function stopCompile(projectId, userId, options) {
   if (options == null) {
     options = {}
   }
-  const { compileBackendClass, compileGroup } = options
+  const { compileBackendClass, compileGroup, buildId } = options
   const url = _getCompilerUrl(
     compileBackendClass,
     compileGroup,
@@ -222,6 +222,7 @@ async function stopCompile(projectId, userId, options) {
     userId,
     'compile/stop'
   )
+  if (buildId) url.searchParams.set('buildId', buildId)
   const opts = { method: 'POST' }
   await _makeRequest(
     projectId,
@@ -244,7 +245,7 @@ async function resumeCompile(projectId, userId, options = {}) {
 }
 
 async function _postCompileAction(projectId, userId, options, action) {
-  const { compileBackendClass, compileGroup } = options
+  const { compileBackendClass, compileGroup, buildId } = options
   const url = _getCompilerUrl(
     compileBackendClass,
     compileGroup,
@@ -252,10 +253,18 @@ async function _postCompileAction(projectId, userId, options, action) {
     userId,
     action
   )
-  await _makeRequest(projectId, userId, compileGroup, compileBackendClass, url, {
-    method: 'POST',
-    signal: AbortSignal.timeout(30 * 1000),
-  })
+  if (buildId) url.searchParams.set('buildId', buildId)
+  await _makeRequest(
+    projectId,
+    userId,
+    compileGroup,
+    compileBackendClass,
+    url,
+    {
+      method: 'POST',
+      signal: AbortSignal.timeout(30 * 1000),
+    }
+  )
 }
 
 /**
@@ -1059,9 +1068,9 @@ async function _buildRequestFromHistoryIncremental(
     since += changes.length
     const newRawChangeOperations = _rawChangeOperationsFromChanges(changes)
     size += Buffer.from(JSON.stringify(newRawChangeOperations)).byteLength
-    if (size > 6.5 * 1024 * 1024) {
-      // clsi has a payload limit of 7MiB. Do not send too many operations.
-      // Fall back to sending the latest snapshot instead.
+    if (size > 6.5 * 1024 * 1024 || (hasMore && changes.length === 0)) {
+      // Use a full snapshot if the operations would exceed the CLSI payload
+      // limit or if the history page leaves the next version unchanged.
       try {
         return await _buildRequestFromHistoryFull(
           projectId,
@@ -1212,7 +1221,9 @@ function _finaliseRequest(projectId, options, project, docs, files) {
     flags = ['-file-line-error']
   }
   if (process.env.TEX_COMPILER_EXTRA_FLAGS) {
-    flags.push(...process.env.TEX_COMPILER_EXTRA_FLAGS.split(/\s+/).filter(Boolean))
+    flags.push(
+      ...process.env.TEX_COMPILER_EXTRA_FLAGS.split(/\s+/).filter(Boolean)
+    )
   }
   const hasPremiumCompiles = ['alpha', 'priority'].includes(
     options.compileGroup

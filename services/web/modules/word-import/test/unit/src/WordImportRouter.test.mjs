@@ -28,7 +28,8 @@ describe('WordImportRouter storage quota', function () {
         usedBytes: 49 * MB,
         limitBytes: 50 * MB,
       })),
-      addToUsage: vi.fn(async () => {}),
+      addToUsage: vi.fn(async () => false),
+      settleUsage: vi.fn(async () => {}),
     }
     ctx.createProject = vi.fn(async () => ({ project: { _id: 'project-1' } }))
     ctx.setCompiler = vi.fn(async () => {})
@@ -141,7 +142,9 @@ describe('WordImportRouter storage quota', function () {
     })
     expect(ctx.StorageQuota.addToUsage).toHaveBeenCalledWith(
       USER,
-      ctx.archiveSize
+      ctx.archiveSize,
+      50 * MB,
+      expect.any(String)
     )
   })
 })

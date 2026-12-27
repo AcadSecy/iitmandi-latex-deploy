@@ -567,17 +567,38 @@ local function with_new_fonts(tex)
   end)
   local from = 1
   while true do
-    local first, last, name = tex:find('\\(%a+)%s*', from)
+    local first, last, name = tex:find('\\(%a*)%s*', from)
     if not first then return tex end
-    from = last + 1
+    -- A control symbol uses the next character, including the slash in \\.
+    from = name == '' and first + 2 or last + 1
     if NEW_FONTS[name] then
-      local ending = #tex + 1
-      for _, mark in ipairs({ '&', '\\\\', '\\end', '\\right', '\\rm', '\\bf', '\\it', '\\sf', '\\tt', '\\cal' }) do
-        ending = math.min(ending, tex:find(mark, from) or ending)
+      local ending, depth = from, 0
+      while ending <= #tex do
+        local char = tex:sub(ending, ending)
+        if char == '\\' then
+          local _, stop, command = tex:find('^\\(%a+)', ending)
+          if command == 'begin' or command == 'left' then
+            depth = depth + 1
+          elseif command == 'end' or command == 'right' then
+            if depth == 0 then break end
+            depth = depth - 1
+          elseif depth == 0 and (NEW_FONTS[command] or tex:sub(ending + 1, ending + 1) == '\\') then
+            break
+          end
+          ending = stop or ending + 1
+        elseif char == '{' then
+          depth = depth + 1
+        elseif char == '}' then
+          if depth == 0 then break end
+          depth = depth - 1
+        elseif char == '&' and depth == 0 then
+          break
+        end
+        ending = ending + 1
       end
-      local new = '\\' .. NEW_FONTS[name] .. '{' .. tex:sub(from, ending - 1):gsub('^{}', '') .. '}'
-      tex = tex:sub(1, first - 1) .. new .. tex:sub(ending)
-      from = first + #new
+      local open = '\\' .. NEW_FONTS[name] .. '{'
+      tex = tex:sub(1, first - 1) .. open .. tex:sub(from, ending - 1):gsub('^{}', '') .. '}' .. tex:sub(ending)
+      from = first + #open
     end
   end
 end

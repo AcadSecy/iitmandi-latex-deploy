@@ -70,6 +70,56 @@ describe('ProjectZipStreamManager', function () {
   })
 
   describe('createZipStreamForMultipleProjects', function () {
+    it('closes the ZIP if finalization fails', async function (ctx) {
+      const error = new Error('failed to finalize ZIP')
+      const finalized = Promise.withResolvers()
+      finalized.promise.catch(() => {})
+      ctx.archive.finalize = sinon.stub().returns(finalized.promise)
+      ctx.archive.destroy = sinon.stub()
+
+      ctx.ProjectZipStreamManager.createZipStreamForMultipleProjects(
+        [],
+        false,
+        ctx.callback
+      )
+      finalized.reject(error)
+      await finalized.promise.catch(() => {})
+
+      sinon.assert.calledOnceWithExactly(ctx.archive.destroy, error)
+    })
+
+    it('destroys an inner ZIP that closes early before going on to the next project', async function (ctx) {
+      const stream = new PassThrough()
+      ctx.archive.finalize = sinon.stub().resolves()
+      ctx.ProjectGetter.getProject = sinon.stub().yields(null, { name: 'One' })
+      ctx.ProjectZipStreamManager.createZipStreamForProject = sinon
+        .stub()
+        .onFirstCall()
+        .yields(null, stream)
+        .onSecondCall()
+        .callsFake((_id, _fromHistory, _historyId, callback) => {
+          stream.destroyed.should.equal(true)
+          callback(null, Readable.from(['next project']))
+        })
+
+      ctx.ProjectZipStreamManager.createZipStreamForMultipleProjects(
+        ['first', 'second'],
+        true,
+        ctx.callback
+      )
+      const closed = new Promise(resolve => stream.once('close', resolve))
+      stream.destroy()
+      await closed
+
+      stream.destroyed.should.equal(true)
+      sinon.assert.calledTwice(ctx.ProjectGetter.getProject)
+      sinon.assert.calledWith(
+        ctx.archive.append,
+        sinon.match('This project could not be added'),
+        { name: 'One - not downloaded.txt' }
+      )
+    })
+
     describe('successfully', function () {
       beforeEach(async function (ctx) {
         await new Promise(resolve => {
@@ -114,7 +164,7 @@ describe('ProjectZipStreamManager', function () {
             }
           )
 
-          return (ctx.archive.finalize = () => resolve())
+          return (ctx.archive.finalize = async () => resolve())
         })
       })
 
@@ -197,7 +247,7 @@ describe('ProjectZipStreamManager', function () {
             ctx.callback
           )
 
-          ctx.archive.finalize = () => resolve()
+          ctx.archive.finalize = async () => resolve()
         })
       })
 
@@ -251,7 +301,7 @@ describe('ProjectZipStreamManager', function () {
         ctx.ProjectZipStreamManager.addAllFilesToArchive = sinon
           .stub()
           .callsArg(3)
-        ctx.archive.finalize = sinon.stub()
+        ctx.archive.finalize = sinon.stub().resolves()
         return ctx.ProjectZipStreamManager.createZipStreamForProject(
           ctx.project_id,
           false,
@@ -305,7 +355,7 @@ describe('ProjectZipStreamManager', function () {
         ctx.ProjectZipStreamManager.addAllFilesToArchive = sinon
           .stub()
           .callsArg(3)
-        ctx.archive.finalize = sinon.stub()
+        ctx.archive.finalize = sinon.stub().resolves()
         ctx.ProjectZipStreamManager.createZipStreamForProject(
           ctx.project_id,
           false,
@@ -347,7 +397,7 @@ describe('ProjectZipStreamManager', function () {
         ctx.ProjectZipStreamManager.addAllFilesToArchive = sinon
           .stub()
           .callsArgWith(3, new Error('something went wrong'))
-        ctx.archive.finalize = sinon.stub()
+        ctx.archive.finalize = sinon.stub().resolves()
         return ctx.ProjectZipStreamManager.createZipStreamForProject(
           ctx.project_id,
           false,
@@ -381,7 +431,7 @@ describe('ProjectZipStreamManager', function () {
         ctx.ProjectZipStreamManager.addAllFilesToArchive = sinon
           .stub()
           .callsArgWith(3, null, ['figs/a.png', 'b.pdf'])
-        ctx.archive.finalize = sinon.stub()
+        ctx.archive.finalize = sinon.stub().resolves()
         ctx.ProjectZipStreamManager.createZipStreamForProject(
           ctx.project_id,
           false,

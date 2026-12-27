@@ -190,11 +190,12 @@ def combine(cluster, report):
             para.props = dict(para.props or {}, align='center')
 
 
-def by_itself(shape, width, report):
+def by_itself(shape, width, report, anchored):
     """What a shape is when nothing else stands beside it."""
     if has_text(shape) or any(isinstance(b, Table) for b in shape.blocks or ()):
         report.add('textbox')
-        return [Box(blocks=shape.blocks, width=width or shape.w, line=shape.line, fill=shape.fill)]
+        return [Box(blocks=shape.blocks, width=width or shape.w, line=shape.line,
+                    fill=shape.fill, anchored=anchored)]
     if is_line(shape) or shape.h < 3 or shape.w < 3:
         if shape.h < 6 and shape.w > 60 and shape.line and not shape.head and not shape.tail:
             return [Rule(width=shape.w)]

@@ -585,6 +585,28 @@ describe('EditorController', function () {
         .calledWith(null, ctx.folders, ctx.folder)
         .should.equal(true)
     })
+
+    it('can require exact folder names and still notify the editor', async function (ctx) {
+      ctx.ProjectEntityUpdateHandler.mkdirpWithExactCase = sinon
+        .stub()
+        .yields(null, ctx.folders, ctx.folder)
+      ctx.EditorController._notifyProjectUsersOfNewFolders.resetHistory()
+
+      expect(
+        await ctx.EditorController.promises.mkdirp(
+          ctx.project_id,
+          ctx.path,
+          ctx.userId,
+          { exactCaseMatch: true }
+        )
+      ).to.deep.equal({ newFolders: ctx.folders, lastFolder: ctx.folder })
+      sinon.assert.calledOnceWithExactly(
+        ctx.EditorController._notifyProjectUsersOfNewFolders,
+        ctx.project_id,
+        ctx.folders,
+        sinon.match.func
+      )
+    })
   })
 
   describe('deleteEntity', function () {

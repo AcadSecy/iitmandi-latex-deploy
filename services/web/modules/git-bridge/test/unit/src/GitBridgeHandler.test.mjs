@@ -59,6 +59,7 @@ describe('GitBridgeHandler.pushUpdate', function () {
           return {}
         }
         if (url === `${HISTORY}/project/p1/version`) {
+          if (ctx.versionError) throw ctx.versionError
           ctx.versionCalls++
           ctx.versions[ctx.version] ??= ctx.snapshot()
           return { version: ctx.version }
@@ -112,8 +113,11 @@ describe('GitBridgeHandler.pushUpdate', function () {
       path.join(APP, 'Features/ThirdPartyDataStore/UpdateMerger.mjs'),
       () => ({ default: { promises: ctx.UpdateMerger } })
     )
-    ctx.projectWouldExceed = vi.fn(async () => false)
-    ctx.releaseProjectUsage = vi.fn(async () => {})
+    ctx.releaseQuota = vi.fn(async () => {})
+    ctx.reserveProjectUsage = vi.fn(async () => ({
+      exceeded: false,
+      release: ctx.releaseQuota,
+    }))
     vi.doMock(
       path.join(
         import.meta.dirname,
@@ -121,8 +125,7 @@ describe('GitBridgeHandler.pushUpdate', function () {
       ),
       () => ({
         default: {
-          projectWouldExceed: ctx.projectWouldExceed,
-          releaseProjectUsage: ctx.releaseProjectUsage,
+          reserveProjectUsage: ctx.reserveProjectUsage,
         },
       })
     )
@@ -372,9 +375,9 @@ describe('GitBridgeHandler.pushUpdate', function () {
   })
 
   it('refuses a push that would exceed the owner storage quota before changing anything', async function (ctx) {
-    ctx.projectWouldExceed.mockResolvedValueOnce(true)
+    ctx.reserveProjectUsage.mockResolvedValueOnce({ exceeded: true })
     await ctx.push({ 'main.tex': 'Main two', 'new.tex': 'New file' })
-    expect(ctx.projectWouldExceed).toHaveBeenCalledExactlyOnceWith(
+    expect(ctx.reserveProjectUsage).toHaveBeenCalledExactlyOnceWith(
       'p1',
       Buffer.byteLength('Main two') + Buffer.byteLength('New file')
     )
@@ -404,7 +407,7 @@ describe('GitBridgeHandler.pushUpdate', function () {
       'notes.tex': undefined,
       'long.tex': 'abcdefghij',
     })
-    expect(ctx.projectWouldExceed).toHaveBeenCalledExactlyOnceWith('p1', 4)
+    expect(ctx.reserveProjectUsage).toHaveBeenCalledExactlyOnceWith('p1', 4)
   })
 
   it('skips the quota check when a push shrinks a document whose base text is known', async function (ctx) {
@@ -415,14 +418,33 @@ describe('GitBridgeHandler.pushUpdate', function () {
       'notes.tex': undefined,
       'long.tex': 'abc',
     })
-    expect(ctx.projectWouldExceed).not.toHaveBeenCalled()
+    expect(ctx.reserveProjectUsage).not.toHaveBeenCalled()
     expect(ctx.project['long.tex']).to.equal('abc')
+  })
+
+  it('charges the full size when a document from the base was deleted meanwhile', async function (ctx) {
+    ctx.project['long.tex'] = 'abcdefghij'
+    ctx.versions[5] = ctx.snapshot()
+    ctx.meanwhile = () => {
+      delete ctx.project['long.tex']
+    }
+    ctx.reserveProjectUsage.mockResolvedValueOnce({ exceeded: true })
+
+    await ctx.push({
+      'main.tex': undefined,
+      'notes.tex': undefined,
+      'long.tex': 'abc',
+    })
+
+    expect(ctx.reserveProjectUsage).toHaveBeenCalledExactlyOnceWith('p1', 3)
+    expect(ctx.UpdateMerger.mergeUpdate).not.toHaveBeenCalled()
+    expect(ctx.postbacks[0].code).to.equal('invalidProject')
   })
 
   it('counts the full pushed file when the base snapshot has no files map', async function (ctx) {
     ctx.versions[5] = {}
     await ctx.push({ 'main.tex': 'Hello', 'notes.tex': undefined })
-    expect(ctx.projectWouldExceed).toHaveBeenCalledExactlyOnceWith('p1', 5)
+    expect(ctx.reserveProjectUsage).toHaveBeenCalledExactlyOnceWith('p1', 5)
   })
 
   it('releases reserved quota when applying the update fails', async function (ctx) {
@@ -430,8 +452,36 @@ describe('GitBridgeHandler.pushUpdate', function () {
     await expect(
       ctx.push({ 'main.tex': 'Main two', 'new.tex': 'New file' })
     ).to.be.rejectedWith('merge boom')
-    expect(ctx.releaseProjectUsage).toHaveBeenCalledExactlyOnceWith('p1', 16)
+    expect(ctx.releaseQuota).toHaveBeenCalledExactlyOnceWith(null)
     expect(ctx.postbacks).to.deep.equal([{ code: 'error' }])
+  })
+
+  it('keeps the quota charge if history fails after the push is applied', async function (ctx) {
+    ctx.versionError = new Error('history unavailable')
+
+    await expect(
+      ctx.push({ 'main.tex': 'Main two', 'notes.tex': undefined })
+    ).to.be.rejectedWith('history unavailable')
+
+    expect(ctx.project['main.tex']).to.equal('Main two')
+    expect(ctx.releaseQuota).toHaveBeenCalledExactlyOnceWith(Infinity)
+    expect(ctx.postbacks).to.deep.equal([{ code: 'error' }])
+  })
+
+  it('recounts if a later file in a push fails', async function (ctx) {
+    ctx.versions[5] = {}
+    const merge = ctx.UpdateMerger.mergeUpdate.getMockImplementation()
+    ctx.UpdateMerger.mergeUpdate
+      .mockImplementationOnce(merge)
+      .mockRejectedValueOnce(new Error('merge boom'))
+
+    await expect(
+      ctx.push({ 'one.tex': 'one', 'two.tex': 'four' })
+    ).to.be.rejectedWith('merge boom')
+
+    expect(ctx.project['one.tex']).to.equal('one')
+    expect(ctx.project['two.tex']).to.equal(undefined)
+    expect(ctx.releaseQuota).toHaveBeenCalledExactlyOnceWith(null)
   })
 
   it('refuses a pushed file larger than maxUploadSize before changing the project', async function (ctx) {
@@ -453,7 +503,7 @@ describe('GitBridgeHandler.pushUpdate', function () {
       'u1',
       5
     )
-    expect(ctx.projectWouldExceed).not.toHaveBeenCalled()
+    expect(ctx.reserveProjectUsage).not.toHaveBeenCalled()
     expect(ctx.UpdateMerger.mergeUpdate).not.toHaveBeenCalled()
     expect(ctx.postbacks).to.deep.equal([
       {
@@ -483,7 +533,7 @@ describe('GitBridgeHandler.pushUpdate', function () {
       'u1',
       5
     )
-    expect(ctx.projectWouldExceed).toHaveBeenCalledExactlyOnceWith('p1', 18)
+    expect(ctx.reserveProjectUsage).toHaveBeenCalledExactlyOnceWith('p1', 18)
     expect(ctx.postbacks[0].code).to.equal('upToDate')
   })
 })

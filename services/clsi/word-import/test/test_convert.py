@@ -28,7 +28,7 @@ sys.path[:0] = [HERE, os.path.dirname(HERE)]
 
 import samples  # noqa: E402
 from samples import CENTER  # noqa: E402
-from docx import (SPACES, build, caption, cell, field, fence, frac, item, level, link, mark, math,  # noqa: E402
+from docx import (NUMBERS, SPACES, build, caption, cell, field, fence, frac, item, level, link, mark, math,  # noqa: E402
                   math_para, matrix, mr, note, numbering, p, picture, png, r, section, shape, styles, sup, table,
                   zotero)
 from wordimport.charts import to_pgfplots  # noqa: E402
@@ -158,6 +158,50 @@ class Samples(Case):
 
 
 class Content(Case):
+    def test_nested_list_restarts_only_at_the_selected_level(self):
+        roman = NUMBERS[2].replace('<w:lvlText', '<w:lvlRestart w:val="1"/><w:lvlText')
+        tex = self.text(item('Prepare the meter.', 1),
+                        item('Check the scale.', 1, 1), item('Read it.', 1, 2),
+                        item('Check the display.', 1, 1), item('Record it.', 1, 2),
+                        item('Use the spare meter.', 1),
+                        item('Check the scale.', 1, 1), item('Read it again.', 1, 2),
+                        parts={'numbering': numbering([*NUMBERS[:2], roman])})
+        self.assertIn('\\begin{enumerate}[start=2]\n      \\item Record it.', tex)
+        self.assertEqual(tex.count('[start=2]'), 1)
+        self.assertIn('\\begin{enumerate}\n      \\item Read it again.', tex)
+
+    def test_two_lists_of_one_definition_go_on_counting(self):
+        # Word keeps the next number with the definition, not with the list
+        numbers = numbering(NUMBERS).replace(
+            '</w:numbering>',
+            '<w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>')
+        tex = self.text(item('Open the cabinet.', 1), item('Check the seal.', 1),
+                        p('Then go outside.'), p('Wait there.'),
+                        item('Close the case.', 2), parts={'numbering': numbers})
+        self.assertIn('\\begin{enumerate}[start=3]\n  \\item Close the case.', tex)
+
+    def test_nested_list_uses_its_start_override_after_a_restart(self):
+        numbers = numbering(NUMBERS).replace(
+            '</w:num>',
+            '<w:lvlOverride w:ilvl="1"><w:startOverride w:val="3"/></w:lvlOverride></w:num>')
+        tex = self.text(item('Prepare the meter.', 1), item('Check the scale.', 1, 1),
+                        item('Use the spare meter.', 1), item('Check its scale.', 1, 1),
+                        parts={'numbering': numbers})
+        self.assertEqual(tex.count('\\begin{enumerate}[start=3]'), 2)
+
+    def test_inline_text_box_stays_between_its_surrounding_runs(self):
+        tex = self.text(p('Before the notice. ',
+                          shape('rect', 0, 0, 200, 35, 'Keep the door locked.', inline=True),
+                          ' After the notice.'))
+        self.assertLess(tex.index('Before the notice.'), tex.index('Keep the door locked.'))
+        self.assertLess(tex.index('Keep the door locked.'), tex.index('After the notice.'))
+
+    def test_citation_without_source_reports_fallback(self):
+        tex = self.text(p('The limits are set by ',
+                          field('CITATION Office2025', '(Office, 2025)'), '.'))
+        self.assertIn('The limits are set by (Office, 2025).', tex)
+        self.said('citation could not be rebuilt')
+
     def test_characters_that_mean_something_to_latex(self):
         tex = self.text(p('100% of $5 & #1_a {b} ~ ^ \\ "q" <i>'))
         self.assertIn(r'100\% of \$5 \& \#1\_a \{b\}', tex)

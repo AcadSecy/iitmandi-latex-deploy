@@ -117,6 +117,7 @@ describe('ProjectController', function () {
     ctx.EditorController = {
       promises: {
         renameProject: sinon.stub().resolves(),
+        setImageName: sinon.stub().resolves(),
       },
     }
     ctx.InactiveProjectManager = {
@@ -806,6 +807,20 @@ describe('ProjectController', function () {
   })
 
   describe('cloneProject', function () {
+    it('settles the reservation before replying with the copied project', async function (ctx) {
+      ctx.req.commitQuota = sinon.stub().resolves()
+      ctx.res.json = sinon.stub()
+
+      await ctx.ProjectController.cloneProject(ctx.req, ctx.res)
+
+      sinon.assert.calledOnceWithExactly(ctx.req.commitQuota)
+      sinon.assert.callOrder(
+        ctx.ProjectDuplicator.promises.duplicate,
+        ctx.req.commitQuota,
+        ctx.res.json
+      )
+    })
+
     it('should call the project duplicator', async function (ctx) {
       await new Promise(resolve => {
         ctx.res.json = json => {
@@ -870,21 +885,20 @@ describe('ProjectController', function () {
 
     it('should release charged quota if request validation throws', async function (ctx) {
       const { setReqValidationModeForTests } =
-        await import('@overleaf/validation-tools/parseReq')
+        await import('@overleaf/validation-tools')
       setReqValidationModeForTests('enforce')
       try {
         ctx.req.params.Project_id = 'not-an-object-id'
         ctx.req.releaseQuota = sinon.stub().resolves()
-        await new Promise(resolve => {
-          const next = forwardedErr => {
-            expect(forwardedErr.name).to.equal('InvalidParamsError')
-            expect(ctx.req.releaseQuota.calledOnce).to.equal(true)
-            resolve()
-          }
-          ctx.ProjectController.cloneProject(ctx.req, ctx.res, next)
-        })
+        const next = sinon.stub()
+        await ctx.ProjectController.cloneProject(ctx.req, ctx.res, next)
+        sinon.assert.calledOnceWithExactly(
+          next,
+          sinon.match.has('name', 'InvalidParamsError')
+        )
+        sinon.assert.calledOnce(ctx.req.releaseQuota)
       } finally {
-        setReqValidationModeForTests(undefined)
+        setReqValidationModeForTests(null)
       }
     })
   })
@@ -1018,12 +1032,12 @@ describe('ProjectController', function () {
     })
 
     it('should render the project/ide-react page', async function (ctx) {
-      await new Promise(resolve => {
+      await new Promise((resolve, reject) => {
         ctx.res.render = (pageName, opts) => {
           pageName.should.equal('project/ide-react')
           resolve()
         }
-        ctx.ProjectController.loadEditor(ctx.req, ctx.res)
+        ctx.ProjectController.loadEditor(ctx.req, ctx.res, reject)
       })
     })
 

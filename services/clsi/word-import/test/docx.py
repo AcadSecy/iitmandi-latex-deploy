@@ -104,18 +104,23 @@ def picture(rel, width=6, height=4, alt='', crop=''):
 
 # ------------------------------------------------------------------- maths
 
-def shape(kind, x, y, w, h, text='', fill='', line='000000', flip='', arrow=False):
+def shape(kind, x, y, w, h, text='', fill='', line='000000', flip='', arrow=False, inline=False):
     """A loose shape; its place is in points from the text's left and the paragraph's top."""
     x, y, w, h = (round(v * 12700) for v in (x, y, w, h))
     inside = f'<wps:txbx><w:txbxContent>{p(text, props="<w:jc w:val=%scenter%s/>" % (chr(34), chr(34)))}</w:txbxContent></wps:txbx>' if text else ''
     color = f'<a:solidFill><a:srgbClr val="{fill}"/></a:solidFill>' if fill else '<a:noFill/>'
     border = (f'<a:ln w="9525"><a:solidFill><a:srgbClr val="{line}"/></a:solidFill>'
               f'{"<a:tailEnd type=%striangle%s/>" % (chr(34), chr(34)) if arrow else ""}</a:ln>') if line else '<a:ln><a:noFill/></a:ln>'
-    return (f'<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">'
-            f'<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>{x}</wp:posOffset></wp:positionH>'
-            f'<wp:positionV relativeFrom="paragraph"><wp:posOffset>{y}</wp:posOffset></wp:positionV><wp:extent cx="{w}" cy="{h}"/><wp:wrapNone/><wp:docPr id="{x + y + 1}" name="s"/><wp:cNvGraphicFramePr/>'
+    anchor = ('<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">'
+              f'<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>{x}</wp:posOffset></wp:positionH>'
+              f'<wp:positionV relativeFrom="paragraph"><wp:posOffset>{y}</wp:posOffset></wp:positionV>')
+    frame = '<wp:inline>' if inline else anchor
+    wrap = '' if inline else '<wp:wrapNone/>'
+    end = '</wp:inline>' if inline else '</wp:anchor>'
+    return (f'<w:r><w:drawing>{frame}<wp:extent cx="{w}" cy="{h}"/>{wrap}'
+            f'<wp:docPr id="{x + y + 1}" name="s"/><wp:cNvGraphicFramePr/>'
             f'<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr/><wps:spPr>'
-            f'<a:xfrm{flip}><a:off x="0" y="0"/><a:ext cx="{w}" cy="{h}"/></a:xfrm><a:prstGeom prst="{kind}"><a:avLst/></a:prstGeom>{color}{border}</wps:spPr>{inside}<wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>')
+            f'<a:xfrm{flip}><a:off x="0" y="0"/><a:ext cx="{w}" cy="{h}"/></a:xfrm><a:prstGeom prst="{kind}"><a:avLst/></a:prstGeom>{color}{border}</wps:spPr>{inside}<wps:bodyPr/></wps:wsp></a:graphicData></a:graphic>{end}</w:drawing></w:r>')
 
 
 def mr(text, props=''):

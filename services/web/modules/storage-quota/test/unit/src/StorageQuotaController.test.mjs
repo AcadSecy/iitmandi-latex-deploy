@@ -18,13 +18,13 @@ describe('StorageQuotaController', function () {
       getStatus: sinon.stub().resolves({
         usedBytes: 100 * MB,
         quotaBytes: 500 * MB,
-        limitBytes: 500 * MB,
         maxBytes: 500 * MB,
         limitBytes: 500 * MB,
         serverLowOnSpace: false,
       }),
-      addToUsage: sinon.stub().resolves(),
-      subtractFromUsage: sinon.stub().resolves(),
+      addToUsage: sinon.stub().resolves(false),
+      settleUsage: sinon.stub().resolves(),
+      renewUsage: sinon.stub().resolves(),
       getProjectBytes: sinon.stub().resolves(10 * MB),
     }
     ctx.ProjectGetter = {
@@ -56,6 +56,99 @@ describe('StorageQuotaController', function () {
   })
 
   describe('checkFileUpload', function () {
+    it('runs the refusal cleanup before sending a response', async function (ctx) {
+      ctx.StorageQuota.getStatus.resolves({ usedBytes: MB, limitBytes: MB })
+      const cleaned = Promise.withResolvers()
+      const cleanup = sinon.stub().returns(cleaned.promise)
+      const refusal = ctx.Controller.refuseIfExceeds(
+        ctx.req,
+        ctx.res,
+        'user-1',
+        MB,
+        cleanup
+      )
+      try {
+        await new Promise(resolve => setImmediate(resolve))
+        sinon.assert.calledOnce(cleanup)
+        expect(ctx.res.returned).to.equal(false)
+      } finally {
+        cleaned.resolve()
+        await refusal
+      }
+      expect(await refusal).to.equal(true)
+      expect(ctx.res.statusCode).to.equal(422)
+    })
+
+    it('only credits the archive bytes from a successful reservation', async function (ctx) {
+      ctx.StorageQuota.getStatus.onFirstCall().rejects(new Error('unavailable'))
+
+      expect(
+        await ctx.Controller.refuseIfExceeds(ctx.req, ctx.res, 'user-1', MB)
+      ).to.equal(false)
+      expect(ctx.req.quotaChargedBytes).to.equal(0)
+
+      expect(
+        await ctx.Controller.refuseIfExceeds(ctx.req, ctx.res, 'user-1', MB)
+      ).to.equal(false)
+      expect(ctx.req.quotaChargedBytes).to.equal(MB)
+      await ctx.req.releaseQuota()
+      sinon.assert.calledOnceWithExactly(
+        ctx.StorageQuota.settleUsage,
+        'user-1',
+        0,
+        ctx.StorageQuota.addToUsage.firstCall.args[3]
+      )
+    })
+
+    it('returns a reservation when later middleware rejects the upload', async function (ctx) {
+      const events = new Map()
+      ctx.res.on = (event, handler) => events.set(event, handler)
+      await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
+
+      await events.get('finish')()
+
+      sinon.assert.calledOnceWithExactly(
+        ctx.StorageQuota.settleUsage,
+        'owner-1',
+        0,
+        ctx.StorageQuota.addToUsage.firstCall.args[3]
+      )
+      expect(ctx.req.quotaChargedBytes).to.equal(0)
+    })
+
+    it('does not return another upload’s bytes after allowing an unchecked upload', async function (ctx) {
+      ctx.StorageQuota.getStatus.onFirstCall().rejects(new Error('unavailable'))
+
+      await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
+      sinon.assert.calledOnce(ctx.next)
+      await ctx.Controller.reserveUsage('owner-1', MB)
+      await ctx.req.releaseQuota?.()
+
+      sinon.assert.calledOnce(ctx.StorageQuota.addToUsage)
+      sinon.assert.notCalled(ctx.StorageQuota.settleUsage)
+    })
+
+    it('refuses a second reservation when two uploads fit separately', async function (ctx) {
+      let usedBytes = 100 * MB
+      const limitBytes = 101 * MB
+      ctx.StorageQuota.getStatus.resolves({ usedBytes, limitBytes })
+      ctx.StorageQuota.addToUsage.callsFake(async (_user, bytes, limit) => {
+        if (usedBytes + bytes > limit) return true
+        usedBytes += bytes
+        return false
+      })
+
+      expect(
+        (
+          await Promise.all([
+            ctx.Controller.reserveUsage('owner-1', MB),
+            ctx.Controller.reserveUsage('owner-1', MB),
+          ])
+        ).map(reservation => reservation.exceeded)
+      ).to.deep.equal([false, true])
+      expect(usedBytes).to.equal(limitBytes)
+    })
+
     it('does nothing when quotas are off', async function (ctx) {
       ctx.StorageQuota.enabled.returns(false)
       await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
@@ -94,7 +187,7 @@ describe('StorageQuotaController', function () {
         limitBytes: 500 * MB,
       })
       ctx.StorageQuota.getStatus
-        .withArgs('owner-1', { fresh: true })
+        .withArgs('owner-1', { refresh: true })
         .resolves({ usedBytes: 200 * MB, limitBytes: 500 * MB })
       await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
       expect(ctx.next.calledOnce).to.equal(true)
@@ -105,7 +198,11 @@ describe('StorageQuotaController', function () {
 
     it('uses the kept figure while there is room, which is cheaper', async function (ctx) {
       await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
-      sinon.assert.calledOnceWithExactly(ctx.StorageQuota.getStatus, 'owner-1')
+      sinon.assert.calledOnceWithExactly(
+        ctx.StorageQuota.getStatus,
+        'owner-1',
+        undefined
+      )
     })
 
     it('allows uploads for users without a limit', async function (ctx) {
@@ -295,27 +392,122 @@ describe('StorageQuotaController', function () {
     })
   })
 
-  describe('projectWouldExceed', function () {
+  describe('reserveProjectUsage', function () {
+    it('stops renewing after an hour when nobody releases it', async function (ctx) {
+      vi.useFakeTimers()
+      try {
+        await ctx.Controller.reserveProjectUsage('project-1', 8)
+        await vi.advanceTimersByTimeAsync(59 * 60_000)
+        sinon.assert.callCount(ctx.StorageQuota.renewUsage, 59)
+        await vi.advanceTimersByTimeAsync(60 * 60_000)
+        sinon.assert.callCount(ctx.StorageQuota.renewUsage, 60)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('keeps a slow upload reserved past the cache lifetime and stops renewing on commit', async function (ctx) {
+      vi.useFakeTimers()
+      try {
+        let usage = 90
+        let expiry = Date.now() + 300_000
+        let currentReservation
+        ctx.StorageQuota.getStatus.callsFake(async () => ({
+          usedBytes: Date.now() < expiry ? usage : 90,
+          limitBytes: 100,
+        }))
+        ctx.StorageQuota.addToUsage.callsFake(
+          async (_user, bytes, limit, id) => {
+            if (Date.now() >= expiry) usage = 90
+            if (usage + bytes > limit) return true
+            usage += bytes
+            currentReservation = id
+            expiry = Date.now() + 300_000
+            return false
+          }
+        )
+        ctx.StorageQuota.renewUsage.callsFake(async (_user, id) => {
+          if (id === currentReservation && Date.now() < expiry) {
+            expiry = Date.now() + 300_000
+          }
+        })
+
+        ctx.req.headers['content-length'] = '8'
+        await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
+        await vi.advanceTimersByTimeAsync(301_000)
+
+        expect(
+          (await ctx.Controller.reserveProjectUsage('project-1', 8)).exceeded
+        ).to.equal(true)
+        await ctx.req.commitQuota()
+        await ctx.req.releaseQuota()
+        sinon.assert.calledOnceWithExactly(
+          ctx.StorageQuota.settleUsage,
+          'owner-1',
+          8,
+          currentReservation
+        )
+        ctx.StorageQuota.renewUsage.resetHistory()
+        await vi.advanceTimersByTimeAsync(301_000)
+        sinon.assert.notCalled(ctx.StorageQuota.renewUsage)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('refunds unused bytes to the owner who reserved them', async function (ctx) {
+      const { release } = await ctx.Controller.reserveProjectUsage(
+        'project-1',
+        MB
+      )
+      ctx.ProjectGetter.promises.getProject.resolves({
+        owner_ref: 'owner-2',
+      })
+
+      await release(MB / 2)
+
+      sinon.assert.calledOnceWithExactly(
+        ctx.StorageQuota.settleUsage,
+        'owner-1',
+        MB / 2,
+        ctx.StorageQuota.addToUsage.firstCall.args[3]
+      )
+    })
+
+    it('invalidates the count if the final size is unknown', async function (ctx) {
+      const { release } = await ctx.Controller.reserveProjectUsage(
+        'project-1',
+        MB
+      )
+      await release(null)
+      sinon.assert.calledOnceWithExactly(
+        ctx.StorageQuota.settleUsage,
+        'owner-1',
+        null,
+        ctx.StorageQuota.addToUsage.firstCall.args[3]
+      )
+    })
+
     it('returns false when quotas are off', async function (ctx) {
       ctx.StorageQuota.enabled.returns(false)
-      expect(await ctx.Controller.projectWouldExceed('project-1', MB)).to.equal(
-        false
-      )
+      expect(
+        (await ctx.Controller.reserveProjectUsage('project-1', MB)).exceeded
+      ).to.equal(false)
       expect(ctx.ProjectGetter.promises.getProject.called).to.equal(false)
     })
 
     it('returns false when the project has no owner', async function (ctx) {
       ctx.ProjectGetter.promises.getProject.resolves(null)
-      expect(await ctx.Controller.projectWouldExceed('project-1', MB)).to.equal(
-        false
-      )
+      expect(
+        (await ctx.Controller.reserveProjectUsage('project-1', MB)).exceeded
+      ).to.equal(false)
       expect(ctx.StorageQuota.getStatus.called).to.equal(false)
     })
 
     it("adds to cached usage and returns false when the push fits in the owner's quota", async function (ctx) {
-      expect(await ctx.Controller.projectWouldExceed('project-1', MB)).to.equal(
-        false
-      )
+      expect(
+        (await ctx.Controller.reserveProjectUsage('project-1', MB)).exceeded
+      ).to.equal(false)
       expect(ctx.StorageQuota.getStatus.calledWith('owner-1')).to.equal(true)
       expect(ctx.StorageQuota.addToUsage.calledWith('owner-1', MB)).to.equal(
         true
@@ -328,11 +520,11 @@ describe('StorageQuotaController', function () {
         quotaBytes: 500 * MB,
         limitBytes: 500 * MB,
       })
-      expect(await ctx.Controller.projectWouldExceed('project-1', MB)).to.equal(
-        true
-      )
+      expect(
+        (await ctx.Controller.reserveProjectUsage('project-1', MB)).exceeded
+      ).to.equal(true)
       sinon.assert.calledWithExactly(ctx.StorageQuota.getStatus, 'owner-1', {
-        fresh: true,
+        refresh: true,
       })
       expect(ctx.StorageQuota.addToUsage.called).to.equal(false)
     })
@@ -410,16 +602,21 @@ describe('StorageQuotaController', function () {
       await ctx.req.releaseQuota()
       await ctx.req.releaseQuota()
       expect(
-        ctx.StorageQuota.subtractFromUsage.calledOnceWithExactly('owner-1', MB)
+        ctx.StorageQuota.settleUsage.calledOnceWithExactly(
+          'owner-1',
+          0,
+          ctx.StorageQuota.addToUsage.firstCall.args[3]
+        )
       ).to.equal(true)
 
-      ctx.StorageQuota.subtractFromUsage.resetHistory()
+      ctx.StorageQuota.settleUsage.resetHistory()
       await ctx.Controller.checkClone(ctx.req, ctx.res, ctx.next)
       await ctx.req.releaseQuota()
       expect(
-        ctx.StorageQuota.subtractFromUsage.calledOnceWithExactly(
+        ctx.StorageQuota.settleUsage.calledOnceWithExactly(
           'user-1',
-          10 * MB
+          0,
+          ctx.StorageQuota.addToUsage.secondCall.args[3]
         )
       ).to.equal(true)
     })

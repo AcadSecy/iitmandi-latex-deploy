@@ -95,19 +95,19 @@ const RestoreManager = {
         RESTORE_LOCK_NAMESPACE,
         projectId,
         async () => {
-          let reserved = 0
+          let releaseQuota
           try {
             if (StorageQuotaController.isEnabled()) {
               const stat = await fs.promises.lstat(fsPath)
-              if (
-                await StorageQuotaController.projectWouldExceed(
+              const { exceeded, release } =
+                await StorageQuotaController.reserveProjectUsage(
                   projectId,
                   stat.size
                 )
-              ) {
+              if (exceeded) {
                 throw new Errors.StorageQuotaExceededError()
               }
-              reserved = stat.size
+              releaseQuota = release
             }
             const parentFolderId = await RestoreManager._findOrCreateFolder(
               projectId,
@@ -123,17 +123,14 @@ const RestoreManager = {
                 fsPath,
                 false
               )
-            return await RestoreManager._addEntityWithUniqueName(
+            const result = await RestoreManager._addEntityWithUniqueName(
               addEntityWithName,
               basename
             )
+            await releaseQuota?.(Infinity)
+            return result
           } catch (err) {
-            if (reserved > 0) {
-              await StorageQuotaController.releaseProjectUsage(
-                projectId,
-                reserved
-              )
-            }
+            await releaseQuota?.(null)
             throw err
           }
         }
@@ -198,7 +195,6 @@ const RestoreManager = {
     const endTimer = Metrics.revertFileDurationSeconds.startTimer()
     const project = await ProjectGetter.promises.getProject(projectId, {
       overleaf: true,
-      rootDoc_id: true,
       rootFolder: true,
     })
     if (!project?.overleaf?.history?.rangesSupportEnabled) {
@@ -225,15 +221,19 @@ const RestoreManager = {
       .findElementByPath({
         project_id: projectId,
         path: pathname,
+        exactCaseMatch: true,
       })
-      .catch(() => null)
+      .catch(err => {
+        if (err instanceof Errors.NotFoundError) return null
+        throw err
+      })
 
     if (file && file.type !== 'doc' && file.type !== 'file') {
       throw new OError('unexpected file type', { type: file.type })
     }
     const existingFileId = file?.element?._id?.toString()
 
-    let reserved = 0
+    let releaseQuota
     if (!options.skipQuotaCheck && StorageQuotaController.isEnabled()) {
       const snapshotHash = !snapshotFile.isEditable()
         ? snapshotFile.getHash()
@@ -270,10 +270,12 @@ const RestoreManager = {
       }
       const delta = incomingBytes - existingBytes
       if (delta > 0) {
-        if (await StorageQuotaController.projectWouldExceed(projectId, delta)) {
+        const { exceeded, release } =
+          await StorageQuotaController.reserveProjectUsage(projectId, delta)
+        if (exceeded) {
           throw new Errors.StorageQuotaExceededError()
         }
-        reserved = delta
+        releaseQuota = release
       }
     }
 
@@ -299,22 +301,9 @@ const RestoreManager = {
           const parentFolderId = await RestoreManager._findOrCreateFolder(
             projectId,
             dirname,
-            userId
+            userId,
+            { exactCaseMatch: true }
           )
-          if (file) {
-            logger.debug(
-              { projectId, fileId: file.element._id },
-              'deleting entity before reverting it'
-            )
-            await EditorController.promises.deleteEntity(
-              projectId,
-              file.element._id,
-              file.type,
-              options.origin,
-              userId
-            )
-            threadIds.delete(existingFileId)
-          }
           const newFile = await EditorController.promises.upsertFile(
             projectId,
             parentFolderId,
@@ -324,6 +313,8 @@ const RestoreManager = {
             options.origin,
             userId
           )
+          await releaseQuota?.(Infinity)
+          if (existingFileId) threadIds.delete(existingFileId)
 
           endTimer({ type: 'file' })
           return {
@@ -432,33 +423,9 @@ const RestoreManager = {
       const parentFolderId = await RestoreManager._findOrCreateFolder(
         projectId,
         dirname,
-        userId
+        userId,
+        { exactCaseMatch: true }
       )
-
-      let hadDeletedRootFile = false
-      if (file) {
-        logger.debug(
-          { projectId, fileId: file.element._id },
-          'deleting entity before reverting it'
-        )
-        await EditorController.promises.deleteEntity(
-          projectId,
-          file.element._id,
-          file.type,
-          options.origin,
-          userId
-        )
-
-        if (
-          file.element._id &&
-          project.rootDoc_id &&
-          file.element._id.toString() === project.rootDoc_id.toString()
-        ) {
-          hadDeletedRootFile = true
-        }
-
-        threadIds.delete(existingFileId)
-      }
 
       logger.debug({ newCommentThreadData }, 'emitting new comment threads')
       EditorRealTimeController.emitToRoom(
@@ -474,12 +441,12 @@ const RestoreManager = {
         lines,
         newRanges,
         options.origin,
-        userId
+        userId,
+        ...(file ? [file] : [])
       )
+      await releaseQuota?.(Infinity)
 
-      if (hadDeletedRootFile) {
-        await EditorController.promises.setRootDoc(projectId, _id)
-      }
+      if (existingFileId) threadIds.delete(existingFileId)
 
       // For revertProject: The next doc that gets reverted will need to duplicate all the threads seen here.
       threadIds.set(
@@ -493,18 +460,17 @@ const RestoreManager = {
         type: 'doc',
       }
     } catch (err) {
-      if (reserved > 0) {
-        await StorageQuotaController.releaseProjectUsage(projectId, reserved)
-      }
+      await releaseQuota?.(null)
       throw err
     }
   },
 
-  async _findOrCreateFolder(projectId, dirname, userId) {
+  async _findOrCreateFolder(projectId, dirname, userId, options = {}) {
     const { lastFolder } = await EditorController.promises.mkdirp(
       projectId,
       dirname,
-      userId
+      userId,
+      options
     )
     return lastFolder?._id
   },
@@ -560,7 +526,7 @@ const RestoreManager = {
         }
         const threadIds = await getCommentThreadIds(projectId)
 
-        let reserved = 0
+        let releaseQuota
         if (StorageQuotaController.isEnabled()) {
           const historyId = project.overleaf.history.id
           let incomingBytes = 0
@@ -590,12 +556,12 @@ const RestoreManager = {
           const currentBytes = await StorageQuota.getProjectBytes(projectId)
           const delta = incomingBytes - currentBytes
           if (delta > 0) {
-            if (
-              await StorageQuotaController.projectWouldExceed(projectId, delta)
-            ) {
+            const { exceeded, release } =
+              await StorageQuotaController.reserveProjectUsage(projectId, delta)
+            if (exceeded) {
               throw new Errors.StorageQuotaExceededError()
             }
-            reserved = delta
+            releaseQuota = release
           }
         }
 
@@ -640,14 +606,10 @@ const RestoreManager = {
             }
           }
         } catch (err) {
-          if (reserved > 0) {
-            await StorageQuotaController.releaseProjectUsage(
-              projectId,
-              reserved
-            )
-          }
+          await releaseQuota?.(null)
           throw err
         }
+        await releaseQuota?.(Infinity)
 
         endTimer()
         return reverted

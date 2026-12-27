@@ -186,6 +186,7 @@ async function _compileInSlot(projectId, userId, options, signal) {
 
   // only pass userId down to clsi if this is a per-user compile
   const compileAsUser = Settings.disablePerUserCompiles ? undefined : userId
+  const actionOptions = { ...limits, buildId: options.buildId }
 
   // While others wait, the queue may pause this compile between turns.
   compileQueue.allowPausing(
@@ -194,9 +195,17 @@ async function _compileInSlot(projectId, userId, options, signal) {
     {
       budgetMs: limits.timeout * 1000,
       suspend: () =>
-        ClsiManager.promises.suspendCompile(projectId, compileAsUser, limits),
+        ClsiManager.promises.suspendCompile(
+          projectId,
+          compileAsUser,
+          actionOptions
+        ),
       resume: () =>
-        ClsiManager.promises.resumeCompile(projectId, compileAsUser, limits),
+        ClsiManager.promises.resumeCompile(
+          projectId,
+          compileAsUser,
+          actionOptions
+        ),
     }
   )
   const {
@@ -214,7 +223,8 @@ async function _compileInSlot(projectId, userId, options, signal) {
     engineSwitch,
   } = await _stopWhenAbandoned(
     signal,
-    () => ClsiManager.promises.stopCompile(projectId, compileAsUser, limits),
+    () =>
+      ClsiManager.promises.stopCompile(projectId, compileAsUser, actionOptions),
     () =>
       ClsiManager.promises.sendRequest(
         project,
@@ -398,7 +408,12 @@ async function stopCompile(projectId, userId) {
   const limits =
     await CompileManager.promises.getProjectCompileLimits(projectId)
 
-  return await ClsiManager.promises.stopCompile(projectId, userId, limits)
+  const compileAsUser = Settings.disablePerUserCompiles ? undefined : userId
+  return await ClsiManager.promises.stopCompile(
+    projectId,
+    compileAsUser,
+    limits
+  )
 }
 
 function getCompileQueueStatus(projectId, userId) {

@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import logger from '@overleaf/logger'
 import Settings from '@overleaf/settings'
 import { promiseMapWithLimit } from '@overleaf/promise-utils'
@@ -9,6 +10,7 @@ import {
 } from '../../../../app/src/infrastructure/mongodb.mjs'
 import RedisWrapper from '../../../../app/src/infrastructure/RedisWrapper.mjs'
 import HistoryManager from '../../../../app/src/Features/History/HistoryManager.mjs'
+import DocstoreManager from '../../../../app/src/Features/Docstore/DocstoreManager.mjs'
 
 const MB = 1024 * 1024
 
@@ -133,14 +135,17 @@ async function getFileBytes(projects) {
 }
 
 // Bytes used by the current text of the documents in the given projects
-async function getDocBytes(projectIds) {
-  if (projectIds.length === 0) return 0
-  const [result] = await db.docs
+async function getDocBytesByProject(projectIds) {
+  if (projectIds.length === 0) return new Map()
+  const rows = await db.docs
     .aggregate([
       { $match: { project_id: { $in: projectIds }, deleted: { $ne: true } } },
       {
         $group: {
-          _id: null,
+          _id: '$project_id',
+          archivedDocIds: {
+            $push: { $cond: ['$inS3', '$_id', '$$REMOVE'] },
+          },
           bytes: {
             $sum: {
               $reduce: {
@@ -154,7 +159,31 @@ async function getDocBytes(projectIds) {
       },
     ])
     .toArray()
-  return result?.bytes || 0
+  const archivedDocs = rows.flatMap(({ _id, archivedDocIds }) =>
+    archivedDocIds.map(docId => ({ projectId: _id, docId }))
+  )
+  const bytesByProject = new Map(
+    rows.map(row => [row._id.toString(), row.bytes])
+  )
+  await promiseMapWithLimit(5, archivedDocs, async ({ projectId, docId }) => {
+    const { lines } = await DocstoreManager.promises.getDoc(projectId, docId, {
+      peek: true,
+    })
+    const bytes = lines.reduce(
+      (sum, line) => sum + Buffer.byteLength(line) + 1,
+      0
+    )
+    const key = projectId.toString()
+    bytesByProject.set(key, bytesByProject.get(key) + bytes)
+  })
+  return bytesByProject
+}
+
+async function getDocBytes(projectIds) {
+  const bytesByProject = await getDocBytesByProject(projectIds)
+  let total = 0
+  for (const bytes of bytesByProject.values()) total += bytes
+  return total
 }
 
 const PROJECT_FIELDS = { _id: 1, rootFolder: 1, 'overleaf.history.id': 1 }
@@ -188,43 +217,133 @@ async function computeUsage(userId) {
   return files + docs
 }
 
-async function getUsage(userId, { fresh = false } = {}) {
-  const client = getClient()
-  if (!fresh) {
-    const cached = await client.get(usageKey(userId))
-    if (cached != null && String(cached).trim() !== '') {
-      const value = Number(cached)
-      if (Number.isFinite(value) && value >= 0) return value === 0 ? 0 : value
-    }
-  }
-  const usage = await computeUsage(userId)
-  await client.set(usageKey(userId), usage, 'EX', USAGE_CACHE_SECONDS)
-  return usage
+function readBalance(cached) {
+  if (cached?.startsWith('{')) return JSON.parse(cached)
+  return null
 }
 
-// Only add to a cached figure: creating the key here would leave it without
-// an expiry, and a missing figure is computed afresh anyway.
-const INCREMENT_IF_CACHED = `
-if redis.call('EXISTS', KEYS[1]) == 1 then
-  return redis.call('INCRBY', KEYS[1], ARGV[1])
-end
-return false`
+function usedBytes(balance) {
+  const now = Date.now()
+  return Object.values(balance.reservations).reduce(
+    (usage, { bytes, expiresAt }) => usage + (expiresAt > now ? bytes : 0),
+    balance.usage
+  )
+}
 
-const DECREMENT_IF_CACHED = `
-if redis.call('EXISTS', KEYS[1]) == 1 then
-  local next = redis.call('INCRBY', KEYS[1], -tonumber(ARGV[1]))
-  if next < 0 then
-    local ttl = redis.call('PTTL', KEYS[1])
-    if ttl > 0 then
-      redis.call('SET', KEYS[1], 0, 'PX', ttl)
-    else
-      redis.call('SET', KEYS[1], 0)
-    end
-    return 0
-  end
-  return next
+async function getUsage(userId, { fresh = false, refresh = false } = {}) {
+  const client = getClient()
+  const key = usageKey(userId)
+  const startedAt = Date.now()
+  const recount = fresh || refresh
+  while (true) {
+    const cached = await client.get(key)
+    const balance = readBalance(cached)
+    // Older entries are a byte count with a fixed Redis expiry.
+    if (!balance && !recount && cached?.trim()) {
+      const usage = Number(cached)
+      if (Number.isFinite(usage) && usage >= 0) return usage || 0
+    }
+    const countedAt = Date.now()
+    if (
+      balance &&
+      balance.countedAt > countedAt - USAGE_CACHE_SECONDS * 1000 &&
+      (!recount || balance.countedAt > startedAt)
+    ) {
+      return fresh ? balance.usage : usedBytes(balance)
+    }
+    const usage = await computeUsage(userId)
+    const current = await client.eval(
+      REFRESH_BALANCE,
+      1,
+      key,
+      balance?.revision ?? '',
+      usage,
+      countedAt,
+      randomUUID(),
+      USAGE_CACHE_SECONDS
+    )
+    if (current) {
+      const refreshed = readBalance(current)
+      return fresh ? refreshed.usage : usedBytes(refreshed)
+    }
+  }
+}
+
+const READ_BALANCE = `
+local current = redis.call('GET', KEYS[1])
+local balance
+if current and string.sub(current, 1, 1) == '{' then
+  balance = cjson.decode(current)
 end
-return false`
+`
+
+// Uploads can reserve or renew during the count. Retry if an operation settled
+// during the count, as it may have changed the stored data.
+const REFRESH_BALANCE = `
+${READ_BALANCE}
+if (balance and balance.revision or '') ~= ARGV[1] then return false end
+balance = balance or { reservations = {} }
+balance.usage = tonumber(ARGV[2])
+balance.countedAt = tonumber(ARGV[3])
+balance.revision = ARGV[4]
+for _, reservation in pairs(balance.reservations) do
+  reservation.recounted = true
+end
+local next = cjson.encode(balance)
+redis.call('SET', KEYS[1], next, 'EX', ARGV[5])
+return next`
+
+const RESERVE_IF_CACHED = `
+${READ_BALANCE}
+if not balance then return -1 end
+local time = redis.call('TIME')
+local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
+if (balance.countedAt or 0) <= now - tonumber(ARGV[4]) * 1000 then
+  return -1
+end
+local bytes = tonumber(ARGV[1])
+local next = balance.usage + bytes
+for id, reservation in pairs(balance.reservations) do
+  if reservation.expiresAt > now then
+    next = next + reservation.bytes
+  else
+    balance.reservations[id] = nil
+  end
+end
+local limit = tonumber(ARGV[2])
+if limit and next > limit then return 1 end
+balance.reservations[ARGV[3]] = {
+  bytes = bytes, expiresAt = now + tonumber(ARGV[4]) * 1000
+}
+redis.call('SET', KEYS[1], cjson.encode(balance), 'EX', ARGV[4])
+return 0`
+
+const SETTLE_IF_RESERVED = `
+${READ_BALANCE}
+local reservation = balance and balance.reservations[ARGV[2]]
+if reservation then
+  balance.reservations[ARGV[2]] = nil
+  local retained = tonumber(ARGV[1])
+  if not retained or reservation.recounted then
+    balance.countedAt = 0
+  elseif retained > 0 then
+    balance.usage = balance.usage + retained
+  end
+  balance.revision = ARGV[2]
+  redis.call('SET', KEYS[1], cjson.encode(balance), 'EX', ARGV[3])
+end
+`
+
+const RENEW_IF_RESERVED = `
+${READ_BALANCE}
+local reservation = balance and balance.reservations[ARGV[1]]
+if reservation then
+  local time = redis.call('TIME')
+  local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
+  reservation.expiresAt = now + tonumber(ARGV[2]) * 1000
+  redis.call('SET', KEYS[1], cjson.encode(balance), 'EX', ARGV[2])
+end
+`
 
 function normalizeUsageDelta(bytes) {
   const value = Number(bytes)
@@ -233,20 +352,48 @@ function normalizeUsageDelta(bytes) {
   return Number.isSafeInteger(rounded) ? rounded : 0
 }
 
-// Count an upload that was allowed, until the cached usage is next refreshed
-async function addToUsage(userId, bytes) {
+// Check the limit and reserve the bytes in the same Redis command.
+async function addToUsage(userId, bytes, limitBytes, reservationId) {
   const amount = normalizeUsageDelta(bytes)
-  if (amount > 0) {
-    await getClient().eval(INCREMENT_IF_CACHED, 1, usageKey(userId), amount)
+  if (amount === 0) return false
+  const client = getClient()
+  const key = usageKey(userId)
+  while (true) {
+    const result = await client.eval(
+      RESERVE_IF_CACHED,
+      1,
+      key,
+      amount,
+      limitBytes ?? '',
+      reservationId,
+      USAGE_CACHE_SECONDS
+    )
+    if (result !== -1) return result === 1
+    await getUsage(userId, { refresh: true })
   }
 }
 
-// Roll back cached usage when an allowed operation is refused later or fails
-async function subtractFromUsage(userId, bytes) {
-  const amount = normalizeUsageDelta(bytes)
-  if (amount > 0) {
-    await getClient().eval(DECREMENT_IF_CACHED, 1, usageKey(userId), amount)
-  }
+// Move stored bytes to settled usage, or invalidate the count if their size is
+// unknown. A count made during the reservation may already include the bytes.
+async function settleUsage(userId, retainedBytes, reservationId) {
+  await getClient().eval(
+    SETTLE_IF_RESERVED,
+    1,
+    usageKey(userId),
+    retainedBytes === null ? '' : normalizeUsageDelta(retainedBytes),
+    reservationId,
+    USAGE_CACHE_SECONDS
+  )
+}
+
+async function renewUsage(userId, reservationId) {
+  await getClient().eval(
+    RENEW_IF_RESERVED,
+    1,
+    usageKey(userId),
+    reservationId,
+    USAGE_CACHE_SECONDS
+  )
 }
 
 /**
@@ -287,36 +434,9 @@ async function getProjectSizes(userId) {
   const fileBytes = await promiseMapWithLimit(5, projects, project =>
     getFileBytes([project])
   )
-  const docBytes = new Map()
-  if (projects.length > 0) {
-    const perProject = await db.docs
-      .aggregate([
-        {
-          $match: {
-            project_id: { $in: projects.map(project => project._id) },
-            deleted: { $ne: true },
-          },
-        },
-        {
-          $group: {
-            _id: '$project_id',
-            bytes: {
-              $sum: {
-                $reduce: {
-                  input: { $ifNull: ['$lines', []] },
-                  initialValue: 0,
-                  in: { $add: ['$$value', { $strLenBytes: '$$this' }, 1] },
-                },
-              },
-            },
-          },
-        },
-      ])
-      .toArray()
-    for (const { _id, bytes } of perProject) {
-      docBytes.set(_id.toString(), bytes)
-    }
-  }
+  const docBytes = await getDocBytesByProject(
+    projects.map(project => project._id)
+  )
   const has = (list, id) => (list || []).some(entry => entry.equals?.(id))
   return projects
     .map((project, i) => ({
@@ -342,6 +462,7 @@ export default {
   setQuotaMB,
   getProjectBytes,
   addToUsage,
-  subtractFromUsage,
+  settleUsage,
+  renewUsage,
   collectFileHashes,
 }
