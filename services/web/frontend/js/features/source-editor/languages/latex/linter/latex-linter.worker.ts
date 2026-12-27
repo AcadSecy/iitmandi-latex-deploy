@@ -1058,6 +1058,21 @@ const InterpretTokens = function (
           }
           i = newPos
         }
+      } else if (
+        typeof seq === 'string' &&
+        seq.match(
+          /^((pre|post)(title|author|date)|(AtBegin|AtEnd|BeforeBegin|AfterEnd)Environment)$/
+        )
+      ) {
+        // \pretitle{\begin{center}} and \posttitle{\end{center}} (titling),
+        // \AtBeginEnvironment{name}{code} (etoolbox)
+        for (let n = seq.endsWith('Environment') ? 2 : 1; n > 0; n--) {
+          const newPos = readDefinition(TokeniseResult, i)
+          if (newPos === null) {
+            break
+          }
+          i = newPos
+        }
       } else if (seq === 'verb') {
         // \verb|....|  where | = any char
         const newPos = readVerb(TokeniseResult, i)
