@@ -56,6 +56,8 @@ export default function SelectCollaborators({
   setInputValue,
   readOnly,
   size,
+  showInlineInvite = true,
+  helpTextId,
 }: {
   loading: boolean
   options: Contact[]
@@ -65,8 +67,11 @@ export default function SelectCollaborators({
   setInputValue: (inputValue: string) => void
   readOnly?: boolean
   size?: 'lg'
+  showInlineInvite?: boolean
+  helpTextId?: string
 }) {
-  const isSharingUpdatesEnabled = useFeatureFlag('sharing-updates')
+  const isSharingUpdatesEnabled =
+    useFeatureFlag('sharing-updates') && showInlineInvite
   const { t } = useTranslation()
   const { setError, setSuccessActionMessage, emailInputRef } =
     useShareProjectContext()
@@ -400,11 +405,7 @@ export default function SelectCollaborators({
 
               <input
                 data-testid="collaborator-email-input"
-                aria-describedby={
-                  isSharingUpdatesEnabled
-                    ? undefined
-                    : 'add-collaborator-help-text'
-                }
+                aria-describedby={helpTextId}
                 {...getInputProps(
                   getDropdownProps({
                     className: classnames('input', {

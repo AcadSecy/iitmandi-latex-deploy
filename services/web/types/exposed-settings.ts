@@ -80,6 +80,8 @@ export type ExposedSettings = {
   enableSymbolRecognition?: boolean
   // Word files can be imported as projects (ENABLE_WORD_IMPORT)
   wordImport?: boolean
+  // false when no email transport (SMTP host or SES keys) is configured
+  emailEnabled?: boolean
   // added to a name in the invite box; unset completes nothing
   inviteEmailDomains?: string[]
   // set only when PDF to LaTeX (CONVERSION_PILOT_ENABLED) or PDF to Word

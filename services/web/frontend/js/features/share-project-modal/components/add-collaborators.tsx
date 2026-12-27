@@ -68,6 +68,7 @@ export default function AddCollaborators({ readOnly }: { readOnly?: boolean }) {
               inputValue={inputValue}
               setInputValue={setInputValue}
               readOnly={readOnly}
+              helpTextId="add-collaborator-help-text"
             />
             <OLFormText id="add-collaborator-help-text">
               {t('add_comma_separated_emails_help')}

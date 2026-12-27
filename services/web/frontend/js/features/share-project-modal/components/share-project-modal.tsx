@@ -52,9 +52,9 @@ export type ShareProjectContextValue = {
 
 const SHOW_MODAL_COOLDOWN_PERIOD = 24 * 60 * 60 * 1000 // 24 hours
 
-const ShareProjectContext = createContext<ShareProjectContextValue | undefined>(
-  undefined
-)
+export const ShareProjectContext = createContext<
+  ShareProjectContextValue | undefined
+>(undefined)
 
 export function useShareProjectContext() {
   const context = useContext(ShareProjectContext)

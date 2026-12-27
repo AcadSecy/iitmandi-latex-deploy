@@ -98,9 +98,11 @@ describe('<UserNotifications />', function () {
     })
 
     it('accepts project invite', async function () {
+      const projectName = 'LongProjectName'.repeat(10)
       const reconfiguredNotification: DeepPartial<Notification> = {
         _id: 1,
         templateKey: 'notification_project_invite',
+        messageOpts: { projectName },
       }
       window.metaAttributesCache.set('ol-notifications', [
         merge(cloneDeep(notificationProjectInvite), reconfiguredNotification),
@@ -120,6 +122,8 @@ describe('<UserNotifications />', function () {
 
       screen.getByRole('alert')
       screen.getByText(/would like you to join/i)
+      expect(screen.getByText(projectName).classList.contains('text-break')).to
+        .be.true
 
       const joinBtn = screen.getByRole('button', {
         name: /join project/i,
@@ -137,6 +141,8 @@ describe('<UserNotifications />', function () {
 
       expect(acceptMock.callHistory.called()).to.be.true
       await screen.findByText(/joined/i)
+      expect(screen.getByText(projectName).classList.contains('text-break')).to
+        .be.true
 
       expect(screen.queryByRole('button', { name: /join project/i })).to.be.null
 
