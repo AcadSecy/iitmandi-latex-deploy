@@ -1,6 +1,7 @@
 import { expect } from 'chai'
 import { render, screen, fireEvent } from '@testing-library/react'
 import fetchMock from 'fetch-mock'
+import sinon from 'sinon'
 import SystemMessages from '@/shared/components/system-messages'
 
 describe('<SystemMessages />', function () {
@@ -35,6 +36,23 @@ describe('<SystemMessages />', function () {
     render(<SystemMessages />)
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).to.equal('The server restarts at 5')
+  })
+
+  it('shows a new announcement on an open page within two minutes', async function () {
+    const clock = sinon.useFakeTimers({ toFake: ['setInterval'] })
+    try {
+      fetchMock.getOnce(/\/system\/messages/, [])
+      render(<SystemMessages />)
+      await fetchMock.callHistory.flush(true)
+      fetchMock.removeRoutes()
+      fetchMock.get(/\/system\/messages/, [
+        { _id: 'protected', content: 'The server restarts at 5' },
+      ])
+      clock.tick(2 * 60 * 1000)
+      await screen.findByText('The server restarts at 5')
+    } finally {
+      clock.restore()
+    }
   })
 
   it('renders and closes dismissable system message', async function () {

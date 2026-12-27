@@ -78,9 +78,9 @@ function UserListTable() {
           </th>
           <th
             className="dash-cell-name"
-            aria-label={t('title')}
+            aria-label={t('name')}
             aria-sort={
-              sort.by === 'title'
+              sort.by === 'name'
                 ? sort.order === 'asc'
                   ? 'ascending'
                   : 'descending'
