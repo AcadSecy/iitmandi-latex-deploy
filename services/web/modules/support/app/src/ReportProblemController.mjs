@@ -50,23 +50,6 @@ function supportAddress() {
   return address === 'placeholder@example.com' ? null : address
 }
 
-function nonEmpty(value) {
-  return typeof value === 'string' && value.trim() !== ''
-}
-
-// Match EmailSender.mjs: without a host or SES credentials, the mailer either
-// fails on localhost or only logs what it would have sent.
-function canSendMail() {
-  const parameters = Settings.email?.parameters
-  if (!parameters || typeof parameters !== 'object') return false
-  const hasSes =
-    nonEmpty(parameters.AWSAccessKeyID) && nonEmpty(parameters.AWSSecretKey)
-  if (Settings.email.driver === 'ses') {
-    return hasSes
-  }
-  return nonEmpty(parameters.host) || hasSes
-}
-
 // The page a footer or error-page link was clicked on, if it is on this site.
 // Links that know their page pass ?page= instead.
 function refererPath(referer) {
@@ -219,7 +202,7 @@ async function showReport(req, res) {
       : refererPath(req.headers.referer)
   )
   const email = supportAddress()
-  const sendsMail = Boolean(email) && canSendMail()
+  const sendsMail = Boolean(email) && EmailHelper.canSendMail(Settings.email)
   await renderReport(req, res, {
     page,
     email,
@@ -256,7 +239,7 @@ async function sendRefusal(req, res, status, text, context) {
 async function submitReport(req, res) {
   const { body } = parseReq(req, submitReportSchema)
   const to = supportAddress()
-  const sendsMail = Boolean(to) && canSendMail()
+  const sendsMail = Boolean(to) && EmailHelper.canSendMail(Settings.email)
   const user = SessionManager.getSessionUser(req.session)
   const rawPage = cleanPage(body.page)
   const draft = {

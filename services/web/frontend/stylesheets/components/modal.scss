@@ -133,6 +133,12 @@
         color: var(--link-ui-hover-themed) !important;
       }
     }
+    .text-success {
+      color: var(--content-positive-themed) !important;
+    }
+    .text-danger {
+      color: var(--content-danger-themed) !important;
+    }
     .card {
       --bs-card-bg: var(--bg-secondary-themed);
       --bs-card-color: var(--content-primary-themed);

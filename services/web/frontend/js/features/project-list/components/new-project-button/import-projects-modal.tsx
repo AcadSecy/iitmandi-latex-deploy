@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   OLModal,
@@ -18,6 +18,7 @@ import {
   importProjectZips,
 } from '../../util/import-project-zips'
 import { ProjectZip } from '../../util/project-zips'
+import ImportProjectsShare from './import-projects-share'
 
 type ImportProjectsModalProps = {
   file: Blob
@@ -34,6 +35,7 @@ function ImportProjectsModal({ file, zips, onHide }: ImportProjectsModalProps) {
   const [results, setResults] = useState<ImportResult[]>(() =>
     zips.map(() => ({ status: 'waiting' }))
   )
+  const [sendingInvites, setSendingInvites] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -49,14 +51,24 @@ function ImportProjectsModal({ file, zips, onHide }: ImportProjectsModalProps) {
     return () => controller.abort()
   }, [file, zips])
 
-  const createdCount = results.filter(
-    result => result.status === 'created'
-  ).length
+  const createdProjects = useMemo(
+    () =>
+      results.flatMap((result, index) =>
+        result.status === 'created'
+          ? [{ id: result.projectId, name: zips[index].name }]
+          : []
+      ),
+    [results, zips]
+  )
+  const createdCount = createdProjects.length
   const finished = results.every(
     result => result.status === 'created' || result.status === 'failed'
   )
 
   const handleHide = () => {
+    if (sendingInvites) {
+      return
+    }
     // The project list is loaded with the page. A project whose upload is
     // cancelled may still be created.
     if (
@@ -107,10 +119,11 @@ function ImportProjectsModal({ file, zips, onHide }: ImportProjectsModalProps) {
     <OLModal
       show
       animation
+      size={finished && createdCount > 0 ? 'lg' : undefined}
       onHide={handleHide}
       id="import-projects-modal"
       backdrop="static"
-      keyboard={finished}
+      keyboard={finished && !sendingInvites}
       themed={themed}
     >
       <OLModalHeader>
@@ -127,7 +140,7 @@ function ImportProjectsModal({ file, zips, onHide }: ImportProjectsModalProps) {
         <ul className="mb-0" aria-live="polite">
           {results.map((result, index) => (
             // Two projects can have the same name
-            <li key={index} aria-atomic="true">
+            <li key={index} className="text-break" aria-atomic="true">
               {result.status === 'created' ? (
                 <a
                   href={`/project/${result.projectId}`}
@@ -151,10 +164,17 @@ function ImportProjectsModal({ file, zips, onHide }: ImportProjectsModalProps) {
             </li>
           ))}
         </ul>
+        {finished && createdCount > 0 && (
+          <ImportProjectsShare
+            createdProjects={createdProjects}
+            onSendingChange={setSendingInvites}
+          />
+        )}
       </OLModalBody>
       <OLModalFooter>
         <OLButton
           variant={finished ? 'primary' : 'secondary'}
+          disabled={sendingInvites}
           onClick={handleHide}
         >
           {finished ? t('done') : t('cancel')}

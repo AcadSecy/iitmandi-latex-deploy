@@ -53,7 +53,29 @@ function parseEmail(email, parseRfcAddress = false) {
   return matched[0]
 }
 
+function nonEmpty(value) {
+  return typeof value === 'string' && value.trim() !== ''
+}
+
+// Match EmailSender.mjs: without a host or SES credentials, the mailer either
+// fails on localhost or only logs what it would have sent.
+/**
+ * @param {any} emailSettings
+ * @return {boolean}
+ */
+function canSendMail(emailSettings) {
+  const parameters = emailSettings?.parameters
+  if (!parameters || typeof parameters !== 'object') return false
+  const hasSes =
+    nonEmpty(parameters.AWSAccessKeyID) && nonEmpty(parameters.AWSSecretKey)
+  if (emailSettings.driver === 'ses' || Boolean(parameters.AWSAccessKeyID)) {
+    return hasSes
+  }
+  return nonEmpty(parameters.host)
+}
+
 export default {
+  canSendMail,
   emailSchema,
   getDomain,
   parseEmail,

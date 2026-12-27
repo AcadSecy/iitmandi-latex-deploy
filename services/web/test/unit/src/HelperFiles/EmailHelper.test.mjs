@@ -51,4 +51,60 @@ describe('EmailHelper', function () {
     expect(EmailHelper.parseEmail(address)).to.equal(null)
     expect(EmailHelper.parseEmail(address, true)).to.equal(null)
   })
+
+  describe('canSendMail', function () {
+    it('returns false when email settings or transport parameters are missing or incomplete', function () {
+      const cases = [
+        undefined,
+        null,
+        {},
+        { parameters: null },
+        { parameters: {} },
+        { parameters: { host: '   ' } },
+        { parameters: { url: 'smtp://smtp.example.com' } },
+        { parameters: { service: 'gmail' } },
+        { parameters: { sendmail: true } },
+        {
+          parameters: {
+            AWSAccessKeyID: 'key-only',
+            host: 'smtp.example.com',
+          },
+        },
+        {
+          parameters: {
+            AWSAccessKeyID: '   ',
+            host: 'smtp.example.com',
+          },
+        },
+        {
+          driver: 'ses',
+          parameters: { host: 'smtp.example.com' },
+        },
+        {
+          driver: 'ses',
+          parameters: { AWSAccessKeyID: '   ', AWSSecretKey: 'secret' },
+        },
+      ]
+      for (const settings of cases) {
+        expect(EmailHelper.canSendMail(settings)).to.equal(false)
+      }
+    })
+
+    it('returns true for SMTP with a host and SES with both keys', function () {
+      expect(
+        EmailHelper.canSendMail({ parameters: { host: 'smtp.example.com' } })
+      ).to.equal(true)
+      expect(
+        EmailHelper.canSendMail({
+          driver: 'ses',
+          parameters: { AWSAccessKeyID: 'key', AWSSecretKey: 'secret' },
+        })
+      ).to.equal(true)
+      expect(
+        EmailHelper.canSendMail({
+          parameters: { AWSAccessKeyID: 'key', AWSSecretKey: 'secret' },
+        })
+      ).to.equal(true)
+    })
+  })
 })

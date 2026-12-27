@@ -468,6 +468,7 @@ jobs:
               test/frontend/features/project-list/components/table/project-list-table.test.tsx \
               test/frontend/features/project-list/components/new-project-button/import-from-overleaf-modal.test.tsx \
               test/frontend/features/project-list/components/new-project-button/import-projects-modal.test.tsx \
+              test/frontend/features/project-list/components/new-project-button/import-projects-share.test.tsx \
               test/frontend/features/project-list/unit/project-zips.test.ts \
               modules/ask-ai/test/frontend/open-assistant.test.ts \
               modules/page-setup/test/frontend/preamble.test.ts \
@@ -591,6 +592,8 @@ jobs:
           test/unit/src/Uploads/FileTypeManager.test.mjs
           test/unit/src/Uploads/ProjectUploadController.test.mjs
           test/unit/src/infrastructure/PageTitle.test.mjs
+          test/unit/src/infrastructure/ExpressLocalsEmail.test.mjs
+          test/unit/src/HelperFiles/EmailHelper.test.mjs
           test/unit/src/infrastructure/Sanitize.test.mjs
           test/unit/src/views
           modules/authentication/oidc/test/unit/src
