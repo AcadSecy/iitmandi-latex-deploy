@@ -869,7 +869,6 @@ def user_name(uid):
 
 
 def run(argv=()):
-    now = time.time()
     state_dir = ROOT / 'operations'
     state_dir.mkdir(mode=0o700, exist_ok=True)
     owner = state_dir.stat().st_uid
@@ -881,6 +880,7 @@ def run(argv=()):
         return False
     with open(state_dir / 'monitor.lock', 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        now = time.time()
         config, config_problem = load_config(state_dir / 'alert.env')
         state = load_state(state_dir / 'alert-state.json')
         data, problems = collect(now, {'config': config_problem} if config_problem else None, state)
