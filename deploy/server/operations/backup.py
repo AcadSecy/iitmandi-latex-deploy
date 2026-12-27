@@ -46,11 +46,22 @@ def capture(path, *cmd):
     if not path.stat().st_size:
         raise RuntimeError(f'empty backup: {path.name}')
 
+def sync_dir(path):
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
 def write_json(path, data):
     """Replace a state file atomically, so a crash never leaves it half-written."""
     tmp = path.with_name(path.name + '.tmp')
-    tmp.write_text(json.dumps(data, indent=2) + '\n')
+    with tmp.open('w') as stream:
+        stream.write(json.dumps(data, indent=2) + '\n')
+        stream.flush()
+        os.fsync(stream.fileno())
     tmp.replace(path)
+    sync_dir(path.parent)
 
 def record_failure(work, error):
     """Leave a diagnostic next to what a failed attempt captured. No file contents."""
@@ -96,7 +107,7 @@ def main():
         work = STORE / (stamp + '.partial')
         work.mkdir(mode=0o700)
         try:
-            final = snapshot(work, stamp)
+            final = snapshot(work, stamp, lock.fileno())
         except Exception as error:
             record_failure(work, error)
             raise
@@ -106,7 +117,7 @@ def main():
         deleted = rotate(STORE, final)
         print(json.dumps(manifest | {'deleted': deleted}))
 
-def snapshot(work, stamp):
+def snapshot(work, stamp, lock_fd):
     """Capture into work (STAMP.partial), then publish it as STAMP. Raises on any failure."""
     image = sp.check_output(['docker', 'inspect', '-f', '{{.Config.Image}}', APP], text=True).strip()
     pause_attempted = False
@@ -118,9 +129,10 @@ def snapshot(work, stamp):
 
     previous_term = signal.signal(signal.SIGTERM, handle_term)
     try:
-        # Watchdog is independent of this process, including on SIGKILL.
-        watchdog = sp.Popen(['sh', '-c', 'sleep 300; docker unpause "$1" >/dev/null 2>&1', 'sh', APP],
-                            start_new_session=True, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+        # Keep the lock until the watchdog exits, even if this process is killed.
+        watchdog = sp.Popen(['sh', '-c', 'sleep 300; timeout --foreground -k 5s 30s docker unpause "$1"',
+                             'sh', APP],
+                            pass_fds=(lock_fd,), start_new_session=True, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
         # A timed-out pause call may still have paused the container.
         # Always attempt the matching unpause, even if pause raised.
         pause_attempted = True
@@ -161,15 +173,19 @@ def snapshot(work, stamp):
                     pass
         finally:
             signal.signal(signal.SIGTERM, previous_term)
+    freeze_seconds = round(time.monotonic()-start_mono, 2)
     files = {}
     for path in work.iterdir():
         if path.is_file():
+            with path.open('rb') as stream:
+                os.fsync(stream.fileno())
             files[path.name] = sha256_file(path)
-    manifest = {'created_at': time.time(), 'freeze_seconds': round(time.monotonic()-start_mono, 2),
+    manifest = {'created_at': time.time(), 'freeze_seconds': freeze_seconds,
                 'image': image, 'sha256': files, 'off_host': False}
-    (work/'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
+    write_json(work/'manifest.json', manifest)
     final = work.with_name(stamp)
     work.rename(final)
+    sync_dir(final.parent)
     return final
 
 if __name__ == '__main__':

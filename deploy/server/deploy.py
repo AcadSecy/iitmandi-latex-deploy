@@ -109,14 +109,9 @@ def parse_hours(text):
 
 
 def _fsync_dir(directory):
-    try:
-        fd = os.open(directory, os.O_RDONLY)
-    except OSError:
-        return
+    fd = os.open(directory, os.O_RDONLY)
     try:
         os.fsync(fd)
-    except OSError:
-        pass
     finally:
         os.close(fd)
 
@@ -351,11 +346,12 @@ def wait_git():
     raise RuntimeError("the Git service is not healthy after 3 minutes; see docker compose logs git in " + str(COMPOSE))
 
 
-def prune_config_copies():
+def prune_config_copies(protected=()):
     """Delete before-* copies beyond the newest KEEP_CONFIG_COPIES.
 
     The copy that last-success.json records as config_backup is kept however
-    old it is, since a manual rollback restores from it.
+    old it is, since a manual rollback restores from it. Keep the copies
+    needed by ongoing attempts too.
     """
     try:
         named = Path(json.loads((STATE / "last-success.json").read_text(encoding="utf-8"))["config_backup"]).parent
@@ -364,7 +360,7 @@ def prune_config_copies():
     copies = sorted((path for path in STATE.glob("before-*")
                      if path.is_dir() and not path.is_symlink()), key=lambda path: path.name)
     for old in copies[:-KEEP_CONFIG_COPIES]:
-        if old != named:
+        if old != named and old not in protected:
             try:
                 shutil.rmtree(old)
             except OSError as error:
@@ -387,9 +383,25 @@ def restore_configuration(backup):
             destination.unlink(missing_ok=True)
 
 
+def sync_configuration_copy(backup):
+    """Flush the rollback copy before an attempt can refer to it."""
+    for directory, _, names in os.walk(backup, topdown=False):
+        for name in names:
+            with (Path(directory) / name).open("rb") as handle:
+                os.fsync(handle.fileno())
+        _fsync_dir(directory)
+    _fsync_dir(backup.parent)
+
+
 def inspect_image_id(name):
-    return subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}}", name],
-                          text=True, encoding="utf-8", capture_output=True).stdout.strip()
+    result = subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}}", name],
+                            text=True, encoding="utf-8", errors="replace",
+                            capture_output=True, timeout=30)
+    if result.returncode:
+        if "No such image:" in result.stderr:
+            return ""
+        result.check_returncode()
+    return result.stdout.strip()
 
 
 def restore_compile_image(compile_name, previous_base):
@@ -404,11 +416,29 @@ def restore_compile_image(compile_name, previous_base):
         run("docker", "image", "rm", compile_name)
 
 
-def is_installed(settings, image, sha):
+def deployed_commit(settings):
     deployed = STATE / "deployed-commit"
-    return (settings.get("LATEX_IMAGE") == image
-            and deployed.is_file()
-            and deployed.read_text(encoding="utf-8").strip() == sha)
+    try:
+        commit = deployed.read_text(encoding="utf-8").strip()
+    except (FileNotFoundError, UnicodeDecodeError):
+        commit = ""
+    if re.fullmatch(r"[0-9a-f]{40}", commit):
+        return commit
+    try:
+        last = json.loads((STATE / "last-success.json").read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return None
+    commit = last.get("commit") if isinstance(last, dict) else None
+    if isinstance(commit, str) and re.fullmatch(r"[0-9a-f]{40}", commit):
+        image = IMAGE + ":" + commit
+        if last.get("image") == settings.get("LATEX_IMAGE") == image:
+            write_atomic(deployed, commit + "\n")
+            return commit
+    return None
+
+
+def is_installed(settings, image, sha):
+    return settings.get("LATEX_IMAGE") == image and deployed_commit(settings) == sha
 
 
 def clear_completed_attempt():
@@ -427,10 +457,31 @@ def clear_completed_attempt():
             and last.get("config_backup") == backup):
         return False
     deployed = STATE / "deployed-commit"
-    if not deployed.is_file() or deployed.read_text(encoding="utf-8").strip() != commit:
+    if not deployed.is_file() or deployed.read_bytes().strip() != commit.encode("ascii"):
         write_atomic(deployed, commit + "\n")
     (STATE / "attempt.json").unlink(missing_ok=True)
     return True
+
+
+def install_committed_deployer():
+    """Finish replacing deploy.py after the attempt record has been removed."""
+    if (STATE / "attempt.json").exists():
+        return
+    try:
+        last = json.loads((STATE / "last-success.json").read_text(encoding="utf-8"))
+        staged = Path(last["config_backup"]).parent / "next-deploy.py"
+    except (OSError, ValueError, KeyError, TypeError):
+        return
+    if staged.is_file():
+        copy_atomic(staged, ROOT / "deploy.py")
+        staged.unlink()
+
+
+def stop_first_install(settings, attempt):
+    compose("stop", "sharelatex", *(["git"] if reads_git_file(settings) else []))
+    if attempt.get("activating"):
+        attempt["activating"] = False
+        write_atomic(STATE / "attempt.json", json.dumps(attempt) + "\n")
 
 
 def undo_cut_off_attempt(restore_services=False):
@@ -439,8 +490,8 @@ def undo_cut_off_attempt(restore_services=False):
     Its configuration is in place, so without this the version it was
     installing would count as the one to fall back to. When `restore_services`
     is True, also bring the containers back to that configuration and remove
-    attempt.json. Returns what the attempt wrote down when it started, or None
-    if the last one ended by itself.
+    attempt.json. Returns the attempt with its previous image resolved, or
+    None if the last one ended by itself.
     """
     if clear_completed_attempt():
         return None  # finished; cut off only before removing attempt.json
@@ -452,7 +503,12 @@ def undo_cut_off_attempt(restore_services=False):
         return None
     if not attempt["config_backup"] or not backup.is_dir():
         return None
-    before = env(backup / ".env").get("LATEX_IMAGE")
+    before_settings = env(backup / ".env")
+    before = before_settings.get("LATEX_IMAGE")
+    previous = attempt.get("previous_image", before)
+    if "previous_image" not in attempt and before == installing:
+        if not is_installed(before_settings, installing, attempt["commit"]):
+            previous = None  # older attempts saved the bootstrap image as if it were live
     current = env(COMPOSE / ".env")
     current_image = current.get("LATEX_IMAGE")
     if before:
@@ -461,8 +517,10 @@ def undo_cut_off_attempt(restore_services=False):
     elif current_image not in (installing, None):
         return None  # someone has set up another version by hand since
     print("the last deployment was cut off; starting again from " + backup.parent.name, flush=True)
-    if restore_services and not before and current_image == installing:
-        compose("stop", "sharelatex", *(["git"] if reads_git_file(current) else []))
+    if not previous and current_image == installing and (
+        attempt.get("activating") or "previous_image" not in attempt
+    ):
+        stop_first_install(current, attempt)
     restore_configuration(backup)
     if isinstance(attempt.get("git_access"), bool):
         if attempt["git_access"]:
@@ -475,13 +533,13 @@ def undo_cut_off_attempt(restore_services=False):
                         or env(backup / "server.env").get("TEX_LIVE_DOCKER_IMAGE"))
         restore_compile_image(compile_name, attempt["compile_image"])
     if restore_services:
-        if before:
+        if previous:
             compose("up", "-d", "--remove-orphans")
-            wait_ready(before)
-            if reads_git_file(env(backup / ".env")):
+            wait_ready(previous)
+            if reads_git_file(before_settings):
                 wait_git()
         (STATE / "attempt.json").unlink(missing_ok=True)
-    return attempt
+    return attempt | {"previous_image": previous}
 
 
 def recover_cut_off_attempt(quiet=False):
@@ -590,13 +648,14 @@ def deploy(commit=None, git=None):
                 return
             print("waiting for the running deployment to finish", flush=True)
             fcntl.flock(lock, fcntl.LOCK_EX)
+        clear_completed_attempt()
+        install_committed_deployer()
         for left in STATE.glob("source-*"):  # of an attempt that was cut off
             shutil.rmtree(left, ignore_errors=True)
         if git is not None:
-            deployed = STATE / "deployed-commit"
-            if not deployed.is_file() or not deployed.read_text(encoding="utf-8").strip():
+            commit = deployed_commit(env(COMPOSE / ".env"))
+            if not commit:
                 raise RuntimeError("no version is deployed yet; install a version before changing Git access")
-            commit = deployed.read_text(encoding="utf-8").strip()
         if held(commit):
             recover_cut_off_attempt()
             return
@@ -605,8 +664,6 @@ def deploy(commit=None, git=None):
             if not re.fullmatch(r"[0-9a-f]{40}", sha):
                 raise ValueError("a full commit SHA is required")
             image = IMAGE + ":" + sha
-            if (STATE / "attempt.json").exists():
-                clear_completed_attempt()
             current = env(COMPOSE / ".env")
             git_on = (STATE / "git-access").exists() if git is None else git
             installed = is_installed(current, image, sha)
@@ -686,21 +743,25 @@ def deploy(commit=None, git=None):
                 backup = Path(tempfile.mkdtemp(prefix=time.strftime("before-%Y%m%d-%H%M%S-"),
                                                dir=STATE)) / "compose"
                 shutil.copytree(COMPOSE, backup)
-                prune_config_copies()
-                old_image = current.get("LATEX_IMAGE")
+                sync_configuration_copy(backup)
+                protected = {backup.parent}
+                if cut_off:
+                    protected.add(Path(cut_off["config_backup"]).parent)
+                prune_config_copies(protected)
+                if not installed:
+                    copy_atomic(source / "deploy.py", backup.parent / "next-deploy.py")
+                old_image = cut_off["previous_image"] if cut_off else current.get("LATEX_IMAGE")
                 if old_image == image and not installed:
                     # A first install names the candidate in .env so that mongo, redis and
                     # ldap can start; there is no earlier image to fall back to.
                     old_image = None
-                elif old_image and subprocess.run(
-                    ["docker", "image", "inspect", old_image], stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                ).returncode:
+                elif old_image and not inspect_image_id(old_image):
                     old_image = None
                 tagged = False
+                tag_attempted = False
                 activation_attempted = False
                 attempt_record = {
-                    "commit": sha, "config_backup": str(backup),
+                    "commit": sha, "config_backup": str(backup), "previous_image": old_image,
                     "compile_image": previous_base, "compile_image_name": compile_name,
                 }
                 if git is not None:
@@ -721,9 +782,13 @@ def deploy(commit=None, git=None):
                 current["LATEX_IMAGE"] = image
                 use_git_file(current, git_on)
                 write_atomic(COMPOSE / ".env", "".join(f"{k}={v}\n" for k, v in current.items()), mode=0o600)
+                tag_attempted = True
                 run("docker", "tag", base, compile_name)
                 tagged = True
                 compose("config", "--quiet")
+                if not old_image:
+                    attempt_record["activating"] = True
+                    write_atomic(STATE / "attempt.json", json.dumps(attempt_record) + "\n")
                 activation_attempted = True
                 compose("up", "-d", "--remove-orphans")
                 wait_ready(image)
@@ -731,16 +796,14 @@ def deploy(commit=None, git=None):
                     wait_git()
             except Exception:
                 print("deployment failed; restoring previous configuration and image", flush=True)
-                try:
-                    if not old_image and activation_attempted:
-                        compose("stop", "sharelatex", *(["git"] if git_on else []))
-                finally:
-                    restore_configuration(backup)
-                    if tagged:
-                        if previous_base:
-                            run("docker", "tag", previous_base, compile_name)
-                        else:
-                            run("docker", "image", "rm", compile_name)
+                if not old_image and activation_attempted:
+                    stop_first_install(current, attempt_record)
+                restore_configuration(backup)
+                if tag_attempted:
+                    if previous_base:
+                        run("docker", "tag", previous_base, compile_name)
+                    elif tagged or inspect_image_id(compile_name):
+                        run("docker", "image", "rm", compile_name)
                 if old_image:
                     compose("up", "-d", "--remove-orphans")
                     wait_ready(old_image)
@@ -748,8 +811,6 @@ def deploy(commit=None, git=None):
                         wait_git()
                 (STATE / "attempt.json").unlink(missing_ok=True)
                 raise
-            # Keep the deployed script in step with its source revision.
-            copy_atomic(source / "deploy.py", ROOT / "deploy.py")
             if git is not None:
                 if git:
                     (STATE / "git-access").touch()
@@ -758,6 +819,7 @@ def deploy(commit=None, git=None):
                 print("Git access is " + ("on" if git else "off"), flush=True)
             if installed:  # keep the version and the copy to go back to
                 (STATE / "attempt.json").unlink(missing_ok=True)
+                copy_atomic(source / "deploy.py", ROOT / "deploy.py")
                 return
             write_atomic(STATE / "last-success.json", json.dumps({
                 "commit": sha, "image": image, "previous_image": old_image,
@@ -765,6 +827,7 @@ def deploy(commit=None, git=None):
             }, indent=2) + "\n")
             write_atomic(STATE / "deployed-commit", sha + "\n")
             (STATE / "attempt.json").unlink(missing_ok=True)
+            install_committed_deployer()
             print("live: " + sha, flush=True)
 
 
