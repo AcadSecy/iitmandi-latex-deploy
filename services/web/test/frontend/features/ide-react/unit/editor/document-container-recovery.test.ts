@@ -214,7 +214,6 @@ describe('DocumentContainer offline recovery', function () {
     container.submitOp({ p: 5, i: '!' })
     container.flush()
     socket.on.withArgs('disconnect').firstCall.args[1]()
-    clock.tick(2000)
 
     const backup = OfflineDocBackup.read(PROJECT_ID, DOC_ID)!
     expect(backup).to.include({ version: 5, snapshot: 'hello' })

@@ -260,6 +260,10 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
   }, [currentDocumentId, currentDocumentIdStorageKey])
 
   const editorOpenDocEpochRef = useRef(0)
+  const currentDocumentIdRef = useRef(currentDocumentId)
+  useEffect(() => {
+    currentDocumentIdRef.current = currentDocumentId
+  }, [currentDocumentId])
 
   const getEditorType = useCallback((): EditorType | null => {
     if (!currentDocument) {
@@ -386,7 +390,9 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
             debugConsole.log(
               `[doOpenNewDocument] editorOpenDocEpoch mismatch ${editorOpenDocEpochRef.current} vs ${preJoinEpoch}`
             )
-            newDocument.leaveAndCleanUp()
+            if (currentDocumentIdRef.current !== doc._id) {
+              newDocument.leaveAndCleanUp()
+            }
             reject(new Error('another document was loaded'))
             return
           }
@@ -443,11 +449,6 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
     },
     [attachErrorHandlerToDocument, doOpenNewDocument, currentDocument]
   )
-
-  const currentDocumentIdRef = useRef(currentDocumentId)
-  useEffect(() => {
-    currentDocumentIdRef.current = currentDocumentId
-  }, [currentDocumentId])
 
   const openDoc = useCallback(
     async (doc: Doc, options: OpenDocOptions = {}) => {

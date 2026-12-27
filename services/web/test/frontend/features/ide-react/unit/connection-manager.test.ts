@@ -39,6 +39,7 @@ function createFakeSocket(): FakeSocket {
       transports: [],
     },
     disconnect: disconnectSpy,
+    reconnectAfter() {},
     forceDisconnectWithoutEvent: forceDisconnectWithoutEventSpy,
     trigger(event, ...args) {
       emitter.emit(event, ...args)
@@ -101,6 +102,28 @@ describe('ConnectionManager', function () {
     new ConnectionManager()
 
     expect(fakeSocket.socket.transports).to.deep.equal(['websocket'])
+    expect(fakeSocket.connectSpy).to.have.been.calledOnce
+  })
+
+  it('shows the normal closed state and waits before retrying a refused document join', function () {
+    const manager = new ConnectionManager()
+    fakeSocket.trigger('joinProjectResponse', {
+      protocolVersion: 1,
+      publicId: 'client-1',
+    })
+    fakeSocket.connectSpy.resetHistory()
+    manager.socket.reconnectAfter(8000)
+    fakeSocket.trigger('disconnect')
+
+    expect(fakeSocket.disconnectSpy).to.have.been.calledOnce
+    expect(manager.state.readyState).to.equal(WebSocket.CLOSED)
+    expect(manager.state.error).to.equal('')
+    expect(manager.state.forceDisconnected).to.equal(false)
+    clock.tick(6000)
+    manager.registerUserActivity()
+    clock.tick(1999)
+    expect(fakeSocket.connectSpy).to.not.have.been.called
+    clock.tick(1)
     expect(fakeSocket.connectSpy).to.have.been.calledOnce
   })
 

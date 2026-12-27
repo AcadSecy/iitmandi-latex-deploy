@@ -166,6 +166,51 @@ describe('OfflineDocBackup', function () {
     expect(readRecord()).to.be.null
   })
 
+  it('backs up the current unsaved edit as soon as the connection drops', function () {
+    create()
+    doc.pendingOp = [{ i: 'x', p: 0 }]
+    doc.trigger('change')
+    goOffline()
+    doc.trigger('disconnected')
+
+    expect(readRecord()?.pendingOp).to.deep.equal(doc.pendingOp)
+  })
+
+  it('backs up rebased edits against the new version after catch-up', function () {
+    create()
+    goOffline()
+    doc.version = 6
+    doc.serverSnapshot = 'Xserver text'
+    doc.pendingOp = [{ i: 'x', p: 1 }]
+    doc.trigger('change')
+    clock.tick(FLUSH_DELAY)
+
+    const record = readRecord()
+    expect(record?.version).to.equal(6)
+    expect(record?.snapshot).to.equal('Xserver text')
+    expect(record?.pendingOp).to.deep.equal([{ i: 'x', p: 1 }])
+  })
+
+  it('writes the inflight edit and its source before resending a backup', function () {
+    create()
+    goOffline()
+    doc.pendingOp = [{ i: 'x', p: 0 }]
+    doc.trigger('change')
+    clock.tick(FLUSH_DELAY)
+
+    doc.connection.state = 'ok'
+    doc.inflightOp = doc.pendingOp
+    doc.pendingOp = null
+    doc._doc.inflightSubmittedIds.add('client-2')
+    doc.trigger('op:submitted')
+
+    const record = readRecord()
+    expect(record?.snapshot).to.equal('server text')
+    expect(record?.inflightOp).to.deep.equal([{ i: 'x', p: 0 }])
+    expect(record?.pendingOp).to.equal(null)
+    expect(record?.inflightSubmittedIds).to.deep.equal(['client-2'])
+  })
+
   it('backs up while still connected once saving stalls past the threshold', function () {
     create()
     doc.pendingOp = [{ i: 'x', p: 0 }]

@@ -52,6 +52,7 @@ export class ConnectionManager extends EventTarget {
   private protocolVersion = -1
   private readonly idleDisconnectInterval: number
   private reconnectCountdownInterval = 0
+  private retryJoinAt = 0
   private connectRetryTimeout: number | null = null
   private cleanupReconnectListeners: (() => void) | null = null
   private readonly handleOnline = () => this.onOnline()
@@ -107,6 +108,10 @@ export class ConnectionManager extends EventTarget {
       reconnect: false,
     }) as unknown as Socket
     this.socket = socket
+    socket.reconnectAfter = delay => {
+      this.retryJoinAt = performance.now() + delay
+      socket.disconnect()
+    }
 
     // bail out if socket.io failed to load (e.g. the real-time server is down)
     if (typeof window.io !== 'object') {
@@ -459,7 +464,12 @@ export class ConnectionManager extends EventTarget {
   }
 
   private ensureIsConnected() {
-    if (this.state.readyState === WebSocket.OPEN) return
+    if (
+      this.state.readyState === WebSocket.OPEN ||
+      performance.now() < this.retryJoinAt
+    ) {
+      return
+    }
     this.tryReconnectWithBackoff(
       this.state.error === 'rate-limited'
         ? JOIN_PROJECT_RATE_LIMITED_DELAY
@@ -476,7 +486,8 @@ export class ConnectionManager extends EventTarget {
     } else {
       countdown = 3 + Math.floor(Math.random() * 7)
     }
-    const ms = backoff + countdown * 1000
+    const joinDelay = this.retryJoinAt - performance.now()
+    const ms = joinDelay > 0 ? joinDelay : backoff + countdown * 1000
     if (this.isReconnectingSoon(ms)) return
 
     this.changeState({
@@ -494,6 +505,7 @@ export class ConnectionManager extends EventTarget {
   }
 
   private tryReconnect() {
+    this.retryJoinAt = 0
     this.gracefullyReconnectUntil = 0
     this.clearConnectRetryTimeout()
     window.clearTimeout(this.reconnectCountdownInterval)

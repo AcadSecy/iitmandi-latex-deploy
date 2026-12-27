@@ -42,5 +42,6 @@ export type Socket = {
     transports: string[]
   }
   disconnect(): void
+  reconnectAfter(delay: number): void
   forceDisconnectWithoutEvent(): void
 }
