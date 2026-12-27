@@ -13,7 +13,7 @@ const TestLayout = withTestContainerErrorBoundary(function EditorLayout() {
 })
 
 const editorAndPdfGroup = '.mobile-editor-and-pdf-panel > [data-panel-group-id]'
-const divider = `${editorAndPdfGroup} > [data-panel-resize-handle-id]`
+const divider = `${editorAndPdfGroup} > .horizontal-resize-handle-wrapper > [data-panel-resize-handle-id]`
 const belowEditorSizesKey =
   'react-resizable-panels:ide-redesign-editor-and-pdf-panel-group-below'
 

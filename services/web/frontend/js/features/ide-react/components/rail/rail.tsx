@@ -63,18 +63,15 @@ const moduleRailActions = (
   }[]
 ).map(({ import: { default: action } }) => action)
 
-export const RailLayout = ({
-  mobilePane,
-}: {
-  mobilePane?: MobilePane
-}) => {
+export const RailLayout = ({ mobilePane }: { mobilePane?: MobilePane }) => {
   const { sendEvent } = useEditorAnalytics()
   const { t } = useTranslation()
   const { selectedTab, openTab, isOpen, setIsOpen, togglePane, selectTab } =
     useRailContext()
   const { features } = useProjectContext()
   const gitBridgeEnabled = getMeta('ol-gitBridgeEnabled')
-  const { isOverleaf, githubSyncEnabled, zoteroEnabled } = getMeta('ol-ExposedSettings')
+  const { isOverleaf, githubSyncEnabled, zoteroEnabled } =
+    getMeta('ol-ExposedSettings')
 
   const { view, setSettingsShown, focusMode } = useLayoutContext()
 
@@ -127,7 +124,11 @@ export const RailLayout = ({
         icon: 'integration_instructions',
         title: t('integrations'),
         component: <IntegrationsPanel />,
-        hide: !isOverleaf && !gitBridgeEnabled && !githubSyncEnabled && !zoteroEnabled,
+        hide:
+          !isOverleaf &&
+          !gitBridgeEnabled &&
+          !githubSyncEnabled &&
+          !zoteroEnabled,
       },
       {
         key: 'review-panel',
@@ -275,34 +276,36 @@ export const RailLayout = ({
       onSelect={onTabSelect}
       id="ide-rail-tabs"
     >
-      {/* The <Nav> element is a "div" and has a "role="tablist"".
-          But it should be identified as a navigation landmark.
-          Therefore, we nest them: the parent <nav> is the landmark, and its child gets the "role="tablist"". */}
+      {/* The <Nav> element is a "div" with role="tablist", so it must contain
+          only rail tabs. Keep the overflow button and actions outside it,
+          inside the sidebar <nav> landmark. */}
       <nav
         className={classNames('ide-rail', {
           hidden: isHistoryView || focusMode,
         })}
         aria-label={t('sidebar')}
       >
-        <Nav activeKey={selectedTab} className="ide-rail-tabs-nav">
+        <div className="ide-rail-tabs-nav">
           <div className="ide-rail-tabs-wrapper" ref={tabWrapperRef}>
-            {tabsInRail
-              .filter(shouldIncludeElement)
-              .map(({ icon, key, indicator, title, disabled, ref, tab }) => {
-                const Component = tab ?? RailTab
-                return (
-                  <Component
-                    open={isOpen && selectedTab === key}
-                    key={key}
-                    eventKey={key}
-                    icon={icon}
-                    indicator={indicator}
-                    title={title}
-                    disabled={disabled}
-                    ref={ref}
-                  />
-                )
-              })}
+            <Nav activeKey={selectedTab} className="ide-rail-tabs-list">
+              {tabsInRail
+                .filter(shouldIncludeElement)
+                .map(({ icon, key, indicator, title, disabled, ref, tab }) => {
+                  const Component = tab ?? RailTab
+                  return (
+                    <Component
+                      open={isOpen && selectedTab === key}
+                      key={key}
+                      eventKey={key}
+                      icon={icon}
+                      indicator={indicator}
+                      title={title}
+                      disabled={disabled}
+                      ref={ref}
+                    />
+                  )
+                })}
+            </Nav>
             <RailActionElement key="more-options" action={moreOptionsAction} />
           </div>
           <nav aria-label={t('help_editor_settings')}>
@@ -314,7 +317,7 @@ export const RailLayout = ({
               />
             ))}
           </nav>
-        </Nav>
+        </div>
       </nav>
       {!focusMode &&
         moduleRailPopovers

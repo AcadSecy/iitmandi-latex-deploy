@@ -432,9 +432,9 @@ describe('File Tabs', function () {
       cy.findAllByRole('tab').should('have.length', 2)
 
       // Close intro
-      cy.findByRole('tab', { name: /intro\.tex/ }).within(() => {
-        cy.findByRole('button', { name: 'Close' }).click()
-      })
+      cy.findByRole('tab', { name: /intro\.tex/ })
+        .find('.editor-file-tab-close-action')
+        .click()
 
       cy.findByRole('tab', { name: /intro\.tex/ }).should('not.exist')
       cy.findByRole('tab', { name: /main\.tex/ }).should('exist')
@@ -444,9 +444,9 @@ describe('File Tabs', function () {
       cy.then(() => selectDoc(DOC_IDS.main))
       cy.findAllByRole('tab').should('have.length', 1)
 
-      cy.findByRole('tab', { name: /main\.tex/ }).within(() => {
-        cy.findByRole('button', { name: 'Close' }).should('be.disabled')
-      })
+      cy.findByRole('tab', { name: /main\.tex/ })
+        .find('.editor-file-tab-close-action')
+        .should('have.class', 'disabled')
     })
 
     it('switches to an adjacent tab when closing the currently active tab', function () {
@@ -458,9 +458,9 @@ describe('File Tabs', function () {
       cy.findAllByRole('tab').should('have.length', 3)
 
       // Close the currently selected tab (appendix — the last one selected)
-      cy.findByRole('tab', { name: /appendix\.tex/ }).within(() => {
-        cy.findByRole('button', { name: 'Close' }).click()
-      })
+      cy.findByRole('tab', { name: /appendix\.tex/ })
+        .find('.editor-file-tab-close-action')
+        .click()
 
       cy.findByRole('tab', { name: /appendix\.tex/ }).should('not.exist')
 
@@ -1127,9 +1127,9 @@ describe('File Tabs', function () {
       cy.findAllByRole('tab').should('have.length', 1)
       cy.findByRole('tab', { name: /appendix\.tex/ }).should('exist')
 
-      cy.findByRole('tab', { name: /appendix\.tex/ }).within(() => {
-        cy.findByRole('button', { name: 'Close' }).should('be.disabled')
-      })
+      cy.findByRole('tab', { name: /appendix\.tex/ })
+        .find('.editor-file-tab-close-action')
+        .should('have.class', 'disabled')
     })
   })
 

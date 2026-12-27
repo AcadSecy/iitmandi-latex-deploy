@@ -50,7 +50,7 @@
     },
     ".tok-invalid": {
       "backgroundColor": "rgba(255, 0, 0, 0.1)",
-      "color": "red"
+      "color": "rgb(196, 0, 0)"
     },
     ".tok-operator": {
       "color": "rgb(104, 118, 135)"
@@ -59,10 +59,10 @@
       "color": "rgb(3, 106, 7)"
     },
     ".tok-comment": {
-      "color": "rgb(76, 136, 107)"
+      "color": "rgb(72, 129, 102)"
     },
     ".tok-attributeValue": {
-      "color": "rgb(49, 132, 149)"
+      "color": "rgb(47, 127, 143)"
     },
     ".tok-function": {
       "color": "#0000A2"

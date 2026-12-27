@@ -470,6 +470,13 @@ jobs:
               test/frontend/features/project-list/components/new-project-button/import-projects-modal.test.tsx \
               test/frontend/features/project-list/components/new-project-button/import-projects-share.test.tsx \
               test/frontend/shared/accessibility/browser-audit-fixes.test.tsx \
+              test/frontend/features/history/components/document-diff-viewer.test.tsx \
+              test/frontend/features/ide-react/components/rail/rail-tabs-a11y.test.tsx \
+              test/frontend/features/ide-react/components/resize/horizontal-resize-handle.test.tsx \
+              test/frontend/features/ide-react/context/ide-react-context.test.tsx \
+              test/frontend/features/pdf-preview/util/pdf-annotation-links.test.ts \
+              test/frontend/features/source-editor/components/tab.test.tsx \
+              test/frontend/features/source-editor/default-theme-contrast.test.ts \
               test/frontend/features/review-panel/expandable-content.test.tsx \
               test/frontend/features/source-editor/extensions/changes/comments.test.ts \
               test/frontend/features/source-editor/languages/latex/latex-outline.test.ts \

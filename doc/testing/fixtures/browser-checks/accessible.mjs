@@ -116,7 +116,7 @@ function loadAxeSource() {
 const axe = loadAxeSource()
 console.log('INFO axe-core loaded from', path.relative(REPO_ROOT, axe.from))
 console.log(
-  'INFO exclusions: color-contrast skips .cm-editor .tok-comment and .cm-editor .cm-lineNumbers (user-chosen editor colour themes); scrollable-region-focusable skips .cm-scroller when it contains a focusable .cm-content (axe-core 4.11.3 ignores contenteditable="true" without tabindex)'
+  'INFO exclusions: color-contrast skips .cm-editor .cm-line and .cm-editor .cm-lineNumbers outside .history-react (user-chosen editor colour themes); scrollable-region-focusable skips .cm-scroller when it contains a focusable .cm-content (axe-core 4.11.3 ignores contenteditable="true" without tabindex)'
 )
 
 async function runAxe(page, label, extraNote = '') {
@@ -142,14 +142,15 @@ async function runAxe(page, label, extraNote = '') {
       })
     )
 
-    // The user chooses the editor colour theme (for example, default textmate
-    // uses pale comments and muted line numbers), so skip those tokens in
-    // color-contrast only. All other rules still inspect them.
+    // The user chooses the editor colour theme, so skip all words and line
+    // numbers in the source editor for color-contrast only. Keep checking the
+    // history diff viewer, which uses fixed colours. All other rules still
+    // inspect every editor element.
     const themeIgnored = Array.from(
       document.querySelectorAll(
-        '.cm-editor .tok-comment, .cm-editor .cm-lineNumbers'
+        '.cm-editor .cm-line, .cm-editor .cm-lineNumbers'
       )
-    )
+    ).filter(el => !el.closest('.history-react'))
     collect(
       await window.axe.run(
         themeIgnored.length
@@ -641,6 +642,75 @@ await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
         for (let i = 0; i < 40; i++) {
           await walkPage.keyboard.press('Tab')
           const state = await readFocusState(walkPage)
+          if (state.lost && stops > 0) {
+            const checkAll = await walkPage.evaluate(() => {
+              const seen = window.__axeWalkSeen
+              const seenRadios = new Map()
+              for (const item of seen) {
+                if (
+                  item.tagName === 'INPUT' &&
+                  item.type === 'radio' &&
+                  item.name
+                ) {
+                  const scope = item.form || document
+                  let names = seenRadios.get(scope)
+                  if (!names) seenRadios.set(scope, (names = new Set()))
+                  names.add(item.name)
+                }
+              }
+              const isTabbableVisible = el => {
+                if (el.matches(':disabled')) return false
+                if (el.tagName === 'INPUT' && el.type === 'hidden') return false
+                if (el.tabIndex < 0) return false
+                if (el.closest('[hidden], [inert]')) return false
+                let details = el.closest('details')
+                while (details) {
+                  if (!details.open) {
+                    const summary = details.querySelector(':scope > summary')
+                    if (!summary || !summary.contains(el)) return false
+                  }
+                  details = details.parentElement?.closest('details') ?? null
+                }
+                if (
+                  el.tagName === 'INPUT' &&
+                  el.type === 'radio' &&
+                  el.name &&
+                  !el.checked &&
+                  seenRadios.get(el.form || document)?.has(el.name)
+                ) {
+                  return false
+                }
+                const style = getComputedStyle(el)
+                if (style.display === 'none' || style.visibility === 'hidden') {
+                  return false
+                }
+                const rect = el.getBoundingClientRect()
+                return rect.width > 0 && rect.height > 0
+              }
+              const candidates = Array.from(
+                document.querySelectorAll(
+                  'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]:not([contenteditable="false"])'
+                )
+              ).filter(isTabbableVisible)
+              const unseen = candidates.filter(el => !seen.has(el))
+              return {
+                allSeen: unseen.length === 0,
+                unseenCount: unseen.length,
+                unseenSample: unseen
+                  .slice(0, 3)
+                  .map(
+                    el =>
+                      `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}`
+                  ),
+              }
+            })
+            if (checkAll.allSeen) break
+            stops++
+            problems.push(
+              `stop ${stops} (${state.desc}): lost=${state.lost} visible=${state.visible} focusVisible=${state.focusVisible} unseen=${checkAll.unseenCount} (${checkAll.unseenSample.join(', ')})`
+            )
+            continue
+          }
           stops++
           if (state.lost || !state.visible) {
             problems.push(

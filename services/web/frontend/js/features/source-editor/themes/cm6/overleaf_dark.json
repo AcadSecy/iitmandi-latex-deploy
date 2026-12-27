@@ -48,14 +48,14 @@
       "fontStyle": "italic"
     },
     ".tok-invalid": {
-      "color": "#F8F8F0",
+      "color": "#1b222c",
       "backgroundColor": "#ff79c6"
     },
     ".tok-string": {
       "color": "#f1fa8c"
     },
     ".tok-comment": {
-      "color": "#6272a4"
+      "color": "#7b89b3"
     },
     ".tok-attributeValue": {
       "color": "#ffb86c",
