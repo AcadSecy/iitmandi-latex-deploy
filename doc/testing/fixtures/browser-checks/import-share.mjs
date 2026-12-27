@@ -316,7 +316,7 @@ await run(
           await send.click()
           for (const address of known)
             await result(address)
-              .getByText(/^Invitation (added|sent)\.$/)
+              .getByText(/^(Invitation (added|sent)\.|import_projects_share_(added|sent))$/)
               .waitFor()
           await result(missing)
             .getByText(/Recipient must already have/)
@@ -332,7 +332,7 @@ await run(
           await paste(email, known)
           await send.click()
           for (const address of known)
-            await result(address).getByText('Already invited.').waitFor()
+            await result(address).getByText('import_projects_share_already_invited').waitFor()
           verify(
             `project ${number} sends nothing on the second press`,
             invites.length === beforeRepeat
