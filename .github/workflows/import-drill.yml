@@ -1,0 +1,156 @@
+name: Import drill
+on:
+  push:
+    branches: [check/import]
+    paths: ['.github/workflows/import-drill.yml']
+permissions:
+  contents: read
+  packages: read
+env:
+  IMAGE: ghcr.io/acadsecy/iitmandi-latex-server:d2ffb5f452971a9947e1de541ee4aad39339d11a
+  CHECK_BASE: http://127.0.0.1:8080
+  CHECK_OWNER: owner@iitmandi-latex.test
+  CHECK_SECOND: second@iitmandi-latex.test
+  CHECK_INVITED: invited@iitmandi-latex.test
+jobs:
+  drill:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 20 }
+      - name: Image, browser and pages with the change
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          docker pull -q "$IMAGE" & (mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm install --no-audit --no-fund playwright@1.52.0 > /dev/null && npx playwright install --with-deps --only-shell chromium > /dev/null) & wait
+          git fetch -q --depth 1 origin d2ffb5f452971a9947e1de541ee4aad39339d11a
+          git diff --name-only d2ffb5f452971a9947e1de541ee4aad39339d11a HEAD -- services/web | grep -v /test/ | tee changed.txt
+          tar cf changed.tar -T changed.txt
+          docker run -d --name pages --entrypoint sleep "$IMAGE" infinity
+          docker exec -i -w /overleaf pages tar xf - < changed.tar
+          docker exec -w /overleaf pages sh -c 'yarn workspaces focus @overleaf/web > /tmp/focus.log 2>&1 || { tail -40 /tmp/focus.log; exit 1; }'
+          docker exec -w /overleaf/services/web pages sh -c 'OVERLEAF_CONFIG= yarn run webpack:production > /tmp/build.log 2>&1 || { tail -60 /tmp/build.log; exit 1; }; tail -5 /tmp/build.log'
+          docker exec -w /overleaf/services/web pages tar czf /tmp/public.tgz public
+          docker cp pages:/tmp/public.tgz public.tgz; docker rm -f pages > /dev/null; ls -la public.tgz
+      - name: Start
+        working-directory: deploy/server
+        env:
+          LATEX_DATA: ${{ runner.temp }}/data
+          LATEX_PORT: "8080"
+          LATEX_APP_CPUS: "4"
+        run: |
+          export LATEX_IMAGE="$IMAGE"
+          docker tag "$IMAGE" "$(sed -n 's/^TEX_LIVE_DOCKER_IMAGE=//p' server.env)"
+          printf 'OVERLEAF_INVITE_TOKEN_SECRET=%s\nOVERLEAF_SESSION_SECRET=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > secrets.env
+          PASSWORDS_FILE="$RUNNER_TEMP/ldap-users.txt" EXTRA_USERS=b00002 bash ../pi/ldap-users.sh b00001
+          cp ../pi/ldap.cfg ../pi/ldap.env .
+          echo 'OVERLEAF_RESTRICT_INVITES_TO_EXISTING_ACCOUNTS=true' >> ldap.env
+          docker compose up -d
+          for i in $(seq 1 120); do curl -fsS -o /dev/null http://127.0.0.1:8080/status && break; sleep 3; done
+          docker exec -i -w /overleaf iitmandi-latex tar xf - < ../../changed.tar
+          docker exec iitmandi-latex rm -rf /overleaf/services/web/public/js /overleaf/services/web/public/manifest.json
+          docker exec -i -w /overleaf/services/web iitmandi-latex tar xzf - < ../../public.tgz
+          docker exec -w /overleaf/services/web iitmandi-latex sh -c '. /etc/overleaf/env.sh 2>/dev/null; OVERLEAF_CONFIG= node app/src/infrastructure/Views.mjs' | tail -3
+          docker exec iitmandi-latex sv -w 60 restart web-overleaf; sleep 8
+          for i in $(seq 1 60); do curl -fsS -o /dev/null http://127.0.0.1:8080/status && break; sleep 2; done
+          cd ../..; pass=$(openssl rand -hex 12); echo "::add-mask::$pass"; echo "CHECK_PASSWORD=$pass" >> "$GITHUB_ENV"
+          for email in "$CHECK_OWNER" "$CHECK_SECOND" "$CHECK_INVITED"; do
+            PASSWORD="$pass" bash deploy/pi/create-admin.sh "$email" > /dev/null
+            docker exec iitmandi-latex-mongo mongosh --quiet sharelatex --eval "db.users.updateOne({ email: '$email' }, { \$set: { isAdmin: false } }).modifiedCount"
+          done
+      - name: Round 1
+        if: always()
+        run: |
+          [ ! -f done ] || exit 0
+          for i in $(seq 1 72); do
+            git fetch -q --depth 5 origin check/import; new=$(git rev-parse FETCH_HEAD)
+            [ "$new" != "$(cat last 2>/dev/null)" ] && break; sleep 10; new=
+          done
+          [ -n "$new" ] || { touch done; exit 0; }
+          echo "$new" > last; git checkout -q "$new" -- doc/testing/fixtures/browser-checks
+          export NODE_PATH="$RUNNER_TEMP/pw/node_modules" CHECK_OUT="$RUNNER_TEMP/round-1"; mkdir -p "$CHECK_OUT"; echo "$new" > "$CHECK_OUT/sha.txt"
+          timeout 600 node doc/testing/fixtures/browser-checks/import-share.mjs > "$CHECK_OUT/log-1.txt" 2>&1 && touch done
+          cut -c1-500 "$CHECK_OUT/log-1.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: round-1, path: '${{ runner.temp }}/round-1', retention-days: 3, if-no-files-found: ignore }
+      - name: Round 2
+        if: always()
+        run: |
+          [ ! -f done ] || exit 0
+          for i in $(seq 1 72); do
+            git fetch -q --depth 5 origin check/import; new=$(git rev-parse FETCH_HEAD)
+            [ "$new" != "$(cat last 2>/dev/null)" ] && break; sleep 10; new=
+          done
+          [ -n "$new" ] || { touch done; exit 0; }
+          echo "$new" > last; git checkout -q "$new" -- doc/testing/fixtures/browser-checks
+          export NODE_PATH="$RUNNER_TEMP/pw/node_modules" CHECK_OUT="$RUNNER_TEMP/round-2"; mkdir -p "$CHECK_OUT"; echo "$new" > "$CHECK_OUT/sha.txt"
+          timeout 600 node doc/testing/fixtures/browser-checks/import-share.mjs > "$CHECK_OUT/log-1.txt" 2>&1 && touch done
+          cut -c1-500 "$CHECK_OUT/log-1.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: round-2, path: '${{ runner.temp }}/round-2', retention-days: 3, if-no-files-found: ignore }
+      - name: Round 3
+        if: always()
+        run: |
+          [ ! -f done ] || exit 0
+          for i in $(seq 1 72); do
+            git fetch -q --depth 5 origin check/import; new=$(git rev-parse FETCH_HEAD)
+            [ "$new" != "$(cat last 2>/dev/null)" ] && break; sleep 10; new=
+          done
+          [ -n "$new" ] || { touch done; exit 0; }
+          echo "$new" > last; git checkout -q "$new" -- doc/testing/fixtures/browser-checks
+          export NODE_PATH="$RUNNER_TEMP/pw/node_modules" CHECK_OUT="$RUNNER_TEMP/round-3"; mkdir -p "$CHECK_OUT"; echo "$new" > "$CHECK_OUT/sha.txt"
+          timeout 600 node doc/testing/fixtures/browser-checks/import-share.mjs > "$CHECK_OUT/log-1.txt" 2>&1 && touch done
+          cut -c1-500 "$CHECK_OUT/log-1.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: round-3, path: '${{ runner.temp }}/round-3', retention-days: 3, if-no-files-found: ignore }
+      - name: Round 4
+        if: always()
+        run: |
+          [ ! -f done ] || exit 0
+          for i in $(seq 1 72); do
+            git fetch -q --depth 5 origin check/import; new=$(git rev-parse FETCH_HEAD)
+            [ "$new" != "$(cat last 2>/dev/null)" ] && break; sleep 10; new=
+          done
+          [ -n "$new" ] || { touch done; exit 0; }
+          echo "$new" > last; git checkout -q "$new" -- doc/testing/fixtures/browser-checks
+          export NODE_PATH="$RUNNER_TEMP/pw/node_modules" CHECK_OUT="$RUNNER_TEMP/round-4"; mkdir -p "$CHECK_OUT"; echo "$new" > "$CHECK_OUT/sha.txt"
+          timeout 600 node doc/testing/fixtures/browser-checks/import-share.mjs > "$CHECK_OUT/log-1.txt" 2>&1 && touch done
+          cut -c1-500 "$CHECK_OUT/log-1.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: round-4, path: '${{ runner.temp }}/round-4', retention-days: 3, if-no-files-found: ignore }
+      - name: Round 5
+        if: always()
+        run: |
+          [ ! -f done ] || exit 0
+          for i in $(seq 1 72); do
+            git fetch -q --depth 5 origin check/import; new=$(git rev-parse FETCH_HEAD)
+            [ "$new" != "$(cat last 2>/dev/null)" ] && break; sleep 10; new=
+          done
+          [ -n "$new" ] || { touch done; exit 0; }
+          echo "$new" > last; git checkout -q "$new" -- doc/testing/fixtures/browser-checks
+          export NODE_PATH="$RUNNER_TEMP/pw/node_modules" CHECK_OUT="$RUNNER_TEMP/round-5"; mkdir -p "$CHECK_OUT"; echo "$new" > "$CHECK_OUT/sha.txt"
+          timeout 600 node doc/testing/fixtures/browser-checks/import-share.mjs > "$CHECK_OUT/log-1.txt" 2>&1 && touch done
+          cut -c1-500 "$CHECK_OUT/log-1.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: round-5, path: '${{ runner.temp }}/round-5', retention-days: 3, if-no-files-found: ignore }
+      - name: Round 6
+        if: always()
+        run: |
+          [ ! -f done ] || exit 0
+          for i in $(seq 1 72); do
+            git fetch -q --depth 5 origin check/import; new=$(git rev-parse FETCH_HEAD)
+            [ "$new" != "$(cat last 2>/dev/null)" ] && break; sleep 10; new=
+          done
+          [ -n "$new" ] || { touch done; exit 0; }
+          echo "$new" > last; git checkout -q "$new" -- doc/testing/fixtures/browser-checks
+          export NODE_PATH="$RUNNER_TEMP/pw/node_modules" CHECK_OUT="$RUNNER_TEMP/round-6"; mkdir -p "$CHECK_OUT"; echo "$new" > "$CHECK_OUT/sha.txt"
+          timeout 600 node doc/testing/fixtures/browser-checks/import-share.mjs > "$CHECK_OUT/log-1.txt" 2>&1 && touch done
+          cut -c1-500 "$CHECK_OUT/log-1.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: round-6, path: '${{ runner.temp }}/round-6', retention-days: 3, if-no-files-found: ignore }
