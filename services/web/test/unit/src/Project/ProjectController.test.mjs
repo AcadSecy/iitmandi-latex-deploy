@@ -807,6 +807,26 @@ describe('ProjectController', function () {
   })
 
   describe('cloneProject', function () {
+    it('does not copy a project when the connection closed before writing', async function (ctx) {
+      ctx.req.startQuotaUsage = sinon.stub().returns(false)
+
+      await ctx.ProjectController.cloneProject(ctx.req, ctx.res, sinon.stub())
+
+      sinon.assert.notCalled(ctx.ProjectDuplicator.promises.duplicate)
+    })
+
+    it('recounts storage when a failed copy may still exist', async function (ctx) {
+      const error = new Error('could not remove the failed copy')
+      ctx.ProjectDuplicator.promises.duplicate.rejects(error)
+      ctx.req.releaseQuota = sinon.stub().resolves()
+      const next = sinon.stub()
+
+      await ctx.ProjectController.cloneProject(ctx.req, ctx.res, next)
+
+      sinon.assert.calledOnceWithExactly(ctx.req.releaseQuota, null)
+      sinon.assert.calledOnceWithExactly(next, error)
+    })
+
     it('settles the reservation before replying with the copied project', async function (ctx) {
       ctx.req.commitQuota = sinon.stub().resolves()
       ctx.res.json = sinon.stub()

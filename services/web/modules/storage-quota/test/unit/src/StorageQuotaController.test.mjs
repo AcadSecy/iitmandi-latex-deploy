@@ -43,6 +43,13 @@ describe('StorageQuotaController', function () {
       '../../../../../app/src/Features/Authentication/SessionManager.mjs',
       () => ({ default: { getLoggedInUserId: () => 'user-1' } })
     )
+    ctx.flushProjectToMongo = sinon.stub().resolves()
+    vi.doMock(
+      '../../../../../app/src/Features/DocumentUpdater/DocumentUpdaterHandler.mjs',
+      () => ({
+        default: { promises: { flushProjectToMongo: ctx.flushProjectToMongo } },
+      })
+    )
 
     ctx.Controller = (await import(modulePath)).default
     ctx.req = new MockRequest(vi)
@@ -100,6 +107,24 @@ describe('StorageQuotaController', function () {
       )
     })
 
+    it('keeps the reservation for an import that runs after the connection closes', async function (ctx) {
+      ctx.res.destroyed = true
+
+      expect(
+        await ctx.Controller.refuseIfExceeds(ctx.req, ctx.res, 'user-1', MB)
+      ).to.equal(false)
+
+      expect(ctx.req.quotaChargedBytes).to.equal(MB)
+      sinon.assert.notCalled(ctx.StorageQuota.settleUsage)
+      await ctx.req.commitQuota()
+      sinon.assert.calledOnceWithExactly(
+        ctx.StorageQuota.settleUsage,
+        'user-1',
+        MB,
+        ctx.StorageQuota.addToUsage.firstCall.args[3]
+      )
+    })
+
     it('returns a reservation when later middleware rejects the upload', async function (ctx) {
       const events = new Map()
       ctx.res.on = (event, handler) => events.set(event, handler)
@@ -114,6 +139,84 @@ describe('StorageQuotaController', function () {
         ctx.StorageQuota.addToUsage.firstCall.args[3]
       )
       expect(ctx.req.quotaChargedBytes).to.equal(0)
+    })
+
+    it('returns the reservation when the full body arrived but the upload handler did not start', async function (ctx) {
+      const events = new Map()
+      ctx.res.on = (event, handler) => events.set(event, handler)
+      ctx.req.complete = true
+      await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
+
+      await events.get('close')()
+
+      sinon.assert.calledOnceWithExactly(
+        ctx.StorageQuota.settleUsage,
+        'owner-1',
+        0,
+        ctx.StorageQuota.addToUsage.firstCall.args[3]
+      )
+    })
+
+    it('keeps the reservation when the upload handler is writing after close', async function (ctx) {
+      const events = new Map()
+      ctx.res.on = (event, handler) => events.set(event, handler)
+      ctx.req.complete = true
+      await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
+      ctx.req.startQuotaUsage?.()
+
+      await events.get('close')()
+      sinon.assert.notCalled(ctx.StorageQuota.settleUsage)
+      await ctx.req.commitQuota()
+      sinon.assert.calledOnceWithExactly(
+        ctx.StorageQuota.settleUsage,
+        'owner-1',
+        MB,
+        ctx.StorageQuota.addToUsage.firstCall.args[3]
+      )
+    })
+
+    it('returns a chunk reservation that arrives after the connection closes', async function (ctx) {
+      const events = new Map()
+      ctx.res.on = (event, handler) => events.set(event, handler)
+      ctx.req.complete = true
+      ctx.req.headers['x-overleaf-upload-finalize'] = 'upload-1'
+      const reserving = Promise.withResolvers()
+      const reserved = Promise.withResolvers()
+      ctx.StorageQuota.addToUsage.callsFake(() => {
+        reserving.resolve()
+        return reserved.promise
+      })
+      await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
+
+      const check = ctx.req.refuseUploadOf(MB)
+      await reserving.promise
+      await events.get('close')()
+      reserved.resolve(false)
+      await check
+
+      expect(ctx.req.quotaChargedBytes).to.equal(0)
+      sinon.assert.calledOnceWithExactly(
+        ctx.StorageQuota.settleUsage,
+        'owner-1',
+        0,
+        ctx.StorageQuota.addToUsage.firstCall.args[3]
+      )
+      expect(ctx.req.startQuotaUsage()).to.equal(false)
+    })
+
+    it('uses the file size when multipart framing would cause a refusal', async function (ctx) {
+      ctx.req.headers['content-type'] = 'multipart/form-data; boundary=test'
+      ctx.req.headers['content-length'] = String(MB + 200)
+      ctx.StorageQuota.getStatus.resolves({
+        usedBytes: 499 * MB,
+        limitBytes: 500 * MB,
+      })
+
+      await ctx.Controller.checkFileUpload(ctx.req, ctx.res, ctx.next)
+      sinon.assert.calledOnce(ctx.next)
+      expect(await ctx.req.refuseUploadOf(MB)).to.equal(null)
+      sinon.assert.calledWith(ctx.StorageQuota.addToUsage, 'owner-1', MB)
+      await ctx.req.commitQuota()
     })
 
     it('does not return another upload’s bytes after allowing an unchecked upload', async function (ctx) {
@@ -306,6 +409,21 @@ describe('StorageQuotaController', function () {
       expect(JSON.parse(ctx.res.body)).to.deep.equal({
         message: 'storage_quota_exceeded',
       })
+    })
+
+    it('checks the saved size again before refusing a copy of a recently shortened project', async function (ctx) {
+      ctx.StorageQuota.getProjectBytes.resolves(450 * MB)
+      ctx.flushProjectToMongo.callsFake(async () => {
+        ctx.StorageQuota.getProjectBytes.resolves(5 * MB)
+      })
+
+      await ctx.Controller.checkClone(ctx.req, ctx.res, ctx.next)
+
+      sinon.assert.calledOnceWithExactly(ctx.flushProjectToMongo, 'project-1')
+      sinon.assert.calledOnce(ctx.next)
+      sinon.assert.calledOnce(ctx.StorageQuota.addToUsage)
+      sinon.assert.calledWith(ctx.StorageQuota.addToUsage, 'user-1', 5 * MB)
+      await ctx.req.releaseQuota()
     })
 
     it('allows the copy when the project cannot be sized', async function (ctx) {

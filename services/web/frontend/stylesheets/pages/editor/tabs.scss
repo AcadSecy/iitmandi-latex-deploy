@@ -204,7 +204,7 @@
       color: var(--content-primary-themed);
     }
 
-    &:disabled {
+    &.disabled {
       cursor: default;
       color: var(--content-disabled-themed);
 

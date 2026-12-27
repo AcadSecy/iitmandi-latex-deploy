@@ -2,7 +2,7 @@ import {
   PanelResizeHandle,
   PanelResizeHandleProps,
 } from 'react-resizable-panels'
-import { FC, useEffect, useState } from 'react'
+import { Children, FC, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import classNames from 'classnames'
 
@@ -15,7 +15,7 @@ export const HorizontalResizeHandle: FC<
   React.PropsWithChildren<
     HorizontalResizeHandleOwnProps & PanelResizeHandleProps
   >
-> = ({ children, resizable = true, onDoubleClick, ...props }) => {
+> = ({ children, className, resizable = true, onDoubleClick, ...props }) => {
   const { t } = useTranslation()
   const [isDragging, setIsDragging] = useState(false)
 
@@ -41,9 +41,12 @@ export const HorizontalResizeHandle: FC<
     }
   }, [isDragging, props])
 
-  return (
+  const hasChildren = Children.toArray(children).length > 0
+
+  const handle = (
     <PanelResizeHandle
       disabled={!resizable && !isDragging}
+      className={hasChildren ? undefined : className}
       {...props}
       onDragging={handleDragging}
     >
@@ -53,9 +56,20 @@ export const HorizontalResizeHandle: FC<
         })}
         title={t('resize')}
         onDoubleClick={() => onDoubleClick?.()}
-      >
-        {children}
-      </div>
+      />
     </PanelResizeHandle>
+  )
+
+  if (!hasChildren) {
+    return handle
+  }
+
+  // Keep interactive controls (togglers, SyncTeX buttons) as siblings of the
+  // role="separator" handle so controls are not nested inside it.
+  return (
+    <div className={classNames('horizontal-resize-handle-wrapper', className)}>
+      {handle}
+      {children}
+    </div>
   )
 }

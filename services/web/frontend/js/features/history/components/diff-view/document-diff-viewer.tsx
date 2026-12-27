@@ -22,11 +22,14 @@ import { useTranslation } from 'react-i18next'
 import { inlineBackground } from '../../../source-editor/extensions/inline-background'
 import OLButton from '@/shared/components/ol/ol-button'
 
-function extensions(themeOptions: Options): Extension[] {
+function extensions(themeOptions: Options, contentLabel: string): Extension[] {
   return [
     EditorView.editable.of(false),
     EditorState.readOnly.of(true),
-    EditorView.contentAttributes.of({ tabindex: '0' }),
+    EditorView.contentAttributes.of({
+      tabindex: '0',
+      'aria-label': contentLabel,
+    }),
     lineNumbers(),
     EditorView.lineWrapping,
     indentUnit.of('    '), // TODO: Vary this by file type
@@ -53,11 +56,14 @@ function DocumentDiffViewer({
   const [state, setState] = useState(() => {
     return EditorState.create({
       doc,
-      extensions: extensions({
-        fontSize,
-        fontFamily,
-        lineHeight,
-      }),
+      extensions: extensions(
+        {
+          fontSize,
+          fontFamily,
+          lineHeight,
+        },
+        t('history_document_diff')
+      ),
     })
   })
 

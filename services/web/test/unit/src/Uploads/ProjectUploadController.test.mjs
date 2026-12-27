@@ -191,6 +191,22 @@ describe('ProjectUploadController', function () {
       ctx.fsPromises.unlink = sinon.stub().resolves()
     })
 
+    it('removes the archive if the connection closed before import', function (ctx) {
+      ctx.req.startQuotaUsage = sinon.stub().returns(false)
+      ctx.ProjectUploadManager.createProjectFromZipArchive = sinon.stub()
+
+      ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+
+      sinon.assert.calledOnceWithExactly(
+        ctx.fs.unlink,
+        ctx.path,
+        sinon.match.func
+      )
+      sinon.assert.notCalled(
+        ctx.ProjectUploadManager.createProjectFromZipArchive
+      )
+    })
+
     describe('successfully', function () {
       beforeEach(function (ctx) {
         ctx.ProjectUploadManager.createProjectFromZipArchive = sinon
@@ -387,6 +403,34 @@ describe('ProjectUploadController', function () {
       ctx.req.query = { folder_id: ctx.folder_id }
       ctx.fs.unlink = sinon.stub()
       ctx.fsPromises.unlink = sinon.stub().resolves()
+    })
+
+    it('removes the temporary file if the connection closes during the size check', async function (ctx) {
+      ctx.req.body.relativePath = 'nested/filename.png'
+      ctx.ProjectLocator.promises.findElement = sinon
+        .stub()
+        .resolves({ path: { fileSystem: '/' } })
+      ctx.EditorController.promises.mkdirp = sinon
+        .stub()
+        .resolves({ lastFolder: { _id: ctx.folder_id } })
+      const checking = Promise.withResolvers()
+      const checked = Promise.withResolvers()
+      ctx.req.refuseUploadOf = sinon.stub().callsFake(() => {
+        checking.resolve()
+        return checked.promise
+      })
+      ctx.req.startQuotaUsage = sinon.stub().returns(true)
+      ctx.FileSystemImportManager.addEntity = sinon.stub()
+
+      const upload = ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+      await Promise.race([checking.promise, upload])
+      ctx.req.startQuotaUsage.returns(false)
+      checked.resolve(null)
+      await upload
+
+      sinon.assert.calledOnceWithExactly(ctx.fsPromises.unlink, ctx.path)
+      sinon.assert.notCalled(ctx.EditorController.promises.mkdirp)
+      sinon.assert.notCalled(ctx.FileSystemImportManager.addEntity)
     })
 
     describe('successfully', function () {

@@ -172,6 +172,13 @@ body {
   gap: var(--spacing-02);
 }
 
+.ide-rail-tabs-list {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: var(--spacing-02);
+}
+
 .ide-rail-tab-dropdown {
   border: 0;
 

@@ -302,7 +302,10 @@ describe('ProjectEntityUpdateHandler', function () {
         ranges,
         userId,
         ctx.source,
-        { type: 'doc', element: previous }
+        {
+          replacement: { type: 'doc', element: previous },
+          commentThreads: {},
+        }
       )
 
     sinon.assert.callOrder(
@@ -330,7 +333,12 @@ describe('ProjectEntityUpdateHandler', function () {
       },
       ctx.source
     )
-    expect(result.rootDocChanged).to.equal(true)
+    sinon.assert.calledWithExactly(
+      ctx.EditorRealTimeController.emitToRoom,
+      projectId,
+      'rootDocUpdated',
+      result.doc._id
+    )
   })
 
   it('does not stage a document if the live entry has moved', async function (ctx) {
@@ -351,11 +359,110 @@ describe('ProjectEntityUpdateHandler', function () {
         { comments: [] },
         userId,
         ctx.source,
-        { type: 'doc', element: original }
+        {
+          replacement: { type: 'doc', element: original },
+          commentThreads: {},
+        }
       )
     ).to.be.rejectedWith('entity to restore has moved')
 
     sinon.assert.notCalled(ctx.DocstoreManager.promises.updateDoc)
+  })
+
+  it('announces the committed document, comments and main file if history rejects the update', async function (ctx) {
+    const previous = { _id: 'old-doc', name: ctx.docName }
+    const commentThreads = { thread: { messages: [] } }
+    const error = new Error('history unavailable')
+    ctx.ProjectLocator.promises.findElement.resolves({
+      element: previous,
+      path: { fileSystem: '/doc-name' },
+      folder: { _id: folderId },
+    })
+    ctx.DocstoreManager.promises.updateDoc.resolves({ rev: 0 })
+    ctx.ProjectEntityMongoUpdateHandler.promises.replaceDocWithDoc.resolves({
+      ...ctx.project,
+      rootDoc_id: docId,
+    })
+    ctx.DocumentUpdaterHandler.promises.updateProjectStructure.rejects(error)
+
+    await expect(
+      ctx.ProjectEntityUpdateHandler.promises.addDocWithRanges(
+        projectId,
+        folderId,
+        ctx.docName,
+        ctx.docLines,
+        { comments: [] },
+        userId,
+        ctx.source,
+        { replacement: { type: 'doc', element: previous }, commentThreads }
+      )
+    ).to.be.rejectedWith(error)
+
+    const events = ctx.EditorRealTimeController.emitToRoom
+    expect(events.getCalls().map(call => call.args[1])).to.deep.equal([
+      'new-comment-threads',
+      'removeEntity',
+      'reciveNewDoc',
+      'rootDocUpdated',
+    ])
+    sinon.assert.calledWithExactly(
+      events,
+      projectId,
+      'new-comment-threads',
+      commentThreads
+    )
+    sinon.assert.calledWithExactly(
+      events,
+      projectId,
+      'removeEntity',
+      previous._id,
+      ctx.source,
+      userId,
+      sinon.match.has('_id', docId)
+    )
+    sinon.assert.calledWith(events, projectId, 'rootDocUpdated', docId)
+  })
+
+  it('announces a committed restore of a missing document if history rejects the update', async function (ctx) {
+    const error = new Error('history unavailable')
+    const commentThreads = { thread: { messages: [] } }
+    ctx.DocstoreManager.promises.updateDoc.resolves({ rev: 0 })
+    ctx.ProjectEntityMongoUpdateHandler.promises.addDoc.resolves({
+      project: ctx.project,
+      result: { path: { fileSystem: '/doc-name' } },
+    })
+    ctx.DocumentUpdaterHandler.promises.updateProjectStructure.rejects(error)
+
+    await expect(
+      ctx.ProjectEntityUpdateHandler.promises.addDocWithRanges(
+        projectId,
+        folderId,
+        ctx.docName,
+        ctx.docLines,
+        { comments: [] },
+        userId,
+        ctx.source,
+        { commentThreads }
+      )
+    ).to.be.rejectedWith(error)
+
+    const emit = ctx.EditorRealTimeController.emitToRoom
+    sinon.assert.calledTwice(emit)
+    sinon.assert.calledWithExactly(
+      emit.firstCall,
+      projectId,
+      'new-comment-threads',
+      commentThreads
+    )
+    sinon.assert.calledWithExactly(
+      emit.secondCall,
+      projectId,
+      'reciveNewDoc',
+      folderId,
+      sinon.match.has('_id', docId),
+      ctx.source,
+      userId
+    )
   })
 
   it('removes the staged document if the replacement no longer matches', async function (ctx) {
@@ -383,7 +490,10 @@ describe('ProjectEntityUpdateHandler', function () {
         { comments: [] },
         userId,
         ctx.source,
-        { type: 'doc', element: previous }
+        {
+          replacement: { type: 'doc', element: previous },
+          commentThreads: {},
+        }
       )
     ).to.be.rejectedWith(error)
 
@@ -397,6 +507,7 @@ describe('ProjectEntityUpdateHandler', function () {
     sinon.assert.notCalled(
       ctx.DocumentUpdaterHandler.promises.updateProjectStructure
     )
+    sinon.assert.notCalled(ctx.EditorRealTimeController.emitToRoom)
   })
 
   describe('updateDocLines', function () {
@@ -1393,6 +1504,42 @@ describe('ProjectEntityUpdateHandler', function () {
         )
       })
 
+      it('announces a committed binary replacement if history rejects the update', async function (ctx) {
+        const error = new Error('history unavailable')
+        ctx.DocumentUpdaterHandler.promises.updateProjectStructure.rejects(
+          error
+        )
+        const emit = ctx.EditorRealTimeController.emitToRoom
+        emit.resetHistory()
+
+        await expect(
+          ctx.ProjectEntityUpdateHandler.promises.upsertFile(
+            projectId,
+            folderId,
+            ctx.fileName,
+            ctx.fileSystemPath,
+            ctx.linkedFileData,
+            userId,
+            ctx.source
+          )
+        ).to.be.rejectedWith(error)
+
+        expect(emit.getCalls().map(call => call.args[1])).to.deep.equal([
+          'removeEntity',
+          'reciveNewFile',
+        ])
+        sinon.assert.calledWithExactly(
+          emit,
+          projectId,
+          'reciveNewFile',
+          folderId,
+          ctx.newFile,
+          ctx.source,
+          ctx.newFile.linkedFileData,
+          userId
+        )
+      })
+
       it('notifies the tpds', function (ctx) {
         ctx.TpdsUpdateSender.promises.addFile.should.have.been.calledWith({
           projectId,
@@ -1628,6 +1775,39 @@ describe('ProjectEntityUpdateHandler', function () {
           userId,
           updates,
           ctx.source
+        )
+      })
+
+      it('announces the committed file if history rejects the replacement', async function (ctx) {
+        const error = new Error('history unavailable')
+        ctx.DocumentUpdaterHandler.promises.updateProjectStructure.rejects(
+          error
+        )
+        ctx.EditorRealTimeController.emitToRoom.resetHistory()
+
+        await expect(
+          ctx.ProjectEntityUpdateHandler.promises.upsertFile(
+            projectId,
+            folderId,
+            ctx.fileName,
+            ctx.fileSystemPath,
+            ctx.linkedFileData,
+            userId,
+            ctx.source
+          )
+        ).to.be.rejectedWith(error)
+
+        const events = ctx.EditorRealTimeController.emitToRoom
+        expect(events.getCalls().map(call => call.args[1])).to.deep.equal([
+          'removeEntity',
+          'reciveNewFile',
+        ])
+        sinon.assert.calledWith(
+          events,
+          projectId,
+          'reciveNewFile',
+          folderId,
+          ctx.newFile
         )
       })
 

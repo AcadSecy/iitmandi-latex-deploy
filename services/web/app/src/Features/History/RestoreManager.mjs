@@ -14,7 +14,6 @@ import DocumentUpdaterHandler from '../DocumentUpdater/DocumentUpdaterHandler.mj
 import ChatApiHandler from '../Chat/ChatApiHandler.mjs'
 import DocstoreManager from '../Docstore/DocstoreManager.mjs'
 import logger from '@overleaf/logger'
-import EditorRealTimeController from '../Editor/EditorRealTimeController.mjs'
 import ChatManager from '../Chat/ChatManager.mjs'
 import OError from '@overleaf/o-error'
 import ProjectGetter from '../Project/ProjectGetter.mjs'
@@ -427,13 +426,6 @@ const RestoreManager = {
         { exactCaseMatch: true }
       )
 
-      logger.debug({ newCommentThreadData }, 'emitting new comment threads')
-      EditorRealTimeController.emitToRoom(
-        projectId,
-        'new-comment-threads',
-        newCommentThreadData
-      )
-
       const { _id } = await EditorController.promises.addDocWithRanges(
         projectId,
         parentFolderId,
@@ -442,8 +434,9 @@ const RestoreManager = {
         newRanges,
         options.origin,
         userId,
-        ...(file ? [file] : [])
+        { replacement: file, commentThreads: newCommentThreadData }
       )
+
       await releaseQuota?.(Infinity)
 
       if (existingFileId) threadIds.delete(existingFileId)

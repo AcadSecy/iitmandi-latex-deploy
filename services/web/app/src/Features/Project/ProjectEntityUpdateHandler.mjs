@@ -254,7 +254,7 @@ const addDocWithRanges = wrapWithLock({
     ranges,
     userId,
     source,
-    replacement
+    restore
   ) {
     if (!SafePath.isCleanFilename(docName)) {
       throw new Errors.InvalidNameError('invalid element name')
@@ -262,7 +262,7 @@ const addDocWithRanges = wrapWithLock({
     // Put doc in docstore first, so that if it errors, we don't have a doc_id in the project
     // which hasn't been created in docstore.
     const doc = new Doc({ name: docName })
-    if (!replacement) {
+    if (!restore?.replacement) {
       await saveDocWithRanges(projectId, doc, docLines, ranges)
     }
     return {
@@ -274,7 +274,7 @@ const addDocWithRanges = wrapWithLock({
       ranges,
       userId,
       source,
-      replacement,
+      restore,
     }
   },
   async withLock({
@@ -286,8 +286,9 @@ const addDocWithRanges = wrapWithLock({
     ranges,
     userId,
     source,
-    replacement,
+    restore,
   }) {
+    const replacement = restore?.replacement
     let project, docPath, oldEntity
     const changes = {}
     if (replacement) {
@@ -342,23 +343,24 @@ const addDocWithRanges = wrapWithLock({
         }
         throw err
       }
-      await TpdsUpdateSender.promises.addDoc({
-        projectId,
-        docId: doc._id,
-        path: docPath,
-        projectName: project.name,
-        rev: 0,
-        folderId,
-      })
     } else {
-      const added = await ProjectEntityUpdateHandler._addDocAndSendToTpds(
-        projectId,
-        folderId,
-        doc,
-        userId
-      )
-      project = added.project
-      docPath = added.result?.path?.fileSystem
+      try {
+        const added = await ProjectEntityMongoUpdateHandler.promises.addDoc(
+          projectId,
+          folderId,
+          doc,
+          userId
+        )
+        project = added.project
+        docPath = added.result?.path?.fileSystem
+      } catch (err) {
+        throw OError.tag(err, 'error adding file with project', {
+          projectId,
+          folderId,
+          doc_name: doc.name,
+          doc_id: doc._id,
+        })
+      }
     }
     const projectHistoryId = project?.overleaf?.history?.id
     const newDocs = [
@@ -369,31 +371,66 @@ const addDocWithRanges = wrapWithLock({
         ranges,
       },
     ]
-    await DocumentUpdaterHandler.promises.updateProjectStructure(
-      projectId,
-      projectHistoryId,
-      userId,
-      { ...changes, newDocs, newProject: project },
-      source
-    )
-    if (oldEntity) {
-      if (replacement.type === 'doc') {
+    try {
+      await TpdsUpdateSender.promises.addDoc({
+        projectId,
+        docId: doc._id,
+        path: docPath,
+        projectName: project.name,
+        rev: 0,
+        folderId,
+      })
+      await DocumentUpdaterHandler.promises.updateProjectStructure(
+        projectId,
+        projectHistoryId,
+        userId,
+        { ...changes, newDocs, newProject: project },
+        source
+      )
+      if (oldEntity && replacement.type === 'doc') {
         await ProjectEntityUpdateHandler._cleanUpDoc(project, oldEntity)
       }
-      EditorRealTimeController.emitToRoom(
-        projectId,
-        'removeEntity',
-        oldEntity._id,
-        source,
-        userId
-      )
+    } finally {
+      // The live project already points at the new document.
+      if (restore) {
+        EditorRealTimeController.emitToRoom(
+          projectId,
+          'new-comment-threads',
+          restore.commentThreads
+        )
+        if (oldEntity) {
+          EditorRealTimeController.emitToRoom(
+            projectId,
+            'removeEntity',
+            oldEntity._id,
+            source,
+            userId,
+            doc
+          )
+        }
+        EditorRealTimeController.emitToRoom(
+          projectId,
+          'reciveNewDoc',
+          folderId || project.rootFolder[0]._id,
+          doc,
+          source,
+          userId
+        )
+        if (
+          oldEntity &&
+          project.rootDoc_id?.toString() === doc._id.toString()
+        ) {
+          EditorRealTimeController.emitToRoom(
+            projectId,
+            'rootDocUpdated',
+            doc._id
+          )
+        }
+      }
     }
     return {
       doc,
       folderId: folderId || project.rootFolder[0]._id,
-      rootDocChanged: Boolean(
-        replacement && project.rootDoc_id?.toString() === doc._id.toString()
-      ),
     }
   },
 })
@@ -758,41 +795,58 @@ const upsertFile = wrapWithLock({
           userId
         )
       const projectHistoryId = project.overleaf?.history?.id
-      await TpdsUpdateSender.promises.addFile({
-        projectId: project._id,
-        historyId: projectHistoryId,
-        fileId: fileRef._id,
-        hash: fileRef.hash,
-        path: path.fileSystem,
-        rev: fileRef.rev,
-        projectName: project.name,
-        folderId,
-      })
-      await DocumentUpdaterHandler.promises.updateProjectStructure(
-        projectId,
-        projectHistoryId,
-        userId,
-        {
-          oldDocs: [{ doc: existingDoc, path: path.fileSystem }],
+      let synced = false
+      try {
+        await TpdsUpdateSender.promises.addFile({
+          projectId: project._id,
+          historyId: projectHistoryId,
+          fileId: fileRef._id,
+          hash: fileRef.hash,
+          path: path.fileSystem,
+          rev: fileRef.rev,
+          projectName: project.name,
+          folderId,
+        })
+        await DocumentUpdaterHandler.promises.updateProjectStructure(
+          projectId,
+          projectHistoryId,
+          userId,
+          {
+            oldDocs: [{ doc: existingDoc, path: path.fileSystem }],
 
-          newFiles: [
-            {
-              createdBlob,
-              file: fileRef,
-              path: path.fileSystem,
-            },
-          ],
-          newProject: project,
-        },
-        source
-      )
-      await ProjectEntityUpdateHandler._cleanUpDoc(project, existingDoc)
-      EditorRealTimeController.emitToRoom(
-        projectId,
-        'removeEntity',
-        existingDoc._id,
-        'convertDocToFile'
-      )
+            newFiles: [
+              {
+                createdBlob,
+                file: fileRef,
+                path: path.fileSystem,
+              },
+            ],
+            newProject: project,
+          },
+          source
+        )
+        await ProjectEntityUpdateHandler._cleanUpDoc(project, existingDoc)
+        synced = true
+      } finally {
+        EditorRealTimeController.emitToRoom(
+          projectId,
+          'removeEntity',
+          existingDoc._id,
+          'convertDocToFile'
+        )
+        // The caller announces the file when this method returns successfully.
+        if (!synced) {
+          EditorRealTimeController.emitToRoom(
+            projectId,
+            'reciveNewFile',
+            folderId,
+            fileRef,
+            source,
+            fileRef.linkedFileData,
+            userId
+          )
+        }
+      }
       return { fileRef, isNew: true, oldFileRef: existingFile }
     } else if (existingFile) {
       await ProjectEntityUpdateHandler._replaceFile(
@@ -1325,7 +1379,6 @@ const ProjectEntityUpdateHandler = {
   addDocWithRanges: callbackifyMultiResult(addDocWithRanges, [
     'doc',
     'folderId',
-    'rootDocChanged',
   ]),
 
   addFile: callbackifyMultiResult(addFile, [
@@ -1415,36 +1468,6 @@ const ProjectEntityUpdateHandler = {
     upsertFileWithPath,
     appendToDocWithPath: appendToDoc,
     setMainBibliographyDoc,
-  },
-
-  async _addDocAndSendToTpds(projectId, folderId, doc, userId) {
-    let result, project
-    try {
-      ;({ result, project } =
-        await ProjectEntityMongoUpdateHandler.promises.addDoc(
-          projectId,
-          folderId,
-          doc,
-          userId
-        ))
-    } catch (err) {
-      throw OError.tag(err, 'error adding file with project', {
-        projectId,
-        folderId,
-        doc_name: doc != null ? doc.name : undefined,
-        doc_id: doc != null ? doc._id : undefined,
-      })
-    }
-
-    await TpdsUpdateSender.promises.addDoc({
-      projectId,
-      docId: doc != null ? doc._id : undefined,
-      path: result?.path?.fileSystem,
-      projectName: project.name,
-      rev: 0,
-      folderId,
-    })
-    return { result, project }
   },
 
   async _uploadFile(projectId, folderId, fileName, fsPath, linkedFileData) {
@@ -1542,24 +1565,43 @@ const ProjectEntityUpdateHandler = {
       },
     ]
     const projectHistoryId = project.overleaf?.history?.id
-    await TpdsUpdateSender.promises.addFile({
-      projectId: project._id,
-      historyId: projectHistoryId,
-      fileId: updatedFileRef._id,
-      hash: updatedFileRef.hash,
-      path: path.fileSystem,
-      rev: updatedFileRef.rev,
-      projectName: project.name,
-      folderId,
-    })
-
-    await DocumentUpdaterHandler.promises.updateProjectStructure(
-      projectId,
-      projectHistoryId,
-      userId,
-      { oldFiles, newFiles, newProject },
-      source
-    )
+    try {
+      await TpdsUpdateSender.promises.addFile({
+        projectId: project._id,
+        historyId: projectHistoryId,
+        fileId: updatedFileRef._id,
+        hash: updatedFileRef.hash,
+        path: path.fileSystem,
+        rev: updatedFileRef.rev,
+        projectName: project.name,
+        folderId,
+      })
+      await DocumentUpdaterHandler.promises.updateProjectStructure(
+        projectId,
+        projectHistoryId,
+        userId,
+        { oldFiles, newFiles, newProject },
+        source
+      )
+    } catch (err) {
+      // The file is already in the live project and the caller will see an error.
+      EditorRealTimeController.emitToRoom(
+        projectId,
+        'removeEntity',
+        oldFileRef._id,
+        source
+      )
+      EditorRealTimeController.emitToRoom(
+        projectId,
+        'reciveNewFile',
+        folderId,
+        updatedFileRef,
+        source,
+        updatedFileRef.linkedFileData,
+        userId
+      )
+      throw err
+    }
 
     return updatedFileRef
   },

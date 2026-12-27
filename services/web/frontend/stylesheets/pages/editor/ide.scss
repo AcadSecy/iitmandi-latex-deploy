@@ -230,13 +230,16 @@ $editor-toggler-bg-dark-color: color.adjust(
   }
 }
 
-.horizontal-resize-handle {
-  width: 7px !important;
+.horizontal-resize-handle-wrapper {
+  position: relative;
+  flex: 0 0 auto;
+  width: 7px;
   height: 100%;
 
-  // Enable ::before and ::after pseudo-elements to position themselves correctly
-  position: relative;
-  background-color: var(--editor-resizer-bg-color);
+  > [data-panel-resize-handle-id] {
+    width: 100%;
+    height: 100%;
+  }
 
   .custom-toggler {
     padding: 0;
@@ -245,6 +248,28 @@ $editor-toggler-bg-dark-color: color.adjust(
     // Override react-resizable-panels which sets a global * { cursor: ew-resize }
     cursor: pointer !important;
   }
+
+  .synctex-controls {
+    left: -8px;
+    margin: 0;
+
+    // Ensure that SyncTex controls appear in front of PDF viewer controls and logs pane
+    z-index: 12;
+
+    .synctex-control .synctex-control-icon {
+      // Override react-resizable-panels which sets a global * { cursor: ew-resize }
+      cursor: pointer !important;
+    }
+  }
+}
+
+.horizontal-resize-handle {
+  width: 7px !important;
+  height: 100%;
+
+  // Enable ::before and ::after pseudo-elements to position themselves correctly
+  position: relative;
+  background-color: var(--editor-resizer-bg-color);
 
   &.horizontal-resize-handle-enabled {
     &::before,
@@ -271,19 +296,6 @@ $editor-toggler-bg-dark-color: color.adjust(
 
   &:not(.horizontal-resize-handle-enabled) {
     cursor: default;
-  }
-
-  .synctex-controls {
-    left: -8px;
-    margin: 0;
-
-    // Ensure that SyncTex controls appear in front of PDF viewer controls and logs pane
-    z-index: 12;
-
-    .synctex-control .synctex-control-icon {
-      // Override react-resizable-panels which sets a global * { cursor: ew-resize }
-      cursor: pointer !important;
-    }
   }
 }
 
@@ -327,27 +339,9 @@ $editor-toggler-bg-dark-color: color.adjust(
 }
 
 // PDF below the editor: the divider runs across the page
-.ide-redesign-pdf-below-editor
-  > [data-panel-resize-handle-id]
-  > .horizontal-resize-handle {
-  width: 100% !important;
+.ide-redesign-pdf-below-editor > .horizontal-resize-handle-wrapper {
+  width: 100%;
   height: 7px;
-
-  &.horizontal-resize-handle-enabled {
-    &::before,
-    &::after {
-      top: -5.5px;
-      transform: rotate(90deg);
-    }
-
-    &::before {
-      left: 25%;
-    }
-
-    &::after {
-      left: 75%;
-    }
-  }
 
   .custom-toggler {
     width: 50px !important;
@@ -372,6 +366,33 @@ $editor-toggler-bg-dark-color: color.adjust(
 
     .synctex-control-icon {
       transform: rotate(90deg);
+    }
+  }
+}
+
+.ide-redesign-pdf-below-editor
+  > .horizontal-resize-handle-wrapper
+  > [data-panel-resize-handle-id]
+  > .horizontal-resize-handle,
+.ide-redesign-pdf-below-editor
+  > [data-panel-resize-handle-id]
+  > .horizontal-resize-handle {
+  width: 100% !important;
+  height: 7px;
+
+  &.horizontal-resize-handle-enabled {
+    &::before,
+    &::after {
+      top: -5.5px;
+      transform: rotate(90deg);
+    }
+
+    &::before {
+      left: 25%;
+    }
+
+    &::after {
+      left: 75%;
     }
   }
 }

@@ -16,7 +16,6 @@ import {
   useRef,
   useState,
 } from 'react'
-import { useTranslation } from 'react-i18next'
 import {
   TAB_USER_EDIT_EVENT,
   tabsEvents,
@@ -65,7 +64,6 @@ export const Tab = memo(function Tab({
   isSelected,
   onTabDrop,
 }: TabProps) {
-  const { t } = useTranslation()
   const isDisabledDueToNetworkStall = useIsNetworkStalled()
   const tabRef = useRef<HTMLDivElement>(null)
 
@@ -148,17 +146,31 @@ export const Tab = memo(function Tab({
     (e: React.KeyboardEvent) => {
       if (e.key === 'Enter' && !isDisabledDueToNetworkStall) {
         openTab(tab.id)
+      } else if (
+        e.key === 'Delete' &&
+        !e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.shiftKey &&
+        canCloseTab &&
+        !isDisabledDueToNetworkStall
+      ) {
+        e.preventDefault()
+        closeTab(tab.id)
       }
     },
-    [openTab, tab, isDisabledDueToNetworkStall]
+    [openTab, closeTab, canCloseTab, tab, isDisabledDueToNetworkStall]
   )
 
   const onCloseClick = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation()
+      if (!canCloseTab) {
+        return
+      }
       closeTab(tab.id)
     },
-    [closeTab, tab]
+    [canCloseTab, closeTab, tab]
   )
 
   const onMouseUp = useCallback(
@@ -237,14 +249,18 @@ export const Tab = memo(function Tab({
         </span>
         <div className="editor-file-tab-path">&lrm;{tab.displayPath}</div>
         <div className="editor-file-tab-action">
-          <button
+          {/* A real <button> inside role="tab" fails nested-interactive in axe-core
+              even with aria-hidden and tabindex="-1". Keep the click target hidden
+              from assistive tech and handle keyboard closing with Delete on the tab. */}
+          <span
             onClick={onCloseClick}
-            disabled={!canCloseTab}
-            className="editor-file-tab-close-action"
-            aria-label={t('close')}
+            className={classNames('editor-file-tab-close-action', {
+              disabled: !canCloseTab,
+            })}
+            aria-hidden="true"
           >
             <MaterialIcon type="close" />
-          </button>
+          </span>
         </div>
       </div>
     </div>

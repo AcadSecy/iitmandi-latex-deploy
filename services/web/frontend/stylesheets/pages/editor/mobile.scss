@@ -139,7 +139,11 @@
     }
 
     .ide-rail,
+    .ide-redesign-inner > .horizontal-resize-handle-wrapper,
     .ide-redesign-inner > [data-panel-resize-handle-id],
+    .mobile-editor-and-pdf-panel
+      > [data-panel-group-id]
+      > .horizontal-resize-handle-wrapper,
     .mobile-editor-and-pdf-panel
       > [data-panel-group-id]
       > [data-panel-resize-handle-id],
@@ -640,6 +644,7 @@
 
     // Preserve the mounted portal and panel sizes; only change presentation.
     .ide-redesign-inner > [data-panel-id],
+    .ide-redesign-inner > .horizontal-resize-handle-wrapper,
     .ide-redesign-inner > [data-panel-resize-handle-id] {
       display: none !important;
     }

@@ -1,9 +1,11 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { debounce, throttle } from 'lodash'
 import PdfViewerControlsToolbar from './pdf-viewer-controls-toolbar'
 import { useProjectContext } from '../../../shared/context/project-context'
 import usePersistedState from '../../../shared/hooks/use-persisted-state'
 import { buildHighlightElement } from '../util/highlights'
+import { labelPdfAnnotationLinks } from '../util/pdf-annotation-links'
 import PDFJSWrapper from '../util/pdf-js-wrapper'
 import withErrorBoundary from '../../../infrastructure/error-boundary'
 import PdfPreviewErrorBoundaryFallback from './pdf-preview-error-boundary-fallback'
@@ -29,6 +31,7 @@ type PdfJsViewerProps = {
 
 function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
   const { projectId } = useProjectContext()
+  const { t } = useTranslation()
 
   const { setError, firstRenderDone, highlights, position, setPosition } =
     useCompileContext()
@@ -290,6 +293,45 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
         pdfJsWrapper.eventBus.off('textlayerrendered', handleTextlayerrendered)
     }
   }, [pdfJsWrapper])
+
+  // give PDF annotation links without visible text or title an accessible name
+  useEffect(() => {
+    if (!pdfJsWrapper) {
+      return
+    }
+    let cancelled = false
+    const handleAnnotationLayerRendered = (event: any) => {
+      if (event?.error) {
+        return
+      }
+      const annotationLayerDiv = event?.source?.annotationLayer?.div
+      const pdfPage = event?.source?.pdfPage
+      const pdfDocument = pdfJsWrapper.viewer.pdfDocument
+      if (!annotationLayerDiv || !pdfPage || !pdfDocument) {
+        return
+      }
+      labelPdfAnnotationLinks({
+        container: annotationLayerDiv,
+        pdfPage,
+        pdfDocument,
+        formatPageLabel: pageNumber => t('go_to_page_x', { page: pageNumber }),
+        isStale: () =>
+          cancelled || pdfJsWrapper.viewer.pdfDocument !== pdfDocument,
+      })
+    }
+
+    pdfJsWrapper.eventBus.on(
+      'annotationlayerrendered',
+      handleAnnotationLayerRendered
+    )
+    return () => {
+      cancelled = true
+      pdfJsWrapper.eventBus.off(
+        'annotationlayerrendered',
+        handleAnnotationLayerRendered
+      )
+    }
+  }, [pdfJsWrapper, t])
 
   const positionRef = useRef(position)
   useEffect(() => {

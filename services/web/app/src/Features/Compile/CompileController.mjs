@@ -164,6 +164,7 @@ const compileSchema = z.object({
     auto_compile: z.string().optional(),
     file_line_errors: z.string().optional(),
     enable_pdf_caching: z.string().optional(),
+    compileId: z.uuid().optional(),
   }),
   body: z.strictObject({
     stopOnFirstError: z.boolean().optional(),
@@ -181,10 +182,14 @@ const compileSchema = z.object({
   }),
 })
 
-const stopCompileSchema = z.object({
+const compileQueueSchema = z.object({
   params: z.strictObject({
     Project_id: zz.objectId(),
   }),
+})
+
+const stopCompileSchema = compileQueueSchema.extend({
+  query: z.object({ compileId: z.uuid().optional() }),
 })
 
 const compileSubmissionSchema = z.object({
@@ -443,11 +448,13 @@ const _CompileController = {
         abortController.abort()
       }
     })
+    if (res.destroyed) abortController.abort()
     const options = {
       isAutoCompile,
       fileLineErrors,
       stopOnFirstError,
       editorId: body.editorId,
+      ...(query.compileId && { compileId: query.compileId }),
       rootResourcePath: body.rootResourcePath,
     }
 
@@ -644,21 +651,28 @@ const _CompileController = {
   },
 
   async stopCompile(req, res) {
-    const { params } = parseReq(req, stopCompileSchema, { logOnly: true })
+    const { params, query } = parseReq(req, stopCompileSchema, {
+      logOnly: true,
+    })
     const projectId = params.Project_id
     const userId = SessionManager.getLoggedInUserId(req.session)
-    await CompileManager.promises.stopCompile(projectId, userId)
+    const stopped = await CompileManager.promises.stopCompile(
+      projectId,
+      userId,
+      ...(query.compileId ? [query.compileId] : [])
+    )
+    if (stopped === false) return res.sendStatus(404)
     res.sendStatus(200)
   },
 
   async getCompileQueueStatus(req, res) {
-    const { params } = parseReq(req, stopCompileSchema, { logOnly: true })
+    const { params } = parseReq(req, compileQueueSchema, { logOnly: true })
     const userId = SessionManager.getLoggedInUserId(req.session)
     res.json(CompileManager.getCompileQueueStatus(params.Project_id, userId))
   },
 
   async promoteQueuedCompile(req, res) {
-    const { params } = parseReq(req, stopCompileSchema, { logOnly: true })
+    const { params } = parseReq(req, compileQueueSchema, { logOnly: true })
     const userId = SessionManager.getLoggedInUserId(req.session)
     const promoted = CompileManager.promoteQueuedCompile(
       params.Project_id,

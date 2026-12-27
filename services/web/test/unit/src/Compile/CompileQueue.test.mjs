@@ -83,6 +83,28 @@ describe('CompileQueue', function () {
     expect(started).toEqual(['a/p1', 'b/p2'])
   })
 
+  it('waits for the shared compiler even when there is a free slot', async function () {
+    const queue = new CompileQueue({ slots: 2 })
+    const first = await queue.acquire({
+      userKey: 'a',
+      projectId: 'shared',
+      sharedProject: true,
+    })
+    track(
+      queue,
+      { userKey: 'b', projectId: 'shared', sharedProject: true },
+      started
+    )
+    track(queue, { userKey: 'c', projectId: 'other' }, started)
+    await flush()
+    expect(started).toEqual(['c/other'])
+    expect(queue.getStatus('shared', 'b').state).toBe('waiting')
+
+    first()
+    await flush()
+    expect(started).toEqual(['c/other', 'b/shared'])
+  })
+
   it('runs one compile per user and keeps their place in line', async function () {
     const queue = new CompileQueue({ slots: 2 })
     const a1 = track(queue, { userKey: 'a', projectId: 'p1' }, started)
@@ -367,6 +389,23 @@ describe('CompileQueue', function () {
       expect(handlers.suspend).toHaveBeenCalledOnce()
       expect(queue.getStatus('p1', 'a').state).toBe('running')
       expect(started).toEqual([])
+    })
+
+    it('tries the pause again when the compile was still starting', async function () {
+      vi.useFakeTimers()
+      const queue = new CompileQueue({ slots: 1, turnMs: 1000 })
+      await queue.acquire({ userKey: 'a', projectId: 'p1' })
+      const handlers = pauseHandlers()
+      handlers.suspend.mockRejectedValueOnce({ response: { status: 404 } })
+      queue.allowPausing('p1', 'a', handlers)
+      track(queue, { userKey: 'b', projectId: 'p2' }, started)
+
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(queue.getStatus('p1', 'a').state).toBe('running')
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(handlers.suspend).toHaveBeenCalledTimes(2)
+      expect(queue.getStatus('p1', 'a').paused).toBe(true)
+      expect(queue.getStatus('p2', 'b').state).toBe('running')
     })
 
     it('does not pause a compile that could then miss its deadline', async function () {

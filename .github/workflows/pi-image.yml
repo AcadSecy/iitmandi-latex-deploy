@@ -351,7 +351,7 @@ jobs:
       # and WebKit. Phone and keyboard run in Chromium and WebKit (Playwright's
       # Firefox does not support isMobile). Hindi uses CDP for the input method
       # and stays on Chromium. Four ordinary accounts let hindi.mjs run beside
-      # import-share.mjs, which uses the other three. A fifth account lets
+      # together.mjs, which uses two others. A fifth account lets
       # view-link.mjs create a pending invite while invites require an account.
       # Pull requests only, so that publishing a merged version does not wait
       # for it. Scripts in one group must not share an account, and
@@ -433,7 +433,8 @@ jobs:
           run_group "share:$CHECK_OWNER"
           run_group "share:$CHECK_OWNER:firefox"
           run_group "view-link:$CHECK_OWNER"
-          run_group "import-share:$CHECK_OWNER" "hindi:$CHECK_FOURTH"
+          run_group "import-share:$CHECK_OWNER"
+          run_group "together:$CHECK_OWNER" "hindi:$CHECK_FOURTH"
           [ -z "$failed" ] || { echo "failed:$failed"; exit 1; }
 
       - name: Pictures of the browser checks

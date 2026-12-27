@@ -33,12 +33,12 @@ const EditorController = {
     docRanges,
     source,
     userId,
-    replacement,
+    restore,
     callback
   ) {
-    if (typeof replacement === 'function') {
-      callback = replacement
-      replacement = undefined
+    if (typeof restore === 'function') {
+      callback = restore
+      restore = undefined
     }
     docName = docName.trim()
     Metrics.inc('editor.add-doc')
@@ -50,8 +50,8 @@ const EditorController = {
       docRanges,
       userId,
       source,
-      ...(replacement ? [replacement] : []),
-      (err, doc, folderId, rootDocChanged) => {
+      ...(restore ? [restore] : []),
+      (err, doc, folderId) => {
         if (err) {
           OError.tag(err, 'error adding doc without lock', {
             projectId,
@@ -59,19 +59,14 @@ const EditorController = {
           })
           return callback(err)
         }
-        EditorRealTimeController.emitToRoom(
-          projectId,
-          'reciveNewDoc',
-          folderId,
-          doc,
-          source,
-          userId
-        )
-        if (rootDocChanged) {
+        if (!restore) {
           EditorRealTimeController.emitToRoom(
             projectId,
-            'rootDocUpdated',
-            doc._id
+            'reciveNewDoc',
+            folderId,
+            doc,
+            source,
+            userId
           )
         }
         callback(err, doc)
