@@ -473,6 +473,9 @@ jobs:
               test/frontend/features/project-list/components/new-project-button/import-projects-share.test.tsx \
               test/frontend/features/project-list/unit/import-project-zips.test.ts \
               test/frontend/shared/accessibility/browser-audit-fixes.test.tsx \
+              test/frontend/features/settings/components/password-section.test.tsx \
+              test/frontend/ide/connection/polling-transport.test.ts \
+              modules/ask-ai/test/frontend/ask-ai-toolbar-button.test.tsx \
               test/frontend/features/settings/components/root.test.tsx \
               test/frontend/features/file-tree/hooks/file-tree-socket-listener.test.tsx \
               test/frontend/features/history/components/document-diff-viewer.test.tsx \
@@ -666,6 +669,8 @@ jobs:
           modules/handwriting-input
           modules/admin-tools/test/unit/src
           modules/profile-photo/test/unit/src
+          test/unit/src/DocumentUpdater/DocumentUpdaterController.test.mjs
+          test/unit/src/fonts/FontFileNames.test.mjs
           test/unit/src/Compile/CompileTelemetry.test.mjs
 
       - name: Unit tests (conversion pilot settings, draft, jobs and routes)
@@ -908,7 +913,7 @@ jobs:
 
       - name: Unit tests (passing changes on to every editor)
         working-directory: services/real-time
-        run: yarn vitest run --config ./vitest.config.unit.cjs test/unit/js/WebsocketLoadBalancer.test.js
+        run: yarn vitest run --config ./vitest.config.unit.cjs test/unit/js/WebsocketLoadBalancer.test.js test/unit/js/PollingTransport.test.js
 
       - name: Unit tests (history service client)
         working-directory: services/project-history
