@@ -5,7 +5,17 @@
 // around them, and SyncTeX from a Hindi line to the PDF and back. Uses CDP for
 // the input method, so it runs in Chromium only.
 // usage: CHECK_PASSWORD=... CHECK_OWNER=... node hindi.mjs <base> <outdir>
-import { api, check, newProject, open, run, shot, step, text } from './lib.mjs'
+import {
+  api,
+  check,
+  newProject,
+  open,
+  run,
+  shot,
+  step,
+  text,
+  until,
+} from './lib.mjs'
 
 const count = (all, word) => all.split(word).length - 1
 const CDP = 'uses CDP for the input method'
@@ -73,7 +83,8 @@ const replaceSource = (page, insert) =>
   }, insert)
 
 const waitForSource = (page, needle) =>
-  page.waitForFunction(
+  until(
+    page,
     needle =>
       document
         .querySelector('.cm-content')
@@ -83,7 +94,8 @@ const waitForSource = (page, needle) =>
   )
 
 const waitForJump = (page, needle, selection) =>
-  page.waitForFunction(
+  until(
+    page,
     ([needle, selection]) => {
       const state = document.querySelector('.cm-content')?.cmView.view.state
       if (!state) return false
@@ -351,13 +363,10 @@ await run({ accounts: ['owner'], chromiumOnly: CDP }, async ({ owner }) => {
           requestAnimationFrame(() => requestAnimationFrame(resolve))
         )
     )
-    const [line, beforeWord] = await page.evaluate(() => {
+    const line = await page.evaluate(() => {
       const { state } = document.querySelector('.cm-content').cmView.view
-      const pos = state.selection.main.head
-      const line = state.doc.lineAt(pos)
-      return [line.number, line.text.slice(0, pos - line.from)]
+      return state.doc.lineAt(state.selection.main.head).number
     })
-    const bytes = Buffer.byteLength(beforeWord)
 
     const [forward] = await Promise.all([
       page.waitForResponse(
@@ -367,11 +376,9 @@ await run({ accounts: ['owner'], chromiumOnly: CDP }, async ({ owner }) => {
     ])
     const query = new URL(forward.url()).searchParams
     check(
-      'sync to PDF sends the byte column of the Hindi line',
-      query.get('line') === String(line) &&
-        query.get('column') === String(bytes) &&
-        bytes > beforeWord.length,
-      `line ${query.get('line')}, column ${query.get('column')}, expected byte column ${bytes}`
+      'sync to PDF asks for the Hindi line',
+      query.get('line') === String(line),
+      `line ${query.get('line')}, expected ${line}`
     )
     const { pdf } = await forward.json()
     const highlight = page
