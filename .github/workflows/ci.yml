@@ -470,6 +470,7 @@ jobs:
               test/frontend/features/project-list/components/new-project-button/import-projects-modal.test.tsx \
               test/frontend/features/project-list/components/new-project-button/import-projects-share.test.tsx \
               test/frontend/shared/accessibility/browser-audit-fixes.test.tsx \
+              test/frontend/features/file-tree/hooks/file-tree-socket-listener.test.tsx \
               test/frontend/features/history/components/document-diff-viewer.test.tsx \
               test/frontend/features/ide-react/components/rail/rail-tabs-a11y.test.tsx \
               test/frontend/features/ide-react/components/resize/horizontal-resize-handle.test.tsx \
