@@ -19,12 +19,16 @@ describe('texts of the pages', function () {
     ].filter(folder => fs.existsSync(path.join(web, folder)))
 
     const missing = new Set()
+    const unknown = new Set()
     for (const folder of folders) {
       for (const file of fs.readdirSync(path.join(web, folder), {
         recursive: true,
       })) {
         if (!/\.(js|jsx|ts|tsx|mjs)$/.test(file)) continue
         const code = fs.readFileSync(path.join(web, folder, file), 'utf8')
+        for (const [, key] of code.matchAll(/\bt\('([a-z0-9]+_\w+)'\)/g)) {
+          if (!Object.hasOwn(texts, key)) unknown.add(key)
+        }
         for (const [, call] of code.matchAll(
           /(?:\bt\(|\bi18nKey=)([^()<>]*)/g
         )) {
@@ -37,5 +41,6 @@ describe('texts of the pages', function () {
       }
     }
     expect([...missing].sort()).to.deep.equal([])
+    expect([...unknown].sort()).to.deep.equal([])
   }, 30_000)
 })

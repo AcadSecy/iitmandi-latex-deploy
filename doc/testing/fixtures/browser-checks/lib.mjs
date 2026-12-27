@@ -140,6 +140,17 @@ async function signIn(browser, name) {
   }
 }
 
+// Asks the page again and again until the answer is yes. The page forbids what
+// waitForFunction does.
+export async function until(page, question, detail, timeout = 15000) {
+  const end = Date.now() + timeout
+  while (!(await page.evaluate(question, detail))) {
+    if (Date.now() > end)
+      throw new Error(`not so after ${timeout} ms: ${detail}`)
+    await page.waitForTimeout(100)
+  }
+}
+
 // A request as the page would send it, without following a redirect
 export async function api(person, method, url, data) {
   const response = await person.context.request.fetch(base + url, {

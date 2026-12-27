@@ -26,6 +26,32 @@ describe('LatexLinter', function () {
     assert.equal(errors.length, 0)
   })
 
+  it('should accept half an environment in the parts of a title', function () {
+    const { errors } = Parse(
+      '\\pretitle{\\begin{center}\\bfseries}\n' +
+        '\\posttitle{\\par\\end{center}}\n' +
+        '\\preauthor{}\\postauthor{}\\predate{}\\postdate{}\n' +
+        '\\title{Report}\n'
+    )
+    assert.equal(errors.length, 0)
+  })
+
+  it('should accept half an environment in the code around another one', function () {
+    const { errors } = Parse(
+      '\\BeforeBeginEnvironment{tabular}{\\begin{center}}\n' +
+        '\\AfterEndEnvironment{tabular}{\\end{center}}\n' +
+        '\\begin{tabular}{l}a\\end{tabular}\n'
+    )
+    assert.equal(errors.length, 0)
+  })
+
+  it('should still find a wrong end after the parts of a title', function () {
+    const { errors } = Parse(
+      '\\pretitle{\\begin{center}}\n\\begin{foo}\n\\end{bar}\n'
+    )
+    assert.notEqual(errors.length, 0)
+  })
+
   it('should accept newenvironment', function () {
     const { errors } = Parse(
       '\\newenvironment{Algorithm}[2][tbh]%\n' +

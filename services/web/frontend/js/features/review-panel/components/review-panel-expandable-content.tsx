@@ -68,6 +68,7 @@ export const ExpandableContent = memo<{
       <div
         ref={contentRef}
         className={classNames('review-panel-expandable-content', className)}
+        dir="auto"
         translate={translate}
       >
         {renderedContent}
