@@ -6,6 +6,7 @@ import WebsocketController from './WebsocketController.js'
 import HttpController from './HttpController.js'
 import HttpApiController from './HttpApiController.js'
 import WebsocketAddressManager from './WebsocketAddressManager.js'
+import { disconnectAfterMessage } from './PollingTransport.js'
 import base64id from 'base64id'
 import Errors from './Errors.js'
 import { z, zz } from '@overleaf/validation-tools'
@@ -232,7 +233,7 @@ export default Router = {
 
       if (settings.shutDownInProgress) {
         client.emit('connectionRejected', { message: 'retry' })
-        client.disconnect()
+        disconnectAfterMessage(client)
         return
       }
 
@@ -247,7 +248,7 @@ export default Router = {
         )
         // tell the client to reauthenticate if it has an invalid session key
         client.emit('connectionRejected', { message: 'invalid session' })
-        client.disconnect()
+        disconnectAfterMessage(client)
         return
       }
 
@@ -260,7 +261,7 @@ export default Router = {
           client.emit('connectionRejected', { message: 'error' })
         }
         if (client) {
-          client.disconnect()
+          disconnectAfterMessage(client)
         }
         return
       }
@@ -288,7 +289,7 @@ export default Router = {
           client.emit('connectionRejected', {
             message: 'missing/bad ?projectId=... query flag on handshake',
           })
-          client.disconnect()
+          disconnectAfterMessage(client)
           return
         }
       }
@@ -348,7 +349,7 @@ export default Router = {
         })
         logger.debug(info, 'session belongs to another user than the page')
         client.emit('connectionRejected', { message: 'user changed' })
-        client.disconnect()
+        disconnectAfterMessage(client)
         return
       }
 
@@ -727,7 +728,7 @@ export default Router = {
         joinProject((err, project, permissionsLevel, protocolVersion) => {
           if (err) {
             client.emit('connectionRejected', err)
-            client.disconnect()
+            disconnectAfterMessage(client)
             return
           }
           client.emit('joinProjectResponse', {

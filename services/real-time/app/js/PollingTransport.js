@@ -51,3 +51,16 @@ export function adaptPollingToProxy() {
     onData.call(this, decodePollingBody(body))
   }
 }
+
+/**
+ * Ends the connection of a client that was just told why. A polling client
+ * fetches the message with its next request, and gets nothing once the
+ * connection has ended. The editor would then try again and again.
+ */
+export function disconnectAfterMessage(client) {
+  if (client.transport === 'xhr-polling') {
+    setTimeout(() => client.disconnect(), 2000)
+  } else {
+    client.disconnect()
+  }
+}
