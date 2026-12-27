@@ -55,6 +55,10 @@ async function _sendActivationEmail(idString) {
       userId: idString,
     })
   }
+  // Without a mail server sendEmail only writes a line to the log
+  if (!EmailHelper.canSendMail(Settings.email)) {
+    throw new OError('No mail server is set, cannot send activation email')
+  }
   const ONE_WEEK = 7 * 24 * 60 * 60 // seconds
   const token = await OneTimeTokenHandler.promises.getNewToken(
     'password',

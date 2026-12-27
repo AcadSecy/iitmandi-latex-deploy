@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as path from 'node:path'
 import sinon from 'sinon'
+import Settings from '@overleaf/settings'
 import mongodb from 'mongodb-legacy'
 import MockRequest from '../../../../../test/unit/src/helpers/MockRequest.mjs'
 import MockResponse from '../../../../../test/unit/src/helpers/MockResponse.mjs'
@@ -18,7 +19,6 @@ const NEW_OWNER_ID = '507f1f77bcf86cd799439013'
 // Every module the controller loads, so that nothing opens a connection
 const OTHER_MODULES = [
   'models/DeletedProject',
-  'Features/Security/OneTimeTokenHandler',
   'Features/User/UserGetter',
   'Features/User/UserUpdater',
   'Features/User/UserSessionsManager',
@@ -73,8 +73,12 @@ describe('UserListController', function () {
         }),
       },
     })
+    ctx.sendEmail = sinon.stub().resolves()
     mock('Features/Email/EmailHandler', {
-      default: { promises: { sendEmail: sinon.stub().resolves() } },
+      default: { promises: { sendEmail: ctx.sendEmail } },
+    })
+    mock('Features/Security/OneTimeTokenHandler', {
+      default: { promises: { getNewToken: sinon.stub().resolves('token') } },
     })
     mock('Features/User/UserRegistrationHandler', { default: ctx.Registration })
     mock('Features/User/UserDeleter', { default: ctx.UserDeleter })
@@ -119,6 +123,38 @@ describe('UserListController', function () {
     await ctx.Controller.deleteUser(ctx.req, ctx.res, ctx.next)
     expect(JSON.parse(ctx.res.body)).to.deep.equal({ deletedAt: 'today' })
     sinon.assert.notCalled(ctx.Transfer.promises.transferOwnership)
+  })
+
+  describe('the activation mail of a new account', function () {
+    beforeEach(function (ctx) {
+      ctx.email = Settings.email
+      const email = 'new@example.com'
+      ctx.Registration.promises.registerNewUser.resolves({
+        _id: new ObjectId(),
+        email,
+      })
+      ctx.User.findById = () => ({ lean: async () => ({ email }) })
+      ctx.req.logger = { addFields: sinon.stub() }
+      ctx.req.body = { email }
+    })
+
+    afterEach(function (ctx) {
+      Settings.email = ctx.email
+    })
+
+    it('is reported as not sent where no mail server is set', async function (ctx) {
+      Settings.email = undefined
+      await ctx.Controller.registerNewUser(ctx.req, ctx.res, ctx.next)
+      sinon.assert.notCalled(ctx.sendEmail)
+      expect(JSON.parse(ctx.res.body).emailIsNotSent).to.equal(true)
+    })
+
+    it('is sent where one is set', async function (ctx) {
+      Settings.email = { parameters: { host: 'mail.example.com' } }
+      await ctx.Controller.registerNewUser(ctx.req, ctx.res, ctx.next)
+      sinon.assert.calledOnce(ctx.sendEmail)
+      expect(JSON.parse(ctx.res.body).emailIsNotSent).to.equal(false)
+    })
   })
 
   it('says so when an account cannot be purged', async function (ctx) {
