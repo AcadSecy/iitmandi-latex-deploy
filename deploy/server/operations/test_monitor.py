@@ -1131,6 +1131,19 @@ class Delivery(MonitorCase):
 class FailureResilience(MonitorCase):
     """Disk full, damaged logs, non-finite JSON and backward clock jumps."""
 
+    def test_reading_takes_its_time_after_waiting_for_the_previous_run(self):
+        real_flock = m.fcntl.flock
+
+        def wait_for_previous_run(lock, operation):
+            self.host.now += 300
+            real_flock(lock, operation)
+
+        with patch.object(m.fcntl, 'flock', side_effect=wait_for_previous_run), \
+             patch.object(m.time, 'time', side_effect=lambda: self.host.now):
+            self.assertTrue(m.run())
+        self.assertEqual(self.host.health()['at'], self.host.now)
+        self.assertEqual(self.host.state()['last_check'], self.host.now)
+
     def test_disk_full_writing_health_still_delivers_critical_alert(self):
         import errno
         server = http.server.HTTPServer(('127.0.0.1', 0), Capture)

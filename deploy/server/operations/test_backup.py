@@ -1,4 +1,5 @@
 import datetime as dt
+import errno
 import importlib.util
 import hashlib
 import io
@@ -98,6 +99,32 @@ class SnapshotSafety(unittest.TestCase):
         b.os.killpg.assert_called_once()
         self.assertFalse((b.STORE/'last-success.json').exists())
 
+    def test_failed_backup_keeps_the_lock_until_its_watchdog_exits(self):
+        inherited = []
+
+        def watchdog(args, **kwargs):
+            for fd in kwargs.get('pass_fds', ()):
+                duplicate = os.dup(fd)
+                inherited.append(duplicate)
+                self.addCleanup(os.close, duplicate)
+            return types.SimpleNamespace(pid=12345, poll=lambda: None)
+
+        def run(*args, **kwargs):
+            self.calls.append(args)
+            if args[1] == 'unpause':
+                raise RuntimeError('Docker unavailable')
+
+        with patch.object(b.sp, 'Popen', side_effect=watchdog), \
+             patch.object(b, 'capture', side_effect=RuntimeError('capture failed')), \
+             patch.object(b, 'run', side_effect=run), \
+             self.assertRaisesRegex(RuntimeError, 'Docker unavailable'):
+            b.main()
+        self.assertEqual(self.calls, [('docker', 'pause', b.APP), ('docker', 'unpause', b.APP)])
+        with (b.ROOT/'deploy/lock').open('a') as next_run:
+            with self.assertRaises(BlockingIOError):
+                b.fcntl.flock(next_run, b.fcntl.LOCK_EX | b.fcntl.LOCK_NB)
+        self.assertEqual(len(inherited), 1)
+
     def test_success_includes_redis_and_config_without_copying_live_mongo_files(self):
         commands=[]
         def capture(path,*cmd):
@@ -196,6 +223,42 @@ class SnapshotSafety(unittest.TestCase):
         self.assertEqual(self.assert_last_success_readable().name, kept[-1])
         self.assertTrue(partial.is_dir(), 'failed attempts stay for review')
         self.assertFalse((b.STORE/'last-success.json.tmp').exists())
+
+    def test_disk_full_flushing_archive_keeps_the_previous_backup(self):
+        seeded = self.seed(range(16, 0, -1))
+        before = (b.STORE/'last-success.json').read_bytes()
+        real_fsync = os.fsync
+
+        def flush(fd):
+            inode = os.fstat(fd).st_ino
+            if any(path.stat().st_ino == inode for path in b.STORE.glob('*.partial/mongo.archive.gz')):
+                raise OSError(errno.ENOSPC, 'no space for the archive')
+            real_fsync(fd)
+
+        with patch.object(b, 'capture', side_effect=self.fake_capture), \
+             patch.object(b.os, 'fsync', side_effect=flush), \
+             self.assertRaisesRegex(OSError, 'no space for the archive'):
+            b.main()
+        self.assertEqual((b.STORE/'last-success.json').read_bytes(), before)
+        self.assertEqual(self.snapshots(), seeded)
+        self.assertIn(('docker', 'unpause', b.APP), self.calls)
+
+    def test_freeze_time_excludes_hashing_after_unpause(self):
+        now = 0
+        sha256_file = b.sha256_file
+
+        def hash_file(path):
+            nonlocal now
+            self.assertIn(('docker', 'unpause', b.APP), self.calls)
+            now += 60
+            return sha256_file(path)
+
+        with patch.object(b, 'capture', side_effect=self.fake_capture), \
+             patch.object(b.time, 'monotonic', side_effect=lambda: now), \
+             patch.object(b, 'sha256_file', side_effect=hash_file), patch('builtins.print'):
+            b.main()
+        manifest = json.loads((b.STORE/'last-success.json').read_text())
+        self.assertEqual(manifest['freeze_seconds'], 0)
 
     def clock(self, when):
         """backup.py's UTC clock reads `when`."""
@@ -511,6 +574,14 @@ class RestoredConfigPermissions(unittest.TestCase):
         self.assertIn('PROBLEM: compose/ldap.env: mode 0640', out.getvalue())
         self.assertNotIn('SECRET_VALUE', out.getvalue())
 
+    def test_required_file_cannot_be_a_directory(self):
+        config = self.compose/'ldap.cfg'
+        config.unlink()
+        config.mkdir(mode=0o700)
+        for entries in (restore.directory_entries(self.compose), restore.archive_entries(self.archive())):
+            self.assertIn('compose/ldap.cfg: expected a regular file',
+                          restore.config_problems(entries, self.service))
+
     def test_scheduled_verification_fails_on_configuration_problems(self):
         (self.compose/'mongodb-init-replica-set.js').chmod(0o600)
         snap = self.root/'backups/scheduled/20261206T214501Z'
@@ -529,7 +600,7 @@ class RestoredConfigPermissions(unittest.TestCase):
             return json.dumps(counts) if 'mongosh' in args else '7\n'
         with patch.object(restore, 'ROOT', self.root), patch.object(restore, 'DEPLOY_UNIT', self.unit), \
              patch.object(restore, 'run'), patch.object(restore.time, 'sleep'), \
-             patch.object(restore.sp, 'run', return_value=types.SimpleNamespace(returncode=0)), \
+             patch.object(restore.sp, 'run', return_value=types.SimpleNamespace(returncode=0, stdout='PONG\n')), \
              patch.object(restore.sp, 'check_output', side_effect=output), patch('builtins.print'):
             with self.assertRaisesRegex(RuntimeError, 'would not start under the deploy unit'):
                 restore.main()
@@ -560,12 +631,19 @@ class RestoredConfigPermissions(unittest.TestCase):
         (self.root/'operations').mkdir()
         run_calls = []
         rm_calls = []
+        cleanup_error = None
         def fake_run(*args, **kwargs):
             run_calls.append(args)
         def fake_sp_run(args, **kwargs):
             if args[:3] == ['docker', 'rm', '-f']:
                 rm_calls.append(args[3])
-            return types.SimpleNamespace(returncode=0)
+                if len(rm_calls) == 1 and cleanup_error == 'timeout':
+                    raise restore.sp.TimeoutExpired(args, kwargs.get('timeout'))
+                if len(rm_calls) == 1 and cleanup_error == 'remove':
+                    return types.SimpleNamespace(returncode=1, stderr='could not remove container\n')
+                if args[3].endswith('-rdb'):
+                    return types.SimpleNamespace(returncode=1, stderr=f'Error response from daemon: No such container: {args[3]}\n')
+            return types.SimpleNamespace(returncode=0, stdout='PONG\n')
         def output(args, **kwargs):
             return json.dumps(counts) if 'mongosh' in args else '7\n'
         with patch.object(restore, 'ROOT', self.root), patch.object(restore, 'DEPLOY_UNIT', self.unit), \
@@ -573,6 +651,16 @@ class RestoredConfigPermissions(unittest.TestCase):
              patch.object(restore.sp, 'run', side_effect=fake_sp_run), \
              patch.object(restore.sp, 'check_output', side_effect=output), patch('builtins.print'):
             restore.main()
+            first_cleanup = list(rm_calls)
+            result_path = self.root/'operations/last-restore-test.json'
+            previous_result = result_path.read_bytes()
+            for cleanup_error in ('timeout', 'remove'):
+                with self.subTest(cleanup_error=cleanup_error):
+                    rm_calls.clear()
+                    with self.assertRaisesRegex(RuntimeError, 'could not finish removing'):
+                        restore.main()
+                    self.assertEqual(rm_calls, first_cleanup)
+                    self.assertEqual(result_path.read_bytes(), previous_result)
         check_cmd = next(args for args in run_calls if 'redis-check-rdb' in args)
         server_cmd = next(args for args in run_calls if 'redis-server' in args)
         check_name = check_cmd[check_cmd.index('--name') + 1]
@@ -581,7 +669,7 @@ class RestoredConfigPermissions(unittest.TestCase):
         self.assertIn(check_name, rm_calls)
         self.assertIn(server_name, rm_calls)
         self.assertTrue((self.root/'operations/last-restore-test.json').is_file())
-        self.assertFalse((self.root/'operations/last-restore-test.json.tmp').exists())
+        self.assertFalse(list((self.root/'operations').glob('last-restore-test.json*.tmp')))
 
     def _make_snapshot(self):
         snap = self.root/'backups/scheduled/20261206T214501Z'
@@ -596,6 +684,99 @@ class RestoredConfigPermissions(unittest.TestCase):
         sums = {p.name: restore.sha256_file(p) for p in snap.iterdir() if p.name != 'manifest.json'}
         (self.root/'operations').mkdir(exist_ok=True)
         return snap, counts, sums
+
+    def test_overlapping_restore_checks_publish_without_sharing_a_temp_file(self):
+        snap, counts, sums = self._make_snapshot()
+        (snap.parent/'last-success.json').write_text(json.dumps({'snapshot': str(snap), 'sha256': sums}))
+        result_path = self.root/'operations/last-restore-test.json'
+        real_replace = Path.replace
+        second_run = False
+
+        def replace(path, target):
+            nonlocal second_run
+            if target == result_path and not second_run:
+                second_run = True
+                with patch.object(restore.os, 'getpid', return_value=os.getpid() + 1):
+                    restore.main()
+            return real_replace(path, target)
+
+        def output(args, **kwargs):
+            return json.dumps(counts) if 'mongosh' in args else '7\n'
+
+        with patch.object(restore, 'ROOT', self.root), patch.object(restore, 'DEPLOY_UNIT', self.unit), \
+             patch.object(restore, 'run'), patch.object(restore.sp, 'check_output', side_effect=output), \
+             patch.object(restore.sp, 'run', return_value=types.SimpleNamespace(returncode=0, stdout='PONG\n')), \
+             patch.object(Path, 'replace', replace), patch('builtins.print') as published:
+            restore.main()
+        self.assertEqual(published.call_count, 2)
+        self.assertTrue(json.loads(result_path.read_text())['ok'])
+        self.assertFalse(list(result_path.parent.glob('last-restore-test.json*.tmp')))
+
+    def test_redis_loading_reply_is_retried_before_reading_keys(self):
+        snap, counts, sums = self._make_snapshot()
+        (snap.parent/'last-success.json').write_text(json.dumps({'snapshot': str(snap), 'sha256': sums}))
+        replies = iter(('LOADING Redis is loading the dataset in memory\n', 'PONG\n'))
+        ready = False
+
+        def docker_run(args, **kwargs):
+            nonlocal ready
+            if args[-1] == 'PING':
+                reply = next(replies)
+                ready = reply == 'PONG\n'
+                return types.SimpleNamespace(returncode=0, stdout=reply)
+            return types.SimpleNamespace(returncode=0)
+
+        def output(args, **kwargs):
+            if 'mongosh' in args:
+                return json.dumps(counts)
+            return '7\n' if ready else 'LOADING Redis is loading the dataset in memory\n'
+
+        with patch.object(restore, 'ROOT', self.root), patch.object(restore, 'DEPLOY_UNIT', self.unit), \
+             patch.object(restore, 'run'), patch.object(restore.time, 'sleep'), \
+             patch.object(restore.sp, 'run', side_effect=docker_run), \
+             patch.object(restore.sp, 'check_output', side_effect=output), patch('builtins.print'):
+            restore.main()
+        result = json.loads((self.root/'operations/last-restore-test.json').read_text())
+        self.assertEqual(result['redis_keys'], 7)
+
+    def test_termination_cleans_up_the_restore_containers(self):
+        import signal
+        import subprocess as sp
+        snap, _, sums = self._make_snapshot()
+        (snap.parent/'last-success.json').write_text(json.dumps({'snapshot': str(snap), 'sha256': sums}))
+        bindir = self.root/'bin'
+        bindir.mkdir()
+        ready = self.root/'ready'
+        log = self.root/'docker.log'
+        docker = bindir/'docker'
+        docker.write_text(f'''#!/bin/sh
+case "$1" in
+  run) exit 0 ;;
+  exec) touch "{ready}"; exec sleep 30 ;;
+  rm) echo "$3" >> "{log}" ;;
+esac
+''')
+        docker.chmod(0o755)
+        env = dict(os.environ, LATEX_ROOT=str(self.root), LATEX_DEPLOY_UNIT=str(self.unit),
+                   PATH=str(bindir) + os.pathsep + os.environ['PATH'])
+        script = Path(__file__).with_name('verify-backup.py')
+        with sp.Popen([os.sys.executable, str(script)], env=env, stdout=sp.DEVNULL,
+                      stderr=sp.DEVNULL, start_new_session=True) as proc:
+            try:
+                deadline = time.monotonic() + 5
+                while not ready.exists() and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertTrue(ready.exists())
+                proc.send_signal(signal.SIGTERM)
+                self.assertNotEqual(proc.wait(timeout=5), 0)
+                self.assertTrue(log.is_file(), 'restore exited without removing its containers')
+                self.assertEqual(len(log.read_text().splitlines()), 3)
+                self.assertFalse((self.root/'operations/last-restore-test.json').exists())
+            finally:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
 
     def test_verify_rejects_missing_required_files_traversal_and_empty_snapshot(self):
         snap, counts, sums = self._make_snapshot()
