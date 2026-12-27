@@ -33,6 +33,8 @@ export type Message = {
   open?: boolean
   meta?: {
     type?: string
+    source?: string
+    user_id?: string
   }
   doc?: string
   snapshot?: string | StringFileData

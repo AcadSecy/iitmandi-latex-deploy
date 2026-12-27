@@ -53,8 +53,7 @@ export function applyOpsToSnapshot(backup: OfflineDocBackupRecord): string {
 // All times below are in milliseconds
 const SINGLE_USER_FLUSH_DELAY = 2000
 const MULTI_USER_FLUSH_DELAY = 500
-const INFLIGHT_OP_TIMEOUT = 5000 // Retry sending ops after 5 seconds without an ack
-const WAIT_FOR_CONNECTION_TIMEOUT = 500
+const INFLIGHT_OP_TIMEOUT = 5000 // Catch up after 5 seconds without an ack
 const FATAL_OP_TIMEOUT = intermittentConnectionImprovementsEnabled
   ? // 10 minutes
     600_000
@@ -85,8 +84,9 @@ export class ShareJsDoc extends EventEmitter {
   private queuedMessageTimer: number | null = null
   private queuedMessages: Message[] = []
   private detachEditorWatchdogManager: (() => void) | null = null
-  private _timeoutTimer: number | null = null
-  private cancelInflightRetry: () => void = () => {}
+  private inflightUpdate?: Update
+  private inflightRetryTimer: number | null = null
+  private inflightDeadline?: number
 
   constructor(
     readonly doc_id: string,
@@ -113,7 +113,15 @@ export class ShareJsDoc extends EventEmitter {
 
     this.connection = {
       send: (update: Update) => {
+        const source = this.socket.publicId
+        const submittedIds: string[] = this._doc.inflightSubmittedIds
+        update.dupIfSource = [...new Set([source, ...submittedIds])]
+        if (!submittedIds.includes(source)) {
+          submittedIds.push(source)
+        }
+        this.inflightUpdate = update
         this.startInflightOpTimeout(update)
+        this.trigger('op:submitted')
         if (this.track_changes && this.track_changes_id_seeds) {
           if (update.meta == null) {
             update.meta = {}
@@ -125,7 +133,12 @@ export class ShareJsDoc extends EventEmitter {
           this.doc_id,
           update,
           (error: Error) => {
-            if (error != null) {
+            if (
+              error != null &&
+              this.inflightUpdate === update &&
+              this.connection.state === 'ok' &&
+              this.socket.publicId === source
+            ) {
               this.handleError(error)
             }
           }
@@ -141,7 +154,7 @@ export class ShareJsDoc extends EventEmitter {
     this._doc.setFlushDelay(SINGLE_USER_FLUSH_DELAY)
     this._doc.on('change', (...args: any[]) => {
       const isRemote = args[3]
-      if (!isRemote && !this.pendingOpCreatedAt) {
+      if (!isRemote && this.pendingOpCreatedAt === null) {
         debugConsole.log('set pendingOpCreatedAt', new Date())
         this.pendingOpCreatedAt = performance.now()
       }
@@ -151,8 +164,8 @@ export class ShareJsDoc extends EventEmitter {
       parent: globalEditorWatchdogManager,
     })
     this._doc.on('acknowledge', () => {
+      this.clearInflightTimer()
       this.lastAcked = performance.now() // note time of last ack from server for an op we sent
-      this.inflightOpCreatedAt = null
       debugConsole.log('unset inflightOpCreatedAt')
       this.editorWatchdogManager.onAck() // keep track of last ack globally
       return this.trigger('acknowledge')
@@ -171,6 +184,7 @@ export class ShareJsDoc extends EventEmitter {
       return this.trigger('flipped_pending_to_inflight')
     })
     this._doc.on('saved', () => {
+      this.pendingOpCreatedAt = null
       return this.trigger('saved')
     })
     this._doc.on('error', (e: Error) => {
@@ -212,23 +226,13 @@ export class ShareJsDoc extends EventEmitter {
     this._doc.submitOp(op)
   }
 
-  // The following code puts out of order messages into a queue
-  // so that they can be processed in order.  This is a workaround
-  // for messages being delayed by redis cluster.
-  // FIXME: REMOVE THIS WHEN REDIS PUBSUB IS SENDING MESSAGES IN ORDER
-  private isAheadOfExpectedVersion(message: Message) {
-    return message.v > this._doc.version
-  }
-
   private pushOntoQueue(message: Message) {
     debugConsole.log(`[processUpdate] push onto queue ${message.v}`)
     // set a timer so that we never leave messages in the queue indefinitely
-    if (!this.queuedMessageTimer) {
+    if (this.queuedMessageTimer === null) {
       this.queuedMessageTimer = window.setTimeout(() => {
-        debugConsole.log(`[processUpdate] queue timeout fired for ${message.v}`)
-        // force the message to be processed after the timeout,
-        // it will cause an error if the missing update has not arrived
-        this.processUpdateFromServer(message)
+        this.queuedMessageTimer = null
+        this.trigger('catch-up needed')
       }, INFLIGHT_OP_TIMEOUT)
     }
     this.queuedMessages.push(message)
@@ -246,54 +250,34 @@ export class ShareJsDoc extends EventEmitter {
     }
   }
 
-  private processQueue() {
-    if (this.queuedMessages.length > 0) {
-      const nextAvailableVersion = this.queuedMessages[0].v
-      if (nextAvailableVersion > this._doc.version) {
-        // there are updates we still can't apply yet
-      } else {
-        // there's a version we can accept on the queue, apply it
-        debugConsole.log(
-          `[processUpdate] taken from queue ${nextAvailableVersion}`
-        )
-        const message = this.queuedMessages.shift()
-        if (message) {
-          this.processUpdateFromServerInOrder(message)
-        }
-        // clear the pending timer if the queue has now been cleared
-        if (this.queuedMessages.length === 0 && this.queuedMessageTimer) {
-          debugConsole.log('[processUpdate] queue is empty, cleared timeout')
-          this.clearQueue()
-        }
+  private processQueue(rethrow = false) {
+    while (
+      this.queuedMessages.length > 0 &&
+      this.queuedMessages[0].v <= this._doc.version
+    ) {
+      const message = this.queuedMessages.shift()!
+      if (this.processUpdateFromServer(message, { rethrow }) instanceof Error) {
+        this.clearQueue()
+        return
       }
+    }
+    if (this.queuedMessages.length === 0) {
+      this.clearQueue()
     }
   }
 
-  // FIXME: This is the new method which reorders incoming updates if needed
-  // called from document.ts
-  processUpdateFromServerInOrder(message: Message) {
-    // Is this update ahead of the next expected update?
-    // If so, put it on a queue to be handled later.
-    if (this.isAheadOfExpectedVersion(message)) {
+  processUpdateFromServerInOrder(message: Message, { rethrow = false } = {}) {
+    if (message.v > this._doc.version) {
       this.pushOntoQueue(message)
-      return // defer processing this update for now
+      return
     }
-    const error = this.processUpdateFromServer(message)
-    if (
-      error instanceof Error &&
-      error.message === 'Invalid version from server'
-    ) {
-      // if there was an error, abandon the queued updates ahead of this one
+    if (this.processUpdateFromServer(message, { rethrow }) instanceof Error) {
       this.clearQueue()
       return
     }
-    // Do we have any messages queued up?
-    // find the next message if available
-    this.processQueue()
+    this.processQueue(rethrow)
   }
 
-  // FIXME: This is the original method. Switch back to this when redis
-  // issues are resolved.
   processUpdateFromServer(message: Message, { rethrow = false } = {}) {
     try {
       if (this.type === 'history-ot' && message.op != null) {
@@ -328,6 +312,13 @@ export class ShareJsDoc extends EventEmitter {
       }
       this.handleError(error)
       return error // return the error for queue handling
+    } finally {
+      if (this._doc.inflightOp === null) {
+        this.clearInflightTimer()
+      }
+      if (this._doc.pendingOp === null) {
+        this.pendingOpCreatedAt = null
+      }
     }
 
     if (message.meta?.type === 'external') {
@@ -335,12 +326,25 @@ export class ShareJsDoc extends EventEmitter {
     }
   }
 
-  catchUp(updates: Message[], { rethrow = false } = {}) {
-    return updates.map(update => {
-      update.v = this._doc.version
-      update.doc = this.doc_id
-      return this.processUpdateFromServer(update, { rethrow })
-    })
+  catchUp(
+    updates: Message[],
+    { fromVersion = this.getVersion(), rethrow = false } = {}
+  ) {
+    for (const [index, update] of updates.entries()) {
+      const v = fromVersion + index
+      if (v < this.getVersion()) {
+        continue
+      }
+      const result = this.processUpdateFromServer(
+        { ...update, v, doc: this.doc_id },
+        { rethrow }
+      )
+      if (result instanceof Error) {
+        this.clearQueue()
+        return
+      }
+    }
+    this.processQueue(rethrow)
   }
 
   getSnapshot() {
@@ -360,10 +364,12 @@ export class ShareJsDoc extends EventEmitter {
   }
 
   clearInflightAndPendingOps() {
-    this.clearFatalTimeoutTimer()
-    this.cancelInflightRetry()
+    this.clearInflightTimer()
+    this.clearQueue()
+    this.pendingOpCreatedAt = null
     this._doc.inflightOp = null
     this._doc.inflightCallbacks = []
+    this._doc.inflightSubmittedIds = []
     this._doc.pendingOp = null
     return (this._doc.pendingCallbacks = [])
   }
@@ -387,29 +393,33 @@ export class ShareJsDoc extends EventEmitter {
     this._doc.inflightSubmittedIds = [...backup.inflightSubmittedIds]
   }
 
-  // Push the buffered ops of a recovered doc to the server. A doc rebuilt from
-  // a backup never went through submitOp, so no retry timer was armed: resend a
-  // surviving inflight op explicitly (deduped server-side via
-  // inflightSubmittedIds, and re-arming the timer via connection.send); a lone
-  // pending op just needs a flush.
-  sendRecoveredOps() {
-    if (this._doc.inflightOp?.length === 0) {
-      this._doc.inflightOp = null
-      this._doc.inflightSubmittedIds = []
-    }
-    if (this._doc.inflightOp) {
+  resumeAfterJoin() {
+    this.updateConnectionState('ok')
+    if (this.inflightUpdate) {
+      this.connection.send(this.getRetryUpdate(this.inflightUpdate))
+    } else if (this._doc.inflightOp?.length) {
       this.connection.send({
         doc: this.doc_id,
         op: this._doc.inflightOp,
         v: this._doc.version,
-        dupIfSource: [...this._doc.inflightSubmittedIds],
       })
     } else {
+      // A recovered deletion may have already been made by another editor.
+      if (this._doc.inflightOp) {
+        this._doc.inflightOp = null
+        this._doc.inflightSubmittedIds = []
+        if (this._doc.pendingOp === null) {
+          this._doc.emit('saved')
+        }
+      }
       this.flushPendingOps()
     }
   }
 
-  updateConnectionState(state: ShareJsConnectionState) {
+  updateConnectionState(
+    state: ShareJsConnectionState,
+    { catchingUp = false } = {}
+  ) {
     debugConsole.log(`[updateConnectionState] Setting state to ${state}`)
     if (state === 'disconnected') {
       this.clearQueue()
@@ -419,6 +429,13 @@ export class ShareJsDoc extends EventEmitter {
     this._doc.autoOpen = false
     this._doc._connectionStateChanged(state)
     this.lastAcked = null // reset the last ack time when connection changes
+    if (state === 'disconnected') {
+      this.clearInflightRetryTimer()
+      if (!catchingUp) {
+        this.inflightDeadline = undefined
+      }
+      this.trigger('disconnected')
+    }
   }
 
   hasBufferedOps() {
@@ -489,40 +506,43 @@ export class ShareJsDoc extends EventEmitter {
   }
 
   private startInflightOpTimeout(update: Update) {
-    this.startFatalTimeoutTimer(update)
-    // A retry that is still waiting belongs to an earlier op, or to an earlier
-    // attempt at this one. The server may have saved that op by now, and would
-    // not recognise it: it would save it a second time.
-    this.cancelInflightRetry()
-    let timer: number
-    const retryOp = () => {
-      // Only send the update again if inflightOp is still populated
-      // This can be cleared when hard reloading the document in which
-      // case we don't want to keep trying to send it.
-      debugConsole.log('[inflightOpTimeout] Trying op again')
-      if (this._doc.inflightOp != null) {
-        // We must be joined to a project for applyOtUpdate to work on the real-time
-        // service, so don't send an op if we're not. Connection state is set to 'ok'
-        // when we've joined the project
-        if (this.connection.state !== 'ok') {
-          debugConsole.log(
-            '[inflightOpTimeout] Not connected, retrying in 0.5s'
-          )
-          timer = window.setTimeout(retryOp, WAIT_FOR_CONNECTION_TIMEOUT)
-        } else {
-          debugConsole.log('[inflightOpTimeout] Sending')
-          return this.connection.send(this.getRetryUpdate(update))
-        }
-      }
+    this.clearInflightRetryTimer()
+    if (
+      !intermittentConnectionImprovementsEnabled ||
+      this.type !== 'sharejs-text-ot'
+    ) {
+      this.inflightDeadline ??= performance.now() + FATAL_OP_TIMEOUT
     }
+    // Keep the save deadline across retries. Only check it while waiting for
+    // an acknowledgement, since a pending join may itself recover the edit.
+    const timeToDeadline =
+      (this.inflightDeadline ?? Infinity) - performance.now()
+    this.inflightRetryTimer = window.setTimeout(
+      () => {
+        this.inflightRetryTimer = null
+        if (
+          this.inflightDeadline !== undefined &&
+          performance.now() >= this.inflightDeadline
+        ) {
+          this.trigger('op:timeout', update)
+        } else {
+          this.trigger('catch-up needed')
+        }
+      },
+      Math.min(INFLIGHT_OP_TIMEOUT, Math.max(0, timeToDeadline))
+    )
+  }
 
-    timer = window.setTimeout(retryOp, INFLIGHT_OP_TIMEOUT)
-    const cancel = () => window.clearTimeout(timer)
-    this.cancelInflightRetry = cancel
-    return this._doc.inflightCallbacks.push(() => {
-      this.clearFatalTimeoutTimer()
-      cancel()
-    }) // 30 seconds
+  private clearInflightTimer() {
+    this.inflightUpdate = undefined
+    this.inflightOpCreatedAt = null
+    this.inflightDeadline = undefined
+    this.clearInflightRetryTimer()
+  }
+
+  private clearInflightRetryTimer() {
+    window.clearTimeout(this.inflightRetryTimer ?? undefined)
+    this.inflightRetryTimer = null
   }
 
   private getRetryUpdate(update: Update): Update {
@@ -538,45 +558,7 @@ export class ShareJsDoc extends EventEmitter {
       retryUpdate.v = version
       delete retryUpdate.hash // of the text as it was before those edits
     }
-    // When there is a socket.io disconnect, @_doc.inflightSubmittedIds
-    // is updated with the socket.io client id of the current op in flight
-    // (meta.source of the op).
-    // @connection.id is the client id of the current socket.io session.
-    // So we need both depending on whether the op was submitted before
-    // one or more disconnects, or if it was submitted during the current session.
-    retryUpdate.dupIfSource = [
-      this.connection.id,
-      ...Array.from(this._doc.inflightSubmittedIds as string[]),
-    ]
     return retryUpdate
-  }
-
-  private startFatalTimeoutTimer(update: Update) {
-    if (
-      intermittentConnectionImprovementsEnabled &&
-      this.type === 'sharejs-text-ot'
-    ) {
-      // We're storing ops locally as a backup, so no need to panic if they
-      // don't reach the server this time.
-      return
-    }
-    // If an op doesn't get acked within FATAL_OP_TIMEOUT, something has
-    // gone unrecoverably wrong (the op will have been retried multiple times)
-    if (this._timeoutTimer != null) {
-      return
-    }
-    return (this._timeoutTimer = window.setTimeout(() => {
-      this.clearFatalTimeoutTimer()
-      return this.trigger('op:timeout', update)
-    }, FATAL_OP_TIMEOUT))
-  }
-
-  private clearFatalTimeoutTimer() {
-    if (this._timeoutTimer == null) {
-      return
-    }
-    clearTimeout(this._timeoutTimer)
-    return (this._timeoutTimer = null)
   }
 
   private handleError(error: unknown, meta = {}) {

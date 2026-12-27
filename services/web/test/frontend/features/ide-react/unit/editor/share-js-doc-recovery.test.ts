@@ -151,7 +151,7 @@ describe('ShareJsDoc offline recovery', function () {
     })
   })
 
-  describe('sendRecoveredOps', function () {
+  describe('resumeAfterJoin', function () {
     it('resends a surviving inflight op with dupIfSource', function () {
       const { doc, socket } = makeDoc(5)
       doc.restoreFromOfflineBackup(
@@ -164,7 +164,7 @@ describe('ShareJsDoc offline recovery', function () {
       )
       socket.emit.resetHistory()
 
-      doc.sendRecoveredOps()
+      doc.resumeAfterJoin()
 
       expect(socket.emit).to.have.been.calledOnce
       const [event, docId, update] = socket.emit.getCall(0).args
@@ -172,7 +172,7 @@ describe('ShareJsDoc offline recovery', function () {
       expect(docId).to.equal(DOC_ID)
       expect(update.op).to.deep.equal([{ i: 'X', p: 0 }])
       expect(update.v).to.equal(5)
-      expect(update.dupIfSource).to.deep.equal(['old-client'])
+      expect(update.dupIfSource).to.deep.equal(['client-1', 'old-client'])
     })
 
     it('flushes the pending op when nothing is inflight', function () {
@@ -185,7 +185,7 @@ describe('ShareJsDoc offline recovery', function () {
       )
       socket.emit.resetHistory()
 
-      doc.sendRecoveredOps()
+      doc.resumeAfterJoin()
 
       expect(socket.emit).to.have.been.calledOnce
       const [event, , update] = socket.emit.getCall(0).args
@@ -207,7 +207,7 @@ describe('ShareJsDoc offline recovery', function () {
       )
       socket.emit.resetHistory()
 
-      doc.sendRecoveredOps()
+      doc.resumeAfterJoin()
 
       // The empty inflight op is never sent (the server rejects zero-length
       // ops); the pending op is flushed instead.
@@ -217,7 +217,9 @@ describe('ShareJsDoc offline recovery', function () {
       expect(update.op).to.deep.equal([{ i: 'Y', p: 2 }])
       // The cancelled op's stale dedup ids are cleared so they don't leak onto
       // the flushed pending op.
-      expect(Array.from(doc.getInflightSubmittedIds())).to.deep.equal([])
+      expect(Array.from(doc.getInflightSubmittedIds())).to.deep.equal([
+        'client-1',
+      ])
     })
 
     it('sends nothing when there are no buffered ops', function () {
@@ -225,7 +227,7 @@ describe('ShareJsDoc offline recovery', function () {
       doc.restoreFromOfflineBackup(makeBackup({ snapshot: 'ab' }))
       socket.emit.resetHistory()
 
-      doc.sendRecoveredOps()
+      doc.resumeAfterJoin()
 
       expect(socket.emit).to.not.have.been.called
     })
@@ -246,6 +248,17 @@ describe('ShareJsDoc offline recovery', function () {
       doc.restoreFromOfflineBackup(makeBackup({ snapshot: 'ab' }))
       return doc
     }
+
+    it('skips the part of a reply already applied since the requested version', function () {
+      const { doc } = makeDoc(5)
+      const first = { doc: DOC_ID, v: 5, op: [{ p: 0, i: 'a' }], meta: {} }
+      const second = { doc: DOC_ID, v: 6, op: [{ p: 1, i: 'b' }], meta: {} }
+      doc.processUpdateFromServer(first)
+      doc.catchUp([first, second], { fromVersion: 5 })
+
+      expect(doc.getSnapshot()).to.equal('ab')
+      expect(doc.getVersion()).to.equal(7)
+    })
 
     it('rethrows a replay failure when asked, so recovery can fall back', function () {
       const doc = makeRestoredDoc()
@@ -276,10 +289,10 @@ describe('ShareJsDoc offline recovery', function () {
       expect(socket.emit).to.have.been.calledOnce
       doc.updateConnectionState('disconnected')
 
-      // After 5s offline, retryOp schedules an untracked 500ms poll timer.
+      // Let the old retry deadline pass while offline.
       clock.tick(5000)
 
-      // Reconnect before the 500ms poll fires: server confirms Edit 1 landed.
+      // The join confirms Edit 1 landed.
       ;(socket as any).publicId = 'client-2'
       doc.catchUp([
         { v: 5, op: [{ i: 'X', p: 0 }], meta: { source: 'client-1' } as any },
@@ -296,7 +309,7 @@ describe('ShareJsDoc offline recovery', function () {
         { i: 'Y', p: 3 },
       ])
 
-      // The old offline poll timer fires: it must NOT re-send Edit 1.
+      // No retry of Edit 1 can run after Edit 2 has started.
       clock.tick(1000)
       expect(socket.emit).to.have.been.calledOnce
     })
@@ -345,10 +358,8 @@ describe('ShareJsDoc offline recovery', function () {
         meta: { source: 'other' } as any,
       }))
       doc.catchUp(remoteUpdates)
-      doc.updateConnectionState('ok')
       socket.emit.resetHistory()
-
-      clock.tick(5500)
+      doc.resumeAfterJoin()
       expect(socket.emit).to.have.been.calledOnce
       const [, , retryUpdate] = socket.emit.getCall(0).args
       expect(retryUpdate.v).to.equal(90)
@@ -373,11 +384,10 @@ describe('ShareJsDoc offline recovery', function () {
         { v: 5, op: [{ d: 'ab', p: 0 }], meta: { source: 'other' } as any },
       ])
       expect(doc.getInflightOp()).to.deep.equal([])
-      doc.updateConnectionState('ok')
       socket.emit.resetHistory()
 
       // An empty op would be refused, so it is the original that goes again
-      clock.tick(5500)
+      doc.resumeAfterJoin()
       expect(socket.emit).to.have.been.calledOnce
       const [, , retryUpdate] = socket.emit.getCall(0).args
       expect(retryUpdate.v).to.equal(5)

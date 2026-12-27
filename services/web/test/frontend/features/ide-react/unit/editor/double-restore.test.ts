@@ -44,9 +44,13 @@ class Server {
     return update
   }
 
-  receive(from: Person, { v, op, meta }: any) {
+  receive(from: Person, { v, op, meta, dupIfSource }: any) {
     op = JSON.parse(JSON.stringify(op))
     for (const other of this.updates.slice(v)) {
+      if (dupIfSource?.includes(other.meta.source)) {
+        from.inbox.push({ doc: DOC_ID, v: other.v })
+        return
+      }
       op = serverText.transform(op, other.op, 'left')
     }
     const update = this.apply(op, {
