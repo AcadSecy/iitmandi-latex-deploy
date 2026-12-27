@@ -86,8 +86,8 @@ with sync_playwright() as p:
     owner.goto(f"{BASE}/project/{PID}")
     owner.wait_for_selector(".cm-content", timeout=120000)
     owner.get_by_role("treeitem", name="body.tex").first.click()
-    owner.wait_for_function("t => document.querySelector('.cm-content').innerText.includes(t)",
-                            arg=seed["e1"], timeout=30000)
+    # The page's content policy forbids wait_for_function
+    owner.locator(".cm-content").filter(has_text=seed["e1"]).wait_for(timeout=30000)
     res["editor_open_s"] = round(time.time() - T0, 1)
     text = owner.locator(".cm-content").inner_text()
     check("edit one (in MongoDB at backup time) is in the editor", seed["e1"] in text)
