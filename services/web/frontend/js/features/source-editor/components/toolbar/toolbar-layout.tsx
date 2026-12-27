@@ -105,22 +105,12 @@ function Right({
           Users with trackChangesVisible:true but trackChanges:false see the
           switcher and get an upgrade modal when clicking "Reviewing". */}
       {isToolbarMigration &&
-        canUseWritefull !== false &&
+        canUseWritefull &&
         features.trackChangesVisible && <ReviewModeSwitcher />}
-      {!isToolbarMigration && (
-        <div
-          style={{
-            display: 'flex',
-            visibility: canUseWritefull ? 'visible' : 'hidden',
-          }}
-        >
-          {sourceEditorToolbarEndButtons.map(
-            ({ import: { default: Component }, path }) => (
-              <Component key={path} />
-            )
-          )}
-        </div>
-      )}
+      {canUseWritefull &&
+        sourceEditorToolbarEndButtons.map(
+          ({ import: { default: Component }, path }) => <Component key={path} />
+        )}
       <div
         data-overflow={canSearchInFile ? 'search' : undefined}
         data-overflow-mobile=""

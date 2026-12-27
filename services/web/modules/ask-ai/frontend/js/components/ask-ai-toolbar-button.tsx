@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useContext } from 'react'
 import { PermissionsContext } from '@/features/ide-react/context/permissions-context'
-import OLButton from '@/shared/components/ol/ol-button'
+import MaterialIcon from '@/shared/components/material-icon'
 import OLTooltip from '@/shared/components/ol/ol-tooltip'
 import { useCodeMirrorViewContext } from '@/features/source-editor/components/codemirror-context'
 import { useAskAi } from '../use-ask-ai'
@@ -30,17 +30,24 @@ function AskAiToolbarButton() {
     <>
       <OLTooltip
         id="ask-ai-toolbar-button"
-        description={t('ask_ai_tooltip', { name: settings.name })}
+        description={
+          <>
+            <div>{t('ask_ai')}</div>
+            <div>{t('ask_ai_tooltip', { name: settings.name })}</div>
+          </>
+        }
         overlayProps={{ placement: 'bottom' }}
       >
-        <OLButton
-          variant="ghost"
-          size="sm"
-          leadingIcon="auto_awesome"
+        <button
+          type="button"
+          className="ol-cm-toolbar-button"
+          aria-label={t('ask_ai')}
+          // keeps the selection in the editor
+          onMouseDown={event => event.preventDefault()}
           onClick={askAboutSelection}
         >
-          {t('ask_ai')}
-        </OLButton>
+          <MaterialIcon type="auto_awesome" />
+        </button>
       </OLTooltip>
       {modal}
     </>
