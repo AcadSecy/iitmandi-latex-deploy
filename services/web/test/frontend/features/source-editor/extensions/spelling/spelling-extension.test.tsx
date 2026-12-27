@@ -1,5 +1,6 @@
 import { expect } from 'chai'
 import fetchMock from 'fetch-mock'
+import sinon from 'sinon'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { EditorState, Transaction } from '@codemirror/state'
@@ -273,6 +274,28 @@ describe('Spelling in the source editor', function () {
       [...menu.querySelectorAll<HTMLElement>('.dropdown-item')].map(item =>
         item.textContent?.trim()
       )
+
+    it('opens the menu at the right word when the page is scrolled', async function () {
+      const hunspell = new FakeHunspell(['zzwrong'], { zzwrong: ['wrong'] })
+      createEditor('A zzwrong word.', hunspell)
+      await waitForMarks(['zzwrong'])
+
+      // jsdom cannot lay out text or scroll. Only the viewport point hits the word.
+      const posAtCoords = sinon.stub(view, 'posAtCoords').returns(0)
+      posAtCoords.withArgs(sinon.match({ x: 40, y: 20 })).returns(4)
+      const event = new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 40,
+        clientY: 20,
+      })
+      Object.defineProperty(event, 'pageY', { value: 120 })
+      view.contentDOM.dispatchEvent(event)
+
+      expect(event.defaultPrevented).to.be.true
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'wrong' }))
+      expect(view.state.doc.toString()).to.equal('A wrong word.')
+    })
 
     it('opens from the keyboard and closes with Escape or Tab', async function () {
       const hunspell = new FakeHunspell(['zzwrong'], {

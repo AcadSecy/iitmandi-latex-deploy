@@ -27,6 +27,13 @@ Small scripts that do in a browser what people do in the portal, and say PASS or
 
 `lib.mjs` and `write-requests.mjs` hold what they share. They are not checks.
 
+`everyday.mjs` runs by hand in Chromium with the owner and invited accounts.
+It checks figures, tables, citations, chat, comments, suggestions, project
+tags and actions, writing tools, compile logs and two tabs of the same project.
+Enable chat, track changes, the reference picker and the symbol palette.
+Use the built-in PDF viewer. Enable autocomplete, equation preview and
+English spell check in the editor settings.
+
 Every pull request runs the checks below against the image it builds and keeps their pictures for a week. Firefox logs and pictures go in `firefox/`, and WebKit ones go in `webkit/`. Scripts in one group use separate accounts. Pull requests make a fourth ordinary account so `hindi.mjs` can run alongside `together.mjs`.
 
 | Group | Runs side by side                                           | Engine                     |
@@ -88,6 +95,7 @@ read -rs CHECK_PASSWORD && export CHECK_PASSWORD
 node share.mjs http://localhost:PORT ~/check-results
 node import-share.mjs http://localhost:PORT ~/check-results
 node word.mjs http://localhost:PORT ~/check-results ~/check-files
+CHECK_BROWSER=chromium node everyday.mjs http://localhost:PORT ~/check-results
 ```
 
 The address, the folder for the results and the folder with the files can also be set as `CHECK_BASE`, `CHECK_OUT` and `CHECK_FIXTURES`. Set `CHECK_BROWSER` to `chromium` (the default), `firefox` or `webkit`. `phone.mjs` and `keyboard.mjs` run in Chromium and WebKit, `hindi.mjs` runs in Chromium only, and `desktop.mjs` runs in all three.

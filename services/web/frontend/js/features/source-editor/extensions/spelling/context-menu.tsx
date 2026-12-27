@@ -52,8 +52,8 @@ const handleContextMenuEvent = (event: MouseEvent, view: EditorView) => {
 
   const position = view.posAtCoords(
     {
-      x: event.pageX,
-      y: event.pageY,
+      x: event.clientX,
+      y: event.clientY,
     },
     false
   )

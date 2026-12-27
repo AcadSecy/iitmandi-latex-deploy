@@ -194,6 +194,20 @@ describe('<FigureModal />', function () {
       chooseFileFromComputer()
       cy.get('@insertFigureDialogButton').should('be.enabled')
     })
+
+    it('Keeps the dialog open without inserting a figure when upload fails', function () {
+      cy.intercept('POST', '/project/*/upload?*', {
+        statusCode: 400,
+        body: {},
+      }).as('refusedUpload')
+      chooseFileFromComputer()
+      cy.get('@insertFigureDialogButton').click()
+      cy.wait('@refusedUpload')
+      cy.findByRole('dialog').within(() => {
+        cy.findByText('Upload failed').should('be.visible')
+      })
+      cy.get('.cm-content').should('have.text', '')
+    })
   })
 
   describe('Upload from project files source', function () {

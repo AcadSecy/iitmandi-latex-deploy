@@ -744,6 +744,39 @@ cell 3 & cell 4 \\\\
       ])
     })
 
+    it('Leaves copy and paste alone when focus moves outside the selected table', function () {
+      mountEditor(`
+      \\begin{tabular}{cc}
+        cell 1 & cell 2\\\\
+      \\end{tabular}`)
+      cy.get('.table-generator-cell').first().click()
+      cy.get('.table-generator-cell').first().should('have.class', 'selected')
+      cy.document().then(document => {
+        const input = document.createElement('textarea')
+        cy.stub(
+          document.defaultView!.navigator.clipboard,
+          'writeText'
+        ).resolves()
+        document.body.append(input)
+        try {
+          input.focus()
+          const clipboardData = new DataTransfer()
+          clipboardData.setData('text/plain', 'other text')
+          for (const type of ['copy', 'paste']) {
+            const event = new ClipboardEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              clipboardData,
+            })
+            expect(input.dispatchEvent(event), type).to.equal(true)
+          }
+        } finally {
+          input.remove()
+        }
+      })
+      checkTable([['cell 1', 'cell 2']])
+    })
+
     it('Can navigate cells with keyboard', function () {
       mountEditor(`
       \\begin{tabular}{cc }
