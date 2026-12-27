@@ -44,22 +44,26 @@ export function bufferOnDisk(
     randomUUID() + `-${fileId}`
   )
 
+  let stubPath
   const cleanup = _.once((streamError, res) => {
     return deleteFile(fsPath, function (cleanupError) {
-      if (streamError) {
-        OError.tag(streamError, 'error deleting temporary file', {
-          fsPath,
-          url,
-        })
-      }
-      if (cleanupError) {
-        OError.tag(cleanupError)
-      }
-      if (streamError && cleanupError) {
-        // logging the cleanup error in case only the stream error is sent to the callback
-        logger.error(cleanupError)
-      }
-      return callback(streamError || cleanupError, res)
+      return deleteFile(stubPath, function (stubCleanupError) {
+        if (streamError) {
+          OError.tag(streamError, 'error deleting temporary file', {
+            fsPath,
+            url,
+          })
+        }
+        const firstCleanupError = cleanupError || stubCleanupError
+        if (firstCleanupError) {
+          OError.tag(firstCleanupError)
+        }
+        if (streamError && firstCleanupError) {
+          // logging the cleanup error in case only the stream error is sent to the callback
+          logger.error(firstCleanupError)
+        }
+        return callback(streamError || firstCleanupError, res)
+      })
     })
   })
 
@@ -91,6 +95,9 @@ export function bufferOnDisk(
             fileSize,
           })
           return cleanup(err)
+        }
+        if (newFsPath !== fsPath) {
+          stubPath = newFsPath
         }
         return consumeOutStream(newFsPath, cleanup)
       }

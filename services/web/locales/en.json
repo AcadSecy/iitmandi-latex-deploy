@@ -3795,6 +3795,7 @@
   "upload": "Upload",
   "upload_bib_file": "Upload .bib file",
   "upload_blocked_by_network_filter": "The network’s security filter refused this upload before it reached __appName__. You are still logged in. The filter sometimes refuses ordinary images, PDFs and fonts; saving or compressing the file again, for example in another format, usually avoids this.",
+  "upload_disk_full": "There isn’t enough space on the server to save this upload. Please try again later or tell an administrator.",
   "upload_failed": "Upload failed",
   "upload_file": "Upload file",
   "upload_from_computer": "Upload from computer",

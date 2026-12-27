@@ -129,6 +129,9 @@ export default function ErrorMessage({
           </DangerMessage>
         )
 
+      case 'upload_disk_full':
+        return <DangerMessage>{t('upload_disk_full')}</DangerMessage>
+
       case 'linked-project-compile-error':
         return (
           <DangerMessage>

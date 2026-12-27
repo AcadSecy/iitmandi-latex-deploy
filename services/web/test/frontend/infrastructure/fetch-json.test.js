@@ -294,11 +294,17 @@ describe('fetchJSON', function () {
       ['shell command nested in an array', { items: ['safe', 'grep foo bar'] }],
       ['adjacent parentheses )( in a value', { name: 'Report (v1)(final)' }],
       ['adjacent parentheses ) ( in a value', { name: 'Report (v1) (final)' }],
-      ['copied project name X (Copy) (Copy)', { projectName: 'X (Copy) (Copy)' }],
+      [
+        'copied project name X (Copy) (Copy)',
+        { projectName: 'X (Copy) (Copy)' },
+      ],
       ['comment (1) (2)', { content: '(1) (2)' }],
       ['parentheses separated by newline', { content: 'a)\n(b' }],
       ['parentheses separated by tab', { content: 'a)\t(b' }],
-      ['parentheses separated by non-breaking space', { content: 'a)\u00a0(b' }],
+      [
+        'parentheses separated by non-breaking space',
+        { content: 'a)\u00a0(b' },
+      ],
       ['adjacent parentheses in an object key', { 'a) (b': 'value' }],
     ]) {
       it(`base64-encodes bodies containing ${label}`, async function () {
@@ -459,6 +465,50 @@ describe('fetchJSON', function () {
       expect(getUserFacingMessage(error)).to.equal(
         'Your session may have ended. Load the page again and sign in. If this keeps happening, check that your browser allows cookies for this site.'
       )
+    })
+
+    it('returns useful messages for 503, 504, and 507 responses', function () {
+      expect(
+        getUserFacingMessage(
+          new FetchError('', 'http://example.com', {}, { status: 503 })
+        )
+      ).to.equal(
+        'The server is temporarily unavailable. Please try again shortly.'
+      )
+      const timeoutError = new FetchError(
+        '',
+        'http://example.com',
+        {},
+        { status: 504 }
+      )
+      expect(timeoutError.message).to.equal('Gateway Timeout')
+      expect(getUserFacingMessage(timeoutError)).to.equal(
+        'The server took too long to respond. Please try again.'
+      )
+      const fullError = new FetchError(
+        '',
+        'http://example.com',
+        {},
+        { status: 507 }
+      )
+      expect(fullError.message).to.equal('Insufficient Storage')
+      expect(getUserFacingMessage(fullError)).to.equal(
+        'There is not enough space on the server to save this request. Please try again later or tell an administrator.'
+      )
+      expect(
+        getUserFacingMessage(
+          new FetchError(
+            '',
+            'http://example.com',
+            {},
+            { status: 507 },
+            { message: 'सर्वर भर गया है' }
+          )
+        )
+      ).to.equal('सर्वर भर गया है')
+      expect(
+        getUserFacingMessage(new FetchError('', 'http://example.com'))
+      ).to.equal('Something went wrong. Please try again.')
     })
 
     it('returns `message` for Error instances different than FetchError', function () {

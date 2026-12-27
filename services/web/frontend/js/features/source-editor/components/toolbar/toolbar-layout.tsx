@@ -72,6 +72,7 @@ function Left({ children, canEdit, showActions }: ToolbarLayoutLeftProps) {
         )}
       {canEdit && (
         <div
+          role="group"
           className="ol-editor-toolbar-button-group"
           data-overflow="group-undo-redo"
           data-overflow-mobile=""

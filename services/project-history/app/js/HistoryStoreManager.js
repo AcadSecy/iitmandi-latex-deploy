@@ -323,7 +323,7 @@ function _checkBlobExists(historyId, hash, callback) {
     })
 }
 
-function _rewriteFilestoreUrl(url, projectId, callback) {
+function _rewriteFilestoreUrl(url, projectId) {
   if (!url) {
     return { fileId: null, filestoreURL: null }
   }
@@ -335,10 +335,10 @@ function _rewriteFilestoreUrl(url, projectId, callback) {
     fileStorePath
   )
   if (urlMatch == null) {
-    return callback(new OError('invalid file for blob creation'))
+    throw new OError('invalid file for blob creation')
   }
   if (urlMatch[1] !== projectId) {
-    return callback(new OError('invalid project for blob creation'))
+    throw new OError('invalid project for blob creation')
   }
 
   const fileId = urlMatch[2]
@@ -390,11 +390,13 @@ export function createBlobForUpdate(projectId, historyId, update, callback) {
     update.file != null &&
     (update.url != null || update.createdBlob)
   ) {
-    const { fileId, filestoreURL } = _rewriteFilestoreUrl(
-      update.url,
-      projectId,
-      callback
-    )
+    let rewritten
+    try {
+      rewritten = _rewriteFilestoreUrl(update.url, projectId)
+    } catch (err) {
+      return callback(err)
+    }
+    const { fileId, filestoreURL } = rewritten
     _checkBlobExists(historyId, update.hash, (err, blobExists) => {
       if (err) {
         return callback(

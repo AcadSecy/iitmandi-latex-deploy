@@ -383,9 +383,9 @@ a.btn:visited {
 
 .copy-button.copy-button-ghost {
   @include ol-button-variant(
-    $color: var(--content-primary),
+    $color: var(--content-primary-themed),
     $background: transparent,
-    $hover-background: var(--bg-light-tertiary)
+    $hover-background: var(--bg-tertiary-themed)
   );
 
   .button-content {

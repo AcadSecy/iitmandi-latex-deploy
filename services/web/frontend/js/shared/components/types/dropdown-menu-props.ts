@@ -42,6 +42,7 @@ export type OLDropdownItemProps = PropsWithChildren<
     onClick?: React.MouseEventHandler
     onMouseEnter?: React.MouseEventHandler
     trailingIcon?: string | React.ReactNode
+    unfilled?: boolean
     variant?: 'default' | 'danger'
     className?: string
     role?: string
@@ -94,4 +95,5 @@ export type OLDropdownDividerProps = PropsWithChildren<{
 export type OLDropdownHeaderProps = PropsWithChildren<{
   as?: ElementType
   className?: string
+  role?: AriaRole
 }>

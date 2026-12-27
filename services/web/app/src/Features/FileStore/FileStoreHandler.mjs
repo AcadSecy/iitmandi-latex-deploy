@@ -54,7 +54,7 @@ const FileStoreHandler = {
     fs.lstat(fsPath, function (err, stat) {
       if (err) {
         logger.warn({ err, projectId, fileArgs, fsPath }, 'error stating file')
-        callback(err)
+        return callback(err)
       }
       if (!stat) {
         logger.warn(

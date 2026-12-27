@@ -22,6 +22,41 @@ const {
 const rclient = RedisWrapper.createClient(settings.redis.documentupdater)
 const Keys = settings.redis.documentupdater.key_schema
 
+// The document-updater is away for about two seconds when it starts again. A
+// browser that reconnects in that time must not be told that its document
+// cannot be opened: it would stop, and what is typed after that is lost.
+const MAX_WAIT_FOR_DOCUMENT_UPDATER_MS = 10_000
+const RETRY_DOCUMENT_UPDATER_MS = 250
+
+/**
+ * Whether nobody answered at all, as while the document-updater starts again
+ */
+function isUnreachable(err) {
+  for (let e = err; e; e = e.cause) {
+    if (e.code === 'ECONNREFUSED' || e.code === 'ECONNRESET') return true
+  }
+  return false
+}
+
+/**
+ * Read from the document-updater, and wait for it when it is starting again.
+ * Only for requests that change nothing: a request may be sent twice.
+ */
+async function fetchJsonWhenReachable(url) {
+  const giveUpAt = Date.now() + MAX_WAIT_FOR_DOCUMENT_UPDATER_MS
+  while (true) {
+    try {
+      return await fetchJson(url)
+    } catch (err) {
+      if (!isUnreachable(err) || Date.now() >= giveUpAt) throw err
+      metrics.inc('document-updater-unreachable')
+      await new Promise(resolve =>
+        setTimeout(resolve, RETRY_DOCUMENT_UPDATER_MS)
+      )
+    }
+  }
+}
+
 /**
  * Fetch a doc's lines, version, ranges and recent ops from the
  * document-updater.
@@ -39,7 +74,7 @@ async function getDocument(projectId, docId, fromVersion) {
     'getting doc from document updater'
   )
   try {
-    const body = await fetchJson(url)
+    const body = await fetchJsonWhenReachable(url)
     timer.done()
     logger.debug({ projectId, docId }, 'got doc from document document updater')
     return {

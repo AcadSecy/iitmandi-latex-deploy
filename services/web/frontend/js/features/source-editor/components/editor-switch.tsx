@@ -39,10 +39,7 @@ function EditorSwitch() {
   )
 
   return (
-    <div
-      className="editor-toggle-switch"
-      aria-label={t('toolbar_code_visual_editor_switch')}
-    >
+    <div className="editor-toggle-switch">
       <form>
         <fieldset className="toggle-switch">
           <legend className="visually-hidden">Editor mode.</legend>

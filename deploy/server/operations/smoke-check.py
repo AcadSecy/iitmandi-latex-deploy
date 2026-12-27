@@ -29,6 +29,19 @@ editor 4, release 8, support 16, compile 32. 0 means every row that ran
 passed; skipped rows do not count. 64 is a usage error, 70 an error in this
 script itself.
 
+  python3 smoke-check.py --timed --public https://latex.iitmandi.ac.in
+
+With --timed, it checks that fewer than 3 people have a project open (unless
+--force is passed), signs in with SMOKE_EMAIL and SMOKE_PASSWORD (or prompts
+without echoing on a terminal), opens the project list, makes a temporary
+example project, compiles it, waits for the PDF, reads its history, deletes
+the project and signs out. It prints each step's seconds, limit and reason,
+then one line PASS or FAIL. Cleanup also runs if it is stopped in the middle,
+and the password is never printed or recorded. Exit code is 0 for PASS, 1 for
+FAIL, 2 when refused because 3 or more people are online (or cannot be
+counted), 128 + signal when interrupted, 64 for a usage error, 70 for a
+script error.
+
 The record goes to smoke-<UTC time>.json and .md in --out, and the markdown is
 printed. Nothing on the server changes, except that a test-account session
 makes an edit and undoes it in that account's "Smoke check" project and
@@ -40,6 +53,7 @@ are never written to the record. Standard library only.
 import argparse
 import base64
 import datetime as dt
+import getpass
 import hashlib
 import http.client
 import http.cookiejar
@@ -47,19 +61,37 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
+import signal
 import socket
 import ssl
 import struct
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 LAYERS = {'origin': 1, 'public': 2, 'editor': 4, 'compile': 32, 'release': 8, 'support': 16}
+EXIT_BUSY = 2
 EXIT_USAGE = 64
 EXIT_SOFTWARE = 70
+TIMED_MAX_ONLINE = 3
+TIMED_CLEANUP_TIMEOUT = 20
+TIMED_LIMITS = {
+    'sign in': (10.0, 'password check and session creation, with margin after a restart'),
+    'project list': (10.0, 'project list page and JSON API read from MongoDB on a quiet server'),
+    'make project': (15.0, 'creates the example project in MongoDB, docstore and project history'),
+    'compile': (60.0, 'matches the 60 s compile slot turn in monitor.py and covers a cold compiler'),
+    'wait for PDF': (15.0, 'downloads the compiled example PDF (about 200 KB) through the proxy'),
+    'history': (10.0, 'reads updates from the project-history service'),
+    'delete project': (20.0, 'flushes updates and removes the project from the active list'),
+}
+TIMED_STEPS = tuple(TIMED_LIMITS)
+TIMED_DEFAULT_CONTAINER = 'iitmandi-latex'
 OWNERS = {
     'origin': 'platform operators (app host)',
     'public': 'Institute network (proxy, DNS, certificate)',
@@ -806,6 +838,444 @@ def check_release(container=None, state=None, facts=None, expect_commit=None, ex
     return 'pass', evidence, data
 
 
+# --- timed post-update check -------------------------------------------------
+
+class TimedInterrupt(BaseException):
+    def __init__(self, signum):
+        self.signum = signum
+
+
+def redact_secret(text, secret):
+    text = str(text)
+    return text.replace(secret, '[redacted]') if secret else text
+
+
+def count_people_online(container):
+    """Count distinct people with a project open in the app container.
+
+    Returns 0 only when the container is running and the real-time service is
+    not listening (curl exit 7). Raises RuntimeError otherwise.
+    """
+    def run_cmd(cmd, label):
+        try:
+            return subprocess.run(cmd, capture_output=True, text=True,
+                                  encoding='utf-8', errors='replace', timeout=15)
+        except (OSError, subprocess.SubprocessError) as e:
+            raise RuntimeError(f'{label} failed: {e}') from None
+
+    inspect = run_cmd(('docker', 'inspect', '-f', '{{.State.Running}}', container), 'docker inspect')
+    if inspect.returncode:
+        raise RuntimeError((inspect.stderr or '').strip()[-200:]
+                           or f'docker inspect exit status {inspect.returncode}')
+    if inspect.stdout.strip() != 'true':
+        raise RuntimeError(f'container {container} is not running')
+    proc = run_cmd(('docker', 'exec', container, 'curl', '-sS', '--fail', '--max-time', '10',
+                    'http://127.0.0.1:3026/clients'), 'reading connected clients')
+    if proc.returncode == 7:
+        return 0
+    if proc.returncode:
+        raise RuntimeError((proc.stderr or '').strip()[-200:] or f'curl exit status {proc.returncode}')
+    try:
+        clients = json.loads(proc.stdout)
+    except ValueError as e:
+        raise RuntimeError(f'invalid JSON from /clients: {e}') from None
+    if not isinstance(clients, list):
+        raise RuntimeError('/clients did not return a list')
+    people = set()
+    for c in clients:
+        if not isinstance(c, dict):
+            raise RuntimeError('unexpected /clients entry')
+        if not c.get('project_id'):
+            continue
+        uid = c.get('user_id')
+        anon = uid in (None, 'anonymous-user')
+        key = c.get('client_id') if anon else uid
+        if not isinstance(key, str) or not key:
+            raise RuntimeError('invalid /clients entry')
+        people.add(('anon' if anon else 'user', key))
+    return len(people)
+
+
+def _json_object(r, label):
+    if r.status != 200:
+        raise SessionFailure(f'{label}: {r.describe()}')
+    try:
+        data = r.json()
+    except ValueError:
+        raise SessionFailure(f'{label}: HTTP 200 but not JSON') from None
+    if not isinstance(data, dict):
+        raise SessionFailure(f'{label}: HTTP 200 but not an object')
+    return data
+
+
+def _list_projects(client, base, timeout):
+    data = _json_object(client.request('GET', base + '/user/projects',
+                                       headers={'Accept': 'application/json'}, timeout=timeout),
+                        'project list API')
+    projects = data.get('projects')
+    if not isinstance(projects, list):
+        raise SessionFailure('project list API: missing projects list')
+    return projects
+
+
+def _delete_project_request(client, base, project_id, csrf, deadline):
+    r = client.request('DELETE', f'{base}/project/{project_id}',
+                       headers={'Accept': 'application/json', 'X-Csrf-Token': csrf},
+                       timeout=max(1.0, deadline - time.monotonic()))
+    if r.status in (403, 405):
+        r = post_json(client, f'{base}/project/{project_id}?_method=DELETE', {}, csrf,
+                      timeout=max(1.0, deadline - time.monotonic()))
+    return r
+
+
+def _timed_url_for_record(public):
+    parts = urllib.parse.urlsplit(public)
+    host = parts.hostname or ''
+    netloc = f'[{host}]' if ':' in host else host
+    if parts.port:
+        netloc += f':{parts.port}'
+    return urllib.parse.urlunsplit((parts.scheme, netloc, parts.path.rstrip('/'), '', ''))
+
+
+def format_timed(result):
+    online = result.get('people_online')
+    who = ('online count unavailable' if online is None
+           else '1 person online' if online == 1 else f'{online} people online')
+    if result.get('forced'):
+        who += ', --force'
+    lines = [f'Timed check: {result["public"]} ({who})']
+    width = max(len(name) for name in TIMED_STEPS)
+    for row in result['steps']:
+        secs = '-' if row['seconds'] is None else f'{row["seconds"]:.2f} s'
+        detail = f'  [{row["detail"]}]' if row.get('detail') else ''
+        lines.append(f'{row["status"].upper():<4}  {row["step"]:<{width}}  {secs:>7}  '
+                     f'(limit {row["limit_seconds"]:g} s: {row["reason"]}){detail}')
+    if result.get('cleanup_note'):
+        lines.append(f'Cleanup: {result["cleanup_note"]}')
+    lines.extend([f'Total: {result["total_seconds"]:.2f} s', 'PASS' if result['passed'] else 'FAIL'])
+    return '\n'.join(lines) + '\n'
+
+
+def timed_check(args, client=None, environ=os.environ, online_counter=None):
+    email = environ.get('SMOKE_EMAIL') or ''
+    password = environ.get('SMOKE_PASSWORD') or ''
+    clean = lambda text: redact_secret(text, password)
+    public = args.public.rstrip('/')
+    container = args.container or TIMED_DEFAULT_CONTAINER
+    forced = bool(args.force)
+    warnings, busy_reason, people_online = [], None, None
+    try:
+        people_online = (online_counter or count_people_online)(container)
+    except Exception as e:
+        reason = ' '.join(clean(e).split())[-200:] or type(e).__name__
+        busy_reason = f'could not count the people online ({reason})'
+    else:
+        if people_online >= TIMED_MAX_ONLINE:
+            busy_reason = f'{people_online} people have a project open (limit: fewer than {TIMED_MAX_ONLINE})'
+    if busy_reason:
+        if not forced:
+            return {'refused': True, 'exit_code': EXIT_BUSY,
+                    'reason': f'refused: {busy_reason}; pass --force to run anyway'}
+        warnings.append(f'warning: {busy_reason}; continuing because --force was set')
+
+    client = client or Http(args.timeout)
+    started, started_epoch, total_started = now(), time.time(), time.monotonic()
+    project_name = f'Timed check {iso(started)} {secrets.token_hex(3)}'
+    rows = []
+    signed_in = create_attempted = deleted = compile_ok = False
+    cleanup_ok = True
+    csrf = project_id = pdf_url = interrupted = current_step = current_started = None
+    cleanup_note = ''
+
+    def left(deadline):
+        return max(1.0, deadline - time.monotonic())
+
+    def add_row(name, status, seconds, detail=''):
+        limit, reason = TIMED_LIMITS[name]
+        rows.append({'step': name, 'status': status,
+                     'seconds': None if seconds is None else round(seconds, 2),
+                     'limit_seconds': limit, 'reason': reason,
+                     'detail': clean(detail) if detail else ''})
+
+    def skip_step(name, reason):
+        add_row(name, 'skip', None, reason)
+
+    def run_step(name, fn):
+        nonlocal current_step, current_started
+        limit = TIMED_LIMITS[name][0]
+        # Set start time before step name so a signal never leaves current_started None.
+        current_started = time.monotonic()
+        current_step = name
+        try:
+            detail = fn(current_started + limit) or ''
+        except Exception as e:
+            msg = str(e) if isinstance(e, SessionFailure) else f'{type(e).__name__}: {e}'
+            add_row(name, 'fail', time.monotonic() - current_started, msg)
+            current_step = None
+            current_started = None
+            return False
+        taken = time.monotonic() - current_started
+        current_step = None
+        current_started = None
+        if taken > limit:
+            extra = f'too slow: {taken:.2f} s > {limit:g} s limit'
+            add_row(name, 'fail', taken, f'{extra}; {detail}' if detail else extra)
+            return False
+        add_row(name, 'pass', taken, detail)
+        return True
+
+    def step_sign_in(deadline):
+        nonlocal signed_in, csrf
+        r = client.request('GET', public + '/login?local=1', timeout=left(deadline))
+        match = CSRF.search(r.text) if r.status == 200 else None
+        if not match:
+            raise SessionFailure(f'login page: {r.describe()}')
+        login_csrf = match.group(1)
+        data = _json_object(
+            post_json(client, public + '/login', {'email': email, 'password': password},
+                      login_csrf, timeout=left(deadline)),
+            'sign-in refused')
+        redir = data.get('redir')
+        path = urllib.parse.urlsplit(redir).path if isinstance(redir, str) and redir else ''
+        if not path.strip() or path in ('/login', '/account-suspended', '/user/reconfirm'):
+            raise SessionFailure(f'sign-in refused: redirected to {path}' if path.strip()
+                                 else 'sign-in refused: HTTP 200 without redirect')
+        signed_in, csrf = True, login_csrf
+
+    def step_project_list(deadline):
+        nonlocal csrf
+        r = client.request('GET', public + '/project', timeout=left(deadline))
+        match = CSRF.search(r.text) if r.status == 200 else None
+        if not match:
+            raise SessionFailure(f'project list page: {r.describe()}')
+        csrf = match.group(1)
+        _list_projects(client, public, left(deadline))
+
+    def step_make_project(deadline):
+        nonlocal create_attempted, project_id
+        create_attempted = True
+        data = _json_object(
+            post_json(client, public + '/project/new',
+                      {'projectName': project_name, 'template': 'example'}, csrf, timeout=left(deadline)),
+            'create project')
+        pid = str(data.get('project_id') or '')
+        if not OBJECT_ID.fullmatch(pid):
+            raise SessionFailure('create project: missing valid project_id')
+        project_id = pid
+
+    def step_compile(deadline):
+        nonlocal pdf_url, compile_ok
+        while True:
+            result = _json_object(
+                post_json(client, f'{public}/project/{project_id}/compile?auto_compile=false',
+                          {'check': 'silent', 'draft': False,
+                           'incrementalCompilesEnabled': True, 'stopOnFirstError': False},
+                          csrf, timeout=left(deadline)),
+                'compile request')
+            if result.get('status') != 'too-recently-compiled':
+                break
+            gap = deadline - time.monotonic()
+            if gap <= 0.2:
+                raise SessionFailure('compile answered "too-recently-compiled" until the limit')
+            time.sleep(min(1.0, gap))
+        raw_outputs = [] if result.get('outputFiles') is None else result['outputFiles']
+        if not isinstance(raw_outputs, list):
+            raise SessionFailure('compile request: outputFiles is not a list')
+        outputs = {f.get('path'): f for f in raw_outputs if isinstance(f, dict)}
+        if result.get('status') != 'success' or 'output.pdf' not in outputs:
+            raise SessionFailure(f'compile answered "{result.get("status")}"'
+                                 + ('' if 'output.pdf' in outputs else ', no PDF'))
+        raw_url = outputs['output.pdf'].get('url')
+        if not isinstance(raw_url, str) or not raw_url or raw_url.startswith('//'):
+            raise SessionFailure('compile returned an invalid PDF URL')
+        domain = result.get('pdfDownloadDomain')
+        if raw_url.startswith('/'):
+            if domain is not None and not isinstance(domain, str):
+                raise SessionFailure('compile returned an invalid pdfDownloadDomain')
+            url = (domain or public).rstrip('/') + raw_url
+        else:
+            url = raw_url
+        parts = urllib.parse.urlsplit(url)
+        if parts.scheme not in ('http', 'https') or not parts.netloc:
+            raise SessionFailure('compile returned an invalid PDF URL')
+        pdf_url, compile_ok = url, True
+
+    def step_wait_for_pdf(deadline):
+        while True:
+            r = client.request('GET', pdf_url, timeout=left(deadline))
+            if r.status not in (202, 404, 503) or deadline - time.monotonic() <= 0.5:
+                break
+            time.sleep(0.5)
+        if r.status != 200:
+            raise SessionFailure(f'PDF download: {r.describe()}')
+        if not r.body.startswith(b'%PDF'):
+            raise SessionFailure('PDF download answered HTTP 200, not a PDF')
+        return f'{max(1, len(r.body) // 1024)} KB'
+
+    def step_history(deadline):
+        data = _json_object(
+            client.request('GET', f'{public}/project/{project_id}/updates?min_count=10',
+                           headers={'Accept': 'application/json'}, timeout=left(deadline)),
+            'history')
+        updates = data.get('updates')
+        if not isinstance(updates, list):
+            raise SessionFailure('history: missing updates list')
+        return f'{len(updates)} update(s)'
+
+    def step_delete_project(deadline):
+        nonlocal deleted, cleanup_ok
+        r = _delete_project_request(client, public, project_id, csrf, deadline)
+        if r.status not in (200, 204):
+            cleanup_ok = False
+            raise SessionFailure(f'delete project: {r.describe()}')
+        deleted = True
+        try:
+            projects = _list_projects(client, public, left(deadline))
+        except SessionFailure as e:
+            cleanup_ok = False
+            raise SessionFailure(f'deleted ({r.describe()}), but could not verify removal: {e}') from None
+        if any(isinstance(p, dict) and p.get('_id') == project_id for p in projects):
+            cleanup_ok = False
+            raise SessionFailure('project is still in the project list after delete')
+
+    on_main = threading.current_thread() is threading.main_thread()
+    old_handlers = {}
+    if on_main:
+        def _handle_signal(signum, frame):
+            raise TimedInterrupt(signum)
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            old_handlers[sig] = signal.signal(sig, _handle_signal)
+
+    try:
+        for name, fn in (('sign in', step_sign_in), ('project list', step_project_list),
+                         ('make project', step_make_project)):
+            if not run_step(name, fn):
+                for later in TIMED_STEPS[len(rows):]:
+                    skip_step(later, f'not run: {name} failed')
+                break
+        else:
+            run_step('compile', step_compile)
+            if compile_ok:
+                run_step('wait for PDF', step_wait_for_pdf)
+            else:
+                skip_step('wait for PDF', 'not run: compile did not make a PDF')
+            run_step('history', step_history)
+            run_step('delete project', step_delete_project)
+    except (TimedInterrupt, KeyboardInterrupt) as exc:
+        interrupted = exc.signum if isinstance(exc, TimedInterrupt) else signal.SIGINT
+        if current_step is not None:
+            add_row(current_step, 'fail', time.monotonic() - current_started,
+                    f'interrupted by signal {interrupted}')
+            current_step = None
+            current_started = None
+        ran = {r['step'] for r in rows}
+        for name in TIMED_STEPS:
+            if name not in ran:
+                skip_step(name, f'not run: interrupted by signal {interrupted}')
+    finally:
+        if on_main:
+            for sig in old_handlers:
+                signal.signal(sig, signal.SIG_IGN)
+        try:
+            if create_attempted and not deleted:
+                cleanup_deadline = time.monotonic() + TIMED_CLEANUP_TIMEOUT
+                if project_id is None:
+                    try:
+                        projects = _list_projects(client, public, left(cleanup_deadline))
+                    except Exception as e:
+                        cleanup_ok = False
+                        cleanup_note = clean(f'could not check whether project "{project_name}" was created: {e}')
+                    else:
+                        project_id = next(
+                            (str(p['_id']) for p in projects
+                             if isinstance(p, dict) and p.get('name') == project_name
+                             and p.get('accessLevel') == 'owner'
+                             and OBJECT_ID.fullmatch(str(p.get('_id') or ''))),
+                            None)
+                if project_id is not None:
+                    try:
+                        r = _delete_project_request(client, public, project_id, csrf, cleanup_deadline)
+                    except Exception as e:
+                        cleanup_ok = False
+                        cleanup_note = clean(f'failed to delete project {project_id} ({project_name}): '
+                                             f'{type(e).__name__}: {e}')
+                    else:
+                        if r.status in (200, 204, 404):
+                            deleted = cleanup_ok = True
+                            cleanup_note = (f'deleted leftover project {project_id}' if r.status != 404
+                                            else f'leftover project {project_id} was already gone')
+                        else:
+                            cleanup_ok = False
+                            cleanup_note = clean(f'failed to delete project {project_id} ({project_name}): {r.describe()}')
+            if signed_in:
+                try:
+                    client.request('POST', public + '/logout', json.dumps({'_csrf': csrf}).encode(),
+                                   {'Content-Type': 'application/json', 'X-Csrf-Token': csrf},
+                                   timeout=min(10.0, TIMED_CLEANUP_TIMEOUT))
+                except Exception:
+                    pass
+        finally:
+            if on_main:
+                for sig, handler in old_handlers.items():
+                    signal.signal(sig, handler)
+
+    by_step = {r['step']: r['status'] for r in rows}
+    passed = (interrupted is None and cleanup_ok
+              and all(by_step.get(name) == 'pass' for name in TIMED_STEPS))
+    exit_code = 128 + interrupted if interrupted is not None else (0 if passed else 1)
+    return {
+        'record': 'IIT Mandi LaTeX timed check', 'format': 1,
+        'started_at': iso(started), 'finished_at': iso(now()), 'at': started_epoch,
+        'host': socket.gethostname(), 'public': _timed_url_for_record(public),
+        'passed': passed, 'total_seconds': round(time.monotonic() - total_started, 2),
+        'people_online': people_online, 'forced': forced, 'interrupted': interrupted is not None,
+        'cleanup_ok': cleanup_ok, 'cleanup_note': cleanup_note, 'warnings': warnings,
+        'steps': rows, 'exit_code': exit_code,
+    }
+
+
+def _write_atomic_json(path, value):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f'.{path.name}-', dir=path.parent)
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+            json.dump(value, handle, indent=2)
+            handle.write('\n')
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def default_timed_record_path(environ=os.environ):
+    ops = Path(environ.get('LATEX_ROOT') or '/srv/iitmandi-latex') / 'operations'
+    return ops / 'last-timed-check.json' if ops.is_dir() else None
+
+
+def write_timed(result, out=None, record_path=None, environ=os.environ):
+    written = []
+    if out:
+        out = Path(out)
+        out.mkdir(parents=True, exist_ok=True)
+        first = stem = 'timed-' + result['started_at'].replace('-', '').replace(':', '')
+        n = 1
+        while (out / (stem + '.json')).exists():
+            n += 1
+            stem = f'{first}-{n}'
+        path = out / (stem + '.json')
+        _write_atomic_json(path, result)
+        written.append(path)
+    target = Path(record_path) if record_path else default_timed_record_path(environ)
+    if target is not None:
+        _write_atomic_json(target, result)
+        written.append(target)
+    return written
+
+
 # --- record ------------------------------------------------------------------
 
 class Record:
@@ -969,6 +1439,13 @@ def parse(argv):
                         help='who answers for a layer, e.g. public="DCS network team"')
     parser.add_argument('--out', help='directory for the JSON and markdown record')
     parser.add_argument('--timeout', type=float, default=20, help='seconds per request (default %(default)s)')
+    parser.add_argument('--timed', action='store_true',
+                        help='run the timed post-update check and delete the project it creates')
+    parser.add_argument('--force', action='store_true',
+                        help='with --timed, run even when 3 or more people are online or the count cannot be read')
+    parser.add_argument('--timed-record', metavar='PATH',
+                        help='with --timed, write the latest result JSON here '
+                             '(default: $LATEX_ROOT/operations/last-timed-check.json when it exists)')
     args = parser.parse_args(argv)
     for item in args.owner or []:
         if item.partition('=')[0] not in LAYERS or not item.partition('=')[2]:
@@ -977,23 +1454,68 @@ def parse(argv):
         value = getattr(args, name)
         if value and urllib.parse.urlsplit(value).scheme not in ('http', 'https'):
             parser.error(f'--{name} must be an http or https address')
+    if args.container is not None and (not args.container.strip() or args.container.startswith('-')):
+        parser.error('--container must be a non-empty name not starting with "-"')
     if args.expect_commit and not re.fullmatch(r'[0-9a-f]{7,40}', args.expect_commit):
         parser.error('--expect-commit takes a hexadecimal commit')
-    if bool(os.environ.get('SMOKE_EMAIL')) != bool(os.environ.get('SMOKE_PASSWORD')):
-        parser.error('set both SMOKE_EMAIL and SMOKE_PASSWORD for a test-account session, or neither')
+    if args.timed:
+        if args.no_compile or args.project_id:
+            parser.error('--timed always creates, compiles and deletes its own project')
+        if args.owner or args.no_edit or args.origin or args.state or args.expect_commit or args.expect_digest:
+            parser.error('--timed does not use --owner, --no-edit, --origin, --state, --expect-commit or --expect-digest')
+        if not (os.environ.get('SMOKE_EMAIL') or '').strip():
+            parser.error('set SMOKE_EMAIL for --timed')
+        if not os.environ.get('SMOKE_PASSWORD') and not sys.stdin.isatty():
+            parser.error('set SMOKE_PASSWORD for --timed when no terminal is attached')
+    else:
+        if args.force or args.timed_record:
+            parser.error('--force and --timed-record require --timed')
+        if bool(os.environ.get('SMOKE_EMAIL')) != bool(os.environ.get('SMOKE_PASSWORD')):
+            parser.error('set both SMOKE_EMAIL and SMOKE_PASSWORD for a test-account session, or neither')
     return args
 
 
 def main(argv=None):
     args = parse(argv)
+    password = ''
     try:
+        if args.timed:
+            environ = dict(os.environ)
+            if not environ.get('SMOKE_PASSWORD'):
+                try:
+                    password = getpass.getpass('Test account password: ')
+                except (EOFError, KeyboardInterrupt):
+                    print('smoke-check: password prompt cancelled', file=sys.stderr)
+                    return EXIT_USAGE
+                if not password:
+                    print('smoke-check: empty password', file=sys.stderr)
+                    return EXIT_USAGE
+                environ['SMOKE_PASSWORD'] = password
+            else:
+                password = environ['SMOKE_PASSWORD']
+            result = timed_check(args, environ=environ)
+            if result.get('refused'):
+                print(redact_secret(result['reason'], password), file=sys.stderr)
+                return result['exit_code']
+            for warning in result.get('warnings') or []:
+                print(redact_secret(warning, password), file=sys.stderr)
+            print(format_timed(result), end='')
+            try:
+                for path in write_timed(result, args.out, args.timed_record, environ):
+                    print(f'wrote {path}', file=sys.stderr)
+            except OSError as e:
+                print(f'smoke-check: could not write timed record: {redact_secret(e, password)}',
+                      file=sys.stderr)
+                if args.out or args.timed_record:
+                    return EXIT_SOFTWARE
+            return result['exit_code']
         result = smoke(args)
         print(markdown(result), end='')
         if args.out:
             for path in write(result, args.out):
                 print(f'wrote {path}', file=sys.stderr)
     except Exception as e:
-        print(f'smoke-check: {type(e).__name__}: {e}', file=sys.stderr)
+        print(f'smoke-check: {type(e).__name__}: {redact_secret(e, password)}', file=sys.stderr)
         return EXIT_SOFTWARE
     return result['exit_code']
 

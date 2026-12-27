@@ -22,7 +22,11 @@ import {
 import DocumentConversionManager from './DocumentConversionManager.mjs'
 import ProjectOptionsHandler from '../Project/ProjectOptionsHandler.mjs'
 import AnalyticsManager from '../Analytics/AnalyticsManager.mjs'
-import { multer, multerUploadHandler } from '../../infrastructure/Multer.mjs'
+import {
+  isDiskFullError,
+  multer,
+  multerUploadHandler,
+} from '../../infrastructure/Multer.mjs'
 import { parseReq, z, zz } from '../../infrastructure/Validation.mjs'
 
 /**
@@ -89,8 +93,9 @@ const upload = multerUploadHandler({
 /**
  * @param {Request} req
  * @param {Response} res
+ * @param {NextFunction} next
  */
-function uploadProject(req, res) {
+function uploadProject(req, res, next) {
   const timer = new metrics.Timer('project-upload')
   const userId = SessionManager.getLoggedInUserId(req.session)
   const { body, file } = parseReq(req, uploadProjectSchema, {
@@ -114,7 +119,12 @@ function uploadProject(req, res) {
           { err: error, filePath: path, fileName: name },
           'error uploading project'
         )
-        if (error instanceof InvalidZipFileError) {
+        if (isDiskFullError(error)) {
+          return res.status(507).json({
+            success: false,
+            error: req.i18n.translate('upload_disk_full'),
+          })
+        } else if (error instanceof InvalidZipFileError) {
           return res.status(422).json({
             success: false,
             error: req.i18n.translate(error.message),
@@ -131,6 +141,8 @@ function uploadProject(req, res) {
       }
       return sendError()
     } else {
+      // The project now owns the charge, even if writing the response fails.
+      req.releaseQuota = undefined
       return res.json({ success: true, project_id: project._id })
     }
   }
@@ -141,15 +153,24 @@ function uploadProject(req, res) {
         ...options,
         alreadyChargedBytes: req.quotaChargedBytes || 0,
       })
-      .then(project => finish(null, project))
-      .catch(error => finish(error))
+      .then(
+        project => finish(null, project),
+        error => finish(error)
+      )
+      .catch(next)
   }
   return ProjectUploadManager.createProjectFromZipArchive(
     userId,
     name,
     path,
     options,
-    finish
+    (error, project) => {
+      try {
+        return Promise.resolve(finish(error, project)).catch(next)
+      } catch (err) {
+        return next(err)
+      }
+    }
   )
 }
 
@@ -252,6 +273,21 @@ async function uploadFile(req, res) {
               success: false,
               error: 'folder_not_found',
             })
+          } else if (isDiskFullError(error)) {
+            logger.error(
+              {
+                err: error,
+                projectId,
+                filePath: path,
+                fileName: name,
+                folderId,
+              },
+              'disk full while uploading file'
+            )
+            return res.status(507).json({
+              success: false,
+              error: 'upload_disk_full',
+            })
           } else {
             logger.error(
               {
@@ -304,6 +340,7 @@ async function importDocument(req, res) {
   }
   const name = Path.basename(body.name, Path.extname(body.name))
   logger.debug({ path, userId, conversionType }, 'importing document file')
+  let project
   try {
     const archivePath =
       await DocumentConversionManager.promises.convertDocumentToLaTeXZipArchive(
@@ -312,12 +349,11 @@ async function importDocument(req, res) {
         conversionType
       )
     try {
-      const project =
-        await ProjectUploadManager.promises.createProjectFromZipArchive(
-          userId,
-          name,
-          archivePath
-        )
+      project = await ProjectUploadManager.promises.createProjectFromZipArchive(
+        userId,
+        name,
+        archivePath
+      )
       await ProjectOptionsHandler.promises.setCompiler(project._id, 'lualatex')
       AnalyticsManager.recordEventForSession(req.session, 'convert-format', {
         sourceFormat: conversionType,
@@ -325,7 +361,6 @@ async function importDocument(req, res) {
         status: 'success',
         operation: 'import',
       })
-      res.json({ success: true, project_id: project._id })
     } finally {
       await fsPromises.unlink(archivePath).catch(unlinkErr => {
         logger.warn(
@@ -365,8 +400,15 @@ async function importDocument(req, res) {
         error: error.message || req.i18n.translate('upload_failed'),
       })
     }
+    if (isDiskFullError(error)) {
+      logger.error({ error, userId }, 'disk full while importing document')
+      return res.status(507).json({
+        success: false,
+        error: req.i18n.translate('upload_disk_full'),
+      })
+    }
     logger.error({ error, userId }, 'unhandled error while importing document')
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       error: req.i18n.translate('upload_failed'),
     })
@@ -378,6 +420,7 @@ async function importDocument(req, res) {
       )
     })
   }
+  return res.json({ success: true, project_id: project._id })
 }
 
 /**
@@ -408,7 +451,7 @@ function multerMiddleware(req, res, next) {
           .json({ success: false, error: req.i18n.translate('file_too_large') })
       }
       if (err) {
-        if (req.destroyed) {
+        if (req.destroyed && !req.complete) {
           // Client disconnected during upload, nothing to do — but clean up
           // any file that multer may have written to disk already
           if (req.file?.path) {

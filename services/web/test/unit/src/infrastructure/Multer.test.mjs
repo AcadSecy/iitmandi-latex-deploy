@@ -26,7 +26,7 @@ describe('Multer', function () {
       warn: vi.fn(),
     }
 
-    const mockStorageInstance = { single: vi.fn() }
+    const mockStorageInstance = { _handleFile: vi.fn() }
     mockMulterInstance = { single: vi.fn() }
 
     // Create a stub function for multer with diskStorage as a property
@@ -113,6 +113,30 @@ describe('Multer', function () {
   })
 
   describe('diskStorage configuration', function () {
+    it('unlinks a partial file when disk storage runs out of space', async function () {
+      const directory = fs.mkdtempSync(Path.join(os.tmpdir(), 'upload-'))
+      const path = Path.join(directory, 'partial')
+      try {
+        fs.writeFileSync(path, 'partial')
+        const storage = mockMulter.diskStorage()
+        const error = Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+        storage._handleFile.mockImplementation((_req, file, callback) => {
+          file.path = path
+          callback(error)
+        })
+
+        Multer.multerUploadHandler({ dest: directory })
+        const result = await new Promise(resolve =>
+          storage._handleFile({}, {}, resolve)
+        )
+
+        expect(result).to.equal(error)
+        expect(fs.existsSync(path)).to.equal(false)
+      } finally {
+        fs.rmSync(directory, { recursive: true, force: true })
+      }
+    })
+
     it('creates diskStorage when dest option provided', function () {
       Multer.multerUploadHandler({
         dest: '/tmp/uploads',
@@ -284,6 +308,105 @@ describe('Multer', function () {
       expect(fields.err).toBe(unlinkErr)
       expect(fields.uploadPath).toBe('/tmp/uploads/locked-file')
       expect(next).toHaveBeenCalledWith(err)
+    })
+
+    it('returns 507 JSON on ENOSPC (direct or nested) for project and non-project routes', function () {
+      const makeRes = () => {
+        const res = {
+          headersSent: false,
+          statusCode: 200,
+          body: undefined,
+          status: vi.fn(code => {
+            res.statusCode = code
+            return res
+          }),
+          json: vi.fn(data => {
+            res.body = data
+            return res
+          }),
+        }
+        return res
+      }
+      const enospc = Object.assign(new Error('no space left'), {
+        code: 'ENOSPC',
+      })
+      const wrapped = Object.assign(new Error('wrap'), { cause: enospc })
+      mockLogger.error = vi.fn()
+
+      const resProject = makeRes()
+      Multer.multerErrorHandler(
+        wrapped,
+        {
+          params: {},
+          i18n: { translate: key => `translated:${key}` },
+        },
+        resProject,
+        next
+      )
+      expect(resProject.statusCode).toBe(507)
+      expect(resProject.body).toEqual({
+        success: false,
+        error: 'translated:upload_disk_full',
+      })
+      expect(next).not.toHaveBeenCalled()
+
+      const resFile = makeRes()
+      Multer.multerErrorHandler(
+        enospc,
+        {
+          [Symbol.for('overleaf.lockdown.installed')]: true,
+          [Symbol.for('overleaf.lockdown.rawParams')]: {
+            Project_id: '507f191e810c19729de860ea',
+          },
+          get params() {
+            throw new Error('request input is locked down')
+          },
+        },
+        resFile,
+        next
+      )
+      expect(resFile.statusCode).toBe(507)
+      expect(resFile.body).toEqual({
+        success: false,
+        error: 'upload_disk_full',
+      })
+
+      const resNoI18n = makeRes()
+      Multer.multerErrorHandler(enospc, { params: {} }, resNoI18n, next)
+      expect(resNoI18n.statusCode).toBe(507)
+      expect(resNoI18n.body.error).toContain('enough space')
+
+      const resSent = makeRes()
+      resSent.headersSent = true
+      Multer.multerErrorHandler(enospc, { params: {} }, resSent, next)
+      expect(next).toHaveBeenCalledWith(enospc)
+    })
+
+    it('isDiskFullError stops on circular causes without looping', function () {
+      const a = new Error('a')
+      const b = new Error('b')
+      a.cause = b
+      b.cause = a
+      expect(Multer.isDiskFullError(a)).toBe(false)
+      expect(Multer.isDiskFullError(null)).toBe(false)
+      expect(Multer.isDiskFullError('ENOSPC')).toBe(false)
+    })
+
+    it('forwards a failed 507 response after releasing quota', async function () {
+      const diskFull = Object.assign(new Error('no space'), { code: 'ENOSPC' })
+      const responseError = new Error('response failed')
+      req.releaseQuota = vi.fn().mockResolvedValue(undefined)
+      mockLogger.error = vi.fn()
+      res.status = vi.fn().mockReturnValue(res)
+      res.json = vi.fn(() => {
+        throw responseError
+      })
+
+      await Multer.multerErrorHandler(diskFull, req, res, next)
+
+      expect(req.releaseQuota).toHaveBeenCalledOnce()
+      expect(res.json).toHaveBeenCalledOnce()
+      expect(next).toHaveBeenCalledExactlyOnceWith(responseError)
     })
   })
 })

@@ -868,4 +868,34 @@ describe('ConversionManager', function () {
       })
     })
   })
+
+  describe('convertPDFToJPEGWithLock', function () {
+    it('removes conversionDir when copyFile fails', async function (ctx) {
+      const err = Object.assign(new Error('no space left on device'), {
+        code: 'ENOSPC',
+      })
+      ctx.fs.copyFile.rejects(err)
+      ctx.Settings.pdftocairoImage = 'mock-pdftocairo-image'
+
+      let caught
+      await ctx.ConversionManager.promises
+        .convertPDFToJPEGWithLock(
+          ctx.conversionId,
+          '/path/to/input.pdf',
+          'thumbnail'
+        )
+        .catch(e => {
+          caught = e
+        })
+
+      expect(caught).to.exist
+      expect(caught.message).to.equal('pdf-to-jpeg conversion failed')
+      expect(caught.cause).to.equal(err)
+      sinon.assert.calledWith(ctx.fs.rm, ctx.conversionDir, {
+        recursive: true,
+        force: true,
+      })
+      sinon.assert.called(ctx.lock.release)
+    })
+  })
 })

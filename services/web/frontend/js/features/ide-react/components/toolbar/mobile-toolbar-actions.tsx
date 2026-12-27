@@ -13,6 +13,19 @@ export const fitViewportHeightModifier = {
   enabled: true,
   phase: 'beforeWrite' as const,
   requires: ['computeStyles', 'popperOffsets'],
+  effect({ instance }: { instance: { update: () => unknown } }) {
+    const vv = window.visualViewport
+    if (!vv?.addEventListener) return undefined
+    const update = () => {
+      instance.update()
+    }
+    vv.addEventListener('resize', update, { passive: true })
+    vv.addEventListener('scroll', update, { passive: true })
+    return () => {
+      vv.removeEventListener('resize', update)
+      vv.removeEventListener('scroll', update)
+    }
+  },
   fn({ state }: { state: any }) {
     const vv = window.visualViewport
     const viewportHeight =

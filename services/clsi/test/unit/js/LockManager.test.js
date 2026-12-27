@@ -81,6 +81,23 @@ describe('LockManager', () => {
       ctx.lock = ctx.LockManager.acquire(ctx.key)
       expect(ctx.lock).to.exist
     })
+
+    it('releases an expired lock once and keeps its replacement', async ctx => {
+      const expiredLock = ctx.lock
+      const released = expiredLock.waitForRelease()
+      ctx.clock.tick(15 * 60 * 1000)
+      const activeLock = ctx.LockManager.acquire(ctx.key)
+      ctx.lock = activeLock
+
+      expiredLock.release()
+
+      await released
+      expect(ctx.LockManager.getExistingLock(ctx.key)).to.equal(activeLock)
+      expect(
+        ctx.Metrics.inc.withArgs('compile_lock_expired_before_release')
+          .calledOnce
+      ).to.equal(true)
+    })
   })
 
   describe('concurrency limit', () => {

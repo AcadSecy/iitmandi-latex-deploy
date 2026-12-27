@@ -12,6 +12,7 @@ operations/alert.env (see README.md). The monitor runs on the same host, so an
 external uptime monitor is still required to detect total host failure.
 
   monitor.py               run one check
+  monitor.py --summary     print and send a daily summary (includes the last timed check)
   monitor.py --test-alert  send a test notice to the configured destinations
 
 Run it as the owner of operations/ (the deploy user, whose crontab runs it).
@@ -312,6 +313,35 @@ def extra_check(data, problems, key, check):
             problems[key] = message
 
 
+def read_timed_check(path):
+    """Summary of operations/last-timed-check.json, or None if absent."""
+    try:
+        entry = json.loads(path.read_text(encoding='utf-8'),
+                           parse_constant=_reject_non_finite, parse_float=_finite_float)
+    except FileNotFoundError:
+        return None
+    if not isinstance(entry, dict):
+        raise ValueError('timed check record is not an object')
+    at, passed, total = entry.get('at'), entry.get('passed'), entry.get('total_seconds')
+    if isinstance(at, bool) or not isinstance(at, (int, float)) or not math.isfinite(at):
+        raise ValueError('invalid timed check time')
+    stamp(at)  # reject out-of-range timestamps before writing health.json
+    if not isinstance(passed, bool):
+        raise ValueError('invalid timed check result')
+    if (isinstance(total, bool) or not isinstance(total, (int, float))
+            or not math.isfinite(total) or total < 0):
+        raise ValueError('invalid timed check duration')
+    cleanup_ok, interrupted = entry.get('cleanup_ok', True), entry.get('interrupted', False)
+    if not isinstance(cleanup_ok, bool) or not isinstance(interrupted, bool):
+        raise ValueError('invalid timed check flags')
+    steps = entry.get('steps') if isinstance(entry.get('steps'), list) else []
+    failed = [' '.join(s['step'].split())[:40] for s in steps
+              if isinstance(s, dict) and s.get('status') == 'fail'
+              and isinstance(s.get('step'), str) and s['step'].strip()]
+    return {'at': float(at), 'passed': passed, 'total_seconds': round(float(total), 2),
+            'failed_steps': failed[:10], 'cleanup_ok': cleanup_ok, 'interrupted': interrupted}
+
+
 def collect(now, problems=None, state=None):
     """Take one reading. Returns (reading, {stable problem key: message})."""
     problems = dict(problems or {})
@@ -425,6 +455,10 @@ def collect(now, problems=None, state=None):
         if wait is not None and wait >= COMPILE_WAIT_SECONDS:
             return 'compiles wait longer than %d seconds for a free slot' % COMPILE_WAIT_SECONDS
     extra_check(data, problems, 'compile-queue', compile_wait)
+
+    data['last_timed_check'] = None
+    extra_check(data, problems, 'timed-check',
+                lambda: data.update(last_timed_check=read_timed_check(ROOT / 'operations/last-timed-check.json')))
     data['alerts'] = list(problems.values())
     data['healthy'] = not problems
     return data, problems
@@ -643,6 +677,16 @@ def reading_lines(data):
     ]
     if data.get('compile_wait_seconds') is not None:
         lines.append('  longest wait for a compile slot: %g s' % data['compile_wait_seconds'])
+    timed = data.get('last_timed_check')
+    if timed:
+        notes = (['interrupted'] if timed['interrupted'] else [])
+        if timed['failed_steps']:
+            notes.append('failed: ' + ', '.join(timed['failed_steps'][:5]))
+        if not timed['cleanup_ok']:
+            notes.append('cleanup failed')
+        extra = ('; ' + '; '.join(notes)) if notes else ''
+        lines.append('  last timed check: %s (%.1f s, %s%s)' % (
+            'PASS' if timed['passed'] else 'FAIL', timed['total_seconds'], stamp(timed['at']), extra))
     hold = data.get('deploy_hold')
     if hold:
         lines.append('  deployment hold: placed %.1f h ago: %s' % (hold['age_hours'], hold['reason']))
@@ -660,6 +704,7 @@ def make_event(kind, now, data, tracked, new, resolved, config):
         'reminder': 'STILL FAILING: ' + '; '.join(tracked[k]['message'] for k in open_keys),
         'partial-recovery': 'PARTLY RECOVERED: %d problem(s) still open' % len(open_keys),
         'recovery': 'RECOVERED: alerted problems have cleared',
+        'summary': 'SUMMARY: ' + ('healthy' if data['healthy'] else '%d problem(s)' % len(data['alerts'])),
         'test': 'TEST: alert delivery check',
     }
     environment = config['ALERT_ENVIRONMENT'] or 'IIT Mandi LaTeX on ' + socket.gethostname()
@@ -768,14 +813,13 @@ def deliver(state, state_dir, event, config, now):
             outbox.remove(queued)
 
 
-def send_test(state_dir, config, data, now):
-    event = make_event('test', now, data, {}, [], [], config)
+def send_once(state_dir, config, event, now, label, require_sink):
     announce(event)
     record(state_dir, event)
     senders = configured_sinks(config)
     if not senders:
         print('No alert destination is configured in ' + str(state_dir / 'alert.env'))
-        return False
+        return not require_sink
     ok = True
     for name, send in sorted(senders.items()):
         try:
@@ -783,13 +827,23 @@ def send_test(state_dir, config, data, now):
         except Exception as e:
             ok = False
             error = redact(e, config)
-            print('Test alert via %s failed: %s' % (name, error))
-            record(state_dir, {'at': now, 'delivery': name, 'event_at': now, 'kind': 'test',
+            print('%s via %s failed: %s' % (label, name, error))
+            record(state_dir, {'at': now, 'delivery': name, 'event_at': now, 'kind': event['kind'],
                                'ok': False, 'error': error})
             continue
-        print('Test alert delivered via ' + name)
-        record(state_dir, {'at': now, 'delivery': name, 'event_at': now, 'kind': 'test', 'ok': True})
+        print('%s delivered via %s' % (label, name))
+        record(state_dir, {'at': now, 'delivery': name, 'event_at': now, 'kind': event['kind'], 'ok': True})
     return ok
+
+
+def send_summary(state_dir, config, data, tracked, now):
+    event = make_event('summary', now, data, tracked, [], [], config)
+    return send_once(state_dir, config, event, now, 'Summary', require_sink=False)
+
+
+def send_test(state_dir, config, data, now):
+    event = make_event('test', now, data, {}, [], [], config)
+    return send_once(state_dir, config, event, now, 'Test alert', require_sink=True)
 
 
 def load_state(path):
@@ -832,6 +886,8 @@ def run(argv=()):
         data, problems = collect(now, {'config': config_problem} if config_problem else None, state)
         if '--test-alert' in argv:
             return send_test(state_dir, config, data, now)
+        if '--summary' in argv:
+            return send_summary(state_dir, config, data, state.get('problems', {}), now)
         health = state_dir / 'health.json'
         try:
             previous = read_json(health)

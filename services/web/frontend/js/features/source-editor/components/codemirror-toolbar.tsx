@@ -237,6 +237,7 @@ const Toolbar = memo(function Toolbar() {
               >
                 {showOverflowUndoRedo && (
                   <div
+                    role="group"
                     className="ol-editor-toolbar-button-group"
                     aria-label={t('toolbar_undo_redo_actions')}
                   >

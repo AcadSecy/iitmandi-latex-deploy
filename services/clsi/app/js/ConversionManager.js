@@ -500,12 +500,12 @@ async function convertPDFToJPEGWithLock(conversionId, inputPath, mode) {
 
 async function convertPDFToJPEG(conversionId, conversionDir, inputPath, mode) {
   const config = PDF_TO_JPEG_CONFIGS[mode]
-  await fs.mkdir(conversionDir, { recursive: true })
   const newSourcePath = Path.join(conversionDir, PDF_TO_JPEG_INPUT_FILENAME)
-  await fs.copyFile(inputPath, newSourcePath)
   const dstPath = Path.join(conversionDir, PDF_TO_JPEG_OUTPUT_FILENAME)
 
   try {
+    await fs.mkdir(conversionDir, { recursive: true })
+    await fs.copyFile(inputPath, newSourcePath)
     const { stdout, stderr, exitCode } = await CommandRunner.promises.run(
       conversionId,
       [

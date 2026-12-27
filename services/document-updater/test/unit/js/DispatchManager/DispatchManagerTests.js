@@ -161,7 +161,7 @@ describe('DispatchManager', function () {
     })
 
     return describe('run', function () {
-      return it('should call _waitForUpdateThenDispatchWorker until shutting down', function (done) {
+      it('should call _waitForUpdateThenDispatchWorker until shutting down', function (done) {
         let callCount = 0
         this.worker._waitForUpdateThenDispatchWorker = callback => {
           if (callback == null) {
@@ -190,6 +190,85 @@ describe('DispatchManager', function () {
         }
 
         return checkStatus()
+      })
+
+      it('retries after a delay instead of throwing when blpop errors', function () {
+        const clock = sinon.useFakeTimers()
+        try {
+          const settings = { redis: { documentupdater: {} } }
+          const DispatchManager = SandboxedModule.require(modulePath, {
+            globals: { setTimeout },
+            requires: {
+              './UpdateManager': {},
+              '@overleaf/settings': settings,
+              '@overleaf/redis-wrapper': {
+                createClient: sinon.stub().returns({ auth: sinon.stub() }),
+              },
+              './RateLimitManager': {},
+              './Errors': Errors,
+              './Metrics': this.Metrics,
+            },
+          })
+          const worker = DispatchManager.createDispatcher(this.RateLimiter, 0)
+          let callCount = 0
+          worker._waitForUpdateThenDispatchWorker = callback => {
+            callCount++
+            if (callCount === 1) {
+              return callback(new Error('redis down'))
+            }
+            settings.shuttingDown = true
+            return callback()
+          }
+
+          worker.run()
+          callCount.should.equal(1)
+          this.logger.error.calledOnce.should.equal(true)
+
+          clock.tick(999)
+          callCount.should.equal(1)
+          clock.tick(1)
+          callCount.should.equal(2)
+        } finally {
+          clock.restore()
+        }
+      })
+
+      it('does not retry after an error when shutting down', function () {
+        const clock = sinon.useFakeTimers()
+        try {
+          const settings = { redis: { documentupdater: {} } }
+          const DispatchManager = SandboxedModule.require(modulePath, {
+            globals: { setTimeout },
+            requires: {
+              './UpdateManager': {},
+              '@overleaf/settings': settings,
+              '@overleaf/logger': {
+                debug: sinon.stub(),
+                error: sinon.stub(),
+                warn: sinon.stub(),
+              },
+              '@overleaf/redis-wrapper': {
+                createClient: sinon.stub().returns({ auth: sinon.stub() }),
+              },
+              './RateLimitManager': {},
+              './Errors': Errors,
+              './Metrics': this.Metrics,
+            },
+          })
+          const worker = DispatchManager.createDispatcher(this.RateLimiter, 0)
+          let callCount = 0
+          worker._waitForUpdateThenDispatchWorker = callback => {
+            callCount++
+            settings.shuttingDown = true
+            return callback(new Error('redis down'))
+          }
+
+          worker.run()
+          clock.tick(5000)
+          callCount.should.equal(1)
+        } finally {
+          clock.restore()
+        }
       })
     })
   })

@@ -154,4 +154,110 @@ describe('fitViewportHeightModifier', function () {
       }
     }
   })
+
+  it('updates popper when visualViewport resizes or scrolls and removes listeners on cleanup', function () {
+    const originalVV = Object.getOwnPropertyDescriptor(window, 'visualViewport')
+    const target = new EventTarget()
+    Object.defineProperty(window, 'visualViewport', {
+      configurable: true,
+      value: target,
+    })
+    let updates = 0
+    try {
+      const cleanup = fitViewportHeightModifier.effect({
+        instance: {
+          update() {
+            updates += 1
+          },
+        },
+      })
+      target.dispatchEvent(new Event('resize'))
+      target.dispatchEvent(new Event('scroll'))
+      expect(updates).to.equal(2)
+      cleanup?.()
+      target.dispatchEvent(new Event('resize'))
+      target.dispatchEvent(new Event('scroll'))
+      expect(updates).to.equal(2)
+
+      // Missing visualViewport or partial stub without addEventListener does not throw.
+      delete (window as { visualViewport?: unknown }).visualViewport
+      expect(
+        fitViewportHeightModifier.effect({ instance: { update() {} } })
+      ).to.equal(undefined)
+      Object.defineProperty(window, 'visualViewport', {
+        configurable: true,
+        value: { height: 260, offsetTop: 0 },
+      })
+      expect(
+        fitViewportHeightModifier.effect({ instance: { update() {} } })
+      ).to.equal(undefined)
+    } finally {
+      if (originalVV) {
+        Object.defineProperty(window, 'visualViewport', originalVV)
+      } else {
+        delete (window as { visualViewport?: unknown }).visualViewport
+      }
+    }
+  })
+
+  it('keeps maxHeight non-negative and inside visualViewport across randomized phone heights', function () {
+    const originalVV = Object.getOwnPropertyDescriptor(window, 'visualViewport')
+    let seed = 42
+    const next = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0
+      return seed / 0x100000000
+    }
+    try {
+      for (let i = 0; i < 100; i++) {
+        const vvHeight = 250 + Math.floor(next() * 181) // 250..430
+        const vvOffsetTop = Math.floor(next() * 80)
+        const refBottom = 36 + Math.floor(next() * 90)
+        const refHeight = 44
+        const menuTop = refBottom + 2
+        Object.defineProperty(window, 'visualViewport', {
+          configurable: true,
+          value: { height: vvHeight, offsetTop: vvOffsetTop },
+        })
+        const state = {
+          placement: 'bottom-start',
+          elements: {
+            reference: {
+              getBoundingClientRect: () => ({
+                top: refBottom - refHeight,
+                bottom: refBottom,
+              }),
+            },
+          },
+          rects: { reference: { y: 4, height: refHeight } },
+          modifiersData: { popperOffsets: { y: 4 + refHeight + 2 } },
+          styles: { popper: {} as Record<string, string> },
+        }
+        fitViewportHeightModifier.fn({ state })
+        const maxHeight = Number.parseInt(state.styles.popper.maxHeight, 10)
+        expect(Number.isFinite(maxHeight)).to.equal(true)
+        expect(maxHeight).to.be.at.least(0)
+        expect(maxHeight).to.be.at.most(vvHeight - 16)
+        expect(menuTop + maxHeight).to.be.at.most(vvOffsetTop + vvHeight - 8)
+      }
+      // Malformed negative/Infinite bounds fall back to window.innerHeight.
+      Object.defineProperty(window, 'visualViewport', {
+        configurable: true,
+        value: { height: -20, offsetTop: Number.POSITIVE_INFINITY },
+      })
+      const state = {
+        placement: 'bottom-start',
+        rects: { reference: { y: 4, height: 44 } },
+        modifiersData: { popperOffsets: { y: 50 } },
+        styles: { popper: {} as Record<string, string> },
+      }
+      fitViewportHeightModifier.fn({ state })
+      expect(state.styles.popper.maxHeight).to.equal('786px')
+    } finally {
+      if (originalVV) {
+        Object.defineProperty(window, 'visualViewport', originalVV)
+      } else {
+        delete (window as { visualViewport?: unknown }).visualViewport
+      }
+    }
+  })
 })

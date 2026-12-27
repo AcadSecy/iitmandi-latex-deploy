@@ -34,7 +34,12 @@ const searchParams = new URLSearchParams(window.location.search)
 
 export default class DocumentCompiler {
   // the compile that is running, until its answer has arrived
-  current: { controller: AbortController; sent: boolean } | null
+  current: {
+    controller: AbortController
+    sent: boolean
+    stopTimer?: ReturnType<typeof setTimeout>
+    stopRequest?: Promise<unknown>
+  } | null
   projectId: string
   setChangedAt: Dispatch<SetStateAction<number>>
   setCompiling: Dispatch<SetStateAction<boolean>>
@@ -135,7 +140,10 @@ export default class DocumentCompiler {
       return
     }
 
-    const current = { controller: new AbortController(), sent: false }
+    const current: NonNullable<DocumentCompiler['current']> = {
+      controller: new AbortController(),
+      sent: false,
+    }
     this.current = current
 
     try {
@@ -220,6 +228,10 @@ export default class DocumentCompiler {
             : 'error'
       )
     } finally {
+      if (current.stopTimer !== undefined) {
+        clearTimeout(current.stopTimer)
+        current.stopTimer = undefined
+      }
       this.current = null
       this.setCompiling(false)
     }
@@ -272,23 +284,30 @@ export default class DocumentCompiler {
 
   // send a request to stop the current compile
   stopCompile() {
-    // NOTE: no stoppingCompile state, as this should happen fairly quickly
-    // and doesn't matter if it runs twice.
     const current = this.current
+    if (current?.stopRequest) {
+      return current.stopRequest
+    }
     if (current?.sent) {
-      setTimeout(() => current.controller.abort(), STOP_MAX_WAIT)
+      current.stopTimer = setTimeout(
+        () => current.controller.abort(),
+        STOP_MAX_WAIT
+      )
     } else {
       current?.controller.abort()
     }
 
     const params = this.buildPostCompileParams()
 
-    return postJSON(`/project/${this.projectId}/compile/stop?${params}`, {
-      signal: this.signal,
-    })
+    const stopRequest = postJSON(
+      `/project/${this.projectId}/compile/stop?${params}`,
+      { signal: this.signal }
+    )
       .catch(error => {
         debugConsole.error(error)
-        this.setError('error')
+        if (this.current === current) {
+          this.setError('error')
+        }
       })
       .finally(() => {
         // compile() does this once the answer to the stopped compile arrives,
@@ -297,6 +316,8 @@ export default class DocumentCompiler {
           this.setCompiling(false)
         }
       })
+    if (current) current.stopRequest = stopRequest
+    return stopRequest
   }
 
   // send a request to clear the cache; resolves with whether it was cleared

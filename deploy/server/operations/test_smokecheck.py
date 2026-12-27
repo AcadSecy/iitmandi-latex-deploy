@@ -920,5 +920,526 @@ class SocketIoPayloadTest(unittest.TestCase):
         self.assertIsNone(s.root_document({'rootFolder': [{'docs': [], 'folders': []}]}))
 
 
+class FakeTimedServer:
+    PDF_URL = f'/project/{PROJECT}/user/{"a" * 24}/build/19a1-2b3c/output/output.pdf'
+
+    def __init__(self, delete_statuses=(200,), compile_statuses=('success',),
+                 pdf_statuses=(200,), history_body=None, login_response=None,
+                 create_error=None, on_call=None):
+        self.delete_statuses = list(delete_statuses)
+        self.compile_statuses = list(compile_statuses)
+        self.pdf_statuses = list(pdf_statuses)
+        self.history_body = history_body if history_body is not None else {'updates': [{'fromV': 0, 'toV': 1}]}
+        self.login_response = login_response
+        self.create_error = create_error
+        self.on_call = on_call
+        self.projects = []
+        self.calls = []
+        self.deleted_ids = []
+        self.logged_out = 0
+
+    def _hit(self, label, *args):
+        self.calls.append((label, *args))
+        if self.on_call:
+            self.on_call(label, self)
+
+    def client(self):
+        return FakeHttp([
+            ('GET', PUBLIC + '/login', lambda u, d, h: (
+                self._hit('get_login'),
+                s.Response(200, b'<meta name="ol-csrfToken" content="tok-1">'))[1]),
+            ('POST', PUBLIC + '/login', self._login),
+            ('POST', PUBLIC + '/logout', self._logout),
+            ('GET', PUBLIC + '/project/' + PROJECT + '/updates', self._history),
+            ('GET', PUBLIC + self.PDF_URL, self._pdf),
+            ('GET', PUBLIC + '/project', lambda u, d, h: (
+                self._hit('get_project_page'),
+                s.Response(200, b'<meta name="ol-csrfToken" content="tok-2">'))[1]),
+            ('GET', PUBLIC + '/user/projects', self._list_projects),
+            ('POST', PUBLIC + '/project/new', self._new_project),
+            ('POST', PUBLIC + f'/project/{PROJECT}/compile', self._compile),
+            ('DELETE', PUBLIC + f'/project/{PROJECT}', self._delete),
+            ('POST', PUBLIC + f'/project/{PROJECT}?_method=DELETE', self._delete_override),
+        ])
+
+    def _login(self, url, data, headers):
+        self._hit('post_login', json.loads(data))
+        if self.login_response is not None:
+            return self.login_response
+        return s.Response(200, b'{"redir":"/project"}',
+                          {'Set-Cookie': 'overleaf_session2=timed-sess; Path=/; HttpOnly'})
+
+    def _logout(self, url, data, headers):
+        self._hit('logout')
+        self.logged_out += 1
+        return s.Response(302, b'')
+
+    def _list_projects(self, url, data, headers):
+        self._hit('list_projects')
+        return s.Response(200, json.dumps({'projects': list(self.projects)}).encode())
+
+    def _new_project(self, url, data, headers):
+        payload = json.loads(data)
+        self._hit('new_project', payload)
+        if isinstance(self.create_error, s.Response):
+            return self.create_error
+        self.projects.append({'_id': PROJECT, 'name': payload['projectName'], 'accessLevel': 'owner'})
+        if self.create_error is not None:
+            raise self.create_error
+        return s.Response(200, json.dumps({'project_id': PROJECT}).encode())
+
+    def _compile(self, url, data, headers):
+        self._hit('compile', json.loads(data))
+        status = self.compile_statuses.pop(0) if len(self.compile_statuses) > 1 else self.compile_statuses[0]
+        outputs = [{'path': 'output.log', 'url': self.PDF_URL.replace('.pdf', '.log'), 'type': 'log'}]
+        if status == 'success':
+            outputs.append({'path': 'output.pdf', 'url': self.PDF_URL, 'type': 'pdf'})
+        return s.Response(200, json.dumps({'status': status, 'outputFiles': outputs}).encode())
+
+    def _pdf(self, url, data, headers):
+        self._hit('pdf')
+        status = self.pdf_statuses.pop(0) if len(self.pdf_statuses) > 1 else self.pdf_statuses[0]
+        if status == 200:
+            return s.Response(200, b'%PDF-1.5\n' + b'p' * 2048)
+        return s.Response(status, b'not ready')
+
+    def _history(self, url, data, headers):
+        self._hit('history', url)
+        return s.Response(200, json.dumps(self.history_body).encode())
+
+    def _finish_delete(self):
+        status = self.delete_statuses.pop(0) if len(self.delete_statuses) > 1 else self.delete_statuses[0]
+        if status in (200, 204):
+            self.deleted_ids.append(PROJECT)
+            self.projects = [p for p in self.projects if p['_id'] != PROJECT]
+        return s.Response(status, b'')
+
+    def _delete(self, url, data, headers):
+        self._hit('delete', headers.get('X-Csrf-Token'))
+        return self._finish_delete()
+
+    def _delete_override(self, url, data, headers):
+        self._hit('delete_override', headers.get('X-Csrf-Token'))
+        return self._finish_delete()
+
+
+class TimedCheckTest(unittest.TestCase):
+    PASSWORD = 'S3cr3t-Timed-Pw-941!'
+    ENV = {'SMOKE_EMAIL': 'timed@iitmandi-latex.test', 'SMOKE_PASSWORD': PASSWORD}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / 'operations').mkdir()
+        self.addCleanup(self.tmp.cleanup)
+
+    def run_timed(self, server, *extra, online=0, env=None):
+        merged = dict(self.ENV, LATEX_ROOT=str(self.root))
+        if env:
+            merged.update(env)
+        with patch.dict(os.environ, merged, clear=True):
+            args = s.parse(['--timed', '--public', PUBLIC, *extra])
+            counter = online if callable(online) else (lambda c: online)
+            return s.timed_check(args, server.client(), environ=os.environ, online_counter=counter)
+
+    def by_step(self, result):
+        return {row['step']: row for row in result['steps']}
+
+    def test_timed_check_passes_cleans_up_and_writes_record(self):
+        server = FakeTimedServer()
+        result = self.run_timed(server, online=1)
+        self.assertTrue(result['passed'])
+        self.assertEqual(result['exit_code'], 0)
+        self.assertTrue(result['cleanup_ok'])
+        self.assertFalse(result['interrupted'])
+        self.assertEqual(result['people_online'], 1)
+        self.assertEqual([r['step'] for r in result['steps']], list(s.TIMED_STEPS))
+        for row in result['steps']:
+            self.assertEqual(row['status'], 'pass', row)
+            self.assertIsNotNone(row['seconds'])
+            self.assertGreater(row['limit_seconds'], 0)
+            self.assertTrue(row['reason'])
+        self.assertEqual(server.deleted_ids, [PROJECT])
+        self.assertEqual(server.projects, [])
+        self.assertEqual(server.logged_out, 1)
+        history_call = next(c for c in server.calls if c[0] == 'history')
+        self.assertIn('min_count=10', history_call[1])
+        text = s.format_timed(result)
+        lines = text.strip().splitlines()
+        self.assertEqual(lines[-1], 'PASS')
+        for step_name in s.TIMED_STEPS:
+            self.assertIn(step_name, text)
+            self.assertIn('limit ', text)
+        out_dir = self.root / 'smoke-out'
+        paths = s.write_timed(result, out=out_dir, environ={'LATEX_ROOT': str(self.root)})
+        self.assertEqual(len(paths), 2)
+        self.assertTrue(paths[0].name.startswith('timed-'))
+        self.assertEqual(paths[1], self.root / 'operations/last-timed-check.json')
+        saved = paths[1].read_text()
+        self.assertTrue(json.loads(saved)['passed'])
+        for text_blob in (text, saved):
+            self.assertNotIn(self.PASSWORD, text_blob)
+            self.assertNotIn('timed@', text_blob)
+            self.assertNotIn('timed-sess', text_blob)
+
+    def test_timed_check_uses_method_override_when_delete_is_blocked(self):
+        server = FakeTimedServer(delete_statuses=(403, 200))
+        result = self.run_timed(server)
+        self.assertTrue(result['passed'])
+        self.assertEqual(server.deleted_ids, [PROJECT])
+        labels = [c[0] for c in server.calls]
+        self.assertIn('delete', labels)
+        self.assertIn('delete_override', labels)
+        self.assertEqual(next(c[1] for c in server.calls if c[0] == 'delete_override'), 'tok-2')
+
+    def test_timed_check_retries_too_recently_compiled_and_pending_pdf(self):
+        server = FakeTimedServer(compile_statuses=('too-recently-compiled', 'success'),
+                                 pdf_statuses=(404, 200))
+        with patch.object(s.time, 'sleep'):
+            result = self.run_timed(server)
+        self.assertTrue(result['passed'])
+        self.assertEqual(sum(1 for c in server.calls if c[0] == 'compile'), 2)
+        self.assertEqual(sum(1 for c in server.calls if c[0] == 'pdf'), 2)
+
+    def test_timed_check_slow_step_fails_and_still_cleans_up(self):
+        # Exact limit passes; anything over fails while still cleaning up.
+        exact = [0.0, 0.0] + [10.0] * 30
+        tight = dict(s.TIMED_LIMITS, compile=(1.0, 'tight test limit'))
+        with patch.dict(s.TIMED_LIMITS, tight), patch.object(s.time, 'monotonic', side_effect=exact):
+            self.assertTrue(self.run_timed(FakeTimedServer())['passed'])
+
+        server = FakeTimedServer()
+        clock = iter([i * 2.0 for i in range(40)])
+        with patch.dict(s.TIMED_LIMITS, tight), patch.object(s.time, 'monotonic', side_effect=clock):
+            result = self.run_timed(server)
+        self.assertFalse(result['passed'])
+        self.assertEqual(result['exit_code'], 1)
+        steps = self.by_step(result)
+        self.assertEqual(steps['compile']['status'], 'fail')
+        self.assertIn('too slow', steps['compile']['detail'])
+        self.assertEqual(steps['wait for PDF']['status'], 'pass')
+        self.assertEqual(steps['delete project']['status'], 'pass')
+        self.assertEqual(server.deleted_ids, [PROJECT])
+        self.assertEqual(s.format_timed(result).strip().splitlines()[-1], 'FAIL')
+
+    def test_timed_check_compile_failure_skips_pdf_checks_history_and_deletes(self):
+        server = FakeTimedServer(compile_statuses=('failure',))
+        result = self.run_timed(server)
+        self.assertFalse(result['passed'])
+        self.assertEqual(result['exit_code'], 1)
+        steps = self.by_step(result)
+        self.assertEqual(steps['compile']['status'], 'fail')
+        self.assertEqual(steps['wait for PDF']['status'], 'skip')
+        self.assertEqual(steps['history']['status'], 'pass')
+        self.assertEqual(steps['delete project']['status'], 'pass')
+        self.assertEqual(server.deleted_ids, [PROJECT])
+        self.assertEqual(server.logged_out, 1)
+        self.assertEqual(s.format_timed(result).strip().splitlines()[-1], 'FAIL')
+
+    def test_timed_check_interrupted_during_create_finds_only_owned_project(self):
+        # A shared project with the same name must never be deleted by cleanup.
+        other_id = 'f' * 24
+        server = FakeTimedServer(create_error=s.TimedInterrupt(s.signal.SIGINT))
+
+        def add_shared(label, srv):
+            if label == 'new_project':
+                srv.projects.append({'_id': other_id, 'name': srv.calls[-1][1]['projectName'],
+                                     'accessLevel': 'readAndWrite'})
+
+        server.on_call = add_shared
+        result = self.run_timed(server)
+        self.assertFalse(result['passed'])
+        self.assertTrue(result['interrupted'])
+        self.assertTrue(result['cleanup_ok'])
+        self.assertEqual(result['exit_code'], 128 + s.signal.SIGINT)
+        self.assertEqual(server.deleted_ids, [PROJECT])
+        self.assertEqual([p['_id'] for p in server.projects], [other_id])
+        self.assertEqual(server.logged_out, 1)
+        self.assertEqual(s.format_timed(result).strip().splitlines()[-1], 'FAIL')
+
+        # A project_id with a trailing newline must not match OBJECT_ID.
+        bad_id = FakeTimedServer()
+        client = bad_id.client()
+        client.routes.insert(0, ('POST', PUBLIC + '/project/new',
+                                 s.Response(200, json.dumps({'project_id': PROJECT + '\n'}).encode())))
+        with patch.dict(os.environ, dict(self.ENV, LATEX_ROOT=str(self.root)), clear=True):
+            res = s.timed_check(s.parse(['--timed', '--public', PUBLIC]),
+                                client, environ=os.environ, online_counter=lambda c: 0)
+        self.assertFalse(res['passed'])
+        self.assertEqual(self.by_step(res)['make project']['status'], 'fail')
+
+    def test_timed_check_cleanup_failure_and_retry(self):
+        server = FakeTimedServer(delete_statuses=(500,))
+        result = self.run_timed(server)
+        self.assertFalse(result['passed'])
+        self.assertFalse(result['cleanup_ok'])
+        self.assertEqual(result['exit_code'], 1)
+        self.assertIn(PROJECT, result['cleanup_note'])
+        self.assertIn('failed to delete', result['cleanup_note'])
+        self.assertEqual(server.logged_out, 1)
+        self.assertEqual(s.format_timed(result).strip().splitlines()[-1], 'FAIL')
+
+        retried = FakeTimedServer(delete_statuses=(500, 200))
+        res = self.run_timed(retried)
+        self.assertFalse(res['passed'])
+        self.assertTrue(res['cleanup_ok'])
+        self.assertEqual(self.by_step(res)['delete project']['status'], 'fail')
+        self.assertEqual(retried.deleted_ids, [PROJECT])
+
+    def test_timed_check_never_prints_password_on_errors_or_refusal(self):
+        bad_login = s.Response(401, f'{{"message":"Wrong password {self.PASSWORD}"}}'.encode())
+        result = self.run_timed(FakeTimedServer(login_response=bad_login))
+        self.assertNotIn(self.PASSWORD, s.format_timed(result) + json.dumps(result))
+
+        result = self.run_timed(FakeTimedServer(create_error=RuntimeError(f'bad {self.PASSWORD}')))
+        blob = s.format_timed(result) + json.dumps(result)
+        self.assertNotIn(self.PASSWORD, blob)
+        self.assertIn('[redacted]', blob)
+
+        for tricky in ('x' * 195 + self.PASSWORD, 'पासवर्ड\nदो  स्पेस'):
+            with self.subTest(password=tricky):
+                res = self.run_timed(FakeTimedServer(), env={'SMOKE_PASSWORD': tricky},
+                                     online=lambda c: (_ for _ in ()).throw(
+                                         RuntimeError('a' * 50 + tricky + 'b' * 185)))
+                self.assertTrue(res['refused'])
+                self.assertNotIn(tricky, res['reason'])
+                self.assertIn('[redacted]', res['reason'])
+                if tricky.endswith(self.PASSWORD):
+                    self.assertNotIn(self.PASSWORD[-6:], res['reason'])
+
+    def test_timed_check_login_200_without_valid_redirect_fails(self):
+        for body, needle in (
+            (b'<html>redirecting</html>', 'not JSON'),
+            (b'{"ok":false}', 'without redirect'),
+            (b'{"redir":"   "}', 'without redirect'),
+            (b'{"redir":123}', 'without redirect'),
+            (b'{"redir":"/login"}', 'redirected to /login'),
+            (b'{"redir":"/login?err=1"}', 'redirected to /login'),
+            (b'{"redir":"/account-suspended"}', 'redirected to /account-suspended'),
+            (b'{"redir":"/user/reconfirm"}', 'redirected to /user/reconfirm'),
+        ):
+            with self.subTest(body=body):
+                result = self.run_timed(FakeTimedServer(login_response=s.Response(200, body)))
+                self.assertFalse(result['passed'])
+                self.assertEqual(self.by_step(result)['sign in']['status'], 'fail')
+                self.assertIn(needle, self.by_step(result)['sign in']['detail'])
+
+    def test_timed_check_refuses_when_three_or_more_online_unless_forced(self):
+        server = FakeTimedServer()
+        refused = self.run_timed(server, online=3)
+        self.assertTrue(refused['refused'])
+        self.assertEqual(refused['exit_code'], s.EXIT_BUSY)
+        self.assertEqual(server.calls, [])
+        self.assertFalse((self.root / 'operations/last-timed-check.json').exists())
+
+        self.assertTrue(self.run_timed(FakeTimedServer(), online=2)['passed'])
+
+        boom = lambda c: (_ for _ in ()).throw(RuntimeError('docker socket closed'))
+        refused = self.run_timed(FakeTimedServer(), online=boom)
+        self.assertTrue(refused['refused'])
+        self.assertEqual(refused['exit_code'], s.EXIT_BUSY)
+
+        forced = self.run_timed(FakeTimedServer(), '--force', online=3)
+        self.assertTrue(forced['passed'] and forced['forced'] and forced['warnings'])
+        forced_err = self.run_timed(FakeTimedServer(), '--force', online=boom)
+        self.assertTrue(forced_err['passed'] and forced_err['forced'] and forced_err['people_online'] is None)
+
+    def test_count_people_online_deduplicates_users_and_handles_errors(self):
+        def run_pair(inspect_rc, inspect_out, inspect_err='', exec_rc=0, exec_out='', exec_err=''):
+            answers = [
+                subprocess.CompletedProcess(['docker', 'inspect'], inspect_rc, inspect_out, inspect_err),
+                subprocess.CompletedProcess(['docker', 'exec'], exec_rc, exec_out, exec_err),
+            ]
+            with patch.object(s.subprocess, 'run', side_effect=answers):
+                return s.count_people_online('iitmandi-latex')
+
+        clients = [
+            {'client_id': 'c1', 'user_id': 'u1', 'project_id': PROJECT, 'first_name': 'परीक्षण'},
+            {'client_id': 'c2', 'user_id': 'u1', 'project_id': PROJECT},
+            {'client_id': 'u1', 'user_id': 'anonymous-user', 'project_id': PROJECT},
+            {'client_id': 'c4', 'user_id': 'u2', 'project_id': None},
+        ]
+        self.assertEqual(run_pair(0, 'true\n', exec_out=json.dumps(clients)), 2)
+        clients.append({'client_id': 'c5', 'user_id': 'u3', 'project_id': PROJECT})
+        self.assertEqual(run_pair(0, 'true\n', exec_out=json.dumps(clients)), 3)
+        self.assertEqual(run_pair(0, 'true\n', exec_rc=7, exec_err='connection refused'), 0)
+        for args in (
+            (1, '', 'Error: No such object: iitmandi-latex\n'),
+            (1, '', 'permission denied'),
+            (0, 'false\n'),
+            (0, 'true\n', '', 1, '', 'container paused'),
+            (0, 'true\n', '', 0, 'not json'),
+            (0, 'true\n', '', 0, '{}'),
+            (0, 'true\n', '', 0, json.dumps([{'user_id': 'anonymous-user', 'project_id': PROJECT}])),
+            (0, 'true\n', '', 0, json.dumps([{'user_id': '', 'project_id': PROJECT}])),
+            (0, 'true\n', '', 0, json.dumps([{'user_id': [], 'project_id': PROJECT}])),
+            (0, 'true\n', '', 0, json.dumps([{'client_id': 123, 'user_id': None, 'project_id': PROJECT}])),
+        ):
+            with self.subTest(args=args), self.assertRaises(RuntimeError):
+                run_pair(*args)
+
+    def test_timed_check_malformed_compile_output_and_urls_fail_cleanly(self):
+        cases = (
+            {'status': 'success', 'outputFiles': None},
+            {'status': 'success', 'outputFiles': 'not-a-list'},
+            {'status': 'success', 'outputFiles': [{'path': 'output.pdf', 'url': '//evil.example/a.pdf'}]},
+            {'status': 'success', 'outputFiles': [{'path': 'output.pdf', 'url': '/a.pdf'}],
+             'pdfDownloadDomain': 123},
+            {'status': 'success', 'outputFiles': [{'path': 'output.pdf', 'url': 'ftp://host/a.pdf'}]},
+            {'status': 'success', 'outputFiles': [{'path': 'output.pdf', 'url': 'http:///a.pdf'}]},
+        )
+        for payload in cases:
+            with self.subTest(payload=payload):
+                client = FakeTimedServer().client()
+                client.routes.insert(0, ('POST', PUBLIC + f'/project/{PROJECT}/compile',
+                                         s.Response(200, json.dumps(payload).encode())))
+                with patch.dict(os.environ, dict(self.ENV, LATEX_ROOT=str(self.root)), clear=True):
+                    res = s.timed_check(s.parse(['--timed', '--public', PUBLIC]),
+                                        client, environ=os.environ, online_counter=lambda c: 0)
+                self.assertFalse(res['passed'])
+                self.assertEqual(self.by_step(res)['compile']['status'], 'fail')
+                self.assertEqual(self.by_step(res)['wait for PDF']['status'], 'skip')
+                self.assertTrue(res['cleanup_ok'])
+
+    def test_timed_check_real_sigterm_subprocess_cleans_up(self):
+        import http.server
+        import sys
+        import time as pytime
+
+        events, state = [], {'projects': []}
+        compile_started, release = threading.Event(), threading.Event()
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def _send(self, code, body=b'', ctype='application/json', headers=None):
+                self.send_response(code)
+                self.send_header('Content-Type', ctype)
+                self.send_header('Content-Length', str(len(body)))
+                for k, v in (headers or {}).items():
+                    self.send_header(k, v)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                if self.path.startswith('/login') or self.path == '/project':
+                    self._send(200, b'<meta name="ol-csrfToken" content="t1">', 'text/html')
+                elif self.path == '/user/projects':
+                    self._send(200, json.dumps({'projects': state['projects']}).encode())
+                else:
+                    self._send(404)
+
+            def do_POST(self):
+                raw = self.rfile.read(int(self.headers.get('Content-Length') or '0'))
+                if self.path == '/login':
+                    self._send(200, b'{"redir":"/project"}',
+                               headers={'Set-Cookie': 'sid=ok; Path=/; HttpOnly'})
+                elif self.path == '/project/new':
+                    state['projects'] = [{'_id': PROJECT, 'name': json.loads(raw)['projectName'],
+                                          'accessLevel': 'owner'}]
+                    self._send(200, json.dumps({'project_id': PROJECT}).encode())
+                elif self.path.startswith(f'/project/{PROJECT}/compile'):
+                    events.append('compile')
+                    compile_started.set()
+                    release.wait(timeout=10)
+                    try:
+                        self._send(200, b'{"status":"failure","outputFiles":[]}')
+                    except OSError:
+                        pass
+                elif self.path == '/logout':
+                    events.append('logout')
+                    self._send(302)
+                else:
+                    self._send(404)
+
+            def do_DELETE(self):
+                if self.path == f'/project/{PROJECT}':
+                    events.append('delete')
+                    state['projects'] = []
+                    self._send(200)
+                else:
+                    self._send(404)
+
+            def log_message(self, *args):
+                pass
+
+        httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        self.addCleanup(release.set)
+        env = dict(os.environ, SMOKE_EMAIL='timed@iitmandi-latex.test',
+                   SMOKE_PASSWORD=self.PASSWORD, LATEX_ROOT=str(self.root))
+        proc = subprocess.Popen(
+            [sys.executable, str(Path(s.__file__)), '--timed', '--force',
+             '--public', f'http://127.0.0.1:{httpd.server_port}'],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+        self.addCleanup(lambda: proc.poll() is None and proc.kill())
+        self.assertTrue(compile_started.wait(timeout=5))
+        pytime.sleep(0.05)
+        proc.send_signal(s.signal.SIGTERM)
+        out, err = proc.communicate(timeout=10)
+        release.set()
+        self.assertEqual(proc.returncode, 128 + s.signal.SIGTERM, out + err)
+        self.assertEqual(out.strip().splitlines()[-1], 'FAIL')
+        self.assertIn('delete', events)
+        self.assertIn('logout', events)
+        self.assertEqual(state['projects'], [])
+        self.assertNotIn(self.PASSWORD, out + err)
+        record = json.loads((self.root / 'operations/last-timed-check.json').read_text())
+        self.assertTrue(record['interrupted'] and record['cleanup_ok'] and not record['passed'])
+
+    def test_timed_usage_errors_exit_64(self):
+        self.assertIsNone(s.default_timed_record_path({'LATEX_ROOT': ''}))
+        cases = (
+            (['--force'], {}),
+            (['--timed-record', str(self.root / 'r.json')], {}),
+            (['--timed'], {}),
+            (['--timed', '--no-compile'], self.ENV),
+            (['--timed', '--project-id', PROJECT], self.ENV),
+            (['--timed', '--origin', ORIGIN], self.ENV),
+            (['--timed', '--container', '-bad'], self.ENV),
+            (['--timed', '--container', '   '], self.ENV),
+            (['--timed'], {'SMOKE_EMAIL': '   ', 'SMOKE_PASSWORD': self.PASSWORD}),
+        )
+        for argv, env in cases:
+            with patch.dict(os.environ, env, clear=True), \
+                    patch('sys.stdin.isatty', return_value=False), \
+                    patch('sys.stderr'), \
+                    self.assertRaises(SystemExit) as stop:
+                s.parse(argv)
+            self.assertEqual(stop.exception.code, 64, argv)
+
+    def test_timed_main_writes_record_and_handles_prompt_and_refusal(self):
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+
+        server = FakeTimedServer()
+        real_timed_check = s.timed_check
+        out, err = io.StringIO(), io.StringIO()
+        with patch.dict(os.environ, {'SMOKE_EMAIL': 'timed@iitmandi-latex.test',
+                                     'LATEX_ROOT': str(self.root)}, clear=True), \
+                patch('sys.stdin.isatty', return_value=True), \
+                patch.object(s.getpass, 'getpass', return_value=self.PASSWORD) as prompt, \
+                patch.object(s, 'timed_check', side_effect=lambda a, environ: real_timed_check(
+                    a, server.client(), environ=environ, online_counter=lambda c: 0)), \
+                redirect_stdout(out), redirect_stderr(err):
+            code = s.main(['--timed', '--public', PUBLIC])
+        prompt.assert_called_once()
+        self.assertEqual(code, 0)
+        self.assertEqual(out.getvalue().strip().splitlines()[-1], 'PASS')
+        self.assertNotIn(self.PASSWORD, out.getvalue() + err.getvalue())
+        self.assertTrue((self.root / 'operations/last-timed-check.json').exists())
+
+        out, err = io.StringIO(), io.StringIO()
+        with patch.dict(os.environ, dict(self.ENV, LATEX_ROOT=str(self.root)), clear=True), \
+                patch.object(s, 'timed_check', return_value={
+                    'refused': True, 'exit_code': 2, 'reason': f'refused {self.PASSWORD}'}), \
+                redirect_stdout(out), redirect_stderr(err):
+            code = s.main(['--timed', '--public', PUBLIC])
+        self.assertEqual(code, 2)
+        self.assertEqual(out.getvalue(), '')
+        self.assertNotIn(self.PASSWORD, err.getvalue())
+        self.assertIn('[redacted]', err.getvalue())
+
+
 if __name__ == '__main__':
     unittest.main()

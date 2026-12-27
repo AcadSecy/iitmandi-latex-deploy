@@ -108,6 +108,57 @@ describe('DocumentCompiler', function () {
       })
     }
 
+    it('clears the stop timer when the compile finishes and does not double-schedule', async function () {
+      fetchMock.post(STOP, 200)
+      const finished = compiler.compile()
+      await settled()
+
+      await compiler.stopCompile()
+      await compiler.stopCompile()
+      expect(clock.countTimers()).to.equal(1)
+      expect(fetchMock.callHistory.calls(STOP)).to.have.length(1)
+
+      answer({ status: 'terminated', outputFiles: [] })
+      await finished
+      expect(clock.countTimers()).to.equal(0)
+    })
+
+    it('ignores the failed stop response after another compile starts', async function () {
+      fetchMock.removeRoutes()
+      fetchMock.post(
+        COMPILE,
+        () =>
+          new Promise<object>(resolve => {
+            answer = resolve
+          })
+      )
+      fetchMock.post(/\/compile\/queue\/promote/, 200)
+      let answerStop!: (status: number) => void
+      fetchMock.post(
+        STOP,
+        new Promise<number>(resolve => {
+          answerStop = resolve
+        })
+      )
+      const first = compiler.compile()
+      await settled()
+      const stop = compiler.stopCompile()
+      answer({ status: 'terminated', outputFiles: [] })
+      await first
+
+      const second = compiler.compile()
+      await settled()
+      setError.resetHistory()
+      answerStop(500)
+      await stop
+
+      expect(compileCalls()).to.equal(2)
+      expect(compiling).to.equal(true)
+      expect(setError).not.to.have.been.called
+      answer({ status: 'terminated', outputFiles: [] })
+      await second
+    })
+
     it('frees the button when the connection of the compile is lost', async function () {
       fetchMock.removeRoutes()
       fetchMock.post(STOP, 200)

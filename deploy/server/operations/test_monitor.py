@@ -1331,5 +1331,144 @@ class FailureResilience(MonitorCase):
         self.assertNotIn('failing for -', recovery['text'])
 
 
+class TimedCheckSummary(MonitorCase):
+    """Show the last post-update timed check result when one exists."""
+
+    def setUp(self):
+        super().setUp()
+        Capture.received = []
+        Capture.fail = 0
+        Capture.status = 200
+        self.server = http.server.HTTPServer(('127.0.0.1', 0), Capture)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = 'http://127.0.0.1:%d/hook/summary-token' % self.server.server_port
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        super().tearDown()
+
+    def write_timed(self, **overrides):
+        record = {
+            'at': self.host.now - 300,
+            'passed': True,
+            'total_seconds': 5.2,
+            'cleanup_ok': True,
+            'interrupted': False,
+            'steps': [{'step': 'compile', 'status': 'pass', 'seconds': 2.8}],
+        }
+        record.update(overrides)
+        self.host.write('operations/last-timed-check.json', record)
+
+    def test_summary_without_timed_check_omits_line(self):
+        ok, out = self.host.check(argv=['--summary'])
+        self.assertTrue(ok)
+        self.assertIn('SUMMARY: healthy', out)
+        self.assertNotIn('last timed check:', out)
+        self.assertFalse((self.host.root / 'operations/alert-state.json').exists())
+
+    def test_summary_shows_last_passing_timed_check_and_delivers(self):
+        self.write_timed()
+        self.host.configure('ALERT_WEBHOOK_URL=%s\n' % self.url)
+        ok, out = self.host.check(argv=['--summary'])
+        self.assertTrue(ok)
+        self.assertIn('last timed check: PASS (5.2 s,', out)
+        self.assertFalse((self.host.root / 'operations/alert-state.json').exists())
+        [(_, _, body)] = Capture.received
+        text = json.loads(body)['text']
+        self.assertIn('SUMMARY: healthy', text)
+        self.assertIn('last timed check: PASS (5.2 s,', text)
+
+        healthy, _ = self.host.check()
+        self.assertTrue(healthy)
+        reading = self.host.health()
+        self.assertEqual(reading['unread'], {})
+        self.assertTrue(reading['last_timed_check']['passed'])
+        self.assertEqual(reading['last_timed_check']['total_seconds'], 5.2)
+
+    def test_summary_shows_last_failing_timed_check_without_failing_health(self):
+        self.write_timed(
+            passed=False,
+            total_seconds=61.8,
+            interrupted=True,
+            cleanup_ok=False,
+            steps=[
+                {'step': 'compile', 'status': 'fail', 'seconds': 60.0},
+                {'step': 'जाँच\n' + 'अ' * 60, 'status': 'fail', 'seconds': 0.2},
+                {'step': '   ', 'status': 'fail', 'seconds': 0.1},
+                {'step': 123, 'status': 'fail', 'seconds': 0.1},
+            ],
+        )
+        healthy, _ = self.host.check()
+        self.assertTrue(healthy)
+        self.assertEqual(self.host.health()['alerts'], [])
+        trimmed = self.host.health()['last_timed_check']['failed_steps']
+        self.assertEqual(trimmed[0], 'compile')
+        self.assertEqual(len(trimmed[1]), 40)
+        self.assertNotIn('\n', trimmed[1])
+        self.assertEqual(len(trimmed), 2)
+        ok, out = self.host.check(argv=['--summary'])
+        self.assertTrue(ok)
+        self.assertIn('last timed check: FAIL (61.8 s,', out)
+        self.assertIn('interrupted', out)
+        self.assertIn('failed: compile, जाँच ', out)
+        self.assertIn('cleanup failed', out)
+
+    def test_summary_reports_open_problems(self):
+        self.write_timed()
+        self.host.write('operations/alert-state.json', {
+            'problems': {
+                'http': {
+                    'since': self.host.now - 900,
+                    'last_failed': self.host.now - 300,
+                    'alerted_at': self.host.now - 600,
+                    'failures': 3,
+                    'passes': 0,
+                    'message': 'HTTP status unavailable',
+                },
+            },
+            'outbox': [],
+        })
+        ok, out = self.host.check(argv=['--summary'])
+        self.assertTrue(ok)
+        self.assertIn('Still failing:', out)
+        self.assertIn('HTTP status unavailable', out)
+        self.assertIn('last timed check: PASS (5.2 s,', out)
+
+    def test_summary_returns_false_when_configured_sink_fails(self):
+        self.host.configure('ALERT_WEBHOOK_URL=http://127.0.0.1:9/closed/summary-secret\n')
+        ok, out = self.host.check(argv=['--summary'])
+        self.assertFalse(ok)
+        self.assertIn('Summary via webhook failed', out)
+        self.assertNotIn('summary-secret', out)
+
+    def test_corrupt_empty_or_partial_timed_check_is_unread_not_fatal(self):
+        path = self.host.root / 'operations/last-timed-check.json'
+        cases = (
+            b'',
+            b'{"at": 1796600000, "pas',
+            b'\xff\xfe\x00',
+            b'[]',
+            json.dumps({'at': self.host.now, 'passed': 'yes', 'total_seconds': 1.0}).encode(),
+            b'{"at": NaN, "passed": true, "total_seconds": 1.0}',
+            json.dumps({'at': 1e30, 'passed': True, 'total_seconds': 1.0}).encode(),
+            json.dumps({'at': True, 'passed': True, 'total_seconds': 1.0}).encode(),
+            json.dumps({'at': self.host.now, 'passed': True, 'total_seconds': -1.0}).encode(),
+            json.dumps({'at': self.host.now, 'passed': True, 'total_seconds': 1.0, 'cleanup_ok': 'no'}).encode(),
+            json.dumps({'at': self.host.now, 'passed': 1, 'total_seconds': 1.0}).encode(),
+            json.dumps({'at': self.host.now, 'passed': True, 'total_seconds': 1.0, 'interrupted': 0}).encode(),
+            b'{"at": ' + str(10**400).encode() + b', "passed": true, "total_seconds": 1.0}',
+            b'{"at": 1796600000, "passed": true, "total_seconds": ' + str(10**400).encode() + b'}',
+        )
+        for raw in cases:
+            with self.subTest(raw=raw):
+                path.write_bytes(raw)
+                healthy, _ = self.host.check()
+                self.assertTrue(healthy)
+                reading = self.host.health()
+                self.assertIsNone(reading['last_timed_check'])
+                self.assertIn('timed-check', reading['unread'])
+
+
 if __name__ == '__main__':
     unittest.main()

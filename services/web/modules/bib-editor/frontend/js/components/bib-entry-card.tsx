@@ -3,7 +3,13 @@
  * delegates selection/detail editing to the surrounding list/panel.
  * Each source occurrence has its own id, including duplicate citation keys.
  */
-import React, { useCallback, useMemo, useId } from 'react'
+import React, {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useId,
+  useRef,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { plural } from '../utils/plural'
 import type { PositionedBibtexEntry } from '../utils/bib-types'
@@ -15,7 +21,10 @@ import {
 } from '../utils/bib-entry-diagnostics'
 import { missingRequiredLabels, splitHighlighted } from '../utils/preview-model'
 import { formatWarningLabels } from '../utils/bib-validate'
-import { citationAuthorSurnames, humanizeCitationHeading } from '../utils/overleaf-type-map.ts'
+import {
+  citationAuthorSurnames,
+  humanizeCitationHeading,
+} from '../utils/overleaf-type-map.ts'
 import OLFormCheckbox from '@/shared/components/ol/ol-form-checkbox'
 import OLTooltip from '@/shared/components/ol/ol-tooltip'
 import BibEntryWarningSummary from './bib-entry-warning-summary'
@@ -80,6 +89,7 @@ const BibEntryCardContent = React.memo(function BibEntryCardContent({
   search,
   rowId,
   duplicate,
+  onOpen,
 }: {
   bibEntry: BibtexEntry
   displayKey: string
@@ -88,6 +98,7 @@ const BibEntryCardContent = React.memo(function BibEntryCardContent({
   search: string
   rowId: string
   duplicate?: boolean
+  onOpen: () => void
 }) {
   const { t } = useTranslation()
   const title = bibEntry.getField('title').toDisplayString()
@@ -120,7 +131,13 @@ const BibEntryCardContent = React.memo(function BibEntryCardContent({
   const syntaxErrorDescription = (
     <>
       <strong>
-        {plural(t, syntaxErrorMessages.length, 'entry_has_syntax_error', 'entry_has_syntax_errors')}:
+        {plural(
+          t,
+          syntaxErrorMessages.length,
+          'entry_has_syntax_error',
+          'entry_has_syntax_errors'
+        )}
+        :
       </strong>
       <ul>
         {syntaxErrorMessages.map((message, index) => (
@@ -147,7 +164,20 @@ const BibEntryCardContent = React.memo(function BibEntryCardContent({
     <div className="bibtex-entry-card-content">
       <div className="bibtex-entry-card-header">
         <div className="bibtex-entry-card-key">
-          <Highlighted text={displayKey} search={search} />
+          <button
+            type="button"
+            className="bibtex-entry-card-open-btn"
+            aria-label={
+              [displayKey.trim(), title.trim()].filter(Boolean).join(': ') ||
+              t('untitled')
+            }
+            onClick={e => {
+              e.stopPropagation()
+              onOpen()
+            }}
+          >
+            <Highlighted text={displayKey} search={search} />
+          </button>
         </div>
         {syntaxErrorMessages.length > 0 && (
           <EntryStatusTooltip
@@ -235,17 +265,15 @@ function BibEntryCard({
     [bibEntry, t]
   )
 
-  const handleCardKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      const target = e.target as Element | null
-      if (target?.closest('button, input, label')) return
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault()
-        onSelect(entry)
-      }
-    },
-    [entry, onSelect]
-  )
+  const entryRef = useRef(entry)
+  const onSelectRef = useRef(onSelect)
+  useLayoutEffect(() => {
+    entryRef.current = entry
+    onSelectRef.current = onSelect
+  })
+  const handleOpen = useCallback(() => {
+    onSelectRef.current(entryRef.current)
+  }, [])
 
   const toggleId = rowId
   const checkboxId = useId()
@@ -263,14 +291,11 @@ function BibEntryCard({
       ]
         .filter(Boolean)
         .join(' ')}
-      role="button"
-      tabIndex={0}
       onClick={e => {
         const target = e.target as Element | null
-        if (target?.closest('input, label')) return
-        onSelect(entry)
+        if (target?.closest('button, input, label')) return
+        handleOpen()
       }}
-      onKeyDown={handleCardKeyDown}
     >
       <div className="wide-target-checkbox bibtex-entry-card-checkbox">
         <span className="wide-target-checkbox-box">
@@ -297,6 +322,7 @@ function BibEntryCard({
         search={search}
         rowId={rowId}
         duplicate={duplicate}
+        onOpen={handleOpen}
       />
     </div>
   )

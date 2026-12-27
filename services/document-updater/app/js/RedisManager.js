@@ -124,13 +124,16 @@ const RedisManager = {
     try {
       await multi.exec()
     } catch (err) {
-      throw OError.tag(err, 'failed to write doc to Redis in MULTI', {
-        previousErrors: err.previousErrors.map(e => ({
-          name: e.name,
-          message: e.message,
-          command: e.command,
-        })),
-      })
+      const info = Array.isArray(err.previousErrors)
+        ? {
+            previousErrors: err.previousErrors.map(e => ({
+              name: e.name,
+              message: e.message,
+              command: e.command,
+            })),
+          }
+        : undefined
+      throw OError.tag(err, 'failed to write doc to Redis in MULTI', info)
     }
     timer.done()
   },

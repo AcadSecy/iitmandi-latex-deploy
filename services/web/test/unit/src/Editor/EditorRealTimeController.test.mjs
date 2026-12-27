@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import path from 'node:path'
 import sinon from 'sinon'
 const modulePath = path.join(
@@ -8,7 +8,7 @@ const modulePath = path.join(
 
 describe('EditorRealTimeController', function () {
   beforeEach(async function (ctx) {
-    ctx.rclient = { publish: sinon.stub() }
+    ctx.rclient = { publish: sinon.stub().resolves(1) }
 
     vi.doMock('../../../../app/src/infrastructure/RedisWrapper', () => ({
       default: {
@@ -82,6 +82,18 @@ describe('EditorRealTimeController', function () {
           }).length
         )
         .should.equal(true)
+    })
+
+    it('logs a publish error and preserves rejection for callers awaiting it', async function (ctx) {
+      const error = new Error('redis down')
+      ctx.rclient.publish.rejects(error)
+      const result = ctx.EditorRealTimeController.emitToRoom(
+        ctx.room_id,
+        ctx.message,
+        ...Array.from(ctx.payload)
+      )
+      expect(await result.catch(err => err)).toBe(error)
+      expect(ctx.logger.warn).toHaveBeenCalled()
     })
   })
 

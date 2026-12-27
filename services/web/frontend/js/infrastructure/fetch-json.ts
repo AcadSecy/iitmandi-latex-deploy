@@ -260,6 +260,9 @@ export class FetchError extends OError {
       401: SESSION_MESSAGE,
       403: SESSION_MESSAGE,
       429: 'Too many attempts. Please wait for a while and try again.',
+      503: 'The server is temporarily unavailable. Please try again shortly.',
+      504: 'The server took too long to respond. Please try again.',
+      507: 'There is not enough space on the server to save this request. Please try again later or tell an administrator.',
     }
 
     return statusCode && statusCodes[statusCode]

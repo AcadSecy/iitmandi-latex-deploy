@@ -40,12 +40,30 @@ module.exports = DeleteQueueManager = {
       startTime - options.min_delete_age + 100 * (Math.random() - 0.5)
     let count = 0
 
+    const requeueProject = (projectId, err, cb) =>
+      // It is no longer in the queue, and its text may be only in redis:
+      // right after a start, web or redis may not answer yet. Queue it again,
+      // to be tried once more after min_delete_age.
+      RedisManager.queueFlushAndDeleteProject(projectId, queueErr => {
+        if (queueErr != null) {
+          logger.err(
+            { projectId, err: queueErr },
+            'could not queue project again'
+          )
+        }
+        cb(err)
+      })
+
     const flushProjectIfNotModified = (projectId, flushTimestamp, cb) =>
       ProjectManager.getProjectDocsTimestamps(
         projectId,
         function (err, timestamps) {
           if (err != null) {
-            return callback(err)
+            logger.err(
+              { projectId, err },
+              'error getting doc timestamps for queued project'
+            )
+            return requeueProject(projectId, err, cb)
           }
           if (timestamps.length === 0) {
             logger.debug(
@@ -72,21 +90,7 @@ module.exports = DeleteQueueManager = {
             function (err) {
               if (err != null) {
                 logger.err({ projectId, err }, 'error flushing queued project')
-                // It is no longer in the queue, and its text may be only in
-                // redis: right after a start, web may not answer yet. Queue it
-                // again, to be tried once more after min_delete_age.
-                return RedisManager.queueFlushAndDeleteProject(
-                  projectId,
-                  queueErr => {
-                    if (queueErr != null) {
-                      logger.err(
-                        { projectId, err: queueErr },
-                        'could not queue project again'
-                      )
-                    }
-                    cb(err)
-                  }
-                )
+                return requeueProject(projectId, err, cb)
               }
               metrics.inc('queued-delete-completed')
               return cb(null, true)
@@ -101,7 +105,7 @@ module.exports = DeleteQueueManager = {
         logger.debug('hit time limit on flushing old projects')
         return callback(null, count)
       }
-      if (count > options.limit) {
+      if (count >= options.limit) {
         logger.debug('hit count limit on flushing old projects')
         return callback(null, count)
       }

@@ -82,7 +82,10 @@ describe('ProjectUploadController', function () {
       },
     }
 
-    vi.doMock('../../../../app/src/infrastructure/Multer.mjs', () => ({
+    vi.doMock('../../../../app/src/infrastructure/Multer.mjs', async () => ({
+      ...(await vi.importActual(
+        '../../../../app/src/infrastructure/Multer.mjs'
+      )),
       multer: { MulterError: class MulterError extends Error {} },
       multerUploadHandler: sinon.stub().returns({ single: sinon.stub() }),
     }))
@@ -930,7 +933,10 @@ describe('ProjectUploadController', function () {
       }
       ctx.MulterError = MulterError
 
-      vi.doMock('../../../../app/src/infrastructure/Multer.mjs', () => ({
+      vi.doMock('../../../../app/src/infrastructure/Multer.mjs', async () => ({
+        ...(await vi.importActual(
+          '../../../../app/src/infrastructure/Multer.mjs'
+        )),
         multer: { MulterError },
         multerUploadHandler: sinon.stub().returns({
           single: sinon.stub().returns(ctx.uploadSingleMiddleware),
@@ -1144,7 +1150,7 @@ describe('ProjectUploadController', function () {
       ctx.req.body = { name: 'Overleaf.zip', keepName: 'true' }
       ctx.req.file = uploadedFile('/tmp/overleaf.zip')
       ctx.req.quotaChargedBytes = 2048
-      ctx.req.releaseQuota = sinon.stub().resolves()
+      const releaseQuota = (ctx.req.releaseQuota = sinon.stub().resolves())
       ctx.fs.unlink = sinon.stub()
       ctx.ProjectUploadManager.promises.createProjectFromZipArchive = sinon
         .stub()
@@ -1160,11 +1166,53 @@ describe('ProjectUploadController', function () {
           { keepName: true, alreadyChargedBytes: 2048 }
         )
       ).to.equal(true)
-      expect(ctx.req.releaseQuota.called).to.equal(false)
+      expect(releaseQuota.called).to.equal(false)
       expect(JSON.parse(ctx.res.body)).to.deep.equal({
         success: true,
         project_id: 'proj-1',
       })
+    })
+
+    it('forwards a failed response without releasing the saved project quota', async function (ctx) {
+      ctx.req.body = { name: 'project.zip' }
+      ctx.req.file = uploadedFile('/tmp/project.zip')
+      ctx.req.quotaChargedBytes = 2048
+      ctx.fs.unlink = sinon.stub()
+      ctx.ProjectUploadManager.promises.createProjectFromZipArchive = sinon
+        .stub()
+        .resolves({ _id: 'proj-1' })
+      const error = new Error('response failed')
+      const releaseQuota = (ctx.req.releaseQuota = sinon.stub().resolves())
+      ctx.res.json = sinon.stub().throws(error)
+      const next = sinon.spy(() => ctx.req.releaseQuota?.())
+
+      await ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res, next)
+
+      sinon.assert.calledOnceWithExactly(next, error)
+      sinon.assert.calledOnce(ctx.res.json)
+      sinon.assert.notCalled(releaseQuota)
+    })
+
+    it('passes a Word import response failure to Express once', async function (ctx) {
+      ctx.req.query = { type: 'docx' }
+      ctx.req.body = { name: 'Paper.docx' }
+      ctx.req.file = uploadedFile('/tmp/paper.docx')
+      ctx.fsPromises.unlink = sinon.stub().resolves()
+      ctx.DocumentConversionManager.promises.convertDocumentToLaTeXZipArchive =
+        sinon.stub().resolves('/tmp/paper.zip')
+      ctx.ProjectUploadManager.promises.createProjectFromZipArchive = sinon
+        .stub()
+        .resolves({ _id: 'proj-1' })
+      const error = new Error('response failed')
+      ctx.res.json = sinon.stub().throws(error)
+      const next = sinon.stub()
+
+      await ctx.ProjectUploadController.importDocument(ctx.req, ctx.res, next)
+
+      sinon.assert.calledOnce(ctx.res.json)
+      sinon.assert.calledOnceWithExactly(next, error)
+      sinon.assert.calledWith(ctx.fsPromises.unlink, '/tmp/paper.zip')
+      sinon.assert.calledWith(ctx.fsPromises.unlink, '/tmp/paper.docx')
     })
 
     it('uploadFile releases charged quota on invalid filename and folder lookup failure', async function (ctx) {
@@ -1198,7 +1246,10 @@ describe('ProjectUploadController', function () {
           this.code = code
         }
       }
-      vi.doMock('../../../../app/src/infrastructure/Multer.mjs', () => ({
+      vi.doMock('../../../../app/src/infrastructure/Multer.mjs', async () => ({
+        ...(await vi.importActual(
+          '../../../../app/src/infrastructure/Multer.mjs'
+        )),
         multer: { MulterError },
         multerUploadHandler: sinon
           .stub()
@@ -1264,6 +1315,125 @@ describe('ProjectUploadController', function () {
       await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
       expect(ctx.res.statusCode).to.equal(422)
       expect(ctx.req.releaseQuota.calledOnce).to.equal(true)
+    })
+
+    it('returns 507 upload_disk_full on ENOSPC across uploadProject, uploadFile, importDocument, and forwards multer errors', async function (ctx) {
+      const enospc = Object.assign(new Error('no space left on device'), {
+        code: 'ENOSPC',
+      })
+      ctx.req.i18n = { translate: key => `translated:${key}` }
+      ctx.fs.unlink = sinon.stub()
+      ctx.fsPromises.unlink = sinon.stub().resolves()
+
+      // uploadProject
+      ctx.req.body = { name: 'disk.zip' }
+      ctx.req.file = uploadedFile('/tmp/disk.zip')
+      ctx.ProjectUploadManager.createProjectFromZipArchive = sinon
+        .stub()
+        .callsArgWith(4, enospc)
+      ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+      expect(ctx.res.statusCode).to.equal(507)
+      expect(JSON.parse(ctx.res.body)).to.deep.equal({
+        success: false,
+        error: 'translated:upload_disk_full',
+      })
+
+      // uploadFile
+      ctx.res = new MockResponse(vi)
+      ctx.req.params = { Project_id: '507f191e810c19729de860ea' }
+      ctx.req.query = { folder_id: '507f191e810c19729de860eb' }
+      ctx.req.body = { name: 'file.pdf' }
+      ctx.req.file = uploadedFile('/tmp/file.pdf')
+      ctx.FileSystemImportManager.addEntity = sinon
+        .stub()
+        .callsArgWith(6, enospc)
+      await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+      expect(ctx.res.statusCode).to.equal(507)
+      expect(JSON.parse(ctx.res.body)).to.deep.equal({
+        success: false,
+        error: 'upload_disk_full',
+      })
+
+      // importDocument
+      ctx.res = new MockResponse(vi)
+      ctx.req.query = { type: 'docx' }
+      ctx.req.body = { name: 'paper.docx' }
+      ctx.req.file = uploadedFile('/tmp/paper.docx')
+      ctx.DocumentConversionManager.promises.convertDocumentToLaTeXZipArchive =
+        sinon
+          .stub()
+          .rejects(Object.assign(new Error('wrap'), { cause: enospc }))
+      await ctx.ProjectUploadController.importDocument(ctx.req, ctx.res)
+      expect(ctx.res.statusCode).to.equal(507)
+      expect(JSON.parse(ctx.res.body)).to.deep.equal({
+        success: false,
+        error: 'translated:upload_disk_full',
+      })
+
+      // multerMiddleware
+      vi.resetModules()
+      const uploadSingle = sinon
+        .stub()
+        .callsFake((_req, _res, cb) => cb(enospc))
+      class MulterError extends Error {}
+      vi.doMock('../../../../app/src/infrastructure/Multer.mjs', async () => ({
+        ...(await vi.importActual(
+          '../../../../app/src/infrastructure/Multer.mjs'
+        )),
+        multer: { MulterError },
+        multerUploadHandler: sinon
+          .stub()
+          .returns({ single: sinon.stub().returns(uploadSingle) }),
+      }))
+      vi.doMock('@overleaf/settings', () => ({ default: { path: {} } }))
+      vi.doMock('@overleaf/metrics', () => ({ default: ctx.metrics }))
+      vi.doMock('node:fs', () => ({ default: { unlink: sinon.stub() } }))
+      const controller = (await import(modulePath)).default
+
+      const resProject = new MockResponse(vi)
+      const releaseQuota = sinon.stub().resolves()
+      const next = sinon.stub()
+      controller.multerMiddleware(
+        { ...ctx.req, complete: true, destroyed: true, releaseQuota },
+        resProject,
+        next
+      )
+
+      sinon.assert.calledOnceWithExactly(next, enospc)
+      sinon.assert.notCalled(releaseQuota)
+    })
+
+    it('handles Hindi filenames on ENOSPC and cyclic error causes without hanging', async function (ctx) {
+      ctx.req.i18n = { translate: key => `translated:${key}` }
+      ctx.fs.unlink = sinon.stub()
+
+      const enospc = Object.assign(new Error('no space'), { code: 'ENOSPC' })
+      ctx.req.body = { name: 'शोधपत्र.zip' }
+      ctx.req.file = uploadedFile('/tmp/hindi-disk.zip')
+      ctx.ProjectUploadManager.createProjectFromZipArchive = sinon
+        .stub()
+        .callsArgWith(4, enospc)
+      ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+      expect(ctx.res.statusCode).to.equal(507)
+      expect(JSON.parse(ctx.res.body)).to.deep.equal({
+        success: false,
+        error: 'translated:upload_disk_full',
+      })
+
+      const cyclic = new Error('cyclic failure')
+      cyclic.cause = cyclic
+      ctx.res = new MockResponse(vi)
+      ctx.req.body = { name: 'अ'.repeat(200) + '.zip' }
+      ctx.req.file = uploadedFile('/tmp/cyclic.zip')
+      ctx.ProjectUploadManager.createProjectFromZipArchive = sinon
+        .stub()
+        .callsArgWith(4, cyclic)
+      ctx.ProjectUploadController.uploadProject(ctx.req, ctx.res)
+      expect(ctx.res.statusCode).to.equal(500)
+      expect(JSON.parse(ctx.res.body)).to.deep.equal({
+        success: false,
+        error: 'translated:upload_failed',
+      })
     })
   })
 })

@@ -23,6 +23,8 @@ const UpdateManager = require('./UpdateManager')
 const Metrics = require('./Metrics')
 const RateLimitManager = require('./RateLimitManager')
 
+const DISPATCHER_RETRY_DELAY_MS = 1000
+
 module.exports = DispatchManager = {
   createDispatcher(RateLimiter, queueShardNumber) {
     let pendingListKey
@@ -87,7 +89,9 @@ module.exports = DispatchManager = {
         return worker._waitForUpdateThenDispatchWorker(error => {
           if (error != null) {
             logger.error({ err: error }, 'Error in worker process')
-            throw error
+            if (!Settings.shuttingDown) {
+              setTimeout(() => worker.run(), DISPATCHER_RETRY_DELAY_MS)
+            }
           } else {
             return worker.run()
           }

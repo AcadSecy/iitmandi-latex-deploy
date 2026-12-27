@@ -6,6 +6,7 @@ import multer from 'multer'
 import lodash from 'lodash'
 import Settings from '@overleaf/settings'
 import logger from '@overleaf/logger'
+import { getRawReqInput } from '@overleaf/validation-tools'
 
 const defaultsDeep = lodash.defaultsDeep
 
@@ -41,12 +42,37 @@ export function multerUploadHandler(options = {}) {
   const { dest, ...multerConfig } = mergedOptions
   // replace dest parameter with custom storage that cleans up leaked files
   if (dest) {
-    multerConfig.storage = multer.diskStorage({
+    const storage = multer.diskStorage({
       destination: dest,
       filename: filenameWithCleanup(dest),
     })
+    const handleFile = storage._handleFile.bind(storage)
+    storage._handleFile = (req, file, callback) => {
+      handleFile(req, file, (err, info) => {
+        if (isDiskFullError(err) && file.path) {
+          // Multer removes finished uploads, but drops this failed file
+          // from its cleanup list when the storage callback reports an error.
+          return safeUnlink(file.path).then(() => callback(err))
+        }
+        callback(err, info)
+      })
+    }
+    multerConfig.storage = storage
   }
   return multer(multerConfig)
+}
+
+export function isDiskFullError(error) {
+  let current = error
+  const seen = new Set()
+  while (current && typeof current === 'object' && !seen.has(current)) {
+    if (current.code === 'ENOSPC') {
+      return true
+    }
+    seen.add(current)
+    current = current.cause
+  }
+  return false
 }
 
 /* remove the uploaded file when an error reaches the end of the route,
@@ -63,13 +89,26 @@ export function multerErrorHandler(err, req, res, next) {
       }
     })
   }
-  if (typeof req.releaseQuota === 'function') {
-    Promise.resolve(req.releaseQuota())
-      .catch(() => {})
-      .finally(() => next(err))
-    return
+  const sendResponseOrNext = () => {
+    if (isDiskFullError(err) && !res.headersSent) {
+      logger.error({ err }, 'disk full while handling upload')
+      return res.status(507).json({
+        success: false,
+        error: getRawReqInput(req).params?.Project_id
+          ? 'upload_disk_full'
+          : req.i18n?.translate?.('upload_disk_full') ||
+            'There isn’t enough space on the server to save this upload. Please try again later or tell an administrator.',
+      })
+    }
+    next(err)
   }
-  next(err)
+  if (typeof req.releaseQuota === 'function') {
+    return Promise.resolve(req.releaseQuota())
+      .catch(() => {})
+      .then(sendResponseOrNext)
+      .catch(next)
+  }
+  return sendResponseOrNext()
 }
 
 function getUploadEncodingHeader(req) {

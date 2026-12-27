@@ -129,6 +129,23 @@ describe('<SettingsModal />', function () {
     })
   })
 
+  it('keeps external links outside the settings tablist', function () {
+    render(
+      <EditorProviders
+        rootFolder={[rootFolder as any]}
+        layoutContext={{ settingsShown: true }}
+      >
+        <SettingsModal />
+      </EditorProviders>
+    )
+
+    const tablist = screen.getByRole('tablist')
+    expect(tablist.querySelectorAll('a')).to.have.length(0)
+    const accountLink = screen.getByRole('link', { name: /Account settings/ })
+    expect(accountLink.getAttribute('href')).to.equal('/user/settings')
+    expect(tablist.contains(accountLink)).to.equal(false)
+  })
+
   describe('when a user does not have Writefull enabled', function () {
     afterEach(function () {
       window.metaAttributesCache.delete('ol-writefullEnabled')

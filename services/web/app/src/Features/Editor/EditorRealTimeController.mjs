@@ -12,6 +12,7 @@
  */
 import Settings from '@overleaf/settings'
 import Metrics from '@overleaf/metrics'
+import logger from '@overleaf/logger'
 import RedisWrapper from '../../infrastructure/RedisWrapper.mjs'
 import os from 'node:os'
 import crypto from 'node:crypto'
@@ -41,7 +42,11 @@ export default EditorRealTimeController = {
     Metrics.summary('redis.publish.editor-events', blob.length, {
       status: message,
     })
-    return rclient.publish(channel, blob)
+    const result = rclient.publish(channel, blob)
+    result.catch(err => {
+      logger.warn({ err, channel, message }, 'failed to publish editor event')
+    })
+    return result
   },
 
   emitToAll(message, ...payload) {

@@ -69,11 +69,12 @@ class Lock {
   }
 
   release() {
-    if (this.onRelease) this.onRelease()
-    const lockWasActive = LOCKS.delete(this.key)
-    if (!lockWasActive) {
+    if (LOCKS.get(this.key) !== this) {
       logger.error({ key: this.key }, 'Lock was released twice')
+      return
     }
+    LOCKS.delete(this.key)
+    if (this.onRelease) this.onRelease()
     if (this.isExpired()) {
       Metrics.inc('compile_lock_expired_before_release')
     }

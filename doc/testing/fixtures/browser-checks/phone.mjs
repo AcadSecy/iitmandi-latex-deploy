@@ -21,7 +21,10 @@ const WIDTHS = [
 const WORD =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
-await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
+const NO_FIREFOX = 'Playwright Firefox does not support isMobile'
+const OPTIONS = { accounts: ['owner'], noFirefox: NO_FIREFOX }
+
+await run(OPTIONS, async ({ owner }, browser) => {
   const id = await newProject(owner, 'phone')
   const storageState = await owner.context.storageState()
 
@@ -93,6 +96,103 @@ await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
       await page.keyboard.press('Escape')
     })
 
+    const checkNested = async () => {
+      await page.waitForTimeout(450)
+      const result = await page.evaluate(width => {
+        const round = n => Math.round(n)
+        const rectOf = el => {
+          const r = el.getBoundingClientRect()
+          return {
+            left: r.left,
+            top: r.top,
+            right: r.right,
+            bottom: r.bottom,
+            width: r.width,
+            height: r.height,
+          }
+        }
+        const menu = document.querySelector(
+          '.dropdown-menu.show:not(.nested-menu-bar-menu)'
+        )
+        const nested = menu?.querySelector('.nested-menu-bar-menu.show')
+        const toggle = nested?.previousElementSibling
+        if (!menu || !nested || !toggle) {
+          return { ok: false, detail: 'nested download menu is missing' }
+        }
+        const problems = []
+        const mr = rectOf(menu)
+        const nr = rectOf(nested)
+        const tr = rectOf(toggle)
+        if (width < 768) {
+          if (nr.top < tr.bottom - 1) {
+            problems.push(
+              `nested top ${round(nr.top)} above toggle bottom ${round(tr.bottom)}`
+            )
+          }
+          if (nr.left < mr.left - 1 || nr.right > mr.right + 1) {
+            problems.push(
+              `nested x [${round(nr.left)},${round(nr.right)}] outside menu [${round(mr.left)},${round(mr.right)}]`
+            )
+          }
+        }
+        const scroller = width < 768 ? menu : nested
+        const items = [...nested.querySelectorAll('.dropdown-item')]
+        if (!items.length) problems.push('no nested items')
+        const savedScroll = scroller.scrollTop
+        for (const item of items) {
+          const before = rectOf(item)
+          const cur = rectOf(scroller)
+          if (before.height >= cur.height) {
+            scroller.scrollTop += before.top - cur.top
+          } else {
+            scroller.scrollTop +=
+              before.top - cur.top - (cur.height - before.height) / 2
+          }
+          const r = rectOf(item)
+          const s = rectOf(scroller)
+          const probeX = r.left + r.width / 2
+          const probeY =
+            Math.max(r.top, s.top) +
+            (Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top)) / 2
+          const hit =
+            r.width > 0 && r.height > 0
+              ? document.elementFromPoint(probeX, probeY)
+              : null
+          const itemBox = item.closest('li') ?? item
+          const disabled = getComputedStyle(item).pointerEvents === 'none'
+          const hitOk = Boolean(
+            hit && (disabled ? itemBox.contains(hit) : item.contains(hit))
+          )
+          if (
+            !r.width ||
+            !r.height ||
+            r.left < Math.max(-1, s.left - 1) ||
+            r.right > Math.min(width, s.right) + 1 ||
+            r.top < Math.max(-1, s.top - 1) ||
+            r.bottom > Math.min(844, s.bottom) + 1 ||
+            !hitOk
+          ) {
+            const label = (item.textContent ?? '').trim().slice(0, 40)
+            problems.push(
+              `${label}: [${[r.left, r.top, r.right, r.bottom].map(round)}] scroller=[${[s.left, s.top, s.right, s.bottom].map(round)}] hit=${hitOk}`
+            )
+          }
+        }
+        scroller.scrollTop = savedScroll
+        return {
+          ok: problems.length === 0,
+          detail: problems.length
+            ? problems.join('; ')
+            : `${items.length} items`,
+        }
+      }, width)
+      check(
+        `${width}: nested download menu is reachable`,
+        result.ok,
+        result.detail
+      )
+    }
+
     await step(page, `${width} file menu`, async () => {
       const file = page.locator('.menu-bar-toggle', { hasText: /^File$/ })
       await visible(
@@ -101,6 +201,7 @@ await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
       await inside('file menu', '.dropdown-menu.show')
       await visible(page.getByRole('menuitem', { name: /download/i })).tap()
       await inside('download menu', '.dropdown-menu.show')
+      await checkNested()
       await page.keyboard.press('Escape')
       await page.keyboard.press('Escape')
     })
