@@ -353,6 +353,9 @@ await run(
             await access.press('Enter')
           }
           await choice.click()
+          // The field shows the new level only once the page is drawn again
+          for (let i = 0; i < 50 && (await access.inputValue()) !== role; i++)
+            await page.waitForTimeout(100)
           verify(
             `project ${number} shows ${role}`,
             (await access.inputValue()) === role
