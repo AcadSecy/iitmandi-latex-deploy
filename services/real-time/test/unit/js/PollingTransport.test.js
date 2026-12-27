@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   adaptPollingToProxy,
   decodePollingBody,
+  disconnectAfterMessage,
 } from '../../../app/js/PollingTransport.js'
 
 const base64 = text => Buffer.from(text).toString('base64')
@@ -57,6 +58,10 @@ describe('PollingTransport', function () {
       adaptPollingToProxy()
       io.sockets.on('connection', client => {
         client.on('repeat', (text, callback) => callback(text))
+        if (ctx.refuse) {
+          client.emit('connectionRejected', { message: 'invalid session' })
+          disconnectAfterMessage(client)
+        }
       })
       await new Promise(resolve => ctx.server.listen(0, '127.0.0.1', resolve))
       ctx.url = `http://127.0.0.1:${ctx.server.address().port}/socket.io/1/`
@@ -89,6 +94,14 @@ describe('PollingTransport', function () {
       })
       expect(sent.status).to.equal(200)
       expect(await news).to.equal('6:::1+["पाठ"]')
+    })
+
+    it('says why it refuses a connection', async function (ctx) {
+      ctx.refuse = true
+      const [id] = (await (await fetch(ctx.url)).text()).split(':')
+      const url = `${ctx.url}xhr-polling/${id}`
+      expect(await (await fetch(url)).text()).to.equal('1::')
+      expect(await (await fetch(url)).text()).to.contain('invalid session')
     })
   })
 })
