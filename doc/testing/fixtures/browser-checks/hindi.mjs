@@ -221,6 +221,12 @@ await run({ accounts: ['owner'], chromiumOnly: CDP }, async ({ owner }) => {
   }
 
   const id = await newProject(owner, 'Hindi comment, jumps and SyncTeX')
+  // Before the first compile. The app changes the compiler by itself for this
+  // document, and the window that says so would cover the page.
+  const settings = await api(owner, 'POST', `/project/${id}/settings`, {
+    compiler: 'lualatex',
+  })
+  check('LuaLaTeX is set', settings.status === 204, settings.status)
   await open(page, id)
   await setMode(page, 'Code')
   await replaceSource(page, HINDI_DOC)
@@ -325,12 +331,6 @@ await run({ accounts: ['owner'], chromiumOnly: CDP }, async ({ owner }) => {
   })
 
   await step(page, 'Hindi line to PDF and back', async () => {
-    const settings = await api(owner, 'POST', `/project/${id}/settings`, {
-      compiler: 'lualatex',
-    })
-    if (settings.status !== 204) {
-      throw new Error(`could not set LuaLaTeX: ${settings.status}`)
-    }
     await openFile(page, 'main.tex')
     await waitForSource(page, word)
     await setMode(page, 'Code')
@@ -344,7 +344,7 @@ await run({ accounts: ['owner'], chromiumOnly: CDP }, async ({ owner }) => {
       page
         .getByRole('button', { name: 'Recompile', exact: true })
         .first()
-        .click(),
+        .click({ timeout: 60000 }),
     ])
     const { status } = await compiled.json()
     if (!compiled.ok() || status !== 'success') {

@@ -429,6 +429,16 @@ module.exports = {
           toType: 'dir',
           context: mathjaxFontDir,
         },
+        // The same for the letters and arrows of \ce, \mathbbm and \mathds
+        {
+          from: '*/svg.js',
+          to: `js/libs/mathjax-${PackageVersions.version.mathjax}/font-extensions`,
+          toType: 'dir',
+          context: path.join(
+            __dirname,
+            'frontend/js/vendor/libs/mathjax-font-extensions'
+          ),
+        },
         {
           from: 'ui/**/*',
           to: `js/libs/mathjax-${PackageVersions.version.mathjax}`,

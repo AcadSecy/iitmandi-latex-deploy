@@ -141,6 +141,28 @@ const rules: Rule[] = [
     newMessage: "Error: brackets do not match, found '$2' instead of '$1'",
   },
   {
+    ruleId: 'hint_out_of_main_memory',
+    regexToMatch: /^TeX capacity exceeded, sorry \[(extra_mem_|main memory)/,
+    package: 'TeX',
+  },
+  {
+    ruleId: 'hint_command_calls_itself',
+    regexToMatch:
+      /^TeX capacity exceeded, sorry \[(input stack|parameter stack|expansion depth|grouping levels|save) ?/,
+    package: 'TeX',
+  },
+  {
+    ruleId: 'hint_inkscape_not_installed',
+    regexToMatch:
+      /^Package svg Error: (Inkscape|File `[^']*svg-(tex|raw)\.pdf)/,
+    package: 'svg',
+  },
+  {
+    ruleId: 'hint_gnuplot_not_installed',
+    regexToMatch: /^Package pgfplots Error: Sorry, the gnuplot-result file/,
+    package: 'pgfplots',
+  },
+  {
     ruleId: 'hint_can_be_used_only_in_preamble',
     regexToMatch: /LaTeX Error: Can be used only in preamble/,
   },
@@ -286,6 +308,18 @@ const errors: Rule[] = [
   {
     ruleId: 'hint_cannot_be_used_in_preamble',
     regexToMatch: /^LaTeX error: Cannot be used in preamble/,
+    package: 'LaTeX',
+  },
+  {
+    ruleId: 'hint_rupee_sign',
+    regexToMatch: /^LaTeX Error: Unicode character \u20b9 /,
+    package: 'LaTeX',
+  },
+  {
+    // Greek letters, arrows and mathematical signs
+    ruleId: 'hint_unicode_math_symbol',
+    regexToMatch:
+      /^LaTeX Error: Unicode character [\u0370-\u03ff\u2032\u2070-\u209c\u2100-\u214f\u2190-\u22ff\u27c0-\u27ff\u2900-\u2aff] /,
     package: 'LaTeX',
   },
   {
@@ -990,6 +1024,12 @@ const warnings: Rule[] = [
     regexToMatch:
       /^Missing character: There is no .*?\b[A-Za-z] \(U\+.* in font "[^"]*;script=arab;[^"]*;family=/,
     package: 'babel',
+  },
+  {
+    // Before the next rule: a font with more letters does not help here
+    ruleId: 'hint_text_where_nothing_is_printed',
+    regexToMatch: /^Missing character\s*: There is no (.+?) in font nullfont!/,
+    package: 'TeX',
   },
   {
     ruleId: 'hint_missing_character_there_is_no_in_font',

@@ -249,6 +249,71 @@ const extraHints: { [ruleId: string]: LogHint } = {
       </>
     ),
   },
+  hint_text_where_nothing_is_printed: {
+    formattedContent: () => (
+      <>
+        These characters stand where LaTeX prints no text, for example in a{' '}
+        <code>tikzpicture</code> outside a node, so they are left out of the
+        PDF. Look for an extra or misplaced semicolon, letter or brace. If the
+        picture looks right, you can ignore this.
+      </>
+    ),
+  },
+  hint_unicode_math_symbol: {
+    formattedContent: () => (
+      <>
+        pdfLaTeX cannot print this symbol as text. Write it as math, for example{' '}
+        <code>$\alpha$</code>, <code>$\leq$</code> or <code>$\rightarrow$</code>
+        .
+      </>
+    ),
+  },
+  hint_rupee_sign: {
+    formattedContent: () => (
+      <>
+        pdfLaTeX cannot print this sign as text. Add{' '}
+        <code>\usepackage{'{tfrupee}'}</code> before{' '}
+        <code>\begin{'{document}'}</code> and write <code>\rupee{'{}'}</code> in
+        its place.
+      </>
+    ),
+  },
+  hint_command_calls_itself: {
+    formattedContent: () => (
+      <>
+        LaTeX ran out of room. Most often a command calls itself, directly or
+        through another command, and so never ends. Check the definition of the
+        command shown below.
+      </>
+    ),
+  },
+  hint_out_of_main_memory: {
+    formattedContent: () => (
+      <>
+        LaTeX ran out of memory. Most often a plot or a picture has too many
+        points. Draw fewer points, or set the compiler to LuaLaTeX, which can
+        use more memory.
+      </>
+    ),
+  },
+  hint_inkscape_not_installed: {
+    formattedContent: () => (
+      <>
+        <code>\includesvg</code> needs the program Inkscape, which the compile
+        server does not have. Save the drawing as a PDF, upload that and use{' '}
+        <code>\includegraphics</code>.
+      </>
+    ),
+  },
+  hint_gnuplot_not_installed: {
+    formattedContent: () => (
+      <>
+        This plot needs the program gnuplot, which the compile server does not
+        have. Leave out the word <code>gnuplot</code> and let pgfplots draw the
+        formula, for example <code>\addplot {'{sin(deg(x))}'};</code>
+      </>
+    ),
+  },
 }
 
 export default extraHints

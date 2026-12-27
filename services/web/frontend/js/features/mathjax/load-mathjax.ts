@@ -65,6 +65,9 @@ export const loadMathJax = async (options?: {
             // a formula has them, by default a public CDN
             'mathjax-newcm': new URL('font', new URL(path, document.baseURI))
               .href,
+            // the same for the letters and arrows of \ce, \mathbbm and \mathds
+            fonts: new URL('font-extensions', new URL(path, document.baseURI))
+              .href,
           },
           load: [
             'ui/safe', // https://docs.mathjax.org/en/latest/options/safe.html
