@@ -350,7 +350,7 @@ describe('<ConversionModal/>', function () {
     window.metaAttributesCache.set('ol-ExposedSettings', exposedSettings)
   })
 
-  function renderModal() {
+  function renderModal(target?: 'latex' | 'word') {
     const onHide = sinon.stub()
     const openProject = sinon.stub()
     render(
@@ -359,6 +359,7 @@ describe('<ConversionModal/>', function () {
           onHide={onHide}
           openProject={openProject}
           pollInterval={5}
+          target={target}
         />
       </SplitTestProvider>
     )
@@ -377,6 +378,20 @@ describe('<ConversionModal/>', function () {
     screen.getByText(/from a PDF, a scan or a photo/)
     screen.getByText(/Handwriting in English is read too/)
     screen.getByText(/up to 1\.5 MB and 10 pages/)
+  })
+
+  it('links PDF to Word to its help in a new tab, so that the dialog stays open', function () {
+    renderModal('word')
+    const link = screen.getByRole('link', { name: 'How this works' })
+    expect(link.getAttribute('href')).to.equal('/learn#pdf-to-word')
+    expect(link.getAttribute('target')).to.equal('_blank')
+  })
+
+  it('has no help link for PDF to LaTeX, which has no help section yet', function () {
+    renderModal()
+    expect(screen.queryByRole('link', { name: 'How this works' })).to.equal(
+      null
+    )
   })
 
   it('uploads the file, waits for the draft and shows it for review', async function () {

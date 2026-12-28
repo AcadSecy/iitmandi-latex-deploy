@@ -20,6 +20,7 @@ block content
 	- const hasAskAi = hasManagedAskAi || Boolean(settings.askAi && settings.askAi.url)
 	- const hasProjectInspection = Boolean(settings.projectInspection && settings.projectInspection.enable)
 	- const hasHandwriting = settings.handwriting && settings.handwriting.enabled
+	- const pdfToWord = settings.conversionPilot && settings.conversionPilot.word ? settings.conversionPilot : null
 	- const hasWaitingRoom = settings.editorPlaces && settings.editorPlaces.limit > 0
 	- const rawAdminEmail = typeof settings.adminEmail === 'string' ? settings.adminEmail.trim() : ''
 	- const supportEmail = rawAdminEmail && rawAdminEmail.length <= 254 && rawAdminEmail.toLowerCase() !== 'placeholder@example.com' && /^([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/.test(rawAdminEmail) ? rawAdminEmail : null
@@ -69,6 +70,8 @@ block content
 				li: a(href='#ask-ai') Ask AI
 			if hasHandwriting
 				li: a(href='#handwriting') Handwriting to LaTeX
+			if pdfToWord
+				li: a(href='#pdf-to-word') PDF to Word
 			if hasWaitingRoom
 				li: a(href='#editor-waiting-room') When the editor is full
 			if settings.enableGitBridge
@@ -641,6 +644,30 @@ block content
 							li
 								| You can also type LaTeX in the field without writing anything. The panel only opens in projects you can edit.
 						+helpFigure('handwriting-panel', 560, 520, 'Handwriting to LaTeX dialog with Write and Photo tabs, a drawing box, the LaTeX field, preview area, and Copy and Insert buttons.', 'The Handwriting to LaTeX dialog.')
+
+					if pdfToWord
+						h2.h3#pdf-to-word PDF to Word
+						p
+							| A PDF, a scan or a photo of a printed page can become a Word file that you can edit. No project is made.
+						ol
+							li Click <strong>New project</strong> (on your first visit, <strong>Create a new project</strong>), then <strong>PDF to Word</strong>.
+							li Choose a PDF, PNG or JPEG file of up to #{Math.round((pdfToWord.maxBytes / (1024 * 1024)) * 10) / 10} MB and #{pdfToWord.maxPages} pages, and click <strong>Convert</strong>. Save a PDF with a password as a copy without it first.
+							li Click <strong>Download Word file</strong>. The same window lists the places to compare with the original.
+							li Compare the Word file with the original before you send it or submit it, above all names, numbers and formulas.
+						ul
+							li
+								| Headings, text, lists, tables with lines and most formulas can be edited in Word. Figures, doubtful formulas and tables in scans come as pictures.
+							li
+								| Fonts, colours and page breaks are not copied, and two columns become one.
+							li
+								| The text of a scan or photo, and of a page with much Hindi on it, is read from a picture of the page. Check every word of it.
+							li
+								| The file is kept only until you close the window, or for a short while if you leave it open. Download the Word file before you close it.
+						if settings.enablePandocConversions
+							p
+								| If the document is a project here, export the project instead. See
+								|
+								a(href='#faq-export-word') Can I give someone a Word file?
 
 					if hasWaitingRoom
 						h2.h3#editor-waiting-room When the editor is full

@@ -379,6 +379,13 @@ describe('handwriting', function () {
       expect(stroke[1999]).to.deep.equal({ x: 1999, y: 98 })
     })
 
+    it('links to its help in a new tab, so that what is written stays', function () {
+      openPanel()
+      const link = screen.getByRole('link', { name: 'How this works' })
+      expect(link.getAttribute('href')).to.equal('/learn#handwriting')
+      expect(link.getAttribute('target')).to.equal('_blank')
+    })
+
     it('has a toolbar button only for those it opens for', function () {
       const button = () => screen.queryByRole('button', { name: /Handwriting/ })
       const { rerender } = render(panel(true, <HandwritingToolbarButton />))
