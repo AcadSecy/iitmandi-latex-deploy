@@ -8,6 +8,195 @@
   }
 }
 
+.admin-shell {
+  .admin-search {
+    width: 100%;
+    max-width: 420px;
+  }
+
+  .dropdown-header,
+  .user-list-filters h2,
+  .table thead th,
+  .text-uppercase {
+    text-transform: none;
+    letter-spacing: normal;
+  }
+
+  .dash-row-admin a,
+  .dash-cell-email a {
+    color: var(--link-ui-themed) !important;
+  }
+
+  .dash-cell-name [role='link'] {
+    color: var(--link-ui-themed);
+    font-weight: 500;
+  }
+
+  .admin-role-badge {
+    display: inline-block;
+    margin-left: var(--spacing-02);
+    padding: 0 var(--spacing-02);
+    border-radius: var(--border-radius-base);
+    background: var(--brand-10);
+    color: var(--brand-60);
+    font-size: var(--font-size-01);
+    font-weight: 600;
+  }
+
+  .admin-row-actions {
+    gap: var(--spacing-01);
+    white-space: nowrap;
+  }
+
+  .dash-cell-date,
+  .dash-cell-date-signup,
+  .dash-cell-date-active {
+    white-space: nowrap;
+  }
+
+  .user-dash-table .dash-cell-actions {
+    width: 180px;
+  }
+
+  .project-dash-table .dash-cell-actions {
+    width: 140px;
+  }
+
+  @include media-breakpoint-up(md) {
+    .table tbody tr {
+      height: 48px;
+    }
+
+    .table tbody th,
+    .table tbody td {
+      padding: var(--spacing-04) var(--spacing-05);
+      vertical-align: middle;
+    }
+
+    .admin-row-actions button,
+    .dash-cell-actions button {
+      min-width: 32px;
+      min-height: 32px;
+    }
+
+    .user-dash-table {
+      .dash-cell-checkbox {
+        width: 40px;
+      }
+
+      .dash-cell-name {
+        width: 22%;
+      }
+
+      .dash-cell-email {
+        width: 26%;
+      }
+
+      .dash-cell-date-signup,
+      .dash-cell-date-active {
+        width: 14%;
+      }
+    }
+
+    .project-dash-table {
+      .dash-cell-checkbox {
+        width: 40px;
+      }
+
+      .dash-cell-name {
+        width: 38%;
+      }
+
+      .dash-cell-owner {
+        width: 16%;
+      }
+
+      .dash-cell-date {
+        width: 24%;
+      }
+    }
+  }
+
+  .projects-dropdown .dropdown-toggle,
+  .users-dropdown .dropdown-toggle {
+    min-height: 44px;
+    font-size: var(--font-size-03);
+    font-weight: 600;
+    text-transform: none;
+  }
+
+  .dash-cell-date {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .admin-owner-back {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--link-ui-themed);
+  }
+
+  @include media-breakpoint-down(md) {
+    .user-dash-table tbody tr,
+    .project-dash-table tbody tr {
+      position: relative;
+    }
+
+    .user-dash-table .dash-cell-actions,
+    .project-dash-table .dash-cell-actions {
+      position: absolute;
+      top: var(--spacing-03);
+      right: var(--spacing-03);
+      display: block;
+      width: auto;
+      padding: 0;
+    }
+
+    .user-dash-table .dash-cell-name,
+    .project-dash-table .dash-cell-name {
+      padding-right: 56px;
+    }
+
+    .project-dash-table .dash-cell-name {
+      font-size: var(--font-size-03);
+      font-weight: 600;
+    }
+
+    .admin-mobile-email,
+    .admin-mobile-last-active,
+    .admin-mobile-owner {
+      display: block;
+      min-height: 22px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    .admin-mobile-last-active {
+      color: var(--content-secondary-themed);
+      font-size: var(--font-size-02);
+    }
+
+    .admin-mobile-owner {
+      color: var(--content-secondary-themed);
+      font-size: var(--font-size-02);
+    }
+
+    .dash-cell-actions,
+    .dash-cell-actions .dropdown-table-button-toggle {
+      min-width: 44px;
+      min-height: 44px;
+    }
+  }
+}
+
+@include theme('default') {
+  .admin-shell .admin-role-badge {
+    background: var(--brand-70);
+    color: var(--brand-10);
+  }
+}
+
 .user-list-modal .form-label {
   color: var(--content-secondary-themed);
 }
@@ -310,9 +499,9 @@ ul.user-list-filters {
   }
 
   .dash-row-admin {
-    font-weight: bold;
+    font-weight: normal;
     a {
-      color: var(--content-danger) !important;
+      color: var(--link-ui-themed) !important;
     }
   }
 

@@ -1,0 +1,522 @@
+.admin-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-top: 68px;
+  display: flex;
+  flex-direction: column;
+  overflow-x: clip;
+  background: var(--bg-light-secondary);
+  color-scheme: light;
+
+  .navbar-default {
+    background: var(--iitm-navy);
+    color: var(--white);
+    --navbar-bg: var(--iitm-navy);
+    --navbar-link-color: var(--white);
+    --navbar-link-border-color: rgba(255, 255, 255, 0.35);
+    --navbar-link-hover-bg: var(--brand-70);
+    --navbar-subdued-color: var(--white);
+    --navbar-subdued-hover-bg: var(--brand-70);
+    z-index: 20;
+    .navbar-brand,
+    .navbar-brand:hover,
+    .navbar-brand:focus,
+    .nav-link,
+    .navbar-link {
+      color: var(--white);
+    }
+    .navbar-title { color: var(--white); }
+    .navbar-title:hover,
+    .navbar-title:focus { color: var(--white); }
+  }
+}
+
+body[data-theme='default'] .admin-shell {
+  background: var(--neutral-85);
+  color-scheme: dark;
+}
+
+body[data-theme='default'] .admin-shell .navbar-default {
+  border-bottom: 1px solid var(--border-dark-divider);
+}
+
+.admin-shell.user-ds-nav-page,
+.admin-shell.project-ds-nav-page {
+  padding-top: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.admin-shell > .navbar-default {
+  position: fixed;
+  top: 0;
+  left: 0;
+}
+
+.admin-shell.user-ds-nav-page > .navbar-default,
+.admin-shell.project-ds-nav-page > .navbar-default {
+  position: relative;
+  flex: 0 0 68px;
+}
+
+.admin-shell.project-ds-nav-page .manage-projects-page > .navbar-default {
+  position: relative;
+  flex: 0 0 68px;
+}
+
+.admin-shell-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+.admin-shell-sidebar {
+  flex: 0 0 240px !important;
+  width: 240px;
+  min-width: 240px;
+  max-width: 240px;
+  height: calc(100dvh - 68px);
+  position: sticky;
+  top: 68px;
+  overflow: hidden;
+  flex-direction: column;
+  padding: var(--spacing-07) var(--spacing-05);
+  background: var(--bg-light-primary);
+  border-right: 1px solid var(--border-divider);
+}
+
+.admin-shell .admin-shell-body.admin-shell-body > .admin-shell-sidebar:is(.user-list-sidebar-wrapper-react, .project-list-sidebar-wrapper-react) {
+  top: 0; // these pages scroll inside the body, below the navbar
+  margin: 0;
+  padding: var(--spacing-07) var(--spacing-05);
+
+  .create-account-button-wrapper,
+  .user-list-sidebar-scroll,
+  .project-list-sidebar-scroll {
+    margin-right: 0;
+    padding-left: 0;
+    padding-right: 0;
+  }
+}
+
+.admin-shell-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-02);
+}
+
+.admin-shell-divider {
+  border-top: 1px solid var(--border-divider-themed);
+  margin: var(--spacing-05) 0;
+}
+
+// React sidebars inherit legacy layout padding and nav borders. Keep them
+// aligned with the Pug sidebar and use the same single section divider.
+.admin-shell .admin-shell-sidebar .admin-shell-nav {
+  padding: 0;
+  border: 0;
+}
+
+.admin-shell-nav .admin-shell-sub-link { padding-left: var(--spacing-08); }
+
+.admin-shell-sidebar-footer {
+  margin-top: auto;
+  padding-top: var(--spacing-06);
+}
+
+.admin-shell-link {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: var(--spacing-03) var(--spacing-04);
+  border-radius: var(--border-radius-medium);
+  color: var(--content-primary);
+  text-decoration: none;
+}
+
+.admin-shell-sub-link {
+  padding-left: var(--spacing-08);
+}
+
+.admin-shell-link:hover,
+.admin-shell-link.active {
+  background: var(--brand-10);
+  color: var(--brand-60);
+}
+
+.admin-shell-link:focus-visible {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 2px;
+  transition: none;
+}
+
+.admin-shell a:focus-visible,
+.admin-shell button:focus-visible,
+.admin-shell input:focus-visible,
+.admin-shell select:focus-visible,
+.admin-shell summary:focus-visible {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 2px;
+  transition: none;
+}
+
+.admin-shell-content {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-light-secondary);
+}
+
+.admin-shell-content > :is(.user-ds-nav-content, .project-ds-nav-content) {
+  min-width: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--bg-light-secondary);
+}
+
+.admin-shell-main {
+  width: 100%;
+  max-width: 1280px;
+  flex: 1 0 auto;
+  margin: 0 auto;
+  padding: var(--spacing-06);
+  color: var(--content-primary-themed);
+}
+
+.admin-shell-main .form-control,
+.admin-shell-main .form-select {
+  font-size: var(--font-size-03);
+}
+
+.admin-shell-main > .container-fluid {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.admin-mobile-nav {
+  display: flex;
+  gap: var(--spacing-02);
+  overflow-x: auto;
+  padding: var(--spacing-03) var(--spacing-05);
+  background: var(--bg-light-primary);
+  border-bottom: 1px solid var(--border-divider);
+}
+
+.admin-mobile-nav .admin-shell-link {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.admin-page-header h1 {
+  font-size: var(--font-size-06);
+  line-height: var(--line-height-05);
+  font-weight: 600;
+}
+
+.admin-shell .admin-page-header { margin-bottom: var(--spacing-05); }
+
+@media (min-width: 992px) {
+  // The legacy project list hides this navbar item; keep it visible in the
+  // admin shell so every admin page retains its account and logout menu.
+  .admin-shell.project-ds-nav-page .navbar-default .nav-item-account { display: inline-flex; }
+}
+.admin-shell .admin-page-header h1,
+.admin-shell .user-list-title,
+.admin-shell .project-list-title {
+  margin: 0;
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-06);
+  line-height: var(--line-height-05);
+  font-weight: 600;
+}
+
+.admin-panel-section,
+.admin-danger-zone {
+  padding: var(--spacing-06);
+  margin-bottom: var(--spacing-05);
+  background: var(--bg-light-primary);
+  border: 1px solid var(--border-divider);
+  border-radius: var(--border-radius-large);
+}
+
+.admin-shell .admin-shell-sub-link { padding-left: var(--spacing-08); }
+
+.admin-shell .nav-tabs-container { max-width: 100%; overflow-x: auto; }
+.admin-shell .nav-tabs { flex-wrap: wrap; border-top: 0; border-color: var(--border-divider-themed); }
+.admin-shell .nav-tabs .nav-link { color: var(--content-secondary-themed); border-color: transparent; }
+.admin-shell .nav-tabs .nav-link.active { color: var(--link-ui-themed); border-color: var(--border-divider-themed) var(--border-divider-themed) transparent; }
+.admin-shell .nav-tabs-container + .tab-content { margin-top: 0; }
+.admin-shell hr { border-color: var(--border-divider-themed); opacity: 1; }
+
+.admin-shell .admin-panel-section form,
+.admin-shell .admin-danger-zone form {
+  max-width: 42rem;
+}
+
+.admin-shell .admin-danger-zone {
+  color: var(--content-primary-themed);
+}
+
+.admin-shell .admin-danger-zone h2 {
+  margin-bottom: var(--spacing-03);
+}
+
+.admin-shell .admin-danger-zone p {
+  margin-bottom: var(--spacing-04);
+}
+
+.admin-shell .admin-danger-zone form { margin: 0; }
+
+.admin-shell :is(h1, h2, h3, h4, h5, h6, label, legend, code) {
+  color: var(--content-primary-themed);
+}
+
+.admin-shell :is(small, .small, .form-text, .help-block) {
+  color: var(--content-secondary-themed);
+}
+
+.admin-shell .create-account-button-wrapper {
+  margin-top: var(--spacing-04);
+}
+
+.admin-shell .project-list-sidebar-wrapper-react .project-list-sidebar-scroll {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.admin-shell .admin-capacity-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-05);
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.admin-shell .admin-capacity-cards > .admin-panel-section {
+  width: auto;
+  margin: 0;
+  padding-left: var(--spacing-06);
+  padding-right: var(--spacing-06);
+}
+
+.admin-shell .table thead th {
+  color: var(--content-secondary-themed);
+  border-color: var(--border-divider-themed);
+}
+
+.admin-shell .table tbody th,
+.admin-shell .table tbody td {
+  border-color: var(--border-divider-themed);
+}
+
+.admin-shell .admin-page-header {
+  flex-wrap: wrap;
+}
+
+.admin-danger-zone {
+  border-color: var(--border-danger);
+  background: var(--bg-danger-03);
+}
+
+.admin-table {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-shell #capacity-window { padding-right: var(--spacing-09); }
+
+@media (min-width: 992px) {
+  .admin-shell .admin-capacity-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 767.98px) {
+  .admin-shell .admin-table[data-stacked] {
+    thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    tbody,
+    tr,
+    th,
+    td {
+      display: block;
+      width: 100%;
+    }
+
+    tr {
+      padding: var(--spacing-04);
+      border-bottom: 1px solid var(--border-divider);
+    }
+
+    td,
+    th {
+      padding: var(--spacing-02) var(--spacing-00);
+      text-align: left;
+      white-space: normal;
+    }
+
+    [data-label]::before {
+      content: attr(data-label) ': ';
+      color: var(--content-secondary-themed);
+      font-weight: 600;
+    }
+  }
+}
+
+body[data-theme='default'] .admin-shell {
+  .admin-shell-sidebar {
+    background: var(--bg-dark-primary);
+    border-color: var(--border-dark-divider);
+  }
+
+  .admin-mobile-nav,
+  .admin-panel-section {
+    background: var(--bg-dark-secondary);
+    border-color: var(--border-dark-divider);
+  }
+
+  .admin-shell-content {
+    background: var(--neutral-85);
+  }
+
+  .admin-shell-main,
+  .admin-shell-content > :is(.user-ds-nav-content, .project-ds-nav-content) {
+    background: var(--neutral-85);
+    color: var(--content-primary-dark);
+  }
+
+  .admin-shell-link {
+    color: var(--content-primary-dark);
+  }
+
+  .admin-shell-link:hover,
+  .admin-shell-link.active {
+    background: var(--brand-70);
+    color: var(--brand-10);
+  }
+
+  .admin-danger-zone {
+    background: var(--bg-dark-secondary);
+    border-color: var(--border-danger-dark);
+    color: var(--content-primary-dark);
+  }
+
+  .admin-shell-content > :is(.user-ds-nav-content, .project-ds-nav-content) { background: var(--neutral-85); }
+  .nav-tabs { border-color: var(--border-dark-divider); }
+  .nav-tabs .nav-link.active { border-color: var(--border-dark-divider) var(--border-dark-divider) transparent; }
+  .nav-tabs .nav-link { color: var(--content-secondary-dark); }
+  .nav-tabs .nav-link.active { color: var(--link-ui-dark); }
+
+  :is(.admin-shell-main, .admin-panel-section, .admin-danger-zone) :is(.table, table) {
+    --bs-table-bg: var(--bg-dark-secondary);
+    --bs-table-color: var(--content-primary-dark);
+    --bs-table-striped-bg: var(--bg-dark-tertiary);
+    --bs-table-striped-color: var(--content-primary-dark);
+    --bs-table-hover-bg: var(--bg-dark-tertiary);
+    --bs-table-hover-color: var(--content-primary-dark);
+    background-color: var(--bg-dark-secondary);
+    color: var(--content-primary-dark);
+  }
+
+  .admin-shell-main .table-container {
+    background-color: var(--bg-dark-secondary);
+  }
+
+  .form-checkbox .form-check-input:disabled {
+    border-color: var(--neutral-50);
+  }
+
+  .admin-shell-main .table-responsive {
+    color: var(--content-primary-dark);
+  }
+
+  .admin-shell-main .table thead th {
+    background-color: var(--bg-dark-tertiary);
+    color: var(--content-secondary-dark);
+  }
+
+  .admin-shell-main .notification {
+    @include dark-notification;
+  }
+
+  .admin-shell-main .badge:not(.bg-success):not(.bg-danger) {
+    color: var(--content-primary-dark);
+  }
+
+  :is(.dash-row-admin, .dash-cell-email-date) a {
+    color: var(--link-ui-dark) !important;
+  }
+
+}
+
+@media (min-width: 768px) {
+  .admin-shell-content {
+    border-top-left-radius: var(--border-radius-large);
+  }
+
+  .admin-shell-main {
+    padding: var(--spacing-08);
+  }
+}
+
+@media (max-width: 767.98px) {
+  .admin-shell-sidebar { height: auto; position: static; }
+  .admin-shell.user-ds-nav-page,
+  .admin-shell.project-ds-nav-page { overflow-y: auto; }
+  .admin-shell-main {
+    padding: var(--spacing-06);
+  }
+
+  .admin-shell .admin-page-header {
+    align-items: flex-start !important;
+    row-gap: var(--spacing-03);
+  }
+
+  .admin-shell .admin-page-header h1 {
+    flex: 0 0 100%;
+  }
+
+  .admin-shell .admin-shell-main .dropdown-toggle.h3 {
+    font-size: var(--font-size-03);
+    font-weight: 600;
+  }
+
+  .admin-shell-main :is(button, input, select, .btn) {
+    min-height: 44px;
+  }
+
+  .admin-shell-main .nav-tabs .nav-link,
+  .admin-shell-main .pagination a,
+  .admin-shell-main .pagination button,
+  .admin-shell-main .entries-per-page-toggle {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .admin-mobile-nav { scroll-behavior: smooth; scroll-snap-type: x proximity; }
+  .admin-mobile-nav .admin-shell-link { scroll-snap-align: start; }
+  .admin-shell .nav-tabs { flex-wrap: nowrap; width: max-content; min-width: 100%; }
+  .admin-shell .nav-tabs .nav-link { min-height: 44px; white-space: nowrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-shell *,
+  .admin-shell *::before,
+  .admin-shell *::after {
+    transition: none;
+    animation: none;
+  }
+}
