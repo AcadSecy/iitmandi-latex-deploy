@@ -22,8 +22,9 @@ import OError from '@overleaf/o-error'
 const LOCK_TEST_INTERVAL = 50 // 50ms between each test of the lock
 const MAX_LOCK_WAIT_TIME = 10000 // 10s maximum time to spend trying to get the lock
 // A lock is kept for this long. While its holder runs, it is renewed, so a lock
-// that a stopped service left behind is gone after a minute.
-export const LOCK_TTL = 60 // seconds
+// that a stopped service left behind is gone after two minutes. Not less: a
+// holder that stands still for longer than this could write beside the next one.
+export const LOCK_TTL = 120 // seconds
 export const LOCK_RENEWAL_INTERVAL = 15000 // ms
 // Longest time without a sign of progress, which is a call to extend(). After it
 // the lock is not renewed any more: the work hangs.

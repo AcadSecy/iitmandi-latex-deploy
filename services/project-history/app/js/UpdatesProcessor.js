@@ -73,9 +73,9 @@ export function startResyncAndProcessUpdatesUnderLock(
     keys.projectHistoryLock({ project_id: projectId }),
     (extendLock, releaseLock) => {
       SyncManager.startResyncWithoutLock(projectId, opts, err => {
-        if (err) return callback(OError.tag(err))
+        if (err) return releaseLock(OError.tag(err))
         extendLock(err => {
-          if (err) return callback(OError.tag(err))
+          if (err) return releaseLock(OError.tag(err))
           _countAndProcessUpdates(
             projectId,
             extendLock,

@@ -26,9 +26,10 @@ describe('UpdatesProcessor', function () {
       sendChanges: sinon.stub().yields(null, { resyncNeeded: true }),
     }
     this.LockManager = {
-      runWithLock: sinon.spy((key, runner, callback) =>
-        runner(this.extendLock, callback)
-      ),
+      runWithLock: sinon.spy((key, runner, callback) => {
+        this.releaseLock = sinon.stub().callsFake(callback)
+        return runner(this.extendLock, this.releaseLock)
+      }),
     }
     this.RedisManager = {
       clearDanglingFirstOpTimestamp: sinon.stub().yields(),
@@ -49,6 +50,7 @@ describe('UpdatesProcessor', function () {
       expandSyncUpdates: sinon.stub(),
       setResyncState: sinon.stub().yields(),
       skipUpdatesDuringSync: sinon.stub(),
+      startResyncWithoutLock: sinon.stub(),
       promises: {
         getResyncState: sinon.stub().resolves(makeSyncState()),
       },
@@ -153,6 +155,39 @@ describe('UpdatesProcessor', function () {
       it('does not check the resync state', function () {
         this.SyncManager.promises.getResyncState.should.not.have.been.called
       })
+    })
+  })
+
+  describe('startResyncAndProcessUpdatesUnderLock', function () {
+    beforeEach(function () {
+      this.error = new Error('error')
+    })
+
+    it('should release the lock when the resync does not start', function (done) {
+      this.SyncManager.startResyncWithoutLock.yields(this.error)
+      this.UpdatesProcessor.startResyncAndProcessUpdatesUnderLock(
+        this.project_id,
+        {},
+        err => {
+          expect(err).to.equal(this.error)
+          expect(this.releaseLock).to.have.been.calledOnceWith(this.error)
+          done()
+        }
+      )
+    })
+
+    it('should release the lock when it cannot be extended', function (done) {
+      this.SyncManager.startResyncWithoutLock.yields()
+      this.extendLock.yields(this.error)
+      this.UpdatesProcessor.startResyncAndProcessUpdatesUnderLock(
+        this.project_id,
+        {},
+        err => {
+          expect(err).to.equal(this.error)
+          expect(this.releaseLock).to.have.been.calledOnceWith(this.error)
+          done()
+        }
+      )
     })
   })
 

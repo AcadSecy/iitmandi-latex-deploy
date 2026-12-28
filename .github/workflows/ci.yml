@@ -944,7 +944,7 @@ jobs:
 
       - name: Unit tests (history service client and locks)
         working-directory: services/project-history
-        run: yarn mocha --loader=esmock --recursive --exit test/unit/js/HistoryStoreManager test/unit/js/LockManager
+        run: yarn mocha --loader=esmock --recursive --exit test/unit/js/HistoryStoreManager test/unit/js/LockManager test/unit/js/UpdatesManager
 
   git-bridge:
     name: Git bridge

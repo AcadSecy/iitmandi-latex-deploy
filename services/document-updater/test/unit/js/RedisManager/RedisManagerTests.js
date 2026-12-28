@@ -441,6 +441,27 @@ describe('RedisManager', function () {
     })
   })
 
+  describe('_docOpsToKeep', function () {
+    const update = size => 'x'.repeat(size)
+
+    it('should keep many small updates', function () {
+      expect(this.RedisManager._docOpsToKeep([update(300)])).to.equal(2000)
+      expect(this.RedisManager._docOpsToKeep([])).to.equal(2000)
+    })
+
+    it('should keep fewer large ones, by the largest of them', function () {
+      expect(
+        this.RedisManager._docOpsToKeep([update(300), update(16 * 1024)])
+      ).to.equal(512)
+    })
+
+    it('should never keep fewer than 100', function () {
+      expect(this.RedisManager._docOpsToKeep([update(1024 * 1024)])).to.equal(
+        100
+      )
+    })
+  })
+
   describe('updateDocument', function () {
     beforeEach(function () {
       this.lines = ['one', 'two', 'three', 'これは']
@@ -532,7 +553,7 @@ describe('RedisManager', function () {
           .should.equal(true)
       })
 
-      it('should truncate the list to 100 members', function () {
+      it('should truncate the list to its longest length', function () {
         this.multi.ltrim
           .calledWith(
             `DocOps:${this.docId}`,
