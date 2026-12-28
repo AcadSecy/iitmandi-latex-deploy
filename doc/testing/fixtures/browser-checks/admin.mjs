@@ -855,7 +855,8 @@ await run(
             15000
           )
             .then(() => true)
-            .catch(() => false)
+            // The question fails when the page leaves for the login page meanwhile
+            .catch(() => editorPage.url().includes('/login'))
           await shot(editorPage, 'admin suspended open editor')
           check(
             'suspending stops the ordinary person open editor',
