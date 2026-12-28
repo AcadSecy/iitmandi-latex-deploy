@@ -267,7 +267,7 @@ describe('LockManager', function () {
       }
     })
 
-    it('is kept for a minute, and longer while the work goes on', function () {
+    it('is kept for two minutes, and longer while the work goes on', function () {
       let finish
       this.LockManager.runWithLock(
         this.key,
@@ -276,7 +276,7 @@ describe('LockManager', function () {
         },
         this.callback
       )
-      this.ttl.should.equal(60)
+      this.ttl.should.equal(120)
       this.LockManager.isHoldingLocks().should.equal(true)
       this.clock.tick(4 * 60 * 1000)
       this.renewals.should.equal(16)
