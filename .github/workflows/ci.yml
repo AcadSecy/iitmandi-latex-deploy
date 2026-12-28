@@ -340,6 +340,7 @@ jobs:
               --require test/frontend/bootstrap.js \
               test/frontend/ide/human-readable-logs/human-readable-logs.test.js \
               test/frontend/ide/human-readable-logs/human-readable-logs-enhancements.test.ts \
+              test/frontend/ide/human-readable-logs/student-logs.test.ts \
               test/frontend/ide/log-parser/logParserTests.js \
               test/frontend/components/pdf-preview/pdf-failed-compile-banner.test.tsx \
               test/frontend/features/pdf-preview/util/synctex-path.test.ts \
@@ -357,6 +358,8 @@ jobs:
               test/frontend/features/source-editor/extensions/visual/click-on-title.test.ts \
               test/frontend/features/source-editor/extensions/visual/pasted-content.test.ts \
               test/frontend/features/source-editor/extensions/visual/skip-preamble-cursor.test.ts \
+              test/frontend/features/source-editor/extensions/visual/typeset-content.test.ts \
+              test/frontend/features/source-editor/extensions/visual-typed-signs.test.ts \
               test/frontend/shared/hooks/use-debounce.test.ts \
               test/frontend/shared/components/menu-bar/nested-menu-containment.test.tsx \
               modules/bib-editor/test/frontend/bib-editor-switch.test.ts \
