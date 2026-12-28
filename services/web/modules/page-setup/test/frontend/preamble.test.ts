@@ -572,6 +572,55 @@ describe('Page setup preamble', function () {
     })
   })
 
+  describe('fonts with XeLaTeX and LuaLaTeX', function () {
+    const plain = doc('\\documentclass{article}\n\\usepackage{graphicx}')
+
+    for (const compiler of ['xelatex', 'lualatex']) {
+      for (const font of ['times', 'helvetica'] as const) {
+        it(`${font} with ${compiler}: written, read again and taken out`, function () {
+          const after = applyPageSetup(plain, { font }, compiler)
+          expect(after).to.contain(
+            font === 'times' ? '{newtxtext}' : '{texgyreheros}'
+          )
+          expect(after).not.to.match(/mathptmx|helvet\}/)
+          const info = readPageSetup(after)
+          expect(info?.setup.font).to.equal(font)
+          expect(info?.fontEditable).to.equal(true)
+          expect(applyPageSetup(after, { font: null }, compiler)).to.equal(
+            plain
+          )
+          // and from the one to the other
+          const other = font === 'times' ? 'helvetica' : 'times'
+          expect(applyPageSetup(after, { font: other }, compiler)).to.equal(
+            applyPageSetup(plain, { font: other }, compiler)
+          )
+        })
+      }
+    }
+
+    it('keeps the packages for pdfLaTeX', function () {
+      for (const compiler of [undefined, 'pdflatex', 'latex']) {
+        expect(applyPageSetup(plain, { font: 'times' }, compiler)).to.contain(
+          '\\usepackage{mathptmx}'
+        )
+        expect(
+          applyPageSetup(plain, { font: 'helvetica' }, compiler)
+        ).to.contain('{helvet}')
+      }
+    })
+
+    it("leaves the author's own fontspec alone", function () {
+      const own = doc(
+        '\\documentclass{article}\n\\usepackage{fontspec}\n\\setmainfont{Lohit Devanagari}'
+      )
+      expect(readPageSetup(own)?.fontEditable).to.equal(false)
+      const sans = doc(
+        '\\documentclass{article}\n\\usepackage{fontspec}\n\\setsansfont{Arial}'
+      )
+      expect(readPageSetup(sans)?.fontEditable).to.equal(false)
+    })
+  })
+
   describe('definitions and conditionals', function () {
     const DEFINITIONS = [
       '\\documentclass{article}',

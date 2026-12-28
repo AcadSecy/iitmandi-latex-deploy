@@ -147,7 +147,7 @@ export default function PageSetupModal({ onHide }: { onHide: () => void }) {
 
   const apply = () => {
     const before = view.state.doc.toString()
-    const after = applyPageSetup(before, changes)
+    const after = applyPageSetup(before, changes, project?.compiler)
     const edits = lineChanges(before, after)
     if (edits.length > 0) {
       view.dispatch({ changes: edits, userEvent: 'input.page-setup' })
