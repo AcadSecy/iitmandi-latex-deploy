@@ -56,7 +56,10 @@ describe('UserSessionsManager', function () {
     ctx.EditorRealTimeController = { closeEditorsOfSessions: sinon.stub() }
     vi.doMock(
       '../../../../app/src/Features/Editor/EditorRealTimeController',
-      () => ({ default: ctx.EditorRealTimeController })
+      () => ({
+        default: ctx.EditorRealTimeController,
+        hashSessionId: id => `hash of ${id}`,
+      })
     )
 
     return (ctx.UserSessionsManager = (await import(modulePath)).default)
@@ -287,6 +290,33 @@ describe('UserSessionsManager', function () {
     expect(
       ctx.EditorRealTimeController.closeEditorsOfSessions
     ).to.have.been.calledOnceWithExactly([ctx.sessionId])
+  })
+
+  describe('endSession', function () {
+    beforeEach(function (ctx) {
+      ctx.rclient.smembers.resolves(['sess:one', 'sess:two'])
+    })
+
+    it('should end only that session, and its editors', async function (ctx) {
+      const ended = await ctx.UserSessionsManager.promises.endSession(
+        ctx.user,
+        'hash of two'
+      )
+      expect(ended).to.equal(true)
+      expect(ctx.rclient.del).to.have.been.calledOnceWithExactly('sess:two')
+      expect(
+        ctx.EditorRealTimeController.closeEditorsOfSessions
+      ).to.have.been.calledOnceWithExactly(['two'])
+    })
+
+    it("should not end a session that is not one of the person's", async function (ctx) {
+      const ended = await ctx.UserSessionsManager.promises.endSession(
+        ctx.user,
+        'hash of three'
+      )
+      expect(ended).to.equal(false)
+      expect(ctx.rclient.del).not.to.have.been.called
+    })
   })
 
   describe('removeSessionsFromRedis', function () {
@@ -528,8 +558,18 @@ describe('UserSessionsManager', function () {
           ctx.exclude
         )
       expect(sessions).to.deep.equal([
-        { ip_address: 'a', session_created: 'b' },
-        { ip_address: 'c', session_created: 'd' },
+        {
+          id: 'hash of one',
+          browser: undefined,
+          ip_address: 'a',
+          session_created: 'b',
+        },
+        {
+          id: 'hash of three',
+          browser: undefined,
+          ip_address: 'c',
+          session_created: 'd',
+        },
       ])
     })
 

@@ -2,7 +2,9 @@ import Settings from '@overleaf/settings'
 import logger from '@overleaf/logger'
 import _ from 'lodash'
 import { callbackifyAll } from '@overleaf/promise-utils'
-import EditorRealTimeController from '../Editor/EditorRealTimeController.mjs'
+import EditorRealTimeController, {
+  hashSessionId,
+} from '../Editor/EditorRealTimeController.mjs'
 import UserSessionsRedis from './UserSessionsRedis.mjs'
 const rclient = UserSessionsRedis.client()
 
@@ -75,11 +77,11 @@ const UserSessionsManager = {
     const sessions = []
     for (const key of filteredSessionKeys) {
       const session = await rclient.get(key)
-      sessions.push(session)
+      sessions.push([key, session])
     }
 
     const result = []
-    for (let session of sessions) {
+    for (let [key, session] of sessions) {
       if (!session) {
         continue
       }
@@ -90,12 +92,35 @@ const UserSessionsManager = {
       }
 
       result.push({
+        id: hashSessionId(key.replace(/^sess:/, '')),
         ip_address: sessionUser.ip_address,
+        browser: sessionUser.browser,
         session_created: sessionUser.session_created,
       })
     }
 
     return result
+  },
+
+  /**
+   * Ends one session of this person.
+   *
+   * @param {{_id: string}} user
+   * @param {string} id - as in getAllUserSessions
+   * @returns {Promise<boolean>} whether this person has such a session
+   */
+  async endSession(user, id) {
+    const sessionSetKey = UserSessionsRedis.sessionSetKey(user)
+    const sessionIds = (await rclient.smembers(sessionSetKey)).map(key =>
+      key.replace(/^sess:/, '')
+    )
+    const sessionId = sessionIds.find(
+      sessionId => hashSessionId(sessionId) === id
+    )
+    if (!sessionId) return false
+    await rclient.del(UserSessionsManager._sessionKey(sessionId))
+    await UserSessionsManager.untrackSession(user, sessionId)
+    return true
   },
 
   /**

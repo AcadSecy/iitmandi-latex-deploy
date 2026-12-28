@@ -1,3 +1,4 @@
+import '@/infrastructure/login-watch'
 import { createRoot } from 'react-dom/client'
 import ManageProjectsRoot from '../manage-projects-root'
 

@@ -69,6 +69,12 @@ await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
       left,
       `${editor.url()} after ${Date.now() - begun} ms`
     )
+    // The project list, open in a third window
+    const listLeft = await other
+      .waitForURL(/\/login\?signed_out=1$/, { timeout: 5000 })
+      .then(() => true)
+      .catch(() => false)
+    check('the project list goes to the login page too', listLeft, other.url())
     const shown = await held
       .getByText(ENDED)
       .first()
@@ -92,6 +98,20 @@ await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
       new URL(other.url()).pathname
     )
     await second.context.close()
+  })
+
+  await step(owner.page, 'log out one other browser', async () => {
+    const away = await signIn(browser, 'owner')
+    await owner.page.goto(`${base}/user/sessions`)
+    const row = owner.page.locator('form[action="/user/sessions/end"] button')
+    check('the page of logins lists the other browser', (await row.count()) > 0)
+    await shot(owner.page, 'logout list of logins')
+    for (const button of await row.all()) await button.click()
+    await owner.page.getByText('Logged out').first().waitFor()
+    const { status } = await api(away, 'GET', '/user/personal_info')
+    check('the other browser is logged out', status === 401, status)
+    await away.context.close()
+    await open(owner.page, id)
   })
 
   await step(owner.page, 'the other browser goes on', async () => {

@@ -439,6 +439,7 @@ describe('UserPagesController', function () {
         ctx.res.callback = () => {
           expect(ctx.res.renderedVariables.currentSession).to.deep.equal({
             ip_address: '1.1.1.1',
+            browser: undefined,
             session_created: 'timestamp',
           })
           resolve()

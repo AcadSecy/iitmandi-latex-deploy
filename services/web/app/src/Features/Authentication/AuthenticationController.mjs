@@ -1,5 +1,6 @@
 import AuthenticationManager from './AuthenticationManager.mjs'
 import SessionManager from './SessionManager.mjs'
+import { browserName } from '../User/BrowserName.mjs'
 import OError from '@overleaf/o-error'
 import LoginRateLimiter from '../Security/LoginRateLimiter.mjs'
 import UserUpdater from '../User/UserUpdater.mjs'
@@ -115,6 +116,7 @@ const AuthenticationController = {
       referal_id: user.referal_id,
       session_created: new Date().toISOString(),
       ip_address: user._login_req_ip,
+      browser: user._login_req_browser,
       must_reconfirm: user.must_reconfirm,
       v1_id: user.overleaf != null ? user.overleaf.id : undefined,
       analyticsId: user.analyticsId || user._id,
@@ -734,6 +736,7 @@ function _loginAsyncHandlers(req, user, anonymousAnalyticsId, isNewUser) {
 
   req.session.justLoggedIn = true
   // capture the request ip for use when creating the session
+  user._login_req_browser = browserName(req.get?.('user-agent'))
   return (user._login_req_ip = req.ip)
 }
 
