@@ -10,7 +10,7 @@ mixin typeset(name)
 	- const loading = attributes.eager ? 'eager' : 'lazy'
 	.landing-typeset(
 		data-block=name
-		style=`--wide: ${wide.width}px; --phone: ${phone.width}px`
+		style=`--wide: ${wide.width}; --phone: ${phone.width}px`
 	)
 		picture(aria-hidden='true')
 			source(
@@ -83,7 +83,7 @@ html(lang='en')
 					+typeset('mountain')(eager)
 						p Figure 1: A mountain range made of five terms. Drag it to walk around. Every view was drawn by pgfplots.
 			section.landing-wrap
-				+typeset('start')(phone-below=900)
+				+typeset('start')(phone-below=1100)
 					h2 1. Start with what you have
 					p Nothing here asks you to begin again. A Word import shows you what was kept, changed and left out before it makes the project.
 					table
@@ -114,7 +114,7 @@ html(lang='en')
 								td Import from Overleaf
 								td Each one as its own project
 			section.landing-wrap
-				+typeset('templates')
+				+typeset('templates')(phone-below=1100)
 					h2 2. Eight layouts, already typeset
 					p These are the first pages of the real templates with their sample text. They are drafts and not an official Institute format, so check the current guidelines of the Academic Section or the Career and Placement Cell before you submit.
 				ul.landing-templates#templates
@@ -146,12 +146,12 @@ html(lang='en')
 					p You can also compile a single chapter while page numbers and references to the rest stay correct.
 			section.landing-band
 				.landing-wrap
-					+typeset('hindi')(phone-below=900)
+					+typeset('hindi')(phone-below=1100)
 						h2 5. Hindi is part of the page
 						p(lang='hi') हिन्दी में लिखिए
 						p Three lines in the preamble turn it on and the compile changes to XeLaTeX by itself. Arabic and Urdu work too, with LuaLaTeX.
 			section.landing-wrap
-				+typeset('questions')
+				+typeset('questions')(phone-below=1100)
 					h2 6. Four questions
 					h3 Do I need to know LaTeX?
 					p No. Choose Visual above the editor and format headings, lists, tables and figures as they look.
