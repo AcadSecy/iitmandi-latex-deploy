@@ -2024,6 +2024,7 @@
   "login_account": "Account type",
   "login_choose_account": "Choose your account type",
   "login_count": "Login count",
+  "login_description": "Sign in to access your __appName__ account and projects.",
   "login_error": "Login error",
   "login_existing_account": "Existing test or local account",
   "login_failed": "Login failed",
