@@ -788,6 +788,13 @@ JSON body limit of about 96 KiB. Any new route whose browser calls use the
 shared JSON helpers is covered automatically without route-specific
 encoding, unless a client bypasses those helpers.
 
+The proxy also answers 400 to a JSON body that holds more than about 1000
+separate values, whatever its size (measured on 28 December 2026: 800 numbers
+pass, 1200 do not), and 413 to a non-file body above 128 KiB. A long list of
+numbers or a picture therefore has to go as a file part of a form, which
+passes up to 12.5 MiB. The handwriting panel does this
+(`services/web/modules/handwriting-input/frontend/js/send-ink.ts`).
+
 ## Google Drive uploads
 
 **Upload Zipped Project** and the editor's **Upload** dialog can offer

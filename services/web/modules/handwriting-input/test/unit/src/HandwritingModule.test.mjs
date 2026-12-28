@@ -54,7 +54,7 @@ describe('handwriting-input module', function () {
       })
     )
     vi.doMock('../../../app/src/HandwritingController.mjs', () => ({
-      default: { recognize: 'recognize' },
+      default: { receiveInk: 'receiveInk', recognize: 'recognize' },
     }))
     ctx.webRouter = {
       post: (...args) => ctx.routes.push(args),
@@ -92,6 +92,7 @@ describe('handwriting-input module', function () {
         'alsMiddleware',
         'rateLimit',
         'ensureUserCanWriteProjectContent',
+        'receiveInk',
         'recognize',
       ],
     ])

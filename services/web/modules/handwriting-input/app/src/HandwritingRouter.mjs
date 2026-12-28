@@ -27,6 +27,7 @@ export default {
       AsyncLocalStorage.middleware,
       RateLimiterMiddleware.rateLimit(recognizeLimiter),
       AuthorizationMiddleware.ensureUserCanWriteProjectContent,
+      HandwritingController.receiveInk,
       HandwritingController.recognize
     )
   },

@@ -2,6 +2,7 @@ import { type Context, type ReactNode } from 'react'
 import { expect } from 'chai'
 import sinon from 'sinon'
 import fetchMock from 'fetch-mock'
+import { readUploadBytes } from '@/shared/utils/upload-transport'
 import {
   act,
   createEvent,
@@ -27,6 +28,11 @@ import HandwritingToolbarButton from '../../frontend/js/components/handwriting-t
 import PhotoArea from '../../frontend/js/components/photo-area'
 
 const RECOGNIZE = '/project/project-1/handwriting/recognize'
+
+async function sentInk(body: FormData) {
+  const bytes = await readUploadBytes(body.get('ink') as File)
+  return JSON.parse(Buffer.from(bytes).toString())
+}
 
 // jsdom has no pointer events and no pointer capture
 function pointer(
@@ -154,7 +160,7 @@ describe('handwriting', function () {
         { timeout: 2000 }
       )
       const [{ options }] = fetchMock.callHistory.calls(RECOGNIZE)
-      return JSON.parse(options.body as string).strokes
+      return (await sentInk(options.body as unknown as FormData)).strokes
     }
 
     beforeEach(function () {

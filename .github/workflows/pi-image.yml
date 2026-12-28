@@ -296,6 +296,7 @@ jobs:
           cp ../pi/ldap.cfg ../pi/ldap.env .
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             echo 'OVERLEAF_RESTRICT_INVITES_TO_EXISTING_ACCOUNTS=true' >> ldap.env
+            echo 'HANDWRITING_ENABLED=true' >> ldap.env
           fi
           docker compose up -d
           for i in $(seq 1 120); do
@@ -432,7 +433,7 @@ jobs:
           run_group "connection:$CHECK_OWNER:firefox" "keyboard:$CHECK_SECOND:webkit"
           run_group "share:$CHECK_OWNER"
           run_group "share:$CHECK_OWNER:firefox"
-          run_group "view-link:$CHECK_OWNER"
+          run_group "view-link:$CHECK_OWNER" "handwriting:$CHECK_FOURTH"
           run_group "import-share:$CHECK_OWNER"
           run_group "together:$CHECK_OWNER" "hindi:$CHECK_FOURTH"
           [ -z "$failed" ] || { echo "failed:$failed"; exit 1; }

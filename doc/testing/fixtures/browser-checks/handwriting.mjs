@@ -1,5 +1,8 @@
 // Handwriting to LaTeX: draws two formulas with the mouse, reads the LaTeX that
-// comes back and puts it into the text. Takes about half a minute.
+// comes back and puts it into the text. Then it opens a photo of the second one.
+// The Institute's proxy is not part of a test copy, so the check looks at the
+// form of each request as well: a JSON body with many points does not pass there.
+// Takes about half a minute.
 // usage: CHECK_PASSWORD=... CHECK_OWNER=... node handwriting.mjs <base> <outdir>
 import { check, newProject, open, run, shot, step, text } from './lib.mjs'
 
@@ -80,6 +83,28 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
   const { page } = owner
   await open(page, await newProject(owner, 'handwriting'))
 
+  const sent = []
+  page.on('request', request => {
+    if (request.url().endsWith('/handwriting/recognize')) {
+      sent.push(request.headers()['content-type'] ?? 'none')
+    }
+  })
+  const answers = []
+  page.on('response', response => {
+    if (response.url().endsWith('/handwriting/recognize')) {
+      answers.push(response.status())
+    }
+  })
+  const field = page.getByLabel('LaTeX (you can edit it)')
+  const read = () => field.inputValue().catch(() => '')
+  async function waitForReading() {
+    const begun = Date.now()
+    for (let i = 0; i < 80 && !(await read()); i++)
+      await page.waitForTimeout(150)
+    return [(await read()).trim(), Date.now() - begun]
+  }
+  let photo
+
   for (const [formula, wanted] of FORMULAS) {
     await step(page, `handwriting ${formula}`, async () => {
       await page.evaluate(() => {
@@ -104,24 +129,21 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
           await page.mouse.move(...at(start))
           await page.mouse.down()
           for (const point of rest)
-            await page.mouse.move(...at(point), { steps: 8 })
+            await page.mouse.move(...at(point), { steps: 40 })
           await page.mouse.up()
         }
         left += width * 1.45
       }
 
-      const field = page.getByLabel('LaTeX (you can edit it)')
-      const read = () => field.inputValue().catch(() => '')
-      const begun = Date.now()
-      for (let i = 0; i < 80 && !(await read()); i++)
+      // A pause in the drawing can bring an answer for the first signs only
+      let [latex, ms] = await waitForReading()
+      for (let i = 0; i < 40 && !wanted.test(latex); i++) {
         await page.waitForTimeout(150)
-      const latex = (await read()).trim()
+        latex = (await read()).trim()
+      }
       await shot(page, `handwriting ${formula}`)
-      check(
-        `${formula} is read`,
-        wanted.test(latex),
-        `${latex} after ${Date.now() - begun} ms`
-      )
+      check(`${formula} is read`, wanted.test(latex), `${latex} after ${ms} ms`)
+      photo = await page.locator('canvas.handwriting-canvas').screenshot()
       await page
         .locator('.modal')
         .getByRole('button', { name: /^insert/i })
@@ -134,4 +156,35 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
       )
     })
   }
+
+  await step(page, 'photo of a formula', async () => {
+    await page
+      .getByRole('button', { name: 'Handwriting to LaTeX' })
+      .first()
+      .click()
+    await page.getByLabel('Photo', { exact: true }).check({ force: true })
+    await page.locator('.modal input[type=file]').setInputFiles({
+      name: 'formula.png',
+      mimeType: 'image/png',
+      buffer: photo,
+    })
+    const [latex, ms] = await waitForReading()
+    await shot(page, 'handwriting photo')
+    check(
+      'the photo is read',
+      FORMULAS.at(-1)[1].test(latex),
+      `${latex} after ${ms} ms`
+    )
+  })
+
+  check(
+    'the ink goes as a file, which the proxy takes',
+    sent.length >= 3 && sent.every(type => /^multipart\/form-data/.test(type)),
+    sent.map(type => type.split(';')[0]).join(', ')
+  )
+  check(
+    'each request is answered',
+    answers.length >= 3 && answers.every(status => status === 200),
+    answers.join(', ')
+  )
 })

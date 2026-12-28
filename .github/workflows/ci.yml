@@ -519,6 +519,7 @@ jobs:
               test/frontend/features/pdf-preview/util/compiler.test.ts \
               test/frontend/shared/context/local-compile-context.test.tsx \
               modules/handwriting-input/test/frontend/recognition.test.ts \
+              modules/handwriting-input/test/frontend/send-ink.test.ts \
               modules/paste-table/test/frontend \
               modules/bib-tidy/test/frontend \
               modules/paste-image/test/frontend \
