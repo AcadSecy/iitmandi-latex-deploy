@@ -185,6 +185,33 @@ async function clearSessions(req, res, next) {
   res.sendStatus(201)
 }
 
+const endSessionSchema = z.object({
+  body: z.object({ id: z.string().regex(/^[0-9a-f]{64}$/) }),
+})
+
+// One other login of the same person. Logging out ends the current one.
+async function endSession(req, res) {
+  const { body } = parseReq(req, endSessionSchema)
+  const user = SessionManager.getSessionUser(req.session)
+  const others = await UserSessionsManager.promises.getAllUserSessions(user, [
+    req.sessionID,
+  ])
+  const session = others.find(({ id }) => id === body.id)
+  if (!session) {
+    // It ended in the meantime
+    return res.sendStatus(204)
+  }
+  await UserAuditLogHandler.promises.addEntry(
+    user._id,
+    'clear-sessions',
+    user._id,
+    req.ip,
+    { sessions: [session] }
+  )
+  await UserSessionsManager.promises.endSession(user, body.id)
+  res.sendStatus(204)
+}
+
 async function ensureAffiliation(user) {
   if (!Features.hasFeature('affiliations')) {
     return
@@ -700,6 +727,7 @@ async function expireDeletedUsersAfterDuration(req, res, next) {
 
 export default {
   clearSessions: expressify(clearSessions),
+  endSession: expressify(endSession),
   changePassword: expressify(changePassword),
   tryDeleteUser: expressify(tryDeleteUser),
   subscribe: expressify(subscribe),

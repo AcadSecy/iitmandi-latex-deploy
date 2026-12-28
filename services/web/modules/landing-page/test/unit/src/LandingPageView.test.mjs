@@ -97,7 +97,8 @@ describe('landing-page.pug', function () {
     }
     expect($('h1').length).to.equal(1)
     expect($('.landing-text').text()).to.contain('In New project, choose')
-    expect($('.landing-text').text()).to.contain('Each one as its own project')
+    expect($('.landing-text').text()).to.contain('A LaTeX project you can edit')
+    expect($('body').text()).not.to.match(/overleaf/i)
     expect($('.landing-text').text()).to.contain(
       'A suggestion and a comment, as a reviewer leaves them.'
     )

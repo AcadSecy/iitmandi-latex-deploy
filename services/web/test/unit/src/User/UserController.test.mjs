@@ -1033,6 +1033,38 @@ describe('UserController', function () {
     })
   })
 
+  describe('endSession', function () {
+    const id = 'a'.repeat(64)
+
+    beforeEach(function (ctx) {
+      ctx.UserSessionsManager.promises.endSession = sinon.stub().resolves(true)
+      ctx.UserSessionsManager.promises.getAllUserSessions = sinon
+        .stub()
+        .resolves([{ id, ip_address: '1.1.1.1' }])
+      ctx.res.sendStatus = sinon.stub()
+    })
+
+    it('should end one other session of the person', async function (ctx) {
+      ctx.req.body = { id }
+      await ctx.UserController.endSession(ctx.req, ctx.res)
+      expect(
+        ctx.UserSessionsManager.promises.getAllUserSessions.args[0][1]
+      ).to.deep.equal([ctx.req.sessionID])
+      expect(
+        ctx.UserSessionsManager.promises.endSession.args.map(args => args[1])
+      ).to.deep.equal([id])
+      expect(ctx.res.sendStatus).to.have.been.calledWith(204)
+    })
+
+    it('should end nothing for an id that is not on the list', async function (ctx) {
+      ctx.req.body = { id: 'b'.repeat(64) }
+      await ctx.UserController.endSession(ctx.req, ctx.res)
+      expect(ctx.UserSessionsManager.promises.endSession).not.to.have.been
+        .called
+      expect(ctx.res.sendStatus).to.have.been.calledWith(204)
+    })
+  })
+
   describe('logout', function () {
     beforeEach(function (ctx) {
       ctx.RequestContentTypeDetection.acceptsJson.returns(false)

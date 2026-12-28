@@ -11,20 +11,51 @@ block content
 					.page-header
 						h1 #{translate("your_sessions")}
 
+					mixin loginCells(session)
+						td= session.browser || translate('unknown')
+						td= session.ip_address
+						td #{moment(session.session_created).utcOffset('+05:30').format('Do MMM YYYY, h:mm a')} IST
+
 					if currentSession.ip_address && currentSession.session_created
 						h2.h3 #{translate("current_session")}
-						div
+						.table-responsive
 							table.table.table-striped
 								thead
 									tr
+										th #{translate("browser")}
 										th #{translate("ip_address")}
 										th #{translate("session_created_at")}
 								tbody
 									tr
-										td #{currentSession.ip_address}
-										td #{moment(currentSession.session_created).utcOffset('+05:30').format('Do MMM YYYY, h:mm a')} IST
+										+loginCells(currentSession)
 
 					h2.h3 #{translate("other_sessions")}
+					if sessions.length > 0
+						p.small
+							| !{translate("clear_sessions_description")}
+						.table-responsive
+							table.table.table-striped
+								thead
+									tr
+										th #{translate("browser")}
+										th #{translate("ip_address")}
+										th #{translate("session_created_at")}
+										th
+											span.visually-hidden #{translate("log_out")}
+								tbody
+									each session in sessions
+										tr
+											+loginCells(session)
+											td
+												form(data-ol-async-form action='/user/sessions/end' method='POST')
+													input(name='_csrf' type='hidden' value=csrfToken)
+													input(name='id' type='hidden' value=session.id)
+													div(data-ol-not-sent)
+														button.btn.btn-secondary.btn-sm(
+															type='submit'
+															data-ol-disabled-inflight
+														) #{translate("log_out")}
+													div(hidden data-ol-sent role='status') #{translate("logged_out")}
 					form(data-ol-async-form action='/user/sessions/clear' method='POST')
 						input(name='_csrf' type='hidden' value=csrfToken)
 						div(data-ol-not-sent)
@@ -33,20 +64,6 @@ block content
 									| #{translate("no_other_sessions")}
 
 							if sessions.length > 0
-								p.small
-									| !{translate("clear_sessions_description")}
-
-								table.table.table-striped
-									thead
-										tr
-											th #{translate("ip_address")}
-											th #{translate("session_created_at")}
-									tbody
-										each session in sessions
-											tr
-												td #{session.ip_address}
-												td #{moment(session.session_created).utcOffset('+05:30').format('Do MMM YYYY, h:mm a')} IST
-
 								p.actions
 									button.btn.btn-primary(
 										type='submit'

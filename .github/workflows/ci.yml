@@ -411,6 +411,7 @@ jobs:
               test/frontend/features/ide-react/context/file-tree-open-context.test.tsx \
               test/frontend/features/ide-react/unit/connection-manager.test.ts \
               test/frontend/features/ide-react/context/connection-context.test.tsx \
+              test/frontend/infrastructure/login-watch.test.ts \
               test/frontend/features/ide-settings/settings-modal.test.tsx \
               test/frontend/features/ide-settings/settings/font-size-setting.test.tsx \
               test/frontend/features/ide-settings/settings/root-bib-document-setting.test.tsx \
@@ -640,6 +641,7 @@ jobs:
           test/unit/src/User/UserPagesController.test.mjs
           test/unit/src/User/UserController.test.mjs
           test/unit/src/User/UserSessionsManager.test.mjs
+          test/unit/src/User/BrowserName.test.mjs
           test/unit/src/Editor/EditorRealTimeController.test.mjs
           test/unit/src/User/UserDeleter.test.mjs
           test/unit/src/User/UserEmailsController.test.mjs

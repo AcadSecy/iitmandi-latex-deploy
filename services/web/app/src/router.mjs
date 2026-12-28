@@ -476,6 +476,11 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
     AuthenticationController.requireLogin(),
     UserController.clearSessions
   )
+  webRouter.post(
+    '/user/sessions/end',
+    AuthenticationController.requireLogin(),
+    UserController.endSession
+  )
 
   // deprecated
   webRouter.delete(

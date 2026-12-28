@@ -23,6 +23,16 @@ const HOST = os.hostname()
 const RND = crypto.randomBytes(4).toString('hex') // generate a random key for this process
 let COUNT = 0
 
+/**
+ * What stands for a session outside of the session store: its id is as good as
+ * a password.
+ *
+ * @param {string} sessionId
+ */
+export function hashSessionId(sessionId) {
+  return crypto.createHash('sha256').update(sessionId).digest('hex')
+}
+
 export default EditorRealTimeController = {
   emitToRoom(roomId, message, ...payload) {
     // create a unique message id using a counter
@@ -55,13 +65,10 @@ export default EditorRealTimeController = {
 
   /**
    * Closes the editors that were opened with sessions that have ended. An open
-   * editor keeps its connection without a session. Only hashes are sent, as a
-   * session id is as good as a password.
+   * editor keeps its connection without a session.
    */
   closeEditorsOfSessions(sessionIds) {
-    const sessionHashes = sessionIds.map(id =>
-      crypto.createHash('sha256').update(id).digest('hex')
-    )
+    const sessionHashes = sessionIds.map(hashSessionId)
     rclient
       .publish(
         'editor-events',

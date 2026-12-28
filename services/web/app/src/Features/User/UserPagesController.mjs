@@ -371,6 +371,7 @@ const UserPagesController = {
     logger.debug({ userId: user._id }, 'loading sessions page')
     const currentSession = {
       ip_address: user.ip_address,
+      browser: user.browser,
       session_created: user.session_created,
     }
     UserSessionsManager.getAllUserSessions(

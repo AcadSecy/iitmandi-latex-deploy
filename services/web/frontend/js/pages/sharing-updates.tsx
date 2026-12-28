@@ -1,6 +1,7 @@
 import './../utils/meta'
 import '../utils/webpack-public-path'
 import './../infrastructure/error-reporter'
+import '@/infrastructure/login-watch'
 import './../features/header-footer-react'
 import '@/i18n'
 import { createRoot } from 'react-dom/client'
