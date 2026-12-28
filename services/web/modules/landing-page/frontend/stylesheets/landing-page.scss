@@ -358,6 +358,8 @@ section {
 
 .landing-source-open .landing-source {
   transform: none;
+  // Visible at once, because a hidden pane cannot take the focus
+  transition-property: transform;
   visibility: visible;
 
   // named only here, so that the font loads when somebody opens the source
