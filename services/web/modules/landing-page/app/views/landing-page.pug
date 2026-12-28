@@ -117,7 +117,7 @@ html(lang='en')
 				+typeset('templates')
 					h2 2. Eight layouts, already typeset
 					p These are the first pages of the real templates with their sample text. They are drafts and not an official Institute format, so check the current guidelines of the Academic Section or the Career and Placement Cell before you submit.
-				ul.landing-templates.landing-wrap#templates
+				ul.landing-templates#templates
 					each template, i in templates
 						- const slide = template[0] === 'presentation'
 						li
