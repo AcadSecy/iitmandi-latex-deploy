@@ -42,6 +42,7 @@ BULLETS = set('•◦▪▫■□‣⁃●○◆◇➢➤►▶✓✔❖∙·⋄
 BULLET_FONT_CHARS = set('•◦▪▫■□‣⁃●○◆◇➢➤►▶❖∙·⋄∗')
 NUMBERED_ITEM = re.compile(r'^(\(?(?:\d{1,3}|[a-zA-Z]|[ivxlIVXL]{1,5})[.)]|\[\d{1,3}\]|(?:Q|q)\.?\s?\d{1,3}[.)]?)$')
 REFERENCE = re.compile(r'^\[(\d{1,3}|[A-Za-z][A-Za-z+]{0,8}\d{0,4}[a-z]?)\]$')
+RUN_IN_LABEL = re.compile(r'^(?:Abstract|Index Terms|Key ?words)\s*[—–:.-]\s*\S', re.I)
 HEADING_NUMBER = re.compile(r'^((?:\d{1,2}|[A-Z])(?:\.\d{1,2}){0,3}|[IVX]{1,5}|Chapter\s\d{1,2}|Appendix\s[A-Z])[.:)]?$')
 CAPTION = re.compile(r'^(Figure|Fig\.?|FIGURE|FIG\.?|Table|TABLE|Tab\.?|Scheme|Chart|Algorithm|Listing|चित्र|तालिका|सारणी)\s*'
                      r'([0-9]+(?:[.\-–][0-9]+)*[a-z]?|[IVXL]+|[A-Z]\.?\d+|[०-९]+(?:[.\-–][०-९]+)*)\s*([:.|\-–—]?)')
@@ -85,6 +86,7 @@ class Row:
         bases = Counter(round(g.base, 1) for g in visible if g.size > 0.9 * self.size and g.font.kind != 'big')
         self.base = bases.most_common(1)[0][0] if bases else self.y1
         self.tall = False  # has more than one main line: fractions, matrices
+        self.small_caps = None  # the size of its small capitals beside the large ones
         self.words_cache = None
         self.zone = None
         self.below = None  # the next line of its column
@@ -522,7 +524,8 @@ def gather_rows(glyphs, rules):
         rows.append(row)
     rows.sort(key=lambda r: (r.base if not r.tall else (r.y0 + r.y1) / 2, r.x0))
     fonts = {}
-    return [read_small_caps(row, fonts) for row in absorb_strays(rows)]
+    rows = [read_small_caps(row, fonts) for row in absorb_strays(rows)]
+    return [read_smaller_caps(row, rows[max(0, index - 8):index], fonts) for index, row in enumerate(rows)]
 
 
 class SmallCaps:
@@ -549,7 +552,33 @@ def read_small_caps(row, fonts):
             glyph.font = fonts.setdefault(id(glyph.font), SmallCaps(glyph.font))
     result = Row(row.glyphs, row.rules)
     result.tall = row.tall
+    result.small_caps = small / large
     return result
+
+
+def read_smaller_caps(row, above, fonts):
+    """The next line of small capitals may have no large one, as 'FROM IT FOR ROADS' in a long heading."""
+    letters = [g for g in row.glyphs if g.c.isalpha() and g.font.kind == 'text']
+    if len(letters) < 2 or row.tall or row.small_caps or not all(g.c.isupper() for g in letters):
+        return row
+    size = letters[0].size
+    if any(abs(g.size - size) > 0.06 * size for g in letters):
+        return row
+    for other in reversed(above):
+        if other.small_caps and abs(other.small_caps * other.size - size) < 0.06 * size and \
+                0 < row.base - other.base < 1.5 * other.size and min(row.x1, other.x1) > max(row.x0, other.x0):
+            break
+    else:
+        return row
+    for glyph in row.glyphs:
+        if glyph.c.isalpha() and glyph.font.kind == 'text':
+            glyph.c = glyph.c.lower()
+            glyph.size = other.size
+        if glyph.font.kind == 'text':
+            glyph.font = fonts.setdefault(id(glyph.font), SmallCaps(glyph.font))
+    # The row stays the same object, so that the line below it finds it
+    row.size, row.small_caps, row.words_cache = other.size, other.small_caps, None
+    return row
 
 
 def absorb_strays(rows):
@@ -843,6 +872,8 @@ def tables_split(by_base, bases, group, rule, upright, body):
         match = CAPTION.match(row.text)
         if match and len(hit) == 1 and match.end() < len(row.text.strip()):
             return True
+        if match and len(hit) == 1 and hit is not rows[-1] and abs((row.x0 + row.x1) / 2 - (x0 + x1) / 2) < 0.03 * width + 2:
+            return True  # 'TABLE II' on a line of its own, over the caption
         if len(hit) != 1 or len(row.words()) < 6:
             continue
         left, right = hit[0][0].x0, max(g.x1 for g in hit[0])
@@ -1667,6 +1698,17 @@ class Document:
                         0.9 * above.size < below.base - above.base < 2.2 * above.size and not above.tall and \
                         above.share(lambda g: g.font.bold) < 0.5:
                     self.running[round(above.size, 1)] += 1
+        if gutter is not None:
+            # A title over both columns is centred on the page, not between its own ends
+            columns = [row for row in rows if row.place[1] != 2]
+            for row in rows if columns else ():
+                if row.place[1] == 2:
+                    row.left = min([row.left, *(other.left for other in columns if other.place[1] == 0)])
+                    row.right = max([row.right, *(other.right for other in columns if other.place[1] == 1)])
+                    middle = page.width / 2
+                    if abs((row.x0 + row.x1) / 2 - middle) < 0.015 * page.width:  # the lines of a column may all be short
+                        half = max(middle - row.left, row.right - middle)
+                        row.left, row.right = middle - half, middle + half
         entry = {'page': page, 'rows': rows, 'graphics': graphics, 'tables': found_tables, 'columns': 2 if gutter else 1,
                  'gutter': gutter, 'bands': bands,
                  'recognised': recognised, 'body': body, 'unsure_rules': unsure_rules}
@@ -1941,6 +1983,15 @@ class PageBlocks:
             if not match or min(row.x1, x1) - max(row.x0, x0) < 0.2 * min(row.x1 - row.x0, x1 - x0):
                 continue
             distance = row.y0 - y1 if row.y0 >= y1 - 3 else y0 - row.y1
+            if distance > 3.2 * self.body and row.y1 < y0 and not row.text[match.end():].strip() and self.is_centred(row):
+                # 'TABLE I' on a line of its own stands as far above the table as its caption is long
+                last = row
+                for below in rows[index + 1:index + 6]:
+                    if below.zone != row.zone or below.y1 > y0 + 3 or below.base - last.base > self.caption_step_limit() * below.size or \
+                            abs(below.x0 + below.x1 - row.x0 - row.x1) > 0.06 * (row.right - row.left) + 4:
+                        break
+                    last = below
+                distance = y0 - last.y1
             if distance > 3.2 * self.body or distance < -4:
                 continue
             fits = match.group(1).lower().startswith(wanted)
@@ -1971,6 +2022,9 @@ class PageBlocks:
         raw_after = after_label(first, match.end())
         text_x0 = next((g.x0 for g in raw_after if g.c != ' ' and g.c not in '.:|-–—'), None)
         cap_step = None
+        # Under 'TABLE I' on a line of its own, a long caption can fill nearly the whole width
+        alone = above and not raw_after and self.is_centred(first)
+        in_the_middle = lambda row: abs(row.x0 + row.x1 - first.x0 - first.x1) < 8 and row.x0 > row.left + 2
         for row in rows[index + 1:]:
             text = row.text.strip()
             if row.zone != first.zone or row.tall or row.base <= last.base or not text or row.size <= 0 or CAPTION.match(text):
@@ -1985,8 +2039,8 @@ class PageBlocks:
             if style_ref is not None and (not same_font(style_ref, row) or caption_style(style_ref) != caption_style(row)):
                 break
             early = caption_ended_early(last, row)
-            last_centred = self.is_centred(last)
-            row_centred = self.is_centred(row)
+            last_centred = self.is_centred(last) or alone and in_the_middle(last)
+            row_centred = self.is_centred(row) or alone and in_the_middle(row)
             has_text = bool(plain(runs).strip())
             if last_centred and not row_centred:
                 break
@@ -2154,6 +2208,11 @@ class PageBlocks:
         if heading != 0 and self.index == 0 and self.is_centred(row) and self.after_title() and \
                 not re.match(r'(abstract|summary|contents|introduction|सारांश)', text, re.I):
             heading = None
+        if heading is None and self.goes_on(row, current, same_zone, step):
+            join_lines(current['runs'], row_runs(row))
+            current['last'] = row
+            row.font_signature = signature(row)
+            return current
         if heading is not None:
             level = heading
             limit = 1.9 if current and current['type'] == 'heading' and current['level'] == 0 else max(self.leading * 1.28, self.leading + 0.25)
@@ -2327,8 +2386,10 @@ class PageBlocks:
             return 0  # as in a notice or an assignment, where the title is no larger than the text
         if numbered:
             depth = numbered.count('.') + 1
-            if ratio >= 1.08 or bold or (caps and short):
+            if ratio >= 1.08 or bold or (caps and (short or row.small_caps)):
                 return min(3, depth)
+            if gap and not short and self.ends_in_italics(row):
+                return 2
             if short and gap and (row.share(lambda g: g.font.italic) > 0.85) and (self.is_centred(row) or row.x1 - row.x0 < 0.7 * width):
                 return 2
             return None
@@ -2338,9 +2399,11 @@ class PageBlocks:
             return 1 if ratio >= 1.25 or not bold else 2
         if text[-1:] in '.,;' and not (bold and len(text) < 60):
             return None
+        if RUN_IN_LABEL.match(text):
+            return None
         if bold and caps and gap and len(text) < 90 and self.is_centred(row) and sum(c.isalpha() for c in text) > 4:
             return 1
-        if bold and gap and (short or previous is None) and len(text) < 120:
+        if bold and gap and (short or previous is None and (row.below is None or self.ends_bold(row))) and len(text) < 120:
             return 2 if ratio >= 1.04 else 3
         if bold and gap and len(text) < 150 and self.ends_bold(row):
             return 2 if ratio >= 1.04 else 3
@@ -2357,6 +2420,24 @@ class PageBlocks:
             below = below.below
         return below is not None and abs(below.size - row.size) < 0.3 * row.size and below.share(lambda g: g.font.bold) < 0.3 and \
             below.base - row.base < 5 * row.size
+
+    def ends_in_italics(self, row):
+        """Whether a full line in italics and a short one stand over text that is not: a long heading."""
+        italic = lambda line: line.share(lambda g: g.font.italic) > 0.85
+        below = row.below
+        return below is not None and italic(row) and italic(below) and not below.tall and abs(below.size - row.size) < 0.3 and \
+            below.base - row.base < 1.4 * self.leading * row.size and below.x1 < row.right - 0.1 * (row.right - row.left) and \
+            (below.below is None or not italic(below.below))
+
+    def goes_on(self, row, current, same_zone, step):
+        """Whether a line in italics or small capitals belongs to the long heading above it."""
+        if not current or current['type'] != 'heading' or current['level'] == 0 or not same_zone or row.tall or not 0 < step < 1.4 * self.leading:
+            return False
+        first = current['last']
+        if first.small_caps and row.small_caps:
+            return same_font(first, row) and not starts_with_number(row) and abs(first.size - row.size) < 0.3
+        return first is current['first'] and first.below is row and self.ends_in_italics(first) and same_font(first, row) and \
+            not starts_with_number(row) and not caption_ended_early(first, row)
 
     def item_label(self, row, current, same_zone):
         words = row.words()
@@ -2441,6 +2522,9 @@ class PageBlocks:
             return False
         if number and (share > 0.12 or core.tall) and prose <= 0.5 * len(words):
             return True
+        if number and any(g.c in maths.RELATIONS for g in letters) and \
+                all(g.font.italic or not g.c.isalpha() for g in letters):
+            return True  # 'a = b + c' in a font that sets formulas with the letters of the text
         indented = core.x0 - row.left > 1.2 * row.size
         loose = core.x1 < row.right - 1.2 * row.size
         relation = any(g.c in maths.RELATIONS or g.c in maths.OPERATORS or g.c in '+−√' for g in letters)
