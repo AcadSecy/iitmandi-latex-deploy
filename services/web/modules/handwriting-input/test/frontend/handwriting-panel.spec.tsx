@@ -151,6 +151,8 @@ for (const [size, width, height] of [
         expect(picture.width).to.equal(800)
         expect(picture.height).to.equal(300)
       })
+      // With the answer the panel grows, and a scrollbar can make the photo smaller
+      cy.get('.handwriting-reading svg').should('have.length', 3)
       cy.get('.handwriting-photo').then(([canvas]) => {
         canvas.setPointerCapture = () => {}
         const { width, height } = canvas.getBoundingClientRect()
@@ -165,6 +167,7 @@ for (const [size, width, height] of [
         expect(picture.width).to.be.closeTo(320, 6)
         expect(picture.height).to.be.closeTo(180, 6)
       })
+      cy.get('.handwriting-preview svg').scrollIntoView()
       cy.get('.handwriting-preview svg').should('be.visible')
       fits()
       cy.screenshot(`handwriting-${size}-photo`, { overwrite: true })

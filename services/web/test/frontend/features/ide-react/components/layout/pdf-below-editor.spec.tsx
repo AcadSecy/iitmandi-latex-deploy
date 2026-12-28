@@ -94,7 +94,11 @@ function dragDivider(byY: number) {
       buttons: 1,
       clientX,
     }
-    cy.wrap(handle).trigger('pointerdown', { ...pointer, clientY })
+    // at the same place, as a button covers the middle
+    cy.wrap(handle).trigger('pointerdown', 40, height / 2, {
+      ...pointer,
+      clientY,
+    })
     cy.get('body').trigger('pointermove', {
       ...pointer,
       clientY: clientY + byY / 2,
