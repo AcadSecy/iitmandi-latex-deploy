@@ -818,6 +818,30 @@ function findUniqueUnclosedLine(
   return line
 }
 
+// The message names the picture but not the line: the one line of the file
+// that loads this picture, or null if there is none or more than one.
+export function findPictureLine(
+  entry: Pick<LatexLogEntry, 'raw'> & { line?: LatexLogEntry['line'] },
+  source: string
+): number | null {
+  if (!source || entry.line != null) return null
+  const file =
+    /(?:pdfTeX error: \S+|error:)\s*\(file (.+?)\)|Unable to load picture or PDF file '(.+?)'/.exec(
+      entry.raw
+    )
+  const name = (file?.[1] ?? file?.[2])?.replace(/^.*\//, '')
+  if (!name) return null
+  const stem = name.replace(/\.[^.]*$/, '')
+  const loads = new RegExp(
+    `\\\\(?:includegraphics|includepdf|pgfimage|logo|titlegraphic)\\b[^%]*[{/"]${escapeRegExp(stem)}(?:\\.\\w+)?["}]`
+  )
+  const lines = source.split(/\r\n|\r|\n/)
+  const found = lines.flatMap((line, index) =>
+    loads.test(line.replace(/(^|[^\\])%.*/, '$1')) ? [index + 1] : []
+  )
+  return found.length === 1 ? found[0] : null
+}
+
 export function findRunawayArgumentLine(
   entry: Pick<LatexLogEntry, 'raw' | 'content'> & {
     line?: LatexLogEntry['line']
