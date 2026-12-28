@@ -322,6 +322,13 @@ const UserPagesController = {
     ) {
       AuthenticationController.setRedirectInSession(req, query.redir)
     }
+    // Sent here by an editor whose session ended, but logged in again since
+    if (
+      query.signed_out != null &&
+      SessionManager.isUserLoggedIn(req.session)
+    ) {
+      return res.redirect('/project')
+    }
     if (forwardsToProvider(query)) {
       return res.redirect(
         SessionManager.isUserLoggedIn(req.session)

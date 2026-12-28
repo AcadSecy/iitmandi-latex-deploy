@@ -56,6 +56,56 @@ describe('SessionSockets', function () {
     )
   })
 
+  describe('checkSessions', function () {
+    beforeEach(async function (ctx) {
+      const { checkSessions } = await import(modulePath)
+      const client = (sessionId, userId, more) => ({
+        sessionId,
+        ol_context: { user_id: userId },
+        transport: 'websocket',
+        emit: sinon.stub(),
+        disconnect: sinon.stub(),
+        ...more,
+      })
+      ctx.gone = [client('unknownId', 'u1'), client('unknownId', 'u1')]
+      ctx.kept = {
+        'a session that is there': client(ctx.id1, 'u2'),
+        'a session that cannot be looked up': client('error', 'u3'),
+        'somebody without a login': client('unknownId', 'anonymous-user'),
+        'an editor that has not joined yet': client('unknownId', undefined),
+        'an editor that was turned away before': client('unknownId', 'u1', {
+          sessionEnded: true,
+        }),
+      }
+      checkSessions(
+        {
+          sockets: { clients: () => [...ctx.gone, ...Object.values(ctx.kept)] },
+        },
+        ctx.sessionStore
+      )
+    })
+
+    it('should turn away each editor whose session is gone', function (ctx) {
+      for (const client of ctx.gone) {
+        expect(client.emit).to.have.been.calledOnceWith('connectionRejected', {
+          message: 'invalid session',
+        })
+        expect(client.disconnect).to.have.been.calledOnce
+      }
+    })
+
+    it('should ask once for each session', function (ctx) {
+      expect(ctx.sessionStore.get.withArgs('unknownId')).to.have.been.calledOnce
+    })
+
+    it('should leave all others alone', function (ctx) {
+      for (const [who, client] of Object.entries(ctx.kept)) {
+        expect(client.emit.called, who).to.equal(false)
+        expect(client.disconnect.called, who).to.equal(false)
+      }
+    })
+  })
+
   describe('without cookies', function () {
     beforeEach(function (ctx) {
       ctx.socket = { handshake: {} }

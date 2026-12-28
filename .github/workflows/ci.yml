@@ -925,7 +925,7 @@ jobs:
 
       - name: Unit tests (passing changes on to every editor)
         working-directory: services/real-time
-        run: yarn vitest run --config ./vitest.config.unit.cjs test/unit/js/WebsocketLoadBalancer.test.js test/unit/js/SessionSockets.test.js test/unit/js/PollingTransport.test.js
+        run: yarn vitest run --config ./vitest.config.unit.cjs test/unit/js/WebsocketLoadBalancer.test.js test/unit/js/SessionSockets.test.js test/unit/js/AuthorizationManager.test.js test/unit/js/PollingTransport.test.js
 
       - name: Unit tests (history service client)
         working-directory: services/project-history
