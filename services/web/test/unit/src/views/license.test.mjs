@@ -8,7 +8,7 @@ const viewsDir = path.resolve(
   '../../../../app/views'
 )
 
-function renderLicense() {
+function renderLicense(settings = {}) {
   return pug.renderFile(path.join(viewsDir, 'general/license.pug'), {
     basedir: viewsDir,
     settings: {
@@ -18,6 +18,7 @@ function renderLicense() {
       i18n: { subdomainLang: {} },
       nav: { left_footer: [], right_footer: [], header_extras: [] },
       devToolbar: { enabled: false },
+      ...settings,
     },
     nav: { left_footer: [], right_footer: [], header_extras: [] },
     suppressNavbar: true,
@@ -60,5 +61,12 @@ describe('license.pug', () => {
     expect(html).toContain('CC BY-SA 4.0')
     expect(html).toContain('https://creativecommons.org/licenses/by-sa/4.0/')
     expect(html).toContain('/opt/handwriting/NOTICE')
+  })
+
+  it('says that handwriting is switched off only where it is', () => {
+    expect(renderLicense()).toContain('(currently switched off)')
+    expect(renderLicense({ handwriting: { enabled: true } })).not.toContain(
+      'switched off'
+    )
   })
 })

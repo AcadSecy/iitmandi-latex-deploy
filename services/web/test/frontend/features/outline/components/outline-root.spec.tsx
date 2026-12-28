@@ -17,6 +17,6 @@ describe('<OutlineRoot />', function () {
     cy.mount(<OutlineRoot outline={[]} jumpToLine={cy.stub()} />)
 
     cy.findByRole('tree').should('not.exist')
-    cy.findByRole('link')
+    cy.findByText(/Add one, such as \\section\{Introduction\}/)
   })
 })

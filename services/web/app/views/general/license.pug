@@ -47,7 +47,7 @@ block content
 
 					h2.h3 Third-party models and data
 					p
-						| The server image also includes optional handwriting recognition models and word data (currently switched off):
+						| The server image also includes optional handwriting recognition models and word data#{settings.handwriting && settings.handwriting.enabled ? '' : ' (currently switched off)'}:
 					ul
 						li
 							strong InkTeX v4-Mini

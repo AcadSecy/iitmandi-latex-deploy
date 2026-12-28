@@ -24,7 +24,8 @@ describe('<AutoCompileSetting />', function () {
       </EditorProviders>
     )
 
-    const toggle = screen.getByLabelText('Autocompile')
+    // Its name is read out once
+    const toggle = screen.getByRole('checkbox', { name: 'Autocompile' })
     const startingCheckedValue = (toggle as HTMLInputElement).checked
 
     // Toggle the checkbox

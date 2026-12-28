@@ -18,8 +18,8 @@ export const NestableDropdownContext = createContext<
 >(undefined)
 
 export const NestableDropdownContextProvider: FC<
-  React.PropsWithChildren<{ id: string }>
-> = ({ id, children }) => {
+  React.PropsWithChildren<{ id: string; open?: boolean }>
+> = ({ id, open, children }) => {
   const [selected, setSelected] = useState<string | null>(null)
 
   useEffect(() => {
@@ -28,6 +28,12 @@ export const NestableDropdownContextProvider: FC<
       setSelected(null)
     }
   }, [])
+
+  // A menu that stays in the page while it is closed says so, or it would open
+  // the next time with its side menu still open
+  useEffect(() => {
+    if (open === false) setSelected(null)
+  }, [open])
 
   return (
     <NestableDropdownContext.Provider

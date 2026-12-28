@@ -106,6 +106,7 @@
   "activation_token_expired": "Your activation token has expired, you will need to get another one sent to you.",
   "active": "Active",
   "add": "Add",
+  "add_a_heading_to_see_it_in_the_outline": "Add one, such as \\section{Introduction}, and it is listed here.",
   "add_a_recovery_email_address": "Add a recovery email address",
   "add_add_on_to_your_plan": "Add __addOnName__ to your plan",
   "add_additional_certificate": "Add another certificate",

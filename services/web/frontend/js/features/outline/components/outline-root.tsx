@@ -26,14 +26,7 @@ function OutlineRoot({
       ) : (
         <div className="outline-body-no-elements">
           {t('we_cant_find_any_sections_or_subsections_in_this_file')}.{' '}
-          <a
-            href="/learn"
-            className="outline-body-link"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {t('find_out_more_about_the_file_outline')}
-          </a>
+          {t('add_a_heading_to_see_it_in_the_outline')}
         </div>
       )}
     </div>
