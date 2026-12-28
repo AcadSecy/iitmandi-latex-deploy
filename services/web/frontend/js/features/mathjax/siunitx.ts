@@ -94,12 +94,14 @@ export const SIUNITX_COMMANDS = new Set(
 )
 
 const COMMANDS = Object.keys(ARGUMENTS).join('|')
+// Any other command is matched too, so that in "\\num" the line break is not
+// taken for a command
 const COMMAND = new RegExp(
-  `\\\\(${COMMANDS})(?![a-zA-Z])\\s*(?:\\[[^\\]]*\\])?(?=\\s*\\{)`,
+  `\\\\(?:(${COMMANDS})(?![a-zA-Z])\\s*(?:\\[[^\\]]*\\]\\s*)?(?=\\{)|[^])`,
   'g'
 )
 const DEFINITION = new RegExp(
-  `\\\\(?:(?:(?:re)?new|provide)command\\*?|def|let)\\s*\\{?\\s*\\\\(${COMMANDS})(?![a-zA-Z])`,
+  `\\\\(?:(?:(?:re)?new|provide)command\\*?|def|let)\\s*(?:\\{\\s*)?\\\\(${COMMANDS})(?![a-zA-Z])`,
   'g'
 )
 
@@ -123,6 +125,9 @@ const formatNumber = (number: string) =>
     .replace(/([\d.)])\s*[eE]\s*([+-]?\d+)/g, '$1\\times10^{$2}')
 
 function formatUnit(unit: string) {
+  // written out, as in kg.m/s^2
+  if (!/\\[a-zA-Z]/.test(unit)) return unit.trim().replace(/[.~]/g, '\\,')
+
   const parts: { symbol: string; power: string; sign: string }[] = []
   let next = { prefix: '', power: '', sign: '' }
 
@@ -131,8 +136,9 @@ function formatUnit(unit: string) {
     next = { prefix: '', power: '', sign: '' }
   }
 
+  // The groups after a command are for one that is not of siunitx: \text{...}
   for (const [text, withArgument, argument, name] of unit.matchAll(
-    /\\(tothe|raiseto|of)\s*\{([^{}]*)\}|\\([a-zA-Z]+)|\\.|[^\\\s]+/g
+    /\\(tothe|raiseto|of)\s*\{([^{}]*)\}|\\([a-zA-Z]+)(?:\s*\{(?:[^{}]|\{[^{}]*\})*\})*|\\.|[^\\\s]+/g
   )) {
     const last = parts.at(-1)
     if (withArgument === 'raiseto') next.power = argument
@@ -145,14 +151,16 @@ function formatUnit(unit: string) {
     else if (name in PREFIXES) next.prefix = PREFIXES[name]
     else if (name in UNITS) add(UNITS[name])
     else if (SHORT_NAME.test(name)) add(name.replace(/^u/, 'µ'))
-    // written out, as in kg.m/s^2, or a unit of the document's own
-    else add(text.replace(/[.~]/g, '\\,'))
+    // a unit of the document's own
+    else add(text)
   }
 
   return parts
-    .map(({ symbol, power, sign }) =>
-      sign || power ? `${symbol}^{${sign}${power || 1}}` : symbol
-    )
+    .map(({ symbol, power, sign }) => {
+      if (!sign && !power) return symbol
+      const exponent = `${sign}${power || 1}`.replace('--', '')
+      return `${symbol.includes('^') ? `{${symbol}}` : symbol}^{${exponent}}`
+    })
     .join('\\,')
 }
 
@@ -164,7 +172,9 @@ function format(command: string, [first, second]: string[]) {
       const signs = ['^{\\circ}', "'", "''"]
       const parts = first
         .split(';')
-        .map((part, i) => (part.trim() ? formatNumber(part) + signs[i] : ''))
+        .map((part, i) =>
+          part.trim() ? `{${formatNumber(part)}}${signs[i]}` : ''
+        )
       return `{${parts.join('')}}`
     }
     case 'si':
@@ -190,7 +200,7 @@ export function writeOutUnits(tex: string, definitions = '') {
   let done = 0
   for (const match of tex.matchAll(COMMAND)) {
     const command = match[1]
-    if (match.index < done || own.has(command)) continue
+    if (!command || match.index < done || own.has(command)) continue
     const args: string[] = []
     let end = match.index + match[0].length
     while (args.length < ARGUMENTS[command]) {

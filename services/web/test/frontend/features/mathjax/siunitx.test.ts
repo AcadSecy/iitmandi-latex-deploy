@@ -19,11 +19,20 @@ describe('commands of siunitx in a formula', function () {
     ['\\unit{kg.m^2}', '{\\mathrm{kg\\,m^2}}'],
     ['\\si{\\uA}', '{\\mathrm{µA}}'],
     ['\\num{e-3} + \\num{1,5 +- 0,2}', '{10^{-3}} + {1.5 \\pm  0.2}'],
-    ['\\ang{12;30;}', "{12^{\\circ}30'}"],
+    ['\\ang{12;30;}', "{{12}^{\\circ}{30}'}"],
     [
       '\\frac{\\SI{1}{\\V}}{\\SI{2}{\\A}}',
       '\\frac{{1\\,\\mathrm{V}}}{{2\\,\\mathrm{A}}}',
     ],
+    ['x \\\\num{1} \\\\\\num{2}', 'x \\\\num{1} \\\\{2}'],
+    [
+      '\\unit{\\text{counts}\\per\\second}',
+      '{\\mathrm{\\text{counts}\\,s^{-1}}}',
+    ],
+    ['\\unit{\\frac{mol}{L}}', '{\\mathrm{\\frac{mol}{L}}}'],
+    ['\\unit{m\\,s^{-1}}', '{\\mathrm{m\\,s^{-1}}}'],
+    ['\\unit{\\per m^2}', '{\\mathrm{{m^2}^{-1}}}'],
+    ['\\unit{\\per\\second\\tothe{-2}}', '{\\mathrm{s^{2}}}'],
     ['\\SI{5}{\\molar}', '{5\\,\\mathrm{\\molar}}'],
   ]) {
     it(`writes out ${tex}`, function () {

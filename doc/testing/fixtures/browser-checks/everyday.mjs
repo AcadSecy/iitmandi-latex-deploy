@@ -636,8 +636,10 @@ await run(
       )
       await mode(a, 'Visual')
       await select(a, 'End.', 0, 0)
-      const formulas = a.locator('.cm-content .ol-cm-math svg')
-      await formulas.nth(1).waitFor()
+      const formulas = a.locator('.cm-content .ol-cm-math')
+      for (const i of [0, 1]) {
+        await formulas.nth(i).locator('svg').first().waitFor()
+      }
       check(
         'the Visual editor shows a unit in the text and a derivative',
         (await formulas.count()) === 2 &&

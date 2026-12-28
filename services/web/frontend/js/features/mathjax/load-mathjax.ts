@@ -4,16 +4,15 @@ let mathJaxPromise: Promise<typeof window.MathJax>
 
 const TAGS_NONE_REMOVED = 'none-removed'
 
+// Not here: short names that authors like to use for something else, such as
+// \dd and \vb. They are known too after one of these.
 const PHYSICS_COMMANDS = [
   'abs',
   'acomm',
   'comm',
   'curl',
-  'dd',
   'dv',
   'dyad',
-  'eval',
-  'ev',
   'expval',
   'fdv',
   'grad',
@@ -21,12 +20,8 @@ const PHYSICS_COMMANDS = [
   'matrixel',
   'mel',
   'norm',
-  'order',
   'pdv',
   'qty',
-  'va',
-  'vb',
-  'vu',
 ]
 
 export const loadMathJax = async (options?: {
@@ -76,6 +71,8 @@ export const loadMathJax = async (options?: {
             ['$$', '$$'],
           ],
           packages: {
+            // before physics, which has another \braket
+            '[+]': ['braket'],
             '[-]': [
               'html', // avoid creating HTML elements/attributes
               'require', // prevent loading disabled packages
@@ -101,6 +98,7 @@ export const loadMathJax = async (options?: {
           },
           load: [
             'ui/safe', // https://docs.mathjax.org/en/latest/options/safe.html
+            '[tex]/braket',
           ],
         },
         options: {
