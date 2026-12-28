@@ -13,6 +13,7 @@ function render(settings = {}) {
   const html = pug.renderFile(view, {
     settings: { appName: 'Test LaTeX', ...settings },
     pictures: LandingPageFiles.getPictures(),
+    sourceLines: LandingPageFiles.getSourceLines(),
     scriptNonce: 'the-nonce',
     translate: key => key,
     buildBaseAssetPath: () => '/',
@@ -31,16 +32,10 @@ describe('landing-page.pug', function () {
     expect(html).not.to.contain('IIT Mandi LaTeX')
   })
 
-  it('names the login after the identity provider, when there is one', function () {
-    const label = $ => $('main a[href="/login"]').first().text()
-    expect(label(render().$)).to.equal('log_in')
-    expect(
-      label(
-        render({
-          oidc: { enable: true, identityServiceName: 'Log in with Google' },
-        }).$
-      )
-    ).to.equal('Log in with Google')
+  it('has one login button, at the top', function () {
+    const { $ } = render()
+    expect($('a[href="/login"]').length).to.equal(1)
+    expect($('header a[href="/login"]').text()).to.equal('log_in')
   })
 
   it('links to the pages that open without a login', function () {
@@ -92,6 +87,11 @@ describe('landing-page.pug', function () {
     for (const part of parts) {
       const name = $(part).attr('data-block')
       expect($(part).find('.landing-text').text(), name).not.to.equal('')
+      // and lines in the source for a click to find
+      expect(
+        $(`.landing-source-line[data-block="${name}"]`).length,
+        name
+      ).to.be.greaterThan(0)
     }
     expect($('h1').length).to.equal(1)
     expect($('.landing-text').text()).to.contain('In New project, choose')
@@ -101,4 +101,18 @@ describe('landing-page.pug', function () {
     )
   })
 
+  it('shows the source exactly as it is in the files', function () {
+    const { $ } = render()
+    const shown = $('.landing-source-line')
+      .toArray()
+      .map(line => $(line).text())
+      .join('\n')
+    for (const file of ['landing.tex', 'hindi.tex', 'mountain.tex']) {
+      const source = fs.readFileSync(
+        path.join(moduleDir, 'latex', file),
+        'utf8'
+      )
+      expect(shown).to.contain(source.trimEnd())
+    }
+  })
 })

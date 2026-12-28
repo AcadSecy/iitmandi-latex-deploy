@@ -70,6 +70,11 @@ section {
     min-height: 44px;
     white-space: nowrap;
   }
+
+  .landing-button {
+    font-size: inherit;
+    padding: 0 20px;
+  }
 }
 
 .landing-logo {
@@ -101,6 +106,35 @@ section {
     &:hover {
       background: var(--bg-accent-01);
       border-color: var(--bg-accent-01);
+    }
+  }
+}
+
+.landing-link {
+  background: none;
+  border: 0;
+  color: var(--iitm-navy);
+  cursor: pointer;
+  padding: 8px 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+
+  @media (hover: hover) {
+    &:hover {
+      color: var(--bg-accent-01);
+    }
+  }
+}
+
+.landing-button-line {
+  background: none;
+  color: var(--iitm-navy);
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--bg-accent-03);
+      border-color: var(--iitm-navy);
     }
   }
 }
@@ -226,13 +260,6 @@ section {
   background: var(--iitm-navy);
   padding-block: 64px;
 
-  .landing-button {
-    background: var(--white);
-    border-color: var(--white);
-    color: var(--iitm-navy);
-    margin-top: 36px;
-  }
-
   :focus-visible {
     outline-color: var(--white);
   }
@@ -296,7 +323,94 @@ section {
   }
 }
 
-@media (max-width: 1100px) {
+.landing-source {
+  background: var(--bg-light-primary);
+  border-left: 1.5px solid var(--iitm-navy);
+  display: flex;
+  flex-direction: column;
+  inset: 0 0 0 auto;
+  position: fixed;
+  transform: translateX(102%);
+  transition:
+    transform 0.45s cubic-bezier(0.23, 1, 0.32, 1),
+    visibility 0.45s;
+  visibility: hidden;
+  width: min(46vw, 720px);
+  z-index: 1;
+
+  p {
+    border-bottom: 1px solid var(--neutral-30);
+    color: var(--content-secondary);
+    font-size: 17px;
+    padding: 12px 20px;
+  }
+
+  pre {
+    counter-reset: source-line;
+    flex: 1;
+    font: 14px/1.65 monospace;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 14px 0 60px;
+    tab-size: 2;
+  }
+}
+
+.landing-source-open .landing-source {
+  transform: none;
+  visibility: visible;
+
+  // named only here, so that the font loads when somebody opens the source
+  pre {
+    font-family: 'Source Code Pro', monospace;
+  }
+}
+
+.landing-source-bar {
+  align-items: center;
+  border-bottom: 1px solid var(--neutral-30);
+  display: flex;
+  gap: 20px;
+  padding: 14px 20px;
+
+  strong {
+    margin-right: auto;
+  }
+}
+
+.landing-source-line {
+  counter-increment: source-line;
+  display: block;
+  min-height: 1.65em;
+  overflow-wrap: anywhere;
+  padding: 0 18px 0 58px;
+  position: relative;
+  white-space: pre-wrap;
+
+  &::before {
+    color: var(--neutral-60);
+    content: counter(source-line);
+    left: 0;
+    position: absolute;
+    text-align: right;
+    width: 42px;
+  }
+}
+
+.landing-source-line-found {
+  background: rgba(colors.$iitm-orange, 0.14);
+}
+
+.landing-source-command {
+  color: var(--bg-accent-02);
+}
+
+.landing-source-comment {
+  color: var(--neutral-60);
+}
+
+// One column: on a tablet, and beside the source
+@mixin one-column {
   .landing-typeset img {
     width: min(100%, var(--wide) * 1px);
   }
@@ -334,6 +448,41 @@ section {
   }
 }
 
+@media (max-width: 1100px) {
+  @include one-column;
+}
+
+@media (min-width: 1000px) {
+  .landing-source-open {
+    padding-right: min(46vw, 720px);
+
+    @include one-column;
+
+    .landing-help-link {
+      display: none;
+    }
+
+    .landing-typeset {
+      cursor: pointer;
+      position: relative;
+
+      &:hover::before {
+        background: rgba(colors.$iitm-orange, 0.1);
+        content: '';
+        inset: -14px;
+        pointer-events: none;
+        position: absolute;
+      }
+    }
+  }
+}
+
+@media (max-width: 999px) {
+  .landing-source {
+    width: 100%;
+  }
+}
+
 @media (max-width: 700px) {
   section {
     padding-block: 44px;
@@ -354,8 +503,9 @@ section {
     }
   }
 
-  // Help is in the footer too
-  .landing-help-link {
+  // Help is in the footer too, and the source opens from the button below
+  .landing-help-link,
+  #source-toggle {
     display: none;
   }
 

@@ -28,6 +28,7 @@ describe('LandingPageController', function () {
     expect(ctx.next).not.to.have.been.called
     expect(ctx.res.renderedTemplate).to.match(/views\/landing-page$/)
     expect(ctx.res.renderedVariables.pictures).to.have.property('title-wide')
+    expect(ctx.res.renderedVariables.sourceLines).not.to.be.empty
     expect(ctx.res.headers['Cache-Control']).to.equal('private, no-cache')
   })
 
