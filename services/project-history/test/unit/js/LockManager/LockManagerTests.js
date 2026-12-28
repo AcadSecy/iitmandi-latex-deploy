@@ -14,6 +14,7 @@
  * DS207: Consider shorter variations of null checks
  * Full docs: https://github.com/decaffeinate/decaffeinate/blob/master/docs/suggestions.md
  */
+import os from 'node:os'
 import async from 'async'
 import sinon from 'sinon'
 import { expect } from 'chai'
@@ -34,6 +35,7 @@ describe('LockManager', function () {
       del: sinon.stub().yields(),
       eval: sinon.stub(),
       exists: sinon.stub(),
+      get: sinon.stub().yields(null, null),
       set: sinon.stub(),
     }
     this.RedisWrapper = {
@@ -54,6 +56,7 @@ describe('LockManager', function () {
     }
     this.logger = {
       debug: sinon.stub(),
+      warn: sinon.stub(),
     }
     this.LockManager = await esmock(MODULE_PATH, {
       '@overleaf/redis-wrapper': this.RedisWrapper,
@@ -220,6 +223,79 @@ describe('LockManager', function () {
     })
   })
 
+  describe('a lock that a stopped service left behind', function () {
+    beforeEach(function () {
+      this.stored = null
+      this.rclient.set = (key, value, ex, ttl, nx, callback) => {
+        this.ttl = ttl
+        const free = this.stored == null
+        if (free) this.stored = value
+        callback(null, free ? 'OK' : null)
+      }
+      this.rclient.get = (key, callback) => callback(null, this.stored)
+      this.rclient.eval = (script, keys, key, value, ...args) => {
+        const callback = args.pop()
+        const mine = this.stored === value
+        if (script === this.LockManager.UNLOCK_SCRIPT && mine)
+          this.stored = null
+        if (script !== this.LockManager.UNLOCK_SCRIPT) this.renewals++
+        callback(null, mine ? 1 : 0)
+      }
+      this.renewals = 0
+      this.holder = (host, pid) =>
+        `locked:host=${host}:pid=${pid}:random=abcdef01:time=1:count=0`
+    })
+
+    it('is free at once when its process on this machine is dead', function () {
+      this.stored = this.holder(os.hostname(), 2 ** 22 + 1)
+      this.LockManager.getLock(this.key, this.callback)
+      this.clock.tick(100)
+      this.callback.calledWith(null, this.stored).should.equal(true)
+    })
+
+    it('stays with a process that runs, or that is on another machine', function () {
+      for (const holder of [
+        this.holder(os.hostname(), process.ppid),
+        this.holder('elsewhere', 2 ** 22 + 1),
+      ]) {
+        this.stored = holder
+        this.callback.resetHistory()
+        this.LockManager.getLock(this.key, this.callback)
+        this.clock.tick(this.LockManager.LOCK_TTL * 1000)
+        this.callback.args[0][0].message.should.equal('Timeout')
+        this.stored.should.equal(holder)
+      }
+    })
+
+    it('is kept for a minute, and longer while the work goes on', function () {
+      let finish
+      this.LockManager.runWithLock(
+        this.key,
+        (extendLock, releaseLock) => {
+          finish = releaseLock
+        },
+        this.callback
+      )
+      this.ttl.should.equal(60)
+      this.LockManager.isHoldingLocks().should.equal(true)
+      this.clock.tick(4 * 60 * 1000)
+      this.renewals.should.equal(16)
+      finish()
+      this.callback.calledWith(null).should.equal(true)
+      this.LockManager.isHoldingLocks().should.equal(false)
+      this.clock.tick(60 * 1000)
+      this.renewals.should.equal(16)
+    })
+
+    it('is not renewed for ever for work that hangs', function () {
+      this.LockManager.runWithLock(this.key, () => {}, this.callback)
+      this.clock.tick(this.LockManager.MAX_TIME_WITHOUT_PROGRESS + 60 * 1000)
+      const renewals = this.renewals
+      this.clock.tick(60 * 60 * 1000)
+      this.renewals.should.equal(renewals)
+    })
+  })
+
   return describe('runWithLock', function () {
     describe('with successful run', function () {
       beforeEach(function () {
@@ -329,7 +405,9 @@ describe('LockManager', function () {
           .yields(null, this.lockValue)
         this.LockManager._mocks.extendLock = sinon.stub().yields()
         this.LockManager._mocks.releaseLock = sinon.stub().yields()
-        return (this.LOCK_TTL_MS = this.LockManager.LOCK_TTL * 1000)
+        return (this.LOCK_TTL_MS =
+          this.LockManager.MAX_TIME_WITHOUT_PROGRESS +
+          this.LockManager.LOCK_TTL * 1000)
       })
 
       it("doesn't log if the ttl wasn't exceeded", function (done) {

@@ -1,14 +1,7 @@
 const { promisify } = require('node:util')
 const metrics = require('@overleaf/metrics')
 const logger = require('@overleaf/logger')
-const os = require('node:os')
-const crypto = require('node:crypto')
-
-const HOST = os.hostname()
-const PID = process.pid
-const RND = crypto.randomBytes(4).toString('hex')
-let COUNT = 0
-const HOLDER = /^locked:host=(.*):pid=(\d+):random=([0-9a-f]+):/
+const { randomLock, isHeldByDeadProcess } = require('./lockHolder')
 
 const MAX_REDIS_REQUEST_LENGTH = 5000 // 5 seconds
 
@@ -18,15 +11,6 @@ const UNLOCK_SCRIPT =
 // section does not let the lock expire from under us.
 const EXTEND_SCRIPT =
   'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("expire", KEYS[1], ARGV[2]) else return 0 end'
-
-function isRunning(pid) {
-  try {
-    process.kill(pid, 0) // sends nothing, only looks
-    return true
-  } catch (err) {
-    return err.code !== 'ESRCH'
-  }
-}
 
 module.exports = class RedisLocker {
   /**
@@ -112,12 +96,8 @@ module.exports = class RedisLocker {
     }
   }
 
-  // Use a signed lock value as described in
-  // https://redis.io/docs/reference/patterns/distributed-locks/#correct-implementation-with-a-single-instance
-  // to prevent accidental unlocking by multiple processes
   randomLock() {
-    const time = Date.now()
-    return `locked:host=${HOST}:pid=${PID}:random=${RND}:time=${time}:count=${COUNT++}`
+    return randomLock()
   }
 
   /**
@@ -175,9 +155,7 @@ module.exports = class RedisLocker {
   freeLockOfDeadProcess(id, callback) {
     const key = this.getKey(id)
     this.rclient.get(key, (err, lockValue) => {
-      const [, host, pid, random] = HOLDER.exec(lockValue ?? '') ?? []
-      if (err != null || host !== HOST || random === RND) return callback()
-      if (Number(pid) !== PID && isRunning(Number(pid))) return callback()
+      if (err != null || !isHeldByDeadProcess(lockValue)) return callback()
       logger.warn({ id, lockValue }, 'freeing the lock of a dead process')
       this.rclient.eval(UNLOCK_SCRIPT, 1, key, lockValue, () => callback())
     })
