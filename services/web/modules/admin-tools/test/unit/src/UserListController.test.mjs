@@ -89,12 +89,44 @@ describe('UserListController', function () {
     mock('Features/Authentication/SessionManager', {
       default: { getLoggedInUserId: () => '507f1f77bcf86cd799439011' },
     })
+    ctx.UserGetter = { promises: { getUsers: sinon.stub().resolves([]) } }
+    ctx.UserSettingsHelper = {
+      buildUserSettings: sinon.stub().resolves({ overallTheme: 'light-' }),
+      getInitialTheme: sinon.stub().returns('light'),
+    }
+    mock('Features/User/UserGetter', { default: ctx.UserGetter })
+    mock('Features/Project/UserSettingsHelper', {
+      default: ctx.UserSettingsHelper,
+    })
+    ctx.DeletedUser = {
+      aggregate: sinon.stub().resolves([]),
+      findOne: () => ({
+        lean: async () => ({ deleterData: { deletedAt: 'today' } }),
+      }),
+    }
+    mock('models/DeletedUser', { DeletedUser: ctx.DeletedUser })
 
     ctx.Controller = (await import(modulePath)).default
     ctx.req = new MockRequest(vi)
     ctx.req.params = { userId: USER_ID }
     ctx.res = new MockResponse(vi)
     ctx.next = sinon.stub()
+  })
+
+  it('passes the account theme into the rendered users page', async function (ctx) {
+    const user = { ace: {}, signUpDate: new Date('2026-01-01T00:00:00Z') }
+    ctx.User.findById = sinon.stub().resolves(user)
+    await ctx.Controller.manageUsersPage(ctx.req, ctx.res, ctx.next)
+    sinon.assert.calledWithExactly(
+      ctx.User.findById,
+      '507f1f77bcf86cd799439011',
+      'ace signUpDate'
+    )
+    expect(ctx.res.renderedVariables.initialTheme).to.equal('light')
+    sinon.assert.calledWithExactly(
+      ctx.UserSettingsHelper.getInitialTheme,
+      'light-'
+    )
   })
 
   describe('deleting an account that cannot be deleted', function () {

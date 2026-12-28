@@ -5,6 +5,7 @@ import { fetchJson } from '@overleaf/fetch-utils'
 import Settings from '@overleaf/settings'
 import logger from '@overleaf/logger'
 import OError from '@overleaf/o-error'
+import { getInitialTheme } from './AdminThemeHelper.mjs'
 
 const REQUEST_TIMEOUT_MS = 10000
 const ACTIVE_PROJECTS_VIEW = path.resolve(
@@ -86,7 +87,11 @@ async function activeProjects(req, res) {
     // The Active Projects tab on /admin fetches this address and needs JSON
     res.vary('Accept')
     if (req.accepts(['json', 'html']) === 'html') {
-      res.render(ACTIVE_PROJECTS_VIEW, { title: 'Active projects', projects })
+      res.render(ACTIVE_PROJECTS_VIEW, {
+        title: 'Active projects',
+        projects,
+        initialTheme: await getInitialTheme(req, res),
+      })
     } else {
       res.json(projects)
     }

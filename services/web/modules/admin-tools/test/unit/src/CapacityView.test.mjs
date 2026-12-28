@@ -75,6 +75,7 @@ describe('stale and unavailable readings on the page', () => {
   }
   function render(sources) {
     const html = pug.renderFile(view, {
+      translate: key => key,
       windowMinutes: 15,
       snapshot: {
         sampledAt: measuredAt + 125000,

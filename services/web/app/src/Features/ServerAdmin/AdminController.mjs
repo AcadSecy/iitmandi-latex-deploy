@@ -11,6 +11,7 @@ import Modules from '../../infrastructure/Modules.mjs'
 import Features from '../../infrastructure/Features.mjs'
 import { expressify } from '@overleaf/promise-utils'
 import { z, zz, parseReq } from '../../infrastructure/Validation.mjs'
+import { getInitialTheme } from '../Project/AdminThemeHelper.mjs'
 
 const closeEditorSchema = z.object({
   body: z.strictObject({
@@ -98,6 +99,7 @@ const AdminController = {
       openSockets,
       systemMessages,
       privilegesMatrix,
+      initialTheme: await getInitialTheme(req, res),
     }
 
     if (Features.hasFeature('saas')) {
