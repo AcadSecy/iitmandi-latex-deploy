@@ -361,7 +361,11 @@ const RedisManager = {
   },
 
   DOC_OPS_TTL: 60 * minutes,
-  DOC_OPS_MAX_LENGTH: 100,
+  // How many of its last updates a doc keeps. Somebody who comes back after a
+  // lost connection needs all that others did meanwhile. Otherwise the text
+  // typed without a connection cannot be merged and does not get into the
+  // project. A person who types makes up to two updates a second.
+  DOC_OPS_MAX_LENGTH: 2000,
   async updateDocument(
     projectId,
     docId,
