@@ -99,7 +99,7 @@ html(lang='en')
 							tr
 								td Nothing yet
 								td Blank project
-								td An empty page with the Institute logo
+								td A first page with a title and the Institute logo
 							tr
 								td A deadline
 								td More templates
@@ -111,7 +111,7 @@ html(lang='en')
 							tr
 								td A .zip of one project
 								td Existing project (.zip)
-								td The same project, here
+								td The same files in a new project here
 							tr
 								td All your Overleaf projects
 								td Import from Overleaf
@@ -139,6 +139,13 @@ html(lang='en')
 					h2 3. Write it with other people
 					p Invite people by their IIT Mandi email as viewers, reviewers or editors. A reviewer can comment and suggest, and an editor decides what stays. History keeps every version, so you can go back to any of them.
 				+typeset('suggestion')
+					p
+						| The measured cut-off is 1.6 kHz. This 
+						del proves
+						| 
+						ins agrees with
+						|  the calculated value and the error is small.
+					p Comment on “error is small”: How small? Give the percentage.
 					p Figure 2: A suggestion and a comment, as a reviewer leaves them.
 			section.landing-wrap.landing-two.landing-two-figure-first
 				+typeset('compile-time')
@@ -146,7 +153,7 @@ html(lang='en')
 				+typeset('long')
 					h2 4. Long documents
 					p A picture that has not changed does not need drawing again. The help page reports a test with eight plots: 78 seconds for the first compile and 3 seconds for the next ones. The thesis and project report templates load that package, memoize, from the start.
-					p You can also compile a single chapter while page numbers and references to the rest stay correct.
+					p Once the whole document has been compiled, you can also compile a single chapter, and page numbers and references to the rest stay correct.
 			section.landing-band
 				.landing-wrap
 					+typeset('hindi')(phone-below=1100)

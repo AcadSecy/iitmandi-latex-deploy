@@ -101,6 +101,9 @@ describe('landing-page.pug', function () {
     expect($('.landing-text').text()).to.contain(
       'A suggestion and a comment, as a reviewer leaves them.'
     )
+    expect($('.landing-text').text()).to.contain(
+      'This proves agrees with the calculated value and the error is small.'
+    )
   })
 
   it('shows the source exactly as it is in the files', function () {
