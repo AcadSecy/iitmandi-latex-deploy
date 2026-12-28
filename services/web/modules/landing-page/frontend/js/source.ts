@@ -19,11 +19,23 @@ export function setUpSource() {
 
   const isOpen = () => document.body.classList.contains(OPEN_CLASS)
 
+  // On a small screen the pane covers the page (landing-page.scss), so the
+  // keyboard must not reach what lies behind it
+  const covers = window.matchMedia('(max-width: 999px)')
+  const behind = document.querySelectorAll<HTMLElement>(
+    'body > header, body > main, body > footer'
+  )
+  function guardPageBehind() {
+    for (const part of behind) part.inert = isOpen() && covers.matches
+  }
+  covers.addEventListener('change', guardPageBehind)
+
   function show(on: boolean, by: HTMLElement | null = null) {
     document.body.classList.toggle(OPEN_CLASS, on)
     for (const { source, media } of narrow) source.media = on ? 'all' : media
     toggle.setAttribute('aria-expanded', String(on))
     toggle.textContent = on ? 'Hide the source' : 'Show the source'
+    guardPageBehind()
     if (on) {
       opener = by
       close.focus({ preventScroll: true })

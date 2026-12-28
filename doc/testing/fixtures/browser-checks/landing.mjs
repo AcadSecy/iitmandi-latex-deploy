@@ -1,5 +1,5 @@
 // The page for people who are not logged in, and the way from there to the
-// login page. Takes about a quarter of a minute.
+// login page. Takes about half a minute.
 // usage: CHECK_PASSWORD=... CHECK_OWNER=... node landing.mjs <base> <outdir>
 import { base, check, run, shot, step } from './lib.mjs'
 
@@ -47,11 +47,30 @@ await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
       await page.evaluate(() => window.scrollTo(0, 0))
       await shot(page, `landing ${size}`)
 
-      await page.locator('#source-toggle').click()
+      // On a phone the button in the header is left out
+      await page.locator('#source-open').click()
       check(
         `${size}: the source opens`,
         await page.locator('#source-lines').isVisible()
       )
+      if (size === 'phone') {
+        const outside = []
+        for (let i = 0; i < 6; i++) {
+          await page.keyboard.press('Shift+Tab')
+          const place = await page.evaluate(() => {
+            const at = document.activeElement
+            return at === document.body || at.closest('#source')
+              ? null
+              : at.outerHTML.slice(0, 80)
+          })
+          if (place) outside.push(place)
+        }
+        check(
+          'phone: the keyboard stays in the source that covers the page',
+          !outside.length,
+          outside.join(' ')
+        )
+      }
       await page.keyboard.press('Escape')
 
       await page.locator('header a[href="/login"]').click()
@@ -73,6 +92,13 @@ await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
       'who is logged in goes to the projects',
       new URL(owner.page.url()).pathname === '/project',
       owner.page.url()
+    )
+    // It has the person's address on it
+    const help = await owner.context.request.get(`${base}/learn`)
+    check(
+      'nobody keeps a copy of the help page of who is logged in',
+      /no-store|no-cache/.test(help.headers()['cache-control'] ?? ''),
+      help.headers()['cache-control']
     )
   })
 })
