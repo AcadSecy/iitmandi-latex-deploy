@@ -164,7 +164,16 @@ export default function WordImportModal({
                     content={stage.error}
                   />
                 )}
-                <p>{t('word_import_intro')}</p>
+                <p>
+                  {t('word_import_intro')}{' '}
+                  <a
+                    href="/learn#existing-work"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {t('how_this_works')}
+                  </a>
+                </p>
                 <label htmlFor="word-import-file" className="form-label">
                   {t('word_import_choose_file')}
                 </label>

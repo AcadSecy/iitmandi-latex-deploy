@@ -226,6 +226,17 @@ export default function ConversionModal({
                     ? t('pdf_to_word_what_to_expect')
                     : t('conversion_pilot_what_to_expect')}
                 </p>
+                {toWord && (
+                  <p>
+                    <a
+                      href="/learn#pdf-to-word"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {t('how_this_works')}
+                    </a>
+                  </p>
+                )}
                 <label htmlFor="conversion-pilot-file" className="form-label">
                   {t('conversion_pilot_choose_file')}
                 </label>

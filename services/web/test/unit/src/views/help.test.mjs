@@ -176,6 +176,12 @@ const EVERYTHING_ON = {
   },
   askAi: { url: 'https://ask.example.com/?q=', name: 'Helper' },
   handwriting: { enabled: true },
+  conversionPilot: {
+    latex: true,
+    word: true,
+    maxBytes: 20 * 1024 * 1024,
+    maxPages: 50,
+  },
   enablePandocConversions: true,
   enableGitBridge: true,
   enableWordImport: true,
@@ -205,6 +211,7 @@ const OPTIONAL_SECTIONS = [
   'storage',
   'ask-ai',
   'handwriting',
+  'pdf-to-word',
   'editor-waiting-room',
   'git',
   'bibliography',
@@ -322,6 +329,22 @@ describe('help.pug', () => {
       'The whole picture is sent to this server and read as soon as you choose it'
     )
     expect(html).not.toContain('The picture stays in your browser')
+  })
+
+  it('describes PDF to Word with its limits, only while that conversion is on', () => {
+    const limits = { maxBytes: 20 * 1024 * 1024, maxPages: 50 }
+    const html = renderHelp({
+      conversionPilot: { latex: false, word: true, ...limits },
+    })
+    expect(html).toContain('id="pdf-to-word"')
+    expect(html).toContain('of up to 20 MB and 50 pages')
+    // the Word export it points to is off here
+    expect(html).not.toContain('href="#faq-export-word"')
+
+    // PDF to LaTeX has the same settings object, but no help yet
+    expect(
+      renderHelp({ conversionPilot: { latex: true, word: false, ...limits } })
+    ).not.toContain('pdf-to-word')
   })
 
   it('formats storageQuota values the same way as storage-status.ts', () => {

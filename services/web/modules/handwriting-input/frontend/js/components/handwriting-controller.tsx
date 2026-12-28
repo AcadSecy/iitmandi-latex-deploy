@@ -490,6 +490,15 @@ function HandwritingController() {
           aria-label={t('preview')}
           style={{ minHeight: 32, overflowX: 'auto' }}
         />
+        <p className="mb-0">
+          <a
+            href="/learn#handwriting"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {t('how_this_works')}
+          </a>
+        </p>
       </OLModalBody>
       <OLModalFooter>
         {/* the draft stays when another file is opened, so say where it goes */}
