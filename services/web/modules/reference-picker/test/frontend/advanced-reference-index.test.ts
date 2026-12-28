@@ -131,9 +131,9 @@ describe('AdvancedReferenceIndex', function () {
   })
 
   it('finds by book title, publisher and the second author', async function () {
-    expect(keys(await this.index.search('typesetting conference'))).to.deep.equal(
-      ['rao2019']
-    )
+    expect(
+      keys(await this.index.search('typesetting conference'))
+    ).to.deep.equal(['rao2019'])
     expect(keys(await this.index.search('addison'))).to.deep.equal([
       'knuth1984',
     ])
@@ -143,7 +143,9 @@ describe('AdvancedReferenceIndex', function () {
   })
 
   it('searches every .bib file and forgets a deleted one', async function () {
-    expect(keys(await this.index.search('linked'))).to.deep.equal(['linked2021'])
+    expect(keys(await this.index.search('linked'))).to.deep.equal([
+      'linked2021',
+    ])
     this.index.updateIndex({ updates: [], deletes: ['linked/other.bib'] })
     expect(keys(await this.index.search('linked'))).to.deep.equal([])
   })
@@ -199,7 +201,9 @@ ${content}
         )
       }
       expect(keys(await this.index.search('muller'))).to.deep.equal([])
-      expect(keys(await this.index.search('linked'))).to.deep.equal(['linked2021'])
+      expect(keys(await this.index.search('linked'))).to.deep.equal([
+        'linked2021',
+      ])
     })
   }
 
@@ -269,7 +273,9 @@ ${content}
       deletes: [],
     })
     index.updateIndex({
-      updates: [{ path: 'a.bib', content: '@misc{shared, title = {Edited A}}' }],
+      updates: [
+        { path: 'a.bib', content: '@misc{shared, title = {Edited A}}' },
+      ],
       deletes: [],
     })
     const { hits } = await index.search('edited')
@@ -416,9 +422,11 @@ ${content}
         {
           path: 'names.bib',
           content: names
-            .map(([name], i) => `@misc{name${i},
+            .map(
+              ([name], i) => `@misc{name${i},
   author = {${name}}, title = {${name}}, journal = {${name}}
-}`)
+}`
+            )
             .join('\n'),
         },
       ],
@@ -680,6 +688,86 @@ year = {2020}}
     expect(built?.code).not.to.match(/^import /m)
   })
 
+  it('reads accents in every form that reference managers write', async function () {
+    const names: Record<string, string> = {
+      "Mart{\\'\\i}nez, Jos\\'e": 'Martínez, José',
+      "Garc\\'{\\i}a, A.": 'García, A.',
+      'Ha{\\v s}ek, J.': 'Hašek, J.',
+      'Gon{\\c c}alves, M.': 'Gonçalves, M.',
+      'K{\\d{r}}{\\d{s}}{\\d{n}}a, {\\=A}. {\\d S}.': 'Kṛṣṇa, Ā. Ṣ.',
+      'Erd{\\H{o}}s, P. and S{\\k{e}}k, W.': 'Erdős, P. and Sęk, W.',
+      '{\\.I}nan, {\\u G}. and {\\r A}s, B.': 'İnan, Ğ. and Ås, B.',
+    }
+    const index = new AdvancedReferenceIndex()
+    index.updateIndex({
+      updates: [
+        {
+          path: 'names.bib',
+          content: Object.keys(names)
+            .map((name, i) => `@misc{n${i}, author = {${name}}}`)
+            .join('\n'),
+        },
+      ],
+      deletes: [],
+    })
+    expect(
+      (await index.search('')).hits.map(hit => hit._source.Fields.author)
+    ).to.deep.equal(Object.values(names))
+    for (const [query, key] of [
+      ['martinez', 'n0'],
+      ['garcia', 'n1'],
+      ['hasek', 'n2'],
+      ['goncalves', 'n3'],
+      ['krsna', 'n4'],
+    ]) {
+      expect(keys(await index.search(query))).to.deep.equal([key])
+    }
+  })
+
+  it('shows no commands for old font switches, dashes and addresses', async function () {
+    const index = new AdvancedReferenceIndex()
+    index.updateIndex({
+      updates: [
+        {
+          path: 'titles.bib',
+          content: String.raw`@misc{a, title = {{\em Mus musculus} and {\it E. coli}}}
+@misc{b, title = {Up{\textendash}down {\textquotedblleft}now{\textquotedblright}}}
+@misc{c, title = {Data at \url{https://example.org/a}}}`,
+        },
+      ],
+      deletes: [],
+    })
+    expect(titles(await index.search(''))).to.deep.equal([
+      'Mus musculus and E. coli',
+      'Up–down “now”',
+      'Data at https://example.org/a',
+    ])
+  })
+
+  it('reads the journal of a biblatex entry and the editor of a book', async function () {
+    const index = new AdvancedReferenceIndex()
+    index.updateIndex({
+      updates: [
+        {
+          path: 'biblatex.bib',
+          content: `@article{a, author = {Rao, Anil}, title = {One}, journaltitle = {Annals of Testing}, date = {2021-03}}
+@book{b, editor = {Kumar, Priya}, title = {Collected Papers}, year = {2019}}
+@book{c, author = {Sen, A.}, editor = {Das, B.}, title = {Both}, year = {2018}}`,
+        },
+      ],
+      deletes: [],
+    })
+    expect(keys(await index.search('annals of testing'))).to.deep.equal(['a'])
+    expect(keys(await index.search('kumar'))).to.deep.equal(['b'])
+    const fields = (await index.search('')).hits.map(hit => hit._source.Fields)
+    expect(fields.map(f => f.author)).to.deep.equal([
+      'Rao, Anil',
+      'Kumar, Priya',
+      'Sen, A.',
+    ])
+    expect(fields[0].journal).to.equal('Annals of Testing')
+  })
+
   it('tries the LaTeX conversions only on fields with a backslash', function () {
     const conversions = (
       Bib2Json.prototype as unknown as { CHARCONV_: [RegExp, string][] }
@@ -697,9 +785,9 @@ year = {2020}}
     try {
       const index = new AdvancedReferenceIndex()
       const entry = index.parseEntries(
-        '@article{a, author = {Rao, Anil}, title = {Caf\\\'{e} life}, journal = {Plain}, year = {2020}}'
+        "@article{a, author = {Rao, Anil}, title = {Caf\\'{e} \\& life}, journal = {Plain}, year = {2020}}"
       )[0]
-      expect(entry.Fields.title).to.equal('Café life')
+      expect(entry.Fields.title).to.equal('Café & life')
       expect(tried).to.equal(1)
     } finally {
       conversions.shift()

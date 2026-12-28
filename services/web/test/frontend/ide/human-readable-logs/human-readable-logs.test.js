@@ -128,22 +128,22 @@ describe('HumanReadableLogs', function () {
       expect(
         result.errors.map(error => [error.line, error.message])
       ).to.deep.equal([
-        [6, "Unable to load picture or PDF file 'assets/bad.pdf'."],
-        [6, "Unable to load picture or PDF file 'assets/bad.pdf'."],
+        [6, 'The picture assets/bad.pdf cannot be read'],
+        [6, 'The picture assets/bad.pdf cannot be read'],
       ])
     })
 
     it('names the file in the fatal pdfLaTeX error', async function () {
       const result = await parse('compile-failure-pdf-corrupt-pdf.log')
       expect(result.errors.map(error => error.message)).to.deep.equal([
-        'pdfTeX error: pdflatex (file ./assets/bad.pdf): xpdf: reading PDF image failed',
+        'The picture ./assets/bad.pdf cannot be read',
       ])
     })
 
     it('names the file in the fatal LuaLaTeX error', async function () {
       const result = await parse('compile-failure-pdf-corrupt-lualatex.log')
       expect(result.errors.map(error => error.message)).to.deep.equal([
-        'error:  (file assets/bad.pdf) (pdf inclusion): reading image failed',
+        'The picture assets/bad.pdf cannot be read',
       ])
     })
   })

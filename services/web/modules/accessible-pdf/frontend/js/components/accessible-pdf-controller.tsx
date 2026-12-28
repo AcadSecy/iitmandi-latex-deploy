@@ -26,7 +26,7 @@ import {
 
 export const INSERT_ACCESSIBLE_PDF_COMMAND = 'insert-accessible-pdf'
 
-type Outcome = 'present' | 'no-documentclass' | 'failed'
+type Outcome = 'present' | 'no-documentclass' | 'beamer' | 'failed'
 
 /**
  * Rendered inside the editor: "Insert > Accessible PDF" (and the command
@@ -156,6 +156,7 @@ function AccessiblePdfController() {
   const message = {
     present: t('accessible_pdf_already_present'),
     'no-documentclass': t('accessible_pdf_no_documentclass'),
+    beamer: t('accessible_pdf_beamer'),
     failed: t('accessible_pdf_failed'),
   }
 

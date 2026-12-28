@@ -53,7 +53,9 @@ html(lang='en')
 					aria-expanded='false'
 					aria-controls='source'
 				) Show the source
-				a.landing-button(href='/login')= translate('log_in')
+				//- Without signed_out the login page can go on to the identity
+				//- provider by itself, before anybody has seen it
+				a.landing-button(href='/login?signed_out=1')= translate('log_in')
 		main#main-content
 			.landing-wrap.landing-hero
 				div

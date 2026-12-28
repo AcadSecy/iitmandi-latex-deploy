@@ -1,6 +1,5 @@
 import { memo } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import HotkeysModalBottomText from './hotkeys-modal-bottom-text'
 import {
   OLModal,
   OLModalBody,
@@ -62,11 +61,19 @@ export default memo(function HotkeysModal({
               combination={`${ctrl} + Z`}
               description={t('hotkey_undo')}
             />
+            <Hotkey
+              combination={`${ctrl} + P`}
+              description={t('command_palette')}
+            />
           </OLCol>
           <OLCol xs={4}>
             <Hotkey
               combination={`${ctrl} + Y`}
               description={t('hotkey_redo')}
+            />
+            <Hotkey
+              combination={`${ctrl} + Shift + M`}
+              description={t('focus_mode')}
             />
           </OLCol>
         </OLRow>
@@ -204,7 +211,6 @@ export default memo(function HotkeysModal({
             </OLRow>
           </>
         )}
-        <HotkeysModalBottomText />
       </OLModalBody>
 
       <OLModalFooter>

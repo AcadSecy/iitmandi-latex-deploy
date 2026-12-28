@@ -71,7 +71,7 @@ function PreviewLogsPaneMaxEntriesContent({
               // eslint-disable-next-line jsx-a11y/anchor-has-content
               <a
                 key="learn-more"
-                href="/learn"
+                href="/learn#compile-errors"
               />,
             ]}
           />{' '}

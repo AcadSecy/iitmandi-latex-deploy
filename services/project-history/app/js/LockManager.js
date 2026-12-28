@@ -12,25 +12,29 @@ import async from 'async'
 import metrics from '@overleaf/metrics'
 import Settings from '@overleaf/settings'
 import redis from '@overleaf/redis-wrapper'
-import os from 'node:os'
-import crypto from 'node:crypto'
+import {
+  randomLock as newLockValue,
+  isHeldByDeadProcess,
+} from '@overleaf/redis-wrapper/lockHolder.js'
 import logger from '@overleaf/logger'
 import OError from '@overleaf/o-error'
 
 const LOCK_TEST_INTERVAL = 50 // 50ms between each test of the lock
 const MAX_LOCK_WAIT_TIME = 10000 // 10s maximum time to spend trying to get the lock
-export const LOCK_TTL = 360 // seconds
+// A lock is kept for this long. While its holder runs, it is renewed, so a lock
+// that a stopped service left behind is gone after two minutes. Not less: a
+// holder that stands still for longer than this could write beside the next one.
+export const LOCK_TTL = 120 // seconds
+export const LOCK_RENEWAL_INTERVAL = 15000 // ms
+// Longest time without a sign of progress, which is a call to extend(). After it
+// the lock is not renewed any more: the work hangs.
+export const MAX_TIME_WITHOUT_PROGRESS = 300000 // ms
 export const MIN_LOCK_EXTENSION_INTERVAL = 1000 // 1s minimum interval when extending a lock
 
 export const UNLOCK_SCRIPT =
   'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end'
 const EXTEND_SCRIPT =
   'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("expire", KEYS[1], ARGV[2]) else return 0 end'
-
-const HOST = os.hostname()
-const PID = process.pid
-const RND = crypto.randomBytes(4).toString('hex')
-let COUNT = 0
 
 const rclient = redis.createClient(Settings.redis.lock)
 
@@ -41,13 +45,7 @@ const rclient = redis.createClient(Settings.redis.lock)
  */
 export const _mocks = {}
 
-// Use a signed lock value as described in
-// http://redis.io/topics/distlock#correct-implementation-with-a-single-instance
-// to prevent accidental unlocking by multiple processes
-_mocks.randomLock = () => {
-  const time = Date.now()
-  return `locked:host=${HOST}:pid=${PID}:random=${RND}:time=${time}:count=${COUNT++}`
-}
+_mocks.randomLock = newLockValue
 
 export function randomLock(...args) {
   return _mocks.randomLock(...args)
@@ -79,6 +77,19 @@ _mocks.tryLock = (key, callback) => {
       }
     }
   )
+}
+
+/**
+ * Free a lock whose holder was killed: a process on this machine that is not
+ * there any more. Without this the project has no history until the lock
+ * expires.
+ */
+function freeLockOfDeadProcess(key, callback) {
+  rclient.get(key, (err, lockValue) => {
+    if (err != null || !isHeldByDeadProcess(lockValue)) return callback()
+    logger.warn({ key, lockValue }, 'freeing the lock of a dead process')
+    rclient.eval(UNLOCK_SCRIPT, 1, key, lockValue, () => callback())
+  })
 }
 
 export function tryLock(...args) {
@@ -144,6 +155,10 @@ _mocks.getLock = (key, callback) => {
       if (gotLock) {
         metrics.gauge('lock.project.get.success.tries', attempts)
         return callback(null, lockValue)
+      } else if (attempts === 1) {
+        return freeLockOfDeadProcess(key, () =>
+          setTimeout(attempt, LOCK_TEST_INTERVAL)
+        )
       } else {
         return setTimeout(attempt, LOCK_TEST_INTERVAL)
       }
@@ -219,7 +234,7 @@ export function runWithLock(key, runner, callback) {
 export function healthCheck(callback) {
   const action = (extendLock, releaseLock) => releaseLock()
   return runWithLock(
-    `HistoryLock:HealthCheck:host=${HOST}:pid=${PID}:random=${RND}`,
+    `HistoryLock:HealthCheck:${newLockValue()}`,
     action,
     callback
   )
@@ -230,6 +245,14 @@ export function close(callback) {
   return rclient.once('end', callback)
 }
 
+// Locks that this process holds. It should not exit before they are released:
+// the history of their projects would have to wait until they expire.
+const heldLocks = new Set()
+
+export function isHoldingLocks() {
+  return heldLocks.size > 0
+}
+
 class Lock {
   constructor(key, value) {
     this.key = key
@@ -237,6 +260,21 @@ class Lock {
     this.slowExecutionError = new OError('slow execution during lock')
     this.lockTakenAt = Date.now()
     this.timer = new metrics.Timer('lock.project')
+    this.renewalTimer = setInterval(() => this.renew(), LOCK_RENEWAL_INTERVAL)
+    heldLocks.add(this)
+  }
+
+  renew() {
+    if (Date.now() - this.lockTakenAt > MAX_TIME_WITHOUT_PROGRESS) {
+      clearInterval(this.renewalTimer)
+      return
+    }
+    extendLock(this.key, this.value, error => {
+      if (error != null) {
+        // The lock is gone, or redis is. extend() and release() report it.
+        logger.warn({ err: error, key: this.key }, 'could not renew a lock')
+      }
+    })
   }
 
   extend(callback) {
@@ -254,10 +292,11 @@ class Lock {
   }
 
   release(callback) {
+    clearInterval(this.renewalTimer)
     // The lock can expire in redis but the process carry on. This setTimout call
     // is designed to log if this happens.
     const lockLength = Date.now() - this.lockTakenAt
-    if (lockLength > LOCK_TTL * 1000) {
+    if (lockLength > MAX_TIME_WITHOUT_PROGRESS + LOCK_TTL * 1000) {
       metrics.inc('lock.project.exceeded_lock_timeout')
       logger.debug('exceeded lock timeout', {
         key: this.key,
@@ -266,6 +305,7 @@ class Lock {
     }
 
     return releaseLock(this.key, this.value, error => {
+      heldLocks.delete(this)
       this.timer.done()
       if (error != null) {
         return callback(OError.tag(error))

@@ -370,10 +370,27 @@ jobs:
           CHECK_FOURTH: fourth@iitmandi-latex.test
         run: |
           mkdir -p "$CHECK_OUT" "$RUNNER_TEMP/playwright"
-          (cd "$RUNNER_TEMP/playwright" && npm install --no-audit --no-fund playwright@1.52.0 > /dev/null &&
-            npx playwright install --with-deps --only-shell chromium > /dev/null &&
-            npx playwright install --with-deps firefox > /dev/null &&
-            npx playwright install --with-deps webkit > /dev/null)
+          # A download can hang. apt gives up on a silent server and tries again,
+          # and so does each step. What a stopped step leaves behind is ended
+          # first, as it holds the lock of apt.
+          printf 'Acquire::http::Timeout "20";\nAcquire::https::Timeout "20";\nAcquire::Retries "5";\nDPkg::Lock::Timeout "60";\n' |
+            sudo tee /etc/apt/apt.conf.d/99-no-hanging > /dev/null
+          install() {
+            local try
+            for try in 1 2 3; do
+              timeout --kill-after=10 300 "$@" > /dev/null && return
+              echo "not installed in try $try: $*"
+              sudo pkill -9 -x 'apt-get|dpkg' || true
+              sudo dpkg --configure -a > /dev/null || true
+            done
+            return 1
+          }
+          cd "$RUNNER_TEMP/playwright"
+          install npm install --no-audit --no-fund playwright@1.52.0
+          install npx playwright install --with-deps --only-shell chromium
+          install npx playwright install --with-deps firefox
+          install npx playwright install --with-deps webkit
+          cd "$GITHUB_WORKSPACE"
           export NODE_PATH="$RUNNER_TEMP/playwright/node_modules"
           CHECK_PASSWORD=$(openssl rand -hex 12)
           echo "::add-mask::$CHECK_PASSWORD"

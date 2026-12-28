@@ -17,6 +17,7 @@ import {
   PDFFile,
 } from '@ol-types/compile'
 import {
+  findPictureLine,
   findRunawayArgumentLine,
   LatexLogEntry,
 } from '@/ide/log-parser/latex-log-parser'
@@ -159,6 +160,7 @@ export async function handleLogFiles(
             if (source) {
               const line =
                 findRunawayArgumentLine(entry, source) ??
+                findPictureLine(entry, source) ??
                 findPackageOptionLine(entry, source)
               if (line !== null) {
                 entry.line = line

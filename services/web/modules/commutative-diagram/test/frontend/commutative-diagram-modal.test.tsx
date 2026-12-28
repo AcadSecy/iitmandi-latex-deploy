@@ -59,11 +59,11 @@ describe('CommutativeDiagramModal', function () {
       ).value
     ).to.equal('')
     expect(screen.getByTestId('commutative-diagram-code').textContent).to.equal(
-      '\\[\n\\begin{tikzcd}\n    A \\arrow[r, "f"] & B\n\\end{tikzcd}\n\\]'
+      '\\[\n\\begin{tikzcd}[ampersand replacement=\\&]\n    A \\arrow[r, "f"] \\& B\n\\end{tikzcd}\n\\]'
     )
     fireEvent.click(insertButton())
     expect(onInsert).to.have.been.calledOnceWith(
-      '\\[\n\\begin{tikzcd}\n    A \\arrow[r, "f"] & B\n\\end{tikzcd}\n\\]'
+      '\\[\n\\begin{tikzcd}[ampersand replacement=\\&]\n    A \\arrow[r, "f"] \\& B\n\\end{tikzcd}\n\\]'
     )
   })
 
@@ -83,7 +83,7 @@ describe('CommutativeDiagramModal', function () {
     fireEvent.keyDown(label, { key: 'Enter' })
     fireEvent.click(insertButton())
     expect(onInsert.firstCall.args[0]).to.equal(
-      '\\begin{tikzcd}\n    A \\arrow[d, hook, "i"\'] \\\\\n    C\n\\end{tikzcd}'
+      '\\begin{tikzcd}[ampersand replacement=\\&]\n    A \\arrow[d, hook, "i"\'] \\\\\n    C\n\\end{tikzcd}'
     )
   })
 

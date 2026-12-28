@@ -276,6 +276,7 @@ export const ReviewPanelEntry: FC<
           handleMouseEnter={handleEnter}
           handleMouseLeave={handleLeave}
           handleMouseDown={openReviewPanel}
+          handleOpen={openReviewPanel}
         />
       )}
       {children}

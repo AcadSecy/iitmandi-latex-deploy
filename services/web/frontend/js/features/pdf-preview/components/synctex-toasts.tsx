@@ -10,7 +10,7 @@ export const SynctexFileErrorToast = () => {
       <span>{t('synctex_failed')}</span>
 
       <OLButton
-        href="/learn"
+        href="/learn#compile-errors"
         target="_blank"
         rel="noopener noreferrer"
         variant="secondary"

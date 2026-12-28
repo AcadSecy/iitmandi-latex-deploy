@@ -134,7 +134,7 @@ function groupUnicodeErrors(errors: LatexLogEntry[]) {
 
 const MISSING_FILE_WARNING = /^File `.+' not found/
 const MISSING_FILE_FALLOUT =
-  /^(Unable to load picture or PDF file|Package graphic[sx] Error: Division by 0)/i
+  /^(Unable to load picture or PDF file|The picture .+ cannot be read|Package graphic[sx] Error: Division by 0)/i
 
 // XeTeX only warns about a missing image, then fails with errors that hide
 // the cause. Show the warning as the error in place of the errors it caused

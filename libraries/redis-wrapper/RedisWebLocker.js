@@ -1,14 +1,8 @@
 const { callbackify, promisify } = require('node:util')
 const metrics = require('@overleaf/metrics')
 const logger = require('@overleaf/logger')
-const os = require('node:os')
-const crypto = require('node:crypto')
 const async = require('async')
-
-const HOST = os.hostname()
-const PID = process.pid
-const RND = crypto.randomBytes(4).toString('hex')
-let COUNT = 0
+const { randomLock, isHeldByDeadProcess } = require('./lockHolder')
 
 const LOCK_QUEUES = new Map() // queue lock requests for each name/id so they get the lock on a first-come first-served basis
 
@@ -42,12 +36,8 @@ module.exports = class RedisWebLocker {
     }
   }
 
-  // Use a signed lock value as described in
-  // http://redis.io/topics/distlock#correct-implementation-with-a-single-instance
-  // to prevent accidental unlocking by multiple processes
   randomLock() {
-    const time = Date.now()
-    return `locked:host=${HOST}:pid=${PID}:random=${RND}:time=${time}:count=${COUNT++}`
+    return randomLock()
   }
 
   runWithLock(namespace, id, runner, callback) {
@@ -127,6 +117,22 @@ module.exports = class RedisWebLocker {
     )
   }
 
+  /**
+   * Free a lock whose holder was killed: a process on this machine that is not
+   * there any more. Without this every change to the project fails until the
+   * lock expires.
+   *
+   * @param {string} key
+   * @param {function(): void} callback
+   */
+  _freeLockOfDeadProcess(key, callback) {
+    this.rclient.get(key, (err, lockValue) => {
+      if (err != null || !isHeldByDeadProcess(lockValue)) return callback()
+      logger.warn({ key, lockValue }, 'freeing the lock of a dead process')
+      this.rclient.eval(this.unlockScript, 1, key, lockValue, () => callback())
+    })
+  }
+
   // it's sufficient to serialize within a process because that is where the parallel operations occur
   _getLock(key, namespace, callback) {
     // this is what we need to do for each lock we want to request
@@ -175,6 +181,10 @@ module.exports = class RedisWebLocker {
         if (gotLock) {
           metrics.gauge(`lock.${namespace}.get.success.tries`, attempts)
           callback(null, lockValue)
+        } else if (attempts === 1) {
+          this._freeLockOfDeadProcess(key, () =>
+            setTimeout(attempt, testInterval)
+          )
         } else {
           setTimeout(attempt, testInterval)
         }

@@ -314,6 +314,189 @@ const extraHints: { [ruleId: string]: LogHint } = {
       </>
     ),
   },
+  hint_picture_can_not_be_read: {
+    formattedContent: () => (
+      <>
+        The file is damaged, or it is another kind of picture than its name
+        says. Pictures from phones and websites are often WebP or HEIC files
+        that are only called .jpg or .png. Open the picture on your computer,
+        save it again as PNG, JPG or PDF, and upload the new file.
+      </>
+    ),
+  },
+  hint_lonely_item: {
+    formattedContent: () => (
+      <>
+        <code>\item</code> works only inside a list. Put{' '}
+        <code>\begin{'{itemize}'}</code> before the first item and{' '}
+        <code>\end{'{itemize}'}</code> after the last one. For a numbered list,
+        write <code>enumerate</code> in place of <code>itemize</code>.
+      </>
+    ),
+  },
+  hint_hash_in_text: {
+    formattedContent: () => (
+      <>
+        <code>#</code> has a special meaning in LaTeX. Write <code>\#</code> to
+        print it.
+      </>
+    ),
+  },
+  hint_only_in_math_mode: {
+    formattedContent: () => (
+      <>
+        This command works only in a formula. Put it between dollar signs, for
+        example <code>$\bar{'{x}'}$</code>.
+      </>
+    ),
+  },
+  hint_verb_in_argument: {
+    formattedContent: () => (
+      <>
+        <code>\verb</code> does not work inside another command, such as a
+        heading, a caption or a footnote. Use <code>\texttt{'{...}'}</code>{' '}
+        there, with a backslash before signs like <code>_</code> and{' '}
+        <code>%</code>.
+      </>
+    ),
+  },
+  hint_tikz_semicolon: {
+    formattedContent: () => (
+      <>
+        Each TikZ command ends with a semicolon. Check the end of this line and
+        of the one before it. If a semicolon is there, check the brackets and
+        the coordinates.
+      </>
+    ),
+  },
+  hint_tikz_unknown_shape: {
+    formattedContent: () => (
+      <>
+        TikZ does not know this shape, so it drew a rectangle. Check the
+        spelling. Shapes such as <code>diamond</code>, <code>ellipse</code> and{' '}
+        <code>trapezium</code> also need{' '}
+        <code>\usetikzlibrary{'{shapes.geometric}'}</code> in the preamble.
+      </>
+    ),
+  },
+  hint_command_to_change_is_undefined: {
+    formattedContent: () => (
+      <>
+        <code>\renewcommand</code> changes a command that is there already, and
+        this one is not. Check the spelling, or use <code>\newcommand</code> to
+        make a new one. If a package defines it, load that package first.
+      </>
+    ),
+  },
+  hint_undefined_color: {
+    formattedContent: () => (
+      <>
+        No colour has this name. Check the spelling. Names such as{' '}
+        <code>ForestGreen</code> need{' '}
+        <code>\usepackage[dvipsnames]{'{xcolor}'}</code>, and a colour of your
+        own needs{' '}
+        <code>
+          \definecolor{'{name}'}
+          {'{HTML}'}
+          {'{1F4E79}'}
+        </code>{' '}
+        before it is used.
+      </>
+    ),
+  },
+  hint_font_not_found: {
+    formattedContent: () => (
+      <>
+        This font is not on the compile server. Check the spelling, or upload
+        the font file (.ttf or .otf) to the project and load it by its file
+        name, for example <code>\setmainfont{'{MyFont.ttf}'}</code>. Close to
+        Times New Roman, Arial and Calibri are <code>TeX Gyre Termes</code>,{' '}
+        <code>TeX Gyre Heros</code> and <code>Carlito</code>.
+      </>
+    ),
+  },
+  hint_not_in_outer_par_mode: {
+    formattedContent: () => (
+      <>
+        A figure or table cannot stand inside another figure or table, a
+        minipage, a box or a footnote. Move it out. To print a caption without a
+        figure around it, load the package <code>caption</code> and use{' '}
+        <code>
+          \captionof{'{figure}'}
+          {'{...}'}
+        </code>
+        .
+      </>
+    ),
+  },
+  hint_lists_too_deeply_nested: {
+    formattedContent: () => (
+      <>
+        Lists can go four levels deep. Close a list with{' '}
+        <code>\end{'{itemize}'}</code> before the next one starts, or load the
+        package <code>enumitem</code>, which allows more levels.
+      </>
+    ),
+  },
+  hint_picture_has_no_size: {
+    formattedContent: () => (
+      <>
+        The compiler called LaTeX reads only EPS pictures. For JPG, PNG and PDF
+        pictures, choose pdfLaTeX under Compiler in the settings. If the picture
+        is an EPS file, save it again as a PDF and use that one.
+      </>
+    ),
+  },
+  hint_font_shape_replaced: {
+    formattedContent: () => (
+      <>
+        The font has no such style, for example bold small capitals, so the
+        closest one was used. The PDF is complete. Change the style or the font
+        only if the look matters there.
+      </>
+    ),
+  },
+  hint_font_size_replaced: {
+    formattedContent: () => (
+      <>
+        The font does not come in one of the sizes used, so the closest size was
+        taken. The PDF is complete. With <code>\usepackage{'{lmodern}'}</code>{' '}
+        in the preamble, every size is there.
+      </>
+    ),
+  },
+  hint_not_allowed_in_bookmark: {
+    formattedContent: () => (
+      <>
+        A heading has math or a command in it that the bookmarks of the PDF
+        cannot show. The page itself is right. To choose the text of the
+        bookmark, write{' '}
+        <code>
+          \texorpdfstring{'{$x^2$}'}
+          {'{x squared}'}
+        </code>{' '}
+        in the heading.
+      </>
+    ),
+  },
+  hint_bib_field_missing: {
+    formattedContent: () => (
+      <>
+        This entry of the .bib file has no such field, and the bibliography
+        style asks for it. The entry is printed without it. Add the field to the
+        entry if you know it.
+      </>
+    ),
+  },
+  hint_bib_type_unknown: {
+    formattedContent: () => (
+      <>
+        The bibliography style does not know this kind of entry, so it is
+        printed as a plain one. With BibTeX styles, use <code>@misc</code> for a
+        website.
+      </>
+    ),
+  },
 }
 
 export default extraHints

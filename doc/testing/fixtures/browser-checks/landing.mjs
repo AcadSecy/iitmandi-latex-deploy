@@ -73,7 +73,7 @@ await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
       }
       await page.keyboard.press('Escape')
 
-      await page.locator('header a[href="/login"]').click()
+      await page.locator('header a[href^="/login"]').click()
       await page.waitForURL(/\/login/)
       check(
         `${size}: the login page has its form`,

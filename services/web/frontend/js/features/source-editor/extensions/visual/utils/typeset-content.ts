@@ -172,7 +172,11 @@ const unknownCommandName = (
   getText: (from: number, to: number) => string
 ): string | undefined => {
   if (node.type.is('UnknownCommand')) {
-    const commandNameNode = node.getChild('$CtrlSeq')
+    // The table editor uses the bare parser, which knows no node groups
+    const commandNameNode =
+      node.getChild('$CtrlSeq') ??
+      node.getChild('CtrlSeq') ??
+      node.getChild('CtrlSym')
     if (commandNameNode) {
       return getText(commandNameNode.from, commandNameNode.to).trim()
     }

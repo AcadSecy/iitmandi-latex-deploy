@@ -479,7 +479,7 @@ function LinkSharingInfo() {
       description={t('learn_more_about_link_sharing')}
     >
       <a
-        href="/learn"
+        href="/learn#sharing"
         target="_blank"
         rel="noopener noreferrer"
         aria-label={t('learn_more_about_link_sharing')}

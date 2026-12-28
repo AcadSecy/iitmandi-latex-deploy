@@ -65,7 +65,7 @@ function TrashProjectModal({
                 : ''
             }`
           : t('trashing_projects_wont_affect_collaborators')}{' '}
-        <a href="/learn" target="_blank" rel="noopener noreferrer">
+        <a href="/learn#projects" target="_blank" rel="noopener noreferrer">
           {t('find_out_more_nt')}
         </a>
       </p>

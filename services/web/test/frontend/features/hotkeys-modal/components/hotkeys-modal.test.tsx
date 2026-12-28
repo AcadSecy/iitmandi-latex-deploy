@@ -41,7 +41,15 @@ describe('<HotkeysModal />', function () {
     const hotkeys = baseElement.querySelectorAll(
       '[data-test-selector="hotkey"]'
     )
-    expect(hotkeys).to.have.length(19)
+    expect(hotkeys).to.have.length(21)
+  })
+
+  it('has the command palette and focus mode, and no link to a list elsewhere', function () {
+    renderModal()
+
+    screen.getByText('Ctrl + P')
+    screen.getByText('Ctrl + Shift + M')
+    expect(screen.queryByRole('link')).to.not.exist
   })
 
   it('adds extra hotkey descriptions when Track Changes is enabled', function () {
@@ -50,20 +58,20 @@ describe('<HotkeysModal />', function () {
     const hotkeys = baseElement.querySelectorAll(
       '[data-test-selector="hotkey"]'
     )
-    expect(hotkeys).to.have.length(22)
+    expect(hotkeys).to.have.length(24)
   })
 
   it('uses Ctrl for non-macOS', function () {
     renderModal()
 
-    expect(screen.getAllByText(/Ctrl/)).to.have.length(16)
+    expect(screen.getAllByText(/Ctrl/)).to.have.length(18)
     expect(screen.queryByText(/Cmd/)).to.not.exist
   })
 
   it('uses Cmd for macOS', function () {
     renderModal({ isMac: true })
 
-    expect(screen.getAllByText(/Cmd/)).to.have.length(12)
+    expect(screen.getAllByText(/Cmd/)).to.have.length(14)
     expect(screen.getAllByText(/Ctrl/)).to.have.length(4)
   })
 })

@@ -56,18 +56,24 @@ OMX_DEPTH = {**{code: 1.2 for code in range(0, 16)}, 16: 1.8, 17: 1.8, **{code: 
              63: 0.6, 64: 1.8, 65: 1.8, 66: 0.6, 67: 0.6, **{code: 1.8 for code in range(68, 70)},
              72: 1.11, 73: 2.22, **{code: 1.0 for code in range(74, 90)}, **{code: 1.4 for code in range(88, 98)},
              75: 1.5, 77: 1.5, 79: 1.5, 82: 1.11, 90: 2.22, **{code: 1.8 for code in range(104, 112)},
-             112: 1.2, 113: 1.8, 114: 2.4, 115: 3.0, 116: 1.8}
+             112: 1.2, 113: 1.8, 114: 2.4, 115: 3.0, 116: 1.8,
+             # Further on, the signs that only txexs and pxexs have, for the text and for a line of their own
+             **{code: 1.26 for code in range(175, 185)}, **{code: 2.21 for code in range(185, 195)}, 195: 0.88, 196: 1.54,
+             **{code: 1.09 for code in (199, 201, 203)}, **{code: 1.53 for code in (200, 202, 204)},
+             **{code: 0.88 for code in range(205, 213)}, **{code: 1.54 for code in range(213, 221)}, 221: 0.88, 222: 1.54,
+             223: 0.78, 224: 1.24}
 MSBM = {0x02: '≰', 0x03: '≱', 0x28: '⊊', 0x29: '⊋', 0x2d: '∤', 0x3f: '∅', 0x40: '∄', 0x7c: '𝕜', 0x7e: 'ℏ', 0x7d: 'ℏ',
         **{code: chr(code) for code in range(65, 91)}}
 MSAM = {0x03: '□', 0x04: '■', 0x06: '◊', 0x29: '∴', 0x2a: '∵', 0x2c: '≜', 0x2e: '≲', 0x26: '≳', 0x36: '⩽', 0x3e: '⩾',
         0x58: '✓'}
 TEX_FONTS = [(re.compile(r'^(cmmi|cmmib|lmmi|lmmib|euml|lmmathitalic)\d', re.I), OML, 'math'),
-             (re.compile(r'^(cmsy|cmbsy|lmsy|lmbsy|lmmathsymbols)\d|^(tx|px)b?sy$|^r?(ntx|npx)b?sy', re.I), OMS, 'symbol'),
-             (re.compile(r'^(cmex|lmex|lmmathextension|euex)\d|^(tx|px)b?ex$|^(ntx|npx)b?exx?|^fourier-math-extension', re.I), OMX, 'big'),
+             (re.compile(r'^(cmsy|cmbsy|lmsy|lmbsy|lmmathsymbols)\d|^(tx|px)b?sys?$|^r?(ntx|npx)b?sy', re.I), OMS, 'symbol'),
+             (re.compile(r'^(cmex|lmex|lmmathextension|euex)\d|^(tx|px)b?exs?$|^(ntx|npx)b?exx?|^fourier-math-extension', re.I), OMX, 'big'),
              (re.compile(r'^msbm\d', re.I), MSBM, 'double'),
              (re.compile(r'^msam\d', re.I), MSAM, 'symbol'),
              (re.compile(r'^euf[mb]\d', re.I), {}, 'fraktur'),
              (re.compile(r'^rsfs', re.I), {}, 'script')]
+SYMBOL_FONT = re.compile(r'^(StandardSym|Symbol)', re.I)
 MATH_FONT = re.compile(r'math|symbol|^mt(ex|sy|mi)|^(tx|px|ntx|npx)(sy|mi|ex|bsy)|^esint|^stmary|^wasy|^MnSymbol|^fourier-math|'
                        r'^(rtx|zpl|ptm)?r?m[is]', re.I)
 MONO_FONT = re.compile(r'mono|courier|consol|cmtt|cmsltt|cmitt|^lmtt|typewriter|menlo|^ectt|^sftt|^pcr|inconsolata|beramono|'
@@ -364,7 +370,12 @@ class Device(PDFTextDevice):
         elif not advance and text[0].isalpha():
             page.unmapped += 1  # where it belongs is not known
         if info.kind == 'big':
-            y0, y1 = base - 0.04 * size, base + OMX_DEPTH.get(cid, 1.0) * size
+            if 128 <= cid < 144:  # the brackets of txexs and pxexs in the size of the text
+                y0, y1 = base - 0.72 * size, base + 0.2 * size
+            else:
+                y0, y1 = base - 0.04 * size, base + OMX_DEPTH.get(cid, 1.0) * size
+        elif text in '∑∏' and SYMBOL_FONT.match(info.name):  # the large signs of mathptmx and its like
+            y0, y1, info = base - 0.75 * size, base + 0.11 * size, info.as_tall()
         elif text == '√' and info.table is OMS:
             y0, y1 = base - 0.04 * size, base + 0.96 * size  # hangs below its baseline as well
         else:

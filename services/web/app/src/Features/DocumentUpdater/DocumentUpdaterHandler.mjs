@@ -11,6 +11,7 @@ import logger from '@overleaf/logger'
 import { callbackifyAll } from '@overleaf/promise-utils'
 import ProjectGetter from '../Project/ProjectGetter.mjs'
 import Modules from '../../infrastructure/Modules.mjs'
+import Errors from '../Errors/Errors.js'
 
 const REQUEST_TIMEOUT_MS = 30 * 1000
 const RESYNC_TIMEOUT_MS = 6 * 60 * 1000
@@ -240,13 +241,13 @@ async function clearProjectState(projectId) {
  * @param {string} userId
  */
 async function acceptChanges(projectId, docId, changeIds, userId) {
-  const { changeContributors, previews } = await fetchJson(
-    `${BASE_URL}/project/${projectId}/doc/${docId}/change/accept`,
-    {
+  const { changeContributors, previews } = await _throwNotFoundWithoutDoc(
+    { projectId, docId },
+    fetchJson(`${BASE_URL}/project/${projectId}/doc/${docId}/change/accept`, {
       method: 'POST',
       json: { change_ids: changeIds },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    }
+    })
   )
   await Modules.promises.hooks.fire(
     'changesAccepted',
@@ -259,19 +260,42 @@ async function acceptChanges(projectId, docId, changeIds, userId) {
 }
 
 /**
+ * The file of a change or a comment may be gone: somebody else has just
+ * deleted it, or put back an older version of the project.
+ *
+ * @template T
+ * @param {{ projectId: string, docId: string }} info
+ * @param {Promise<T>} request
+ * @returns {Promise<T>}
+ */
+async function _throwNotFoundWithoutDoc(info, request) {
+  try {
+    return await request
+  } catch (err) {
+    if (err instanceof RequestFailedError && err.response.status === 404) {
+      throw new Errors.NotFoundError('file not found', info).withCause(err)
+    }
+    throw err
+  }
+}
+
+/**
  * @param {string} projectId
  * @param {string} docId
  * @param {string} threadId
  * @param {string} userId
  */
 async function resolveThread(projectId, docId, threadId, userId) {
-  await fetchNothing(
-    `${BASE_URL}/project/${projectId}/doc/${docId}/comment/${threadId}/resolve`,
-    {
-      method: 'POST',
-      json: { user_id: userId },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    }
+  await _throwNotFoundWithoutDoc(
+    { projectId, docId },
+    fetchNothing(
+      `${BASE_URL}/project/${projectId}/doc/${docId}/comment/${threadId}/resolve`,
+      {
+        method: 'POST',
+        json: { user_id: userId },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }
+    )
   )
 }
 
@@ -282,24 +306,30 @@ async function resolveThread(projectId, docId, threadId, userId) {
  * @param {string} userId
  */
 async function reopenThread(projectId, docId, threadId, userId) {
-  await fetchNothing(
-    `${BASE_URL}/project/${projectId}/doc/${docId}/comment/${threadId}/reopen`,
-    {
-      method: 'POST',
-      json: { user_id: userId },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    }
+  await _throwNotFoundWithoutDoc(
+    { projectId, docId },
+    fetchNothing(
+      `${BASE_URL}/project/${projectId}/doc/${docId}/comment/${threadId}/reopen`,
+      {
+        method: 'POST',
+        json: { user_id: userId },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }
+    )
   )
 }
 
 async function deleteThread(projectId, docId, threadId, userId) {
-  await fetchNothing(
-    `${BASE_URL}/project/${projectId}/doc/${docId}/comment/${threadId}`,
-    {
-      method: 'DELETE',
-      json: { user_id: userId },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    }
+  await _throwNotFoundWithoutDoc(
+    { projectId, docId },
+    fetchNothing(
+      `${BASE_URL}/project/${projectId}/doc/${docId}/comment/${threadId}`,
+      {
+        method: 'DELETE',
+        json: { user_id: userId },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }
+    )
   )
 }
 

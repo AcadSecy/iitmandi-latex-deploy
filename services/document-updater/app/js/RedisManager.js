@@ -361,7 +361,25 @@ const RedisManager = {
   },
 
   DOC_OPS_TTL: 60 * minutes,
-  DOC_OPS_MAX_LENGTH: 100,
+  // How many of its last updates a doc keeps. Somebody who comes back after a
+  // lost connection needs all that others did meanwhile. Otherwise the text
+  // typed without a connection cannot be merged and does not get into the
+  // project. A person who types makes up to two updates a second.
+  DOC_OPS_MAX_LENGTH: 2000,
+  // Large updates, such as long pastes, are kept in smaller numbers, so that
+  // they do not fill the memory, but not in fewer than this.
+  DOC_OPS_MIN_LENGTH: 100,
+  DOC_OPS_MAX_SIZE: 8 * 1024 * 1024,
+  _docOpsToKeep(jsonOps) {
+    const largest = jsonOps.reduce((size, op) => Math.max(size, op.length), 1)
+    return Math.max(
+      RedisManager.DOC_OPS_MIN_LENGTH,
+      Math.min(
+        RedisManager.DOC_OPS_MAX_LENGTH,
+        Math.floor(RedisManager.DOC_OPS_MAX_SIZE / largest)
+      )
+    )
+  },
   async updateDocument(
     projectId,
     docId,
@@ -456,7 +474,7 @@ const RedisManager = {
     })
     multi.ltrim(
       keys.docOps({ doc_id: docId }),
-      -RedisManager.DOC_OPS_MAX_LENGTH,
+      -RedisManager._docOpsToKeep(jsonOps),
       -1
     ) // index 3
     // push the ops last so we can get the lengths at fixed index position 7

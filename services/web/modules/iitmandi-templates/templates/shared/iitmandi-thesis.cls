@@ -18,7 +18,7 @@
 %% Released under the LaTeX Project Public License 1.3c or later.
 
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesClass{iitmandi-thesis}[2026/12/26 v1.2 IIT Mandi thesis and project report]
+\ProvidesClass{iitmandi-thesis}[2026/12/28 v1.3 IIT Mandi thesis and project report]
 
 \newif\if@iitmreport
 \newif\if@iitmcmfont
@@ -89,6 +89,12 @@
 \titlespacing*{\chapter}{0pt}{0pt}{24pt}
 \titleformat*{\section}{\normalfont\large\bfseries}
 \titleformat*{\subsection}{\normalfont\normalsize\bfseries}
+
+%% A caption stands above its table. The report class leaves no space below it.
+\newcommand{\iitm@tablecaption}{\setlength{\belowcaptionskip}{\abovecaptionskip}}
+\AddToHook{env/table/begin}{\iitm@tablecaption}
+\AddToHook{env/table*/begin}{\iitm@tablecaption}
+\AddToHook{env/sidewaystable/begin}{\iitm@tablecaption}
 
 %% Page numbers at the bottom centre; roman in the front matter.
 \pagestyle{plain}

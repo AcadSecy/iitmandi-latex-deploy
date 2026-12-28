@@ -19,6 +19,7 @@ import { hasLanguageLoadedEffect } from '../language'
 import { restoreScrollPosition } from '../scroll-position'
 import { listItemMarker } from './list-item-marker'
 import { pasteHtml } from './paste-html'
+import { typedSigns } from './typed-signs'
 import { commandTooltip } from '../command-tooltip'
 import { tableGeneratorTheme } from './table-generator'
 import { documentChanges } from '../../components/table-generator/document-changes'
@@ -247,6 +248,7 @@ const latexVisualExtensions = (): Extension => [
   visualKeymap,
   commandTooltip,
   pasteHtml,
+  typedSigns,
   tableGeneratorTheme,
   documentChanges,
 ]

@@ -10,12 +10,16 @@ const BAD_CROSS_REFERENCE_REGEX =
 const MULTILINE_COMMAND_ERROR_REGEX =
   /^(.*)\n?---line (\d+) of file (.*)\n([^]+?)\nI'm skipping whatever remains of this command$/m
 // Errors hit in BST file have a slightly different format
-const BST_ERROR_REGEX = /^(?! : )(.*?)\nwhile executing---line (\d+) of file (.*)/m
+const BST_ERROR_REGEX =
+  /^(?! : )(.*?)\nwhile executing---line (\d+) of file (.*)/m
 // BibTeX can't do anything without these commands
 const NO_STYLE_REGEX =
   /^I found no \\bibstyle command---while reading file .+$/m
 const NO_CITATION_REGEX =
   /^I found no \\citation commands---while reading file .+$/m
+// Without \bibliography nobody asked for a list of references, so nothing is
+// missing. Some classes (tufte-handout) let BibTeX run all the same.
+const NO_DATA_REGEX = /^I found no \\bibdata command---while reading file .+$/m
 // Biber copies each .bib file under another name before it reads it
 const BIBER_SOURCE_REGEX = /^Found BibTeX data source '(.+)'$/
 const BIBER_FILE_ERROR_REGEX = /^BibTeX subsystem: (\/.+), line (\d+), (.+)$/
@@ -79,6 +83,17 @@ export type BibLogEntry = {
   message: string
   line: string
   raw: string
+  ruleId?: string
+}
+
+// Which advice (HumanReadableLogsExtraHints.tsx) belongs to a BibTeX warning
+function warningRuleId(message: string): string | undefined {
+  if (/^(?:empty|no|to sort, need|there's no) .+ in \S+$/.test(message)) {
+    return 'hint_bib_field_missing'
+  }
+  if (/^entry type for .+ isn't style-file defined$/.test(message)) {
+    return 'hint_bib_type_unknown'
+  }
 }
 
 export default class BibLogParser {
@@ -109,6 +124,7 @@ export default class BibLogParser {
             message,
             line: lineNumber,
             raw: fullMatch,
+            ruleId: warningRuleId(message),
           }
         },
       ],
@@ -122,6 +138,7 @@ export default class BibLogParser {
             message,
             line: '',
             raw: fullMatch,
+            ruleId: warningRuleId(message),
           }
         },
       ],
@@ -211,6 +228,11 @@ export default class BibLogParser {
   }
 
   parseBibtex() {
+    if (NO_DATA_REGEX.test(this.text)) {
+      this.text = this.text
+        .replace(NO_STYLE_REGEX, '')
+        .replace(NO_CITATION_REGEX, '')
+    }
     // reduce over the parsers, starting with the log text,
     const [allWarnings, remainingText] = this.warningParsers.reduce(
       parserReducer(this.options.maxErrors),

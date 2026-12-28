@@ -2,6 +2,7 @@ import { expect } from 'chai'
 import { createElement, Fragment } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import LatexLogParser, {
+  findPictureLine,
   findRunawayArgumentLine,
 } from '../../../../frontend/js/ide/log-parser/latex-log-parser'
 import BibLogParser from '../../../../frontend/js/ide/log-parser/bib-log-parser'
@@ -456,5 +457,183 @@ describe('Student log parsing and hints', function () {
         ).ruleId
       ).to.equal('hint_gnuplot_not_installed')
     })
+  })
+  it('says which picture cannot be read, in which line, and what to do', function () {
+    const source = [
+      '\\documentclass{article}',
+      '% \\includegraphics{fig/photo}',
+      '\\begin{document}',
+      '\\includegraphics[width=5cm]{fig/photo}',
+      '\\includegraphics{other.png}',
+      '\\end{document}',
+    ].join('\n')
+    const messages = [
+      '!pdfTeX error: pdflatex (file ./fig/photo.jpg): reading JPEG image failed (no JPEG header found)',
+      '!pdfTeX error: pdflatex (file ./fig/photo.jpg): reading image file failed',
+      '!pdfTeX error: pdflatex (file ./fig/photo.png): libpng: internal error',
+      '!pdfTeX error: pdflatex (file ./fig/photo.pdf): xpdf: reading PDF image failed',
+      '! error:  (file fig/photo.jpg) (readjpg): no header found',
+      '! error:  (file fig/photo.pdf) (pdf inclusion): reading image failed',
+    ]
+    for (const message of messages) {
+      const log = [
+        PDFTEX_HEADER,
+        message,
+        ' ==> Fatal error occurred, no output PDF file produced!',
+      ].join('\n')
+      const [error] = HumanReadableLogs.parse(log, {
+        ignoreDuplicates: true,
+      }).errors
+      expect(error.message, message).to.match(
+        /^The picture (\.\/)?fig\/photo\.\w+ cannot be read$/
+      )
+      expect(renderHint(error.ruleId), message).to.include('save it again')
+      expect(findPictureLine(error, source), message).to.equal(4)
+      expect(findPictureLine(error, source + '\n' + source), message).to.equal(
+        null
+      )
+    }
+    const xetex = HumanReadableLogs.parse(
+      [
+        XETEX_HEADER,
+        "! Unable to load picture or PDF file 'fig/photo.jpg'.",
+        '<to be read again> ',
+        '                   }',
+        'l.4 \\includegraphics[width=5cm]{fig/photo}',
+        '',
+      ].join('\n'),
+      { ignoreDuplicates: true }
+    ).errors
+    expect(xetex.map(e => [e.line, e.message])).to.deep.equal([
+      [4, 'The picture fig/photo.jpg cannot be read'],
+    ])
+    // the same start, but nothing to do with a picture
+    expect(
+      HumanReadableLogs.parse(
+        [
+          PDFTEX_HEADER,
+          '!pdfTeX error: pdflatex (file ecrm1000): Font ecrm1000 at 600 not found',
+        ].join('\n'),
+        { ignoreDuplicates: true }
+      ).errors[0].ruleId
+    ).to.not.equal('hint_picture_can_not_be_read')
+  })
+
+  it('gives advice for errors that beginners often make', function () {
+    const cases: [string, string][] = [
+      [
+        'LaTeX Error: Lonely \\item--perhaps a missing list environment.',
+        'itemize',
+      ],
+      [
+        "You can't use `macro parameter character #' in horizontal mode.",
+        '\\#',
+      ],
+      [
+        'Package amsmath Error: \\bar allowed only in math mode.',
+        'dollar signs',
+      ],
+      ['LaTeX Error: \\verb illegal in argument.', '\\texttt{...}'],
+      [
+        'Package tikz Error: Giving up on this path. Did you forget a semicolon?.',
+        'semicolon',
+      ],
+      [
+        "Package tikz Error: Unknown shape ``triangel.'' Using ``rectangle'' instead.",
+        'shapes.geometric',
+      ],
+      ['LaTeX Error: Command \\mycmd undefined.', '\\newcommand'],
+      ["Package xcolor Error: Undefined color `bleu'.", 'dvipsnames'],
+      [
+        'Package fontspec Error: The font "Times New Romanx" cannot be found; this may be but usually is not a fontspec bug.',
+        'TeX Gyre Termes',
+      ],
+      ['LaTeX Error: Not in outer par mode.', 'captionof'],
+      ['LaTeX Error: Too deeply nested.', 'enumitem'],
+    ]
+    for (const [message, advice] of cases) {
+      const { errors } = HumanReadableLogs.parse(
+        [PDFTEX_HEADER, `! ${message}`, '', 'l.8 x', ''].join('\n'),
+        { ignoreDuplicates: true }
+      )
+      expect(renderHint(errors[0].ruleId), message).to.include(advice)
+    }
+  })
+
+  it('reports no missing bibliography style where nobody asked for a bibliography', function () {
+    const blg = (lines: string[]) =>
+      new BibLogParser(
+        [
+          'This is BibTeX, Version 0.99d (TeX Live 2026)',
+          'The top-level auxiliary file: output.aux',
+          ...lines.map(l => `I found no ${l}---while reading file output.aux`),
+          '',
+        ].join('\n'),
+        {}
+      ).parse()
+    const none = blg([
+      '\\citation commands',
+      '\\bibdata command',
+      '\\bibstyle command',
+    ])
+    expect([none.errors.length, none.warnings.length]).to.deep.equal([0, 0])
+    expect(blg(['\\bibstyle command']).errors).to.have.length(1)
+    expect(blg(['\\citation commands']).warnings).to.have.length(1)
+  })
+  it('gives advice for frequent warnings, and for a picture that this compiler cannot read', function () {
+    const cases: [string, string][] = [
+      [
+        '! LaTeX Error: Cannot determine size of graphic in frog.jpg (no BoundingBox).',
+        'pdfLaTeX',
+      ],
+      [
+        "LaTeX Font Warning: Font shape `OT1/cmr/bx/sc' undefined\n(Font)              using `OT1/cmr/bx/n' instead on input line 5.",
+        'closest one was used',
+      ],
+      [
+        'LaTeX Font Warning: Some font shapes were not available, defaults substituted.',
+        'closest one was used',
+      ],
+      [
+        'LaTeX Font Warning: Size substitutions with differences\n(Font)              up to 2.0pt have occurred.',
+        'lmodern',
+      ],
+      [
+        "Package hyperref Warning: Token not allowed in a PDF string (Unicode):\n(hyperref)                removing `math shift' on input line 8.",
+        'texorpdfstring',
+      ],
+    ]
+    for (const [message, advice] of cases) {
+      const { errors, warnings } = HumanReadableLogs.parse(
+        [PDFTEX_HEADER, message, '', 'l.8 x', ''].join('\n'),
+        { ignoreDuplicates: true }
+      )
+      expect(
+        renderHint([...errors, ...warnings][0].ruleId),
+        message
+      ).to.include(advice)
+    }
+  })
+
+  it('gives advice for frequent BibTeX warnings', function () {
+    const { warnings } = new BibLogParser(
+      [
+        'This is BibTeX, Version 0.99d (TeX Live 2026)',
+        'The top-level auxiliary file: output.aux',
+        'Warning--empty year in web1',
+        'Warning--to sort, need author or key in web1',
+        'Warning--entry type for "o1" isn\'t style-file defined',
+        '--line 9 of file refs.bib',
+        'Warning--I didn\'t find a database entry for "x"',
+        '',
+      ].join('\n'),
+      {}
+    ).parse()
+    const advice = (text: string) =>
+      renderHint(warnings.find(w => w.message.includes(text))?.ruleId)
+    expect(advice('empty year')).to.include('no such field')
+    expect(advice('to sort')).to.include('no such field')
+    expect(advice('entry type')).to.include('@misc')
+    expect(advice('database entry')).to.equal('')
   })
 })

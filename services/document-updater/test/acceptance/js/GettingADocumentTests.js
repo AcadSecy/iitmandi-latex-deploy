@@ -9,6 +9,11 @@ const { getRawReqInput } = require('@overleaf/validation-tools')
 const {
   expectValidationError,
 } = require('@overleaf/validation-tools/testUtils')
+const Settings = require('@overleaf/settings')
+const rclientDU = require('@overleaf/redis-wrapper').createClient(
+  Settings.redis.documentupdater
+)
+const Keys = Settings.redis.documentupdater.key_schema
 const PersistenceManager = require('../../../app/js/PersistenceManager')
 
 describe('Getting a document', function () {
@@ -239,9 +244,24 @@ describe('Getting a document', function () {
       })
     })
 
+    describe('when somebody was away for many ops', function () {
+      it('should return all of them', async function () {
+        const { ops } = await DocUpdaterClient.getDocAndRecentOps(
+          this.project_id,
+          this.doc_id,
+          10
+        )
+        ops.length.should.equal(190)
+        ops[0].op.should.deep.equal(this.updates[10].op)
+      })
+    })
+
     describe('when the ops are not all loaded', function () {
+      before(async function () {
+        await rclientDU.ltrim(Keys.docOps({ doc_id: this.doc_id }), -100, -1)
+      })
+
       it('should return UnprocessableEntity', async function () {
-        // We only track 100 ops
         await expect(
           DocUpdaterClient.getDocAndRecentOps(this.project_id, this.doc_id, 10)
         )

@@ -47,7 +47,7 @@ export const TableGeneratorHelpModal = () => {
             components={[
               // eslint-disable-next-line react/jsx-key, jsx-a11y/anchor-has-content
               <a
-                href="/learn"
+                href="/learn#visual-editor"
                 target="_blank"
                 rel="noopener"
               />,
@@ -61,7 +61,7 @@ export const TableGeneratorHelpModal = () => {
             components={[
               // eslint-disable-next-line react/jsx-key, jsx-a11y/anchor-has-content
               <a
-                href="/learn"
+                href="/learn#visual-editor"
                 target="_blank"
                 rel="noopener"
               />,
@@ -77,7 +77,7 @@ export const TableGeneratorHelpModal = () => {
               <code />,
               // eslint-disable-next-line react/jsx-key, jsx-a11y/anchor-has-content
               <a
-                href="/learn"
+                href="/learn#visual-editor"
                 target="_blank"
                 rel="noopener noreferrer"
               />,

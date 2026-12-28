@@ -152,6 +152,72 @@ describe('index', function () {
     })
   })
 
+  describe('a project lock of a process that was killed', function () {
+    beforeEach(function () {
+      this.rclient = {
+        set: (key, value, ex, ttl, nx, cb) => {
+          const free = this.stored == null
+          if (free) this.stored = value
+          setImmediate(cb, null, free ? 'OK' : null)
+        },
+        get: (key, cb) => setImmediate(cb, null, this.stored),
+        eval: (script, keys, key, value, cb) => {
+          const mine = this.stored === value
+          if (mine) this.stored = null
+          setImmediate(cb, null, mine ? 1 : 0)
+        },
+      }
+      const RedisWebLocker = SandboxedModule.require(
+        path.join(__dirname, '../../../RedisWebLocker.js'),
+        {
+          requires: {
+            '@overleaf/metrics': {
+              inc() {},
+              gauge() {},
+              Timer: class {
+                done() {}
+              },
+            },
+            '@overleaf/logger': { warn() {}, debug() {} },
+          },
+          globals: { process, Math, Buffer },
+        }
+      )
+      this.locker = new RedisWebLocker({
+        rclient: this.rclient,
+        getKey: (namespace, id) => `${namespace}:${id}`,
+        options: { lockTestInterval: 5, maxLockWaitTime: 100 },
+      })
+      this.holder = (host, pid) =>
+        `locked:host=${host}:pid=${pid}:random=abcdef01:time=1:count=0`
+    })
+
+    it('is free at once when the process was on this machine', async function () {
+      this.stored = this.holder(os.hostname(), 2 ** 22 + 1)
+      const done = await this.locker.promises.runWithLock(
+        'name',
+        'id',
+        async () => 'done'
+      )
+      expect(done).to.equal('done')
+      expect(this.stored).to.equal(null)
+    })
+
+    it('stays with a process that runs, or that is on another machine', async function () {
+      for (const holder of [
+        this.holder(os.hostname(), process.ppid),
+        this.holder('elsewhere', 2 ** 22 + 1),
+      ]) {
+        this.stored = holder
+        const error = await this.locker.promises
+          .runWithLock('name', 'id', async () => 'done')
+          .catch(err => err)
+        expect(error.message).to.equal('Timeout')
+        expect(this.stored).to.equal(holder)
+      }
+    })
+  })
+
   describe('lock TTL', function () {
     it('should throw an error when creating a client with wrong type', function () {
       const createNewRedisLock = () => {

@@ -53,7 +53,7 @@ export default function AddCollaboratorsUpgrade() {
             <OLButton
               variant="link"
               size="sm"
-              href="/learn"
+              href="/learn#sharing"
               target="_blank"
               rel="noreferrer"
               onClick={() => {
