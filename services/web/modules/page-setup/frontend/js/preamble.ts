@@ -200,7 +200,12 @@ const ARG_COUNTS: Record<string, number> = {
   renewcommand: 2,
   setmainfont: 1,
   setsansfont: 1,
+  setmonofont: 0,
+  setmathfont: 0,
   newfontfamily: 0,
+  newfontface: 0,
+  fontspec: 0,
+  addfontfeatures: 0,
   babelfont: 0,
   singlespacing: 0,
   onehalfspacing: 0,
@@ -634,33 +639,44 @@ function readSpacing(parsed: Parsed): Spacing | 'custom' | null {
   return spacing
 }
 
-const MULTILINGUAL_FONT_COMMANDS = new Set([
+// Commands that need fontspec or babel
+const FONT_COMMANDS = new Set([
   'setmainfont',
+  'setsansfont',
+  'setmonofont',
+  'setmathfont',
   'newfontfamily',
+  'newfontface',
+  'fontspec',
+  'addfontfeatures',
   'babelfont',
 ])
 
-// The font commands that the dialog writes for XeLaTeX and LuaLaTeX
-const isUnicodeTimes = (macro: Macro) =>
-  macro.name === 'setmainfont' && macro.args[0]?.text.trim() === 'texgyretermes'
-const isUnicodeHelvetica = (macro: Macro) =>
-  macro.name === 'setsansfont' && macro.args[0]?.text.trim() === 'texgyreheros'
-const isUnicodeFont = (macro: Macro) =>
-  isUnicodeTimes(macro) || isUnicodeHelvetica(macro)
+// Whether the dialog wrote it for XeLaTeX or LuaLaTeX. The same command with
+// other options was written by hand and stays.
+const isLine = (parsed: Parsed, macro: Macro, lines: string[]) =>
+  lines.includes(parsed.text.slice(macro.start, macro.end))
+const isUnicodeTimes = (parsed: Parsed, macro: Macro) =>
+  macro.name === 'setmainfont' && isLine(parsed, macro, UNICODE_TIMES_LINES)
+const isUnicodeHelvetica = (parsed: Parsed, macro: Macro) =>
+  macro.name === 'setsansfont' && isLine(parsed, macro, UNICODE_HELVETICA_LINES)
+const isUnicodeFont = (parsed: Parsed, macro: Macro) =>
+  isUnicodeTimes(parsed, macro) || isUnicodeHelvetica(parsed, macro)
+const isUnicodePackage = (parsed: Parsed, macro: Macro) =>
+  isPackageLoad(macro) && isLine(parsed, macro, UNICODE_TIMES_LINES)
 
 function readFont(parsed: Parsed): {
   font: FontFamily | 'custom' | null
   editable: boolean
 } {
-  const unicodeFont = parsed.macros.some(isUnicodeFont)
+  const unicodeFont = parsed.macros.some(macro => isUnicodeFont(parsed, macro))
   const packages = parsed.macros
+    .filter(macro => !(unicodeFont && isUnicodePackage(parsed, macro)))
     .flatMap(packagesOf)
-    .filter(pkg => !(unicodeFont && pkg === 'fontspec'))
   if (
     packages.some(pkg => OTHER_FONT_PACKAGES.has(pkg)) ||
     parsed.macros.some(
-      macro =>
-        MULTILINGUAL_FONT_COMMANDS.has(macro.name) && !isUnicodeFont(macro)
+      macro => FONT_COMMANDS.has(macro.name) && !isUnicodeFont(parsed, macro)
     )
   ) {
     return { font: 'custom', editable: false }
@@ -673,7 +689,7 @@ function readFont(parsed: Parsed): {
   if (sans) {
     return {
       font:
-        parsed.macros.some(isUnicodeHelvetica) ||
+        parsed.macros.some(macro => isUnicodeHelvetica(parsed, macro)) ||
         packages.some(pkg => HELVETICA_PACKAGES.has(pkg))
           ? 'helvetica'
           : 'custom',
@@ -681,7 +697,7 @@ function readFont(parsed: Parsed): {
     }
   }
   if (
-    parsed.macros.some(isUnicodeTimes) ||
+    parsed.macros.some(macro => isUnicodeTimes(parsed, macro)) ||
     packages.some(pkg => TIMES_PACKAGES.has(pkg))
   ) {
     return { font: 'times', editable: true }
@@ -1057,10 +1073,12 @@ export function setFont(
   text = repeatEdit(text, parsed => {
     const managed = new Set([...TIMES_PACKAGES, ...HELVETICA_PACKAGES])
     // fontspec goes with the command that it was loaded for, and before it
-    if (parsed.macros.some(isUnicodeFont)) managed.add('fontspec')
+    if (parsed.macros.some(macro => isUnicodeFont(parsed, macro))) {
+      managed.add('fontspec')
+    }
     for (const macro of parsed.macros) {
       if (
-        isUnicodeFont(macro) &&
+        isUnicodeFont(parsed, macro) &&
         !parsed.macros.some(other => packagesOf(other).includes('fontspec'))
       ) {
         return removeMacro(parsed, macro)

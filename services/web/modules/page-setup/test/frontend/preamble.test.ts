@@ -626,6 +626,32 @@ describe('Page setup preamble', function () {
       )
       expect(readPageSetup(hindi)?.fontEditable).to.equal(false)
     })
+
+    // Changing the font would take out a line that something still needs, or
+    // one that the author chose
+    for (const line of [
+      '\\setsansfont[Scale=0.9]{texgyreheros}',
+      '\\setmonofont{texgyrecursor}',
+      '\\newfontface\\titlefont{texgyreadventor}',
+      '\\usepackage[no-math]{fontspec}',
+    ]) {
+      it(`keeps the font as it is after ${line} was added`, function () {
+        const times = applyPageSetup(plain, { font: 'times' }, 'xelatex')
+        const own = times.replace(
+          '\\begin{document}',
+          `${line}\n\\begin{document}`
+        )
+        expect(own).not.to.equal(times)
+        expect(readPageSetup(own)?.fontEditable).to.equal(false)
+      })
+    }
+
+    it('keeps the same font with other options', function () {
+      const own = doc(
+        '\\documentclass{article}\n\\usepackage{fontspec}\n\\setmainfont[Ligatures=TeX]{texgyretermes}'
+      )
+      expect(readPageSetup(own)?.fontEditable).to.equal(false)
+    })
   })
 
   describe('definitions and conditionals', function () {
