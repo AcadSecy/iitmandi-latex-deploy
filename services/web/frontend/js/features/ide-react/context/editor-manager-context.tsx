@@ -476,14 +476,29 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
             detail: doc._id,
           })
         )
+        // Jump after the stored scroll position of this document has been
+        // restored. The document that is being left can still restore its own,
+        // when its visual editor changes to the source editor for a .bib file.
+        const jumpWhenRestored = (jump: () => void) => {
+          const epoch = editorOpenDocEpochRef.current
+          const listener = (event: Event) => {
+            const { docId } = (event as CustomEvent<{ docId: string }>).detail
+            const isLatest = editorOpenDocEpochRef.current === epoch
+            if (isLatest && docId !== doc._id) return
+            window.removeEventListener(
+              'editor:scroll-position-restored',
+              listener
+            )
+            if (isLatest) jump()
+          }
+          window.addEventListener('editor:scroll-position-restored', listener)
+        }
+
         if (hasGotoLine(options)) {
           const jump = () => jumpToLine(options)
 
           if (isNewDoc) {
-            // Jump to the line after a stored scroll position has been restored
-            window.addEventListener('editor:scroll-position-restored', jump, {
-              once: true,
-            })
+            jumpWhenRestored(jump)
           } else {
             // Jump directly to the line
             jump()
@@ -496,10 +511,7 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
           }
 
           if (isNewDoc) {
-            // Jump to the offset after a stored scroll position has been restored
-            window.addEventListener('editor:scroll-position-restored', jump, {
-              once: true,
-            })
+            jumpWhenRestored(jump)
           } else {
             // Jump directly to the offset
             jump()

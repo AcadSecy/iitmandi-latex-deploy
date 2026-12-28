@@ -111,4 +111,30 @@ describe('CodeMirror scroll position extension', function () {
     //   expect(view.scrollDOM.scrollTop).to.eq(0)
     // })
   })
+
+  it('says which document has its scroll position back', async function () {
+    const currentDoc = mockDoc()
+    const restored: string[] = []
+    const onRestored = (event: Event) => {
+      restored.push((event as CustomEvent<{ docId: string }>).detail.docId)
+    }
+    window.addEventListener('editor:scroll-position-restored', onRestored)
+
+    const view = new EditorView({
+      state: EditorState.create({
+        doc,
+        extensions: [scrollPosition({ currentDoc }, false)],
+      }),
+    })
+
+    try {
+      view.dispatch(restoreScrollPosition())
+      await waitFor(() => {
+        expect(restored).to.deep.equal([currentDoc.doc_id])
+      })
+    } finally {
+      window.removeEventListener('editor:scroll-position-restored', onRestored)
+      view.destroy()
+    }
+  })
 })
