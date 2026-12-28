@@ -63,7 +63,7 @@ export default function AccessLevelsChanged({
             <OLButton
               variant="link"
               size="sm"
-              href="/learn"
+              href="/learn#sharing"
               target="_blank"
               rel="noreferrer"
               onClick={() => {

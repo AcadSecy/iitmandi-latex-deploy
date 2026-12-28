@@ -493,6 +493,12 @@ jobs:
               test/frontend/features/project-list/unit/project-zips.test.ts \
               modules/ask-ai/test/frontend/open-assistant.test.ts \
               modules/page-setup/test/frontend/preamble.test.ts \
+              modules/equation-editor/test/frontend/mathlive-setup.test.ts \
+              modules/project-inspection/test/frontend/project-inspection-counts.test.ts \
+              modules/template-gallery/test/frontend/template-gallery-search.test.tsx \
+              test/frontend/features/hotkeys-modal/components/hotkeys-modal.test.tsx \
+              test/frontend/features/ide-settings/settings/auto-compile-setting.test.tsx \
+              test/frontend/shared/context/editor-context-rename.test.tsx \
               modules/iitmandi-logo/test/frontend/logo-insertion.test.ts \
               modules/chapter-compile/test/frontend/chapter-compile-menu-items.test.tsx \
               modules/reference-picker/test/frontend/advanced-reference-index.test.ts \
@@ -592,6 +598,9 @@ jobs:
           test/unit/src/Collaborators/CollaboratorsGetter.test.mjs
           test/unit/src/Collaborators/CollaboratorsHandler.test.mjs
           test/unit/src/Project/ProjectDeleter.test.mjs
+          test/unit/src/Project/BlankProjectTemplate.test.mjs
+          test/unit/src/views/help-anchors.test.mjs
+          test/unit/src/views/license.test.mjs
           test/unit/src/ThirdPartyDataStore/UpdateMerger.test.mjs
           test/unit/src/DocumentUpdater/DocumentUpdaterHandler.test.mjs
           test/unit/src/User/UserRegistrationHandler.test.mjs

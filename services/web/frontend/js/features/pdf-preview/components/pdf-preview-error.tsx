@@ -46,7 +46,7 @@ function PdfPreviewError({
                   components={[
                     // eslint-disable-next-line jsx-a11y/anchor-has-content
                     <a
-                      href="/learn"
+                      href="/learn#compile-errors"
                       target="_blank"
                       rel="noopener noreferrer"
                       key="troubleshooting-link"
@@ -71,7 +71,7 @@ function PdfPreviewError({
               components={[
                 // eslint-disable-next-line jsx-a11y/anchor-has-content
                 <a
-                  href="/learn"
+                  href="/learn#compile-errors"
                   target="_blank"
                   rel="noopener noreferrer"
                   key="troubleshooting-link"
@@ -95,7 +95,7 @@ function PdfPreviewError({
                     <code key="domain" />,
                     /* eslint-disable-next-line jsx-a11y/anchor-has-content */
                     <a
-                      href="/learn"
+                      href="/learn#compile-errors"
                       target="_blank"
                       rel="noopener noreferrer"
                       key="troubleshooting-link"
@@ -241,7 +241,7 @@ function PdfPreviewError({
                 <strong key="strong-" />,
                 // eslint-disable-next-line jsx-a11y/anchor-has-content
                 <a
-                  href="/learn"
+                  href="/learn#browsers"
                   target="_blank"
                   rel="noopener noreferrer"
                   key="troubleshooting-link"
@@ -326,7 +326,7 @@ function TimedOutLogEntry() {
             components={[
               // eslint-disable-next-line jsx-a11y/anchor-has-content, react/jsx-key
               <a
-                href="/learn"
+                href="/learn#compile-time"
                 onClick={() => {
                   sendMB('paywall-info-click', {
                     'paywall-type': 'compile-timeout',
@@ -344,7 +344,7 @@ function TimedOutLogEntry() {
             components={[
               // eslint-disable-next-line jsx-a11y/anchor-has-content, react/jsx-key
               <a
-                href="/learn"
+                href="/learn#compile-errors"
                 onClick={() => {
                   sendMB('paywall-info-click', {
                     'paywall-type': 'compile-timeout',
@@ -379,7 +379,7 @@ function TimedOutLogEntry() {
           components={[
             // eslint-disable-next-line jsx-a11y/anchor-has-content, react/jsx-key
             <a
-              href="/learn"
+              href="/learn#compile-time"
               onClick={() => {
                 sendMB('paywall-info-click', {
                   'paywall-type': 'compile-timeout',

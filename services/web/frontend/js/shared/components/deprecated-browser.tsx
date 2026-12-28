@@ -22,7 +22,7 @@ export const DeprecatedBrowser: FC = () => {
           i18nKey="to_continue_using_upgrade_or_change_your_browser"
           components={[
             // eslint-disable-next-line jsx-a11y/anchor-has-content,react/jsx-key
-            <a href="/learn" />,
+            <a href="/learn#browsers" />,
           ]}
         />
       }

@@ -14,7 +14,7 @@ function PdfPreviewErrorBoundaryFallback({
       components={[
         // eslint-disable-next-line jsx-a11y/anchor-has-content
         <a
-          href="/learn"
+          href="/learn#compile-errors"
           target="_blank"
           rel="noopener noreferrer"
           key="troubleshooting-link"
