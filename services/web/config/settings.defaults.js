@@ -1571,6 +1571,7 @@ module.exports = {
     'word-import', // off unless ENABLE_WORD_IMPORT=true and SANDBOXED_COMPILES=true
     'project-inspection',
     'bib-editor',
+    'landing-page', // off unless LANDING_PAGE_ENABLED=true
   ],
   viewIncludes: {},
 

@@ -1,0 +1,196 @@
+doctype html
+//- A page of its own instead of one of the layouts: it needs neither the main
+//- stylesheet nor the scripts of the other pages. The words are pictures made
+//- by LaTeX (../../latex), so each has the same words as text for screen
+//- readers and search. Change both together.
+mixin typeset(name)
+	- const wide = pictures[name + '-wide']
+	- const phone = pictures[name + '-phone']
+	- const phoneBelow = attributes['phone-below'] || 700
+	- const loading = attributes.eager ? 'eager' : 'lazy'
+	.landing-typeset(
+		data-block=name
+		style=`--wide: ${wide.width}; --phone: ${phone.width}px`
+	)
+		picture(aria-hidden='true')
+			source(
+				media=`(max-width: ${phoneBelow}px)`
+				srcset=buildImgPath(phone.file)
+				width=phone.width
+				height=phone.height
+			)
+			img(
+				src=buildImgPath(wide.file)
+				width=wide.width
+				height=wide.height
+				loading=loading
+				alt=''
+			)
+		.landing-text
+			block
+
+html(lang='en')
+	- const mountains = Array.from({ length: 36 }, (_, i) => buildImgPath(pictures['mountain-' + String(i).padStart(2, '0')].file))
+	- const templates = [['thesis', 'Thesis'], ['project-report', 'Project report'], ['lab-report', 'Lab report'], ['assignment', 'Assignment'], ['poster', 'Research poster'], ['cv', 'Resume'], ['formal-letter', 'Formal letter'], ['presentation', 'Presentation']]
+	head
+		meta(charset='utf-8')
+		include ../../../../app/views/_metadata.pug
+		each file in entrypointStyles('modules/landing-page/pages/landing-page')
+			link(rel='stylesheet' href=file)
+	body
+		header.landing-header
+			a(href='/')
+				img.landing-logo(
+					src=buildImgPath('ol-brand/overleaf-green.svg')
+					alt=settings.appName
+					width='178'
+					height='32'
+				)
+			nav(aria-label='Main')
+				a.landing-help-link(href='/learn') Help
+				button.landing-link#source-toggle(
+					type='button'
+					aria-expanded='false'
+					aria-controls='source'
+				) Show the source
+				a.landing-button(href='/login')= translate('log_in')
+		main#main-content
+			.landing-wrap.landing-hero
+				div
+					+typeset('title')(eager)
+						h1 This page is a LaTeX document.
+						p So is your lab report, your thesis and the poster on the corridor wall. This is where the Institute writes them: in the browser, together, with the PDF beside the source.
+					.landing-actions
+						button.landing-button.landing-button-line#source-open(
+							type='button'
+							aria-controls='source'
+						) Read this page's source
+				div
+					.landing-mountain#mountain(
+						role='slider'
+						tabindex='0'
+						aria-label='Turn the mountain range'
+						aria-valuemin='0'
+						aria-valuemax='350'
+						aria-valuenow='40'
+						aria-valuetext='40 degrees'
+						data-frames=mountains
+					)
+						img(
+							src=mountains[4]
+							width='1100'
+							height='526'
+							alt=''
+							draggable='false'
+						)
+					+typeset('mountain')(eager)
+						p Figure 1: A mountain range made of five terms, z = the sum for i from 1 to 5 of aᵢ exp(−bᵢ[(x − xᵢ)² + (y − yᵢ)²]). Drag it to walk around. Every view was drawn by pgfplots.
+			section.landing-wrap
+				+typeset('start')(phone-below=1100)
+					h2 1. Start with what you have
+					p Nothing here asks you to begin again. A Word import shows you what was kept, changed and left out before it makes the project.
+					table
+						thead
+							tr
+								th(scope='col') You have
+								th(scope='col') In New project, choose
+								th(scope='col') You get
+						tbody
+							tr
+								td Nothing yet
+								td Blank project
+								td An empty page with the Institute logo
+							tr
+								td A deadline
+								td More templates
+								td One of eight ready layouts
+							tr
+								td A .docx file
+								td Word document
+								td A LaTeX project you can edit
+							tr
+								td A .zip of one project
+								td Existing project (.zip)
+								td The same project, here
+							tr
+								td All your Overleaf projects
+								td Import from Overleaf
+								td Each one as its own project
+			section.landing-wrap
+				+typeset('templates')(phone-below=1100)
+					h2 2. Eight layouts, already typeset
+					p These are the first pages of the real templates with their sample text. They are drafts and not an official Institute format, so check the current guidelines of the Academic Section or the Career and Placement Cell before you submit.
+				ul.landing-templates#templates
+					each template, i in templates
+						- const slide = template[0] === 'presentation'
+						li
+							button(type='button' aria-label='Enlarge ' + template[1])
+								span.landing-template-page
+									img(
+										src=buildImgPath(pictures['template-' + template[0]].file)
+										width=slide ? 1100 : 778
+										height=slide ? 619 : 1100
+										loading='lazy'
+										alt=''
+									)
+								span.landing-template-name (#{'abcdefgh'[i]}) #{template[1]}
+			section.landing-wrap.landing-two
+				+typeset('review')
+					h2 3. Write it with other people
+					p Invite people by their IIT Mandi email as viewers, reviewers or editors. A reviewer can comment and suggest, and an editor decides what stays. History keeps every version, so you can go back to any of them.
+				+typeset('suggestion')
+					p Figure 2: A suggestion and a comment, as a reviewer leaves them.
+			section.landing-wrap.landing-two.landing-two-figure-first
+				+typeset('compile-time')
+					p Figure 3: Compile time of a document with eight plots. First compile 78 seconds, every one after it 3 seconds. Source: the help page.
+				+typeset('long')
+					h2 4. Long documents
+					p A picture that has not changed does not need drawing again. The help page reports a test with eight plots: 78 seconds for the first compile and 3 seconds for the next ones. The thesis and project report templates load that package, memoize, from the start.
+					p You can also compile a single chapter while page numbers and references to the rest stay correct.
+			section.landing-band
+				.landing-wrap
+					+typeset('hindi')(phone-below=1100)
+						h2 5. Hindi is part of the page
+						p(lang='hi') हिन्दी में लिखिए
+						p Three lines in the preamble turn it on and the compile changes to XeLaTeX by itself. Arabic and Urdu work too, with LuaLaTeX.
+			section.landing-wrap
+				+typeset('questions')(phone-below=1100)
+					h2 6. Four questions
+					h3 Do I need to know LaTeX?
+					p No. Choose Visual above the editor and format headings, lists, tables and figures as they look.
+					h3 Who can log in?
+					p Anyone with an IIT Mandi account. There is nothing to install.
+					h3 How much can I keep?
+					p Every account has its own space for the projects you own. The help page gives the numbers.
+					h3 My guide only reads Word. What now?
+					p Export as Word document gives a copy to read and comment on. Your LaTeX project stays the original.
+			section.landing-end
+				.landing-wrap
+					+typeset('begin')
+						h2 Begin your page
+		footer.landing-footer
+			span= settings.appName
+			a(href='/learn') Help
+			a(href='/report-problem') Report a problem
+			a(href='/license') License
+		aside.landing-source#source(aria-label='LaTeX source of this page')
+			.landing-source-bar
+				strong LaTeX source
+				button.landing-link#source-copy(type='button') Copy
+				button.landing-link#source-close(type='button') Close
+			p The words and drawings on this page come from these three files. On a laptop, click any part of the page to find its lines.
+			pre#source-lines(tabindex='0' aria-label='LaTeX source')
+				each line in sourceLines
+					span.landing-source-line(data-block=line.block)
+						each part in line.parts
+							if part.type === 'text'
+								= part.text
+							else
+								span(class='landing-source-' + part.type)= part.text
+		dialog.landing-dialog#template-dialog(aria-labelledby='template-dialog-name')
+			img(alt='')
+			p
+				span#template-dialog-name
+				button(type='button') Close
+		each file in entrypointScripts('modules/landing-page/pages/landing-page')
+			script(type='text/javascript' nonce=scriptNonce src=file)

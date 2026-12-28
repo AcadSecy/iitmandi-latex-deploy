@@ -1,0 +1,576 @@
+// The page loads no other stylesheet; this brings the platform's colours
+@use '../../../../frontend/stylesheets/foundations/colors';
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html {
+  color-scheme: light;
+  scroll-behavior: smooth;
+  text-size-adjust: 100%;
+}
+
+body {
+  background: var(--bg-light-primary);
+  color: var(--content-primary);
+  font:
+    400 19px/1.5 KaTeX_Main,
+    'Latin Modern Roman',
+    Georgia,
+    serif;
+  overflow-x: clip;
+}
+
+a {
+  color: var(--iitm-navy);
+  text-underline-offset: 4px;
+}
+
+button {
+  color: inherit;
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--bg-accent-01);
+  outline-offset: 4px;
+}
+
+section {
+  padding-block: 48px;
+}
+
+.landing-wrap {
+  margin-inline: auto;
+  max-width: 1600px;
+  width: 90%;
+}
+
+.landing-header {
+  align-items: center;
+  display: flex;
+  gap: 28px;
+  margin: auto;
+  max-width: 1600px;
+  padding-block: 16px;
+  width: 90%;
+
+  nav {
+    align-items: center;
+    display: flex;
+    gap: 28px;
+    margin-left: auto;
+  }
+
+  nav a {
+    align-items: center;
+    display: inline-flex;
+    min-height: 44px;
+    white-space: nowrap;
+  }
+
+  .landing-button {
+    font-size: inherit;
+    padding: 0 20px;
+  }
+}
+
+.landing-logo {
+  display: block;
+  height: 32px;
+  width: auto;
+}
+
+.landing-button {
+  align-items: center;
+  background: var(--iitm-navy);
+  border: 1.5px solid var(--iitm-navy);
+  color: var(--white);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 20px;
+  min-height: 52px;
+  padding: 0 24px;
+  text-decoration: none;
+  transition:
+    background-color 0.15s ease,
+    transform 0.16s cubic-bezier(0.23, 1, 0.32, 1);
+
+  &:active {
+    transform: scale(0.97);
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--bg-accent-01);
+      border-color: var(--bg-accent-01);
+    }
+  }
+}
+
+.landing-link {
+  background: none;
+  border: 0;
+  color: var(--iitm-navy);
+  cursor: pointer;
+  padding: 8px 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+
+  @media (hover: hover) {
+    &:hover {
+      color: var(--bg-accent-01);
+    }
+  }
+}
+
+.landing-button-line {
+  background: none;
+  color: var(--iitm-navy);
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--bg-accent-03);
+      border-color: var(--iitm-navy);
+    }
+  }
+}
+
+// A part of the page that LaTeX typeset. 1380 is the width of the whole page
+// there, so every part grows with the page and ends at the same edges.
+.landing-typeset {
+  picture {
+    display: block;
+  }
+
+  img {
+    display: block;
+    height: auto;
+    width: min(100%, var(--wide) * min(90vw, 1600px) / 1380);
+  }
+}
+
+// The same words for screen readers and search
+.landing-text {
+  clip-path: inset(50%);
+  height: 1px;
+  left: 0;
+  overflow: hidden;
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.landing-hero {
+  align-items: center;
+  display: grid;
+  gap: 0 48px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-bottom: 12px;
+  padding-top: 18px;
+}
+
+.landing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 34px;
+}
+
+.landing-mountain {
+  cursor: grab;
+  margin: 0 0 10px;
+  touch-action: pan-y;
+  user-select: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  img {
+    aspect-ratio: 1100 / 526;
+    display: block;
+    height: auto;
+    pointer-events: none;
+    width: 100%;
+  }
+}
+
+.landing-two {
+  align-items: center;
+  display: grid;
+  gap: 48px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.landing-templates {
+  display: grid;
+  gap: 28px 24px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  list-style: none;
+  margin-top: 28px;
+  padding: 0;
+
+  button {
+    background: none;
+    border: 0;
+    cursor: zoom-in;
+    display: block;
+    padding: 0;
+    text-align: left;
+    width: 100%;
+  }
+
+  img {
+    border: 1px solid var(--neutral-30);
+    display: block;
+    height: auto;
+    transition: transform 0.22s cubic-bezier(0.23, 1, 0.32, 1);
+    width: 100%;
+  }
+
+  @media (hover: hover) {
+    button:hover img {
+      transform: translateY(-6px);
+    }
+  }
+}
+
+.landing-template-page {
+  align-items: flex-end;
+  aspect-ratio: 778 / 1100;
+  display: flex;
+}
+
+.landing-template-name {
+  display: block;
+  font-size: 18px;
+  margin-top: 12px;
+}
+
+.landing-band {
+  background: var(--bg-accent-03);
+}
+
+.landing-end {
+  background: var(--iitm-navy);
+  padding-block: 64px;
+
+  :focus-visible {
+    outline-color: var(--white);
+  }
+}
+
+.landing-footer {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 17px;
+  gap: 8px 30px;
+  margin: auto;
+  max-width: 1600px;
+  padding-block: 20px;
+  width: 90%;
+
+  a,
+  span {
+    padding: 10px 0;
+  }
+}
+
+.landing-dialog {
+  background: none;
+  border: 0;
+  margin: auto;
+  max-height: 94vh;
+  max-width: 94vw;
+  padding: 0;
+
+  &::backdrop {
+    background: rgba(colors.$iitm-navy, 0.9);
+  }
+
+  img {
+    background: var(--white);
+    display: block;
+    height: auto;
+    max-height: 82vh;
+    max-width: 94vw;
+    width: auto;
+  }
+
+  p {
+    color: var(--white);
+    display: flex;
+    gap: 20px;
+    justify-content: space-between;
+    padding: 14px 8px;
+  }
+
+  button {
+    background: none;
+    border: 0;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  :focus-visible {
+    outline-color: var(--white);
+  }
+}
+
+.landing-source {
+  background: var(--bg-light-primary);
+  border-left: 1.5px solid var(--iitm-navy);
+  display: flex;
+  flex-direction: column;
+  inset: 0 0 0 auto;
+  position: fixed;
+  transform: translateX(102%);
+  transition:
+    transform 0.45s cubic-bezier(0.23, 1, 0.32, 1),
+    visibility 0.45s;
+  visibility: hidden;
+  width: min(46vw, 720px);
+  z-index: 1;
+
+  p {
+    border-bottom: 1px solid var(--neutral-30);
+    color: var(--content-secondary);
+    font-size: 17px;
+    padding: 12px 20px;
+  }
+
+  pre {
+    counter-reset: source-line;
+    flex: 1;
+    font: 14px/1.65 monospace;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 14px 0 60px;
+    tab-size: 2;
+  }
+}
+
+.landing-source-open .landing-source {
+  transform: none;
+  // Visible at once, because a hidden pane cannot take the focus
+  transition-property: transform;
+  visibility: visible;
+
+  // named only here, so that the font loads when somebody opens the source
+  pre {
+    font-family: 'Source Code Pro', monospace;
+  }
+}
+
+.landing-source-bar {
+  align-items: center;
+  border-bottom: 1px solid var(--neutral-30);
+  display: flex;
+  gap: 20px;
+  padding: 14px 20px;
+
+  strong {
+    margin-right: auto;
+  }
+}
+
+.landing-source-line {
+  counter-increment: source-line;
+  display: block;
+  min-height: 1.65em;
+  overflow-wrap: anywhere;
+  padding: 0 18px 0 58px;
+  position: relative;
+  white-space: pre-wrap;
+
+  &::before {
+    color: var(--neutral-60);
+    content: counter(source-line);
+    left: 0;
+    position: absolute;
+    text-align: right;
+    width: 42px;
+  }
+}
+
+.landing-source-line-found {
+  background: rgba(colors.$iitm-orange, 0.14);
+}
+
+.landing-source-command {
+  color: var(--bg-accent-02);
+}
+
+.landing-source-comment {
+  color: var(--neutral-60);
+}
+
+// One column: on a tablet, and beside the source
+@mixin one-column {
+  .landing-typeset img {
+    width: min(100%, var(--wide) * 1px);
+  }
+
+  .landing-typeset:is(
+      [data-block='start'],
+      [data-block='templates'],
+      [data-block='hindi'],
+      [data-block='questions']
+    )
+    img {
+    width: min(100%, var(--phone) * 1.4);
+  }
+
+  .landing-hero,
+  .landing-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .landing-mountain {
+    margin: 10px 0 14px;
+  }
+
+  .landing-two {
+    gap: 40px;
+  }
+
+  // The text comes before its figure
+  .landing-two-figure-first > :first-child {
+    order: 2;
+  }
+
+  .landing-templates {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1100px) {
+  @include one-column;
+}
+
+@media (min-width: 1000px) {
+  .landing-source-open {
+    padding-right: min(46vw, 720px);
+
+    @include one-column;
+
+    .landing-help-link {
+      display: none;
+    }
+
+    .landing-typeset {
+      cursor: pointer;
+      position: relative;
+
+      &:hover::before {
+        background: rgba(colors.$iitm-orange, 0.1);
+        content: '';
+        inset: -14px;
+        pointer-events: none;
+        position: absolute;
+      }
+    }
+  }
+}
+
+@media (max-width: 999px) {
+  .landing-source {
+    width: 100%;
+  }
+}
+
+@media (max-width: 700px) {
+  section {
+    padding-block: 44px;
+  }
+
+  .landing-wrap {
+    width: 92%;
+  }
+
+  .landing-header {
+    gap: 14px;
+    padding-block: 10px;
+    width: 92%;
+
+    nav {
+      font-size: 17px;
+      gap: 16px;
+    }
+  }
+
+  // Help is in the footer too, and the source opens from the button below
+  .landing-help-link,
+  #source-toggle {
+    display: none;
+  }
+
+  .landing-logo {
+    height: 26px;
+  }
+
+  .landing-typeset[data-block] img {
+    width: min(100%, var(--phone) * 1.2);
+  }
+
+  .landing-hero {
+    padding-top: 14px;
+  }
+
+  .landing-actions {
+    margin-top: 22px;
+  }
+
+  .landing-mountain {
+    margin: 4px 0 10px;
+  }
+
+  .landing-templates {
+    gap: 24px 16px;
+    margin-top: 28px;
+  }
+
+  .landing-template-name {
+    font-size: 16.5px;
+  }
+
+  .landing-end {
+    padding-block: 60px;
+  }
+
+  .landing-footer {
+    padding-block: 16px;
+    width: 92%;
+  }
+}
+
+@media (max-width: 350px) {
+  .landing-header {
+    gap: 8px;
+
+    nav {
+      font-size: 15px;
+      gap: 10px;
+    }
+  }
+
+  .landing-logo {
+    height: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}
