@@ -1,0 +1,99 @@
+// Log out in one window while the editor is open in another. The editor has to
+// stop at once: it says that the session has ended, and nothing typed after
+// that is saved. The same person's other browser goes on. Takes about half a
+// minute.
+// usage: CHECK_PASSWORD=... CHECK_OWNER=... node logout.mjs <base> <outdir>
+import {
+  api,
+  base,
+  check,
+  newProject,
+  open,
+  run,
+  shot,
+  signIn,
+  step,
+  text,
+} from './lib.mjs'
+
+const ENDED = 'Your session in this editor has ended'
+
+async function type(page, words) {
+  await page.evaluate(() => {
+    const { view } = document.querySelector('.cm-content').cmView
+    const anchor = view.state.doc.toString().indexOf('Your abstract.')
+    view.dispatch({ selection: { anchor } })
+    view.focus()
+  })
+  await page.keyboard.type(words)
+}
+
+await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
+  const id = await newProject(owner, 'logout')
+  await open(owner.page, id)
+  const saved = async words => {
+    // The other browser shows what the server has
+    for (let i = 0; i < 30; i++) {
+      if ((await text(owner.page)).includes(words)) return true
+      await owner.page.waitForTimeout(200)
+    }
+    return false
+  }
+
+  await step(owner.page, 'log out in another window', async () => {
+    // The same account in a second browser, with two windows
+    const second = await signIn(browser, 'owner')
+    const editor = second.page
+    await open(editor, id)
+    await type(editor, 'before-the-logout ')
+    check('text typed before the logout is saved', await saved('before-the-'))
+
+    const other = await second.context.newPage()
+    await other.goto(`${base}/project`)
+    const answer = await api(second, 'POST', '/logout', {})
+    const begun = Date.now()
+    check('the logout is accepted', answer.status === 200, answer.status)
+
+    const notice = editor.getByText(ENDED).first()
+    const shown = await notice
+      .waitFor({ timeout: 5000 })
+      .then(() => true)
+      .catch(() => false)
+    check(
+      'the open editor says that the session has ended',
+      shown,
+      `after ${Date.now() - begun} ms`
+    )
+    await shot(editor, 'logout the open editor')
+
+    // Past the notice, as somebody would who does not care about it
+    await type(editor, 'after-the-logout ').catch(() => {})
+    check(
+      'text typed after the logout is not saved',
+      !(await saved('after-the-'))
+    )
+
+    await other.goto(`${base}/project/${id}`)
+    check(
+      'opening the project again asks for a login',
+      new URL(other.url()).pathname === '/login',
+      new URL(other.url()).pathname
+    )
+    await second.context.close()
+  })
+
+  await step(owner.page, 'the other browser goes on', async () => {
+    check(
+      'the same person stays logged in elsewhere',
+      !(await owner.page.getByText(ENDED).count())
+    )
+    await type(owner.page, 'still-here ')
+    const third = await signIn(browser, 'owner')
+    await open(third.page, id)
+    check(
+      'and can go on writing',
+      (await text(third.page)).includes('still-here')
+    )
+    await third.context.close()
+  })
+})

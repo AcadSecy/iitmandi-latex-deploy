@@ -9,6 +9,7 @@ import RoomManager from './RoomManager.js'
 import ChannelManager from './ChannelManager.js'
 import ConnectedUsersManager from './ConnectedUsersManager.js'
 import DocumentUpdaterController from './DocumentUpdaterController.js'
+import { disconnectAfterMessage } from './PollingTransport.js'
 
 const RESTRICTED_USER_MESSAGE_TYPE_PASS_LIST = [
   'otUpdateApplied',
@@ -124,7 +125,16 @@ export default WebsocketLoadBalancer = {
         logger.error({ err: error, channel }, 'error parsing JSON')
         return
       }
-      if (message.room_id === 'all') {
+      if (message.message === 'sessionsEnded') {
+        // Somebody logged out: turn their open editors away, as a connection
+        // with an ended session is
+        for (const client of io.sockets.clients()) {
+          if (message.sessionHashes.includes(client.sessionHash)) {
+            client.emit('connectionRejected', { message: 'invalid session' })
+            disconnectAfterMessage(client)
+          }
+        }
+      } else if (message.room_id === 'all') {
         io.sockets.emit(message.message, ...message.payload)
       } else if (
         message.message === 'clientTracking.refresh' &&

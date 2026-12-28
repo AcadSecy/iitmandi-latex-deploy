@@ -51,7 +51,7 @@ describe('<ThinFooter />', function () {
 
         cy.get('footer.site-footer a[href="/license"]').should(
             'have.text',
-            'License'
+            'License and source code'
         )
     })
 })

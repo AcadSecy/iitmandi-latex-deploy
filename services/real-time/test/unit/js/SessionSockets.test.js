@@ -43,6 +43,19 @@ describe('SessionSockets', function () {
     }
   })
 
+  it('should keep the hash of the session before the session is looked up', function (ctx) {
+    const socket = {
+      handshake: { _signedCookies: { 'ol.sid': 'a-session-id' } },
+    }
+    ctx.sessionStore.get = sinon.stub()
+    ctx.io.emit('connection', socket)
+    expect(ctx.sessionStore.get).to.have.been.calledWith('a-session-id')
+    // the same as in EditorRealTimeController of the web service
+    expect(socket.sessionHash).to.equal(
+      '3849eb96412530b2fdc7726774abeb7bc2bcbff7f4e6191a1c7121623df73269'
+    )
+  })
+
   describe('without cookies', function () {
     beforeEach(function (ctx) {
       ctx.socket = { handshake: {} }

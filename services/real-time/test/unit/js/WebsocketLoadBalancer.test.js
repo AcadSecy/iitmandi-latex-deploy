@@ -389,6 +389,52 @@ describe('WebsocketLoadBalancer', function () {
       })
     }) // duplicate client should be ignored
 
+    describe('when sessions have ended', function () {
+      beforeEach(function (ctx) {
+        const client = (id, sessionHash) => ({
+          id,
+          sessionHash,
+          transport: 'websocket',
+          emit: sinon.stub(),
+          disconnect: sinon.stub(),
+        })
+        ctx.sameSession = [client('a', 'hash-1'), client('b', 'hash-1')]
+        ctx.otherSession = client('c', 'hash-2')
+        ctx.noSession = client('d', undefined)
+        ctx.io.sockets = {
+          clients: sinon
+            .stub()
+            .returns([...ctx.sameSession, ctx.otherSession, ctx.noSession]),
+        }
+        ctx.WebsocketLoadBalancer._processEditorEvent(
+          ctx.io,
+          'editor-events',
+          JSON.stringify({
+            message: 'sessionsEnded',
+            sessionHashes: ['hash-1', 'hash-3'],
+          })
+        )
+      })
+
+      it('should turn away each editor that was opened with one of them', function (ctx) {
+        for (const client of ctx.sameSession) {
+          expect(client.emit).to.have.been.calledOnceWith(
+            'connectionRejected',
+            { message: 'invalid session' }
+          )
+          expect(client.disconnect).to.have.been.calledOnce
+          expect(client.emit).to.have.been.calledBefore(client.disconnect)
+        }
+      })
+
+      it('should leave all others alone', function (ctx) {
+        for (const client of [ctx.otherSession, ctx.noSession]) {
+          expect(client.emit).not.to.have.been.called
+          expect(client.disconnect).not.to.have.been.called
+        }
+      })
+    })
+
     describe('with an applied op from document-updater', function () {
       beforeEach(function (ctx) {
         ctx.appliedOpMessage = {

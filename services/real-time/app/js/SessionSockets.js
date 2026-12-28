@@ -1,5 +1,6 @@
 import metrics from '@overleaf/metrics'
 import OError from '@overleaf/o-error'
+import crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import Errors from './Errors.js'
 
@@ -25,6 +26,12 @@ export default function (io, sessionStore, cookieParser, cookieName) {
         })
         return next(missingSessionError, socket)
       }
+      // For the web service to say that this session has ended. Set before the
+      // lookup, so that a logout in the meantime is not missed.
+      socket.sessionHash = crypto
+        .createHash('sha256')
+        .update(sessionId)
+        .digest('hex')
       sessionStore.get(sessionId, function (error, session) {
         if (error) {
           metrics.inc('session.cookie', 1, { status: 'error' })

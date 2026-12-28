@@ -623,6 +623,8 @@ jobs:
           modules/authentication/oidc/test/unit/src
           test/unit/src/User/UserPagesController.test.mjs
           test/unit/src/User/UserController.test.mjs
+          test/unit/src/User/UserSessionsManager.test.mjs
+          test/unit/src/Editor/EditorRealTimeController.test.mjs
           test/unit/src/User/UserDeleter.test.mjs
           test/unit/src/User/UserEmailsController.test.mjs
           test/unit/src/TokenAccess/TokenAccessController.test.mjs
@@ -652,6 +654,13 @@ jobs:
           yarn vitest run --project=Parallel
           test/unit/src/Compile/CompileController.test.mjs
           --testNamePattern '^CompileController (compile|stopCompile) '
+
+      - name: Unit tests (signing in ends the session before it)
+        working-directory: services/web
+        run: >
+          yarn vitest run --project=Parallel
+          test/unit/src/Authentication/AuthenticationController.test.mjs
+          --testNamePattern ' finishLogin '
 
       - name: Unit tests (editor waiting room against Redis, storage, source code, retention, logo, chapter compile, report a problem, download for arXiv, handwriting, admin capacity readings, landing page)
         working-directory: services/web
@@ -915,7 +924,7 @@ jobs:
 
       - name: Unit tests (passing changes on to every editor)
         working-directory: services/real-time
-        run: yarn vitest run --config ./vitest.config.unit.cjs test/unit/js/WebsocketLoadBalancer.test.js test/unit/js/PollingTransport.test.js
+        run: yarn vitest run --config ./vitest.config.unit.cjs test/unit/js/WebsocketLoadBalancer.test.js test/unit/js/SessionSockets.test.js test/unit/js/PollingTransport.test.js
 
       - name: Unit tests (history service client)
         working-directory: services/project-history

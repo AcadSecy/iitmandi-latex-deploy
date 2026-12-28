@@ -109,7 +109,7 @@ export async function run(
 
 const variable = name => `CHECK_${name.toUpperCase()}`
 
-async function signIn(browser, name) {
+export async function signIn(browser, name) {
   const context = await browser.newContext({
     viewport: { width: 1700, height: 950 },
   })
