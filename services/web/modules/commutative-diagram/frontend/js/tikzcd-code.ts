@@ -217,11 +217,13 @@ export function tikzcdCode(diagram: Diagram, inMath = false) {
     )
     // empty cells at the end of a row are left out
     while (cells.length > 0 && cells[cells.length - 1] === '') cells.pop()
-    return cells.join(' & ')
+    return cells.join(' \\& ')
   })
   while (rows.length > 0 && rows[rows.length - 1] === '') rows.pop()
   const environment = [
-    '\\begin{tikzcd}',
+    // with a plain & the diagram stops the compile in a slide (beamer) and in
+    // an accessible PDF, which both read it as the argument of a command
+    '\\begin{tikzcd}[ampersand replacement=\\&]',
     ...rows.map(
       (row, i) =>
         INDENT +

@@ -74,10 +74,12 @@ export default function MobileToolbarActions({
   mobile,
   children,
   commands,
+  onCommand,
   projectActions = false,
 }: PropsWithChildren<{
   mobile: boolean
   commands?: ReactNode
+  onCommand?: () => void
   projectActions?: boolean
 }>) {
   const { t } = useTranslation()
@@ -86,12 +88,16 @@ export default function MobileToolbarActions({
 
   // The menu stays open for a tap in the project name and its own menu below,
   // but a command is done once it is chosen, and the menu covers the text.
-  const closeAfterCommand = useCallback((event: MouseEvent) => {
-    const item = (event.target as Element).closest('.dropdown-item')
-    if (item && item.getAttribute('aria-disabled') !== 'true') {
-      setOpen(false)
-    }
-  }, [])
+  const closeAfterCommand = useCallback(
+    (event: MouseEvent) => {
+      const item = (event.target as Element).closest('.dropdown-item')
+      if (item && item.getAttribute('aria-disabled') !== 'true') {
+        setOpen(false)
+        onCommand?.()
+      }
+    },
+    [onCommand]
+  )
 
   if (!mobile) return <>{children}</>
   return (

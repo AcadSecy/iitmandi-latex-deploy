@@ -127,9 +127,12 @@ function CommandSectionContent({
 const CommandDropdownChild = ({
   item,
   inlineGroups = false,
+  groupTitle,
 }: {
   item: Entry<TaggedCommand>
   inlineGroups?: boolean
+  /** The name of the group, for a list that has no submenus */
+  groupTitle?: string
 }) => {
   const onClickHandler = useCallback(() => {
     if (isTaggedCommand(item)) {
@@ -138,11 +141,12 @@ const CommandDropdownChild = ({
   }, [item])
 
   if (isTaggedCommand(item)) {
+    const title = item.menuLabel ?? item.label
     return (
       <MenuBarOption
         eventKey={item.id}
         key={item.id}
-        title={item.menuLabel ?? item.label}
+        title={groupTitle ? `${groupTitle}: ${title}` : title}
         // eslint-disable-next-line react/jsx-handler-names
         onClick={onClickHandler}
         href={item.href}
@@ -158,7 +162,12 @@ const CommandDropdownChild = ({
       <>
         <OLDropdownDivider />
         {item.children.map(child => (
-          <CommandDropdownChild key={child.id} item={child} inlineGroups />
+          <CommandDropdownChild
+            key={child.id}
+            item={child}
+            inlineGroups
+            groupTitle={item.title}
+          />
         ))}
       </>
     )

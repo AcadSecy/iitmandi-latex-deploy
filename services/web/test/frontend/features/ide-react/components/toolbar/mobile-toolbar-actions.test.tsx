@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { expect } from 'chai'
+import sinon from 'sinon'
 import DropdownListItem from '../../../../../../frontend/js/shared/components/dropdown/dropdown-list-item'
 import { OLDropdownItem } from '../../../../../../frontend/js/shared/components/ol/ol-dropdown-menu'
 import MobileToolbarActions, {
@@ -76,6 +77,33 @@ describe('<MobileToolbarActions /> after a choice', function () {
     // one tap opens it again
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).to.equal('true')
+  })
+
+  it('says that a command was chosen, so that its tab can be shown', function () {
+    const onCommand = sinon.stub()
+    render(
+      <MobileToolbarActions
+        mobile
+        onCommand={onCommand}
+        commands={
+          <>
+            <DropdownListItem>
+              <OLDropdownItem as="button">Table</OLDropdownItem>
+            </DropdownListItem>
+            <DropdownListItem>
+              <OLDropdownItem as="button" disabled>
+                Redo
+              </OLDropdownItem>
+            </DropdownListItem>
+          </>
+        }
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'More options' }))
+    fireEvent.click(screen.getByText('Redo'))
+    expect(onCommand).not.to.have.been.called
+    fireEvent.click(screen.getByText('Table'))
+    expect(onCommand).to.have.been.calledOnce
   })
 
   it('stays open for the project name below the commands', function () {

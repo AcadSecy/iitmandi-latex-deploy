@@ -687,6 +687,13 @@
         > * {
           min-width: 0;
         }
+
+        // On a line of its own: beside the two dates of a comparison it would
+        // be one letter wide
+        .history-react-toolbar-file-info {
+          flex: 1 1 100%;
+          text-align: left;
+        }
       }
 
       .history-version-list-container,

@@ -52,7 +52,13 @@ export const ToolbarMenuBar = ({
 }) => {
   const { t } = useTranslation()
 
-  const { setView, view } = useLayoutContext()
+  const { setView, view, mobilePane, setMobilePane } = useLayoutContext()
+  // On a phone the text may be behind another tab: show what the command did
+  const showCodePane = useCallback(() => {
+    if (mobilePane !== null && mobilePane !== 'code' && view !== 'history') {
+      setMobilePane('code')
+    }
+  }, [mobilePane, setMobilePane, view])
   const { pdfUrl } = useCompileContext()
   // link sharing viewers count from the PDF: see WordCountModalContent
   const wordCountEnabled =
@@ -387,6 +393,7 @@ export const ToolbarMenuBar = ({
         {mobile && (
           <MobileToolbarActions
             mobile
+            onCommand={showCodePane}
             commands={[
               ...editMenuStructure,
               ...insertMenuStructure,

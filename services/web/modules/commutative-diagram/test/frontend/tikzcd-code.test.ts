@@ -79,6 +79,9 @@ describe('commutative diagram: math', function () {
   })
 })
 
+// & as \& works in a slide and in an accessible PDF too
+const BEGIN = '\\begin{tikzcd}[ampersand replacement=\\&]'
+
 describe('commutative diagram: tikzcd code', function () {
   it('keeps TikZ from reading an object as options', function () {
     const cells = [
@@ -87,9 +90,9 @@ describe('commutative diagram: tikzcd code', function () {
     ]
     expect(tikzcdCode({ cells, arrows: [] }, true)).to.equal(
       [
-        '\\begin{tikzcd}',
-        '    {[X,Y]} & A[1] \\\\',
-        '    {|G|} & {[Y,Z]}',
+        BEGIN,
+        '    {[X,Y]} \\& A[1] \\\\',
+        '    {|G|} \\& {[Y,Z]}',
         '\\end{tikzcd}',
       ].join('\n')
     )
@@ -107,8 +110,8 @@ describe('commutative diagram: tikzcd code', function () {
     ).to.equal(
       [
         '\\[',
-        '\\begin{tikzcd}',
-        '    A \\arrow[r, "f"] & B',
+        BEGIN,
+        '    A \\arrow[r, "f"] \\& B',
         '\\end{tikzcd}',
         '\\]',
       ].join('\n')
@@ -134,9 +137,9 @@ describe('commutative diagram: tikzcd code', function () {
     )
     expect(code).to.equal(
       [
-        '\\begin{tikzcd}',
-        '    A \\arrow[r, "\\phi"] \\arrow[d, "\\psi"\'] \\arrow[rd, dashed] & B \\arrow[d, "\\eta"] \\\\',
-        '    C \\arrow[r, "\\xi"\'] & D',
+        BEGIN,
+        '    A \\arrow[r, "\\phi"] \\arrow[d, "\\psi"\'] \\arrow[rd, dashed] \\& B \\arrow[d, "\\eta"] \\\\',
+        '    C \\arrow[r, "\\xi"\'] \\& D',
         '\\end{tikzcd}',
       ].join('\n')
     )
@@ -186,8 +189,8 @@ describe('commutative diagram: tikzcd code', function () {
       arrows: [arrow([2, 0], [0, 1], 'f')],
     })!
     expect(code.split('\n').slice(1, -1)).to.deep.equal([
-      '\\begin{tikzcd}',
-      '     & A \\\\',
+      BEGIN,
+      '     \\& A \\\\',
       '    \\\\',
       '    B \\arrow[ruu, "f"]',
       '\\end{tikzcd}',

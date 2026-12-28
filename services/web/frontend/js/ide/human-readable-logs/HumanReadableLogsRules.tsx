@@ -234,6 +234,89 @@ const rules: Rule[] = [
       /Error: Found `\\end\{([^\}]+)\}' without corresponding \\begin.*/,
     newMessage: 'Error: found \\end{$1} without a corresponding \\begin{$1}',
   },
+  {
+    ruleId: 'hint_picture_can_not_be_read',
+    regexToMatch:
+      /^(?:pdfTeX error: \S+|error:)\s*\(file (.+?)\)(?::\s*(?:libpng|xpdf|writepng|reading)\b|\s*\((?:pdf inclusion|pdf backend|readpng|readjpg|writepng)\)).*$/,
+    newMessage: 'The picture $1 cannot be read',
+  },
+  {
+    ruleId: 'hint_picture_can_not_be_read',
+    regexToMatch: /^Unable to load picture or PDF file '(.+?)'\.?$/,
+    newMessage: 'The picture $1 cannot be read',
+  },
+  {
+    ruleId: 'hint_picture_can_not_be_read',
+    regexToMatch: /^error:\s*\(writepng\): .+$/,
+    newMessage: 'A picture cannot be read',
+  },
+  {
+    ruleId: 'hint_lonely_item',
+    regexToMatch: /^LaTeX Error: Lonely \\item--perhaps a missing list/,
+  },
+  {
+    ruleId: 'hint_hash_in_text',
+    regexToMatch: /^You can't use `macro parameter character #' in/,
+  },
+  {
+    ruleId: 'hint_only_in_math_mode',
+    regexToMatch:
+      /^(?:Package amsmath|LaTeX) Error: \\\S+ allowed only in math/,
+  },
+  {
+    ruleId: 'hint_verb_in_argument',
+    regexToMatch: /^LaTeX Error: \\verb illegal in argument/,
+  },
+  {
+    ruleId: 'hint_tikz_semicolon',
+    regexToMatch:
+      /^Package tikz Error: (?:Giving up on this path|Cannot parse)/,
+  },
+  {
+    ruleId: 'hint_tikz_unknown_shape',
+    regexToMatch: /^Package (?:tikz|pgf) Error: Unknown shape/,
+  },
+  {
+    ruleId: 'hint_command_to_change_is_undefined',
+    regexToMatch: /^LaTeX Error: Command \\?\S+ undefined/,
+  },
+  {
+    ruleId: 'hint_undefined_color',
+    regexToMatch: /^(?:Package x?color|LaTeX) Error: Undefined colou?r/,
+  },
+  {
+    ruleId: 'hint_font_not_found',
+    regexToMatch: /^Package fontspec Error: The font "[^"]+" cannot be found/,
+  },
+  {
+    ruleId: 'hint_not_in_outer_par_mode',
+    regexToMatch: /^LaTeX Error: Not in outer par mode/,
+  },
+  {
+    ruleId: 'hint_lists_too_deeply_nested',
+    regexToMatch: /^LaTeX Error: Too deeply nested/,
+  },
+  {
+    ruleId: 'hint_picture_has_no_size',
+    regexToMatch:
+      /^(?:LaTeX|Package graphicx?) Error: Cannot determine size of graphic in/,
+  },
+  {
+    ruleId: 'hint_font_shape_replaced',
+    regexToMatch: /^Font shape `.+' undefined/,
+  },
+  {
+    ruleId: 'hint_font_shape_replaced',
+    regexToMatch: /^Some font shapes were not available/,
+  },
+  {
+    ruleId: 'hint_font_size_replaced',
+    regexToMatch: /^Size substitutions with differences/,
+  },
+  {
+    ruleId: 'hint_not_allowed_in_bookmark',
+    regexToMatch: /^Package hyperref Warning: Token not allowed in a PDF/,
+  },
 ]
 
 const errors: Rule[] = [
