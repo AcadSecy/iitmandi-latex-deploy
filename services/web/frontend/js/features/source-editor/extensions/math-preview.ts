@@ -8,6 +8,7 @@ import {
   TransactionSpec,
 } from '@codemirror/state'
 import { loadMathJax } from '../../mathjax/load-mathjax'
+import { writeOutUnits } from '../../mathjax/siunitx'
 import { descendantsOfNodeWithType } from '../utils/tree-query'
 import {
   MathContainer,
@@ -123,15 +124,18 @@ const renderMath = async (
   MathJax.texReset([0]) // equation numbering is disabled, but this is still needed
 
   try {
-    await MathJax.tex2svgPromise(definitions)
+    await MathJax.tex2svgPromise(writeOutUnits(definitions, definitions))
   } catch {
     // ignore errors thrown during parsing command definitions
   }
 
-  const math = await MathJax.tex2svgPromise(content, {
-    ...MathJax.getMetricsFor(element, displayMode),
-    display: displayMode,
-  })
+  const math = await MathJax.tex2svgPromise(
+    writeOutUnits(content, definitions),
+    {
+      ...MathJax.getMetricsFor(element, displayMode),
+      display: displayMode,
+    }
+  )
   element.textContent = ''
   element.append(math)
 }

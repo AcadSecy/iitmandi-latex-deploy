@@ -4,6 +4,31 @@ let mathJaxPromise: Promise<typeof window.MathJax>
 
 const TAGS_NONE_REMOVED = 'none-removed'
 
+const PHYSICS_COMMANDS = [
+  'abs',
+  'acomm',
+  'comm',
+  'curl',
+  'dd',
+  'dv',
+  'dyad',
+  'eval',
+  'ev',
+  'expval',
+  'fdv',
+  'grad',
+  'laplacian',
+  'matrixel',
+  'mel',
+  'norm',
+  'order',
+  'pdv',
+  'qty',
+  'va',
+  'vb',
+  'vu',
+]
+
 export const loadMathJax = async (options?: {
   enableMenu?: boolean
   numbering?: 'none-removed' | 'none' | 'ams'
@@ -39,6 +64,11 @@ export const loadMathJax = async (options?: {
             // Implements support for the \bm command from the bm package. It bolds the argument in math mode.
             // https://github.com/mathjax/MathJax/issues/1219#issuecomment-341059843
             bm: ['\\boldsymbol{#1}', 1],
+          },
+          // The physics extension is not loaded by itself, as it changes how some
+          // other commands look. These commands are red without it.
+          autoload: {
+            physics: PHYSICS_COMMANDS,
           },
           inlineMath,
           displayMath: [
