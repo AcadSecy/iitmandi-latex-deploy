@@ -17,6 +17,8 @@ describe('table cell input', function () {
       String.raw`$x_1$ \unit{kg} \ref{fig_a} x\_1`,
     ],
     ['plain_x_1', 'plain_x_1'],
+    ['Team #1', String.raw`Team \#1`],
+    [String.raw`Team \#1`, String.raw`Team \#1`],
     ['हिंदी & 50%', String.raw`हिंदी \& 50\%`],
   ]) {
     it(`filters ${JSON.stringify(input)} without rewriting LaTeX commands or underscores`, function () {

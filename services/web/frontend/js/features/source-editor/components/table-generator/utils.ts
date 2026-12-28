@@ -30,8 +30,9 @@ const MAX_REPEAT_EXPANSIONS = 1000
 const MAX_EXPANDED_SPEC_LENGTH = 10_000
 
 // A cell accepts LaTeX, including macros and math. Escape only the characters
-// that would create another cell or comment out the row. Keep the existing
-// policy of removing pasted row separators, before escaping their neighbours.
+// that would create another cell, comment out the row or, for "#", stop the
+// compile in any table. Keep the existing policy of removing pasted row
+// separators, before escaping their neighbours.
 // Offsets map DOM selection positions through the inserted/removed characters.
 export function filterTableCellInput(input: string) {
   let content = ''
@@ -42,14 +43,14 @@ export function filterTableCellInput(input: string) {
     if (char === '\\' && next === '\\') {
       offsets.push(content.length, content.length)
       i++
-    } else if (char === '\\' && (next === '&' || next === '%')) {
+    } else if (char === '\\' && next && '&%#'.includes(next)) {
       content += char
       offsets.push(content.length)
       content += next
       offsets.push(content.length)
       i++
     } else {
-      content += char === '&' || char === '%' ? `\\${char}` : char
+      content += '&%#'.includes(char) ? `\\${char}` : char
       offsets.push(content.length)
     }
   }
