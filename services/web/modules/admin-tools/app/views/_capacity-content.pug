@@ -65,8 +65,10 @@ mixin row(label, value)
 		th(scope='row')= label
 		td= value
 
-.page-header
-	h1 Capacity and usage
+
+.admin-page-header.d-flex.justify-content-between.align-items-center
+	h1= translate('capacity_and_usage')
+	a.btn.btn-secondary(href='/admin')= translate('manage_site')
 p Read-only operational readings. Configured limits are not load-tested capacity.
 form.row.align-items-end.g-3.mb-4(method='get' action='/admin/capacity')
 	.col-sm-auto
@@ -76,8 +78,6 @@ form.row.align-items-end.g-3.mb-4(method='get' action='/admin/capacity')
 				option(value=minutes selected=windowMinutes === minutes) #{minutes}-minute history
 	.col-sm-auto
 		button.btn.btn-primary(type='submit') Refresh readings
-	.col-sm-auto
-		a.btn.btn-secondary(href='/admin') Admin panel
 p.small(data-capacity-stale-after-seconds=snapshot.staleAfterSeconds) Snapshot requested #{time(snapshot.sampledAt)}. Readings are cached for #{snapshot.cacheSeconds} seconds; request collection took #{snapshot.collectionMs.toFixed(2)} ms. A reading is stale when it is older than #{snapshot.staleAfterSeconds} seconds or its latest refresh failed or took longer than #{snapshot.timeoutSeconds} seconds; stale figures are the last successful reading.
 if notCurrent.length
 	+notification({ type: notCurrent.some(name => snapshot[name].state === 'unavailable') ? 'error' : 'warning', title: notCurrent.length + ' of 3 readings not current' })
@@ -91,8 +91,8 @@ if notCurrent.length
 div(hidden data-capacity-expired)
 	+notification({ type: 'warning', title: 'Readings not refreshed' })
 		p.mb-0 Readings on this page are now more than #{snapshot.staleAfterSeconds} seconds old and are marked stale. Select Refresh readings for current values.
-.row
-	section.col-lg-6.mb-4(aria-labelledby='capacity-editors')
+.row.admin-capacity-cards
+	section.col-lg-6.mb-4.admin-panel-section(aria-labelledby='capacity-editors')
 		h2.h3#capacity-editors Editor places
 		+status('editors')
 		if snapshot.editors.data
@@ -100,7 +100,7 @@ div(hidden data-capacity-expired)
 			if !editors.enabled
 				p The editor place limit is disabled. Occupancy is not measured by this source.
 			.table-responsive
-				table.table
+				table.table.admin-table
 					caption.visually-hidden Editor occupancy and configured limits#{snapshot.editors.state === 'stale' ? ', last successful reading (stale)' : ''}
 					thead
 						tr
@@ -113,7 +113,7 @@ div(hidden data-capacity-expired)
 						+row('Configured base limit', editors.enabled ? number(editors.baseLimit) : 'Disabled')
 						+row('Configured elastic maximum', editors.enabled ? number(editors.maxLimit) : 'Disabled')
 		p.small Held places follow recent renewal, rather than a count of browser tabs. Admin and anonymous share-link sessions are exempt and are not included.
-	section.col-lg-6.mb-4(aria-labelledby='capacity-compiles')
+	section.col-lg-6.mb-4.admin-panel-section(aria-labelledby='capacity-compiles')
 		h2.h3#capacity-compiles Compile queue
 		+status('compiles')
 		if snapshot.compiles.data
@@ -121,7 +121,7 @@ div(hidden data-capacity-expired)
 			if !compiles.enabled
 				p Queue limits are disabled. Active compiles are not measured by this source.
 			.table-responsive
-				table.table
+				table.table.admin-table
 					caption.visually-hidden Compile occupancy and configured slots#{snapshot.compiles.state === 'stale' ? ', last successful reading (stale)' : ''}
 					thead
 						tr
@@ -133,13 +133,13 @@ div(hidden data-capacity-expired)
 						+row('Paused between turns', number(compiles.paused))
 						+row('Configured parallel slots', compiles.enabled ? number(compiles.slots) : 'Disabled')
 		p.small Paused requests are shown separately from requests that have not started. Counts cover this web instance.
-section.mb-4(aria-labelledby='capacity-storage')
+section.mb-4.admin-panel-section(aria-labelledby='capacity-storage')
 	h2.h3#capacity-storage Storage and headroom
 	+status('storage')
 	if snapshot.storage.data
 		- const storage = snapshot.storage.data
 		.table-responsive
-			table.table
+			table.table.admin-table
 				caption.visually-hidden Project storage filesystem and configured per-account quotas#{snapshot.storage.state === 'stale' ? ', last successful reading (stale)' : ''}
 				thead
 					tr
@@ -154,12 +154,12 @@ section.mb-4(aria-labelledby='capacity-storage')
 					+row('Configured base quota per account', storage.quotaBaseMB > 0 ? number(storage.quotaBaseMB) + ' MiB' : 'Not enforced')
 					+row('Configured flexible maximum per account', storage.quotaBaseMB > 0 ? number(storage.quotaMaxMB) + ' MiB' : 'Not enforced')
 	p.small Filesystem usage includes other data on the same mount. It is different from logical account quota usage. Separate database or history volumes are not included; no project names or individual account usage are shown.
-section.mb-4(aria-labelledby='capacity-trends')
+section.mb-4.admin-panel-section(aria-labelledby='capacity-trends')
 	h2.h3#capacity-trends Compile outcomes
 	p Window: #{time(snapshot.trends.start)} to #{time(snapshot.trends.end)}. Recording began #{time(snapshot.trends.recordedSince)} for this process; restarts reset these counters.
 	p.small Counts cover completed requests admitted to a compile slot, in minute buckets. Queue-wait rejections and requests rejected before admission are excluded.
 	.table-responsive
-		table.table
+		table.table.admin-table
 			caption.visually-hidden Completed compile outcomes in the selected window
 			thead
 				tr
@@ -173,7 +173,7 @@ section.mb-4(aria-labelledby='capacity-trends')
 	details
 		summary Minute-by-minute counts
 		.table-responsive(tabindex='0' role='region' aria-label='Scrollable minute-by-minute compile outcomes')
-			table.table
+			table.table.admin-table
 				caption.visually-hidden Compile outcomes by minute
 				thead
 					tr

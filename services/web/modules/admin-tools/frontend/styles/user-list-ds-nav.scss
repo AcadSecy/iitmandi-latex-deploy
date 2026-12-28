@@ -61,13 +61,6 @@ body {
       display: none !important;
     }
 
-    @include media-breakpoint-up(lg) {
-      .nav-item-account,
-      .nav-item-help {
-        display: none;
-      }
-    }
-
     @include media-breakpoint-down(lg) {
       --navbar-hamburger-submenu-item-hover-color: var(--content-primary);
       --navbar-hamburger-submenu-item-hover-bg: var(--bg-light-secondary);
@@ -446,6 +439,17 @@ body {
   .add-affiliation {
     color: var(--ds-nav-color);
   }
+}
+
+.admin-shell .admin-shell-nav {
+  padding: var(--spacing-04);
+  border-bottom: 1px solid var(--border-divider-themed);
+}
+
+.admin-shell .admin-mobile-nav {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
 }
 
 .theme-toggle {

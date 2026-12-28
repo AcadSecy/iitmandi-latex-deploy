@@ -1,17 +1,26 @@
 extends ../../../../app/views/layout-marketing
+include _admin-shell
+include _admin-theme-script
+
+block vars
+	- const suppressNavbar = true
+	- const suppressFooter = true
+
+block prepend body
+	+admin-theme-script()
 
 block content
-	main#main-content.content.content-alt
-		.container
-			.page-header
-				h1 Active projects
+	+admin-shell('active-projects')
+		.container-fluid
+			.admin-page-header.d-flex.justify-content-between.align-items-center
+				h1= translate('active_projects')
+				.d-flex.flex-wrap.gap-3
+					a.btn.btn-primary(href='/admin/active-projects') Refresh list
+					a.btn.btn-secondary(href='/admin')= translate('manage_site')
 			p Projects open in the editor when this page was loaded.
-			.d-flex.flex-wrap.gap-3.mb-4
-				a.btn.btn-primary(href='/admin/active-projects') Refresh list
-				a.btn.btn-secondary(href='/admin') Admin panel
 			if projects.length
-				.table-responsive
-					table.table
+				.table-responsive.table-container.table-container-bordered
+					table.table.admin-table(data-stacked)
 						caption.visually-hidden Projects open in the editor
 						thead
 							tr
@@ -23,10 +32,10 @@ block content
 								//- One entry per person: a second tab is a second connection
 								- const people = project.activeUsers.filter((user, i, all) => all.findIndex(other => other.email === user.email && other.name === user.name) === i)
 								tr
-									th.text-break(scope='row')
+									th.text-break(scope='row' data-label='Project')
 										= project.name
 										.small.fw-normal ID #{project.id}
-									td.text-break
+									td.text-break(data-label='People')
 										ul.list-unstyled.mb-0
 											each user in people
 												li
@@ -36,6 +45,6 @@ block content
 														a(href='mailto:' + user.email)= user.email
 													else
 														= user.name
-									td= project.connectionCount
+									td(data-label='Connections')= project.connectionCount
 			else
 				p No projects are open in the editor.

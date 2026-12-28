@@ -1,4 +1,5 @@
 import { memo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import EmailCell from './cells/email-cell'
 import LastActiveCell from './cells/last-active-cell'
 import SignUpDateCell from './cells/sign-up-date-cell'
@@ -16,6 +17,7 @@ type UserListTableRowProps = {
   filter: string
 }
 function UserListTableRow({ user, selected, filter }: UserListTableRowProps) {
+  const { t } = useTranslation()
   const fullName = getUserName(user)
   const rowClassName = `${selected ? 'table-active' : ''} ${user.isAdmin ? 'dash-row-admin' : ''}`.trim()
   const { showProjects } = useUsersPageContext()
@@ -43,9 +45,11 @@ function UserListTableRow({ user, selected, filter }: UserListTableRowProps) {
         >
           {fullName}
         </span>
+        {user.isAdmin && <span className="admin-role-badge">{t('admin_titlecase')}</span>}
       </td>
       <td className="dash-cell-email-date pb-0 d-md-none">
-        <span> <EmailCell user={user} /> — <LastActiveCell user={user} /></span>
+        <span className="admin-mobile-email"><EmailCell user={user} /></span>
+        <span className="admin-mobile-last-active"><LastActiveCell user={user} /></span>
       </td>
       <td className="dash-cell-email d-none d-md-table-cell">
         <EmailCell user={user} />

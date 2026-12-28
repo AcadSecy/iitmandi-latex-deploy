@@ -1,12 +1,4 @@
 .red-nav-bar-for-admins {
-  .navbar-default {
-    background: linear-gradient(
-      to right,
-      var(--navbar-bg) 10rem,
-      var(--red-50) 40rem
-    );
-  }
-
   .ide-redesign-toolbar {
     --redesign-toolbar-background: var(--red-50);
   }
@@ -177,13 +169,27 @@
     }
 
     .badge-yes {
-      background-color: #28a745;
+      background-color: var(--positive-50);
       color: white;
     }
 
     .badge-no {
-      background-color: #8b4513;
-      color: white;
+      background-color: var(--bg-light-tertiary);
+      color: var(--content-primary);
+    }
+  }
+}
+
+@include theme('default') {
+  .privileges-matrix-table {
+    .badge-yes {
+      background-color: var(--positive-60);
+      color: var(--white);
+    }
+
+    .badge-no {
+      background-color: var(--bg-dark-tertiary);
+      color: var(--content-primary-dark);
     }
   }
 }

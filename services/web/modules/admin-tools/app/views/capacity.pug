@@ -1,8 +1,17 @@
 extends ../../../../app/views/layout-marketing
+include _admin-shell
+include _admin-theme-script
+
+block vars
+	- const suppressNavbar = true
+	- const suppressFooter = true
+
+block prepend body
+	+admin-theme-script()
 
 block content
-	main#main-content.content.content-alt
-		.container
+	+admin-shell('capacity')
+		.container-fluid
 			include _capacity-content
 
 block append foot-scripts

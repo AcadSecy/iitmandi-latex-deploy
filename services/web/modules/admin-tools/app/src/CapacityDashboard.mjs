@@ -191,6 +191,7 @@ export function createCapacityHandlers({
   isAdmin,
   getSnapshot,
   viewPath,
+  getInitialTheme = async () => 'system',
 }) {
   async function read(req, res, page) {
     res.set('Cache-Control', 'private, no-store')
@@ -207,6 +208,7 @@ export function createCapacityHandlers({
           title: 'capacity_and_usage',
           snapshot,
           windowMinutes: Number(requested),
+          initialTheme: await getInitialTheme(req, res),
         })
       : res.json(snapshot)
   }

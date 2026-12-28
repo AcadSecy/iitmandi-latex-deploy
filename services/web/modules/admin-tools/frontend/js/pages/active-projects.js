@@ -17,7 +17,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // show loading only if tab is visible
     if (tabPane.classList.contains('active')) {
-      container.innerHTML = '<p class="text-muted">Loading...</p>'
+      container.innerHTML = '<p class="text-muted" role="status">Loading...</p>'
     }
 
     fetch('/admin/active-projects')
@@ -32,7 +32,7 @@ document.addEventListener('DOMContentLoaded', () => {
       })
       .catch(() => {
         container.innerHTML =
-          '<p class="text-danger">Failed to load active projects</p>'
+          '<p class="admin-panel-section text-danger" role="alert">Failed to load active projects</p>'
       })
       .finally(() => {
         isLoading = false
@@ -54,16 +54,12 @@ document.addEventListener('DOMContentLoaded', () => {
 function renderTable(data) {
   if (!Array.isArray(data) || data.length === 0) {
     return `
-      <div class="alert alert-success">
-        <span style="color: green;">✔</span>
-        <strong> Great news!</strong>
-        No projects are currently being edited.
-      </div>
+      <p class="admin-panel-section">No projects are currently being edited.</p>
     `
   }
 
   const rows = data
-    .map((project, projectIndex) => {
+    .map(project => {
       const users = project.activeUsers || []
 
       const mailto = users
@@ -75,63 +71,42 @@ function renderTable(data) {
         ? `<a href="mailto:${escape(mailto)}" style="text-decoration:none;">${escape(project.name)}</a>`
         : escape(project.name)
 
-      const stripedStyle =
-        projectIndex % 2 === 1
-          ? 'background-color: var(--bs-table-striped-bg);'
-          : ''
-
       const usersHtml = users.length
         ? users
             .map(
               user => `
-          <div>
+          <li>
             ${
               user.email
                 ? `<a href="mailto:${escape(user.email)}" style="text-decoration:none;">${escape(user.name)}</a>`
                 : escape(user.name)
             }
-          </div>
+          </li>
         `
             )
             .join('')
-        : '<em>None detected</em>'
+        : '<li><em>None detected</em></li>'
 
       return `
-      <div style="
-        display:grid;
-        grid-template-columns:70% 30%;
-        column-gap:1rem;
-        ${stripedStyle}
-        padding:0.5rem 0;
-      ">
-        <div style="background:inherit;">
+      <tr>
+        <th scope="row" class="text-break" data-label="Project">
           ${projectName}
-        </div>
-        <div style="background:inherit;">
-          ${usersHtml}
-        </div>
-      </div>
+        </th>
+        <td data-label="People"><ul class="list-unstyled mb-0">${usersHtml}</ul></td>
+        <td data-label="Connections">${escape(String(project.connectionCount))}</td>
+      </tr>
     `
     })
     .join('')
 
   return `
-    <p class="small">
-      <strong>${data.length}</strong> project(s) currently being edited
-    </p>
-
-    <div style="
-      display:grid;
-      grid-template-columns:70% 30%;
-      column-gap:1rem;
-      font-weight:bold;
-      padding-bottom:0.5rem;
-      border-bottom:1px solid var(--bs-border-color);
-    ">
-      <div>Project Name</div>
-      <div>Active User</div>
+    <p class="small">${data.length} project(s) currently being edited</p>
+    <div class="table-responsive table-container table-container-bordered">
+      <table class="table admin-table" data-stacked>
+        <caption class="visually-hidden">Projects open in the editor</caption>
+        <thead><tr><th scope="col">Project</th><th scope="col">People</th><th scope="col">Connections</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
     </div>
-
-    ${rows}
   `
 }

@@ -20,42 +20,36 @@ export default function ProjectListSummary() {
   const { t } = useTranslation()
 
   return (
-    <div className="text-center">
-        <span aria-live="polite">
-          {t('showing_x_out_of_n_projects', {
-            x: visibleProjects.length,
-            n: visibleProjects.length + hiddenProjectsCount,
-          })}
-        </span>
-
-        <span className="mx-2">·</span>
-
-        <span className="d-inline-flex gap-1">
-          <OLDropdown>
-
-            <OLDropdownToggle
-              as="button"
-              type="button"
-              className="entries-per-page-toggle"
-            >
-              {projectsPerPage}
-            </OLDropdownToggle>
-
-            <OLDropdownMenu>
-              {OPTIONS.map((value) => (
-                <OLDropdownItem
-                  key={value}
-                  active={value === projectsPerPage}
-                  onClick={() => setProjectsPerPage(value)}
-                >
-                  {value}
-                </OLDropdownItem>
-              ))}
-            </OLDropdownMenu>
-
-          </OLDropdown>
-          <span>{t('per_page')}</span>
-        </span>
+    <div className="admin-summary d-flex flex-wrap align-items-center justify-content-center gap-3">
+      <span aria-live="polite">
+        {t('showing_x_out_of_n_projects', {
+          x: visibleProjects.length,
+          n: visibleProjects.length + hiddenProjectsCount,
+        })}
+      </span>
+      <span className="d-inline-flex align-items-center gap-1">
+        <OLDropdown>
+          <OLDropdownToggle
+            as="button"
+            type="button"
+            className="entries-per-page-toggle"
+          >
+            {projectsPerPage}
+          </OLDropdownToggle>
+          <OLDropdownMenu>
+            {OPTIONS.map(value => (
+              <OLDropdownItem
+                key={value}
+                active={value === projectsPerPage}
+                onClick={() => setProjectsPerPage(value)}
+              >
+                {value}
+              </OLDropdownItem>
+            ))}
+          </OLDropdownMenu>
+        </OLDropdown>
+        <span>{t('per_page')}</span>
+      </span>
     </div>
   )
 }

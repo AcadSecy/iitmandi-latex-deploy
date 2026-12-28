@@ -73,6 +73,23 @@ describe('ProjectListController', function () {
         find: () => ({ lean: () => ({ exec: async () => [] }) }),
       },
     })
+    ctx.User = {
+      findById: sinon.stub().resolves({
+        ace: {},
+        signUpDate: new Date('2026-01-01T00:00:00Z'),
+      }),
+    }
+    ctx.UserSettingsHelper = {
+      buildUserSettings: sinon.stub().resolves({ overallTheme: '' }),
+      getInitialTheme: sinon.stub().returns('dark'),
+    }
+    mock('models/User', { User: ctx.User })
+    mock('Features/Authentication/SessionManager', {
+      default: { getLoggedInUserId: () => OWNER_ID },
+    })
+    mock('Features/Project/UserSettingsHelper', {
+      default: ctx.UserSettingsHelper,
+    })
     mock('Features/Project/ProjectDeleter', { default: ctx.ProjectDeleter })
     mock('Features/Errors/HttpErrorHandler', { default: ctx.HttpErrorHandler })
 
@@ -88,6 +105,13 @@ describe('ProjectListController', function () {
       if (ctx.next.called) throw ctx.next.firstCall.args[0]
       return JSON.parse(ctx.res.body).projects
     }
+  })
+
+  it('passes the account theme into the rendered projects page', async function (ctx) {
+    await ctx.Controller.manageProjectsPage(ctx.req, ctx.res, ctx.next)
+    sinon.assert.calledWithExactly(ctx.User.findById, OWNER_ID, 'ace signUpDate')
+    expect(ctx.res.renderedVariables.initialTheme).to.equal('dark')
+    sinon.assert.calledWithExactly(ctx.UserSettingsHelper.getInitialTheme, '')
   })
 
   it('trims search spaces and skips projects without a name', async function (ctx) {

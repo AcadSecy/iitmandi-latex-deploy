@@ -27,7 +27,7 @@ function SearchForm({
   ...props
 }: SearchFormProps) {
   const { t } = useTranslation()
-  const placeholder = t('search')+'…'
+  const placeholder = t('search_users') + '…'
 
   const [localValue, setLocalValue] = useState(inputValue)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
