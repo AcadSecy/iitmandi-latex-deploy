@@ -83,6 +83,17 @@ export type BibLogEntry = {
   message: string
   line: string
   raw: string
+  ruleId?: string
+}
+
+// Which advice (HumanReadableLogsExtraHints.tsx) belongs to a BibTeX warning
+function warningRuleId(message: string): string | undefined {
+  if (/^(?:empty|no|to sort, need|there's no) .+ in \S+$/.test(message)) {
+    return 'hint_bib_field_missing'
+  }
+  if (/^entry type for .+ isn't style-file defined$/.test(message)) {
+    return 'hint_bib_type_unknown'
+  }
 }
 
 export default class BibLogParser {
@@ -113,6 +124,7 @@ export default class BibLogParser {
             message,
             line: lineNumber,
             raw: fullMatch,
+            ruleId: warningRuleId(message),
           }
         },
       ],
@@ -126,6 +138,7 @@ export default class BibLogParser {
             message,
             line: '',
             raw: fullMatch,
+            ruleId: warningRuleId(message),
           }
         },
       ],

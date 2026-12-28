@@ -580,4 +580,60 @@ describe('Student log parsing and hints', function () {
     expect(blg(['\\bibstyle command']).errors).to.have.length(1)
     expect(blg(['\\citation commands']).warnings).to.have.length(1)
   })
+  it('gives advice for frequent warnings, and for a picture that this compiler cannot read', function () {
+    const cases: [string, string][] = [
+      [
+        '! LaTeX Error: Cannot determine size of graphic in frog.jpg (no BoundingBox).',
+        'pdfLaTeX',
+      ],
+      [
+        "LaTeX Font Warning: Font shape `OT1/cmr/bx/sc' undefined\n(Font)              using `OT1/cmr/bx/n' instead on input line 5.",
+        'closest one was used',
+      ],
+      [
+        'LaTeX Font Warning: Some font shapes were not available, defaults substituted.',
+        'closest one was used',
+      ],
+      [
+        'LaTeX Font Warning: Size substitutions with differences\n(Font)              up to 2.0pt have occurred.',
+        'lmodern',
+      ],
+      [
+        "Package hyperref Warning: Token not allowed in a PDF string (Unicode):\n(hyperref)                removing `math shift' on input line 8.",
+        'texorpdfstring',
+      ],
+    ]
+    for (const [message, advice] of cases) {
+      const { errors, warnings } = HumanReadableLogs.parse(
+        [PDFTEX_HEADER, message, '', 'l.8 x', ''].join('\n'),
+        { ignoreDuplicates: true }
+      )
+      expect(
+        renderHint([...errors, ...warnings][0].ruleId),
+        message
+      ).to.include(advice)
+    }
+  })
+
+  it('gives advice for frequent BibTeX warnings', function () {
+    const { warnings } = new BibLogParser(
+      [
+        'This is BibTeX, Version 0.99d (TeX Live 2026)',
+        'The top-level auxiliary file: output.aux',
+        'Warning--empty year in web1',
+        'Warning--to sort, need author or key in web1',
+        'Warning--entry type for "o1" isn\'t style-file defined',
+        '--line 9 of file refs.bib',
+        'Warning--I didn\'t find a database entry for "x"',
+        '',
+      ].join('\n'),
+      {}
+    ).parse()
+    const advice = (text: string) =>
+      renderHint(warnings.find(w => w.message.includes(text))?.ruleId)
+    expect(advice('empty year')).to.include('no such field')
+    expect(advice('to sort')).to.include('no such field')
+    expect(advice('entry type')).to.include('@misc')
+    expect(advice('database entry')).to.equal('')
+  })
 })

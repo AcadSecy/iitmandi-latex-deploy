@@ -31,6 +31,11 @@ export default function PdfLogEntryContent({
 }) {
   const { t } = useTranslation()
 
+  // An entry that opens to an empty box looks broken: show the message as the
+  // log has it, whole, since the title above can be cut off
+  const content =
+    rawContent || (formattedContent || extraInfoURL ? '' : logEntry?.raw)
+
   return (
     <div className={classNames('log-entry-content', className)}>
       {formattedContent && (
@@ -52,9 +57,9 @@ export default function PdfLogEntryContent({
           )
         )}
 
-      {rawContent && (
+      {content && (
         <PdfLogEntryRawContent
-          rawContent={rawContent}
+          rawContent={content}
           collapsedSize={150}
           alwaysExpanded={alwaysExpandRawContent}
         />

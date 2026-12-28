@@ -438,6 +438,65 @@ const extraHints: { [ruleId: string]: LogHint } = {
       </>
     ),
   },
+  hint_picture_has_no_size: {
+    formattedContent: () => (
+      <>
+        The compiler called LaTeX reads only EPS pictures. For JPG, PNG and PDF
+        pictures, choose pdfLaTeX under Compiler in the settings. If the picture
+        is an EPS file, save it again as a PDF and use that one.
+      </>
+    ),
+  },
+  hint_font_shape_replaced: {
+    formattedContent: () => (
+      <>
+        The font has no such style, for example bold small capitals, so the
+        closest one was used. The PDF is complete. Change the style or the font
+        only if the look matters there.
+      </>
+    ),
+  },
+  hint_font_size_replaced: {
+    formattedContent: () => (
+      <>
+        The font does not come in one of the sizes used, so the closest size was
+        taken. The PDF is complete. With <code>\usepackage{'{lmodern}'}</code>{' '}
+        in the preamble, every size is there.
+      </>
+    ),
+  },
+  hint_not_allowed_in_bookmark: {
+    formattedContent: () => (
+      <>
+        A heading has math or a command in it that the bookmarks of the PDF
+        cannot show. The page itself is right. To choose the text of the
+        bookmark, write{' '}
+        <code>
+          \texorpdfstring{'{$x^2$}'}
+          {'{x squared}'}
+        </code>{' '}
+        in the heading.
+      </>
+    ),
+  },
+  hint_bib_field_missing: {
+    formattedContent: () => (
+      <>
+        This entry of the .bib file has no such field, and the bibliography
+        style asks for it. The entry is printed without it. Add the field to the
+        entry if you know it.
+      </>
+    ),
+  },
+  hint_bib_type_unknown: {
+    formattedContent: () => (
+      <>
+        The bibliography style does not know this kind of entry, so it is
+        printed as a plain one. With BibTeX styles, use <code>@misc</code> for a
+        website.
+      </>
+    ),
+  },
 }
 
 export default extraHints

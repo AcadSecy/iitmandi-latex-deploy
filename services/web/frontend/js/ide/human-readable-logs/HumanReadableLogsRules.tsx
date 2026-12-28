@@ -296,6 +296,27 @@ const rules: Rule[] = [
     ruleId: 'hint_lists_too_deeply_nested',
     regexToMatch: /^LaTeX Error: Too deeply nested/,
   },
+  {
+    ruleId: 'hint_picture_has_no_size',
+    regexToMatch:
+      /^(?:LaTeX|Package graphicx?) Error: Cannot determine size of graphic in/,
+  },
+  {
+    ruleId: 'hint_font_shape_replaced',
+    regexToMatch: /^Font shape `.+' undefined/,
+  },
+  {
+    ruleId: 'hint_font_shape_replaced',
+    regexToMatch: /^Some font shapes were not available/,
+  },
+  {
+    ruleId: 'hint_font_size_replaced',
+    regexToMatch: /^Size substitutions with differences/,
+  },
+  {
+    ruleId: 'hint_not_allowed_in_bookmark',
+    regexToMatch: /^Package hyperref Warning: Token not allowed in a PDF/,
+  },
 ]
 
 const errors: Rule[] = [
