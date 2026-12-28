@@ -604,6 +604,15 @@ the image then stays idle.
 Set `PROFILE_PHOTO_ENABLED=false` in `server.env` to turn off account photos.
 Recreate the `sharelatex` container. Deleting an account still removes its photo.
 
+## Landing page
+
+`LANDING_PAGE_ENABLED=true` in `server.env` shows a page about the platform at
+the site's address to people who are not logged in. People who are logged in
+still go to their projects, and every other address asks for a login as before.
+Set it to `false` and recreate the `sharelatex` container to send visitors
+straight to the login page again. How the page is made:
+`services/web/modules/landing-page/README.md`.
+
 ## Login limits behind the proxy
 
 All traffic through `https://latex.iitmandi.ac.in` currently reaches the app
