@@ -9,6 +9,7 @@ const { MissingSessionError } = Errors
 
 /** Closes an open editor whose session has ended, like a new connection with it. */
 export function turnAway(client) {
+  if (client.sessionEnded) return
   // A polling client stays connected for a moment, to fetch the message
   client.sessionEnded = true
   client.emit('connectionRejected', { message: 'invalid session' })

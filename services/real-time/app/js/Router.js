@@ -731,6 +731,7 @@ export default Router = {
             disconnectAfterMessage(client)
             return
           }
+          if (client.sessionEnded) return
           client.emit('joinProjectResponse', {
             publicId: client.publicId,
             project,

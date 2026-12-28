@@ -589,6 +589,23 @@ describe('UserSessionsManager', function () {
       ctx.rclient.get.callCount.should.equal(ctx.sessionKeys.length - 1)
     })
 
+    it('should skip a session without a user object', async function (ctx) {
+      ctx.rclient.get.onCall(0).resolves('{"passport":{}}')
+      const sessions =
+        await ctx.UserSessionsManager.promises.getAllUserSessions(
+          ctx.user,
+          ctx.exclude
+        )
+      expect(sessions).to.deep.equal([
+        {
+          id: 'hash of three',
+          browser: undefined,
+          ip_address: 'c',
+          session_created: 'd',
+        },
+      ])
+    })
+
     describe('when there are no other sessions', function () {
       beforeEach(function (ctx) {
         ctx.sessionKeys = ['sess:two']
