@@ -10,9 +10,11 @@ function OLFormSwitch(props: OLFormSwitchProps) {
   return (
     <>
       <FormCheck type="switch" ref={inputRef} id={id} {...rest} />
-      <FormLabel htmlFor={id} visuallyHidden>
-        {label}
-      </FormLabel>
+      {label && (
+        <FormLabel htmlFor={id} visuallyHidden>
+          {label}
+        </FormLabel>
+      )}
     </>
   )
 }

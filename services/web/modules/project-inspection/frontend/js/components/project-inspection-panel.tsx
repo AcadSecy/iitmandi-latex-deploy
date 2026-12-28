@@ -1001,10 +1001,14 @@ function ProjectInspectionPanel() {
             <section className="project-inspection-overview">
               <h3>{t('overview')}</h3>
               <p className="project-inspection-totals">
-                {result.overview.fileCount} {t('inspection_files')} ·{' '}
-                {result.overview.figureCount} {t('inspection_figures')} ·{' '}
-                {result.overview.tableCount} {t('inspection_tables')} ·{' '}
-                {result.overview.citationCount} {t('inspection_citations')}
+                {result.overview.fileCount}{' '}
+                {t('inspection_files', { count: result.overview.fileCount })} ·{' '}
+                {result.overview.figureCount}{' '}
+                {t('inspection_figures', { count: result.overview.figureCount })} ·{' '}
+                {result.overview.tableCount}{' '}
+                {t('inspection_tables', { count: result.overview.tableCount })} ·{' '}
+                {result.overview.citationCount}{' '}
+                {t('inspection_citations', { count: result.overview.citationCount })}
               </p>
               <div className="project-inspection-summary-grid">
                 <OLTooltip

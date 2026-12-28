@@ -125,7 +125,7 @@ function FileTreeModalCreateFolder() {
             <OLButton
               variant="primary"
               onClick={handleCreateFolder}
-              disabled={!validName}
+              disabled={!validName || !trimmedName}
             >
               {t('create')}
             </OLButton>
@@ -163,7 +163,7 @@ function InputName({
   }
 
   function handleKeyDown(ev: React.KeyboardEvent<HTMLInputElement>) {
-    if (ev.key === 'Enter' && validName) {
+    if (ev.key === 'Enter' && validName && name.trim()) {
       handleCreateFolder()
     }
   }

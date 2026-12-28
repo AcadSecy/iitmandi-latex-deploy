@@ -215,7 +215,7 @@ function NewProjectButton({
           {buttonText || t('new_project')}
         </OLDropdownToggle>
         <OLDropdownMenu>
-          <NestableDropdownContextProvider id={id}>
+          <NestableDropdownContextProvider id={id} open={menuOpen}>
             <li role="none">
               <OLDropdownItem
                 onClick={e =>

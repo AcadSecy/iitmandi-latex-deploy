@@ -43,7 +43,7 @@ function ArchiveProjectModal({
       <p>
         {t('archiving_projects_wont_affect_collaborators')}{' '}
         <a
-          href="/learn"
+          href="/learn#projects"
           target="_blank"
           rel="noopener noreferrer"
         >

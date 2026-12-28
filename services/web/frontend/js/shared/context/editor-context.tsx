@@ -14,6 +14,7 @@ import { useProjectContext } from './project-context'
 import { useDetachContext } from './detach-context'
 import getMeta from '../../utils/meta'
 import { useUserContext } from './user-context'
+import { getUserFacingMessage } from '@/infrastructure/fetch-json'
 import { saveProjectSettings } from '@/features/ide-settings/utils/api'
 import { useModalsContext } from '@/features/ide-react/context/modals-context'
 import { WritefullAPI } from './types/writefull-instance'
@@ -135,13 +136,14 @@ export const EditorProvider: FC<React.PropsWithChildren> = ({ children }) => {
       if (newName !== oldName) {
         updateProject({ name: newName })
         saveProjectSettings(projectId, { name: newName }).catch(
-          (response: any) => {
+          (error: any) => {
             updateProject({ name: oldName })
-            const { data, status } = response
-
+            // The server says what is wrong with a name, such as a slash in it
+            const reason =
+              error?.response?.status === 400 && getUserFacingMessage(error)
             showGenericMessageModal(
               'Error renaming project',
-              status === 400 ? data : 'Please try again in a moment'
+              reason || 'Please try again in a moment'
             )
           }
         )

@@ -80,7 +80,7 @@ function TagsDropdown() {
     <>
       <OLDropdown align="end" autoClose="outside">
         <OLDropdownToggle
-          id="project-tools-more-dropdown"
+          id="project-tools-tags-dropdown"
           variant="secondary"
           aria-label={t('tags')}
         >
@@ -88,7 +88,7 @@ function TagsDropdown() {
         </OLDropdownToggle>
         <OLDropdownMenu
           flip={false}
-          data-testid="project-tools-more-dropdown-menu"
+          data-testid="project-tools-tags-dropdown-menu"
         >
           <OLDropdownHeader>{t('add_to_tag')}</OLDropdownHeader>
           {sortBy(tags, tag => tag.name?.toLowerCase()).map(tag => (

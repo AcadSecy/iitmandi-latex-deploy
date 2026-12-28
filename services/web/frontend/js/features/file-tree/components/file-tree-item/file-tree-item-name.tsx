@@ -1,4 +1,5 @@
 import { useState, useEffect, RefObject } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useRefWithAutoFocus } from '../../../../shared/hooks/use-ref-with-auto-focus'
 import { useFileTreeActionable } from '../../contexts/file-tree-actionable'
 
@@ -68,6 +69,7 @@ function InputName({
   finishRenaming: (value: string) => void
   cancel: () => void
 }) {
+  const { t } = useTranslation()
   const [value, setValue] = useState(initialValue)
 
   // The react-bootstrap Dropdown re-focuses on the Dropdown.Toggle
@@ -104,6 +106,7 @@ function InputName({
     <span className="rename-input">
       <input
         type="text"
+        aria-label={t('rename')}
         value={value}
         onKeyDown={handleKeyDown}
         onChange={handleChange}

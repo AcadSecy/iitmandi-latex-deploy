@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { expect } from 'chai'
 import fetchMock from 'fetch-mock'
 import NewProjectButton from '../../../../../frontend/js/features/project-list/components/new-project-button'
@@ -66,6 +66,20 @@ describe('<NewProjectButton />', function () {
       // After hovering the trigger, template links should appear
       await screen.findByText('Journal articles')
       screen.getByText('View All')
+    })
+
+    it('opens with the More templates sub-dropdown closed again', async function () {
+      const newProject = screen.getByRole('button', { name: 'New project' })
+      const more = screen.getByRole('menuitem', { name: 'More templates' })
+      fireEvent.click(more)
+      await waitFor(() => expect(more.ariaExpanded).to.equal('true'))
+      fireEvent.click(newProject)
+      fireEvent.click(newProject)
+      await waitFor(() =>
+        expect(
+          screen.getByRole('menuitem', { name: 'More templates' }).ariaExpanded
+        ).to.equal('false')
+      )
     })
 
     it('open new project modal when clicking at Blank project', function () {

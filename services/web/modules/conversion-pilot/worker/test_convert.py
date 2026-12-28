@@ -772,6 +772,63 @@ class LayoutDetails(unittest.TestCase):
         self.assertEqual(words_of(blocks[1]['runs']), 'A. One B. Two')
         self.assertEqual([b['label'] for b in blocks if b['type'] == 'item'], ['1.', '2.'])
 
+    def test_a_paper_in_the_ieee_style(self):
+        """Its abstract, its long headings, and a caption that stands under its own label, over the table."""
+        import glyphs
+        page = glyphs.Page(1, 612, 792, 0)
+        bold, reg, italic = self.Font(bold=True), self.Font(), self.Font(italic=True)
+
+        def small_caps(x, base, text):  # 'WATER' with a large W, as TeX sets it when the font has no small capitals
+            for word in text.split(' '):
+                for at, char in enumerate(word):
+                    size = 10 if char.isupper() else 8
+                    self.add_line(page, x, base, char.upper(), size, reg)
+                    x += 0.5 * size
+                x += 2.8
+
+        self.add_line(page, 0, 70, 'Water on Hill Roads', 24, reg, center=306)
+        self.add_line(page, 0, 100, 'First Author and Second Author', 11, reg, center=306)
+        self.add_line(page, 49, 140, 'Abstract—We say which of the roads was wet.xxxxxxxx', 10, bold)
+        for index in range(3):
+            self.add_line(page, 49, 152 + index * 12, f'L{index} the gauges were read each day at eight in the first', 10, reg)
+        small_caps(70, 210, 'I. What We Have Learned From It')
+        small_caps(120, 222, 'for roads')
+        for index in range(3):
+            self.add_line(page, 49, 240 + index * 12, f'L{index} the gauges were read each day at eight in the next', 10, reg)
+        self.add_line(page, 49, 294, 'A. The gauges on the northern side of the valley and how', 10, italic)
+        self.add_line(page, 49, 306, 'they were read', 10, italic)
+        for index in range(20):
+            self.add_line(page, 49, 322 + index * 12, f'L{index} the gauges were read each day at eight in the last', 10, reg)
+        self.add_line(page, 0, 144, 'TABLE I', 8, reg, center=437)
+        self.add_line(page, 0, 154, 'Mean depth of water at the four gauges between June and September', 8, reg, center=437)
+        self.add_line(page, 0, 164, 'on the days when they could be read', 8, reg, center=437)
+        for y in (172, 188, 230):
+            page.rules.append((330, y, 544, y + 0.4))
+        for y, cells in ((184, ('Gauge', 'Depth')), (200, ('north', '1.25')), (212, ('south', '2.50')), (224, ('west', '3.75'))):
+            for x, cell in zip((336, 480), cells):
+                self.add_line(page, x, y, cell, 8, reg)
+        for index in range(25):
+            self.add_line(page, 312, 262 + index * 12, f'R{index} the gauges were read each day at eight in the right', 10, reg)
+        blocks, entry = self.build(page)
+        self.assertEqual(entry['columns'], 2)
+        self.assertEqual([(b['level'], b['number'], words_of(b['runs']).lower()) for b in blocks if b['type'] == 'heading'],
+                         [(0, None, 'water on hill roads'), (1, 'I.', 'what we have learned from it for roads'),
+                          (2, 'A.', 'the gauges on the northern side of the valley and how they were read')])
+        self.assertEqual([words_of(b['runs']) for b in blocks if b['type'] == 'author'], ['First Author and Second Author'])
+        table, = [b for b in blocks if b['type'] == 'table']
+        self.assertEqual(table['label'], {'word': 'TABLE', 'number': 'I'})
+        self.assertEqual(words_of(table['caption']), 'Mean depth of water at the four gauges between June and September '
+                                                     'on the days when they could be read')
+
+    def test_large_signs_of_the_times_and_palatino_maths_fonts(self):
+        import glyphs
+        kinds = {name: next((kind for pattern, _, kind in glyphs.TEX_FONTS if pattern.search(name)), None)
+                 for name in ('txexs', 'pxexs', 'txsys', 'pxsys', 'CMEX10', 'NewTXMI')}
+        self.assertEqual(kinds, {'txexs': 'big', 'pxexs': 'big', 'txsys': 'symbol', 'pxsys': 'symbol', 'CMEX10': 'big', 'NewTXMI': kinds['NewTXMI']})
+        self.assertGreater(glyphs.OMX_DEPTH[213], glyphs.OMX_DEPTH[205])  # a sum on a line of its own, and one in the text
+        self.assertTrue(glyphs.SYMBOL_FONT.match('StandardSymL'))
+        self.assertFalse(glyphs.SYMBOL_FONT.match('CMSY10'))
+
     def test_hindi_numbered_list_items_are_not_headings(self):
         import glyphs
         for whole, recognised in ((False, False), (True, True)):

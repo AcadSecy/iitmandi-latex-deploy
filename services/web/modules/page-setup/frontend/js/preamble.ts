@@ -152,6 +152,22 @@ const HELVETICA_LINES = [
   '\\usepackage[scaled=0.92]{helvet}',
   '\\renewcommand{\\familydefault}{\\sfdefault}',
 ]
+// The packages above have fonts for pdfLaTeX only. With XeLaTeX and LuaLaTeX
+// the text would stay as it is, and headings would lose their bold. The files
+// of the fonts are named, since XeLaTeX finds a font by name only where the
+// system knows the fonts of TeX. newtxtext has Times for these compilers too,
+// but it changes how fontspec looks for every other font, such as a Hindi one.
+const FONT_FILES =
+  'Extension=.otf, UprightFont=*-regular, BoldFont=*-bold, ItalicFont=*-italic, BoldItalicFont=*-bolditalic'
+const UNICODE_TIMES_LINES = [
+  '\\usepackage{fontspec}',
+  `\\setmainfont[${FONT_FILES}]{texgyretermes}`,
+]
+const UNICODE_HELVETICA_LINES = [
+  '\\usepackage{fontspec}',
+  `\\setsansfont[Scale=0.92, ${FONT_FILES}]{texgyreheros}`,
+  '\\renewcommand{\\familydefault}{\\sfdefault}',
+]
 
 type Arg = {
   /** Start and end of the text inside the brackets or braces */
@@ -183,6 +199,7 @@ const ARG_COUNTS: Record<string, number> = {
   linespread: 1,
   renewcommand: 2,
   setmainfont: 1,
+  setsansfont: 1,
   newfontfamily: 0,
   babelfont: 0,
   singlespacing: 0,
@@ -623,14 +640,28 @@ const MULTILINGUAL_FONT_COMMANDS = new Set([
   'babelfont',
 ])
 
+// The font commands that the dialog writes for XeLaTeX and LuaLaTeX
+const isUnicodeTimes = (macro: Macro) =>
+  macro.name === 'setmainfont' && macro.args[0]?.text.trim() === 'texgyretermes'
+const isUnicodeHelvetica = (macro: Macro) =>
+  macro.name === 'setsansfont' && macro.args[0]?.text.trim() === 'texgyreheros'
+const isUnicodeFont = (macro: Macro) =>
+  isUnicodeTimes(macro) || isUnicodeHelvetica(macro)
+
 function readFont(parsed: Parsed): {
   font: FontFamily | 'custom' | null
   editable: boolean
 } {
-  const packages = parsed.macros.flatMap(packagesOf)
+  const unicodeFont = parsed.macros.some(isUnicodeFont)
+  const packages = parsed.macros
+    .flatMap(packagesOf)
+    .filter(pkg => !(unicodeFont && pkg === 'fontspec'))
   if (
     packages.some(pkg => OTHER_FONT_PACKAGES.has(pkg)) ||
-    parsed.macros.some(macro => MULTILINGUAL_FONT_COMMANDS.has(macro.name))
+    parsed.macros.some(
+      macro =>
+        MULTILINGUAL_FONT_COMMANDS.has(macro.name) && !isUnicodeFont(macro)
+    )
   ) {
     return { font: 'custom', editable: false }
   }
@@ -641,13 +672,18 @@ function readFont(parsed: Parsed): {
   )
   if (sans) {
     return {
-      font: packages.some(pkg => HELVETICA_PACKAGES.has(pkg))
-        ? 'helvetica'
-        : 'custom',
+      font:
+        parsed.macros.some(isUnicodeHelvetica) ||
+        packages.some(pkg => HELVETICA_PACKAGES.has(pkg))
+          ? 'helvetica'
+          : 'custom',
       editable: true,
     }
   }
-  if (packages.some(pkg => TIMES_PACKAGES.has(pkg))) {
+  if (
+    parsed.macros.some(isUnicodeTimes) ||
+    packages.some(pkg => TIMES_PACKAGES.has(pkg))
+  ) {
     return { font: 'times', editable: true }
   }
   return { font: null, editable: true }
@@ -1013,10 +1049,22 @@ export function setSpacing(text: string, spacing: Spacing | null) {
   return insertLines(text, ['\\usepackage{setspace}', command])
 }
 
-export function setFont(text: string, font: FontFamily | null) {
-  const managed = new Set([...TIMES_PACKAGES, ...HELVETICA_PACKAGES])
+export function setFont(
+  text: string,
+  font: FontFamily | null,
+  unicodeEngine = false
+) {
   text = repeatEdit(text, parsed => {
+    const managed = new Set([...TIMES_PACKAGES, ...HELVETICA_PACKAGES])
+    // fontspec goes with the command that it was loaded for, and before it
+    if (parsed.macros.some(isUnicodeFont)) managed.add('fontspec')
     for (const macro of parsed.macros) {
+      if (
+        isUnicodeFont(macro) &&
+        !parsed.macros.some(other => packagesOf(other).includes('fontspec'))
+      ) {
+        return removeMacro(parsed, macro)
+      }
       if (
         isRenewOf(macro, '\\familydefault') &&
         macro.args[1]?.text.trim() === '\\sfdefault'
@@ -1031,16 +1079,28 @@ export function setFont(text: string, font: FontFamily | null) {
     }
     return null
   })
-  if (font === 'times') return insertLines(text, TIMES_LINES)
-  if (font === 'helvetica') return insertLines(text, HELVETICA_LINES)
+  if (font === 'times') {
+    return insertLines(text, unicodeEngine ? UNICODE_TIMES_LINES : TIMES_LINES)
+  }
+  if (font === 'helvetica') {
+    return insertLines(
+      text,
+      unicodeEngine ? UNICODE_HELVETICA_LINES : HELVETICA_LINES
+    )
+  }
   return text
 }
 
 /**
  * The document with the page setup changed. Only the settings in `changes`
- * are touched; the rest of the document is kept as it is.
+ * are touched; the rest of the document is kept as it is. The fonts depend on
+ * the compiler of the project.
  */
-export function applyPageSetup(text: string, changes: Partial<PageSetup>) {
+export function applyPageSetup(
+  text: string,
+  changes: Partial<PageSetup>,
+  compiler?: string
+) {
   if (changes.fontSize !== undefined) {
     text = setFontSize(text, changes.fontSize)
   }
@@ -1054,7 +1114,11 @@ export function applyPageSetup(text: string, changes: Partial<PageSetup>) {
     text = setSpacing(text, changes.spacing)
   }
   if (changes.font !== undefined && changes.font !== 'custom') {
-    text = setFont(text, changes.font)
+    text = setFont(
+      text,
+      changes.font,
+      compiler === 'xelatex' || compiler === 'lualatex'
+    )
   }
   return text
 }

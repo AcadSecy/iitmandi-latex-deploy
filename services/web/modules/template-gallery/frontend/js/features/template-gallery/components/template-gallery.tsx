@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import OLRow from '@/shared/components/ol/ol-row'
 import { useTemplateGalleryContext } from '../context/template-gallery-context'
@@ -43,6 +43,17 @@ export default function TemplateGallery() {
     }
   }, [hasSearch])
 
+  // The buttons are under the list. A shorter page would leave the reader at the
+  // bottom of it, with the first templates out of sight.
+  const listRef = useRef<HTMLDivElement>(null)
+  const showPage = (page: number) => {
+    setCurrentPage(page)
+    const list = listRef.current
+    if (list && list.getBoundingClientRect().top < 0) {
+      list.scrollIntoView({ block: 'start' })
+    }
+  }
+
   const startIndex = (currentPage - 1) * templatesPerPage
   const currentTemplates = visibleTemplates.slice(
     startIndex,
@@ -56,7 +67,7 @@ export default function TemplateGallery() {
     (hasSearch || totalTemplatesCount === 0)
 
   return (
-    <>
+    <div ref={listRef} style={{ scrollMarginTop: '5rem' }}>
       <OLRow className="gallery-container">
         {currentTemplates.map(p => (
           <TemplateGalleryEntry key={p.id} template={p} />
@@ -74,8 +85,8 @@ export default function TemplateGallery() {
       <Pagination
         currentPage={currentPage}
         totalPages={totalPages}
-        onPageChange={setCurrentPage}
+        onPageChange={showPage}
       />
-    </>
+    </div>
   )
 }

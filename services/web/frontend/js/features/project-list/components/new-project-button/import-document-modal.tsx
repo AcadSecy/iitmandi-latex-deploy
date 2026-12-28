@@ -130,7 +130,7 @@ const ErrorNotification = ({ message }: { message: string }) => {
               i18nKey="your_document_couldnt_be_imported_check_our_guidance_or_expand_conversion_error_details"
               components={[
                 // eslint-disable-next-line react/jsx-key, jsx-a11y/anchor-has-content
-                <a href="/learn" target="_BLANK" rel="noopener noreferrer" />,
+                <a href="/learn#existing-work" target="_BLANK" rel="noopener noreferrer" />,
               ]}
             />
             {message && (

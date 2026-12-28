@@ -27,7 +27,6 @@ export default function ToggleSetting({
         id={id}
         onChange={handleChange}
         checked={checked}
-        label={label}
         disabled={disabled}
       />
     </Setting>
