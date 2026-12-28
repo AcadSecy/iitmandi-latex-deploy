@@ -19,6 +19,7 @@ export type DocumentMetadataInsertion =
   | { status: 'insert'; change: TextChange }
   | { status: 'present' }
   | { status: 'no-documentclass' }
+  | { status: 'beamer' }
 
 /**
  * The text with comments blanked out, keeping every offset the same, so that
@@ -39,7 +40,8 @@ const MAGIC_COMMENT = /^[ \t]*%[ \t]*!TEX\b/i
 /**
  * Where to add DOCUMENT_METADATA_LINE: at the very top of the main document,
  * after any "% !TeX" lines. Nothing is added if the preamble already has a
- * \DocumentMetadata, or if there is no \documentclass (not a main document).
+ * \DocumentMetadata, if there is no \documentclass (not a main document), or
+ * if the class is beamer, which stops with an error under \DocumentMetadata.
  */
 export function documentMetadataInsertion(
   text: string
@@ -48,6 +50,13 @@ export function documentMetadataInsertion(
   const documentClass = masked.search(/\\documentclass(?![a-zA-Z@])/)
   if (documentClass === -1) {
     return { status: 'no-documentclass' }
+  }
+  if (
+    /^\\documentclass\s*(?:\[[^\]]*\]\s*)?\{\s*beamer\s*\}/.test(
+      masked.slice(documentClass)
+    )
+  ) {
+    return { status: 'beamer' }
   }
   // Only the preamble counts: the body may show the command in verbatim text
   const beginDocument = masked.search(/\\begin\s*\{document\}/)

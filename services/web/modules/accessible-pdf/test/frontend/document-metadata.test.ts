@@ -37,6 +37,25 @@ describe('documentMetadataInsertion', function () {
     expect(apply(article)).to.equal(`${DOCUMENT_METADATA_LINE}\n${article}`)
   })
 
+  it('leaves presentations alone, which would no longer compile', function () {
+    for (const documentClass of [
+      '\\documentclass{beamer}',
+      '\\documentclass[aspectratio=169, 11pt]{beamer}',
+      '\\documentclass[\n  11pt, % the size\n] {beamer}',
+    ]) {
+      expect(
+        documentMetadataInsertion(
+          article.replace('\\documentclass{article}', documentClass)
+        ).status
+      ).to.equal('beamer')
+    }
+    expect(
+      documentMetadataInsertion(
+        article.replace('{article}', '[beamer]{standalone}')
+      ).status
+    ).to.equal('insert')
+  })
+
   it('adds the line only once', function () {
     const once = apply(article)
     expect(documentMetadataInsertion(once)).to.deep.equal({

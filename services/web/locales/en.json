@@ -74,6 +74,7 @@
   "accessible_pdf": "Accessible PDF",
   "accessible_pdf_add": "Add to the main document",
   "accessible_pdf_already_present": "The main document already has a \\DocumentMetadata line, so nothing was added.",
+  "accessible_pdf_beamer": "This document is a presentation (beamer), and LaTeX cannot make accessible PDFs of those yet. Nothing was changed.",
   "accessible_pdf_command": "Make the PDF accessible",
   "accessible_pdf_explanation": "A tagged PDF records the headings, lists, tables and figure alt text of your document, so that screen readers can read it in order. This line at the top of the main document asks LaTeX to tag the PDF:",
   "accessible_pdf_failed": "The main document could not be opened. Open it and try again.",
