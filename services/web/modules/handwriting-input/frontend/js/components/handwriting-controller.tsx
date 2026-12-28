@@ -54,6 +54,8 @@ type Status =
   | 'recognizing'
   | 'low_confidence'
   | 'no_match'
+  | 'too_large'
+  | 'unreadable'
   | 'timeout'
   | 'unavailable'
 
@@ -63,7 +65,10 @@ function statusOf(outcome: Outcome): Status {
       outcome.error instanceof FetchError
         ? outcome.error.response?.status
         : undefined
-    return status === 504 ? 'timeout' : 'unavailable'
+    if (status === 413) return 'too_large'
+    if (status === 400) return 'unreadable'
+    if (status === 504) return 'timeout'
+    return 'unavailable'
   }
   const { latex, confidence } = outcome.result
   if (!latex.trim()) return 'no_match'
