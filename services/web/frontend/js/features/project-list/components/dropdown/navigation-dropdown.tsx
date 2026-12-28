@@ -17,6 +17,7 @@ import MaterialIcon from '@/shared/components/material-icon'
 import ProjectsFilterMenu from '../projects-filter-menu'
 import TagsList from '../tags-list'
 import { ActivePage } from '../../util/navigation-state'
+import importOverleafModules from '../../../../../macros/import-overleaf-module.macro'
 
 type ItemProps = {
   filter: Filter
@@ -71,6 +72,8 @@ function NavigationDropdown({
   trashActive?: boolean
 }) {
   const { t } = useTranslation()
+  // as in the side bar: without this module there is no page for references
+  const hasLibrary = importOverleafModules('dsNavLibraryLink').length > 0
   const [title, setTitle] = useState(() =>
     activePage === 'library' ? t('library') : t('all_projects')
   )
@@ -159,7 +162,7 @@ function NavigationDropdown({
         if (show) {
           if (selectedTagId !== undefined) {
             setView('tags')
-          } else if (isTrashActive) {
+          } else if (isTrashActive && hasLibrary) {
             setView('trash')
           } else {
             setView('top')
@@ -198,29 +201,42 @@ function NavigationDropdown({
               </OLDropdownItem>
             </li>
             <OLDropdownDivider />
-            <li role="none">
-              <OLDropdownItem
-                active={activePage === 'library' && !trashActive}
-                href="/library"
-                leadingIcon={<BookBookmark size={20} />}
-              >
-                {t('library')}
-              </OLDropdownItem>
-            </li>
-            <li role="none">
-              <OLDropdownItem
-                as="button"
-                tabIndex={-1}
-                trailingIcon="chevron_right"
-                leadingIcon={<Trash size={20} />}
-                onClick={e => {
-                  e.stopPropagation()
-                  setView('trash')
-                }}
-              >
-                {t('trash')}
-              </OLDropdownItem>
-            </li>
+            {hasLibrary ? (
+              <>
+                <li role="none">
+                  <OLDropdownItem
+                    active={activePage === 'library' && !trashActive}
+                    href="/library"
+                    leadingIcon={<BookBookmark size={20} />}
+                  >
+                    {t('library')}
+                  </OLDropdownItem>
+                </li>
+                <li role="none">
+                  <OLDropdownItem
+                    as="button"
+                    tabIndex={-1}
+                    trailingIcon="chevron_right"
+                    leadingIcon={<Trash size={20} />}
+                    onClick={e => {
+                      e.stopPropagation()
+                      setView('trash')
+                    }}
+                  >
+                    {t('trash')}
+                  </OLDropdownItem>
+                </li>
+              </>
+            ) : (
+              <li role="none">
+                <Item
+                  filter="trashed"
+                  text={t('trash')}
+                  activePage={activePage}
+                  leadingIcon={<Trash size={20} />}
+                />
+              </li>
+            )}
           </>
         )}
         {view === 'tags' && (
