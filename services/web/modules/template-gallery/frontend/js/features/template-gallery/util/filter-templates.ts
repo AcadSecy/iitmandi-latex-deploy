@@ -1,4 +1,4 @@
-import { unescape } from 'lodash'
+import { deburr, unescape } from 'lodash'
 import { Template } from '../../../../../types/template'
 
 export type TemplateLink = {
@@ -7,12 +7,15 @@ export type TemplateLink = {
   description?: string
 }
 
+// "resume" finds "Résumé", and the other way round
+const simplify = (text: string) => deburr(text).toLowerCase()
+
 export function filterTemplates(
   templates: Template[],
   searchText: string,
   templateLinks: TemplateLink[] = []
 ): Template[] {
-  const query = searchText.trim().toLowerCase()
+  const query = simplify(searchText.trim())
   if (!query.length) {
     return templates
   }
@@ -20,7 +23,7 @@ export function filterTemplates(
   const categoryNames = new Map<string, string>()
   for (const link of templateLinks) {
     if (link?.url && link?.name) {
-      categoryNames.set(link.url, link.name.toLowerCase())
+      categoryNames.set(link.url, simplify(link.name))
     }
   }
 
@@ -29,12 +32,10 @@ export function filterTemplates(
     const categorySlug = category.replace(/\/+$/, '').split('/').pop() ?? ''
     const categoryName = categoryNames.get(category) ?? ''
     return (
-      (template.name ?? '').toLowerCase().includes(query) ||
+      simplify(template.name ?? '').includes(query) ||
       // The description is HTML without tags: "R&amp;D" is R&D
-      unescape(template.description ?? '')
-        .toLowerCase()
-        .includes(query) ||
-      categorySlug.toLowerCase().includes(query) ||
+      simplify(unescape(template.description ?? '')).includes(query) ||
+      simplify(categorySlug).includes(query) ||
       categoryName.includes(query)
     )
   })

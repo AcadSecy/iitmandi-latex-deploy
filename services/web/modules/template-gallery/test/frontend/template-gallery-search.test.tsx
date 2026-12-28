@@ -1,11 +1,20 @@
 import { expect } from 'chai'
 import fetchMock from 'fetch-mock'
-import { act, renderHook, waitFor } from '@testing-library/react'
+import sinon from 'sinon'
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import type { ReactNode } from 'react'
 import {
   TemplateGalleryProvider,
   useTemplateGalleryContext,
 } from '../../frontend/js/features/template-gallery/context/template-gallery-context'
+import TemplateGallery from '../../frontend/js/features/template-gallery/components/template-gallery'
 
 const template = (name: string, description: string) => ({
   id: name,
@@ -50,4 +59,57 @@ describe('template gallery search', function () {
       )
     })
   }
+})
+
+describe('template gallery list', function () {
+  beforeEach(function () {
+    fetchMock.get('express:/api/templates', {
+      totalSize: 8,
+      templates: Array.from({ length: 8 }, (_, index) =>
+        template(index ? `Letter ${index}` : 'Résumé', 'With the letterhead')
+      ),
+    })
+  })
+
+  afterEach(function () {
+    sinon.restore()
+    fetchMock.removeRoutes().clearHistory()
+  })
+
+  it('finds an accented name without the accents, and the other way round', async function () {
+    const { result } = renderHook(() => useTemplateGalleryContext(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <TemplateGalleryProvider>{children}</TemplateGalleryProvider>
+      ),
+    })
+    await waitFor(() => expect(result.current.isLoaded).to.equal(true))
+    for (const search of ['resume', 'Résumé', 'RÉSUME']) {
+      act(() => result.current.setSearchText(search))
+      expect(result.current.visibleTemplates).to.have.length(1)
+    }
+  })
+
+  it('goes back to the top of the list with the next page', async function () {
+    const scrollIntoView = sinon.stub()
+    const original = window.HTMLElement.prototype.scrollIntoView
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoView
+    try {
+      render(
+        <TemplateGalleryProvider>
+          <TemplateGallery />
+        </TemplateGalleryProvider>
+      )
+      const next = await screen.findByRole('button', { name: /next page/i })
+      const top = sinon
+        .stub(window.HTMLElement.prototype, 'getBoundingClientRect')
+        .returns({ top: 40 } as DOMRect)
+      fireEvent.click(next)
+      expect(scrollIntoView).not.to.have.been.called
+      top.returns({ top: -900 } as DOMRect)
+      fireEvent.click(screen.getByRole('button', { name: /page 1/i }))
+      expect(scrollIntoView).to.have.been.calledOnce
+    } finally {
+      window.HTMLElement.prototype.scrollIntoView = original
+    }
+  })
 })
