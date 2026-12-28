@@ -40,7 +40,7 @@ Test words to type (cover short `ि`, conjuncts, chandrabindu, anusvara, nukta,
 
 ## Steps with exact words to say
 
-Read each quoted line aloud. Complete steps 1 to 6 on the laptop first, then do step 7 on the phone (repeating steps 1 to 4).
+Read each quoted line aloud. Complete steps 1 to 6 on the laptop first, then do step 7 on the phone (repeating steps 1 to 4). Do step 8 on both.
 
 ### Opening
 
@@ -116,6 +116,29 @@ Watch for:
 - Tapping **Recompile** and zooming the **PDF** tab to check matras and conjuncts.
 - Backspace and undo working cleanly on the phone keyboard.
 
+### Step 8: Type with the slash menu open (laptop and phone)
+
+This is the check that #182 still needs. The slash menu is in **Code** only, and it opens only when `/` is the first character on its line, outside `\texthindi{}`. On some Hindi keyboards the `/` key types a Hindi letter, so type `/` with the English keyboard and then switch.
+
+Say: "In **Code** view, go to a new empty line and type `/`. A menu opens. Leave it open, switch to your Hindi keyboard, and type `किताब`. Then press Enter once and type `परिचय`."
+
+Watch for:
+
+- The menu closing when the Hindi word starts, and staying closed.
+- `/किताब` staying on the line exactly as typed, with no letter doubled or lost.
+- Enter making a new line, and not putting in a table or another entry from the menu.
+- The cursor staying in the text, so that `परिचय` goes in without another click or tap.
+
+Then say: "On another new line, type `/` again. On the laptop, press Escape. On the phone, tap in the text outside the menu. Type `विज्ञान`, press Undo until the word is gone, and reload the page."
+
+Watch for:
+
+- The menu closing with `/` kept, and the word going into the text.
+- Undo taking the Hindi word back and leaving the lines above as they were.
+- The same text after the reload.
+
+Delete these lines before the next **Recompile**: they stand outside `\texthindi{}`, so the PDF would not print them properly.
+
 ### Closing
 
 Say: "Thank you. Which words gave you trouble, and did the editor behave differently from other apps where you type Hindi? We can delete the test project once we copy the notes."
@@ -149,6 +172,10 @@ Keep real names and email addresses out of the public repository.
 | Optional: `Aparajita` missing-font log | Laptop | | | |
 | Phone suggestions or swipe typing | Phone | | | |
 | Phone tab switch (`Files`, `Code`, `PDF`) | Phone | | | |
+| Hindi typed while the slash menu is open | Laptop | | `/किताब` | |
+| Hindi typed while the slash menu is open | Phone | | `/किताब` | |
+| Slash menu closed, then typing, Undo and reload | Laptop | | `विज्ञान` | |
+| Slash menu closed, then typing, Undo and reload | Phone | | `विज्ञान` | |
 
 Also note:
 
@@ -164,6 +191,7 @@ The check passes when all of the following are true:
 - The project switches to XeLaTeX automatically on **Recompile** with no **Missing character** warning.
 - All five test lines type cleanly without doubled letters, dropped matras, broken conjuncts, or eaten closing braces `}` in **Code** mode on both laptop and phone.
 - Backspace, arrow movement, copy-paste, and Undo work without corrupting Hindi text.
+- With the slash menu open, on both laptop and phone, the menu closes when Hindi is typed, the text stays as typed, and nothing from the menu is put in.
 - Every printed word matches what was typed in the PDF preview and in the downloaded PDF.
 - **Format › Page setup…** disables **Font** and keeps the `polyglossia` lines intact when changing **Line spacing**.
 - The known XeLaTeX PDF copy-and-search `ि` limit is noted clearly and not confused with an editor bug.
