@@ -34,8 +34,8 @@ describe('landing-page.pug', function () {
 
   it('has one login button, at the top', function () {
     const { $ } = render()
-    expect($('a[href="/login"]').length).to.equal(1)
-    expect($('header a[href="/login"]').text()).to.equal('log_in')
+    expect($('a[href^="/login"]').length).to.equal(1)
+    expect($('header a[href^="/login"]').text()).to.equal('log_in')
   })
 
   it('links to the pages that open without a login', function () {
