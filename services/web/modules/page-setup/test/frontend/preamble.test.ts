@@ -580,7 +580,7 @@ describe('Page setup preamble', function () {
         it(`${font} with ${compiler}: written, read again and taken out`, function () {
           const after = applyPageSetup(plain, { font }, compiler)
           expect(after).to.contain(
-            font === 'times' ? '{newtxtext}' : '{texgyreheros}'
+            font === 'times' ? '{texgyretermes}' : '{texgyreheros}'
           )
           expect(after).not.to.match(/mathptmx|helvet\}/)
           const info = readPageSetup(after)
@@ -618,6 +618,13 @@ describe('Page setup preamble', function () {
         '\\documentclass{article}\n\\usepackage{fontspec}\n\\setsansfont{Arial}'
       )
       expect(readPageSetup(sans)?.fontEditable).to.equal(false)
+      // also where a font for Hindi was added after the dialog
+      const times = applyPageSetup(plain, { font: 'times' }, 'xelatex')
+      const hindi = times.replace(
+        '\\begin{document}',
+        '\\newfontfamily\\hindifont{Lohit Devanagari}\n\\begin{document}'
+      )
+      expect(readPageSetup(hindi)?.fontEditable).to.equal(false)
     })
   })
 
