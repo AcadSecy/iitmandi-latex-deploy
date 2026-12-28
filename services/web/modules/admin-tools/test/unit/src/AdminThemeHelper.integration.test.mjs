@@ -43,4 +43,10 @@ describe('AdminThemeHelper', () => {
     )
     expect(mocks.getInitialTheme).toHaveBeenCalledWith('system')
   })
+
+  it('follows the system theme when the user record is gone', async () => {
+    mocks.findById.mockResolvedValue(null)
+    expect(await getInitialTheme({ session: {} }, {})).toBe('system')
+    expect(mocks.buildUserSettings).not.toHaveBeenCalled()
+  })
 })
