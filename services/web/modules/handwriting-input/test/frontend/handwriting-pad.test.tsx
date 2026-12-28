@@ -440,6 +440,36 @@ describe('handwriting', function () {
           timeout: 2000,
         })
       })
+
+      it('when the drawing or photo is too large (413)', async function () {
+        fetchMock.removeRoutes().post(RECOGNIZE, 413)
+        const { pad } = openPanel()
+        write(pad)
+        await waitFor(
+          () => expect(message()).to.match(/drawing or photo is too large/),
+          { timeout: 2000 }
+        )
+      })
+
+      it('when the drawing or photo cannot be read (400)', async function () {
+        fetchMock
+          .removeRoutes()
+          .post(RECOGNIZE, { status: 400, body: { error: 'invalid_strokes' } })
+        const { pad } = openPanel()
+        write(pad)
+        await waitFor(
+          () => expect(message()).to.match(/drawing or photo could not be read/),
+          { timeout: 2000 }
+        )
+      })
+
+      it('when the server fails (502)', async function () {
+        const { pad } = openPanel()
+        write(pad)
+        await waitFor(() => expect(message()).to.match(UNAVAILABLE), {
+          timeout: 2000,
+        })
+      })
     })
   })
 
