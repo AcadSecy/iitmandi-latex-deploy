@@ -14,7 +14,6 @@ function landingPage(req, res, next) {
   res.setHeader('Cache-Control', 'private, no-cache')
   res.render(VIEW, {
     pictures: LandingPageFiles.getPictures(),
-    sourceLines: LandingPageFiles.getSourceLines(),
   })
 }
 

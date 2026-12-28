@@ -53,11 +53,6 @@ html(lang='en')
 				)
 			nav(aria-label='Main')
 				a.landing-help-link(href='/learn') Help
-				button.landing-link#source-toggle(
-					type='button'
-					aria-expanded='false'
-					aria-controls='source'
-				) Show the source
 				a(href='/login')= translate('log_in')
 		main#main-content
 			.landing-wrap.landing-hero
@@ -67,10 +62,6 @@ html(lang='en')
 						p So is your lab report, your thesis and the poster on the corridor wall. This is where the Institute writes them: in the browser, together, with the PDF beside the source.
 					.landing-actions
 						+loginButton
-						button.landing-button.landing-button-line#source-open(
-							type='button'
-							aria-controls='source'
-						) Read this page's source
 				div
 					.landing-mountain#mountain(
 						role='slider'
@@ -126,7 +117,7 @@ html(lang='en')
 				+typeset('templates')
 					h2 2. Eight layouts, already typeset
 					p These are the first pages of the real templates with their sample text. They are drafts and not an official Institute format, so check the current guidelines of the Academic Section or the Career and Placement Cell before you submit.
-				ul.landing-templates#templates
+				ul.landing-templates.landing-wrap#templates
 					each template, i in templates
 						- const slide = template[0] === 'presentation'
 						li
@@ -145,7 +136,7 @@ html(lang='en')
 					h2 3. Write it with other people
 					p Invite people by their IIT Mandi email as viewers, reviewers or editors. A reviewer can comment and suggest, and an editor decides what stays. History keeps every version, so you can go back to any of them.
 				+typeset('suggestion')
-					p Figure 2: A suggestion that changes proves to agrees with, and a comment that asks for the percentage.
+					p Figure 2: A suggestion and a comment, as a reviewer leaves them.
 			section.landing-wrap.landing-two.landing-two-figure-first
 				+typeset('compile-time')
 					p Figure 3: Compile time of a document with eight plots. First compile 78 seconds, every one after it 3 seconds. Source: the help page.
@@ -179,21 +170,7 @@ html(lang='en')
 			span= settings.appName
 			a(href='/learn') Help
 			a(href='/report-problem') Report a problem
-			a(href='/license') License and source code
-		aside.landing-source#source(aria-label='LaTeX source of this page')
-			.landing-source-bar
-				strong LaTeX source
-				button.landing-link#source-copy(type='button') Copy
-				button.landing-link#source-close(type='button') Close
-			p The words and drawings on this page come from these three files. On a laptop, click any part of the page to find its lines.
-			pre#source-lines(tabindex='0' aria-label='LaTeX source')
-				each line in sourceLines
-					span.landing-source-line(data-block=line.block)
-						each part in line.parts
-							if part.type === 'text'
-								= part.text
-							else
-								span(class='landing-source-' + part.type)= part.text
+			a(href='/license') License
 		dialog.landing-dialog#template-dialog(aria-labelledby='template-dialog-name')
 			img(alt='')
 			p

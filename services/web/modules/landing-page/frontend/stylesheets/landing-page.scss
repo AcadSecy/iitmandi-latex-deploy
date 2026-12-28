@@ -21,7 +21,6 @@ body {
     Georgia,
     serif;
   overflow-x: clip;
-  transition: padding-right 0.45s cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 a {
@@ -40,13 +39,13 @@ button {
 }
 
 section {
-  padding-block: 76px;
+  padding-block: 48px;
 }
 
 .landing-wrap {
   margin-inline: auto;
-  max-width: 1240px;
-  padding-inline: 40px;
+  max-width: 1600px;
+  width: 90%;
 }
 
 .landing-header {
@@ -54,8 +53,9 @@ section {
   display: flex;
   gap: 28px;
   margin: auto;
-  max-width: 1240px;
-  padding: 22px 40px;
+  max-width: 1600px;
+  padding-block: 16px;
+  width: 90%;
 
   nav {
     align-items: center;
@@ -65,6 +65,9 @@ section {
   }
 
   nav a {
+    align-items: center;
+    display: inline-flex;
+    min-height: 44px;
     white-space: nowrap;
   }
 }
@@ -73,23 +76,6 @@ section {
   display: block;
   height: 32px;
   width: auto;
-}
-
-.landing-link {
-  background: none;
-  border: 0;
-  color: var(--iitm-navy);
-  cursor: pointer;
-  padding: 8px 0;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  white-space: nowrap;
-
-  @media (hover: hover) {
-    &:hover {
-      color: var(--bg-accent-01);
-    }
-  }
 }
 
 .landing-button {
@@ -119,22 +105,8 @@ section {
   }
 }
 
-.landing-button-line {
-  background: none;
-  color: var(--iitm-navy);
-
-  @media (hover: hover) {
-    &:hover {
-      background: var(--bg-accent-03);
-      border-color: var(--iitm-navy);
-    }
-  }
-}
-
 // A part of the page that LaTeX typeset, at the size it was typeset for
 .landing-typeset {
-  position: relative;
-
   picture {
     display: block;
   }
@@ -163,8 +135,8 @@ section {
   display: grid;
   gap: 0 36px;
   grid-template-columns: minmax(0, 620px) minmax(0, 1fr);
-  padding-bottom: 20px;
-  padding-top: 28px;
+  padding-bottom: 12px;
+  padding-top: 18px;
 }
 
 .landing-actions {
@@ -176,7 +148,7 @@ section {
 
 .landing-mountain {
   cursor: grab;
-  margin: 0 -56px 14px 0;
+  margin: 0 0 10px;
   touch-action: pan-y;
   user-select: none;
 
@@ -196,20 +168,16 @@ section {
 .landing-two {
   align-items: center;
   display: grid;
-  gap: 72px;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 500px);
-}
-
-.landing-two-figure-first {
-  grid-template-columns: minmax(0, 500px) minmax(0, 1fr);
+  gap: 48px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .landing-templates {
   display: grid;
-  gap: 36px 26px;
+  gap: 28px 24px;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   list-style: none;
-  margin-top: 44px;
+  margin-top: 28px;
   padding: 0;
 
   button {
@@ -255,7 +223,7 @@ section {
 
 .landing-end {
   background: var(--iitm-navy);
-  padding-block: 92px;
+  padding-block: 64px;
 
   .landing-button {
     background: var(--white);
@@ -275,99 +243,14 @@ section {
   font-size: 17px;
   gap: 8px 30px;
   margin: auto;
-  max-width: 1240px;
-  padding: 26px 40px;
+  max-width: 1600px;
+  padding-block: 20px;
+  width: 90%;
 
   a,
   span {
-    padding: 6px 0;
+    padding: 10px 0;
   }
-}
-
-.landing-source {
-  background: var(--bg-light-primary);
-  border-left: 1.5px solid var(--iitm-navy);
-  display: flex;
-  flex-direction: column;
-  inset: 0 0 0 auto;
-  position: fixed;
-  transform: translateX(102%);
-  transition:
-    transform 0.45s cubic-bezier(0.23, 1, 0.32, 1),
-    visibility 0.45s;
-  visibility: hidden;
-  width: min(46vw, 720px);
-  z-index: 1;
-
-  p {
-    border-bottom: 1px solid var(--neutral-30);
-    color: var(--content-secondary);
-    font-size: 17px;
-    padding: 12px 20px;
-  }
-
-  pre {
-    counter-reset: source-line;
-    flex: 1;
-    font: 14px/1.65 monospace;
-    overflow: auto;
-    overscroll-behavior: contain;
-    padding: 14px 0 60px;
-    tab-size: 2;
-  }
-}
-
-.landing-source-open .landing-source {
-  transform: none;
-  visibility: visible;
-
-  // named only here, so that the font loads when somebody opens the source
-  pre {
-    font-family: 'Source Code Pro', monospace;
-  }
-}
-
-.landing-source-bar {
-  align-items: center;
-  border-bottom: 1px solid var(--neutral-30);
-  display: flex;
-  gap: 20px;
-  padding: 14px 20px;
-
-  strong {
-    margin-right: auto;
-  }
-}
-
-.landing-source-line {
-  counter-increment: source-line;
-  display: block;
-  min-height: 1.65em;
-  overflow-wrap: anywhere;
-  padding: 0 18px 0 58px;
-  position: relative;
-  white-space: pre-wrap;
-
-  &::before {
-    color: var(--neutral-60);
-    content: counter(source-line);
-    left: 0;
-    position: absolute;
-    text-align: right;
-    width: 42px;
-  }
-}
-
-.landing-source-line-found {
-  background: rgba(colors.$iitm-orange, 0.14);
-}
-
-.landing-source-command {
-  color: var(--bg-accent-02);
-}
-
-.landing-source-comment {
-  color: var(--neutral-60);
 }
 
 .landing-dialog {
@@ -412,42 +295,6 @@ section {
   }
 }
 
-// With the source beside it, the page is about as wide as a tablet
-@media (min-width: 1000px) {
-  .landing-source-open {
-    padding-right: min(46vw, 720px);
-
-    .landing-hero,
-    .landing-two {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
-    .landing-mountain {
-      margin-right: 0;
-    }
-
-    .landing-templates {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .landing-header nav a {
-      display: none;
-    }
-
-    .landing-typeset {
-      cursor: pointer;
-
-      &:hover::before {
-        background: rgba(colors.$iitm-orange, 0.1);
-        content: '';
-        inset: -14px;
-        pointer-events: none;
-        position: absolute;
-      }
-    }
-  }
-}
-
 @media (max-width: 1100px) {
   .landing-hero {
     grid-template-columns: minmax(0, 1fr);
@@ -480,10 +327,6 @@ section {
   .landing-templates {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  .landing-source {
-    width: 100%;
-  }
 }
 
 @media (max-width: 700px) {
@@ -492,12 +335,13 @@ section {
   }
 
   .landing-wrap {
-    padding-inline: 18px;
+    width: 92%;
   }
 
   .landing-header {
     gap: 14px;
-    padding: 14px 18px;
+    padding-block: 10px;
+    width: 92%;
 
     nav {
       font-size: 17px;
@@ -527,7 +371,7 @@ section {
   }
 
   .landing-mountain {
-    margin: 4px -18px 14px;
+    margin: 4px 0 10px;
   }
 
   .landing-templates {
@@ -544,7 +388,8 @@ section {
   }
 
   .landing-footer {
-    padding: 22px 18px;
+    padding-block: 16px;
+    width: 92%;
   }
 }
 

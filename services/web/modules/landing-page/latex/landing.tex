@@ -30,7 +30,7 @@
 
 \begin{document}
 % 1
-\block{title}{620pt}{%
+\block{title}{700pt}{%
   {\fontfamily{lmr}\pick{\fontsize{84}{86}}{\fontsize{50}{53}}\selectfont\color{navy}\raggedright
    This page is a \LaTeX{} document.\par}
   \vspace{\pick{18pt}{8pt}}
@@ -42,12 +42,12 @@
   $z=\sum_{i=1}^{5} a_i\,e^{-b_i\left[(x-x_i)^2+(y-y_i)^2\right]}$.
   Drag it to walk around. Every view was drawn by \textsf{pgfplots}.}}
 % 3
-\block{start}{1080pt}{\head{1}{Start with what you have}%
-  \pick{\begin{minipage}[t]{690pt}}{}Nothing here asks you to begin again.
+\block{start}{1320pt}{\head{1}{Start with what you have}%
+  \pick{\begin{minipage}[t]{1180pt}}{}Nothing here asks you to begin again.
   A Word import shows you what was kept, changed and left out before it makes
   the project.\pick{\end{minipage}}{}\par\vspace{14pt}
   \pick{\renewcommand{\arraystretch}{1.55}%
-  \begin{tabular}{@{}p{300pt}p{330pt}p{400pt}@{}}\toprule
+  \begin{tabular}{@{}p{340pt}p{400pt}p{460pt}@{}}\toprule
    \textbf{You have} & \textbf{In New project, choose} & \textbf{You get}\\\midrule
    Nothing yet & Blank project & An empty page with the Institute logo\\
    A deadline & More templates & One of eight ready layouts\\
@@ -55,28 +55,29 @@
    A \texttt{.zip} of one project & Existing project (.zip) & The same project, here\\
    All your Overleaf projects & Import from Overleaf & Each one as its own project\\\bottomrule
   \end{tabular}}{\renewcommand{\arraystretch}{1.3}%
-  \begin{tabular}{@{}p{148pt}p{194pt}@{}}\toprule
-   \textbf{You have} & \textbf{Choose}\\\midrule
-   Nothing yet & Blank project\\
-   A deadline & More templates\\
-   A \texttt{.docx} file & Word document\\
-   One \texttt{.zip} & Existing project (.zip)\\
-   \raggedright All your Overleaf projects & \raggedright Import from\newline Overleaf\tabularnewline\bottomrule
+  \fontsize{14}{18}\selectfont
+  \begin{tabular}{@{}p{104pt}p{105pt}p{130pt}@{}}\toprule
+   \textbf{You have} & \textbf{In New project, choose} & \textbf{You get}\\\midrule
+   Nothing yet & Blank project & An empty page with the Institute logo\\
+   A deadline & More templates & One of eight ready layouts\\
+   A \texttt{.docx} file & Word document & A \LaTeX{} project you can edit\\
+   A \texttt{.zip} of one project & Existing project (.zip) & The same project, here\\
+   All your Overleaf projects & Import from Overleaf & Each one as its own project\\\bottomrule
   \end{tabular}}}
 % 4
-\block{templates}{760pt}{\head{2}{Eight layouts, already typeset}%
+\block{templates}{1320pt}{\head{2}{Eight layouts, already typeset}%
   These are the first pages of the real templates with their sample text. They are
   drafts and not an official Institute format, so check the current guidelines of
   the Academic Section or the Career and Placement Cell before you submit.}
 % 5
-\block{review}{620pt}{\head{3}{Write it with other people}%
+\block{review}{700pt}{\head{3}{Write it with other people}%
   Invite people by their IIT Mandi email as viewers, reviewers or editors.
   A reviewer can comment and suggest, and an editor decides what stays.
   History keeps every version, so you can go back to any of them.}
 % 6
-\block{suggestion}{500pt}{%
+\block{suggestion}{700pt}{%
   \begin{tikzpicture}
-   \pick{\def\W{500pt}}{\def\W{354pt}}
+   \pick{\def\W{700pt}}{\def\W{354pt}}
    \node[anchor=north west,text width=\W-44pt,inner sep=22pt,draw=ink!35,line width=.6pt,align=left] (p) at (0,0)
     {\pick{\fontsize{21}{35}}{\fontsize{18.5}{31}}\selectfont\color{ink}The measured cut-off is
      1.6\,kHz. This \textcolor{cut}{\sout{proves}} \textcolor{add}{\uline{agrees with}} the
@@ -87,7 +88,7 @@
   \end{tikzpicture}\par\vspace{4pt}
   \capt{Figure 2:}{A suggestion and a comment, as a reviewer leaves them.}}
 % 7
-\block{long}{560pt}{\head{4}{Long documents}%
+\block{long}{700pt}{\head{4}{Long documents}%
   A picture that has not changed does not need drawing again. The help page
   reports a test with eight plots: 78 seconds for the first compile and 3 seconds
   for the next ones. The thesis and project report templates load that package,
@@ -96,7 +97,7 @@
   You can also compile a single chapter while page numbers and references to
   the rest stay correct.}
 % 8
-\block{compile-time}{500pt}{%
+\block{compile-time}{700pt}{%
   \begin{tikzpicture}
    \pick{\def\U{5.5pt}}{\def\U{3.7pt}}
    \pick{\fontsize{19}{24}}{\fontsize{17}{22}}\selectfont
@@ -112,7 +113,7 @@
 % 9
 \newcommand{\qa}[2]{\textbf{\color{navy}Question.} \textit{#1}\par
   \vspace{-6pt}\textit{Answer.} #2\hfill$\square$\par\vspace{12pt}}
-\block{questions}{760pt}{\head{6}{Four questions}\raggedright
+\block{questions}{1320pt}{\head{6}{Four questions}\raggedright
   \qa{Do I need to know \LaTeX?}{No. Choose Visual above the editor and format headings, lists, tables and figures as they look.}
   \qa{Who can log in?}{Anyone with an IIT Mandi account. There is nothing to install.}
   \qa{How much can I keep?}{Every account has its own space for the projects you own. The help page gives the numbers.}

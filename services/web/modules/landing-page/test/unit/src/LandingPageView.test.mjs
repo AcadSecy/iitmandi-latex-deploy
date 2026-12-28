@@ -13,7 +13,6 @@ function render(settings = {}) {
   const html = pug.renderFile(view, {
     settings: { appName: 'Test LaTeX', ...settings },
     pictures: LandingPageFiles.getPictures(),
-    sourceLines: LandingPageFiles.getSourceLines(),
     scriptNonce: 'the-nonce',
     translate: key => key,
     buildBaseAssetPath: () => '/',
@@ -58,6 +57,7 @@ describe('landing-page.pug', function () {
       '/report-problem',
       '/license',
     ])
+    expect($('footer a[href="/license"]').text()).to.equal('License')
   })
 
   it('has every script allowed by the content security policy', function () {
@@ -92,27 +92,13 @@ describe('landing-page.pug', function () {
     for (const part of parts) {
       const name = $(part).attr('data-block')
       expect($(part).find('.landing-text').text(), name).not.to.equal('')
-      // and lines in the source for a click to find
-      expect(
-        $(`.landing-source-line[data-block="${name}"]`).length,
-        name
-      ).to.be.greaterThan(0)
     }
     expect($('h1').length).to.equal(1)
+    expect($('.landing-text').text()).to.contain('In New project, choose')
+    expect($('.landing-text').text()).to.contain('Each one as its own project')
+    expect($('.landing-text').text()).to.contain(
+      'A suggestion and a comment, as a reviewer leaves them.'
+    )
   })
 
-  it('shows the source exactly as it is in the files', function () {
-    const { $ } = render()
-    const shown = $('.landing-source-line')
-      .toArray()
-      .map(line => $(line).text())
-      .join('\n')
-    for (const file of ['landing.tex', 'hindi.tex', 'mountain.tex']) {
-      const source = fs.readFileSync(
-        path.join(moduleDir, 'latex', file),
-        'utf8'
-      )
-      expect(shown).to.contain(source.trimEnd())
-    }
-  })
 })

@@ -28,7 +28,7 @@ for size in wide phone; do
     mv "$size-$((i + 1)).svg" "$out/${blocks[$i]}-$size.svg"
   done
   xelatex $tex -no-pdf -jobname=hindi-$size "\def\phone{$phone}\input{$here/hindi.tex}" > hindi-$size.txt
-  dvisvgm $svg --bbox=min --output="$out/hindi-$size.svg" hindi-$size.xdv
+  dvisvgm $svg --bbox=preview --output="$out/hindi-$size.svg" hindi-$size.xdv
 done
 
 [ "${1:-all}" = all ] || exit 0
