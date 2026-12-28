@@ -45,8 +45,8 @@ export function Item({ filter, text, onClick }: ItemProps) {
 function UsersDropdown() {
   const { t } = useTranslation()
   const { filter, filterTranslations } = useUserListContext()
-
   const title = filterTranslations.get(filter) ?? t('user_category_all')
+  const toggleTitle = title === t('user_category_all') ? t('filter_users') : title
 
   return (
     <OLDropdown>
@@ -57,7 +57,7 @@ function UsersDropdown() {
         aria-label={t('filter_users')}
       >
         <span className="text-truncate" aria-hidden>
-          {title}
+          {toggleTitle}
         </span>
       </OLDropdownToggle>
       <OLDropdownMenu flip={false}>

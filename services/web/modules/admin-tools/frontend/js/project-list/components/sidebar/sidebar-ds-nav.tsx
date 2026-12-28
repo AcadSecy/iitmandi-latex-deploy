@@ -1,41 +1,22 @@
-import classnames from 'classnames'
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  OLDropdown,
-  OLDropdownMenu,
-  OLDropdownToggle,
-} from '@/shared/components/ol/ol-dropdown-menu'
-import { User as UserIcon } from '@phosphor-icons/react'
 import { usePersistedResize } from '@/shared/hooks/use-resize'
-import getMeta from '@/utils/meta'
-import OLTooltip from '@/shared/components/ol/ol-tooltip'
-import { AccountMenuItems } from '@/shared/components/navbar/account-menu-items'
 import SidebarFilters from './sidebar-filters'
-import { getUserName } from '../../util/user'
 import { useUserIdentityContext } from '../../../user-list/context/user-identity-context'
 import { useProjectListContext } from '../../context/project-list-context'
 import { useScrolled } from '@/features/project-list/components/sidebar/use-scroll'
-import { useSendProjectListMB } from '@/features/project-list/components/project-list-events'
-import { SidebarLowerSection } from '@/shared/components/sidebar/sidebar-lower-section'
+import AdminSidebarNav from '../../../shared/admin-sidebar-nav'
 
 function SidebarDsNav() {
   const { t } = useTranslation()
-  const [showAccountDropdown, setShowAccountDropdown] = useState(false)
-  const [showHelpDropdown, setShowHelpDropdown] = useState(false)
   const { mousePos, getHandleProps, getTargetProps } = usePersistedResize({
     name: 'users-and-projects-sidebar',
   })
-  const sendMB = useSendProjectListMB()
-  const { sessionUser } = getMeta('ol-navbar')
-  const { containerRef, scrolledUp } = useScrolled()
+  const { containerRef } = useScrolled()
 
   const { getUserNameById } = useUserIdentityContext()
   const { projectsOwnerId } = useProjectListContext()
 
-  const ownerName = projectsOwnerId
-    ? getUserNameById(projectsOwnerId)
-    : t('all_users')
+  const ownerName = projectsOwnerId ? getUserNameById(projectsOwnerId) : null
   const handleBack = () => {
     if (history.length > 1) {
       history.back()
@@ -46,7 +27,7 @@ function SidebarDsNav() {
 
   return (
     <div
-      className="project-list-sidebar-wrapper-react d-none d-md-flex"
+      className="project-list-sidebar-wrapper-react admin-shell-sidebar d-none d-md-flex"
       {...getTargetProps({
         style: {
           ...(mousePos?.x && { flexBasis: `${mousePos.x}px` }),
@@ -57,9 +38,12 @@ function SidebarDsNav() {
         className="flex-grow flex-shrink"
         aria-label={t('project_categories_tags')}
       >
-        <div className="ps-3 fs-5 fw-bold" translate="no">
-          {ownerName}
-        </div>
+        <AdminSidebarNav />
+        {ownerName && (
+          <div className="ps-3 fs-5 fw-bold" translate="no">
+            {ownerName}
+          </div>
+        )}
         <div
           className="project-list-sidebar-scroll"
           ref={containerRef}
@@ -80,14 +64,11 @@ function SidebarDsNav() {
           )}
         </div>
       </nav>
-      <aside
-        className={classnames(
-          'ds-nav-sidebar-lower',
-          scrolledUp && 'show-shadow'
-        )}
-      >
-        <SidebarLowerSection showThemeToggle />
-      </aside>
+      <div className="admin-shell-sidebar-footer">
+        <a className="admin-shell-link" href="/user/settings">
+          {t('account_settings')}
+        </a>
+      </div>
       <div
         {...getHandleProps({
           style: {

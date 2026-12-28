@@ -63,7 +63,7 @@ function ProjectsDropdown() {
     <OLDropdown>
       <OLDropdownToggle
         id="projects-types-dropdown-toggle-btn"
-        className="ps-0 mb-0 btn-transparent h4"
+        className="ps-0 mb-0 btn-transparent h3"
         size="lg"
         aria-label={t('filter_projects')}
       >

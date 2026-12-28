@@ -13,14 +13,13 @@ import getMeta from '@/utils/meta'
 import DefaultNavbar from '@/shared/components/navbar/default-navbar'
 import Footer from '@/shared/components/footer/footer'
 import SidebarDsNav from './sidebar/sidebar-ds-nav'
-import overleafLogo from '@/shared/svgs/overleaf-a-ds-solution-mallard.svg'
 import overleafLogoDark from '@/shared/svgs/overleaf-a-ds-solution-mallard-dark.svg'
 import { getUserName } from '../util/user'
 import { useProjectListContext } from '../context/project-list-context'
 import { useUserIdentityContext } from '../../user-list/context/user-identity-context'
 import Pagination from '@/shared/components/pagination-cep'
 import ProjectListSummary from './project-list-summary'
-import { useActiveOverallTheme } from '@/shared/hooks/use-active-overall-theme'
+import AdminMobileNav from '../../shared/admin-mobile-nav'
 
 export function ProjectListDsNav() {
 
@@ -40,14 +39,11 @@ export function ProjectListDsNav() {
     totalPages,
   } = useProjectListContext()
   const { getUserNameById } = useUserIdentityContext()
-  const activeOverallTheme = useActiveOverallTheme()
 
-  const userName = projectsOwnerId ? getUserNameById(projectsOwnerId) : t('all_users')
+  const userName = projectsOwnerId ? getUserNameById(projectsOwnerId) : null
   const tableTopArea = (
     <div className="pt-2 pb-3 d-md-none d-flex gap-3">
-      <div className="projects-owner-name pt-1 fs-5 fw-bold text-truncate" translate="no">
-         {userName}
-      </div>
+      {userName && <div className="projects-owner-name pt-1 fs-5 fw-bold text-truncate" translate="no">{userName}</div>}
       <SearchForm
         inputValue={searchText}
         setInputValue={setSearchText}
@@ -57,28 +53,32 @@ export function ProjectListDsNav() {
   )
 
   return (
-    <div className="project-ds-nav-page website-redesign red-nav-bar-for-admins">
+    <div className="project-ds-nav-page website-redesign admin-shell">
       <div className="manage-projects-page">
         <DefaultNavbar
           {...navbarProps}
-          overleafLogo={
-            activeOverallTheme === 'dark' ? overleafLogoDark : overleafLogo
-          }
+          overleafLogo={overleafLogoDark}
           showCloseIcon
         />
       </div>
-      <div className="project-list-wrapper">
+      <AdminMobileNav />
+      <div className="project-list-wrapper admin-shell-body">
         <SidebarDsNav />
-        <div className="project-ds-nav-content-and-messages">
+        <div className="project-ds-nav-content-and-messages admin-shell-content">
           <div className="project-ds-nav-content">
-            <div className="project-ds-nav-main">
+            <div className="project-ds-nav-main admin-shell-main">
               {error ? <DashApiError /> : ''}
               <main aria-labelledby="main-content">
                 <div className="project-list-header-row position-relative">
                   <ProjectListTitle
                     filter={filter}
-                    className="text-truncate visually-hidden-max-md"
+                    className="text-truncate"
                   />
+                  {projectsOwnerId && (
+                    <a className="admin-owner-back d-md-none" href="/admin/user">
+                      {t('back_to_user_list')}
+                    </a>
+                  )}
                   <div className="project-tools">
                     <div className="d-none d-md-block">
                       {selectedProjects.length !== 0 && <ProjectTools />}
@@ -91,6 +91,7 @@ export function ProjectListDsNav() {
                       <SearchForm
                         inputValue={searchText}
                         setInputValue={setSearchText}
+                        className="admin-search"
                       />
                     </OLCol>
                   </OLRow>
@@ -104,9 +105,10 @@ export function ProjectListDsNav() {
                       <SortByDropdown />
                     </div>
                   </div>
+                  {tableTopArea}
+                  {selectedProjects.length !== 0 && <div className="d-md-none"><ProjectTools /></div>}
                   <div className="mt-3">
                     <TableContainer bordered>
-                      {tableTopArea}
                       <ProjectListTable />
                     </TableContainer>
                   </div>
