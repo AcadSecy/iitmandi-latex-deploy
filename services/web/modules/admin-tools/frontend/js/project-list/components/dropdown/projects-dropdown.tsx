@@ -11,7 +11,6 @@ import {
   OLDropdownMenu,
   OLDropdownToggle,
 } from '@/shared/components/ol/ol-dropdown-menu'
-import BackToUserList from '../back-to-user-list'
 import ProjectsFilterMenu from '../projects-filter-menu'
 
 type ItemProps = {
