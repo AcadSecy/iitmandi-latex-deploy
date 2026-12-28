@@ -15,7 +15,7 @@ type ActionsCellProps = {
 export default function ActionsCell({ user }: ActionsCellProps) {
   const isSelf = getMeta('ol-user_id') === user.id
   return (
-    <div className="d-flex flex-wrap justify-content-end">
+    <div className="d-flex flex-nowrap justify-content-end admin-row-actions">
       <span style={isSelf ? { visibility: 'hidden' } : undefined} >
         <SendRegEmailButtonTooltip user={user} />
       </span>

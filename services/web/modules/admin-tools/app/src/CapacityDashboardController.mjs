@@ -8,6 +8,7 @@ import CompileManager from '../../../../app/src/Features/Compile/CompileManager.
 import CompileTelemetry from '../../../../app/src/Features/Compile/CompileTelemetry.mjs'
 import SessionManager from '../../../../app/src/Features/Authentication/SessionManager.mjs'
 import AuthorizationManager from '../../../../app/src/Features/Authorization/AuthorizationManager.mjs'
+import { getInitialTheme } from './AdminThemeHelper.mjs'
 import {
   createCapacityCollector,
   createCapacityHandlers,
@@ -33,6 +34,7 @@ const handlers = createCapacityHandlers({
   isAdmin: userId => AuthorizationManager.promises.isUserSiteAdmin(userId),
   getSnapshot: minutes => collector.snapshot(minutes),
   viewPath: path.resolve(import.meta.dirname, '../views/capacity'),
+  getInitialTheme,
 })
 
 export default {

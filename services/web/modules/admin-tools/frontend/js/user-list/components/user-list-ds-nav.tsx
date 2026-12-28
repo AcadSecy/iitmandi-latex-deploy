@@ -15,12 +15,11 @@ import getMeta from '@/utils/meta'
 import DefaultNavbar from '@/shared/components/navbar/default-navbar'
 import Footer from '@/shared/components/footer/footer'
 import SidebarDsNav from './sidebar/sidebar-ds-nav'
-import overleafLogo from '@/shared/svgs/overleaf-a-ds-solution-mallard.svg'
 import overleafLogoDark from '@/shared/svgs/overleaf-a-ds-solution-mallard-dark.svg'
 import CookieBanner from '@/shared/components/cookie-banner'
-import { useActiveOverallTheme } from '@/shared/hooks/use-active-overall-theme'
 import Pagination from '@/shared/components/pagination-cep'
 import UserListSummary from './user-list-summary'
+import AdminMobileNav from '../../shared/admin-mobile-nav'
 
 export function UserListDsNav() {
   const navbarProps = getMeta('ol-navbar')
@@ -37,7 +36,6 @@ export function UserListDsNav() {
     setCurrentPage,
     totalPages,
   } = useUserListContext()
-  const activeOverallTheme = useActiveOverallTheme()
 
   const tableTopArea = (
     <div className="pt-2 pb-3 d-md-none d-flex gap-2">
@@ -53,25 +51,24 @@ export function UserListDsNav() {
   )
 
   return (
-    <div className="user-ds-nav-page website-redesign red-nav-bar-for-admins">
+    <div className="user-ds-nav-page website-redesign admin-shell">
       <DefaultNavbar
         {...navbarProps}
-        overleafLogo={
-          activeOverallTheme === 'dark' ? overleafLogoDark : overleafLogo
-        }
+        overleafLogo={overleafLogoDark}
         showCloseIcon
       />
-      <div className="user-list-wrapper">
+      <AdminMobileNav />
+      <div className="user-list-wrapper admin-shell-body">
         <SidebarDsNav />
-        <div className="user-ds-nav-content-and-messages">
+        <div className="user-ds-nav-content-and-messages admin-shell-content">
           <div className="user-ds-nav-content">
-            <div className="user-ds-nav-main">
+            <div className="user-ds-nav-main admin-shell-main">
               {error ? <DashApiError /> : ''}
               <main aria-labelledby="main-content">
                 <div className="user-list-header-row">
                   <UserListTitle
                     filter={filter}
-                    className="text-truncate visually-hidden-max-md"
+                    className="text-truncate"
                   />
                   <div className="user-tools">
                     <div className="d-none d-md-block">
@@ -85,6 +82,7 @@ export function UserListDsNav() {
                       <SearchForm
                         inputValue={searchText}
                         setInputValue={setSearchText}
+                        className="admin-search"
                       />
                     </OLCol>
                   </OLRow>
@@ -98,9 +96,10 @@ export function UserListDsNav() {
                       <SortByDropdown />
                     </div>
                   </div>
+                  {tableTopArea}
+                  {selectedUsers.length !== 0 && <div className="d-md-none"><UserTools /></div>}
                   <div className="mt-3">
                     <TableContainer bordered>
-                      {tableTopArea}
                       <UserListTable />
                     </TableContainer>
                   </div>

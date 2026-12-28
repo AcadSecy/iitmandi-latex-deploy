@@ -1,4 +1,8 @@
 extends ../../../../app/views/layout-react
+include _admin-theme-script
+
+block prepend body
+	+admin-theme-script()
 
 block entrypointVar
 	- entrypoint = 'modules/admin-tools/pages/manage-users'

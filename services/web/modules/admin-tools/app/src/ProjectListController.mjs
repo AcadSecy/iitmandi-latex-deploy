@@ -41,7 +41,7 @@ async function manageProjectsPage(req, res, next) {
   })
 
   const userId = SessionManager.getLoggedInUserId(req.session)
-  const user = await User.findById(userId, 'ace')
+  const user = await User.findById(userId, 'ace signUpDate')
 
   const userSettings = await UserSettingsHelper.buildUserSettings(
     req,
@@ -52,6 +52,7 @@ async function manageProjectsPage(req, res, next) {
   res.render(Path.resolve(__dirname, '../views/manage-projects-react'), {
     title: 'Manage Projects',
     userSettings,
+    initialTheme: UserSettingsHelper.getInitialTheme(userSettings.overallTheme),
     prefetchedProjectsBlob,
   })
 }

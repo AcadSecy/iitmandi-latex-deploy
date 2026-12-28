@@ -319,15 +319,17 @@ describe('reading age and stale states', () => {
 })
 
 describe('capacity HTML and JSON authorization', () => {
-  let handlers, req, res, isAdmin, getSnapshot
+  let handlers, req, res, isAdmin, getSnapshot, getInitialTheme
   beforeEach(() => {
     isAdmin = vi.fn().mockResolvedValue(false)
     getSnapshot = vi.fn().mockResolvedValue({ aggregate: 'fixture' })
+    getInitialTheme = vi.fn().mockResolvedValue('dark')
     handlers = createCapacityHandlers({
       getUserId: req => req.userId,
       isAdmin,
       getSnapshot,
       viewPath: 'capacity',
+      getInitialTheme,
     })
     req = { userId: 'normal-user', query: {} }
     res = {
@@ -361,6 +363,17 @@ describe('capacity HTML and JSON authorization', () => {
     expect(getSnapshot).toHaveBeenCalledWith(60)
     expect(res.set).toHaveBeenCalledWith('Cache-Control', 'private, no-store')
     expect(res.json).toHaveBeenCalledWith({ aggregate: 'fixture' })
+  })
+  it('passes the account theme into the rendered dashboard view', async () => {
+    isAdmin.mockResolvedValue(true)
+    await handlers.page(req, res)
+    expect(getInitialTheme).toHaveBeenCalledWith(req, res)
+    expect(res.render).toHaveBeenCalledWith('capacity', {
+      title: 'capacity_and_usage',
+      snapshot: { aggregate: 'fixture' },
+      windowMinutes: 15,
+      initialTheme: 'dark',
+    })
   })
   it.each(['0', '10000', ['5', '60'], 'bad'])(
     'rejects invalid aggregation input %s',

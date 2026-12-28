@@ -53,6 +53,9 @@ describe('AdminController', function () {
     vi.doMock('../../../../app/src/infrastructure/Features', () => ({
       default: ctx.Features,
     }))
+    vi.doMock('../../../../app/src/Features/Project/AdminThemeHelper.mjs', () => ({
+      getInitialTheme: vi.fn().mockResolvedValue('dark'),
+    }))
 
     ctx.controller = (await import(modulePath)).default
     ctx.req = new MockRequest(vi)
