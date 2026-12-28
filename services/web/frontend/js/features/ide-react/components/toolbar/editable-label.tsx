@@ -13,6 +13,7 @@ type EditableLabelProps = {
   onChange: (name: string) => void
   onCancel: () => void
   maxLength?: number
+  'aria-label'?: string
 }
 
 const EditableLabel = ({
@@ -21,6 +22,7 @@ const EditableLabel = ({
   onChange,
   onCancel,
   maxLength,
+  'aria-label': ariaLabel,
 }: EditableLabelProps) => {
   const [name, setName] = useState(initialText)
 
@@ -64,6 +66,7 @@ const EditableLabel = ({
       onKeyDown={onKeyDown}
       onBlur={finishRenaming}
       maxLength={maxLength}
+      aria-label={ariaLabel}
     />
   )
 }

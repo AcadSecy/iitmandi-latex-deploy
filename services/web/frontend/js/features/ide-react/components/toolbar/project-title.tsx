@@ -53,6 +53,7 @@ export const ToolbarProjectTitle = () => {
         onCancel={onCancel}
         initialText={name}
         maxLength={150}
+        aria-label={t('project_name')}
         className="ide-redesign-toolbar-editable-project-name"
       />
     )
