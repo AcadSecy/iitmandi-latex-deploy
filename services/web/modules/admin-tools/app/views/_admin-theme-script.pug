@@ -1,0 +1,14 @@
+mixin admin-theme-script()
+	script(nonce=scriptNonce).
+		const initialTheme = document.body.dataset.initialTheme;
+		const applyTheme = () => {
+			const dark = initialTheme === 'dark' || (initialTheme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+			document.body.dataset.theme = dark ? 'default' : 'light';
+		};
+		applyTheme();
+		if (initialTheme === 'system') window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+		delete document.body.dataset.initialTheme;
+		document.addEventListener('DOMContentLoaded', () => {
+			const activeLink = document.querySelector('.admin-mobile-nav [aria-current="page"]');
+			activeLink?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+		});

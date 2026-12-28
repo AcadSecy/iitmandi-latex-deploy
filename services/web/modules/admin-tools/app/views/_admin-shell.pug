@@ -1,0 +1,28 @@
+mixin admin-shell(active)
+	.admin-shell
+		include ../../../../app/views/layout/navbar-marketing.pug
+		.admin-shell-body
+			aside.admin-shell-sidebar.d-none.d-md-flex
+				nav.admin-shell-nav(aria-label=translate('admin_pages'))
+					a.admin-shell-link(class=active === 'site' ? 'active' : '' href='/admin' aria-current=active === 'site' ? 'page' : undefined)= translate('manage_site')
+					a.admin-shell-link.admin-shell-sub-link(class=active === 'capacity' ? 'active' : '' href='/admin/capacity' aria-current=active === 'capacity' ? 'page' : undefined)= translate('capacity_and_usage')
+					a.admin-shell-link.admin-shell-sub-link(class=active === 'active-projects' ? 'active' : '' href='/admin/active-projects' aria-current=active === 'active-projects' ? 'page' : undefined)= translate('active_projects')
+					if hasAdminAccess()
+						a.admin-shell-link(class=active === 'users' ? 'active' : '' href='/admin/user' aria-current=active === 'users' ? 'page' : undefined)= translate('manage_users')
+					if hasAdminAccess() && settings.adminPrivilegeAvailable && hasAdminCapability('view-project-setting', false)
+						a.admin-shell-link(class=active === 'projects' ? 'active' : '' href='/admin/project' aria-current=active === 'projects' ? 'page' : undefined)= translate('manage_projects')
+				.admin-shell-divider
+				.admin-shell-sidebar-footer
+					a.admin-shell-link(href='/user/settings')= translate('account_settings')
+			.admin-shell-content
+				nav.admin-mobile-nav.d-md-none(aria-label=translate('admin_pages'))
+					a.admin-shell-link(class=active === 'site' ? 'active' : '' href='/admin')= translate('manage_site')
+					a.admin-shell-link(class=active === 'capacity' ? 'active' : '' href='/admin/capacity')= translate('capacity_short')
+					a.admin-shell-link(class=active === 'active-projects' ? 'active' : '' href='/admin/active-projects')= translate('active_projects')
+					if hasAdminAccess()
+						a.admin-shell-link(class=active === 'users' ? 'active' : '' href='/admin/user')= translate('manage_users')
+					if hasAdminAccess() && settings.adminPrivilegeAvailable && hasAdminCapability('view-project-setting', false)
+						a.admin-shell-link(class=active === 'projects' ? 'active' : '' href='/admin/project')= translate('manage_projects')
+				main#main-content.admin-shell-main
+					block
+				include ../../../../app/views/layout/thin-footer.pug
