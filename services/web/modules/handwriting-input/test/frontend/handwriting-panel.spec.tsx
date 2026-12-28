@@ -60,6 +60,17 @@ function photo() {
   )
 }
 
+// x and y are parts of the photo's size at that moment
+function point(type: string, x: number, y: number) {
+  cy.get('.handwriting-photo').then(photo => {
+    const { width, height } = photo[0].getBoundingClientRect()
+    cy.wrap(photo).trigger(type, width * x, height * y, {
+      pointerId: 1,
+      eventConstructor: 'PointerEvent',
+    })
+  })
+}
+
 // The JSON of the file part, between the form's own lines
 function sentInk({ headers, body }: { headers: object; body: unknown }) {
   expect(headers).to.have.property('content-type')
@@ -153,15 +164,13 @@ for (const [size, width, height] of [
       })
       // With the answer the panel grows, and a scrollbar can make the photo smaller
       cy.get('.handwriting-reading svg').should('have.length', 3)
+      cy.get('.handwriting-preview svg').should('exist')
       cy.get('.handwriting-photo').then(([canvas]) => {
         canvas.setPointerCapture = () => {}
-        const { width, height } = canvas.getBoundingClientRect()
-        const event = { pointerId: 1, eventConstructor: 'PointerEvent' }
-        cy.get('.handwriting-photo')
-          .trigger('pointerdown', width * 0.55, height * 0.2, event)
-          .trigger('pointermove', width * 0.9, height * 0.7, event)
-          .trigger('pointerup', width * 0.95, height * 0.8, event)
       })
+      point('pointerdown', 0.55, 0.2)
+      point('pointermove', 0.9, 0.7)
+      point('pointerup', 0.95, 0.8)
       cy.wait('@recognize').then(({ request }) => {
         const { picture } = sentInk(request)
         expect(picture.width).to.be.closeTo(320, 6)
