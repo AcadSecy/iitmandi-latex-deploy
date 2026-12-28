@@ -912,6 +912,33 @@ describe('DocumentUpdaterHandler', function () {
     })
   })
 
+  describe('when the file of a change or a comment is gone', function () {
+    it('should say that it was not found', async function (ctx) {
+      const doc = `/project/${ctx.project_id}/doc/${ctx.doc_id}`
+      ctx.docUpdaterMock
+        .post(`${doc}/change/accept`)
+        .reply(404)
+        .post(`${doc}/comment/thread-1/resolve`)
+        .reply(404)
+        .post(`${doc}/comment/thread-1/reopen`)
+        .reply(404)
+        .delete(`${doc}/comment/thread-1`)
+        .reply(404)
+      const { acceptChanges, resolveThread, reopenThread, deleteThread } =
+        ctx.handler.promises
+      const args = [ctx.project_id, ctx.doc_id]
+      for (const request of [
+        acceptChanges(...args, ['change-1'], ctx.user_id),
+        resolveThread(...args, 'thread-1', ctx.user_id),
+        reopenThread(...args, 'thread-1', ctx.user_id),
+        deleteThread(...args, 'thread-1', ctx.user_id),
+      ]) {
+        const error = await request.catch(err => err)
+        expect(error.name).to.equal('NotFoundError')
+      }
+    })
+  })
+
   describe('resolveThread', function () {
     beforeEach(function (ctx) {
       ctx.thread_id = 'mock-thread-id-1'
