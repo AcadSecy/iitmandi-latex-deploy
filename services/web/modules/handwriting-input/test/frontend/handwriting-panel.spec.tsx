@@ -60,6 +60,29 @@ function photo() {
   )
 }
 
+// x and y are parts of the photo's size at that moment. Stay away from its
+// edges: the drag before can still change that size.
+function point(type: string, x: number, y: number) {
+  cy.get('.handwriting-photo').then(photo => {
+    const { width, height } = photo[0].getBoundingClientRect()
+    cy.wrap(photo).trigger(type, width * x, height * y, {
+      pointerId: 1,
+      eventConstructor: 'PointerEvent',
+    })
+  })
+}
+
+// The JSON of the file part, between the form's own lines
+function sentInk({ headers, body }: { headers: object; body: unknown }) {
+  expect(headers).to.have.property('content-type')
+  expect(JSON.stringify(headers)).to.contain('multipart/form-data')
+  const form =
+    typeof body === 'string'
+      ? body
+      : new TextDecoder().decode(body as ArrayBuffer)
+  return JSON.parse(form.slice(form.indexOf('{'), form.lastIndexOf('}') + 1))
+}
+
 for (const [size, width, height] of [
   ['desktop', 1280, 800],
   ['phone', 360, 740],
@@ -98,7 +121,9 @@ for (const [size, width, height] of [
         [100, 60],
         [40, 120],
       ])
-      cy.wait('@recognize').its('request.body.strokes').should('have.length', 2)
+      cy.wait('@recognize').then(({ request }) => {
+        expect(sentInk(request).strokes).to.have.length(2)
+      })
       cy.findByRole('dialog').within(() => {
         cy.get('mark').should('have.text', '9')
         cy.get('.handwriting-preview svg').scrollIntoView()
@@ -132,28 +157,29 @@ for (const [size, width, height] of [
         { contents: photo(), fileName: 'notes.png', mimeType: 'image/png' },
         { force: true }
       )
-      cy.wait('@recognize')
-        .its('request.body')
-        .should(body => {
-          expect(body.strokes).to.equal(undefined)
-          expect(body.picture.width).to.equal(800)
-          expect(body.picture.height).to.equal(300)
-        })
+      cy.wait('@recognize').then(({ request }) => {
+        const { strokes, picture } = sentInk(request)
+        expect(strokes).to.equal(undefined)
+        expect(picture.width).to.equal(800)
+        expect(picture.height).to.equal(300)
+      })
+      // With the answer the panel grows, and a scrollbar can make the photo smaller
+      cy.get('.handwriting-reading svg').should('have.length', 3)
+      cy.get('.handwriting-preview svg').should('exist')
       cy.get('.handwriting-photo').then(([canvas]) => {
         canvas.setPointerCapture = () => {}
-        const { width, height } = canvas.getBoundingClientRect()
-        const event = { pointerId: 1, eventConstructor: 'PointerEvent' }
-        cy.get('.handwriting-photo')
-          .trigger('pointerdown', width * 0.55, height * 0.2, event)
-          .trigger('pointermove', width * 0.9, height * 0.7, event)
-          .trigger('pointerup', width * 0.95, height * 0.8, event)
       })
-      cy.wait('@recognize')
-        .its('request.body.picture')
-        .should(picture => {
-          expect(picture.width).to.be.closeTo(320, 6)
-          expect(picture.height).to.be.closeTo(180, 6)
-        })
+      point('pointerdown', 0.55, 0.2)
+      point('pointermove', 0.9, 0.7)
+      point('pointerup', 0.9, 0.7)
+      cy.wait('@recognize').then(({ request }) => {
+        const { picture } = sentInk(request)
+        // 0.35 by 0.5 of the photo. It is drawn again during the drag, and can
+        // then be a scrollbar narrower than at the start.
+        expect(picture.width).to.be.within(274, 322)
+        expect(picture.height).to.be.within(144, 166)
+      })
+      cy.get('.handwriting-preview svg').scrollIntoView()
       cy.get('.handwriting-preview svg').should('be.visible')
       fits()
       cy.screenshot(`handwriting-${size}-photo`, { overwrite: true })

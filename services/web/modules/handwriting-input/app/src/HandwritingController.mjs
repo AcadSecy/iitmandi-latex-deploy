@@ -1,6 +1,7 @@
 import Settings from '@overleaf/settings'
 import logger from '@overleaf/logger'
 import { expressify } from '@overleaf/promise-utils'
+import { multer } from '../../../../app/src/infrastructure/Multer.mjs'
 
 const MAX_STROKES = 200
 const MAX_POINTS = 20000
@@ -10,6 +11,34 @@ const MAX_PIXELS = 1_200_000
 const MAX_PICTURE_SIDE = 4000
 const MAX_OTHERS = 4
 const TIMEOUT_MS = 10000
+// The recognizer takes no more either
+const MAX_INK_BYTES = 2_000_000
+
+const inkPart = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_INK_BYTES, files: 1, fields: 0 },
+}).single('ink')
+
+/**
+ * The panel sends its JSON as a file, because the Institute's proxy refuses
+ * long JSON bodies (send-ink.ts). A page that was loaded before that still
+ * sends a JSON body, which passes through here as it is.
+ */
+function receiveInk(req, res, next) {
+  inkPart(req, res, err => {
+    if (err instanceof multer.MulterError) {
+      const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400
+      return res.status(status).json({ error: 'invalid_strokes' })
+    }
+    if (err || !req.file) return next(err)
+    try {
+      req.body = JSON.parse(req.file.buffer.toString('utf8'))
+    } catch {
+      return res.status(400).json({ error: 'invalid_strokes' })
+    }
+    next()
+  })
+}
 
 function isValidStrokes(strokes) {
   if (!Array.isArray(strokes) || strokes.length === 0) return false
@@ -134,5 +163,6 @@ async function recognize(req, res) {
 }
 
 export default {
+  receiveInk,
   recognize: expressify(recognize),
 }

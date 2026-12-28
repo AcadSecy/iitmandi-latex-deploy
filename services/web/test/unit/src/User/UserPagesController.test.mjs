@@ -364,6 +364,11 @@ describe('UserPagesController', function () {
         })
       }
 
+      it('sends an editor of an ended session on when there is a new one', function (ctx) {
+        ctx.SessionManager.isUserLoggedIn.returns(true)
+        expect(ctx.open({ signed_out: '1' })).to.equal('/project')
+      })
+
       it('waits for a click unless it is configured', function (ctx) {
         ctx.settings.oidc.autoLogin = false
         expect(ctx.open({})).to.equal(undefined)

@@ -6,8 +6,11 @@ import {
   waitForElementToBeRemoved,
 } from '@testing-library/react'
 import fetchMock from 'fetch-mock'
+import sinon from 'sinon'
+import { useEffect, useState } from 'react'
 
 import ChatPane from '../../../../../frontend/js/features/chat/components/chat-pane'
+import { useChatContext } from '../../../../../frontend/js/features/chat/context/chat-context'
 import { renderWithEditorContext } from '../../../helpers/render-with-context'
 import { stubMathJax, tearDownMathJaxStubs } from './stubs'
 import { UserId } from '@ol-types/user'
@@ -50,6 +53,34 @@ describe('<ChatPane />', function () {
 
   afterEach(function () {
     tearDownMathJaxStubs()
+  })
+
+  // First in this file, because the list is loaded only once
+  it('opens at the newest message when the messages are there before the list', async function () {
+    function Tab() {
+      const { messages, loadInitialMessages } = useChatContext()
+      const [open, setOpen] = useState(false)
+      useEffect(loadInitialMessages, [loadInitialMessages])
+      return open ? (
+        <ChatPane />
+      ) : (
+        <button onClick={() => setOpen(true)}>Chat {messages.length}</button>
+      )
+    }
+    fetchMock.get(/messages/, testMessages)
+    const height = sinon
+      .stub(HTMLElement.prototype, 'scrollHeight')
+      .get(function (this: HTMLElement) {
+        return this.textContent?.includes('another message') ? 900 : 100
+      })
+    try {
+      const { container } = renderWithEditorContext(<Tab />, { user })
+      fireEvent.click(await screen.findByRole('button', { name: 'Chat 2' }))
+      await screen.findByText('another message')
+      expect(container.querySelector('.messages')!.scrollTop).to.equal(900)
+    } finally {
+      height.restore()
+    }
   })
 
   it('renders multiple messages', async function () {

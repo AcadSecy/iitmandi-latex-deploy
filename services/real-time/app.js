@@ -9,7 +9,7 @@ import express from 'express'
 import session from 'express-session'
 import redis from '@overleaf/redis-wrapper'
 import ConnectRedis from 'connect-redis'
-import SessionSockets from './app/js/SessionSockets.js'
+import SessionSockets, { checkSessions } from './app/js/SessionSockets.js'
 import CookieParser from 'cookie-parser'
 import DrainManager from './app/js/DrainManager.js'
 import HealthCheckManager from './app/js/HealthCheckManager.js'
@@ -209,6 +209,7 @@ Router.configure(app, io, sessionSockets)
 app.use(handleValidationError)
 
 WebsocketLoadBalancer.listenForEditorEvents(io)
+setInterval(() => checkSessions(io, sessionStore), 60 * 1000)
 
 const { port } = Settings.internal.realTime
 const { host } = Settings.internal.realTime

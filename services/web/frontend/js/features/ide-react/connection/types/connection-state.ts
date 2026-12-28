@@ -12,6 +12,8 @@ export type ConnectionError =
 export type ConnectionState = {
   readyState: WebSocket['CONNECTING'] | WebSocket['OPEN'] | WebSocket['CLOSED']
   forceDisconnected: boolean
+  // Logged out in another window, or too long ago
+  sessionEnded?: boolean
   inactiveDisconnect: boolean
   reconnectAt: number | null
   forcedDisconnectDelay: number

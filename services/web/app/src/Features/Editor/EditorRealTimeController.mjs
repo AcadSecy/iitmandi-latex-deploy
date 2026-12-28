@@ -52,4 +52,23 @@ export default EditorRealTimeController = {
   emitToAll(message, ...payload) {
     return this.emitToRoom('all', message, ...Array.from(payload))
   },
+
+  /**
+   * Closes the editors that were opened with sessions that have ended. An open
+   * editor keeps its connection without a session. Only hashes are sent, as a
+   * session id is as good as a password.
+   */
+  closeEditorsOfSessions(sessionIds) {
+    const sessionHashes = sessionIds.map(id =>
+      crypto.createHash('sha256').update(id).digest('hex')
+    )
+    rclient
+      .publish(
+        'editor-events',
+        JSON.stringify({ message: 'sessionsEnded', sessionHashes })
+      )
+      .catch(err => {
+        logger.warn({ err }, 'failed to close the editors of ended sessions')
+      })
+  },
 }

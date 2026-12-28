@@ -80,6 +80,18 @@ describe('AuthorizationManager', () => {
   })
 
   describe('assertClientCanEditProject', () => {
+    it('should allow nothing more once the session has ended', async ctx => {
+      ctx.client.ol_context.privilege_level = 'owner'
+      ctx.client.sessionEnded = true
+      const callback = sinon.stub()
+      ctx.AuthorizationManager.assertClientCanEditProject(ctx.client, callback)
+      ctx.AuthorizationManager.assertClientCanViewProject(ctx.client, callback)
+      expect(callback).to.have.been.calledTwice
+      for (const [error] of callback.args) {
+        expect(error?.message).to.equal('not authorized')
+      }
+    })
+
     it('should not allow the readOnly privilegeLevel', async ctx => {
       await new Promise((resolve, reject) => {
         ctx.client.ol_context.privilege_level = 'readOnly'

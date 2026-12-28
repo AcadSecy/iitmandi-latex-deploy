@@ -604,6 +604,15 @@ the image then stays idle.
 Set `PROFILE_PHOTO_ENABLED=false` in `server.env` to turn off account photos.
 Recreate the `sharelatex` container. Deleting an account still removes its photo.
 
+## Landing page
+
+`LANDING_PAGE_ENABLED=true` in `server.env` shows a page about the platform at
+the site's address to people who are not logged in. People who are logged in
+still go to their projects, and every other address asks for a login as before.
+Set it to `false` and recreate the `sharelatex` container to send visitors
+straight to the login page again. How the page is made:
+`services/web/modules/landing-page/README.md`.
+
 ## Login limits behind the proxy
 
 All traffic through `https://latex.iitmandi.ac.in` currently reaches the app
@@ -787,6 +796,13 @@ proxy's 128 KiB non-file request cap, base64 encoding leaves an effective
 JSON body limit of about 96 KiB. Any new route whose browser calls use the
 shared JSON helpers is covered automatically without route-specific
 encoding, unless a client bypasses those helpers.
+
+The proxy also answers 400 to a JSON body that holds more than about 1000
+separate values, whatever its size (measured on 28 December 2026: 800 numbers
+pass, 1200 do not), and 413 to a non-file body above 128 KiB. A long list of
+numbers or a picture therefore has to go as a file part of a form, which
+passes up to 12.5 MiB. The handwriting panel does this
+(`services/web/modules/handwriting-input/frontend/js/send-ink.ts`).
 
 ## Google Drive uploads
 

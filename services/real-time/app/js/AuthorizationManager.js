@@ -30,7 +30,10 @@ export default AuthorizationManager = {
   },
 
   _assertClientHasPrivilegeLevel(client, allowedLevels, callback) {
-    if (allowedLevels.includes(client.ol_context.privilege_level)) {
+    if (
+      !client.sessionEnded &&
+      allowedLevels.includes(client.ol_context.privilege_level)
+    ) {
       callback(null)
     } else {
       callback(new NotAuthorizedError())

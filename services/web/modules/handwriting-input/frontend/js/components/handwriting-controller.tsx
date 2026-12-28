@@ -18,7 +18,7 @@ import { useProjectContext } from '@/shared/context/project-context'
 import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
 import { useFileTreePathContext } from '@/features/file-tree/contexts/file-tree-path'
 import useEventListener from '@/shared/hooks/use-event-listener'
-import { FetchError, postJSON } from '@/infrastructure/fetch-json'
+import { FetchError } from '@/infrastructure/fetch-json'
 import getMeta from '@/utils/meta'
 import { isolateHistory } from '@codemirror/commands'
 import { ensureSyntaxTree, language, syntaxTree } from '@codemirror/language'
@@ -34,6 +34,7 @@ import {
   Recognition,
   Stroke,
 } from '../recognition'
+import { sendInk } from '../send-ink'
 import PhotoArea from './photo-area'
 import ReadingCheck from './reading-check'
 import TypesetMath from './typeset-math'
@@ -55,11 +56,6 @@ type Status =
   | 'no_match'
   | 'timeout'
   | 'unavailable'
-
-function requestOf(ink: Ink) {
-  const [first] = ink
-  return first && 'pixels' in first ? { picture: first } : { strokes: ink }
-}
 
 function statusOf(outcome: Outcome): Status {
   if (outcome.status === 'error') {
@@ -305,10 +301,7 @@ function HandwritingController() {
       createRecognitionScheduler(
         ink => {
           setStatus('recognizing')
-          return postJSON<Recognition>(
-            `/project/${projectId}/handwriting/recognize`,
-            { body: requestOf(ink) }
-          )
+          return sendInk(projectId, ink)
         },
         outcome => {
           setStatus(statusOf(outcome))
@@ -497,6 +490,15 @@ function HandwritingController() {
           aria-label={t('preview')}
           style={{ minHeight: 32, overflowX: 'auto' }}
         />
+        <p className="mb-0">
+          <a
+            href="/learn#handwriting"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {t('how_this_works')}
+          </a>
+        </p>
       </OLModalBody>
       <OLModalFooter>
         {/* the draft stays when another file is opened, so say where it goes */}

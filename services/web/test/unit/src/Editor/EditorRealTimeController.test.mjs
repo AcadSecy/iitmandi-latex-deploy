@@ -26,8 +26,10 @@ describe('EditorRealTimeController', function () {
       default: { redis: {} },
     }))
 
+    const { createHash } = await vi.importActual('node:crypto')
     vi.doMock('node:crypto', () => ({
       default: (ctx.crypto = {
+        createHash,
         randomBytes: sinon
           .stub()
           .withArgs(4)
@@ -44,6 +46,22 @@ describe('EditorRealTimeController', function () {
     ctx.room_id = 'room-id'
     ctx.message = 'message-to-editor'
     return (ctx.payload = ['argument one', 42])
+  })
+
+  describe('closeEditorsOfSessions', function () {
+    it('should send the hashes to all editors, and never a session id', function (ctx) {
+      ctx.EditorRealTimeController.closeEditorsOfSessions(['a-session-id'])
+      expect(ctx.rclient.publish).to.have.been.calledOnceWithExactly(
+        'editor-events',
+        JSON.stringify({
+          message: 'sessionsEnded',
+          // the same as in SessionSockets of the real-time service
+          sessionHashes: [
+            '3849eb96412530b2fdc7726774abeb7bc2bcbff7f4e6191a1c7121623df73269',
+          ],
+        })
+      )
+    })
   })
 
   describe('emitToRoom', function () {

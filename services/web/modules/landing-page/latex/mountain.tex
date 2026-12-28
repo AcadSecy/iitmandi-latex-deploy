@@ -1,0 +1,18 @@
+% Figure 1, compiled 36 times with \az from 0 to 350.
+\documentclass[tikz,border=0pt]{standalone}
+\usepackage{pgfplots}\pgfplotsset{compat=1.18}
+\definecolor{navy}{HTML}{00237D}\definecolor{orange}{HTML}{FF652F}\definecolor{mid}{HTML}{2B5CC7}
+\providecommand{\az}{40}
+\begin{document}\begin{tikzpicture}
+\useasboundingbox (-7.2,-5.2) rectangle (7.2,3.4);
+\begin{axis}[at={(0,0)},anchor=center,view={\az}{24},hide axis,width=15cm,height=15cm,
+ xmin=-3.2,xmax=3.2,ymin=-3.2,ymax=3.2,zmin=0,zmax=3.4,unit vector ratio=1 1 1,scale uniformly strategy=units only,
+ colormap={m}{color(0cm)=(navy); color(1cm)=(navy); color(2cm)=(navy); color(3cm)=(mid); color(4cm)=(orange); color(5cm)=(orange)},
+ point meta min=0,point meta max=2.8]
+\addplot3[surf,shader=faceted,fill=white,faceted color=mapped color,draw=mapped color,line width=.45pt,samples=41,domain=-3.2:3.2,z buffer=sort]
+ {2.45*exp(-1.5*((x-.3)^2+(y+.2)^2))
+  +1.75*exp(-1.9*((x+1.55)^2+(y-.7)^2))
+  +1.5*exp(-2.4*((x-1.9)^2+(y-1.2)^2))
+  +1.15*exp(-2.2*((x+.5)^2+(y+1.9)^2))
+  +.95*exp(-2.6*((x-1.9)^2+(y+1.6)^2))};
+\end{axis}\end{tikzpicture}\end{document}

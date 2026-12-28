@@ -2,6 +2,7 @@ import Settings from '@overleaf/settings'
 import logger from '@overleaf/logger'
 import _ from 'lodash'
 import { callbackifyAll } from '@overleaf/promise-utils'
+import EditorRealTimeController from '../Editor/EditorRealTimeController.mjs'
 import UserSessionsRedis from './UserSessionsRedis.mjs'
 const rclient = UserSessionsRedis.client()
 
@@ -32,6 +33,7 @@ const UserSessionsManager = {
     })
   },
 
+  // For a session that has ended
   async untrackSession(user, sessionId) {
     if (!user) {
       return
@@ -39,6 +41,7 @@ const UserSessionsManager = {
     if (!sessionId) {
       return
     }
+    EditorRealTimeController.closeEditorsOfSessions([sessionId])
     const sessionSetKey = UserSessionsRedis.sessionSetKey(user)
     const value = UserSessionsManager._sessionKey(sessionId)
 
@@ -128,6 +131,9 @@ const UserSessionsManager = {
     for (const key of keysToDelete) {
       await rclient.del(key)
     }
+    EditorRealTimeController.closeEditorsOfSessions(
+      keysToDelete.map(key => key.replace(/^sess:/, ''))
+    )
 
     await rclient.srem(sessionSetKey, keysToDelete)
 

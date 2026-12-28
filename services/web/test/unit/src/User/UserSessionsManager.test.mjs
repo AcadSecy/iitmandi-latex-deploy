@@ -53,6 +53,12 @@ describe('UserSessionsManager', function () {
       default: ctx.UserSessionsRedis,
     }))
 
+    ctx.EditorRealTimeController = { closeEditorsOfSessions: sinon.stub() }
+    vi.doMock(
+      '../../../../app/src/Features/Editor/EditorRealTimeController',
+      () => ({ default: ctx.EditorRealTimeController })
+    )
+
     return (ctx.UserSessionsManager = (await import(modulePath)).default)
   })
 
@@ -273,6 +279,16 @@ describe('UserSessionsManager', function () {
     })
   })
 
+  it('should close the editors of a session that is no longer tracked', async function (ctx) {
+    await ctx.UserSessionsManager.promises.untrackSession(
+      ctx.user,
+      ctx.sessionId
+    )
+    expect(
+      ctx.EditorRealTimeController.closeEditorsOfSessions
+    ).to.have.been.calledOnceWithExactly([ctx.sessionId])
+  })
+
   describe('removeSessionsFromRedis', function () {
     beforeEach(function (ctx) {
       ctx.sessionKeys = ['sess:one', 'sess:two']
@@ -287,6 +303,19 @@ describe('UserSessionsManager', function () {
         ctx.user,
         ctx.currentSessionID
       )
+    })
+
+    it('should close the editors opened with these sessions', async function (ctx) {
+      await ctx.UserSessionsManager.promises.removeSessionsFromRedis(
+        ctx.user,
+        'two'
+      )
+      expect(
+        ctx.EditorRealTimeController.closeEditorsOfSessions
+      ).to.have.been.calledOnceWithExactly(['one'])
+      expect(
+        ctx.EditorRealTimeController.closeEditorsOfSessions
+      ).to.have.been.calledAfter(ctx.rclient.del)
     })
 
     it('should yield the number of purged sessions', async function (ctx) {

@@ -83,6 +83,12 @@ describe('<WordImportModal />', function () {
     ).to.equal(true)
   })
 
+  it('links to its help in a new tab, so that the dialog stays open', function () {
+    const link = screen.getByRole('link', { name: 'How this works' })
+    expect(link.getAttribute('href')).to.equal('/learn#existing-work')
+    expect(link.getAttribute('target')).to.equal('_blank')
+  })
+
   it('shows what was kept, changed and left out before making a project', async function () {
     await review()
     expect(openProject.called).to.equal(false)

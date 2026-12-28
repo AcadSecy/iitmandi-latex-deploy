@@ -43,6 +43,69 @@ describe('SessionSockets', function () {
     }
   })
 
+  it('should keep the hash of the session before the session is looked up', function (ctx) {
+    const socket = {
+      handshake: { _signedCookies: { 'ol.sid': 'a-session-id' } },
+    }
+    ctx.sessionStore.get = sinon.stub()
+    ctx.io.emit('connection', socket)
+    expect(ctx.sessionStore.get).to.have.been.calledWith('a-session-id')
+    // the same as in EditorRealTimeController of the web service
+    expect(socket.sessionHash).to.equal(
+      '3849eb96412530b2fdc7726774abeb7bc2bcbff7f4e6191a1c7121623df73269'
+    )
+  })
+
+  describe('checkSessions', function () {
+    beforeEach(async function (ctx) {
+      const { checkSessions } = await import(modulePath)
+      const client = (sessionId, userId, more) => ({
+        sessionId,
+        ol_context: { user_id: userId },
+        transport: 'websocket',
+        emit: sinon.stub(),
+        disconnect: sinon.stub(),
+        ...more,
+      })
+      ctx.gone = [client('unknownId', 'u1'), client('unknownId', 'u1')]
+      ctx.kept = {
+        'a session that is there': client(ctx.id1, 'u2'),
+        'a session that cannot be looked up': client('error', 'u3'),
+        'somebody without a login': client('unknownId', 'anonymous-user'),
+        'an editor that has not joined yet': client('unknownId', undefined),
+        'an editor that was turned away before': client('unknownId', 'u1', {
+          sessionEnded: true,
+        }),
+      }
+      checkSessions(
+        {
+          sockets: { clients: () => [...ctx.gone, ...Object.values(ctx.kept)] },
+        },
+        ctx.sessionStore
+      )
+    })
+
+    it('should turn away each editor whose session is gone', function (ctx) {
+      for (const client of ctx.gone) {
+        expect(client.emit).to.have.been.calledOnceWith('connectionRejected', {
+          message: 'invalid session',
+        })
+        expect(client.disconnect).to.have.been.calledOnce
+      }
+    })
+
+    it('should ask once for each session', function (ctx) {
+      expect(ctx.sessionStore.get.withArgs('unknownId')).to.have.been.calledOnce
+    })
+
+    it('should leave all others alone', function (ctx) {
+      for (const [who, client] of Object.entries(ctx.kept)) {
+        expect(client.emit.called, who).to.equal(false)
+        expect(client.disconnect.called, who).to.equal(false)
+      }
+    })
+  })
+
   describe('without cookies', function () {
     beforeEach(function (ctx) {
       ctx.socket = { handshake: {} }

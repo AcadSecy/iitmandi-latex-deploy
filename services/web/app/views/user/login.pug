@@ -2,6 +2,7 @@ extends ../layout-website-redesign
 
 block vars
 	- isWebsiteRedesign = true
+	- suppressNavbarRight = true
 
 mixin loginForm
 	form(name='loginForm' data-ol-async-form action='/login' method='POST')
@@ -57,15 +58,17 @@ block content
 	- var oidcEnabled = settings.oidc && settings.oidc.enable
 	- var passwordResetHref = settings.passwordResetUrl || '/user/password/reset'
 	- var passwordResetRel = settings.passwordResetUrl ? 'noreferrer' : undefined
-	main#main-content.content
-		.container
-			.row
-				.col-lg-6.offset-lg-3.col-xl-4.offset-xl-4
-					.page-header
-						if login_support_title
-							h1 !{login_support_title}
-						else
-							h1 #{translate("log_in")} 
+	main#main-content.content.login-page
+		.container.login-page-container
+			section.login-card(aria-labelledby='login-heading')
+				a.login-brand(href='/' aria-label=settings.appName)
+					img(src=buildImgPath('ol-brand/overleaf-green.svg') alt=settings.appName)
+				if login_support_title
+					h1#login-heading !{login_support_title}
+				else
+					h1#login-heading #{translate("log_in")}
+				p.login-description #{translate('login_description', { appName: settings.appName })}
+				div.login-card-content
 					if oidcEnabled
 						if signinError
 							.notification-list
@@ -82,21 +85,20 @@ block content
 								span(data-ol-inflight='idle') #{settings.oidc.identityServiceName}
 								span(hidden data-ol-inflight='pending') #{translate("logging_in")}…
 						if login_support_text
-							p.text-center(style='margin-top: 20px;') !{login_support_text}
+							p.login-support-text !{login_support_text}
 						//- Only at /login?local=1: the way in for the administrators'
 						//- local accounts when the provider cannot be reached
 						if getReqQueryParam('local') !== undefined
-							details(open style='margin-top: 30px;')
+							details.login-local-details(open)
 								summary #{translate("login_with_local_account")}
-								div(style='margin-top: 20px;')
+								div.login-local-form
 									+loginForm
 					else
 						+loginForm
 					if settings.saml && settings.saml.enable
-						.actions(style='margin-top: 30px;')
-							a.button.btn-secondary.btn(
-							href='/saml/login',
-								style="width: 100%;"
+						.actions.login-saml-actions
+							a.button.btn-secondary.btn.login-saml-button(
+								href='/saml/login'
 								data-ol-disabled-inflight
 							)
 								span(data-ol-inflight="idle") #{settings.saml.identityServiceName}

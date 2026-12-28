@@ -9,6 +9,7 @@ import RoomManager from './RoomManager.js'
 import ChannelManager from './ChannelManager.js'
 import ConnectedUsersManager from './ConnectedUsersManager.js'
 import DocumentUpdaterController from './DocumentUpdaterController.js'
+import { turnAway } from './SessionSockets.js'
 
 const RESTRICTED_USER_MESSAGE_TYPE_PASS_LIST = [
   'otUpdateApplied',
@@ -124,7 +125,13 @@ export default WebsocketLoadBalancer = {
         logger.error({ err: error, channel }, 'error parsing JSON')
         return
       }
-      if (message.room_id === 'all') {
+      if (message.message === 'sessionsEnded') {
+        for (const client of io.sockets.clients()) {
+          if (message.sessionHashes.includes(client.sessionHash)) {
+            turnAway(client)
+          }
+        }
+      } else if (message.room_id === 'all') {
         io.sockets.emit(message.message, ...message.payload)
       } else if (
         message.message === 'clientTracking.refresh' &&

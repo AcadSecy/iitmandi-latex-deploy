@@ -96,10 +96,15 @@ export const ConnectionProvider: FC<React.PropsWithChildren> = ({
       // keep editor open when out of sync
       connectionState.error !== 'out-of-sync'
     ) {
-      const timer = window.setTimeout(
-        () => location.reload(),
-        connectionState.forcedDisconnectDelay * 1000
-      )
+      const timer = window.setTimeout(() => {
+        if (connectionState.sessionEnded) {
+          // Without `signed_out` the login page can go on to the identity
+          // provider by itself, which would undo a logout in another window
+          location.replace('/login?signed_out=1')
+        } else {
+          location.reload()
+        }
+      }, connectionState.forcedDisconnectDelay * 1000)
       return () => {
         window.clearTimeout(timer)
       }
@@ -108,6 +113,7 @@ export const ConnectionProvider: FC<React.PropsWithChildren> = ({
     connectionState.forceDisconnected,
     connectionState.forcedDisconnectDelay,
     connectionState.error,
+    connectionState.sessionEnded,
     location,
   ])
 

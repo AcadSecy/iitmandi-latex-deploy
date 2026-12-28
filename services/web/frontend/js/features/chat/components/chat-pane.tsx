@@ -7,13 +7,26 @@ import { FetchError } from '@/infrastructure/fetch-json'
 import { FullSizeLoadingSpinner } from '@/shared/components/loading-spinner'
 import MaterialIcon from '@/shared/components/material-icon'
 import { useUserContext } from '@/shared/context/user-context'
-import { lazy, Suspense, useEffect } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import classNames from 'classnames'
 import RailPanelHeader from '@/features/ide-react/components/rail/rail-panel-header'
 import withErrorBoundary from '@/infrastructure/error-boundary'
 
 const MessageList = lazy(() => import('./message-list'))
+
+// Put next to the lazy list: it mounts only once the list is there
+function OnMount({ callback }: { callback: () => void }) {
+  useLayoutEffect(callback, [callback])
+  return null
+}
 
 const Loading = () => <FullSizeLoadingSpinner delay={500} className="pt-4" />
 
@@ -39,6 +52,11 @@ export const ChatPane = () => {
       loadInitialMessages()
     }
   }, [loadInitialMessages, initialMessagesLoaded])
+
+  // The messages can arrive before the list that shows them. Counted only from
+  // then on, they make InfiniteScroll go to the newest one.
+  const [listMounted, setListMounted] = useState(false)
+  const onListMounted = useCallback(() => setListMounted(true), [])
 
   const shouldDisplayPlaceholder = status !== 'pending' && messages.length === 0
 
@@ -69,7 +87,7 @@ export const ChatPane = () => {
             className="messages"
             fetchData={loadMoreMessages}
             isLoading={status === 'pending'}
-            itemCount={messages.length}
+            itemCount={listMounted ? messages.length : 0}
           >
             <div className={classNames({ 'h-100': shouldDisplayPlaceholder })}>
               <h2 className="visually-hidden">{t('chat')}</h2>
@@ -80,6 +98,7 @@ export const ChatPane = () => {
                   messages={messages}
                   resetUnreadMessages={markMessagesAsRead}
                 />
+                <OnMount callback={onListMounted} />
               </Suspense>
             </div>
           </InfiniteScroll>

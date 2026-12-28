@@ -655,6 +655,10 @@ const AuthenticationController = {
 }
 
 function _afterLoginSessionSetup(req, user, callback) {
+  // req.login replaces the session. Who was logged in before did not log out,
+  // so end that session here.
+  const previousUser = SessionManager.getSessionUser(req.session)
+  const previousSessionId = req.sessionID
   req.login(user, { keepSessionInfo: true }, function (err) {
     if (err) {
       OError.tag(err, 'error from req.login', {
@@ -676,6 +680,13 @@ function _afterLoginSessionSetup(req, user, callback) {
         return callback(err)
       }
       UserSessionsManager.trackSession(user, req.sessionID, function () {})
+      if (previousUser && previousSessionId !== req.sessionID) {
+        UserSessionsManager.untrackSession(
+          previousUser,
+          previousSessionId,
+          function () {}
+        )
+      }
       if (!req.deviceHistory) {
         // Captcha disabled or SSO-based login.
         return callback()

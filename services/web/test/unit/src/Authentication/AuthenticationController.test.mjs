@@ -1306,6 +1306,7 @@ describe('AuthenticationController', function () {
       ctx.AuthenticationController._clearRedirectFromSession = sinon.stub()
       ctx.AuthenticationController._redirectToReconfirmPage = sinon.stub()
       ctx.UserSessionsManager.trackSession = sinon.stub()
+      ctx.UserSessionsManager.untrackSession = sinon.stub()
       ctx.UserHandler.promises.populateTeamInvites = sinon.stub().resolves()
       ctx.LoginRateLimiter.recordSuccessfulLogin = sinon.stub()
       ctx.AuthenticationController._recordSuccessfulLogin = sinon.stub()
@@ -1573,6 +1574,41 @@ describe('AuthenticationController', function () {
           ctx.next
         )
         ctx.req.session.save.callCount.should.equal(1)
+      })
+
+      it('should end the session that this browser had before', async function (ctx) {
+        ctx.SessionManager.getSessionUser = sinon.stub().returns({ _id: 'one' })
+        ctx.req.login = sinon.stub().callsFake((user, options, callback) => {
+          ctx.req.sessionID = 'the-new-session'
+          callback(null)
+        })
+        await ctx.AuthenticationController.promises.finishLogin(
+          ctx.user,
+          ctx.req,
+          ctx.res,
+          ctx.next
+        )
+        expect(
+          ctx.UserSessionsManager.untrackSession
+        ).to.have.been.calledOnceWith(
+          { _id: 'one' },
+          'thisisacryptographicallysecurerandomid'
+        )
+      })
+
+      it('should end no session after a first login', async function (ctx) {
+        ctx.SessionManager.getSessionUser = sinon.stub().returns(null)
+        ctx.req.login = sinon.stub().callsFake((user, options, callback) => {
+          ctx.req.sessionID = 'the-new-session'
+          callback(null)
+        })
+        await ctx.AuthenticationController.promises.finishLogin(
+          ctx.user,
+          ctx.req,
+          ctx.res,
+          ctx.next
+        )
+        expect(ctx.UserSessionsManager.untrackSession).not.to.have.been.called
       })
 
       it('should call UserSessionsManager.trackSession', async function (ctx) {
