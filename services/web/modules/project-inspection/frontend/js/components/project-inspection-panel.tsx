@@ -44,7 +44,10 @@ function getErrorMessage(
   ) {
     const message = String(error.getUserFacingMessage())
     return message.startsWith('inspection_error_')
-      ? t(message, error instanceof FetchError ? error.data?.params ?? {} : {})
+      ? t(
+          message,
+          error instanceof FetchError ? (error.data?.params ?? {}) : {}
+        )
       : message
   }
   return t('inspection_error')
@@ -59,10 +62,7 @@ function StatusDot({ status }: { status: string }) {
   )
 }
 
-const DEPENDENCY_TYPE_ICONS: Record<
-  string,
-  { icon: string; label: string }
-> = {
+const DEPENDENCY_TYPE_ICONS: Record<string, { icon: string; label: string }> = {
   document: { icon: 'description', label: 'inspection_type_document' },
   file: { icon: 'description', label: 'file' },
   'figure-file': {
@@ -88,7 +88,10 @@ const DEPENDENCY_TYPE_ICONS: Record<
     icon: 'text_snippet',
     label: 'inspection_type_bibliography_entry',
   },
-  'missing-resource': { icon: 'help', label: 'inspection_type_missing_resource' },
+  'missing-resource': {
+    icon: 'help',
+    label: 'inspection_type_missing_resource',
+  },
 }
 
 const ISSUE_DEPENDENCY_TYPES: Record<string, string> = {
@@ -121,9 +124,7 @@ const UNFILLED_CATEGORY_ICONS = new Set<AvailableUnfilledIcon>([
   'text_snippet',
 ])
 
-function isUnfilledCategoryIcon(
-  icon: string
-): icon is AvailableUnfilledIcon {
+function isUnfilledCategoryIcon(icon: string): icon is AvailableUnfilledIcon {
   return UNFILLED_CATEGORY_ICONS.has(icon as AvailableUnfilledIcon)
 }
 
@@ -225,10 +226,7 @@ function dependencyType(node: InspectionGraphNode, incomingKind?: string) {
   return node.kind
 }
 
-function dependencyIconType(
-  node: InspectionGraphNode,
-  incomingKind?: string
-) {
+function dependencyIconType(node: InspectionGraphNode, incomingKind?: string) {
   if (node.kind === 'bibliography') return 'bibliography-include'
   return dependencyType(node, incomingKind)
 }
@@ -302,9 +300,7 @@ function DependencyTypeIcon({
   const type = dependencyIconType(node, incomingKind)
   const definition =
     DEPENDENCY_TYPE_ICONS[type] ?? DEPENDENCY_TYPE_ICONS['missing-resource']
-  if (
-    isUnfilledCategoryIcon(definition.icon)
-  ) {
+  if (isUnfilledCategoryIcon(definition.icon)) {
     return (
       <MaterialIcon
         unfilled
@@ -382,10 +378,7 @@ function CircularIssue({
           accessibilityLabel={t('inspection_circular_dependency')}
           className="project-inspection-category-icon project-inspection-circular-icon"
         />
-        <span
-          className="project-inspection-issue-title"
-          title={title}
-        >
+        <span className="project-inspection-issue-title" title={title}>
           {title}
         </span>
       </div>
@@ -583,7 +576,8 @@ function DependencyNode({
     (node.kind === 'figure' || node.kind === 'table') &&
     node.path &&
     node.location &&
-    node.label === `${node.kind === 'figure' ? 'Figure' : 'Table'} ${node.path}:${node.location.line}`
+    node.label ===
+      `${node.kind === 'figure' ? 'Figure' : 'Table'} ${node.path}:${node.location.line}`
   const displayLabel =
     node.kind === 'document' || node.kind === 'file'
       ? (node.path ?? node.label)
@@ -651,10 +645,7 @@ function DependencyNode({
         >
           {displayLabel}
         </button>
-        <DependencyStatus
-          status={displayStatus}
-          showLabel={showStatusLabel}
-        />
+        <DependencyStatus status={displayStatus} showLabel={showStatusLabel} />
       </div>
       {expanded && (
         <ul className="project-inspection-children">
@@ -775,8 +766,7 @@ function ProjectInspectionPanel() {
   const { projectId, project } = useProjectContext()
   const { docs } = useFileTreeData()
   const { findEntityByPath } = useFileTreePathContext()
-  const { openDocs, openDocWithId, openFileWithId } =
-    useEditorManagerContext()
+  const { openDocs, openDocWithId, openFileWithId } = useEditorManagerContext()
   const entryPoints = useMemo(
     () => (docs ?? []).filter(item => isValidTeXFile(item.path)),
     [docs]
@@ -910,9 +900,9 @@ function ProjectInspectionPanel() {
     : 0
   const hasCoverageWarning = Boolean(
     result &&
-      (coverageWarningCount > 0 ||
-        result.coverage.truncated ||
-        result.graph.truncated)
+    (coverageWarningCount > 0 ||
+      result.coverage.truncated ||
+      result.graph.truncated)
   )
 
   return (
@@ -980,7 +970,9 @@ function ProjectInspectionPanel() {
           </fieldset>
         </form>
 
-        {error && <Notification type="error" className="mt-2" content={error} />}
+        {error && (
+          <Notification type="error" className="mt-2" content={error} />
+        )}
 
         {result && (
           <>
@@ -1001,10 +993,18 @@ function ProjectInspectionPanel() {
             <section className="project-inspection-overview">
               <h3>{t('overview')}</h3>
               <p className="project-inspection-totals">
-                {result.overview.fileCount} {t('inspection_files')} ·{' '}
-                {result.overview.figureCount} {t('inspection_figures')} ·{' '}
-                {result.overview.tableCount} {t('inspection_tables')} ·{' '}
-                {result.overview.citationCount} {t('inspection_citations')}
+                {result.overview.fileCount}{' '}
+                {t('inspection_files', { count: result.overview.fileCount })} ·{' '}
+                {result.overview.figureCount}{' '}
+                {t('inspection_figures', {
+                  count: result.overview.figureCount,
+                })}{' '}
+                · {result.overview.tableCount}{' '}
+                {t('inspection_tables', { count: result.overview.tableCount })}{' '}
+                · {result.overview.citationCount}{' '}
+                {t('inspection_citations', {
+                  count: result.overview.citationCount,
+                })}
               </p>
               <div className="project-inspection-summary-grid">
                 <OLTooltip

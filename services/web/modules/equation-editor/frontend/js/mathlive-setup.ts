@@ -16,4 +16,9 @@ import '../styles/equation-editor.css'
 MathfieldElement.fontsDirectory = null
 MathfieldElement.soundsDirectory = null
 
+// What a screen reader gets as the name of the box is made with marks for a
+// speech engine in it, and MathLive takes them out only when a kind of markup
+// is set
+MathfieldElement.textToSpeechMarkup = 'ssml_step'
+
 export { MathfieldElement }

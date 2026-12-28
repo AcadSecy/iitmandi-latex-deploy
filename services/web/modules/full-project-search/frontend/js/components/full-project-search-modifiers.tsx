@@ -33,6 +33,7 @@ export const FullProjectSearchModifiers = forwardRef(
             <Form.Check
               inline
               label="Aa"
+              aria-label={t('search_match_case')}
               name="caseSensitive"
               type="checkbox"
               id="project-search-caseSensitive"
@@ -49,6 +50,7 @@ export const FullProjectSearchModifiers = forwardRef(
             <Form.Check
               inline
               label="[.*]"
+              aria-label={t('search_regexp')}
               name="regexp"
               type="checkbox"
               id="project-search-regexp"
@@ -65,6 +67,7 @@ export const FullProjectSearchModifiers = forwardRef(
             <Form.Check
               inline
               label="W"
+              aria-label={t('search_whole_word')}
               name="wholeWord"
               type="checkbox"
               id="project-search-wholeWord"

@@ -150,9 +150,13 @@ describe('<FileTreeModalCreateFolder/>', function () {
     const input = screen.getByLabelText<HTMLInputElement>('Folder name')
     expect(input.value).to.equal('')
     expect(screen.queryByRole('alert')).to.be.null
-    expect(
-      screen.getByRole<HTMLButtonElement>('button', { name: 'Create' }).disabled
-    ).to.be.false
+    // Nothing to create without a name, and nothing wrong yet
+    const create = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'Create',
+    })
+    expect(create.disabled).to.be.true
+    fireEvent.change(input, { target: { value: 'figures' } })
+    expect(create.disabled).to.be.false
   })
 
   it('starts focused in the folder name input', async function () {
