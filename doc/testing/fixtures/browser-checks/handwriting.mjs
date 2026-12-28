@@ -118,6 +118,8 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
         .first()
         .click()
 
+      // The window slides in: a stroke drawn meanwhile would come out bent
+      await page.waitForTimeout(600)
       const box = await page.locator('canvas.handwriting-canvas').boundingBox()
       const height = Math.min(box.height * 0.42, 90)
       const width = height * 0.75
@@ -162,7 +164,8 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
       .getByRole('button', { name: 'Handwriting to LaTeX' })
       .first()
       .click()
-    await page.getByLabel('Photo', { exact: true }).check({ force: true })
+    // The radio button itself is hidden behind its label
+    await page.locator('label[for=handwriting-mode-photo]').click()
     await page.locator('.modal input[type=file]').setInputFiles({
       name: 'formula.png',
       mimeType: 'image/png',
