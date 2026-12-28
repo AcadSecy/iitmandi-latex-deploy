@@ -914,9 +914,9 @@ jobs:
         working-directory: services/real-time
         run: yarn vitest run --config ./vitest.config.unit.cjs test/unit/js/WebsocketLoadBalancer.test.js test/unit/js/PollingTransport.test.js
 
-      - name: Unit tests (history service client)
+      - name: Unit tests (history service client and locks)
         working-directory: services/project-history
-        run: yarn mocha --loader=esmock --recursive --exit test/unit/js/HistoryStoreManager
+        run: yarn mocha --loader=esmock --recursive --exit test/unit/js/HistoryStoreManager test/unit/js/LockManager
 
   git-bridge:
     name: Git bridge
