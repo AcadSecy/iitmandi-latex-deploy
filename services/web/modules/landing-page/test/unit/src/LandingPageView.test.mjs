@@ -48,7 +48,7 @@ describe('landing-page.pug', function () {
     expect([...links]).to.have.members([
       '/',
       '/learn',
-      '/login',
+      '/login?signed_out=1',
       '/report-problem',
       '/license',
     ])
