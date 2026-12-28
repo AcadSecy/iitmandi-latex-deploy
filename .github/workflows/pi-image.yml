@@ -163,8 +163,10 @@ jobs:
       # published only after every check below passes.
       - name: Save application build cache
         if: env.STORE_BASE == 'true'
-        # Only makes the next build faster, so a fault here must not stop this one
+        # Only makes the next build faster, so a fault here must not stop this one,
+        # and neither may an upload that never ends
         continue-on-error: true
+        timeout-minutes: 5
         run: |
           docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:build-cache"
           docker push -q "$IMAGE:build-cache" || { sleep 30; docker push -q "$IMAGE:build-cache"; }
@@ -478,7 +480,7 @@ jobs:
         if: env.PUBLISH == 'true'
         run: |
           # The registry drops a connection now and then
-          push() { docker push -q "$1" || { sleep 30; docker push -q "$1"; } || { sleep 60; docker push -q "$1"; }; }
+          push() { timeout 600 docker push -q "$1" || { sleep 30; timeout 600 docker push -q "$1"; } || { sleep 60; timeout 600 docker push -q "$1"; }; }
           push "$IMAGE:$GITHUB_SHA"
           # Sign it as this workflow on this branch, and check the signature the
           # way the server does. The server installs only what staging signed.
