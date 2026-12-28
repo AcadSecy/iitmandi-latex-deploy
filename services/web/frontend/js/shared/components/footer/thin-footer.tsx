@@ -89,7 +89,7 @@ function ThinFooter({
           <ul className="site-footer-items col-lg-3 text-end">
             {/* AGPL: every user must be able to get the source */}
             <li>
-              <a href="/license">License</a>
+              <a href="/license">License and source code</a>
             </li>
             {rightItems?.map(item => (
               <FooterItemLi key={item.text} {...item} />

@@ -52,7 +52,9 @@ describe('landing-page.pug', function () {
       '/report-problem',
       '/license',
     ])
-    expect($('footer a[href="/license"]').text()).to.equal('License')
+    expect($('footer a[href="/license"]').text()).to.equal(
+      'License and source code'
+    )
   })
 
   it('has every script allowed by the content security policy', function () {
