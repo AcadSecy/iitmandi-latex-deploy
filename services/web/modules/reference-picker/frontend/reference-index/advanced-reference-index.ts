@@ -17,31 +17,68 @@ const FIELDS = [
   'keywords',
 ]
 
-// Upstream's parser only converts the braced form \"{u}. Rewrite {\"u}, \"u and
-// an accented i (\'i, \'{i}) to \"{u} / \'{\i} so they convert as well.
+// Read from the file and used where the field after it is missing: biblatex
+// writes journaltitle for journal, and an edited book has no author
+const FALLBACKS = { journaltitle: 'journal', editor: 'author' }
+
+// The combining character of each accent command
+const ACCENTS: Record<string, string> = {
+  '`': '\u0300',
+  "'": '\u0301',
+  '^': '\u0302',
+  '~': '\u0303',
+  '=': '\u0304',
+  u: '\u0306',
+  '.': '\u0307',
+  '"': '\u0308',
+  r: '\u030a',
+  H: '\u030b',
+  v: '\u030c',
+  d: '\u0323',
+  c: '\u0327',
+  k: '\u0328',
+  b: '\u0331',
+}
+
+// An accent and its letter in any of the forms \'e, \'{e}, \v s, \v{s}, \'\i
+// and \'{\i}. A space may follow only the accents that are letters: \" and the
+// like before a space are punctuation. The lookbehind leaves \\ (a line break)
+// before a quote alone.
+const ACCENTED_LETTER =
+  /(?<!\\)\\(?:(["'`^~=.])|([Hbcdkruv])(?![A-Za-z])\s*)(?:\{\s*\\?([A-Za-z])\s*\}|\\([ij])(?![A-Za-z])\s?|([A-Za-z]))/g
+
+// Upstream's parser converts only some forms of an accent and knows only some
+// accents, so the letters are put in before it reads the file.
 function normalizeAccents(content: string): string {
-  return content
-    // Mendeley writes a literal } as {\}}. The parser would close the field
-    // there and lose the fields after it. A malformed {\} that ends a field
-    // or an entry is left for the parser, which handles it.
-    .replace(
-      /\{\\\}\}(?!\s*,(?:\s|%.*\n)*[^\s=,{}%]+\s*=|\s*,?\s*\}[^@{}]*(?:@|$))/g,
-      '\\}'
-    )
-    // These formatting commands otherwise become literal text in the parser.
-    // The lookbehind leaves \\ (a line break) followed by the word alone.
-    .replace(/(?<!\\)\\relax(?![A-Za-z])\s*/g, '')
-    .replace(/(?<!\\)\\(?:textsc|emph)(?=\s*\{)/g, '')
-    // (?<!\\) keeps \\ (a line break) followed by a quote and letter alone
-    .replace(/\{((?<!\\)\\["'`^~=.])([A-Za-z])\}/g, '$1{$2}')
-    .replace(/((?<!\\)\\["'`^~=.])([A-Za-z])/g, '$1{$2}')
-    .replace(/((?<!\\)\\["'`^~=.])\{i\}/g, '$1{\\i}')
-    // The parser knows these symbols as "\o ", while Mendeley writes {\o}. The
-    // lookbehind also leaves the i of \'{\i} alone.
-    .replace(
-      /(?<!\\|\\.\{|\\["'`^~=.])\\(AA|aa|AE|ae|OE|oe|O|o|L|l|DH|dh|DJ|dj|TH|th|ss|i|ldots)(?:\{\}|(?=\}))/g,
-      '\\$1 '
-    )
+  return (
+    content
+      // Mendeley writes a literal } as {\}}. The parser would close the field
+      // there and lose the fields after it. A malformed {\} that ends a field
+      // or an entry is left for the parser, which handles it.
+      .replace(
+        /\{\\\}\}(?!\s*,(?:\s|%.*\n)*[^\s=,{}%]+\s*=|\s*,?\s*\}[^@{}]*(?:@|$))/g,
+        '\\}'
+      )
+      // These formatting commands otherwise become literal text in the parser.
+      // The lookbehind leaves \\ (a line break) followed by the word alone.
+      .replace(/(?<!\\)\\relax(?![A-Za-z])\s*/g, '')
+      .replace(/(?<!\\)\\(?:textsc|emph|url)(?=\s*\{)/g, '')
+      .replace(
+        /(?<!\\)\\(?:em|it|bf|sl|sc|(?:it|sl|sc|up)shape|bfseries)(?![A-Za-z])\s*/g,
+        ''
+      )
+      .replace(ACCENTED_LETTER, (_, symbol, letter, braced, dotless, bare) =>
+        `${braced ?? dotless ?? bare}${ACCENTS[symbol ?? letter]}`.normalize(
+          'NFC'
+        )
+      )
+      // The parser knows these symbols as "\o " and "\textendash ", while
+      // Mendeley and Zotero write {\o} and {\textendash}
+      .replace(
+        /(?<!\\)\\(AA|aa|AE|ae|OE|oe|O|o|L|l|DH|dh|DJ|dj|TH|th|ss|i|ldots|text[a-z]+)(?:\{\}|(?=\}))/g,
+        '\\$1 '
+      )
+  )
 }
 
 // Letters that Unicode does not split into a base letter and an accent
@@ -96,8 +133,7 @@ export type ReferenceHit = {
 export default class AdvancedReferenceIndex extends ReferenceIndex {
   // Each .bib file's entries with their search text, in the order the files
   // were first indexed
-  fileEntries: Map<string, { entry: Bib2JsonEntry; text: string }[]> =
-    new Map()
+  fileEntries: Map<string, { entry: Bib2JsonEntry; text: string }[]> = new Map()
 
   entryIndex: Map<string, Bib2JsonEntry> = new Map()
   searchText: Map<string, string> = new Map()
@@ -105,9 +141,15 @@ export default class AdvancedReferenceIndex extends ReferenceIndex {
 
   parseEntries(content: string): Bib2JsonEntry[] {
     // @ts-expect-error Bib2Json works as both a constructor and a function
-    const { entries } = Bib2Json(normalizeAccents(content), FIELDS)
+    const { entries } = Bib2Json(normalizeAccents(content), [
+      ...FIELDS,
+      ...Object.keys(FALLBACKS),
+    ])
     for (const entry of entries) {
       const f = entry.Fields
+      for (const [name, field] of Object.entries(FALLBACKS)) {
+        f[field] = f[field] || f[name]
+      }
       // biblatex entries may carry only a date such as 2024-03-15
       const year = parseInt(f.year || f.date)
       f.year = Number.isNaN(year) ? '' : year.toString()
