@@ -262,8 +262,15 @@ export class ConnectionManager extends EventTarget {
           error: 'rate-limited',
         })
         break
+      case 'invalid session': // logged out in another window, or expired
+        this.changeState({
+          ...this.state,
+          error: 'not-logged-in',
+          forceDisconnected: true,
+          sessionEnded: true,
+        })
+        break
       case 'not authorized': // not logged in
-      case 'invalid session': // expired session
       case 'user changed': // another account signed in on this browser
         this.changeState({
           ...this.state,

@@ -1,7 +1,6 @@
-// Log out in one window while the editor is open in another. The editor has to
-// stop at once: it says that the session has ended, and nothing typed after
-// that is saved. The same person's other browser goes on. Takes about half a
-// minute.
+// Log out in one window while the editor is open in others. Each of them has to
+// stop at once and go to the login page, and nothing typed after the logout is
+// saved. The same person's other browser goes on. Takes about half a minute.
 // usage: CHECK_PASSWORD=... CHECK_OWNER=... node logout.mjs <base> <outdir>
 import {
   api,
@@ -48,26 +47,39 @@ await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
     await type(editor, 'before-the-logout ')
     check('text typed before the logout is saved', await saved('before-the-'))
 
+    // A window that is kept from leaving the editor, to see that the server
+    // itself takes nothing more from it
+    const held = await second.context.newPage()
+    await held.route(/\/login/, route => route.fulfill({ status: 204 }))
+    await open(held, id)
+
     const other = await second.context.newPage()
     await other.goto(`${base}/project`)
     const answer = await api(second, 'POST', '/logout', {})
     const begun = Date.now()
     check('the logout is accepted', answer.status === 200, answer.status)
 
-    const notice = editor.getByText(ENDED).first()
-    const shown = await notice
-      .waitFor({ timeout: 5000 })
+    // Not /login alone, which can sign in again by itself
+    const left = await editor
+      .waitForURL(/\/login\?signed_out=1$/, { timeout: 5000 })
       .then(() => true)
       .catch(() => false)
     check(
-      'the open editor says that the session has ended',
-      shown,
-      `after ${Date.now() - begun} ms`
+      'the open editor goes to the login page and stays there',
+      left,
+      `${editor.url()} after ${Date.now() - begun} ms`
     )
-    await shot(editor, 'logout the open editor')
+    const shown = await held
+      .getByText(ENDED)
+      .first()
+      .waitFor({ timeout: 5000 })
+      .then(() => true)
+      .catch(() => false)
+    check('an editor that cannot leave says that the session has ended', shown)
+    await shot(held, 'logout an editor that cannot leave')
 
     // Past the notice, as somebody would who does not care about it
-    await type(editor, 'after-the-logout ').catch(() => {})
+    await type(held, 'after-the-logout ').catch(() => {})
     check(
       'text typed after the logout is not saved',
       !(await saved('after-the-'))
