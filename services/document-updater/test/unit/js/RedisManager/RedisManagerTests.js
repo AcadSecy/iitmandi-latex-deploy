@@ -460,6 +460,13 @@ describe('RedisManager', function () {
         100
       )
     })
+
+    it('should count UTF-8 bytes for non-ASCII updates', function () {
+      const hindi = 'अ'.repeat(4000)
+      expect(this.RedisManager._docOpsToKeep([hindi])).to.equal(
+        Math.floor((8 * 1024 * 1024) / Buffer.byteLength(hindi, 'utf8'))
+      )
+    })
   })
 
   describe('updateDocument', function () {
