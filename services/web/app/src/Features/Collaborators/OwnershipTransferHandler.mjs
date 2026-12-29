@@ -15,6 +15,7 @@ import { promiseMapWithLimit } from '@overleaf/promise-utils'
 import LimitationsManager from '../Subscription/LimitationsManager.mjs'
 import AsyncLocalStorage from '../../infrastructure/AsyncLocalStorage.mjs'
 import Modules from '../../infrastructure/Modules.mjs'
+import EditorRealTimeController from '../Editor/EditorRealTimeController.mjs'
 
 export default {
   promises: {
@@ -141,6 +142,20 @@ async function transferOwnership(projectId, newOwnerId, options = {}) {
     privilegeLevel,
     pendingPrivilegeLevel
   )
+
+  EditorRealTimeController.emitToRoom(
+    projectId,
+    'project:collaboratorAccessLevel:changed',
+    { userId: newOwnerId.toString() }
+  )
+  EditorRealTimeController.emitToRoom(
+    projectId,
+    'project:collaboratorAccessLevel:changed',
+    { userId: previousOwnerId.toString() }
+  )
+  EditorRealTimeController.emitToRoom(projectId, 'project:membership:changed', {
+    members: true,
+  })
 
   // Update notification preferences for both new and previous owner
   try {

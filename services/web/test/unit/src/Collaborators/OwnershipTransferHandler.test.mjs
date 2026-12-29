@@ -92,6 +92,9 @@ describe('OwnershipTransferHandler', function () {
         },
       },
     }
+    ctx.EditorRealTimeController = {
+      emitToRoom: sinon.stub(),
+    }
 
     vi.mock('../../../../app/src/Features/Errors/Errors.js', () =>
       vi.importActual('../../../../app/src/Features/Errors/Errors.js')
@@ -169,6 +172,13 @@ describe('OwnershipTransferHandler', function () {
     vi.doMock('../../../../app/src/infrastructure/Modules.mjs', () => ({
       default: ctx.Modules,
     }))
+
+    vi.doMock(
+      '../../../../app/src/Features/Editor/EditorRealTimeController.mjs',
+      () => ({
+        default: ctx.EditorRealTimeController,
+      })
+    )
 
     ctx.handler = (await import(MODULE_PATH)).default
   })
@@ -604,6 +614,31 @@ describe('OwnershipTransferHandler', function () {
         ctx.project._id,
         ctx.user._id,
         ctx.collaborator._id
+      )
+    })
+
+    it('should tell open editors about the new owner and membership change', async function (ctx) {
+      await ctx.handler.promises.transferOwnership(
+        ctx.project._id,
+        ctx.collaborator._id
+      )
+      expect(ctx.EditorRealTimeController.emitToRoom).to.have.been.calledAfter(
+        ctx.CollaboratorsHandler.promises.addUserIdToProject
+      )
+      expect(ctx.EditorRealTimeController.emitToRoom).to.have.been.calledWith(
+        ctx.project._id,
+        'project:collaboratorAccessLevel:changed',
+        { userId: ctx.collaborator._id.toString() }
+      )
+      expect(ctx.EditorRealTimeController.emitToRoom).to.have.been.calledWith(
+        ctx.project._id,
+        'project:collaboratorAccessLevel:changed',
+        { userId: ctx.user._id.toString() }
+      )
+      expect(ctx.EditorRealTimeController.emitToRoom).to.have.been.calledWith(
+        ctx.project._id,
+        'project:membership:changed',
+        { members: true }
       )
     })
 

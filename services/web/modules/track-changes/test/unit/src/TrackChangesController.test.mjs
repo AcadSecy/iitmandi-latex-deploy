@@ -119,6 +119,38 @@ describe('TrackChangesController', function () {
     expect(ctx.emitToRoom).not.toHaveBeenCalled()
   })
 
+  it('does not broadcast accept-changes when accepting fails', async function (ctx) {
+    const error = new Error('doc-updater failed')
+    ctx.acceptChanges.mockRejectedValue(error)
+    const { default: controller } =
+      await import('../../../app/src/TrackChangesController.mjs')
+    const res = new MockResponse(vi)
+    const next = vi.fn()
+    await controller.acceptChanges(
+      {
+        params: { project_id: 'p', doc_id: 'd' },
+        body: { change_ids: ['c1'] },
+      },
+      res,
+      next
+    )
+    expect(next).toHaveBeenCalledWith(error)
+    expect(ctx.emitToRoom).not.toHaveBeenCalled()
+  })
+
+  it('broadcasts accept-changes only after accepting succeeds', async function (ctx) {
+    expect(await ctx.post('acceptChanges', { change_ids: ['c1'] })).to.equal(
+      204
+    )
+    expect(ctx.acceptChanges).toHaveBeenCalledWith('p', 'd', ['c1'])
+    expect(ctx.emitToRoom).toHaveBeenCalledWith('p', 'accept-changes', 'd', [
+      'c1',
+    ])
+    expect(ctx.acceptChanges.mock.invocationCallOrder[0]).to.be.lessThan(
+      ctx.emitToRoom.mock.invocationCallOrder[0]
+    )
+  })
+
   it('answers 404 when the project is gone while switching mode', async function (ctx) {
     ctx.update.mockReturnValue({ exec: async () => null })
     const user = '507f191e810c19729de860ea'

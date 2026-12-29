@@ -181,10 +181,10 @@ function AddCollaboratorsSelect({
 
       try {
         const invite = newInvites.find(
-          invite => invite.email === normalisedEmail
+          invite => invite.email.toLowerCase() === normalisedEmail
         )
 
-        if (invite) {
+        if (invite && invite.privileges === privileges) {
           data = await resendInvite(projectId, invite)
         } else {
           data = await sendInviteHook.run(
@@ -249,7 +249,9 @@ function AddCollaboratorsSelect({
         }
       } else if (data.invite) {
         hasInvited = true
-        newInvites = newInvites.concat(data.invite)
+        newInvites = newInvites
+          .filter(existing => existing.email.toLowerCase() !== normalisedEmail)
+          .concat(data.invite)
         updateProject({ invites: newInvites })
       } else if (data.users) {
         hasInvited = true
