@@ -75,7 +75,9 @@ export const scrollPosition = (
                   window.setTimeout(() => {
                     view.dispatch(scrollStoredLineToTop(tr.state.doc, docId))
                     window.dispatchEvent(
-                      new Event('editor:scroll-position-restored')
+                      new CustomEvent('editor:scroll-position-restored', {
+                        detail: { docId },
+                      })
                     )
                   })
                 }
