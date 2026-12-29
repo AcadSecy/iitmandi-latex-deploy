@@ -790,6 +790,52 @@ describe('help.pug', () => {
     expect(gitHtml).toContain('<strong>Add another token</strong>')
   })
 
+  it('describes the real reference picker keys', () => {
+    const html = renderHelp({})
+    expect(html).not.toContain(
+      'Search by author, title or year, and press Enter.'
+    )
+    expect(html).toContain(
+      'press the Down arrow to pick a result, and press Enter'
+    )
+    expect(html).toContain(
+      'click a reference and click <strong>Insert</strong>'
+    )
+  })
+
+  it('labels exported project files with the extension the server sends', () => {
+    const en = JSON.parse(
+      fs.readFileSync(
+        path.join(repoRoot, 'services/web/locales/en.json'),
+        'utf8'
+      )
+    )
+    const controller = fs.readFileSync(
+      path.join(
+        repoRoot,
+        'services/web/app/src/Features/Downloads/ProjectDownloadsController.mjs'
+      ),
+      'utf8'
+    )
+    const mapBlock = controller.match(
+      /const SUPPORTED_CONVERSION_TYPES = new Map\(\[([\s\S]*?)\]\)/
+    )
+    expect(mapBlock).not.toBeNull()
+    const extensions = new Map(
+      Array.from(mapBlock[1].matchAll(/\['(\w+)',\s*'(\w+)'\]/g), m => [
+        m[1],
+        m[2],
+      ])
+    )
+    for (const [type, key] of [
+      ['docx', 'export_as_docx'],
+      ['markdown', 'export_as_markdown'],
+      ['html', 'export_as_html'],
+    ]) {
+      expect(en[key], key).toContain(`(.${extensions.get(type)})`)
+    }
+  })
+
   it.each([
     ['everything off', EVERYTHING_OFF],
     ['no setting at all', {}],

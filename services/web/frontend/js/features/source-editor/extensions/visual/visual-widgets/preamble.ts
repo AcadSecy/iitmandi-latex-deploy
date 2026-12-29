@@ -64,8 +64,7 @@ export class PreambleWidget extends WidgetType {
     })
     const helpText = document.createElement('div')
     const helpLink = document.createElement('a')
-    helpLink.href =
-      '/learn/latex/Learn_LaTeX_in_30_minutes#The_preamble_of_a_document'
+    helpLink.href = '/learn#learning'
     helpLink.target = '_blank'
     const icon = createIcon({
       type: 'help',

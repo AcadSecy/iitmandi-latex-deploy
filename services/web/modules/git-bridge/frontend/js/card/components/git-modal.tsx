@@ -16,11 +16,7 @@ type Props = {
   projectId: string
 }
 
-export default function GitModal({
-  show,
-  handleHide,
-  projectId,
-}: Props) {
+export default function GitModal({ show, handleHide, projectId }: Props) {
   const { t } = useTranslation()
 
   const gitCloneCommand = `git clone ${window.location.protocol}//git@${window.location.host}/git/${projectId}`
@@ -34,7 +30,6 @@ export default function GitModal({
       size="lg"
       themed="true"
     >
-
       <OLModalHeader closeButton>
         <OLModalTitle>{t('clone_with_git')}</OLModalTitle>
       </OLModalHeader>
@@ -44,12 +39,10 @@ export default function GitModal({
 
         <div className="git-bridge-copy">
           <span aria-label={t('git_clone_project_command')}>
-            <code>
-              {gitCloneCommand}
-            </code>
+            <code>{gitCloneCommand}</code>
           </span>
-          <CopyToClipboard 
-            content={gitCloneCommand} 
+          <CopyToClipboard
+            content={gitCloneCommand}
             tooltipId="git-copy-clone-project-command-tooltip"
             kind={'button'}
           />
@@ -57,20 +50,13 @@ export default function GitModal({
         <Trans
           i18nKey="git_bridge_modal_use_previous_token"
           components={[
-            <a
-              href="/learn/how-to/Git_integration_authentication_tokens"
-              target="_blank"
-              rel="noreferrer noopener"
-            />,
+            <a href="/learn#git" target="_blank" rel="noreferrer noopener" />,
           ]}
         />
       </OLModalBody>
 
       <OLModalFooter>
-        <OLButton
-          variant="secondary"
-          onClick={handleHide}
-        >
+        <OLButton variant="secondary" onClick={handleHide}>
           {t('close')}
         </OLButton>
         <OLButton
