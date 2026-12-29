@@ -13,6 +13,7 @@ import getMeta from '@/utils/meta'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
 import Notification from '@/shared/components/notification'
 import ErrorMessage from '@/features/share-project-modal/components/error-message'
+import { useShareProjectContext } from '@/features/share-project-modal/components/share-project-modal'
 import ProjectAccess from '@/features/share-project-modal/components/project-access'
 import InvitedPeople from '@/features/share-project-modal/components/invited-people'
 import AccessRequests from '@/features/share-project-modal/components/access-requests'
@@ -33,6 +34,7 @@ export default function ShareModalBody({
   const { project, features } = useProjectContext()
   const { members, invites } = project || {}
   const { isProjectOwner } = useEditorContext()
+  const { errorEmail } = useShareProjectContext()
   const isSharingUpdatesEnabled = useFeatureFlag('sharing-updates')
 
   // whether the project has not reached the collaborator limit
@@ -133,7 +135,7 @@ export default function ShareModalBody({
             <div className="notification-list">
               <Notification
                 type="error"
-                content={<ErrorMessage error={error} />}
+                content={<ErrorMessage error={error} errorEmail={errorEmail} />}
               />
             </div>
           )}

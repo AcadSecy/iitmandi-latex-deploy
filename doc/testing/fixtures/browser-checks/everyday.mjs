@@ -662,6 +662,21 @@ await run(
       check('the spelling menu replaces the misspelled word', true)
     })
 
+    await step(a, '9 British spelling', async () => {
+      await project(
+        'british',
+        'The organisation summarises its programme in color.'
+      )
+      const marked = a.locator('.ol-cm-spelling-error')
+      await marked.filter({ hasText: 'color' }).waitFor()
+      const words = await marked.allTextContents()
+      check(
+        'a new project is checked in British English',
+        !words.some(word => /organisation|summarises|programme/.test(word)),
+        words.join(', ')
+      )
+    })
+
     await step(a, '10 log jump and correction', async () => {
       const broken = 'The value is x_1$.'
       const id = await project('log', `A short line.\n\n${broken}`)

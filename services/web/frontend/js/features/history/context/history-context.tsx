@@ -10,6 +10,8 @@ import {
 import { useLayoutContext } from '../../../shared/context/layout-context'
 import { useUserContext } from '../../../shared/context/user-context'
 import { useProjectContext } from '../../../shared/context/project-context'
+import { useEditorManagerContext } from '@/features/ide-react/context/editor-manager-context'
+import { signalWithTimeout } from '@/utils/abort-signal'
 import { HistoryContextValue } from './types/history-context-value'
 import { diffFiles, fetchLabels, fetchUpdates } from '../services/api'
 import { renamePathnameKey } from '../utils/file-tree'
@@ -87,6 +89,7 @@ function useHistory() {
   const { view } = useLayoutContext()
   const user = useUserContext()
   const { projectId, project, features } = useProjectContext()
+  const { openDocs } = useEditorManagerContext()
   const userId = user.id
   const projectOwnerId = project?.owner?._id
   const userHasFullFeature = Boolean(features.versioning || user.isAdmin)
@@ -178,8 +181,15 @@ function useHistory() {
     updatesAbortControllerRef.current = new AbortController()
     const signal = updatesAbortControllerRef.current.signal
 
-    const updatesPromise = limitUpdates(
+    const fetchBatch = () =>
       fetchUpdates(projectId, updatesInfo.nextBeforeTimestamp, signal)
+    // What was typed in the last seconds may still be on its way to the server
+    const updatesPromise = limitUpdates(
+      updatesLoadingState === 'loadingInitial' && openDocs.hasUnsavedChanges()
+        ? openDocs
+            .awaitBufferedOps(signalWithTimeout(signal, 5000))
+            .then(fetchBatch)
+        : fetchBatch()
     )
     const labelsPromise = labels == null ? fetchLabels(projectId, signal) : null
 
@@ -214,7 +224,14 @@ function useHistory() {
       .finally(() => {
         updatesAbortControllerRef.current = null
       })
-  }, [updatesInfo, projectId, labels, showBoundary, userHasFullFeature])
+  }, [
+    updatesInfo,
+    projectId,
+    labels,
+    showBoundary,
+    userHasFullFeature,
+    openDocs,
+  ])
 
   // Abort in-flight updates request on unmount
   useEffect(() => {

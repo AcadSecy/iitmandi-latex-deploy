@@ -12,13 +12,18 @@ import {
   currentCompletions,
 } from '@codemirror/autocomplete'
 import { LaTeXLanguage } from '../../../../../frontend/js/features/source-editor/languages/latex/latex-language'
-import { openAutocomplete } from '../../../../../frontend/js/features/source-editor/languages/latex/open-autocomplete'
+import {
+  openAutocomplete,
+  startCompletionOnRequest,
+} from '../../../../../frontend/js/features/source-editor/languages/latex/open-autocomplete'
 import {
   argumentCompletionSources,
   beginEnvironmentCompletionSource,
   explicitCommandCompletionSource,
   inCommandCompletionSource,
 } from '../../../../../frontend/js/features/source-editor/languages/latex/complete'
+import { documentCommands } from '../../../../../frontend/js/features/source-editor/languages/latex/document-commands'
+import { documentEnvironments } from '../../../../../frontend/js/features/source-editor/languages/latex/document-environments'
 import { metadataState } from '../../../../../frontend/js/features/source-editor/extensions/language'
 import {
   insertCite,
@@ -58,6 +63,8 @@ describe('toolbar insertRef and insertCite commands', function () {
         selection: { anchor },
         extensions: [
           LaTeXLanguage,
+          documentCommands,
+          documentEnvironments,
           ...allSources.map(source =>
             LaTeXLanguage.data.of({ autocomplete: source })
           ),
@@ -183,5 +190,55 @@ describe('toolbar insertRef and insertCite commands', function () {
     )
     expect(hasNextSnippetField(v1.state)).to.equal(false)
     v1.destroy()
+  })
+
+  describe('typing a whole command quickly', function () {
+    // As the editor does it: a brace gets its partner, which is then typed over
+    const typeQuickly = (v: EditorView, text: string) => {
+      for (const char of text) {
+        const { head } = v.state.selection.main
+        const closes =
+          char === '}' && v.state.doc.sliceString(head, head + 1) === '}'
+        v.dispatch({
+          changes: {
+            from: head,
+            to: closes ? head + 1 : head,
+            insert: char === '{' ? '{}' : char,
+          },
+          selection: { anchor: head + 1 },
+          userEvent: 'input.type',
+        })
+      }
+    }
+    const labels = (v: EditorView) =>
+      currentCompletions(v.state).map(item => item.label)
+
+    for (const command of ['\\cite{smith2020}', '\\begin{center}']) {
+      it(`does not offer every command after ${command}`, async function () {
+        const v = createLatexView('', 0)
+        typeQuickly(v, command)
+        expect(v.state.doc.toString()).to.equal(command)
+
+        await waitFor(250)
+        expect(labels(v)).not.to.include('\\usepackage{}')
+      })
+    }
+
+    it('still offers every command there on request', async function () {
+      const v = createLatexView('', 0)
+      typeQuickly(v, '\\cite{smith2020}')
+      await waitFor(250)
+
+      startCompletionOnRequest(v)
+      await waitFor(250)
+      expect(labels(v)).to.include('\\usepackage{}')
+    })
+
+    it('still offers the keys inside the braces', async function () {
+      const v = createLatexView('', 0)
+      typeQuickly(v, '\\cite{')
+      await waitFor(250)
+      expect(labels(v)).to.have.members(['smith2020', 'jones2021'])
+    })
   })
 })

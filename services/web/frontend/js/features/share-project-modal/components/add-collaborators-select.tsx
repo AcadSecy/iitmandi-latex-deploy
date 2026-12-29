@@ -70,6 +70,9 @@ export function buildPrivilegeOptions(
   return options
 }
 
+const emailOf = (contact: ContactItem) =>
+  contact.type === 'user' ? contact.email : contact.display
+
 export function readSelectedEmails(
   selectedItems: ContactItem[],
   inputValue?: string
@@ -81,7 +84,7 @@ export function readSelectedEmails(
   const seen = new Set<string>()
   const emails: string[] = []
   for (const contact of selectedItems) {
-    const email = contact.type === 'user' ? contact.email : contact.display
+    const email = emailOf(contact)
     const normalized = email.toLowerCase()
     if (!seen.has(normalized)) {
       seen.add(normalized)
@@ -115,7 +118,7 @@ function AddCollaboratorsSelect({
 
   const isMounted = useIsMounted()
 
-  const { setInFlight, setError } = useShareProjectContext()
+  const { setInFlight, setError, setErrorEmail } = useShareProjectContext()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const { projectId, project, updateProject } = useProjectContext()
   const sendInviteHook = useSendInvite()
@@ -130,7 +133,7 @@ function AddCollaboratorsSelect({
     [features.trackChanges, features.trackChangesVisible, t]
   )
 
-  const { reset, selectedItems } = multipleSelectionProps
+  const { reset, selectedItems, setSelectedItems } = multipleSelectionProps
 
   useEffect(() => {
     if (readOnly && privileges !== 'readOnly') {
@@ -163,8 +166,10 @@ function AddCollaboratorsSelect({
     let newMembers = members || []
     // A second e-mail would end the link in the first one
     const handled = new Set(currentMemberEmails)
+    // These go back into the box, to be corrected or tried again
+    const notInvited = new Set<string>()
 
-    for (const email of emails) {
+    for (const [index, email] of emails.entries()) {
       // unmounting means can't add any more collaborators
       if (!isMounted.current) {
         break
@@ -235,12 +240,16 @@ function AddCollaboratorsSelect({
         } else {
           setInFlight(false)
         }
+        setErrorEmail(email)
         setError(inviteErrorCode(error))
+        emails.slice(index).forEach(rest => notInvited.add(rest))
         break
       }
 
       if (data.error) {
         hasError = true
+        notInvited.add(email)
+        setErrorEmail(email)
         setError(data.error)
         if (isSharingUpdatesEnabled) {
           setIsSubmitting(false)
@@ -266,6 +275,7 @@ function AddCollaboratorsSelect({
         hasInvited = true
       } else {
         hasError = true
+        notInvited.add(email)
         setError('generic_something_went_wrong')
         if (isSharingUpdatesEnabled) {
           setIsSubmitting(false)
@@ -282,6 +292,12 @@ function AddCollaboratorsSelect({
       setIsSubmitting(false)
     } else {
       setInFlight(false)
+    }
+
+    if (notInvited.size && isMounted.current) {
+      setSelectedItems(
+        selectedItems.filter(contact => notInvited.has(emailOf(contact)))
+      )
     }
 
     if (!hasError && hasInvited) {
@@ -301,7 +317,9 @@ function AddCollaboratorsSelect({
     selectedItems,
     sendInviteHook,
     setError,
+    setErrorEmail,
     setInFlight,
+    setSelectedItems,
     updateProject,
   ])
 

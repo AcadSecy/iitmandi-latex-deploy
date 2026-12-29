@@ -38,7 +38,11 @@ export function selectionPrompt(text: string) {
 export function errorPrompt(entry: LogEntry) {
   const details =
     [entry.message, entry.content].filter(Boolean).join('\n') || entry.raw
-  return `My LaTeX document fails to compile with this error:\n\n${details}\n\nWhat causes it and how do I fix it?`
+  const what =
+    entry.level === 'warning'
+      ? 'My LaTeX document compiles with this warning:'
+      : 'My LaTeX document fails to compile with this error:'
+  return `${what}\n\n${details}\n\nWhat causes it and how do I fix it?`
 }
 
 /**

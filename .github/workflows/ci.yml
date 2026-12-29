@@ -433,7 +433,7 @@ jobs:
         run: >
           yarn vitest run --project=Parallel
           test/unit/src/Compile/CompileController.test.mjs
-          --testNamePattern '^CompileController (compile|stopCompile) '
+          --testNamePattern '^CompileController (compile|stopCompile|downloadPdf) '
 
       - name: Unit tests (signing in ends the session before it)
         working-directory: services/web

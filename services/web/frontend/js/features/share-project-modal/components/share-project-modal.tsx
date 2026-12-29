@@ -37,6 +37,9 @@ export type ShareProjectContextValue = {
   setError: React.Dispatch<
     React.SetStateAction<ShareProjectContextValue['error']>
   >
+  /** The address that `error` is about, when it is about one */
+  errorEmail: string | undefined
+  setErrorEmail: React.Dispatch<React.SetStateAction<string | undefined>>
   successActionMessage: string | undefined
   setSuccessActionMessage: React.Dispatch<
     React.SetStateAction<string | undefined>
@@ -84,6 +87,7 @@ const ShareProjectModal = React.memo(function ShareProjectModal({
   const [inFlight, setInFlight] =
     useState<ShareProjectContextValue['inFlight']>(false)
   const [error, setError] = useState<ShareProjectContextValue['error']>()
+  const [errorEmail, setErrorEmail] = useState<string | undefined>()
   const [sharingLinkData, setSharingLinkData] =
     useState<SharingLinkData | null>(null)
   const [projectAccess, setProjectAccess] = useState<
@@ -252,6 +256,8 @@ const ShareProjectModal = React.memo(function ShareProjectModal({
         setInFlight,
         error,
         setError,
+        errorEmail,
+        setErrorEmail,
         successActionMessage,
         setSuccessActionMessage,
         projectAccess,

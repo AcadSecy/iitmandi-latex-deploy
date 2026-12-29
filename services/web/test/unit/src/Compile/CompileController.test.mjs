@@ -961,6 +961,31 @@ describe('CompileController', function () {
       })
     })
 
+    describe('counting the downloads', function () {
+      it('counts each person, not everyone behind one address', async function (ctx) {
+        for (const userId of ['a'.repeat(24), 'b'.repeat(24)]) {
+          ctx.SessionManager.getLoggedInUserId.returns(userId)
+          await ctx.CompileController.downloadPdf(ctx.req, ctx.res, ctx.next)
+          expect(ctx.rateLimiter.consume.lastCall.args).to.deep.equal([
+            userId,
+            1,
+            { method: 'userId' },
+          ])
+        }
+      })
+
+      it('counts by address for someone who is not logged in', async function (ctx) {
+        ctx.SessionManager.getLoggedInUserId.returns(null)
+        ctx.req.ip = '10.0.0.1'
+        await ctx.CompileController.downloadPdf(ctx.req, ctx.res, ctx.next)
+        expect(ctx.rateLimiter.consume.lastCall.args).to.deep.equal([
+          '10.0.0.1',
+          1,
+          { method: 'ip' },
+        ])
+      })
+    })
+
     describe('when rate-limited', function () {
       beforeEach(async function (ctx) {
         ctx.rateLimiter.consume.rejects({

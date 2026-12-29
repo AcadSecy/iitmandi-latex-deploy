@@ -1,17 +1,45 @@
 import logger from '@overleaf/logger'
 import Settings from '@overleaf/settings'
 import AuthenticationController from '../../../../app/src/Features/Authentication/AuthenticationController.mjs'
+import SessionManager from '../../../../app/src/Features/Authentication/SessionManager.mjs'
 import { RateLimiter } from '../../../../app/src/infrastructure/RateLimiter.mjs'
 import RateLimiterMiddleware from '../../../../app/src/Features/Security/RateLimiterMiddleware.mjs'
 import ReportProblemController from './ReportProblemController.mjs'
 
-// Per account, or per address for people who are not logged in. Behind the
-// Institute proxy they can all share one address, so this is not lower. It
-// keeps the form from using up the day's mail, which invitations need too.
+// Per account, or per address for people who are not logged in. It keeps the
+// form from using up the day's mail, which invitations need too.
 const reportRateLimiter = new RateLimiter('report-problem', {
   points: 20,
   duration: 60 * 60,
 })
+
+// Behind the Institute proxy everyone who is not logged in has one address.
+// They count by the email address they enter, and all of them together here.
+const loggedOutReportRateLimiter = new RateLimiter(
+  'report-problem-logged-out',
+  { points: 60, duration: 60 * 60 }
+)
+
+function reportRateLimits() {
+  if (!RateLimiterMiddleware.everyoneSharesOneAddress()) {
+    return [RateLimiterMiddleware.rateLimit(reportRateLimiter)]
+  }
+  const limitLoggedOut = RateLimiterMiddleware.rateLimit(
+    loggedOutReportRateLimiter,
+    { ipOnly: true }
+  )
+  return [
+    RateLimiterMiddleware.rateLimit(reportRateLimiter, {
+      getUserId: req =>
+        SessionManager.getLoggedInUserId(req.session) ||
+        RateLimiterMiddleware.loginEmailKey(req),
+    }),
+    (req, res, next) =>
+      SessionManager.isUserLoggedIn(req.session)
+        ? next()
+        : limitLoggedOut(req, res, next),
+  ]
+}
 
 let applied = false
 
@@ -29,7 +57,7 @@ export default {
     webRouter.get('/report-problem', ReportProblemController.showReport)
     webRouter.post(
       '/report-problem',
-      RateLimiterMiddleware.rateLimit(reportRateLimiter),
+      ...reportRateLimits(),
       ReportProblemController.submitReport
     )
     webRouter.get('/report-problem/email', ReportProblemController.sendReport)

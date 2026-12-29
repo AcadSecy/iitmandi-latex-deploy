@@ -29,6 +29,7 @@ import {
 } from './completions/apply'
 import { snippet } from './completions/data/environments'
 import { syntaxTree } from '@codemirror/language'
+import { isRequestedByUser } from './open-autocomplete'
 
 function blankCompletions(): Completions {
   return {
@@ -423,7 +424,7 @@ export const inCommandCompletionSource: CompletionSource = ifInType(
 )
 
 export const explicitCommandCompletionSource: CompletionSource = context => {
-  return context.explicit ? commandCompletionSource(context) : null
+  return isRequestedByUser(context) ? commandCompletionSource(context) : null
 }
 
 /**
