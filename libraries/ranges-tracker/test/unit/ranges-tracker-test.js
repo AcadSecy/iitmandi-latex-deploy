@@ -331,5 +331,40 @@ describe('RangesTracker', function () {
         '2024-01-01T00:00:00.000Z'
       )
     })
+
+    it('re-merges adjacent inserts after a deletion even when an earlier insert is present', function () {
+      this.rangesTracker = new RangesTracker(
+        [
+          {
+            id: 'id0',
+            op: { p: 0, i: 'x' },
+            metadata: { user_id: 'user-3', ts: '2024-01-01T00:00:00.000Z' },
+          },
+          {
+            id: 'id1',
+            op: { p: 10, i: 'aaa' },
+            metadata: { user_id: 'user-1', ts: '2024-03-01T00:00:00.000Z' },
+          },
+          {
+            id: 'id2',
+            op: { p: 13, i: 'bb' },
+            metadata: { user_id: 'user-2', ts: '2024-02-01T00:00:00.000Z' },
+          },
+          {
+            id: 'id3',
+            op: { p: 15, i: 'ccc' },
+            metadata: { user_id: 'user-1', ts: '2024-01-01T00:00:00.000Z' },
+          },
+        ],
+        this.comments
+      )
+      this.rangesTracker.applyOp({ p: 13, d: 'bb' })
+      expect(this.rangesTracker.changes).to.have.length(2)
+      expect(this.rangesTracker.changes[1].op).to.deep.equal({
+        p: 10,
+        i: 'aaaccc',
+      })
+      expect(this.rangesTracker.changes[1].metadata.user_id).to.equal('user-1')
+    })
   })
 })

@@ -442,7 +442,6 @@ const UNREADABLE_NAME_REGEX = /^[&-]|[$%~\\"`]/
 async function _runLatexGuarded(compileName, options) {
   const { directory, mainFile, stats } = options
   let memoryLimitReached = 0
-  let terminatedByOom = false
   const maxBytes = (Settings.maxCompileDirMB || 0) * 1024 * 1024
   const watch = CompileDirGuard.watchSize(directory, maxBytes, () =>
     LatexRunner.promises.killLatexNow(compileName)
@@ -452,7 +451,6 @@ async function _runLatexGuarded(compileName, options) {
     memoryLimitReached = output?.memoryLimitReached
   } catch (err) {
     memoryLimitReached = err?.memoryLimitReached
-    terminatedByOom = Boolean(err?.terminated && memoryLimitReached)
     if (!watch.exceeded && !memoryLimitReached) throw err
   } finally {
     watch.stop()
@@ -479,7 +477,7 @@ async function _runLatexGuarded(compileName, options) {
     )
     stats['latexmk-errors'] = 1
   }
-  return { terminatedByOom: !watch.exceeded && terminatedByOom }
+  return { terminatedByOom: !watch.exceeded && Boolean(memoryLimitReached) }
 }
 
 async function _hasPdf(compileDir) {

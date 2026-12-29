@@ -52,7 +52,7 @@ describe('TemplatesController', function () {
         brandVariationId: '789',
         compiler: 'compiler',
         mainFile: 'main-file',
-        templateId: '123',
+        templateId: '507f191e810c19729de860ea',
         templateName: 'template-name',
         templateVersionId: '456',
       },
@@ -89,7 +89,7 @@ describe('TemplatesController', function () {
           789,
           'compiler',
           'main-file',
-          '123',
+          '507f191e810c19729de860ea',
           'template-name',
           '456',
           'user-id'
@@ -238,7 +238,7 @@ describe('TemplatesController', function () {
 
   describe('getV1Template', function () {
     beforeEach(function (ctx) {
-      ctx.req.params = { Template_version_id: '456' }
+      ctx.req.params = { Template_version_id: '507f191e810c19729de860ea' }
       ctx.req.query = { id: '123' }
       ctx.ProjectHelper.compilerFromV1Engine.returns('pdflatex')
     })
@@ -249,8 +249,8 @@ describe('TemplatesController', function () {
       await ctx.TemplatesController.getV1Template(ctx.req, ctx.res, ctx.next)
       ctx.next.called.should.equal(false)
       ctx.res.render.should.have.been.calledWithMatch(sinon.match.string, {
-        templateVersionId: '456',
-        templateId: '123',
+        templateVersionId: '123',
+        templateId: '507f191e810c19729de860ea',
         name: 'template-name',
         compiler: 'pdflatex',
       })

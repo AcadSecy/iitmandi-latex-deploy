@@ -287,4 +287,38 @@ describe('historyOT updateSender', function () {
       expect(op.targetLength).to.equal(14)
     })
   })
+
+  describe('with adjacent tracked deletes from different users', function () {
+    it('places edits after both deletes at the right snapshot position', function () {
+      const snapshot = new StringFileData('01abcdefgXY')
+      snapshot.edit(
+        new TextOperation()
+          .retain(2)
+          .retain(3, {
+            tracking: new TrackingProps('delete', 'user-1', TIMESTAMP),
+          })
+          .retain(6)
+      )
+      snapshot.edit(
+        new TextOperation()
+          .retain(5)
+          .retain(4, {
+            tracking: new TrackingProps('delete', 'user-2', TIMESTAMP),
+          })
+          .retain(2)
+      )
+      expect(snapshot.getContent({ filterTrackedDeletes: true })).to.equal(
+        '01XY'
+      )
+
+      const { edit } = setup(snapshot, { trackChangesEnabled: false })
+      // Insert 'Z' between 'X' (visible index 2) and 'Y' (visible index 3).
+      edit({ changes: { from: 3, insert: 'Z' } })
+
+      expect(snapshot.getContent({ filterTrackedDeletes: true })).to.equal(
+        '01XZY'
+      )
+      expect(snapshot.getContent()).to.equal('01abcdefgXZY')
+    })
+  })
 })

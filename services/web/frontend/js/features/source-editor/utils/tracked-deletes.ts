@@ -7,6 +7,19 @@ export const trackedDeletesFromState = (state: EditorState) =>
 
 type OffsetTable = { pos: number; map: (pos: number) => number }[]
 
+function setOffset(
+  table: OffsetTable,
+  pos: number,
+  map: (pos: number) => number
+) {
+  const last = table[table.length - 1]
+  if (last && last.pos === pos) {
+    last.map = map
+  } else {
+    table.push({ pos, map })
+  }
+}
+
 export class TrackedDeletes {
   private offsets: {
     toCM6: OffsetTable
@@ -33,18 +46,24 @@ export class TrackedDeletes {
         const deletePos = change.range.pos
         const oldOffset = offset
         const newOffset = offset + deleteLength
-        this.offsets.toSnapshot.push({
-          pos: change.range.pos - offset + 1,
-          map: pos => pos + newOffset,
-        })
-        this.offsets.toCM6.push({
-          pos: change.range.pos,
-          map: () => deletePos - oldOffset,
-        })
-        this.offsets.toCM6.push({
-          pos: change.range.pos + deleteLength,
-          map: pos => pos - newOffset,
-        })
+        // Adjacent tracked deletes from different users share the same
+        // boundary key; keep the latest cumulative offset so binary search
+        // never stops at an earlier delete.
+        setOffset(
+          this.offsets.toSnapshot,
+          change.range.pos - offset + 1,
+          pos => pos + newOffset
+        )
+        setOffset(
+          this.offsets.toCM6,
+          change.range.pos,
+          () => deletePos - oldOffset
+        )
+        setOffset(
+          this.offsets.toCM6,
+          change.range.pos + deleteLength,
+          pos => pos - newOffset
+        )
         offset = newOffset
       }
     }

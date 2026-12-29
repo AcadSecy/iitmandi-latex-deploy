@@ -54,7 +54,7 @@ const pollDropboxForUserSchema = z.object({
 
 const createMessageSchema = z.object({
   body: z.strictObject({
-    content: z.string(),
+    content: z.string().optional(),
   }),
 })
 

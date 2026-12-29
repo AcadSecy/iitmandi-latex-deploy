@@ -1,7 +1,10 @@
 import React, { FC, useCallback, useState } from 'react'
 import { useTranslation, Trans } from 'react-i18next'
 import { ThreadId } from '../../../../../types/review-panel/review-panel'
-import { useThreadsActionsContext } from '../context/threads-context'
+import {
+  useThreadsActionsContext,
+  useThreadsContext,
+} from '../context/threads-context'
 import OLTooltip from '@/shared/components/ol/ol-tooltip'
 import MaterialIcon from '@/shared/components/material-icon'
 import { ExpandableContent } from './review-panel-expandable-content'
@@ -21,11 +24,14 @@ export const ReviewPanelResolvedThread: FC<{
 }> = ({ id, comment, docId, docName }) => {
   const { t } = useTranslation()
   const { reopenThread, deleteThread } = useThreadsActionsContext()
+  const threads = useThreadsContext()
   const [processing, setProcessing] = useState(false)
   const { showGenericMessageModal } = useModalsContext()
   const permissions = usePermissionsContext()
   const user = useUserContext()
-  const isCommentAuthor = user.id === comment.metadata?.user_id
+  const authorId =
+    threads?.[id]?.messages[0]?.user?.id ?? comment.metadata?.user_id
+  const isCommentAuthor = Boolean(user.id && user.id === authorId)
   const canDelete =
     permissions.resolveAllComments ||
     (permissions.resolveOwnComments && isCommentAuthor)

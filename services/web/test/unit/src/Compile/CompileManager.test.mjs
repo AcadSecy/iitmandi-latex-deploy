@@ -736,6 +736,10 @@ describe('CompileManager', function () {
               ctx.ClsiManager.promises.sendRequest.firstCall.args[3].buildId,
           })
         )
+        expect(
+          ctx.ClsiManager.promises.sendRequest.firstCall.args[4]?.signal
+            ?.aborted
+        ).to.equal(true)
         finishStop()
         await first
         expect((await second).status).to.equal('success')

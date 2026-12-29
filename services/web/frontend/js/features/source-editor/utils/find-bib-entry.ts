@@ -1,6 +1,8 @@
 import { ProjectSnapshot } from '@/infrastructure/project-snapshot'
 import { parseBibtex } from '@/features/bibtex/bibtex-parser'
 import { BibtexNameList } from '@shared/bibtex/bibtex-name.mts'
+import { parser as bibtexParser } from '../lezer-bibtex/bibtex.mjs'
+import { CitationKey, Entry, EntryBody } from '../lezer-bibtex/bibtex.terms.mjs'
 
 export type BibSnapshot = Pick<
   ProjectSnapshot,
@@ -54,10 +56,62 @@ export const citeKeyAtOffset = (text: string, offset: number) => {
   )
 }
 
+function lineAndColumnAt(content: string, offset: number) {
+  let line = 1
+  let lineStart = 0
+  for (let i = 0; i < offset; i++) {
+    const ch = content[i]
+    if (ch === '\r') {
+      if (content[i + 1] === '\n') i++
+      line++
+      lineStart = i + 1
+    } else if (ch === '\n') {
+      line++
+      lineStart = i + 1
+    }
+  }
+  return { line, column: offset - lineStart }
+}
+
 const escapeRegExp = (text: string) =>
   text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 const nonEntryTypes = new Set(['string', 'comment', 'preamble'])
+
+function entryRangeInTree(content: string, key: string) {
+  const tree = bibtexParser.parse(content)
+  for (let node = tree.topNode.firstChild; node; node = node.nextSibling) {
+    if (!node.type.is(Entry)) continue
+    const keyNode = node.getChild(EntryBody)?.getChild(CitationKey)
+    if (keyNode && content.slice(keyNode.from, keyNode.to) === key) {
+      return { from: node.from, to: node.to, keyFrom: keyNode.from }
+    }
+  }
+  return null
+}
+
+// For what the parser does not read: a key such as o'brien2020, or an entry
+// after one with an open quote
+function entryRangeInText(content: string, key: string) {
+  // "@type{key," or "@type(key," with optional spaces; the key may also be
+  // the whole entry, as in "@misc{key}"
+  const entryStart = new RegExp(
+    `(@\\s*([A-Za-z]+)\\s*[{(]\\s*)${escapeRegExp(key)}\\s*[,})]`,
+    'g'
+  )
+  for (const match of content.matchAll(entryStart)) {
+    if (nonEntryTypes.has(match[2].toLowerCase())) continue
+    const keyFrom = match.index + match[1].length
+    // the entry ends before the next one starts
+    const next = content.indexOf('\n@', keyFrom)
+    return {
+      from: match.index,
+      to: next === -1 ? content.length : next,
+      keyFrom,
+    }
+  }
+  return null
+}
 
 /**
  * Find the entry for a citation key in the .bib documents of the project
@@ -72,35 +126,18 @@ export const findBibEntry = (
     .filter(path => /\.bib$/i.test(path))
     .sort()
 
-  // "@type{key," or "@type(key," with optional spaces; the key may also be
-  // the whole entry, as in "@misc{key}"
-  const entryStart = new RegExp(
-    `(@\\s*([A-Za-z]+)\\s*[{(]\\s*)${escapeRegExp(key)}\\s*[,})]`,
-    'g'
-  )
+  for (const findRange of [entryRangeInTree, entryRangeInText]) {
+    for (const path of paths) {
+      const content = snapshot.getDocContents(path)
+      if (!content?.includes(key)) continue
 
-  for (const path of paths) {
-    const content = snapshot.getDocContents(path)
-    if (!content || !content.includes(key)) {
-      continue
-    }
-
-    for (const match of content.matchAll(entryStart)) {
-      if (nonEntryTypes.has(match[2].toLowerCase())) {
-        continue
-      }
-
-      const offset = match.index + match[1].length
-      const before = content.substring(0, offset)
-      const lineStart = before.lastIndexOf('\n') + 1
-      // the entry ends before the next one starts
-      const next = content.indexOf('\n@', offset)
-
-      return {
-        path,
-        line: before.split('\n').length,
-        column: offset - lineStart,
-        source: content.substring(match.index, next === -1 ? undefined : next),
+      const range = findRange(content, key)
+      if (range) {
+        return {
+          path,
+          ...lineAndColumnAt(content, range.keyFrom),
+          source: content.slice(range.from, range.to),
+        }
       }
     }
   }

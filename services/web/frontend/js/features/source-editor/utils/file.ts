@@ -31,7 +31,7 @@ function filterByType(type: 'file' | 'doc' | 'folder') {
       for (const child of tree.children) {
         filterByType(type)(
           child,
-          `${isRootFolder ? '' : `${path ? path + '/' : path}${tree.name}/`}`,
+          `${isRootFolder ? '' : `${path}${tree.name}/`}`,
           list
         )
       }

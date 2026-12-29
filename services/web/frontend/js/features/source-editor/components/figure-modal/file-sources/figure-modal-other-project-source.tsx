@@ -124,9 +124,7 @@ export const FigureModalOtherProjectSource: FC = () => {
         await fileTreeUpdate.withTimeout(500)
         return targetFolder.path === '' && targetFolder.name === 'rootFolder'
           ? `${newName}`
-          : `${targetFolder.path ? targetFolder.path + '/' : ''}${
-              targetFolder.name
-            }/${name}`
+          : `${targetFolder.path}${targetFolder.name}/${newName}`
       },
     })
   }

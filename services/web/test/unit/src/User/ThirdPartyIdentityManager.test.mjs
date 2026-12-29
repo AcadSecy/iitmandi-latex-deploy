@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import sinon from 'sinon'
 import OError from '@overleaf/o-error'
-import { ThirdPartyUserNotFoundError } from '../../../../app/src/Features/Errors/Errors.js'
+import {
+  ThirdPartyIdentityExistsError,
+  ThirdPartyUserNotFoundError,
+} from '../../../../app/src/Features/Errors/Errors.js'
 const modulePath =
   '../../../../app/src/Features/User/ThirdPartyIdentityManager.mjs'
 
@@ -169,6 +172,50 @@ describe('ThirdPartyIdentityManager', function () {
           )
         ).to.be.rejectedWith('Not a valid provider')
         expect(ctx.User.findOneAndUpdate).to.not.have.been.called
+      })
+
+      it('should not replace an existing link for the same provider', async function (ctx) {
+        ctx.User.findOneAndUpdate.returns({
+          exec: sinon.stub().resolves(null),
+        })
+        ctx.User.findOne.returns({ exec: sinon.stub().resolves(null) })
+        await expect(
+          ctx.ThirdPartyIdentityManager.promises.link(
+            ctx.userId,
+            'google',
+            ctx.externalUserId,
+            ctx.externalData,
+            ctx.auditLog
+          )
+        ).to.be.rejectedWith(ThirdPartyIdentityExistsError)
+        expect(ctx.User.findOneAndUpdate).to.have.been.calledOnce
+        expect(ctx.EmailHandler.promises.sendEmail).to.not.have.been.called
+      })
+
+      it('should accept the same link from a second window', async function (ctx) {
+        const user = { _id: ctx.userId }
+        ctx.User.findOneAndUpdate.returns({
+          exec: sinon.stub().resolves(null),
+        })
+        ctx.User.findOne.returns({ exec: sinon.stub().resolves(user) })
+        const linked = await ctx.ThirdPartyIdentityManager.promises.link(
+          ctx.userId,
+          'google',
+          ctx.externalUserId,
+          ctx.externalData,
+          ctx.auditLog
+        )
+        expect(linked).to.equal(user)
+        expect(ctx.User.findOne).to.have.been.calledWith({
+          _id: ctx.userId,
+          thirdPartyIdentifiers: {
+            $elemMatch: {
+              providerId: 'google',
+              externalUserId: ctx.externalUserId,
+            },
+          },
+        })
+        expect(ctx.EmailHandler.promises.sendEmail).to.not.have.been.called
       })
 
       describe('EmailHandler', function () {

@@ -240,6 +240,26 @@ await run(
       await shot(a, 'everyday figure')
     })
 
+    await step(a, 'the PDF after each change', async () => {
+      const id = await project('changes', 'Words of round one.\n')
+      for (const round of ['one', 'two', 'three']) {
+        const words = `Words of round ${round}.`
+        // after the first compile only the changed text goes to the compiler
+        if (round !== 'one') await replace(a, paper(`${words}\n`))
+        const result = await compile(a, id)
+        check(
+          `round ${round} compiles`,
+          result.status === 'success',
+          result.status
+        )
+        await a
+          .locator('.pdfjs-viewer .textLayer')
+          .getByText(words, { exact: false })
+          .waitFor({ timeout: 45000 })
+        check(`the PDF shows the words of round ${round}`, true)
+      }
+    })
+
     await step(a, '2 spreadsheet cells in Visual', async () => {
       await project('table', 'Marks from class.\n')
       await mode(a, 'Visual')

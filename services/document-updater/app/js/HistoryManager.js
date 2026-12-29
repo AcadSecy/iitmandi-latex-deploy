@@ -32,7 +32,10 @@ async function flushProjectChanges(projectId, options) {
   }
   logger.debug({ projectId, url }, 'flushing doc in project history api')
   try {
-    await fetchNothing(url, { method: 'POST' })
+    await fetchNothing(url, {
+      method: 'POST',
+      signal: AbortSignal.timeout(5 * 60_000),
+    })
   } catch (err) {
     throw OError.tag(err, 'project history api request failed', { projectId })
   }

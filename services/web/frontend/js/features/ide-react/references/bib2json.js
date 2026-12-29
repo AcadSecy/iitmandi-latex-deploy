@@ -75,6 +75,8 @@ BibtexParser.prototype.STATES_ = {
   KV_KEY: 3,
   EQUALS: 4,
   KV_VALUE: 5,
+  COMMENT_OPEN: 6,
+  SKIP_BODY: 7,
 }
 BibtexParser.prototype.reset_ = function (arg0) {
   /** @private */ this.DATA_ = {}
@@ -90,6 +92,8 @@ BibtexParser.prototype.reset_ = function (arg0) {
   /** @private */ this.VALBRACES_ = null
   /** @private */ this.BRACETYPE_ = null
   /** @private */ this.BRACECOUNT_ = 0
+  /** @private */ this.BODYCLOSE_ = null
+  /** @private */ this.SKIPBRACE_ = 0
   /** @private */ this.STATE_ = this.STATES_.ENTRY_OR_JUNK
   /** @private */ this.ERRORS_ = []
 }
@@ -261,7 +265,7 @@ BibtexParser.prototype.processEntry_ = function () {
     for (const f in data.Fields) {
       this.MACROS_[f] = data.Fields[f]
     }
-  } else {
+  } else if (data.EntryKey) {
     // Parsed a new Bibtex entry
     this.CALLBACK_(data)
   }
@@ -285,7 +289,7 @@ BibtexParser.prototype.processCharacter_ = function (c) {
 
   // Convenience states for skipping whitespace when needed
   if (this.SKIPTILLEOL_) {
-    if (c == '\n') this.SKIPTILLEOL_ = false
+    if (c == '\n' || c == '\r') this.SKIPTILLEOL_ = false
     return
   }
   if (this.SKIPCOMMENT_ && c == '%') {
@@ -325,13 +329,28 @@ BibtexParser.prototype.processCharacter_ = function (c) {
       case this.STATES_.OBJECT_TYPE:
         if (/[A-Za-z]/.test(c)) {
           this.DATA_.ObjectType += c.toLowerCase()
-          this.SKIPWS_ = true
-          this.SKIPCOMMENT_ = true
+          // Stop skipping whitespace right after "@comment" so a bare comment
+          // line does not glue following words onto the type name.
+          var isBareComment = this.DATA_.ObjectType === 'comment'
+          this.SKIPWS_ = !isBareComment
+          this.SKIPCOMMENT_ = !isBareComment
         } else {
           // Break from state and validate object type
           const ot = this.DATA_.ObjectType
-          if (ot == 'comment') {
+          if (ot == 'comment' && (c == ' ' || c == '\t')) {
+            this.STATE_ = this.STATES_.COMMENT_OPEN
+          } else if (
+            (ot == 'comment' || ot == 'preamble') &&
+            (c == '{' || c == '(')
+          ) {
+            this.BODYCLOSE_ = c == '{' ? '}' : ')'
+            this.SKIPBRACE_ = 0
+            this.STATE_ = this.STATES_.SKIP_BODY
+          } else if (ot == 'comment' || ot == 'preamble') {
+            this.SKIPTILLEOL_ = ot == 'comment' && c != '\n' && c != '\r'
             this.STATE_ = this.STATES_.ENTRY_OR_JUNK
+            this.SKIPWS_ = true
+            this.SKIPCOMMENT_ = true
           } else {
             if (ot == 'string') {
               this.DATA_.ObjectType = ot
@@ -345,25 +364,21 @@ BibtexParser.prototype.processCharacter_ = function (c) {
                 Key: '',
               }
             } else {
-              if (ot == 'preamble') {
-                this.STATE_ = this.STATES_.ENTRY_OR_JUNK
+              if (ot in this.ENTRY_TYPES_ || this.FORCE_PARSING) {
+                // SUCCESS:     Parsed a valid object type.
+                // NEXT_STATE:  ENTRY_KEY
+                this.DATA_.ObjectType = 'entry'
+                this.DATA_.EntryType = ot
+                this.DATA_.EntryKey = ''
+                this.STATE_ = this.STATES_.ENTRY_KEY
+                AnotherIteration = true
               } else {
-                if (ot in this.ENTRY_TYPES_ || this.FORCE_PARSING) {
-                  // SUCCESS:     Parsed a valid object type.
-                  // NEXT_STATE:  ENTRY_KEY
-                  this.DATA_.ObjectType = 'entry'
-                  this.DATA_.EntryType = ot
-                  this.DATA_.EntryKey = ''
-                  this.STATE_ = this.STATES_.ENTRY_KEY
-                  AnotherIteration = true
-                } else {
-                  // ERROR:       Unrecognized object type.
-                  // NEXT_STATE:  ENTRY_OR_JUNK
-                  this.error_(
-                    'Unrecognized object type: "' + this.DATA_.ObjectType + '"'
-                  )
-                  this.STATE_ = this.STATES_.ENTRY_OR_JUNK
-                }
+                // ERROR:       Unrecognized object type.
+                // NEXT_STATE:  ENTRY_OR_JUNK
+                this.error_(
+                  'Unrecognized object type: "' + this.DATA_.ObjectType + '"'
+                )
+                this.STATE_ = this.STATES_.ENTRY_OR_JUNK
               }
             }
           }
@@ -385,7 +400,12 @@ BibtexParser.prototype.processCharacter_ = function (c) {
           (c == '}' && this.BRACETYPE_ == '{') ||
           (c == ')' && this.BRACETYPE_ == '(')
         ) {
-          if (this.DATA_.EntryKey.length < 1) {
+          if (
+            this.DATA_.EntryKey.length < 1 &&
+            c !== ',' &&
+            !(c == '}' && this.BRACETYPE_ == '{') &&
+            !(c == ')' && this.BRACETYPE_ == '(')
+          ) {
             // Skip comments and whitespace before entry key
             this.SKIPWS_ = true
             this.SKIPCOMMENT_ = true
@@ -580,10 +600,16 @@ BibtexParser.prototype.processCharacter_ = function (c) {
               this.SKIPCOMMENT_ = false
               break
             }
+            const doubleSlashQuote =
+              tail.length >= 2 &&
+              tail[tail.length - 1] === '\\' &&
+              tail[tail.length - 2] === '\\'
             if (
               delim['"'].length == 1 &&
               delim['{'].length == 0 &&
-              (tail.length == 0 || tail[tail.length - 1] != '\\')
+              (tail.length == 0 ||
+                tail[tail.length - 1] != '\\' ||
+                doubleSlashQuote)
             ) {
               // closing delimiter
               doneParsingValue = true
@@ -700,6 +726,32 @@ BibtexParser.prototype.processCharacter_ = function (c) {
           if (this.PARSETMP_.Value.length < MAX_FIELD_VALUE_LENGTH) {
             this.PARSETMP_.Value.push(c)
           }
+        }
+        break
+
+      case this.STATES_.COMMENT_OPEN:
+        if (c == '{' || c == '(') {
+          this.BODYCLOSE_ = c == '{' ? '}' : ')'
+          this.SKIPBRACE_ = 0
+          this.STATE_ = this.STATES_.SKIP_BODY
+        } else if (c != ' ' && c != '\t') {
+          this.SKIPTILLEOL_ = c != '\n' && c != '\r'
+          this.STATE_ = this.STATES_.ENTRY_OR_JUNK
+          this.SKIPWS_ = true
+          this.SKIPCOMMENT_ = true
+        }
+        break
+
+      case this.STATES_.SKIP_BODY:
+        if (c == '{') {
+          this.SKIPBRACE_++
+        } else if (c == '}' && this.SKIPBRACE_ > 0) {
+          this.SKIPBRACE_--
+        } else if (c == this.BODYCLOSE_ && this.SKIPBRACE_ == 0) {
+          this.BODYCLOSE_ = null
+          this.STATE_ = this.STATES_.ENTRY_OR_JUNK
+          this.SKIPWS_ = true
+          this.SKIPCOMMENT_ = true
         }
         break
     } // end switch (this.STATE_)

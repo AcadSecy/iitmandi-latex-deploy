@@ -65,6 +65,7 @@ describe('ChatApiHandler', function () {
               content: ctx.content,
               user_id: ctx.user_id,
             },
+            signal: sinon.match.instanceOf(AbortSignal),
           }
         )
       })
@@ -194,6 +195,7 @@ describe('ChatApiHandler', function () {
           json: {
             threads: ctx.threads,
           },
+          signal: sinon.match.instanceOf(AbortSignal),
         }
       )
     })
@@ -248,6 +250,7 @@ describe('ChatApiHandler', function () {
           json: {
             threads: ctx.threads,
           },
+          signal: sinon.match.instanceOf(AbortSignal),
         }
       )
     })
@@ -255,5 +258,140 @@ describe('ChatApiHandler', function () {
     it('should return the thread data', function (ctx) {
       expect(ctx.result).to.deep.equal(ctx.chatResponse)
     })
+  })
+
+  describe('request timeouts', function () {
+    const cases = [
+      ['getThread', h => h.getThread('p', 't'), 'fetchJson', 30_000],
+      [
+        'getThreadMessage',
+        h => h.getThreadMessage('p', 't', 'm'),
+        'fetchJson',
+        30_000,
+      ],
+      ['getThreads', h => h.getThreads('p'), 'fetchJson', 5 * 60_000],
+      [
+        'destroyProject',
+        h => h.destroyProject('p'),
+        'fetchNothing',
+        5 * 60_000,
+      ],
+      [
+        'sendGlobalMessage',
+        h => h.sendGlobalMessage('p', 'u', 'hi'),
+        'fetchJson',
+        30_000,
+      ],
+      [
+        'getGlobalMessages',
+        h => h.getGlobalMessages('p', 10, '1'),
+        'fetchJson',
+        30_000,
+      ],
+      [
+        'getGlobalMessage',
+        h => h.getGlobalMessage('p', 'm'),
+        'fetchJson',
+        30_000,
+      ],
+      [
+        'sendComment',
+        h => h.sendComment('p', 't', 'u', 'hi'),
+        'fetchJson',
+        30_000,
+      ],
+      [
+        'resolveThread',
+        h => h.resolveThread('p', 't', 'u'),
+        'fetchNothing',
+        30_000,
+      ],
+      ['reopenThread', h => h.reopenThread('p', 't'), 'fetchNothing', 30_000],
+      ['deleteThread', h => h.deleteThread('p', 't'), 'fetchNothing', 30_000],
+      [
+        'editMessage',
+        h => h.editMessage('p', 't', 'm', 'u', 'hi'),
+        'fetchNothing',
+        30_000,
+      ],
+      [
+        'editGlobalMessage',
+        h => h.editGlobalMessage('p', 'm', 'u', 'hi'),
+        'fetchNothing',
+        30_000,
+      ],
+      [
+        'deleteMessage',
+        h => h.deleteMessage('p', 't', 'm'),
+        'fetchNothing',
+        30_000,
+      ],
+      [
+        'deleteUserMessage',
+        h => h.deleteUserMessage('p', 't', 'u', 'm'),
+        'fetchNothing',
+        30_000,
+      ],
+      [
+        'deleteGlobalMessage',
+        h => h.deleteGlobalMessage('p', 'm'),
+        'fetchNothing',
+        30_000,
+      ],
+      [
+        'getResolvedThreadIds',
+        h => h.getResolvedThreadIds('p'),
+        'fetchJson',
+        30_000,
+      ],
+      [
+        'duplicateCommentThreads',
+        h => h.duplicateCommentThreads('p', ['t1']),
+        'fetchJson',
+        5 * 60_000,
+      ],
+      [
+        'generateThreadData',
+        h => h.generateThreadData('p', ['t1']),
+        'fetchJson',
+        5 * 60_000,
+      ],
+      [
+        'cloneCommentThreads',
+        h => h.cloneCommentThreads('p1', 'p2'),
+        'fetchNothing',
+        5 * 60_000,
+      ],
+    ]
+
+    for (const [name, invoke, method, expectedMs] of cases) {
+      it(`gives up on ${name} when chat accepts the request but never answers`, async function (ctx) {
+        const deadline = new AbortController()
+        const timeout = vi
+          .spyOn(AbortSignal, 'timeout')
+          .mockReturnValue(deadline.signal)
+        const stub = ctx.FetchUtils[method]
+        stub.callsFake((_url, { signal } = {}) => {
+          return new Promise((_resolve, reject) => {
+            signal?.addEventListener('abort', () => reject(signal.reason))
+          })
+        })
+        try {
+          const result = invoke(ctx.ChatApiHandler.promises).catch(err => err)
+          await vi.waitFor(() => {
+            expect(stub.calledOnce).to.equal(true)
+          })
+          deadline.abort(new Error('request timed out'))
+          const stopped = await Promise.race([
+            result,
+            new Promise(resolve => setImmediate(resolve, 'still waiting')),
+          ])
+          expect(stopped).to.equal(deadline.signal.reason)
+          expect(timeout).toHaveBeenCalledExactlyOnceWith(expectedMs)
+        } finally {
+          timeout.mockRestore()
+        }
+      })
+    }
   })
 })

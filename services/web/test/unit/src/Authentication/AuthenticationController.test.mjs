@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { existsSync } from 'node:fs'
 import sinon from 'sinon'
 import tk from 'timekeeper'
 import MockRequest from '../helpers/MockRequest.mjs'
@@ -202,9 +203,12 @@ describe('AuthenticationController', function () {
       },
     }
 
-    vi.doMock('../../../../modules/oauth2-server/app/src/Oauth2Server', () => ({
-      default: ctx.Oauth2Server,
-    }))
+    vi.doMock(
+      '../../../../modules/oauth2-server/app/src/Oauth2Server.mjs',
+      () => ({
+        default: ctx.Oauth2Server,
+      })
+    )
 
     vi.doMock('../../../../app/src/Features/Helpers/UrlHelper', () => ({
       default: (ctx.UrlHelper = {
@@ -683,7 +687,14 @@ describe('AuthenticationController', function () {
     })
   })
 
-  describe('requireOauth', function () {
+  // modules/oauth2-server is not present in CE, and requireOauth has no callers
+  const hasOauth2Server = existsSync(
+    new URL(
+      '../../../../modules/oauth2-server/app/src/Oauth2Server.mjs',
+      import.meta.url
+    )
+  )
+  describe.skipIf(!hasOauth2Server)('requireOauth', function () {
     beforeEach(function (ctx) {
       ctx.res.json = sinon.stub()
       ctx.res.status = sinon.stub().returns(ctx.res)

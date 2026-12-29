@@ -32,7 +32,10 @@ export const positionItems = debounce(
     }
 
     if (activeItemIndex === -1) {
-      activeItemIndex = previousFocusedItemIndex || 0
+      activeItemIndex = Math.max(
+        0,
+        Math.min(previousFocusedItemIndex || 0, items.length - 1)
+      )
     }
 
     const activeItem = items[activeItemIndex]

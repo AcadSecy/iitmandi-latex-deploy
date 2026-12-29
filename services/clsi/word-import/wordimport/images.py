@@ -63,8 +63,11 @@ class Images:
         converted = False
         try:
             kind, size, new = prepare(data)
+        except MetafileError as error:
+            code = 'picture-format' if str(error) == 'nothing drawn' else 'picture-damaged'
+            raise PictureProblem(code) from None
         except (struct.error, IndexError, ValueError, zlib.error, KeyError,
-                MemoryError, OverflowError, RecursionError, MetafileError):
+                MemoryError, OverflowError, RecursionError):
             raise PictureProblem('picture-damaged') from None
         if new is not None:
             data, converted = new, True

@@ -93,4 +93,31 @@ describe('WordImportClient', function () {
     const other = await ctx.convert().catch(err => err)
     expect(other.message).to.equal('Word import without a report')
   })
+
+  it('gives up when CLSI accepts the Word file but never answers', async function (ctx) {
+    const deadline = new AbortController()
+    const timeout = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockReturnValue(deadline.signal)
+    const received = Promise.withResolvers()
+    ctx.answer = () => {
+      received.resolve()
+    }
+    try {
+      const result = ctx.convert().catch(err => err)
+      await received.promise
+      deadline.abort(new Error('request timed out'))
+      const stopped = await Promise.race([
+        result,
+        new Promise(resolve => setTimeout(resolve, 200, 'still waiting')),
+      ])
+      expect(stopped).to.be.instanceOf(Error)
+      expect(stopped.name).to.equal('AbortError')
+      expect(stopped.message).to.equal('The user aborted a request.')
+      expect(timeout).toHaveBeenCalledExactlyOnceWith(12 * 60_000)
+    } finally {
+      timeout.mockRestore()
+      ctx.server.closeAllConnections?.()
+    }
+  })
 })

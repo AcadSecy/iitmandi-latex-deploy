@@ -733,6 +733,8 @@ class RangesTracker {
             change.metadata
           )
           movedChanges.push(previousChange)
+        } else {
+          previousChange = change
         }
       } else if (
         previousChange?.op.d != null &&

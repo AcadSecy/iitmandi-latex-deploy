@@ -311,6 +311,11 @@ export const Table: FC = () => {
               ? cell.multiColumn.columns.specification[0]
               : tableData.columns[columnOffset]
             const filtered = filterTableCellInput(cells[row][column]).content
+            const protectRowStart =
+              rowIndex > 0 &&
+              cellIndex === 0 &&
+              !cell.multiColumn &&
+              !tableData.rows[rowIndex].borderTop
             changes.push({
               from: cell.from,
               to: cell.to,
@@ -318,7 +323,8 @@ export const Table: FC = () => {
                 ? formatTableCellContentForWrite(
                     filtered,
                     cell.content,
-                    columnSpec
+                    columnSpec,
+                    protectRowStart
                   )
                 : filtered,
             })

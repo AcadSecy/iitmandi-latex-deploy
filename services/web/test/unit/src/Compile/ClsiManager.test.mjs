@@ -1469,6 +1469,34 @@ describe('ClsiManager', function () {
       })
     })
 
+    describe('when aborted before retrying an unavailable response', function () {
+      beforeEach(async function (ctx) {
+        ctx.abortController = new AbortController()
+        ctx.FetchUtils.fetchStringWithResponse.onCall(0).callsFake(async () => {
+          ctx.abortController.abort()
+          return {
+            body: JSON.stringify({ compile: { status: 'unavailable' } }),
+            response: ctx.response,
+          }
+        })
+        ctx.result = await ctx.ClsiManager.promises.sendRequest(
+          null,
+          ctx.project._id,
+          ctx.user_id,
+          { compileBackendClass: 'free' },
+          { signal: ctx.abortController.signal }
+        )
+      })
+
+      it('should not start a second compile request', function (ctx) {
+        ctx.FetchUtils.fetchStringWithResponse.should.have.been.calledOnce
+      })
+
+      it('should return terminated', function (ctx) {
+        ctx.result.status.should.equal('terminated')
+      })
+    })
+
     describe('with an unavailable response', function () {
       beforeEach(async function (ctx) {
         ctx.FetchUtils.fetchStringWithResponse.onCall(0).resolves({
@@ -1824,7 +1852,7 @@ describe('ClsiManager', function () {
               url.searchParams.get('compileGroup') === 'standard' &&
               url.searchParams.get('clsiserverid') === 'node-1'
           ),
-          { method: 'DELETE' }
+          { method: 'DELETE', signal: sinon.match.instanceOf(AbortSignal) }
         )
       })
 
@@ -1885,7 +1913,7 @@ describe('ClsiManager', function () {
               url.searchParams.get('compileGroup') === 'priority' &&
               url.searchParams.get('clsiserverid') === 'node-1'
           ),
-          { method: 'DELETE' }
+          { method: 'DELETE', signal: sinon.match.instanceOf(AbortSignal) }
         )
         expect(ctx.FetchUtils.fetchStringWithResponse).to.have.been.calledWith(
           sinon.match(
@@ -1967,9 +1995,12 @@ describe('ClsiManager', function () {
 
       it('should retry with a GET', function (ctx) {
         expect(ctx.FetchUtils.fetchString).to.have.been.calledTwice
-        expect(ctx.FetchUtils.fetchString.secondCall.args[1]).to.deep.equal({
+        expect(ctx.FetchUtils.fetchString.secondCall.args[1]).to.deep.include({
           method: 'GET',
         })
+        expect(
+          ctx.FetchUtils.fetchString.secondCall.args[1].signal
+        ).to.be.instanceOf(AbortSignal)
       })
     })
 
@@ -1996,9 +2027,12 @@ describe('ClsiManager', function () {
 
       it('should count what is on disk rather than failing', function (ctx) {
         expect(ctx.FetchUtils.fetchString).to.have.been.calledTwice
-        expect(ctx.FetchUtils.fetchString.secondCall.args[1]).to.deep.equal({
+        expect(ctx.FetchUtils.fetchString.secondCall.args[1]).to.deep.include({
           method: 'GET',
         })
+        expect(
+          ctx.FetchUtils.fetchString.secondCall.args[1].signal
+        ).to.be.instanceOf(AbortSignal)
         expect(ctx.result).to.exist
       })
     })
@@ -2083,6 +2117,190 @@ describe('ClsiManager', function () {
         ctx.FetchUtils.fetchStringWithResponse,
         sinon.match(url => url.searchParams.get('buildId') === buildId)
       )
+    })
+
+    it('gives up when the CLSI accepts a stop request but never answers', async function (ctx) {
+      const deadline = new AbortController()
+      const started = Promise.withResolvers()
+      const timeout = vi
+        .spyOn(AbortSignal, 'timeout')
+        .mockReturnValue(deadline.signal)
+      ctx.FetchUtils.fetchStringWithResponse.callsFake((_url, { signal }) => {
+        return new Promise((resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason))
+          started.resolve()
+        })
+      })
+      try {
+        const result = ctx.ClsiManager.promises
+          .stopCompile(ctx.project._id, ctx.user_id)
+          .catch(err => err)
+        await started.promise
+        deadline.abort(new Error('request timed out'))
+        const stopped = await Promise.race([
+          result,
+          new Promise(resolve => setImmediate(resolve, 'still waiting')),
+        ])
+        expect(stopped).to.equal(deadline.signal.reason)
+        expect(timeout).toHaveBeenCalledExactlyOnceWith(30_000)
+      } finally {
+        timeout.mockRestore()
+      }
+    })
+
+    it('gives up when the CLSI accepts deleteAuxFiles but never answers', async function (ctx) {
+      const deadline = new AbortController()
+      const timeout = vi
+        .spyOn(AbortSignal, 'timeout')
+        .mockReturnValue(deadline.signal)
+      ctx.FetchUtils.fetchString.callsFake((_url, { signal } = {}) => {
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason))
+        })
+      })
+      try {
+        const result = ctx.ClsiManager.promises
+          .deleteAuxFiles(
+            ctx.project._id,
+            ctx.user_id,
+            { compileBackendClass: 'free', compileGroup: 'standard' },
+            'node-1'
+          )
+          .catch(err => err)
+        await vi.waitFor(() => {
+          expect(ctx.FetchUtils.fetchString.calledOnce).to.equal(true)
+        })
+        deadline.abort(new Error('request timed out'))
+        const stopped = await Promise.race([
+          result,
+          new Promise(resolve => setImmediate(resolve, 'still waiting')),
+        ])
+        expect(stopped).to.equal(deadline.signal.reason)
+        expect(timeout).toHaveBeenCalledExactlyOnceWith(2 * 60_000)
+      } finally {
+        timeout.mockRestore()
+      }
+    })
+
+    it('gives up when the CLSI accepts wordCount POST but never answers', async function (ctx) {
+      const deadline = new AbortController()
+      const timeout = vi
+        .spyOn(AbortSignal, 'timeout')
+        .mockReturnValue(deadline.signal)
+      ctx.FetchUtils.fetchString.callsFake((_url, { signal } = {}) => {
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason))
+        })
+      })
+      try {
+        const result = ctx.ClsiManager.promises
+          .wordCount(
+            ctx.project._id,
+            ctx.user_id,
+            false,
+            { compileBackendClass: 'free', compileGroup: 'standard' },
+            'node-1',
+            { rootResourcePath: 'main.tex' }
+          )
+          .catch(err => err)
+        await vi.waitFor(() => {
+          expect(ctx.FetchUtils.fetchString.calledOnce).to.equal(true)
+        })
+        deadline.abort(new Error('request timed out'))
+        const stopped = await Promise.race([
+          result,
+          new Promise(resolve => setImmediate(resolve, 'still waiting')),
+        ])
+        expect(stopped).to.equal(deadline.signal.reason)
+        expect(timeout).toHaveBeenCalledExactlyOnceWith(5 * 60_000)
+      } finally {
+        timeout.mockRestore()
+      }
+    })
+
+    it('gives up when the CLSI accepts wordCount GET fallback but never answers', async function (ctx) {
+      const deadline = new AbortController()
+      const timeout = vi
+        .spyOn(AbortSignal, 'timeout')
+        .mockReturnValue(deadline.signal)
+      ctx.FetchUtils.fetchString
+        .onFirstCall()
+        .rejects(
+          new RequestFailedError(
+            'http://clsi.example.com',
+            { method: 'POST' },
+            { status: 423 }
+          )
+        )
+      ctx.FetchUtils.fetchString
+        .onSecondCall()
+        .callsFake((_url, { signal } = {}) => {
+          return new Promise((_resolve, reject) => {
+            signal?.addEventListener('abort', () => reject(signal.reason))
+          })
+        })
+      try {
+        const result = ctx.ClsiManager.promises
+          .wordCount(
+            ctx.project._id,
+            ctx.user_id,
+            false,
+            { compileBackendClass: 'free', compileGroup: 'standard' },
+            'node-1',
+            { rootResourcePath: 'main.tex' }
+          )
+          .catch(err => err)
+        await vi.waitFor(() => {
+          expect(ctx.FetchUtils.fetchString.calledTwice).to.equal(true)
+        })
+        deadline.abort(new Error('request timed out'))
+        const stopped = await Promise.race([
+          result,
+          new Promise(resolve => setImmediate(resolve, 'still waiting')),
+        ])
+        expect(stopped).to.equal(deadline.signal.reason)
+        expect(timeout).toHaveBeenCalledTimes(2)
+        expect(timeout).toHaveBeenNthCalledWith(1, 5 * 60_000)
+        expect(timeout).toHaveBeenNthCalledWith(2, 5 * 60_000)
+      } finally {
+        timeout.mockRestore()
+      }
+    })
+
+    it('gives up when the CLSI accepts syncTeX but never answers', async function (ctx) {
+      const deadline = new AbortController()
+      const timeout = vi
+        .spyOn(AbortSignal, 'timeout')
+        .mockReturnValue(deadline.signal)
+      ctx.FetchUtils.fetchString.callsFake((_url, { signal } = {}) => {
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason))
+        })
+      })
+      try {
+        const result = ctx.ClsiManager.promises
+          .syncTeX(ctx.project._id, ctx.user_id, {
+            direction: 'pdf',
+            compileFromClsiCache: false,
+            limits: { compileBackendClass: 'free', compileGroup: 'standard' },
+            imageName: 'mock-image-name',
+            validatedOptions: { page: 1 },
+            clsiServerId: 'node-1',
+          })
+          .catch(err => err)
+        await vi.waitFor(() => {
+          expect(ctx.FetchUtils.fetchString.calledOnce).to.equal(true)
+        })
+        deadline.abort(new Error('request timed out'))
+        const stopped = await Promise.race([
+          result,
+          new Promise(resolve => setImmediate(resolve, 'still waiting')),
+        ])
+        expect(stopped).to.equal(deadline.signal.reason)
+        expect(timeout).toHaveBeenCalledExactlyOnceWith(2 * 60_000)
+      } finally {
+        timeout.mockRestore()
+      }
     })
 
     for (const action of ['suspend', 'resume']) {

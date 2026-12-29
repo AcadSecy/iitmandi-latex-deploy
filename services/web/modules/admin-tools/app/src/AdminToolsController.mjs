@@ -60,7 +60,8 @@ async function getActiveProjectsFromRealTime() {
         })
 
         if (!project) {
-          throw new OError('Project not found in database', { projectId })
+          logger.warn({ projectId }, 'Active project not found in database')
+          return null
         }
 
         return {

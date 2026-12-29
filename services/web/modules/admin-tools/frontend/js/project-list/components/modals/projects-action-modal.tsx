@@ -22,6 +22,7 @@ type ProjectsActionModalProps = {
   handleCloseModal: () => void
   projects: Array<Project>
   showModal: boolean
+  actionIsDisabled?: boolean
   options?: any
   children?: React.ReactNode
 }
@@ -35,6 +36,7 @@ function ProjectsActionModal({
   actionHandler,
   handleCloseModal,
   showModal,
+  actionIsDisabled,
   projects,
   options,
   children,
@@ -131,7 +133,7 @@ function ProjectsActionModal({
         <OLButton
           variant={variant}
           onClick={() => handleActionForProjects(projects, options)}
-          disabled={isProcessing}
+          disabled={isProcessing || actionIsDisabled}
         >
           {actionLabel}
         </OLButton>

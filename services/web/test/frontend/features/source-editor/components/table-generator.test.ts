@@ -467,6 +467,25 @@ describe('parseColumnSpecifications (#26)', function () {
       formatTableCellContentForWrite('Gain (dB)', '{Gain}', cCol)
     ).to.equal('Gain (dB)')
   })
+
+  it('protects cells starting with [ or * right after a row break', function () {
+    const [, cCol] = parseColumnSpecifications('S[table-format=1.2]c')
+    expect(formatTableCellContentForWrite('[1]', '', cCol, true)).to.equal(
+      '{}[1]'
+    )
+    expect(formatTableCellContentForWrite('*note', '', cCol, true)).to.equal(
+      '{}*note'
+    )
+    expect(formatTableCellContentForWrite('{}[1]', '', cCol, true)).to.equal(
+      '{}[1]'
+    )
+    expect(formatTableCellContentForWrite('[1]', '', cCol, false)).to.equal(
+      '[1]'
+    )
+    expect(displayTableCellContent('{}[1]', cCol, true)).to.equal('[1]')
+    expect(displayTableCellContent('{}*note', cCol, true)).to.equal('*note')
+    expect(displayTableCellContent('{}[1]', cCol, false)).to.equal('{}[1]')
+  })
 })
 
 describe('table generator borders and operations (#30)', function () {

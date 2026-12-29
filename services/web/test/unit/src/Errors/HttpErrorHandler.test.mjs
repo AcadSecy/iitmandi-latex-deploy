@@ -105,6 +105,10 @@ describe('HttpErrorHandler', function () {
       expect(ctx.res.renderedVariables).to.deep.equal({
         title: 'Client Error',
         message: 'an error',
+        settings: {
+          appName: 'Overleaf',
+          statusPageUrl: 'https://status.overlaf.com',
+        },
       })
     })
 
@@ -115,6 +119,10 @@ describe('HttpErrorHandler', function () {
       expect(ctx.res.renderedVariables).to.deep.equal({
         title: 'Client Error',
         message: undefined,
+        settings: {
+          appName: 'Overleaf',
+          statusPageUrl: 'https://status.overlaf.com',
+        },
       })
     })
 

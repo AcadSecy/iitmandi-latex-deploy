@@ -14,9 +14,11 @@ export function numberOfChangesInSelection(
 
   let count = 0
   let precedingChange: Change<EditOperation> | null = null
+  let precedingChangeCounted = false
 
   for (const change of ranges.changes) {
     if (
+      precedingChangeCounted &&
       precedingChange &&
       isInsertChange(precedingChange) &&
       isDeleteChange(change) &&
@@ -24,18 +26,22 @@ export function numberOfChangesInSelection(
     ) {
       // only count once for the aggregated change
       continue
-    } else if (
+    }
+    precedingChangeCounted = false
+    if (
       isInsertChange(change) &&
       change.op.p >= selection.from &&
       change.op.p + change.op.i.length <= selection.to
     ) {
       count++
+      precedingChangeCounted = true
     } else if (
       isDeleteChange(change) &&
       selection.from <= change.op.p &&
       change.op.p <= selection.to
     ) {
       count++
+      precedingChangeCounted = true
     }
     precedingChange = change
   }

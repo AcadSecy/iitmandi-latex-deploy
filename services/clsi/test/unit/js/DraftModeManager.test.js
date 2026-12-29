@@ -42,5 +42,17 @@ Hello world
           ctx.contents
       )
     })
+
+    it('does not prepend the command twice on repeated incremental compiles', async ctx => {
+      await ctx.DraftModeManager.promises.injectDraftMode(ctx.filename)
+      await ctx.DraftModeManager.promises.injectDraftMode(ctx.filename)
+      const contents = await fsPromises.readFile(ctx.filename, {
+        encoding: 'utf8',
+      })
+      expect(contents).to.equal(
+        '\\PassOptionsToPackage{draft}{graphicx}\\PassOptionsToPackage{draft}{graphics}' +
+          ctx.contents
+      )
+    })
   })
 })

@@ -258,7 +258,8 @@ async function _compileInSlot(projectId, userId, options, signal) {
         project,
         projectId,
         compileAsUser,
-        options
+        options,
+        { signal }
       )
   )
 

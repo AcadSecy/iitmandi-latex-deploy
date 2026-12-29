@@ -97,8 +97,10 @@ def make(reader, field, paragraph):
         return [Auto(kind='pages')]
     if kind == 'TOC':
         paragraph.extra = {'toc': toc_kind(code)}
+        paragraph.field = paragraph.field or 'TOC'
         return kids
     if kind == 'BIB':
+        paragraph.field = paragraph.field or 'BIB'
         return kids
     if kind in ('CITE-CSL', 'CITE-ENDNOTE', 'CITE-WORD'):
         if kind == 'CITE-CSL':

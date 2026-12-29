@@ -337,6 +337,22 @@ describe('UserController', function () {
       })
     })
 
+    it('should call req.logout bound to req', function (ctx) {
+      ctx.req.logout = function (done) {
+        this._userProperty = 'user'
+        done()
+      }
+      return new Promise((resolve, reject) => {
+        ctx.next = reject
+        ctx.res.sendStatus = code => {
+          code.should.equal(200)
+          expect(ctx.req._userProperty).to.equal('user')
+          resolve()
+        }
+        ctx.UserController.tryDeleteUser(ctx.req, ctx.res, ctx.next)
+      })
+    })
+
     describe('when no password is supplied', function () {
       beforeEach(function (ctx) {
         ctx.req.body.password = ''

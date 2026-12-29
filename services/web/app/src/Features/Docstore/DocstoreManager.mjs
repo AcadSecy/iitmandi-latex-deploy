@@ -16,6 +16,7 @@ import path from 'node:path'
  */
 
 const TIMEOUT = 30 * 1000 // request timeout
+const PROJECT_OPERATION_TIMEOUT = 5 * 60_000 // archiving/unarchiving/destroying all project docs
 
 /**
  *
@@ -380,9 +381,9 @@ async function _operateOnProject(projectId, method) {
   url.pathname = path.posix.join('project', projectId.toString(), method)
   logger.debug({ projectId }, `calling ${method} for project in docstore`)
   try {
-    // use default timeout for archiving/unarchiving/destroying
     await fetchNothing(url, {
       method: 'POST',
+      signal: AbortSignal.timeout(PROJECT_OPERATION_TIMEOUT),
     })
   } catch (err) {
     if (err instanceof RequestFailedError) {

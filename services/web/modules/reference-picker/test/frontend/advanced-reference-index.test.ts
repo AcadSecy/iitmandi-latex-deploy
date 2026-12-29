@@ -793,4 +793,83 @@ year = {2020}}
       conversions.shift()
     }
   })
+
+  it('skips EndNote entries with an empty citation key instead of using the first field name as a key', function () {
+    const index = new AdvancedReferenceIndex()
+    const entries = index.parseEntries(
+      [
+        '@article{,',
+        '  author = {Smith, John},',
+        '  title = {No Key Entry},',
+        '  year = {2020}',
+        '}',
+        '@article{after2021,',
+        '  author = {Lee, Kai},',
+        '  title = {Valid Entry},',
+        '  year = {2021}',
+        '}',
+      ].join('\n')
+    )
+    expect(entries.map(entry => entry.EntryKey)).to.deep.equal(['after2021'])
+    expect(entries[0].Fields.author).to.equal('Lee, Kai')
+    expect(entries[0].Fields.title).to.equal('Valid Entry')
+  })
+
+  it('ignores bare @comment lines and @comment/@preamble bodies without corrupting or leaking entries', function () {
+    const index = new AdvancedReferenceIndex()
+    const entries = index.parseEntries(
+      [
+        '@comment exported by reference manager',
+        '@article{real2022,',
+        '  author = {Kim, Min},',
+        '  title = {Real Entry},',
+        '  year = {2022}',
+        '}',
+        '@comment{',
+        '@article{ghost2019,',
+        '  author = {Nobody},',
+        '  title = {Commented Out},',
+        '  year = {2019}',
+        '}',
+        '}',
+        '@comment( @book{parenGhost, title = {Nope}} )',
+        '@preamble{"@misc{preambleGhost, title = {Nope}}"}',
+        '@comment bare with CR\r@article{afterCr2023,',
+        '  author = {Rao, Anil},',
+        '  title = {After CR},',
+        '  year = {2023}',
+        '}',
+      ].join('\n')
+    )
+    expect(entries.map(entry => entry.EntryKey)).to.deep.equal([
+      'real2022',
+      'afterCr2023',
+    ])
+    expect(entries[0].Fields.title).to.equal('Real Entry')
+    expect(entries[1].Fields.title).to.equal('After CR')
+  })
+
+  it('closes a quoted field value ending in an escaped backslash without dropping later entries', function () {
+    const index = new AdvancedReferenceIndex()
+    const entries = index.parseEntries(
+      [
+        '@article{first2020,',
+        '  author = {Ada, Lovelace},',
+        '  title = "Line\\\\",',
+        '  year = {2020}',
+        '}',
+        '@article{second2021,',
+        '  author = {Grace, Hopper},',
+        '  title = {Still Found},',
+        '  year = {2021}',
+        '}',
+      ].join('\n')
+    )
+    expect(entries.map(entry => entry.EntryKey)).to.deep.equal([
+      'first2020',
+      'second2021',
+    ])
+    expect(entries[0].Fields.year).to.equal('2020')
+    expect(entries[1].Fields.title).to.equal('Still Found')
+  })
 })

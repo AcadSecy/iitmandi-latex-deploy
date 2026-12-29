@@ -6,6 +6,9 @@ import settings from '@overleaf/settings'
 import { callbackify } from 'node:util'
 import Errors from '../Errors/Errors.js'
 
+const CHAT_TIMEOUT_MS = 30_000
+const CHAT_BULK_TIMEOUT_MS = 5 * 60_000
+
 /**
  * Waits for a request about one message. When the chat service refuses it, as
  * for an empty or very long text, or has no such message, that is what the
@@ -35,7 +38,12 @@ async function messageRequest(request) {
  * @param {any} threadId
  */
 async function getThread(projectId, threadId) {
-  return await fetchJson(chatApiUrl(`/project/${projectId}/thread/${threadId}`))
+  return await fetchJson(
+    chatApiUrl(`/project/${projectId}/thread/${threadId}`),
+    {
+      signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
+    }
+  )
 }
 
 /**
@@ -48,7 +56,8 @@ async function getThreadMessage(projectId, threadId, messageId) {
     fetchJson(
       chatApiUrl(
         `/project/${projectId}/thread/${threadId}/messages/${messageId}`
-      )
+      ),
+      { signal: AbortSignal.timeout(CHAT_TIMEOUT_MS) }
     )
   )
 }
@@ -57,14 +66,19 @@ async function getThreadMessage(projectId, threadId, messageId) {
  * @param {any} projectId
  */
 async function getThreads(projectId) {
-  return await fetchJson(chatApiUrl(`/project/${projectId}/threads`))
+  return await fetchJson(chatApiUrl(`/project/${projectId}/threads`), {
+    signal: AbortSignal.timeout(CHAT_BULK_TIMEOUT_MS),
+  })
 }
 
 /**
  * @param {any} projectId
  */
 async function destroyProject(projectId) {
-  await fetchNothing(chatApiUrl(`/project/${projectId}`), { method: 'DELETE' })
+  await fetchNothing(chatApiUrl(`/project/${projectId}`), {
+    method: 'DELETE',
+    signal: AbortSignal.timeout(CHAT_BULK_TIMEOUT_MS),
+  })
 }
 
 /**
@@ -77,6 +91,7 @@ async function sendGlobalMessage(projectId, userId, content) {
     fetchJson(chatApiUrl(`/project/${projectId}/messages`), {
       method: 'POST',
       json: { user_id: userId, content },
+      signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
     })
   )
   return message
@@ -96,7 +111,9 @@ async function getGlobalMessages(projectId, limit, before) {
     url.searchParams.set('before', before)
   }
 
-  return await fetchJson(url)
+  return await fetchJson(url, {
+    signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
+  })
 }
 
 /**
@@ -105,7 +122,8 @@ async function getGlobalMessages(projectId, limit, before) {
  */
 async function getGlobalMessage(projectId, messageId) {
   return await fetchJson(
-    chatApiUrl(`/project/${projectId}/messages/${messageId}`)
+    chatApiUrl(`/project/${projectId}/messages/${messageId}`),
+    { signal: AbortSignal.timeout(CHAT_TIMEOUT_MS) }
   )
 }
 
@@ -120,6 +138,7 @@ async function sendComment(projectId, threadId, userId, content) {
     fetchJson(chatApiUrl(`/project/${projectId}/thread/${threadId}/messages`), {
       method: 'POST',
       json: { user_id: userId, content },
+      signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
     })
   )
   return comment
@@ -136,6 +155,7 @@ async function resolveThread(projectId, threadId, userId) {
     {
       method: 'POST',
       json: { user_id: userId },
+      signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
     }
   )
 }
@@ -147,7 +167,7 @@ async function resolveThread(projectId, threadId, userId) {
 async function reopenThread(projectId, threadId) {
   await fetchNothing(
     chatApiUrl(`/project/${projectId}/thread/${threadId}/reopen`),
-    { method: 'POST' }
+    { method: 'POST', signal: AbortSignal.timeout(CHAT_TIMEOUT_MS) }
   )
 }
 
@@ -158,6 +178,7 @@ async function reopenThread(projectId, threadId) {
 async function deleteThread(projectId, threadId) {
   await fetchNothing(chatApiUrl(`/project/${projectId}/thread/${threadId}`), {
     method: 'DELETE',
+    signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
   })
 }
 
@@ -177,6 +198,7 @@ async function editMessage(projectId, threadId, messageId, userId, content) {
       {
         method: 'POST',
         json: { content, userId },
+        signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
       }
     )
   )
@@ -195,6 +217,7 @@ async function editGlobalMessage(projectId, messageId, userId, content) {
       {
         method: 'POST',
         json: { content, userId },
+        signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
       }
     )
   )
@@ -210,7 +233,7 @@ async function deleteMessage(projectId, threadId, messageId) {
     chatApiUrl(
       `/project/${projectId}/thread/${threadId}/messages/${messageId}`
     ),
-    { method: 'DELETE' }
+    { method: 'DELETE', signal: AbortSignal.timeout(CHAT_TIMEOUT_MS) }
   )
 }
 
@@ -225,7 +248,7 @@ async function deleteUserMessage(projectId, threadId, userId, messageId) {
     chatApiUrl(
       `/project/${projectId}/thread/${threadId}/user/${userId}/messages/${messageId}`
     ),
-    { method: 'DELETE' }
+    { method: 'DELETE', signal: AbortSignal.timeout(CHAT_TIMEOUT_MS) }
   )
 }
 
@@ -236,7 +259,7 @@ async function deleteUserMessage(projectId, threadId, userId, messageId) {
 async function deleteGlobalMessage(projectId, messageId) {
   await fetchNothing(
     chatApiUrl(`/project/${projectId}/messages/${messageId}`),
-    { method: 'DELETE' }
+    { method: 'DELETE', signal: AbortSignal.timeout(CHAT_TIMEOUT_MS) }
   )
 }
 
@@ -245,7 +268,8 @@ async function deleteGlobalMessage(projectId, messageId) {
  */
 async function getResolvedThreadIds(projectId) {
   const body = await fetchJson(
-    chatApiUrl(`/project/${projectId}/resolved-thread-ids`)
+    chatApiUrl(`/project/${projectId}/resolved-thread-ids`),
+    { signal: AbortSignal.timeout(CHAT_TIMEOUT_MS) }
   )
   return body.resolvedThreadIds
 }
@@ -262,6 +286,7 @@ async function duplicateCommentThreads(projectId, threads) {
       json: {
         threads,
       },
+      signal: AbortSignal.timeout(CHAT_BULK_TIMEOUT_MS),
     }
   )
 }
@@ -276,6 +301,7 @@ async function generateThreadData(projectId, threads) {
     {
       method: 'POST',
       json: { threads },
+      signal: AbortSignal.timeout(CHAT_BULK_TIMEOUT_MS),
     }
   )
 }
@@ -291,6 +317,7 @@ async function cloneCommentThreads(sourceProjectId, targetProjectId) {
     {
       method: 'POST',
       json: { targetProjectId },
+      signal: AbortSignal.timeout(CHAT_BULK_TIMEOUT_MS),
     }
   )
 }

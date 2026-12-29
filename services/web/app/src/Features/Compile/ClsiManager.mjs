@@ -158,8 +158,20 @@ function collectMetricsOnBlgFiles(outputFiles) {
   Metrics.count('blg_output_file', nested, 1, { path: 'nested' })
 }
 
-async function sendRequest(project, projectId, userId, options) {
+async function sendRequest(
+  project,
+  projectId,
+  userId,
+  options,
+  { signal } = {}
+) {
   let result = await sendRequestOnce(project, projectId, userId, options)
+  if (
+    ['missing-updates', 'conflict', 'unavailable'].includes(result.status) &&
+    signal?.aborted
+  ) {
+    return { status: 'terminated', outputFiles: [] }
+  }
   if (result.status === 'missing-updates') {
     // try again with updated baseline
     result = await sendRequestOnce(project, projectId, userId, {
@@ -223,7 +235,7 @@ async function stopCompile(projectId, userId, options) {
     'compile/stop'
   )
   if (buildId) url.searchParams.set('buildId', buildId)
-  const opts = { method: 'POST' }
+  const opts = { method: 'POST', signal: AbortSignal.timeout(30_000) }
   await _makeRequest(
     projectId,
     userId,
@@ -301,7 +313,7 @@ async function deleteAuxFiles(projectId, userId, options, clsiserverid) {
       compileGroup,
       compileBackendClass,
       url,
-      { method: 'DELETE' },
+      { method: 'DELETE', signal: AbortSignal.timeout(2 * 60_000) },
       clsiserverid
     ),
     ClsiCacheHandler.clearCache(projectId, userId),
@@ -1350,7 +1362,11 @@ async function wordCount(
   }
 
   try {
-    return await requestWordCount({ method: 'POST', json: req })
+    return await requestWordCount({
+      method: 'POST',
+      json: req,
+      signal: AbortSignal.timeout(5 * 60_000),
+    })
   } catch (err) {
     if (!(err instanceof RequestFailedError)) throw err
     const { status } = err.response
@@ -1372,7 +1388,10 @@ async function wordCount(
       // 423: a compile holds the compile dir lock. Compiles can run for a
       //      while, so count what is on disk rather than failing the request.
       Metrics.inc('clsi_wordcount_get_fallback', 1, { status })
-      return await requestWordCount({ method: 'GET' })
+      return await requestWordCount({
+        method: 'GET',
+        signal: AbortSignal.timeout(5 * 60_000),
+      })
     }
     throw err
   }
@@ -1408,6 +1427,7 @@ async function syncTeX(
   }
   const opts = {
     method: 'GET',
+    signal: AbortSignal.timeout(2 * 60_000),
   }
   try {
     const { body } = await _makeRequestWithClsiServerId(

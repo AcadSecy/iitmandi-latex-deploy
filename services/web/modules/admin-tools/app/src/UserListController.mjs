@@ -817,9 +817,11 @@ async function updateUser(req, res, next) {
   }
 
   const update = {}
+  const unsuspend = updatesInput.suspended === false && Boolean(user.suspended)
 
   for (let [key, value] of Object.entries(updatesInput)) {
-    if (key === 'email' || (key === 'suspended' && suspend)) continue
+    if (key === 'email' || (key === 'suspended' && (suspend || unsuspend)))
+      continue
 
     const newValue = typeof value === 'string' ? value.trim() : value
     if (newValue === user[key]) continue
@@ -828,15 +830,27 @@ async function updateUser(req, res, next) {
   }
 
   Object.assign(user, update)
-  try {
-    await user.save()
-  } catch {
-    throw new OError('problem updating user settings', { userId })
+  if (Object.keys(update).length > 0) {
+    try {
+      await user.save()
+    } catch {
+      throw new OError('problem updating user settings', { userId })
+    }
   }
 
   if (suspend) {
     await _suspendUser(userId, { initiatorId: actorUserId, ip: req.ip })
     update.suspended = true
+  } else if (unsuspend) {
+    try {
+      await UserUpdater.promises.unsuspendUser(userId, {
+        initiatorId: actorUserId,
+        ip: req.ip,
+      })
+    } catch (err) {
+      if (!(err instanceof Errors.NotFoundError)) throw err
+    }
+    update.suspended = false
   }
 
   if (userId == actorUserId) {

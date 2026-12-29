@@ -3,6 +3,7 @@ import logger from '@overleaf/logger'
 import passport from 'passport'
 import Settings from '@overleaf/settings'
 import AuthenticationController from '../../../../../app/src/Features/Authentication/AuthenticationController.mjs'
+import AsyncFormHelper from '../../../../../app/src/Features/Helpers/AsyncFormHelper.mjs'
 import SessionManager from '../../../../../app/src/Features/Authentication/SessionManager.mjs'
 import UserController from '../../../../../app/src/Features/User/UserController.mjs'
 import ThirdPartyIdentityManager from '../../../../../app/src/Features/User/ThirdPartyIdentityManager.mjs'
@@ -184,7 +185,7 @@ const OIDCAuthenticationController = {
     const url = new URL(logoutUrl)
     if (idToken) url.searchParams.set('id_token_hint', idToken)
     url.searchParams.set('post_logout_redirect_uri', Settings.siteUrl)
-    res.redirect(url.href)
+    AsyncFormHelper.redirect(req, res, url.href)
   },
 
   passportLogoutCallback(req, res, next) {

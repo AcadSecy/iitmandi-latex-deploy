@@ -12,6 +12,7 @@ const modulePath = require('node:path').join(
 describe('HistoryManager', function () {
   beforeEach(function () {
     this.HistoryManager = SandboxedModule.require(modulePath, {
+      globals: { AbortSignal },
       requires: {
         '@overleaf/fetch-utils': (this.fetchUtils = {
           fetchNothing: sinon.stub().resolves(),
@@ -71,9 +72,35 @@ describe('HistoryManager', function () {
           new URL(
             `${this.Settings.apis.project_history.url}/project/${this.project_id}/flush?background=true`
           ),
-          { method: 'POST' }
+          { method: 'POST', signal: sinon.match.instanceOf(AbortSignal) }
         )
       })
+    })
+
+    it('gives up when project history accepts the flush but never answers', async function () {
+      const deadline = new AbortController()
+      const timeout = sinon
+        .stub(AbortSignal, 'timeout')
+        .returns(deadline.signal)
+      this.fetchUtils.fetchNothing.callsFake((_url, { signal }) => {
+        return new Promise((resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason))
+        })
+      })
+      try {
+        const result = this.HistoryManager.promises
+          .flushProjectChanges(this.project_id, {})
+          .catch(err => err)
+        deadline.abort(new Error('request timed out'))
+        const stopped = await Promise.race([
+          result,
+          new Promise(resolve => setImmediate(resolve, 'still waiting')),
+        ])
+        expect(stopped).to.equal(deadline.signal.reason)
+        sinon.assert.calledOnceWithExactly(timeout, 5 * 60_000)
+      } finally {
+        timeout.restore()
+      }
     })
 
     describe('with the skip_history_flush option', function () {

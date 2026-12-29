@@ -907,6 +907,134 @@ class Content(Case):
         self.project(p(r('x', '<w:vanish/>'), 'y'))
         self.assertIn('Left out', self.files['import-notes.txt'])
 
+    def test_vertical_cell_with_multiple_lines_uses_minipage(self):
+        vertical = '<w:textDirection w:val="btLr"/>'
+        tex = self.text(
+            table([
+                [cell(p('Line 1') + p('Line 2'), props=vertical), cell('Right')],
+                [cell(p('Top\nBot'), props=vertical), cell('Also')],
+                [cell(p('One') + p('Two', props='<w:jc w:val="center"/>'), props=vertical), cell('Mid')],
+                [cell(p('Plain'), props=vertical), cell('Single')],
+            ], [2000, 4000])
+        )
+        self.assertRegex(
+            tex, r'\\rotatebox\{90\}\{\\begin\{minipage\}\{\\linewidth\}\s*Line 1\n\nLine 2\s*\\end\{minipage\}\}')
+        self.assertRegex(
+            tex, r'\\rotatebox\{90\}\{\\begin\{minipage\}\{\\linewidth\}\s*Top\\newline\nBot\s*\\end\{minipage\}\}')
+        self.assertRegex(
+            tex, r'\\rotatebox\{90\}\{\\begin\{minipage\}\{\\linewidth\}\s*One\n\n\{\\centering Two\\par\}\s*\\end\{minipage\}\}')
+        self.assertIn(r'\rotatebox{90}{Plain}', tex)
+
+    def test_hmerge_keeps_text_and_pictures_from_continued_cell(self):
+        pic = png(20, 10)
+        body = (
+            '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>'
+            '<w:tr>'
+            '<w:tc><w:tcPr><w:hMerge w:val="restart"/></w:tcPr>' + p('First') + '</w:tc>'
+            '<w:tc><w:tcPr><w:hMerge/></w:tcPr>' + p('Second') + p(picture('rPic', 1, 0.5)) + '</w:tc>'
+            '<w:tc><w:tcPr/>' + p('Third') + '</w:tc>'
+            '</w:tr>'
+            '<w:tr>' + cell('A') + cell('B') + cell('C') + '</w:tr>'
+            '</w:tbl>'
+        )
+        tex = self.text(body, media={'rPic': ('media/p.png', pic)})
+        self.assertIn('First', tex)
+        self.assertIn('Second', tex)
+        self.assertIn('figures/p.png', tex)
+        self.assertIn(r'\multicolumn{2}', tex)
+
+    def test_single_paragraph_and_simple_toc_fields_become_tableofcontents(self):
+        toc_style = (
+            '<w:style w:type="paragraph" w:styleId="TOCHeading">'
+            '<w:name w:val="TOC Heading"/><w:basedOn w:val="Heading1"/></w:style>'
+        )
+        with self.subTest('sdt-single-para'):
+            tex = self.text(
+                '<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/></w:docPartObj></w:sdtPr>'
+                '<w:sdtContent>'
+                + p('Table of Contents', style='TOCHeading')
+                + p('<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+                    '<w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" </w:instrText></w:r>'
+                    '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+                    + r('Intro\t1')
+                    + '<w:r><w:fldChar w:fldCharType="end"/></w:r>')
+                + '</w:sdtContent></w:sdt>'
+                + p('Intro', style='Heading1') + p('Body.'),
+                parts={'styles': styles(more=toc_style)},
+            )
+            self.assertIn(r'\renewcommand{\contentsname}{Table of Contents}', tex)
+            self.assertIn(r'\tableofcontents', tex)
+            self.assertNotIn('Intro\\quad 1', tex)
+            self.said('table of contents')
+        with self.subTest('fldSimple'):
+            tex = self.text(
+                p('<w:fldSimple w:instr=" TOC \\o &quot;1-3&quot; \\h ">'
+                  + r('Intro\t1') + '</w:fldSimple>')
+                + p('Intro', style='Heading1') + p('Body.'),
+            )
+            self.assertIn(r'\tableofcontents', tex)
+            self.assertNotIn('Intro\\quad 1', tex)
+            self.said('table of contents')
+        with self.subTest('un-updated-single-para-toc'):
+            tex = self.text(
+                p('<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+                  '<w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" </w:instrText></w:r>'
+                  '<w:r><w:fldChar w:fldCharType="end"/></w:r>')
+                + p('Intro', style='Heading1') + p('Body.'),
+            )
+            self.assertIn(r'\tableofcontents', tex)
+            self.said('table of contents')
+
+    def test_block_level_comment_range_start_is_kept(self):
+        body = (
+            '<w:commentRangeStart w:id="10"/>'
+            + p('After body comment.')
+            + '<w:commentRangeEnd w:id="10"/>'
+            + '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>'
+            '<w:tr><w:tc><w:tcPr/><w:commentRangeStart w:id="11"/>' + p('Cell A') + '</w:tc>'
+            '<w:tc><w:tcPr/>' + p('Cell B') + '</w:tc></w:tr></w:tbl>'
+            + p('First ', props='<w:rPr><w:del w:id="1"/></w:rPr>')
+            + '<w:commentRangeStart w:id="12"/>'
+            + p('Second.')
+            + '<w:commentRangeStart w:id="13"/>'
+            + p('Dedup.', '<w:r><w:commentReference w:id="13"/></w:r>')
+        )
+        tex = self.text(body, comments={
+            10: ('Alice', 'Body-level comment'),
+            11: ('Bob', 'Cell-level comment'),
+            12: ('Carol', 'Between joined paragraphs'),
+            13: ('Dave', 'Emitted once'),
+        })
+        self.assertEqual(tex.count('% Comment (Alice): Body-level comment'), 1)
+        self.assertEqual(tex.count('% Comment (Bob): Cell-level comment'), 1)
+        self.assertEqual(tex.count('% Comment (Carol): Between joined paragraphs'), 1)
+        self.assertEqual(tex.count('% Comment (Dave): Emitted once'), 1)
+        self.assertIn('First Second.', tex)
+        self.said('4 comments from Word')
+
+    def test_emf_with_hindi_text_reports_format_not_damaged(self):
+        label = 'हिन्दी चित्र'.encode('utf-16-le')
+        rec_base = 76
+        pad = (4 - len(label) % 4) % 4
+        rec_size = rec_base + len(label) + pad
+        ext = struct.pack(
+            '<II 4i I ff ii III 4i I',
+            84, rec_size, 0, 0, 200, 100, 1, 1.0, 1.0,
+            10, 20, len('हिन्दी चित्र'), rec_base, 0, 0, 0, 200, 100, 0,
+        ) + label + b'\0' * pad
+        eof = struct.pack('<II III', 14, 20, 0, 16, 20)
+        hdr = struct.pack(
+            '<II 4i 4i 4s I I I H H I II 2i 2i',
+            1, 88, 0, 0, 200, 100, 0, 0, 5080, 2540,
+            b' EMF', 0x10000, 88 + len(ext) + len(eof), 3, 1, 0, 0, 0, 0,
+            200, 100, 50, 25,
+        )
+        tex = self.text(p(picture('rEmf', 4, 2, 'hindi diagram')),
+                        media={'rEmf': ('media/hindi.emf', hdr + ext + eof)})
+        self.assertIn(r'\missingpicture', tex)
+        self.assertIn('Picture: hindi diagram', tex)
+        self.said('format that LaTeX can’t use')
+
 
 class Hostile(Case):
     """Files that were made to do harm, or are broken."""

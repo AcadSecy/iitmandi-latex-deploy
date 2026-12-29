@@ -129,6 +129,11 @@ export const EditingContextProvider: FC<React.PropsWithChildren> = ({
       const range = currentRange(rowIndex, cellIndex)
       if (!range) return
       const cell = table.getCell(rowIndex, cellIndex)
+      const protectRowStart =
+        rowIndex > 0 &&
+        table.getCellIndex(rowIndex, cellIndex) === 0 &&
+        !cell.multiColumn &&
+        !table.rows[rowIndex].borderTop
       const { from, to } = range
       const currentText = view.state.sliceDoc(from, to)
       const column = cell.multiColumn
@@ -137,14 +142,19 @@ export const EditingContextProvider: FC<React.PropsWithChildren> = ({
       if (currentText !== original) {
         // Somebody else changed this cell too: keep both texts
         const theirs = column
-          ? displayTableCellContent(currentText, column)
+          ? displayTableCellContent(currentText, column, protectRowStart)
           : currentText.trim()
         if (theirs && theirs !== content.trim()) {
           content = content.trim() ? `${theirs} ${content}` : theirs
         }
       }
       const nextContent = column
-        ? formatTableCellContentForWrite(content, currentText, column)
+        ? formatTableCellContentForWrite(
+            content,
+            currentText,
+            column,
+            protectRowStart
+          )
         : content
       view.dispatch({
         changes: { from, to, insert: nextContent },
@@ -175,11 +185,16 @@ export const EditingContextProvider: FC<React.PropsWithChildren> = ({
         commitCellData()
       }
       const cell = table.getCell(rowIndex, cellIndex)
+      const protectRowStart =
+        rowIndex > 0 &&
+        table.getCellIndex(rowIndex, cellIndex) === 0 &&
+        !cell.multiColumn &&
+        !table.rows[rowIndex].borderTop
       const column = cell.multiColumn
         ? cell.multiColumn.columns.specification[0]
         : table.columns[cellIndex]
       const content = column
-        ? displayTableCellContent(cell.content, column)
+        ? displayTableCellContent(cell.content, column, protectRowStart)
         : cell.content.trim()
       setCellData({
         cellIndex,

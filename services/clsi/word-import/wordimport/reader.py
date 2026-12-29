@@ -168,6 +168,14 @@ class Reader:
                 self.block(child, out)
         elif tag == W + 'altChunk':
             self.report.add('object')
+        elif tag == W + 'commentRangeStart':
+            kids = []
+            self._emit_comment(element.get(W + 'id'), kids)
+            if kids:
+                if out and isinstance(out[-1], Para) and out[-1].joins:
+                    out[-1].kids.extend(kids)
+                else:
+                    out.append(Para(kids=kids, props={}, base={}))
 
     @staticmethod
     def end_open_paragraph(out):
@@ -188,7 +196,7 @@ class Reader:
         ended = self.open_kind()
         self.flush_fields(kids)
         paragraph.kids = self.old_hindi(merge(kids))
-        paragraph.field = started or ended or None
+        paragraph.field = started or ended or paragraph.field
         ppr = element.find(W + 'pPr')
         previous = out[-1] if out and isinstance(out[-1], Para) else None
         if previous is not None and previous.joins:

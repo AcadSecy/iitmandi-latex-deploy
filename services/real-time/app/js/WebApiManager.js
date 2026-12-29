@@ -22,6 +22,7 @@ async function joinProject(projectId, user) {
   try {
     data = await fetchJson(url, {
       method: 'POST',
+      signal: AbortSignal.timeout(30_000),
       basicAuth: {
         user: settings.apis.web.user,
         password: settings.apis.web.pass,

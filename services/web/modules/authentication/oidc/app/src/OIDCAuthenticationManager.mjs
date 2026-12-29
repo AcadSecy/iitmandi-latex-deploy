@@ -137,6 +137,7 @@ const OIDCAuthenticationManager = {
     if (result.modifiedCount !== 1) {
       throw new ParallelLoginError()
     }
+    Object.assign(user, userDetails)
     return user
   },
 

@@ -205,5 +205,17 @@ describe('ClsiStateManager', function () {
         ).to.equal(ctx.hash0)
       })
     })
+
+    describe('when the compileId option is changed', function () {
+      beforeEach(function (ctx) {
+        ctx.options.compileId = '10000000-0000-4000-8000-000000000001'
+      })
+
+      it('should return the same hash value', function (ctx) {
+        expect(
+          ctx.ClsiStateManager.computeHash(ctx.project, ctx.options)
+        ).to.equal(ctx.hash0)
+      })
+    })
   })
 })

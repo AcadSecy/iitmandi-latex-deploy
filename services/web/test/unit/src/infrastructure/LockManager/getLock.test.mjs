@@ -27,7 +27,12 @@ describe('LockManager - getting the lock', function () {
     vi.doMock('../../../../../app/src/infrastructure/RedisWrapper', () => ({
       default: {
         client() {
-          return { auth() {} }
+          return {
+            auth() {},
+            get(_key, cb) {
+              cb(null, null)
+            },
+          }
         },
       },
     }))

@@ -46,10 +46,8 @@ describe('Features', function () {
 
   describe('hasFeature', function () {
     describe('without any settings', function () {
-      it('should return true', function (ctx) {
-        expect(ctx.Features.hasFeature('registration-page')).to.be.true
-      })
       it('should return false', function (ctx) {
+        expect(ctx.Features.hasFeature('registration-page')).to.be.false
         expect(ctx.Features.hasFeature('registration')).to.be.false
         expect(ctx.Features.hasFeature('affiliations')).to.be.false
         expect(ctx.Features.hasFeature('analytics')).to.be.false
@@ -116,6 +114,7 @@ describe('Features', function () {
           describe('with all other settings flags', function () {
             beforeEach(function (ctx) {
               ctx.settings.enableHomepage = true
+              ctx.settings.enableRegistrationPage = true
               ctx.settings.enableGitBridge = true
               ctx.settings.enableGithubSync = true
               ctx.settings.enableSaml = true
@@ -129,6 +128,7 @@ describe('Features', function () {
               expect(ctx.Features.hasFeature('github-sync')).to.be.true
               expect(ctx.Features.hasFeature('git-bridge')).to.be.true
               expect(ctx.Features.hasFeature('homepage')).to.be.true
+              expect(ctx.Features.hasFeature('registration-page')).to.be.true
               expect(ctx.Features.hasFeature('link-url')).to.be.true
               expect(ctx.Features.hasFeature('oauth')).to.be.true
               expect(ctx.Features.hasFeature('saas')).to.be.true
