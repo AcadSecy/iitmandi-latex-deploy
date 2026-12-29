@@ -45,7 +45,7 @@ export default WebsocketController = {
   PROTOCOL_VERSION: 2,
 
   joinProject(client, user, projectId, callback) {
-    if (client.disconnected) {
+    if (client.disconnected || client.sessionEnded) {
       metrics.inc('editor.join-project.disconnected', 1, {
         status: 'immediately',
       })
@@ -71,7 +71,7 @@ export default WebsocketController = {
         if (error) {
           return callback(error)
         }
-        if (client.disconnected) {
+        if (client.disconnected || client.sessionEnded) {
           logger.info(
             { userId, projectId, clientId: client.id },
             'client disconnected before joining project'

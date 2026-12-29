@@ -4,6 +4,26 @@ let mathJaxPromise: Promise<typeof window.MathJax>
 
 const TAGS_NONE_REMOVED = 'none-removed'
 
+// Not here: short names that authors like to use for something else, such as
+// \dd and \vb. They are known too after one of these.
+const PHYSICS_COMMANDS = [
+  'abs',
+  'acomm',
+  'comm',
+  'curl',
+  'dv',
+  'dyad',
+  'expval',
+  'fdv',
+  'grad',
+  'laplacian',
+  'matrixel',
+  'mel',
+  'norm',
+  'pdv',
+  'qty',
+]
+
 export const loadMathJax = async (options?: {
   enableMenu?: boolean
   numbering?: 'none-removed' | 'none' | 'ams'
@@ -40,12 +60,19 @@ export const loadMathJax = async (options?: {
             // https://github.com/mathjax/MathJax/issues/1219#issuecomment-341059843
             bm: ['\\boldsymbol{#1}', 1],
           },
+          // The physics extension is not loaded by itself, as it changes how some
+          // other commands look. These commands are red without it.
+          autoload: {
+            physics: PHYSICS_COMMANDS,
+          },
           inlineMath,
           displayMath: [
             ['\\[', '\\]'],
             ['$$', '$$'],
           ],
           packages: {
+            // before physics, which has another \braket
+            '[+]': ['braket'],
             '[-]': [
               'html', // avoid creating HTML elements/attributes
               'require', // prevent loading disabled packages
@@ -71,6 +98,7 @@ export const loadMathJax = async (options?: {
           },
           load: [
             'ui/safe', // https://docs.mathjax.org/en/latest/options/safe.html
+            '[tex]/braket',
           ],
         },
         options: {

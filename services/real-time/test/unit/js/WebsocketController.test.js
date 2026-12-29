@@ -199,6 +199,33 @@ describe('WebsocketController', function () {
       })
     })
 
+    describe('when the session ended while joining', function () {
+      beforeEach(function (ctx) {
+        ctx.client.sessionEnded = true
+        ctx.ConnectedUsersManager.updateUserPosition = sinon
+          .stub()
+          .callsArgAsync(4)
+        ctx.WebApiManager.joinProject = sinon
+          .stub()
+          .callsArgWith(2, null, { name: 'Test Project' }, 'owner', {})
+        ctx.RoomManager.joinProject = sinon.stub().callsArg(2)
+        return ctx.WebsocketController.joinProject(
+          ctx.client,
+          ctx.user,
+          ctx.project_id,
+          ctx.callback
+        )
+      })
+
+      it('should not join the room or mark the user as connected', function (ctx) {
+        expect(ctx.RoomManager.joinProject).not.to.have.been.called
+        expect(ctx.ConnectedUsersManager.updateUserPosition).not.to.have.been
+          .called
+        expect(ctx.client.ol_context).to.deep.equal({})
+        expect(ctx.callback).to.have.been.calledOnceWith()
+      })
+    })
+
     describe('when not authorized', function () {
       beforeEach(function (ctx) {
         ctx.WebApiManager.joinProject = sinon

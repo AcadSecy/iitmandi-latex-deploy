@@ -90,6 +90,9 @@ const UserSessionsManager = {
       if (!sessionUser) {
         sessionUser = session.user
       }
+      if (!sessionUser) {
+        continue
+      }
 
       result.push({
         id: hashSessionId(key.replace(/^sess:/, '')),

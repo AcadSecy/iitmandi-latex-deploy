@@ -20,19 +20,20 @@ export function watchLogin(channel: BroadcastChannel | null) {
   // A message or a return to the page is only a reason to ask the server
   async function check() {
     lastCheck = performance.now()
-    let response
+    let response, id
     try {
       response = await fetch('/user/personal_info', {
         headers: { Accept: 'application/json' },
         cache: 'no-store',
       })
+      if (response.ok) id = (await response.json()).id
     } catch {
-      return // offline
+      return // offline, or the login page of the network answered
     }
     if (response.status === 401) {
       // Without `signed_out` the login page can sign in again by itself
       location.replace('/login?signed_out=1')
-    } else if (response.ok && (await response.json()).id !== userId) {
+    } else if (response.ok && id !== userId) {
       location.reload() // another account logged in on this browser
     }
   }

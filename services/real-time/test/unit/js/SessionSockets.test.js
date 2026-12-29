@@ -104,6 +104,21 @@ describe('SessionSockets', function () {
         expect(client.disconnect.called, who).to.equal(false)
       }
     })
+
+    it('should turn away a client only once', async function () {
+      const { turnAway } = await import(modulePath)
+      const client = {
+        transport: 'websocket',
+        emit: sinon.stub(),
+        disconnect: sinon.stub(),
+      }
+      turnAway(client)
+      turnAway(client)
+      expect(client.emit).to.have.been.calledOnceWith('connectionRejected', {
+        message: 'invalid session',
+      })
+      expect(client.disconnect).to.have.been.calledOnce
+    })
   })
 
   describe('without cookies', function () {

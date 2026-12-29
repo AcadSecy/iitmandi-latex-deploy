@@ -371,7 +371,10 @@ const RedisManager = {
   DOC_OPS_MIN_LENGTH: 100,
   DOC_OPS_MAX_SIZE: 8 * 1024 * 1024,
   _docOpsToKeep(jsonOps) {
-    const largest = jsonOps.reduce((size, op) => Math.max(size, op.length), 1)
+    const largest = jsonOps.reduce(
+      (size, op) => Math.max(size, Buffer.byteLength(op)),
+      1
+    )
     return Math.max(
       RedisManager.DOC_OPS_MIN_LENGTH,
       Math.min(

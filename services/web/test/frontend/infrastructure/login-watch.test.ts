@@ -50,4 +50,23 @@ describe('a page that is open while the person logs out elsewhere', function () 
     await message()
     expect(location.replace).not.to.have.been.called
   })
+
+  it('stays without failing when the answer is not JSON', async function () {
+    fetchMock.get('/user/personal_info', {
+      status: 200,
+      headers: { 'content-type': 'text/html' },
+      body: '<html>maintenance</html>',
+    })
+    const unhandled: unknown[] = []
+    const onRejection = (reason: unknown) => unhandled.push(reason)
+    process.on('unhandledRejection', onRejection)
+    try {
+      await message()
+    } finally {
+      process.off('unhandledRejection', onRejection)
+    }
+    expect(unhandled).to.have.length(0)
+    expect(location.replace).not.to.have.been.called
+    expect(location.reload).not.to.have.been.called
+  })
 })

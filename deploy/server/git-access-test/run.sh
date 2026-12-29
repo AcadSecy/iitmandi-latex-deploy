@@ -134,6 +134,18 @@ else
 fi
 
 echo "== Logs"
+# The clean-up jobs log in to the web service. Cron runs them only at some
+# minutes of the hour, so run them here to have their lines in the logs
+jobs=$("${compose[@]}" exec -T sharelatex sh -c '
+  for job in deactivate-projects delete-users delete-projects retention; do
+    /overleaf/cron/$job.sh 2>&1 | tee -a /var/log/overleaf/cron-$job.log
+  done' || true)
+if [ "$(printf '%s\n' "$jobs" | grep -c '^HTTP 2')" = 4 ]; then
+  ok "the four clean-up jobs run"
+else
+  fail "a clean-up job does not run"
+  printf '%s\n' "$jobs" | tail -n 40
+fi
 "${compose[@]}" logs --no-color > "$WORK/logs/containers.log" 2>&1 || true
 "${compose[@]}" exec -T sharelatex sh -c 'cat /var/log/overleaf/*.log' > "$WORK/logs/app.log" 2>&1 || true
 "${compose[@]}" exec -T sharelatex sh -c 'cat /var/log/nginx/*.log' > "$WORK/logs/nginx.log" 2>&1 || true

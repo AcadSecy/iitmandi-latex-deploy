@@ -34,6 +34,7 @@ import {
   parseFigureData,
 } from '../../utils/tree-operations/environments'
 import { MathWidget } from './visual-widgets/math'
+import { SIUNITX_COMMANDS, writeOutUnits } from '@/features/mathjax/siunitx'
 import { IconBraceWidget } from './visual-widgets/icon-brace'
 import { TeXWidget } from './visual-widgets/tex'
 import {
@@ -1199,6 +1200,20 @@ const createDecorations = (
                   )
                 }
 
+                return false
+              }
+            } else if (SIUNITX_COMMANDS.has(commandName)) {
+              // A number with its unit, in the text
+              const content = state.doc.sliceString(nodeRef.from, nodeRef.to)
+              if (
+                writeOutUnits(content, commandDefinitions) !== content &&
+                shouldDecorate(state, nodeRef)
+              ) {
+                decorations.push(
+                  Decoration.replace({
+                    widget: new MathWidget(content, false, commandDefinitions),
+                  }).range(nodeRef.from, nodeRef.to)
+                )
                 return false
               }
             } else if (hasCharacterSubstitution(commandName)) {

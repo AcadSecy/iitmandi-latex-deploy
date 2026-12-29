@@ -726,6 +726,7 @@ export default Router = {
 
       if (!isDebugging) {
         joinProject((err, project, permissionsLevel, protocolVersion) => {
+          if (client.sessionEnded) return
           if (err) {
             client.emit('connectionRejected', err)
             disconnectAfterMessage(client)

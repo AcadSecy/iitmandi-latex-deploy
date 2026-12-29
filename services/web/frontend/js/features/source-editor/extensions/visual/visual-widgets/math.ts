@@ -1,5 +1,6 @@
 import { EditorView, WidgetType } from '@codemirror/view'
 import { loadMathJax } from '@/features/mathjax/load-mathjax'
+import { writeOutUnits } from '@/features/mathjax/siunitx'
 import { placeSelectionInsideBlock } from '../selection'
 
 export class MathWidget extends WidgetType {
@@ -98,7 +99,9 @@ export class MathWidget extends WidgetType {
     MathJax.texReset([0]) // equation numbering is disabled, but this is still needed
     if (this.preamble) {
       try {
-        await MathJax.tex2svgPromise(this.preamble)
+        await MathJax.tex2svgPromise(
+          writeOutUnits(this.preamble, this.preamble)
+        )
       } catch {
         // ignore errors thrown during parsing command definitions
       }
@@ -109,10 +112,13 @@ export class MathWidget extends WidgetType {
       return
     }
 
-    const math = await MathJax.tex2svgPromise(this.math, {
-      ...MathJax.getMetricsFor(element, this.displayMode),
-      display: this.displayMode,
-    })
+    const math = await MathJax.tex2svgPromise(
+      writeOutUnits(this.math, this.preamble),
+      {
+        ...MathJax.getMetricsFor(element, this.displayMode),
+        display: this.displayMode,
+      }
+    )
     element.replaceChildren(math)
     element.style.height = 'auto'
     this.cachedHeight = element.offsetHeight
