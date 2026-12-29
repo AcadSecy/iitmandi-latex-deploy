@@ -152,14 +152,15 @@ const OIDCAuthenticationController = {
   },
 
   async unlinkAccount(req, res, next) {
+    const userId = req.user?._id
+    if (!userId) return res.status(401).end()
+    const providerId = req.body?.providerId
+    if (typeof providerId !== 'string' || !providerId) {
+      return res.status(400).end()
+    }
     try {
-      const {
-        user: { _id: userId },
-        body: { providerId },
-        ip,
-      } = req
       const auditLog = {
-        ipAddress: ip,
+        ipAddress: req.ip,
         initiatorId: userId,
       }
       await ThirdPartyIdentityManager.promises.unlink(

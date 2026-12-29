@@ -12,18 +12,24 @@ vi.mock('@overleaf/settings', () => ({ default: {} }))
 vi.mock('../../../../app/src/Features/Errors/HttpErrorHandler.mjs', () => ({
   default: { badRequest: vi.fn(), forbidden: vi.fn() },
 }))
-vi.mock('../../../../app/src/Features/Authentication/SessionManager.mjs', () => ({
-  default: { getLoggedInUserId: session => session.userId },
-}))
+vi.mock(
+  '../../../../app/src/Features/Authentication/SessionManager.mjs',
+  () => ({
+    default: { getLoggedInUserId: session => session.userId },
+  })
+)
 vi.mock('../../app/src/GitHubSyncHandler.mjs', () => ({
-  default: { importRepo: vi.fn() },
+  default: { importRepo: vi.fn(), exportProject: vi.fn() },
 }))
 vi.mock('../../app/src/GitMerge.mjs', () => ({ doGitMerge: vi.fn() }))
 vi.mock('../../app/src/GitHubApiClient.mjs', () => ({
   default: {
     exchangeCodeForToken: vi.fn(),
     getOAuth2Url: vi.fn(
-      () => new URL('https://github.com/login/oauth/authorize?client_id=mock-client-id')
+      () =>
+        new URL(
+          'https://github.com/login/oauth/authorize?client_id=mock-client-id'
+        )
     ),
   },
 }))
@@ -43,8 +49,14 @@ describe('GitHubSyncController account connection', function () {
     ctx.next = vi.fn()
   })
 
-  it('rejects a failed OAuth exchange with a generic error', async function ({ req, res, next }) {
-    api.exchangeCodeForToken.mockRejectedValue(new Error('private exchange response'))
+  it('rejects a failed OAuth exchange with a generic error', async function ({
+    req,
+    res,
+    next,
+  }) {
+    api.exchangeCodeForToken.mockRejectedValue(
+      new Error('private exchange response')
+    )
 
     await Controller.oauth2Callback(req, res, next)
 
@@ -61,7 +73,11 @@ describe('GitHubSyncController account connection', function () {
     expect(TokenManager.saveUserToken).not.toHaveBeenCalled()
   })
 
-  it('sends GitHub a random single-use state, not the CSRF token', async function ({ req, res, next }) {
+  it('sends GitHub a random single-use state, not the CSRF token', async function ({
+    req,
+    res,
+    next,
+  }) {
     delete req.session.githubSyncOAuthState
 
     await Controller.oauth2(req, res, next)
@@ -75,22 +91,38 @@ describe('GitHubSyncController account connection', function () {
     expect(req.session.githubSyncOAuthState).not.toBe(state)
   })
 
-  it('rejects an invalid state before exchanging the code', async function ({ req, res, next }) {
+  it('rejects an invalid state before exchanging the code', async function ({
+    req,
+    res,
+    next,
+  }) {
     req.query.state = 'wrong-state'
 
     await Controller.oauth2Callback(req, res, next)
 
-    expect(HttpErrorHandler.forbidden).toHaveBeenCalledWith(req, res, 'Invalid OAuth state')
+    expect(HttpErrorHandler.forbidden).toHaveBeenCalledWith(
+      req,
+      res,
+      'Invalid OAuth state'
+    )
     expect(api.exchangeCodeForToken).not.toHaveBeenCalled()
     expect(req.session.githubSyncOAuthState).toBeUndefined()
   })
 
-  it('rejects a callback when no link was started in this session', async function ({ req, res, next }) {
+  it('rejects a callback when no link was started in this session', async function ({
+    req,
+    res,
+    next,
+  }) {
     delete req.session.githubSyncOAuthState
 
     await Controller.oauth2Callback(req, res, next)
 
-    expect(HttpErrorHandler.forbidden).toHaveBeenCalledWith(req, res, 'Invalid OAuth state')
+    expect(HttpErrorHandler.forbidden).toHaveBeenCalledWith(
+      req,
+      res,
+      'Invalid OAuth state'
+    )
     expect(api.exchangeCodeForToken).not.toHaveBeenCalled()
   })
 
@@ -123,22 +155,39 @@ describe('GitHubSyncController account connection', function () {
     expect(api.exchangeCodeForToken).not.toHaveBeenCalled()
   })
 
-  it('saves a successful exchange against the authenticated user', async function ({ req, res, next }) {
+  it('saves a successful exchange against the authenticated user', async function ({
+    req,
+    res,
+    next,
+  }) {
     api.exchangeCodeForToken.mockResolvedValue('mock-token')
 
     await Controller.oauth2Callback(req, res, next)
 
-    expect(TokenManager.saveUserToken).toHaveBeenCalledWith('student', 'mock-token')
-    expect(res.redirectedTo).to.equal('/user/settings?oauth-complete=github#project-sync')
+    expect(TokenManager.saveUserToken).toHaveBeenCalledWith(
+      'student',
+      'mock-token'
+    )
+    expect(res.redirectedTo).to.equal(
+      '/user/settings?oauth-complete=github#project-sync'
+    )
   })
 
-  it('returns a generic error when the local account could not be unlinked', async function ({ req, res, next }) {
-    TokenManager.removeUserToken.mockRejectedValue(new Error('private database response'))
+  it('returns a generic error when the local account could not be unlinked', async function ({
+    req,
+    res,
+    next,
+  }) {
+    TokenManager.removeUserToken.mockRejectedValue(
+      new Error('private database response')
+    )
 
     await Controller.unlink(req, res, next)
 
     expect(res.statusCode).to.equal(500)
-    expect(JSON.parse(res.body)).to.deep.equal({ message: 'Failed to unlink GitHub account' })
+    expect(JSON.parse(res.body)).to.deep.equal({
+      message: 'Failed to unlink GitHub account',
+    })
     expect(logger.error).toHaveBeenCalledWith(
       { userId: 'student' },
       'Error removing user credentials'
@@ -146,7 +195,11 @@ describe('GitHubSyncController account connection', function () {
     expect(next).not.toHaveBeenCalled()
   })
 
-  it('only unlinks the authenticated account', async function ({ req, res, next }) {
+  it('only unlinks the authenticated account', async function ({
+    req,
+    res,
+    next,
+  }) {
     req.body = { userId: 'another-student' }
 
     await Controller.unlink(req, res, next)
@@ -160,13 +213,21 @@ describe('GitHubSyncController import', function () {
   beforeEach(function (ctx) {
     ctx.req = {
       session: { userId: 'student' },
-      body: { name: 'Thesis', fullName: 'student-1/thesis.tex', defaultBranchName: 'main' },
+      body: {
+        name: 'Thesis',
+        fullName: 'student-1/thesis.tex',
+        defaultBranchName: 'main',
+      },
     }
     ctx.res = new MockResponse(vi)
     ctx.next = vi.fn()
   })
 
-  it('imports a well-formed repository for the signed-in user', async function ({ req, res, next }) {
+  it('imports a well-formed repository for the signed-in user', async function ({
+    req,
+    res,
+    next,
+  }) {
     GitHubSyncHandler.importRepo.mockResolvedValue('project-id')
 
     await Controller.importRepo(req, res, next)
@@ -191,16 +252,23 @@ describe('GitHubSyncController import', function () {
     ['a branch starting with a hyphen', { defaultBranchName: '-main' }],
     ['a branch that is not a string', { defaultBranchName: ['main'] }],
     ['an empty project name', { name: ' ' }],
-  ])('refuses %s before calling GitHub', async function ([, body], { req, res, next }) {
-    Object.assign(req.body, body)
+  ])(
+    'refuses %s before calling GitHub',
+    async function ([, body], { req, res, next }) {
+      Object.assign(req.body, body)
 
-    await Controller.importRepo(req, res, next)
+      await Controller.importRepo(req, res, next)
 
-    expect(res.statusCode).to.equal(400)
-    expect(GitHubSyncHandler.importRepo).not.toHaveBeenCalled()
-  })
+      expect(res.statusCode).to.equal(400)
+      expect(GitHubSyncHandler.importRepo).not.toHaveBeenCalled()
+    }
+  )
 
-  it('accepts branch names with slashes and dots', async function ({ req, res, next }) {
+  it('accepts branch names with slashes and dots', async function ({
+    req,
+    res,
+    next,
+  }) {
     req.body.defaultBranchName = 'release/v1.2'
     GitHubSyncHandler.importRepo.mockResolvedValue('project-id')
 
@@ -209,7 +277,11 @@ describe('GitHubSyncController import', function () {
     expect(res.statusCode).to.equal(200)
   })
 
-  it('answers 404 for a repository the account cannot read', async function ({ req, res, next }) {
+  it('answers 404 for a repository the account cannot read', async function ({
+    req,
+    res,
+    next,
+  }) {
     GitHubSyncHandler.importRepo.mockRejectedValue(
       new NotFoundError('Not found', { status: 404 })
     )
@@ -220,7 +292,11 @@ describe('GitHubSyncController import', function () {
     expect(JSON.parse(res.body)).to.deep.equal({ message: 'Not found' })
   })
 
-  it('hides the detail of an unexpected failure', async function ({ req, res, next }) {
+  it('hides the detail of an unexpected failure', async function ({
+    req,
+    res,
+    next,
+  }) {
     GitHubSyncHandler.importRepo.mockRejectedValue(
       new Error('ENOSPC: /var/lib/overleaf/tmp/dumpFolder/github_import_x')
     )
@@ -228,6 +304,87 @@ describe('GitHubSyncController import', function () {
     await Controller.importRepo(req, res, next)
 
     expect(res.statusCode).to.equal(500)
-    expect(JSON.parse(res.body)).to.deep.equal({ message: 'Failed to import the repository' })
+    expect(JSON.parse(res.body)).to.deep.equal({
+      message: 'Failed to import the repository',
+    })
   })
+})
+
+describe('GitHubSyncController export', function () {
+  beforeEach(function (ctx) {
+    ctx.req = {
+      session: { userId: 'student' },
+      params: { project_id: 'project-1' },
+      body: {
+        name: 'thesis',
+        description: 'Notes',
+        isPublic: false,
+        org: 'my-org',
+      },
+    }
+    ctx.res = new MockResponse(vi)
+    ctx.next = vi.fn()
+  })
+
+  it('forwards valid export options for a personal or organization repository', async function ({
+    req,
+    res,
+    next,
+  }) {
+    GitHubSyncHandler.exportProject.mockResolvedValue()
+    req.body.extra = 'ignored'
+
+    await Controller.exportProject(req, res, next)
+
+    expect(GitHubSyncHandler.exportProject).toHaveBeenCalledExactlyOnceWith(
+      'student',
+      'project-1',
+      { name: 'thesis', description: 'Notes', isPublic: false, org: 'my-org' }
+    )
+    expect(res.statusCode).to.equal(200)
+  })
+
+  it('allows omitting optional export fields', async function ({
+    req,
+    res,
+    next,
+  }) {
+    GitHubSyncHandler.exportProject.mockResolvedValue()
+    req.body = { name: 'thesis' }
+
+    await Controller.exportProject(req, res, next)
+
+    expect(GitHubSyncHandler.exportProject).toHaveBeenCalledExactlyOnceWith(
+      'student',
+      'project-1',
+      {
+        name: 'thesis',
+        description: undefined,
+        isPublic: undefined,
+        org: undefined,
+      }
+    )
+    expect(res.statusCode).to.equal(200)
+  })
+
+  it.for([
+    ['a relative path as org', { name: 'thesis', org: '../user/keys' }],
+    ['a nested path as org', { name: 'thesis', org: 'org/../../repos' }],
+    ['an org starting with a hyphen', { name: 'thesis', org: '-org' }],
+    ['a non-string org', { name: 'thesis', org: ['org'] }],
+    ['an empty repository name', { name: ' ' }],
+    ['a non-string description', { name: 'thesis', description: 123 }],
+    ['a non-boolean visibility', { name: 'thesis', isPublic: 'true' }],
+    ['a missing body', null],
+  ])(
+    'answers 400 for %s before calling GitHub',
+    async function ([, body], { req, res, next }) {
+      req.body = body
+
+      await Controller.exportProject(req, res, next)
+
+      expect(res.statusCode).to.equal(400)
+      expect(GitHubSyncHandler.exportProject).not.toHaveBeenCalled()
+    }
+  )
 })

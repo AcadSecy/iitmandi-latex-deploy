@@ -494,5 +494,27 @@ describe('OIDCAuthenticationController', function () {
         { ipAddress: '10.0.0.1', initiatorId: 'user-1' }
       )
     })
+
+    it('answers 401 without a signed-in user', async function (ctx) {
+      ctx.req.user = undefined
+      ctx.req.body = { providerId: 'google' }
+      ctx.next = sinon.stub()
+      await ctx.Controller.unlinkAccount(ctx.req, ctx.res, ctx.next)
+      expect(ctx.res.statusCode).to.equal(401)
+      sinon.assert.notCalled(ctx.Identities.promises.unlink)
+      sinon.assert.notCalled(ctx.next)
+    })
+
+    for (const body of [{}, { providerId: '' }, { providerId: ['google'] }]) {
+      it(`answers 400 for invalid providerId ${JSON.stringify(body)}`, async function (ctx) {
+        ctx.req.user = { _id: 'user-1' }
+        ctx.req.body = body
+        ctx.next = sinon.stub()
+        await ctx.Controller.unlinkAccount(ctx.req, ctx.res, ctx.next)
+        expect(ctx.res.statusCode).to.equal(400)
+        sinon.assert.notCalled(ctx.Identities.promises.unlink)
+        sinon.assert.notCalled(ctx.next)
+      })
+    }
   })
 })

@@ -26,7 +26,6 @@ const OTHER_MODULES = [
   'Features/Project/ProjectDeleter',
   'Features/Project/ProjectGetter',
   'Features/Editor/EditorRealTimeController',
-  'Features/Errors/ErrorController',
 ]
 
 describe('UserListController', function () {
@@ -55,6 +54,11 @@ describe('UserListController', function () {
     ctx.find = sinon.stub().returns({
       toArray: async () => ctx.projectIds.map(_id => ({ _id })),
     })
+    ctx.findToken = sinon.stub().resolves(null)
+    ctx.ErrorController = {
+      notFound: sinon.stub(),
+      forbidden: sinon.stub(),
+    }
 
     const mock = (name, value) =>
       vi.doMock(path.join(import.meta.dirname, APP, `${name}.mjs`), () => value)
@@ -62,9 +66,10 @@ describe('UserListController', function () {
       mock(name, { default: {}, DeletedProject: {} })
     }
     mock('infrastructure/mongodb', {
-      db: { projects: { find: ctx.find } },
+      db: { projects: { find: ctx.find }, tokens: { findOne: ctx.findToken } },
       ObjectId,
     })
+    mock('Features/Errors/ErrorController', { default: ctx.ErrorController })
     mock('models/User', { User: ctx.User })
     mock('models/DeletedUser', {
       DeletedUser: {
@@ -78,7 +83,10 @@ describe('UserListController', function () {
       default: { promises: { sendEmail: ctx.sendEmail } },
     })
     mock('Features/Security/OneTimeTokenHandler', {
-      default: { promises: { getNewToken: sinon.stub().resolves('token') } },
+      default: {
+        MAX_PEEKS: 4,
+        promises: { getNewToken: sinon.stub().resolves('token') },
+      },
     })
     mock('Features/User/UserRegistrationHandler', { default: ctx.Registration })
     mock('Features/User/UserDeleter', { default: ctx.UserDeleter })
@@ -89,7 +97,12 @@ describe('UserListController', function () {
     mock('Features/Authentication/SessionManager', {
       default: { getLoggedInUserId: () => '507f1f77bcf86cd799439011' },
     })
-    ctx.UserGetter = { promises: { getUsers: sinon.stub().resolves([]) } }
+    ctx.UserGetter = {
+      promises: {
+        getUsers: sinon.stub().resolves([]),
+        getUser: sinon.stub().resolves({ email: 'user@example.com' }),
+      },
+    }
     ctx.UserSettingsHelper = {
       buildUserSettings: sinon.stub().resolves({ overallTheme: 'light-' }),
       getInitialTheme: sinon.stub().returns('light'),
@@ -352,5 +365,85 @@ describe('UserListController', function () {
     expect(user.allowUpdateIsAdmin).to.equal(true)
     expect(user.suspended).to.equal(false)
     expect(user.loginCount).to.equal(0)
+  })
+
+  describe('activateAccountPage', function () {
+    beforeEach(function (ctx) {
+      ctx.res.render = sinon.stub()
+      ctx.req.session = {}
+    })
+
+    it('answers 404 without reading the user when the token is not valid', async function (ctx) {
+      ctx.req.query = { user_id: USER_ID, token: 'missing-token' }
+      ctx.findToken.resolves(null)
+      await ctx.Controller.activateAccountPage(ctx.req, ctx.res, ctx.next)
+      sinon.assert.calledOnceWithExactly(
+        ctx.ErrorController.notFound,
+        ctx.req,
+        ctx.res
+      )
+      sinon.assert.notCalled(ctx.UserGetter.promises.getUser)
+      sinon.assert.notCalled(ctx.res.render)
+      expect(ctx.req.session.doLoginAfterPasswordReset).to.equal(undefined)
+    })
+
+    it('answers 404 for a malformed user id or non-string token', async function (ctx) {
+      for (const query of [
+        { user_id: 'not-an-id', token: 'abc' },
+        { user_id: USER_ID, token: '' },
+        { user_id: USER_ID, token: { nested: 'value' } },
+      ]) {
+        ctx.ErrorController.notFound.resetHistory()
+        ctx.UserGetter.promises.getUser.resetHistory()
+        ctx.findToken.resetHistory()
+        ctx.res.render.resetHistory()
+        ctx.req.query = query
+        await ctx.Controller.activateAccountPage(ctx.req, ctx.res, ctx.next)
+        sinon.assert.calledOnce(ctx.ErrorController.notFound)
+        sinon.assert.notCalled(ctx.findToken)
+        sinon.assert.notCalled(ctx.UserGetter.promises.getUser)
+        sinon.assert.notCalled(ctx.res.render)
+      }
+    })
+
+    it('answers 404 for a suspended account even with a valid token', async function (ctx) {
+      ctx.req.query = { user_id: USER_ID, token: 'valid-token' }
+      ctx.findToken.resolves({ _id: new ObjectId() })
+      ctx.UserGetter.promises.getUser.resolves({
+        email: 'suspended@example.com',
+        suspended: true,
+      })
+      await ctx.Controller.activateAccountPage(ctx.req, ctx.res, ctx.next)
+      sinon.assert.calledOnce(ctx.ErrorController.notFound)
+      sinon.assert.notCalled(ctx.res.render)
+      expect(ctx.req.session.doLoginAfterPasswordReset).to.equal(undefined)
+    })
+
+    it('renders the activation page for a valid token and active account', async function (ctx) {
+      ctx.req.query = { user_id: USER_ID.toUpperCase(), token: 'valid-token' }
+      ctx.findToken.resolves({ _id: new ObjectId() })
+      ctx.UserGetter.promises.getUser.resolves({
+        email: 'active@example.com',
+        suspended: false,
+      })
+      await ctx.Controller.activateAccountPage(ctx.req, ctx.res, ctx.next)
+      sinon.assert.calledOnce(ctx.findToken)
+      expect(ctx.findToken.firstCall.args[0]).to.include({
+        use: 'password',
+        token: 'valid-token',
+        'data.user_id': USER_ID,
+      })
+      sinon.assert.calledOnceWithExactly(
+        ctx.UserGetter.promises.getUser,
+        USER_ID,
+        { email: 1, suspended: 1 }
+      )
+      sinon.assert.calledOnce(ctx.res.render)
+      expect(ctx.res.render.firstCall.args[1]).to.include({
+        email: 'active@example.com',
+        token: 'valid-token',
+      })
+      expect(ctx.req.session.doLoginAfterPasswordReset).to.equal(true)
+    })
   })
 })

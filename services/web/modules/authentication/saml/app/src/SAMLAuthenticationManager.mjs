@@ -35,6 +35,7 @@ const SAMLAuthenticationManager = {
     let user = await SAMLIdentityManager.getUser(providerId, externalUserId, attUserId)
     if (!user) {
       user = await User.findOne({ 'email': email }).exec()
+      if (user?.suspended) return user
       if (!user) {
         user = await UserCreator.promises.createNewUser(
           {
@@ -62,6 +63,7 @@ const SAMLAuthenticationManager = {
         }
       ).exec()
     }
+    if (user.suspended) return user
     let userDetails = updateUserDetailsOnLogin ? { first_name : firstName, last_name: lastName } : {}
     if (attAdmin && valAdmin) {
       user.isAdmin = isAdmin
