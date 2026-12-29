@@ -6,13 +6,16 @@ const { ObjectId } = mongodb
 
 export default { buildFolderStructure }
 
-function buildFolderStructure(docEntries, fileEntries) {
+function buildFolderStructure(docEntries, fileEntries, folderPaths = []) {
   const builder = new FolderStructureBuilder()
   for (const docEntry of docEntries) {
     builder.addDocEntry(docEntry)
   }
   for (const fileEntry of fileEntries) {
     builder.addFileEntry(fileEntry)
+  }
+  for (const folderPath of folderPaths) {
+    builder.mkdirp(folderPath)
   }
   return builder.rootFolder
 }

@@ -56,6 +56,7 @@ const OIDCAuthenticationManager = {
 
     // The provider's id comes first: a changed address keeps its account
     let user = await findLinkedUser(providerId, id)
+    const alreadyLinked = Boolean(user)
     if (!user) {
       user = await User.findOne({ email }).exec()
       const existed = Boolean(user)
@@ -119,6 +120,21 @@ const OIDCAuthenticationManager = {
     }
 
     if (user.suspended) return user
+
+    // A previous first sign-in may have linked the account before the
+    // confirmation update failed; finish it now instead of leaving it unset
+    if (
+      alreadyLinked &&
+      user.emails?.some(entry => entry.email === email && !entry.confirmedAt)
+    ) {
+      await User.updateOne(
+        {
+          _id: user._id,
+          emails: { $elemMatch: { email, confirmedAt: null } },
+        },
+        { $set: { 'emails.$.confirmedAt': new Date() } }
+      ).exec()
+    }
 
     const userDetails = {}
     if (updateUserDetailsOnLogin && (firstName || lastName)) {

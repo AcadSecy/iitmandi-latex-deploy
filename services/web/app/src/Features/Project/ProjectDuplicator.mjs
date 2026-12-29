@@ -162,11 +162,18 @@ async function duplicate(
       ),
     ])
     const projectVersion =
-      await ProjectEntityMongoUpdateHandler.promises.createNewFolderStructure(
-        newProject._id,
-        docEntries,
-        fileEntries
-      )
+      originalEntries.emptyFolderPaths.length > 0
+        ? await ProjectEntityMongoUpdateHandler.promises.createNewFolderStructure(
+            newProject._id,
+            docEntries,
+            fileEntries,
+            originalEntries.emptyFolderPaths
+          )
+        : await ProjectEntityMongoUpdateHandler.promises.createNewFolderStructure(
+            newProject._id,
+            docEntries,
+            fileEntries
+          )
     // Silently ignore the rootDoc in case it's not valid per the new limits.
     // Ignore the new limits in case we are creating a debug copoy.
     if (
@@ -223,6 +230,7 @@ async function duplicate(
 function _getFolderEntries(folder, folderPath = '/') {
   const docEntries = []
   const fileEntries = []
+  const emptyFolderPaths = []
   const docs = folder.docs || []
   const files = folder.fileRefs || []
   const subfolders = folder.folders || []
@@ -255,8 +263,19 @@ function _getFolderEntries(folder, folderPath = '/') {
     for (const fileEntry of subfolderEntries.fileEntries) {
       fileEntries.push(fileEntry)
     }
+    if (
+      subfolderEntries.docEntries.length === 0 &&
+      subfolderEntries.fileEntries.length === 0 &&
+      subfolderEntries.emptyFolderPaths.length === 0
+    ) {
+      emptyFolderPaths.push(subfolderPath)
+    } else {
+      for (const emptyFolderPath of subfolderEntries.emptyFolderPaths) {
+        emptyFolderPaths.push(emptyFolderPath)
+      }
+    }
   }
-  return { docEntries, fileEntries }
+  return { docEntries, fileEntries, emptyFolderPaths }
 }
 
 async function _copyDocs(

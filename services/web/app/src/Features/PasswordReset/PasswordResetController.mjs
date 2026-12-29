@@ -143,6 +143,14 @@ async function requestReset(req, res, next) {
   const { body } = parseReq(req, requestResetSchema, {
     fallbackSchema: requestResetFallbackSchema,
   })
+  if (!EmailsHelper.canSendMail(Settings.email)) {
+    return res.status(503).json({
+      message: {
+        type: 'error',
+        text: req.i18n.translate('password_reset_no_email'),
+      },
+    })
+  }
   const email = EmailsHelper.parseEmail(body.email)
   if (!email) {
     return res.status(400).json({

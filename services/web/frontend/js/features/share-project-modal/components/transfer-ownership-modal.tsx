@@ -14,6 +14,7 @@ import Notification from '@/shared/components/notification'
 import OLButton from '@/shared/components/ol/ol-button'
 import { ProjectMember } from '@/shared/context/types/project-metadata'
 import OLSpinner from '@/shared/components/ol/ol-spinner'
+import getMeta from '@/utils/meta'
 
 export default function TransferOwnershipModal({
   member,
@@ -29,6 +30,7 @@ export default function TransferOwnershipModal({
   const location = useLocation()
 
   const { projectId, name: projectName } = useProjectContext()
+  const emailOff = getMeta('ol-ExposedSettings').emailEnabled === false
 
   function confirm() {
     setError(false)
@@ -59,7 +61,13 @@ export default function TransferOwnershipModal({
             tOptions={{ interpolation: { escapeValue: true } }}
           />
         </p>
-        <p>{t('project_ownership_transfer_confirmation_2')}</p>
+        <p>
+          {t(
+            emailOff
+              ? 'project_ownership_transfer_confirmation_2_no_email'
+              : 'project_ownership_transfer_confirmation_2'
+          )}
+        </p>
         {error && (
           <div className="notification-list">
             <Notification

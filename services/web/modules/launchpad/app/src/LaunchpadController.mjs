@@ -6,6 +6,7 @@ import crypto from 'node:crypto'
 import logger from '@overleaf/logger'
 import UserRegistrationHandler from '../../../../app/src/Features/User/UserRegistrationHandler.mjs'
 import EmailHandler from '../../../../app/src/Features/Email/EmailHandler.mjs'
+import EmailHelper from '../../../../app/src/Features/Helpers/EmailHelper.mjs'
 import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
 import { User } from '../../../../app/src/models/User.mjs'
 import AuthenticationManager from '../../../../app/src/Features/Authentication/AuthenticationManager.mjs'
@@ -94,6 +95,14 @@ async function sendTestEmail(req, res) {
     logger.debug({}, 'no email address supplied')
     return res.status(400).json({
       message: 'no email address supplied',
+    })
+  }
+  if (!EmailHelper.canSendMail(Settings.email)) {
+    return res.status(503).json({
+      message: {
+        type: 'error',
+        text: res.locals.translate('test_email_no_email'),
+      },
     })
   }
   logger.debug({ email }, 'sending test email')

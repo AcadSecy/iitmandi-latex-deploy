@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next'
 import classNames from 'classnames'
 import RailPanelHeader from '@/features/ide-react/components/rail/rail-panel-header'
 import withErrorBoundary from '@/infrastructure/error-boundary'
+import { GenericErrorBoundaryFallback } from '@/shared/components/generic-error-boundary-fallback'
 
 const MessageList = lazy(() => import('./message-list'))
 
@@ -132,4 +133,16 @@ function Placeholder() {
   )
 }
 
-export default withErrorBoundary(ChatPane, () => <ChatFallbackError />)
+function ChatBoundaryFallback() {
+  const { t } = useTranslation()
+  return (
+    <div className="chat-panel">
+      <RailPanelHeader title={t('collaborator_chat')} />
+      <div className="chat-wrapper">
+        <GenericErrorBoundaryFallback />
+      </div>
+    </div>
+  )
+}
+
+export default withErrorBoundary(ChatPane, ChatBoundaryFallback)

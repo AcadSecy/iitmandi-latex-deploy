@@ -388,6 +388,37 @@ describe('OIDCAuthenticationManager', function () {
       )
     })
 
+    it('confirms the matching email if a previous sign-in linked the account without confirming it', async function (ctx) {
+      ctx.linkedUser.emails = [{ email: 'asha@iitmandi.ac.in' }]
+      await ctx.signIn()
+      sinon.assert.calledWith(
+        ctx.User.updateOne,
+        {
+          _id: 'user-1',
+          emails: {
+            $elemMatch: { email: 'asha@iitmandi.ac.in', confirmedAt: null },
+          },
+        },
+        { $set: { 'emails.$.confirmedAt': sinon.match.date } }
+      )
+    })
+
+    it('does not confirm an unconfirmed email on a suspended linked account', async function (ctx) {
+      ctx.linkedUser.suspended = true
+      ctx.linkedUser.emails = [{ email: 'asha@iitmandi.ac.in' }]
+      await ctx.signIn()
+      sinon.assert.notCalled(ctx.User.updateOne)
+    })
+
+    it('does not rewrite confirmedAt when the matching email is already confirmed', async function (ctx) {
+      ctx.linkedUser.emails = [
+        { email: 'asha@iitmandi.ac.in', confirmedAt: new Date() },
+      ]
+      await ctx.signIn()
+      sinon.assert.calledOnce(ctx.User.updateOne)
+      expect(ctx.loginUpdate()[1].$inc).to.deep.equal({ loginEpoch: 1 })
+    })
+
     it('uses the lower-case address as the id if so configured', async function (ctx) {
       ctx.settings.oidc.attUserId = 'email'
       await ctx.signIn({ email: 'Asha@IITMandi.ac.in' })

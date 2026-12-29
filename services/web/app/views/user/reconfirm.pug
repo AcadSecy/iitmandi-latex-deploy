@@ -8,7 +8,7 @@ block vars
 
 block content
 	- var email = reconfirm_email ? reconfirm_email : ''
-	- var showCaptcha = settings.recaptcha && settings.recaptcha.siteKey && !(settings.recaptcha.disabled && settings.recaptcha.disabled.passwordReset)
+	- var showCaptcha = ExposedSettings.emailEnabled !== false && settings.recaptcha && settings.recaptcha.siteKey && !(settings.recaptcha.disabled && settings.recaptcha.disabled.passwordReset)
 
 	if showCaptcha
 		script(
@@ -26,48 +26,55 @@ block content
 
 	main#main-content(data-ol-captcha-retry-trigger-area='')
 		.container.auth-aux-container(style='max-width: 420px')
-			form(
-				name='reconfirmAccountForm'
-				captcha-action-name=showCaptcha ? 'passwordReset' : false
-				data-ol-async-form
-				action='/user/reconfirm'
-				method='POST'
-				aria-label=translate('request_reconfirmation_email')
-				captcha=showCaptcha ? '' : false
-			)
+			if ExposedSettings.emailEnabled === false
 				h1.h5.mb-3 #{translate("reconfirm_account")}
-				p #{translate('reconfirm_explained')}
-					| &nbsp;
-					a(href=`mailto:${settings.adminEmail}`) #{settings.adminEmail}
-					| .
+				p #{translate('password_reset_no_email')}
+				if settings.adminEmail && settings.adminEmail !== 'placeholder@example.com'
+					p
+						a(href=`mailto:${settings.adminEmail}`) #{settings.adminEmail}
+			else
+				form(
+					name='reconfirmAccountForm'
+					captcha-action-name=showCaptcha ? 'passwordReset' : false
+					data-ol-async-form
+					action='/user/reconfirm'
+					method='POST'
+					aria-label=translate('request_reconfirmation_email')
+					captcha=showCaptcha ? '' : false
+				)
+					h1.h5.mb-3 #{translate("reconfirm_account")}
+					p #{translate('reconfirm_explained')}
+						| &nbsp;
+						a(href=`mailto:${settings.adminEmail}`) #{settings.adminEmail}
+						| .
 
-				div(data-ol-not-sent)
-					+formMessagesNewStyle
+					div(data-ol-not-sent)
+						+formMessagesNewStyle
 
-					input(name='_csrf' type='hidden' value=csrfToken)
-					.form-group.mb-3
-						label.form-label(for='email') #{translate("please_enter_email")}
-						input#email.form-control(
-							name='email'
-							type='email'
-							required
-							autofocus
-							value=email
-						)
-					.actions
-						button.btn.btn-primary.w-100(
-							style='white-space: normal'
-							type='submit'
-							data-ol-disabled-inflight
-							aria-label=translate('request_password_reset_to_reconfirm')
-						)
-							span(data-ol-inflight='idle')
-								| #{translate('request_password_reset_to_reconfirm')}
-							span(hidden data-ol-inflight='pending')
-								| #{translate('request_password_reset_to_reconfirm')}… 
-				div(hidden data-ol-sent)
-					.alert.alert-success(role='alert' aria-live='polite')
-						span #{translate('password_reset_email_sent')}
+						input(name='_csrf' type='hidden' value=csrfToken)
+						.form-group.mb-3
+							label.form-label(for='email') #{translate("please_enter_email")}
+							input#email.form-control(
+								name='email'
+								type='email'
+								required
+								autofocus
+								value=email
+							)
+						.actions
+							button.btn.btn-primary.w-100(
+								style='white-space: normal'
+								type='submit'
+								data-ol-disabled-inflight
+								aria-label=translate('request_password_reset_to_reconfirm')
+							)
+								span(data-ol-inflight='idle')
+									| #{translate('request_password_reset_to_reconfirm')}
+								span(hidden data-ol-inflight='pending')
+									| #{translate('request_password_reset_to_reconfirm')}… 
+					div(hidden data-ol-sent)
+						.alert.alert-success(role='alert' aria-live='polite')
+							span #{translate('password_reset_email_sent')}
 
 			if showCaptcha
 				+recaptchaConditions

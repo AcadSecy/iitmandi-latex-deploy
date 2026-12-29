@@ -6,6 +6,7 @@ import React, {
   useMemo,
   useEffect,
   useCallback,
+  useRef,
 } from 'react'
 import { ReactScopeValueStore } from '@/features/ide-react/scope-value-store/react-scope-value-store'
 import { IdeProvider } from '@/shared/context/ide-context'
@@ -61,6 +62,7 @@ export const IdeReactProvider: FC<React.PropsWithChildren> = ({ children }) => {
   // Set to true only after project:joined has fired and all its listeners have
   // been called
   const [projectJoined, setProjectJoined] = useState(false)
+  const protocolVersionRef = useRef<number | null>(null)
 
   const { socket, getSocketDebuggingInfo } = useConnectionContext()
   const { joinProject, project, updateProject } = useProjectContext()
@@ -108,7 +110,19 @@ export const IdeReactProvider: FC<React.PropsWithChildren> = ({ children }) => {
         ..._project
       },
       permissionsLevel,
+      protocolVersion,
     }: JoinProjectPayload) {
+      if (
+        protocolVersionRef.current !== null &&
+        protocolVersion !== undefined &&
+        protocolVersionRef.current !== protocolVersion
+      ) {
+        return
+      }
+      if (protocolVersion !== undefined) {
+        protocolVersionRef.current = protocolVersion
+      }
+
       const project = {
         ..._project,
         rootDocId,

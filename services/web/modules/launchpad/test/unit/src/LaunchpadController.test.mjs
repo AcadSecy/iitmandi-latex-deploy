@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as path from 'node:path'
+import pug from 'pug'
 import sinon from 'sinon'
 import MockResponse from '../../../../../test/unit/src/helpers/MockResponse.mjs'
 
@@ -257,8 +258,21 @@ describe('LaunchpadController', function () {
 
   describe('sendTestEmail', function () {
     beforeEach(function (ctx) {
+      ctx.Settings.email = { parameters: { host: 'smtp.example.com' } }
       ctx.EmailHandler.promises.sendEmail = sinon.stub().resolves()
       ctx.req.body.email = 'someone@example.com'
+    })
+
+    it('should refuse with 503 and not call sendEmail when email is off', async function (ctx) {
+      ctx.Settings.email = {}
+
+      await ctx.LaunchpadController.sendTestEmail(ctx.req, ctx.res, ctx.next)
+
+      expect(ctx.res.statusCode).to.equal(503)
+      expect(ctx.res.json).toHaveBeenCalledWith({
+        message: { type: 'error', text: 'test_email_no_email' },
+      })
+      expect(ctx.EmailHandler.promises.sendEmail.callCount).to.equal(0)
     })
 
     it('should produce a 200 response', async function (ctx) {
@@ -314,6 +328,67 @@ describe('LaunchpadController', function () {
           message: 'no email address supplied',
         })
       })
+    })
+  })
+
+  describe('launchpad view test email section', function () {
+    const viewsDir = path.resolve(
+      import.meta.dirname,
+      '../../../../../app/views'
+    )
+    const launchpadView = path.resolve(
+      import.meta.dirname,
+      '../../../app/views/launchpad.pug'
+    )
+
+    function renderLaunchpad(emailEnabled) {
+      return pug.renderFile(launchpadView, {
+        basedir: viewsDir,
+        settings: {
+          appName: 'IIT Mandi LaTeX',
+          i18n: { subdomainLang: {} },
+          nav: { left_footer: [], right_footer: [], header_extras: [] },
+          devToolbar: { enabled: false },
+        },
+        nav: { left_footer: [], right_footer: [], header_extras: [] },
+        suppressNavbar: true,
+        suppressFooter: true,
+        suppressPugCookieBanner: true,
+        suppressAnalytics: true,
+        adminUserExists: true,
+        authMethod: 'local',
+        wsUrl: '/socket.io',
+        csrfToken: 'csrf',
+        scriptNonce: 'nonce',
+        currentLngCode: 'en',
+        currentUrl: '/launchpad',
+        entrypointStyles: () => [],
+        entrypointScripts: () => [],
+        buildCssPath: () => '/main.css',
+        buildJsPath: () => '/main.js',
+        buildImgPath: p => `/img/${p}`,
+        buildBaseAssetPath: () => '/',
+        translate: key => key,
+        hasFeature: () => false,
+        hasAdminAccess: () => true,
+        getUserEmail: () => 'admin@example.com',
+        getLoggedInUserId: () => 'admin-id',
+        getSessionUser: () => ({ _id: 'admin-id', isAdmin: true }),
+        moduleIncludes: () => '',
+        ExposedSettings: { emailEnabled },
+      })
+    }
+
+    it('hides the test email form when email is off', function () {
+      const html = renderLaunchpad(false)
+      expect(html).not.toContain('action="/launchpad/send_test_email"')
+      expect(html).toContain('test_email_no_email')
+    })
+
+    it('keeps the test email form when email is on', function () {
+      const html = renderLaunchpad(true)
+      expect(html).toContain('action="/launchpad/send_test_email"')
+      expect(html).not.toContain('test_email_no_email')
     })
   })
 

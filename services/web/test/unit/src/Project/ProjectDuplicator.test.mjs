@@ -466,6 +466,56 @@ describe('ProjectDuplicator', function () {
     })
   })
 
+  describe('with empty folders', function () {
+    it('passes leaf empty folder paths to createNewFolderStructure', async function (ctx) {
+      ctx.rootFolder.folders.push(
+        {
+          _id: 'empty_top',
+          name: 'empty-top',
+          docs: [],
+          fileRefs: [],
+          folders: [],
+        },
+        {
+          _id: 'empty_parent',
+          name: 'empty-parent',
+          docs: [],
+          fileRefs: [],
+          folders: [
+            {
+              _id: 'empty_nested',
+              name: 'nested',
+              docs: [],
+              fileRefs: [],
+              folders: [],
+            },
+          ],
+        }
+      )
+      ctx.level1folder.folders.push({
+        _id: 'empty_child',
+        name: 'empty-child',
+        docs: [],
+        fileRefs: [],
+        folders: [],
+      })
+
+      await ctx.ProjectDuplicator.promises.duplicate(
+        ctx.owner,
+        ctx.project._id,
+        'Copy with empty folders'
+      )
+
+      sinon.assert.calledOnceWithExactly(
+        ctx.ProjectEntityMongoUpdateHandler.promises.createNewFolderStructure,
+        ctx.newBlankProject._id,
+        ctx.docEntries,
+        ctx.fileEntries,
+        ['/level1folder/empty-child', '/empty-top', '/empty-parent/nested']
+      )
+    })
+  })
+
   describe('when there is an error', function () {
     beforeEach(async function (ctx) {
       ctx.ProjectEntityMongoUpdateHandler.promises.createNewFolderStructure.rejects()

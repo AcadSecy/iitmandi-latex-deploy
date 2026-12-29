@@ -1,3 +1,4 @@
+import Settings from '@overleaf/settings'
 import EmailHelper from '../Helpers/EmailHelper.mjs'
 import EmailHandler from '../Email/EmailHandler.mjs'
 import OneTimeTokenHandler from '../Security/OneTimeTokenHandler.mjs'
@@ -15,6 +16,9 @@ const CONFIRMATION_CODE_EXPIRY_IN_S = 10 * 60
 async function sendConfirmationCode(email, welcomeUser) {
   if (!EmailHelper.parseEmail(email)) {
     throw new Error('invalid email')
+  }
+  if (!EmailHelper.canSendMail(Settings.email)) {
+    throw new Error('No mail server is set, cannot send confirmation code')
   }
 
   const confirmCode = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0')

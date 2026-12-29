@@ -252,20 +252,23 @@ block content
 												h2 #{translate('other_actions')}
 
 												h3 #{translate('send_test_email')}
-												form.form(
-													data-ol-async-form
-													action='/launchpad/send_test_email'
-													method='POST'
-												)
-													.form-group
-														label.form-label(for='email') Email
-														input.form-control(name='email' type='text' id='email' required)
-													button.btn-primary.btn(type='submit' data-ol-disabled-inflight)
-														span(data-ol-inflight='idle') #{translate("send")}
-														span(hidden data-ol-inflight='pending') #{translate("sending")}…
+												if ExposedSettings.emailEnabled === false
+													p #{translate('test_email_no_email')}
+												else
+													form.form(
+														data-ol-async-form
+														action='/launchpad/send_test_email'
+														method='POST'
+													)
+														.form-group
+															label.form-label(for='email') Email
+															input.form-control(name='email' type='text' id='email' required)
+														button.btn-primary.btn(type='submit' data-ol-disabled-inflight)
+															span(data-ol-inflight='idle') #{translate("send")}
+															span(hidden data-ol-inflight='pending') #{translate("sending")}…
 
-													p
-														+formMessages
+														p
+															+formMessages
 
 										<!-- break -->
 										hr.thin

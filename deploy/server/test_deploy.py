@@ -1041,6 +1041,15 @@ class AppLogs(unittest.TestCase):
             m.save_app_logs('update')
         self.assertEqual(list(self.logs.iterdir()), [])
 
+    def test_leaves_other_folders_alone(self):
+        self.text = 'x'*300
+        for name in ('00-keep', 'notes'):
+            (self.logs/name).mkdir(parents=True)
+        with patch.object(m, 'LOG_KEEP_BYTES', 200):
+            m.save_app_logs('update')
+        kept = sorted(p.name for p in self.logs.iterdir())
+        self.assertEqual((kept[0], kept[2], len(kept)), ('00-keep', 'notes', 3))
+
     def test_deletes_old_and_too_large_copies_but_never_the_newest(self):
         self.logs.mkdir(parents=True)
         day = m.datetime.timedelta(days=1)

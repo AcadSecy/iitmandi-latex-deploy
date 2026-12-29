@@ -39,60 +39,65 @@ block content
 													|  (#{translate("including_all_subdomains")})
 												else if item.subdomains
 													|  (#{translate("subdomains_of_this_domain_only")})
-					form(
-						data-ol-async-form
-						name="registrationForm"
-						action="/register",
-						method="POST",
-						aria-label=translate('create_account')
-					)
-						input(name='_csrf' type='hidden' value=csrfToken)
-						+formMessagesNewStyle()
-						+customFormMessageNewStyle('account_with_this_email_exists', 'warn')
-							| !{translate("account_with_this_email_exists")}
-							a.d-block.mt-1(href='/user/password/reset') #{translate("forgot_your_password")}?
-						.form-group
-							label(for='firstNameField') #{translate("first_name")}
-							input.form-control(
-								aria-label="first_name"
-								id='firstNameField'
-								type='text',
-								name='first_name',
-								placeholder=translate("first_name"),
-								required,
-								autocomplete="given-name",
-								maxlength="100"
-								autofocus
-							)
-						.form-group
-							label(for='lastNameField') #{translate("last_name")}
-							input.form-control(
-								aria-label="last_name"
-								id='lastNameField'
-								type='text',
-								name='last_name',
-								placeholder=translate("last_name"),
-								required,
-								autocomplete="family-name",
-								maxlength="100"
-							)
-						.form-group
-							label(for='emailField') #{translate("email")}
-							input.form-control(
-								aria-label="email"
-								id='emailField'
-								type='email',
-								name='email',
-								placeholder=translate("email"),
-								required,
-								autocomplete="username",
-								maxlength="100"
-							)
-						div(style="margin-top: 3rem")
-						.actions
-							button.btn.btn-primary.w-100(
-								type='submit',
-								data-ol-disabled-inflight
-							)
-								span(data-ol-inflight="idle") #{translate("create_account")}
-								span(hidden data-ol-inflight="pending") #{translate("registering")}…
+					if ExposedSettings.emailEnabled === false
+						- var backToLoginUrl = settings.oidc && settings.oidc.enable ? '/login?local=1' : '/login'
+						p.mb-4 #{translate('registration_no_email')}
+						a.btn.btn-primary.w-100(href=backToLoginUrl) #{translate('back_to_log_in')}
+					else
+						form(
+							data-ol-async-form
+							name="registrationForm"
+							action="/register",
+							method="POST",
+							aria-label=translate('create_account')
+						)
+							input(name='_csrf' type='hidden' value=csrfToken)
+							+formMessagesNewStyle()
+							+customFormMessageNewStyle('account_with_this_email_exists', 'warn')
+								| !{translate("account_with_this_email_exists")}
+								a.d-block.mt-1(href='/user/password/reset') #{translate("forgot_your_password")}?
+							.form-group
+								label(for='firstNameField') #{translate("first_name")}
+								input.form-control(
+									aria-label="first_name"
+									id='firstNameField'
+									type='text',
+									name='first_name',
+									placeholder=translate("first_name"),
+									required,
+									autocomplete="given-name",
+									maxlength="100"
+									autofocus
+								)
+							.form-group
+								label(for='lastNameField') #{translate("last_name")}
+								input.form-control(
+									aria-label="last_name"
+									id='lastNameField'
+									type='text',
+									name='last_name',
+									placeholder=translate("last_name"),
+									required,
+									autocomplete="family-name",
+									maxlength="100"
+								)
+							.form-group
+								label(for='emailField') #{translate("email")}
+								input.form-control(
+									aria-label="email"
+									id='emailField'
+									type='email',
+									name='email',
+									placeholder=translate("email"),
+									required,
+									autocomplete="username",
+									maxlength="100"
+								)
+							div(style="margin-top: 3rem")
+							.actions
+								button.btn.btn-primary.w-100(
+									type='submit',
+									data-ol-disabled-inflight
+								)
+									span(data-ol-inflight="idle") #{translate("create_account")}
+									span(hidden data-ol-inflight="pending") #{translate("registering")}…

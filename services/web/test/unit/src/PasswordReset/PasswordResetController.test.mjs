@@ -123,6 +123,24 @@ describe('PasswordResetController', function () {
   describe('requestReset', function () {
     beforeEach(function (ctx) {
       ctx.req.body = { email: ctx.req.body.email }
+      ctx.settings.email = { parameters: { host: 'smtp.example.com' } }
+    })
+
+    it('should refuse with 503 and not call the handler when email is off', async function (ctx) {
+      ctx.settings.email = {}
+      ctx.req.i18n.translate = key => key
+
+      await ctx.PasswordResetController.requestReset(ctx.req, ctx.res)
+      expect(ctx.res.statusCode).to.equal(503)
+      expect(ctx.res.json).toHaveBeenCalledWith({
+        message: {
+          type: 'error',
+          text: 'password_reset_no_email',
+        },
+      })
+      expect(
+        ctx.PasswordResetHandler.promises.generateAndEmailResetToken.called
+      ).to.equal(false)
     })
 
     it('should tell the handler to process that email', async function (ctx) {
