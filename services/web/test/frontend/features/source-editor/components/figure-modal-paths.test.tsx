@@ -1,5 +1,6 @@
 import { expect } from 'chai'
 import fetchMock from 'fetch-mock'
+import sinon from 'sinon'
 import { history, undo } from '@codemirror/commands'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
@@ -38,6 +39,7 @@ import { FigureModalOtherProjectSource } from '@/features/source-editor/componen
 import { FigureModalUrlSource } from '@/features/source-editor/components/figure-modal/file-sources/figure-modal-url-source'
 import { CodeMirrorViewContext } from '@/features/source-editor/components/codemirror-context'
 import { SplitTestProvider } from '@/shared/context/split-test-context'
+import { UserSettingsProvider } from '@/shared/context/user-settings-context'
 import { FileTreeDataContext } from '@/shared/context/file-tree-data-context'
 import { ProjectContext } from '@/shared/context/project-context'
 import { PermissionsContext } from '@/features/ide-react/context/permissions-context'
@@ -203,6 +205,63 @@ describe('figure modal paths and package loading', function () {
     view?.destroy()
     view = undefined
     fetchMock.removeRoutes().clearHistory()
+  })
+
+  it('explains that an HTML 403 blocked the picture upload at the network', async function () {
+    window.metaAttributesCache.set('ol-csrfToken', 'token')
+    const xhr = (sinon as any).useFakeXMLHttpRequest()
+    xhr.onCreate = (request: any) => {
+      setTimeout(function answer() {
+        if (request.readyState !== 1 || !request.requestBody) {
+          return setTimeout(answer, 5)
+        }
+        request.respond(
+          403,
+          { 'Content-Type': 'text/html' },
+          '<p>Forbidden</p>'
+        )
+      })
+    }
+    try {
+      view = makeView('')
+      wrapProviders(
+        view,
+        <UserSettingsProvider>
+          <FigureModal />
+        </UserSettingsProvider>
+      )
+      act(() => {
+        window.dispatchEvent(
+          new CustomEvent('figure-modal:open', {
+            detail: { source: FigureModalSource.FILE_UPLOAD },
+          })
+        )
+      })
+      fireEvent.drop(
+        await screen.findByRole('button', {
+          name: 'select from your computer',
+        }),
+        {
+          dataTransfer: {
+            files: [
+              new File(['picture'], 'picture.png', { type: 'image/png' }),
+            ],
+            types: ['Files'],
+          },
+        }
+      )
+      await screen.findByText('picture.png')
+      fireEvent.click(screen.getByRole('button', { name: 'Insert figure' }))
+
+      await screen.findByText(
+        t('upload_blocked_by_network_filter'),
+        undefined,
+        { timeout: 4000 }
+      )
+      expect(view.state.doc.toString()).to.equal('')
+    } finally {
+      xhr.restore()
+    }
   })
 
   it('builds single-slash paths for nested folders and files', function () {

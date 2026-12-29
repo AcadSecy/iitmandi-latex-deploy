@@ -117,6 +117,64 @@ describe('ReferencePickerModal', function () {
     })
   })
 
+  it('shows progress and explains an empty bibliography', async function () {
+    const { promise, resolve } = Promise.withResolvers<{
+      hits: ReferenceHit[]
+    }>()
+    render(
+      <ReferencesContext.Provider
+        value={{
+          referenceKeys: new Set(),
+          indexAllReferences: async () => {},
+          searchLocalReferences: () => promise,
+        }}
+      >
+        <ReferencePickerModal
+          show
+          onClose={() => {}}
+          onApply={() => {}}
+          initialKeys={[]}
+        />
+      </ReferencesContext.Provider>
+    )
+
+    screen.getByText('Loading references')
+    resolve({ hits: [] })
+    await screen.findByText(
+      'No references found. Add entries to a .bib file in this project.'
+    )
+  })
+
+  it('shows references indexed after the picker opened', async function () {
+    const searchLocalReferences = sinon.stub().resolves({ hits: [] })
+    const modal = (
+      <ReferencePickerModal
+        show
+        onClose={() => {}}
+        onApply={() => {}}
+        initialKeys={[]}
+      />
+    )
+    const withReferences = (referenceKeys: Set<string>) => (
+      <ReferencesContext.Provider
+        value={{
+          referenceKeys,
+          indexAllReferences: async () => {},
+          searchLocalReferences,
+        }}
+      >
+        {modal}
+      </ReferencesContext.Provider>
+    )
+    const { rerender } = render(withReferences(new Set()))
+    await waitFor(() => expect(searchLocalReferences).to.have.been.called)
+    expect(row(0)).to.equal(null)
+
+    searchLocalReferences.resolves({ hits: [hits[0]] })
+    rerender(withReferences(new Set(['key0'])))
+    await waitFor(() => expect(row(0)).to.exist)
+  })
+
   it('finds the last entry', async function () {
     const { searchBox } = await renderModal()
     fireEvent.change(searchBox, { target: { value: `key${COUNT - 1}` } })

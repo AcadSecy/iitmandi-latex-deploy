@@ -80,7 +80,7 @@ function findUnmatchedGuidePictures(guides, scriptSteps) {
 
 function renderHelp(
   settings,
-  { helpPictureFile = name => `${name}.webp` } = {}
+  { helpPictureFile = name => `${name}.webp`, emailEnabled } = {}
 ) {
   return pug.renderFile(path.join(viewsDir, 'general/help.pug'), {
     basedir: viewsDir,
@@ -118,10 +118,21 @@ function renderHelp(
     getLoggedInUserId: () => undefined,
     getSessionUser: () => undefined,
     moduleIncludes: () => '',
-    ExposedSettings: {},
+    ExposedSettings: { emailEnabled },
     helpPictureFile,
   })
 }
+
+describe('sharing help', () => {
+  it('explains where the friend accepts an invitation when email is off', () => {
+    const withEmailOff = renderHelp({}, { emailEnabled: false })
+    expect(withEmailOff).toContain('refresh their project list')
+    expect(withEmailOff).toContain('<strong>Join project</strong>')
+    expect(renderHelp({}, { emailEnabled: true })).not.toContain(
+      'refresh their project list'
+    )
+  })
+})
 
 describe('import help', () => {
   it('explains how to import projects, with the size limit from settings.maxUploadSize', () => {

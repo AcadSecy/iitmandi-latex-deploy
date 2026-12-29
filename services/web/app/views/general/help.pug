@@ -516,6 +516,8 @@ block content
 								|  in the editor to invite people by their IIT Mandi email address as viewers or editors, or to turn on a view-only link. Nobody can edit a project unless its owner invited them by name.
 							else
 								|  in the editor to invite people by their IIT Mandi email address, or to turn on view-only and edit links.
+						if ExposedSettings.emailEnabled === false
+							li This server does not send invitation emails. Ask your friend to sign in before you invite them, then to refresh their project list and click <strong>Join project</strong>.
 						li
 							| Shared projects and links open only after logging in with an IIT Mandi account.
 						li
