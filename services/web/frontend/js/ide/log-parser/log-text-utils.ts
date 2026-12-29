@@ -377,13 +377,18 @@ const NON_FILENAME_LINE_REGEX = /^(?:!|\*\*\* |LaTeX(?:3| Font)? Warning: )/
 
 export function getFileStackAtLine(
   lines: string[],
-  targetLineIndex: number
+  targetLineIndex: number,
+  state = { fileStack: [] as string[], openParens: 0, lineIndex: 0 }
 ): string[] {
-  const fileStack: string[] = []
-  let openParens = 0
   const limit = Math.min(targetLineIndex, lines.length)
-
-  for (let i = 0; i < limit; i++) {
+  if (limit < state.lineIndex) {
+    state.fileStack.length = 0
+    state.openParens = 0
+    state.lineIndex = 0
+  }
+  const { fileStack } = state
+  let i = state.lineIndex
+  for (; i < limit; i++) {
     let rest = lines[i]
     if (NON_FILENAME_LINE_REGEX.test(rest)) continue
     if (BOX_MESSAGE_REGEX.test(rest)) {
@@ -407,17 +412,17 @@ export function getFileStackAtLine(
         if (filePath) {
           fileStack.push(filePath)
         } else {
-          openParens++
+          state.openParens++
         }
       } else {
-        if (openParens > 0) {
-          openParens--
+        if (state.openParens > 0) {
+          state.openParens--
         } else if (fileStack.length > 1) {
           fileStack.pop()
         }
       }
     }
   }
-
-  return fileStack
+  state.lineIndex = i
+  return [...fileStack]
 }

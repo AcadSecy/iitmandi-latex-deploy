@@ -242,6 +242,7 @@ function redirectPackageOptionErrors(
   logLines: string[]
 ): void {
   let cursor = 0
+  const stackState = { fileStack: [] as string[], openParens: 0, lineIndex: 0 }
   for (const entry of parsedLogEntries.errors) {
     const inDistroFile = isTexDistroFile(entry.file)
     const optionMatch = matchOptionError(entry, inDistroFile)
@@ -253,7 +254,9 @@ function redirectPackageOptionErrors(
     }
 
     const fileStack =
-      entryLineIdx !== -1 ? getFileStackAtLine(logLines, entryLineIdx) : []
+      entryLineIdx !== -1
+        ? getFileStackAtLine(logLines, entryLineIdx, stackState)
+        : []
     const { docFile, packageName } = findDocumentParentAndPackage(
       fileStack,
       entry.file,
@@ -314,6 +317,7 @@ function clarifyRecursiveInputErrors(
   logLines: string[]
 ): void {
   let cursor = 0
+  const stackState = { fileStack: [] as string[], openParens: 0, lineIndex: 0 }
   for (const entry of parsedLogEntries.errors) {
     const match = (entry.message ?? '').match(RECURSIVE_INPUT_REGEX)
     if (!match) continue
@@ -324,7 +328,9 @@ function clarifyRecursiveInputErrors(
     }
 
     const fileStack =
-      entryLineIdx !== -1 ? getFileStackAtLine(logLines, entryLineIdx) : []
+      entryLineIdx !== -1
+        ? getFileStackAtLine(logLines, entryLineIdx, stackState)
+        : []
     const cycle = findInputCycle(fileStack)
 
     entry.ruleId = 'hint_recursive_input'

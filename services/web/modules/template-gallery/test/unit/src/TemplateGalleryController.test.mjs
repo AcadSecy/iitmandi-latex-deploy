@@ -1,3 +1,4 @@
+import { Readable, PassThrough } from 'node:stream'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import MockRequest from '../../../../../test/unit/src/helpers/MockRequest.mjs'
 import MockResponse from '../../../../../test/unit/src/helpers/MockResponse.mjs'
@@ -11,7 +12,7 @@ describe('TemplateGalleryController', function () {
         categoryName: category === 'thesis' ? 'Thesis' : undefined,
       })),
       fetchTemplatePreview: vi.fn(async () => ({
-        stream: { pipe: res => res.end() },
+        stream: { on: vi.fn(), destroy: vi.fn(), pipe: res => res.end() },
         contentType: 'image/png',
       })),
     }
@@ -61,5 +62,38 @@ describe('TemplateGalleryController', function () {
       'Cache-Control',
       'private, max-age=604800'
     )
+    expect(ctx.res.sendStatus).not.toHaveBeenCalled()
+  })
+
+  it('handles an error from the preview stream without crashing', async function (ctx) {
+    const stream = new Readable({
+      read() {
+        this.destroy(new Error('filestore disconnected'))
+      },
+    })
+    const res = new PassThrough()
+    res.headersSent = false
+    res.setHeader = vi.fn()
+    res.removeHeader = vi.fn()
+    res.sendStatus = vi.fn(() => res.end())
+    ctx.Manager.fetchTemplatePreview.mockResolvedValue({
+      stream,
+      contentType: 'application/pdf',
+    })
+    ctx.req.params = { template_id: '6afd337ac183797af77f70f7' }
+    ctx.req.query = { version: '1' }
+    const uncaught = []
+    const listener = err => uncaught.push(err)
+    process.on('uncaughtException', listener)
+    try {
+      await ctx.Controller.getTemplatePreview(ctx.req, res, vi.fn())
+      await new Promise(resolve => setImmediate(resolve))
+    } finally {
+      process.off('uncaughtException', listener)
+    }
+    expect(uncaught).to.deep.equal([])
+    // the browser must not keep the failure for a week
+    expect(res.removeHeader).toHaveBeenCalledWith('Cache-Control')
+    expect(res.sendStatus).toHaveBeenCalledWith(502)
   })
 })

@@ -17,9 +17,11 @@ import OneTimeTokenHandler from '../../../../app/src/Features/Security/OneTimeTo
 import UserGetter from '../../../../app/src/Features/User/UserGetter.mjs'
 import UserUpdater from '../../../../app/src/Features/User/UserUpdater.mjs'
 import UserDeleter from '../../../../app/src/Features/User/UserDeleter.mjs'
+import UserAuditLogHandler from '../../../../app/src/Features/User/UserAuditLogHandler.mjs'
 import UserSessionsManager from '../../../../app/src/Features/User/UserSessionsManager.mjs'
 import UserSettingsHelper from '../../../../app/src/Features/Project/UserSettingsHelper.mjs'
 import ProjectDeleter from '../../../../app/src/Features/Project/ProjectDeleter.mjs'
+import { DeletedProjectReasons } from '../../../../app/src/Features/Project/DeletedProjectReasons.mjs'
 import ProjectGetter from '../../../../app/src/Features/Project/ProjectGetter.mjs'
 import EditorRealTimeController from '../../../../app/src/Features/Editor/EditorRealTimeController.mjs'
 import OwnershipTransferHandler from '../../../../app/src/Features/Collaborators/OwnershipTransferHandler.mjs'
@@ -127,6 +129,10 @@ async function registerNewUser(req, res, next) {
       'Email address is empty'
     )
   }
+  if (isAdmin !== undefined && typeof isAdmin !== 'boolean') {
+    return HttpErrorHandler.unprocessableEntity(req, res, 'invalid user update')
+  }
+  const isAdminValue = isAdmin === true
   delete req.body.isExternal
   req.body.password = crypto.randomBytes(32).toString('hex')
   req.body.analyticsId = crypto.randomUUID()
@@ -163,7 +169,7 @@ async function registerNewUser(req, res, next) {
       .join('')
     const update = {
       $set: {
-        isAdmin,
+        isAdmin: isAdminValue,
         emails: [
           { email: user.email, reversedHostname, confirmedAt: new Date() },
         ],
@@ -173,6 +179,15 @@ async function registerNewUser(req, res, next) {
       update.$unset = { hashedPassword: '' }
     }
     await User.updateOne({ _id: user._id }, update).exec()
+    if (isAdminValue) {
+      await UserAuditLogHandler.promises.addEntry(
+        user._id,
+        'admin-granted',
+        SessionManager.getLoggedInUserId(req.session),
+        req.ip,
+        {}
+      )
+    }
 
     if (!isExternal) {
       try {
@@ -202,7 +217,7 @@ async function registerNewUser(req, res, next) {
     email: user.email,
     firstName: first_name,
     lastName: last_name,
-    isAdmin,
+    isAdmin: isAdminValue,
     loginCount: 0,
     signUpDate,
     suspended: false,
@@ -300,6 +315,7 @@ async function _getUsers(
   const projection = {
     _id: 1,
     email: 1,
+    'emails.email': 1,
     first_name: 1,
     last_name: 1,
     lastActive: 1,
@@ -316,6 +332,8 @@ async function _getUsers(
   for (const key of Object.keys(projection)) {
     projectionDeleted[key] = `$user.${key}`
   }
+  delete projectionDeleted['emails.email']
+  projectionDeleted.emails = '$user.emails.email'
   projectionDeleted.deletedAt = '$deleterData.deletedAt'
 
   const activeUsers = await UserGetter.promises.getUsers({}, projection)
@@ -428,9 +446,18 @@ function _formatUserInfo(user, maxDate) {
     authMethods.length === 0 ||
     !authMethods.every(m => userIsAdminUpdatedOnLogin[m])
 
+  const emails = Array.isArray(user.emails)
+    ? user.emails
+        .map(entry => (typeof entry === 'string' ? entry : entry?.email))
+        .filter(
+          email => typeof email === 'string' && email && email !== user.email
+        )
+    : []
+
   return {
     id: user._id.toString(),
     email: user.email,
+    ...(emails.length && { emails }),
     firstName: user.first_name,
     lastName: user.last_name,
     isAdmin: user.isAdmin,
@@ -453,7 +480,7 @@ function _matchesFilters(user, filters) {
   if (search) {
     // someone without a name yet is found by their address only
     const fullName = [user.firstName, user.lastName].filter(Boolean).join(' ')
-    const found = [user.email, fullName].some(text =>
+    const found = [user.email, ...(user.emails || []), fullName].some(text =>
       text?.toLowerCase().includes(search)
     )
     if (!found) return false
@@ -522,7 +549,12 @@ async function deleteUser(req, res, next) {
     return HttpErrorHandler.unprocessableEntity(req, res, message)
   }
 
-  if (targetUser?.isAdmin && !targetUser.suspended) {
+  if (!targetUser) {
+    const message = 'Something went wrong. Does the account still exist?'
+    return HttpErrorHandler.unprocessableEntity(req, res, message)
+  }
+
+  if (targetUser.isAdmin && !targetUser.suspended) {
     const otherAdmins = await User.countDocuments({
       isAdmin: true,
       suspended: { $ne: true },
@@ -543,7 +575,7 @@ async function deleteUser(req, res, next) {
       await OwnershipTransferHandler.promises.transferAllProjectsToUser({
         fromUserId: userId,
         toUserId,
-        ipAddress: '0.0.0.0',
+        ipAddress: req.ip,
       })
     } catch (err) {
       logger.warn({ userId, toUserId }, err.message)
@@ -570,7 +602,7 @@ async function deleteUser(req, res, next) {
           {
             allowTransferToNonCollaborators: true,
             skipEmails: true,
-            ipAddress: '0.0.0.0',
+            ipAddress: req.ip,
           }
         )
       } catch (e) {
@@ -630,8 +662,23 @@ async function restoreDeletedUser(req, res, next) {
       return HttpErrorHandler.unprocessableEntity(req, res, message)
     }
 
+    const addresses = [
+      ...new Set(
+        [
+          userData.email,
+          ...(Array.isArray(userData.emails)
+            ? userData.emails.map(entry => entry?.email)
+            : []),
+        ].filter(Boolean)
+      ),
+    ]
     const exists = await User.findOne(
-      { email: userData.email },
+      {
+        $or: [
+          { email: { $in: addresses } },
+          { 'emails.email': { $in: addresses } },
+        ],
+      },
       { _id: 1 }
     ).lean()
     if (exists) {
@@ -643,6 +690,17 @@ async function restoreDeletedUser(req, res, next) {
     await User.create(userData)
     await DeletedUser.deleteOne({ 'user._id': userId })
   } catch (err) {
+    if (err?.code === 11000) {
+      const message =
+        err.keyPattern && '_id' in err.keyPattern
+          ? 'The account has already been restored.'
+          : !err.keyPattern ||
+              'email' in err.keyPattern ||
+              'emails.email' in err.keyPattern
+            ? req.i18n.translate('email_already_registered')
+            : 'The account conflicts with an existing account.'
+      return HttpErrorHandler.conflict(req, res, message)
+    }
     const message = req.i18n.translate('generic_something_went_wrong')
     return HttpErrorHandler.legacyInternal(
       req,
@@ -655,8 +713,22 @@ async function restoreDeletedUser(req, res, next) {
   }
 
   try {
+    await UserAuditLogHandler.promises.addEntry(
+      userData._id,
+      'restore-account',
+      restorerId,
+      req.ip,
+      {}
+    )
+  } catch (err) {
+    // The account is back: go on with its projects
+    logger.error({ err, userId, restorerId }, 'restored account not logged')
+  }
+
+  try {
     const projects = await DeletedProject.find({
       'project.owner_ref': userId,
+      'deleterData.deletedReason': DeletedProjectReasons.ACCOUNT_DELETION,
     }).exec()
     logger.info(
       { userId, projectCount: projects.length },
@@ -829,6 +901,7 @@ async function updateUser(req, res, next) {
     update[key] = newValue
   }
 
+  const wasAdmin = Boolean(user.isAdmin)
   Object.assign(user, update)
   if (Object.keys(update).length > 0) {
     try {
@@ -836,6 +909,15 @@ async function updateUser(req, res, next) {
     } catch {
       throw new OError('problem updating user settings', { userId })
     }
+  }
+  if ('isAdmin' in update && update.isAdmin !== wasAdmin) {
+    await UserAuditLogHandler.promises.addEntry(
+      userId,
+      update.isAdmin ? 'admin-granted' : 'admin-revoked',
+      actorUserId,
+      req.ip,
+      {}
+    )
   }
 
   if (suspend) {

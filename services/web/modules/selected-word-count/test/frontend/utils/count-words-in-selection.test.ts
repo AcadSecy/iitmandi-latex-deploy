@@ -619,4 +619,23 @@ describe('selected-text word count', function () {
       })
     }
   })
+
+  it('handles many formatted gaps and citations without stalling', function () {
+    const line =
+      'Word\\textbf{part}\\cite{k} after. % note\n' +
+      'Inter\\textbf{n}\\emph{al}formatting. '
+    const content = line.repeat(6000)
+    const start = performance.now()
+    const result = countSelectionResult(content, 0, content.length)
+    const elapsed = performance.now() - start
+
+    expect(result).to.deep.equal({
+      totalWords: 18000,
+      sentences: 12000,
+      headers: 0,
+      mathInline: 0,
+      mathDisplay: 0,
+    })
+    expect(elapsed).to.be.below(1000)
+  })
 })

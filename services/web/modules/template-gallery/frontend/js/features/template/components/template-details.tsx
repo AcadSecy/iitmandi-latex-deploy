@@ -19,13 +19,15 @@ function TemplateDetails() {
   const loggedInUserCanManageTemplates = getMeta('ol-userIsAdmin')
                                       || getMeta('ol-userIsTemplatesManager')
 
+  const latexEngine =
+    template.compiler === 'latex' ? 'latex_dvipdf' : template.compiler
   const openAsTemplateParams = new URLSearchParams({
-    id: template.version,
+    id: String(template.version),
     ...(template.brandVariationId && { brandVariationId: template.brandVariationId }),
     templateName: template.name,
-    latexEngine: template.compiler,
-    mainFile: template.mainFile,
-    language: template.language,
+    ...(latexEngine && { latexEngine }),
+    ...(template.mainFile && { mainFile: template.mainFile }),
+    ...(template.language && { language: template.language }),
     ...(template.imageName && { texImage: template.imageName })
   }).toString()
 
@@ -87,7 +89,7 @@ function TemplateDetails() {
           <b>{t('license')}:</b>
         </div>
         <div>
-          {licensesMap[template.license]}
+          {licensesMap[template.license as keyof typeof licensesMap]}
         </div>
       </div>
       {sanitizedDescription && (

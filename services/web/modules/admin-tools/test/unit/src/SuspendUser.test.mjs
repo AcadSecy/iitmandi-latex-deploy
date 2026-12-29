@@ -45,6 +45,9 @@ describe('suspending an account from the admin page', function () {
     ctx.UserSessionsManager = {
       promises: { removeSessionsFromRedis: sinon.stub().resolves(1) },
     }
+    ctx.UserAuditLogHandler = {
+      promises: { addEntry: sinon.stub().resolves() },
+    }
     ctx.ProjectGetter = {
       promises: {
         findAllUsersProjects: sinon.stub().resolves({
@@ -71,6 +74,9 @@ describe('suspending an account from the admin page', function () {
     mock('Features/User/UserUpdater', { default: ctx.UserUpdater })
     mock('Features/User/UserSessionsManager', {
       default: ctx.UserSessionsManager,
+    })
+    mock('Features/User/UserAuditLogHandler', {
+      default: ctx.UserAuditLogHandler,
     })
     mock('Features/Project/ProjectGetter', { default: ctx.ProjectGetter })
     mock('Features/Editor/EditorRealTimeController', {
@@ -277,6 +283,49 @@ describe('suspending an account from the admin page', function () {
       isAdmin: false,
     })
     sinon.assert.calledOnce(ctx.user.save)
+    sinon.assert.calledOnceWithExactly(
+      ctx.UserAuditLogHandler.promises.addEntry,
+      USER_ID,
+      'admin-revoked',
+      ADMIN_ID,
+      '10.0.0.1',
+      {}
+    )
+  })
+
+  it('writes an admin-granted audit entry when promoting a user to admin', async function (ctx) {
+    ctx.user.isAdmin = false
+    expect(await ctx.update(USER_ID, { isAdmin: true })).to.deep.equal({
+      isAdmin: true,
+    })
+    sinon.assert.calledOnce(ctx.user.save)
+    sinon.assert.calledOnceWithExactly(
+      ctx.UserAuditLogHandler.promises.addEntry,
+      USER_ID,
+      'admin-granted',
+      ADMIN_ID,
+      '10.0.0.1',
+      {}
+    )
+  })
+
+  it('does not write an admin audit entry when admin status does not change', async function (ctx) {
+    ctx.user.isAdmin = undefined
+    expect(await ctx.update(USER_ID, { isAdmin: false })).to.deep.equal({
+      isAdmin: false,
+    })
+    ctx.user.isAdmin = true
+    expect(await ctx.update(USER_ID, { isAdmin: true })).to.deep.equal({})
+    sinon.assert.notCalled(ctx.UserAuditLogHandler.promises.addEntry)
+  })
+
+  it('does not write an admin audit entry when saving the change fails', async function (ctx) {
+    ctx.user.isAdmin = false
+    ctx.user.save.rejects(new Error('db write failed'))
+    await expect(ctx.update(USER_ID, { isAdmin: true })).to.be.rejectedWith(
+      'problem updating user settings'
+    )
+    sinon.assert.notCalled(ctx.UserAuditLogHandler.promises.addEntry)
   })
 
   it('allows demoting an already suspended admin without another active admin', async function (ctx) {
@@ -288,6 +337,14 @@ describe('suspending an account from the admin page', function () {
     })
     sinon.assert.notCalled(ctx.User.countDocuments)
     sinon.assert.calledOnce(ctx.user.save)
+    sinon.assert.calledOnceWithExactly(
+      ctx.UserAuditLogHandler.promises.addEntry,
+      USER_ID,
+      'admin-revoked',
+      ADMIN_ID,
+      '10.0.0.1',
+      {}
+    )
   })
 
   it('uses the lowercase user id when suspending sessions and closing editors', async function (ctx) {

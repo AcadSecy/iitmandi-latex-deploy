@@ -143,22 +143,43 @@ const MISSING_FILE_FALLOUT =
 // the cause. Show the warning as the error in place of the errors it caused
 // on the same line; other errors keep their place and order.
 function promoteMissingFileWarnings(parsedLogEntries: ParseResult) {
-  const promoted: LatexLogEntry[] = []
+  const falloutByKey = new Map<string, LatexLogEntry[]>()
+  for (const error of parsedLogEntries.errors) {
+    if (!MISSING_FILE_FALLOUT.test(error.message)) continue
+    const key = `${error.file}\n${error.line}`
+    let list = falloutByKey.get(key)
+    if (!list) {
+      list = []
+      falloutByKey.set(key, list)
+    }
+    list.push(error)
+  }
+  if (falloutByKey.size === 0) return
+
+  const promoted = new Set<LatexLogEntry>()
+  const replaceWith = new Map<LatexLogEntry, LatexLogEntry>()
+  const removed = new Set<LatexLogEntry>()
   for (const warning of parsedLogEntries.warnings) {
     if (!MISSING_FILE_WARNING.test(warning.message)) continue
-    const isFallout = (error: LatexLogEntry) =>
-      MISSING_FILE_FALLOUT.test(error.message) &&
-      error.file === warning.file &&
-      error.line === warning.line
-    const first = parsedLogEntries.errors.findIndex(isFallout)
-    if (first === -1) continue
+    const key = `${warning.file}\n${warning.line}`
+    const fallouts = falloutByKey.get(key)
+    if (!fallouts) continue
+    falloutByKey.delete(key)
     warning.level = 'error'
-    promoted.push(warning)
-    parsedLogEntries.errors = parsedLogEntries.errors.flatMap((error, index) =>
-      index === first ? [warning] : isFallout(error) ? [] : [error]
-    )
+    promoted.add(warning)
+    replaceWith.set(fallouts[0], warning)
+    for (let i = 1; i < fallouts.length; i++) {
+      removed.add(fallouts[i])
+    }
   }
+  if (promoted.size === 0) return
+
+  parsedLogEntries.errors = parsedLogEntries.errors.flatMap(error => {
+    const replacement = replaceWith.get(error)
+    if (replacement) return [replacement]
+    return removed.has(error) ? [] : [error]
+  })
   parsedLogEntries.warnings = parsedLogEntries.warnings.filter(
-    warning => !promoted.includes(warning)
+    warning => !promoted.has(warning)
   )
 }

@@ -65,12 +65,17 @@ export const findReplacements = (
 
   if (query.regexp) {
     const unquoted = unquoteReplacement(replace)
+    // Do not pass `test` to RegExpCursor: its multiline cursor stops searching
+    // the rest of the file after the first rejected match
     const cursor = new RegExpCursor(text, query.search, {
       ignoreCase: !query.caseSensitive,
-      test: query.wholeWord ? regexpWordTest(categorizer) : undefined,
     })
+    const wordTest = query.wholeWord ? regexpWordTest(categorizer) : undefined
     while (!cursor.next().done) {
       const { from, to, match } = cursor.value
+      if (wordTest && !wordTest(from, to, match)) {
+        continue
+      }
       const insert = toDocumentText(expandReplacement(unquoted, match))
       if (from === to && insert === '') {
         continue

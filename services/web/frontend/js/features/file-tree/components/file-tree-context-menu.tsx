@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useRef } from 'react'
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import ReactDOM from 'react-dom'
 import {
   OLDropdown,
@@ -14,7 +20,48 @@ function FileTreeContextMenu() {
   const { fileTreeReadOnly } = useFileTreeData()
   const { contextMenuCoords, setContextMenuCoords } = useFileTreeMainContext()
   const toggleButtonRef = useRef<HTMLButtonElement | null>(null)
+  const menuWrapperRef = useRef<HTMLDivElement | null>(null)
   const keyboardInputRef = useRef(false)
+  const [clampedCoords, setClampedCoords] = useState<{
+    source: typeof contextMenuCoords
+    top: number
+    left: number
+  } | null>(null)
+
+  const viewportHeight = window.innerHeight || document.body.offsetHeight
+  const dropDirection =
+    contextMenuCoords &&
+    viewportHeight / contextMenuCoords.top < 2 &&
+    viewportHeight - contextMenuCoords.top < 250
+      ? 'up'
+      : 'down'
+
+  useLayoutEffect(() => {
+    if (!contextMenuCoords || fileTreeReadOnly) return
+    const menuEl =
+      menuWrapperRef.current?.querySelector<HTMLElement>('.dropdown-menu')
+    if (!menuEl) return
+    const { width, height } = menuEl.getBoundingClientRect()
+    const margin = 8
+    const maxLeft = Math.max(margin, window.innerWidth - width - margin)
+    const left = Math.min(Math.max(margin, contextMenuCoords.left), maxLeft)
+    const top =
+      dropDirection === 'up'
+        ? Math.max(
+            Math.min(viewportHeight - margin, height + margin),
+            Math.min(contextMenuCoords.top, viewportHeight - margin)
+          )
+        : Math.max(
+            margin,
+            Math.min(
+              contextMenuCoords.top,
+              Math.max(margin, viewportHeight - height - margin)
+            )
+          )
+    if (left !== contextMenuCoords.left || top !== contextMenuCoords.top) {
+      setClampedCoords({ source: contextMenuCoords, top, left })
+    }
+  }, [contextMenuCoords, dropDirection, fileTreeReadOnly, viewportHeight])
 
   useEffect(() => {
     if (contextMenuCoords) {
@@ -88,14 +135,13 @@ function FileTreeContextMenu() {
 
   if (!contextMenuCoords || fileTreeReadOnly) return null
 
-  const dropDirection =
-    document.body.offsetHeight / contextMenuCoords.top < 2 &&
-    document.body.offsetHeight - contextMenuCoords.top < 250
-      ? 'up'
-      : 'down'
+  const position =
+    clampedCoords && clampedCoords.source === contextMenuCoords
+      ? { top: clampedCoords.top, left: clampedCoords.left }
+      : contextMenuCoords
 
   return ReactDOM.createPortal(
-    <div style={contextMenuCoords} className="context-menu">
+    <div ref={menuWrapperRef} style={position} className="context-menu">
       <OLDropdown
         show
         drop={dropDirection}

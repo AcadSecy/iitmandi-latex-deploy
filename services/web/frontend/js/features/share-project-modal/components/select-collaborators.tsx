@@ -447,6 +447,15 @@ export default function SelectCollaborators({
                     },
                     onClick: () => focusInput,
                     onKeyDown: event => {
+                      if (
+                        event.nativeEvent.isComposing ||
+                        event.keyCode === 229
+                      ) {
+                        Object.assign(event.nativeEvent, {
+                          preventDownshiftDefault: true,
+                        })
+                        return
+                      }
                       switch (event.key) {
                         case 'Enter':
                           // Enter: always prevent form submission

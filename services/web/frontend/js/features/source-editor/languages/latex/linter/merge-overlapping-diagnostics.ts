@@ -21,31 +21,34 @@ const mergeDiagnostics = (d1: Diagnostic, d2: Diagnostic) => {
 }
 
 const mergeOverlappingDiagnostics = (diagnostics: Diagnostic[]) => {
-  const diagnosticsByMessage = new Map()
+  const diagnosticsByMessage = new Map<string, Diagnostic[]>()
   for (const diagnostic of diagnostics) {
     let diagnosticsForMessage = diagnosticsByMessage.get(diagnostic.message)
     if (diagnosticsForMessage) {
       diagnosticsForMessage.push(diagnostic)
-      diagnosticsForMessage.sort(
-        (d1: Diagnostic, d2: Diagnostic) => d1.from - d2.from
-      )
-      for (let i = 1; i < diagnosticsForMessage.length; ) {
-        const d1 = diagnosticsForMessage[i - 1]
-        const d2 = diagnosticsForMessage[i]
-        if (diagnosticsTouchOrOverlap(d1, d2)) {
-          // Merge second diagnostic into first and remove it
-          diagnosticsForMessage[i - 1] = mergeDiagnostics(d1, d2)
-          diagnosticsForMessage.splice(i, 1)
-        } else {
-          ++i
-        }
-      }
     } else {
       diagnosticsForMessage = [diagnostic]
       diagnosticsByMessage.set(diagnostic.message, diagnosticsForMessage)
     }
   }
-  return Array.from(diagnosticsByMessage.values()).flat()
+  const merged: Diagnostic[] = []
+  for (const diagnosticsForMessage of diagnosticsByMessage.values()) {
+    diagnosticsForMessage.sort(
+      (d1: Diagnostic, d2: Diagnostic) => d1.from - d2.from
+    )
+    let current = diagnosticsForMessage[0]
+    for (let i = 1; i < diagnosticsForMessage.length; i++) {
+      const next = diagnosticsForMessage[i]
+      if (diagnosticsTouchOrOverlap(current, next)) {
+        current = mergeDiagnostics(current, next)
+      } else {
+        merged.push(current)
+        current = next
+      }
+    }
+    merged.push(current)
+  }
+  return merged
 }
 
 // Group objects of a specified type by a single property and return an array

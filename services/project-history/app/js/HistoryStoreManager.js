@@ -625,11 +625,20 @@ function _requestHistoryService(options, callback) {
 
   fetchString(url, fetchOptions).then(
     body => {
+      let parsed = body
       if (useJson && body) {
-        callback(null, JSON.parse(body))
-      } else {
-        callback(null, body)
+        try {
+          parsed = JSON.parse(body)
+        } catch (err) {
+          return callback(
+            OError.tag(err, 'invalid JSON from history store', {
+              method,
+              url,
+            })
+          )
+        }
       }
+      callback(null, parsed)
     },
     err => {
       if (err instanceof RequestFailedError) {

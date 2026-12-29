@@ -41,7 +41,7 @@ export default function TemplateGallery() {
         setIsSearching(false)
       }
     }
-  }, [hasSearch])
+  }, [hasSearch, searchText])
 
   // The buttons are under the list. A shorter page would leave the reader at the
   // bottom of it, with the first templates out of sight. This waits until the

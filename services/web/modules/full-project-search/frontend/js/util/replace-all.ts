@@ -50,7 +50,7 @@ export type ReplaceableDoc = {
   ranges?: { changes: any[] }
 }
 
-export type ReplaceTarget = { path: string; docId: string }
+export type ReplaceTarget = { path: string; docId: string | null }
 
 export type ReplaceAllOptions = {
   targets: ReplaceTarget[]
@@ -233,7 +233,9 @@ export const replaceAll = async (
   for (const { path, docId } of targets) {
     let replaced: number | null = null
     try {
-      if (docId === options.getCurrentDocId()) {
+      if (!docId) {
+        replaced = null
+      } else if (docId === options.getCurrentDocId()) {
         replaced = options.replaceInCurrentDoc(
           docId,
           options.query,

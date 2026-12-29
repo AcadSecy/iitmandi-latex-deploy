@@ -201,6 +201,27 @@ describe('Spelling in the source editor', function () {
     expect(markedWords(view)).to.deep.equal([])
   })
 
+  it('clears marks when a flagged word becomes a comment or label without being edited itself', async function () {
+    const hunspell = new FakeHunspell(['zzwrong'])
+    createEditor('zzwrong word\nKeep zzwrong here', hunspell)
+    await waitForMarks(['zzwrong', 'zzwrong'])
+
+    // Comment out the first line without touching "zzwrong" itself
+    view.dispatch({ changes: { from: 0, insert: '% ' } })
+    await waitForMarks(['zzwrong'])
+
+    // Wrap the remaining word in \label{...} without touching its letters
+    const doc = view.state.doc.toString()
+    const pos = doc.indexOf('zzwrong', doc.indexOf('\n'))
+    view.dispatch({
+      changes: [
+        { from: pos, insert: '\\label{' },
+        { from: pos + 'zzwrong'.length, insert: '}' },
+      ],
+    })
+    await waitForMarks([])
+  })
+
   it('stops marking a learned word, and marks it again once removed from the dictionary', async function () {
     fetchMock.post('/spelling/unlearn', 204)
     const hunspell = new FakeHunspell(['zzname'])

@@ -169,6 +169,25 @@ describe('full project replace', function () {
       expect(applyReplacements(content, replacements)).to.equal('joined')
     })
 
+    it('replaces later whole-word matches for multiline regular expressions after a partial match', function () {
+      const cases: [string, string, string, string][] = [
+        ['concat\ncat\n', 'cat\\n', 'dog\\n', 'concat\ndog\n'],
+        ['afoo bar foo bar', 'foo\\s+bar', 'baz', 'afoo bar baz'],
+        ['concat! cat!', 'cat\\W', 'dog!', 'concat! dog!'],
+        ['कमला\nकमल\n', 'कमल\\n', 'फूल\\n', 'कमला\nफूल\n'],
+      ]
+      for (const [content, search, replace, expected] of cases) {
+        const replacements = findReplacements(
+          content,
+          query({ search, regexp: true, literal: false, wholeWord: true }),
+          replace
+        )
+        expect(applyReplacements(content, replacements), search).to.equal(
+          expected
+        )
+      }
+    })
+
     it('finds nothing for an empty search', function () {
       expect(findReplacements('abc', query({ search: '' }), 'x')).to.deep.equal(
         []

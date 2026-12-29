@@ -89,55 +89,66 @@ export const WordCountsClient: FC<{ data: WordCountData }> = ({ data }) => {
         </Row>
       )}
       <Row className="mb-4">
-        <table style={{ width: 'auto' }}>
-          <thead>
-            <tr>
-              <th />
-              <th className="visually-hidden">{t('words')}</th>
-              <th className="visually-hidden">{t('characters')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th style={{ width: 100 }}>{t('total_words_lower')}:</th>
-              <td style={{ width: 100, textAlign: 'right' }}>
-                {numberFormat.format(totals.words)}
-              </td>
-              <td style={{ width: 250, textAlign: 'right' }}>
-                <b style={{ marginRight: 10 }} aria-hidden="true">
-                  {t('characters')}:
-                </b>{' '}
-                {numberFormat.format(totals.chars)}
-              </td>
-            </tr>
-            {items.map(item => (
-              <tr key={item.key}>
-                <th style={{ fontWeight: 'normal', paddingLeft: 20 }}>
-                  <Form.Check
-                    type="checkbox"
-                    id={`word-count-${item.key}`}
-                    label={`${item.label}:`}
-                    checked={included.includes(item.key)}
-                    onChange={event =>
-                      setIncluded(prevValue => {
-                        return event.target.checked
-                          ? prevValue.concat(item.key)
-                          : prevValue.filter(key => key !== item.key)
-                      })
-                    }
-                    aria-label={`Include ${item.label} in total`}
-                  />
-                </th>
-                <td style={{ textAlign: 'right' }}>
-                  {numberFormat.format(item.words)}
+        <div className="table-responsive">
+          <table className="w-100">
+            <thead>
+              <tr>
+                <th />
+                <th className="visually-hidden">{t('words')}</th>
+                <th className="visually-hidden">{t('characters')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th className="pe-2">{t('total_words_lower')}:</th>
+                <td className="px-2 text-nowrap" style={{ textAlign: 'right' }}>
+                  {numberFormat.format(totals.words)}
                 </td>
-                <td style={{ textAlign: 'right' }}>
-                  {numberFormat.format(item.chars)}
+                <td className="ps-2 text-nowrap" style={{ textAlign: 'right' }}>
+                  <b style={{ marginRight: 10 }} aria-hidden="true">
+                    {t('characters')}:
+                  </b>{' '}
+                  {numberFormat.format(totals.chars)}
                 </td>
               </tr>
-            ))}
-          </tbody>
-        </table>
+              {items.map(item => (
+                <tr key={item.key}>
+                  <th
+                    className="pe-2"
+                    style={{ fontWeight: 'normal', paddingLeft: 20 }}
+                  >
+                    <Form.Check
+                      type="checkbox"
+                      id={`word-count-${item.key}`}
+                      label={`${item.label}:`}
+                      checked={included.includes(item.key)}
+                      onChange={event =>
+                        setIncluded(prevValue => {
+                          return event.target.checked
+                            ? prevValue.concat(item.key)
+                            : prevValue.filter(key => key !== item.key)
+                        })
+                      }
+                      aria-label={`Include ${item.label} in total`}
+                    />
+                  </th>
+                  <td
+                    className="px-2 text-nowrap"
+                    style={{ textAlign: 'right' }}
+                  >
+                    {numberFormat.format(item.words)}
+                  </td>
+                  <td
+                    className="ps-2 text-nowrap"
+                    style={{ textAlign: 'right' }}
+                  >
+                    {numberFormat.format(item.chars)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </Row>
       <Row className="word-count-row py-2">
         <Col xs={12}>

@@ -3138,5 +3138,56 @@ describe('ChunkTranslator', function () {
         )
       })
     })
+
+    describe('when the ranges blob contains invalid JSON', function () {
+      it('calls back with a parse error instead of rejecting unhandled', async function () {
+        const rangesHash = 'bad_ranges_hash'
+        const chunk = {
+          chunk: {
+            startVersion: 0,
+            history: {
+              snapshot: {
+                files: {
+                  'main.tex': {
+                    hash: this.fileHash,
+                    rangesHash,
+                    stringLength: 27,
+                  },
+                },
+              },
+              changes: [],
+            },
+          },
+        }
+        this.HistoryStoreManager.getProjectBlob.callsFake(
+          (historyId, hash, cb) => {
+            const body =
+              hash === rangesHash ? '{invalid json' : this.fileContents
+            // HistoryStoreManager invokes callbacks inside fetchString().then()
+            Promise.resolve(body).then(b => cb(null, b), cb)
+          }
+        )
+        const unhandled = []
+        const onUnhandled = err => unhandled.push(err)
+        process.on('unhandledRejection', onUnhandled)
+        try {
+          this.ChunkTranslator.convertToDiffUpdates(
+            this.projectId,
+            chunk,
+            'main.tex',
+            0,
+            0,
+            this.callback
+          )
+          await new Promise(resolve => setImmediate(resolve))
+          await new Promise(resolve => setImmediate(resolve))
+        } finally {
+          process.off('unhandledRejection', onUnhandled)
+        }
+        expect(unhandled).to.deep.equal([])
+        expect(this.callback).to.have.been.calledOnce
+        expect(this.callback.firstCall.args[0]).to.be.an.instanceOf(SyntaxError)
+      })
+    })
   })
 })

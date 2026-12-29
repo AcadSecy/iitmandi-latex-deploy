@@ -1,6 +1,7 @@
 import { vi, assert, expect, describe, afterEach, beforeEach, it } from 'vitest'
 import sinon from 'sinon'
 import path from 'node:path'
+import { PassThrough } from 'node:stream'
 
 const MODULE_PATH = path.join(
   import.meta.dirname,
@@ -31,6 +32,7 @@ describe('OutputFileArchiveManager', () => {
 
     ctx.archive = {
       append: sinon.stub(),
+      destroy: sinon.stub(),
       finalize: sinon.stub().resolves(),
       on: sinon.stub(),
     }
@@ -38,10 +40,15 @@ describe('OutputFileArchiveManager', () => {
     ctx.archiver = sinon.stub().returns(ctx.archive)
 
     ctx.outputDir = '/output/dir'
+    ctx.fileStreams = new Map()
 
     ctx.fs = {
       open: sinon.stub().callsFake(file => ({
-        createReadStream: sinon.stub().returns(`handle: ${file}`),
+        createReadStream: sinon.stub().callsFake(() => {
+          const stream = new PassThrough()
+          ctx.fileStreams.set(file, stream)
+          return stream
+        }),
       })),
     }
 
@@ -97,26 +104,14 @@ describe('OutputFileArchiveManager', () => {
 
     it('adds all the output files to the archive', ctx => {
       expect(ctx.archive.append.callCount).to.equal(4)
-      sinon.assert.calledWith(
-        ctx.archive.append,
-        `handle: ${ctx.outputDir}/${projectId}-${userId}/${buildId}/file_1`,
-        sinon.match({ name: 'file_1' })
-      )
-      sinon.assert.calledWith(
-        ctx.archive.append,
-        `handle: ${ctx.outputDir}/${projectId}-${userId}/${buildId}/file_2`,
-        sinon.match({ name: 'file_2' })
-      )
-      sinon.assert.calledWith(
-        ctx.archive.append,
-        `handle: ${ctx.outputDir}/${projectId}-${userId}/${buildId}/file_3`,
-        sinon.match({ name: 'file_3' })
-      )
-      sinon.assert.calledWith(
-        ctx.archive.append,
-        `handle: ${ctx.outputDir}/${projectId}-${userId}/${buildId}/file_4`,
-        sinon.match({ name: 'file_4' })
-      )
+      for (const name of ['file_1', 'file_2', 'file_3', 'file_4']) {
+        const filePath = `${ctx.outputDir}/${projectId}-${userId}/${buildId}/${name}`
+        sinon.assert.calledWith(
+          ctx.archive.append,
+          ctx.fileStreams.get(filePath),
+          sinon.match({ name })
+        )
+      }
     })
 
     it('finalizes the archive after all files are appended', ctx => {
@@ -145,26 +140,14 @@ describe('OutputFileArchiveManager', () => {
 
     it('only includes the non-ignored files in the archive', ctx => {
       expect(ctx.archive.append.callCount).to.equal(4)
-      sinon.assert.calledWith(
-        ctx.archive.append,
-        `handle: ${ctx.outputDir}/${projectId}-${userId}/${buildId}/file_1`,
-        sinon.match({ name: 'file_1' })
-      )
-      sinon.assert.calledWith(
-        ctx.archive.append,
-        `handle: ${ctx.outputDir}/${projectId}-${userId}/${buildId}/file_2`,
-        sinon.match({ name: 'file_2' })
-      )
-      sinon.assert.calledWith(
-        ctx.archive.append,
-        `handle: ${ctx.outputDir}/${projectId}-${userId}/${buildId}/file_3`,
-        sinon.match({ name: 'file_3' })
-      )
-      sinon.assert.calledWith(
-        ctx.archive.append,
-        `handle: ${ctx.outputDir}/${projectId}-${userId}/${buildId}/file_4`,
-        sinon.match({ name: 'file_4' })
-      )
+      for (const name of ['file_1', 'file_2', 'file_3', 'file_4']) {
+        const filePath = `${ctx.outputDir}/${projectId}-${userId}/${buildId}/${name}`
+        sinon.assert.calledWith(
+          ctx.archive.append,
+          ctx.fileStreams.get(filePath),
+          sinon.match({ name })
+        )
+      }
     })
   })
 
@@ -188,26 +171,14 @@ describe('OutputFileArchiveManager', () => {
 
     it('does not include that file in the archive', ctx => {
       expect(ctx.archive.append.callCount).to.equal(4)
-      sinon.assert.calledWith(
-        ctx.archive.append,
-        `handle: ${ctx.outputDir}/${projectId}-${userId}/${buildId}/file_1`,
-        sinon.match({ name: 'file_1' })
-      )
-      sinon.assert.calledWith(
-        ctx.archive.append,
-        `handle: ${ctx.outputDir}/${projectId}-${userId}/${buildId}/file_2`,
-        sinon.match({ name: 'file_2' })
-      )
-      sinon.assert.calledWith(
-        ctx.archive.append,
-        `handle: ${ctx.outputDir}/${projectId}-${userId}/${buildId}/file_3`,
-        sinon.match({ name: 'file_3' })
-      )
-      sinon.assert.calledWith(
-        ctx.archive.append,
-        `handle: ${ctx.outputDir}/${projectId}-${userId}/${buildId}/file_4`,
-        sinon.match({ name: 'file_4' })
-      )
+      for (const name of ['file_1', 'file_2', 'file_3', 'file_4']) {
+        const filePath = `${ctx.outputDir}/${projectId}-${userId}/${buildId}/${name}`
+        sinon.assert.calledWith(
+          ctx.archive.append,
+          ctx.fileStreams.get(filePath),
+          sinon.match({ name })
+        )
+      }
     })
   })
 
@@ -233,6 +204,25 @@ describe('OutputFileArchiveManager', () => {
 
     it('does not create an archive', ctx => {
       expect(ctx.archiver.called).to.be.false
+    })
+  })
+
+  describe('when reading an appended file fails', () => {
+    it('destroys the archive instead of emitting an unhandled error', async ctx => {
+      ctx.OutputFileFinder.promises.findOutputFiles.resolves({
+        outputFiles: [{ path: 'file_1' }],
+      })
+      const archive =
+        await ctx.OutputFileArchiveManager.archiveFilesForBuild(
+          projectId,
+          userId,
+          buildId
+        )
+      const filePath = `${ctx.outputDir}/${projectId}-${userId}/${buildId}/file_1`
+      const fileStream = ctx.fileStreams.get(filePath)
+      const err = new Error('read failed')
+      expect(() => fileStream.emit('error', err)).to.not.throw()
+      sinon.assert.calledOnceWithExactly(archive.destroy, err)
     })
   })
 })

@@ -886,6 +886,36 @@ describe('LatexLinter', function () {
     ])
   })
 
+  it('should merge thousands of same-message diagnostics quickly', function () {
+    const diagnostics: Diagnostic[] = []
+    for (let i = 4999; i >= 0; i--) {
+      diagnostics.push({
+        from: i * 10,
+        to: i * 10 + 5,
+        message: 'Unclosed brace',
+        severity: 'warning',
+        source: 'linter',
+      })
+    }
+    diagnostics.push({
+      from: 5,
+      to: 8,
+      message: 'Unclosed brace',
+      severity: 'warning',
+      source: 'linter',
+    })
+    const start = performance.now()
+    const merged = mergeCompatibleOverlappingDiagnostics(diagnostics)
+    const elapsed = performance.now() - start
+
+    assert.equal(merged.length, 5000)
+    assert.equal(merged[0].from, 0)
+    assert.equal(merged[0].to, 8)
+    assert.equal(merged[1].from, 10)
+    assert.equal(merged[1].to, 15)
+    assert.isBelow(elapsed, 100)
+  })
+
   describe('text that LaTeX does not read', function () {
     const valid: Record<string, string> = {
       'a comment environment':

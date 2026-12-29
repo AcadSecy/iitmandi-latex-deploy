@@ -275,5 +275,37 @@ describe('log-text-utils', function () {
         )?.file
       ).to.equal('./x.lua')
     })
+
+    it('reuses state forward and resets when asked for an earlier line', function () {
+      const lines = [
+        '(./main.tex',
+        'Overfull \\hbox (1pt too wide)',
+        'text with ((( unmatched parens',
+        '',
+        '(./chapters/one.tex',
+        'body',
+        ')',
+        '(./helper.lua:4: oops',
+        'l.8 \\foo',
+        'remainder of this lua chunk will be ignored.',
+        '(./chapters/two.tex',
+        'target',
+      ]
+      const state = { fileStack: [], openParens: 0, lineIndex: 0 }
+      expect(getFileStackAtLine(lines, 5, state)).to.deep.equal([
+        './main.tex',
+        './chapters/one.tex',
+      ])
+      expect(getFileStackAtLine(lines, 11, state)).to.deep.equal([
+        './main.tex',
+        './chapters/two.tex',
+      ])
+      expect(getFileStackAtLine(lines, 5, state)).to.deep.equal(
+        getFileStackAtLine(lines, 5)
+      )
+      expect(getFileStackAtLine(lines, 3, state)).to.deep.equal(
+        getFileStackAtLine(lines, 3)
+      )
+    })
   })
 })

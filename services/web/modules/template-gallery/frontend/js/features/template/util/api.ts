@@ -23,16 +23,16 @@ export function updateTemplate({
     license: editedTemplate.license,
     category: editedTemplate.category,
     language: editedTemplate.language,
-    authorMD: editedTemplate.authorMD.trim(),
-    descriptionMD: editedTemplate.descriptionMD.trim(),
+    authorMD: editedTemplate.authorMD?.trim(),
+    descriptionMD: editedTemplate.descriptionMD?.trim(),
   }
 
-  const changedFields = Object.entries(updatedFields).reduce((diff, [key, value]) => {
-    if (value !== undefined && template[key as keyof Template] !== value) {
-      diff[key] = value
-    }
-    return diff
-  }, {} as Partial<Template>)
+  const changedFields: Partial<Template> = Object.fromEntries(
+    Object.entries(updatedFields).filter(
+      ([key, value]) =>
+        value !== undefined && template[key as keyof Template] !== value
+    )
+  )
 
   if (Object.keys(changedFields).length === 0) {
     return Promise.resolve(null)

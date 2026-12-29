@@ -397,7 +397,17 @@ class File {
               if (err) {
                 return callback(err)
               }
-              return callback(null, content, JSON.parse(ranges))
+              let parsedRanges
+              try {
+                parsedRanges = JSON.parse(ranges)
+              } catch (err) {
+                return callback(
+                  OError.tag(err, 'invalid ranges JSON', {
+                    rangesHash: this.snapshot.rangesHash,
+                  })
+                )
+              }
+              return callback(null, content, parsedRanges)
             }
           )
         } else {

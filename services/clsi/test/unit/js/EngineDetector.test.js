@@ -114,6 +114,12 @@ describe('EngineDetector', () => {
       // the \\fi is missing
       needsXeLatex('\\ifxetex\\usepackage{fontspec}')
     })
+
+    it('finishes quickly with many unclosed \\if tokens', () => {
+      const start = performance.now()
+      expect(detectEngine('\\if '.repeat(65536))).toBe(null)
+      expect(performance.now() - start).toBeLessThan(500)
+    })
   })
 
   it('knows more packages, classes and commands that need another engine', () => {

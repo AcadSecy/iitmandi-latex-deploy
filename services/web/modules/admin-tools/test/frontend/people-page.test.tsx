@@ -8,7 +8,10 @@ import {
   UsersPageProvider,
   useUsersPageContext,
 } from '../../frontend/js/users-page-context'
-import { UserListProvider } from '../../frontend/js/user-list/context/user-list-context'
+import {
+  UserListProvider,
+  useUserListContext,
+} from '../../frontend/js/user-list/context/user-list-context'
 import { UserCheckbox } from '../../frontend/js/user-list/components/table/user-checkbox'
 import UsersSortByDropdown from '../../frontend/js/user-list/components/dropdown/sort-by-dropdown'
 import UserListTable from '../../frontend/js/user-list/components/table/user-list-table'
@@ -276,5 +279,40 @@ describe('admin people page', function () {
     expect(screen.getByTestId('page').textContent).to.equal(
       JSON.stringify({ type: 'projects', userId: 'long@example.com' })
     )
+  })
+
+  it('finds a person by a secondary email address in client-side search', async function () {
+    window.metaAttributesCache.set('ol-prefetchedUsersBlob' as any, {
+      users: [
+        person('asha@example.com', {
+          emails: ['b25001@students.example.edu'],
+        }),
+        person('bala@example.com', { firstName: 'Bala', lastName: 'Rao' }),
+      ],
+      totalSize: 2,
+    })
+    function SearchBox() {
+      const { setSearchText } = useUserListContext()
+      return (
+        <button type="button" onClick={() => setSearchText('B25001')}>
+          search
+        </button>
+      )
+    }
+    render(
+      <UsersPageProvider>
+        <UserListProvider>
+          <SearchBox />
+          <UserListTable />
+        </UserListProvider>
+      </UsersPageProvider>
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'search' }))
+    await waitFor(() => {
+      expect(screen.getAllByText('asha@example.com').length).to.be.greaterThan(
+        0
+      )
+      expect(screen.queryByText('bala@example.com')).to.equal(null)
+    })
   })
 })

@@ -23,6 +23,7 @@ const OTHER_MODULES = [
   'Features/Project/UserSettingsHelper',
   'Features/Security/OneTimeTokenHandler',
   'Features/User/UserDeleter',
+  'Features/User/UserAuditLogHandler',
   'Features/User/UserRegistrationHandler',
   'Features/User/UserSessionsManager',
   'Features/User/UserUpdater',
@@ -50,16 +51,19 @@ describe('The list of people for admins', function () {
     }
     ctx.people = PEOPLE
     ctx.deletedPeople = []
+    ctx.getUsers = vi.fn(async () =>
+      ctx.people.map((person, i) => ({ _id: `user-${i}`, ...person }))
+    )
+    ctx.aggregate = vi.fn(async () => ctx.deletedPeople)
     mock('Features/User/UserGetter', {
       default: {
         promises: {
-          getUsers: async () =>
-            ctx.people.map((person, i) => ({ _id: `user-${i}`, ...person })),
+          getUsers: ctx.getUsers,
         },
       },
     })
     mock('models/DeletedUser', {
-      DeletedUser: { aggregate: async () => ctx.deletedPeople },
+      DeletedUser: { aggregate: ctx.aggregate },
     })
     const Controller = (await import(modulePath)).default
     ctx.list = async body => {
@@ -124,5 +128,38 @@ describe('The list of people for admins', function () {
       'bala@example.com',
       'empty@example.com',
     ])
+  })
+
+  it('finds active and deleted users by their secondary email addresses', async function (ctx) {
+    ctx.people = [
+      {
+        email: 'asha@example.com',
+        first_name: 'Asha',
+        last_name: 'Devi',
+        emails: [
+          { email: 'asha@example.com' },
+          { email: 'b25001@students.example.edu' },
+        ],
+      },
+      { email: 'bala@example.com', first_name: 'Bala', last_name: 'Rao' },
+    ]
+    ctx.deletedPeople = [
+      {
+        _id: 'deleted-1',
+        email: 'gone@example.com',
+        emails: ['gone@example.com', 'old.b25002@students.example.edu'],
+        deletedAt: new Date(),
+      },
+    ]
+    expect(await ctx.list({ filters: { search: 'B25001' } })).to.deep.equal([
+      'asha@example.com',
+    ])
+    expect(
+      await ctx.list({ filters: { search: 'old.b25002', deleted: true } })
+    ).to.deep.equal(['gone@example.com'])
+    expect(ctx.getUsers.mock.calls[0][1]['emails.email']).to.equal(1)
+    const deletedProject = ctx.aggregate.mock.calls[0][0][1].$project
+    expect(deletedProject.emails).to.equal('$user.emails.email')
+    expect(deletedProject['emails.email']).to.equal(undefined)
   })
 })

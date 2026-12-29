@@ -209,5 +209,24 @@ describe('RealTimeRedisManager', function () {
           .should.equal(true)
       })
     })
+
+    describe('when publish rejects', function () {
+      it('should handle the rejection without crashing', async function () {
+        const unhandled = []
+        const onUnhandled = err => unhandled.push(err)
+        process.on('unhandledRejection', onUnhandled)
+        try {
+          this.pubsubClient.publish.returns(
+            Promise.reject(new Error('redis down'))
+          )
+          this.RealTimeRedisManager.sendData(this.data)
+          await new Promise(resolve => setImmediate(resolve))
+          await new Promise(resolve => setImmediate(resolve))
+        } finally {
+          process.off('unhandledRejection', onUnhandled)
+        }
+        unhandled.should.deep.equal([])
+      })
+    })
   })
 })

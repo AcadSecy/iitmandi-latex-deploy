@@ -20,6 +20,15 @@ export type MatchedFile = {
 
 const toLowerCase = (string: string) => string.toLowerCase()
 
+const toSearchKey = (string: string, caseSensitive: boolean) => {
+  const normalized = string.normalize('NFKD')
+  // SearchCursor lowercases one code point at a time, so final Greek sigma
+  // becomes σ rather than ς
+  return caseSensitive
+    ? normalized
+    : normalized.toLowerCase().replaceAll('ς', 'σ')
+}
+
 export const searchSnapshot = async (
   projectSnapshot: ProjectSnapshot,
   searchQuery: SearchQuery,
@@ -34,9 +43,10 @@ export const searchSnapshot = async (
 
   const createCursor = (text: Text) => {
     if (searchQuery.regexp) {
+      // Do not pass `test` to RegExpCursor: its multiline cursor stops
+      // searching the rest of the file after the first rejected match
       return new RegExpCursor(text, searchQuery.search, {
         ignoreCase: !searchQuery.caseSensitive,
-        test: searchQuery.wholeWord ? regexpWordTest(categorizer) : undefined,
       })
     }
 
@@ -50,24 +60,25 @@ export const searchSnapshot = async (
     )
   }
 
+  const wordTest =
+    searchQuery.regexp && searchQuery.wholeWord
+      ? regexpWordTest(categorizer)
+      : undefined
+
   const docPaths = fileFilter
     ? projectSnapshot.getDocPaths().filter(fileFilter)
     : projectSnapshot.getDocPaths()
 
   const isLiteral = !searchQuery.regexp
   const literalNeedle = isLiteral
-    ? searchQuery.caseSensitive
-      ? searchQuery.search
-      : toLowerCase(searchQuery.search)
+    ? toSearchKey(searchQuery.search, searchQuery.caseSensitive)
     : ''
 
   for (const path of docPaths) {
     const content = projectSnapshot.getDocContents(path)
     if (content) {
       if (isLiteral) {
-        const haystack = searchQuery.caseSensitive
-          ? content
-          : toLowerCase(content)
+        const haystack = toSearchKey(content, searchQuery.caseSensitive)
         if (!haystack.includes(literalNeedle)) {
           continue
         }
@@ -79,6 +90,16 @@ export const searchSnapshot = async (
 
       while (!cursor.next().done) {
         const { from, to } = cursor.value
+        if (
+          wordTest &&
+          !wordTest(
+            from,
+            to,
+            (cursor.value as { match: RegExpExecArray }).match
+          )
+        ) {
+          continue
+        }
 
         const matchedFile: MatchedFile = matchedFiles.get(path) ?? {
           path,
