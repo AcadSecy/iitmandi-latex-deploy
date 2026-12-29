@@ -16,6 +16,10 @@ import {
 } from '../../../../../../frontend/js/features/source-editor/extensions/history-ot'
 import { trackDetachedComments } from '../../../../../../frontend/js/features/source-editor/extensions/track-detached-comments'
 import { historyOTType } from '../../../../../../frontend/js/features/ide-react/editor/share-js-history-ot-type'
+import {
+  restoreCommentsOnPaste,
+  restoreDetachedComments,
+} from '../../../../../../frontend/js/features/source-editor/extensions/changes/comments'
 
 const setup = (
   content: string,
@@ -505,5 +509,180 @@ describe('historyOT comments', function () {
     const mark = view.contentDOM.querySelector('.ol-cm-change-c')
     expect(mark?.textContent).to.equal(word)
     view.destroy()
+  })
+})
+
+describe('ShareLaTeX OT deferred comment restoration', function () {
+  it('does not submit a stale comment op or throw when a remote edit lands before the undo timer runs', async function () {
+    const RangeTracker = (await import('@overleaf/ranges-tracker')).default
+    const { RangeSet } = await import('@codemirror/state')
+    const { CommentRangeValue } =
+      await import('../../../../../../frontend/js/features/source-editor/extensions/changes/comments')
+
+    let snapshot = 'hello world'
+    const submitted: any[] = []
+    const ranges = new RangeTracker(
+      [],
+      [{ id: 'c1', op: { c: '', p: 0, t: 'c1' }, metadata: {} }]
+    )
+    const currentDoc: any = {
+      ranges,
+      getSnapshot: () => snapshot,
+      submitOp: (op: any) => {
+        submitted.push(op)
+        ranges.applyOp(op, {})
+      },
+    }
+
+    const state = EditorState.create({ doc: snapshot })
+    const transaction = state.update({}).state.update({}).startState.update({})
+    const storedComments = RangeSet.of([
+      new CommentRangeValue('hello', { id: 'c1' }).range(0, 5),
+    ])
+
+    let uncaughtError: unknown
+    const originalSetTimeout = window.setTimeout
+    const timers: Array<() => void> = []
+    window.setTimeout = ((fn: () => void) => {
+      timers.push(fn)
+      return timers.length
+    }) as typeof window.setTimeout
+
+    try {
+      restoreDetachedComments(currentDoc, transaction, storedComments)
+      expect(timers).to.have.lengthOf(1)
+
+      // A remote insert shifts "hello" before the deferred timer fires.
+      snapshot = 'Xhello world'
+      ranges.applyOp({ i: 'X', p: 0 }, {})
+
+      try {
+        timers[0]()
+      } catch (err) {
+        uncaughtError = err
+      }
+    } finally {
+      window.setTimeout = originalSetTimeout
+    }
+
+    expect(uncaughtError).to.equal(undefined)
+    expect(submitted).to.have.lengthOf(0)
+  })
+
+  it('validates against the live snapshot when a remote edit lands elsewhere before paste restore runs', async function () {
+    const RangeTracker = (await import('@overleaf/ranges-tracker')).default
+    const AppEventEmitter = (await import('@/utils/EventEmitter')).default
+    const emitter = new AppEventEmitter()
+    let snapshot = ' worldhelloend'
+    const submitted: any[] = []
+    const ranges = new RangeTracker(
+      [],
+      [
+        { id: 'c1', op: { c: '', p: 0, t: 'c1' }, metadata: {} },
+        { id: 'c2', op: { c: 'end', p: 11, t: 'c2' }, metadata: {} },
+      ]
+    )
+    const currentDoc: any = Object.assign(emitter, {
+      ranges,
+      getSnapshot: () => snapshot,
+      submitOp: (op: any) => {
+        submitted.push(op)
+        ranges.applyOp(op, {})
+      },
+    })
+
+    const state = EditorState.create({ doc: ' worldend' })
+    const transaction = state.update({
+      changes: { from: 6, insert: 'hello' },
+      userEvent: 'input.paste',
+    })
+
+    let uncaughtError: unknown
+    const originalSetTimeout = window.setTimeout
+    const timers: Array<() => void> = []
+    window.setTimeout = ((fn: () => void) => {
+      timers.push(fn)
+      return timers.length
+    }) as typeof window.setTimeout
+
+    try {
+      restoreCommentsOnPaste(currentDoc, transaction, [
+        {
+          text: 'hello',
+          comments: [{ offset: 0, text: 'hello', comment: { id: 'c1' } }],
+        },
+      ])
+      emitter.emit('ranges:dirty')
+      expect(timers).to.have.lengthOf(1)
+
+      // A remote insert before c2 shifts c2 in the live snapshot without moving c1.
+      snapshot = ' worldhello!end'
+      ranges.applyOp({ i: '!', p: 11 }, {})
+
+      try {
+        timers[0]()
+      } catch (err) {
+        uncaughtError = err
+      }
+    } finally {
+      window.setTimeout = originalSetTimeout
+    }
+
+    expect(uncaughtError).to.equal(undefined)
+    expect(submitted).to.deep.equal([{ c: 'hello', p: 6, t: 'c1' }])
+  })
+
+  it('does not submit an out-of-bounds empty comment op when the document shrinks before paste restore runs', async function () {
+    const RangeTracker = (await import('@overleaf/ranges-tracker')).default
+    const AppEventEmitter = (await import('@/utils/EventEmitter')).default
+    const emitter = new AppEventEmitter()
+    let snapshot = 'ijabcdefgh'
+    const submitted: any[] = []
+    const ranges = new RangeTracker(
+      [],
+      [{ id: 'c1', op: { c: '', p: 5, t: 'c1' }, metadata: {} }]
+    )
+    const currentDoc: any = Object.assign(emitter, {
+      ranges,
+      getSnapshot: () => snapshot,
+      submitOp: (op: any) => {
+        submitted.push(op)
+        ranges.applyOp(op, {})
+      },
+    })
+
+    const state = EditorState.create({ doc: 'ij' })
+    const transaction = state.update({
+      changes: { from: 2, insert: 'abcdefgh' },
+      userEvent: 'input.paste',
+    })
+
+    const originalSetTimeout = window.setTimeout
+    const timers: Array<() => void> = []
+    window.setTimeout = ((fn: () => void) => {
+      timers.push(fn)
+      return timers.length
+    }) as typeof window.setTimeout
+
+    try {
+      restoreCommentsOnPaste(currentDoc, transaction, [
+        {
+          text: 'abcdefgh',
+          comments: [{ offset: 5, text: '', comment: { id: 'c1' } }],
+        },
+      ])
+      emitter.emit('ranges:dirty')
+      expect(timers).to.have.lengthOf(1)
+
+      // A remote delete empties the document before the deferred timer fires.
+      snapshot = ''
+      ranges.applyOp({ d: 'ijabcdefgh', p: 0 }, {})
+
+      timers[0]()
+    } finally {
+      window.setTimeout = originalSetTimeout
+    }
+
+    expect(submitted).to.have.lengthOf(0)
   })
 })

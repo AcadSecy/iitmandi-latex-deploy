@@ -353,10 +353,11 @@ const extraHints: { [ruleId: string]: LogHint } = {
   hint_verb_in_argument: {
     formattedContent: () => (
       <>
-        <code>\verb</code> does not work inside another command, such as a
-        heading, a caption or a footnote. Use <code>\texttt{'{...}'}</code>{' '}
-        there, with a backslash before signs like <code>_</code> and{' '}
-        <code>%</code>.
+        <code>\verb</code> does not work inside another command (such as a
+        heading, a caption or a footnote) or in a Beamer frame without{' '}
+        <code>[fragile]</code>. Use <code>\texttt{'{...}'}</code> there, with a
+        backslash before signs like <code>_</code> and <code>%</code>, or add{' '}
+        <code>[fragile]</code> to <code>\begin{'{frame}[fragile]'}</code>.
       </>
     ),
   },
@@ -504,6 +505,32 @@ const extraHints: { [ruleId: string]: LogHint } = {
         Environments such as <code>split</code> allow only one{' '}
         <code>&amp;</code> per row. Remove the extra <code>&amp;</code>, or use{' '}
         <code>align</code> for more than one alignment point.
+      </>
+    ),
+  },
+  hint_missing_end_frame: {
+    formattedContent: () => (
+      <>
+        A Beamer frame has no matching <code>\end{'{frame}'}</code>. Put it on
+        its own line at the end of the slide; in a <code>[fragile]</code> frame
+        do not indent it or add text beside it.
+      </>
+    ),
+  },
+  hint_verbatim_runaway: {
+    formattedContent: () => (
+      <>
+        A <code>verbatim</code> block did not find{' '}
+        <code>\end{'{verbatim}'}</code>. Put it on its own line, and inside a
+        Beamer slide use <code>\begin{'{frame}[fragile]'}</code>.
+      </>
+    ),
+  },
+  hint_file_ended_while_scanning: {
+    formattedContent: () => (
+      <>
+        TeX reached the end of the file while reading an argument. Check for a
+        missing <code>{'}'}</code> or <code>\end{'{...}'}</code> earlier.
       </>
     ),
   },

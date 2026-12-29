@@ -152,6 +152,84 @@ export const readSectioningCommandOutlineItem = (
   }
 }
 
+const overlaySpecPattern = /^<[^<>]+>$/
+
+const findFrameTitle = (
+  state: EditorState,
+  env: SyntaxNode,
+  beginEnv: SyntaxNode
+) => {
+  const staleFroms = new Set<number>([beginEnv.from])
+  const text = env.getChild('Content')?.getChild('Text')
+  let firstFrametitle: {
+    titleNode: SyntaxNode
+    from: number
+    to: number
+  } | null = null
+  if (text) {
+    // \begin{frame}\n  \frametitle{Title}
+    for (let node = text.firstChild; node; node = node.nextSibling) {
+      const cmd = node.type.is('Command')
+        ? node.getChild('UnknownCommand')
+        : null
+      const ctrl = cmd?.getChild('CtrlSeq')
+      if (
+        cmd &&
+        ctrl &&
+        state.sliceDoc(ctrl.from, ctrl.to) === '\\frametitle'
+      ) {
+        staleFroms.add(cmd.from)
+        if (!firstFrametitle) {
+          const titleNode = cmd.getChild('TextArgument')?.getChild('LongArg')
+          if (titleNode) {
+            firstFrametitle = { titleNode, from: cmd.from, to: cmd.to }
+          }
+        }
+      }
+    }
+  }
+
+  const args = getEnvironmentArguments(env)
+  if (args?.length) {
+    const titleNode = args[0].getChild('LongArg')
+    return {
+      staleFroms,
+      frame: titleNode
+        ? { titleNode, from: beginEnv.from, to: beginEnv.to }
+        : null,
+    }
+  }
+
+  if (text) {
+    // \begin{frame}<2>{Title}: the overlay spec keeps {Title} out of BeginEnv
+    let child = text.firstChild
+    while (child?.type.is('Whitespace') || child?.type.is('NewLine')) {
+      child = child.nextSibling
+    }
+    if (
+      child?.type.is('Normal') &&
+      overlaySpecPattern.test(state.sliceDoc(child.from, child.to).trim())
+    ) {
+      let next = child.nextSibling
+      while (next?.type.is('Whitespace')) next = next.nextSibling
+      if (next?.type.is('OpenBracket')) {
+        while (next && !next.type.is('CloseBracket')) next = next.nextSibling
+        next = next?.nextSibling ?? null
+        while (next?.type.is('Whitespace')) next = next.nextSibling
+      }
+      const titleNode = next?.type.is('Group') ? next.getChild('Text') : null
+      if (titleNode && next) {
+        return {
+          staleFroms,
+          frame: { titleNode, from: beginEnv.from, to: next.to },
+        }
+      }
+    }
+  }
+
+  return { staleFroms, frame: firstFrametitle }
+}
+
 /**
  * Extracts FlatOutlineItem instances from the syntax tree
  */
@@ -176,32 +254,42 @@ export const enterNode = (
 
     return titleNode // false to skip iterating over this node's children, or undefined
   }
-  if (node.type.is('$Environment')) {
-    const environmentNode = node.node
-    if (getEnvironmentName(environmentNode, state) === 'frame') {
-      const beginEnv = environmentNode.getChild('BeginEnv')!
-      if (!nodeIntersectsChange(beginEnv)) {
-        // This should already be in `items`
-        return
+  if (
+    node.type.is('$Environment') &&
+    getEnvironmentName(node.node, state) === 'frame'
+  ) {
+    const beginEnv = node.node.getChild('BeginEnv')
+    if (!beginEnv) return
+    const { frame, staleFroms } = findFrameTitle(state, node.node, beginEnv)
+    let removed = false
+    for (let i = items.length - 1; i >= 0; i--) {
+      if (
+        items[i].level === NestingLevel.Frame &&
+        staleFroms.has(items[i].from)
+      ) {
+        items.splice(i, 1)
+        removed = true
       }
-      const args = getEnvironmentArguments(environmentNode)?.map(textArg =>
-        textArg.getChild('LongArg')
-      )
-      if (args?.length) {
-        const titleNode = args[0]
-        const title = titleNode
-          ? state.sliceDoc(titleNode.from, titleNode.to)
-          : ''
-        const thisNode = {
-          line: state.doc.lineAt(beginEnv.from).number,
-          toLine: state.doc.lineAt(beginEnv.to).number,
-          title,
-          from: beginEnv.from,
-          to: beginEnv.to,
-          level: NestingLevel.Frame,
-        }
-        items.push(thisNode)
+    }
+    if (!frame) return
+    const title = getEntryText(state, frame.titleNode)
+    if (!title.trim()) return
+    const item = {
+      line: state.doc.lineAt(frame.from).number,
+      toLine: state.doc.lineAt(frame.to).number,
+      title,
+      from: frame.from,
+      to: frame.to,
+      level: NestingLevel.Frame,
+    }
+    if (removed) {
+      let insertAt = items.length
+      while (insertAt > 0 && items[insertAt - 1].from > item.from) {
+        insertAt--
       }
+      items.splice(insertAt, 0, item)
+    } else {
+      items.push(item)
     }
   }
 }

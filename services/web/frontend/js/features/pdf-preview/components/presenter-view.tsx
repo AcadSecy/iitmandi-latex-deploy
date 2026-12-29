@@ -62,11 +62,16 @@ function useViewerDocument(pdfJsWrapper: PDFJSWrapper | null | undefined) {
     const updateDocument = () => {
       setPdfDocument(pdfJsWrapper.viewer.pdfDocument ?? null)
     }
+    const clearDocument = () => {
+      setPdfDocument(null)
+    }
 
     updateDocument()
     pdfJsWrapper.eventBus.on('pagesinit', updateDocument)
+    pdfJsWrapper.eventBus.on('pagesdestroy', clearDocument)
     return () => {
       pdfJsWrapper.eventBus.off('pagesinit', updateDocument)
+      pdfJsWrapper.eventBus.off('pagesdestroy', clearDocument)
     }
   }, [pdfJsWrapper])
 

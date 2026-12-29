@@ -302,9 +302,14 @@ export function resolveChunkEndpoint(uploadEndpoint?: string): string {
   return UPLOAD_CHUNK_ENDPOINT
 }
 
+const MAX_CHUNK_RETRIES = 2
+const CHUNK_RETRY_DELAYS_MS = [1000, 2000]
+const RETRYABLE_CHUNK_STATUSES = new Set([408, 502, 503, 504])
+
 /**
  * Splits `blob` into `UPLOAD_CHUNK_RAW_BYTES` slices, base64-encodes each
- * slice, and POSTs them to `/upload-chunk` in order.
+ * slice, and POSTs them to `/upload-chunk` in order. Retries transient chunk
+ * failures in place with the same `uploadId` and `index`.
  */
 export async function stageUploadChunks({
   blob,
@@ -333,21 +338,40 @@ export async function stageUploadChunks({
     const start = index * UPLOAD_CHUNK_RAW_BYTES
     const end = Math.min(start + UPLOAD_CHUNK_RAW_BYTES, blob.size)
     const encodedChunk = await encodeBlobToBase64(blob.slice(start, end))
-    const formData = new FormData()
-    formData.append('qqfile', encodedChunk, 'chunk.bin')
-
-    const response = await fetch(chunkUrl, {
-      method: 'POST',
-      body: formData,
-      headers: {
-        ...baseHeaders,
-        [UPLOAD_CHUNK_INDEX_HEADER]: String(index),
-      },
-      credentials,
-      signal,
-    })
-    if (!response.ok) {
-      return { ok: false, response }
+    for (let attempt = 0; ; attempt++) {
+      const formData = new FormData()
+      formData.append('qqfile', encodedChunk, 'chunk.bin')
+      try {
+        const response = await fetch(chunkUrl, {
+          method: 'POST',
+          body: formData,
+          headers: { ...baseHeaders, [UPLOAD_CHUNK_INDEX_HEADER]: String(index) },
+          credentials,
+          signal,
+        })
+        if (response.ok) break
+        if (
+          signal?.aborted ||
+          !RETRYABLE_CHUNK_STATUSES.has(response.status) ||
+          attempt >= MAX_CHUNK_RETRIES
+        ) {
+          return { ok: false, response }
+        }
+        response.body?.cancel?.().catch(() => {})
+      } catch (error) {
+        if (signal?.aborted || attempt >= MAX_CHUNK_RETRIES) throw error
+      }
+      await new Promise<void>((resolve, reject) => {
+        const onAbort = () => {
+          clearTimeout(timer)
+          reject(signal?.reason ?? Object.assign(new Error('Aborted'), { name: 'AbortError' }))
+        }
+        const timer = setTimeout(() => {
+          signal?.removeEventListener('abort', onAbort)
+          resolve()
+        }, CHUNK_RETRY_DELAYS_MS[attempt])
+        signal?.addEventListener('abort', onAbort, { once: true })
+      })
     }
   }
 

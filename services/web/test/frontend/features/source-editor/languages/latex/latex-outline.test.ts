@@ -564,6 +564,146 @@ describe('CodeMirror LaTeX-FileOutline', function () {
         expect(outline).to.be.empty
       })
     })
+
+    describe('with empty braces', function () {
+      it('should not show up in the file outline', function () {
+        const view = makeView(['\\begin{frame}{}', '\\end{frame}'])
+        expect(getOutline(view)).to.be.empty
+      })
+    })
+
+    describe('with \\frametitle and overlay specs', function () {
+      it('shows frames using \\frametitle and updates them on edit', function () {
+        const content = [
+          '\\begin{frame}[fragile]',
+          '  \\frametitle[Short]{Code Slide}',
+          '  \\begin{verbatim}',
+          '    \\frametitle{Fake}',
+          '  \\end{verbatim}',
+          '\\end{frame}',
+        ]
+        const view = makeView(content)
+        expect(
+          getOutline(view)?.map(({ title, line }) => ({ title, line }))
+        ).to.deep.equal([{ title: 'Code Slide', line: 2 }])
+
+        const pos = view.state.doc.toString().indexOf('Code Slide')
+        view.dispatch({
+          changes: { from: pos, to: pos + 4, insert: 'Demo' },
+        })
+        expect(
+          getOutline(view)?.map(({ title, line }) => ({ title, line }))
+        ).to.deep.equal([{ title: 'Demo Slide', line: 2 }])
+      })
+
+      it('shows frames with an overlay specification before the title', function () {
+        const content = [
+          '\\begin{frame}<2>{Second Only}',
+          '  Body',
+          '\\end{frame}',
+          '\\begin{frame}<handout:0>[fragile]{Extra}',
+          '  More',
+          '\\end{frame}',
+        ]
+        const view = makeView(content)
+        expect(
+          getOutline(view)?.map(({ title, line }) => ({ title, line }))
+        ).to.deep.equal([
+          { title: 'Second Only', line: 1 },
+          { title: 'Extra', line: 4 },
+        ])
+
+        const pos = view.state.doc.toString().indexOf('Second Only')
+        view.dispatch({
+          changes: { from: pos, to: pos + 6, insert: 'Third' },
+        })
+        expect(
+          getOutline(view)?.map(({ title, line }) => ({ title, line }))
+        ).to.deep.equal([
+          { title: 'Third Only', line: 1 },
+          { title: 'Extra', line: 4 },
+        ])
+      })
+
+      it('reads texorpdfstring inside frame titles', function () {
+        const view = makeView([
+          '\\begin{frame}{The \\texorpdfstring{$x^2$}{x squared} slide}',
+          '\\end{frame}',
+        ])
+        expect(getOutline(view)?.map(i => i.title)).to.deep.equal([
+          'The x squared slide',
+        ])
+      })
+
+      it('replaces \\frametitle when a title argument or overlay title is added, and restores it when removed', function () {
+        const view = makeView([
+          '\\begin{frame}',
+          '  \\frametitle{Old}',
+          '\\end{frame}',
+          '\\begin{frame}{Two}',
+          '\\end{frame}',
+        ])
+        expect(
+          getOutline(view)?.map(({ title, line }) => ({ title, line }))
+        ).to.deep.equal([
+          { title: 'Old', line: 2 },
+          { title: 'Two', line: 4 },
+        ])
+
+        // Adding {New} to \begin{frame} replaces \frametitle{Old} in order without a duplicate
+        view.dispatch({ changes: { from: 13, insert: '{New}' } })
+        expect(
+          getOutline(view)?.map(({ title, line }) => ({ title, line }))
+        ).to.deep.equal([
+          { title: 'New', line: 1 },
+          { title: 'Two', line: 4 },
+        ])
+
+        // Deleting {New} restores \frametitle{Old} in order
+        view.dispatch({ changes: { from: 13, to: 18, insert: '' } })
+        expect(
+          getOutline(view)?.map(({ title, line }) => ({ title, line }))
+        ).to.deep.equal([
+          { title: 'Old', line: 2 },
+          { title: 'Two', line: 4 },
+        ])
+
+        // Adding <2>{Overlay} replaces \frametitle{Old} in order without a duplicate
+        view.dispatch({ changes: { from: 13, insert: '<2>{Overlay}' } })
+        expect(
+          getOutline(view)?.map(({ title, line }) => ({ title, line }))
+        ).to.deep.equal([
+          { title: 'Overlay', line: 1 },
+          { title: 'Two', line: 4 },
+        ])
+
+        // Replacing with whitespace-only {   } clears the stale \frametitle{Old} entry
+        view.dispatch({ changes: { from: 13, to: 25, insert: '{   }' } })
+        expect(
+          getOutline(view)?.map(({ title, line }) => ({ title, line }))
+        ).to.deep.equal([{ title: 'Two', line: 4 }])
+      })
+
+      it('replaces a later \\frametitle when an earlier \\frametitle is inserted', function () {
+        const view = makeView([
+          '\\begin{frame}',
+          '  \\frametitle{Second}',
+          '\\end{frame}',
+        ])
+        const pos = view.state.doc.toString().indexOf('  \\frametitle')
+        view.dispatch({
+          changes: { from: pos, insert: '  \\frametitle{First}\n' },
+        })
+        expect(
+          getOutline(view)?.map(({ title, line }) => ({ title, line }))
+        ).to.deep.equal([{ title: 'First', line: 2 }])
+
+        view.dispatch({ changes: { from: pos, to: pos + 21, insert: '' } })
+        expect(
+          getOutline(view)?.map(({ title, line }) => ({ title, line }))
+        ).to.deep.equal([{ title: 'Second', line: 2 }])
+      })
+    })
   })
 
   describe('for Devanagari, Urdu and mixed headings', function () {

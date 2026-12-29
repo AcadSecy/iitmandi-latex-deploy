@@ -6,8 +6,14 @@ import {
   nextSlideNumber,
   openPresenterWindow,
   presenterActionForKey,
+  renderSlideImage,
   requestPresenterView,
 } from '@/features/pdf-preview/util/presenter-view'
+import {
+  MAX_PAGE_IMAGE_PIXELS,
+  MAX_PAGE_IMAGE_SIDE,
+} from '@/features/pdf-preview/util/pdf-page-image'
+import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api'
 
 type Modifiers = {
   shiftKey?: boolean
@@ -148,6 +154,92 @@ describe('presenter view helpers', function () {
       requestPresenterView()
       window.removeEventListener(OPEN_PRESENTER_VIEW_EVENT, listener)
       expect(listener).to.have.been.calledOnce
+    })
+  })
+
+  describe('renderSlideImage', function () {
+    afterEach(function () {
+      sinon.restore()
+    })
+
+    function stubCanvas() {
+      const created: HTMLCanvasElement[] = []
+      const origCreateElement = document.createElement.bind(document)
+      sinon.stub(document, 'createElement').callsFake((tag: string) => {
+        const el = origCreateElement(tag)
+        if (tag === 'canvas') {
+          const canvas = el as HTMLCanvasElement
+          sinon
+            .stub(canvas, 'getContext')
+            .returns({} as unknown as CanvasRenderingContext2D)
+          sinon.stub(canvas, 'toDataURL').returns('data:image/png;base64,fake')
+          created.push(canvas)
+        }
+        return el
+      })
+      return created
+    }
+
+    it('cleans up the page and clamps tall canvases', async function () {
+      const created = stubCanvas()
+      const page = {
+        getViewport: ({ scale }: { scale: number }) => ({
+          width: 100 * scale,
+          height: 2000 * scale,
+        }),
+        render: () => ({ promise: Promise.resolve() }),
+        cleanup: sinon.stub(),
+      }
+      const pdfDocument = {
+        getPage: sinon.stub().resolves(page),
+      } as unknown as PDFDocumentProxy
+
+      const url = await renderSlideImage(pdfDocument, 1)
+
+      expect(url).to.equal('data:image/png;base64,fake')
+      expect(page.cleanup).to.have.been.calledOnce
+      expect(created[0].width).to.equal(0)
+      expect(created[0].height).to.equal(0)
+
+      // Check the dimensions assigned before the canvas was cleared
+      const viewports: { width: number; height: number }[] = []
+      ;(page as any).render = ({ viewport }: any) => {
+        viewports.push(viewport)
+        return { promise: Promise.resolve() }
+      }
+      await renderSlideImage(pdfDocument, 1)
+      expect(Math.max(viewports[0].width, viewports[0].height)).to.be.at.most(
+        MAX_PAGE_IMAGE_SIDE
+      )
+      expect(viewports[0].width * viewports[0].height).to.be.at.most(
+        MAX_PAGE_IMAGE_PIXELS
+      )
+      expect(page.cleanup).to.have.been.calledTwice
+    })
+
+    it('cleans up the page even when rendering rejects', async function () {
+      stubCanvas()
+      const page = {
+        getViewport: ({ scale }: { scale: number }) => ({
+          width: 800 * scale,
+          height: 600 * scale,
+        }),
+        render: () => ({ promise: Promise.reject(new Error('render failed')) }),
+        cleanup: sinon.stub(),
+      }
+      const pdfDocument = {
+        getPage: sinon.stub().resolves(page),
+      } as unknown as PDFDocumentProxy
+
+      let caught: unknown
+      try {
+        await renderSlideImage(pdfDocument, 1)
+      } catch (err) {
+        caught = err
+      }
+
+      expect(caught).to.be.instanceOf(Error)
+      expect(page.cleanup).to.have.been.calledOnce
     })
   })
 })

@@ -355,7 +355,13 @@ export default function FileTreeUploadDoc() {
   }, [uppy, droppedFiles, setDroppedFiles, projectId])
 
   const handleUpload = useCallback(() => {
-    uppy.upload().catch(() => {
+    const hasFailedFiles = uppy.getFiles().some(file => file.error)
+    if (hasFailedFiles) {
+      setError(undefined)
+      setIsUploading(true)
+    }
+    const upload = hasFailedFiles ? uppy.retryAll() : uppy.upload()
+    upload.catch(() => {
       // Errors are reported by Uppy Core and the upload-error handler.
     })
   }, [uppy])
@@ -453,7 +459,7 @@ export default function FileTreeUploadDoc() {
           <div className="d-flex justify-content-end mt-2">
             <OLButton
               disabled={
-                Boolean(error) ||
+                error === 'duplicate-upload-destinations' ||
                 duplicateUploadDestinations.length > 0 ||
                 uppy.getFiles().length === 0 ||
                 isUploading

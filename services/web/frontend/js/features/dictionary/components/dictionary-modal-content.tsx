@@ -36,6 +36,7 @@ export default function DictionaryModalContent({
     (word: string) => {
       runAsync(postJSON('/spelling/unlearn', { body: { word } }))
         .then(() => {
+          initialLearnedWords.global.delete(word)
           setLearnedWords(prevLearnedWords => {
             const learnedWords = new Set(prevLearnedWords)
             learnedWords.delete(word)

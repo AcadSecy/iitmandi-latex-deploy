@@ -1,6 +1,6 @@
 # PDF to Word
 
-**Status, 25 December 2026:** tried in the running portal, all checks below passed, and switched on at the Institute. The setting in `deploy/server/server.env` is off by default; `PDF_TO_WORD_ENABLED=true` turns it on, by itself or together with PDF to LaTeX.
+**Status, 25 December 2026:** tried in the running portal, all checks below passed, and switched on at the Institute. The setting is off unless set, and `deploy/server/server.env` sets `PDF_TO_WORD_ENABLED=true`, which turns it on by itself or together with PDF to LaTeX.
 
 **New project › PDF to Word** takes a PDF, a scan or a photo of a printed page and gives a Word file to download. The dialog then lists the places to compare with the original. No project is made.
 

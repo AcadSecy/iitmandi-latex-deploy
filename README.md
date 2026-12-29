@@ -76,9 +76,9 @@ The image is configured with environment variables, using the upstream names (`O
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `OVERLEAF_APP_NAME` | `IIT Mandi LaTeX` | Name in the UI, page titles and emails |
-| `OVERLEAF_SOURCE_CODE_URL` | `https://github.com/TayalAditya/iitmandi-latex` | Footer "Source code" link (see [License](#license)) |
+| `OVERLEAF_SOURCE_CODE_URL` | `/source` | Footer "Source code" link (see [License](#license)) |
 | `OVERLEAF_NAV_TITLE` | unset | Show this text in the navbar instead of the logo |
-| `ENABLE_WORD_IMPORT` | unset (off) | `true` adds "Import Word document" to the New project menu: a `.docx` file becomes an editable LaTeX project, after a review of what was kept, changed and left out. Needs sandboxed compiles. What it handles, its limits and its isolation are in [`services/clsi/word-import/README.md`](services/clsi/word-import/README.md) |
+| `ENABLE_WORD_IMPORT` | unset (off) | `true` adds "Word document" to the New project menu ("Import Word document" on a first visit): a `.docx` file becomes an editable LaTeX project, after a review of what was kept, changed and left out. Needs sandboxed compiles. What it handles, its limits and its isolation are in [`services/clsi/word-import/README.md`](services/clsi/word-import/README.md) |
 | `CONVERSION_PILOT_ENABLED` | unset (off) | `true` adds "PDF to LaTeX (pilot)" to the New project menu: a PDF, a scan or a photo of a printed page becomes an editable draft, reviewed beside the original before a project is made. Each file is read in a locked-down container made from `CONVERSION_PILOT_IMAGE`, the app's own image, so it needs sandboxed compiles. Its limits (`CONVERSION_PILOT_MAX_MB`, `CONVERSION_PILOT_MAX_PAGES` and others) are in [`doc/testing/conversion-pilot-143-144.md`](doc/testing/conversion-pilot-143-144.md) |
 
 `OVERLEAF_SITE_URL`, `OVERLEAF_ADMIN_EMAIL`, the email (SMTP) settings and the rest are described in [`server-ce/config/settings.js`](server-ce/config/settings.js).
@@ -105,7 +105,7 @@ Internal identifiers (package names such as `@overleaf/settings`, `OVERLEAF_*` v
 
 This platform is based on [Overleaf Community Edition](https://github.com/overleaf/overleaf), copyright (c) Overleaf, 2014-2025, and is released under the GNU Affero General Public License v3.0. See [`LICENSE`](LICENSE). Changes for IIT Mandi are copyright (c) 2026 their contributors and are released under the same license.
 
-The AGPL requires that everyone who uses a modified version over a network can get its source code. The footer links to `OVERLEAF_SOURCE_CODE_URL` for this. This repository is private, so before go-live point that variable at a copy of the source that all users can reach.
+The AGPL requires that everyone who uses a modified version over a network can get its source code. The footer links to `OVERLEAF_SOURCE_CODE_URL` for this. By default it is `/source`, which serves the archive of the running commit to signed-in users.
 
 "Overleaf" is a trademark of its owner. This platform does not use the name or logo in its interface.
 

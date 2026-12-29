@@ -395,9 +395,8 @@ async function writePdfStream(dir, hash, buffer) {
   } catch (err) {
     try {
       await fs.promises.unlink(atomicWriteFilename)
-    } catch (_) {
-      throw err
-    }
+    } catch (_) {}
+    throw err
   }
 }
 

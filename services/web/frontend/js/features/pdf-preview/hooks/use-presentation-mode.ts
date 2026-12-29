@@ -17,6 +17,7 @@ export default function usePresentationMode(
   setScale: (scale: string) => void
 ): () => void {
   const storedState = useRef<StoredPDFState>({})
+  const isPresentingRef = useRef(false)
   const { sendEvent } = useEditorAnalytics()
 
   const [presentationMode, setPresentationMode] = useState(false)
@@ -126,6 +127,7 @@ export default function usePresentationMode(
 
   const handleEnterFullscreen = useCallback(() => {
     if (pdfJsWrapper) {
+      isPresentingRef.current = true
       storedState.current.scrollMode = pdfJsWrapper.viewer.scrollMode
       storedState.current.spreadMode = pdfJsWrapper.viewer.spreadMode
       storedState.current.currentScaleValue = scale
@@ -134,19 +136,26 @@ export default function usePresentationMode(
       pdfJsWrapper.viewer.scrollMode = 3 // page
       pdfJsWrapper.viewer.spreadMode = 0 // none
 
-      pdfJsWrapper.fetchAllData()
+      pdfJsWrapper.fetchAllData().catch(debugConsole.error)
 
       setPresentationMode(true)
     }
   }, [pdfJsWrapper, setScale, scale])
 
   const handleExitFullscreen = useCallback(() => {
-    if (pdfJsWrapper) {
-      pdfJsWrapper.viewer.scrollMode = storedState.current.scrollMode!
-      pdfJsWrapper.viewer.spreadMode = storedState.current.spreadMode!
+    if (pdfJsWrapper && isPresentingRef.current) {
+      isPresentingRef.current = false
+      const { scrollMode, spreadMode, currentScaleValue } = storedState.current
+      storedState.current = {}
 
-      if (storedState.current.currentScaleValue !== undefined) {
-        setScale(storedState.current.currentScaleValue)
+      if (scrollMode !== undefined) {
+        pdfJsWrapper.viewer.scrollMode = scrollMode
+      }
+      if (spreadMode !== undefined) {
+        pdfJsWrapper.viewer.spreadMode = spreadMode
+      }
+      if (currentScaleValue !== undefined) {
+        setScale(currentScaleValue)
       }
 
       setPresentationMode(false)

@@ -178,6 +178,8 @@ export function encodeBase64Utf8(text: string): string {
 const SESSION_MESSAGE =
   'Your session may have ended. Load the page again and sign in. If this keeps happening, check that your browser allows cookies for this site.'
 
+const RETRY_DELAY_MS = process.env.NODE_ENV === 'test' ? 0 : 1000
+
 type FetchPath = string
 // Custom config types are merged with `fetch`s RequestInit type
 type FetchConfig = {
@@ -260,6 +262,7 @@ export class FetchError extends OError {
       401: SESSION_MESSAGE,
       403: SESSION_MESSAGE,
       429: 'Too many attempts. Please wait for a while and try again.',
+      502: 'The server is temporarily unavailable. Please try again shortly.',
       503: 'The server is temporarily unavailable. Please try again shortly.',
       504: 'The server took too long to respond. Please try again.',
       507: 'There is not enough space on the server to save this request. Please try again later or tell an administrator.',
@@ -269,6 +272,23 @@ export class FetchError extends OError {
       ? statusCodes[statusCode]
       : 'Something went wrong. Please try again.'
   }
+}
+
+// Reading is asked once more after a short break in the network. Everything else
+// may have been done already, so it is not. A 503 asks to come back later.
+async function fetchWithRetry(path: FetchPath, options: RequestInit) {
+  try {
+    const response = await fetch(path, options)
+    if (response.status !== 502) {
+      return response
+    }
+  } catch (error) {
+    if (options.signal?.aborted) {
+      throw error
+    }
+  }
+  await new Promise(resolve => setTimeout(resolve, RETRY_DELAY_MS))
+  return fetch(path, options)
 }
 
 function fetchJSON<T>(
@@ -314,7 +334,8 @@ function fetchJSON<T>(
   // `resolve` will be called when the request succeeds, `reject` will be called when the request fails,
   // but nothing will be called if the request is cancelled via an AbortController.
   return new Promise<T>((resolve, reject) => {
-    fetch(path, options).then(
+    const request = method === 'GET' ? fetchWithRetry : fetch
+    request(path, options).then(
       response => {
         return parseResponseBody(response).then(
           data => {

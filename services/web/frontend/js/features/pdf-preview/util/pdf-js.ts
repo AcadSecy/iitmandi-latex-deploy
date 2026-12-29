@@ -4,10 +4,15 @@ import type { DocumentInitParameters } from 'pdfjs-dist/types/src/display/api'
 
 export { PDFJS }
 
-PDFJS.GlobalWorkerOptions.workerPort = new Worker(
+const workerPort = new Worker(
   /* webpackChunkName: "pdf-worker" */
   new URL('pdfjs-dist/build/pdf.worker.mjs', import.meta.url) // NOTE: .mjs extension
 )
+PDFJS.GlobalWorkerOptions.workerPort = workerPort
+
+// PDF.js ends a worker that it chose itself when the document is destroyed, even
+// if other documents still use it. It leaves a worker alone that is passed in.
+const worker = PDFJS.PDFWorker.fromPort({ port: workerPort })
 
 export const imageResourcesPath = '/images/pdfjs-dist/'
 const cMapUrl = '/js/pdfjs-dist/cmaps/'
@@ -25,6 +30,7 @@ export const loadPdfDocumentFromUrl = (
 ) =>
   PDFJS.getDocument({
     url,
+    worker,
     cMapUrl,
     wasmUrl,
     iccUrl,

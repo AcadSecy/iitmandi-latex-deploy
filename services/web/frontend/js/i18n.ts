@@ -2,6 +2,7 @@ import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import getMeta from '@/utils/meta'
 import { resources } from '@/i18n-resources/writefull'
+import { retryImport } from '@/utils/retry-import'
 
 const LANG = getMeta('ol-i18n').currentLangCode
 
@@ -54,8 +55,8 @@ i18n.use(initReactI18next).init({
 // The webpackChunkName here will name this chunk (and thus the requested
 // script) according to the file name. See https://webpack.js.org/api/module-methods/#magic-comments
 // for details
-const localesPromise = import(
-  /* webpackChunkName: "[request]" */ `../../locales/${LANG}.json`
+const localesPromise = retryImport(
+  () => import(/* webpackChunkName: "[request]" */ `../../locales/${LANG}.json`)
 ).then(lang => {
   i18n.addResourceBundle(LANG, 'translation', lang)
   i18n.addResourceBundle(

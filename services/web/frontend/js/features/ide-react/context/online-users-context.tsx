@@ -75,6 +75,13 @@ export const OnlineUsersProvider: FC<React.PropsWithChildren> = ({
   const { fileTreeData } = useFileTreeData()
 
   const [onlineUsers, setOnlineUsers] = useState<Record<string, OnlineUser>>({})
+  const onlineUsersRef = useRef<OnlineUsersContextValue['onlineUsers']>({})
+  const nextJoinRequestIdRef = useRef(0)
+  const joinRequestRef = useRef<{
+    id: number
+    updated: OnlineUsersContextValue['onlineUsers']
+    disconnected: Set<string>
+  } | null>(null)
   const [onlineUserCursorHighlights, setOnlineUserCursorHighlights] = useState<
     Record<string, CursorHighlight[]>
   >({})
@@ -145,6 +152,7 @@ export const OnlineUsersProvider: FC<React.PropsWithChildren> = ({
 
   const setAllValues = useCallback(
     (newOnlineUsers: OnlineUsersContextValue['onlineUsers']) => {
+      onlineUsersRef.current = newOnlineUsers
       const values = calculateValues(newOnlineUsers)
       setOnlineUsers(values.onlineUsers)
       setOnlineUsersArray(values.onlineUsersArray)
@@ -163,9 +171,19 @@ export const OnlineUsersProvider: FC<React.PropsWithChildren> = ({
 
   useEffect(() => {
     const handleProjectJoined = () => {
+      const req = {
+        id: ++nextJoinRequestIdRef.current,
+        updated: {} as OnlineUsersContextValue['onlineUsers'],
+        disconnected: new Set<string>(),
+      }
+      joinRequestRef.current = req
       socket.emit(
         'clientTracking.getConnectedUsers',
         (error: Error, connectedUsers: ConnectedUser[]) => {
+          if (joinRequestRef.current?.id !== req.id) {
+            return
+          }
+          joinRequestRef.current = null
           if (error) {
             // TODO: handle this error or ignore it?
             debugConsole.error(error)
@@ -173,8 +191,11 @@ export const OnlineUsersProvider: FC<React.PropsWithChildren> = ({
           }
           const newOnlineUsers: OnlineUsersContextValue['onlineUsers'] = {}
           for (const user of connectedUsers) {
-            if (user.client_id === socket.publicId) {
-              // Don't store myself
+            if (
+              user.client_id === socket.publicId ||
+              req.disconnected.has(user.client_id)
+            ) {
+              // Don't store myself or clients that already left while loading
               continue
             }
             // Store data in the same format returned by clientTracking.clientUpdated
@@ -188,6 +209,7 @@ export const OnlineUsersProvider: FC<React.PropsWithChildren> = ({
               column: user.cursorData?.column,
             }
           }
+          Object.assign(newOnlineUsers, req.updated)
           setAllValues(newOnlineUsers)
         }
       )
@@ -257,19 +279,27 @@ export const OnlineUsersProvider: FC<React.PropsWithChildren> = ({
     (client: OnlineUser) => {
       // Check it's not me!
       if (client.id !== socket.publicId) {
-        setAllValues({ ...onlineUsers, [client.id]: client })
+        if (joinRequestRef.current) {
+          joinRequestRef.current.disconnected.delete(client.id)
+          joinRequestRef.current.updated[client.id] = client
+        }
+        setAllValues({ ...onlineUsersRef.current, [client.id]: client })
       }
     },
-    [onlineUsers, setAllValues, socket.publicId]
+    [setAllValues, socket.publicId]
   )
 
   useSocketListener(socket, 'clientTracking.clientUpdated', handleClientUpdated)
 
   const handleClientDisconnected = useCallback(
     (clientId: string) => {
-      setAllValues(omit(onlineUsers, clientId))
+      if (joinRequestRef.current) {
+        delete joinRequestRef.current.updated[clientId]
+        joinRequestRef.current.disconnected.add(clientId)
+      }
+      setAllValues(omit(onlineUsersRef.current, clientId))
     },
-    [onlineUsers, setAllValues]
+    [setAllValues]
   )
 
   useSocketListener(

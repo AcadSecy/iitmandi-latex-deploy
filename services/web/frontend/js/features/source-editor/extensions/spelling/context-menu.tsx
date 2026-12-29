@@ -18,6 +18,7 @@ import { SplitTestProvider } from '@/shared/context/split-test-context'
 import { addLearnedWord } from '@/features/source-editor/extensions/spelling/learned-words'
 import { postJSON } from '@/infrastructure/fetch-json'
 import { closeAllContextMenusEffect } from '../../utils/close-all-context-menus-effect'
+import { showSettingNotSavedToast } from '@/features/ide-settings/components/setting-toasts'
 
 /*
  * The time until which a click event will be ignored, so it doesn't immediately close the spelling menu.
@@ -228,6 +229,8 @@ const createSpellingSuggestionList = (word: Word) => (view: EditorView) => {
             })
             .catch(error => {
               debugConsole.error(error)
+              view.dispatch({ effects: hideSpellingMenu.of(null) })
+              showSettingNotSavedToast()
             })
         }}
         handleCorrectWord={(text: string) => {

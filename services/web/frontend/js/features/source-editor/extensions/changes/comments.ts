@@ -8,6 +8,7 @@ import {
 import { AnyOperation, CommentOperation } from '../../../../../../types/change'
 import { ThreadId } from '../../../../../../types/review-panel/review-panel'
 import { DocumentContainer } from '@/features/ide-react/editor/document-container'
+import { isCommentOperation } from '@/utils/operations'
 
 export type StoredComment = {
   text: string
@@ -143,17 +144,33 @@ export const findDetachedCommentsInChanges = (
  * Submit operations to the ShareJS doc
  * (used when restoring comments on paste)
  */
-const submitOps = (
-  currentDoc: DocumentContainer,
-  ops: AnyOperation[],
-  transaction: Transaction
-) => {
-  for (const op of ops) {
+const submitOps = (currentDoc: DocumentContainer, ops: AnyOperation[]) => {
+  const snapshot = currentDoc.getSnapshot()
+  if (snapshot == null || !currentDoc.ranges) {
+    return
+  }
+  const validOps = ops.filter(op => {
+    if (!isCommentOperation(op)) {
+      return true
+    }
+    const comment = currentDoc.ranges!.comments.find(item => item.id === op.t)
+    return (
+      comment != null &&
+      comment.op.c === '' &&
+      op.p >= 0 &&
+      op.p + op.c.length <= snapshot.length &&
+      snapshot.slice(op.p, op.p + op.c.length) === op.c
+    )
+  })
+  if (!validOps.length) {
+    return
+  }
+  for (const op of validOps) {
     currentDoc.submitOp(op)
   }
 
   // Check that comments still match text. Will throw error if not.
-  currentDoc.ranges!.validate(transaction.state.doc.toString())
+  currentDoc.ranges.validate(snapshot)
 }
 
 /**
@@ -162,8 +179,7 @@ const submitOps = (
 const submitOpsAfterEvent = (
   currentDoc: DocumentContainer,
   eventName: string,
-  ops: AnyOperation[],
-  transaction: Transaction
+  ops: AnyOperation[]
 ) => {
   // We have to wait until the change has been processed by the range
   // tracker, since if we move the ops into place beforehand, they will be
@@ -173,7 +189,7 @@ const submitOpsAfterEvent = (
   // TODO: could put this in an update listener instead, if the ShareJS doc has been updated by then?
   currentDoc.on(eventName, () => {
     currentDoc.off(eventName)
-    window.setTimeout(() => submitOps(currentDoc, ops, transaction))
+    window.setTimeout(() => submitOps(currentDoc, ops))
   })
 }
 
@@ -192,7 +208,7 @@ export const restoreCommentsOnPaste = (
   const ops = findCommentsInPaste(storedComments, transaction)
 
   if (ops.length) {
-    submitOpsAfterEvent(currentDoc, 'ranges:dirty.paste-cm6', ops, transaction)
+    submitOpsAfterEvent(currentDoc, 'ranges:dirty.paste-cm6', ops)
   }
 }
 
@@ -235,7 +251,7 @@ export const restoreDetachedComments = (
   // FIXME: timing issue with rapid undos
   if (ops.length) {
     window.setTimeout(() => {
-      submitOps(currentDoc, ops, transaction)
+      submitOps(currentDoc, ops)
     }, 0)
   }
 
