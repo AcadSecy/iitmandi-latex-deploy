@@ -186,7 +186,7 @@ export const makeMultipleArgumentCompletionSource = (
       context,
       existingKeys: splitExistingKeys(existing),
       from: token.from + 1 + existing.length,
-      validFor: /[^}\s]*/,
+      validFor: /^[^},\s]*$/,
     })
   }
   return ifIn(ifInSpec, completionSource)

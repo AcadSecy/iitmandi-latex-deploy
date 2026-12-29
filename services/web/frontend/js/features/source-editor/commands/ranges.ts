@@ -278,6 +278,10 @@ function moveRange(range: SelectionRange, newFrom: number, newTo: number) {
     : EditorSelection.range(newTo, newFrom)
 }
 
+function hasCloseBrace(node: SyntaxNode | null | undefined) {
+  return Boolean(node?.lastChild?.getChild('CloseBrace'))
+}
+
 function validateReplacement(expected: string, actual: string) {
   if (expected !== actual) {
     throw new Error('Replacement in toggleRange failed validation.')
@@ -515,6 +519,15 @@ export function toggleRanges(command: FormattingCommand) {
             ancestorAtEndOfRange && ancestorAtEndOfRange.type.is(nodeType)
 
           if (
+            (ancestorAtStartIsWrappingCommand &&
+              !hasCloseBrace(ancestorAtStartOfRange)) ||
+            (ancestorAtEndIsWrappingCommand &&
+              !hasCloseBrace(ancestorAtEndOfRange))
+          ) {
+            return { range }
+          }
+
+          if (
             ancestorAtStartIsWrappingCommand &&
             ancestorAtEndIsWrappingCommand &&
             ancestorAtStartOfRange?.parent?.parent?.parent &&
@@ -694,6 +707,9 @@ export function toggleRanges(command: FormattingCommand) {
         const argumentNode = ancestor.lastChild?.getChild('LongArg')
         if (!argumentNode) {
           throw new Error("Can't find argument node")
+        }
+        if (!hasCloseBrace(ancestor)) {
+          return { range }
         }
 
         // We should trim from the beginning. Case 4

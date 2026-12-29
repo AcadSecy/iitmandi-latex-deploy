@@ -4,6 +4,8 @@ import path from 'path'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import {
+  hasNextSnippetField,
+  nextSnippetField,
   autocompletion,
   closeBrackets,
   completionStatus,
@@ -21,6 +23,7 @@ import { metadataState } from '../../../../../frontend/js/features/source-editor
 import {
   insertCite,
   insertRef,
+  insertTable,
 } from '../../../../../frontend/js/features/source-editor/extensions/toolbar/commands'
 
 const allSources = [
@@ -128,5 +131,29 @@ describe('toolbar insertRef and insertCite commands', function () {
     expect(
       currentCompletions(v.state).map(item => item.label)
     ).to.include.members(['smith2020', 'jones2021'])
+  })
+
+  it('inserts one tab stop per cell in insertTable', function () {
+    const v = createLatexView('', 0)
+    insertTable(v, 3, 3)
+    const stops = [v.state.selection.main.from]
+    while (hasNextSnippetField(v.state) && stops.length < 20) {
+      nextSnippetField(v)
+      stops.push(v.state.selection.main.from)
+    }
+    expect(stops).to.have.length(9)
+    expect(new Set(stops).size).to.equal(9)
+
+    const v1 = createLatexView('', 0)
+    insertTable(v1, 1, 1)
+    expect(v1.state.doc.toString()).to.contain(
+      '\\begin{tabular}{c}\n    \\\\\n'
+    )
+    const cellPos = v1.state.selection.main.from
+    expect(v1.state.doc.sliceString(cellPos - 4, cellPos + 2)).to.equal(
+      '    \\\\'
+    )
+    expect(hasNextSnippetField(v1.state)).to.equal(false)
+    v1.destroy()
   })
 })

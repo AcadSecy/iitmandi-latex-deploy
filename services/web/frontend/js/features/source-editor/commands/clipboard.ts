@@ -14,11 +14,9 @@ const getEntireLineText = (view: EditorView, pos: number): string => {
 }
 
 const pastePlainText = (view: EditorView, text: string): void => {
+  const insert = view.state.toText(text)
   // Detect line-wise paste: single line of text with trailing linebreak
-  const textWithoutTrailingBreak = text.slice(0, -view.state.lineBreak.length)
-  const isLineWise =
-    text.endsWith(view.state.lineBreak) &&
-    !textWithoutTrailingBreak.includes(view.state.lineBreak)
+  const isLineWise = insert.lines === 2 && insert.line(2).length === 0
 
   // Use changeByRange to apply paste to each selection/range
   const changes = view.state.changeByRange(range => {
@@ -29,14 +27,14 @@ const pastePlainText = (view: EditorView, text: string): void => {
     if (shouldInsertAtLineStart) {
       const line = view.state.doc.lineAt(from)
       return {
-        changes: { from: line.from, to: line.from, insert: text },
-        range: EditorSelection.cursor(line.from + text.length),
+        changes: { from: line.from, to: line.from, insert },
+        range: EditorSelection.cursor(line.from + insert.length),
       }
     }
 
     return {
-      changes: { from, to, insert: text },
-      range: EditorSelection.cursor(from + text.length),
+      changes: { from, to, insert },
+      range: EditorSelection.cursor(from + insert.length),
     }
   })
 
