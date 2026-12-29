@@ -28,7 +28,13 @@ const mockDoc = () => {
 }
 
 describe('CodeMirror scroll position extension', function () {
+  let originalGetClientRects: Range['getClientRects'] | undefined
+
   beforeEach(function () {
+    originalGetClientRects = window.Range.prototype.getClientRects
+    if (!originalGetClientRects) {
+      window.Range.prototype.getClientRects = () => [] as any as DOMRectList
+    }
     sinon.stub(HTMLElement.prototype, 'scrollHeight').returns(800)
     sinon.stub(HTMLElement.prototype, 'scrollWidth').returns(500)
     sinon.stub(HTMLElement.prototype, 'clientHeight').returns(200)
@@ -40,6 +46,11 @@ describe('CodeMirror scroll position extension', function () {
   })
 
   afterEach(function () {
+    if (originalGetClientRects) {
+      window.Range.prototype.getClientRects = originalGetClientRects
+    } else {
+      delete (window.Range.prototype as Partial<Range>).getClientRects
+    }
     sinon.restore()
   })
 

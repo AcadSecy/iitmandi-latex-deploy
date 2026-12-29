@@ -14,6 +14,10 @@ describe('<SurveyWidgetDsNav />', function () {
     localStorage.clear()
   })
 
+  afterEach(function () {
+    window.metaAttributesCache.delete('ol-survey')
+  })
+
   describe('survey widget is visible', function () {
     beforeEach(function () {
       window.metaAttributesCache.set('ol-survey', {

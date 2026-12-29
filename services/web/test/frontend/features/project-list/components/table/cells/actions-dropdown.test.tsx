@@ -12,6 +12,7 @@ import {
   renderWithProjectListContext,
   resetProjectListContextFetch,
 } from '../../../helpers/render-with-context'
+import { resetMeta } from '../../../../../helpers/reset-meta'
 
 describe('<ActionsDropdown />', function () {
   let originalExposedSettings: Record<string, unknown>
@@ -22,12 +23,8 @@ describe('<ActionsDropdown />', function () {
   })
 
   afterEach(function () {
-    window.metaAttributesCache.set(
-      'ol-ExposedSettings',
-      originalExposedSettings
-    )
     resetProjectListContextFetch()
-    window.metaAttributesCache.clear()
+    resetMeta()
   })
 
   describe('Delete button for trashed project (mobile view)', function () {

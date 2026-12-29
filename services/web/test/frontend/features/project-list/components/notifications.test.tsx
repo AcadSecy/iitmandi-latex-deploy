@@ -900,6 +900,9 @@ describe('<UserNotifications />', function () {
     })
 
     afterEach(function () {
+      window.metaAttributesCache.delete('ol-allInReconfirmNotificationPeriods')
+      window.metaAttributesCache.delete('ol-userEmails')
+      window.metaAttributesCache.delete('ol-reconfirmedViaSAML')
       this.locationWrapperSandbox.restore()
       fetchMock.removeRoutes().clearHistory()
     })
