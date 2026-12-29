@@ -1852,6 +1852,7 @@
   "notification": "",
   "notification_personal_and_group_subscriptions": "",
   "notification_project_invite_accepted_message": "",
+  "notification_project_invite_expired_message": "",
   "notification_project_invite_message": "",
   "notify_users_about_account_deletion": "",
   "number_of_users": "",
