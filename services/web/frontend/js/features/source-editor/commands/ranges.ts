@@ -6,7 +6,7 @@ import {
   foldEffect,
   syntaxTree,
 } from '@codemirror/language'
-import { SyntaxNode } from '@lezer/common'
+import { SyntaxNode, Tree } from '@lezer/common'
 import { neededPackageChanges } from '../utils/needed-packages'
 import { ancestorOfNodeWithType } from '../utils/tree-query'
 import { lastAncestorAtEndPosition } from '../utils/tree-operations/ancestors'
@@ -225,12 +225,14 @@ const hasBlankLine = (text: string) => /\n[ \t]*\n/.test(text)
 function getParentNode(
   position: number | SyntaxNode,
   state: EditorState,
-  assoc: 0 | 1 | -1 = 1
+  assoc: 0 | 1 | -1 = 1,
+  parsedTree?: Tree
 ): SyntaxNode | undefined {
   let node: SyntaxNode | undefined | null
   if (typeof position === 'number') {
     const upto = Math.min(position + 1, state.doc.length)
-    const tree = ensureSyntaxTree(state, upto, 100) ?? syntaxTree(state)
+    const tree =
+      parsedTree ?? ensureSyntaxTree(state, upto, 1000) ?? syntaxTree(state)
     node = tree.resolveInner(position, assoc)?.parent
 
     const ancestorAtEndPos = lastAncestorAtEndPosition(node, position)
@@ -311,7 +313,8 @@ function getWrappingAncestor(
 function adjustRangeIfNeeded(
   nodeType: FormattingNodeType,
   range: SelectionRange,
-  state: EditorState
+  state: EditorState,
+  parsedTree?: Tree
 ) {
   // Try to adjust the selection, if it is either
   // 1. \textbf<{test>}
@@ -320,7 +323,8 @@ function adjustRangeIfNeeded(
   // 4. <\textbf{test}>
   // 4. \textbf<>{test}
   const tree =
-    ensureSyntaxTree(state, Math.min(range.to + 1, state.doc.length), 100) ??
+    parsedTree ??
+    ensureSyntaxTree(state, Math.min(range.to + 1, state.doc.length), 1000) ??
     syntaxTree(state)
   if (tree.length < range.to) {
     return range
@@ -460,30 +464,43 @@ export function toggleRanges(command: FormattingCommand) {
     }
     view.dispatch(
       view.state.changeByRange(initialRange => {
-        const range = adjustRangeIfNeeded(nodeType, initialRange, view.state)
+        const initialLineEnd = view.state.doc.lineAt(initialRange.to).to
+        const initialTree =
+          ensureSyntaxTree(
+            view.state,
+            Math.min(initialLineEnd + 1, view.state.doc.length),
+            1000
+          ) ?? syntaxTree(view.state)
+        const range = adjustRangeIfNeeded(
+          nodeType,
+          initialRange,
+          view.state,
+          initialTree
+        )
         const content = view.state.sliceDoc(range.from, range.to)
+
+        const lineFrom = view.state.doc.lineAt(range.from).from
+        const lineEnd = view.state.doc.lineAt(range.to).to
+        const upto = Math.min(lineEnd + 1, view.state.doc.length)
+        const tree =
+          initialTree.length >= upto
+            ? initialTree
+            : (ensureSyntaxTree(view.state, upto, 1000) ?? initialTree)
 
         const ancestorAtStartOfRange = getParentNode(
           range.from,
           view.state,
-          range.from === 0 ? 1 : -1
+          range.from === 0 ? 1 : -1,
+          tree
         )
         const ancestorAtEndOfRange = range.empty
           ? ancestorAtStartOfRange
           : getParentNode(
               range.to,
               view.state,
-              range.to === view.state.doc.length ? -1 : 1
+              range.to === view.state.doc.length ? -1 : 1,
+              tree
             )
-
-        const lineFrom = view.state.doc.lineAt(range.from).from
-        const lineEnd = view.state.doc.lineAt(range.to).to
-        const tree =
-          ensureSyntaxTree(
-            view.state,
-            Math.min(lineEnd + 1, view.state.doc.length),
-            100
-          ) ?? syntaxTree(view.state)
         let touchesComment = false
         tree.iterate({
           from: lineFrom,

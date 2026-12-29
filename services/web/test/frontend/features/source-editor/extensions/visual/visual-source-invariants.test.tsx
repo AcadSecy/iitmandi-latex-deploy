@@ -637,7 +637,7 @@ describe('Visual editor source preservation', function () {
         Object.defineProperty(pasteEvent, 'clipboardData', {
           value: { getData: () => 'new\r\n' },
         })
-        window.dispatchEvent(pasteEvent)
+        firstCell.dispatchEvent(pasteEvent)
         const after = view.state.doc.toString()
         expect(after).to.equal(
           '\\begin{tabular}{cc}\nnew & b \\\\\nc & d \\\\\n\\end{tabular}'
@@ -684,7 +684,7 @@ describe('Visual editor source preservation', function () {
         Object.defineProperty(pasteEvent, 'clipboardData', {
           value: { getData: () => 'r1c1\tr1c2\r\nr2c1\tr2c2\r\n' },
         })
-        window.dispatchEvent(pasteEvent)
+        firstCell.dispatchEvent(pasteEvent)
         expect(view.state.doc.toString()).to.equal(
           '\\begin{tabular}{cc}\nr1c1 & r1c2 \\\\\nr2c1 & r2c2 \\\\\ne & f \\\\\n\\end{tabular}'
         )
@@ -745,7 +745,7 @@ describe('Visual editor source preservation', function () {
           Object.defineProperty(ev, 'clipboardData', {
             value: { getData: () => payload },
           })
-          window.dispatchEvent(ev)
+          fc.dispatchEvent(ev)
           expect(v.state.doc.toString()).to.equal(expected)
         } finally {
           r.unmount()
