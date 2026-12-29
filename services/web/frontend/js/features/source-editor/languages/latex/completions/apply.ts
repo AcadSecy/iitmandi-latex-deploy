@@ -68,13 +68,18 @@ export const extendRequiredParameter = (
     }
 
     if (isWellFormedArgumentNode) {
-      // extend over subsequent text that isn't a brace, space, or comma
+      // File paths can contain spaces and commas; bibliography keys can contain spaces
+      const restPattern = argumentNode.type.is('FilePathArgument')
+        ? /^[^}]+/
+        : argumentNode.parent?.type.is('BibliographyArgument')
+          ? /^[^},]+/
+          : /^[^}\s,]+/
       const match = state.doc
         .sliceString(
           change.to,
           Math.min(state.doc.lineAt(change.from).to, argumentNode.to)
         )
-        .match(/^[^}\s,]+/)
+        .match(restPattern)
       if (match) {
         change.to += match[0].length
       }

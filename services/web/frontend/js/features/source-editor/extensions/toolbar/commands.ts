@@ -110,7 +110,7 @@ const openArgumentCompletion = (
 
 export const insertCite: Command = view => {
   const { state, dispatch } = view
-  const pos = state.selection.main.anchor
+  const pos = state.selection.main.to
   const template = snippets.cite
   snippet(template)({ state, dispatch }, { label: 'Cite' }, pos, pos)
   openArgumentCompletion(view, state)
@@ -124,7 +124,7 @@ export const openCitationPicker = () => {
 
 export const insertRef: Command = view => {
   const { state, dispatch } = view
-  const pos = state.selection.main.anchor
+  const pos = state.selection.main.to
   const template = snippets.ref
   snippet(template)({ state, dispatch }, { label: 'Ref' }, pos, pos)
   openArgumentCompletion(view, state)

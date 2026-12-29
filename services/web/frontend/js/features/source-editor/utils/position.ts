@@ -18,6 +18,6 @@ export const findValidPosition = (
 
   const line = doc.line(lineNumber)
 
-  // requested line and column, or the end of the line
-  return Math.min(line.from + columnNumber, line.to)
+  // requested line and column, clamped to the line
+  return Math.min(line.from + Math.max(columnNumber, 0), line.to)
 }

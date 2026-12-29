@@ -13,9 +13,17 @@ import { EditorView } from '@codemirror/view'
 import { LaTeXLanguage } from '@/features/source-editor/languages/latex/latex-language'
 import {
   bibKeyArgumentCompletionSource,
+  bibliographyArgumentCompletionSource,
+  documentClassArgumentCompletionSource,
+  getCompletionDetails,
+  getCompletionMatches,
+  includeGraphicsArgumentCompletionSource,
+  inputArgumentCompletionSource,
   packageArgumentCompletionSource,
   refArgumentCompletionSource,
 } from '@/features/source-editor/languages/latex/complete'
+import { buildPackageCompletions } from '@/features/source-editor/languages/latex/completions/packages'
+import { Completions } from '@/features/source-editor/languages/latex/completions/types'
 import { customEndCompletions } from '@/features/source-editor/languages/latex/completions/environments'
 import {
   Metadata,
@@ -140,5 +148,250 @@ describe('latex completions', function () {
     expect(
       labelsFor('\\begin{verbatim}\nprintf("%d"); \\end{verbatim}\n\\end{')
     ).to.deep.equal([])
+  })
+
+  it('keeps suggestions open after a space in file path arguments', function () {
+    const stateFor = (text: string) => {
+      const pos = text.indexOf('|')
+      const doc = text.replace('|', '')
+      const state = EditorState.create({
+        doc,
+        selection: EditorSelection.cursor(pos),
+        extensions: [LaTeXLanguage],
+      })
+      ensureSyntaxTree(state, doc.length, 5000)
+      return { state, pos }
+    }
+
+    for (const text of [
+      '\\includegraphics{my |}',
+      '\\includegraphics{my images/plot |}',
+      '\\input{my |}',
+      '\\include{my |}',
+      '\\subfile{my |}',
+      '\\bibliography{my |}',
+    ]) {
+      const { state, pos } = stateFor(text)
+      expect(
+        getCompletionMatches(new CompletionContext(state, pos, false)),
+        text
+      ).to.not.equal(null)
+    }
+
+    for (const text of ['\\item |', '\\textbf{hello |}']) {
+      const { state, pos } = stateFor(text)
+      expect(
+        getCompletionMatches(new CompletionContext(state, pos, false)),
+        text
+      ).to.equal(null)
+    }
+  })
+
+  it('splits on commas only where several keys are allowed', async function () {
+    const fileTreeData = {
+      _id: 'root',
+      name: 'root',
+      docs: [{ _id: 'doc-1', name: 'main.tex' }],
+      folders: [
+        {
+          _id: 'img-folder',
+          name: 'my images',
+          docs: [],
+          folders: [],
+          fileRefs: [{ _id: 'f3', name: 'a,b.png', hash: '3' }],
+        },
+      ],
+      fileRefs: [],
+    }
+    const metadata = {
+      labels: new Set<string>(),
+      referenceKeys: new Set<string>(),
+      packageNames: new Set<string>(),
+      commands: [],
+      fileTreeData,
+    } as unknown as Metadata
+
+    const stateFor = (text: string) => {
+      const pos = text.indexOf('|')
+      const doc = text.replace('|', '')
+      const state = EditorState.create({
+        doc,
+        selection: EditorSelection.cursor(pos),
+        extensions: [LaTeXLanguage, metadataState.init(() => metadata)],
+      })
+      ensureSyntaxTree(state, doc.length, 5000)
+      return { state, pos }
+    }
+
+    const commaGraphics = stateFor('\\includegraphics{my images/a,|b.png}')
+    const graphicsResult = await includeGraphicsArgumentCompletionSource(
+      new CompletionContext(commaGraphics.state, commaGraphics.pos, false)
+    )
+    expect(graphicsResult?.from).to.equal('\\includegraphics{'.length)
+
+    const commaInput = stateFor('\\input{a,|b}')
+    const inputResult = await inputArgumentCompletionSource(
+      new CompletionContext(commaInput.state, commaInput.pos, false)
+    )
+    expect(inputResult?.from).to.equal('\\input{'.length)
+
+    const commaClass = stateFor('\\documentclass{a,|b}')
+    const classResult = await documentClassArgumentCompletionSource(
+      new CompletionContext(commaClass.state, commaClass.pos, false)
+    )
+    expect(classResult?.from).to.equal('\\documentclass{'.length)
+
+    const commaBib = stateFor('\\bibliography{refs1, re|}')
+    const bibResult = await bibliographyArgumentCompletionSource(
+      new CompletionContext(commaBib.state, commaBib.pos, false)
+    )
+    expect(bibResult?.from).to.equal('\\bibliography{refs1, '.length)
+    const bibMatch = getCompletionMatches(
+      new CompletionContext(commaBib.state, commaBib.pos, false)
+    )
+    expect(
+      getCompletionDetails(bibMatch!.match!, bibMatch!.matchBefore).existingKeys
+    ).to.deep.equal(['refs1'])
+  })
+
+  it('replaces the full file name including spaces and commas', async function () {
+    const fileTreeData = {
+      _id: 'root',
+      name: 'root',
+      docs: [{ _id: 'doc-1', name: 'main.tex' }],
+      folders: [
+        {
+          _id: 'img-folder',
+          name: 'my images',
+          docs: [],
+          folders: [],
+          fileRefs: [
+            { _id: 'f1', name: 'plot 1.png', hash: '1' },
+            { _id: 'f2', name: 'plot 2.png', hash: '2' },
+            { _id: 'f3', name: 'a,b.png', hash: '3' },
+          ],
+        },
+      ],
+      fileRefs: [],
+    }
+    const metadata = {
+      labels: new Set<string>(),
+      referenceKeys: new Set<string>(),
+      packageNames: new Set<string>(),
+      commands: [],
+      fileTreeData,
+    } as unknown as Metadata
+
+    const replaceCases: [string, string, string][] = [
+      [
+        '\\includegraphics{my| images/plot 1.png}',
+        'my images/plot 2.png',
+        '\\includegraphics{my images/plot 2.png}',
+      ],
+      [
+        '\\includegraphics{my images/plot |1.png}',
+        'my images/plot 2.png',
+        '\\includegraphics{my images/plot 2.png}',
+      ],
+      [
+        '\\includegraphics{my images/a,|b.png}',
+        'my images/a,b.png',
+        '\\includegraphics{my images/a,b.png}',
+      ],
+      [
+        '\\includegraphics{my images/a|,b.png}',
+        'my images/a,b.png',
+        '\\includegraphics{my images/a,b.png}',
+      ],
+    ]
+    for (const [text, pick, expected] of replaceCases) {
+      const pos = text.indexOf('|')
+      const doc = text.replace('|', '')
+      const state = EditorState.create({
+        doc,
+        selection: EditorSelection.cursor(pos),
+        extensions: [
+          LaTeXLanguage,
+          LaTeXLanguage.data.of({
+            autocomplete: includeGraphicsArgumentCompletionSource,
+          }),
+          metadataState.init(() => metadata),
+          autocompletion({
+            icons: false,
+            defaultKeymap: false,
+            interactionDelay: 0,
+          }),
+        ],
+      })
+      ensureSyntaxTree(state, doc.length, 5000)
+      const view = new EditorView({ state, parent: document.body })
+      view.coordsAtPos = () => null
+      try {
+        startCompletion(view)
+        await waitFor(100)
+        const option = currentCompletions(view.state).find(
+          item => item.label === pick
+        )
+        expect(option, pick).to.not.equal(undefined)
+        const res = await includeGraphicsArgumentCompletionSource(
+          new CompletionContext(view.state, pos, true)
+        )
+        const change = {
+          from: res!.from,
+          to: pos,
+          insert: pick,
+        }
+        option!.extend!(view.state, change)
+        view.dispatch({ changes: change })
+        expect(view.state.doc.toString()).to.equal(expected)
+      } finally {
+        view.destroy()
+      }
+    }
+  })
+
+  it('excludes packages from comma lists and hyphenated names, and ignores commented lines', function () {
+    const doc = [
+      '\\usepackage{amsmath,graphicx}',
+      '\\usepackage[utf8]{tikz-cd, biblatex-apa}',
+      '\\usepackage[]{foo-bar}',
+      '% \\usepackage{hyperref}',
+      '\\\\% \\usepackage{geometry}',
+      '50\\% \\usepackage{xcolor}',
+      '\\usepackage{',
+    ].join('\n')
+    const metadata = {
+      commands: [],
+      packageNames: new Set([
+        'amsmath',
+        'graphicx',
+        'tikz-cd',
+        'biblatex-apa',
+        'foo-bar',
+        'hyperref',
+        'geometry',
+        'xcolor',
+        'booktabs',
+      ]),
+    } as unknown as Metadata
+    const state = EditorState.create({
+      doc,
+      extensions: [LaTeXLanguage, metadataState.init(() => metadata)],
+    })
+    const completions: Completions = { commands: [], packages: [] }
+    buildPackageCompletions(
+      completions,
+      new CompletionContext(state, doc.length, false)
+    )
+    const offered = completions.packages.map(option => option.label)
+    expect(offered).to.include.members(['hyperref', 'geometry', 'booktabs'])
+    expect(offered).to.not.include.members([
+      'amsmath',
+      'graphicx',
+      'tikz-cd',
+      'biblatex-apa',
+      'foo-bar',
+      'xcolor',
+    ])
   })
 })

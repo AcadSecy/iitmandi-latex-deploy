@@ -133,6 +133,34 @@ describe('toolbar insertRef and insertCite commands', function () {
     ).to.include.members(['smith2020', 'jones2021'])
   })
 
+  it('inserts \\ref{} and \\cite{} where a selection ends without changing the text', function () {
+    const doc = 'See figure one here'
+    const from = doc.indexOf('figure')
+    const to = from + 'figure'.length
+
+    for (const [anchor, head] of [
+      [from, to],
+      [to, from],
+    ]) {
+      const refView = createLatexView(doc, anchor)
+      refView.dispatch({ selection: { anchor, head } })
+      insertRef(refView)
+      expect(refView.state.doc.toString()).to.equal(
+        'See figure\\ref{} one here'
+      )
+      refView.destroy()
+
+      const citeView = createLatexView(doc, anchor)
+      citeView.dispatch({ selection: { anchor, head } })
+      insertCite(citeView)
+      expect(citeView.state.doc.toString()).to.equal(
+        'See figure\\cite{} one here'
+      )
+      citeView.destroy()
+    }
+    view = undefined
+  })
+
   it('inserts one tab stop per cell in insertTable', function () {
     const v = createLatexView('', 0)
     insertTable(v, 3, 3)

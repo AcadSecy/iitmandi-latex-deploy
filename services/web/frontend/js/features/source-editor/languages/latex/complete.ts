@@ -44,6 +44,16 @@ function blankCompletions(): Completions {
   }
 }
 
+const SPACE_ARGUMENT_COMMANDS = new Set([
+  'input',
+  'include',
+  'subfile',
+  'includegraphics',
+  'bibliography',
+])
+
+const MULTI_ARGUMENT_COMMANDS = new Set(['bibliography'])
+
 export function getCompletionMatches(context: CompletionContext) {
   // NOTE: [^\\] is needed to match commands inside the parameters of other commands
   const matchBefore = context.explicit
@@ -54,6 +64,18 @@ export function getCompletionMatches(context: CompletionContext) {
     return null
   }
 
+  const argumentMatcher =
+    /^(?<before>\\(?<command>\w+)\*?(?<arguments>(\[[^\]]*?]|\{[^}]*?})+)?{)(?<prefix>[^}]*)?$/
+  const multipleArgumentMatcher =
+    /^(?<before>\\(?<command>\w+)\*?(?<arguments>(\[[^\]]*?]|\{[^}]*?})+)?{)(?<existing>([^}]+\s*,\s*)+)?(?<prefix>[^}]+)?$/
+  const rawMatch = matchBefore.text.match(argumentMatcher)
+  const command = rawMatch?.groups?.command?.toLowerCase()
+  // Only split on commas for commands that accept multiple comma-separated keys
+  const match =
+    command && MULTI_ARGUMENT_COMMANDS.has(command)
+      ? matchBefore.text.match(multipleArgumentMatcher)
+      : rawMatch
+
   // ignore some matches when not opening on explicit "startCompletion" keypress
   if (!context.explicit) {
     // ignore matches that end with two backslashes. \\ shouldn't show the autocomplete as it's used for line break.
@@ -61,17 +83,15 @@ export function getCompletionMatches(context: CompletionContext) {
       return null
     }
 
-    // ignore matches that end with whitespace, unless after a comma
+    // ignore matches that end with whitespace, unless after a comma or inside a file path argument
     // e.g. \item with a trailing space shouldn't show the autocomplete.
-    if (/[^,\s]\s+$/.test(matchBefore.text)) {
+    if (
+      /[^,\s]\s+$/.test(matchBefore.text) &&
+      (!command || !SPACE_ARGUMENT_COMMANDS.has(command))
+    ) {
       return null
     }
   }
-
-  const multipleArgumentMatcher =
-    /^(?<before>\\(?<command>\w+)\*?(?<arguments>(\[[^\]]*?]|\{[^}]*?})+)?{)(?<existing>([^}]+\s*,\s*)+)?(?<prefix>[^}]+)?$/
-  // If this is a command with multiple comma-separated arguments, show deduplicated available completions
-  const match = matchBefore.text.match(multipleArgumentMatcher)
 
   return { match, matchBefore }
 }
@@ -92,10 +112,14 @@ export function getCompletionDetails(
 
   command = command.toLowerCase()
 
-  const existingKeys = existing ? splitExistingKeys(existing) : []
+  const allowMultiple = MULTI_ARGUMENT_COMMANDS.has(command)
+  const existingKeys =
+    allowMultiple && existing ? splitExistingKeys(existing) : []
 
   const from =
-    matchBefore.from + (before?.length || 0) + (existing?.length || 0)
+    matchBefore.from +
+    (before?.length || 0) +
+    (allowMultiple ? existing?.length || 0 : 0)
   const validFor = /[^}\s]*/
 
   return { command, existingKeys, from, validFor }
