@@ -19,7 +19,8 @@ WEB_URL='http://127.0.0.1:3000'
 USER=$(cat /etc/container_environment/WEB_API_USER)
 PASS=$(cat /etc/container_environment/WEB_API_PASSWORD)
 
-curl -X POST -v -u "${USER}:${PASS}" \
+# not -v: it writes the login header into the log
+curl -X POST -sS -w "\nHTTP %{http_code}\n" -u "${USER}:${PASS}" \
   "${WEB_URL}/internal/expire-deleted-users-after-duration"
 
 echo "Done."

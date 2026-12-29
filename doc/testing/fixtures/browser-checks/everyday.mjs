@@ -685,6 +685,8 @@ await run(
 
       await select(a, broken)
       await a.keyboard.insertText('The value is $x_1$.')
+      // The portal takes one compile of a project in a second
+      await a.waitForTimeout(1000)
       const result = await compile(a, id)
       check(
         'the corrected document compiles',
