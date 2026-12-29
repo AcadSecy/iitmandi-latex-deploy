@@ -312,4 +312,87 @@ describe('LocalCompileProvider', function () {
       ],
     ])
   })
+
+  it('clears validation issues after a later compile succeeds', async function () {
+    fetchMock.postOnce(COMPILE, {
+      status: 'validation-problems',
+      validationProblems: { mainFile: 'no main file specified' },
+      outputFiles: [],
+    })
+    await act(async () => {
+      await compile.startCompile()
+    })
+    await waitFor(() =>
+      expect(compile.validationIssues).to.deep.equal({
+        mainFile: 'no main file specified',
+      })
+    )
+
+    fetchMock.postOnce(COMPILE, SUCCESS)
+    await act(async () => {
+      await compile.startCompile()
+    })
+    await waitFor(() => expect(compile.error).to.equal(undefined))
+    expect(compile.validationIssues).to.equal(undefined)
+  })
+
+  it('clears validation issues when a later compile fails with HTTP 429', async function () {
+    fetchMock.postOnce(COMPILE, {
+      status: 'validation-problems',
+      validationProblems: { mainFile: 'no main file specified' },
+      outputFiles: [],
+    })
+    await act(async () => {
+      await compile.startCompile()
+    })
+    await waitFor(() => expect(compile.validationIssues).to.exist)
+
+    fetchMock.postOnce(COMPILE, 429)
+    await act(async () => {
+      await compile.startCompile()
+    })
+    await waitFor(() => expect(compile.error).to.equal('rate-limited'))
+    expect(compile.validationIssues).to.equal(undefined)
+  })
+
+  it('keeps validation issues when the next compile is too-recently-compiled', async function () {
+    fetchMock.postOnce(COMPILE, {
+      status: 'validation-problems',
+      validationProblems: { mainFile: 'no main file specified' },
+      outputFiles: [],
+    })
+    await act(async () => {
+      await compile.startCompile()
+    })
+    await waitFor(() => expect(compile.validationIssues).to.exist)
+
+    fetchMock.postOnce(COMPILE, {
+      status: 'too-recently-compiled',
+      outputFiles: [],
+    })
+    await act(async () => {
+      await compile.startCompile()
+    })
+    await waitFor(() => expect(compile.error).to.equal('too-recently-compiled'))
+    expect(compile.validationIssues).to.deep.equal({
+      mainFile: 'no main file specified',
+    })
+  })
+
+  it('opens logs when a partial PDF fails to render', async function () {
+    fetchMock.postOnce(COMPILE, {
+      ...SUCCESS,
+      status: 'timedout',
+    })
+    await act(async () => {
+      await compile.startCompile()
+    })
+    await waitFor(() => expect(compile.pdfFile?.partial).to.equal('timedout'))
+    expect(compile.showLogs).to.equal(false)
+
+    act(() => {
+      compile.setError('rendering-error')
+    })
+    await waitFor(() => expect(compile.showLogs).to.equal(true))
+  })
 })

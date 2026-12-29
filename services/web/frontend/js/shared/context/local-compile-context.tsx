@@ -352,6 +352,7 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
     setPdfFile(undefined)
     setLogEntries(undefined)
     setLogEntryAnnotations({})
+    setValidationIssues(undefined)
   }, [setPdfFile, setLogEntries, setLogEntryAnnotations])
 
   const _buildLogEntryAnnotations = useCallback(
@@ -705,6 +706,13 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
         })
       }
 
+      if (
+        !NOT_COMPILED.includes(data.status) &&
+        data.status !== 'validation-problems'
+      ) {
+        setValidationIssues(undefined)
+      }
+
       switch (data.status) {
         case 'success':
           setError(undefined)
@@ -782,7 +790,7 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
   // switch to logs if there's an error, unless the compile left a PDF with
   // the pages it typeset before it stopped (the PDF explains the error)
   useEffect(() => {
-    if (error && !pdfFile?.partial) {
+    if (error && pdfFile?.partial !== error) {
       setShowLogs(true)
     }
   }, [error, pdfFile])
