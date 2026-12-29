@@ -87,7 +87,15 @@ const FileWriter = {
     }/${identifier}_${crypto.randomUUID()}`
     return fs.writeFile(fsPath, content, function (error) {
       if (error != null) {
-        return callback(error)
+        return fs.unlink(fsPath, unlinkError => {
+          if (unlinkError && unlinkError.code !== 'ENOENT') {
+            logger.warn(
+              { error: unlinkError, fsPath },
+              'Failed to delete partial file after error'
+            )
+          }
+          return callback(error)
+        })
       }
       return callback(null, fsPath)
     })

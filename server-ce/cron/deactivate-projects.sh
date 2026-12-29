@@ -20,7 +20,7 @@ USER=$(cat /etc/container_environment/WEB_API_USER)
 PASS=$(cat /etc/container_environment/WEB_API_PASSWORD)
 
 # not -v: it writes the login header into the log
-curl -X POST -sS -w "\nHTTP %{http_code}\n"                       \
+curl --fail -X POST -sS -w "\nHTTP %{http_code}\n"                  \
   -u "${USER}:${PASS}"                                         \
   -H "Content-Type: application/json"                          \
   -d '{"numberOfProjectsToArchive":"720","ageOfProjects":"7"}' \
