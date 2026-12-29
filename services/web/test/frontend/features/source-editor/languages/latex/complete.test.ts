@@ -130,7 +130,15 @@ describe('latex completions', function () {
       labelsFor('\\begin{figure}\n\\begin{itemize}\n\\begin{figure}\n\\end{')
     ).to.deep.equal(['itemize', 'figure'])
     expect(
-      labelsFor('\\\\\\% \\begin{escaped}\n\\\\% \\begin{commented}\n\\end{')
-    ).to.deep.equal(['escaped'])
+      labelsFor(
+        '\\begin{figure}\n\\begin{itemize}\n\\begin{figure}\n\\end{figure}\n\\end{'
+      )
+    ).to.deep.equal(['figure', 'itemize'])
+    expect(labelsFor('\\url{a%b}\\begin{itemize}\n\\end{')).to.deep.equal([
+      'itemize',
+    ])
+    expect(
+      labelsFor('\\begin{verbatim}\nprintf("%d"); \\end{verbatim}\n\\end{')
+    ).to.deep.equal([])
   })
 })
