@@ -102,6 +102,13 @@ minutes, with the app's last log lines, instead of after the full 15-minute
 wait for `/status`. After a reboot the app also restarts a few times until
 MongoDB has a primary; that normally ends well within those 3 minutes.
 
+The app writes its logs inside its container. Before `deploy.py` replaces the
+container, or goes back to the version before, it copies them to
+`/srv/iitmandi-latex/deploy/logs/<UTC time>-update` or `-rollback`, for 14 days
+and at most 500 MiB, readable only by the server's own user. A copy that fails
+is reported in the journal and does not stop the update. The copies are not
+part of the backup.
+
 A maintainer can dispatch the workflow on a candidate branch and explicitly
 install its tested commit with `python3 /srv/iitmandi-latex/deploy.py --commit
 <40-character-sha>`. Automatic deployment always follows `staging`.

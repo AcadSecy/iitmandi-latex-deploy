@@ -19,6 +19,7 @@ import { registerUploadEncodingPreProcessor } from '@/shared/utils/upload-encodi
 import {
   getUploadRefusal,
   getUploadRequest,
+  uploadRequestHeaders,
 } from '@/shared/utils/upload-refusal'
 import OLFormGroup from '@/shared/components/ol/ol-form-group'
 import OLButton from '@/shared/components/ol/ol-button'
@@ -62,9 +63,7 @@ export const FigureModalUploadFileSource: FC = () => {
       // use the basic XHR uploader
       .use(XHRUpload, {
         endpoint: `/project/${projectId}/upload?folder_id=${rootFile.id}`,
-        headers: {
-          'X-CSRF-TOKEN': getMeta('ol-csrfToken'),
-        },
+        headers: uploadRequestHeaders(),
         // limit: maxConnections || 1,
         limit: 1,
         fieldName: 'qqfile', // "qqfile" field inherited from FineUploader

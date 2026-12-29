@@ -305,6 +305,11 @@ MANAGED_FILES = ("docker-compose.yml", "server.env", "mongodb-init-replica-set.j
 # Each deployment attempt copies compose/ to a before-* directory first. Keep
 # the newest ones, and always the copy last-success.json names for a rollback.
 KEEP_CONFIG_COPIES = 14
+# The logs of the app live in its container. Those of a replaced container are
+# kept under STATE/logs: at most this old and, but for the newest, this large.
+LOG_KEEP_DAYS = 14
+LOG_KEEP_BYTES = 500 * 1024 * 1024
+LOG_MIN_FREE_BYTES = 5 * 1024**3
 # A candidate that keeps crashing at start is reported after this many seconds
 # instead of after 15 minutes. It must also have restarted this many times. A
 # few restarts early on are normal: after a reboot the app restarts until
@@ -344,6 +349,43 @@ def wait_git():
             return
         time.sleep(5)
     raise RuntimeError("the Git service is not healthy after 3 minutes; see docker compose logs git in " + str(COMPOSE))
+
+
+def prune_app_logs(logs):
+    """Delete copies that are too old, then the oldest while all are too large."""
+    copies = sorted(p for p in logs.iterdir() if p.is_dir() and not p.is_symlink())
+    oldest = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=LOG_KEEP_DAYS)
+    sizes = {p: sum(f.lstat().st_size for f in p.rglob("*") if f.is_file()) for p in copies}
+    for old in copies[:-1]:
+        if old.name < oldest.strftime("%Y%m%dT%H%M%SZ") or sum(sizes.values()) > LOG_KEEP_BYTES:
+            shutil.rmtree(old)
+            del sizes[old]
+
+
+def save_app_logs(label):
+    """Copy the app's logs out of the container that is about to be replaced.
+
+    Only this server's user can read the copies. Whatever goes wrong here is
+    printed and never stops the update.
+    """
+    stage = None
+    try:
+        logs = STATE / "logs"
+        logs.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if shutil.disk_usage(logs).free < LOG_MIN_FREE_BYTES:
+            raise OSError("too little free disk")
+        stage = Path(tempfile.mkdtemp(prefix=".partial-", dir=logs))
+        subprocess.run(["docker", "cp", "iitmandi-latex:/var/log/overleaf/.", str(stage)],
+                       check=True, capture_output=True, timeout=60)
+        stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        os.replace(stage, logs / f"{stamp}-{label}")
+        prune_app_logs(logs)
+    except Exception as error:
+        detail = getattr(error, "stderr", None) or b""
+        print(f"app logs not kept ({label}): {error} {detail[-200:]!r}", flush=True)
+    finally:
+        if stage is not None:
+            shutil.rmtree(stage, ignore_errors=True)
 
 
 def prune_config_copies(protected=()):
@@ -534,6 +576,7 @@ def undo_cut_off_attempt(restore_services=False):
         restore_compile_image(compile_name, attempt["compile_image"])
     if restore_services:
         if previous:
+            save_app_logs("rollback")
             compose("up", "-d", "--remove-orphans")
             wait_ready(previous)
             if reads_git_file(before_settings):
@@ -790,6 +833,7 @@ def deploy(commit=None, git=None):
                     attempt_record["activating"] = True
                     write_atomic(STATE / "attempt.json", json.dumps(attempt_record) + "\n")
                 activation_attempted = True
+                save_app_logs("update")
                 compose("up", "-d", "--remove-orphans")
                 wait_ready(image)
                 if git_on:
@@ -805,6 +849,7 @@ def deploy(commit=None, git=None):
                     elif tagged or inspect_image_id(compile_name):
                         run("docker", "image", "rm", compile_name)
                 if old_image:
+                    save_app_logs("rollback")
                     compose("up", "-d", "--remove-orphans")
                     wait_ready(old_image)
                     if reads_git_file(env(backup / ".env")):

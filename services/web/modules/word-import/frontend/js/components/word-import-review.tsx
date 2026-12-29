@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { OLModalBody, OLModalFooter } from '@/shared/components/ol/ol-modal'
 import OLButton from '@/shared/components/ol/ol-button'
@@ -33,6 +33,7 @@ export default function WordImportReview({
     () => projectName(fileName) || t('word_document')
   )
   const [creating, setCreating] = useState(false)
+  const creatingRef = useRef(false)
   const [error, setError] = useState<string | null>(null)
 
   const kept = useMemo(
@@ -62,7 +63,8 @@ export default function WordImportReview({
 
   async function create(event: React.FormEvent) {
     event.preventDefault()
-    if (!name.trim()) return
+    if (!name.trim() || creatingRef.current) return
+    creatingRef.current = true
     setCreating(true)
     onCreatingChange?.(true)
     setError(null)
@@ -71,6 +73,7 @@ export default function WordImportReview({
       onCreatingChange?.(false)
       onCreated(projectId)
     } catch (err) {
+      creatingRef.current = false
       onCreatingChange?.(false)
       if (err instanceof FetchError && err.response?.status === 404) {
         return onExpired()

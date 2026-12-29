@@ -201,6 +201,31 @@ describe('PythonRunner', function () {
       expect(runner.getState().status).to.equal('errored')
       expect(runner.getState().error).to.equal('network failure')
     })
+
+    it('starts only one run when called twice while preparing or running', async function () {
+      let resolveContext!: (value: ExecutionContext) => void
+      const getExecutionContext = sinon.stub().returns(
+        new Promise<ExecutionContext>(resolve => {
+          resolveContext = resolve
+        })
+      )
+      const runner = createRunner({ getExecutionContext })
+      const worker = initAndLoad(runner)
+
+      const first = runner.run()
+      const second = runner.run()
+      resolveContext({
+        code: 'print("once")',
+        files: [{ relativePath: 'main.py', content: 'print("once")' }],
+      })
+      await Promise.all([first, second])
+      await runner.run()
+
+      expect(getExecutionContext.callCount).to.equal(1)
+      expect(
+        worker.postedMessages.filter(m => m.type === 'run-code')
+      ).to.have.length(1)
+    })
   })
 
   describe('files-saved toast', function () {

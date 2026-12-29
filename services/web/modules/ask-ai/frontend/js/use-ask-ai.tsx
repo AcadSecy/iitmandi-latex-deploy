@@ -85,8 +85,16 @@ function AssistanceDialog({
     if (settings.managed) {
       getJSON<Config>(`${base}/config`, { signal: controller.signal })
         .then(setConfig)
-        .catch(() => {
-          if (!controller.signal.aborted) setError('unavailable')
+        .catch(err => {
+          if (!controller.signal.aborted) {
+            const status = (err as { response?: { status?: number } })?.response
+              ?.status
+            setError(
+              status === 401 || status === 403
+                ? 'permission_denied'
+                : 'unavailable'
+            )
+          }
         })
     }
     return () => {
@@ -174,12 +182,18 @@ function AssistanceDialog({
           data?: { code?: string }
           response?: { status?: number }
         }
+        const status = failure.response?.status
+        const code = failure.data?.code
         setError(
-          failure.response?.status === 429
+          status === 429
             ? 'limit_reached'
-            : failure.data?.code === 'review_again'
-              ? 'review_again'
-              : 'unavailable'
+            : status === 413 || code === 'context_too_large'
+              ? 'too_long'
+              : status === 401 || status === 403 || code === 'permission_denied'
+                ? 'permission_denied'
+                : code === 'review_again'
+                  ? 'review_again'
+                  : 'unavailable'
         )
         setConfirmed(false)
         if (failure.data?.code === 'review_again') {
@@ -260,9 +274,13 @@ function AssistanceDialog({
                 ? 'ask_ai_limit_reached'
                 : error === 'review_again'
                   ? 'ask_ai_review_again'
-                  : error === 'context_too_large'
-                    ? 'ask_ai_url_too_long'
-                    : 'ask_ai_request_failed'
+                  : error === 'too_long'
+                    ? 'ask_ai_context_too_long'
+                    : error === 'permission_denied'
+                      ? 'ask_ai_unavailable'
+                      : error === 'context_too_large'
+                        ? 'ask_ai_url_too_long'
+                        : 'ask_ai_request_failed'
             )}
           </p>
         )}

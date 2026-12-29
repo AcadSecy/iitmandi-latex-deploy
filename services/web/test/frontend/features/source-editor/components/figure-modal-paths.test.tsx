@@ -209,12 +209,15 @@ describe('figure modal paths and package loading', function () {
 
   it('explains that an HTML 403 blocked the picture upload at the network', async function () {
     window.metaAttributesCache.set('ol-csrfToken', 'token')
+    let accept = ''
     const xhr = (sinon as any).useFakeXMLHttpRequest()
     xhr.onCreate = (request: any) => {
       setTimeout(function answer() {
         if (request.readyState !== 1 || !request.requestBody) {
           return setTimeout(answer, 5)
         }
+        // or the app answers its own refusals with a page, like the network
+        accept = request.requestHeaders.Accept
         request.respond(
           403,
           { 'Content-Type': 'text/html' },
@@ -258,6 +261,7 @@ describe('figure modal paths and package loading', function () {
         undefined,
         { timeout: 4000 }
       )
+      expect(accept).to.equal('application/json')
       expect(view.state.doc.toString()).to.equal('')
     } finally {
       xhr.restore()

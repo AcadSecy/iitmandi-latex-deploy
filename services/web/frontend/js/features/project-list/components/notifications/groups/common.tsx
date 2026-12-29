@@ -3,7 +3,11 @@ import Notification from '../notification'
 import getMeta from '../../../../../utils/meta'
 import useAsyncDismiss from '../hooks/useAsyncDismiss'
 import useAsync from '../../../../../shared/hooks/use-async'
-import { FetchError, postJSON } from '../../../../../infrastructure/fetch-json'
+import {
+  FetchError,
+  getUserFacingMessage,
+  postJSON,
+} from '../../../../../infrastructure/fetch-json'
 import {
   NotificationProjectInvite,
   Notification as NotificationType,
@@ -43,6 +47,7 @@ function CommonNotification({ notification }: CommonNotificationProps) {
 
   const accepted = isSuccess
   const inviteGone = error?.response?.status === 404
+  const acceptFailed = Boolean(error) && !inviteGone
 
   function handleAcceptInvite(notification: NotificationProjectInvite) {
     const {
@@ -60,7 +65,7 @@ function CommonNotification({ notification }: CommonNotificationProps) {
     <>
       {templateKey === 'notification_project_invite' ? (
         <Notification
-          type={inviteGone ? 'warning' : 'info'}
+          type={inviteGone ? 'warning' : acceptFailed ? 'error' : 'info'}
           onDismiss={() => id && handleDismiss(id)}
           content={
             inviteGone ? (
@@ -80,16 +85,19 @@ function CommonNotification({ notification }: CommonNotificationProps) {
                 tOptions={{ interpolation: { escapeValue: true } }}
               />
             ) : (
-              <Trans
-                i18nKey="notification_project_invite_message"
-                components={{ b: <b className="text-break" /> }}
-                values={{
-                  userName: notification.messageOpts.userName,
-                  projectName: notification.messageOpts.projectName,
-                }}
-                shouldUnescape
-                tOptions={{ interpolation: { escapeValue: true } }}
-              />
+              <>
+                <Trans
+                  i18nKey="notification_project_invite_message"
+                  components={{ b: <b className="text-break" /> }}
+                  values={{
+                    userName: notification.messageOpts.userName,
+                    projectName: notification.messageOpts.projectName,
+                  }}
+                  shouldUnescape
+                  tOptions={{ interpolation: { escapeValue: true } }}
+                />
+                {acceptFailed && <div>{getUserFacingMessage(error)}</div>}
+              </>
             )
           }
           action={

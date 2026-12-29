@@ -64,6 +64,8 @@ export class PythonRunner {
   private listeners = new Set<Listener>()
 
   private activeExecution: { id: string; startedAt: number } | null = null
+  private preparing = false
+  private prepId = 0
   private state: PythonRunnerState = DEFAULT_STATE
 
   constructor(
@@ -181,25 +183,41 @@ export class PythonRunner {
   }
 
   async run() {
-    if (!this.client || this.state.status === 'loading') {
+    if (
+      !this.client ||
+      this.preparing ||
+      this.state.status === 'loading' ||
+      this.state.status === 'running'
+    ) {
       return
     }
 
+    const prepId = ++this.prepId
+    this.preparing = true
     let context: ExecutionContext | null
     try {
       context = await this.getExecutionContext()
     } catch (err) {
+      if (this.prepId !== prepId) {
+        return
+      }
       debugConsole.error('Failed to build execution context', err)
       this.updateState({ status: 'errored', error: formatError(err) })
       return
+    } finally {
+      if (this.prepId === prepId) {
+        this.preparing = false
+      }
     }
 
-    // Re-check after await — status may have changed but TypeScript
-    // still narrows from the pre-await check, so we cast back.
+    // Re-check after await — status may have changed (or run interrupted)
+    // but TypeScript still narrows from the pre-await check, so we cast back.
     if (
+      this.prepId !== prepId ||
       !context ||
       !this.client ||
-      (this.state.status as ExecutionStatus) === 'loading'
+      (this.state.status as ExecutionStatus) === 'loading' ||
+      (this.state.status as ExecutionStatus) === 'running'
     ) {
       return
     }
@@ -242,6 +260,8 @@ export class PythonRunner {
       })
     }
 
+    this.prepId++
+    this.preparing = false
     this.client.reset()
     this.activeExecution = null
 
@@ -261,6 +281,8 @@ export class PythonRunner {
   }
 
   destroy() {
+    this.prepId++
+    this.preparing = false
     if (this.client) {
       this.client.destroy()
       this.client = null

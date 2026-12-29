@@ -14,6 +14,7 @@ import SessionManager from '../Authentication/SessionManager.mjs'
 import Features from '../../infrastructure/Features.mjs'
 import { RateLimiter } from '../../infrastructure/RateLimiter.mjs'
 import { z, zz, parseReq } from '../../infrastructure/Validation.mjs'
+import { acceptsJson } from '../../infrastructure/RequestContentTypeDetection.mjs'
 import { expressify } from '@overleaf/promise-utils'
 import ProjectAuditLogHandler from '../Project/ProjectAuditLogHandler.mjs'
 import Errors from '../Errors/Errors.js'
@@ -575,7 +576,9 @@ async function acceptInvite(req, res) {
           'project:membership:changed',
           { invites: true, members: true }
         )
-        return res.redirect(`/project/${projectId}`)
+        return req.xhr || acceptsJson(req)
+          ? res.sendStatus(204)
+          : res.redirect(`/project/${projectId}`)
       }
       // Someone who came in by the share link becomes a named member through an
       // invitation to view, and so still gets in when the link is turned off.
@@ -589,7 +592,9 @@ async function acceptInvite(req, res) {
           projectId
         ))
       if (!becomesNamedMember) {
-        return res.redirect(`/project/${projectId}`)
+        return req.xhr || acceptsJson(req)
+          ? res.sendStatus(204)
+          : res.redirect(`/project/${projectId}`)
       }
     }
   }
@@ -647,7 +652,7 @@ async function acceptInvite(req, res) {
     source: urlToken ? 'email-invite' : 'sharing-link',
   })
 
-  if (req.xhr) {
+  if (req.xhr || acceptsJson(req)) {
     res.sendStatus(204) //  Done async via project page notification
   } else {
     res.redirect(`/project/${projectId}`)

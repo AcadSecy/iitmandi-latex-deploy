@@ -234,6 +234,34 @@ describe('<WordImportModal />', function () {
     expect(openProject.called).to.equal(false)
   })
 
+  it('sends only one request when Create project is submitted twice at once', async function () {
+    await review()
+    let finishCreate!: (value: Response) => void
+    fetchMock
+      .postOnce(
+        `express:${CREATE}`,
+        () => new Promise<Response>(resolve => (finishCreate = resolve))
+      )
+      .postOnce(`express:${CREATE}`, 404)
+
+    const input = screen.getByLabelText('Project name') as HTMLInputElement
+    fireEvent.submit(input.form!)
+    fireEvent.submit(input.form!)
+
+    await waitFor(() =>
+      expect(fetchMock.callHistory.calls(`express:${CREATE}`)).to.have.length(1)
+    )
+    expect(screen.queryByText(/no longer available/)).to.equal(null)
+
+    finishCreate(
+      new Response(JSON.stringify({ project_id: 'project-1' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+    await waitFor(() => expect(openProject.calledOnce).to.equal(true))
+  })
+
   it('does not close or discard while creating the project', async function () {
     await review()
     let finishCreate!: (value: Response) => void

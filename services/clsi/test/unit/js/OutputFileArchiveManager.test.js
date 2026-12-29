@@ -212,17 +212,38 @@ describe('OutputFileArchiveManager', () => {
       ctx.OutputFileFinder.promises.findOutputFiles.resolves({
         outputFiles: [{ path: 'file_1' }],
       })
-      const archive =
-        await ctx.OutputFileArchiveManager.archiveFilesForBuild(
-          projectId,
-          userId,
-          buildId
-        )
+      const archive = await ctx.OutputFileArchiveManager.archiveFilesForBuild(
+        projectId,
+        userId,
+        buildId
+      )
       const filePath = `${ctx.outputDir}/${projectId}-${userId}/${buildId}/file_1`
       const fileStream = ctx.fileStreams.get(filePath)
       const err = new Error('read failed')
       expect(() => fileStream.emit('error', err)).to.not.throw()
       sinon.assert.calledOnceWithExactly(archive.destroy, err)
+    })
+
+    it('rejects when it fails before the archive is handed over', async ctx => {
+      ctx.OutputFileFinder.promises.findOutputFiles.resolves({
+        outputFiles: [{ path: 'file_1' }, { path: 'file_2' }],
+      })
+      const err = new Error('read failed')
+      const first = new PassThrough()
+      const second = { createReadStream: sinon.stub(), close: sinon.stub() }
+      ctx.fs.open.onFirstCall().resolves({ createReadStream: () => first })
+      ctx.fs.open.onSecondCall().callsFake(async () => {
+        first.emit('error', err)
+        return second
+      })
+      const failure = await ctx.OutputFileArchiveManager.archiveFilesForBuild(
+        projectId,
+        userId,
+        buildId
+      ).catch(error => error)
+      expect(failure).to.equal(err)
+      sinon.assert.calledOnce(second.close)
+      sinon.assert.notCalled(second.createReadStream)
     })
   })
 })

@@ -145,6 +145,28 @@ describe('arXiv download', function () {
     expect(this.open).not.to.have.been.called
   })
 
+  it('does not take the .bbl of a single-chapter compile', async function () {
+    renderMenuItem({
+      pdfFile,
+      fileList: withBbl,
+      lastCompileOptions: {
+        rootResourcePath: 'main.tex',
+        includeOnly: 'chapters/intro',
+      },
+    })
+    fireEvent.click(screen.getByRole('menuitem', MENU_ITEM))
+
+    await screen.findByText(NO_BBL)
+    expect(this.open).not.to.have.been.called
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Download without .bbl' })
+    )
+    expect(this.open).to.have.been.calledOnceWith(
+      `/project/${PROJECT_ID}/download/arxiv`,
+      '_blank'
+    )
+  })
+
   it('offers the download as a command', async function () {
     let command: any
     const Probe = () => {

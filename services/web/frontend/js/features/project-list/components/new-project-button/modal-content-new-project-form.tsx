@@ -64,7 +64,14 @@ function ModalContentNewProjectForm({
   const createNewProject = () => {
     // Enter in the name field sends the form whatever the button says: twice
     // in a row, it made two projects
-    if (isLoading || redirecting || submittingRef.current) return
+    if (
+      !projectName.trim() ||
+      isLoading ||
+      redirecting ||
+      submittingRef.current
+    ) {
+      return
+    }
     submittingRef.current = true
     runAsync(
       postJSON('/project/new', {
@@ -155,7 +162,7 @@ function ModalContentNewProjectForm({
         <OLButton
           variant="primary"
           onClick={createNewProject}
-          disabled={projectName === '' || isLoading || redirecting}
+          disabled={!projectName.trim() || isLoading || redirecting}
           isLoading={isLoading}
           loadingLabel={t('creating')}
         >

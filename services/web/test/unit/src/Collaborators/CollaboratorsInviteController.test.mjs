@@ -1905,6 +1905,63 @@ describe('CollaboratorsInviteController', function () {
       })
     })
 
+    describe('when the caller accepts JSON without X-Requested-With', function () {
+      beforeEach(function (ctx) {
+        ctx.req.xhr = false
+        ctx.req.accepts = types => (types.includes('json') ? 'json' : 'html')
+      })
+
+      it('responds with 204 instead of redirecting on normal accept', async function (ctx) {
+        await new Promise((resolve, reject) => {
+          ctx.res.callback = () => resolve()
+          ctx.CollaboratorsInviteController.acceptInvite(
+            ctx.req,
+            ctx.res,
+            reject
+          )
+        })
+
+        expect(ctx.res.sendStatus).toHaveBeenCalledWith(204)
+        expect(ctx.res.redirect).not.toHaveBeenCalled()
+      })
+
+      it('responds with 204 instead of redirecting on privilege upgrade', async function (ctx) {
+        ctx.CollaboratorsGetter.promises.getMemberIdPrivilegeLevel.resolves(
+          'readOnly'
+        )
+        ctx.invite.privileges = 'readAndWrite'
+        await new Promise((resolve, reject) => {
+          ctx.res.callback = () => resolve()
+          ctx.CollaboratorsInviteController.acceptInvite(
+            ctx.req,
+            ctx.res,
+            reject
+          )
+        })
+
+        expect(ctx.res.sendStatus).toHaveBeenCalledWith(204)
+        expect(ctx.res.redirect).not.toHaveBeenCalled()
+      })
+
+      it('responds with 204 instead of redirecting when already a member', async function (ctx) {
+        ctx.CollaboratorsGetter.promises.getMemberIdPrivilegeLevel.resolves(
+          'readAndWrite'
+        )
+        ctx.invite.privileges = 'readAndWrite'
+        await new Promise((resolve, reject) => {
+          ctx.res.callback = () => resolve()
+          ctx.CollaboratorsInviteController.acceptInvite(
+            ctx.req,
+            ctx.res,
+            reject
+          )
+        })
+
+        expect(ctx.res.sendStatus).toHaveBeenCalledWith(204)
+        expect(ctx.res.redirect).not.toHaveBeenCalled()
+      })
+    })
+
     describe('when the invite is not found', function () {
       beforeEach(async function (ctx) {
         await new Promise(resolve => {

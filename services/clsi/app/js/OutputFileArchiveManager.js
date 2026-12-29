@@ -50,6 +50,7 @@ export default {
     })
 
     const missingFiles = []
+    let streamError
 
     for (const { path } of outputFiles) {
       let fileHandle
@@ -65,16 +66,24 @@ export default {
         missingFiles.push(path)
         continue
       }
+      if (streamError) {
+        await fileHandle.close()
+        break
+      }
       const fileStream = fileHandle.createReadStream()
       fileStream.on('error', err => {
         logger.warn(
           { err, path, projectId, userId, build },
           'error reading file to add to output files archive'
         )
+        streamError ??= err
         archive.destroy(err)
       })
       archive.append(fileStream, { name: path })
     }
+
+    // An archive that was destroyed before anybody reads it never ends
+    if (streamError) throw streamError
 
     if (missingFiles.length > 0) {
       archive.append(missingFiles.join('\n'), {
