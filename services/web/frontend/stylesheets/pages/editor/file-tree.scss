@@ -47,12 +47,17 @@
   container-type: inline-size;
 }
 
-// The close button was cut off in the narrow panel of a tablet
-@container (max-width: 132px) {
-  .file-tree-toolbar-action-button {
+// In the panel's first width on a laptop the heading was cut to "File tr...",
+// and in the narrow one of a tablet the close button was cut off
+@container (max-width: 200px) {
+  .file-tree-toolbar .file-tree-toolbar-action-button {
     min-width: 24px;
     padding-left: 0;
     padding-right: 0;
+  }
+
+  .file-tree-toolbar .file-tree-expand-collapse-button {
+    padding: 0;
   }
 }
 

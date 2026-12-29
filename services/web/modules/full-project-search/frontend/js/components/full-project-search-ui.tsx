@@ -366,7 +366,7 @@ const FullProjectSearchUI: FC = () => {
                 autoComplete="off"
                 ref={searchInputRef}
                 onInput={handleInput}
-                placeholder={`${t('search_all_project_files')}…`}
+                placeholder={`${t('search_command_find')}…`}
               />
             </Col>
             <Col className="col-auto">
@@ -386,7 +386,7 @@ const FullProjectSearchUI: FC = () => {
                   aria-label={t('search_replace_with')}
                   spellCheck={false}
                   autoComplete="off"
-                  placeholder={`${t('search_replace_with')}…`}
+                  placeholder={`${t('search_replace')}…`}
                   disabled={replaceProgress !== undefined}
                 />
               </Col>
@@ -416,6 +416,7 @@ const FullProjectSearchUI: FC = () => {
                 spellCheck={false}
                 autoComplete="off"
                 placeholder={t('search_files_to_search_placeholder')}
+                title={t('search_files_to_search_help')}
                 prepend={<MaterialIcon type="folder_open" />}
               />
               <span

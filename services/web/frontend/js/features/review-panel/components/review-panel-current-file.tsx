@@ -301,7 +301,9 @@ const ReviewPanelCurrentFile: FC = () => {
       id="review-panel-current-file"
       aria-labelledby="review-panel-tab-button-current-file"
     >
-      {showEmptyState && <ReviewPanelEmptyState />}
+      {showEmptyState && addCommentEntries.length === 0 && (
+        <ReviewPanelEmptyState />
+      )}
       {onMoreCommentsAboveClick && (
         <ReviewPanelMoreCommentsButton
           onClick={onMoreCommentsAboveClick}
