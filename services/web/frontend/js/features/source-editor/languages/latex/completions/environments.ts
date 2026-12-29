@@ -40,16 +40,26 @@ export function customBeginCompletion(name: string): Completion | null {
  * @return {*[]}
  */
 export function customEndCompletions(context: CompletionContext): Completion[] {
-  const openEnvironments = new Set<string>()
+  const openEnvironments = new Map<string, number>()
 
-  for (const line of context.state.doc.iterRange(0, context.pos)) {
+  for (const rawLine of context.state.doc.iterRange(0, context.pos)) {
+    const line = rawLine.replace(/((?:^|[^\\])(?:\\\\)*)%.*$/gm, '$1')
     for (const match of line.matchAll(/\\(?<cmd>begin|end){(?<env>[^}]+)}/g)) {
       const { cmd, env } = match.groups as { cmd: string; env: string }
 
       if (cmd === 'begin') {
-        openEnvironments.add(env)
+        const count = openEnvironments.get(env) ?? 0
+        openEnvironments.delete(env) // keep most recently opened last for boost order
+        openEnvironments.set(env, count + 1)
       } else {
-        openEnvironments.delete(env)
+        const count = openEnvironments.get(env)
+        if (count !== undefined) {
+          if (count > 1) {
+            openEnvironments.set(env, count - 1)
+          } else {
+            openEnvironments.delete(env)
+          }
+        }
       }
     }
   }
@@ -57,7 +67,7 @@ export function customEndCompletions(context: CompletionContext): Completion[] {
   const completions: Completion[] = []
 
   let boost = 10
-  for (const env of openEnvironments) {
+  for (const env of openEnvironments.keys()) {
     completions.push({
       label: env,
       boost: boost++, // environments opened later rank higher

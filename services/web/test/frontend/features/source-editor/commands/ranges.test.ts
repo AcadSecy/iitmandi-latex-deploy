@@ -223,6 +223,22 @@ describe('toggleRanges', function () {
     cm.applyCommand(BOLD_COMMAND)
     expect(cm).line(1).to.equal('\\foo\\bar')
   })
+
+  it('leaves an unclosed formatting command alone instead of throwing', function () {
+    const cases = [
+      '\\textbf{<hello>',
+      '\\textbf{<he>llo',
+      '\\textbf{he<llo>',
+      '\\textbf{he<l>lo',
+      '\\textbf{a} b \\textbf{<c>',
+      'hello \\textbf{<wor>ld',
+    ]
+    for (const line of cases) {
+      const cm = new CodemirrorTestSession([line])
+      expect(() => cm.applyCommand(BOLD_COMMAND)).not.to.throw()
+      expect(cm).line(1).to.equal(line)
+    }
+  })
 })
 
 describe('changeCase', function () {

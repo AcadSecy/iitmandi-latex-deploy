@@ -82,11 +82,9 @@ export const insertTable = (view: EditorView, sizeX: number, sizeY: number) => {
   const template = `${placeholderAtStart}\n\\begin{table}
 \t\\centering
 \t\\begin{tabular}{${'c'.repeat(sizeX)}}
-${(
-  '\t\t' +
-  `${placeholder} & ${placeholder}`.repeat(sizeX - 1) +
-  '\\\\\n'
-).repeat(sizeY)}\t\\end{tabular}
+${('\t\t' + Array(sizeX).fill(placeholder).join(' & ') + '\\\\\n').repeat(
+  sizeY
+)}\t\\end{tabular}
 \t\\caption{Caption}
 \t\\label{tab:placeholder}
 \\end{table}${suffix}`

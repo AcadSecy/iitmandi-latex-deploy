@@ -218,6 +218,24 @@ describe('clipboard behavior', function () {
       expect(ranges[0].anchor).to.equal(4) // after first "new\n"
       expect(ranges[1].anchor).to.equal(14) // after second "new\n" (original pos 8 + 4 from first insert + 4 from second)
     })
+
+    it('pastes multi-line CRLF text at document end without losing text', async function () {
+      clipboard.reads.push('line1\r\nline2\r\n')
+      const view = createView('current', 7)
+      const result = await pasteWithoutFormatting(view)
+      expect(result).to.equal(true)
+      expect(view.state.doc.toString()).to.equal('currentline1\nline2\n')
+      expect(view.state.selection.main.head).to.equal(19)
+    })
+
+    it('places the cursor at the end of a pasted CRLF line', async function () {
+      clipboard.reads.push('pasted\r\n')
+      const view = createView('current', 0)
+      const result = await pasteWithoutFormatting(view)
+      expect(result).to.equal(true)
+      expect(view.state.doc.toString()).to.equal('pasted\ncurrent')
+      expect(view.state.selection.main.head).to.equal(7)
+    })
   })
 
   describe('pasteWithFormatting', function () {
