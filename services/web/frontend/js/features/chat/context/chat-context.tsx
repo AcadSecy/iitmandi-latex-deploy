@@ -565,8 +565,6 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
       messageId: Message['id']
       userId: User['id']
     }) {
-      if (message.userId === user.id) return
-
       refreshChangesRef.current?.deletedIds.add(message.messageId)
       dispatch({
         type: 'DELETE_MESSAGE',
@@ -579,8 +577,6 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
       userId: User['id']
       content: string
     }) {
-      if (message.userId === user.id) return
-
       refreshChangesRef.current?.editedContent.set(
         message.messageId,
         message.content
@@ -603,7 +599,7 @@ export const ChatProvider: FC<React.PropsWithChildren> = ({ children }) => {
       socket.removeListener('delete-global-message', deletedMessage)
       socket.removeListener('edit-global-message', editedMessage)
     }
-  }, [chatEnabled, socket, user.id])
+  }, [chatEnabled, socket])
 
   // The live connection does not repeat what was sent while it was down, so get
   // the latest messages again when it is back

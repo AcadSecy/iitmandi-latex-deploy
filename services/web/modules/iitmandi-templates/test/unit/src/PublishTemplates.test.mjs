@@ -178,6 +178,21 @@ describe('IIT Mandi templates', function () {
       expect(poster).toMatch(/%.*Simple.*blocktitlefgcolor/)
     })
 
+    it('keeps the presentation template safe when changing themes and shows frame subtitles', function () {
+      const main = stripComments(read('presentation', 'main.tex'))
+      const theme = stripComments(
+        read('presentation', 'beamerthemeIITMandi.sty')
+      )
+      const themeColors = [...theme.matchAll(/\\definecolor\{([^}]+)\}/g)].map(
+        match => match[1]
+      )
+      expect(themeColors).toContain('iitmnavy')
+      for (const color of themeColors) {
+        expect(main, color).not.toContain(`\\color{${color}}`)
+      }
+      expect(theme).toContain('\\insertframesubtitle')
+    })
+
     it('assembles every template with balanced structure and resolving local targets', function () {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'templates-check-'))
       try {

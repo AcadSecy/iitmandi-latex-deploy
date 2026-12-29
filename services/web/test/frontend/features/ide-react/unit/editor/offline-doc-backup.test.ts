@@ -232,6 +232,69 @@ describe('OfflineDocBackup', function () {
     expect(readRecord()).to.be.null
   })
 
+  it('writes a backup once saving stalls even without further typing or a disconnect', function () {
+    create()
+    doc.pendingOp = [{ i: 'x', p: 0 }]
+    doc.pendingOpCreatedAt = performance.now()
+    doc.trigger('change')
+    clock.tick(STALL_AFTER_MS)
+    expect(readRecord()).to.be.null
+
+    clock.tick(1)
+    expect(doc.connection.state).to.equal('ok')
+    expect(readRecord()?.pendingOp).to.deep.equal([{ i: 'x', p: 0 }])
+  })
+
+  it('cancels a pending stall timer if the doc saves before the threshold', function () {
+    create()
+    doc.pendingOp = [{ i: 'x', p: 0 }]
+    doc.pendingOpCreatedAt = performance.now()
+    doc.trigger('change')
+    clock.tick(STALL_AFTER_MS - 1000)
+    doc.pendingOp = null
+    doc.trigger('saved')
+    clock.tick(5000)
+
+    expect(readRecord()).to.be.null
+  })
+
+  it('replaces a pending stall timer with a short write when going offline', function () {
+    create()
+    doc.pendingOp = [{ i: 'x', p: 0 }]
+    doc.pendingOpCreatedAt = performance.now()
+    doc.trigger('change')
+    clock.tick(1000)
+    goOffline()
+    doc.pendingOp = [{ i: 'xy', p: 0 }]
+    doc.trigger('change')
+    clock.tick(FLUSH_DELAY)
+
+    expect(readRecord()?.pendingOp).to.deep.equal([{ i: 'xy', p: 0 }])
+  })
+
+  it('reschedules the stall timer when an older inflight op is acked while a newer op is pending', function () {
+    create()
+    doc.inflightOp = [{ i: 'a', p: 0 }]
+    doc.inflightOpCreatedAt = performance.now()
+    doc.trigger('change')
+
+    clock.tick(3000)
+    doc.pendingOp = [{ i: 'b', p: 1 }]
+    doc.pendingOpCreatedAt = performance.now()
+    doc.trigger('change')
+
+    clock.tick(1000)
+    doc.inflightOp = null
+    doc.inflightOpCreatedAt = null
+    doc.trigger('acknowledge')
+
+    clock.tick(STALL_AFTER_MS - 4000 + 1)
+    expect(readRecord()).to.be.null
+
+    clock.tick(3000)
+    expect(readRecord()?.pendingOp).to.deep.equal([{ i: 'b', p: 1 }])
+  })
+
   it('uses the inflight op age (the oldest) to detect a stall', function () {
     create()
     doc.inflightOp = [{ i: 'sent', p: 0 }]

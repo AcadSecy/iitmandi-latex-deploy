@@ -202,4 +202,41 @@ describe('<FileTreeUploadDoc/>', function () {
       'b.tex',
     ])
   })
+
+  it('lets the user retry a dropped upload after a 503 without reopening the modal', async function () {
+    let attempts = 0
+    respond = request => {
+      attempts += 1
+      if (attempts === 1) {
+        request.respond(
+          503,
+          { 'Content-Type': 'application/json' },
+          JSON.stringify({
+            message: 'The site is being updated, it will be back in a minute.',
+          })
+        )
+      } else {
+        request.respond(
+          200,
+          { 'Content-Type': 'application/json' },
+          JSON.stringify({
+            success: true,
+            entity_id: 'f1',
+            entity_type: 'file',
+          })
+        )
+      }
+    }
+    drop([file('notes.tex')])
+    fireEvent.click(uploadButton())
+    await screen.findByText(/something went wrong/i)
+    expect(uploadButton().disabled).to.equal(false)
+    fireEvent.click(uploadButton())
+    await waitFor(() =>
+      expect(screen.queryByText(/something went wrong/i)).to.equal(null)
+    )
+    expect(uploadButton().disabled).to.equal(true)
+    await waitFor(() => expect(cancel).to.have.been.calledOnce)
+    expect(attempts).to.equal(2)
+  })
 })

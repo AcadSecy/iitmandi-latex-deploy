@@ -505,8 +505,9 @@ host:
    in the 7 December 2026 drill, longer than the data steps.
 4. `tar -xpzf SNAP/compose.tar.gz -C /srv/iitmandi-latex` (without
    `--numeric-owner`, so files go to `DEPLOY_USER` by name even if its uid
-   differs on the new host). Write the new host's address into
-   `compose/site-url.env`; the snapshot carries the old one. If the new host
+   differs on the new host). Update `OVERLEAF_SITE_URL` in
+   `compose/site-url.env` without overwriting other settings in the file; the
+   snapshot carries the old address. If the new host
    has fewer than 8 CPUs, set `LATEX_APP_CPUS` in `compose/.env` to its CPU
    count or lower: `docker-compose.yml` defaults to 8, and Docker refuses a
    limit above the host's CPU count. Run

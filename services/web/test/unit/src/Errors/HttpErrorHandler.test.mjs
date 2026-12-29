@@ -316,4 +316,46 @@ describe('HttpErrorHandler', function () {
       })
     })
   })
+
+  describe('maintenance', function () {
+    it('sets Retry-After and enables autoRefresh for GET/HEAD on 503 responses', function (ctx) {
+      ctx.req.url = '/project'
+      ctx.req.method = 'GET'
+      ctx.req.accepts = () => 'html'
+      ctx.HttpErrorHandler.maintenance(ctx.req, ctx.res)
+      expect(ctx.res.statusCode).to.equal(503)
+      expect(ctx.res.headers['Retry-After']).to.equal('60')
+      expect(ctx.res.renderedTemplate).to.equal('general/closed')
+      expect(ctx.res.renderedVariables).to.deep.equal({
+        title: 'maintenance',
+        autoRefresh: true,
+      })
+    })
+
+    it('disables autoRefresh for POST requests', function (ctx) {
+      ctx.req.url = '/report-problem/email'
+      ctx.req.method = 'POST'
+      ctx.req.accepts = () => 'html'
+      ctx.HttpErrorHandler.maintenance(ctx.req, ctx.res)
+      expect(ctx.res.statusCode).to.equal(503)
+      expect(ctx.res.headers['Retry-After']).to.equal('60')
+      expect(ctx.res.renderedVariables).to.deep.equal({
+        title: 'maintenance',
+        autoRefresh: false,
+      })
+    })
+
+    it('keeps status 200 on / without Retry-After', function (ctx) {
+      ctx.req.url = '/'
+      ctx.req.method = 'GET'
+      ctx.req.accepts = () => 'html'
+      ctx.HttpErrorHandler.maintenance(ctx.req, ctx.res)
+      expect(ctx.res.statusCode).to.equal(200)
+      expect(ctx.res.headers['Retry-After']).to.equal(undefined)
+      expect(ctx.res.renderedVariables).to.deep.equal({
+        title: 'maintenance',
+        autoRefresh: true,
+      })
+    })
+  })
 })

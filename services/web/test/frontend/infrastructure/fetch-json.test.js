@@ -1,5 +1,6 @@
 import { expect } from 'chai'
 import fetchMock from 'fetch-mock'
+import sinon from 'sinon'
 import {
   BODY_ENCODING_BASE64,
   BODY_ENCODING_HEADER,
@@ -442,6 +443,110 @@ describe('fetchJSON', function () {
     })
   })
 
+  describe('a second try on a weak network', function () {
+    let clock
+    const flush = () => new Promise(resolve => setImmediate(resolve))
+
+    beforeEach(function () {
+      clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    })
+
+    afterEach(function () {
+      clock.restore()
+    })
+
+    it('retries GET once after a network error', async function () {
+      let calls = 0
+      fetchMock.get('/flaky', () => {
+        calls++
+        if (calls === 1) throw new TypeError('Failed to fetch')
+        return { status: 200, body: { ok: true } }
+      })
+
+      const promise = getJSON('/flaky')
+      await flush()
+      clock.tick(1000)
+      await flush()
+
+      expect(await promise).to.deep.equal({ ok: true })
+      expect(calls).to.equal(2)
+    })
+
+    it('retries GET once after a 502 response and rejects if it still fails', async function () {
+      let calls = 0
+      fetchMock.get('/busy', () => {
+        calls++
+        if (calls === 1) return { status: 502 }
+        return { status: 200, body: { ok: true } }
+      })
+
+      const okPromise = getJSON('/busy')
+      await flush()
+      clock.tick(1000)
+      await flush()
+      expect(await okPromise).to.deep.equal({ ok: true })
+      expect(calls).to.equal(2)
+
+      fetchMock.removeRoutes().clearHistory()
+      fetchMock.get('/still-busy', { status: 502 })
+      const failPromise = getJSON('/still-busy')
+      const settled = failPromise.catch(err => err)
+      await flush()
+      clock.tick(1000)
+      await flush()
+      const err = await settled
+      expect(err).to.be.an.instanceOf(FetchError)
+      expect(err.response.status).to.equal(502)
+      expect(fetchMock.callHistory.calls('/still-busy')).to.have.lengthOf(2)
+    })
+
+    it('does not retry POST requests after a 502', async function () {
+      fetchMock.post('/mutate', { status: 502 })
+      let caught
+      try {
+        await postJSON('/mutate', { body: { a: 1 } })
+      } catch (err) {
+        caught = err
+      }
+      expect(caught).to.be.an.instanceOf(FetchError)
+      expect(caught.response.status).to.equal(502)
+      expect(fetchMock.callHistory.calls('/mutate')).to.have.lengthOf(1)
+    })
+
+    it('does not ask again after a 500, 503 or 504', async function () {
+      for (const status of [500, 503, 504]) {
+        fetchMock.get(`/slow-${status}`, { status })
+        const err = await getJSON(`/slow-${status}`).catch(error => error)
+        expect(err).to.be.an.instanceOf(FetchError)
+        expect(fetchMock.callHistory.calls(`/slow-${status}`)).to.have.lengthOf(
+          1
+        )
+      }
+    })
+
+    it('cancels a pending GET retry when the caller aborts', async function () {
+      const controller = new AbortController()
+      fetchMock.get('/abort-retry', () => {
+        throw new TypeError('Failed to fetch')
+      })
+
+      const settled = sinon.stub()
+      getJSON('/abort-retry', { signal: controller.signal }).then(
+        settled,
+        settled
+      )
+      await flush()
+      controller.abort()
+      clock.tick(5000)
+      await flush()
+
+      // the browser does not send a request that is cancelled already
+      const [, second] = fetchMock.callHistory.calls('/abort-retry')
+      expect(second.options.signal.aborted).to.equal(true)
+      expect(settled).not.to.have.been.called
+    })
+  })
+
   describe('getUserFacingMessage()', function () {
     it('returns the error facing message for FetchError instances', function () {
       const error = new FetchError(
@@ -467,7 +572,17 @@ describe('fetchJSON', function () {
       )
     })
 
-    it('returns useful messages for 503, 504, and 507 responses', function () {
+    it('returns useful messages for 502, 503, 504, and 507 responses', function () {
+      const badGatewayError = new FetchError(
+        '',
+        'http://example.com',
+        {},
+        { status: 502 }
+      )
+      expect(badGatewayError.message).to.equal('Bad Gateway')
+      expect(getUserFacingMessage(badGatewayError)).to.equal(
+        'The server is temporarily unavailable. Please try again shortly.'
+      )
       expect(
         getUserFacingMessage(
           new FetchError('', 'http://example.com', {}, { status: 503 })

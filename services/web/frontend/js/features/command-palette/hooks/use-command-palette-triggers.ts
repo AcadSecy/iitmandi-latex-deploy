@@ -5,6 +5,9 @@ import { isMac } from '@/shared/utils/os'
 const useCommandPaletteTriggers = (show: Dispatch<SetStateAction<boolean>>) => {
   const onKeyDown = useCallback(
     (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.shiftKey || event.altKey) {
+        return
+      }
       const modifierKey = isMac ? event.metaKey : event.ctrlKey
       if (modifierKey && event.key.toLowerCase() === 'p') {
         event.preventDefault()

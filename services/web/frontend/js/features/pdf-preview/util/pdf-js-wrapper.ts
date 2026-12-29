@@ -12,8 +12,20 @@ import {
 import 'pdfjs-dist/web/pdf_viewer.css'
 import browser from '@/features/source-editor/extensions/browser'
 import { PDFFile } from '@ol-types/compile'
+import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api'
+import { debugConsole } from '@/utils/debugging'
 
 const DEFAULT_RANGE_CHUNK_SIZE = 128 * 1024 // 128K chunks
+
+// Without this the worker keeps every PDF of the session in memory, one more
+// after each compile
+function discard(doc: PDFDocumentProxy | null) {
+  doc?.destroy().catch(debugConsole.error)
+}
+
+function cancelLoading(task: ReturnType<typeof loadPdfDocumentFromUrl> | null) {
+  task?.destroy?.().catch(debugConsole.error)
+}
 
 export default class PDFJSWrapper {
   public readonly viewer: PDFViewer
@@ -21,6 +33,9 @@ export default class PDFJSWrapper {
   private readonly linkService: PDFLinkService
   private readonly pdfCachingTransportFactory: any
   private url?: string
+  private loadingTask: ReturnType<typeof loadPdfDocumentFromUrl> | null = null
+  private currentDoc: PDFDocumentProxy | null = null
+  private destroyed = false
 
   // eslint-disable-next-line no-useless-constructor
   constructor(public container: HTMLDivElement) {
@@ -63,6 +78,9 @@ export default class PDFJSWrapper {
     handleFetchError: (error: any) => void
   }) {
     this.url = url
+    const previousTask = this.loadingTask
+    this.loadingTask = null
+    cancelLoading(previousTask)
 
     const rangeTransport = this.pdfCachingTransportFactory({
       url,
@@ -77,34 +95,50 @@ export default class PDFJSWrapper {
       rangeChunkSize = pdfFile.size
     }
 
+    const loadingTask = loadPdfDocumentFromUrl(url, {
+      rangeChunkSize,
+      range: rangeTransport,
+    })
+    this.loadingTask = loadingTask
+
     try {
-      const doc = await loadPdfDocumentFromUrl(url, {
-        rangeChunkSize,
-        range: rangeTransport,
-      }).promise
+      const doc = await loadingTask.promise
+      if (this.loadingTask === loadingTask) {
+        this.loadingTask = null
+      }
 
       // check that this is still the current URL
-      if (url !== this.url) {
+      if (this.destroyed || url !== this.url) {
+        discard(doc)
         return
       }
 
-      // Hold the .pdfViewer element's height steady across the synchronous page-clear
-      // that setDocument() triggers, so the viewer doesn't visually collapse while the
-      // new pages are being initialised. The min-height is released on pagesinit.
-      const viewerEl = this.container.querySelector('.pdfViewer') as HTMLElement
-      const currentHeight = viewerEl.getBoundingClientRect().height
-      if (currentHeight > 0) {
-        viewerEl.style.minHeight = `${currentHeight}px`
-        const clearMinHeight = () => {
-          viewerEl.style.minHeight = ''
-          this.eventBus.off('pagesinit', clearMinHeight)
-        }
-        this.eventBus.on('pagesinit', clearMinHeight)
-      }
-
       const setDocument = () => {
+        // a view transition calls this a moment later
+        if (this.destroyed || url !== this.url) {
+          discard(doc)
+          return
+        }
+        // Hold the .pdfViewer element's height steady across the synchronous page-clear
+        // that setDocument() triggers, so the viewer doesn't visually collapse while the
+        // new pages are being initialised. The min-height is released on pagesinit.
+        const viewerEl = this.container.querySelector(
+          '.pdfViewer'
+        ) as HTMLElement
+        const currentHeight = viewerEl.getBoundingClientRect().height
+        if (currentHeight > 0) {
+          viewerEl.style.minHeight = `${currentHeight}px`
+          const clearMinHeight = () => {
+            viewerEl.style.minHeight = ''
+            this.eventBus.off('pagesinit', clearMinHeight)
+          }
+          this.eventBus.on('pagesinit', clearMinHeight)
+        }
+        const previousDoc = this.currentDoc
+        this.currentDoc = doc
         this.viewer.setDocument(doc)
         this.linkService.setDocument(doc)
+        discard(previousDoc)
       }
 
       const container = this.container as typeof this.container & {
@@ -139,6 +173,12 @@ export default class PDFJSWrapper {
 
       return doc
     } catch (error: any) {
+      if (this.loadingTask === loadingTask) {
+        this.loadingTask = null
+      }
+      if (this.destroyed || url !== this.url) {
+        return
+      }
       if (
         !error ||
         !(error instanceof PDFJS.ResponseException && error.missing === true)
@@ -150,6 +190,17 @@ export default class PDFJSWrapper {
 
       throw error
     }
+  }
+
+  destroy() {
+    this.destroyed = true
+    const pendingTask = this.loadingTask
+    this.loadingTask = null
+    cancelLoading(pendingTask)
+    this.viewer.setDocument(null as unknown as PDFDocumentProxy)
+    this.linkService.setDocument(null)
+    discard(this.currentDoc)
+    this.currentDoc = null
   }
 
   async fetchAllData() {

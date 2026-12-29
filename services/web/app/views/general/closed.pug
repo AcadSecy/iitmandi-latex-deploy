@@ -1,5 +1,9 @@
 extends ../layout-marketing
 
+block _headLinks
+	if autoRefresh !== false
+		meta(http-equiv='refresh' content='60')
+
 block content
 	- const rawAdminEmail = typeof settings.adminEmail === 'string' ? settings.adminEmail.trim() : ''
 	- const supportEmail = rawAdminEmail && rawAdminEmail.length <= 254 && rawAdminEmail.toLowerCase() !== 'placeholder@example.com' && /^([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/.test(rawAdminEmail) ? rawAdminEmail : null
@@ -38,3 +42,5 @@ block content
 							else
 								|  We should be back within minutes, but if not, or you have
 								| an urgent request, please contact the Institute's IT support team.
+					if autoRefresh !== false
+						p This page checks again by itself every minute.

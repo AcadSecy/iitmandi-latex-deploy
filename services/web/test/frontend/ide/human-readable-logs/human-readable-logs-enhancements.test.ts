@@ -576,4 +576,102 @@ describe('HumanReadableLogs enhancements', function () {
       })
     })
   })
+
+  describe('Beamer runaway and file-ended errors', function () {
+    const renderHint = (ruleId?: string) =>
+      ruleId && HumanReadableLogsHints[ruleId]
+        ? renderToStaticMarkup(
+            HumanReadableLogsHints[ruleId].formattedContent() as any
+          )
+        : ''
+
+    it('explains a missing \\end{frame} reported as a runaway argument', function () {
+      for (const macro of ['\\frame', '\\beamer@collect@@body']) {
+        const log = [
+          'This is pdfTeX',
+          '(./main.tex',
+          'Runaway argument?',
+          '{Slide text \\end {document}',
+          `! File ended while scanning use of ${macro}.`,
+          '<inserted text>',
+          '                \\par',
+          '<*> main.tex',
+          '',
+          '! Emergency stop.',
+          '<*> main.tex',
+          '*** (job aborted, no legal \\end found)',
+          ')',
+        ].join('\n')
+
+        const [error] = HumanReadableLogs.parse(log, {
+          ignoreDuplicates: true,
+        }).errors
+
+        expect(error.ruleId, macro).to.equal('hint_missing_end_frame')
+        expect(error.message, macro).to.include('\\end{frame}')
+        expect(renderHint(error.ruleId), macro).to.include('[fragile]')
+      }
+    })
+
+    it('explains verbatim inside a Beamer frame without [fragile]', function () {
+      for (const macro of ['\\@xverbatim', '\\@sxverbatim']) {
+        const log = [
+          'This is pdfTeX',
+          '(./main.tex',
+          'Runaway argument?',
+          ' \\end {verbatim} \\end {frame}',
+          `! File ended while scanning use of ${macro}.`,
+          '<inserted text>',
+          '                \\par',
+          '<*> main.tex',
+          ')',
+        ].join('\n')
+
+        const [error] = HumanReadableLogs.parse(log, {
+          ignoreDuplicates: true,
+        }).errors
+
+        expect(error.ruleId, macro).to.equal('hint_verbatim_runaway')
+        expect(error.message, macro).to.include('[fragile]')
+        expect(renderHint(error.ruleId), macro).to.include('[fragile]')
+      }
+    })
+
+    it('gives a hint for standalone file-ended errors and leaves \\framerate alone', function () {
+      const log = [
+        'This is pdfTeX',
+        '(./main.tex',
+        '! File ended while scanning use of \\framerate.',
+        ')',
+      ].join('\n')
+
+      const [error] = HumanReadableLogs.parse(log, {
+        ignoreDuplicates: true,
+      }).errors
+
+      expect(error.ruleId).to.equal('hint_file_ended_while_scanning')
+      expect(renderHint(error.ruleId)).to.include('end of the file')
+    })
+
+    it('does not show the Beamer \\end{frame} hint for \\frame in a non-Beamer document', function () {
+      const log = [
+        'This is pdfTeX',
+        '(/usr/share/texlive/texmf-dist/tex/latex/base/article.cls',
+        'Document Class: article 2023/05/17 v1.4n Standard LaTeX document class',
+        ')',
+        '(./main.tex',
+        'Runaway argument?',
+        '{hello \\end {document}',
+        '! File ended while scanning use of \\frame.',
+        ')',
+      ].join('\n')
+
+      const [error] = HumanReadableLogs.parse(log, {
+        ignoreDuplicates: true,
+      }).errors
+
+      expect(error.ruleId).to.equal('hint_runaway')
+      expect(error.message).to.equal('Runaway argument?')
+    })
+  })
 })

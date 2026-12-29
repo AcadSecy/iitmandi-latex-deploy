@@ -686,6 +686,49 @@ describe('ChatContext', function () {
     expect(result.current.error).not.to.exist
   })
 
+  it('applies delete and edit events sent by the same user from another tab', async function () {
+    fetchMock.get('express:/project/:projectId/messages', [
+      {
+        id: 'msg_2',
+        content: 'second message',
+        timestamp: 2000,
+        user,
+      },
+      {
+        id: 'msg_1',
+        content: 'first message',
+        timestamp: 1000,
+        user,
+      },
+    ])
+    const socket = new SocketIOMock()
+    const { result } = renderChatContextHook({
+      socket: socket as any as Socket,
+      user,
+    })
+
+    act(() => {
+      result.current.loadInitialMessages()
+    })
+    await waitFor(() => expect(result.current.messages).to.have.lengthOf(2))
+
+    act(() => {
+      socket.emitToClient('edit-global-message', {
+        messageId: 'msg_1',
+        userId: user.id,
+        content: 'edited from other tab',
+      })
+      socket.emitToClient('delete-global-message', {
+        messageId: 'msg_2',
+        userId: user.id,
+      })
+    })
+
+    expect(result.current.messages[0].content).to.equal('edited from other tab')
+    expect(result.current.messages[0].edited).to.be.true
+    expect(result.current.messages[1].deleted).to.be.true
+  })
+
   describe('after the connection was down', function () {
     const other: User = {
       id: 'other_user' as UserId,

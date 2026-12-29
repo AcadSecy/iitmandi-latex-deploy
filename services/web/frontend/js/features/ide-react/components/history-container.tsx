@@ -3,9 +3,10 @@ import { FullSizeLoadingSpinner } from '../../../shared/components/loading-spinn
 import { GenericErrorBoundaryFallback } from '@/shared/components/generic-error-boundary-fallback'
 import withErrorBoundary from '@/infrastructure/error-boundary'
 import { lazy, Suspense } from 'react'
+import { retryImport } from '../../../utils/retry-import'
 
-const HistoryRoot = lazy(
-  () => import('@/features/ide-react/components/history-root')
+const HistoryRoot = lazy(() =>
+  retryImport(() => import('@/features/ide-react/components/history-root'))
 )
 
 const HistoryRootWithErrorBoundary = withErrorBoundary(

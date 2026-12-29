@@ -1,5 +1,6 @@
 import { expect } from 'chai'
 import fetchMock from 'fetch-mock'
+import sinon from 'sinon'
 import {
   encodeUploadFieldValue,
   readUploadBytes,
@@ -278,6 +279,189 @@ describe('upload-transport', function () {
       expect(fetchMock.callHistory.calls('/project/p1/upload')).to.have.lengthOf(
         0
       )
+    })
+
+    const flush = () => new Promise<void>(resolve => setImmediate(resolve))
+    const advanceTimers = async (clock: sinon.SinonFakeTimers, ms: number) => {
+      for (let elapsed = 0; elapsed < ms; elapsed += 500) {
+        await flush()
+        clock.tick(Math.min(500, ms - elapsed))
+      }
+      await flush()
+    }
+
+    it('retries a failed chunk with the same uploadId and index without re-sending earlier chunks', async function () {
+      const clock = sinon.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout'],
+      })
+      try {
+        let chunk1Attempts = 0
+        fetchMock.post(UPLOAD_CHUNK_ENDPOINT, ({ options }) => {
+          const index = headerValue(
+            options.headers as Record<string, string>,
+            UPLOAD_CHUNK_INDEX_HEADER
+          )
+          if (index === '1') {
+            chunk1Attempts++
+            if (chunk1Attempts === 1) {
+              throw new TypeError('Failed to fetch')
+            }
+          }
+          return { status: 200, body: { success: true } }
+        })
+        fetchMock.post('/project/p1/upload', {
+          status: 200,
+          body: { success: true },
+        })
+
+        const uploadPromise = uploadBlobWithBypass({
+          url: '/project/p1/upload',
+          blob: new Blob([new Uint8Array(UPLOAD_CHUNK_RAW_BYTES + 10)]),
+          fileName: 'big.pdf',
+          fields: { name: 'big.pdf' },
+        })
+
+        let done = false
+        uploadPromise.finally(() => {
+          done = true
+        })
+        for (let i = 0; i < 10 && !done; i++) {
+          await advanceTimers(clock, 1000)
+        }
+        const res = await uploadPromise
+        expect(res.status).to.equal(200)
+
+        const chunkCalls = fetchMock.callHistory.calls(UPLOAD_CHUNK_ENDPOINT)
+        expect(chunkCalls).to.have.lengthOf(3)
+        const ids = chunkCalls.map(c =>
+          headerValue(
+            c.options.headers as Record<string, string>,
+            UPLOAD_CHUNK_ID_HEADER
+          )
+        )
+        const indexes = chunkCalls.map(c =>
+          headerValue(
+            c.options.headers as Record<string, string>,
+            UPLOAD_CHUNK_INDEX_HEADER
+          )
+        )
+        expect(indexes).to.deep.equal(['0', '1', '1'])
+        expect(ids[0]).to.equal(ids[1])
+        expect(ids[1]).to.equal(ids[2])
+        expect(
+          fetchMock.callHistory.calls('/project/p1/upload')
+        ).to.have.lengthOf(1)
+      } finally {
+        clock.restore()
+      }
+    })
+
+    it('retries transient 503 chunk responses and stops after max retries', async function () {
+      const clock = sinon.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout'],
+      })
+      try {
+        fetchMock.post(UPLOAD_CHUNK_ENDPOINT, {
+          status: 503,
+          body: { error: 'unavailable' },
+        })
+        fetchMock.post('/project/p1/upload', { status: 200, body: {} })
+
+        const uploadPromise = uploadBlobWithBypass({
+          url: '/project/p1/upload',
+          blob: new Blob([new Uint8Array(UPLOAD_CHUNK_RAW_BYTES + 10)]),
+          fileName: 'big.pdf',
+          fields: { name: 'big.pdf' },
+        })
+
+        let done = false
+        uploadPromise.finally(() => {
+          done = true
+        })
+        for (let i = 0; i < 10 && !done; i++) {
+          await advanceTimers(clock, 1000)
+        }
+        const res = await uploadPromise
+        expect(res.status).to.equal(503)
+        expect(
+          fetchMock.callHistory.calls(UPLOAD_CHUNK_ENDPOINT)
+        ).to.have.lengthOf(3)
+        expect(
+          fetchMock.callHistory.calls('/project/p1/upload')
+        ).to.have.lengthOf(0)
+      } finally {
+        clock.restore()
+      }
+    })
+
+    it('does not retry a chunk when aborted during the retry wait', async function () {
+      const clock = sinon.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout'],
+      })
+      try {
+        const controller = new AbortController()
+        fetchMock.post(UPLOAD_CHUNK_ENDPOINT, () => {
+          throw new TypeError('Failed to fetch')
+        })
+
+        const uploadPromise = uploadBlobWithBypass({
+          url: '/project/p1/upload',
+          blob: new Blob([new Uint8Array(UPLOAD_CHUNK_RAW_BYTES + 10)]),
+          fileName: 'big.pdf',
+          fields: { name: 'big.pdf' },
+          signal: controller.signal,
+        })
+        while (
+          fetchMock.callHistory.calls(UPLOAD_CHUNK_ENDPOINT).length === 0
+        ) {
+          await flush()
+        }
+        await flush()
+        controller.abort()
+
+        let caught
+        try {
+          await uploadPromise
+        } catch (err) {
+          caught = err
+        }
+        expect(caught).to.exist
+        await advanceTimers(clock, 5000)
+        expect(
+          fetchMock.callHistory.calls(UPLOAD_CHUNK_ENDPOINT)
+        ).to.have.lengthOf(1)
+      } finally {
+        clock.restore()
+      }
+    })
+
+    it('does not retry a 503 chunk response when already aborted', async function () {
+      const clock = sinon.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout'],
+      })
+      const controller = new AbortController()
+      const fetchStub = sinon.stub(globalThis, 'fetch').callsFake(async () => {
+        controller.abort()
+        return {
+          ok: false,
+          status: 503,
+        } as unknown as Response
+      })
+      try {
+        const res = await uploadBlobWithBypass({
+          url: '/project/p1/upload',
+          blob: new Blob([new Uint8Array(UPLOAD_CHUNK_RAW_BYTES + 10)]),
+          fileName: 'big.pdf',
+          fields: { name: 'big.pdf' },
+          signal: controller.signal,
+        })
+        await advanceTimers(clock, 5000)
+        expect(res.status).to.equal(503)
+        expect(fetchStub).to.have.been.calledOnce
+      } finally {
+        fetchStub.restore()
+        clock.restore()
+      }
     })
   })
 })

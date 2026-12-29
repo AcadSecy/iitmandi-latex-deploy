@@ -32,6 +32,7 @@ export class OfflineDocBackup {
   private readonly enabled: boolean
   private readonly key: string
   private throttleTimer: number | null = null
+  private isStallTimer = false
 
   static buildKey(projectId: string, docId: string): string {
     const userId = getMeta('ol-user_id') ?? 'anonymous'
@@ -87,6 +88,7 @@ export class OfflineDocBackup {
     this.doc.on(`change.${EVENT_NAMESPACE}`, this.scheduleWrite)
     this.doc.on(`acknowledge.${EVENT_NAMESPACE}`, this.scheduleWrite)
     this.doc.on(`disconnected.${EVENT_NAMESPACE}`, () => {
+      this.clearTimer()
       if (this.doc.hasBufferedOps()) {
         this.write()
       }
@@ -126,6 +128,7 @@ export class OfflineDocBackup {
   // This covers both reconnecting with the doc still open and recovering the
   // backup after a reload.
   private onSaved() {
+    this.clearTimer()
     const hadOfflineEdits =
       OfflineDocBackup.read(this.projectId, this.doc.doc_id) !== null
     this.clear()
@@ -138,19 +141,39 @@ export class OfflineDocBackup {
     })
   }
 
-  scheduleWrite() {
-    if (!this.enabled || !this.shouldBackup() || !this.doc.hasBufferedOps()) {
-      return
-    }
+  private clearTimer() {
     if (this.throttleTimer !== null) {
-      return
+      window.clearTimeout(this.throttleTimer)
+      this.throttleTimer = null
+      this.isStallTimer = false
     }
+  }
+
+  scheduleWrite() {
+    if (!this.enabled || !this.doc.hasBufferedOps()) return
+    const backupNow = this.shouldBackup()
+    if (this.throttleTimer !== null) {
+      if (!this.isStallTimer || !backupNow) return
+      this.clearTimer()
+    }
+    const oldest =
+      this.doc.getInflightOpCreatedAt() ?? this.doc.getPendingOpCreatedAt()
+    const delay = backupNow
+      ? OFFLINE_BACKUP_INTERVAL_MS
+      : oldest === null
+        ? null
+        : Math.max(
+            0,
+            STALL_AFTER_SECONDS * 1000 - (performance.now() - oldest)
+          ) + 1
+    if (delay === null) return
+    this.isStallTimer = !backupNow
     this.throttleTimer = window.setTimeout(() => {
       this.throttleTimer = null
-      if (this.shouldBackup() && this.doc.hasBufferedOps()) {
-        this.write()
-      }
-    }, OFFLINE_BACKUP_INTERVAL_MS)
+      this.isStallTimer = false
+      if (this.shouldBackup() && this.doc.hasBufferedOps()) this.write()
+      else if (this.doc.hasBufferedOps()) this.scheduleWrite()
+    }, delay)
   }
 
   private write() {
@@ -194,10 +217,7 @@ export class OfflineDocBackup {
     if (!this.enabled) {
       return
     }
-    if (this.throttleTimer !== null) {
-      window.clearTimeout(this.throttleTimer)
-      this.throttleTimer = null
-    }
+    this.clearTimer()
     this.doc.off(`saved.${EVENT_NAMESPACE}`)
     this.doc.off(`change.${EVENT_NAMESPACE}`)
     this.doc.off(`acknowledge.${EVENT_NAMESPACE}`)

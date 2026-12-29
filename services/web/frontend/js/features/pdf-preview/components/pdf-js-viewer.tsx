@@ -254,6 +254,13 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
     }
   }, [setPosition, pdfJsWrapper, initialised])
 
+  // free the PDF on unmount, after the cleanup above has read the last position
+  useEffect(() => {
+    return () => {
+      pdfJsWrapper?.destroy()
+    }
+  }, [pdfJsWrapper])
+
   // listen for double-click events
   useEffect(() => {
     if (pdfJsWrapper) {

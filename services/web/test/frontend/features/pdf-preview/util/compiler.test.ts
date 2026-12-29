@@ -25,6 +25,7 @@ describe('DocumentCompiler', function () {
   let compiling: boolean
   let setData: sinon.SinonStub
   let setError: sinon.SinonStub
+  let cleanupCompileResult: sinon.SinonStub
   let awaitBufferedOps: sinon.SinonStub
 
   beforeEach(function () {
@@ -32,6 +33,7 @@ describe('DocumentCompiler', function () {
     compiling = false
     setData = sinon.stub()
     setError = sinon.stub()
+    cleanupCompileResult = sinon.stub()
     awaitBufferedOps = sinon.stub().resolves()
     compiler = new DocumentCompiler({
       projectId: 'project-1',
@@ -43,7 +45,7 @@ describe('DocumentCompiler', function () {
       setFirstRenderDone: sinon.stub(),
       setDeliveryLatencies: sinon.stub(),
       setError,
-      cleanupCompileResult: sinon.stub(),
+      cleanupCompileResult,
       signal: new AbortController().signal,
       openDocs: { awaitBufferedOps } as any,
       getRootDocInfo: () => ({ rootDocId: 'doc-1', rootResourcePath: 'a.tex' }),
@@ -220,6 +222,26 @@ describe('DocumentCompiler', function () {
       expect(compiling).to.equal(false)
       expect(compileCalls()).to.equal(0)
       expect(fetchMock.callHistory.calls(STOP)).to.have.length(0)
+    })
+  })
+
+  describe('when the site is restarting', function () {
+    for (const status of [502, 503, 504]) {
+      it(`keeps the previous compile result on HTTP ${status}`, async function () {
+        fetchMock.post(COMPILE, { status })
+        await compiler.compile()
+        expect(compiling).to.equal(false)
+        expect(cleanupCompileResult).not.to.have.been.called
+        expect(setError).to.have.been.calledOnceWith('clsi-unavailable')
+      })
+    }
+
+    it('still clears the previous compile result on HTTP 500', async function () {
+      fetchMock.post(COMPILE, { status: 500 })
+      await compiler.compile()
+      expect(compiling).to.equal(false)
+      expect(cleanupCompileResult).to.have.been.calledOnce
+      expect(setError).to.have.been.calledOnceWith('error')
     })
   })
 })

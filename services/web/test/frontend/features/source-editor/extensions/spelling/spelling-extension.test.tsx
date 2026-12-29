@@ -426,5 +426,49 @@ describe('Spelling in the source editor', function () {
       })
       expect(view.state.field(spellingMenuField)).to.equal(null)
     })
+
+    it('reports a failure, closes the menu, and does not remember the word when POST /spelling/learn fails', async function () {
+      const user = userEvent.setup()
+      const toasts: string[] = []
+      const onToast = (event: Event) =>
+        toasts.push((event as CustomEvent).detail.key)
+      window.addEventListener('ide:show-toast', onToast)
+      try {
+        fetchMock.post('/spelling/learn', 500)
+        const hunspell = new FakeHunspell(['zzwrong'], { zzwrong: ['wrong'] })
+        createEditor('A zzwrong word.', hunspell)
+        await waitForMarks(['zzwrong'])
+
+        await openMenuAt(4, { ctrlKey: true })
+        await user.keyboard('{ArrowDown}{ArrowDown}{Enter}')
+
+        await waitFor(() =>
+          expect(toasts).to.deep.equal(['settings:not-saved'])
+        )
+        expect(learnedWords.global.has('zzwrong')).to.be.false
+        expect(view.state.field(spellingMenuField)).to.equal(null)
+      } finally {
+        window.removeEventListener('ide:show-toast', onToast)
+      }
+    })
+  })
+
+  describe('dictionary modal without an open editor', function () {
+    it('removes the word from learnedWords.global so reopening the modal does not show it again', async function () {
+      const user = userEvent.setup()
+      fetchMock.post('/spelling/unlearn', 204)
+      learnedWords.global = new Set(['zzsaved'])
+
+      const first = render(<DictionaryModalContent handleHide={() => {}} />)
+      await user.click(
+        screen.getByRole('button', { name: 'Remove from dictionary' })
+      )
+      await waitFor(() => expect(screen.queryByText('zzsaved')).to.be.null)
+      first.unmount()
+
+      expect(learnedWords.global.has('zzsaved')).to.be.false
+      render(<DictionaryModalContent handleHide={() => {}} />)
+      expect(screen.queryByText('zzsaved')).to.be.null
+    })
   })
 })

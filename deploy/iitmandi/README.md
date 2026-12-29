@@ -50,7 +50,7 @@ On the Institute server:
 
 | Path | Contents |
 | --- | --- |
-| `/srv/iitmandi-latex/compose` | The Compose project. `docker-compose.yml`, `server.env` and `mongodb-init-replica-set.js` come from the deployed commit. `.env` sets the data path, port and app image. `docker-compose.override.yml` is the capacity override from [`deploy/server/operations`](../server/operations/README.md) plus the published port and the `origin-http.conf` mount; deployments keep it. `secrets.env` (the session and invite secrets), `site-url.env`, `ldap.env`, `ldap.cfg`, `origin-http.conf` and `backend-tls/` exist only on the server, not in this repository |
+| `/srv/iitmandi-latex/compose` | The Compose project. `docker-compose.yml`, `server.env`, `mongodb-init-replica-set.js` and (when present) `git-access.yml` come from the deployed commit. `.env` sets the data path, port and app image. `docker-compose.override.yml` is the capacity override from [`deploy/server/operations`](../server/operations/README.md) plus the published port and the `origin-http.conf` mount; deployments keep it. `secrets.env` (the session and invite secrets), `site-url.env`, `ldap.env`, `ldap.cfg`, `origin-http.conf` and `backend-tls/` exist only on the server, not in this repository |
 | `/srv/iitmandi-latex/data/app` | Uploaded files, project history, templates, compile cache and output |
 | `/srv/iitmandi-latex/data/mongo` | MongoDB |
 | `/srv/iitmandi-latex/data/redis` | Redis append-only file |

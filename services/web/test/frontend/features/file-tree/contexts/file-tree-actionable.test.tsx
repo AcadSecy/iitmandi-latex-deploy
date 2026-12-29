@@ -4,7 +4,10 @@ import fetchMock from 'fetch-mock'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { useEffect } from 'react'
 import { DndProvider } from 'react-dnd'
+import { SocketIOMock } from '@/ide/connection/SocketIoShim'
 import { EditorProviders, PROJECT_ID } from '../../../helpers/editor-providers'
+import { useFileTreeData } from '@/shared/context/file-tree-data-context'
+import { findInTree } from '@/features/file-tree/util/find-in-tree'
 import { FileTreeMainProvider } from '@/features/file-tree/contexts/file-tree-main'
 import {
   FileTreeActionableProvider,
@@ -415,5 +418,141 @@ describe('FileTreeActionableProvider names and folders', function () {
     })
 
     expect(api.current!.error).to.be.instanceOf(InvalidFilenameError)
+  })
+})
+
+describe('FileTreeActionableProvider concurrent updates', function () {
+  let originalSettings: typeof window.metaAttributesCache
+
+  beforeEach(function () {
+    originalSettings = window.metaAttributesCache.get('ol-ExposedSettings')
+    window.metaAttributesCache.set('ol-ExposedSettings', {
+      validRootDocExtensions: ['tex'],
+    })
+  })
+
+  afterEach(function () {
+    window.metaAttributesCache.set('ol-ExposedSettings', originalSettings)
+    fetchMock.removeRoutes().clearHistory()
+  })
+
+  function renderConcurrentHarness(socket: any) {
+    let api: Pick<
+      ReturnType<typeof useFileTreeActionable>,
+      'finishRenaming' | 'finishMoving'
+    > | null = null
+    let latestTree: Folder | null = null
+
+    function Harness() {
+      const { select } = useFileTreeSelectable()
+      const { finishRenaming, finishMoving } = useFileTreeActionable()
+      const { fileTreeData, dispatchRename, dispatchMove } = useFileTreeData()
+
+      useEffect(() => {
+        select('intro-id')
+        const onRename = (entityId: string, name: string) =>
+          dispatchRename(entityId, name)
+        const onMove = (entityId: string, toFolderId: string) =>
+          dispatchMove(entityId, toFolderId)
+        socket.on('reciveEntityRename', onRename)
+        socket.on('reciveEntityMove', onMove)
+        return () => {
+          socket.removeListener('reciveEntityRename', onRename)
+          socket.removeListener('reciveEntityMove', onMove)
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [])
+
+      useEffect(() => {
+        api = { finishRenaming, finishMoving }
+      }, [finishMoving, finishRenaming])
+
+      useEffect(() => {
+        latestTree = fileTreeData
+      }, [fileTreeData])
+
+      return null
+    }
+
+    render(
+      <EditorProviders
+        socket={socket}
+        rootFolder={[makeRootFolder()]}
+        rootDocId="main-id"
+      >
+        <FileTreeMainProvider
+          refProviders={{}}
+          setRefProviderEnabled={() => {}}
+          setStartedFreeTrial={() => {}}
+        >
+          <FileTreeSelectableProvider onSelect={() => {}}>
+            <FileTreeActionableProvider>
+              <Harness />
+            </FileTreeActionableProvider>
+          </FileTreeSelectableProvider>
+        </FileTreeMainProvider>
+      </EditorProviders>
+    )
+
+    return {
+      getApi: () => api!,
+      getTree: () => latestTree!,
+    }
+  }
+
+  it('keeps a concurrent remote rename when local rename fails', async function () {
+    const socket = new SocketIOMock()
+    let rejectRename!: () => void
+    fetchMock.post(
+      `/project/${PROJECT_ID}/doc/intro-id/rename`,
+      () =>
+        new Promise(resolve => {
+          rejectRename = () => resolve({ status: 422 })
+        })
+    )
+
+    const { getApi, getTree } = renderConcurrentHarness(socket)
+
+    let renamePromise!: Promise<unknown>
+    await act(async () => {
+      renamePromise = getApi().finishRenaming('background.tex')
+      socket.emitToClient('reciveEntityRename', 'intro-id', 'background.tex')
+    })
+
+    await act(async () => {
+      rejectRename()
+      await renamePromise
+    })
+
+    expect(findInTree(getTree(), 'intro-id')?.entity.name).to.equal(
+      'background.tex'
+    )
+  })
+
+  it('keeps a concurrent remote move when local move fails', async function () {
+    const socket = new SocketIOMock()
+    let rejectMove!: () => void
+    fetchMock.post(
+      `/project/${PROJECT_ID}/doc/intro-id/move`,
+      () =>
+        new Promise(resolve => {
+          rejectMove = () => resolve({ status: 422 })
+        })
+    )
+
+    const { getApi, getTree } = renderConcurrentHarness(socket)
+
+    let movePromise!: Promise<unknown>
+    await act(async () => {
+      movePromise = getApi().finishMoving('sub-id', new Set(['intro-id']))
+      socket.emitToClient('reciveEntityMove', 'intro-id', 'sub-id')
+    })
+
+    await act(async () => {
+      rejectMove()
+      await movePromise
+    })
+
+    expect(findInTree(getTree(), 'intro-id')?.parentFolderId).to.equal('sub-id')
   })
 })

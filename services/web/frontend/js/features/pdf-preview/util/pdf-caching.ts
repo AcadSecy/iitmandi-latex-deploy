@@ -1079,7 +1079,15 @@ export async function fetchRange({
         if ('hash' in chunk && chunk.end > end) {
           // This is a (partially) prefetched chunk.
           chunk.buffer = data
-          file.prefetched.push(chunk)
+          const existing = file.prefetched.find(
+            c => c.start === chunk.start && c.end === chunk.end
+          )
+          if (existing) {
+            existing.buffer = data
+          } else {
+            file.prefetched.push(chunk)
+            file.prefetched.sort(sortByStartASC)
+          }
           if (chunk.start > end) return // This is a fully prefetched chunk.
         }
         // overlap:

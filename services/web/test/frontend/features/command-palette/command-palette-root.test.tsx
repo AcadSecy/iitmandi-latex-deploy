@@ -71,4 +71,43 @@ describe('<CommandPaletteRoot />', function () {
 
     await waitFor(() => expect(screen.queryByRole('textbox')).to.not.exist)
   })
+
+  it('does not open when the keydown event was already handled (for example Emacs Ctrl+P)', async function () {
+    renderWithEditorContext(<CommandPaletteRoot />)
+    const event = new KeyboardEvent('keydown', {
+      key: 'p',
+      ctrlKey: true,
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    })
+    event.preventDefault()
+
+    window.dispatchEvent(event)
+    await new Promise(resolve => window.setTimeout(resolve, 50))
+
+    expect(screen.queryByRole('textbox')).to.not.exist
+  })
+
+  it('does not open when Shift or Alt is held with the shortcut', async function () {
+    renderWithEditorContext(<CommandPaletteRoot />)
+
+    fireEvent.keyDown(window, {
+      key: 'p',
+      ctrlKey: true,
+      metaKey: true,
+      shiftKey: true,
+    })
+    await new Promise(resolve => window.setTimeout(resolve, 50))
+    expect(screen.queryByRole('textbox')).to.not.exist
+
+    fireEvent.keyDown(window, {
+      key: 'p',
+      ctrlKey: true,
+      metaKey: true,
+      altKey: true,
+    })
+    await new Promise(resolve => window.setTimeout(resolve, 50))
+    expect(screen.queryByRole('textbox')).to.not.exist
+  })
 })

@@ -58,12 +58,18 @@
     {\small\insertdate\par}
   \end{center}}
 
-%% Frame title: full-width navy bar.
+%% Frame title: full-width navy bar, with optional subtitle below.
 \setbeamertemplate{frametitle}{%
   \nointerlineskip
   \begin{beamercolorbox}[wd=\paperwidth,ht=2.4ex,dp=1.2ex,leftskip=1em,rightskip=1em]{frametitle}
     \usebeamerfont{frametitle}\insertframetitle
-  \end{beamercolorbox}
+  \end{beamercolorbox}%
+  \ifx\insertframesubtitle\@empty\else
+    \nointerlineskip
+    \begin{beamercolorbox}[wd=\paperwidth,ht=1.8ex,dp=0.9ex,leftskip=1em,rightskip=1em]{frametitle}
+      \usebeamerfont*{framesubtitle}\usebeamercolor[fg]{framesubtitle}\insertframesubtitle
+    \end{beamercolorbox}%
+  \fi
   \vspace{0.3em}}
 
 %% Footer: orange rule, logo, short author and title, slide number.

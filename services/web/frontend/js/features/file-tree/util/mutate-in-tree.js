@@ -1,4 +1,4 @@
-import { findInTreeOrThrow } from './find-in-tree'
+import { findInTree } from './find-in-tree'
 
 export function renameInTree(tree, id, { newName }) {
   return mutateInTree(tree, id, (parent, entity, index) => {
@@ -19,12 +19,24 @@ export function deleteInTree(tree, id) {
 }
 
 export function moveInTree(tree, entityId, toFolderId) {
-  const found = findInTreeOrThrow(tree, entityId)
+  const found = findInTree(tree, entityId)
+  if (!found) {
+    // entity was deleted while the move was in flight
+    return tree
+  }
   if (found.parentFolderId === toFolderId) {
     // nothing to do (the entity was probably already moved)
     return tree
   }
   const newFileTreeData = deleteInTree(tree, entityId)
+  if (
+    toFolderId &&
+    toFolderId !== newFileTreeData._id &&
+    !findInTree(newFileTreeData, toFolderId)
+  ) {
+    // destination folder was deleted or is inside the moved folder
+    return tree
+  }
   return createEntityInTree(newFileTreeData, toFolderId, {
     ...found.entity,
     type: found.type,

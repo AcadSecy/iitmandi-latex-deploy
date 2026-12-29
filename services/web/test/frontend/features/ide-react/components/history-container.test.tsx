@@ -69,7 +69,12 @@ describe('<HistoryContainer />', function () {
     try {
       const { rerender } = render(renderWithView('history'))
 
-      await screen.findByText('Please refresh the page to continue.')
+      // after the second try
+      await screen.findByText(
+        'Please refresh the page to continue.',
+        {},
+        { timeout: 3000 }
+      )
       expect(screen.getByRole('button', { name: 'Refresh' })).to.exist
       expect(screen.queryByTestId('ide-crashed')).to.equal(null)
       expect(screen.getByTestId('editor-alive')).to.exist

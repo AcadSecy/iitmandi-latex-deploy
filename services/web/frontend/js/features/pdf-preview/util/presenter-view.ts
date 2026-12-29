@@ -1,4 +1,5 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api'
+import { pageImageScale } from './pdf-page-image'
 
 // The presenter view is a second window, opened from presentation mode, that
 // shows the presenter the current slide, the next slide and a clock, while the
@@ -127,14 +128,20 @@ export async function renderSlideImage(
   pageNumber: number
 ) {
   const page = await pdfDocument.getPage(pageNumber)
-  const scale = SLIDE_IMAGE_WIDTH / page.getViewport({ scale: 1 }).width
-  const viewport = page.getViewport({ scale })
-
   const canvas = document.createElement('canvas')
-  canvas.width = Math.round(viewport.width)
-  canvas.height = Math.round(viewport.height)
 
   try {
+    const { width, height } = page.getViewport({ scale: 1 })
+    const scale = pageImageScale(
+      width,
+      height,
+      (SLIDE_IMAGE_WIDTH / width) * 72
+    )
+    const viewport = page.getViewport({ scale })
+
+    canvas.width = Math.max(1, Math.round(viewport.width))
+    canvas.height = Math.max(1, Math.round(viewport.height))
+
     const canvasContext = canvas.getContext('2d')
     if (!canvasContext) {
       return null
@@ -147,5 +154,6 @@ export async function renderSlideImage(
     // free the canvas memory at once (Safari keeps it otherwise)
     canvas.width = 0
     canvas.height = 0
+    page.cleanup()
   }
 }

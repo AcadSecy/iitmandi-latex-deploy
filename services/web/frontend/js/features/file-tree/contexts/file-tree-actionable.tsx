@@ -42,6 +42,7 @@ import {
 import { expandFolder } from '../util/expand-folder'
 
 import { useProjectContext } from '../../../shared/context/project-context'
+import { useIdeContext } from '../../../shared/context/ide-context'
 import { useFileTreeData } from '../../../shared/context/file-tree-data-context'
 import { useFileTreeSelectable } from './file-tree-selectable'
 
@@ -255,6 +256,7 @@ export const FileTreeActionableProvider: FC<React.PropsWithChildren> = ({
 }) => {
   const { projectId, project, updateProject, projectSnapshot } =
     useProjectContext()
+  const { socket } = useIdeContext()
   const { fileTreeReadOnly } = useFileTreeData()
   const { indexAllReferences } = useReferencesContext()
   const { write } = usePermissionsContext()
@@ -396,6 +398,13 @@ export const FileTreeActionableProvider: FC<React.PropsWithChildren> = ({
 
       dispatch({ type: ACTION_TYPES.CLEAR })
       dispatchRename(selectedEntityId, newName)
+      let receivedRemoteRename = false
+      const onRemoteRename = (entityId: string) => {
+        if (entityId === selectedEntityId) {
+          receivedRemoteRename = true
+        }
+      }
+      socket?.on('reciveEntityRename', onRemoteRename)
       return syncRename(projectId, found.type, found.entity._id, newName)
         .then(() => {
           if (oldPath && changes.length > 0) {
@@ -405,10 +414,15 @@ export const FileTreeActionableProvider: FC<React.PropsWithChildren> = ({
           }
         })
         .catch(error => {
-          dispatchRename(selectedEntityId, oldName)
+          if (!receivedRemoteRename) {
+            dispatchRename(selectedEntityId, oldName)
+          }
           // The state from this error action isn't used anywhere right now
           // but we need to handle the error for linting
           dispatch({ type: ACTION_TYPES.ERROR, error })
+        })
+        .finally(() => {
+          socket?.removeListener('reciveEntityRename', onRemoteRename)
         })
     },
     [
@@ -416,6 +430,7 @@ export const FileTreeActionableProvider: FC<React.PropsWithChildren> = ({
       fileTreeData,
       projectId,
       selectedEntityIds,
+      socket,
       warnOnBrokenReferences,
     ]
   )
@@ -535,6 +550,11 @@ export const FileTreeActionableProvider: FC<React.PropsWithChildren> = ({
       let isMoveFailed = false
 
       // dispatch moves immediately
+      const receivedRemoteMoves = new Set<string>()
+      const onRemoteMove = (entityId: string) => {
+        receivedRemoteMoves.add(entityId)
+      }
+      socket?.on('reciveEntityMove', onRemoteMove)
       founds.forEach(found => {
         oldParentFolderIds[found.entity._id] = found.parentFolderId
         dispatchMove(found.entity._id, toFolderId)
@@ -551,7 +571,12 @@ export const FileTreeActionableProvider: FC<React.PropsWithChildren> = ({
             }
           } catch (error) {
             isMoveFailed = true
-            dispatchMove(found.entity._id, oldParentFolderIds[found.entity._id])
+            if (!receivedRemoteMoves.has(found.entity._id)) {
+              dispatchMove(
+                found.entity._id,
+                oldParentFolderIds[found.entity._id]
+              )
+            }
             dispatch({ type: ACTION_TYPES.ERROR, error })
           }
         })
@@ -564,9 +589,12 @@ export const FileTreeActionableProvider: FC<React.PropsWithChildren> = ({
               void warnOnBrokenReferences(preDocs, allProjectPaths, movedItems)
             }
           })
+          .finally(() => {
+            socket?.removeListener('reciveEntityMove', onRemoteMove)
+          })
       )
     },
-    [dispatchMove, fileTreeData, projectId, warnOnBrokenReferences]
+    [dispatchMove, fileTreeData, projectId, socket, warnOnBrokenReferences]
   )
 
   const startCreatingFolder = useCallback(() => {

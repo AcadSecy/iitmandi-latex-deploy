@@ -22,9 +22,25 @@ import CookieBanner from '@/shared/components/cookie-banner'
 import useThemedPage from '@/shared/hooks/use-themed-page'
 import { UserSettingsProvider } from '@/shared/context/user-settings-context'
 import { TutorialProvider } from '@/shared/context/tutorial-context'
+import { location } from '@/shared/components/location'
 
 function ProjectListRoot() {
-  const { isReady } = useWaitForI18n()
+  const { isReady, error } = useWaitForI18n()
+
+  if (error) {
+    return (
+      <div className="error-boundary-container">
+        <p role="alert">Could not load the page. Please try again.</p>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => location.reload()}
+        >
+          Reload
+        </button>
+      </div>
+    )
+  }
 
   if (!isReady) {
     return null

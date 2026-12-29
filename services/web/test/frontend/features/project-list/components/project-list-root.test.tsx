@@ -21,6 +21,7 @@ import {
 } from '../fixtures/projects-data'
 import { location } from '@/shared/components/location'
 import getMeta from '@/utils/meta'
+import * as useWaitForI18nModule from '@/shared/hooks/use-wait-for-i18n'
 
 const {
   fullList,
@@ -1306,5 +1307,21 @@ describe('<ProjectListRoot />', function () {
         await screen.findByText(copiedProjectName)
       })
     })
+  })
+
+  it('shows an error message and reload button when translations fail to load', function () {
+    const i18nStub = sinon.stub(useWaitForI18nModule, 'default').returns({
+      isReady: false,
+      error: new Error('ChunkLoadError'),
+    })
+    try {
+      renderWithProjectListContext(<ProjectListRoot />)
+
+      expect(screen.getByRole('alert').textContent).to.match(/could not load/i)
+      fireEvent.click(screen.getByRole('button', { name: /reload/i }))
+      expect(this.locationWrapperStub.reload).to.have.been.calledOnce
+    } finally {
+      i18nStub.restore()
+    }
   })
 })

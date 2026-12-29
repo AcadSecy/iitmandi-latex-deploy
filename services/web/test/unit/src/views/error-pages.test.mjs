@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pug from 'pug'
@@ -7,6 +8,7 @@ const viewsDir = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '../../../../app/views'
 )
+const repoRoot = path.resolve(viewsDir, '../../../..')
 const reportProblemView = path.resolve(
   viewsDir,
   '../../modules/support/app/views/report-problem.pug'
@@ -232,6 +234,33 @@ describe('error and report-problem views', () => {
       expect(html).not.toContain('javascript:')
       expect(html).toContain('href="mailto:help@example.edu"')
     }
+  })
+
+  it('closed.pug reloads itself on GET/HEAD and skips auto-refresh when autoRefresh is false', () => {
+    const defaultHtml = pug.renderFile(
+      path.join(viewsDir, 'general/closed.pug'),
+      baseLocals({})
+    )
+    expect(defaultHtml).toContain('http-equiv="refresh"')
+    expect(defaultHtml).toContain('content="60"')
+
+    const postHtml = pug.renderFile(path.join(viewsDir, 'general/closed.pug'), {
+      ...baseLocals({}),
+      autoRefresh: false,
+    })
+    expect(postHtml).not.toContain('http-equiv="refresh"')
+  })
+
+  // What nginx answers with it is checked in server-ce/nginx/check-updating.sh
+  it('updating.html reloads itself and needs nothing else', () => {
+    const html = fs.readFileSync(
+      path.join(repoRoot, 'services/web/public/updating.html'),
+      'utf8'
+    )
+    expect(html).toContain('http-equiv="refresh"')
+    expect(html).toContain('being updated')
+    expect(html).not.toMatch(/<(script|link|img)\b/i)
+    expect(html).not.toMatch(/https?:\/\//i)
   })
 
   it('unsupported-browser.pug hides placeholder or invalid adminEmail and encodes valid mailto', () => {

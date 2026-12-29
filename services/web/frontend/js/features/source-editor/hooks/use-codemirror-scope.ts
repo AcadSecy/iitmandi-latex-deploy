@@ -388,12 +388,19 @@ function useCodeMirrorScope(view: EditorView) {
       )
 
       // asynchronous config
-      setEditorTheme(themeRef.current.editorTheme).then(spec => {
-        view.dispatch(spec)
+      let stale = false
+      const requestedTheme = themeRef.current.editorTheme
+      setEditorTheme(requestedTheme).then(spec => {
+        if (!stale && themeRef.current.editorTheme === requestedTheme) {
+          view.dispatch(spec)
+        }
       })
 
-      setKeybindings(settingsRef.current.mode).then(spec => {
-        view.dispatch(spec)
+      const requestedMode = settingsRef.current.mode
+      setKeybindings(requestedMode).then(spec => {
+        if (!stale && settingsRef.current.mode === requestedMode) {
+          view.dispatch(spec)
+        }
       })
 
       if (!showVisualRef.current) {
@@ -401,6 +408,10 @@ function useCodeMirrorScope(view: EditorView) {
           view.dispatch(restoreScrollPosition())
           view.focus()
         })
+      }
+
+      return () => {
+        stale = true
       }
     }
     // IMPORTANT: This effect must not depend on anything variable apart from currentDocument,
@@ -483,11 +494,21 @@ function useCodeMirrorScope(view: EditorView) {
 
   useEffect(() => {
     settingsRef.current.mode = mode
+    let stale = false
+    let timeoutId: number | undefined
     setKeybindings(mode).then(spec => {
-      window.setTimeout(() => {
-        view.dispatch(spec)
-      })
+      if (!stale) {
+        timeoutId = window.setTimeout(() => {
+          view.dispatch(spec)
+        })
+      }
     })
+    return () => {
+      stale = true
+      if (timeoutId !== undefined) {
+        window.clearTimeout(timeoutId)
+      }
+    }
   }, [view, mode])
 
   useEffect(() => {

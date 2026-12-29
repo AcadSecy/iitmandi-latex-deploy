@@ -222,14 +222,20 @@ export default class DocumentCompiler {
         return
       }
       debugConsole.error(error)
-      this.cleanupCompileResult()
       const status = error.info?.statusCode
+      const isTemporarilyUnavailable =
+        status === 502 || status === 503 || status === 504
+      if (!isTemporarilyUnavailable) {
+        this.cleanupCompileResult()
+      }
       this.setError(
         status === 429
           ? 'rate-limited'
-          : status === 401 || (status === 403 && (await sessionEnded()))
-            ? 'session-expired'
-            : 'error'
+          : isTemporarilyUnavailable
+            ? 'clsi-unavailable'
+            : status === 401 || (status === 403 && (await sessionEnded()))
+              ? 'session-expired'
+              : 'error'
       )
     } finally {
       if (current.stopTimer !== undefined) {

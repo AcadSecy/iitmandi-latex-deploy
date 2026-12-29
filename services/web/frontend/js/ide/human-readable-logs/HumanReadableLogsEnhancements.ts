@@ -49,6 +49,16 @@ const OPTION_HELPER_PACKAGES = new Set([
 const RECURSIVE_INPUT_REGEX =
   /^TeX capacity exceeded, sorry \[text input levels=(\d+)\]\.?/
 
+const MISSING_END_FRAME_REGEX =
+  /File ended while scanning use of \\(?:beamer@collect@@body|frame)(?![a-zA-Z@])/
+const MISSING_END_FRAME_BEAMER_BODY_REGEX =
+  /File ended while scanning use of \\beamer@collect@@body(?![a-zA-Z@])/
+const NON_BEAMER_DOCUMENT_CLASS_REGEX = /Document Class:\s+(?!beamer\b)/i
+const BEAMER_CLASS_OR_PACKAGE_REGEX =
+  /\bbeamer(?:\.cls|article\.sty)\b|beamer@/i
+const VERBATIM_RUNAWAY_REGEX =
+  /File ended while scanning use of \\@s?xverbatim(?![a-zA-Z@])/
+
 type OptionErrorMatch = {
   kind: 'package' | 'class'
   name: string
@@ -70,8 +80,42 @@ export function enhanceParsedLogs(
 
   redirectPackageOptionErrors(parsedLogEntries, logLines)
   clarifyRecursiveInputErrors(parsedLogEntries, logLines)
+  clarifyFileEndedErrors(parsedLogEntries, unwrapped)
   clarifyEmergencyStops(parsedLogEntries, logLines)
   addMissingGlossaryWarnings(parsedLogEntries, unwrapped)
+}
+
+function clarifyFileEndedErrors(
+  parsedLogEntries: ParseResult,
+  unwrapped: string
+): void {
+  const isNonBeamerLog =
+    NON_BEAMER_DOCUMENT_CLASS_REGEX.test(unwrapped) &&
+    !BEAMER_CLASS_OR_PACKAGE_REGEX.test(unwrapped)
+  const missingEndFrameRegex = isNonBeamerLog
+    ? MISSING_END_FRAME_BEAMER_BODY_REGEX
+    : MISSING_END_FRAME_REGEX
+  for (const entry of parsedLogEntries.errors) {
+    if (
+      entry.ruleId !== 'hint_runaway' &&
+      entry.ruleId !== 'hint_file_ended_while_scanning'
+    ) {
+      continue
+    }
+    const text = `${entry.message ?? ''}\n${entry.content ?? ''}`
+    if (missingEndFrameRegex.test(text)) {
+      entry.ruleId = 'hint_missing_end_frame'
+      if (entry.message === 'Runaway argument?') {
+        entry.message = 'Missing \\end{frame} (runaway argument)'
+      }
+    } else if (VERBATIM_RUNAWAY_REGEX.test(text)) {
+      entry.ruleId = 'hint_verbatim_runaway'
+      if (entry.message === 'Runaway argument?') {
+        entry.message =
+          'Unclosed verbatim environment (or missing [fragile] in Beamer)'
+      }
+    }
+  }
 }
 
 function truncateText(text: string, maxLength: number): string {

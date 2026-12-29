@@ -1,8 +1,11 @@
 import { lazy, memo } from 'react'
 import { useDetachCompileContext as useCompileContext } from '../../../shared/context/detach-compile-context'
+import { retryImport } from '../../../utils/retry-import'
 
-const PdfJsViewer = lazy(
-  () => import(/* webpackChunkName: "pdf-js-viewer" */ './pdf-js-viewer')
+const PdfJsViewer = lazy(() =>
+  retryImport(
+    () => import(/* webpackChunkName: "pdf-js-viewer" */ './pdf-js-viewer')
+  )
 )
 
 function PdfViewer() {

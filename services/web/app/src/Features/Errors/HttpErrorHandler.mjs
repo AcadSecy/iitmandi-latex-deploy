@@ -145,6 +145,7 @@ export default HttpErrorHandler = {
       res.status(200)
     } else {
       res.status(503)
+      res.setHeader('Retry-After', '60')
     }
     let message = Settings.maintenanceMessage
     if (!message) {
@@ -155,7 +156,10 @@ export default HttpErrorHandler = {
     }
     switch (req.accepts(['html', 'json'])) {
       case 'html':
-        return res.render('general/closed', { title: 'maintenance' })
+        return res.render('general/closed', {
+          title: 'maintenance',
+          autoRefresh: req.method === 'GET' || req.method === 'HEAD',
+        })
       case 'json':
         return renderJSONError(res, message, {})
       default:
