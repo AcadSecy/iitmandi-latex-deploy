@@ -1,7 +1,7 @@
 import { keymap } from '@codemirror/view'
 import { ChangeSet, EditorState, Prec, Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { startCompletion } from '@codemirror/autocomplete'
+import { startCompletionOnRequest } from '@/features/source-editor/languages/latex/open-autocomplete'
 import { getBibkeyArgumentNode } from '@/features/source-editor/utils/tree-operations/ancestors'
 import { modalInsertion } from '../../../slash-insert/frontend/completions/transactions'
 
@@ -79,7 +79,7 @@ export function openPickerIfInCite(view: EditorView): boolean {
       const openChar = view.state.doc.sliceString(node.from, node.from + 1)
       const closeChar = view.state.doc.sliceString(node.to - 1, node.to)
       if (openChar !== '{' || closeChar !== '}') {
-        return startCompletion(view)
+        return startCompletionOnRequest(view)
       }
 
       const braceFrom = node.from + 1
@@ -87,7 +87,7 @@ export function openPickerIfInCite(view: EditorView): boolean {
 
       // Cursor must be inside the braces (between braceFrom and braceTo inclusive)
       if (pos < braceFrom || pos > braceTo) {
-        return startCompletion(view)
+        return startCompletionOnRequest(view)
       }
 
       // Clamp selection to brace boundaries
@@ -182,13 +182,13 @@ export function openPickerIfInCite(view: EditorView): boolean {
   } catch {
     // fall through to default completion
   }
-  return startCompletion(view)
+  return startCompletionOnRequest(view)
 }
 
 export const extension = (): Extension =>
   Prec.highest(
     keymap.of([
       { key: 'Ctrl-Space', run: openPickerIfInCite },
-      { key: 'Alt-Space', run: startCompletion },
+      { key: 'Alt-Space', run: startCompletionOnRequest },
     ])
   )

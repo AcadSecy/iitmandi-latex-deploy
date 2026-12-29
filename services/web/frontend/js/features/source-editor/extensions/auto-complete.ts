@@ -3,7 +3,6 @@ import {
   autocompletion,
   closeCompletion,
   moveCompletionSelection,
-  startCompletion,
   Completion,
 } from '@codemirror/autocomplete'
 import { EditorView, keymap } from '@codemirror/view'
@@ -13,6 +12,7 @@ import {
   Prec,
   TransactionSpec,
 } from '@codemirror/state'
+import { startCompletionOnRequest } from '../languages/latex/open-autocomplete'
 import importOverleafModules from '../../../../macros/import-overleaf-module.macro'
 
 const moduleExtensions: Array<(options: Record<string, any>) => Extension> =
@@ -97,8 +97,8 @@ const createAutoComplete = ({ enabled, ...rest }: AutoCompleteOptions) => {
        */
       Prec.high(
         keymap.of([
-          { key: 'Ctrl-Space', run: startCompletion },
-          { key: 'Alt-Space', run: startCompletion },
+          { key: 'Ctrl-Space', run: startCompletionOnRequest },
+          { key: 'Alt-Space', run: startCompletionOnRequest },
         ])
       ),
     ],
