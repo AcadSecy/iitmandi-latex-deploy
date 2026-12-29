@@ -4,7 +4,9 @@ The existing external-link flow now reviews every request. A previous browser
 notice never bypasses that review. Users can edit the excerpt, see its exact
 request text and HTTPS destination, review visible credential redactions, and
 cancel without opening the provider. Oversized requests are rejected rather than
-silently truncated. Error prompts no longer add filenames automatically.
+silently truncated. Error prompts no longer add filenames automatically. The
+external link gets an ordinary question; only a managed service, whose answer
+the server reads, is asked for JSON.
 
 The optional managed flow displays an explanation and a before/after replacement.
 Apply is separate and uses the normal collaborative editor transaction/history

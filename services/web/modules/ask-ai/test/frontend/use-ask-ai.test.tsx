@@ -9,13 +9,20 @@ import {
 } from '@testing-library/react'
 import fetchMock from 'fetch-mock'
 import { useAskAi } from '../../frontend/js/use-ask-ai'
+import { SYSTEM_INSTRUCTIONS } from '../../shared/assistance-policy.mjs'
 import { resetMeta } from '../../../../test/frontend/helpers/reset-meta'
 
-function Harness({ text = '\\section{Synthetic}' }: { text?: string }) {
+function Harness({
+  text = '\\section{Synthetic}',
+  kind = 'selection',
+}: {
+  text?: string
+  kind?: 'selection' | 'error'
+}) {
   const { ask, modal } = useAskAi()
   return (
     <>
-      <button onClick={() => ask(text, 'selection')}>Ask fixture</button>
+      <button onClick={() => ask(text, kind)}>Ask fixture</button>
       {modal}
     </>
   )
@@ -74,9 +81,34 @@ describe('per-request assistance review', function () {
     fireEvent.click(screen.getByRole('button', { name: 'Open Example' }))
     expect(open.calledOnce).to.equal(true)
     const prompt = decodeURIComponent(open.firstCall.args[0].split('?q=')[1])
-    expect(prompt).to.include(
-      JSON.stringify({ kind: 'selection', excerpt: '\\frac{1}{2}' })
+    expect(prompt).to.include('```latex\n\\frac{1}{2}\n```')
+    // the assistant answers a person, not this app
+    expect(prompt).not.to.include('JSON')
+  })
+  it('sends the question about a compile error as it stands', async function () {
+    render(<Harness text="What causes this error?" kind="error" />)
+    fireEvent.click(screen.getByText('Ask fixture'))
+    fireEvent.click(await screen.findByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Open Example' }))
+    expect(decodeURIComponent(open.firstCall.args[0].split('?q=')[1])).to.equal(
+      'What causes this error?'
     )
+  })
+  it('says what is wrong with the text: empty, too long or a secret in it', async function () {
+    render(<Harness text="" />)
+    fireEvent.click(screen.getByText('Ask fixture'))
+    const field = await screen.findByLabelText('Selected text or error excerpt')
+    expect(screen.getByRole('alert').textContent).to.equal(
+      'Type or paste the text you want to ask about.'
+    )
+    const type = (value: string) =>
+      fireEvent.change(field, { target: { value } })
+    type('a'.repeat(2001))
+    expect(screen.getByRole('alert').textContent).to.include('too long')
+    type('password=synthetic-password')
+    expect(screen.getByRole('alert').textContent).to.include('password')
+    type('\\alpha')
+    expect(screen.queryByRole('alert')).to.equal(null)
   })
   it('redacts recognized secrets before review', async function () {
     render(<Harness text="password=synthetic-password" />)
@@ -116,6 +148,10 @@ describe('per-request assistance review', function () {
     render(<Harness />)
     fireEvent.click(screen.getByText('Ask fixture'))
     await screen.findByText('Test policy')
+    // what the server will send, which reads JSON back
+    expect(screen.getByRole('dialog').textContent).to.include(
+      SYSTEM_INSTRUCTIONS
+    )
     expect(fetchMock.callHistory.calls(base + '/suggest').length).to.equal(0)
     fireEvent.click(screen.getByRole('checkbox'))
     fireEvent.click(screen.getByRole('button', { name: 'Send excerpt' }))

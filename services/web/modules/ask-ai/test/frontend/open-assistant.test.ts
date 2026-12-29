@@ -120,5 +120,13 @@ describe('Ask AI', function () {
       const entry = { raw: 'raw log', level: 'warning', key: 'k' } as LogEntry
       expect(errorPrompt(entry)).to.include('raw log')
     })
+
+    it('does not call a warning a failed compile', function () {
+      const entry = { raw: 'raw log', level: 'warning', key: 'k' } as LogEntry
+      expect(errorPrompt(entry)).to.include('compiles with this warning')
+      expect(errorPrompt({ ...entry, level: 'error' })).to.include(
+        'fails to compile'
+      )
+    })
   })
 })

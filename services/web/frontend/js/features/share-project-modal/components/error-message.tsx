@@ -1,8 +1,12 @@
 import { useTranslation } from 'react-i18next'
-import { ShareProjectContextValue } from '@/features/share-project-modal/components/share-project-modal'
+import {
+  ShareProjectContextValue,
+  useShareProjectContext,
+} from '@/features/share-project-modal/components/share-project-modal'
 
 function ErrorMessage({ error }: Pick<ShareProjectContextValue, 'error'>) {
   const { t } = useTranslation()
+  const { errorEmail } = useShareProjectContext()
   switch (error) {
     case 'cannot_invite_non_user':
       return <>{t('cannot_invite_non_user')}</>
@@ -14,7 +18,13 @@ function ErrorMessage({ error }: Pick<ShareProjectContextValue, 'error'>) {
       return <>{t('cannot_invite_self')}</>
 
     case 'invalid_email':
-      return <>{t('invalid_email')}</>
+      return (
+        <>
+          {errorEmail
+            ? t('email_address_named_is_invalid', { email: errorEmail })
+            : t('invalid_email')}
+        </>
+      )
 
     case 'incomplete_email':
       return <>{t('enter_a_full_email_address')}</>

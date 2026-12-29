@@ -25,6 +25,7 @@ import {
   getAskAiSettings,
   openAssistant,
   assistantDestination,
+  selectionPrompt,
   type AskAiSettings,
 } from './open-assistant'
 import {
@@ -116,13 +117,22 @@ function AssistanceDialog({
   const destination = settings.managed
     ? config?.destination
     : assistantDestination(settings.url)
-  const outbound = `${SYSTEM_INSTRUCTIONS}\n\n${JSON.stringify({ kind: request.kind, excerpt: context })}`
-  const invalid =
-    !context.trim() ||
-    contextBytes(context) > MAX_CONTEXT_BYTES ||
-    containsSecret(context)
+  // The server reads JSON back from a managed service. An assistant that opens
+  // in a window answers the person, so it gets an ordinary question.
+  const outbound = settings.managed
+    ? `${SYSTEM_INSTRUCTIONS}\n\n${JSON.stringify({ kind: request.kind, excerpt: context })}`
+    : request.kind === 'selection'
+      ? selectionPrompt(context)
+      : context
+  const problem = !context.trim()
+    ? t('ask_ai_empty_context')
+    : contextBytes(context) > MAX_CONTEXT_BYTES
+      ? t('ask_ai_context_too_long')
+      : containsSecret(context)
+        ? t('ask_ai_context_has_secret')
+        : null
   const canSend =
-    !invalid &&
+    !problem &&
     confirmed &&
     !busy &&
     Boolean(destination) &&
@@ -230,7 +240,7 @@ function AssistanceDialog({
             {outbound}
           </pre>
         </details>
-        {invalid && <p role="alert">{t('ask_ai_invalid_context')}</p>}
+        {problem && <p role="alert">{problem}</p>}
         {settings.managed && config && !config.enabled && (
           <p role="status">{t('ask_ai_unavailable')}</p>
         )}

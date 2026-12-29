@@ -21,7 +21,8 @@ function AskAiToolbarButton() {
     const target = captureSelection(view)
     ask(
       target.text,
-      permissions?.write ? 'selection' : 'error',
+      // a managed service suggests a replacement for a selection
+      permissions?.write || !settings.managed ? 'selection' : 'error',
       permissions?.write ? target : undefined
     )
   }

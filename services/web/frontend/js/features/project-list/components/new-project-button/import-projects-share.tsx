@@ -412,6 +412,8 @@ function ShareForm({
       setInFlight: noop,
       error,
       setError,
+      errorEmail: undefined,
+      setErrorEmail: noop,
       successActionMessage: undefined,
       setSuccessActionMessage: noop,
       projectAccess: undefined,

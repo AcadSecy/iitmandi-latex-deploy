@@ -1186,7 +1186,7 @@ describe('<ShareProjectModal/>', function () {
     )
 
     // error from the last invite
-    screen.getByText('An email address is invalid')
+    screen.getByText('“a@b.c” is not a valid email address')
 
     // everyone who was invited is in the list, not only the last one
     screen.getByText('test@example.com')
@@ -1361,12 +1361,44 @@ describe('<ShareProjectModal/>', function () {
     await screen.findByText(`Can’t send invite to yourself`)
 
     await respondWithError('invalid_email')
-    await screen.findByText(`An email address is invalid`)
+    await screen.findByText(
+      '“invited-author-1@example.com” is not a valid email address'
+    )
 
     await respondWithError('too_many_requests')
     await screen.findByText(
       `Too many requests were received in a short space of time. Please wait for a few moments and try again.`
     )
+  })
+
+  it('keeps the addresses that were not invited, to correct them', async function () {
+    fetchMock.get(`/project/${shareModalProjectDefaults._id}/tokens`, {})
+    renderWithEditorContext(
+      <ShareProjectModal {...modalProps} />,
+      createContextProps({ publicAccessLevel: 'tokenBased' })
+    )
+    const [inputElement] = await screen.findAllByLabelText('Add email address')
+    fireEvent.focus(inputElement)
+    await userEvent.type(
+      inputElement,
+      'right@example.com,wrong@example.com,later@example.com,'
+    )
+
+    fetchMock.post('express:/project/:projectId/invite', ({ options }) => {
+      const { email } = JSON.parse(options!.body as string)
+      return email === 'right@example.com'
+        ? { invite: { _id: 'i1', email, privileges: 'readAndWrite' } }
+        : { status: 400, body: { errorReason: 'invalid_email' } }
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Invite' }))
+    await screen.findByText('“wrong@example.com” is not a valid email address')
+
+    const box = inputElement.closest('.add-collabs') as HTMLElement
+    await waitFor(() => {
+      expect(box.textContent).to.include('wrong@example.com')
+    })
+    expect(box.textContent).to.include('later@example.com')
+    expect(box.textContent).not.to.include('right@example.com')
   })
 
   it('handles switching between access levels', async function () {
