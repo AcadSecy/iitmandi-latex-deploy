@@ -826,7 +826,7 @@ export function findPictureLine(
 ): number | null {
   if (!source || entry.line != null) return null
   const file =
-    /(?:pdfTeX error: \S+|error:)\s*\(file (.+?)\)|Unable to load picture or PDF file '(.+?)'/.exec(
+    /(?:pdfTeX error: \S+|error:)\s*\(file (.+?)\)(?::|\s*\((?:pdf inclusion|pdf backend|readpng|readjpg|writepng)\))|Unable to load picture or PDF file '(.+?)'/.exec(
       entry.raw
     )
   const name = (file?.[1] ?? file?.[2])?.replace(/^.*\//, '')

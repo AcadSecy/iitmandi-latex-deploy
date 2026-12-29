@@ -117,6 +117,9 @@ function groupUnicodeErrors(errors: LatexLogEntry[]) {
     const group = groups.get(key)
     if (group) {
       group.chars.add(char)
+      if (error.ruleId === 'hint_unicode_character') {
+        group.first.ruleId = 'hint_unicode_character'
+      }
       error.suppressed = true
     } else {
       groups.set(key, { first: error, chars: new Set([char]) })

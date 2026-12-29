@@ -27,6 +27,7 @@ import {
   handleLogFiles,
   handleOutputFiles,
   normalizeFilePath,
+  parseLineNumber,
 } from '@/features/pdf-preview/util/output-files'
 import { dirname } from '@/features/file-tree/util/path'
 import { useProjectContext } from './project-context'
@@ -858,7 +859,7 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
 
       if (result && result.type === 'doc') {
         openDocWithId(result.entity._id, {
-          gotoLine: entry.line ?? undefined,
+          gotoLine: parseLineNumber(entry.line) ?? undefined,
           gotoColumn: entry.column ?? undefined,
           keepCurrentView,
         })

@@ -248,4 +248,68 @@ describe('LocalCompileProvider', function () {
       expect(fetchMock.callHistory.calls(COMPILE)).to.have.length(2)
     )
   })
+
+  it('passes numeric gotoLine when syncToEntry receives string line numbers', function () {
+    const openDocWithId = sinon.spy()
+    const docResult = {
+      type: 'doc',
+      entity: { _id: 'doc-bib', name: 'refs.bib' },
+    }
+    const testContexts: [Context<any>, object][] = contexts.map(
+      ([ctx, value]) => {
+        if (ctx === EditorManagerContext) {
+          return [ctx, { ...value, openDocWithId }]
+        }
+        if (ctx === FileTreePathContext) {
+          return [
+            ctx,
+            {
+              ...value,
+              findEntityByPath: (path: string) =>
+                path === 'refs.bib' ? docResult : null,
+            },
+          ]
+        }
+        return [ctx, value]
+      }
+    )
+
+    let localCompile!: CompileContext
+    function TestConsumer() {
+      localCompile = useLocalCompileContext()
+      return null
+    }
+
+    render(
+      testContexts.reduceRight<ReactNode>(
+        (children, [{ Provider }, value]) => (
+          <Provider value={value}>{children}</Provider>
+        ),
+        <ModalsContextProvider>
+          <LocalCompileProvider>
+            <TestConsumer />
+          </LocalCompileProvider>
+        </ModalsContextProvider>
+      ) as any
+    )
+
+    localCompile.syncToEntry({ file: 'refs.bib', line: '5' })
+    localCompile.syncToEntry({ file: 'refs.bib', line: '' })
+    localCompile.syncToEntry({ file: 'refs.bib', line: 9 })
+
+    expect(openDocWithId.args).to.deep.equal([
+      [
+        'doc-bib',
+        { gotoLine: 5, gotoColumn: undefined, keepCurrentView: false },
+      ],
+      [
+        'doc-bib',
+        { gotoLine: undefined, gotoColumn: undefined, keepCurrentView: false },
+      ],
+      [
+        'doc-bib',
+        { gotoLine: 9, gotoColumn: undefined, keepCurrentView: false },
+      ],
+    ])
+  })
 })

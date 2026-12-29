@@ -636,4 +636,64 @@ describe('Student log parsing and hints', function () {
     expect(advice('entry type')).to.include('@misc')
     expect(advice('database entry')).to.equal('')
   })
+
+  it('gives hints for \\begin{document} ended by \\end{...} and amsmath Extra &', function () {
+    const docEnded = HumanReadableLogs.parse(
+      [
+        PDFTEX_HEADER,
+        '! LaTeX Error: \\begin{document} ended by \\end{itemize}.',
+        '',
+        'l.14 \\end{itemize}',
+        '',
+        ')',
+      ].join('\n'),
+      { ignoreDuplicates: true }
+    ).errors[0]
+    expect(docEnded.ruleId).to.equal(
+      'hint_begin_env_on_input_line_x_ended_by_end_x'
+    )
+    expect(renderHint(docEnded.ruleId)).to.include('\\begin')
+
+    const extraAmp = HumanReadableLogs.parse(
+      [
+        PDFTEX_HEADER,
+        '! Package amsmath Error: Extra & on this line.',
+        '',
+        'l.18 \\end{split}',
+        '',
+        ')',
+      ].join('\n'),
+      { ignoreDuplicates: true }
+    ).errors[0]
+    expect(extraAmp.ruleId).to.equal('hint_extra_on_this_line')
+    expect(renderHint(extraAmp.ruleId)).to.include('&')
+  })
+
+  it('finds the picture line when the filename contains parentheses', function () {
+    const source = [
+      '\\documentclass{article}',
+      '\\begin{document}',
+      '\\includegraphics{fig (1).png}',
+      '\\includegraphics{plot (a) (b).pdf}',
+      '\\end{document}',
+    ].join('\n')
+    expect(
+      findPictureLine(
+        {
+          line: null,
+          raw: '!pdfTeX error: pdflatex (file ./fig (1).png): libpng: internal error',
+        },
+        source
+      )
+    ).to.equal(3)
+    expect(
+      findPictureLine(
+        {
+          line: null,
+          raw: '! error:  (file plot (a) (b).pdf) (pdf inclusion): reading image failed',
+        },
+        source
+      )
+    ).to.equal(4)
+  })
 })
