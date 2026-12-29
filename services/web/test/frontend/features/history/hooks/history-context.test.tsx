@@ -9,10 +9,23 @@ import * as historyApi from '@/features/history/services/api'
 import * as layoutContext from '@/shared/context/layout-context'
 import * as userContext from '@/shared/context/user-context'
 import * as projectContext from '@/shared/context/project-context'
+import * as editorManagerContext from '@/features/ide-react/context/editor-manager-context'
 import * as errorBoundary from 'react-error-boundary'
 
 describe('HistoryProvider renamed file selection', function () {
+  let openDocs: {
+    hasUnsavedChanges: sinon.SinonStub
+    awaitBufferedOps: sinon.SinonStub
+  }
+
   beforeEach(function () {
+    openDocs = {
+      hasUnsavedChanges: sinon.stub().returns(false),
+      awaitBufferedOps: sinon.stub().resolves(),
+    }
+    sinon.stub(editorManagerContext, 'useEditorManagerContext').returns({
+      openDocs,
+    } as any)
     sinon.stub(layoutContext, 'useLayoutContext').returns({
       view: 'history',
     } as any)
@@ -65,6 +78,32 @@ describe('HistoryProvider renamed file selection', function () {
 
   afterEach(function () {
     sinon.restore()
+  })
+
+  it('asks for the changes only after the last ones have reached the server', async function () {
+    // Node's own refuses the signals of jsdom
+    sinon.stub(AbortSignal, 'any').callsFake(([signal]) => signal)
+    const saved = Promise.withResolvers<void>()
+    openDocs.hasUnsavedChanges.returns(true)
+    openDocs.awaitBufferedOps.returns(saved.promise)
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <HistoryProvider>{children}</HistoryProvider>
+    )
+    const { result } = renderHook(() => useHistoryContext(), { wrapper })
+    const fetchUpdates = historyApi.fetchUpdates as sinon.SinonStub
+
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 20))
+    })
+    expect(openDocs.awaitBufferedOps).to.have.been.calledOnce
+    expect(fetchUpdates).not.to.have.been.called
+
+    await act(async () => {
+      saved.resolve()
+      await new Promise(resolve => setTimeout(resolve, 20))
+    })
+    expect(fetchUpdates).to.have.been.calledOnce
+    expect(result.current.updatesInfo.updates).to.have.length(1)
   })
 
   it('keeps selectedFile.pathname aligned with selection.files for a renamed file', async function () {
