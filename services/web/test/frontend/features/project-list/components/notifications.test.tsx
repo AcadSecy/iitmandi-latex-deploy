@@ -190,6 +190,34 @@ describe('<UserNotifications />', function () {
       expect(fetchMock.callHistory.called()).to.be.true
       screen.getByRole('button', { name: /join project/i })
       expect(screen.queryByRole('button', { name: /open project/i })).to.be.null
+      screen.getByText(/something went wrong\. please try again\./i)
+    })
+
+    it('shows a rate limit message when accepting a project invite returns 429', async function () {
+      const reconfiguredNotification: DeepPartial<Notification> = {
+        _id: 1,
+        templateKey: 'notification_project_invite',
+      }
+      window.metaAttributesCache.set('ol-notifications', [
+        merge(cloneDeep(notificationProjectInvite), reconfiguredNotification),
+      ])
+
+      renderWithinProjectListProvider(Common)
+      await fetchMock.callHistory.flush(true)
+      fetchMock.post(
+        `/project/${notificationProjectInvite.messageOpts.projectId}/invite/token/${notificationProjectInvite.messageOpts.token}/accept`,
+        429
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: /join project/i }))
+
+      await waitForElementToBeRemoved(() =>
+        screen.getByRole('button', { name: /joining/i })
+      )
+
+      screen.getByText(/too many attempts/i)
+      screen.getByRole('button', { name: /join project/i })
+      expect(screen.queryByRole('button', { name: /open project/i })).to.be.null
     })
 
     it('explains when a project invite notification is no longer valid', async function () {

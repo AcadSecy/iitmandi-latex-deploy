@@ -34,9 +34,15 @@ export type ArxivBuild = {
  */
 export function findCompiledLists(
   pdfFile: Record<string, any> | null | undefined,
-  fileList: PdfFileDataList | undefined
+  fileList: PdfFileDataList | undefined,
+  lastCompileOptions?: { includeOnly?: string }
 ): PdfFileData[] {
-  if (!pdfFile || pdfFile.partial || !fileList) {
+  if (
+    !pdfFile ||
+    pdfFile.partial ||
+    lastCompileOptions?.includeOnly ||
+    !fileList
+  ) {
     return []
   }
   const isBbl = (file: PdfFileData) => Number(file.path === COMPILED_BBL)

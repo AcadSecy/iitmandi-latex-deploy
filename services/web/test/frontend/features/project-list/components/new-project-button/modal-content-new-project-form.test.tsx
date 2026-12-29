@@ -85,6 +85,32 @@ describe('<ModalContentNewProjectForm />', function () {
     expect(newProjectMock.callHistory.calls()).to.have.length(1)
   })
 
+  it('does not submit an empty or whitespace-only name', async function () {
+    const newProjectMock = fetchMock.post('/project/new', {
+      status: 200,
+      body: { project_id: 'ab123' },
+    })
+
+    render(
+      <SplitTestProvider>
+        <ModalContentNewProjectForm onCancel={() => {}} />
+      </SplitTestProvider>
+    )
+
+    const field = screen.getByLabelText('Project name')
+    const createButton = screen.getByRole('button', { name: 'Create' })
+    const form = field.closest('form')!
+
+    expect(createButton.getAttribute('disabled')).to.exist
+    fireEvent.submit(form)
+    expect(newProjectMock.callHistory.calls()).to.have.length(0)
+
+    fireEvent.change(field, { target: { value: '   ' } })
+    expect(createButton.getAttribute('disabled')).to.exist
+    fireEvent.submit(form)
+    expect(newProjectMock.callHistory.calls()).to.have.length(0)
+  })
+
   it('redirects even when adding tags fails', async function () {
     const projectId = 'ab123'
 

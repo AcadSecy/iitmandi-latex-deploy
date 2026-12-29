@@ -162,4 +162,43 @@ describe('per-request assistance review', function () {
     )
     expect(open.called).to.equal(false)
   })
+  it('tells the user to shorten the excerpt when managed mode rejects it as too large', async function () {
+    window.metaAttributesCache.set('ol-ExposedSettings', { askAiManaged: true })
+    const base = '/project/123456789012345678901234/ai-assistance'
+    fetchMock.get(base + '/config', {
+      enabled: true,
+      destination: 'https://provider.example/v1/chat/completions',
+      revision: 'fixture-policy',
+      policySummary: 'Test policy',
+    })
+    fetchMock.post(base + '/suggest', {
+      status: 413,
+      body: { code: 'context_too_large' },
+    })
+    render(<Harness text={'\\'.repeat(1200)} />)
+    fireEvent.click(screen.getByText('Ask fixture'))
+    await screen.findByText('Test policy')
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Send excerpt' }))
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).to.equal(
+        'This text is too long to send. Please shorten it.'
+      )
+    )
+  })
+  it('reports unavailable instead of retrying when managed config returns 403', async function () {
+    window.metaAttributesCache.set('ol-ExposedSettings', { askAiManaged: true })
+    const base = '/project/123456789012345678901234/ai-assistance'
+    fetchMock.get(base + '/config', {
+      status: 403,
+      body: { code: 'permission_denied' },
+    })
+    render(<Harness />)
+    fireEvent.click(screen.getByText('Ask fixture'))
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).to.equal(
+        'Assistance is unavailable or not configured. Editing and compilation are still available.'
+      )
+    )
+  })
 })

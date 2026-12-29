@@ -59,4 +59,25 @@ describe('ChapterCompileRouter', function () {
       undefined
     )
   })
+
+  it('passes rejections from getChapters to Express next()', async function (ctx) {
+    const failure = new Error('database unavailable')
+    ctx.ChapterCompile.getChapters.rejects(failure)
+    let routeHandler
+    const webRouter = {
+      get: sinon.stub().callsFake((_path, _auth, handler) => {
+        routeHandler = handler
+      }),
+    }
+    ctx.Router.apply(webRouter)
+    expect(routeHandler).toBeTypeOf('function')
+
+    const next = sinon.stub()
+    await routeHandler(
+      { params: { Project_id: 'project-1' }, query: {} },
+      ctx.res,
+      next
+    )
+    sinon.assert.calledOnceWithExactly(next, failure)
+  })
 })

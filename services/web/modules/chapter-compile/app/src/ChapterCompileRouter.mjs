@@ -1,4 +1,5 @@
 import logger from '@overleaf/logger'
+import { expressify } from '@overleaf/promise-utils'
 import AuthorizationMiddleware from '../../../../app/src/Features/Authorization/AuthorizationMiddleware.mjs'
 import ChapterCompile from './ChapterCompile.mjs'
 
@@ -26,7 +27,7 @@ export default {
     webRouter.get(
       '/project/:Project_id/chapters',
       AuthorizationMiddleware.ensureUserCanReadProject,
-      sendChapters
+      expressify(sendChapters)
     )
   },
 }

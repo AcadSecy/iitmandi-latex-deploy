@@ -1004,6 +1004,62 @@ class DeploymentSafety(unittest.TestCase):
             m.use_git_file(settings, False)
             self.assertEqual(settings.get('COMPOSE_FILE'), off)
 
+
+class AppLogs(unittest.TestCase):
+    """The logs of a container that is replaced."""
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.logs = Path(folder.name)/'deploy'/'logs'
+        self.text = 'one line\n'
+        for p in (patch.object(m, 'STATE', self.logs.parent),
+                  patch.object(m.subprocess, 'run', self.copy),
+                  patch.object(m.shutil, 'disk_usage', return_value=types.SimpleNamespace(free=100*1024**3))):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def copy(self, args, **options):
+        self.assertEqual(args[:3], ['docker', 'cp', 'iitmandi-latex:/var/log/overleaf/.'])
+        self.assertLessEqual(options['timeout'], 60)
+        (Path(args[3])/'web.log').write_text(self.text)
+
+    def test_keeps_the_logs_for_its_own_user_only(self):
+        m.save_app_logs('update')
+        [kept] = self.logs.iterdir()
+        self.assertRegex(kept.name, r'^\d{8}T\d{6}Z-update$')
+        self.assertEqual((kept/'web.log').read_text(), 'one line\n')
+        self.assertEqual(self.logs.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(kept.stat().st_mode & 0o777, 0o700)
+
+    def test_a_failure_does_not_stop_the_update(self):
+        for error in (m.subprocess.CalledProcessError(1, 'docker', stderr=b'No such container'),
+                      m.subprocess.TimeoutExpired('docker', 60), OSError('disk')):
+            with self.subTest(error=error), patch.object(m.subprocess, 'run', side_effect=error):
+                m.save_app_logs('update')
+            self.assertEqual(list(self.logs.iterdir()), [])
+        with patch.object(m.shutil, 'disk_usage', return_value=types.SimpleNamespace(free=0)):
+            m.save_app_logs('update')
+        self.assertEqual(list(self.logs.iterdir()), [])
+
+    def test_deletes_old_and_too_large_copies_but_never_the_newest(self):
+        self.logs.mkdir(parents=True)
+        day = m.datetime.timedelta(days=1)
+        today = m.datetime.datetime.now(m.datetime.timezone.utc)
+        for age in (20, 3, 2, 1):
+            old = self.logs/((today-age*day).strftime('%Y%m%dT%H%M%SZ')+'-update')
+            old.mkdir()
+            (old/'web.log').write_text('x'*100)
+        self.text = 'x'*100
+        with patch.object(m, 'LOG_KEEP_BYTES', 250):
+            m.save_app_logs('update')
+        kept = sorted(p.name for p in self.logs.iterdir())
+        self.assertEqual(len(kept), 2)
+        self.assertTrue(kept[0].startswith((today-day).strftime('%Y%m%d')))
+        with patch.object(m, 'LOG_KEEP_BYTES', 10):
+            m.prune_app_logs(self.logs)
+        self.assertEqual(len(list(self.logs.iterdir())), 1)
+
+
 class GitAccessYaml(unittest.TestCase):
     """Static YAML checks that run without Docker."""
     def test_git_access_service_limits_and_isolation(self):

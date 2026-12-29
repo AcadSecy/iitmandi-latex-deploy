@@ -169,10 +169,17 @@ async function handleRunCode(msg: RunCodeRequest) {
     return
   }
 
-  const instance = await pyodideModule.loadPyodide({
-    env: { MPLBACKEND: 'Agg' },
-    packageBaseUrl: `${pyodideIndexUrl}${pyodideModule.version}/`,
-  })
+  let instance: PyodideInterface
+  try {
+    instance = await pyodideModule.loadPyodide({
+      env: { MPLBACKEND: 'Agg' },
+      packageBaseUrl: `${pyodideIndexUrl}${pyodideModule.version}/`,
+    })
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error)
+    postFailure('stderr', `Failed to load Python runtime: ${errorMessage}`)
+    return
+  }
 
   instance.setStdout({
     batched: (line: string) => {
@@ -292,31 +299,36 @@ async function handleRunCode(msg: RunCodeRequest) {
 
   const outputFiles: OutputFileData[] = []
   const transferables: Transferable[] = []
-  for (const { path: writtenPath } of filesWithSizes) {
-    const content = fs.readFile(writtenPath)
-    const relativePath = writtenPath.slice(PROJECT_FS_PREFIX.length)
-    outputFiles.push({ relativePath, content })
-    if (content.buffer instanceof ArrayBuffer) {
-      transferables.push(content.buffer)
+  try {
+    for (const { path: writtenPath } of filesWithSizes) {
+      const content = fs.readFile(writtenPath)
+      const relativePath = writtenPath.slice(PROJECT_FS_PREFIX.length)
+      outputFiles.push({ relativePath, content })
+      if (content.buffer instanceof ArrayBuffer) {
+        transferables.push(content.buffer)
+      }
     }
-  }
 
-  // The transferables moves ownership of each ArrayBuffer to the main thread
-  // instead of structured-cloning it. The buffers are already referenced from
-  // outputFiles.content; listing them here just swaps copy for move, so file
-  // contents travel through once rather than being allocated on both sides.
-  self.postMessage(
-    {
-      type: 'run-code-result',
-      fileId,
-      executionId,
-      success: true,
-      outputs: filesWithSizes.map(f => f.path),
-      outputFiles,
-      imports: computeImports(),
-    },
-    transferables
-  )
+    // The transferables moves ownership of each ArrayBuffer to the main thread
+    // instead of structured-cloning it. The buffers are already referenced from
+    // outputFiles.content; listing them here just swaps copy for move, so file
+    // contents travel through once rather than being allocated on both sides.
+    self.postMessage(
+      {
+        type: 'run-code-result',
+        fileId,
+        executionId,
+        success: true,
+        outputs: filesWithSizes.map(f => f.path),
+        outputFiles,
+        imports: computeImports(),
+      },
+      transferables
+    )
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error)
+    postFailure('stderr', `Failed to collect output files: ${errorMessage}`)
+  }
 }
 
 self.addEventListener('message', async event => {

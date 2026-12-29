@@ -28,7 +28,7 @@ export function useArxivDownload() {
   const { showGenericConfirmModal } = useModalsContext()
 
   return useCallback(() => {
-    const [list] = findCompiledLists(pdfFile, fileList)
+    const [list] = findCompiledLists(pdfFile, fileList, lastCompileOptions)
     // the compile may have used another main file than the project's
     const root = findEntityByPath(lastCompileOptions?.rootResourcePath || '')
     const build = list && {
