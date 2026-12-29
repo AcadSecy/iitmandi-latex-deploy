@@ -349,8 +349,8 @@ jobs:
             cd /overleaf/services/history-v1 && /sbin/setuser www-data node -' < history-clean-up-test/check.js
 
       # History, sharing, import, reviewing, lost connections, desktop work,
-      # phone layout, keyboard and Hindi in a real browser. History, reject, share
-      # and connection also run in Firefox; desktop runs in Chromium, Firefox
+      # everyday work, phone layout, keyboard and Hindi in a real browser.
+      # History, reject, share and connection also run in Firefox; desktop runs in Chromium, Firefox
       # and WebKit. Phone and keyboard run in Chromium and WebKit (Playwright's
       # Firefox does not support isMobile). Hindi uses CDP for the input method
       # and stays on Chromium. Four ordinary accounts let hindi.mjs run beside
@@ -455,6 +455,8 @@ jobs:
           run_group "view-link:$CHECK_OWNER" "handwriting:$CHECK_FOURTH"
           run_group "import-share:$CHECK_OWNER" "logout:$CHECK_FOURTH"
           run_group "together:$CHECK_OWNER" "hindi:$CHECK_FOURTH"
+          # Uses the browser clipboard and many compiles, so nothing runs beside it
+          run_group "everyday:$CHECK_OWNER"
           [ -z "$failed" ] || { echo "failed:$failed"; exit 1; }
 
       - name: Pictures of the browser checks

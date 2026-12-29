@@ -29,7 +29,7 @@ Small scripts that do in a browser what people do in the portal, and say PASS or
 
 `lib.mjs` and `write-requests.mjs` hold what they share. They are not checks.
 
-`everyday.mjs` runs by hand in Chromium with the owner and invited accounts.
+`everyday.mjs` runs in Chromium with the owner and invited accounts.
 It checks figures, tables, citations, chat, comments, suggestions, project
 tags and actions, writing tools, compile logs and two tabs of the same project.
 Enable chat, track changes, the reference picker and the symbol palette.
@@ -46,15 +46,16 @@ Every pull request runs the checks below against the image it builds and keeps t
 | 4     | `reject.mjs`, `keyboard.mjs`                                | Firefox, Chromium          |
 | 5     | `connection.mjs` (restarts editor services while typing)    | Chromium                   |
 | 6     | `connection.mjs` (without service restarts), `keyboard.mjs` | Firefox, WebKit            |
-| 7     | `share.mjs` (uses all three accounts)                       | Chromium                   |
+| 7     | `share.mjs` (all three accounts), `landing.mjs`             | Chromium                   |
 | 8     | `share.mjs` (uses all three accounts)                       | Firefox                    |
-| 9     | `view-link.mjs` (uses all three accounts)                   | Chromium                   |
-| 10    | `import-share.mjs` (uses all three accounts)                | Chromium                   |
+| 9     | `view-link.mjs` (all three accounts), `handwriting.mjs`     | Chromium                   |
+| 10    | `import-share.mjs` (all three accounts), `logout.mjs`       | Chromium                   |
 | 11    | `together.mjs`, `hindi.mjs` (fourth account)                | Chromium                   |
+| 12    | `everyday.mjs`                                              | Chromium                   |
 
 `hindi.mjs` stays on Chromium because it uses CDP for the input method. `phone.mjs` and `keyboard.mjs` skip Firefox because Playwright's Firefox does not support `isMobile`. `connection.mjs` runs in Firefox without `CHECK_DISTURB` because the Chromium run already restarts the editor services. `keyboard.mjs` calls `page.touchscreen.tap` to focus the editor; that can differ between WebKit on Linux and Safari on a real iPhone, so a real phone is still needed for touch focus and native keyboard animation.
 
-The pull request step runs these ten groups in order. If a real runner goes past twelve minutes, drop `connection.mjs` in Firefox first (or move `history.mjs` in Firefox out of pull requests) and keep `desktop.mjs` in all three engines.
+The pull request step runs these twelve groups in order. If a real runner goes past twelve minutes, drop `connection.mjs` in Firefox first (or move `history.mjs` in Firefox out of pull requests) and keep `desktop.mjs` in all three engines.
 
 The Hindi SyncTeX check needs LuaLaTeX, Babel's Hindi locale and Noto Sans Devanagari on the test copy's compile server.
 
