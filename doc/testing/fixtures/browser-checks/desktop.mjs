@@ -214,6 +214,72 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
   })
 
   let pdfReady = false
+  await step(page, 'a command typed quickly', async () => {
+    const command = '\\cite{greenwade93}'
+    await page.keyboard.press('Enter')
+    await page.keyboard.type(command)
+    // Long enough for a list of suggestions to open, if there is one
+    await page.waitForTimeout(600)
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('Next line.')
+    const typed = `\n${command}\nNext line.`
+    const now = await text(page)
+    check(
+      'Enter after a whole command starts a new line',
+      now.includes(typed),
+      now.slice(now.indexOf(command), now.indexOf(command) + 60)
+    )
+    await page.evaluate(typed => {
+      const { view } = document.querySelector('.cm-content').cmView
+      const from = view.state.doc.toString().indexOf(typed)
+      if (from >= 0)
+        view.dispatch({ changes: { from, to: from + typed.length } })
+    }, typed)
+  })
+
+  await step(page, 'words in the panels', async () => {
+    // As on a laptop, where the panel beside the editor is narrow
+    const size = page.viewportSize()
+    await page.setViewportSize({ width: 1366, height: 768 })
+    try {
+      const heading = page.locator('.file-tree-toolbar h4')
+      await heading.waitFor()
+      const [needs, has] = await heading.evaluate(h => [
+        h.scrollWidth,
+        h.clientWidth,
+      ])
+      check('the heading "File tree" is not cut', needs <= has, [needs, has])
+      await page.getByRole('tab', { name: 'Project search' }).click()
+      const boxes = page.locator('.full-project-search-form input[placeholder]')
+      await boxes.first().waitFor()
+      const cut = await boxes.evaluateAll(inputs =>
+        inputs
+          .filter(input => {
+            const style = getComputedStyle(input)
+            const pen = document.createElement('canvas').getContext('2d')
+            pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+            const room =
+              input.clientWidth -
+              parseFloat(style.paddingLeft) -
+              parseFloat(style.paddingRight)
+            return pen.measureText(input.placeholder).width > room
+          })
+          .map(input => input.placeholder)
+      )
+      check(
+        'the hints in the search panel are not cut',
+        (await boxes.count()) > 1 && !cut.length,
+        cut.join(' | ')
+      )
+      await shot(page, 'desktop 2 search panel')
+      await page.getByRole('tab', { name: 'File tree' }).click()
+      await heading.waitFor()
+      await shot(page, 'desktop 2 file tree')
+    } finally {
+      await page.setViewportSize(size)
+    }
+  })
+
   await step(page, 'compile and open PDF', async () => {
     await waitEnabled(recompileButton, 45000)
     const [compileRes] = await Promise.all([
@@ -414,6 +480,10 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
     await page.getByRole('menuitem', { name: 'Comment', exact: true }).click()
     const box = page.locator('.review-panel-add-comment-editor .cm-content')
     await box.waitFor({ timeout: 10000 })
+    check(
+      'the first comment does not lie over "No comments or suggestions"',
+      (await page.locator('.review-panel-empty-state').count()) === 0
+    )
     await box.click()
     await page.keyboard.type(COMMENT, { delay: 10 })
     const submit = page.locator(
@@ -431,6 +501,39 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
       thread.messages?.some(message => message.content === COMMENT)
     )
     check('comment is visible and saved', saved, COMMENT)
+  })
+
+  await step(page, 'pages of the template gallery', async () => {
+    const gallery = await page.context().newPage()
+    try {
+      const templates = Array.from({ length: 8 }, (_, i) => ({
+        id: String(i).padStart(24, '0'),
+        version: '1',
+        name: `Gallery ${i + 1}`,
+        author: '',
+        description: '',
+        lastUpdated: '2026-01-01T00:00:00.000Z',
+      }))
+      await gallery.route(/\/api\/templates\?/, route =>
+        route.fulfill({ json: { totalSize: templates.length, templates } })
+      )
+      await gallery.setViewportSize({ width: 1000, height: 500 })
+      await gallery.goto(`${base}/templates/all`)
+      await gallery.getByRole('button', { name: 'Go to next page' }).click()
+      const first = gallery.getByText('Gallery 7', { exact: true })
+      await first.waitFor()
+      await gallery.waitForTimeout(800)
+      const top = await gallery
+        .locator('.gallery-container')
+        .evaluate(list => list.getBoundingClientRect().top)
+      check(
+        'the next page of the gallery opens at its top',
+        top >= 0 && top < 500,
+        top
+      )
+    } finally {
+      await gallery.close()
+    }
   })
 
   await step(page, 'download PDF and source', async () => {
