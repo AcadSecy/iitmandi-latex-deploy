@@ -30,8 +30,8 @@ const OTHERS = [
 const EXPORT_AGAIN = ['notice.docx', 'thesis.docx']
 const EXPORTS = [
   ['Export as Word document (.docx)', 'docx'],
-  ['Export as HTML (.html)', 'html'],
-  ['Export as Markdown (.md)', 'md'],
+  ['Export as HTML (.zip)', 'html'],
+  ['Export as Markdown (.zip)', 'md'],
 ]
 const isWord = bytes => bytes.subarray(0, 2).toString('latin1') === 'PK'
 

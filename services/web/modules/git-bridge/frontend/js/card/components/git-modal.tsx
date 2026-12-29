@@ -11,7 +11,7 @@ import {
 import OLButton from '@/shared/components/ol/ol-button'
 
 type Props = {
-  show: bool
+  show: boolean
   handleHide: () => void
   projectId: string
 }
@@ -28,7 +28,7 @@ export default function GitModal({ show, handleHide, projectId }: Props) {
       id="git-sync-modal"
       backdrop="static"
       size="lg"
-      themed="true"
+      themed
     >
       <OLModalHeader closeButton>
         <OLModalTitle>{t('clone_with_git')}</OLModalTitle>

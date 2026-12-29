@@ -17,8 +17,15 @@ function Harness({
 function makeFakeWrapper(initialScale: number) {
   const container = document.createElement('div')
   container.getBoundingClientRect = () =>
-    ({ top: 0, left: 0, right: 800, bottom: 600, width: 800, height: 600 }) as DOMRect
-  container.scrollBy = sinon.stub()
+    ({
+      top: 0,
+      left: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+    }) as DOMRect
+  container.scrollBy = () => {}
   return {
     container,
     viewer: { currentScale: initialScale },
