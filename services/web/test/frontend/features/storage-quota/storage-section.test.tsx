@@ -59,4 +59,35 @@ describe('<StorageSection />', function () {
     })
     expect(largestHeading.classList.contains('h5')).to.be.true
   })
+
+  it('gives the largest projects table column and row headers', async function () {
+    fetchMock.get('/user/storage?fresh=true', {
+      enabled: true,
+      usedBytes: 5 * 1024 * 1024,
+      quotaBytes: 500 * 1024 * 1024,
+      maxBytes: 500 * 1024 * 1024,
+      limitBytes: 500 * 1024 * 1024,
+      serverLowOnSpace: false,
+    })
+    fetchMock.get('/user/storage/projects', {
+      projects: [
+        {
+          id: 'p1',
+          name: 'Thesis',
+          bytes: 5 * 1024 * 1024,
+          trashed: false,
+          archived: false,
+        },
+      ],
+    })
+
+    render(<StorageSection />)
+
+    const nameHeader = await screen.findByRole('columnheader', { name: 'Name' })
+    const sizeHeader = screen.getByRole('columnheader', { name: 'Size' })
+    const rowHeader = screen.getByRole('rowheader', { name: /Thesis/ })
+    expect(nameHeader.getAttribute('scope')).to.equal('col')
+    expect(sizeHeader.getAttribute('scope')).to.equal('col')
+    expect(rowHeader.getAttribute('scope')).to.equal('row')
+  })
 })

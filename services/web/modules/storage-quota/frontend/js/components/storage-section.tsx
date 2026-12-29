@@ -37,10 +37,18 @@ function LargestProjects() {
     <>
       <h3 className="h5 mt-3 mt-lg-0">{t('storage_largest_projects')}</h3>
       <table className="table table-sm">
+        <thead>
+          <tr>
+            <th scope="col">{t('name')}</th>
+            <th scope="col" className="text-end">
+              {t('size')}
+            </th>
+          </tr>
+        </thead>
         <tbody>
           {largest.map(project => (
             <tr key={project.id}>
-              <td>
+              <th scope="row">
                 <a href={`/project/${project.id}`}>{project.name}</a>{' '}
                 {project.trashed && (
                   <OLBadge bg="light" text="dark">
@@ -52,7 +60,7 @@ function LargestProjects() {
                     {t('archived')}
                   </OLBadge>
                 )}
-              </td>
+              </th>
               <td className="text-end text-nowrap">
                 {formatSize(project.bytes)}
               </td>

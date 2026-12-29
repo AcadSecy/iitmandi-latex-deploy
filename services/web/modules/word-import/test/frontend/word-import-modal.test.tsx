@@ -233,4 +233,34 @@ describe('<WordImportModal />', function () {
     expect(fetchMock.callHistory.called(`express:${CREATE}`)).to.equal(false)
     expect(openProject.called).to.equal(false)
   })
+
+  it('does not close or discard while creating the project', async function () {
+    await review()
+    let finishCreate!: (value: Response) => void
+    fetchMock.post(
+      `express:${CREATE}`,
+      () => new Promise<Response>(resolve => (finishCreate = resolve))
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
+    await waitFor(() =>
+      expect(fetchMock.callHistory.called(`express:${CREATE}`)).to.equal(true)
+    )
+
+    const dialog = screen.getByRole('dialog')
+    fireEvent.keyDown(dialog, { key: 'Escape', keyCode: 27 })
+    const closeButton = screen.queryByRole('button', { name: 'Close dialog' })
+    if (closeButton) fireEvent.click(closeButton)
+
+    expect(onHide.called).to.equal(false)
+    expect(discarded()).to.equal(false)
+
+    finishCreate(
+      new Response(JSON.stringify({ project_id: 'project-1' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+    await waitFor(() => expect(openProject.calledOnce).to.equal(true))
+  })
 })

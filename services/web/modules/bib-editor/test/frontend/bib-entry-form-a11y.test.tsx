@@ -13,6 +13,7 @@ import {
 } from '@/shared/components/ol/ol-modal'
 import BibEntryForm from '../../frontend/js/components/bib-entry-form'
 import BibEntryCard from '../../frontend/js/components/bib-entry-card'
+import BibEntryPreview from '../../frontend/js/components/bib-entry-preview'
 import { computeComboboxPosition } from '../../frontend/js/components/bib-entry-form-comboboxes'
 
 const COLORS_SCSS = path.resolve(
@@ -700,5 +701,62 @@ describe('<BibEntryCard /> accessibility', function () {
     expect(css).to.match(
       /\.bibtex-entry-card-open-btn\s*\{[^}]*overflow-wrap:\s*anywhere/
     )
+  })
+})
+
+describe('<BibEntryPreview /> accessibility', function () {
+  it('switches between Details and Abstract tabs with arrow, Home, and End keys', function () {
+    const bibEntry = makeEntry('Doe2025', {
+      title: 'Sample paper',
+      abstract: 'Sample abstract text',
+    })
+    const entry = {
+      id: bibEntry.id,
+      entry: bibEntry,
+      from: 0,
+      to: 10,
+      diagnostics: [],
+    }
+
+    render(
+      <BibEntryPreview
+        entries={[entry as any]}
+        entry={entry as any}
+        previewIndex={0}
+        onPrev={() => {}}
+        onNext={() => {}}
+        onClose={() => {}}
+        onDownload={() => {}}
+        onDelete={() => {}}
+        onFormChange={() => {}}
+        existingIds={['Doe2025']}
+        canDelete
+      />
+    )
+
+    const detailsTab = screen.getByRole('tab', { name: 'Details' })
+    const abstractTab = screen.getByRole('tab', { name: 'Abstract' })
+    expect(detailsTab.getAttribute('aria-selected')).to.equal('true')
+    expect(detailsTab.tabIndex).to.equal(0)
+    expect(abstractTab.tabIndex).to.equal(-1)
+
+    detailsTab.focus()
+    fireEvent.keyDown(detailsTab, { key: 'ArrowRight' })
+    expect(abstractTab.getAttribute('aria-selected')).to.equal('true')
+    expect(abstractTab.tabIndex).to.equal(0)
+    expect(detailsTab.tabIndex).to.equal(-1)
+    expect(document.activeElement).to.equal(abstractTab)
+
+    fireEvent.keyDown(abstractTab, { key: 'ArrowLeft' })
+    expect(detailsTab.getAttribute('aria-selected')).to.equal('true')
+    expect(document.activeElement).to.equal(detailsTab)
+
+    fireEvent.keyDown(detailsTab, { key: 'End' })
+    expect(abstractTab.getAttribute('aria-selected')).to.equal('true')
+    expect(document.activeElement).to.equal(abstractTab)
+
+    fireEvent.keyDown(abstractTab, { key: 'Home' })
+    expect(detailsTab.getAttribute('aria-selected')).to.equal('true')
+    expect(document.activeElement).to.equal(detailsTab)
   })
 })
