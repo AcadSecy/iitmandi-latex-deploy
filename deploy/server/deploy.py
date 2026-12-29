@@ -353,6 +353,8 @@ def wait_git():
 
 def prune_app_logs(logs):
     """Delete copies that are too old, then the oldest while all are too large."""
+    for cut_off in logs.glob(".partial-*"):
+        shutil.rmtree(cut_off, ignore_errors=True)
     copies = sorted(p for p in logs.iterdir() if re.fullmatch(r"\d{8}T\d{6}Z-(update|rollback)", p.name))
     oldest = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=LOG_KEEP_DAYS)
     sizes = {p: sum(f.lstat().st_size for f in p.rglob("*") if f.is_file()) for p in copies}

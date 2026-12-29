@@ -80,7 +80,9 @@ const FileViewPdf: FC<{
           onLoad()
         } catch {
           if (mountedRef.current) {
-            onError()
+            // keep the pages that are already shown
+            if (element.childElementCount > 0) onLoad()
+            else onError()
           }
         }
       }
