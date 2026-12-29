@@ -85,10 +85,10 @@ const ProjectGetter = {
     const result = {
       owned: ownedProjects || [],
       readAndWrite: projects.readAndWrite || [],
+      review: projects.review || [],
       readOnly: projects.readOnly || [],
       tokenReadAndWrite: projects.tokenReadAndWrite || [],
       tokenReadOnly: projects.tokenReadOnly || [],
-      review: projects.review || [],
     }
 
     // Remove duplicate projects. The order of result values is determined by the order they occur.

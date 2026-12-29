@@ -84,7 +84,7 @@ async function unmarkAsDeletedByExternalSource(projectId) {
 }
 
 async function deleteUsersProjects(userId, options = {}) {
-  const projects = await Project.find({ owner_ref: userId }).exec()
+  const projects = await Project.find({ owner_ref: userId }, { _id: 1 }).exec()
   logger.info(
     { userId, projectCount: projects.length },
     'found user projects to delete'
@@ -194,7 +194,10 @@ async function untrashProject(projectId, userId) {
 async function deleteProject(projectId, options = {}) {
   let blocked = false
   try {
-    const project = await Project.findOne({ _id: projectId }).exec()
+    const project = await Project.findOne(
+      { _id: projectId },
+      { owner_ref: 1 }
+    ).exec()
     if (!project) {
       throw new Errors.NotFoundError('project not found')
     }
@@ -397,7 +400,7 @@ async function undeleteProject(projectId, options = {}) {
 async function expireDeletedProject(projectId) {
   try {
     logger.info({ projectId }, 'expiring deleted project')
-    const activeProject = await Project.findById(projectId).exec()
+    const activeProject = await Project.findById(projectId, { _id: 1 }).exec()
     if (activeProject) {
       // That project is active. The deleted project record might be there
       // because of an incomplete delete or undelete operation. Clean it up and

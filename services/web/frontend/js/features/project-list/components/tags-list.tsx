@@ -16,8 +16,13 @@ type TagsListProps = {
 
 function TagsList({ onTagClick }: TagsListProps) {
   const { t } = useTranslation()
-  const { tags, untaggedProjectsCount, selectedTagId, selectTag } =
-    useProjectListContext()
+  const {
+    tags,
+    projectsPerTag,
+    untaggedProjectsCount,
+    selectedTagId,
+    selectTag,
+  } = useProjectListContext()
 
   const {
     handleSelectTag,
@@ -50,7 +55,7 @@ function TagsList({ onTagClick }: TagsListProps) {
               active={selectedTagId === tag._id}
             >
               <span className="project-menu-item-tag-name text-truncate">
-                {tag.name}&nbsp;({tag.project_ids?.length})
+                {tag.name}&nbsp;({projectsPerTag[tag._id]?.length ?? 0})
               </span>
             </OLDropdownItem>
             <OLDropdownItem
