@@ -632,17 +632,17 @@ await run(
     await step(a, '9 units and derivatives', async () => {
       await project(
         'units',
-        'Speed: \\SI{5}{\\metre\\per\\second}, and $\\dv{f}{x} = \\qty{2}{\\kg}$.\n\nEnd.'
+        'Speed: \\SI{5}{\\metre\\per\\second}, then \\SIrange{10}{20}{\\metre}, and $\\dv{f}{x} = \\qty{2}{\\kg}$.\n\nEnd.'
       )
       await mode(a, 'Visual')
       await select(a, 'End.', 0, 0)
       const formulas = a.locator('.cm-content .ol-cm-math')
-      for (const i of [0, 1]) {
+      for (const i of [0, 1, 2]) {
         await formulas.nth(i).locator('svg').first().waitFor()
       }
       check(
-        'the Visual editor shows a unit in the text and a derivative',
-        (await formulas.count()) === 2 &&
+        'the Visual editor shows a unit and a range in the text, and a derivative',
+        (await formulas.count()) === 3 &&
           (await formulas.locator('[fill="red"]').count()) === 0
       )
       await shot(a, 'everyday units')

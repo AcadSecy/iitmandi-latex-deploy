@@ -9,6 +9,12 @@ const ARGUMENTS: Record<string, number> = {
   si: 1,
   unit: 1,
   ang: 1,
+  SIrange: 3,
+  qtyrange: 3,
+  numrange: 2,
+  SIlist: 2,
+  qtylist: 2,
+  numlist: 1,
 }
 
 const PREFIXES: Record<string, string> = {
@@ -164,7 +170,20 @@ function formatUnit(unit: string) {
     .join('\\,')
 }
 
-function format(command: string, [first, second]: string[]) {
+function formatQuantity(number: string, unit: string) {
+  const symbol = formatUnit(unit)
+  // no space before the signs of degrees, minutes and seconds
+  const space = /^\{(?:\^\{\\circ\}|'+)\}$/.test(symbol) ? '' : '\\,'
+  return `${formatNumber(number)}${space}\\mathrm{${symbol}}`
+}
+
+// 1, 2 and 3
+function formatList(items: string[]) {
+  const start = items.slice(0, -1).join('\\text{, }')
+  return start ? `${start}\\text{ and }${items.at(-1)}` : items[0]
+}
+
+function format(command: string, [first, second, third]: string[]) {
   switch (command) {
     case 'num':
       return `{${formatNumber(first)}}`
@@ -180,12 +199,18 @@ function format(command: string, [first, second]: string[]) {
     case 'si':
     case 'unit':
       return `{\\mathrm{${formatUnit(first)}}}`
-    default: {
-      const unit = formatUnit(second)
-      // no space before the signs of degrees, minutes and seconds
-      const space = /^\{(?:\^\{\\circ\}|'+)\}$/.test(unit) ? '' : '\\,'
-      return `{${formatNumber(first)}${space}\\mathrm{${unit}}}`
-    }
+    case 'numrange':
+      return `{${formatNumber(first)}\\text{ to }${formatNumber(second)}}`
+    case 'SIrange':
+    case 'qtyrange':
+      return `{${formatQuantity(first, third)}\\text{ to }${formatQuantity(second, third)}}`
+    case 'numlist':
+      return `{${formatList(first.split(';').map(formatNumber))}}`
+    case 'SIlist':
+    case 'qtylist':
+      return `{${formatList(first.split(';').map(number => formatQuantity(number, second)))}}`
+    default:
+      return `{${formatQuantity(first, second)}}`
   }
 }
 
