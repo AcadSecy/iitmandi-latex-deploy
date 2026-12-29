@@ -121,5 +121,5 @@ export function renamePathnameKey<T extends FileRenamed | FileRemoved>(
     ...rest,
     oldPathname: file.pathname,
     pathname: newPathname as string,
-  }
+  } as T
 }
