@@ -146,3 +146,35 @@ describe('HunspellManager', function () {
     failed.destroy()
   })
 })
+
+describe('words added to the dictionaries', function () {
+  const words = (lang: string) =>
+    fs
+      .readFileSync(
+        path.resolve(
+          process.cwd(),
+          `frontend/js/features/source-editor/hunspell/wordlists/${lang}.txt`
+        ),
+        'utf8'
+      )
+      .split('\n')
+      .filter(Boolean)
+
+  it('are the same in British English, but for American spellings', function () {
+    const british = new Set(words('en_GB'))
+    expect(words('en_US').filter(word => !british.has(word))).to.deep.equal([
+      'centerline',
+      'datacenter',
+      'electrolyzer',
+      'grayscale',
+      'hemodynamic',
+      'unmodeled',
+    ])
+  })
+
+  it('stand once each', function () {
+    for (const lang of ['en_US', 'en_GB']) {
+      expect(new Set(words(lang)).size).to.equal(words(lang).length)
+    }
+  })
+})

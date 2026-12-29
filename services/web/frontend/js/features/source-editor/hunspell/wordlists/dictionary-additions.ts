@@ -1,4 +1,4 @@
-const dictionaryAdditions = new Set(['en_US'])
+const dictionaryAdditions = new Set(['en_US', 'en_GB'])
 
 export const buildAdditionalDictionary = async (
   lang: string,

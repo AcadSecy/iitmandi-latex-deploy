@@ -336,6 +336,27 @@ describe('EditorHttpController', function () {
       })
     })
 
+    describe('the language of the spelling check', function () {
+      const languageFor = async (ctx, spellCheckLanguage) => {
+        ctx.projectView.spellCheckLanguage = spellCheckLanguage
+        await new Promise(resolve => {
+          ctx.res.callback = resolve
+          ctx.EditorHttpController.joinProject(ctx.req, ctx.res)
+        })
+        return ctx.res.json.mock.lastCall[0].project.spellCheckLanguage
+      }
+
+      it('is British English until somebody chooses one', async function (ctx) {
+        expect(await languageFor(ctx, 'en')).to.equal('en_GB')
+      })
+
+      it('stays the one that was chosen, also "off"', async function (ctx) {
+        for (const chosen of ['en_US', 'en_GB', '']) {
+          expect(await languageFor(ctx, chosen)).to.equal(chosen)
+        }
+      })
+    })
+
     describe('when the project is marked as deleted', function () {
       beforeEach(async function (ctx) {
         await new Promise(resolve => {

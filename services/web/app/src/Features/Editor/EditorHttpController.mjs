@@ -361,8 +361,9 @@ async function chooseSpellCheckLanguage(spellCheckLanguage) {
   // Map some server-only languages to a specific variant, or disable spell checking for currently unsupported spell check languages.
   switch (spellCheckLanguage) {
     case 'en':
-      // map "English" to "English (American)"
-      return 'en_US'
+      // map "English", which accounts and projects have until somebody chooses
+      // a language, to "English (British)", as it is written in India
+      return 'en_GB'
 
     case 'no':
       // map "Norwegian" to "Norwegian (Bokmål)"
