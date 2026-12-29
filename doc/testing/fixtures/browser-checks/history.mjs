@@ -322,10 +322,20 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
 
   await step(page, 'a change just typed', async () => {
     const words = 'Typed a moment ago.'
+    await open(page, id)
+    await page.getByRole('treeitem', { name: 'main.tex' }).first().click()
+    await until(
+      page,
+      t =>
+        document
+          .querySelector('.cm-content')
+          ?.cmView?.view?.state.doc.toString()
+          .includes(t),
+      'तीसरी बार।'
+    )
     await page.evaluate(after => {
       const { view } = document.querySelector('.cm-content').cmView
       const at = view.state.doc.toString().indexOf(after)
-      if (at < 0) throw new Error('the text to type after is not there')
       view.focus()
       view.dispatch({ selection: { anchor: at + after.length } })
     }, 'तीसरी बार।')
