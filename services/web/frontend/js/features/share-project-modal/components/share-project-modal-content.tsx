@@ -91,7 +91,8 @@ function ShareProjectModalContentInner({
   // token links are copied from their own inputs, so hide it when the new-link
   // feature is off.
   const isNewLinkEnabled = useFeatureFlag('sharing-updates-new-link')
-  const { successActionMessage, projectAccess } = useShareProjectContext()
+  const { successActionMessage, projectAccess, errorEmail } =
+    useShareProjectContext()
   const [screen, setScreen] = useState<ShareModalScreen>('project-access')
   const { isRestrictedTokenMember } = useEditorContext()
   const isSubScreen = screen !== 'project-access'
@@ -145,7 +146,7 @@ function ShareProjectModalContentInner({
             <div className="notification-list">
               <Notification
                 type="error"
-                content={<ErrorMessage error={error} />}
+                content={<ErrorMessage error={error} errorEmail={errorEmail} />}
                 className="mb-0 mt-3"
               />
             </div>

@@ -1,12 +1,12 @@
 import { useTranslation } from 'react-i18next'
-import {
-  ShareProjectContextValue,
-  useShareProjectContext,
-} from '@/features/share-project-modal/components/share-project-modal'
+import { ShareProjectContextValue } from '@/features/share-project-modal/components/share-project-modal'
 
-function ErrorMessage({ error }: Pick<ShareProjectContextValue, 'error'>) {
+function ErrorMessage({
+  error,
+  errorEmail,
+}: Pick<ShareProjectContextValue, 'error'> &
+  Partial<Pick<ShareProjectContextValue, 'errorEmail'>>) {
   const { t } = useTranslation()
-  const { errorEmail } = useShareProjectContext()
   switch (error) {
     case 'cannot_invite_non_user':
       return <>{t('cannot_invite_non_user')}</>

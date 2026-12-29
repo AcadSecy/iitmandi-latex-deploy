@@ -85,6 +85,8 @@ await run({ accounts: ['owner'] }, async ({ owner }) => {
       .click()
   }
   const openTitleMenu = async item => {
+    // Away from Recompile first: its tooltip covers the title
+    await page.mouse.move(0, 0)
     await page.locator('#project-title-options').click()
     await page.getByRole('menuitem', { name: item, exact: true }).click()
   }
