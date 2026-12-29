@@ -11,7 +11,8 @@ export function sanitizeUploadMetadata(name: string, relativePath?: string) {
   const isAbsolute = trimmedPath.startsWith('/')
   const segments: string[] = []
 
-  for (const segment of trimmedPath.split('/')) {
+  for (const rawSegment of trimmedPath.split('/')) {
+    const segment = rawSegment.trim()
     if (!segment || segment === '.') {
       continue
     }

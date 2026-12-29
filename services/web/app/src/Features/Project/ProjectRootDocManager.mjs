@@ -94,10 +94,19 @@ async function findRootDocFileFromDirectory(directoryPath) {
   const docs = []
   const inputNames = new Set()
 
-  for (const file of files) {
+  for (const { path: file, size } of files) {
+    if (size > FileTypeManager.MAX_TEXT_FILE_SIZE) {
+      continue
+    }
     const content = FileTypeManager.toText(
       await fs.promises.readFile(Path.join(directoryPath, file))
     )
+    if (
+      !FileTypeManager.isEditable(content) &&
+      FileTypeManager.replaceAstralCharacters(content, file) == null
+    ) {
+      continue
+    }
     const normalizedContent = content.replace(/\r\n?/g, '\n')
     if (
       DocumentHelper.contentHasDocumentclass(
@@ -217,7 +226,7 @@ async function _sortFileList(listToSort, rootDirectory) {
       })
     )
   )
-  return files.sort(_rootDocSort).map(file => file.path)
+  return files.sort(_rootDocSort)
 }
 
 function _rootDocSort(a, b) {

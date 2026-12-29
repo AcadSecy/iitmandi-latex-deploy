@@ -243,7 +243,7 @@ describe('FileTreeActionableProvider reference warnings', function () {
 describe('FileTreeActionableProvider names and folders', function () {
   type Api = Pick<
     ReturnType<typeof useFileTreeActionable>,
-    'finishCreatingFolder' | 'finishRenaming' | 'error'
+    'finishCreatingDoc' | 'finishCreatingFolder' | 'finishRenaming' | 'error'
   >
   // jsdom has no drag and drop
   const disconnect = () => {}
@@ -350,6 +350,23 @@ describe('FileTreeActionableProvider names and folders', function () {
     })
 
     expect(isOpen()).to.be.false
+  })
+
+  it('makes a file whose name was typed with spaces around it', async function () {
+    fetchMock.post(
+      `/project/${PROJECT_ID}/doc`,
+      { _id: 'new-id' },
+      { name: 'new-doc' }
+    )
+    renderHarness('main-id')
+
+    await act(async () => {
+      await api.current!.finishCreatingDoc({ name: ' notes.tex ' })
+    })
+
+    expect(api.current!.error).to.not.exist
+    const [call] = fetchMock.callHistory.calls('new-doc')
+    expect(JSON.parse(call.options.body as string).name).to.equal('notes.tex')
   })
 
   it('does not send a name that is too long', async function () {

@@ -20,4 +20,13 @@ describe('sanitizeUploadMetadata', function () {
       relativePath: '/c/a.tex',
     })
   })
+
+  it('trims spaces around folder names in the path', function () {
+    expect(
+      sanitizeUploadMetadata(' plot 1.PNG ', 'figs / sub /   / .. /plot 1.PNG')
+    ).to.deep.equal({
+      name: 'plot 1.PNG',
+      relativePath: 'figs/plot 1.PNG',
+    })
+  })
 })

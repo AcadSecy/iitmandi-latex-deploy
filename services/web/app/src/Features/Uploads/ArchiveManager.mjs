@@ -148,6 +148,7 @@ function _isZipTooLarge(source) {
 
       let totalSizeInBytes = null
       let projectEntryCount = 0
+      let sawIgnoredEntry = false
       zipfile.on('error', err => done(new InvalidZipFileError().withCause(err)))
 
       // read all the entries
@@ -182,6 +183,8 @@ function _isZipTooLarge(source) {
             zipfile.close()
             return done(null, true) // too many files in zip file
           }
+        } else {
+          sawIgnoredEntry = true
         }
 
         zipfile.readEntry()
@@ -189,6 +192,9 @@ function _isZipTooLarge(source) {
 
       // no more entries to read
       zipfile.on('end', () => {
+        if (totalSizeInBytes === null && sawIgnoredEntry) {
+          return done(null, false)
+        }
         if (!Number.isFinite(totalSizeInBytes)) {
           logger.warn(
             { source, totalSizeInBytes },

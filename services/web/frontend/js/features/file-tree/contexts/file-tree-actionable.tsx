@@ -592,7 +592,9 @@ export const FileTreeActionableProvider: FC<React.PropsWithChildren> = ({
   }, [fileTreeData, selectedEntityIds])
 
   const finishCreatingEntity = useCallback(
-    (entity: NewEntity) => {
+    (newEntity: NewEntity) => {
+      // the dialogs accept a name with spaces around it
+      const entity = { ...newEntity, name: newEntity.name.trim() }
       const error = validateCreate(fileTreeData, parentFolderId, entity)
       if (error) {
         return Promise.reject(error)

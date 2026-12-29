@@ -533,6 +533,17 @@ describe('ArchiveManager', function () {
       )
     })
 
+    it('should return error if an ignored entry accompanies an entry with no size', async function (ctx) {
+      ctx.FileTypeManager.shouldIgnore.withArgs('.DS_Store').returns(true)
+      const promise = ctx.ArchiveManager._isZipTooLarge(ctx.source)
+      ctx.zipfile.emit('entry', { fileName: '.DS_Store', uncompressedSize: 10 })
+      ctx.zipfile.emit('entry', { fileName: 'main.tex' })
+      ctx.zipfile.emit('end')
+      await expect(promise).to.be.rejectedWith(
+        ArchiveErrors.InvalidZipFileError
+      )
+    })
+
     it('should say the ZIP is not valid when it names a file outside itself', async function (ctx) {
       const promise = ctx.ArchiveManager._isZipTooLarge(ctx.source)
       ctx.zipfile.emit('error', new Error('invalid relative path: ../a.tex'))

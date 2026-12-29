@@ -71,8 +71,14 @@ describe('ProjectRootDocManager', function () {
       default: ctx.fs,
     }))
 
+    ctx.FileTypeManager = {
+      MAX_TEXT_FILE_SIZE: 6 * 1024 * 1024,
+      toText: content => content,
+      isEditable: () => true,
+      replaceAstralCharacters: () => null,
+    }
     vi.doMock('../../../../app/src/Features/Uploads/FileTypeManager', () => ({
-      default: { toText: content => content },
+      default: ctx.FileTypeManager,
     }))
 
     ctx.ProjectRootDocManager = (await import(modulePath)).default
@@ -432,6 +438,31 @@ describe('ProjectRootDocManager', function () {
           'zhelper.tex': document('{article}', '% \\input{paper}'),
         })
         expect(path).to.equal('paper.tex')
+      })
+
+      it('skips an oversized or uneditable main.tex and picks an editable document', async function (ctx) {
+        ctx.fs.promises.stat
+          .withArgs('/foo/main.tex')
+          .resolves({ size: 7 * 1024 * 1024 })
+        ctx.FileTypeManager.isEditable = content => !content.includes('\0')
+        const path = await findRootDoc(ctx, {
+          'main.tex': document('{article}'),
+          'binary.tex': `\0${document('{article}')}`,
+          'paper.tex': document('{article}'),
+        })
+        expect(path).to.equal('paper.tex')
+        sinon.assert.neverCalledWith(ctx.fs.promises.readFile, '/foo/main.tex')
+      })
+
+      it('still picks a document whose only non-editable character is replaceable emoji', async function (ctx) {
+        ctx.FileTypeManager.isEditable = content => !content.includes('😀')
+        ctx.FileTypeManager.replaceAstralCharacters = content =>
+          content.replaceAll('😀', '\\symbol{128512}')
+        const path = await findRootDoc(ctx, {
+          'main.tex': document('{article}', '😀'),
+          'paper.tex': document('{article}'),
+        })
+        expect(path).to.equal('main.tex')
       })
     })
 
