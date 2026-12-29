@@ -178,10 +178,12 @@ export const listDepthForNode = (node: SyntaxNode) => {
   return depth
 }
 
-export const minimumListDepthForSelection = (state: EditorState) => {
+export const minimumListDepthForSelection = (
+  state: EditorState,
+  tree = syntaxTree(state)
+) => {
   const depths = []
   for (const range of state.selection.ranges) {
-    const tree = syntaxTree(state)
     const node = tree.resolveInner(range.anchor)
     depths.push(listDepthForNode(node))
   }

@@ -7,16 +7,15 @@ import {
   SelectionRange,
 } from '@codemirror/state'
 import {
+  ensureSyntaxTree,
   getIndentUnit,
   IndentContext,
   indentString,
   syntaxTree,
 } from '@codemirror/language'
 import {
-  ancestorNodeOfType,
   ancestorOfNodeWithType,
   descendantsOfNodeWithType,
-  wrappedNodeOfType,
 } from '../../utils/tree-operations/ancestors'
 import { getEnvironmentName } from '../../utils/tree-operations/environments'
 import { ListEnvironment } from '../../lezer-latex/latex.terms.mjs'
@@ -74,6 +73,23 @@ const wrapRangeInList = (
   }
 }
 
+// The list that `find` looks for, also where the text is not parsed yet: up to
+// the range, or to the end of the document while the list has no end
+const parseListTree = (
+  state: EditorState,
+  range: SelectionRange,
+  find: (tree: ReturnType<typeof syntaxTree>) => SyntaxNode | null
+) => {
+  const upto = Math.min(range.to + 1, state.doc.length)
+  let tree = ensureSyntaxTree(state, upto, 100) ?? syntaxTree(state)
+  let list = find(tree)
+  if (list && !list.getChild('EndEnv') && tree.length < state.doc.length) {
+    tree = ensureSyntaxTree(state, state.doc.length, 100) ?? tree
+    list = find(tree)
+  }
+  return { tree, list }
+}
+
 // The lines of the list items a range touches, and the list they belong to.
 // Lists nested in those items are only part of it when the range reaches them,
 // or when `withNested` is set.
@@ -82,14 +98,16 @@ const findListItemLines = (
   range: SelectionRange,
   withNested: boolean
 ) => {
-  const tree = syntaxTree(state)
-  let list = ancestorOfNodeWithType(
-    tree.resolveInner(range.from),
-    ListEnvironment
-  )
-  while (list && list.to < range.to) {
-    list = ancestorOfNodeWithType(list.parent, ListEnvironment)
-  }
+  const { list } = parseListTree(state, range, tree => {
+    let found = ancestorOfNodeWithType(
+      tree.resolveInner(range.from),
+      ListEnvironment
+    )
+    while (found && found.to < range.to) {
+      found = ancestorOfNodeWithType(found.parent, ListEnvironment)
+    }
+    return found
+  })
 
   const beginEnv = list?.getChild('BeginEnv')
   const endEnv = list?.getChild('EndEnv')
@@ -298,9 +316,20 @@ const toggleListForRange = (
   range: SelectionRange,
   environment: string
 ) => {
-  const ancestorNode =
-    ancestorNodeOfType(view.state, range.head, ListEnvironment) ??
-    wrappedNodeOfType(view.state, range, ListEnvironment)
+  const { list: ancestorNode } = parseListTree(view.state, range, tree => {
+    const found = ancestorOfNodeWithType(
+      tree.resolveInner(range.head, 0),
+      ListEnvironment
+    )
+    if (found || range.empty) return found
+    const wrapped = ancestorOfNodeWithType(
+      tree.resolveInner(range.from, 1),
+      ListEnvironment
+    )
+    return wrapped && wrapped.from === range.from && wrapped.to === range.to
+      ? wrapped
+      : null
+  })
 
   if (ancestorNode) {
     const beginEnvNode = ancestorNode.getChild('BeginEnv')

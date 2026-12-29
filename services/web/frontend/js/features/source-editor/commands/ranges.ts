@@ -351,12 +351,11 @@ function adjustRangeIfNeeded(
       range
     )
   }
-  if (nodeLeft.type.is('$CtrlSeq') && range.from === range.to) {
-    const commandNode = nodeLeft.parent?.parent?.parent
-    if (!commandNode) {
-      return range
+  if (range.empty) {
+    if (nodeLeft.type.is('$CtrlSeq') || nodeLeft.type.is('OpenBrace')) {
+      return EditorSelection.cursor(parentLeft.from)
     }
-    return EditorSelection.cursor(commandNode.from)
+    return bubbleUpRange(nodeType, parentLeft, range)
   }
 
   let { from, to } = range
@@ -692,15 +691,15 @@ export function toggleRanges(command: FormattingCommand) {
           return { range }
         }
 
-        const isCursorBeforeAncestor =
+        const isCursorOutsideAncestor =
           range.empty &&
           ancestor &&
-          range.from === ancestor.from &&
+          (range.from === ancestor.from || range.from === ancestor.to) &&
           ancestor.type.is(nodeType)
 
         // If we can't find an ancestor node, or if the parent is not an exsting
         // \textbf, then we just wrap it in a range. Case 3.
-        if (isCursorBeforeAncestor || !ancestor?.type.is(nodeType)) {
+        if (isCursorOutsideAncestor || !ancestor?.type.is(nodeType)) {
           return wrapRangeInCommand(view.state, range, command)
         }
 

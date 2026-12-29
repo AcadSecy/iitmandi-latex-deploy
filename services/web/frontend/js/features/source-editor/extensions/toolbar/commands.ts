@@ -13,7 +13,7 @@ import {
   toggleListForRanges,
 } from './lists'
 import { snippet, startCompletion } from '@codemirror/autocomplete'
-import { ensureSyntaxTree } from '@codemirror/language'
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import { snippets } from './snippets'
 import { minimumListDepthForSelection } from '../../utils/tree-operations/ancestors'
 import { isVisual } from '../visual/visual'
@@ -131,8 +131,21 @@ export const insertRef: Command = view => {
   return true
 }
 
+const ensureSelectionParsed = (view: EditorView) => {
+  const maxTo = Math.max(...view.state.selection.ranges.map(r => r.to))
+  return (
+    ensureSyntaxTree(
+      view.state,
+      Math.min(maxTo + 1, view.state.doc.length),
+      100
+    ) ?? syntaxTree(view.state)
+  )
+}
+
 export const indentDecrease: Command = view => {
-  if (minimumListDepthForSelection(view.state) < 2) {
+  if (
+    minimumListDepthForSelection(view.state, ensureSelectionParsed(view)) < 2
+  ) {
     return false
   }
   return decreaseListIndent(view)
@@ -147,7 +160,9 @@ export const cursorIsAtStartOfListItem = (state: EditorState) => {
 }
 
 export const indentIncrease: Command = view => {
-  if (minimumListDepthForSelection(view.state) < 1) {
+  if (
+    minimumListDepthForSelection(view.state, ensureSelectionParsed(view)) < 1
+  ) {
     return false
   }
   return increaseListIndent(view)
