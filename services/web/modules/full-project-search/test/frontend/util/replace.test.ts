@@ -169,6 +169,16 @@ describe('full project replace', function () {
       expect(applyReplacements(content, replacements)).to.equal('joined')
     })
 
+    it('does not take a letter that only shares a ligature with the match', function () {
+      const content = 'o\ufb03le, \ufb01le, file and FILE'
+      expect(
+        applyReplacements(
+          content,
+          findReplacements(content, query({ search: 'file' }), 'doc')
+        )
+      ).to.equal('o\ufb03le, doc, doc and doc')
+    })
+
     it('replaces later whole-word matches for multiline regular expressions after a partial match', function () {
       const cases: [string, string, string, string][] = [
         ['concat\ncat\n', 'cat\\n', 'dog\\n', 'concat\ndog\n'],

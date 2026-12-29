@@ -99,6 +99,11 @@ async function getTemplatePreview(req, res, next) {
   }
 
   const { stream, contentType } = preview
+  if (res.destroyed) {
+    // the reader left while the file was being opened
+    stream.destroy()
+    return
+  }
   res.setHeader('Content-Type', contentType)
   // A new version of a template has a new address
   res.setHeader('Cache-Control', 'private, max-age=604800')

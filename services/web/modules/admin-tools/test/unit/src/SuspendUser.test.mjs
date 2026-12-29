@@ -293,6 +293,16 @@ describe('suspending an account from the admin page', function () {
     )
   })
 
+  it('changes no rights when the audit entry cannot be written', async function (ctx) {
+    ctx.user.isAdmin = false
+    ctx.UserAuditLogHandler.promises.addEntry.rejects(new Error('no database'))
+    await expect(ctx.update(USER_ID, { isAdmin: true })).to.be.rejectedWith(
+      'no database'
+    )
+    expect(ctx.user.save).not.to.have.been.called
+    expect(ctx.user.isAdmin).to.equal(false)
+  })
+
   it('writes an admin-granted audit entry when promoting a user to admin', async function (ctx) {
     ctx.user.isAdmin = false
     expect(await ctx.update(USER_ID, { isAdmin: true })).to.deep.equal({
@@ -319,13 +329,13 @@ describe('suspending an account from the admin page', function () {
     sinon.assert.notCalled(ctx.UserAuditLogHandler.promises.addEntry)
   })
 
-  it('does not write an admin audit entry when saving the change fails', async function (ctx) {
+  it('writes the admin audit entry before it saves the change', async function (ctx) {
     ctx.user.isAdmin = false
-    ctx.user.save.rejects(new Error('db write failed'))
-    await expect(ctx.update(USER_ID, { isAdmin: true })).to.be.rejectedWith(
-      'problem updating user settings'
+    await ctx.update(USER_ID, { isAdmin: true })
+    sinon.assert.callOrder(
+      ctx.UserAuditLogHandler.promises.addEntry,
+      ctx.user.save
     )
-    sinon.assert.notCalled(ctx.UserAuditLogHandler.promises.addEntry)
   })
 
   it('allows demoting an already suspended admin without another active admin', async function (ctx) {

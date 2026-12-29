@@ -2,6 +2,7 @@ import { Text } from '@codemirror/state'
 import { RegExpCursor, SearchCursor, SearchQuery } from '@codemirror/search'
 import { ProjectSnapshot } from '@/infrastructure/project-snapshot'
 import { categorizer, regexpWordTest, stringWordTest } from './search'
+import { isWholeMatch, toSearchKey } from './whole-match'
 import { sendSearchEvent } from '@/features/event-tracking/search-events'
 import { populateEditorRedesignSegmentation } from '@/shared/hooks/use-editor-analytics'
 import { FileFilter } from './file-filter'
@@ -19,15 +20,6 @@ export type MatchedFile = {
 }
 
 const toLowerCase = (string: string) => string.toLowerCase()
-
-const toSearchKey = (string: string, caseSensitive: boolean) => {
-  const normalized = string.normalize('NFKD')
-  // SearchCursor lowercases one code point at a time, so final Greek sigma
-  // becomes σ rather than ς
-  return caseSensitive
-    ? normalized
-    : normalized.toLowerCase().replaceAll('ς', 'σ')
-}
 
 export const searchSnapshot = async (
   projectSnapshot: ProjectSnapshot,
@@ -78,8 +70,14 @@ export const searchSnapshot = async (
     const content = projectSnapshot.getDocContents(path)
     if (content) {
       if (isLiteral) {
-        const haystack = toSearchKey(content, searchQuery.caseSensitive)
-        if (!haystack.includes(literalNeedle)) {
+        // Also as it is written: the search looks at one letter at a time, and
+        // the forms of a whole file can put several marks in another order
+        if (
+          !toSearchKey(content, searchQuery.caseSensitive).includes(
+            literalNeedle
+          ) &&
+          !content.includes(searchQuery.search)
+        ) {
           continue
         }
       }
@@ -90,6 +88,9 @@ export const searchSnapshot = async (
 
       while (!cursor.next().done) {
         const { from, to } = cursor.value
+        if (isLiteral && !isWholeMatch(content.slice(from, to), searchQuery)) {
+          continue
+        }
         if (
           wordTest &&
           !wordTest(

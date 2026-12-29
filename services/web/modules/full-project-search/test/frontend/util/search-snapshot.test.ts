@@ -167,6 +167,26 @@ describe('searchSnapshot', function () {
     ])
   })
 
+  it('shows what Replace all would change, and finds marks in any order', async function () {
+    const contents: Record<string, string> = {
+      'ligature.tex': 'o\ufb03le',
+      'marks.tex': 'a\u0301\u0323',
+    }
+    const snapshot = {
+      getDocPaths: () => Object.keys(contents),
+      getDocContents: (path: string) => contents[path] ?? null,
+    } as unknown as ProjectSnapshot
+    const pathsFor = async (search: string) =>
+      (
+        await searchSnapshot(
+          snapshot,
+          new SearchQuery({ search, literal: true })
+        )
+      )?.map(file => file.path)
+    expect(await pathsFor('file')).to.deep.equal([])
+    expect(await pathsFor('a\u0301')).to.deep.equal(['marks.tex'])
+  })
+
   it('keeps later whole-word matches for multiline regular expressions after a partial match', async function () {
     const mlContents: Record<string, string> = {
       'newline.tex': 'concat\ncat\n',

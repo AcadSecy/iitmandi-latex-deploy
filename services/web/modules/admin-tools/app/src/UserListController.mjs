@@ -178,7 +178,6 @@ async function registerNewUser(req, res, next) {
     if (isExternal) {
       update.$unset = { hashedPassword: '' }
     }
-    await User.updateOne({ _id: user._id }, update).exec()
     if (isAdminValue) {
       await UserAuditLogHandler.promises.addEntry(
         user._id,
@@ -188,6 +187,7 @@ async function registerNewUser(req, res, next) {
         {}
       )
     }
+    await User.updateOne({ _id: user._id }, update).exec()
 
     if (!isExternal) {
       try {
@@ -901,16 +901,8 @@ async function updateUser(req, res, next) {
     update[key] = newValue
   }
 
-  const wasAdmin = Boolean(user.isAdmin)
-  Object.assign(user, update)
-  if (Object.keys(update).length > 0) {
-    try {
-      await user.save()
-    } catch {
-      throw new OError('problem updating user settings', { userId })
-    }
-  }
-  if ('isAdmin' in update && update.isAdmin !== wasAdmin) {
+  if ('isAdmin' in update && update.isAdmin !== Boolean(user.isAdmin)) {
+    // before the change, so that rights never change without a record
     await UserAuditLogHandler.promises.addEntry(
       userId,
       update.isAdmin ? 'admin-granted' : 'admin-revoked',
@@ -918,6 +910,14 @@ async function updateUser(req, res, next) {
       req.ip,
       {}
     )
+  }
+  Object.assign(user, update)
+  if (Object.keys(update).length > 0) {
+    try {
+      await user.save()
+    } catch {
+      throw new OError('problem updating user settings', { userId })
+    }
   }
 
   if (suspend) {

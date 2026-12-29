@@ -2,6 +2,7 @@ import { Text } from '@codemirror/state'
 import { RegExpCursor, SearchCursor, SearchQuery } from '@codemirror/search'
 import { removeUnsupportedCharacters } from '@/features/source-editor/extensions/filter-characters'
 import { categorizer, regexpWordTest, stringWordTest } from './search'
+import { isWholeMatch } from './whole-match'
 
 export type Replacement = { from: number; to: number; insert: string }
 
@@ -96,6 +97,9 @@ export const findReplacements = (
   )
   while (!cursor.next().done) {
     const { from, to } = cursor.value
+    if (!isWholeMatch(text.sliceString(from, to), query)) {
+      continue
+    }
     if (from === to && insert === '') {
       continue
     }

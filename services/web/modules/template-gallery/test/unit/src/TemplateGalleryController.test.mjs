@@ -96,4 +96,19 @@ describe('TemplateGalleryController', function () {
     expect(res.removeHeader).toHaveBeenCalledWith('Cache-Control')
     expect(res.sendStatus).toHaveBeenCalledWith(502)
   })
+
+  it('closes the preview when the reader left before it was opened', async function (ctx) {
+    const stream = new PassThrough()
+    const res = new PassThrough()
+    res.setHeader = vi.fn()
+    ctx.Manager.fetchTemplatePreview.mockImplementation(async () => {
+      res.destroy()
+      return { stream, contentType: 'image/png' }
+    })
+    ctx.req.params = { template_id: '6afd337ac183797af77f70f7' }
+    ctx.req.query = { version: '1' }
+    await ctx.Controller.getTemplatePreview(ctx.req, res, vi.fn())
+    expect(stream.destroyed).to.equal(true)
+    expect(res.setHeader).not.toHaveBeenCalled()
+  })
 })
