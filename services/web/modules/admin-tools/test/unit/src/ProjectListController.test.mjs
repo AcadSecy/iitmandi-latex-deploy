@@ -237,4 +237,79 @@ describe('ProjectListController', function () {
       newOwner
     )
   })
+
+  it('registers POST /admin/projects with site-admin guard for all-projects fallback', async function () {
+    const ensureUserIsSiteAdmin = sinon.stub()
+    const getProjectsJson = sinon.stub()
+    const noop = sinon.stub()
+    vi.doMock(
+      path.join(import.meta.dirname, '../../../app/src/UserListController.mjs'),
+      () => ({ default: new Proxy({}, { get: () => noop }) })
+    )
+    vi.doMock(
+      path.join(
+        import.meta.dirname,
+        '../../../app/src/ProjectListController.mjs'
+      ),
+      () => ({
+        default: {
+          manageProjectsPage: noop,
+          getProjectsJson,
+          trashProjectForUser: noop,
+          untrashProjectForUser: noop,
+          purgeDeletedProject: noop,
+          deleteProject: noop,
+          undeleteProject: noop,
+        },
+      })
+    )
+    vi.doMock(
+      path.join(
+        import.meta.dirname,
+        '../../../app/src/AdminToolsController.mjs'
+      ),
+      () => ({ default: { activeProjects: noop } })
+    )
+    vi.doMock(
+      path.join(
+        import.meta.dirname,
+        '../../../app/src/CapacityDashboardController.mjs'
+      ),
+      () => ({ default: { page: noop, json: noop } })
+    )
+    vi.doMock(
+      path.join(
+        import.meta.dirname,
+        APP,
+        'Features/Authorization/AuthorizationMiddleware.mjs'
+      ),
+      () => ({ default: { ensureUserIsSiteAdmin } })
+    )
+    vi.doMock(
+      path.join(
+        import.meta.dirname,
+        APP,
+        'Features/Authentication/AuthenticationController.mjs'
+      ),
+      () => ({
+        default: {
+          requireLogin: () => noop,
+          addEndpointToLoginWhitelist: noop,
+        },
+      })
+    )
+    const router = (
+      await import(
+        path.join(import.meta.dirname, '../../../app/src/AdminToolsRouter.mjs')
+      )
+    ).default
+    const webRouter = { get: sinon.stub(), post: sinon.stub(), delete: sinon.stub() }
+    router.apply(webRouter)
+    sinon.assert.calledWithExactly(
+      webRouter.post,
+      '/admin/projects',
+      ensureUserIsSiteAdmin,
+      getProjectsJson
+    )
+  })
 })

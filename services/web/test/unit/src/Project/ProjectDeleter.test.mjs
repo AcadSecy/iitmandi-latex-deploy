@@ -764,6 +764,62 @@ describe('ProjectDeleter', function () {
     })
   })
 
+  describe('expireDeletedProjectsAfterDuration when one project fails', function () {
+    beforeEach(function (ctx) {
+      ctx.updatedDeletedProjectIds = []
+      ctx.DeletedProjectMock.expects('find')
+        .withArgs({
+          'deleterData.deletedAt': {
+            $lt: new Date(moment().subtract(90, 'days')),
+          },
+          project: {
+            $type: 'object',
+          },
+        })
+        .chain('exec')
+        .resolves(ctx.deletedProjects)
+
+      for (const deletedProject of ctx.deletedProjects) {
+        ctx.ProjectMock.expects('findById')
+          .withArgs(deletedProject.deleterData.deletedProjectId, { _id: 1 })
+          .chain('exec')
+          .resolves(null)
+        ctx.DeletedProjectMock.expects('findOne')
+          .withArgs({
+            'deleterData.deletedProjectId': deletedProject.project._id,
+          })
+          .chain('exec')
+          .resolves(deletedProject)
+      }
+      ctx.DeletedProjectMock.expects('updateOne')
+        .once()
+        .callsFake(filter => {
+          ctx.updatedDeletedProjectIds.push(filter._id)
+          return { exec: sinon.stub().resolves() }
+        })
+
+      ctx.DocstoreManager.promises.destroyProject
+        .onFirstCall()
+        .rejects(new Error('docstore failed'))
+      ctx.DocstoreManager.promises.destroyProject.onSecondCall().resolves()
+    })
+
+    it('continues expiring remaining deleted projects and rethrows the error', async function (ctx) {
+      await expect(
+        ctx.ProjectDeleter.promises.expireDeletedProjectsAfterDuration()
+      ).to.be.rejectedWith('docstore failed')
+      expect(ctx.DocstoreManager.promises.destroyProject).to.have.been
+        .calledTwice
+      const succeededProjectId =
+        ctx.DocstoreManager.promises.destroyProject.secondCall.args[0]
+      const succeededRecord = ctx.deletedProjects.find(
+        p => p.project._id === succeededProjectId
+      )
+      expect(ctx.updatedDeletedProjectIds).to.deep.equal([succeededRecord._id])
+      ctx.DeletedProjectMock.verify()
+    })
+  })
+
   describe('expireDeletedProjectsAfterDuration when graceful shutdown is in progress', function () {
     beforeEach(async function (ctx) {
       ctx.settings.shuttingDown = true

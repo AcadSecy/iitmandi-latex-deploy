@@ -126,4 +126,39 @@ describe('active projects tab', function () {
     expect(html).to.not.include('<script>')
     expect(html).to.include('&lt;b&gt;आशा&lt;/b&gt;')
   })
+
+  it('deduplicates people, shows the project ID, and avoids undefined connections', async function () {
+    document.body.innerHTML = `
+      <div id="active-projects">
+        <div id="active-projects-container"></div>
+      </div>`
+    global.fetch = sinon.stub().resolves({
+      ok: true,
+      status: 200,
+      json: async () => [
+        {
+          id: '507f1f77bcf86cd799439012',
+          name: 'Thesis',
+          activeUsers: [
+            { name: 'Asha Devi', email: 'asha@example.com' },
+            { name: 'Asha Devi', email: 'asha@example.com' },
+            { name: 'Bala Rao', email: 'bala@example.com' },
+          ],
+          connectionCount: 3,
+        },
+      ],
+    }) as any
+
+    await import('../../frontend/js/pages/active-projects.js')
+    document.dispatchEvent(new Event('DOMContentLoaded'))
+    await new Promise(resolve => setTimeout(resolve, 20))
+
+    const container = document.getElementById('active-projects-container')!
+    expect(container.querySelectorAll('li')).to.have.lengthOf(2)
+    expect(container.querySelector('a')!.getAttribute('href')).to.equal(
+      'mailto:asha@example.com,bala@example.com'
+    )
+    expect(container.textContent).to.include('ID 507f1f77bcf86cd799439012')
+    expect(container.textContent).to.include('3')
+  })
 })

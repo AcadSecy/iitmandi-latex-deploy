@@ -804,6 +804,25 @@ describe('ProjectController', function () {
         ctx.ProjectController.restoreProject(ctx.req, ctx.res)
       })
     })
+
+    it('logs the restoring user id in the audit log', async function (ctx) {
+      const userId = ctx.user._id.toString()
+      ctx.SessionManager.getLoggedInUserId.returns(userId)
+      await new Promise((resolve, reject) => {
+        ctx.res.sendStatus = () => {
+          try {
+            const args =
+              ctx.ProjectAuditLogHandler.addEntryIfManagedInBackground.firstCall
+                .args
+            expect(args[2]).to.equal(userId)
+            resolve()
+          } catch (err) {
+            reject(err)
+          }
+        }
+        ctx.ProjectController.restoreProject(ctx.req, ctx.res)
+      })
+    })
   })
 
   describe('cloneProject', function () {

@@ -43,9 +43,19 @@ async function flushProjectToMongo(projectId) {
 }
 
 async function flushMultipleProjectsToMongo(projectIds) {
+  const failedProjectIds = []
   for (const projectId of projectIds) {
-    await flushProjectToMongo(projectId)
+    try {
+      await flushProjectToMongo(projectId)
+    } catch (err) {
+      logger.error(
+        { err, projectId },
+        'could not flush project to mongo before multi-project download'
+      )
+      failedProjectIds.push(projectId)
+    }
   }
+  return failedProjectIds
 }
 
 /**

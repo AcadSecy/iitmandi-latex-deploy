@@ -16,6 +16,11 @@ function NoProjects({ activeSection, showNewProjectButton }: NoProjectsProps) {
   const { t } = useTranslation()
   const usersBestSubscription = getMeta('ol-usersBestSubscription')
   const isGroupPlan = usersBestSubscription?.type === 'group'
+  const rawTrashDays = getMeta('ol-ExposedSettings')?.trashRetentionDays
+  const hasTrashRetention =
+    typeof rawTrashDays === 'number' &&
+    Number.isFinite(rawTrashDays) &&
+    rawTrashDays > 0
 
   return (
     <div className="project-ds-empty-project-list">
@@ -61,8 +66,14 @@ function NoProjects({ activeSection, showNewProjectButton }: NoProjectsProps) {
             {activeSection === 'trashed' && (
               <>
                 {t('projects_you_trash_will_appear_here')}
-                <br />
-                {t('you_can_restore_or_permanently_delete_them_at_any_time')}
+                {!hasTrashRetention && (
+                  <>
+                    <br />
+                    {t(
+                      'you_can_restore_or_permanently_delete_them_at_any_time'
+                    )}
+                  </>
+                )}
               </>
             )}
           </div>

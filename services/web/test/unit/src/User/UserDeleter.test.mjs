@@ -726,6 +726,65 @@ describe('UserDeleter', function () {
     })
   })
 
+  describe('expireDeletedUsersAfterDuration when one user fails', function () {
+    const userId1 = new ObjectId()
+    const userId2 = new ObjectId()
+
+    beforeEach(function (ctx) {
+      ctx.deletedUsers = [
+        {
+          user: { _id: userId1 },
+          deleterData: { deletedUserId: userId1 },
+          save: sinon.stub().resolves(),
+        },
+        {
+          user: { _id: userId2 },
+          deleterData: { deletedUserId: userId2 },
+          save: sinon.stub().resolves(),
+        },
+      ]
+
+      ctx.DeletedUserMock.expects('find')
+        .withArgs({
+          'deleterData.deletedAt': {
+            $lt: new Date(moment().subtract(90, 'days')),
+          },
+          user: {
+            $type: 'object',
+          },
+        })
+        .chain('exec')
+        .resolves(ctx.deletedUsers)
+      ctx.DeletedUserMock.expects('findOne')
+        .withArgs({
+          'deleterData.deletedUserId': userId1,
+        })
+        .chain('exec')
+        .rejects(new Error('mongo failed'))
+      ctx.DeletedUserMock.expects('findOne')
+        .withArgs({
+          'deleterData.deletedUserId': userId2,
+        })
+        .chain('exec')
+        .resolves(ctx.deletedUsers[1])
+    })
+
+    it('continues expiring later deleted users and rethrows the error', async function (ctx) {
+      await expect(
+        ctx.UserDeleter.promises.expireDeletedUsersAfterDuration()
+      ).to.be.rejectedWith('mongo failed')
+      expect(ctx.deletedUsers[0].save).not.to.have.been.called
+      expect(ctx.deletedUsers[1].user).to.be.undefined
+      expect(ctx.deletedUsers[1].save).to.have.been.calledOnce
+      expect(ctx.UserAuditLogEntry.deleteMany).to.have.been.calledWith({
+        userId: userId2,
+      })
+      expect(ctx.UserAuditLogEntry.deleteMany).not.to.have.been.calledWith({
+        userId: userId1,
+      })
+    })
+  })
+
   describe('expireDeletedUsersAfterDuration when graceful shutdown is in progress', function () {
     const userId1 = new ObjectId()
     const userId2 = new ObjectId()

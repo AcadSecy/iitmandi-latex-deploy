@@ -11,7 +11,16 @@ describe('ProjectPersistenceManager', () => {
   beforeEach(async ctx => {
     ctx.fsPromises = {
       statfs: sinon.stub(),
+      readdir: sinon.stub().resolves([]),
+      stat: sinon.stub(),
+      rm: sinon.stub().resolves(),
     }
+    ctx.lastAccess = new Map()
+
+    vi.doMock('../../../app/js/LastProjectAccess', () => ({
+      LAST_ACCESS: ctx.lastAccess,
+      getLastProjectAccessTime: id => ctx.lastAccess.get(id) ?? 0,
+    }))
 
     vi.doMock('@overleaf/metrics', () => ({
       default: (ctx.Metrics = { gauge: sinon.stub() }),
@@ -148,6 +157,84 @@ describe('ProjectPersistenceManager', () => {
 
     return it('should call the callback', ctx => {
       return ctx.callback.called.should.equal(true)
+    })
+  })
+
+  describe('clearExpiredProjects cache directories', () => {
+    const expiredProjectId = 'aaaaaaaaaaaaaaaaaaaaaaaa'
+    const expiredPair = `${expiredProjectId}-bbbbbbbbbbbbbbbbbbbbbbbb`
+    const failingPair = '111111111111111111111111-222222222222222222222222'
+    const activeProjectId = 'cccccccccccccccccccccccc'
+    const activePair = `${activeProjectId}-dddddddddddddddddddddddd`
+    const recentPair = 'eeeeeeeeeeeeeeeeeeeeeeee-ffffffffffffffffffffffff'
+
+    beforeEach(ctx => {
+      ctx.ProjectPersistenceManager._findExpiredProjectIds = sinon
+        .stub()
+        .callsArgWith(0, null, [])
+      ctx.CompileManager.clearExpiredProjects = sinon.stub().callsArg(1)
+    })
+
+    it('removes expired per-user cache dirs, skips active ones, and continues past rm errors', async ctx => {
+      const now = Date.now()
+      const oldMtime = now - 5000
+      ctx.lastAccess.set(activeProjectId, now)
+      ctx.fsPromises.readdir.resolves([
+        failingPair,
+        expiredPair,
+        activePair,
+        recentPair,
+        'not-a-project-dir',
+      ])
+      ctx.fsPromises.stat.callsFake(async dir => {
+        if (dir.endsWith(recentPair)) return { mtimeMs: now }
+        return { mtimeMs: oldMtime }
+      })
+      ctx.fsPromises.rm
+        .withArgs(path.join('/cache', failingPair))
+        .rejects(new Error('EACCES'))
+      ctx.fsPromises.rm.withArgs(path.join('/cache', expiredPair)).resolves()
+
+      await new Promise(resolve => {
+        ctx.ProjectPersistenceManager.clearExpiredProjects(err => {
+          ctx.callback(err)
+          resolve()
+        })
+      })
+
+      ctx.callback.should.have.been.calledWith(undefined)
+      ctx.fsPromises.rm.should.have.been.calledWith(
+        path.join('/cache', failingPair),
+        { force: true, recursive: true }
+      )
+      ctx.fsPromises.rm.should.have.been.calledWith(
+        path.join('/cache', expiredPair),
+        { force: true, recursive: true }
+      )
+      ctx.fsPromises.rm.should.not.have.been.calledWith(
+        path.join('/cache', activePair)
+      )
+      ctx.fsPromises.rm.should.not.have.been.calledWith(
+        path.join('/cache', recentPair)
+      )
+      ctx.fsPromises.stat.should.not.have.been.calledWith(
+        path.join('/cache', 'not-a-project-dir')
+      )
+    })
+
+    it('ignores ENOENT when clsiCacheDir does not exist', async ctx => {
+      const err = new Error('missing')
+      err.code = 'ENOENT'
+      ctx.fsPromises.readdir.rejects(err)
+
+      await new Promise(resolve => {
+        ctx.ProjectPersistenceManager.clearExpiredProjects(cbErr => {
+          ctx.callback(cbErr)
+          resolve()
+        })
+      })
+
+      ctx.callback.should.have.been.calledWith(undefined)
     })
   })
 

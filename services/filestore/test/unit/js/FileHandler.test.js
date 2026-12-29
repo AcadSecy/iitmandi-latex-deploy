@@ -243,6 +243,43 @@ describe('FileHandler', () => {
         expect(names[0]).not.to.equal(names[1])
         for (const name of names) expect(name.endsWith(key)).to.equal(true)
       })
+
+      it('deletes the source temp file when conversion fails', async () => {
+        LocalFileWriter.promises.writeStream.resolves('/uploads/source.pdf')
+        FileConverter.promises.convert.rejects(new Error('convert failed'))
+        await expect(
+          FileHandler.promises.getFile(bucket, key, { format: 'png' })
+        ).to.be.rejectedWith('failed to convert file')
+        expect(LocalFileWriter.deleteFile).to.have.been.calledWith(
+          '/uploads/source.pdf'
+        )
+      })
+
+      it('deletes the source temp file when conversion options are invalid', async () => {
+        LocalFileWriter.promises.writeStream.resolves('/uploads/source.pdf')
+        await expect(
+          FileHandler.promises.getFile(bucket, key, { style: 'unknown' })
+        ).to.be.rejectedWith('failed to convert file')
+        expect(LocalFileWriter.deleteFile).to.have.been.calledWith(
+          '/uploads/source.pdf'
+        )
+      })
+
+      it('deletes the converted temp file when the read stream closes early', async () => {
+        const listeners = new Map()
+        const localReadStream = {
+          on: sinon.stub().callsFake((event, handler) => {
+            listeners.set(event, handler)
+          }),
+        }
+        fs.createReadStream.returns(localReadStream)
+        await FileHandler.promises.getFile(bucket, key, { format: 'png' })
+        expect(listeners.has('close')).to.equal(true)
+        listeners.get('close')()
+        expect(LocalFileWriter.deleteFile).to.have.been.calledWith(
+          '/uploads/converted.png'
+        )
+      })
     })
   })
 

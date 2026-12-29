@@ -43,4 +43,32 @@ describe('texts of the pages', function () {
     expect([...missing].sort()).to.deep.equal([])
     expect([...unknown].sort()).to.deep.equal([])
   }, 30_000)
+
+  it('activation_token_expired does not promise email', function () {
+    const texts = readJson('locales/en.json')
+    expect(texts.activation_token_expired).to.equal(
+      'Your activation link has expired. Please ask an administrator for a new one.'
+    )
+  })
+
+  it('invite_resend_limit_hit is grammatical and covers renewing', function () {
+    const texts = readJson('locales/en.json')
+    expect(texts.invite_resend_limit_hit).to.equal(
+      'You’ve reached the limit for resending or renewing this invite. Please try again later.'
+    )
+  })
+
+  it('an_error_occured_while_restoring_project spells occurred correctly', function () {
+    const texts = readJson('locales/en.json')
+    expect(texts.an_error_occured_while_restoring_project).to.equal(
+      'An error occurred while restoring the project'
+    )
+  })
+
+  it('import_projects_existing uses ticked and untick consistently', function () {
+    const texts = readJson('locales/en.json')
+    expect(texts.import_projects_existing).to.equal(
+      'You already have projects with the names below. Ticked projects are skipped by name. Untick a project to import it as a second copy.'
+    )
+  })
 })

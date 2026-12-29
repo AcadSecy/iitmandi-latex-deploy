@@ -156,16 +156,31 @@ const UserSessionsManager = {
     )
 
     // Use sequential processing to avoid overwhelming Redis
+    const deletedKeys = []
+    let firstError
     for (const key of keysToDelete) {
-      await rclient.del(key)
+      try {
+        await rclient.del(key)
+        deletedKeys.push(key)
+      } catch (err) {
+        firstError ??= err
+      }
     }
-    EditorRealTimeController.closeEditorsOfSessions(
-      keysToDelete.map(key => key.replace(/^sess:/, ''))
-    )
+    if (deletedKeys.length > 0) {
+      EditorRealTimeController.closeEditorsOfSessions(
+        deletedKeys.map(key => key.replace(/^sess:/, ''))
+      )
+      try {
+        await rclient.srem(sessionSetKey, deletedKeys)
+      } catch (err) {
+        firstError ??= err
+      }
+    }
+    if (firstError) {
+      throw firstError
+    }
 
-    await rclient.srem(sessionSetKey, keysToDelete)
-
-    return keysToDelete.length
+    return deletedKeys.length
   },
 
   async touch(user) {

@@ -8,7 +8,7 @@ import logger from '@overleaf/logger'
 import { User } from '../../../../app/src/models/User.mjs'
 import { DeletedUser } from '../../../../app/src/models/DeletedUser.mjs'
 import { DeletedProject } from '../../../../app/src/models/DeletedProject.mjs'
-import { expressify, promiseMapWithLimit } from '@overleaf/promise-utils'
+import { expressify, promiseMapSettledWithLimit } from '@overleaf/promise-utils'
 import SessionManager from '../../../../app/src/Features/Authentication/SessionManager.mjs'
 import UserRegistrationHandler from '../../../../app/src/Features/User/UserRegistrationHandler.mjs'
 import EmailHandler from '../../../../app/src/Features/Email/EmailHandler.mjs'
@@ -29,6 +29,7 @@ import HttpErrorHandler from '../../../../app/src/Features/Errors/HttpErrorHandl
 import ErrorController from '../../../../app/src/Features/Errors/ErrorController.mjs'
 import Errors, { OError } from '../../../../app/src/Features/Errors/Errors.js'
 import { db, ObjectId } from '../../../../app/src/infrastructure/mongodb.mjs'
+import Retention from '../../../retention/app/src/Retention.mjs'
 
 const __dirname = Path.dirname(fileURLToPath(import.meta.url))
 
@@ -324,6 +325,7 @@ async function _getUsers(
     loginCount: 1,
     isAdmin: 1,
     hashedPassword: 1,
+    campusLdapId: 1,
     samlIdentifiers: 1,
     thirdPartyIdentifiers: 1,
     suspended: 1,
@@ -434,7 +436,7 @@ function _formatUserInfo(user, maxDate) {
   if (
     availableAuthMethods.includes('ldap') &&
     authMethods.length === 0 &&
-    user.loginCount !== 0
+    (user.campusLdapId || user.loginCount !== 0)
   )
     authMethods.push('ldap')
 
@@ -734,14 +736,38 @@ async function restoreDeletedUser(req, res, next) {
       { userId, projectCount: projects.length },
       'found user projects to restore'
     )
-    await promiseMapWithLimit(5, projects, project =>
-      ProjectDeleter.promises.undeleteProject(
-        project.deleterData.deletedProjectId,
-        { suffix: '' }
-      )
+    const results = await promiseMapSettledWithLimit(
+      5,
+      projects,
+      async project => {
+        const projectId = project.deleterData.deletedProjectId
+        await ProjectDeleter.promises.undeleteProject(projectId, {
+          suffix: '',
+        })
+        try {
+          await Retention.recordRestored(projectId, userData._id)
+        } catch (err) {
+          logger.warn(
+            { err, userId, projectId },
+            'could not clear trash date for restored project'
+          )
+        }
+      }
     )
+    for (const [i, result] of results.entries()) {
+      if (result.status === 'rejected') {
+        logger.error(
+          {
+            err: result.reason,
+            userId,
+            projectId: projects[i].deleterData.deletedProjectId,
+          },
+          'could not restore project for deleted user'
+        )
+      }
+    }
   } catch (err) {
-    logger.info({ userId }, err.message)
+    logger.error({ err, userId }, 'could not list projects to restore')
   }
 
   return res.json({
@@ -901,6 +927,7 @@ async function updateUser(req, res, next) {
     update[key] = newValue
   }
 
+  const revokedAdmin = update.isAdmin === false && Boolean(user.isAdmin)
   if ('isAdmin' in update && update.isAdmin !== Boolean(user.isAdmin)) {
     // before the change, so that rights never change without a record
     await UserAuditLogHandler.promises.addEntry(
@@ -933,6 +960,9 @@ async function updateUser(req, res, next) {
       if (!(err instanceof Errors.NotFoundError)) throw err
     }
     update.suspended = false
+  }
+  if (revokedAdmin && !suspend) {
+    await UserSessionsManager.promises.removeSessionsFromRedis({ _id: userId })
   }
 
   if (userId == actorUserId) {

@@ -145,7 +145,8 @@ describe('import help', () => {
     expect(html).toContain('<strong>Import from Overleaf</strong>')
     expect(html).toContain('<strong>Select a .zip file</strong>')
     expect(html).toContain('The download contains one .zip file per project.')
-    expect(html).toContain('Unchecked projects are imported as new copies.')
+    expect(html).toContain('Leave a project ticked to skip it by name.')
+    expect(html).toContain('Unticked projects are imported as new copies.')
     expect(html).toContain('the same as in an earlier import is skipped')
     expect(html).toContain('first compile results')
     expect(html).toContain('<strong>Share</strong> in the report')
@@ -812,6 +813,14 @@ describe('help.pug', () => {
     expect(html).toContain(
       'click a reference and click <strong>Insert</strong>'
     )
+  })
+
+  it('uses British spelling for recognised on the help page', () => {
+    const html = renderHelp(EVERYTHING_ON)
+    expect(html).not.toMatch(/\brecognized\b/i)
+    expect(html).toContain('when they are recognised, but not every one is.')
+    expect(html).toContain('the LaTeX it recognised and a typeset preview.')
+    expect(html).toContain('The recognised LaTeX can be wrong')
   })
 
   it('labels exported project files with the extension the server sends', () => {

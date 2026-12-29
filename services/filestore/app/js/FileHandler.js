@@ -161,7 +161,7 @@ async function _getConvertedFileAndCache(bucket, key, convertedKey, opts) {
   readStream.on('error', function () {
     LocalFileWriter.deleteFile(convertedFsPath, function () {})
   })
-  readStream.on('end', function () {
+  readStream.on('close', function () {
     LocalFileWriter.deleteFile(convertedFsPath, function () {})
   })
   return readStream
@@ -179,32 +179,33 @@ async function _convertFile(bucket, originalKey, opts) {
     )
   }
 
-  let promise
-  if (opts.format) {
-    promise = FileConverter.promises.convert(originalFsPath, opts.format)
-  } else if (opts.style === 'thumbnail') {
-    promise = FileConverter.promises.thumbnail(originalFsPath)
-  } else if (opts.style === 'preview') {
-    promise = FileConverter.promises.preview(originalFsPath)
-  } else {
-    throw new ConversionError('invalid file conversion options', {
-      bucket,
-      originalKey,
-      opts,
-    })
-  }
-  let destPath
   try {
-    destPath = await promise
-  } catch (err) {
-    throw new ConversionError(
-      'error converting file',
-      { bucket, originalKey, opts },
-      err
-    )
+    let promise
+    if (opts.format) {
+      promise = FileConverter.promises.convert(originalFsPath, opts.format)
+    } else if (opts.style === 'thumbnail') {
+      promise = FileConverter.promises.thumbnail(originalFsPath)
+    } else if (opts.style === 'preview') {
+      promise = FileConverter.promises.preview(originalFsPath)
+    } else {
+      throw new ConversionError('invalid file conversion options', {
+        bucket,
+        originalKey,
+        opts,
+      })
+    }
+    try {
+      return await promise
+    } catch (err) {
+      throw new ConversionError(
+        'error converting file',
+        { bucket, originalKey, opts },
+        err
+      )
+    }
+  } finally {
+    LocalFileWriter.deleteFile(originalFsPath, function () {})
   }
-  LocalFileWriter.deleteFile(originalFsPath, function () {})
-  return destPath
 }
 
 async function _writeFileToDisk(bucket, key, opts) {

@@ -2413,6 +2413,7 @@
   "resolved_comments": "",
   "restore": "",
   "restore_accounts": "",
+  "restore_deleted_file_confirmation_message": "",
   "restore_projects": "",
   "restore_file": "",
   "restore_file_confirmation_message": "",

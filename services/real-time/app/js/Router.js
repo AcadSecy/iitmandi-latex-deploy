@@ -592,7 +592,7 @@ export default Router = {
                 doc_id: docId,
                 fromVersion,
               })
-            } else {
+            } else if (args.length > 0) {
               callback(null, ...args)
             }
           }
@@ -640,7 +640,7 @@ export default Router = {
               'clientTracking.getConnectedUsers'
             )
           } else {
-            callback(null, users)
+            callback(null, users ?? [])
           }
         })
       })

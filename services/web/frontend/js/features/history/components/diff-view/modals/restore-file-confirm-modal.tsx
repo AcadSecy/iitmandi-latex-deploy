@@ -13,7 +13,7 @@ import { useFeatureFlag } from '@/shared/context/split-test-context'
 
 type RestoreFileConfirmModalProps = {
   show: boolean
-  timestamp: number
+  timestamp?: number
   onConfirm: () => void
   onHide: () => void
 }
@@ -25,8 +25,14 @@ export function RestoreFileConfirmModal({
   onHide,
 }: RestoreFileConfirmModalProps) {
   const { t } = useTranslation()
-  const date = useMemo(() => formatTime(timestamp, 'Do MMMM'), [timestamp])
-  const time = useMemo(() => formatTime(timestamp, 'h:mm a'), [timestamp])
+  const date = useMemo(
+    () => (timestamp !== undefined ? formatTime(timestamp, 'Do MMMM') : ''),
+    [timestamp]
+  )
+  const time = useMemo(
+    () => (timestamp !== undefined ? formatTime(timestamp, 'h:mm a') : ''),
+    [timestamp]
+  )
   const themed = useFeatureFlag('themed-modals')
 
   return (
@@ -35,7 +41,9 @@ export function RestoreFileConfirmModal({
         <OLModalTitle>{t('restore_file_confirmation_title')}</OLModalTitle>
       </OLModalHeader>
       <OLModalBody>
-        {t('restore_file_confirmation_message', { date, time })}
+        {timestamp !== undefined
+          ? t('restore_file_confirmation_message', { date, time })
+          : t('restore_deleted_file_confirmation_message')}
       </OLModalBody>
       <OLModalFooter>
         <OLButton variant="secondary" onClick={onHide}>

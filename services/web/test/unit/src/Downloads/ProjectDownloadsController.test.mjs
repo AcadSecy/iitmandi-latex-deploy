@@ -340,6 +340,52 @@ describe('ProjectDownloadsController', function () {
     })
   })
 
+  describe('downloadMultipleProjects when one project fails to flush', function () {
+    it('passes failed project IDs to the zip stream and skips audit logging for them', function (ctx) {
+      const stream = { pipe: sinon.stub() }
+      const failedId = '507f191e810c19729de860ea'
+      const succeededId = '507f191e810c19729de860eb'
+      ctx.req.query = { project_ids: `${failedId},${succeededId}` }
+      ctx.req.ip = '192.168.1.1'
+      ctx.req.session = {
+        user: {
+          _id: 'user-id-123',
+          email: 'user@example.com',
+        },
+      }
+      ctx.DocumentUpdaterHandler.flushMultipleProjectsToMongo = sinon
+        .stub()
+        .yields(null, [failedId])
+      ctx.ProjectZipStreamManager.createZipStreamForMultipleProjects = sinon
+        .stub()
+        .yields(null, stream)
+      ctx.Metrics.inc = sinon.stub()
+
+      ctx.ProjectDownloadsController.downloadMultipleProjects(
+        ctx.req,
+        ctx.res,
+        ctx.next
+      )
+
+      sinon.assert.notCalled(ctx.next)
+      expect(
+        ctx.ProjectZipStreamManager.createZipStreamForMultipleProjects.firstCall
+          .args[3]
+      ).to.deep.equal(new Set([failedId]))
+      expect(
+        ctx.ProjectAuditLogHandler.addEntryInBackground.callCount
+      ).to.equal(1)
+      expect(
+        ctx.ProjectAuditLogHandler.addEntryInBackground.calledWith(
+          succeededId,
+          'project-downloaded',
+          ctx.req.session.user._id,
+          ctx.req.ip
+        )
+      ).to.equal(true)
+    })
+  })
+
   describe('downloadMultipleProjects with an invalid project id', function () {
     beforeEach(function (ctx) {
       ctx.stream = { pipe: sinon.stub() }

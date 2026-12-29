@@ -49,6 +49,13 @@ describe('The list of people for admins', function () {
         db: {},
       })
     }
+    vi.doMock(
+      path.join(
+        import.meta.dirname,
+        '../../../../retention/app/src/Retention.mjs'
+      ),
+      () => ({ default: {} })
+    )
     ctx.people = PEOPLE
     ctx.deletedPeople = []
     ctx.getUsers = vi.fn(async () =>
@@ -161,5 +168,59 @@ describe('The list of people for admins', function () {
     const deletedProject = ctx.aggregate.mock.calls[0][0][1].$project
     expect(deletedProject.emails).to.equal('$user.emails.email')
     expect(deletedProject['emails.email']).to.equal(undefined)
+  })
+
+  it('recognizes campus LDAP users even when loginCount is 0', async function (ctx) {
+    const previous = process.env.EXTERNAL_AUTH
+    process.env.EXTERNAL_AUTH = 'ldap'
+    vi.resetModules()
+    try {
+      const mock = (name, value) =>
+        vi.doMock(path.join(import.meta.dirname, APP, `${name}.mjs`), () => value)
+      for (const name of OTHER_MODULES) {
+        mock(name, {
+          default: {},
+          DeletedProject: {},
+          ObjectId: {},
+          User: {},
+          db: {},
+        })
+      }
+      const getUsers = vi.fn(async () => [
+        {
+          _id: 'ldap-1',
+          email: 'b25003@students.example.edu',
+          campusLdapId: '11111111-1111-4111-8111-111111111111',
+          loginCount: 0,
+        },
+        {
+          _id: 'ext-1',
+          email: 'pending@example.edu',
+          loginCount: 0,
+        },
+      ])
+      mock('Features/User/UserGetter', {
+        default: { promises: { getUsers } },
+      })
+      mock('models/DeletedUser', {
+        DeletedUser: { aggregate: vi.fn(async () => []) },
+      })
+      const Controller = (await import(modulePath)).default
+      const res = { json: vi.fn() }
+      const next = vi.fn()
+      await Controller.getUsersJson(
+        { body: { filters: { ldap: true } } },
+        res,
+        next
+      )
+      expect(next).not.toHaveBeenCalled()
+      expect(getUsers.mock.calls[0][1].campusLdapId).to.equal(1)
+      expect(
+        res.json.mock.calls[0][0].users.map(u => [u.email, u.authMethods])
+      ).to.deep.equal([['b25003@students.example.edu', ['ldap']]])
+    } finally {
+      if (previous === undefined) delete process.env.EXTERNAL_AUTH
+      else process.env.EXTERNAL_AUTH = previous
+    }
   })
 })

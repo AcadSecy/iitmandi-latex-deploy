@@ -1,10 +1,12 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useMemo, useRef } from 'react'
 import { useProjectListContext } from '../context/project-list-context'
 import { Tag } from '../../../../../app/src/Features/Tags/types'
 import CreateTagModal from '../components/modals/create-tag-modal'
 import { EditTagModal } from '../components/modals/edit-tag-modal'
 import DeleteTagModal from '../components/modals/delete-tag-modal'
 import { ManageTagModal } from '../components/modals/manage-tag-modal'
+import { ProjectActionErrorsModal } from '../components/modals/projects-action-modal'
+import useIsMounted from '../../../shared/hooks/use-is-mounted'
 import { find } from 'lodash'
 import { addProjectsToTag } from '../util/api'
 
@@ -21,6 +23,11 @@ function useTag() {
   const [creatingTag, setCreatingTag] = useState<boolean>(false)
   const [editingTag, setEditingTag] = useState<Tag>()
   const [deletingTag, setDeletingTag] = useState<Tag>()
+  const [assignErrors, setAssignErrors] = useState<
+    Array<{ projectName: string; error: Error }>
+  >([])
+  const [isAssigning, setIsAssigning] = useState(false)
+  const isMounted = useIsMounted()
 
   const handleSelectTag = useCallback(
     (e: React.MouseEvent, tagId: string) => {
@@ -35,18 +42,26 @@ function useTag() {
   }, [setCreatingTag])
 
   const onCreate = useCallback(
-    (tag: Tag) => {
+    async (tag: Tag) => {
       setCreatingTag(false)
       addTag(tag)
-      for (const selectedProject of selectedProjects) {
-        addProjectToTagInView(tag._id, selectedProject.id)
+      const projectIds = selectedProjects.map(project => project.id)
+      if (projectIds.length === 0) return
+      setIsAssigning(true)
+      try {
+        await addProjectsToTag(tag._id, projectIds)
+        for (const projectId of projectIds) {
+          addProjectToTagInView(tag._id, projectId)
+        }
+      } catch (error) {
+        if (isMounted.current) {
+          setAssignErrors([{ projectName: tag.name, error: error as Error }])
+        }
+      } finally {
+        if (isMounted.current) setIsAssigning(false)
       }
-      addProjectsToTag(
-        tag._id,
-        selectedProjects.map(project => project.id)
-      )
     },
-    [addTag, selectedProjects, addProjectToTagInView]
+    [addTag, selectedProjects, addProjectToTagInView, isMounted]
   )
 
   const handleEditTag = useCallback(
@@ -114,23 +129,49 @@ function useTag() {
     [deleteTag, setEditingTag]
   )
 
-  function CreateModal({
-    id,
-    disableCustomColor,
-  }: {
-    id: string
-    disableCustomColor?: boolean
-  }) {
-    return (
-      <CreateTagModal
-        id={id}
-        show={creatingTag}
-        onCreate={onCreate}
-        onClose={() => setCreatingTag(false)}
-        disableCustomColor={disableCustomColor}
-      />
-    )
+  const createModalPropsRef = useRef({
+    creatingTag,
+    onCreate,
+    assignErrors,
+    setCreatingTag,
+    setAssignErrors,
+  })
+  createModalPropsRef.current = {
+    creatingTag,
+    onCreate,
+    assignErrors,
+    setCreatingTag,
+    setAssignErrors,
   }
+
+  const CreateModal = useMemo(
+    () =>
+      function CreateModal({
+        id,
+        disableCustomColor,
+      }: {
+        id: string
+        disableCustomColor?: boolean
+      }) {
+        const props = createModalPropsRef.current
+        return (
+          <>
+            <CreateTagModal
+              id={id}
+              show={props.creatingTag}
+              onCreate={props.onCreate}
+              onClose={() => props.setCreatingTag(false)}
+              disableCustomColor={disableCustomColor}
+            />
+            <ProjectActionErrorsModal
+              errors={props.assignErrors}
+              onClose={() => props.setAssignErrors([])}
+            />
+          </>
+        )
+      },
+    []
+  )
 
   function EditModal({ id }: { id: string }) {
     return (
@@ -172,6 +213,7 @@ function useTag() {
     handleEditTag,
     handleDeleteTag,
     handleManageTag,
+    isAssigning,
     CreateTagModal: CreateModal,
     EditTagModal: EditModal,
     DeleteTagModal: DeleteModal,

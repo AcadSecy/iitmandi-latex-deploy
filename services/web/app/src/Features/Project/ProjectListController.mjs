@@ -754,9 +754,8 @@ async function _getProjects(
     filters,
     userId
   )
-  const pagedProjects = _sortAndPaginate(filteredProjects, sort, page)
-
-  const projects = await _injectProjectUsers(pagedProjects)
+  const projectsWithUsers = await _injectProjectUsers(filteredProjects)
+  const projects = _sortAndPaginate(projectsWithUsers, sort, page)
 
   return {
     totalSize: filteredProjects.length,
@@ -846,12 +845,13 @@ function _applyFilters(projects, tags, filters, userId) {
     return projects
   }
   let tagProjectIds = null
-  if (filters.tag) {
+  const onlyUntagged = filters.tag === null
+  if (onlyUntagged || filters.tag) {
     tagProjectIds = new Set()
     for (const tag of tags || []) {
-      if (filters.tag === tag.name && tag.project_ids) {
+      if ((onlyUntagged || filters.tag === tag.name) && tag.project_ids) {
         for (const id of tag.project_ids) {
-          tagProjectIds.add(id)
+          tagProjectIds.add(id.toString())
         }
       }
     }
@@ -865,10 +865,10 @@ function _applyFilters(projects, tags, filters, userId) {
 }
 
 /**
- * @param {FormattedProject[]} projects
+ * @param {Project[]} projects
  * @param {Partial<Sort>} sort
  * @param {Partial<Page>} page
- * @returns {FormattedProject[]}
+ * @returns {Project[]}
  * @private
  */
 function _sortAndPaginate(projects, sort, page) {
@@ -878,9 +878,21 @@ function _sortAndPaginate(projects, sort, page) {
   ) {
     throw new OError('Invalid sorting criteria', { sort })
   }
+  const by = sort.by || 'lastUpdated'
   const sortedProjects = _.orderBy(
     projects,
-    [sort.by || 'lastUpdated'],
+    [
+      project => {
+        if (by === 'title') return project.name?.toLowerCase() ?? ''
+        if (by === 'owner') {
+          const name = [project.owner?.firstName, project.owner?.lastName]
+            .filter(Boolean)
+            .join(' ')
+          return (name || project.owner?.email || '').toLowerCase()
+        }
+        return project.lastUpdated
+      },
+    ],
     [sort.order || 'desc']
   )
   // TODO handle pagination
@@ -988,7 +1000,10 @@ function _matchesFilters(project, tagProjectIds, searchLower, filters) {
   if (filters.trashed && !project.trashed) {
     return false
   }
-  if (tagProjectIds && !tagProjectIds.has(project.id)) {
+  if (filters.tag === null && tagProjectIds?.has(project.id)) {
+    return false
+  }
+  if (filters.tag !== null && tagProjectIds && !tagProjectIds.has(project.id)) {
     return false
   }
   if (

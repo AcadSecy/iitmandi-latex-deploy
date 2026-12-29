@@ -13,6 +13,7 @@ describe('LabelsManager', function () {
     tk.freeze(this.now)
     this.db = {
       projectHistoryLabels: {
+        deleteMany: sinon.stub(),
         deleteOne: sinon.stub(),
         find: sinon.stub(),
         insertOne: sinon.stub(),
@@ -288,6 +289,25 @@ describe('LabelsManager', function () {
         },
         this.callback
       )
+    })
+  })
+
+  describe('deleteLabelsForProject', function () {
+    it('deletes all labels for an ObjectId project id', function () {
+      this.db.projectHistoryLabels.deleteMany.yields()
+      this.LabelsManager.deleteLabelsForProject(this.project_id, this.callback)
+      expect(this.db.projectHistoryLabels.deleteMany).to.have.been.calledWith(
+        {
+          project_id: new ObjectId(this.project_id),
+        },
+        this.callback
+      )
+    })
+
+    it('is a no-op for a legacy numeric project id', function () {
+      this.LabelsManager.deleteLabelsForProject(12345, this.callback)
+      expect(this.db.projectHistoryLabels.deleteMany).not.to.have.been.called
+      expect(this.callback).to.have.been.calledOnceWithExactly()
     })
   })
 })

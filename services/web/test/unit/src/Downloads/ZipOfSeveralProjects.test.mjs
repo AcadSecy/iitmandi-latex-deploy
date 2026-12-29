@@ -254,4 +254,24 @@ describe('A ZIP of several projects', function () {
     const second = await readZip(outer['Second.zip'])
     expect(Object.keys(second)).to.deep.equal(['main.tex'])
   })
+
+  it('skips projects that failed to flush and lists them as not downloaded', async function (ctx) {
+    ctx.add('a', 'First')
+    ctx.add('b', 'Second')
+    ctx.add('c', 'Third')
+    const archive = await new Promise((resolve, reject) =>
+      ctx.manager.createZipStreamForMultipleProjects(
+        ['a', 'b', 'c'],
+        true,
+        (error, stream) => (error ? reject(error) : resolve(stream)),
+        new Set(['b'])
+      )
+    )
+    expect(namesInZip(await buffer(archive))).to.deep.equal([
+      'First.zip',
+      'Second - not downloaded.txt',
+      'Third.zip',
+    ])
+    expect(ctx.HistoryManager.flushProject).toHaveBeenCalledTimes(2)
+  })
 })

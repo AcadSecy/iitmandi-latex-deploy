@@ -364,18 +364,21 @@ export default {
     Metrics.inc('zip-downloads-multiple')
     DocumentUpdaterHandler.flushMultipleProjectsToMongo(
       projectIds,
-      function (error) {
+      function (error, failedProjectIds) {
         if (error) {
           return next(error)
         }
+        const failedIds = new Set(failedProjectIds)
         // Log audit entry for each project in the batch
         for (const projectId of projectIds) {
-          ProjectAuditLogHandler.addEntryInBackground(
-            projectId,
-            'project-downloaded',
-            userId,
-            req.ip
-          )
+          if (!failedIds.has(projectId)) {
+            ProjectAuditLogHandler.addEntryInBackground(
+              projectId,
+              'project-downloaded',
+              userId,
+              req.ip
+            )
+          }
         }
         SplitTestHandler.featureFlagEnabled(
           req,
@@ -398,7 +401,8 @@ export default {
                   `${Settings.appName} Projects (${projectIds.length} items).zip`
                 )
                 stream.pipe(res)
-              }
+              },
+              failedIds
             )
           }
         )

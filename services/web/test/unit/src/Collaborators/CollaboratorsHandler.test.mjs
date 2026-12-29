@@ -368,6 +368,31 @@ describe('CollaboratorsHandler', function () {
       })
     })
 
+    describe('as reviewer when track_changes is already an object', function () {
+      it('updates only the added reviewer key without overwriting track_changes', async function (ctx) {
+        const otherUserId = new ObjectId().toString()
+        ctx.project.track_changes = { [otherUserId]: true }
+        ctx.ProjectMock.expects('updateOne')
+          .withArgs(
+            { _id: ctx.project._id },
+            {
+              $set: { [`track_changes.${ctx.userId}`]: true },
+              $addToSet: { reviewer_refs: ctx.userId },
+            }
+          )
+          .chain('exec')
+          .resolves()
+
+        await ctx.CollaboratorsHandler.promises.addUserIdToProject(
+          ctx.project._id,
+          ctx.addingUserId,
+          ctx.userId,
+          'review'
+        )
+        ctx.ProjectMock.verify()
+      })
+    })
+
     describe('with invalid privilegeLevel', function () {
       it('should call the callback with an error', async function (ctx) {
         await expect(

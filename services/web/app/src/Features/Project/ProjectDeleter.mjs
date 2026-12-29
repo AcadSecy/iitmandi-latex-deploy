@@ -124,30 +124,40 @@ async function expireDeletedProjectsAfterDuration() {
     },
     'expiring batch of deleted projects'
   )
-  try {
-    let processedCount = 0
-    for (const projectId of projectIds) {
+  let processedCount = 0
+  let failedCount = 0
+  let firstError
+  for (const projectId of projectIds) {
+    try {
       await expireDeletedProject(projectId)
       processedCount++
-      if (Settings.shuttingDown) {
-        logger.warn(
-          { projectCount: projectIds.length, processedCount },
-          'graceful shutdown in progress, stopping batch of deleted projects early'
-        )
-        return
-      }
+    } catch (error) {
+      failedCount++
+      firstError ??= error
+      logger.warn(
+        { error, projectId },
+        'something went wrong expiring deleted project in batch'
+      )
     }
-    logger.info(
-      { projectCount: projectIds.length },
-      'batch of deleted projects expired successfully'
-    )
-  } catch (error) {
-    logger.warn(
-      { error },
-      'something went wrong expiring batch of deleted projects'
-    )
-    throw error
+    if (Settings.shuttingDown) {
+      logger.warn(
+        { projectCount: projectIds.length, processedCount },
+        'graceful shutdown in progress, stopping batch of deleted projects early'
+      )
+      return
+    }
   }
+  if (failedCount > 0) {
+    logger.warn(
+      { projectCount: projectIds.length, processedCount, failedCount },
+      'some deleted projects failed to expire in batch'
+    )
+    throw firstError
+  }
+  logger.info(
+    { projectCount: projectIds.length },
+    'batch of deleted projects expired successfully'
+  )
 }
 
 async function restoreProject(projectId) {

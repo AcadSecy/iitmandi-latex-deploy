@@ -874,7 +874,7 @@ describe('<ProjectListRoot />', function () {
               }
             )
           ).to.be.true
-          screen.getByRole('button', { name: `${this.tagName} (0)` })
+          await screen.findByRole('button', { name: `${this.tagName} (0)` })
         })
 
         it('select another project, opens the tags dropdown and add a tag only to the untagged project', async function () {
@@ -910,7 +910,7 @@ describe('<ProjectListRoot />', function () {
               }
             )
           ).to.be.true
-          screen.getByRole('button', { name: `${this.tagName} (3)` })
+          await screen.findByRole('button', { name: `${this.tagName} (3)` })
         })
       })
 

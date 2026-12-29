@@ -16,6 +16,7 @@ import { UserCheckbox } from '../../frontend/js/user-list/components/table/user-
 import UsersSortByDropdown from '../../frontend/js/user-list/components/dropdown/sort-by-dropdown'
 import UserListTable from '../../frontend/js/user-list/components/table/user-list-table'
 import SendRegEmailModal from '../../frontend/js/user-list/components/modals/send-reg-email-modal'
+import ShowUserInfoModal from '../../frontend/js/user-list/components/modals/show-user-info-modal'
 import UpdateUserModal from '../../frontend/js/user-list/components/modals/update-user-modal'
 
 const person = (email: string, more = {}): any => ({
@@ -314,5 +315,179 @@ describe('admin people page', function () {
       )
       expect(screen.queryByText('bala@example.com')).to.equal(null)
     })
+  })
+
+  it('clears the previous activation link when switching users and shows sign-in diagnostics', async function () {
+    const first = person('asha@example.com', {
+      id: 'user-1',
+      suspended: true,
+      authMethods: ['ldap'],
+      emails: ['b25001@students.example.edu'],
+    })
+    const second = person('bala@example.com', {
+      id: 'user-2',
+      suspended: false,
+      authMethods: ['local'],
+    })
+    fetchMock.get('/admin/user/user-1/info', {
+      activationLink: 'https://example.test/user/activate?token=secret-1',
+    })
+    let resolveSecond!: (value: { activationLink: string | null }) => void
+    fetchMock.get(
+      '/admin/user/user-2/info',
+      () =>
+        new Promise(resolve => {
+          resolveSecond = resolve
+        })
+    )
+    try {
+      const { rerender } = render(
+        <ShowUserInfoModal
+          users={[first]}
+          showModal
+          handleCloseModal={() => {}}
+        />
+      )
+      await screen.findByText(
+        'https://example.test/user/activate?token=secret-1'
+      )
+      screen.getByText('Suspended')
+      screen.getByText('ldap')
+      screen.getByText('b25001@students.example.edu')
+
+      rerender(
+        <ShowUserInfoModal
+          users={[second]}
+          showModal
+          handleCloseModal={() => {}}
+        />
+      )
+      expect(
+        screen.queryByText('https://example.test/user/activate?token=secret-1')
+      ).to.equal(null)
+      resolveSecond({ activationLink: null })
+
+      rerender(
+        <ShowUserInfoModal users={[]} showModal handleCloseModal={() => {}} />
+      )
+      rerender(
+        <ShowUserInfoModal
+          users={[second]}
+          showModal
+          handleCloseModal={() => {}}
+        />
+      )
+    } finally {
+      fetchMock.removeRoutes().clearHistory()
+    }
+  })
+
+  it('re-enables Create after editing the form following a 422 error', async function () {
+    window.metaAttributesCache.set('ol-availableAuthMethods' as any, ['local'])
+    const { default: ModalContentNewUserForm } =
+      await import('../../frontend/js/user-list/components/create-account-button/modal-content-new-user-form')
+    fetchMock.post('/admin/user/create', {
+      status: 422,
+      body: { message: 'email_address_is_invalid' },
+    })
+    try {
+      renderInList(<ModalContentNewUserForm handleCloseModal={() => {}} />)
+      const email = screen.getByRole('textbox', { name: 'Email address' })
+      fireEvent.change(email, { target: { value: 'bad-email' } })
+      fireEvent.change(screen.getByRole('textbox', { name: 'First name' }), {
+        target: { value: 'Asha' },
+      })
+      fireEvent.change(screen.getByRole('textbox', { name: 'Last name' }), {
+        target: { value: 'Rao' },
+      })
+      const create = screen.getByRole<HTMLButtonElement>('button', {
+        name: 'Create',
+      })
+      fireEvent.click(create)
+      await screen.findByText('Email address is invalid')
+      expect(create.disabled).to.equal(true)
+      fireEvent.change(email, { target: { value: 'asha@example.com' } })
+      expect(create.disabled).to.equal(false)
+      expect(screen.queryByText('Email address is invalid')).to.equal(null)
+    } finally {
+      window.metaAttributesCache.delete('ol-availableAuthMethods' as any)
+      fetchMock.removeRoutes().clearHistory()
+    }
+  })
+
+  it('ignores a late activation link from the first user after switching', async function () {
+    const first = person('asha@example.com', { id: 'user-1' })
+    const second = person('bala@example.com', { id: 'user-2' })
+    let resolveFirst!: (value: { activationLink: string | null }) => void
+    fetchMock.get(
+      '/admin/user/user-1/info',
+      () =>
+        new Promise(resolve => {
+          resolveFirst = resolve
+        })
+    )
+    fetchMock.get('/admin/user/user-2/info', {
+      activationLink: 'https://example.test/user/activate?token=secret-2',
+    })
+    try {
+      const { rerender } = render(
+        <ShowUserInfoModal
+          users={[first]}
+          showModal
+          handleCloseModal={() => {}}
+        />
+      )
+      await waitFor(() => expect(resolveFirst).to.be.a('function'))
+      rerender(
+        <ShowUserInfoModal
+          users={[second]}
+          showModal
+          handleCloseModal={() => {}}
+        />
+      )
+      await screen.findByText(
+        'https://example.test/user/activate?token=secret-2'
+      )
+      resolveFirst({
+        activationLink: 'https://example.test/user/activate?token=secret-1',
+      })
+      await new Promise(resolve => setTimeout(resolve, 20))
+      expect(
+        screen.queryByText('https://example.test/user/activate?token=secret-1')
+      ).to.equal(null)
+      screen.getByText('https://example.test/user/activate?token=secret-2')
+    } finally {
+      fetchMock.removeRoutes().clearHistory()
+    }
+  })
+
+  it('keeps Create enabled to retry after a 500 error in ModalContentNewUserForm', async function () {
+    window.metaAttributesCache.set('ol-availableAuthMethods' as any, ['local'])
+    const { default: ModalContentNewUserForm } =
+      await import('../../frontend/js/user-list/components/create-account-button/modal-content-new-user-form')
+    fetchMock.post('/admin/user/create', {
+      status: 500,
+    })
+    try {
+      renderInList(<ModalContentNewUserForm handleCloseModal={() => {}} />)
+      fireEvent.change(screen.getByRole('textbox', { name: 'Email address' }), {
+        target: { value: 'asha@example.com' },
+      })
+      fireEvent.change(screen.getByRole('textbox', { name: 'First name' }), {
+        target: { value: 'Asha' },
+      })
+      fireEvent.change(screen.getByRole('textbox', { name: 'Last name' }), {
+        target: { value: 'Rao' },
+      })
+      const create = screen.getByRole<HTMLButtonElement>('button', {
+        name: 'Create',
+      })
+      fireEvent.click(create)
+      await screen.findByText('Something went wrong. Please try again.')
+      expect(create.disabled).to.equal(false)
+    } finally {
+      window.metaAttributesCache.delete('ol-availableAuthMethods' as any)
+      fetchMock.removeRoutes().clearHistory()
+    }
   })
 })
