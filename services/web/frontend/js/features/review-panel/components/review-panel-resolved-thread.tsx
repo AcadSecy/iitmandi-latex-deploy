@@ -29,8 +29,9 @@ export const ReviewPanelResolvedThread: FC<{
   const { showGenericMessageModal } = useModalsContext()
   const permissions = usePermissionsContext()
   const user = useUserContext()
-  const authorId =
-    threads?.[id]?.messages[0]?.user?.id ?? comment.metadata?.user_id
+  // As on the server: the comment belongs to whoever wrote its first message
+  const firstMessage = threads?.[id]?.messages[0]
+  const authorId = firstMessage?.user_id ?? firstMessage?.user?.id
   const isCommentAuthor = Boolean(user.id && user.id === authorId)
   const canDelete =
     permissions.resolveAllComments ||

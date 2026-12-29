@@ -106,7 +106,7 @@ function ProjectsActionModal({
       show={showModal}
       onHide={handleCloseModal}
       id="admin-action-project-modal"
-      themed="true"
+      themed
       backdrop="static"
     >
       <OLModalHeader>

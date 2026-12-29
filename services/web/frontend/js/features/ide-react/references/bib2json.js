@@ -76,7 +76,6 @@ BibtexParser.prototype.STATES_ = {
   EQUALS: 4,
   KV_VALUE: 5,
   COMMENT_OPEN: 6,
-  SKIP_BODY: 7,
 }
 BibtexParser.prototype.reset_ = function (arg0) {
   /** @private */ this.DATA_ = {}
@@ -92,8 +91,6 @@ BibtexParser.prototype.reset_ = function (arg0) {
   /** @private */ this.VALBRACES_ = null
   /** @private */ this.BRACETYPE_ = null
   /** @private */ this.BRACECOUNT_ = 0
-  /** @private */ this.BODYCLOSE_ = null
-  /** @private */ this.SKIPBRACE_ = 0
   /** @private */ this.STATE_ = this.STATES_.ENTRY_OR_JUNK
   /** @private */ this.ERRORS_ = []
 }
@@ -337,20 +334,11 @@ BibtexParser.prototype.processCharacter_ = function (c) {
         } else {
           // Break from state and validate object type
           const ot = this.DATA_.ObjectType
-          if (ot == 'comment' && (c == ' ' || c == '\t')) {
+          if (ot == 'comment') {
             this.STATE_ = this.STATES_.COMMENT_OPEN
-          } else if (
-            (ot == 'comment' || ot == 'preamble') &&
-            (c == '{' || c == '(')
-          ) {
-            this.BODYCLOSE_ = c == '{' ? '}' : ')'
-            this.SKIPBRACE_ = 0
-            this.STATE_ = this.STATES_.SKIP_BODY
-          } else if (ot == 'comment' || ot == 'preamble') {
-            this.SKIPTILLEOL_ = ot == 'comment' && c != '\n' && c != '\r'
+            AnotherIteration = true
+          } else if (ot == 'preamble') {
             this.STATE_ = this.STATES_.ENTRY_OR_JUNK
-            this.SKIPWS_ = true
-            this.SKIPCOMMENT_ = true
           } else {
             if (ot == 'string') {
               this.DATA_.ObjectType = ot
@@ -460,6 +448,7 @@ BibtexParser.prototype.processCharacter_ = function (c) {
             Joined: this.PARSETMP_.Previous.Value,
             Value: [],
             Tail: [],
+            Escaped: false,
           }
           this.SKIPKVPAIR_ = this.PARSETMP_.Joined === null
           this.VALBRACES_ = { '"': [], '{': [] }
@@ -534,6 +523,7 @@ BibtexParser.prototype.processCharacter_ = function (c) {
           // growing at MAX_FIELD_VALUE_LENGTH (see the push site further
           // down for why storage and escape state can't share one array).
           this.PARSETMP_.Tail = []
+          this.PARSETMP_.Escaped = false
           this.VALBRACES_ = { '"': [], '{': [] }
         }
         break
@@ -564,6 +554,7 @@ BibtexParser.prototype.processCharacter_ = function (c) {
           }
           this.PARSETMP_.Value = []
           this.PARSETMP_.Tail = []
+          this.PARSETMP_.Escaped = false
           this.SKIPWS_ = true
           this.SKIPCOMMENT_ = true
           break
@@ -600,16 +591,10 @@ BibtexParser.prototype.processCharacter_ = function (c) {
               this.SKIPCOMMENT_ = false
               break
             }
-            const doubleSlashQuote =
-              tail.length >= 2 &&
-              tail[tail.length - 1] === '\\' &&
-              tail[tail.length - 2] === '\\'
             if (
               delim['"'].length == 1 &&
               delim['{'].length == 0 &&
-              (tail.length == 0 ||
-                tail[tail.length - 1] != '\\' ||
-                doubleSlashQuote)
+              !this.PARSETMP_.Escaped
             ) {
               // closing delimiter
               doneParsingValue = true
@@ -721,6 +706,7 @@ BibtexParser.prototype.processCharacter_ = function (c) {
           if (this.PARSETMP_.Tail.length > 2) {
             this.PARSETMP_.Tail.shift()
           }
+          this.PARSETMP_.Escaped = c == '\\' && !this.PARSETMP_.Escaped
           // Cap storage so a single huge field (e.g. thousands of authors)
           // can't drive unbounded memory use while parsing.
           if (this.PARSETMP_.Value.length < MAX_FIELD_VALUE_LENGTH) {
@@ -729,26 +715,11 @@ BibtexParser.prototype.processCharacter_ = function (c) {
         }
         break
 
+      // After "@comment". The rest of a line is skipped, but not a block: one
+      // open brace in it would hide every entry that follows.
       case this.STATES_.COMMENT_OPEN:
-        if (c == '{' || c == '(') {
-          this.BODYCLOSE_ = c == '{' ? '}' : ')'
-          this.SKIPBRACE_ = 0
-          this.STATE_ = this.STATES_.SKIP_BODY
-        } else if (c != ' ' && c != '\t') {
-          this.SKIPTILLEOL_ = c != '\n' && c != '\r'
-          this.STATE_ = this.STATES_.ENTRY_OR_JUNK
-          this.SKIPWS_ = true
-          this.SKIPCOMMENT_ = true
-        }
-        break
-
-      case this.STATES_.SKIP_BODY:
-        if (c == '{') {
-          this.SKIPBRACE_++
-        } else if (c == '}' && this.SKIPBRACE_ > 0) {
-          this.SKIPBRACE_--
-        } else if (c == this.BODYCLOSE_ && this.SKIPBRACE_ == 0) {
-          this.BODYCLOSE_ = null
+        if (c != ' ' && c != '\t') {
+          this.SKIPTILLEOL_ = !'{(\r\n'.includes(c)
           this.STATE_ = this.STATES_.ENTRY_OR_JUNK
           this.SKIPWS_ = true
           this.SKIPCOMMENT_ = true

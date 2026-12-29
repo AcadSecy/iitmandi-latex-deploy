@@ -985,6 +985,19 @@ class Content(Case):
             self.assertIn(r'\tableofcontents', tex)
             self.said('table of contents')
 
+    def test_text_beside_a_contents_field_is_kept(self):
+        tex = self.text(
+            p(r('Important lead-in text: ')
+              + '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+              '<w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" </w:instrText></w:r>'
+              '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+              + r('Intro\t1')
+              + '<w:r><w:fldChar w:fldCharType="end"/></w:r>')
+            + p('Intro', style='Heading1') + p('Body.'),
+        )
+        self.assertIn('Important lead-in text:', tex)
+        self.assertNotIn(r'\tableofcontents', tex)
+
     def test_block_level_comment_range_start_is_kept(self):
         body = (
             '<w:commentRangeStart w:id="10"/>'

@@ -199,7 +199,9 @@ const DockerRunner = {
   // Stops a compile, keeping the pages that are already typeset when the
   // container is one we are waiting for (see GracefulStop.js).
   kill(containerId, callback) {
-    if (runningContainers.has(containerId)) {
+    const entry = runningContainers.get(containerId)
+    if (entry) {
+      if (entry.starting) entry.starting.stopped = true
       DockerRunner._stop(containerId).then(() => callback(), callback)
       return
     }
@@ -222,6 +224,8 @@ const DockerRunner = {
         starting.killNow = true
         return callback(null)
       }
+    } else if (entry.starting) {
+      entry.starting.stopped = true
     }
     if (entry?.pausingOrResuming) {
       entry.pausingOrResuming.then(() =>
@@ -505,11 +509,14 @@ const DockerRunner = {
       DockerRunner.attachToContainer(
         options.name,
         attachStreamHandler,
-        error => {
+        (error, stream) => {
           if (error != null) {
             return callback(error)
           }
-          if (stopIfRequested()) {
+          if (starting?.stopped) {
+            stream.destroy()
+            // it may be running already, see below
+            DockerRunner._kill(name, () => callback(stoppedWhileStarting()))
             return
           }
           container.start(error => {
@@ -549,7 +556,7 @@ const DockerRunner = {
         )
         return attachStartCallback(error)
       } else {
-        attachStartCallback()
+        attachStartCallback(null, stream)
       }
 
       logger.debug({ containerId }, 'attached to container')
@@ -624,6 +631,7 @@ const DockerRunner = {
       runningSince: Date.now(),
       // the pause or resume that Docker has not answered yet
       pausingOrResuming: null,
+      starting: null,
       timeoutId: null,
       pausedTimeoutId: null,
       exitCheckTimeoutId: null,
@@ -644,6 +652,8 @@ const DockerRunner = {
     entry.startTimer()
     const starting = startingContainers.get(containerId)
     if (starting) {
+      // a stop from now on also has to prevent the second try, see run
+      entry.starting = starting
       startingContainers.delete(containerId)
       if (starting.killNow) {
         entry.interrupted = true

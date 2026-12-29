@@ -11,6 +11,7 @@ from .model import (Auto, Box, Break, Cell, Eq, Link, Mark, Note, Para, Remark,
                     Row, Section, Seq, Tab, Table, Text, plain, walk)
 from .omml import Omml, plain as eq_plain
 from .package import NS, local_name, q
+from .structure import visible
 from .styles import (KRUTI_DEV, LEGACY_HINDI, VAL, W, Numbering, Styles, integer, measure,
                      on, paragraph_props, run_props)
 from .symbols import SYMBOL_FONTS, from_symbol_font
@@ -196,7 +197,14 @@ class Reader:
         ended = self.open_kind()
         self.flush_fields(kids)
         paragraph.kids = self.old_hindi(merge(kids))
-        paragraph.field = started or ended or paragraph.field
+        if started or ended:
+            paragraph.field = started or ended
+        elif paragraph.field:
+            # A whole list in one paragraph. With other text beside it, the
+            # list stays as text too, or that text would be lost.
+            result = [id(kid) for kid in paragraph.extra['result']]
+            if visible(Para(kids=[kid for kid in kids if id(kid) not in result])):
+                paragraph.field = None
         ppr = element.find(W + 'pPr')
         previous = out[-1] if out and isinstance(out[-1], Para) else None
         if previous is not None and previous.joins:

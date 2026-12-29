@@ -179,6 +179,15 @@ describe('bib-tidy formatter', function () {
     })
   })
 
+  it('leaves a single CR inside a value alone', function () {
+    for (const text of [
+      '@article{a,\n  title = {foo\rbar}\n}\n',
+      '@article{a,\r\n  title = {foo\rbar}\r\n}\r\n',
+    ]) {
+      expect(tidyBib(text).text).to.equal(text)
+    }
+  })
+
   it('keeps entries after a % comment and preserves lone CR line endings', function () {
     const src =
       '% header comment\r@article{b, title={B}}\r@article{a, title={A}}\r'

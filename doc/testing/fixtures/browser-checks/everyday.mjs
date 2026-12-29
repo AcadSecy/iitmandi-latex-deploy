@@ -245,7 +245,11 @@ await run(
       for (const round of ['one', 'two', 'three']) {
         const words = `Words of round ${round}.`
         // after the first compile only the changed text goes to the compiler
-        if (round !== 'one') await replace(a, paper(`${words}\n`))
+        if (round !== 'one') {
+          await replace(a, paper(`${words}\n`))
+          // a second compile within a second is refused
+          await a.waitForTimeout(1200)
+        }
         const result = await compile(a, id)
         check(
           `round ${round} compiles`,

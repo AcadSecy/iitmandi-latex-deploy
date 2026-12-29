@@ -263,7 +263,10 @@ export function tidyBib(input: string, options: TidyOptions = {}): TidyResult {
   const bom = input.startsWith('﻿') ? '﻿' : ''
   const body = input.slice(bom.length)
   const eol = lineEnding(body)
-  const blocks = parseBib(body.replace(/\r\n|\r/g, '\n'))
+  // A single \r is a line end only in a file that has no other kind
+  const blocks = parseBib(
+    body.replace(eol === '\r' ? /\r\n|\r/g : /\r\n/g, '\n')
+  )
 
   // remove exact duplicates, keeping the first
   const seen = new Set<string>()

@@ -180,6 +180,31 @@ describe('<ReviewPanelResolvedThread />', function () {
     expect(screen.getByRole('button', { name: 'Delete' })).to.exist
   })
 
+  it('goes by the first message, as the server does, when its author has no account any more', async function () {
+    fetchMock.removeRoutes()
+    fetchMock.get('glob:*/threads', {
+      [threadId]: {
+        messages: [
+          {
+            id: 'msg-1',
+            content: 'Please check this line',
+            timestamp: new Date('2025-01-01T00:00:00.000Z').toISOString(),
+            user_id: otherId,
+          },
+        ],
+        resolved: true,
+        resolved_at: new Date('2025-01-02T00:00:00.000Z').toISOString(),
+        resolved_by_user_id: otherId,
+      },
+    })
+    await renderThread(authorId, {
+      ...basePermissions,
+      resolveOwnComments: true,
+    })
+    expect(screen.queryByRole('button', { name: /re-open/i })).to.be.null
+    expect(screen.queryByRole('button', { name: /delete/i })).to.be.null
+  })
+
   it('shows Re-open to an editor on any resolved thread', async function () {
     await renderThread(otherId, {
       ...basePermissions,
