@@ -406,11 +406,13 @@ describe('OIDCAuthenticationManager', function () {
     })
 
     it('are updated if so configured', async function (ctx) {
-      await ctx.signIn()
+      const user = await ctx.signIn()
       expect(ctx.loginUpdate()[1].$set).to.deep.equal({
         first_name: 'Asha',
         last_name: 'Rao',
       })
+      expect(user.first_name).to.equal('Asha')
+      expect(user.last_name).to.equal('Rao')
     })
 
     for (const [claims, expected] of [

@@ -148,14 +148,14 @@ const ReviewPanelCurrentFile: FC = () => {
 
           for (const change of aggregatedRanges.changes) {
             const position = screenPosition(change.op.p)
-            if (position) {
+            if (position !== undefined) {
               positionsRef.current.set(change.id, position)
             }
           }
 
           for (const comment of aggregatedRanges.comments) {
             const position = screenPosition(comment.op.p)
-            if (position) {
+            if (position !== undefined) {
               positionsRef.current.set(comment.id, position)
             }
           }
@@ -170,7 +170,7 @@ const ReviewPanelCurrentFile: FC = () => {
             const { from } = cursor
             const position = screenPosition(from)
 
-            if (position) {
+            if (position !== undefined) {
               positionsRef.current.set(
                 `new-comment-${cursor.value.spec.id}`,
                 position

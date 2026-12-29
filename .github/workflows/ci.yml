@@ -247,6 +247,9 @@ jobs:
     timeout-minutes: 60
     env:
       NODE_OPTIONS: --max-old-space-size=6144
+      # The unit tests have no database. One file asks for it all the same, and
+      # its error after a minute would fail a run that is slower than that.
+      MONGO_SERVER_SELECTION_TIMEOUT: '900000'
     services:
       redis:
         image: redis:7.4
@@ -343,136 +346,17 @@ jobs:
       # The upstream repository does not publish its ESLint, Stylelint or
       # Prettier configuration, so linting is not part of CI yet.
 
-      - name: Unit tests (rebranded backend code, compile queue, personal dictionary, editor feature flags, chat message author, password reset page, static files for a closed response, folder ZIP download, my snippets, editor settings, Google sign-in, git push)
-        working-directory: services/web
-        run: >
-          yarn vitest run --project=Parallel
-          test/unit/src/Compile/CompileQueue.test.mjs
-          test/unit/src/Compile/CompileManager.test.mjs
-          test/unit/src/Compile/ClsiURLHelpers.test.mjs
-          modules/authentication/ldap/test/unit/src
-          test/unit/src/Email/EmailBuilder.test.mjs
-          test/unit/src/PasswordReset/PasswordResetHandler.test.mjs
-          test/unit/src/views/login.test.mjs
-          test/unit/src/Uploads/ProjectUploadManager.test.mjs
-          modules/iitmandi-templates/test/unit/src
-          modules/template-gallery/test/unit
-          modules/track-changes/test/unit
-          modules/project-inspection/test/unit
-          modules/project-import/test/unit/src/ProjectImport.test.mjs
-          modules/github-sync/test/unit
-          test/unit/src/Email
-          test/unit/src/Editor/EditorController.test.mjs
-          test/unit/src/Spelling
-          test/unit/src/Downloads/ProjectDownloadsController.test.mjs
-          test/unit/src/Tags
-          test/unit/src/Chat/ChatApiHandler.test.mjs
-          test/unit/src/Collaborators/CollaboratorsGetter.test.mjs
-          test/unit/src/Collaborators/CollaboratorsHandler.test.mjs
-          test/unit/src/Project/ProjectDeleter.test.mjs
-          test/unit/src/Project/BlankProjectTemplate.test.mjs
-          test/unit/src/views/help-anchors.test.mjs
-          test/unit/src/views/license.test.mjs
-          test/unit/src/ThirdPartyDataStore/UpdateMerger.test.mjs
-          test/unit/src/DocumentUpdater/DocumentUpdaterHandler.test.mjs
-          test/unit/src/User/UserRegistrationHandler.test.mjs
-          test/unit/src/User/UserUpdater.test.mjs
-          test/unit/src/Collaborators/CollaboratorsInviteHandler.test.mjs
-          test/unit/src/Collaborators/OwnershipTransferHandler.test.mjs
-          test/unit/src/Documents/DocumentHelper.test.mjs
-          test/unit/src/Editor/EditorHttpController.test.mjs
-          test/unit/src/Downloads/ProjectZipStreamManager.test.mjs
-          test/unit/src/Downloads/ZipOfSeveralProjects.test.mjs
-          test/unit/src/Errors/ErrorController.test.mjs
-          test/unit/src/Errors/PageValidationErrors.test.mjs
-          test/unit/src/Project/ProjectDetailsHandler.test.mjs
-          test/unit/src/Project/ProjectRootDocManager.test.mjs
-          test/unit/src/ServerAdmin/AdminController.test.mjs
-          test/unit/src/Templates/TemplatesManager.test.mjs
-          test/unit/src/Uploads/ArchiveManager.test.mjs
-          test/unit/src/Uploads/ArchiveManagerNames.test.mjs
-          test/unit/src/Uploads/FileSystemImportManager.test.mjs
-          test/unit/src/Uploads/FileTypeManager.test.mjs
-          test/unit/src/Uploads/ProjectUploadController.test.mjs
-          test/unit/src/infrastructure/PageTitle.test.mjs
-          test/unit/src/infrastructure/ExpressLocalsEmail.test.mjs
-          test/unit/src/HelperFiles/EmailHelper.test.mjs
-          test/unit/src/infrastructure/Sanitize.test.mjs
-          test/unit/src/views
-          modules/authentication/oidc/test/unit/src
-          test/unit/src/User/UserPagesController.test.mjs
-          test/unit/src/User/UserController.test.mjs
-          test/unit/src/User/UserSessionsManager.test.mjs
-          test/unit/src/User/BrowserName.test.mjs
-          test/unit/src/Editor/EditorRealTimeController.test.mjs
-          test/unit/src/User/UserDeleter.test.mjs
-          test/unit/src/User/UserEmailsController.test.mjs
-          test/unit/src/TokenAccess/TokenAccessController.test.mjs
-          test/unit/src/infrastructure/MethodOverride.test.mjs
-          test/unit/src/infrastructure/CatchRouteErrors.test.mjs
-          test/unit/src/infrastructure/ServeStaticClosedResponse.test.mjs
-          test/unit/src/Project/UserSettingsHelper.test.mjs
-          test/unit/src/SplitTests/EditorFeatureFlagOverrides.test.mjs
-          test/unit/src/Authorization/AuthorizationMiddlewareMessageAuthor.test.mjs
-          test/unit/src/PasswordReset/PasswordResetController.test.mjs
-          test/unit/src/Downloads/ProjectFolderZip.test.mjs
-          modules/my-snippets/test/unit
-          modules/git-bridge/test/unit/src/GitBridgeHandler.test.mjs
-
-      # Only the handlers the compile queue changes. Six upstream tests for the
-      # SyncTeX request validation (proxySyncCode/proxySyncPdf) fail in this
-      # environment; they cover code this branch does not change.
-      - name: Unit tests (accepting an invitation)
-        working-directory: services/web
-        run: >
-          yarn vitest run --project=Parallel
-          test/unit/src/Collaborators/CollaboratorsInviteController.test.mjs
-          --testNamePattern 'acceptInvite'
-      - name: Unit tests (compile controller)
-        working-directory: services/web
-        run: >
-          yarn vitest run --project=Parallel
-          test/unit/src/Compile/CompileController.test.mjs
-          --testNamePattern '^CompileController (compile|stopCompile|downloadPdf) '
-
-      - name: Unit tests (signing in ends the session before it)
-        working-directory: services/web
-        run: >
-          yarn vitest run --project=Parallel
-          test/unit/src/Authentication/AuthenticationController.test.mjs
-          --testNamePattern ' finishLogin '
-
-      - name: Unit tests (editor waiting room against Redis, storage, source code, retention, logo, chapter compile, report a problem, download for arXiv, handwriting, admin capacity readings, landing page)
+      # The backend Vitest runner discovers every test file automatically, runs
+      # the Sequential and Parallel projects with REQ_VALIDATION_MODE=enforce
+      # and TZ=UTC, and leaves out only the files that it lists with a reason.
+      - name: Unit tests (backend)
         working-directory: services/web
         env:
           TEST_REDIS_HOST: localhost
-        run: >
-          yarn vitest run --project=Parallel
-          modules/editor-waiting-room
-          modules/storage-quota
-          modules/source-code
-          modules/retention
-          modules/iitmandi-logo
-          modules/chapter-compile
-          modules/support
-          modules/arxiv-export
-          modules/handwriting-input
-          modules/admin-tools/test/unit/src
-          modules/profile-photo/test/unit/src
-          modules/landing-page
-          test/unit/src/DocumentUpdater/DocumentUpdaterController.test.mjs
-          test/unit/src/fonts/FontFileNames.test.mjs
-          test/unit/src/Compile/CompileTelemetry.test.mjs
+        run: yarn node test/run-backend-tests.mjs
 
-      - name: Unit tests (conversion pilot settings, draft, jobs and routes)
-        working-directory: services/web
-        run: >
-          yarn vitest run --project=Parallel
-          modules/conversion-pilot
-
-      - name: Unit tests (Word import)
-        working-directory: services/web
-        run: yarn vitest run --project=Parallel modules/word-import
+      - name: Unit tests (database migrations)
+        run: yarn node --test 'tools/migrations/test/unit/*.test.mjs'
 
       - name: Wait for frontend tests
         if: ${{ !cancelled() && steps.frontend_tests.outcome == 'success' }}

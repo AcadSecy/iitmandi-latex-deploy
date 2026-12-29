@@ -75,6 +75,31 @@ describe('<SystemMessages />', function () {
     expect(dismissed).to.equal('true')
   })
 
+  it('shows a new announcement after the previous one was dismissed', async function () {
+    fetchMock.getOnce(/\/system\/messages/, [
+      { _id: 'msg-1', content: 'Old notice' },
+    ])
+    const clock = sinon.useFakeTimers({ toFake: ['setInterval'] })
+    try {
+      render(<SystemMessages />)
+      await fetchMock.callHistory.flush(true)
+      await screen.findByText('Old notice')
+
+      fireEvent.click(screen.getByRole('button', { name: /close/i }))
+      expect(screen.queryByText('Old notice')).to.be.null
+
+      fetchMock.removeRoutes()
+      fetchMock.get(/\/system\/messages/, [
+        { _id: 'msg-2', content: 'Restarting in 5 minutes' },
+      ])
+      clock.tick(2 * 60 * 1000)
+      await fetchMock.callHistory.flush(true)
+      await screen.findByText('Restarting in 5 minutes')
+    } finally {
+      clock.restore()
+    }
+  })
+
   it('renders and closes translation message', async function () {
     const data = {
       url: '/dev/null',

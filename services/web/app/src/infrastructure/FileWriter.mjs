@@ -173,7 +173,9 @@ const FileWriter = {
 async function writeUrlToDisk(identifier, url, options = {}) {
   let stream
   try {
-    stream = await fetchStream(url)
+    stream = await fetchStream(url, {
+      signal: AbortSignal.timeout(10 * 60_000),
+    })
   } catch (error) {
     const err = new OError('bad response from url', {
       statusCode: error.response?.status,

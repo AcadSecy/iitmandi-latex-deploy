@@ -168,7 +168,11 @@ export const Cell: FC<{
   useEffect(() => {
     const toDisplay = displayTableCellContent(
       cellData.content,
-      columnSpecification
+      columnSpecification,
+      rowIndex > 0 &&
+        columnIndex === 0 &&
+        !cellData.multiColumn &&
+        !row.borderTop
     )
     if (renderDiv.current && !editing) {
       const tree = parser.parse(toDisplay)
@@ -190,7 +194,16 @@ export const Cell: FC<{
         })
         .catch(() => {})
     }
-  }, [cellData.content, columnSpecification, editing, view])
+  }, [
+    cellData.content,
+    cellData.multiColumn,
+    columnIndex,
+    columnSpecification,
+    editing,
+    row.borderTop,
+    rowIndex,
+    view,
+  ])
 
   const onInput = useCallback(
     (e: React.FormEvent<HTMLTextAreaElement>) => {

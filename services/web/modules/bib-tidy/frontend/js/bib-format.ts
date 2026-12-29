@@ -203,9 +203,24 @@ function verify(text: string, expected: BibBlock[]) {
 }
 
 function lineEnding(text: string) {
-  const crlf = text.match(/\r\n/g)?.length ?? 0
-  const lf = (text.match(/\n/g)?.length ?? 0) - crlf
-  return crlf > lf ? '\r\n' : '\n'
+  let crlf = 0
+  let lf = 0
+  let cr = 0
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '\r') {
+      if (text[i + 1] === '\n') {
+        crlf++
+        i++
+      } else {
+        cr++
+      }
+    } else if (text[i] === '\n') {
+      lf++
+    }
+  }
+  if (crlf > lf && crlf >= cr) return '\r\n'
+  if (cr > lf && cr > crlf) return '\r'
+  return '\n'
 }
 
 /**
@@ -248,7 +263,10 @@ export function tidyBib(input: string, options: TidyOptions = {}): TidyResult {
   const bom = input.startsWith('﻿') ? '﻿' : ''
   const body = input.slice(bom.length)
   const eol = lineEnding(body)
-  const blocks = parseBib(body.replace(/\r\n/g, '\n'))
+  // A single \r is a line end only in a file that has no other kind
+  const blocks = parseBib(
+    body.replace(eol === '\r' ? /\r\n|\r/g : /\r\n/g, '\n')
+  )
 
   // remove exact duplicates, keeping the first
   const seen = new Set<string>()

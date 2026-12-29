@@ -7,6 +7,9 @@ const PREFIX =
 
 async function injectDraftMode(filename) {
   const content = await fsPromises.readFile(filename, { encoding: 'utf8' })
+  if (content.startsWith(PREFIX)) {
+    return
+  }
   const modifiedContent = PREFIX + content
   logger.debug(
     {

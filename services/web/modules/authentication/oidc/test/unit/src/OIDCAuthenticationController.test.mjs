@@ -479,6 +479,21 @@ describe('OIDCAuthenticationController', function () {
       expect(redirect).not.to.contain('id_token_hint')
       expect(redirect).not.to.contain('undefined')
     })
+
+    it('answers with JSON redirect for async logout requests', async function (ctx) {
+      vi.stubEnv('OVERLEAF_OIDC_LOGOUT_URL', 'https://sso.example.com/logout')
+      ctx.req.accepts = () => 'json'
+      ctx.req.session.idToken = 'token-1'
+      ctx.UserController.doLogout.callsFake(async req => {
+        req.session = {}
+      })
+      await ctx.run(ctx.Controller.passportLogout)
+      expect(ctx.res.redirect).not.toHaveBeenCalled()
+      expect(JSON.parse(ctx.res.body)).to.deep.equal({
+        redir:
+          'https://sso.example.com/logout?id_token_hint=token-1&post_logout_redirect_uri=https%3A%2F%2Flatex.example.com',
+      })
+    })
   })
 
   describe('unlinkAccount', function () {

@@ -1875,6 +1875,471 @@ describe('DockerRunner', () => {
     })
   })
 
+  describe('attachToContainer', () => {
+    it('finishes the stream handler when the stream errors and closes without end', async ctx => {
+      const stream = new EventEmitter()
+      ctx.container.attach = sinon.stub().yields(null, stream)
+      ctx.container.modem = { demuxStream: sinon.stub() }
+      const handler = sinon.stub()
+      await new Promise((resolve, reject) => {
+        ctx.DockerRunner.attachToContainer('container-id', handler, err =>
+          err ? reject(err) : resolve()
+        )
+      })
+      stream.emit('error', new Error('socket hang up'))
+      stream.emit('close')
+      expect(handler).to.have.been.calledOnceWithExactly(null, {
+        stdout: '',
+        stderr: '',
+      })
+    })
+
+    it('calls the stream handler only once when both end and close fire', async ctx => {
+      const stream = new EventEmitter()
+      ctx.container.attach = sinon.stub().yields(null, stream)
+      ctx.container.modem = { demuxStream: sinon.stub() }
+      const handler = sinon.stub()
+      await new Promise((resolve, reject) => {
+        ctx.DockerRunner.attachToContainer('container-id', handler, err =>
+          err ? reject(err) : resolve()
+        )
+      })
+      stream.emit('end')
+      stream.emit('close')
+      expect(handler).to.have.been.calledOnce
+    })
+  })
+
+  describe('stopping while the container is still starting', () => {
+    it('cancels without failing or starting the container', async ctx => {
+      ctx.Settings.path.sandboxedCompilesHostDirCompiles = '/host/compiles'
+      ctx.Settings.clsi.docker.image = 'texlive:2026.1'
+      let finishInspect
+      ctx.container.inspect = sinon.stub().callsFake(callback => {
+        finishInspect = callback
+      })
+      ctx.container.attach = sinon.stub().yields(null, new EventEmitter())
+      ctx.container.modem = { demuxStream: sinon.stub() }
+      ctx.container.start = sinon.stub().yields()
+      ctx.container.wait = sinon.stub()
+      ctx.container.kill = sinon
+        .stub()
+        .yields(
+          Object.assign(new Error('no such container'), { statusCode: 404 })
+        )
+      ctx.createContainer.yields(null, ctx.container)
+
+      const runDone = Promise.withResolvers()
+      const containerName = ctx.DockerRunner.run(
+        'project-1',
+        ['latexmk'],
+        '/compiles/project-1',
+        null,
+        10_000,
+        {},
+        'standard',
+        null,
+        (err, output) => runDone.resolve({ err, output })
+      )
+
+      const killResult = await new Promise(resolve =>
+        ctx.DockerRunner.kill(containerName, err => resolve(err))
+      )
+      finishInspect(Object.assign(new Error('not found'), { statusCode: 404 }))
+      const { err } = await runDone.promise
+
+      expect(killResult).to.not.exist
+      expect(err).to.have.property('terminated', true)
+      expect(err).to.have.property('stoppedCleanly', true)
+      expect(ctx.createContainer).not.to.have.been.called
+      expect(ctx.container.start).not.to.have.been.called
+    })
+
+    it('stops the container as soon as waitForContainer begins if kill arrived during start', async ctx => {
+      ctx.Settings.path.sandboxedCompilesHostDirCompiles = '/host/compiles'
+      ctx.Settings.clsi.docker.image = 'texlive:2026.1'
+      let finishStart
+      ctx.container.inspect = sinon.stub().yields(null, {})
+      ctx.container.attach = sinon.stub().yields(null, new EventEmitter())
+      ctx.container.modem = { demuxStream: sinon.stub() }
+      ctx.container.start = sinon.stub().callsFake(callback => {
+        finishStart = callback
+      })
+      ctx.container.wait = sinon.stub()
+      const execStream = Object.assign(new EventEmitter(), {
+        resume() {
+          queueMicrotask(() => execStream.emit('end'))
+        },
+      })
+      const exec = {
+        start: sinon.stub().yields(null, execStream),
+        inspect: sinon.stub().yields(null, { ExitCode: 0 }),
+      }
+      ctx.container.kill = sinon.stub().yields()
+      ctx.container.exec = sinon.stub().yields(null, exec)
+
+      const containerName = ctx.DockerRunner.run(
+        'project-2',
+        ['latexmk'],
+        '/compiles/project-2',
+        null,
+        10_000,
+        {},
+        'standard',
+        null,
+        () => {}
+      )
+      await new Promise(resolve => setImmediate(resolve))
+      const killResult = await new Promise(resolve =>
+        ctx.DockerRunner.kill(containerName, err => resolve(err))
+      )
+      finishStart()
+      await new Promise(resolve => setTimeout(resolve, 20))
+
+      expect(killResult).to.not.exist
+      expect(ctx.container.kill).to.have.been.calledOnce
+    })
+
+    it('does not retry after a 500 error if stopped while starting', async ctx => {
+      ctx.Settings.path.sandboxedCompilesHostDirCompiles = '/host/compiles'
+      ctx.Settings.clsi.docker.image = 'texlive:2026.1'
+      let finishStart
+      ctx.container.inspect = sinon.stub().yields(null, {})
+      ctx.container.attach = sinon.stub().yields(null, new EventEmitter())
+      ctx.container.modem = { demuxStream: sinon.stub() }
+      ctx.container.start = sinon.stub().callsFake(callback => {
+        finishStart = callback
+      })
+      const runDone = Promise.withResolvers()
+      const containerName = ctx.DockerRunner.run(
+        'project-3',
+        ['latexmk'],
+        '/compiles/project-3',
+        null,
+        10_000,
+        {},
+        'standard',
+        null,
+        err => runDone.resolve(err)
+      )
+      await new Promise(resolve => setImmediate(resolve))
+      await new Promise(resolve =>
+        ctx.DockerRunner.kill(containerName, () => resolve())
+      )
+      finishStart(Object.assign(new Error('boom'), { statusCode: 500 }))
+      const err = await runDone.promise
+
+      expect(err).to.have.property('terminated', true)
+      expect(err).to.have.property('stoppedCleanly', true)
+      expect(ctx.container.start).to.have.been.calledOnce
+    })
+
+    it('does not kill the next compile when a late stop finishes after exit', async ctx => {
+      ctx.Settings.path.sandboxedCompilesHostDirCompiles = '/host/compiles'
+      ctx.Settings.clsi.docker.image = 'texlive:2026.1'
+      const starts = []
+      const waits = []
+      let finishExecInspect
+      const streams = []
+      ctx.container.inspect = sinon.stub().yields(null, {})
+      ctx.container.attach = sinon.stub().callsFake((opts, callback) => {
+        const stream = new EventEmitter()
+        streams.push(stream)
+        callback(null, stream)
+      })
+      ctx.container.modem = { demuxStream: sinon.stub() }
+      ctx.container.start = sinon.stub().callsFake(callback => {
+        starts.push(callback)
+      })
+      ctx.container.wait = sinon.stub().callsFake(callback => {
+        waits.push(callback)
+      })
+      const execStream = Object.assign(new EventEmitter(), {
+        resume() {
+          queueMicrotask(() => execStream.emit('end'))
+        },
+      })
+      const exec = {
+        start: sinon.stub().yields(null, execStream),
+        inspect: sinon.stub().callsFake(callback => {
+          finishExecInspect = callback
+        }),
+      }
+      ctx.container.kill = sinon.stub().yields()
+      ctx.container.exec = sinon.stub().yields(null, exec)
+
+      const firstDone = Promise.withResolvers()
+      const containerName = ctx.DockerRunner.run(
+        'project-4',
+        ['latexmk'],
+        '/compiles/project-4',
+        null,
+        10_000,
+        {},
+        'standard',
+        null,
+        err => firstDone.resolve(err)
+      )
+      await new Promise(resolve => setImmediate(resolve))
+      await new Promise(resolve =>
+        ctx.DockerRunner.kill(containerName, () => resolve())
+      )
+      starts[0]()
+      await new Promise(resolve => setTimeout(resolve, 20))
+      expect(finishExecInspect).to.be.a('function')
+
+      // The first compile exits cleanly while its stop script is still wrapping up.
+      waits[0](null, { StatusCode: 0 })
+      streams[0].emit('end')
+      await firstDone.promise
+      const secondDone = Promise.withResolvers()
+      const secondName = ctx.DockerRunner.run(
+        'project-4',
+        ['latexmk'],
+        '/compiles/project-4',
+        null,
+        10_000,
+        {},
+        'standard',
+        null,
+        err => secondDone.resolve(err)
+      )
+      expect(secondName).to.equal(containerName)
+      await new Promise(resolve => setImmediate(resolve))
+      starts[1]()
+      await new Promise(resolve => setImmediate(resolve))
+      expect(waits).to.have.lengthOf(2)
+
+      // The stop script of the first compile now finishes.
+      finishExecInspect(null, { ExitCode: 0 })
+      await new Promise(resolve => setTimeout(resolve, 20))
+
+      expect(ctx.container.kill).not.to.have.been.called
+      waits[1](null, { StatusCode: 0 })
+      streams[1].emit('end')
+      await secondDone.promise
+    })
+
+    it('cancels starting without starting the container when killNow arrives during inspect', async ctx => {
+      ctx.Settings.path.sandboxedCompilesHostDirCompiles = '/host/compiles'
+      ctx.Settings.clsi.docker.image = 'texlive:2026.1'
+      let finishInspect
+      ctx.container.inspect = sinon.stub().callsFake(callback => {
+        finishInspect = callback
+      })
+      ctx.container.attach = sinon.stub().yields(null, new EventEmitter())
+      ctx.container.modem = { demuxStream: sinon.stub() }
+      ctx.container.start = sinon.stub().yields()
+      ctx.container.wait = sinon.stub().yields(new Error('started'))
+      ctx.container.kill = sinon
+        .stub()
+        .yields(
+          Object.assign(new Error('no such container'), { statusCode: 404 })
+        )
+      ctx.createContainer.yields(null, ctx.container)
+
+      const runDone = Promise.withResolvers()
+      const containerName = ctx.DockerRunner.run(
+        'project-5',
+        ['latexmk'],
+        '/compiles/project-5',
+        null,
+        10_000,
+        {},
+        'standard',
+        null,
+        err => runDone.resolve(err)
+      )
+
+      const killErr = await new Promise(resolve =>
+        ctx.DockerRunner.killNow(containerName, err => resolve(err))
+      )
+      finishInspect(Object.assign(new Error('not found'), { statusCode: 404 }))
+      const err = await runDone.promise
+
+      expect(killErr).to.not.exist
+      expect(err).to.have.property('terminated', true)
+      expect(ctx.createContainer).not.to.have.been.called
+      expect(ctx.container.start).not.to.have.been.called
+      expect(ctx.container.kill).not.to.have.been.called
+    })
+
+    it('kills the container immediately without graceful stop when killNow arrived during start', async ctx => {
+      ctx.Settings.path.sandboxedCompilesHostDirCompiles = '/host/compiles'
+      ctx.Settings.clsi.docker.image = 'texlive:2026.1'
+      let finishStart
+      ctx.container.inspect = sinon.stub().yields(null, {})
+      ctx.container.attach = sinon.stub().yields(null, new EventEmitter())
+      ctx.container.modem = { demuxStream: sinon.stub() }
+      ctx.container.start = sinon.stub().callsFake(callback => {
+        finishStart = callback
+      })
+      ctx.container.wait = sinon.stub()
+      ctx.container.exec = sinon.stub()
+      ctx.container.kill = sinon.stub().yields()
+
+      const containerName = ctx.DockerRunner.run(
+        'project-6',
+        ['latexmk'],
+        '/compiles/project-6',
+        null,
+        10_000,
+        {},
+        'standard',
+        null,
+        () => {}
+      )
+      await new Promise(resolve => setImmediate(resolve))
+      const killErr = await new Promise(resolve =>
+        ctx.DockerRunner.killNow(containerName, err => resolve(err))
+      )
+      expect(killErr).to.not.exist
+      expect(ctx.container.kill).not.to.have.been.called
+      finishStart()
+      await new Promise(resolve => setTimeout(resolve, 20))
+
+      expect(ctx.container.exec).not.to.have.been.called
+      expect(ctx.container.kill).to.have.been.calledOnce
+    })
+
+    it('cancels a 500 retry when kill arrives during destroyContainer after waitForContainer failed', async ctx => {
+      ctx.Settings.path.sandboxedCompilesHostDirCompiles = '/host/compiles'
+      ctx.Settings.clsi.docker.image = 'texlive:2026.1'
+      let finishRemove
+      ctx.container.inspect = sinon.stub().yields(null, {})
+      ctx.container.attach = sinon.stub().yields(null, new EventEmitter())
+      ctx.container.modem = { demuxStream: sinon.stub() }
+      ctx.container.start = sinon.stub().yields()
+      ctx.container.wait = sinon
+        .stub()
+        .yields(Object.assign(new Error('daemon error'), { statusCode: 500 }))
+      ctx.container.remove = sinon.stub().callsFake((opts, callback) => {
+        finishRemove = callback
+      })
+      ctx.container.kill = sinon
+        .stub()
+        .yields(
+          Object.assign(new Error('no such container'), { statusCode: 404 })
+        )
+
+      const runDone = Promise.withResolvers()
+      const containerName = ctx.DockerRunner.run(
+        'project-7',
+        ['latexmk'],
+        '/compiles/project-7',
+        null,
+        10_000,
+        {},
+        'standard',
+        null,
+        err => runDone.resolve(err)
+      )
+      await new Promise(resolve => setTimeout(resolve, 20))
+      expect(finishRemove).to.be.a('function')
+
+      const killErr = await new Promise(resolve =>
+        ctx.DockerRunner.kill(containerName, err => resolve(err))
+      )
+      finishRemove()
+      const err = await runDone.promise
+
+      expect(killErr).to.not.exist
+      expect(err).to.have.property('terminated', true)
+      expect(err).to.have.property('stoppedCleanly', true)
+      expect(ctx.container.start).to.have.been.calledOnce
+    })
+
+    it('stops a container that was running already when the stop arrives during attach', async ctx => {
+      ctx.Settings.path.sandboxedCompilesHostDirCompiles = '/host/compiles'
+      ctx.Settings.clsi.docker.image = 'texlive:2026.1'
+      let finishAttach
+      const stream = Object.assign(new EventEmitter(), {
+        destroy: sinon.stub(),
+      })
+      ctx.container.inspect = sinon.stub().yields(null, {})
+      ctx.container.attach = sinon.stub().callsFake((opts, callback) => {
+        finishAttach = callback
+      })
+      ctx.container.modem = { demuxStream: sinon.stub() }
+      ctx.container.start = sinon.stub()
+      ctx.container.kill = sinon.stub().yields()
+
+      const runDone = Promise.withResolvers()
+      const containerName = ctx.DockerRunner.run(
+        'project-8',
+        ['latexmk'],
+        '/compiles/project-8',
+        null,
+        10_000,
+        {},
+        'standard',
+        null,
+        err => runDone.resolve(err)
+      )
+      await new Promise(resolve => setImmediate(resolve))
+      await new Promise(resolve =>
+        ctx.DockerRunner.kill(containerName, () => resolve())
+      )
+      finishAttach(null, stream)
+      const err = await runDone.promise
+
+      expect(err).to.have.property('terminated', true)
+      expect(ctx.container.start).not.to.have.been.called
+      expect(ctx.container.kill).to.have.been.calledOnce
+      expect(stream.destroy).to.have.been.calledOnce
+    })
+
+    for (const how of ['kill', 'killNow']) {
+      it(`does not start again after a 500 error of a compile that ${how} stopped`, async ctx => {
+        ctx.Settings.path.sandboxedCompilesHostDirCompiles = '/host/compiles'
+        ctx.Settings.clsi.docker.image = 'texlive:2026.1'
+        let finishWait
+        const execStream = Object.assign(new EventEmitter(), {
+          resume() {
+            queueMicrotask(() => execStream.emit('end'))
+          },
+        })
+        ctx.container.inspect = sinon.stub().yields(null, {})
+        ctx.container.attach = sinon.stub().yields(null, new EventEmitter())
+        ctx.container.modem = { demuxStream: sinon.stub() }
+        ctx.container.start = sinon.stub().yields()
+        ctx.container.wait = sinon.stub().callsFake(callback => {
+          finishWait = callback
+        })
+        ctx.container.exec = sinon.stub().yields(null, {
+          start: sinon.stub().yields(null, execStream),
+          inspect: sinon.stub().yields(null, { ExitCode: 0 }),
+        })
+        ctx.container.kill = sinon.stub().yields()
+        ctx.container.remove = sinon.stub().yields()
+
+        const runDone = Promise.withResolvers()
+        const containerName = ctx.DockerRunner.run(
+          'project-9',
+          ['latexmk'],
+          '/compiles/project-9',
+          null,
+          10_000,
+          {},
+          'standard',
+          null,
+          err => runDone.resolve(err)
+        )
+        await new Promise(resolve => setTimeout(resolve, 20))
+        await new Promise(resolve =>
+          ctx.DockerRunner[how](containerName, () => resolve())
+        )
+        finishWait(
+          Object.assign(new Error('daemon error'), { statusCode: 500 })
+        )
+        const err = await runDone.promise
+
+        expect(err).to.have.property('terminated', true)
+        expect(ctx.container.start).to.have.been.calledOnce
+      })
+    }
+  })
+
   describe('killPausedContainers', () => {
     it('stops paused compile containers', async ctx => {
       ctx.listContainers.callsArgWith(1, null, [

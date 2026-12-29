@@ -36,7 +36,7 @@ function generateLinkedFileFetcher(
 
     return folder.path === '' && folder.name === 'rootFolder'
       ? `${name}`
-      : `${folder.path ? folder.path + '/' : ''}${folder.name}/${name}`
+      : `${folder.path}${folder.name}/${name}`
   }
 }
 

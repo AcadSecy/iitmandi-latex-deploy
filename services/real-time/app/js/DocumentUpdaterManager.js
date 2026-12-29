@@ -27,6 +27,8 @@ const Keys = settings.redis.documentupdater.key_schema
 // cannot be opened: it would stop, and what is typed after that is lost.
 const MAX_WAIT_FOR_DOCUMENT_UPDATER_MS = 10_000
 const RETRY_DOCUMENT_UPDATER_MS = 250
+// Longer than a document takes that has to be read from the database first
+const DOCUMENT_UPDATER_ANSWER_MS = 30_000
 
 /**
  * Whether nobody answered at all, as while the document-updater starts again
@@ -46,7 +48,9 @@ async function fetchJsonWhenReachable(url) {
   const giveUpAt = Date.now() + MAX_WAIT_FOR_DOCUMENT_UPDATER_MS
   while (true) {
     try {
-      return await fetchJson(url)
+      return await fetchJson(url, {
+        signal: AbortSignal.timeout(DOCUMENT_UPDATER_ANSWER_MS),
+      })
     } catch (err) {
       if (!isUnreachable(err) || Date.now() >= giveUpAt) throw err
       metrics.inc('document-updater-unreachable')
@@ -127,7 +131,10 @@ async function flushProjectToMongoAndDelete(projectId) {
     (settings.shutDownInProgress ? '&shutdown=true' : '')
 
   try {
-    await fetchNothing(url, { method: 'DELETE' })
+    await fetchNothing(url, {
+      method: 'DELETE',
+      signal: AbortSignal.timeout(DOCUMENT_UPDATER_ANSWER_MS),
+    })
     logger.debug({ projectId }, 'deleted project from document updater')
     timer.done()
   } catch (err) {

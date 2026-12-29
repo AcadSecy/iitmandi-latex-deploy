@@ -134,6 +134,29 @@ describe('clipboard behavior', function () {
       expect(clipboard.written).to.equal('line1\nline3')
       expect(view.state.doc.toString()).to.equal('line2\n')
     })
+
+    it('tags cut transactions with delete.cut so comments move on paste', async function () {
+      const userEvents: boolean[] = []
+      const state = EditorState.create({
+        doc: 'hello world',
+        selection: { anchor: 0, head: 5 },
+        extensions: [
+          EditorView.updateListener.of(update => {
+            for (const tr of update.transactions) {
+              if (tr.docChanged) {
+                userEvents.push(tr.isUserEvent('delete.cut'))
+              }
+            }
+          }),
+        ],
+      })
+      const view = new EditorView({
+        state,
+        parent: document.createElement('div'),
+      })
+      await cutSelection(view)
+      expect(userEvents).to.deep.equal([true])
+    })
   })
 
   describe('pasteWithoutFormatting', function () {
@@ -235,6 +258,30 @@ describe('clipboard behavior', function () {
       expect(result).to.equal(true)
       expect(view.state.doc.toString()).to.equal('pasted\ncurrent')
       expect(view.state.selection.main.head).to.equal(7)
+    })
+
+    it('tags plain-text paste transactions with input.paste so cut comments restore', async function () {
+      clipboard.reads.push('hello')
+      const userEvents: boolean[] = []
+      const state = EditorState.create({
+        doc: 'world',
+        selection: { anchor: 0 },
+        extensions: [
+          EditorView.updateListener.of(update => {
+            for (const tr of update.transactions) {
+              if (tr.docChanged) {
+                userEvents.push(tr.isUserEvent('input.paste'))
+              }
+            }
+          }),
+        ],
+      })
+      const view = new EditorView({
+        state,
+        parent: document.createElement('div'),
+      })
+      await pasteWithoutFormatting(view)
+      expect(userEvents).to.deep.equal([true])
     })
   })
 

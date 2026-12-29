@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
+// config/settings.overrides.saas.js is not present in CE
+const hasSaasOverrides = existsSync(
+  new URL('../../../../config/settings.overrides.saas.js', import.meta.url)
+)
 
 function clearSettingsCache() {
   const monorepoPath = require
@@ -57,39 +62,44 @@ describe('settings.defaults', function () {
     expect(settings.textExtensions).to.include('xyz')
   })
 
-  it('generates pricings with same structures', function () {
-    const settingsOverridesSaas = require('../../../../config/settings.overrides.saas.js')
-    const { localizedPlanPricing } = settingsOverridesSaas
+  // SaaS pricing overrides are not present in CE
+  it.skipIf(!hasSaasOverrides)(
+    'generates pricings with same structures',
+    function () {
+      const settingsOverridesSaas = require('../../../../config/settings.overrides.saas.js')
+      const { localizedPlanPricing } = settingsOverridesSaas
 
-    const pricingCurrencies = Object.keys(localizedPlanPricing)
-    expect(pricingCurrencies.sort()).to.eql([
-      'AUD',
-      'BRL',
-      'CAD',
-      'CHF',
-      'CLP',
-      'COP',
-      'DKK',
-      'EUR',
-      'GBP',
-      'INR',
-      'MXN',
-      'NOK',
-      'NZD',
-      'PEN',
-      'SEK',
-      'SGD',
-      'USD',
-    ])
+      const pricingCurrencies = Object.keys(localizedPlanPricing)
+      expect(pricingCurrencies.sort()).to.eql([
+        'AUD',
+        'BRL',
+        'CAD',
+        'CHF',
+        'CLP',
+        'COP',
+        'DKK',
+        'EUR',
+        'GBP',
+        'INR',
+        'MXN',
+        'NOK',
+        'NZD',
+        'PEN',
+        'SEK',
+        'SGD',
+        'USD',
+      ])
 
-    const pricings = pricingCurrencies.map(
-      currency => localizedPlanPricing[currency]
-    )
-    expect(haveSameStructure(pricings)).to.be.true
-  })
+      const pricings = pricingCurrencies.map(
+        currency => localizedPlanPricing[currency]
+      )
+      expect(haveSameStructure(pricings)).to.be.true
+    }
+  )
 })
 
-describe('settings.overrides.saas', function () {
+// config/settings.overrides.saas.js is not present in CE
+describe.skipIf(!hasSaasOverrides)('settings.overrides.saas', function () {
   const originalEnv = {
     SHEERID_ENABLED: process.env.SHEERID_ENABLED,
     SHEERID_MOCK: process.env.SHEERID_MOCK,

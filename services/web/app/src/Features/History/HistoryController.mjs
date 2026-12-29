@@ -229,6 +229,7 @@ async function proxyToHistoryApiAndInjectUserDetails(req, res, next) {
   const body = await fetchJson(url, {
     method: req.method,
     headers: { 'X-User-Id': userId },
+    signal: AbortSignal.timeout(6 * 60_000),
   })
   const data = await HistoryManager.promises.injectUserDetails(body)
   res.json(data)
@@ -519,7 +520,8 @@ async function getLabels(req, res, next) {
   const projectId = params.Project_id
 
   let labels = await fetchJson(
-    `${settings.apis.project_history.url}/project/${projectId}/labels`
+    `${settings.apis.project_history.url}/project/${projectId}/labels`,
+    { signal: AbortSignal.timeout(30_000) }
   )
   labels = await _enrichLabels(labels)
 
@@ -566,6 +568,7 @@ async function createLabel(req, res, next) {
     {
       method: 'POST',
       json: { comment, version, user_id: userId },
+      signal: AbortSignal.timeout(6 * 60_000),
     }
   )
   label = await _enrichLabel(label)
@@ -700,6 +703,7 @@ async function deleteLabel(req, res, next) {
 
   await fetchNothing(deleteEndpointUrl, {
     method: 'DELETE',
+    signal: AbortSignal.timeout(30_000),
   })
   res.sendStatus(204)
 }
@@ -802,7 +806,11 @@ async function _pipeHistoryZipToResponse(v1ProjectId, version, name, req, res) {
 
   let body
   try {
-    body = await fetchJson(url, { method: 'POST', basicAuth })
+    body = await fetchJson(url, {
+      method: 'POST',
+      basicAuth,
+      signal: AbortSignal.timeout(6 * 60_000),
+    })
   } catch (/** @type {any} */ err) {
     if (err instanceof RequestFailedError && err.response.status === 404) {
       throw new Errors.NotFoundError('zip not found')

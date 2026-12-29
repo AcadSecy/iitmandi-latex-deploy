@@ -18,6 +18,8 @@ class Grid:
             for cell in row.cells:
                 if cell.borders.get('hmerge') == 'more' and cells:
                     cells[-1].span += cell.span
+                    extra = [b for b in cell.blocks if isinstance(b, Table) or visible(b)]
+                    cells[-1].blocks = cells[-1].blocks + extra
                     continue
                 cells.append(cell)
             rows.append(cells)
@@ -525,6 +527,9 @@ class TableWriter:
             text = writer.cell_text(source, ctx.but(width=max(width, 10)), align, bool(fractions))
             if source.vertical and text:
                 writer.need('graphicx')
+                if any(s in text for s in ('\n\n', '\\newline', '\\par}', '\\begin{')):
+                    box_width = r'\linewidth' if fractions else f'{max(width, 10):.0f}pt'
+                    text = f'\\begin{{minipage}}{{{box_width}}}\n{text}\n\\end{{minipage}}'
                 text = f'\\rotatebox{{90}}{{{text}}}'
             if source.rows > 1 and text:
                 writer.need('multirow')

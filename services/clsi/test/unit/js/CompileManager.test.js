@@ -888,6 +888,20 @@ describe('CompileManager', () => {
         )
         expect(ctx.fsPromises.rmdir).to.have.been.calledWith(ctx.compileDir)
       })
+
+      it('clears the compile directory when TeX was ended for its memory without exit 137', async ctx => {
+        ctx.LatexRunner.promises.runLatex.resolves({ memoryLimitReached })
+        await ctx.CompileManager.promises.doCompileWithLock(ctx.request, {}, {})
+        for (const { path } of ctx.buildFiles) {
+          expect(ctx.fsPromises.unlink).to.have.been.calledWith(
+            ctx.compileDir + '/' + path
+          )
+        }
+        expect(ctx.fsPromises.unlink).to.have.been.calledWith(
+          ctx.compileDir + '/main.tex'
+        )
+        expect(ctx.fsPromises.rmdir).to.have.been.calledWith(ctx.compileDir)
+      })
     })
 
     describe('when the main file has a name that TeX cannot read', () => {

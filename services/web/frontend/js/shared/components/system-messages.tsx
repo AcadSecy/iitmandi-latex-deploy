@@ -38,8 +38,8 @@ function SystemMessages() {
 
   return (
     <ul className="system-messages">
-      {messages?.map((message, idx) => (
-        <SystemMessage key={idx} id={message._id}>
+      {messages?.map(message => (
+        <SystemMessage key={message._id} id={message._id}>
           {message.content}
         </SystemMessage>
       ))}

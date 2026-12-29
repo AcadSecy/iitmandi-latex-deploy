@@ -342,7 +342,7 @@ async function tryDeleteUser(req, res, next) {
   const sessionId = req.sessionID
 
   if (typeof req.logout === 'function') {
-    const logout = promisify(req.logout)
+    const logout = promisify(req.logout.bind(req))
     await logout()
   }
 

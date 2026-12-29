@@ -196,6 +196,45 @@ describe('DocumentConversionManager', function () {
           clock.restore()
         }
       })
+
+      it('gives up when CLSI accepts the import conversion but never answers', async function (ctx) {
+        const deadline = new AbortController()
+        const timeout = vi
+          .spyOn(AbortSignal, 'timeout')
+          .mockReturnValue(deadline.signal)
+        ctx.fetchUtils.fetchStreamWithResponse.callsFake(
+          (_url, { signal } = {}) => {
+            return new Promise((_resolve, reject) => {
+              signal?.addEventListener('abort', () => reject(signal.reason))
+            })
+          }
+        )
+        try {
+          const result = ctx.DocumentConversionManager.promises
+            .convertDocumentToLaTeXZipArchive(
+              '/path/to/input.docx',
+              'test-user-id',
+              'docx'
+            )
+            .catch(err => err)
+          await vi.waitFor(() => {
+            expect(ctx.fetchUtils.fetchStreamWithResponse.calledOnce).to.equal(
+              true
+            )
+          })
+          deadline.abort(new Error('request timed out'))
+          const stopped = await Promise.race([
+            result,
+            new Promise(resolve => setImmediate(resolve, 'still waiting')),
+          ])
+          expect(stopped).to.be.instanceOf(Error)
+          expect(stopped.message).to.equal('document conversion failed')
+          expect(stopped.cause).to.equal(deadline.signal.reason)
+          expect(timeout).toHaveBeenCalledExactlyOnceWith(12 * 60_000)
+        } finally {
+          timeout.mockRestore()
+        }
+      })
     })
 
     describe('with conversionType=markdown', function () {
@@ -419,7 +458,11 @@ describe('DocumentConversionManager', function () {
         sinon.assert.calledWith(
           ctx.fetchUtils.fetchJsonWithResponse,
           sinon.match(url => url.toString() === expectedUrl.toString()),
-          { method: 'POST', json: { some: 'clsi-request' } }
+          {
+            method: 'POST',
+            json: { some: 'clsi-request' },
+            signal: sinon.match.instanceOf(AbortSignal),
+          }
         )
       })
 
@@ -483,6 +526,40 @@ describe('DocumentConversionManager', function () {
           )
         ).to.be.rejectedWith('boom')
       })
+    })
+
+    it('gives up when CLSI accepts the export conversion but never answers', async function (ctx) {
+      const deadline = new AbortController()
+      const timeout = vi
+        .spyOn(AbortSignal, 'timeout')
+        .mockReturnValue(deadline.signal)
+      ctx.fetchUtils.fetchJsonWithResponse.callsFake(
+        (_url, { signal } = {}) => {
+          return new Promise((_resolve, reject) => {
+            signal?.addEventListener('abort', () => reject(signal.reason))
+          })
+        }
+      )
+      try {
+        const result = ctx.DocumentConversionManager.promises
+          .convertProjectToDocument('project-id', 'user-id', 'docx', {
+            compileFromHistory: false,
+            rootDocPath: 'main.tex',
+          })
+          .catch(err => err)
+        await vi.waitFor(() => {
+          expect(ctx.fetchUtils.fetchJsonWithResponse.calledOnce).to.equal(true)
+        })
+        deadline.abort(new Error('request timed out'))
+        const stopped = await Promise.race([
+          result,
+          new Promise(resolve => setImmediate(resolve, 'still waiting')),
+        ])
+        expect(stopped).to.equal(deadline.signal.reason)
+        expect(timeout).toHaveBeenCalledExactlyOnceWith(12 * 60_000)
+      } finally {
+        timeout.mockRestore()
+      }
     })
   })
 

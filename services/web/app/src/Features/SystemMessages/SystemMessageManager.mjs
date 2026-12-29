@@ -21,28 +21,36 @@ const SystemMessageManager = {
 
   async clearMessages() {
     await SystemMessage.deleteMany({}).exec()
-    await SystemMessageManager.notifyOtherPods()
     await this.refreshCache()
+    await SystemMessageManager.notifyOtherPods()
   },
 
   async createMessage(content) {
     const message = new SystemMessage({ content })
     await message.save()
-    await SystemMessageManager.notifyOtherPods()
     await this.refreshCache()
+    await SystemMessageManager.notifyOtherPods()
   },
 
   async notifyOtherPods() {
     if (!Settings.notifyOnSystemMessageChanges) return
     const redisFeatureSettings = Settings.redis.pubsub || Settings.redis.web
-    const rclient = redis.createClient(redisFeatureSettings)
+    let rclient
     try {
+      rclient = redis.createClient(redisFeatureSettings)
       await rclient.publish(PUB_SUB_CHANNEL_TRIGGER_REFRESH, '')
+    } catch (err) {
+      logger.error(
+        { err },
+        'falling back to background refresh for system messages'
+      )
     } finally {
-      try {
-        await rclient.disconnect()
-      } catch (err) {
-        logger.err({ err }, 'failed to disconnect pub/sub redis client')
+      if (rclient) {
+        try {
+          await rclient.disconnect()
+        } catch (err) {
+          logger.err({ err }, 'failed to disconnect pub/sub redis client')
+        }
       }
     }
   },

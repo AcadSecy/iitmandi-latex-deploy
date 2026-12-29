@@ -64,8 +64,8 @@ describe('commutative diagram: math', function () {
   })
 
   it('escapes characters that would end a cell or the line', function () {
-    expect(escapeMath(' A & B ')).to.equal('A \\& B')
-    expect(escapeMath('50% #1 \\& $')).to.equal('50\\% \\#1 \\& \\$')
+    expect(escapeMath(' A & B ')).to.equal('A \\symbol{38} B')
+    expect(escapeMath('50% #1 \\& $')).to.equal('50\\% \\#1 \\symbol{38} \\$')
     // the cells are math already
     expect(escapeMath('$\\alpha$')).to.equal('\\alpha')
   })
@@ -94,6 +94,22 @@ describe('commutative diagram: tikzcd code', function () {
         '    {[X,Y]} \\& A[1] \\\\',
         '    {|G|} \\& {[Y,Z]}',
         '\\end{tikzcd}',
+      ].join('\n')
+    )
+  })
+
+  it('does not emit the ampersand replacement token inside cells or labels', function () {
+    const code = tikzcdCode({
+      cells: [['A & B', '\\text{R\\&D}']],
+      arrows: [arrow([0, 0], [0, 1], 'f & g')],
+    })!
+    expect(code).to.equal(
+      [
+        '\\[',
+        BEGIN,
+        '    A \\symbol{38} B \\arrow[r, "f \\symbol{38} g"] \\& \\text{R\\symbol{38}D}',
+        '\\end{tikzcd}',
+        '\\]',
       ].join('\n')
     )
   })

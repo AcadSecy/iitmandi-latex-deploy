@@ -254,6 +254,7 @@ describe('HistoryController', function () {
           headers: {
             'X-User-Id': ctx.user_id,
           },
+          signal: sinon.match.instanceOf(AbortSignal),
         }
       )
     })
@@ -634,7 +635,8 @@ describe('HistoryController', function () {
       ctx.req = { params: { Project_id: ctx.project_id } }
       await ctx.HistoryController.getLabels(ctx.req, ctx.res, ctx.next)
       ctx.fetchJson.should.have.been.calledWith(
-        `${ctx.settings.apis.project_history.url}/project/${ctx.project_id}/labels`
+        `${ctx.settings.apis.project_history.url}/project/${ctx.project_id}/labels`,
+        { signal: sinon.match.instanceOf(AbortSignal) }
       )
       ctx.res.json.should.have.been.calledWith(ctx.labels)
     })
@@ -810,6 +812,7 @@ describe('HistoryController', function () {
         {
           method: 'POST',
           json: { comment: 'a label', version: 3, user_id: ctx.user_id },
+          signal: sinon.match.instanceOf(AbortSignal),
         }
       )
       ctx.res.json.should.have.been.calledWith(
@@ -849,7 +852,7 @@ describe('HistoryController', function () {
       await ctx.HistoryController.deleteLabel(ctx.req, ctx.res, ctx.next)
       ctx.fetchNothing.should.have.been.calledWith(
         `${ctx.settings.apis.project_history.url}/project/${ctx.project_id}/labels/${ctx.labelId}`,
-        { method: 'DELETE' }
+        { method: 'DELETE', signal: sinon.match.instanceOf(AbortSignal) }
       )
       ctx.res.sendStatus.should.have.been.calledWith(204)
     })
@@ -948,6 +951,150 @@ describe('HistoryController', function () {
       it('should not have status 206', function (ctx) {
         ctx.res.status.should.not.have.been.calledWith(206)
       })
+    })
+  })
+
+  describe('request timeouts', function () {
+    const hangUntilAborted = (_url, { signal } = {}) =>
+      new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason))
+      })
+
+    async function expectHandlerGivesUpAfter(ctx, call, expectedMs, stub) {
+      const deadline = new AbortController()
+      const timeout = vi
+        .spyOn(AbortSignal, 'timeout')
+        .mockReturnValue(deadline.signal)
+      stub.callsFake(hangUntilAborted)
+      try {
+        const done = call()
+        await vi.waitFor(() => {
+          expect(stub.calledOnce).to.equal(true)
+        })
+        deadline.abort(new Error('request timed out'))
+        const stopped = await Promise.race([
+          done.then(() =>
+            ctx.next.calledOnce ? ctx.next.firstCall.args[0] : 'no error'
+          ),
+          new Promise(resolve => setImmediate(resolve, 'still waiting')),
+        ])
+        expect(stopped).to.equal(deadline.signal.reason)
+        expect(timeout).toHaveBeenCalledExactlyOnceWith(expectedMs)
+      } finally {
+        timeout.mockRestore()
+      }
+    }
+
+    it('gives up on proxyToHistoryApiAndInjectUserDetails when history never answers', async function (ctx) {
+      await expectHandlerGivesUpAfter(
+        ctx,
+        () =>
+          ctx.HistoryController.proxyToHistoryApiAndInjectUserDetails(
+            {
+              url: '/mock/url',
+              method: 'GET',
+              params: { Project_id: ctx.project_id },
+            },
+            { json: sinon.stub() },
+            ctx.next
+          ),
+        6 * 60_000,
+        ctx.fetchJson
+      )
+    })
+
+    it('gives up on getLabels when history never answers', async function (ctx) {
+      await expectHandlerGivesUpAfter(
+        ctx,
+        () =>
+          ctx.HistoryController.getLabels(
+            { params: { Project_id: ctx.project_id } },
+            { json: sinon.stub() },
+            ctx.next
+          ),
+        30_000,
+        ctx.fetchJson
+      )
+    })
+
+    it('gives up on createLabel when history never answers', async function (ctx) {
+      await expectHandlerGivesUpAfter(
+        ctx,
+        () =>
+          ctx.HistoryController.createLabel(
+            {
+              params: { Project_id: ctx.project_id },
+              body: { comment: 'a label', version: 3 },
+              session: {},
+            },
+            { json: sinon.stub() },
+            ctx.next
+          ),
+        6 * 60_000,
+        ctx.fetchJson
+      )
+    })
+
+    it('gives up on deleteLabel when history never answers', async function (ctx) {
+      ctx.ProjectGetter.promises = {
+        getProject: sinon.stub().resolves({
+          owner_ref: { equals: sinon.stub().returns(true) },
+        }),
+      }
+      await expectHandlerGivesUpAfter(
+        ctx,
+        () =>
+          ctx.HistoryController.deleteLabel(
+            {
+              params: {
+                Project_id: ctx.project_id,
+                label_id: '000000000000000087654321',
+              },
+              session: {},
+            },
+            { sendStatus: sinon.stub() },
+            ctx.next
+          ),
+        30_000,
+        ctx.fetchNothing
+      )
+    })
+
+    it('gives up on _pipeHistoryZipToResponse zip creation request when history never answers', async function (ctx) {
+      ctx.Features.hasFeature = sinon.stub().withArgs('saas').returns(true)
+      ctx.settings.apis.v1_history = {
+        url: 'http://v1_history.example.com',
+        user: 'u',
+        pass: 'p',
+      }
+      const deadline = new AbortController()
+      const timeout = vi
+        .spyOn(AbortSignal, 'timeout')
+        .mockReturnValue(deadline.signal)
+      ctx.fetchJson.callsFake(hangUntilAborted)
+      try {
+        const result = ctx.HistoryController.promises
+          ._pipeHistoryZipToResponse(
+            42,
+            1,
+            'proj',
+            { destroyed: false },
+            { setTimeout: sinon.stub() }
+          )
+          .catch(err => err)
+        await vi.waitFor(() => {
+          expect(ctx.fetchJson.calledOnce).to.equal(true)
+        })
+        deadline.abort(new Error('request timed out'))
+        const stopped = await Promise.race([
+          result,
+          new Promise(resolve => setImmediate(resolve, 'still waiting')),
+        ])
+        expect(stopped).to.equal(deadline.signal.reason)
+        expect(timeout).toHaveBeenCalledExactlyOnceWith(6 * 60_000)
+      } finally {
+        timeout.mockRestore()
+      }
     })
   })
 })

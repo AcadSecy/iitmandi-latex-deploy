@@ -53,8 +53,7 @@ async function link(
   providerId,
   externalUserId,
   externalData,
-  auditLog,
-  retry
+  auditLog
 ) {
   const accountLinked = true
   if (!oauthProviders.get(providerId)) {
@@ -105,21 +104,16 @@ async function link(
     return res
   }
 
-  if (retry) {
-    // if already retried then throw error
-    throw new Error('update failed')
-  }
+  // A first sign-in in two windows makes the same link twice
+  const linked = await User.findOne({
+    _id: userId,
+    thirdPartyIdentifiers: { $elemMatch: { providerId, externalUserId } },
+  }).exec()
+  if (linked) return linked
 
-  // attempt to clear existing entry then retry
-  await ThirdPartyIdentityManager.promises.unlink(userId, providerId, auditLog)
-  return await ThirdPartyIdentityManager.promises.link(
-    userId,
-    providerId,
-    externalUserId,
-    externalData,
-    auditLog,
-    true
-  )
+  throw new Errors.ThirdPartyIdentityExistsError({
+    info: { externalUserId },
+  })
 }
 
 async function unlink(userId, providerId, auditLog) {

@@ -23,6 +23,14 @@ let pausedContainerSweepTimeout
 // Containers that are being waited for, by name: their time budget, whether
 // they are paused, and how they were stopped.
 const runningContainers = new Map()
+const startingContainers = new Map()
+
+function stoppedWhileStarting() {
+  return Object.assign(new Error('terminated'), {
+    terminated: true,
+    stoppedCleanly: true,
+  })
+}
 
 const { gracePeriodMs } = GracefulStop
 
@@ -138,6 +146,15 @@ const DockerRunner = {
     const name = `project-${projectId}-${fingerprint}`
     options.name = name
 
+    const starting = { stopped: false }
+    startingContainers.set(name, starting)
+    const finishRun = (error, output) => {
+      if (startingContainers.get(name) === starting) {
+        startingContainers.delete(name)
+      }
+      callback(error, output)
+    }
+
     // logOptions = _.clone(options)
     // logOptions?.HostConfig?.SecurityOpt = "secomp used, removed in logging"
     logger.debug({ projectId }, 'running docker container')
@@ -147,23 +164,30 @@ const DockerRunner = {
       timeout,
       (error, output) => {
         if (error && error.statusCode === 500) {
+          if (starting.stopped) {
+            return finishRun(stoppedWhileStarting())
+          }
           logger.debug(
             { err: error, projectId },
             'error running container so destroying and retrying'
           )
+          startingContainers.set(name, starting)
           DockerRunner.destroyContainer(name, null, true, error => {
             if (error != null) {
-              return callback(error)
+              return finishRun(error)
+            }
+            if (starting.stopped) {
+              return finishRun(stoppedWhileStarting())
             }
             DockerRunner._runAndWaitForContainer(
               options,
               volumes,
               timeout,
-              callback
+              finishRun
             )
           })
         } else {
-          callback(error, output)
+          finishRun(error, output)
         }
       }
     )
@@ -175,9 +199,16 @@ const DockerRunner = {
   // Stops a compile, keeping the pages that are already typeset when the
   // container is one we are waiting for (see GracefulStop.js).
   kill(containerId, callback) {
-    if (runningContainers.has(containerId)) {
+    const entry = runningContainers.get(containerId)
+    if (entry) {
+      if (entry.starting) entry.starting.stopped = true
       DockerRunner._stop(containerId).then(() => callback(), callback)
       return
+    }
+    const starting = startingContainers.get(containerId)
+    if (starting) {
+      starting.stopped = true
+      return callback(null)
     }
     DockerRunner._kill(containerId, error =>
       error != null ? callback(error) : callback()
@@ -186,6 +217,16 @@ const DockerRunner = {
 
   killNow(containerId, callback) {
     const entry = runningContainers.get(containerId)
+    if (!entry) {
+      const starting = startingContainers.get(containerId)
+      if (starting) {
+        starting.stopped = true
+        starting.killNow = true
+        return callback(null)
+      }
+    } else if (entry.starting) {
+      entry.starting.stopped = true
+    }
     if (entry?.pausingOrResuming) {
       entry.pausingOrResuming.then(() =>
         DockerRunner.killNow(containerId, callback)
@@ -440,7 +481,19 @@ const DockerRunner = {
     logger.debug({ containerName: name }, 'starting container')
     const container = dockerode.getContainer(name)
 
+    const starting = startingContainers.get(name)
+    const stopIfRequested = () => {
+      if (!starting?.stopped) {
+        return false
+      }
+      callback(stoppedWhileStarting())
+      return true
+    }
+
     function createAndStartContainer() {
+      if (stopIfRequested()) {
+        return
+      }
       dockerode.createContainer(options, (error, container) => {
         if (error != null) {
           return callback(error)
@@ -450,12 +503,21 @@ const DockerRunner = {
     }
 
     function startExistingContainer() {
+      if (stopIfRequested()) {
+        return
+      }
       DockerRunner.attachToContainer(
         options.name,
         attachStreamHandler,
-        error => {
+        (error, stream) => {
           if (error != null) {
             return callback(error)
+          }
+          if (starting?.stopped) {
+            stream.destroy()
+            // it may be running already, see below
+            DockerRunner._kill(name, () => callback(stoppedWhileStarting()))
+            return
           }
           container.start(error => {
             if (error != null && error.statusCode !== 304) {
@@ -494,7 +556,7 @@ const DockerRunner = {
         )
         return attachStartCallback(error)
       } else {
-        attachStartCallback()
+        attachStartCallback(null, stream)
       }
 
       logger.debug({ containerId }, 'attached to container')
@@ -533,16 +595,20 @@ const DockerRunner = {
 
       container.modem.demuxStream(stream, stdout, stderr)
 
-      stream.on('error', err =>
+      const finishStream = _.once(() =>
+        attachStreamHandler(null, { stdout: stdout.data, stderr: stderr.data })
+      )
+
+      stream.on('error', err => {
         logger.error(
           { err, containerId },
           'error reading from container stream'
         )
-      )
+        finishStream()
+      })
 
-      stream.on('end', () =>
-        attachStreamHandler(null, { stdout: stdout.data, stderr: stderr.data })
-      )
+      stream.on('end', finishStream)
+      stream.on('close', finishStream)
     })
   },
 
@@ -565,6 +631,7 @@ const DockerRunner = {
       runningSince: Date.now(),
       // the pause or resume that Docker has not answered yet
       pausingOrResuming: null,
+      starting: null,
       timeoutId: null,
       pausedTimeoutId: null,
       exitCheckTimeoutId: null,
@@ -583,6 +650,18 @@ const DockerRunner = {
     }
     runningContainers.set(containerId, entry)
     entry.startTimer()
+    const starting = startingContainers.get(containerId)
+    if (starting) {
+      // a stop from now on also has to prevent the second try, see run
+      entry.starting = starting
+      startingContainers.delete(containerId)
+      if (starting.killNow) {
+        entry.interrupted = true
+        DockerRunner._kill(containerId, () => {})
+      } else if (starting.stopped) {
+        DockerRunner._stop(containerId)
+      }
+    }
 
     const finish = (...args) => {
       entry.finished = true
@@ -731,16 +810,25 @@ const DockerRunner = {
         let scriptReachedIt = true
         try {
           await entry.pausingOrResuming
+          if (entry.finished) {
+            return
+          }
           if (entry.paused) {
             // a paused container can neither run a command nor be killed
             await dockerCall(container, 'unpause')
             entry.paused = false
+            if (entry.finished) {
+              return
+            }
           }
           entry.stoppedCleanly = await DockerRunner._interruptCompile(container)
         } catch (err) {
           logger.warn({ err, containerId }, 'graceful stop failed')
           entry.stoppedCleanly = false
           scriptReachedIt = !isNotRunningError(err)
+        }
+        if (entry.finished) {
+          return
         }
         const killReachedIt = await dockerCall(
           DockerRunner,

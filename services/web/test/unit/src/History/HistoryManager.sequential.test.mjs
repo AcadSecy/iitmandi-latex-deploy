@@ -368,13 +368,12 @@ describe('HistoryManager', function () {
       expect(url.toString()).to.equal(
         `${ctx.v1HistoryUrl}/projects/${targetHistoryId}/blobs/${hash}?copyFrom=${sourceHistoryId}`
       )
-      expect(opts).to.deep.equal({
-        method: 'POST',
-        basicAuth: {
-          user: ctx.v1HistoryUser,
-          password: ctx.v1HistoryPassword,
-        },
+      expect(opts.method).to.equal('POST')
+      expect(opts.basicAuth).to.deep.equal({
+        user: ctx.v1HistoryUser,
+        password: ctx.v1HistoryPassword,
       })
+      expect(opts.signal).to.be.instanceOf(AbortSignal)
     })
 
     it('should pass the size limit as a query parameter', async function (ctx) {

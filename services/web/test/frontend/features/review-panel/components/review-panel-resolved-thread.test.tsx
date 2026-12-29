@@ -64,7 +64,16 @@ describe('<ReviewPanelResolvedThread />', function () {
     fetchMock.removeRoutes().clearHistory()
   })
 
-  async function renderThread(userId: UserId, permissions: Permissions) {
+  async function renderThread(
+    userId: UserId,
+    permissions: Permissions,
+    options: { metadata?: Change<CommentOperation>['metadata'] } = {
+      metadata: {
+        user_id: authorId,
+        ts: new Date('2025-01-01T00:00:00.000Z'),
+      },
+    }
+  ) {
     const currentDocument = {
       doc_id: 'doc-1',
       isHistoryOT: () => false,
@@ -79,10 +88,7 @@ describe('<ReviewPanelResolvedThread />', function () {
     const comment: Change<CommentOperation> = {
       id: threadId,
       op: { p: 0, c: 'hello', t: threadId },
-      metadata: {
-        user_id: authorId,
-        ts: new Date('2025-01-01T00:00:00.000Z'),
-      },
+      ...(options.metadata !== undefined ? { metadata: options.metadata } : {}),
     }
 
     render(
@@ -137,6 +143,66 @@ describe('<ReviewPanelResolvedThread />', function () {
       labelVersion: true,
     })
     expect(screen.getByRole('button', { name: 'Re-open' })).to.exist
+  })
+
+  it('shows Re-open and Delete to a reviewer on their own resolved thread without comment metadata', async function () {
+    await renderThread(
+      authorId,
+      {
+        ...basePermissions,
+        resolveOwnComments: true,
+        trackedWrite: true,
+        labelVersion: true,
+      },
+      {}
+    )
+    expect(screen.getByRole('button', { name: 'Re-open' })).to.exist
+    expect(screen.getByRole('button', { name: 'Delete' })).to.exist
+  })
+
+  it('shows Re-open and Delete to a reviewer on their own resolved thread when comment metadata has null user_id', async function () {
+    await renderThread(
+      authorId,
+      {
+        ...basePermissions,
+        resolveOwnComments: true,
+        trackedWrite: true,
+        labelVersion: true,
+      },
+      {
+        metadata: {
+          user_id: null as unknown as UserId,
+          ts: new Date('2025-01-01T00:00:00.000Z'),
+        },
+      }
+    )
+    expect(screen.getByRole('button', { name: 'Re-open' })).to.exist
+    expect(screen.getByRole('button', { name: 'Delete' })).to.exist
+  })
+
+  it('goes by the first message, as the server does, when its author has no account any more', async function () {
+    fetchMock.removeRoutes()
+    fetchMock.get('glob:*/threads', {
+      [threadId]: {
+        messages: [
+          {
+            id: 'msg-1',
+            content: 'Please check this line',
+            timestamp: new Date('2025-01-01T00:00:00.000Z').toISOString(),
+            user_id: otherId,
+          },
+        ],
+        resolved: true,
+        resolved_at: new Date('2025-01-02T00:00:00.000Z').toISOString(),
+        resolved_by_user_id: otherId,
+      },
+    })
+    await renderThread(authorId, {
+      ...basePermissions,
+      resolveOwnComments: true,
+    })
+    expect(screen.queryByRole('button', { name: /re-open/i })).to.be.null
+    expect(screen.queryByRole('button', { name: /delete/i })).to.be.null
   })
 
   it('shows Re-open to an editor on any resolved thread', async function () {

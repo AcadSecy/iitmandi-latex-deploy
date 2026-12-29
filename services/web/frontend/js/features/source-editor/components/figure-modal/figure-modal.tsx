@@ -19,7 +19,10 @@ import type {
 } from '@modules/slash-insert/frontend/completions/transactions'
 import { getUserFacingMessage } from '@/infrastructure/fetch-json'
 import { focusAfterDialog } from '../../utils/focus-after-dialog'
-import { withNeededPackages } from '../../utils/needed-packages'
+import {
+  neededPackageChanges,
+  withNeededPackages,
+} from '../../utils/needed-packages'
 import { useCodeMirrorViewContext } from '../codemirror-context'
 import { ChangeSpec } from '@codemirror/state'
 import { snippet } from '@codemirror/autocomplete'
@@ -375,10 +378,19 @@ const FigureModalContent = () => {
         updateGraphicsArgs(figure, changes, insertPath)
       }
 
-      view.dispatch({
-        changes: view.state.changes(changes),
-        effects: editFigureDataEffect.of(null),
-      })
+      const packages = needsCommandChange
+        ? neededPackageChanges(
+            view.state.doc.toString(),
+            `\\${isSvg ? 'includesvg' : 'includegraphics'}`
+          )
+        : []
+      view.dispatch(
+        {
+          changes: view.state.changes(changes),
+          effects: editFigureDataEffect.of(null),
+        },
+        { changes: packages }
+      )
     } else {
       // Inserting new figure
       insertNewFigure(insertPath, isSvg)

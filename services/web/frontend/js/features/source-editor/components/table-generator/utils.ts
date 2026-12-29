@@ -177,11 +177,15 @@ export function isWrappedInSingleBraceGroup(text: string): boolean {
 
 export function displayTableCellContent(
   content: string,
-  column: ColumnDefinition
+  column: ColumnDefinition,
+  protectRowStart = false
 ): string {
   const trimmed = content.trim()
   if (column.isSiunitxColumn && isWrappedInSingleBraceGroup(trimmed)) {
     return trimmed.slice(1, -1)
+  }
+  if (protectRowStart && /^\{\}[[*]/.test(trimmed)) {
+    return trimmed.slice(2)
   }
   return trimmed
 }
@@ -189,7 +193,8 @@ export function displayTableCellContent(
 export function formatTableCellContentForWrite(
   newContent: string,
   previousRawContent: string,
-  column: ColumnDefinition
+  column: ColumnDefinition,
+  protectRowStart = false
 ): string {
   if (
     column.isSiunitxColumn &&
@@ -198,6 +203,9 @@ export function formatTableCellContentForWrite(
     !isWrappedInSingleBraceGroup(newContent.trim())
   ) {
     return `{${newContent}}`
+  }
+  if (protectRowStart && /^[[*]/.test(newContent.trimStart())) {
+    return `{}${newContent}`
   }
   return newContent
 }

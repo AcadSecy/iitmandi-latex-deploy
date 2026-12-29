@@ -81,6 +81,77 @@ describe('Citation details', function () {
         )
       ).to.equal(null)
     })
+
+    it('skips line comments, @comment blocks, and @entry text inside fields', function () {
+      const content = [
+        '% @article{k, title={Line Comment}}',
+        '@comment{',
+        '@article{k, title={Comment Block}}',
+        '}',
+        '@article{other, abstract={Example @article{k, title={In Field}}}}',
+        '@article{k, author={Real, A.}, title={Real Paper}, year={2022}}',
+        '',
+      ].join('\n')
+      const location = findBibEntry(
+        mockSnapshot([{ id: 'refs', path: 'refs.bib', content }]),
+        'k'
+      )
+      expect(location).to.include({ path: 'refs.bib', line: 6, column: 9 })
+      expect(citationDetailsFromSource(location!.source)).to.deep.equal({
+        authors: 'A. Real',
+        title: 'Real Paper',
+        year: '2022',
+      })
+    })
+
+    it('finds an entry with an inline header comment and keeps lines starting with @ inside fields', function () {
+      const content = [
+        '@article{k % header note',
+        ',',
+        '  author = {Real, A.},',
+        '  abstract = {Line 1',
+        '@notanentry{x}',
+        'Line 3},',
+        '  title = {Kept Title},',
+        '  year = {2022}',
+        '}',
+        '',
+      ].join('\n')
+      const location = findBibEntry(
+        mockSnapshot([{ id: 'refs', path: 'refs.bib', content }]),
+        'k'
+      )
+      expect(location).to.include({ path: 'refs.bib', line: 1, column: 9 })
+      expect(citationDetailsFromSource(location!.source)).to.deep.equal({
+        authors: 'A. Real',
+        title: 'Kept Title',
+        year: '2022',
+      })
+    })
+
+    it('finds what the parser does not read', function () {
+      const content =
+        '@article{a, title="Open quote, year=2020}\n\n' +
+        "@book{o'brien, title={First}}\n@book{c, title={Second}}\n"
+      const files = mockSnapshot([{ id: 'refs', path: 'refs.bib', content }])
+      expect(findBibEntry(files, "o'brien")).to.include({
+        path: 'refs.bib',
+        line: 3,
+        column: 6,
+        source: "@book{o'brien, title={First}}",
+      })
+      expect(findBibEntry(files, 'c')).to.include({ line: 4, column: 6 })
+    })
+
+    it('counts lone CR line endings when locating an entry', function () {
+      const content =
+        '@article{a, title={First}}\r@article{b, title={Second}, year={2020}}\r'
+      const location = findBibEntry(
+        mockSnapshot([{ id: 'refs', path: 'refs.bib', content }]),
+        'b'
+      )
+      expect(location).to.include({ path: 'refs.bib', line: 2, column: 9 })
+    })
   })
 
   describe('details', function () {

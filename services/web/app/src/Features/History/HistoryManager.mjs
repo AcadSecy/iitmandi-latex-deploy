@@ -52,6 +52,7 @@ async function initializeProject(projectId) {
   const body = await fetchJson(`${settings.apis.project_history.url}/project`, {
     method: 'POST',
     json: { historyId: projectId },
+    signal: AbortSignal.timeout(5 * 60_000),
   })
   const historyId = body && body.project && body.project.id
   if (!historyId) {
@@ -88,7 +89,7 @@ async function deleteProjectHistory(projectId) {
   try {
     await fetchNothing(
       `${settings.apis.project_history.url}/project/${projectId}`,
-      { method: 'DELETE' }
+      { method: 'DELETE', signal: AbortSignal.timeout(5 * 60_000) }
     )
   } catch (err) {
     throw OError.tag(err, 'failed to delete project history', {
@@ -184,6 +185,7 @@ async function copyBlob(sourceHistoryId, targetHistoryId, hash, sizeLimit) {
     await fetchNothing(url, {
       method: 'POST',
       basicAuth: HISTORY_V1_BASIC_AUTH,
+      signal: AbortSignal.timeout(5 * 60_000),
     })
   } catch (err) {
     if (err instanceof RequestFailedError && err.response.status === 413) {
@@ -256,6 +258,7 @@ async function getCurrentContent(projectId) {
       {
         method: 'GET',
         basicAuth: HISTORY_V1_BASIC_AUTH,
+        signal: AbortSignal.timeout(5 * 60_000),
       }
     )
   } catch (err) {
@@ -280,6 +283,7 @@ async function getContentAtVersion(projectId, version) {
       {
         method: 'GET',
         basicAuth: HISTORY_V1_BASIC_AUTH,
+        signal: AbortSignal.timeout(5 * 60_000),
       }
     )
   } catch (err) {
@@ -318,6 +322,7 @@ async function getLatestHistoryWithHistoryId(historyId) {
     `${HISTORY_V1_URL}/projects/${historyId}/latest/history`,
     {
       basicAuth: HISTORY_V1_BASIC_AUTH,
+      signal: AbortSignal.timeout(5 * 60_000),
     }
   )
 }
@@ -340,13 +345,15 @@ async function getLatestZipWithHistoryId(historyId) {
 
 async function getDebugInfo(projectId) {
   return await fetchJson(
-    `${settings.apis.project_history.url}/project/${projectId}/debug-info`
+    `${settings.apis.project_history.url}/project/${projectId}/debug-info`,
+    { signal: AbortSignal.timeout(30_000) }
   )
 }
 
 async function getHistoryFailures() {
   return await fetchJson(
-    `${settings.apis.project_history.url}/status/failures-full`
+    `${settings.apis.project_history.url}/status/failures-full`,
+    { signal: AbortSignal.timeout(60_000) }
   )
 }
 
@@ -377,6 +384,7 @@ async function getChangesWithHistoryId(historyId, opts = {}) {
 
   return await fetchJson(url, {
     basicAuth: HISTORY_V1_BASIC_AUTH,
+    signal: AbortSignal.timeout(5 * 60_000),
   })
 }
 
@@ -396,6 +404,7 @@ async function getBlobStats(historyId, blobHashes) {
     method: 'POST',
     basicAuth: HISTORY_V1_BASIC_AUTH,
     json: { blobHashes: blobHashes.map(id => id.toString()) },
+    signal: AbortSignal.timeout(30_000),
   })
 }
 
@@ -404,6 +413,7 @@ async function getProjectBlobStats(historyIds) {
     method: 'POST',
     basicAuth: HISTORY_V1_BASIC_AUTH,
     json: { projectIds: historyIds.map(id => id.toString()) },
+    signal: AbortSignal.timeout(5 * 60_000),
   })
 }
 

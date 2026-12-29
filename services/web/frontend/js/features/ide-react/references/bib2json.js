@@ -75,6 +75,7 @@ BibtexParser.prototype.STATES_ = {
   KV_KEY: 3,
   EQUALS: 4,
   KV_VALUE: 5,
+  COMMENT_OPEN: 6,
 }
 BibtexParser.prototype.reset_ = function (arg0) {
   /** @private */ this.DATA_ = {}
@@ -261,7 +262,7 @@ BibtexParser.prototype.processEntry_ = function () {
     for (const f in data.Fields) {
       this.MACROS_[f] = data.Fields[f]
     }
-  } else {
+  } else if (data.EntryKey) {
     // Parsed a new Bibtex entry
     this.CALLBACK_(data)
   }
@@ -285,7 +286,7 @@ BibtexParser.prototype.processCharacter_ = function (c) {
 
   // Convenience states for skipping whitespace when needed
   if (this.SKIPTILLEOL_) {
-    if (c == '\n') this.SKIPTILLEOL_ = false
+    if (c == '\n' || c == '\r') this.SKIPTILLEOL_ = false
     return
   }
   if (this.SKIPCOMMENT_ && c == '%') {
@@ -325,12 +326,18 @@ BibtexParser.prototype.processCharacter_ = function (c) {
       case this.STATES_.OBJECT_TYPE:
         if (/[A-Za-z]/.test(c)) {
           this.DATA_.ObjectType += c.toLowerCase()
-          this.SKIPWS_ = true
-          this.SKIPCOMMENT_ = true
+          // Stop skipping whitespace right after "@comment" so a bare comment
+          // line does not glue following words onto the type name.
+          var isBareComment = this.DATA_.ObjectType === 'comment'
+          this.SKIPWS_ = !isBareComment
+          this.SKIPCOMMENT_ = !isBareComment
         } else {
           // Break from state and validate object type
           const ot = this.DATA_.ObjectType
           if (ot == 'comment') {
+            this.STATE_ = this.STATES_.COMMENT_OPEN
+            AnotherIteration = true
+          } else if (ot == 'preamble') {
             this.STATE_ = this.STATES_.ENTRY_OR_JUNK
           } else {
             if (ot == 'string') {
@@ -345,25 +352,21 @@ BibtexParser.prototype.processCharacter_ = function (c) {
                 Key: '',
               }
             } else {
-              if (ot == 'preamble') {
-                this.STATE_ = this.STATES_.ENTRY_OR_JUNK
+              if (ot in this.ENTRY_TYPES_ || this.FORCE_PARSING) {
+                // SUCCESS:     Parsed a valid object type.
+                // NEXT_STATE:  ENTRY_KEY
+                this.DATA_.ObjectType = 'entry'
+                this.DATA_.EntryType = ot
+                this.DATA_.EntryKey = ''
+                this.STATE_ = this.STATES_.ENTRY_KEY
+                AnotherIteration = true
               } else {
-                if (ot in this.ENTRY_TYPES_ || this.FORCE_PARSING) {
-                  // SUCCESS:     Parsed a valid object type.
-                  // NEXT_STATE:  ENTRY_KEY
-                  this.DATA_.ObjectType = 'entry'
-                  this.DATA_.EntryType = ot
-                  this.DATA_.EntryKey = ''
-                  this.STATE_ = this.STATES_.ENTRY_KEY
-                  AnotherIteration = true
-                } else {
-                  // ERROR:       Unrecognized object type.
-                  // NEXT_STATE:  ENTRY_OR_JUNK
-                  this.error_(
-                    'Unrecognized object type: "' + this.DATA_.ObjectType + '"'
-                  )
-                  this.STATE_ = this.STATES_.ENTRY_OR_JUNK
-                }
+                // ERROR:       Unrecognized object type.
+                // NEXT_STATE:  ENTRY_OR_JUNK
+                this.error_(
+                  'Unrecognized object type: "' + this.DATA_.ObjectType + '"'
+                )
+                this.STATE_ = this.STATES_.ENTRY_OR_JUNK
               }
             }
           }
@@ -385,7 +388,12 @@ BibtexParser.prototype.processCharacter_ = function (c) {
           (c == '}' && this.BRACETYPE_ == '{') ||
           (c == ')' && this.BRACETYPE_ == '(')
         ) {
-          if (this.DATA_.EntryKey.length < 1) {
+          if (
+            this.DATA_.EntryKey.length < 1 &&
+            c !== ',' &&
+            !(c == '}' && this.BRACETYPE_ == '{') &&
+            !(c == ')' && this.BRACETYPE_ == '(')
+          ) {
             // Skip comments and whitespace before entry key
             this.SKIPWS_ = true
             this.SKIPCOMMENT_ = true
@@ -440,6 +448,7 @@ BibtexParser.prototype.processCharacter_ = function (c) {
             Joined: this.PARSETMP_.Previous.Value,
             Value: [],
             Tail: [],
+            Escaped: false,
           }
           this.SKIPKVPAIR_ = this.PARSETMP_.Joined === null
           this.VALBRACES_ = { '"': [], '{': [] }
@@ -514,6 +523,7 @@ BibtexParser.prototype.processCharacter_ = function (c) {
           // growing at MAX_FIELD_VALUE_LENGTH (see the push site further
           // down for why storage and escape state can't share one array).
           this.PARSETMP_.Tail = []
+          this.PARSETMP_.Escaped = false
           this.VALBRACES_ = { '"': [], '{': [] }
         }
         break
@@ -544,6 +554,7 @@ BibtexParser.prototype.processCharacter_ = function (c) {
           }
           this.PARSETMP_.Value = []
           this.PARSETMP_.Tail = []
+          this.PARSETMP_.Escaped = false
           this.SKIPWS_ = true
           this.SKIPCOMMENT_ = true
           break
@@ -583,7 +594,7 @@ BibtexParser.prototype.processCharacter_ = function (c) {
             if (
               delim['"'].length == 1 &&
               delim['{'].length == 0 &&
-              (tail.length == 0 || tail[tail.length - 1] != '\\')
+              !this.PARSETMP_.Escaped
             ) {
               // closing delimiter
               doneParsingValue = true
@@ -695,11 +706,23 @@ BibtexParser.prototype.processCharacter_ = function (c) {
           if (this.PARSETMP_.Tail.length > 2) {
             this.PARSETMP_.Tail.shift()
           }
+          this.PARSETMP_.Escaped = c == '\\' && !this.PARSETMP_.Escaped
           // Cap storage so a single huge field (e.g. thousands of authors)
           // can't drive unbounded memory use while parsing.
           if (this.PARSETMP_.Value.length < MAX_FIELD_VALUE_LENGTH) {
             this.PARSETMP_.Value.push(c)
           }
+        }
+        break
+
+      // After "@comment". The rest of a line is skipped, but not a block: one
+      // open brace in it would hide every entry that follows.
+      case this.STATES_.COMMENT_OPEN:
+        if (c != ' ' && c != '\t') {
+          this.SKIPTILLEOL_ = !'{(\r\n'.includes(c)
+          this.STATE_ = this.STATES_.ENTRY_OR_JUNK
+          this.SKIPWS_ = true
+          this.SKIPCOMMENT_ = true
         }
         break
     } // end switch (this.STATE_)

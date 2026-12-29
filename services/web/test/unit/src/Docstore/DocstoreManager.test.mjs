@@ -631,4 +631,41 @@ describe('DocstoreManager', function () {
       })
     })
   })
+
+  describe('project operation timeouts', function () {
+    for (const method of [
+      'archiveProject',
+      'unarchiveProject',
+      'destroyProject',
+    ]) {
+      it(`gives up on ${method} when docstore accepts the request but never answers`, async function () {
+        const deadline = new AbortController()
+        const timeout = vi
+          .spyOn(AbortSignal, 'timeout')
+          .mockReturnValue(deadline.signal)
+        FetchUtils.fetchNothing.mockImplementation((_url, { signal } = {}) => {
+          return new Promise((_resolve, reject) => {
+            signal?.addEventListener('abort', () => reject(signal.reason))
+          })
+        })
+        try {
+          const result = DocstoreManager.promises[method](projectId).catch(
+            err => err
+          )
+          await vi.waitFor(() => {
+            expect(FetchUtils.fetchNothing).toHaveBeenCalledTimes(1)
+          })
+          deadline.abort(new Error('request timed out'))
+          const stopped = await Promise.race([
+            result,
+            new Promise(resolve => setImmediate(resolve, 'still waiting')),
+          ])
+          expect(stopped).to.equal(deadline.signal.reason)
+          expect(timeout).toHaveBeenCalledExactlyOnceWith(5 * 60_000)
+        } finally {
+          timeout.mockRestore()
+        }
+      })
+    }
+  })
 })

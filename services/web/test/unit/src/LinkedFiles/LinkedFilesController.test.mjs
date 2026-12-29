@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import sinon from 'sinon'
 import { setReqValidationModeForTests } from '@overleaf/validation-tools'
-import LinkedFilesErrors from '../../../../app/src/Features/LinkedFiles/LinkedFilesErrors.mjs'
 const modulePath =
   '../../../../app/src/Features/LinkedFiles/LinkedFilesController.mjs'
 
@@ -137,6 +136,11 @@ describe('LinkedFilesController', function () {
     }))
 
     ctx.LinkedFilesController = (await import(modulePath)).default
+    ctx.LinkedFilesErrors = (
+      await import(
+        '../../../../app/src/Features/LinkedFiles/LinkedFilesErrors.mjs'
+      )
+    ).default
     ctx.LinkedFilesController._getAgent = sinon.stub().resolves(ctx.Agent)
   })
 
@@ -406,18 +410,23 @@ describe('LinkedFilesController', function () {
           )
         })
       })
+    })
 
     it('returns error 400 if user is not original importer', async function (ctx) {
       ctx.Agent.promises.refreshLinkedFile = sinon
         .stub()
         .rejects(
-          new LinkedFilesErrors.NotOriginalImporterError(
+          new ctx.LinkedFilesErrors.NotOriginalImporterError(
             'Only the user who created the Zotero-linked file can refresh this file'
           )
         )
 
-      await new Promise(resolve => {
-        ctx.next = sinon.stub().callsFake(() => resolve('unexpected error'))
+      await new Promise((resolve, reject) => {
+        ctx.next = sinon
+          .stub()
+          .callsFake(err =>
+            reject(err || new Error('next called unexpectedly'))
+          )
         ctx.res = {
           status: sinon.stub().callsFake(code => {
             expect(code).to.equal(400)
@@ -425,18 +434,16 @@ describe('LinkedFilesController', function () {
           }),
           contentType: sinon.stub(),
           setHeader: sinon.stub(),
-          send: sinon.stub(msg => {
-            expect(msg).to.equal('You are not the user who originally imported this file')
+          send: sinon.stub().callsFake(msg => {
+            expect(msg).to.equal(
+              'You are not the user who originally imported this file'
+            )
             resolve()
           }),
         }
 
         ctx.LinkedFilesController.refreshLinkedFile(ctx.req, ctx.res, ctx.next)
       })
-    })
-      })
-
-      expect(ctx.Agent.promises.refreshLinkedFile).to.not.have.been.called
     })
   })
   describe('handleError', function () {

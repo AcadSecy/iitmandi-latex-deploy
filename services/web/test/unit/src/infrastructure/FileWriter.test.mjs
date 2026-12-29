@@ -63,3 +63,52 @@ describe('FileWriter.writeContentToDisk', function () {
     expect(fs.readFileSync(fsPath, 'utf8')).toBe('line 1\nline 2')
   })
 })
+
+describe('FileWriter.writeUrlToDisk', function () {
+  afterEach(function () {
+    vi.restoreAllMocks()
+    vi.resetModules()
+  })
+
+  it('gives up when the server accepts the request but never answers', async function () {
+    const fetchStream = vi.fn(
+      (_url, { signal } = {}) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason))
+        })
+    )
+    vi.doMock('@overleaf/settings', () => ({
+      default: { path: { dumpFolder: '/tmp' } },
+    }))
+    vi.doMock('@overleaf/logger', () => ({
+      default: { debug: vi.fn(), warn: vi.fn() },
+    }))
+    vi.doMock('@overleaf/fetch-utils', async importOriginal => ({
+      ...(await importOriginal()),
+      fetchStream,
+    }))
+    const { default: FileWriter } = await import(modulePath)
+    const deadline = new AbortController()
+    const timeout = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockReturnValue(deadline.signal)
+    try {
+      const result = FileWriter.promises
+        .writeUrlToDisk('proj1', 'http://history.example/file')
+        .catch(err => err)
+      await vi.waitFor(() => {
+        expect(fetchStream).toHaveBeenCalledTimes(1)
+      })
+      deadline.abort(new Error('request timed out'))
+      const stopped = await Promise.race([
+        result,
+        new Promise(resolve => setImmediate(resolve, 'still waiting')),
+      ])
+      expect(stopped).toBeInstanceOf(Error)
+      expect(stopped.message).toBe('bad response from url')
+      expect(timeout).toHaveBeenCalledExactlyOnceWith(10 * 60_000)
+    } finally {
+      timeout.mockRestore()
+    }
+  })
+})

@@ -164,6 +164,36 @@ describe('DocumentUpdaterManager', function () {
         expect(ctx.fetchJson.callCount).to.be.within(tries, 42)
       })
 
+      it('gives up when the document updater accepts a retry but never answers', async function (ctx) {
+        const deadline = new AbortController()
+        const timeout = vi
+          .spyOn(AbortSignal, 'timeout')
+          .mockReturnValue(deadline.signal)
+        ctx.fetchJson.callsFake((_url, { signal } = {}) => {
+          return new Promise((resolve, reject) => {
+            signal?.addEventListener('abort', () => reject(signal.reason))
+          })
+        })
+        ctx.fetchJson.onFirstCall().rejects(nobodyThere('ECONNRESET'))
+        try {
+          const result = ctx.DocumentUpdaterManager.promises
+            .getDocument(ctx.project_id, ctx.doc_id, 2)
+            .catch(err => err)
+          await vi.advanceTimersByTimeAsync(250)
+          deadline.abort(new Error('request timed out'))
+          const stopped = await Promise.race([
+            result,
+            new Promise(resolve => setImmediate(resolve, 'still waiting')),
+          ])
+          expect(stopped).to.equal(deadline.signal.reason)
+          // each try has the whole time, also one that began late
+          expect(timeout.mock.calls).to.deep.equal([[30_000], [30_000]])
+          sinon.assert.calledTwice(ctx.fetchJson)
+        } finally {
+          timeout.mockRestore()
+        }
+      })
+
       it('should not ask twice when it answers with an error', async function (ctx) {
         ctx.fetchJson.rejects(
           new ctx.RequestFailedError('error', 'url', {}, { status: 500 }, null)
@@ -246,9 +276,38 @@ describe('DocumentUpdaterManager', function () {
       it('should delete the project from the document updater', function (ctx) {
         const url = `${ctx.settings.apis.documentupdater.url}/project/${ctx.project_id}?background=true`
         ctx.fetchNothing
-          .calledWith(url, { method: 'DELETE' })
+          .calledWith(url, {
+            method: 'DELETE',
+            signal: sinon.match.instanceOf(AbortSignal),
+          })
           .should.equal(true)
       })
+    })
+
+    it('gives up when the document updater accepts a background flush but never answers', async function (ctx) {
+      const deadline = new AbortController()
+      const timeout = vi
+        .spyOn(AbortSignal, 'timeout')
+        .mockReturnValue(deadline.signal)
+      ctx.fetchNothing.callsFake((_url, { signal } = {}) => {
+        return new Promise((resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason))
+        })
+      })
+      try {
+        const result = ctx.DocumentUpdaterManager.promises
+          .flushProjectToMongoAndDelete(ctx.project_id)
+          .catch(err => err)
+        deadline.abort(new Error('request timed out'))
+        const stopped = await Promise.race([
+          result,
+          new Promise(resolve => setImmediate(resolve, 'still waiting')),
+        ])
+        expect(stopped).to.equal(deadline.signal.reason)
+        expect(timeout).toHaveBeenCalledExactlyOnceWith(30_000)
+      } finally {
+        timeout.mockRestore()
+      }
     })
 
     describe('when the document updater API returns an error', function () {

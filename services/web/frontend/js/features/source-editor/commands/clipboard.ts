@@ -38,7 +38,7 @@ const pastePlainText = (view: EditorView, text: string): void => {
     }
   })
 
-  view.dispatch(changes)
+  view.dispatch({ ...changes, userEvent: 'input.paste' })
 }
 
 export const cutSelection = async (view: EditorView): Promise<boolean> => {
@@ -68,6 +68,7 @@ export const cutSelection = async (view: EditorView): Promise<boolean> => {
   view.dispatch({
     changes,
     selection: { anchor: changes[0]?.from ?? view.state.selection.main.from },
+    userEvent: 'delete.cut',
   })
   return true
 }

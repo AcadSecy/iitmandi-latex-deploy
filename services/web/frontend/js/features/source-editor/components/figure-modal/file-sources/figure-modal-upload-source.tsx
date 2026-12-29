@@ -102,9 +102,7 @@ export const FigureModalUploadFileSource: FC = () => {
           const uploadFolder = folder ?? rootFile
           return uploadFolder.path === '' && uploadFolder.name === 'rootFolder'
             ? `${name}`
-            : `${uploadFolder.path ? uploadFolder.path + '/' : ''}${
-                uploadFolder.name
-              }/${name}`
+            : `${uploadFolder.path}${uploadFolder.name}/${name}`
         },
       })
     },

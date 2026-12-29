@@ -5,7 +5,7 @@ import ProjectsList from './projects-list'
 import SelectOwnerForm from '../select-owner-form'
 import { useUserListContext } from '../../../user-list/context/user-list-context'
 import { useProjectListContext } from '../../context/project-list-context'
-import { User } from '../../../../../types/user/api'
+import { UserRef } from '../../../../../types/project/api'
 import OLRow from '@/shared/components/ol/ol-row'
 import OLCol from '@/shared/components/ol/ol-col'
 import OLForm from '@/shared/components/ol/ol-form'
@@ -32,11 +32,17 @@ function TransferProjectModal({
   const { loadedUsers } = useUserListContext()
   const { projectsOwnerId } = useProjectListContext()
 
+  const excludedOwnerId =
+    projectsOwnerId ??
+    (projects.length > 0 && projects.every(p => p.owner === projects[0].owner)
+      ? projects[0].owner
+      : null)
+
   const potentialOwners = useMemo(() => {
     if (!loadedUsers) return null;
     const result: UserRef[] = []
     for (const user of loadedUsers) {
-      if (!user.deleted && user.id !== projectsOwnerId) {
+      if (!user.deleted && user.id !== excludedOwnerId) {
         result.push({
           id: user.id,
           firstName: user.firstName,
@@ -46,7 +52,7 @@ function TransferProjectModal({
       }
     }
     return result
-  }, [loadedUsers, projectsOwnerId])
+  }, [loadedUsers, excludedOwnerId])
 
   const [newOwner, setNewOwner] = useState<UserRef | null>(null)
   const [sendEmails, setSendEmails] = useState(false)
@@ -90,6 +96,7 @@ function TransferProjectModal({
       handleCloseModal={handleCloseModal}
       projects={projects}
       options={options}
+      actionIsDisabled={!newOwner}
     >
       <p>{t('ownership_of_projects_will_be_transferred')}</p>
       <ProjectsList projects={projects} projectsToDisplay={projectsToDisplay} />

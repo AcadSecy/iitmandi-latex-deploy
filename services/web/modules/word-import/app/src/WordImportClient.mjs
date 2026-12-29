@@ -59,6 +59,7 @@ export async function convertWordFile(path, fileName, archivePath) {
     ;({ stream, response } = await fetchStreamWithResponse(url, {
       method: 'POST',
       body: form,
+      signal: AbortSignal.timeout(12 * 60_000),
     }))
   } catch (err) {
     const refusal = readRefusal(err)

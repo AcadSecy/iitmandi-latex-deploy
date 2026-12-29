@@ -43,6 +43,11 @@ describe('UserAuditLogHandler', function () {
       UserAuditLogEntry,
     }))
 
+    ctx.Features = { hasFeature: sinon.stub().returns(false) }
+    vi.doMock('../../../../app/src/infrastructure/Features', () => ({
+      default: ctx.Features,
+    }))
+
     ctx.UserAuditLogHandler = (await import(MODULE_PATH)).default
   })
 
@@ -107,6 +112,7 @@ describe('UserAuditLogHandler', function () {
       })
 
       it('includes managedSubscriptionId for managed group user events ', async function (ctx) {
+        ctx.Features.hasFeature.withArgs('saas').returns(true)
         await ctx.UserAuditLogHandler.promises.addEntry(
           ctx.userId,
           'reset-password',
@@ -117,7 +123,20 @@ describe('UserAuditLogHandler', function () {
         expect(ctx.getUniqueManagedSubscriptionMemberOfMock).to.have.been.called
       })
 
+      it('does not look up managedSubscriptionId outside saas', async function (ctx) {
+        await ctx.UserAuditLogHandler.promises.addEntry(
+          ctx.userId,
+          'reset-password',
+          undefined,
+          ctx.action.ip
+        )
+        ctx.UserAuditLogEntryMock.verify()
+        expect(ctx.getUniqueManagedSubscriptionMemberOfMock).not.to.have.been
+          .called
+      })
+
       it('does not includes managedSubscriptionId for events not in the managed group event list', async function (ctx) {
+        ctx.Features.hasFeature.withArgs('saas').returns(true)
         await ctx.UserAuditLogHandler.promises.addEntry(
           ctx.userId,
           'foo',

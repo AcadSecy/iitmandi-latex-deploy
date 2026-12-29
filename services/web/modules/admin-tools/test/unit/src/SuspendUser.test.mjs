@@ -164,15 +164,45 @@ describe('suspending an account from the admin page', function () {
     sinon.assert.notCalled(ctx.user.save)
   })
 
-  it('lifts a suspension without touching sessions or projects', async function (ctx) {
+  it('records lifting a suspension through UserUpdater without touching sessions or projects', async function (ctx) {
     ctx.user.suspended = true
+    ctx.UserUpdater.promises.unsuspendUser = sinon.stub().resolves()
     expect(await ctx.update(USER_ID, { suspended: false })).to.deep.equal({
       suspended: false,
     })
-    expect(ctx.user.suspended).to.equal(false)
-    sinon.assert.calledOnce(ctx.user.save)
+    sinon.assert.calledOnceWithExactly(
+      ctx.UserUpdater.promises.unsuspendUser,
+      USER_ID,
+      { initiatorId: ADMIN_ID, ip: '10.0.0.1' }
+    )
+    sinon.assert.notCalled(ctx.user.save)
     sinon.assert.notCalled(ctx.UserUpdater.promises.suspendUser)
     sinon.assert.notCalled(ctx.EditorRealTimeController.emitToRoom)
+  })
+
+  it('handles lifting a suspension that another admin already lifted', async function (ctx) {
+    ctx.user.suspended = true
+    ctx.UserUpdater.promises.unsuspendUser = sinon
+      .stub()
+      .rejects(
+        new ctx.Errors.NotFoundError('user id not found or not suspended')
+      )
+    expect(await ctx.update(USER_ID, { suspended: false })).to.deep.equal({
+      suspended: false,
+    })
+    sinon.assert.calledOnce(ctx.UserUpdater.promises.unsuspendUser)
+    sinon.assert.notCalled(ctx.user.save)
+  })
+
+  it('reports lifting a suspension that failed', async function (ctx) {
+    ctx.user.suspended = true
+    ctx.UserUpdater.promises.unsuspendUser = sinon
+      .stub()
+      .rejects(new Error('db is down'))
+    await expect(ctx.update(USER_ID, { suspended: false })).to.be.rejectedWith(
+      'db is down'
+    )
+    expect(ctx.res.body).to.equal(undefined)
   })
 
   it('leaves other updates as they were', async function (ctx) {

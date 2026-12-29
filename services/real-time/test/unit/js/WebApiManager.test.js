@@ -1,4 +1,4 @@
-import { vi, describe, beforeEach, it } from 'vitest'
+import { vi, describe, beforeEach, expect, it } from 'vitest'
 import sinon from 'sinon'
 import { RequestFailedError } from '@overleaf/fetch-utils'
 
@@ -34,6 +34,32 @@ describe('WebApiManager', function () {
   })
 
   describe('joinProject', function () {
+    it('gives up when web accepts the join request but never answers', async function (ctx) {
+      const deadline = new AbortController()
+      const timeout = vi
+        .spyOn(AbortSignal, 'timeout')
+        .mockReturnValue(deadline.signal)
+      ctx.fetchUtils.fetchJson.callsFake((_url, { signal }) => {
+        return new Promise((resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason))
+        })
+      })
+      try {
+        const result = ctx.WebApiManager.promises
+          .joinProject(ctx.project_id, ctx.user)
+          .catch(err => err)
+        deadline.abort(new Error('request timed out'))
+        const stopped = await Promise.race([
+          result,
+          new Promise(resolve => setImmediate(resolve, 'still waiting')),
+        ])
+        expect(stopped).to.equal(deadline.signal.reason)
+        expect(timeout).toHaveBeenCalledExactlyOnceWith(30_000)
+      } finally {
+        timeout.mockRestore()
+      }
+    })
+
     describe('successfully', function () {
       beforeEach(function (ctx) {
         ctx.response = {
@@ -52,6 +78,7 @@ describe('WebApiManager', function () {
           new URL(`/project/${ctx.project_id}/join`, ctx.settings.apis.web.url),
           {
             method: 'POST',
+            signal: sinon.match.instanceOf(AbortSignal),
             basicAuth: {
               user: ctx.settings.apis.web.user,
               password: ctx.settings.apis.web.pass,
@@ -99,6 +126,7 @@ describe('WebApiManager', function () {
           new URL(`/project/${ctx.project_id}/join`, ctx.settings.apis.web.url),
           {
             method: 'POST',
+            signal: sinon.match.instanceOf(AbortSignal),
             basicAuth: {
               user: ctx.settings.apis.web.user,
               password: ctx.settings.apis.web.pass,

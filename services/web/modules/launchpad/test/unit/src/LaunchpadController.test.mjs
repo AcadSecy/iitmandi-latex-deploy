@@ -813,8 +813,15 @@ describe('LaunchpadController', function () {
               $set: {
                 isAdmin: true,
                 emails: [
-                  { email: ctx.user.email, reversedHostname: 'moc.elpmaxe' },
+                  {
+                    email: ctx.user.email,
+                    reversedHostname: 'moc.elpmaxe',
+                    confirmedAt: sinon.match.number,
+                  },
                 ],
+              },
+              $unset: {
+                hashedPassword: '',
               },
             }
           )

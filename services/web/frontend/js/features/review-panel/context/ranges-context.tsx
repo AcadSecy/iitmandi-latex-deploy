@@ -128,9 +128,11 @@ export const RangesProvider: FC<React.PropsWithChildren> = ({ children }) => {
 
   useEffect(() => {
     if (currentDocument && currentDocument.isHistoryOT()) {
+      let timer: number | undefined
       const listener = throttle(
         () => {
-          window.setTimeout(() => {
+          window.clearTimeout(timer)
+          timer = window.setTimeout(() => {
             setRanges(buildRangesFromHistoryOT(currentDocument))
           })
         },
@@ -141,6 +143,8 @@ export const RangesProvider: FC<React.PropsWithChildren> = ({ children }) => {
       currentDocument.on('ranges:dirty.ot', listener)
 
       return () => {
+        listener.cancel()
+        window.clearTimeout(timer)
         currentDocument.off('ranges:dirty.ot')
       }
     }
@@ -148,9 +152,11 @@ export const RangesProvider: FC<React.PropsWithChildren> = ({ children }) => {
 
   useEffect(() => {
     if (currentDocument && !currentDocument.isHistoryOT()) {
+      let timer: number | undefined
       const listener = throttle(
         () => {
-          window.setTimeout(() => {
+          window.clearTimeout(timer)
+          timer = window.setTimeout(() => {
             setRanges(buildRanges(currentDocument))
           })
         },
@@ -163,6 +169,8 @@ export const RangesProvider: FC<React.PropsWithChildren> = ({ children }) => {
       currentDocument.on('ranges:dirty.cm6', listener)
 
       return () => {
+        listener.cancel()
+        window.clearTimeout(timer)
         // currentDocument.off('ranges:clear.cm6')
         currentDocument.off('ranges:redraw.cm6')
         currentDocument.off('ranges:dirty.cm6')

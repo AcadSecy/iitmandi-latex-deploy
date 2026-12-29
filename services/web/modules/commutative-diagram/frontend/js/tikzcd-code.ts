@@ -112,9 +112,9 @@ export function isInvalidMath(text: string) {
 }
 
 /**
- * Math as it goes in the diagram: & % # $ are escaped, so they can't end a
- * cell or the line, and dollar signs around the whole text are dropped (the
- * cells are math already).
+ * Math as it goes in the diagram: % # $ are escaped, & and \& become
+ * \symbol{38} (because \& is the diagram's column separator), and dollar
+ * signs around the whole text are dropped (the cells are math already).
  */
 export function escapeMath(text: string) {
   let math = text.trim()
@@ -124,9 +124,11 @@ export function escapeMath(text: string) {
   for (let i = 0; i < math.length; i++) {
     const ch = math[i]
     if (ch === '\\') {
-      result += math.slice(i, i + 2)
+      result += math[i + 1] === '&' ? '\\symbol{38}' : math.slice(i, i + 2)
       i++
-    } else if ('&%#$'.includes(ch)) {
+    } else if (ch === '&') {
+      result += '\\symbol{38}'
+    } else if ('%#$'.includes(ch)) {
       result += '\\' + ch
     } else {
       result += ch
