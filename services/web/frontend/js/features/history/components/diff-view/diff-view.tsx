@@ -18,7 +18,7 @@ function DiffView() {
   const { showBoundary } = useErrorBoundary()
 
   const isCurrentVersion =
-    !!updateRange && updatesInfo.updates[0].toV === updateRange.toV
+    !!updateRange && updatesInfo.updates[0]?.toV === updateRange.toV
 
   useEffect(() => {
     if (!updateRange || !selectedFile?.pathname || loadingFileDiffs) {

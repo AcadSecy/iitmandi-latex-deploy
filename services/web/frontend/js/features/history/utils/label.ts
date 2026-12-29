@@ -38,7 +38,10 @@ const addPseudoCurrentStateLabelIfNeeded = (
   labels: LoadedLabel[],
   mostRecentVersion: Nullable<number>
 ) => {
-  if (!labels.length || labels[0].version !== mostRecentVersion) {
+  if (
+    mostRecentVersion != null &&
+    (!labels.length || labels[0].version !== mostRecentVersion)
+  ) {
     const pseudoCurrentStateLabel: PseudoCurrentStateLabel = {
       id: '1',
       isPseudoCurrentStateLabel: true,

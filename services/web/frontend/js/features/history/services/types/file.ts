@@ -17,6 +17,7 @@ export interface FileAdded extends FileWithEditable {
 export interface FileRemoved extends FileWithEditable {
   operation: Extract<FileOperation, 'removed'>
   newPathname?: string
+  oldPathname?: string
   deletedAtV: number
 }
 
