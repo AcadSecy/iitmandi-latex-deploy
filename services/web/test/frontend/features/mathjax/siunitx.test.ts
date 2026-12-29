@@ -34,6 +34,23 @@ describe('commands of siunitx in a formula', function () {
     ['\\unit{\\per m^2}', '{\\mathrm{{m^2}^{-1}}}'],
     ['\\unit{\\per\\second\\tothe{-2}}', '{\\mathrm{s^{2}}}'],
     ['\\SI{5}{\\molar}', '{5\\,\\mathrm{\\molar}}'],
+    ['\\numrange{1}{e3}', '{1\\text{ to }10^{3}}'],
+    [
+      '\\SIrange[range-units = repeat]{10}{20}{\\metre\\per\\second}',
+      '{10\\,\\mathrm{m\\,s^{-1}}\\text{ to }20\\,\\mathrm{m\\,s^{-1}}}',
+    ],
+    [
+      '\\qtyrange{0}{90}{\\degree}',
+      '{0\\mathrm{{^{\\circ}}}\\text{ to }90\\mathrm{{^{\\circ}}}}',
+    ],
+    ['\\numlist{1;2;3}', '{1\\text{, }2\\text{ and }3}'],
+    ['\\numlist{1;2}', '{1\\text{ and }2}'],
+    ['\\numlist{1}', '{1}'],
+    [
+      '\\qtylist{1;2,5}{\\kg}',
+      '{1\\,\\mathrm{kg}\\text{ and }2.5\\,\\mathrm{kg}}',
+    ],
+    ['\\SIlist{5}{\\metre}', '{5\\,\\mathrm{m}}'],
   ]) {
     it(`writes out ${tex}`, function () {
       expect(writeOutUnits(tex)).to.equal(result)
@@ -46,7 +63,8 @@ describe('commands of siunitx in a formula', function () {
       '\\qty{\\frac{a}{b}} + c',
       '\\SI{5}',
       '\\SI{5}{\\metre',
-      '\\number\\sigma\\numrange{1}{2}',
+      '\\SIrange{5}{6}',
+      '\\number\\sigma\\numproduct{1 x 2}',
       '\\num',
     ]) {
       expect(writeOutUnits(tex)).to.equal(tex)
