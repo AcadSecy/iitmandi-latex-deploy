@@ -1,9 +1,20 @@
 import { useLayoutContext } from '../../../shared/context/layout-context'
 import { FullSizeLoadingSpinner } from '../../../shared/components/loading-spinner'
+import { GenericErrorBoundaryFallback } from '@/shared/components/generic-error-boundary-fallback'
+import withErrorBoundary from '@/infrastructure/error-boundary'
 import { lazy, Suspense } from 'react'
 
 const HistoryRoot = lazy(
   () => import('@/features/ide-react/components/history-root')
+)
+
+const HistoryRootWithErrorBoundary = withErrorBoundary(
+  () => (
+    <Suspense fallback={<FullSizeLoadingSpinner delay={500} />}>
+      <HistoryRoot />
+    </Suspense>
+  ),
+  () => <GenericErrorBoundaryFallback />
 )
 
 function HistoryContainer() {
@@ -13,11 +24,7 @@ function HistoryContainer() {
     return null
   }
 
-  return (
-    <Suspense fallback={<FullSizeLoadingSpinner delay={500} />}>
-      <HistoryRoot />
-    </Suspense>
-  )
+  return <HistoryRootWithErrorBoundary />
 }
 
 export default HistoryContainer

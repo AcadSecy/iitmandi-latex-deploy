@@ -61,9 +61,14 @@ function isOnFreeOrIndividualPlan() {
 }
 
 const showConfirmEmail = (userEmail: UserEmailData) => {
-  const { emailConfirmationDisabled } = getMeta('ol-ExposedSettings')
+  const { emailConfirmationDisabled, emailEnabled } =
+    getMeta('ol-ExposedSettings')
 
-  return !emailConfirmationDisabled && !ssoAvailable(userEmail)
+  return (
+    !emailConfirmationDisabled &&
+    emailEnabled !== false &&
+    !ssoAvailable(userEmail)
+  )
 }
 
 const EMAIL_DELETION_SCHEDULE = {

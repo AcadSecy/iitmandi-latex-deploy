@@ -111,7 +111,8 @@ const RestoreManager = {
             const parentFolderId = await RestoreManager._findOrCreateFolder(
               projectId,
               dirname,
-              userId
+              userId,
+              { exactCaseMatch: true }
             )
             const addEntityWithName = async name =>
               await FileSystemImportManager.promises.addEntity(
@@ -560,6 +561,52 @@ const RestoreManager = {
 
         const reverted = []
         try {
+          const trimLeadingSlash = path => path.replace(/^\//, '')
+          const pastSet = new Set(pathsAtPastVersion)
+          const pastFolderPrefixes = new Set()
+          const hasAncestorInSet = (path, set) => {
+            const parts = path.split('/')
+            for (let i = 1; i < parts.length; i++) {
+              if (set.has(parts.slice(0, i).join('/'))) return true
+            }
+            return false
+          }
+          for (const pathname of pathsAtPastVersion) {
+            const parts = pathname.split('/')
+            for (let i = 1; i < parts.length; i++) {
+              pastFolderPrefixes.add(parts.slice(0, i).join('/'))
+            }
+          }
+          // Delete live entries whose path changed between file and folder
+          // before restoring pathsAtPastVersion into the tree.
+          const entitiesBefore =
+            await ProjectEntityHandler.promises.getAllEntities(projectId)
+          const pathsToDeleteFirst = [
+            ...(entitiesBefore.folders || [])
+              .map(folder => trimLeadingSlash(folder.path))
+              .filter(
+                folderPath =>
+                  folderPath !== '' &&
+                  pastSet.has(folderPath) &&
+                  !hasAncestorInSet(folderPath, pastSet)
+              ),
+            ...entitiesBefore.docs
+              .concat(entitiesBefore.files)
+              .map(entity => trimLeadingSlash(entity.path))
+              .filter(
+                livePath =>
+                  pastFolderPrefixes.has(livePath) && !pastSet.has(livePath)
+              ),
+          ]
+          for (const path of pathsToDeleteFirst) {
+            await EditorController.promises.deleteEntityWithPath(
+              projectId,
+              path,
+              origin,
+              userId
+            )
+          }
+
           for (const pathname of pathsAtPastVersion) {
             const res = await RestoreManager._revertSingleFile(
               userId,
@@ -579,8 +626,6 @@ const RestoreManager = {
 
           const entitiesAtLiveVersion =
             await ProjectEntityHandler.promises.getAllEntities(projectId)
-
-          const trimLeadingSlash = path => path.replace(/^\//, '')
 
           const pathsAtLiveVersion = entitiesAtLiveVersion.docs
             .map(doc => doc.path)

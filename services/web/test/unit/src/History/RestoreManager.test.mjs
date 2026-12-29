@@ -1693,6 +1693,9 @@ describe('RestoreManager', function () {
       ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
         overleaf: { history: { id: 7, rangesSupportEnabled: true } },
       })
+      ctx.ProjectEntityHandler.promises.getAllEntities = sinon
+        .stub()
+        .resolves({ docs: [], files: [], folders: [] })
       const revert = sinon.stub()
       revert.onFirstCall().resolves({ _id: 'doc-1', type: 'doc' })
       revert
@@ -2185,6 +2188,9 @@ describe('RestoreManager', function () {
       ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
         overleaf: { history: { id: 7, rangesSupportEnabled: true } },
       })
+      ctx.ProjectEntityHandler.promises.getAllEntities = sinon
+        .stub()
+        .resolves({ docs: [], files: [], folders: [] })
       RestoreManager.promises._revertSingleFile = sinon
         .stub()
         .rejects(new Error('revert failed'))
@@ -2640,6 +2646,157 @@ describe('RestoreManager', function () {
         fsMock.promises.unlink.calledOnceWithExactly('/tmp/empty.tex')
       ).to.equal(true)
       vi.doUnmock('node:fs')
+    })
+
+    it('removes a live folder before reverting a file at the same path', async function (ctx) {
+      const timestamp = new Date().toISOString()
+      const origin = {
+        kind: 'project-restore',
+        version: ctx.version,
+        timestamp,
+      }
+      ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
+        overleaf: { history: { rangesSupportEnabled: true } },
+      })
+      ctx.HistoryManager.promises.getContentAtVersion = sinon.stub().resolves({
+        files: {
+          notes: {
+            hash: 'abcdef1234567890abcdef1234567890abcdef12',
+            stringLength: 10,
+            metadata: { editorId: 'test-editor' },
+          },
+        },
+        timestamp,
+      })
+      const liveFolders = new Set(['notes'])
+      ctx.ProjectEntityHandler.promises.getAllEntities = sinon
+        .stub()
+        .callsFake(async () => ({
+          docs: liveFolders.has('notes') ? [{ path: '/notes/a.tex' }] : [],
+          files: [],
+          folders: liveFolders.has('notes')
+            ? [{ path: '/' }, { path: '/notes' }]
+            : [{ path: '/' }],
+        }))
+      ctx.EditorController.promises.deleteEntityWithPath = sinon
+        .stub()
+        .callsFake(async (_pid, path) => {
+          liveFolders.delete(path)
+        })
+      ctx.RestoreManager.promises._revertSingleFile = sinon
+        .stub()
+        .callsFake(async (_u, _p, _v, pathname) => {
+          if (liveFolders.has(pathname)) {
+            throw new OError('unexpected file type', { type: 'folder' })
+          }
+          return { _id: 'notes-doc', type: 'doc' }
+        })
+
+      await ctx.RestoreManager.promises.revertProject(
+        ctx.user_id,
+        ctx.project_id,
+        ctx.version
+      )
+
+      sinon.assert.calledOnceWithExactly(
+        ctx.EditorController.promises.deleteEntityWithPath,
+        ctx.project_id,
+        'notes',
+        origin,
+        ctx.user_id
+      )
+      sinon.assert.callOrder(
+        ctx.EditorController.promises.deleteEntityWithPath,
+        ctx.RestoreManager.promises._revertSingleFile
+      )
+    })
+
+    it('removes a live file before reverting a nested file beneath the same path', async function (ctx) {
+      const timestamp = new Date().toISOString()
+      const origin = {
+        kind: 'project-restore',
+        version: ctx.version,
+        timestamp,
+      }
+      ctx.ProjectGetter.promises.getProject = sinon.stub().resolves({
+        overleaf: { history: { rangesSupportEnabled: true } },
+      })
+      ctx.HistoryManager.promises.getContentAtVersion = sinon.stub().resolves({
+        files: {
+          'notes/a.tex': {
+            hash: 'abcdef1234567890abcdef1234567890abcdef12',
+            stringLength: 10,
+            metadata: { editorId: 'test-editor' },
+          },
+        },
+        timestamp,
+      })
+      let hasLiveNotesFile = true
+      ctx.ProjectEntityHandler.promises.getAllEntities = sinon
+        .stub()
+        .callsFake(async () => ({
+          docs: hasLiveNotesFile ? [{ path: '/notes' }] : [],
+          files: [],
+          folders: [{ path: '/' }],
+        }))
+      ctx.EditorController.promises.deleteEntityWithPath = sinon
+        .stub()
+        .callsFake(async (_pid, path) => {
+          if (path === 'notes') hasLiveNotesFile = false
+        })
+      ctx.RestoreManager.promises._revertSingleFile = sinon
+        .stub()
+        .callsFake(async (_u, _p, _v, pathname) => {
+          if (pathname === 'notes/a.tex' && hasLiveNotesFile) {
+            throw new Errors.NotFoundError('entity not found')
+          }
+          return { _id: 'a-doc', type: 'doc' }
+        })
+
+      await ctx.RestoreManager.promises.revertProject(
+        ctx.user_id,
+        ctx.project_id,
+        ctx.version
+      )
+
+      sinon.assert.calledOnceWithExactly(
+        ctx.EditorController.promises.deleteEntityWithPath,
+        ctx.project_id,
+        'notes',
+        origin,
+        ctx.user_id
+      )
+      sinon.assert.callOrder(
+        ctx.EditorController.promises.deleteEntityWithPath,
+        ctx.RestoreManager.promises._revertSingleFile
+      )
+    })
+
+    it('passes exactCaseMatch when restoring a file into a folder', async function (ctx) {
+      ctx.RestoreManager.promises._writeFileVersionToDisk = sinon
+        .stub()
+        .resolves('/tmp/plot.png')
+      ctx.RestoreManager.promises._findOrCreateFolder = sinon
+        .stub()
+        .resolves('figs-lower-id')
+      ctx.FileSystemImportManager.promises.addEntity = sinon
+        .stub()
+        .resolves({ _id: 'restored-plot', type: 'file' })
+
+      await ctx.RestoreManager.promises.restoreFileFromV2(
+        ctx.user_id,
+        ctx.project_id,
+        ctx.version,
+        'figs/plot.png'
+      )
+
+      sinon.assert.calledOnceWithExactly(
+        ctx.RestoreManager.promises._findOrCreateFolder,
+        ctx.project_id,
+        'figs',
+        ctx.user_id,
+        { exactCaseMatch: true }
+      )
     })
 
     it('reverts a deeply nested Hindi path and releases binary delta without deleting on download failure', async function (ctx) {

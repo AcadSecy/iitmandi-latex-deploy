@@ -8,7 +8,7 @@ const viewsDir = path.resolve(
   '../../../../app/views'
 )
 
-function renderView(relPath, settings) {
+function renderView(relPath, settings, { emailEnabled } = {}) {
   return pug.renderFile(path.join(viewsDir, relPath), {
     basedir: viewsDir,
     settings: {
@@ -40,7 +40,7 @@ function renderView(relPath, settings) {
     getLoggedInUserId: () => undefined,
     getSessionUser: () => undefined,
     moduleIncludes: () => '',
-    ExposedSettings: {},
+    ExposedSettings: { emailEnabled },
   })
 }
 
@@ -62,4 +62,46 @@ describe('password reset views', () => {
       expect(hrefs).toEqual(['/login', '/login'])
     })
   }
+
+  it('hides the password reset form and explains why when email is off', () => {
+    const html = renderView(
+      'user/passwordReset.pug',
+      { oidc: { enable: false } },
+      { emailEnabled: false }
+    )
+    expect(html).not.toContain('<form')
+    expect(html).toContain('password_reset_no_email')
+    expect(html).toContain('href="/login"')
+  })
+
+  it('keeps the password reset form when email is on', () => {
+    const html = renderView(
+      'user/passwordReset.pug',
+      { oidc: { enable: false } },
+      { emailEnabled: true }
+    )
+    expect(html).toContain('<form')
+    expect(html).not.toContain('password_reset_no_email')
+  })
+
+  it('hides the reconfirm form and explains why when email is off', () => {
+    const html = renderView(
+      'user/reconfirm.pug',
+      { adminEmail: 'help@example.edu' },
+      { emailEnabled: false }
+    )
+    expect(html).not.toContain('<form')
+    expect(html).toContain('password_reset_no_email')
+    expect(html).toContain('mailto:help@example.edu')
+  })
+
+  it('keeps the reconfirm form when email is on', () => {
+    const html = renderView(
+      'user/reconfirm.pug',
+      { adminEmail: 'help@example.edu' },
+      { emailEnabled: true }
+    )
+    expect(html).toContain('<form')
+    expect(html).not.toContain('password_reset_no_email')
+  })
 })

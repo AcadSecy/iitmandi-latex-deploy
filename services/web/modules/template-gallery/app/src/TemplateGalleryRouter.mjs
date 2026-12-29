@@ -1,6 +1,7 @@
 import logger from '@overleaf/logger'
 
 import AuthenticationController from '../../../../app/src/Features/Authentication/AuthenticationController.mjs'
+import SessionManager from '../../../../app/src/Features/Authentication/SessionManager.mjs'
 import AuthorizationMiddleware from '../../../../app/src/Features/Authorization/AuthorizationMiddleware.mjs'
 import RateLimiterMiddleware from '../../../../app/src/Features/Security/RateLimiterMiddleware.mjs'
 import { RateLimiter } from '../../../../app/src/infrastructure/RateLimiter.mjs'
@@ -19,11 +20,36 @@ const rateLimiterThumbnails = new RateLimiter('template-gallery-thumbnails', {
   points: 240,
   duration: 60,
 })
+const rateLimiterSharedAddress = new RateLimiter(
+  'template-gallery-shared-address',
+  { points: 600, duration: 60 }
+)
+const rateLimiterThumbnailsSharedAddress = new RateLimiter(
+  'template-gallery-thumbnails-shared-address',
+  { points: 2400, duration: 60 }
+)
+
+function galleryRateLimit(limiter, sharedLimiter) {
+  const perUserOrIp = RateLimiterMiddleware.rateLimit(limiter)
+  const shared = RateLimiterMiddleware.rateLimit(sharedLimiter, {
+    ipOnly: true,
+  })
+  return (req, res, next) =>
+    RateLimiterMiddleware.everyoneSharesOneAddress() &&
+    !SessionManager.isUserLoggedIn(req.session)
+      ? shared(req, res, next)
+      : perUserOrIp(req, res, next)
+}
 
 export default {
   rateLimiter,
   apply(webRouter) {
     logger.debug({}, 'Init templates router')
+    const limit = galleryRateLimit(rateLimiter, rateLimiterSharedAddress)
+    const limitThumbnails = galleryRateLimit(
+      rateLimiterThumbnails,
+      rateLimiterThumbnailsSharedAddress
+    )
 
     webRouter.post(
       '/template/new/:Project_id',
@@ -36,14 +62,14 @@ export default {
 
     webRouter.get(
       '/template/:template_id',
-      RateLimiterMiddleware.rateLimit(rateLimiter),
+      limit,
       TemplateGalleryController.templateDetailsPage
     )
 
     webRouter.post(
       '/template/:template_id/edit',
       AuthenticationController.requireLogin(),
-      RateLimiterMiddleware.rateLimit(rateLimiter),
+      limit,
       TemplateAuthorizationMiddleware.ensureTemplateManagementAccess,
       TemplateGalleryController.editTemplate
     )
@@ -51,35 +77,35 @@ export default {
     webRouter.delete(
       '/template/:template_id/delete',
       AuthenticationController.requireLogin(),
-      RateLimiterMiddleware.rateLimit(rateLimiter),
+      limit,
       TemplateAuthorizationMiddleware.ensureTemplateManagementAccess,
       TemplateGalleryController.deleteTemplate
     )
 
     webRouter.get(
       '/templates/:category?',
-      RateLimiterMiddleware.rateLimit(rateLimiter),
+      limit,
       TemplateGalleryController.templatesCategoryPage
     )
 
     webRouter.get(
       '/api/template',
-      RateLimiterMiddleware.rateLimit(rateLimiter),
+      limit,
       TemplateGalleryController.getTemplateJSON
     )
 
     webRouter.get(
       '/api/templates',
-      RateLimiterMiddleware.rateLimit(rateLimiter),
+      limit,
       TemplateGalleryController.getCategoryTemplatesJSON
     )
 
     webRouter.get(
       '/template/:template_id/preview',
       (req, res, next) => {
-        req.query.style === 'thumbnail'
-          ? RateLimiterMiddleware.rateLimit(rateLimiterThumbnails)(req, res, next)
-          : RateLimiterMiddleware.rateLimit(rateLimiter)(req, res, next)
+        const isImage =
+          req.query.style === 'thumbnail' || req.query.style === 'preview'
+        return isImage ? limitThumbnails(req, res, next) : limit(req, res, next)
       },
       TemplateGalleryController.getTemplatePreview
     )

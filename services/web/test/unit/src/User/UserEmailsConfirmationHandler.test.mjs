@@ -29,6 +29,9 @@ describe('UserEmailsConfirmationHandler', function () {
     ctx.user_id = ctx.mockUser._id
     ctx.email = ctx.mockUser.email
     ctx.req = {}
+    ctx.settings = { email: { parameters: { host: 'smtp.example.com' } } }
+
+    vi.doMock('@overleaf/settings', () => ({ default: ctx.settings }))
 
     vi.doMock(
       '../../../../app/src/Features/Security/OneTimeTokenHandler',
@@ -75,6 +78,36 @@ describe('UserEmailsConfirmationHandler', function () {
 
     ctx.UserEmailsConfirmationHandler = (await import(modulePath)).default
     return (ctx.callback = sinon.stub())
+  })
+
+  describe('sendConfirmationCode', function () {
+    beforeEach(function (ctx) {
+      ctx.EmailHandler.promises.sendEmail = sinon.stub().resolves()
+    })
+
+    it('refuses without calling sendEmail when email is off', async function (ctx) {
+      ctx.settings.email = {}
+
+      await expect(
+        ctx.UserEmailsConfirmationHandler.promises.sendConfirmationCode(
+          'mock@example.com',
+          false
+        )
+      ).to.be.rejectedWith(
+        'No mail server is set, cannot send confirmation code'
+      )
+      expect(ctx.EmailHandler.promises.sendEmail.called).to.equal(false)
+    })
+
+    it('sends the confirmation code when email is on', async function (ctx) {
+      const result =
+        await ctx.UserEmailsConfirmationHandler.promises.sendConfirmationCode(
+          'mock@example.com',
+          false
+        )
+      expect(result.confirmCode).to.match(/^\d{6}$/)
+      expect(ctx.EmailHandler.promises.sendEmail.calledOnce).to.equal(true)
+    })
   })
 
   describe('confirmEmailFromToken', function () {

@@ -111,5 +111,60 @@ describe('FolderStructureBuilder', function () {
         ).to.throw()
       })
     })
+
+    describe('when given empty folders', function () {
+      it('creates empty folders alongside docs and files', function (ctx) {
+        const result = ctx.FolderStructureBuilder.buildFolderStructure(
+          [{ path: '/sub/notes', doc: { _id: 'doc-1', name: 'notes' } }],
+          [],
+          ['/notes', '/empty/nested', '/sub/empty']
+        )
+        sinon.assert.match(result, {
+          _id: sinon.match.instanceOf(ObjectId),
+          name: 'rootFolder',
+          docs: [],
+          fileRefs: [],
+          folders: [
+            {
+              _id: sinon.match.instanceOf(ObjectId),
+              name: 'sub',
+              docs: [{ _id: 'doc-1', name: 'notes' }],
+              fileRefs: [],
+              folders: [
+                {
+                  _id: sinon.match.instanceOf(ObjectId),
+                  name: 'empty',
+                  docs: [],
+                  fileRefs: [],
+                  folders: [],
+                },
+              ],
+            },
+            {
+              _id: sinon.match.instanceOf(ObjectId),
+              name: 'notes',
+              docs: [],
+              fileRefs: [],
+              folders: [],
+            },
+            {
+              _id: sinon.match.instanceOf(ObjectId),
+              name: 'empty',
+              docs: [],
+              fileRefs: [],
+              folders: [
+                {
+                  _id: sinon.match.instanceOf(ObjectId),
+                  name: 'nested',
+                  docs: [],
+                  fileRefs: [],
+                  folders: [],
+                },
+              ],
+            },
+          ],
+        })
+      })
+    })
   })
 })

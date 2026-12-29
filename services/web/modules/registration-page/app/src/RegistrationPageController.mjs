@@ -44,6 +44,12 @@ async function registrationPage(req, res, next) {
 }
 
 async function registerNewUser(req, res, next) {
+  const t = req.i18n.translate
+  if (!EmailHelper.canSendMail(Settings.email)) {
+    return res.status(503).json({
+      message: { type: 'error', text: t('registration_no_email') },
+    })
+  }
   const { email, first_name, last_name } = req.body
 
   if (
@@ -78,7 +84,6 @@ async function registerNewUser(req, res, next) {
     })
   }
 
-  const t = req.i18n.translate
   try {
     const userDetails = { email, first_name, last_name }
     const success = await registerNewUserAndSendActivationEmail(userDetails)

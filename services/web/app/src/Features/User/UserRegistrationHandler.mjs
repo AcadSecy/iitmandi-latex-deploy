@@ -61,6 +61,7 @@ const UserRegistrationHandler = {
       throw new OError('EmailAlreadyRegistered', { userId: user._id })
     }
 
+    const createdNewUser = !user
     try {
       user = await UserRegistrationHandler._createNewUserIfRequired(
         user,
@@ -79,15 +80,32 @@ const UserRegistrationHandler = {
       throw error
     }
 
+    try {
+      await AuthenticationManager.promises.setUserPassword(
+        user,
+        userDetails.password
+      )
+    } catch (error) {
+      if (createdNewUser) {
+        await User.updateOne(
+          { _id: user._id },
+          { $set: { holdingAccount: true } }
+        )
+          .exec()
+          .catch(err => {
+            logger.error(
+              { err, userId: user._id },
+              'Failed to revert incomplete registration to holding account'
+            )
+          })
+      }
+      throw error
+    }
+
     await User.updateOne(
       { _id: user._id },
       { $set: { holdingAccount: false } }
     ).exec()
-
-    await AuthenticationManager.promises.setUserPassword(
-      user,
-      userDetails.password
-    )
 
     if (userDetails.subscribeToNewsletter === 'true') {
       try {

@@ -174,6 +174,15 @@ describe('UserRegistrationHandler', function () {
         assert.deepEqual(update[0], { _id: ctx.user._id })
         assert.deepEqual(update[1], { $set: { holdingAccount: false } })
       })
+
+      it('should keep holdingAccount true when setting the password fails', async function (ctx) {
+        const cause = new Error('password rejected')
+        ctx.AuthenticationManager.promises.setUserPassword.rejects(cause)
+        await expect(
+          ctx.handler.promises.registerNewUser(ctx.passingRequest)
+        ).to.be.rejectedWith(cause)
+        sinon.assert.notCalled(ctx.User.updateOne)
+      })
     })
 
     describe('when the same address is registered at the same moment', function () {
@@ -296,6 +305,30 @@ describe('UserRegistrationHandler', function () {
           sinon.match.any,
           true
         )
+      })
+
+      it('should revert a newly created user to a holding account when setting the password fails', async function (ctx) {
+        const cause = new Error('password rejected')
+        ctx.AuthenticationManager.promises.setUserPassword.rejects(cause)
+        await expect(
+          ctx.handler.promises.registerNewUser(ctx.passingRequest)
+        ).to.be.rejectedWith(cause)
+        expect(ctx.User.updateOne.callCount).to.equal(1)
+        assert.deepEqual(ctx.User.updateOne.args[0][0], { _id: ctx.user._id })
+        assert.deepEqual(ctx.User.updateOne.args[0][1], {
+          $set: { holdingAccount: true },
+        })
+      })
+
+      it('should rethrow the password error even if reverting holdingAccount fails', async function (ctx) {
+        const cause = new Error('password rejected')
+        ctx.AuthenticationManager.promises.setUserPassword.rejects(cause)
+        ctx.User.updateOne.returns({
+          exec: sinon.stub().rejects(new Error('db down')),
+        })
+        await expect(
+          ctx.handler.promises.registerNewUser(ctx.passingRequest)
+        ).to.be.rejectedWith(cause)
       })
     })
   })

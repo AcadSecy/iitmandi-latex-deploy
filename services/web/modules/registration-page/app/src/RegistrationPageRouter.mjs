@@ -5,10 +5,15 @@ import AuthenticationController from '../../../../app/src/Features/Authenticatio
 import RateLimiterMiddleware from "../../../../app/src/Features/Security/RateLimiterMiddleware.mjs"
 import { RateLimiter } from "../../../../app/src/infrastructure/RateLimiter.mjs"
 
-// Limit registration attempts to 3 per minute per IP
+// Limit registration attempts to 5 per minute per address (or per email behind
+// a shared campus proxy, with a campus-wide cap matching password reset)
 const registrationRateLimiters = {
   postRegister: new RateLimiter('postRegister', {
     points: 5,
+    duration: 60,
+  }),
+  sharedAddress: new RateLimiter('postRegisterSharedAddress', {
+    points: 300,
     duration: 60,
   }),
 }
@@ -22,12 +27,25 @@ export default {
       return !(layer.route && layer.route.path === '/register' && layer.route.methods.get)
     })
 
+    const registerRateLimit = RateLimiterMiddleware.everyoneSharesOneAddress()
+      ? [
+          RateLimiterMiddleware.rateLimit(
+            registrationRateLimiters.sharedAddress,
+            { ipOnly: true }
+          ),
+          RateLimiterMiddleware.rateLimit(
+            registrationRateLimiters.postRegister,
+            { getUserId: RateLimiterMiddleware.loginEmailKey }
+          ),
+        ]
+      : RateLimiterMiddleware.rateLimit(registrationRateLimiters.postRegister)
+
     webRouter.get('/register', RegistrationPageController.registrationPage)
 
     webRouter.post(
       '/register',
-        RateLimiterMiddleware.rateLimit(registrationRateLimiters.postRegister),
-        RegistrationPageController.registerNewUser
+      registerRateLimit,
+      RegistrationPageController.registerNewUser
     )
   }
 }

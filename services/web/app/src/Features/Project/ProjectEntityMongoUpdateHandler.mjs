@@ -730,14 +730,24 @@ async function _checkValidMove(
  * @param {ObjectId} projectId - id of the project
  * @param {DocEntry[]} docEntries - list of docs to add
  * @param {FileEntry[]} fileEntries - list of files to add
+ * @param {string[]} [folderPaths] - list of empty folder paths to create
  * @return {Promise<string>} the project version after the operation
  */
-async function createNewFolderStructure(projectId, docEntries, fileEntries) {
+async function createNewFolderStructure(
+  projectId,
+  docEntries,
+  fileEntries,
+  folderPaths = []
+) {
   try {
-    const rootFolder = FolderStructureBuilder.buildFolderStructure(
-      docEntries,
-      fileEntries
-    )
+    const rootFolder =
+      folderPaths.length > 0
+        ? FolderStructureBuilder.buildFolderStructure(
+            docEntries,
+            fileEntries,
+            folderPaths
+          )
+        : FolderStructureBuilder.buildFolderStructure(docEntries, fileEntries)
     const project = await Project.findOneAndUpdate(
       {
         _id: projectId,

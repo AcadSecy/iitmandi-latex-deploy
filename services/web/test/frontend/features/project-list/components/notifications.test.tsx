@@ -29,7 +29,10 @@ import ConfirmEmail, {
   getEmailDeletionDate,
 } from '../../../../../frontend/js/features/project-list/components/notifications/groups/confirm-email'
 import ReconfirmationInfo from '../../../../../frontend/js/features/project-list/components/notifications/groups/affiliation/reconfirmation-info'
-import { ProjectListProvider } from '../../../../../frontend/js/features/project-list/context/project-list-context'
+import {
+  ProjectListProvider,
+  useProjectListContext,
+} from '../../../../../frontend/js/features/project-list/context/project-list-context'
 import { SplitTestProvider } from '@/shared/context/split-test-context'
 import {
   Notification,
@@ -851,6 +854,39 @@ describe('<UserNotifications />', function () {
       await screen.findByRole('dialog')
 
       expect(fetchMock.callHistory.called()).to.be.true
+    })
+
+    it('hides the banner when email is off', async function () {
+      const previous = { ...getMeta('ol-ExposedSettings') }
+      Object.assign(getMeta('ol-ExposedSettings'), {
+        emailConfirmationDisabled: false,
+        emailEnabled: false,
+      })
+      window.metaAttributesCache.set('ol-userEmails', [unconfirmedUserData])
+
+      function LoadedMarker() {
+        const { totalProjectsCount } = useProjectListContext()
+        return totalProjectsCount > 0 ? <div data-testid="loaded" /> : null
+      }
+
+      try {
+        render(
+          <ProjectListProvider>
+            <SplitTestProvider>
+              <LoadedMarker />
+              <ul className="list-unstyled">
+                <ConfirmEmail />
+              </ul>
+            </SplitTestProvider>
+          </ProjectListProvider>
+        )
+        await screen.findByTestId('loaded')
+        expect(screen.queryByRole('alert')).to.be.null
+        expect(screen.queryByRole('button', { name: 'Send confirmation code' }))
+          .to.be.null
+      } finally {
+        window.metaAttributesCache.set('ol-ExposedSettings', previous)
+      }
     })
 
     it('fails to send', async function () {

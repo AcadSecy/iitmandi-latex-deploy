@@ -36,6 +36,8 @@ import { useTranslation } from 'react-i18next'
 import useEventListener from '../../../../shared/hooks/use-event-listener'
 import { prepareLines } from '../../utils/prepare-lines'
 import { FullSizeLoadingSpinner } from '@/shared/components/loading-spinner'
+import { GenericErrorBoundaryFallback } from '@/shared/components/generic-error-boundary-fallback'
+import withErrorBoundary from '@/infrastructure/error-boundary'
 import { isSvgFile } from '../../utils/file'
 import { PastedImageData } from '../../utils/paste-image'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
@@ -46,6 +48,15 @@ import {
 import { useAltTextError } from './use-alt-text-error'
 
 const FigureModalBody = lazy(() => import('./figure-modal-body'))
+
+const FigureModalBodyWithErrorBoundary = withErrorBoundary(
+  () => (
+    <Suspense fallback={<FullSizeLoadingSpinner minHeight="15rem" />}>
+      <FigureModalBody />
+    </Suspense>
+  ),
+  () => <GenericErrorBoundaryFallback />
+)
 
 export const FigureModal = memo(function FigureModal() {
   return (
@@ -455,9 +466,7 @@ const FigureModalContent = () => {
       </OLModalHeader>
 
       <OLModalBody>
-        <Suspense fallback={<FullSizeLoadingSpinner minHeight="15rem" />}>
-          <FigureModalBody />
-        </Suspense>
+        <FigureModalBodyWithErrorBoundary />
       </OLModalBody>
 
       <OLModalFooter>
