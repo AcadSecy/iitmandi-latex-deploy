@@ -6,6 +6,8 @@ import { RestoreFileConfirmModal } from '../modals/restore-file-confirm-modal'
 import { useState } from 'react'
 import { RestoreFileErrorModal } from '../modals/restore-file-error-modal'
 import { useRestoreSelectedFile } from '@/features/history/context/hooks/use-restore-selected-file'
+import { useHistoryContext } from '@/features/history/context/history-context'
+import { isFileRemoved } from '../../../utils/file-diff'
 
 type ToolbarRevertingFileButtonProps = {
   selection: HistoryContextValue['selection']
@@ -15,6 +17,7 @@ function ToolbarRestoreFileToVersionButton({
   selection,
 }: ToolbarRevertingFileButtonProps) {
   const { t } = useTranslation()
+  const { updatesInfo } = useHistoryContext()
   const { restoreSelectedFile, isLoading } = useRestoreSelectedFile()
   const [showConfirmModal, setShowConfirmModal] = useState(false)
 
@@ -22,11 +25,17 @@ function ToolbarRestoreFileToVersionButton({
     return null
   }
 
+  const { selectedFile, updateRange } = selection
+  const confirmTimestamp = isFileRemoved(selectedFile)
+    ? updatesInfo.updates.find(update => update.toV === selectedFile.deletedAtV)
+        ?.meta.end_ts
+    : updateRange.toVTimestamp
+
   return (
     <>
       <RestoreFileConfirmModal
         show={showConfirmModal}
-        timestamp={selection.updateRange.toVTimestamp}
+        timestamp={confirmTimestamp}
         onConfirm={() => {
           setShowConfirmModal(false)
           restoreSelectedFile(selection)

@@ -209,7 +209,7 @@ block content
 					ul
 						li For one project, download its source as a .zip file or zip the project folder on your computer. Choose <strong>Existing project (.zip)</strong> and select the file. The project opens after the upload.
 						li For several projects, select them on your Overleaf projects page and download them together. The download contains one .zip file per project. Choose <strong>Import from Overleaf</strong>, then <strong>Select a .zip file</strong>. Upload the whole download without unpacking it.
-					p The dialog lists projects with the same name. Leave a project checked to skip it by name. Unchecked projects are imported as new copies.
+					p The dialog lists projects with the same name. Leave a project ticked to skip it by name. Unticked projects are imported as new copies.
 					p A project whose name and files are the same as in an earlier import is skipped, and the report links to the project of that import.
 					if maxUploadMB
 						p Each project's .zip file can be at most #{maxUploadMB} MB.
@@ -618,7 +618,7 @@ block content
 								li
 									| Select some text and click <strong>Ask AI</strong> in the editor toolbar, or click the sparkle button on a compile error. A window shows the text that will be sent.
 								li
-									| Read it through and take out anything confidential. Passwords and keys are removed when they are recognized, but not every one is.
+									| Read it through and take out anything confidential. Passwords and keys are removed when they are recognised, but not every one is.
 								li
 									| Tick the box and click <strong>Open #{settings.askAi.name || 'AI'}</strong>. It opens next to the editor with your question filled in.
 								li
@@ -630,13 +630,13 @@ block content
 							li
 								strong Handwriting to LaTeX
 								|
-								| in the editor toolbar of a LaTeX file opens a panel. Write a formula, or a few lines of working under each other, with a pen, finger or mouse. After a short pause the panel shows the LaTeX it recognized and a typeset preview. To remove a symbol, scribble over it.
+								| in the editor toolbar of a LaTeX file opens a panel. Write a formula, or a few lines of working under each other, with a pen, finger or mouse. After a short pause the panel shows the LaTeX it recognised and a typeset preview. To remove a symbol, scribble over it.
 							li
 								strong Photo
 								|
 								| in the same panel reads a formula from a photo or scan of your notes. The whole picture is sent to this server and read as soon as you choose it, so crop it first if it shows anything private. To read only one formula, drag a box around it: then that part is sent. To read all of the picture again, tap it. This server does not keep the picture.
 							li
-								| The recognized LaTeX can be wrong, about one formula in four, especially for similar-looking symbols. Symbols it is not sure of are marked, with other possible readings below, but a wrong symbol is not always marked. Compare the preview with what you wrote and correct the LaTeX field before inserting. If the preview cannot show the formula, Insert stays off until you fix it.
+								| The recognised LaTeX can be wrong, about one formula in four, especially for similar-looking symbols. Symbols it is not sure of are marked, with other possible readings below, but a wrong symbol is not always marked. Compare the preview with what you wrote and correct the LaTeX field before inserting. If the preview cannot show the formula, Insert stays off until you fix it.
 							li
 								| It reads mathematics only, not ordinary sentences in any language.
 							li

@@ -525,6 +525,24 @@ describe('ConversionController', function () {
       })
     })
 
+    it('marks an existing project cache directory as recently accessed during conversion', async function (ctx) {
+      const { LAST_ACCESS } =
+        await import('../../../app/js/LastProjectAccess.js')
+      const projectId = 'aaaaaaaaaaaaaaaaaaaaaaaa'
+      ctx.req.params.project_id = projectId
+      ctx.fs.mkdir.resolves(undefined)
+      LAST_ACCESS.delete(projectId)
+      const before = Date.now()
+
+      await ctx.ConversionController.convertProjectToDocument(
+        ctx.req,
+        ctx.res,
+        sinon.stub()
+      )
+
+      expect(LAST_ACCESS.get(projectId)).to.be.at.least(before)
+    })
+
     const uuidDirPattern =
       /^\/compiles\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 

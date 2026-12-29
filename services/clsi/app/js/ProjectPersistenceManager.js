@@ -92,6 +92,37 @@ async function refreshExpiryTimeout() {
   )
 }
 
+async function clearExpiredCacheDirs(maxCacheAgeMs) {
+  const root = Settings.path.clsiCacheDir
+  let entries
+  try {
+    entries = await fs.promises.readdir(root)
+  } catch (err) {
+    if (err.code === 'ENOENT') return
+    throw err
+  }
+  const now = Date.now()
+  for (const entry of entries) {
+    const match = /^([a-f0-9]{24})(?:-[a-f0-9]{24})?$/.exec(entry)
+    if (!match) continue
+    const dir = Path.join(root, entry)
+    let stats
+    try {
+      stats = await fs.promises.stat(dir)
+    } catch {
+      continue
+    }
+    const lastUsed = Math.max(stats.mtimeMs, LAST_ACCESS.get(match[1]) ?? 0)
+    if (now - lastUsed > maxCacheAgeMs) {
+      try {
+        await fs.promises.rm(dir, { force: true, recursive: true })
+      } catch (err) {
+        logger.error({ err, dir }, 'error clearing expired cache directory')
+      }
+    }
+  }
+}
+
 export default ProjectPersistenceManager = {
   EXPIRY_TIMEOUT: Settings.project_cache_length_ms || oneDay * 2.5,
 
@@ -205,7 +236,17 @@ export default ProjectPersistenceManager = {
           }
           return CompileManager.clearExpiredProjects(
             ProjectPersistenceManager.EXPIRY_TIMEOUT,
-            error => callback(error)
+            error => {
+              if (error != null) {
+                return callback(error)
+              }
+              clearExpiredCacheDirs(
+                ProjectPersistenceManager.EXPIRY_TIMEOUT
+              ).then(
+                () => callback(),
+                err => callback(err)
+              )
+            }
           )
         })
       }

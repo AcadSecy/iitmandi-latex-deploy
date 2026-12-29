@@ -38,24 +38,32 @@ function ShowUserInfoModal({
 }: ShowUserInfoModalProps) {
   const { t } = useTranslation()
 
-  if (users.length !== 1) return null
-  const user = users[0]
+  const user = users.length === 1 ? users[0] : null
+  const userId = user?.id
 
   const [activationLink, setActivationLink] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState(false)
   const [copiedActivationLink, setCopiedActivationLink] = useState(false)
 
   useEffect(() => {
-    if (!showModal) return
+    setActivationLink(null)
+    if (!showModal || !userId) return
+    let cancelled = false
 
-    getAdditionalUserInfo(user.id)
+    getAdditionalUserInfo(userId)
       .then(({ activationLink }) => {
-        setActivationLink(activationLink)
+        if (!cancelled) setActivationLink(activationLink)
       })
       .catch(() => {
-        setActivationLink(null)
+        if (!cancelled) setActivationLink(null)
       })
-  }, [showModal, user.id])
+
+    return () => {
+      cancelled = true
+    }
+  }, [showModal, userId])
+
+  if (!user) return null
 
   const markCopied = (setter: React.Dispatch<React.SetStateAction<boolean>>) => {
     setter(true)
@@ -113,8 +121,27 @@ function ShowUserInfoModal({
                 }
               />
               <InfoRow label={t('email_address')} value={user.email} />
+              {user.emails?.length ? (
+                <InfoRow label="Other emails" value={user.emails.join(', ')} />
+              ) : null}
               <InfoRow label={t('first_name')} value={user.firstName || '—'} />
               <InfoRow label={t('last_name')} value={user.lastName || '—'} />
+              <InfoRow
+                label={t('status')}
+                value={
+                  user.suspended ? (
+                    <OLBadge bg="warning">Suspended</OLBadge>
+                  ) : (
+                    t('active')
+                  )
+                }
+              />
+              <InfoRow
+                label="Sign-in"
+                value={
+                  user.authMethods?.length ? user.authMethods.join(', ') : '—'
+                }
+              />
 
               {user.isAdmin && (
                 <InfoRow

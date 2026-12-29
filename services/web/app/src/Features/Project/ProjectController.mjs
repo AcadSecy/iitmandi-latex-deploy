@@ -376,7 +376,7 @@ const _ProjectController = {
   },
 
   async restoreProject(req, res) {
-    const user = SessionManager.getLoggedInUserId(req.session)
+    const userId = SessionManager.getLoggedInUserId(req.session)
     const { params } = parseReq(req, projectIdParamSchema, {
       logOnly: true,
     })
@@ -385,7 +385,7 @@ const _ProjectController = {
     ProjectAuditLogHandler.addEntryIfManagedInBackground(
       projectId,
       'project-restored',
-      user._id,
+      userId,
       req.ip
     )
     res.sendStatus(200)

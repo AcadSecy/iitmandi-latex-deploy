@@ -1043,7 +1043,7 @@ class AppLogs(unittest.TestCase):
 
     def test_leaves_other_folders_alone(self):
         self.text = 'x'*300
-        for name in ('00-keep', 'notes'):
+        for name in ('00-keep', 'notes', '.partial-cut-off'):
             (self.logs/name).mkdir(parents=True)
         with patch.object(m, 'LOG_KEEP_BYTES', 200):
             m.save_app_logs('update')

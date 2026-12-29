@@ -447,6 +447,30 @@ describe('UserSessionsManager', function () {
       })
     })
 
+    describe('when rclient.del fails partway through', function () {
+      beforeEach(function (ctx) {
+        ctx.sessionKeys = ['sess:one', 'sess:two', 'sess:three']
+        ctx.rclient.smembers.resolves(ctx.sessionKeys)
+        ctx.rclient.del.withArgs('sess:one').resolves()
+        ctx.rclient.del.withArgs('sess:two').rejects(new Error('redis down'))
+        ctx.rclient.del.withArgs('sess:three').resolves()
+      })
+
+      it('closes editors and untracks the deleted sessions before rethrowing', async function (ctx) {
+        await expect(
+          ctx.UserSessionsManager.promises.removeSessionsFromRedis(ctx.user)
+        ).to.be.rejectedWith('redis down')
+        expect(ctx.rclient.del).to.have.been.calledWith('sess:three')
+        expect(
+          ctx.EditorRealTimeController.closeEditorsOfSessions
+        ).to.have.been.calledOnceWithExactly(['one', 'three'])
+        expect(ctx.rclient.srem).to.have.been.calledOnceWithExactly(
+          'UserSessions:{abcd}',
+          ['sess:one', 'sess:three']
+        )
+      })
+    })
+
     describe('when no user is supplied', function () {
       it('should produce an error', async function (ctx) {
         await expect(

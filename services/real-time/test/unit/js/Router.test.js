@@ -19,6 +19,9 @@ describe('Router', function () {
     io = { sockets: { clients: sinon.stub().returns([]) } }
     WebsocketController = {
       leaveProject: sinon.stub().callsArg(2),
+      joinProject: sinon.stub(),
+      getConnectedUsers: sinon.stub().callsArg(1),
+      joinDoc: sinon.stub().callsArg(4),
     }
 
     vi.doMock('@overleaf/settings', () => ({
@@ -87,5 +90,47 @@ describe('Router', function () {
 
     clock.tick(60_000)
     expect(serverPings).to.have.lengthOf(0)
+  })
+
+  it('sends an empty list instead of undefined when getConnectedUsers stops early', function () {
+    const client = new EventEmitter()
+    client.id = 'client-1'
+    client.transport = 'xhr-polling'
+    client.handshake = {
+      query: { esh: '1', ssp: '1', projectId: '507f1f77bcf86cd799439012' },
+      headers: {},
+    }
+    client.disconnect = sinon.stub()
+
+    session.emit('connection', null, client, { user: { _id: 'user-1' } })
+    const callback = sinon.stub()
+    client.emit('clientTracking.getConnectedUsers', callback)
+
+    expect(callback.callCount).to.equal(1)
+    expect(callback.firstCall.args).to.deep.equal([null, []])
+  })
+
+  it('does not send an empty success answer when joinDoc stops early', function () {
+    const client = new EventEmitter()
+    client.id = 'client-2'
+    client.transport = 'xhr-polling'
+    client.handshake = {
+      query: { esh: '1', ssp: '1', projectId: '507f1f77bcf86cd799439012' },
+      headers: {},
+    }
+    client.disconnect = sinon.stub()
+
+    session.emit('connection', null, client, { user: { _id: 'user-1' } })
+    const callback = sinon.stub()
+    client.emit(
+      'joinDoc',
+      '507f1f77bcf86cd799439011',
+      -1,
+      { encodeRanges: true, supportsHistoryOT: true },
+      callback
+    )
+
+    expect(callback.callCount).to.equal(0)
+    expect(WebsocketController.joinDoc.callCount).to.equal(1)
   })
 })

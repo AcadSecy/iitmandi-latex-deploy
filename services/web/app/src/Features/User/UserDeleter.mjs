@@ -146,31 +146,41 @@ async function expireDeletedUsersAfterDuration() {
     },
     'expiring batch of deleted users older than retention period'
   )
-  try {
-    for (let i = 0; i < deletedUsers.length; i++) {
-      const deletedUserId = deletedUsers[i].deleterData.deletedUserId
+  let failedCount = 0
+  let firstError
+  for (let i = 0; i < deletedUsers.length; i++) {
+    const deletedUserId = deletedUsers[i].deleterData.deletedUserId
+    try {
       await expireDeletedUser(deletedUserId)
       logger.info({ deletedUserId }, 'removing deleted user audit log entries')
       await UserAuditLogEntry.deleteMany({ userId: deletedUserId }).exec()
-      if (Settings.shuttingDown) {
-        logger.warn(
-          { userCount: deletedUsers.length, processedCount: i + 1 },
-          'graceful shutdown in progress, stopping batch of deleted users early'
-        )
-        return
-      }
+    } catch (error) {
+      failedCount++
+      firstError ??= error
+      logger.warn(
+        { error, deletedUserId },
+        'something went wrong expiring deleted user in batch'
+      )
     }
-    logger.info(
-      { deletedUsers: deletedUsers.length },
-      'batch of deleted users expired successfully'
-    )
-  } catch (error) {
-    logger.warn(
-      { error },
-      'something went wrong expiring batch of deleted users'
-    )
-    throw error
+    if (Settings.shuttingDown) {
+      logger.warn(
+        { userCount: deletedUsers.length, processedCount: i + 1 },
+        'graceful shutdown in progress, stopping batch of deleted users early'
+      )
+      return
+    }
   }
+  if (failedCount > 0) {
+    logger.warn(
+      { deletedUsers: deletedUsers.length, failedCount },
+      'some deleted users failed to expire in batch'
+    )
+    throw firstError
+  }
+  logger.info(
+    { deletedUsers: deletedUsers.length },
+    'batch of deleted users expired successfully'
+  )
 }
 
 async function ensureCanDeleteUser(user) {

@@ -1390,6 +1390,99 @@ describe('ProjectListController', function () {
       })
     })
 
+    it('filters to untagged projects when filters.tag is null', async function (ctx) {
+      const taggedObjectId = new ObjectId('abcdefabcdefabcdefabcdef')
+      ctx.allProjects.owned = [
+        {
+          _id: '1',
+          name: 'Tagged str',
+          lastUpdated: new Date(1),
+          owner_ref: 'user-1',
+        },
+        {
+          _id: taggedObjectId,
+          name: 'Tagged oid',
+          lastUpdated: new Date(2),
+          owner_ref: 'user-1',
+        },
+        {
+          _id: 'untagged-1',
+          name: 'Untagged',
+          lastUpdated: new Date(3),
+          owner_ref: 'user-2',
+        },
+      ]
+      ctx.TagsHandler.promises.getAllTags.resolves([
+        { name: 'thesis', project_ids: ['1', taggedObjectId] },
+      ])
+      ctx.req.body = { filters: { tag: null } }
+      await new Promise((resolve, reject) => {
+        ctx.res.json = data => {
+          try {
+            expect(data.totalSize).to.equal(1)
+            expect(data.projects.map(p => p.id)).to.deep.equal(['untagged-1'])
+            resolve()
+          } catch (err) {
+            reject(err)
+          }
+        }
+        ctx.ProjectListController.getProjectsJson(ctx.req, ctx.res, ctx.next)
+      })
+      sinon.assert.notCalled(ctx.next)
+    })
+
+    it('sorts projects by title case-insensitively', async function (ctx) {
+      ctx.allProjects.owned = [
+        {
+          _id: 1,
+          name: 'Zebra thesis',
+          lastUpdated: new Date(1),
+          owner_ref: 'user-1',
+        },
+        {
+          _id: 2,
+          name: 'alpha thesis',
+          lastUpdated: new Date(2),
+          owner_ref: 'user-2',
+        },
+      ]
+      ctx.req.body = { sort: { by: 'title', order: 'asc' } }
+      await new Promise((resolve, reject) => {
+        ctx.res.json = data => {
+          try {
+            expect(data.projects.map(p => p.name)).to.deep.equal([
+              'alpha thesis',
+              'Zebra thesis',
+            ])
+            resolve()
+          } catch (err) {
+            reject(err)
+          }
+        }
+        ctx.ProjectListController.getProjectsJson(ctx.req, ctx.res, ctx.next)
+      })
+      sinon.assert.notCalled(ctx.next)
+    })
+
+    it('sorts projects by owner display name', async function (ctx) {
+      ctx.req.body = { sort: { by: 'owner', order: 'asc' } }
+      await new Promise((resolve, reject) => {
+        ctx.res.json = data => {
+          try {
+            expect(data.projects.map(p => p.owner.firstName)).to.deep.equal([
+              'Henry',
+              'James',
+            ])
+            resolve()
+          } catch (err) {
+            reject(err)
+          }
+        }
+        ctx.ProjectListController.getProjectsJson(ctx.req, ctx.res, ctx.next)
+      })
+      sinon.assert.notCalled(ctx.next)
+    })
+
     it('should not reject an unsupported sort.by value in log mode', async function (ctx) {
       setReqValidationModeForTests('log')
       ctx.req.body = { sort: { by: 'not-a-real-field', order: 'asc' } }

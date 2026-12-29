@@ -172,10 +172,12 @@ async function addUserIdToProject(
     )
     trackChanges[userId] = true
 
-    await Project.updateOne(
-      { _id: projectId },
-      { track_changes: trackChanges, $addToSet: level }
-    ).exec()
+    const update =
+      project.track_changes && typeof project.track_changes === 'object'
+        ? { $set: { [`track_changes.${userId}`]: true }, $addToSet: level }
+        : { track_changes: trackChanges, $addToSet: level }
+
+    await Project.updateOne({ _id: projectId }, update).exec()
 
     EditorRealTimeController.emitToRoom(
       projectId,

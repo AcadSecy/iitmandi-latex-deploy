@@ -68,6 +68,13 @@ describe('suspending an account from the admin page', function () {
         DeletedProject: {},
       }))
     }
+    vi.doMock(
+      path.join(
+        import.meta.dirname,
+        '../../../../retention/app/src/Retention.mjs'
+      ),
+      () => ({ default: {} })
+    )
     const mock = (name, value) =>
       vi.doMock(path.join(import.meta.dirname, APP, `${name}.mjs`), () => value)
     mock('models/User', { User: ctx.User })
@@ -290,6 +297,33 @@ describe('suspending an account from the admin page', function () {
       ADMIN_ID,
       '10.0.0.1',
       {}
+    )
+    sinon.assert.calledOnceWithExactly(
+      ctx.UserSessionsManager.promises.removeSessionsFromRedis,
+      { _id: USER_ID }
+    )
+    sinon.assert.callOrder(
+      ctx.user.save,
+      ctx.UserSessionsManager.promises.removeSessionsFromRedis
+    )
+  })
+
+  it('does not end sessions when admin status was already false or saving fails', async function (ctx) {
+    ctx.user.isAdmin = false
+    await ctx.update(USER_ID, { isAdmin: false })
+    sinon.assert.notCalled(
+      ctx.UserSessionsManager.promises.removeSessionsFromRedis
+    )
+
+    ctx.user.isAdmin = true
+    ctx.user.suspended = false
+    ctx.User.countDocuments.resolves(1)
+    ctx.user.save.rejects(new Error('save failed'))
+    await expect(ctx.update(USER_ID, { isAdmin: false })).to.be.rejectedWith(
+      'problem updating user settings'
+    )
+    sinon.assert.notCalled(
+      ctx.UserSessionsManager.promises.removeSessionsFromRedis
     )
   })
 

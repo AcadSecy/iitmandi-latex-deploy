@@ -890,6 +890,58 @@ describe('WebsocketController', function () {
         ).to.equal(true)
       })
     })
+
+    describe('when the session ends while auth checks are running', function () {
+      beforeEach(function (ctx) {
+        ctx.AuthorizationManager.assertClientCanViewProject = (client, cb) => {
+          ctx.client.sessionEnded = true
+          cb()
+        }
+        ctx.WebsocketController.joinDoc(
+          ctx.client,
+          ctx.doc_id,
+          -1,
+          ctx.options,
+          ctx.callback
+        )
+      })
+
+      it('should call the callback with no details and not fetch the document', function (ctx) {
+        expect(ctx.callback).to.have.been.calledOnceWithExactly()
+        expect(ctx.DocumentUpdaterManager.getDocument).not.to.have.been.called
+      })
+    })
+
+    describe('when the session ends while DocumentUpdaterManager.getDocument is running', function () {
+      beforeEach(function (ctx) {
+        ctx.DocumentUpdaterManager.getDocument = (
+          projectId,
+          docId,
+          fromVersion,
+          callback
+        ) => {
+          ctx.client.sessionEnded = true
+          return callback(null, {
+            lines: ctx.doc_lines,
+            version: ctx.version,
+            ranges: ctx.ranges,
+            ops: ctx.ops,
+          })
+        }
+        ctx.WebsocketController.joinDoc(
+          ctx.client,
+          ctx.doc_id,
+          -1,
+          ctx.options,
+          ctx.callback
+        )
+      })
+
+      it('should call the callback with no details and not grant access to the document', function (ctx) {
+        expect(ctx.callback).to.have.been.calledOnceWithExactly()
+        expect(ctx.AuthorizationManager.addAccessToDoc).not.to.have.been.called
+      })
+    })
   })
 
   describe('leaveDoc', function () {
@@ -1006,6 +1058,51 @@ describe('WebsocketController', function () {
         expect(
           ctx.AuthorizationManager.assertClientCanViewProject.called
         ).to.equal(false)
+      })
+    })
+
+    describe('when the session ends while waiting to list connected users', function () {
+      beforeEach(async function (ctx) {
+        ctx.AuthorizationManager.assertClientCanViewProject = sinon
+          .stub()
+          .callsArgWith(1, null)
+        ctx.WebsocketLoadBalancer.emitToRoom = () => {
+          ctx.client.sessionEnded = true
+        }
+        await new Promise(resolve => {
+          ctx.WebsocketController.getConnectedUsers(ctx.client, (...args) => {
+            ctx.callback(...args)
+            resolve()
+          })
+        })
+      })
+
+      it('should call the callback with no details and not read connected users', function (ctx) {
+        expect(ctx.callback).to.have.been.calledOnceWithExactly()
+        expect(ctx.ConnectedUsersManager.getConnectedUsers).not.to.have.been
+          .called
+      })
+    })
+
+    describe('when the session ends while reading connected users', function () {
+      beforeEach(async function (ctx) {
+        ctx.AuthorizationManager.assertClientCanViewProject = sinon
+          .stub()
+          .callsArgWith(1, null)
+        ctx.ConnectedUsersManager.getConnectedUsers = (projectId, cb) => {
+          ctx.client.sessionEnded = true
+          cb(null, ctx.users)
+        }
+        await new Promise(resolve => {
+          ctx.WebsocketController.getConnectedUsers(ctx.client, (...args) => {
+            ctx.callback(...args)
+            resolve()
+          })
+        })
+      })
+
+      it('should call the callback with no details', function (ctx) {
+        expect(ctx.callback).to.have.been.calledOnceWithExactly()
       })
     })
   })

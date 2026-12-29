@@ -61,18 +61,27 @@ function renderTable(data) {
   const rows = data
     .map(project => {
       const users = project.activeUsers || []
+      // One entry per person: a second tab is a second connection
+      const people = users.filter(
+        (user, i, all) =>
+          all.findIndex(
+            other => other.email === user.email && other.name === user.name
+          ) === i
+      )
 
-      const mailto = users
-        .map(u => u.email)
-        .filter(Boolean)
-        .join(',')
+      const mailto = [
+        ...new Set(people.map(u => u.email).filter(Boolean)),
+      ].join(',')
 
       const projectName = mailto
         ? `<a href="mailto:${escape(mailto)}" style="text-decoration:none;">${escape(project.name)}</a>`
         : escape(project.name)
+      const projectId = project.id
+        ? `<div class="small fw-normal">ID ${escape(project.id)}</div>`
+        : ''
 
-      const usersHtml = users.length
-        ? users
+      const usersHtml = people.length
+        ? people
             .map(
               user => `
           <li>
@@ -90,10 +99,10 @@ function renderTable(data) {
       return `
       <tr>
         <th scope="row" class="text-break" data-label="Project">
-          ${projectName}
+          ${projectName}${projectId}
         </th>
         <td data-label="People"><ul class="list-unstyled mb-0">${usersHtml}</ul></td>
-        <td data-label="Connections">${escape(String(project.connectionCount))}</td>
+        <td data-label="Connections">${escape(String(project.connectionCount ?? users.length))}</td>
       </tr>
     `
     })

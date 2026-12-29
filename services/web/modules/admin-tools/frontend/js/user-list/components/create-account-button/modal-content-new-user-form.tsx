@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import useAsync from '@/shared/hooks/use-async'
 import { debugConsole } from '@/utils/debugging'
 import {
+  FetchError,
   getUserFacingMessage,
   postJSON,
 } from '@/infrastructure/fetch-json'
@@ -28,6 +29,7 @@ import { User } from '../../../../../types/user/api'
 
 type CreateUserResult = {
   user: User
+  emailIsNotSent?: boolean
 }
 
 type Props = {
@@ -48,9 +50,10 @@ function ModalContentNewUserForm({ handleCloseModal }: Props) {
     isExternal: false,
   })
 
-  const { refreshUsers, addUserToView } = useUserListContext()
+  const { addUserToView } = useUserListContext()
   const [redirecting, setRedirecting] = useState(false)
-  const { data, isLoading, error, runAsync } = useAsync<CreateUserResult>()
+  const { data, isLoading, error, runAsync, reset } =
+    useAsync<CreateUserResult, FetchError>()
 
   const createAccount = () => {
     runAsync(
@@ -75,11 +78,13 @@ function ModalContentNewUserForm({ handleCloseModal }: Props) {
 
   const handleTextChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.currentTarget
+    if (error) reset()
     setUserData(prev => ({ ...prev, [name]: value }))
   }
 
   const handleCheckboxChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, checked } = e.currentTarget
+    if (error) reset()
     setUserData(prev => ({ ...prev, [name]: checked }))
   }
 
@@ -99,7 +104,7 @@ function ModalContentNewUserForm({ handleCloseModal }: Props) {
           <div className="notification-list">
             <Notification
               type="error"
-              content={t(getUserFacingMessage(error)) as string}
+              content={t(getUserFacingMessage(error) ?? '')}
             />
           </div>
         )}
@@ -116,7 +121,7 @@ function ModalContentNewUserForm({ handleCloseModal }: Props) {
          <OLFormGroup controlId="email-address">
             <OLFormLabel>{t('email_address')}</OLFormLabel>
             <OLFormControl
-              maxLength="128"
+              maxLength={128}
               autoComplete="off"
               type="text"
               name="email"
@@ -129,7 +134,7 @@ function ModalContentNewUserForm({ handleCloseModal }: Props) {
           <OLFormGroup controlId="first-name">
             <OLFormLabel>{t('first_name')}</OLFormLabel>
             <OLFormControl
-              maxLength="128"
+              maxLength={128}
               autoComplete="off"
               type="text"
               name="firstName"
@@ -141,7 +146,7 @@ function ModalContentNewUserForm({ handleCloseModal }: Props) {
           <OLFormGroup controlId="last-name">
             <OLFormLabel>{t('last_name')}</OLFormLabel>
             <OLFormControl
-              maxLength="128"
+              maxLength={128}
               autoComplete="off"
               type="text"
               name="lastName"
@@ -193,7 +198,8 @@ function ModalContentNewUserForm({ handleCloseModal }: Props) {
                     userData.firstName.trim() === '' ||
                     isLoading || redirecting ||
                     data?.emailIsNotSent ||
-                    (error && error.info?.statusCode !== 409)}
+                    error?.response?.status === 400 ||
+                    error?.response?.status === 422}
           isLoading={isLoading}
           loadingLabel={t('creating')}
         >

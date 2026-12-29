@@ -16,7 +16,9 @@ export function getProjects(
     order: Sort['order']
   }): Promise<GetProjectsResponseBody> {
   const { userId, ...sort } = params
-  return postJSON(`/admin/user/${userId}/projects`, { body: { sort } })
+  const url =
+    userId == null ? '/admin/projects' : `/admin/user/${userId}/projects`
+  return postJSON(url, { body: { sort } })
 }
 
 export function deleteProject(projectId: string) {

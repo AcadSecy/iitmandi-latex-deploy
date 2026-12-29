@@ -56,6 +56,9 @@ describe('UserListController', function () {
         undeleteProject: sinon.stub().resolves(),
       },
     }
+    ctx.Retention = {
+      recordRestored: sinon.stub().resolves(),
+    }
     ctx.user = { email: 'old@example.com', save: sinon.stub().resolves() }
     ctx.User = {
       findById: () => ({ exec: async () => ctx.user }),
@@ -110,6 +113,13 @@ describe('UserListController', function () {
     })
     mock('models/DeletedProject', { DeletedProject: ctx.DeletedProject })
     mock('Features/Project/ProjectDeleter', { default: ctx.ProjectDeleter })
+    vi.doMock(
+      path.join(
+        import.meta.dirname,
+        '../../../../retention/app/src/Retention.mjs'
+      ),
+      () => ({ default: ctx.Retention })
+    )
     mock('Features/Collaborators/OwnershipTransferHandler', {
       default: ctx.Transfer,
     })
@@ -322,6 +332,54 @@ describe('UserListController', function () {
         ctx.ProjectDeleter.promises.undeleteProject,
         deletedProjectId,
         { suffix: '' }
+      )
+      expect(JSON.parse(ctx.res.body)).to.deep.equal({
+        restoredId: USER_ID,
+        email: 'primary@example.com',
+      })
+    })
+
+    it('clears stale trash retention dates for restored projects', async function (ctx) {
+      const deletedProjectId = new ObjectId()
+      ctx.DeletedProject.find.returns({
+        exec: async () => [{ deleterData: { deletedProjectId } }],
+      })
+      await ctx.Controller.restoreDeletedUser(ctx.req, ctx.res, ctx.next)
+      sinon.assert.calledOnceWithExactly(
+        ctx.Retention.recordRestored,
+        deletedProjectId,
+        USER_ID
+      )
+    })
+
+    it('waits for remaining projects and logs errors when one project fails to undelete', async function (ctx) {
+      const firstProjectId = new ObjectId()
+      const secondProjectId = new ObjectId()
+      let secondFinished = false
+      ctx.DeletedProject.find.returns({
+        exec: async () => [
+          { deleterData: { deletedProjectId: firstProjectId } },
+          { deleterData: { deletedProjectId: secondProjectId } },
+        ],
+      })
+      ctx.ProjectDeleter.promises.undeleteProject
+        .onFirstCall()
+        .rejects(new Error('docstore failure'))
+      ctx.ProjectDeleter.promises.undeleteProject
+        .onSecondCall()
+        .callsFake(async () => {
+          await new Promise(resolve => setTimeout(resolve, 20))
+          secondFinished = true
+        })
+
+      await ctx.Controller.restoreDeletedUser(ctx.req, ctx.res, ctx.next)
+
+      expect(secondFinished).to.equal(true)
+      sinon.assert.calledTwice(ctx.ProjectDeleter.promises.undeleteProject)
+      sinon.assert.calledOnceWithExactly(
+        ctx.Retention.recordRestored,
+        secondProjectId,
+        USER_ID
       )
       expect(JSON.parse(ctx.res.body)).to.deep.equal({
         restoredId: USER_ID,

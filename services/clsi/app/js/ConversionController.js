@@ -16,6 +16,7 @@ import Settings from '@overleaf/settings'
 import Path from 'node:path'
 import { parseReq, z, zz } from '@overleaf/validation-tools'
 import { compileRequestBodySchema } from './schemas.js'
+import { LAST_ACCESS } from './LastProjectAccess.js'
 
 const CONVERSION_CONFIGS = {
   docx: { extension: 'docx' },
@@ -264,6 +265,8 @@ async function convertProjectToDocument(req, res) {
     if (await fs.mkdir(projectCacheDir, { recursive: true })) {
       // Newly created. Cleanup behind us.
       cleanupDirs.push(projectCacheDir)
+    } else {
+      LAST_ACCESS.set(projectId, Date.now())
     }
     if (request.isCompileFromHistory) {
       await fs.mkdir(conversionDir)

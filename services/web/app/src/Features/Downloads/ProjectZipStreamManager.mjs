@@ -111,7 +111,13 @@ function fillArchive(projectId, archive, options) {
 export default ProjectZipStreamManager = {
   archivePathInFolder,
 
-  createZipStreamForMultipleProjects(projectIds, zipFromHistory, callback) {
+  createZipStreamForMultipleProjects(
+    projectIds,
+    zipFromHistory,
+    callback,
+    failedProjectIds
+  ) {
+    const failedIds = new Set(failedProjectIds)
     // We'll build up a zip file that contains multiple zip files
     const archive = archiver('zip')
     archive.on('error', err =>
@@ -154,6 +160,14 @@ export default ProjectZipStreamManager = {
               'cannot append project to zip stream: project not found'
             )
             return cb()
+          }
+          if (failedIds.has(projectId)) {
+            return skipProject(
+              projectId,
+              nameInArchive(project.name, usedNames),
+              new Error('project could not be flushed to database'),
+              cb
+            )
           }
           logger.debug(
             { projectId, name: project.name },

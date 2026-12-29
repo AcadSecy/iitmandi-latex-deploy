@@ -1387,7 +1387,12 @@ export function deleteProject(req, res, next) {
             if (err) {
               return next(err)
             }
-            res.sendStatus(204)
+            LabelsManager.deleteLabelsForProject(projectId, err => {
+              if (err) {
+                return next(err)
+              }
+              res.sendStatus(204)
+            })
           })
         })
       })

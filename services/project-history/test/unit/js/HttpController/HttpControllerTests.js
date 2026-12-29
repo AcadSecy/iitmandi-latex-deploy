@@ -47,6 +47,7 @@ describe('HttpController', function () {
       createLabel: sinon.stub(),
       deleteLabel: sinon.stub().yields(),
       deleteLabelForUser: sinon.stub().yields(),
+      deleteLabelsForProject: sinon.stub().yields(),
       getLabels: sinon.stub(),
     }
     this.HistoryApiManager = {
@@ -569,6 +570,12 @@ describe('HttpController', function () {
 
     it('should clear any failure record', function () {
       this.ErrorRecorder.clearError.should.have.been.calledWith(this.projectId)
+    })
+
+    it('should delete all labels for the project', function () {
+      this.LabelsManager.deleteLabelsForProject.should.have.been.calledWith(
+        this.projectId
+      )
     })
   })
 })

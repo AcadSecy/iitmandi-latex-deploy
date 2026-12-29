@@ -131,6 +131,24 @@ describe('DocumentUpdaterHandler', function () {
     })
   })
 
+  describe('flushMultipleProjectsToMongo', function () {
+    it('continues flushing remaining projects and returns failed project IDs', async function (ctx) {
+      ctx.docUpdaterMock.post('/project/proj-1/flush').reply(204)
+      ctx.docUpdaterMock.post('/project/proj-2/flush').reply(500)
+      ctx.docUpdaterMock.post('/project/proj-3/flush').reply(204)
+
+      const failedProjectIds =
+        await ctx.handler.promises.flushMultipleProjectsToMongo([
+          'proj-1',
+          'proj-2',
+          'proj-3',
+        ])
+
+      expect(failedProjectIds).to.deep.equal(['proj-2'])
+      expect(ctx.docUpdaterMock.isDone()).to.be.true
+    })
+  })
+
   describe('flushProjectToMongoAndDelete', function () {
     describe('successfully', function () {
       beforeEach(async function (ctx) {

@@ -254,7 +254,7 @@ export default WebsocketController = {
       if (error) {
         return callback(error)
       }
-      if (client.disconnected) {
+      if (client.disconnected || client.sessionEnded) {
         metrics.inc('editor.join-doc.disconnected', 1, {
           status: 'after-client-auth-check',
         })
@@ -275,7 +275,7 @@ export default WebsocketController = {
           }
           const { lines, version, ranges, ops, ttlInS, type } = result
           emitJoinDocCatchUpMetrics('success', { version, ttlInS })
-          if (client.disconnected) {
+          if (client.disconnected || client.sessionEnded) {
             metrics.inc('editor.join-doc.disconnected', 1, {
               status: 'after-doc-updater-call',
             })
@@ -475,23 +475,27 @@ export default WebsocketController = {
         return callback(error)
       }
       WebsocketLoadBalancer.emitToRoom(projectId, 'clientTracking.refresh')
-      setTimeout(
-        () =>
-          ConnectedUsersManager.getConnectedUsers(
-            projectId,
-            function (error, users) {
-              if (error) {
-                return callback(error)
-              }
-              logger.debug(
-                { userId, projectId, clientId: client.id },
-                'got connected users'
-              )
-              callback(null, users)
+      setTimeout(() => {
+        if (client.disconnected || client.sessionEnded) {
+          return callback()
+        }
+        ConnectedUsersManager.getConnectedUsers(
+          projectId,
+          function (error, users) {
+            if (error) {
+              return callback(error)
             }
-          ),
-        WebsocketController.CLIENT_REFRESH_DELAY
-      )
+            if (client.disconnected || client.sessionEnded) {
+              return callback()
+            }
+            logger.debug(
+              { userId, projectId, clientId: client.id },
+              'got connected users'
+            )
+            callback(null, users)
+          }
+        )
+      }, WebsocketController.CLIENT_REFRESH_DELAY)
     })
   },
 

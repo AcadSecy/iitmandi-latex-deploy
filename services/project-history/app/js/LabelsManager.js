@@ -125,6 +125,18 @@ export function deleteLabel(projectId, labelId, callback) {
   })
 }
 
+export function deleteLabelsForProject(projectId, callback) {
+  if (!/^[0-9a-f]{24}$/i.test(String(projectId))) {
+    return callback()
+  }
+  _toObjectId(projectId, function (error, projectId) {
+    if (error) {
+      return callback(OError.tag(error))
+    }
+    db.projectHistoryLabels.deleteMany({ project_id: projectId }, callback)
+  })
+}
+
 export function transferLabels(fromUserId, toUserId, callback) {
   _toObjectId(fromUserId, toUserId, function (error, fromUserId, toUserId) {
     if (error) {

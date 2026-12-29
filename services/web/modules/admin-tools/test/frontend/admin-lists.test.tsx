@@ -1,10 +1,12 @@
 import { expect } from 'chai'
+import fetchMock from 'fetch-mock'
 import {
   act,
   fireEvent,
   render as renderUi,
   renderHook,
   screen,
+  waitFor,
 } from '@testing-library/react'
 import { StrictMode, type ReactNode } from 'react'
 import {
@@ -304,6 +306,23 @@ describe('admin project list', function () {
       fireEvent.click(toggle)
       fireEvent.click(screen.getByRole('menuitem', { name: label }))
       expect(toggle.textContent?.trim()).to.equal(label)
+    }
+  })
+
+  it('fetches /admin/projects instead of /admin/user/null/projects when prefetch is missing', async function () {
+    window.metaAttributesCache.delete('ol-prefetchedProjectsBlob')
+    fetchMock.post('/admin/projects', { projects, totalSize: projects.length })
+    try {
+      const list = render()
+      await waitFor(() =>
+        expect(list.current.visibleProjects).to.have.length(20)
+      )
+      expect(fetchMock.callHistory.calls('/admin/projects')).to.have.lengthOf(1)
+      expect(
+        fetchMock.callHistory.calls('/admin/user/null/projects')
+      ).to.have.lengthOf(0)
+    } finally {
+      fetchMock.removeRoutes().clearHistory()
     }
   })
 })
