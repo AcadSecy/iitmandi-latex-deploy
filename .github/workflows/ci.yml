@@ -247,6 +247,9 @@ jobs:
     timeout-minutes: 60
     env:
       NODE_OPTIONS: --max-old-space-size=6144
+      # The unit tests have no database. One file asks for it all the same, and
+      # its error after a minute would fail a run that is slower than that.
+      MONGO_SERVER_SELECTION_TIMEOUT: '900000'
     services:
       redis:
         image: redis:7.4
