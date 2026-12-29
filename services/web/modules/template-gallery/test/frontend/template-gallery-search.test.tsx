@@ -90,7 +90,12 @@ describe('template gallery list', function () {
   })
 
   it('goes back to the top of the list with the next page', async function () {
-    const scrollIntoView = sinon.stub()
+    let pageWhenScrolled: string | null | undefined
+    const scrollIntoView = sinon.stub().callsFake(() => {
+      pageWhenScrolled = document.querySelector(
+        '[aria-current="page"] [aria-hidden]'
+      )?.textContent
+    })
     const original = window.HTMLElement.prototype.scrollIntoView
     window.HTMLElement.prototype.scrollIntoView = scrollIntoView
     try {
@@ -108,6 +113,10 @@ describe('template gallery list', function () {
       top.returns({ top: -900 } as DOMRect)
       fireEvent.click(screen.getByRole('button', { name: /page 1/i }))
       expect(scrollIntoView).to.have.been.calledOnce
+      // a smooth scroll stops when the page under it gets shorter
+      expect(scrollIntoView.firstCall.args[0].behavior).to.equal('instant')
+      // and it waits for the new page to be drawn
+      expect(pageWhenScrolled).to.equal('1')
     } finally {
       window.HTMLElement.prototype.scrollIntoView = original
     }
