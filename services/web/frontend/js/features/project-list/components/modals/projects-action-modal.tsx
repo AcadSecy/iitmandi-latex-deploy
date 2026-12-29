@@ -133,4 +133,38 @@ function ProjectsActionModal({
   )
 }
 
+export function ProjectActionErrorsModal({
+  errors,
+  onClose,
+}: {
+  errors: Array<{ projectName: string; error: Error }>
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  const themed = useFeatureFlag('themed-modals')
+  return (
+    <OLModal show={errors.length > 0} onHide={onClose} themed={themed}>
+      <OLModalHeader>
+        <OLModalTitle>{t('generic_something_went_wrong')}</OLModalTitle>
+      </OLModalHeader>
+      <OLModalBody>
+        {errors.map((err, i) => (
+          <div className="notification-list" key={i}>
+            <Notification
+              type="error"
+              title={err.projectName}
+              content={getUserFacingMessage(err.error) as string}
+            />
+          </div>
+        ))}
+      </OLModalBody>
+      <OLModalFooter>
+        <OLButton variant="secondary" onClick={onClose}>
+          {t('close')}
+        </OLButton>
+      </OLModalFooter>
+    </OLModal>
+  )
+}
+
 export default memo(ProjectsActionModal)

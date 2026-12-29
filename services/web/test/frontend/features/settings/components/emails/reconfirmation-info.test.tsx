@@ -35,6 +35,7 @@ describe('<ReconfirmationInfo/>', function () {
   })
 
   afterEach(function () {
+    window.metaAttributesCache.delete('ol-reconfirmedViaSAML')
     fetchMock.removeRoutes().clearHistory()
     this.locationWrapperSandbox.restore()
   })

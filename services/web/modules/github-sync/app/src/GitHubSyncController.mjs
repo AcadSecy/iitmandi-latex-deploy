@@ -84,6 +84,7 @@ async function getMergeOverview(req, res) {
 
 // GitHub's naming rules: an owner is up to 39 letters, digits and single
 // hyphens; a repository name is up to 100 letters, digits, '.', '-' and '_'.
+const GITHUB_OWNER_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/
 const REPO_FULL_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}\/[A-Za-z0-9._-]{1,100}$/
 
 function isRepoFullName(value) {
@@ -225,9 +226,30 @@ async function unlink(req, res) {
 async function exportProject(req, res) {
   const userId = SessionManager.getLoggedInUserId(req.session)
   const { project_id: projectId } = req.params
+  const body = req.body
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ message: 'Invalid repository options' })
+  }
+  const { name, description, isPublic, org } = body
+  if (
+    typeof name !== 'string' ||
+    !name.trim() ||
+    name.length > 100 ||
+    (description !== undefined && typeof description !== 'string') ||
+    (isPublic !== undefined && typeof isPublic !== 'boolean') ||
+    (org !== undefined &&
+      (typeof org !== 'string' || !GITHUB_OWNER_NAME.test(org)))
+  ) {
+    return res.status(400).json({ message: 'Invalid repository options' })
+  }
 
   try {
-    await GitHubSyncHandler.exportProject(userId, projectId, req.body)
+    await GitHubSyncHandler.exportProject(userId, projectId, {
+      name,
+      description,
+      isPublic,
+      org,
+    })
 
   } catch (err) {
     const info = OError.getFullInfo(err)

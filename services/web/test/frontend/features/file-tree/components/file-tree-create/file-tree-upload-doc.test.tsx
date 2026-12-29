@@ -1,5 +1,6 @@
 import { expect } from 'chai'
 import sinon from 'sinon'
+import fetchMock from 'fetch-mock'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import FileTreeUploadDoc from '@/features/file-tree/components/file-tree-create/modes/file-tree-upload-doc'
 import { FileTreeActionableContext } from '@/features/file-tree/contexts/file-tree-actionable'
@@ -64,10 +65,11 @@ describe('<FileTreeUploadDoc/>', function () {
 
   afterEach(function () {
     xhr.restore()
+    fetchMock.removeRoutes().clearHistory()
   })
 
   // Files dropped on the file tree open the dialog, which uploads them
-  function drop(files: File[], existing: string[] = []) {
+  function drop(files: File[], existing: string[] = [], folders: any[] = []) {
     const actionable = {
       parentFolderId: 'root-folder',
       cancel,
@@ -79,7 +81,7 @@ describe('<FileTreeUploadDoc/>', function () {
       name: 'rootFolder',
       docs: existing.map((name, i) => ({ _id: `doc-${i}`, name })),
       fileRefs: [],
-      folders: [],
+      folders,
     }
     render(
       <SplitTestProvider>
@@ -176,5 +178,28 @@ describe('<FileTreeUploadDoc/>', function () {
     drop([file('notes.tex')])
     fireEvent.click(uploadButton())
     await screen.findByText(/isn’t enough space on the server/)
+  })
+
+  it('lists and deletes an existing folder only once when overwriting it with several files', async function () {
+    let deleteCount = 0
+    fetchMock.delete('/project/project-1/folder/figs-id', () => {
+      deleteCount += 1
+      return deleteCount === 1 ? 204 : 404
+    })
+    drop(
+      [file('a.tex', 'figs/a.tex'), file('b.tex', 'figs/b.tex')],
+      [],
+      [{ _id: 'figs-id', name: 'figs', docs: [], fileRefs: [], folders: [] }]
+    )
+    fireEvent.click(uploadButton())
+    const items = await screen.findAllByRole('listitem')
+    expect(items.map(li => li.textContent)).to.deep.equal(['figs'])
+    fireEvent.click(screen.getByRole('button', { name: 'Overwrite' }))
+    await waitFor(() => expect(cancel).to.have.been.calledOnce)
+    expect(deleteCount).to.equal(1)
+    expect(uploads.map(upload => upload.name).sort()).to.deep.equal([
+      'a.tex',
+      'b.tex',
+    ])
   })
 })

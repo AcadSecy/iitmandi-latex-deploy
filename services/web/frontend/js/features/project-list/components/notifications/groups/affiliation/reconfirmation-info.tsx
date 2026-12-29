@@ -20,6 +20,7 @@ function ReconfirmationInfo() {
         ) : null
       )}
       {userEmails.map(userEmail =>
+        userEmail.samlProviderId &&
         userEmail.samlProviderId === reconfirmedViaSAML &&
         userEmail.affiliation?.institution ? (
           <Notification

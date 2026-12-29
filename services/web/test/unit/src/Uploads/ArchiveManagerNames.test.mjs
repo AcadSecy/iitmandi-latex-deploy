@@ -202,4 +202,13 @@ describe('ArchiveManager with real zip files', function () {
       ctx.extract([{ name: 'main.tex', method: 14 }])
     ).to.be.rejectedWith('zip_file_unsupported_compression')
   })
+
+  it('says that a zip with only ignored files is empty', async function (ctx) {
+    await expect(
+      ctx.extract([{ name: '__MACOSX/._main.tex' }, { name: '.DS_Store' }])
+    ).to.be.rejectedWith('empty_zip_file')
+    await expect(ctx.extract([{ name: 'main.aux' }])).to.be.rejectedWith(
+      'empty_zip_file'
+    )
+  })
 })

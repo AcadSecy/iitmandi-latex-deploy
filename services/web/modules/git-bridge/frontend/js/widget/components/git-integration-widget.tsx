@@ -33,7 +33,7 @@ export const GitIntegrationWidget = function GitIntegrationWidget() {
         setSecretToken(accessToken)
         setShowExposeTokenModal(true)
       })
-      .catch((err) => {
+      .catch(err => {
         debugConsole.error(err)
         setTimeout(() => reset(), 5000)
       })
@@ -47,13 +47,11 @@ export const GitIntegrationWidget = function GitIntegrationWidget() {
 
   return (
     <div className="settings-widget-container">
-
       <div className="linking-icon-fixed-position">
         <GitLogoOrange />
       </div>
 
       <div className="description-container">
-
         <div className="title-row">
           <h4>{t('git_integration')}</h4>
         </div>
@@ -64,7 +62,7 @@ export const GitIntegrationWidget = function GitIntegrationWidget() {
             components={[
               <a
                 key="git-link"
-                href="/learn/how-to/Git_Integration"
+                href="/learn#git"
                 target="_blank"
                 rel="noreferrer noopener"
               />,
@@ -72,13 +70,9 @@ export const GitIntegrationWidget = function GitIntegrationWidget() {
           />
         </p>
 
-        <h4 className="ui-heading">
-          {t('your_git_access_tokens')}
-        </h4>
+        <h4 className="ui-heading">{t('your_git_access_tokens')}</h4>
 
-        <p className="small">
-          {t('your_git_access_info')}
-        </p>
+        <p className="small">{t('your_git_access_info')}</p>
 
         <ul className="small">
           {tokenCount > 0 ? (
@@ -114,7 +108,6 @@ export const GitIntegrationWidget = function GitIntegrationWidget() {
             />
           </div>
         )}
-
       </div>
 
       {tokenCount === 0 && (

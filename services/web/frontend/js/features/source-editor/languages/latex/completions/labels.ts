@@ -59,12 +59,8 @@ export function buildLabelCompletions(
 ) {
   const metadata = context.state.field(metadataState, false)
 
-  if (!metadata) {
-    return
-  }
-
   const labels = new Set([
-    ...metadata.labels,
+    ...(metadata?.labels ?? []),
     ...labelsInDocument(context.state, context.pos),
   ])
 

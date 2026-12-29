@@ -30,25 +30,31 @@ describe('markDecorations theorem style caching', function () {
     })
     try {
       ensureSyntaxTree(view.state, doc.length, 5000)
+
+      // A geometry or viewport update, without a change of the syntax tree
+      const update = () => {
+        view.dispatch({ effects: [] })
+        view.scrollDOM.dispatchEvent(new Event('scroll'))
+        view.plugin(markDecorations)!.update({
+          view,
+          state: view.state,
+          startState: view.state,
+          transactions: [],
+          changes: view.state.changes(),
+          docChanged: false,
+          selectionSet: false,
+          geometryChanged: false,
+          viewportChanged: true,
+          focusChanged: false,
+          heightChanged: false,
+        } as any)
+      }
+
+      // The first one can still get the tree that was finished just now
+      update()
       const callsAfterInit = spy.callCount
       expect(callsAfterInit).to.be.greaterThan(0)
-
-      // Dispatch a geometry/viewport update without changing the syntax tree
-      view.dispatch({ effects: [] })
-      view.scrollDOM.dispatchEvent(new Event('scroll'))
-      view.plugin(markDecorations)!.update({
-        view,
-        state: view.state,
-        startState: view.state,
-        transactions: [],
-        changes: view.state.changes(),
-        docChanged: false,
-        selectionSet: false,
-        geometryChanged: false,
-        viewportChanged: true,
-        focusChanged: false,
-        heightChanged: false,
-      } as any)
+      update()
       expect(spy.callCount).to.equal(callsAfterInit)
 
       // Editing the doc changes the syntax tree and recomputes theorem styles

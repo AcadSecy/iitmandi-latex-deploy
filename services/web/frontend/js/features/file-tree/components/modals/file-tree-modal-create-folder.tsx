@@ -48,7 +48,7 @@ function FileTreeModalCreateFolder() {
   }
 
   function handleCreateFolder() {
-    finishCreatingFolder(name)
+    finishCreatingFolder(trimmedName)
   }
 
   const trimmedName = name.trim()

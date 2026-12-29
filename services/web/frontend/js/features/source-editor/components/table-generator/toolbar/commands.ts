@@ -364,6 +364,19 @@ const generateColumnSpecification = (columns: ColumnDefinition[]) => {
     .join('')
 }
 
+const updateMultiColumnSpan = (
+  view: EditorView,
+  preamble: { from: number; to: number },
+  newSpan: number
+): { from: number; to: number; insert: string } | null => {
+  const text = view.state.sliceDoc(preamble.from, preamble.to)
+  const match = /\\multicolumn\s*\{\s*(\d+)\s*\}/.exec(text)
+  if (!match) return null
+  const start =
+    preamble.from + text.indexOf(match[1], match.index + '\\multicolumn'.length)
+  return { from: start, to: start + match[1].length, insert: String(newSpan) }
+}
+
 export const removeRowOrColumns = (
   view: EditorView,
   selection: TableSelection,
@@ -417,14 +430,33 @@ export const removeRowOrColumns = (
     } else {
       for (let cell = startCell; cell <= endCell; ) {
         const cellIndex = table.getCellIndex(row, cell)
+        const cellData = table.rows[row].cells[cellIndex]
         const cellPosition = positions.cells[row][cellIndex]
+        const boundaries = table.getCellBoundaries(row, cell)
+        if (cellData.multiColumn) {
+          let removedInSpan = 0
+          for (let col = boundaries.from; col <= boundaries.to; col++) {
+            if (selection.isColumnSelected(col, table)) removedInSpan++
+          }
+          const remainingSpan = cellData.multiColumn.columnSpan - removedInSpan
+          if (removedInSpan > 0 && remainingSpan > 0) {
+            const change = updateMultiColumnSpan(
+              view,
+              cellData.multiColumn.preamble,
+              remainingSpan
+            )
+            if (change) changes.push(change)
+            cell = boundaries.to + 1
+            continue
+          }
+        }
         if (selection.isColumnSelected(cell, table)) {
           // We should remove this column.
           if (removingFromBeginning) {
             // Deletes content in { }
             // [ cell x - 1 ] & { [ cell x ] & } [ cell x + 1 ]
             const from = cellPosition.from
-            const to = cellSeparators[row][cellIndex].to
+            const to = cellSeparators[row][cellIndex]?.to
             if (from === undefined || to === undefined) {
               debugConsole.error('Failed to remove column')
               return selection
@@ -437,7 +469,7 @@ export const removeRowOrColumns = (
           } else {
             // Deletes content in { }
             // [ cell x - 1 ] { &  [ cell x ] } & [ cell x + 1 ]
-            const from = cellSeparators[row][cellIndex - 1].from
+            const from = cellSeparators[row][cellIndex - 1]?.from
             const to = cellPosition.to
             if (from === undefined || to === undefined) {
               debugConsole.error('Failed to remove column')
@@ -450,7 +482,7 @@ export const removeRowOrColumns = (
             })
           }
         }
-        cell += table.rows[row].cells[cellIndex].multiColumn?.columnSpan ?? 1
+        cell = boundaries.to + 1
       }
     }
   }
@@ -635,22 +667,13 @@ export const insertColumn = (
       cell.multiColumn &&
       (after ? boundaries.to > targetColumn : boundaries.from < targetColumn)
     if (spansBoundary && cell.multiColumn) {
-      const preambleText = view.state.sliceDoc(
-        cell.multiColumn.preamble.from,
-        cell.multiColumn.preamble.to
+      const change = updateMultiColumnSpan(
+        view,
+        cell.multiColumn.preamble,
+        cell.multiColumn.columnSpan + columnsToInsert
       )
-      const spanMatch = /\\multicolumn\s*\{\s*(\d+)\s*\}/.exec(preambleText)
-      if (spanMatch) {
-        const spanOffset = preambleText.indexOf(
-          spanMatch[1],
-          spanMatch.index + '\\multicolumn'.length
-        )
-        const spanStart = cell.multiColumn.preamble.from + spanOffset
-        changes.push({
-          from: spanStart,
-          to: spanStart + spanMatch[1].length,
-          insert: String(cell.multiColumn.columnSpan + columnsToInsert),
-        })
+      if (change) {
+        changes.push(change)
         continue
       }
     }

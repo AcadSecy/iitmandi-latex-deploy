@@ -270,6 +270,24 @@ describe('ProjectGetter', function () {
         review: [ctx.projectReview],
       })
     })
+
+    it('keeps review invite access when the user also has a share link', async function (ctx) {
+      ctx.CollaboratorsGetter.promises.getProjectsUserIsMemberOf.resolves({
+        readAndWrite: [],
+        readOnly: [],
+        tokenReadAndWrite: [ctx.projectReview],
+        tokenReadOnly: [ctx.projectReview],
+        review: [ctx.projectReview],
+      })
+      const projects = await ctx.ProjectGetter.promises.findAllUsersProjects(
+        ctx.userId,
+        ctx.fields
+      )
+
+      expect(projects.review).to.deep.equal([ctx.projectReview])
+      expect(projects.tokenReadAndWrite).to.deep.equal([])
+      expect(projects.tokenReadOnly).to.deep.equal([])
+    })
   })
 
   describe('getProjectIdByReadAndWriteToken', function () {

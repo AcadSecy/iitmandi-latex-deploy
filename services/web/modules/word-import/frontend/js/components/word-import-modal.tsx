@@ -47,9 +47,16 @@ export default function WordImportModal({
   const { maxUploadSize } = getMeta('ol-ExposedSettings')
   const [stage, setStage] = useState<Stage>({ name: 'choose' })
   const [file, setFile] = useState<File | null>(null)
+  const [creating, setCreating] = useState(false)
+  const creatingRef = useRef(false)
   // The import that waits on the server, discarded when the dialog closes
   const waiting = useRef<string | null>(null)
   const upload = useRef<AbortController | null>(null)
+
+  const handleCreatingChange = useCallback((value: boolean) => {
+    creatingRef.current = value
+    setCreating(value)
+  }, [])
 
   const release = useCallback((keepalive = false) => {
     upload.current?.abort()
@@ -117,6 +124,7 @@ export default function WordImportModal({
   }
 
   const close = () => {
+    if (creatingRef.current) return
     release()
     onHide()
   }
@@ -128,10 +136,11 @@ export default function WordImportModal({
       onHide={close}
       id="word-import-modal"
       backdrop="static"
+      keyboard={!creating}
       themed={themed}
       size={stage.name === 'review' ? 'lg' : undefined}
     >
-      <OLModalHeader>
+      <OLModalHeader closeButton={!creating}>
         <OLModalTitle as="h3">
           {stage.name === 'review'
             ? t('word_import_review_title')
@@ -142,6 +151,7 @@ export default function WordImportModal({
         <WordImportReview
           wordImport={stage.wordImport}
           onCancel={close}
+          onCreatingChange={handleCreatingChange}
           onCreated={projectId => {
             waiting.current = null
             openProject(projectId)

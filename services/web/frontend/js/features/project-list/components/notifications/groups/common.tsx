@@ -41,8 +41,8 @@ function CommonNotification({ notification }: CommonNotificationProps) {
   >()
   const { handleDismiss } = useAsyncDismiss()
 
-  // 404 probably means the invite has already been accepted and deleted. Treat as success
-  const accepted = isSuccess || error?.response?.status === 404
+  const accepted = isSuccess
+  const inviteGone = error?.response?.status === 404
 
   function handleAcceptInvite(notification: NotificationProjectInvite) {
     const {
@@ -60,10 +60,18 @@ function CommonNotification({ notification }: CommonNotificationProps) {
     <>
       {templateKey === 'notification_project_invite' ? (
         <Notification
-          type="info"
+          type={inviteGone ? 'warning' : 'info'}
           onDismiss={() => id && handleDismiss(id)}
           content={
-            accepted ? (
+            inviteGone ? (
+              <Trans
+                i18nKey="notification_project_invite_expired_message"
+                components={{ b: <b className="text-break" /> }}
+                values={{ projectName: notification.messageOpts.projectName }}
+                shouldUnescape
+                tOptions={{ interpolation: { escapeValue: true } }}
+              />
+            ) : accepted ? (
               <Trans
                 i18nKey="notification_project_invite_accepted_message"
                 components={{ b: <b className="text-break" /> }}
@@ -85,7 +93,7 @@ function CommonNotification({ notification }: CommonNotificationProps) {
             )
           }
           action={
-            accepted ? (
+            inviteGone ? undefined : accepted ? (
               <OLButton
                 variant="secondary"
                 href={`/project/${notification.messageOpts.projectId}`}
@@ -117,10 +125,7 @@ function CommonNotification({ notification }: CommonNotificationProps) {
             </>
           }
           action={
-            <OLButton
-              variant="secondary"
-              href="/learn"
-            >
+            <OLButton variant="secondary" href="/learn">
               View
             </OLButton>
           }
@@ -149,12 +154,7 @@ function CommonNotification({ notification }: CommonNotificationProps) {
                   />
                   <br />
                   {t('link_institutional_email_get_started')}{' '}
-                  <a
-                    href={
-                      notification.messageOpts.portalPath ||
-                      '/learn'
-                    }
-                  >
+                  <a href={notification.messageOpts.portalPath || '/learn'}>
                     {t('find_out_more_nt')}
                   </a>
                 </>
@@ -233,11 +233,7 @@ function CommonNotification({ notification }: CommonNotificationProps) {
                   i18nKey="dropbox_duplicate_project_names_suggestion"
                   components={[<b />]} // eslint-disable-line react/jsx-key
                 />{' '}
-                <a
-                  href="/learn"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
+                <a href="/learn" target="_blank" rel="noopener noreferrer">
                   {t('learn_more')}
                 </a>
                 .
@@ -265,11 +261,7 @@ function CommonNotification({ notification }: CommonNotificationProps) {
               ) : (
                 t('confirm_affiliation_to_relink_dropbox')
               )}{' '}
-              <a
-                href="/learn"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
+              <a href="/learn" target="_blank" rel="noopener noreferrer">
                 {t('learn_more')}
               </a>
             </>

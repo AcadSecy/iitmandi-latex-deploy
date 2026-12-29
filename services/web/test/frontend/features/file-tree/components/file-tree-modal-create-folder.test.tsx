@@ -186,4 +186,34 @@ describe('<FileTreeModalCreateFolder/>', function () {
       ).to.be.true
     })
   })
+
+  it('submits the trimmed folder name when spaces surround it', function () {
+    const finishCreatingFolder = sinon.stub()
+    render(
+      <SplitTestProvider>
+        <FileTreeActionableContext.Provider
+          value={
+            {
+              isCreatingFolder: true,
+              inFlight: false,
+              finishCreatingFolder,
+              cancel: sinon.stub(),
+              error: null,
+            } as any
+          }
+        >
+          <FileTreeModalCreateFolder />
+        </FileTreeActionableContext.Provider>
+      </SplitTestProvider>
+    )
+    fireEvent.change(screen.getByLabelText('Folder name'), {
+      target: { value: ' figures ' },
+    })
+    const create = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'Create',
+    })
+    expect(create.disabled).to.be.false
+    fireEvent.click(create)
+    expect(finishCreatingFolder).to.have.been.calledOnceWithExactly('figures')
+  })
 })

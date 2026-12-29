@@ -79,16 +79,23 @@ const findExistingPackageNames = (context: CompletionContext) => {
   const items = new Set<string>()
 
   let currentLineNumber = 1
-  for (const line of doc.iterLines()) {
+  for (const rawLine of doc.iterLines()) {
     if (currentLineNumber++ === excludeLineNumber) {
       continue
     }
 
-    // TODO: exclude comments
+    const line = rawLine.replace(/((?:^|[^\\])(?:\\\\)*)%.*$/, '$1')
 
-    for (const match of line.matchAll(/\\usepackage(\[.+?])?{(?<name>\w+)}/g)) {
-      const { name } = match.groups as { name: string }
-      items.add(name)
+    for (const match of line.matchAll(
+      /\\usepackage(?:\[[^\]]*])?{(?<names>[^}]+)}/g
+    )) {
+      const { names } = match.groups as { names: string }
+      for (const name of names.split(',')) {
+        const trimmed = name.trim()
+        if (trimmed) {
+          items.add(trimmed)
+        }
+      }
     }
   }
 

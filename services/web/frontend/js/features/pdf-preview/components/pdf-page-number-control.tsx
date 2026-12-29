@@ -24,6 +24,10 @@ function PdfPageNumberControl({
 
   const handleSubmit = (event: React.SyntheticEvent) => {
     event.preventDefault()
+    if (pageInputValue === '') {
+      setPageInputValue(page.toString())
+      return
+    }
     const parsedValue = Number(pageInputValue)
     if (parsedValue < 1) {
       setPage(1)

@@ -99,6 +99,14 @@ export default function FileTreeUploadDoc() {
 
   const buildFolderConflicts = (files: Record<string, any>) => {
     const conflicts: Conflict[] = []
+    const seenEntityIds = new Set<string>()
+    const addConflict = (conflict: Conflict) => {
+      if (seenEntityIds.has(conflict.entity._id)) {
+        return
+      }
+      seenEntityIds.add(conflict.entity._id)
+      conflicts.push(conflict)
+    }
 
     for (const file of Object.values(files)) {
       const { relativePath } = file.meta
@@ -113,7 +121,7 @@ export default function FileTreeUploadDoc() {
           rootName
         )
         if (duplicateFile) {
-          conflicts.push({
+          addConflict({
             entity: duplicateFile,
             type: 'file',
           })
@@ -125,7 +133,7 @@ export default function FileTreeUploadDoc() {
           rootName
         )
         if (duplicateFolder) {
-          conflicts.push({
+          addConflict({
             entity: duplicateFolder,
             type: 'folder',
           })

@@ -3030,6 +3030,53 @@ describe('<ShareProjectModal/>', function () {
       ).to.have.length(0)
     })
 
+    it('sends a new invite when inviting a pending email with a different role', async function () {
+      fetchMock.post('express:/project/:projectId/invite', {
+        invite: {
+          _id: 'invite-new',
+          email: 'pending@example.com',
+          privileges: 'readAndWrite',
+        },
+      })
+      fetchMock.post('express:/project/:projectId/invite/:inviteId/resend', 201)
+      renderWithEditorContext(
+        <ShareProjectModal {...modalProps} />,
+        createContextProps({
+          invites: [
+            {
+              _id: 'invite-old' as UserId,
+              email: 'pending@example.com',
+              first_name: '',
+              last_name: '',
+              privileges: 'readOnly',
+            },
+          ],
+        })
+      )
+      const user = userEvent.setup()
+      const [input] = await screen.findAllByLabelText('Add email address')
+      input.focus()
+      await user.keyboard('Pending@Example.com,')
+      await user.click(screen.getByRole('button', { name: 'Invite' }))
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Close' })).to.have.property(
+          'disabled',
+          false
+        )
+      })
+      expect(
+        fetchMock.callHistory.calls(
+          'express:/project/:projectId/invite/:inviteId/resend'
+        )
+      ).to.have.length(0)
+      expect(inviteBody()).to.deep.equal({
+        email: 'Pending@Example.com',
+        privileges: 'readAndWrite',
+      })
+      expect(screen.getAllByText('pending@example.com')).to.have.length(1)
+    })
+
     it('counts one click of the mouse once', async function () {
       const handleHide = sinon.stub()
       renderWithEditorContext(

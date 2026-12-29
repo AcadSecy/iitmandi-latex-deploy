@@ -78,6 +78,32 @@ describe('HumanReadableLogs', function () {
       ])
       expect(result.errors[0].ruleId).to.equal('hint_unicode_character')
     })
+
+    it('gives the XeLaTeX/LuaLaTeX hint when a rupee sign or math symbol shares a line with Hindi', function () {
+      const errors = [
+        unicodeError('₹', '20B9', 7),
+        unicodeError('न', '0928', 7),
+        unicodeError('α', '03B1', 8),
+        unicodeError('ह', '0939', 8),
+        unicodeError('₹', '20B9', 9),
+      ]
+      const result = HumanReadableLogs.parse(
+        {
+          errors,
+          warnings: [],
+          typesetting: [],
+          all: errors,
+          files: [],
+        },
+        {}
+      )
+
+      expect(result.errors.map(error => error.ruleId)).to.deep.equal([
+        'hint_unicode_character',
+        'hint_unicode_character',
+        'hint_rupee_sign',
+      ])
+    })
   })
 
   // The compile-failure-* logs are real TeX Live 2026 logs, compiled with the

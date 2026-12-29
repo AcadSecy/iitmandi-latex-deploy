@@ -20,7 +20,7 @@ USER=$(cat /etc/container_environment/WEB_API_USER)
 PASS=$(cat /etc/container_environment/WEB_API_PASSWORD)
 
 # not -v: it writes the login header into the log
-curl -X POST -sS -w "\nHTTP %{http_code}\n" -u "${USER}:${PASS}" \
+curl --fail -X POST -sS -w "\nHTTP %{http_code}\n" -u "${USER}:${PASS}" \
   "${WEB_URL}/internal/expire-deleted-projects-after-duration"
 
 echo "Done."

@@ -12,6 +12,7 @@ function useAddOrRemoveLabels() {
     setUpdatesInfo,
     labels,
     setLabels,
+    labelsOnly,
     selection,
     resetSelection,
   } = useHistoryContext()
@@ -55,7 +56,7 @@ function useAddOrRemoveLabels() {
     const newLabels = addOrRemoveLabel(label, labelHandler)
 
     // removing all labels from current selection should reset the selection
-    if (isAnyVersionMatchingSelection(newLabels, selection)) {
+    if (labelsOnly && isAnyVersionMatchingSelection(newLabels, selection)) {
       resetSelection()
     }
   }

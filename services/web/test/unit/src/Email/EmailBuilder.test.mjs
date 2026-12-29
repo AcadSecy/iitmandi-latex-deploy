@@ -202,8 +202,10 @@ describe('EmailBuilder', function () {
       ctx.email.subject.indexOf('undefined').should.equal(-1)
     })
 
-    it('should link the CTA to user settings', function (ctx) {
+    it('should link the CTA to user settings and docs to the Git section', function (ctx) {
       ctx.email.text.should.contain(`${ctx.settings.siteUrl}/user/settings`)
+      ctx.email.text.should.contain(`${ctx.settings.siteUrl}/learn#git`)
+      ctx.email.html.should.contain(`href="${ctx.settings.siteUrl}/learn#git"`)
     })
   })
 
@@ -224,8 +226,10 @@ describe('EmailBuilder', function () {
       ctx.email.subject.indexOf('undefined').should.equal(-1)
     })
 
-    it('should link the CTA to user settings', function (ctx) {
+    it('should link the CTA to user settings and docs to the Git section', function (ctx) {
       ctx.email.text.should.contain(`${ctx.settings.siteUrl}/user/settings`)
+      ctx.email.text.should.contain(`${ctx.settings.siteUrl}/learn#git`)
+      ctx.email.html.should.contain(`href="${ctx.settings.siteUrl}/learn#git"`)
     })
   })
 

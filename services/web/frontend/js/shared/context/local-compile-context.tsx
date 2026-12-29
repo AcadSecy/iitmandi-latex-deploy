@@ -27,6 +27,7 @@ import {
   handleLogFiles,
   handleOutputFiles,
   normalizeFilePath,
+  parseLineNumber,
 } from '@/features/pdf-preview/util/output-files'
 import { dirname } from '@/features/file-tree/util/path'
 import { useProjectContext } from './project-context'
@@ -351,6 +352,7 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
     setPdfFile(undefined)
     setLogEntries(undefined)
     setLogEntryAnnotations({})
+    setValidationIssues(undefined)
   }, [setPdfFile, setLogEntries, setLogEntryAnnotations])
 
   const _buildLogEntryAnnotations = useCallback(
@@ -704,6 +706,13 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
         })
       }
 
+      if (
+        !NOT_COMPILED.includes(data.status) &&
+        data.status !== 'validation-problems'
+      ) {
+        setValidationIssues(undefined)
+      }
+
       switch (data.status) {
         case 'success':
           setError(undefined)
@@ -781,7 +790,7 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
   // switch to logs if there's an error, unless the compile left a PDF with
   // the pages it typeset before it stopped (the PDF explains the error)
   useEffect(() => {
-    if (error && !pdfFile?.partial) {
+    if (error && pdfFile?.partial !== error) {
       setShowLogs(true)
     }
   }, [error, pdfFile])
@@ -858,7 +867,7 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
 
       if (result && result.type === 'doc') {
         openDocWithId(result.entity._id, {
-          gotoLine: entry.line ?? undefined,
+          gotoLine: parseLineNumber(entry.line) ?? undefined,
           gotoColumn: entry.column ?? undefined,
           keepCurrentView,
         })

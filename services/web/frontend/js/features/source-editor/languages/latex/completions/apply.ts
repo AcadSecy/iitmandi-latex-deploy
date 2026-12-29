@@ -68,13 +68,27 @@ export const extendRequiredParameter = (
     }
 
     if (isWellFormedArgumentNode) {
-      // extend over subsequent text that isn't a brace, space, or comma
+      // File names can hold spaces and commas, the names in \bibliography
+      // spaces. Not when there is a command in the argument: its closing brace
+      // may then belong to that command, and the text up to it to the author.
+      const isPlain = !/[\\{]/.test(
+        state.sliceDoc(argumentNode.from + 1, argumentNode.to)
+      )
+      let restPattern = /^[^}\s,]+/
+      if (isPlain && argumentNode.type.is('FilePathArgument')) {
+        restPattern = /^[^}]+/
+      } else if (
+        isPlain &&
+        argumentNode.parent?.type.is('BibliographyArgument')
+      ) {
+        restPattern = /^[^},]+/
+      }
       const match = state.doc
         .sliceString(
           change.to,
           Math.min(state.doc.lineAt(change.from).to, argumentNode.to)
         )
-        .match(/^[^}\s,]+/)
+        .match(restPattern)
       if (match) {
         change.to += match[0].length
       }

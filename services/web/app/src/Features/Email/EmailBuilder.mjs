@@ -1022,7 +1022,7 @@ templates.securityAlert = NoCTAEmailTemplate({
 
 // The help page explains git authentication tokens
 function gitTokenDocsUrl() {
-  return `${settings.siteUrl}/learn`
+  return `${settings.siteUrl}/learn#git`
 }
 
 templates.gitTokenExpiringSoon = NoCTAEmailTemplate({

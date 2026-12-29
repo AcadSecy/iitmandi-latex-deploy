@@ -375,7 +375,7 @@ const errors: Rule[] = [
   {
     ruleId: 'hint_begin_env_on_input_line_x_ended_by_end_x',
     regexToMatch:
-      /^LaTeX Error: \\begin{(.+?)} on input line (.+?) ended by \\end{(.+?)}/,
+      /^LaTeX Error: \\begin{(.+?)}(?: on input line (.+?))? ended by \\end{(.+?)}/,
     package: 'LaTeX',
   },
   {
@@ -507,7 +507,7 @@ const errors: Rule[] = [
   },
   {
     ruleId: 'hint_extra_on_this_line',
-    regexToMatch: /^Package amsmath error: Extra & on this line/,
+    regexToMatch: /^Package amsmath Error: Extra & on this line/,
     package: 'amsmath',
   },
   {

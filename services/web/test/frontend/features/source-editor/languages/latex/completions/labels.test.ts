@@ -54,4 +54,21 @@ describe('label completions', function () {
       )
     ).to.deep.equal(['sec:real'])
   })
+
+  it('lists labels of the open file before the server sends metadata', async function () {
+    const text = '\\section{Intro}\\label{sec:intro}\nSee \\ref{s|}'
+    const pos = text.indexOf('|')
+    const doc = text.replace('|', '')
+    const state = EditorState.create({
+      doc,
+      extensions: [LaTeXLanguage],
+    })
+    ensureSyntaxTree(state, doc.length, 5000)
+    const result = await refArgumentCompletionSource(
+      new CompletionContext(state, pos, false)
+    )
+    expect(result?.options.map(option => option.label) ?? []).to.deep.equal([
+      'sec:intro',
+    ])
+  })
 })

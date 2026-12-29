@@ -50,6 +50,7 @@ block content
 												form(data-ol-async-form action='/user/sessions/end' method='POST')
 													input(name='_csrf' type='hidden' value=csrfToken)
 													input(name='id' type='hidden' value=session.id)
+													+formMessagesNewStyle
 													div(data-ol-not-sent)
 														button.btn.btn-secondary.btn-sm(
 															type='submit'
@@ -58,6 +59,7 @@ block content
 													div(hidden data-ol-sent role='status') #{translate("logged_out")}
 					form(data-ol-async-form action='/user/sessions/clear' method='POST')
 						input(name='_csrf' type='hidden' value=csrfToken)
+						+formMessagesNewStyle
 						div(data-ol-not-sent)
 							if sessions.length == 0
 								p

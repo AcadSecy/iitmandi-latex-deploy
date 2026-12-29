@@ -103,4 +103,64 @@ describe('HistoryProvider renamed file selection', function () {
     expect(result.current.selection.selectedFile).to.equal(undefined)
     expect(result.current.selection.previouslySelectedPathname).to.equal(null)
   })
+
+  it('keeps renamed and removed files at their deleted pathname and distinct from recreated files', async function () {
+    ;(historyApi.fetchUpdates as sinon.SinonStub).resolves({
+      updates: [
+        {
+          fromV: 0,
+          toV: 3,
+          meta: { users: [], start_ts: 1000, end_ts: 1000 },
+          labels: [],
+          pathnames: [],
+          project_ops: [
+            { add: { pathname: 'a.tex' }, atV: 2 },
+            { remove: { pathname: 'sub/b.tex' }, atV: 1 },
+            {
+              rename: { pathname: 'a.tex', newPathname: 'sub/b.tex' },
+              atV: 0,
+            },
+          ],
+        },
+      ],
+      nextBeforeTimestamp: undefined,
+    })
+    ;(historyApi.diffFiles as sinon.SinonStub).resolves({
+      diff: [
+        {
+          pathname: 'a.tex',
+          newPathname: 'sub/b.tex',
+          operation: 'removed',
+          deletedAtV: 1,
+          editable: true,
+        },
+        {
+          pathname: 'a.tex',
+          operation: 'added',
+          editable: true,
+        },
+      ],
+    })
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <HistoryProvider>{children}</HistoryProvider>
+    )
+    const { result } = renderHook(() => useHistoryContext(), { wrapper })
+
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(
+      result.current.selection.files.map(file => file.pathname)
+    ).to.deep.equal(['sub/b.tex', 'a.tex'])
+    expect(result.current.selection.files[0]).to.include({
+      pathname: 'sub/b.tex',
+      oldPathname: 'a.tex',
+      operation: 'removed',
+      deletedAtV: 1,
+    })
+    expect(result.current.selection.selectedFile?.pathname).to.equal('a.tex')
+  })
 })

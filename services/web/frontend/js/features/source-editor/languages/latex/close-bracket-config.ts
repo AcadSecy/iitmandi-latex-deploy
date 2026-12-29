@@ -35,7 +35,7 @@ export const closeBracketConfig: CloseBracketConfig = {
         const next = nextChar(state.doc, range.head)
         if (next === '\\') {
           // avoid auto-closing $ before a TeX command
-          const pos = range.head + prev.length
+          const pos = range.head + next.length
           const postnext = nextChar(state.doc, pos)
 
           if (state.charCategorizer(pos)(postnext) !== CharCategory.Word) {

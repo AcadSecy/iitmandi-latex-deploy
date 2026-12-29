@@ -14,34 +14,22 @@ type Props = {
   handleHide: () => void
 }
 
-export default function ExposeTokenModal({
-  secretToken,
-  handleHide,
-}: Props) {
+export default function ExposeTokenModal({ secretToken, handleHide }: Props) {
   const { t } = useTranslation()
 
   return (
-    <OLModal
-      show
-      onHide={handleHide}
-      backdrop="static"
-      id="create-token-modal"
-    >
+    <OLModal show onHide={handleHide} backdrop="static" id="create-token-modal">
       <OLModalHeader closeButton>
-        <OLModalTitle>
-          {t('git_authentication_token')}
-        </OLModalTitle>
+        <OLModalTitle>{t('git_authentication_token')}</OLModalTitle>
       </OLModalHeader>
 
       <OLModalBody>
-        <p>
-          {t('git_authentication_token_create_modal_info_1')}
-        </p>
+        <p>{t('git_authentication_token_create_modal_info_1')}</p>
 
         <div className="text-center">
           <div className="git-bridge-copy">
             <span aria-label={t('git_authentication_token')}>
-               <code>{secretToken}</code>
+              <code>{secretToken}</code>
             </span>
             <CopyToClipboard
               content={secretToken}
@@ -58,7 +46,7 @@ export default function ExposeTokenModal({
               <strong key="strong" />,
               <a
                 key="link"
-                href="/learn/how-to/Git_integration_authentication_tokens"
+                href="/learn#git"
                 target="_blank"
                 rel="noreferrer noopener"
               />,
@@ -68,10 +56,7 @@ export default function ExposeTokenModal({
       </OLModalBody>
 
       <OLModalFooter>
-        <OLButton
-          variant="primary"
-          onClick={handleHide}
-        >
+        <OLButton variant="primary" onClick={handleHide}>
           {t('close')}
         </OLButton>
       </OLModalFooter>

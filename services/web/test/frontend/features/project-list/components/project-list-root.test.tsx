@@ -305,6 +305,45 @@ describe('<ProjectListRoot />', function () {
           await screen.findByText('No projects')
         })
 
+        it('keeps restoring archived projects and shows an error when one fails', async function () {
+          this.unmount()
+          fetchMock.removeRoutes().clearHistory()
+
+          const archivedA = {
+            ...archivedProjects[0],
+            id: 'archived-a',
+            name: 'Archived A',
+          }
+          const archivedB = {
+            ...archivedProjects[0],
+            id: 'archived-b',
+            name: 'Archived B',
+          }
+          renderWithProjectListContext(<ProjectListRoot />, {
+            projects: [archivedA, archivedB],
+          })
+          await fetchMock.callHistory.flush(true)
+          await screen.findByRole('table')
+
+          fireEvent.click(screen.getAllByText('Archived projects')[0])
+          fireEvent.click(screen.getAllByRole('checkbox')[0])
+
+          fetchMock.delete(`/project/${archivedA.id}/archive`, { status: 404 })
+          fetchMock.delete(`/project/${archivedB.id}/archive`, { status: 200 })
+
+          const toolbar = screen.getAllByRole('toolbar')[0]
+          fireEvent.click(
+            within(toolbar).getByRole('button', { name: 'Restore' })
+          )
+
+          const alert = await screen.findByRole('alert')
+          expect(alert.textContent).to.contain(archivedA.name)
+          expect(
+            fetchMock.callHistory.called(`/project/${archivedB.id}/archive`)
+          ).to.be.true
+          expect(screen.queryByText(archivedB.name)).to.be.null
+        })
+
         it('only unarchive the selected projects', async function () {
           // beforeEach selected all, so uncheck the 1st project
           fireEvent.click(allCheckboxes[1])
@@ -366,6 +405,61 @@ describe('<ProjectListRoot />', function () {
           await fetchMock.callHistory.flush(true)
 
           await screen.findByText('No projects')
+        })
+
+        it('keeps restoring trashed projects and shows an error when one fails', async function () {
+          fetchMock.delete(`/project/${trashedList[0].id}/trash`, {
+            status: 500,
+          })
+          fetchMock.delete(`/project/${trashedList[1].id}/trash`, {
+            status: 200,
+          })
+
+          const untrashButton =
+            within(actionsToolbar).getByText<HTMLButtonElement>('Restore')
+          fireEvent.click(untrashButton)
+
+          const alert = await screen.findByRole('alert')
+          expect(alert.textContent).to.contain(trashedList[0].name)
+          expect(
+            fetchMock.callHistory.called(`/project/${trashedList[1].id}/trash`)
+          ).to.be.true
+          expect(screen.queryByText(trashedList[1].name)).to.be.null
+        })
+
+        it('clears selected projects when switching to a tag', function () {
+          fireEvent.click(getSidebarProjectsFilterButton())
+          const firstRow = screen.getAllByRole('row')[1]
+          fireEvent.click(within(firstRow).getByRole('checkbox'))
+
+          const [tagBtn] = screen.getAllByText(this.tagName)
+          fireEvent.click(tagBtn)
+
+          const tagCheckboxes =
+            screen.getAllByRole<HTMLInputElement>('checkbox')
+          expect(tagCheckboxes.filter(c => c.checked)).to.have.length(0)
+        })
+
+        it('clears hidden selected projects when switching filters during a search', function () {
+          fireEvent.click(getSidebarProjectsFilterButton())
+          const firstRow = screen.getAllByRole('row')[1]
+          const firstName = within(firstRow).getByRole('link').textContent || ''
+          fireEvent.click(within(firstRow).getByRole('checkbox'))
+
+          const searchInput = screen.getAllByRole('textbox', {
+            name: /search in all projects/i,
+          })[0]
+          fireEvent.change(searchInput, {
+            target: { value: 'no-such-project' },
+          })
+          fireEvent.click(screen.getAllByText('Shared with you')[0])
+          fireEvent.click(getSidebarProjectsFilterButton())
+          fireEvent.change(searchInput, { target: { value: '' } })
+
+          const checked = screen
+            .getAllByRole<HTMLInputElement>('checkbox')
+            .filter(c => c.checked)
+          expect(checked, firstName).to.have.length(0)
         })
 
         it('only untrashes the selected projects', async function () {

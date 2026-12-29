@@ -41,8 +41,13 @@ export default function useMouseWheelZoom(
           ? scaleFactorMagnitude
           : 1 / scaleFactorMagnitude
 
-      const newScale =
-        Math.round(previousScale * approximateScaleFactor * 100) / 100
+      const newScale = Math.min(
+        Math.max(
+          Math.round(previousScale * approximateScaleFactor * 100) / 100,
+          0.1
+        ),
+        9.99
+      )
       const exactScaleFactor = newScale / previousScale
 
       // Set the scale directly to ensure it is set before we do the scrolling below

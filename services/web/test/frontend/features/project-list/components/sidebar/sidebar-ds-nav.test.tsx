@@ -8,6 +8,9 @@ import {
 import { UserSettingsProvider } from '@/shared/context/user-settings-context'
 import { useProjectListContext } from '@/features/project-list/context/project-list-context'
 import { Affiliation } from '../../../../../../types/affiliation'
+import importOverleafModules from '../../../../../../frontend/macros/import-overleaf-module.macro'
+
+const hasLibrary = importOverleafModules('dsNavLibraryLink').length > 0
 
 function ProjectListLoadingProbe() {
   const { isLoading } = useProjectListContext()
@@ -59,6 +62,8 @@ describe('<SidebarDsNav />', function () {
   })
 
   it('marks trash as the current page and not the library link', async function () {
+    // This portal has no Library page (no dsNavLibraryLink module).
+    if (!hasLibrary) this.skip()
     await renderSidebar({ activePage: 'library', trashActive: true })
 
     expect(
@@ -70,6 +75,8 @@ describe('<SidebarDsNav />', function () {
   })
 
   it('marks the library link as the current page on the library view', async function () {
+    // This portal has no Library page (no dsNavLibraryLink module).
+    if (!hasLibrary) this.skip()
     await renderSidebar({ activePage: 'library' })
 
     expect(
@@ -81,6 +88,8 @@ describe('<SidebarDsNav />', function () {
   })
 
   it('ignores the project trash filter on the library view', async function () {
+    // This portal has no Library page (no dsNavLibraryLink module).
+    if (!hasLibrary) this.skip()
     window.history.replaceState(null, '', '/project/trashed')
 
     await renderSidebar({ activePage: 'library' })
@@ -110,6 +119,11 @@ describe('<SidebarDsNav />', function () {
   })
 
   describe('library "New" badge', function () {
+    beforeEach(function () {
+      // This portal has no Library page (no dsNavLibraryLink module).
+      if (!hasLibrary) this.skip()
+    })
+
     it('shows the badge on the projects page when the tutorial is active', async function () {
       window.metaAttributesCache.set('ol-inactiveTutorials', [])
 

@@ -13,7 +13,10 @@ import {
 } from '@/shared/components/ol/ol-dropdown-menu'
 import BibEntryForm from './bib-entry-form'
 import type { BibProjectedEntry } from '../utils/bib-entry-position'
-import { textareaValueFromSource, toBibFormString } from '../utils/bib-field-edit'
+import {
+  textareaValueFromSource,
+  toBibFormString,
+} from '../utils/bib-field-edit'
 import { getFieldType } from '../utils/bib-types'
 import type { PositionedBibtexEntry } from '../utils/bib-types'
 import type { BibtexEntry } from '@shared/bibtex/bibtex-entry.mts'
@@ -104,12 +107,17 @@ function BibEntryPreview({
     return result
   }, [sourceText, entry])
   const [tab, setTab] = useState<'details' | 'abstract'>('details')
+  const focusAbstractRef = React.useRef(true)
   const selectAbstract = React.useCallback(() => setTab('abstract'), [])
 
   // Keep a single form mounted across tabs. Abstract uses the same change,
   // validation, draft and source-write path as every other field.
   useEffect(() => {
     if (tab !== 'abstract') return
+    if (!focusAbstractRef.current) {
+      focusAbstractRef.current = true
+      return
+    }
     const raf = requestAnimationFrame(() => {
       document.getElementById(abstractId)?.focus()
     })
@@ -129,7 +137,9 @@ function BibEntryPreview({
   const handleBodyKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'Escape') return
     const el = e.target
-    if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) {
+    if (
+      !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)
+    ) {
       return
     }
     e.preventDefault()
@@ -141,6 +151,26 @@ function BibEntryPreview({
     { id: 'details', label: t('details') },
     { id: 'abstract', label: t('abstract') },
   ] as const
+
+  const handleTabKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    index: number
+  ) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return
+    let nextIndex: number
+    if (e.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length
+    else if (e.key === 'ArrowLeft')
+      nextIndex = (index - 1 + tabs.length) % tabs.length
+    else if (e.key === 'Home') nextIndex = 0
+    else if (e.key === 'End') nextIndex = tabs.length - 1
+    else return
+    e.preventDefault()
+    const nextId = tabs[nextIndex].id
+    if (nextId === tab) return
+    focusAbstractRef.current = false
+    setTab(nextId)
+    document.getElementById(`${idPrefix}tab-${nextId}`)?.focus()
+  }
 
   // The form retains its local draft while the two tabs toggle visibility.
   // eslint-disable-next-line jsx-a11y/no-static-element-interactions
@@ -187,15 +217,32 @@ function BibEntryPreview({
           <div className="bibtex-entry-preview-summary">
             <Notification
               type="error"
-              customIcon={(<MaterialIcon unfilled type="error" />)}
+              customIcon={<MaterialIcon unfilled type="error" />}
               content={
                 <>
                   <p>
-                    <b>{plural(t, syntaxErrors.length, 'entry_has_syntax_error', 'entry_has_syntax_errors')}:</b>
+                    <b>
+                      {plural(
+                        t,
+                        syntaxErrors.length,
+                        'entry_has_syntax_error',
+                        'entry_has_syntax_errors'
+                      )}
+                      :
+                    </b>
                   </p>
-                  <ul>{syntaxErrors.map((message, index) => <li key={`${index}-${message}`}>{message}</li>)}</ul>
+                  <ul>
+                    {syntaxErrors.map((message, index) => (
+                      <li key={`${index}-${message}`}>{message}</li>
+                    ))}
+                  </ul>
                   <p>
-                    {plural(t, syntaxErrors.length, 'correct_syntax_error_in_code_mode', 'correct_syntax_errors_in_code_mode')}
+                    {plural(
+                      t,
+                      syntaxErrors.length,
+                      'correct_syntax_error_in_code_mode',
+                      'correct_syntax_errors_in_code_mode'
+                    )}
                   </p>
                 </>
               }
@@ -256,7 +303,7 @@ function BibEntryPreview({
             <Notification
               type="warning"
               className="unfilled"
-              customIcon={(<MaterialIcon unfilled type="warning" />)}
+              customIcon={<MaterialIcon unfilled type="warning" />}
               content={
                 <BibEntryWarningSummary
                   missingFields={missing}
@@ -279,8 +326,12 @@ function BibEntryPreview({
             'bibtex-entry-preview-body-abstract': tab === 'abstract',
           })}
         >
-          <div className="bibtex-entry-preview-tabs" role="tablist" tabIndex={-1}>
-            {tabs.map(({ id, label }) => (
+          <div
+            className="bibtex-entry-preview-tabs"
+            role="tablist"
+            tabIndex={-1}
+          >
+            {tabs.map(({ id, label }, index) => (
               <button
                 key={id}
                 type="button"
@@ -293,6 +344,7 @@ function BibEntryPreview({
                   'bibtex-entry-preview-tab-active': tab === id,
                 })}
                 onClick={() => setTab(id)}
+                onKeyDown={e => handleTabKeyDown(e, index)}
               >
                 {label}
               </button>
@@ -312,7 +364,7 @@ function BibEntryPreview({
             >
               <BibEntryForm
                 key={readOnly ? 'read-only' : 'editable'}
-                entry={readOnly ? bibEntry : draftEntry ?? bibEntry}
+                entry={readOnly ? bibEntry : (draftEntry ?? bibEntry)}
                 initialNameDrafts={pendingNameDrafts}
                 sourceEntry={bibEntry}
                 textareaSourceValues={textareaSourceValues}

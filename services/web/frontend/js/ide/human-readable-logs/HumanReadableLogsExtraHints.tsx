@@ -497,6 +497,16 @@ const extraHints: { [ruleId: string]: LogHint } = {
       </>
     ),
   },
+  hint_extra_on_this_line: {
+    formattedContent: () => (
+      <>
+        There are too many <code>&amp;</code> alignment marks on this line.
+        Environments such as <code>split</code> allow only one{' '}
+        <code>&amp;</code> per row. Remove the extra <code>&amp;</code>, or use{' '}
+        <code>align</code> for more than one alignment point.
+      </>
+    ),
+  },
 }
 
 export default extraHints

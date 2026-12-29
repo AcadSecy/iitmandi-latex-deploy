@@ -124,6 +124,14 @@ describe('ReferencePickerModal', function () {
     expect(row(0)!.textContent).to.include(`Study number ${COUNT - 1}`)
   })
 
+  it('does not insert when Enter is pressed in the search box', async function () {
+    const { onApply, searchBox } = await renderModal()
+    fireEvent.change(searchBox, { target: { value: 'key4999' } })
+    await waitFor(() => expect(rows()).to.have.length(1))
+    fireEvent.keyDown(searchBox, { key: 'Enter' })
+    expect(onApply).to.not.have.been.called
+  })
+
   it('moves the focus past the first rows and inserts that reference', async function () {
     const { onApply, searchBox } = await renderModal()
     expect(row(60)).to.equal(null)

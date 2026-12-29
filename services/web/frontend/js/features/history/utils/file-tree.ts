@@ -1,5 +1,5 @@
 import _ from 'lodash'
-import type { FileDiff, FileRenamed } from '../services/types/file'
+import type { FileDiff, FileRemoved, FileRenamed } from '../services/types/file'
 import { isFileChanged, isFileEditable, isFileRemoved } from './file-diff'
 
 export type FileTreeEntity = {
@@ -113,11 +113,13 @@ export function fileTreeDiffToFileTreeData(
 //
 // This behaviour can be refactored by introducing a conditional when calling the API
 // i.e if `renamed` -> use `newPathname`, else -> use `pathname`
-export function renamePathnameKey(file: FileRenamed): FileRenamed {
+export function renamePathnameKey<T extends FileRenamed | FileRemoved>(
+  file: T
+): T {
   const { newPathname, ...rest } = file
   return {
     ...rest,
     oldPathname: file.pathname,
     pathname: newPathname as string,
-  }
+  } as T
 }

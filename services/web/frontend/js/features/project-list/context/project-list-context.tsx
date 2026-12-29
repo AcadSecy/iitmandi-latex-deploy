@@ -477,17 +477,10 @@ export function ProjectListProvider({
       }
       setFilter(filter)
       setSelectedTagId(undefined)
-      const selected = false
-      selectOrUnselectAllProjects(selected)
+      setSelectedProjectIds(new Set<string>())
       window.history.pushState(null, '', url)
     },
-    [
-      navigationMode,
-      location,
-      selectOrUnselectAllProjects,
-      setFilter,
-      setSelectedTagId,
-    ]
+    [navigationMode, location, setFilter, setSelectedTagId]
   )
 
   const selectTag = useCallback(
@@ -499,6 +492,7 @@ export function ProjectListProvider({
       }
       setFilter('all')
       setSelectedTagId(tagId)
+      setSelectedProjectIds(new Set<string>())
       window.history.pushState(null, '', url)
     },
     [navigationMode, location, setSelectedTagId, setFilter]

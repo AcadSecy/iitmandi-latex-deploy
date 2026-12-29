@@ -236,6 +236,8 @@ async function getUsersJson(req, res) {
   res.json(usersPage)
 }
 
+const OBJECT_ID_RE = /^[0-9a-f]{24}$/i
+
 async function activateAccountPage(req, res, next) {
   // An 'activation' is actually just a password reset on an account that
   // was set with a random password originally.
@@ -247,11 +249,37 @@ async function activateAccountPage(req, res, next) {
     return ErrorController.forbidden(req, res)
   }
 
-  const user = await UserGetter.promises.getUser(req.query.user_id, {
+  if (
+    !OBJECT_ID_RE.test(req.query.user_id) ||
+    typeof req.query.token !== 'string' ||
+    !req.query.token
+  ) {
+    return ErrorController.notFound(req, res)
+  }
+
+  const userId = req.query.user_id.toLowerCase()
+  const tokenDoc = await db.tokens.findOne(
+    {
+      use: 'password',
+      token: req.query.token,
+      'data.user_id': userId,
+      expiresAt: { $gt: new Date() },
+      usedAt: { $exists: false },
+      peekCount: { $not: { $gte: OneTimeTokenHandler.MAX_PEEKS } },
+    },
+    { projection: { _id: 1 } }
+  )
+
+  if (!tokenDoc) {
+    return ErrorController.notFound(req, res)
+  }
+
+  const user = await UserGetter.promises.getUser(userId, {
     email: 1,
+    suspended: 1,
   })
 
-  if (!user) {
+  if (!user || user.suspended) {
     return ErrorController.notFound(req, res)
   }
 
@@ -697,7 +725,7 @@ function _isValidUserUpdate(body) {
 }
 
 async function updateUser(req, res, next) {
-  const userId = req.params.userId
+  const userId = req.params.userId.toLowerCase()
   const actorUserId = SessionManager.getLoggedInUserId(req.session)
   req.logger.addFields({ actorUserId })
   const { body } = req

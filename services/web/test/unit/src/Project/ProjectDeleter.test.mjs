@@ -334,12 +334,12 @@ describe('ProjectDeleter', function () {
     beforeEach(function (ctx) {
       ctx.projects = [dummyProject(), dummyProject()]
       ctx.ProjectMock.expects('find')
-        .withArgs({ owner_ref: ctx.user._id })
+        .withArgs({ owner_ref: ctx.user._id }, { _id: 1 })
         .chain('exec')
         .resolves(ctx.projects)
       for (const project of ctx.projects) {
         ctx.ProjectMock.expects('findOne')
-          .withArgs({ _id: project._id })
+          .withArgs({ _id: project._id }, { owner_ref: 1 })
           .returns({ exec: async () => project })
         ctx.ProjectMock.expects('findOneAndDelete')
           .withArgs({ _id: project._id }, { session: ctx.session })
@@ -397,7 +397,7 @@ describe('ProjectDeleter', function () {
       }
 
       ctx.ProjectMock.expects('findOne')
-        .withArgs({ _id: ctx.project._id })
+        .withArgs({ _id: ctx.project._id }, { owner_ref: 1 })
         .chain('exec')
         .resolves(ctx.project)
     })
@@ -552,7 +552,7 @@ describe('ProjectDeleter', function () {
       ctx.ProjectMock.restore()
       ctx.ProjectMock = sinon.mock(Project)
       ctx.ProjectMock.expects('findOne')
-        .withArgs({ _id: ctx.project._id })
+        .withArgs({ _id: ctx.project._id }, { owner_ref: 1 })
         .chain('exec')
         .resolves(null)
 
@@ -717,7 +717,7 @@ describe('ProjectDeleter', function () {
     beforeEach(async function (ctx) {
       for (const deletedProject of ctx.deletedProjects) {
         ctx.ProjectMock.expects('findById')
-          .withArgs(deletedProject.deleterData.deletedProjectId)
+          .withArgs(deletedProject.deleterData.deletedProjectId, { _id: 1 })
           .chain('exec')
           .resolves(null)
       }
@@ -782,7 +782,7 @@ describe('ProjectDeleter', function () {
 
       for (const deletedProject of ctx.deletedProjects) {
         ctx.ProjectMock.expects('findById')
-          .withArgs(deletedProject.deleterData.deletedProjectId)
+          .withArgs(deletedProject.deleterData.deletedProjectId, { _id: 1 })
           .atLeast(0)
           .atMost(1)
           .chain('exec')
@@ -838,7 +838,9 @@ describe('ProjectDeleter', function () {
     describe('on an inactive project', function () {
       beforeEach(async function (ctx) {
         ctx.ProjectMock.expects('findById')
-          .withArgs(ctx.deletedProjects[0].deleterData.deletedProjectId)
+          .withArgs(ctx.deletedProjects[0].deleterData.deletedProjectId, {
+            _id: 1,
+          })
           .chain('exec')
           .resolves(null)
         ctx.DeletedProjectMock.expects('updateOne')
@@ -919,7 +921,9 @@ describe('ProjectDeleter', function () {
     describe('on an active project (from an incomplete delete)', function () {
       beforeEach(async function (ctx) {
         ctx.ProjectMock.expects('findById')
-          .withArgs(ctx.deletedProjects[0].deleterData.deletedProjectId)
+          .withArgs(ctx.deletedProjects[0].deleterData.deletedProjectId, {
+            _id: 1,
+          })
           .chain('exec')
           .resolves(ctx.deletedProjects[0].project)
         ctx.DeletedProjectMock.expects('deleteOne')

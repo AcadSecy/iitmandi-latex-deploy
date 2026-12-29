@@ -14,6 +14,7 @@ import {
 type WordImportReviewProps = {
   wordImport: WordImport
   onCancel: () => void
+  onCreatingChange?: (creating: boolean) => void
   onCreated: (projectId: string) => void
   onExpired: () => void
 }
@@ -22,6 +23,7 @@ type WordImportReviewProps = {
 export default function WordImportReview({
   wordImport,
   onCancel,
+  onCreatingChange,
   onCreated,
   onExpired,
 }: WordImportReviewProps) {
@@ -62,11 +64,14 @@ export default function WordImportReview({
     event.preventDefault()
     if (!name.trim()) return
     setCreating(true)
+    onCreatingChange?.(true)
     setError(null)
     try {
       const { project_id: projectId } = await createProject(id, name.trim())
+      onCreatingChange?.(false)
       onCreated(projectId)
     } catch (err) {
+      onCreatingChange?.(false)
       if (err instanceof FetchError && err.response?.status === 404) {
         return onExpired()
       }

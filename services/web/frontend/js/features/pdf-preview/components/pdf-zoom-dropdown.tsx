@@ -120,7 +120,12 @@ function PdfZoomDropdown({
               type="text"
               onKeyDown={event => {
                 if (event.key === 'Enter') {
-                  const zoom = Number(customZoomValue.replace('%', '')) / 100
+                  const match = /^(\d+)%?$/.exec(customZoomValue)
+                  if (!match) {
+                    setCustomZoomValue(rawScaleToPercentage(rawScale))
+                    return
+                  }
+                  const zoom = Number(match[1]) / 100
 
                   // Only allow zoom values between 10% and 999%
                   if (zoom < 0.1) {

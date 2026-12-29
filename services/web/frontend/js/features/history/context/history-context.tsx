@@ -13,7 +13,7 @@ import { useProjectContext } from '../../../shared/context/project-context'
 import { HistoryContextValue } from './types/history-context-value'
 import { diffFiles, fetchLabels, fetchUpdates } from '../services/api'
 import { renamePathnameKey } from '../utils/file-tree'
-import { isFileRenamed } from '../utils/file-diff'
+import { isFileRemoved, isFileRenamed } from '../utils/file-diff'
 import { loadLabels } from '../utils/label'
 import { autoSelectFile } from '../utils/auto-select-file'
 import usePersistedState from '../../../shared/hooks/use-persisted-state'
@@ -275,32 +275,28 @@ function useHistory() {
     diffFiles(projectId, fromV, toV, abortController.signal)
       .then(({ diff: files }) => {
         setSelection(previousSelection => {
-          const selectedFile = autoSelectFile(
-            files,
-            toV,
-            previousSelection.comparing,
-            updateForToV,
-            previousSelection.previouslySelectedPathname
-          )
           const newFiles = files.map(file => {
-            if (isFileRenamed(file) && file.newPathname) {
+            if (
+              (isFileRenamed(file) || isFileRemoved(file)) &&
+              file.newPathname
+            ) {
               return renamePathnameKey(file)
             }
 
             return file
           })
-          const normalizedSelectedFile =
-            selectedFile &&
-            isFileRenamed(selectedFile) &&
-            selectedFile.newPathname
-              ? renamePathnameKey(selectedFile)
-              : selectedFile
+          const selectedFile = autoSelectFile(
+            newFiles,
+            toV,
+            previousSelection.comparing,
+            updateForToV,
+            previousSelection.previouslySelectedPathname
+          )
           return {
             ...previousSelection,
             files: newFiles,
-            selectedFile: normalizedSelectedFile,
-            previouslySelectedPathname:
-              normalizedSelectedFile?.pathname ?? null,
+            selectedFile,
+            previouslySelectedPathname: selectedFile?.pathname ?? null,
           }
         })
       })

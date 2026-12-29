@@ -5,7 +5,9 @@ import {
   Prec,
   SelectionRange,
 } from '@codemirror/state'
+import { syntaxTree } from '@codemirror/language'
 import { ancestorNodeOfType } from '../../utils/tree-query'
+import { ancestorOfNodeWithType } from '../../utils/tree-operations/ancestors'
 import {
   cursorIsAtStartOfListItem,
   indentDecrease,
@@ -31,8 +33,19 @@ export const visualKeymap = Prec.highest(
         const changes = state.changeByRange(range => {
           if (range.empty) {
             const { from } = range
-            const listNode = ancestorNodeOfType(state, from, 'ListEnvironment')
-            if (listNode) {
+            const innerNode = syntaxTree(state).resolveInner(from, 0)
+            const listNode = ancestorOfNodeWithType(
+              innerNode,
+              'ListEnvironment'
+            )
+            if (
+              listNode &&
+              ancestorOfNodeWithType(
+                innerNode,
+                '$Environment',
+                '$MathContainer'
+              ) === listNode
+            ) {
               const line = state.doc.lineAt(range.from)
               const endLine = state.doc.lineAt(listNode.to)
 

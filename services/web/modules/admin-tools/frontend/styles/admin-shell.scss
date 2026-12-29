@@ -377,6 +377,11 @@ body[data-theme='default'] .admin-shell .navbar-default {
 }
 
 body[data-theme='default'] .admin-shell {
+  --bs-link-color: var(--blue-20);
+  --bs-link-color-rgb: 195, 208, 227;
+  --bs-link-hover-color: var(--blue-10);
+  --bs-link-hover-color-rgb: 241, 244, 249;
+
   .admin-shell-sidebar {
     background: var(--bg-dark-primary);
     border-color: var(--border-dark-divider);
@@ -423,9 +428,9 @@ body[data-theme='default'] .admin-shell {
   :is(.admin-shell-main, .admin-panel-section, .admin-danger-zone) :is(.table, table) {
     --bs-table-bg: var(--bg-dark-secondary);
     --bs-table-color: var(--content-primary-dark);
-    --bs-table-striped-bg: var(--bg-dark-tertiary);
+    --bs-table-striped-bg: var(--neutral-85);
     --bs-table-striped-color: var(--content-primary-dark);
-    --bs-table-hover-bg: var(--bg-dark-tertiary);
+    --bs-table-hover-bg: var(--bg-dark-primary);
     --bs-table-hover-color: var(--content-primary-dark);
     background-color: var(--bg-dark-secondary);
     color: var(--content-primary-dark);

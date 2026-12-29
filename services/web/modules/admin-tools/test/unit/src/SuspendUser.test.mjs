@@ -259,4 +259,33 @@ describe('suspending an account from the admin page', function () {
     sinon.assert.notCalled(ctx.User.countDocuments)
     sinon.assert.calledOnce(ctx.user.save)
   })
+
+  it('uses the lowercase user id when suspending sessions and closing editors', async function (ctx) {
+    await ctx.update(USER_ID.toUpperCase(), { suspended: true })
+    sinon.assert.calledOnceWithExactly(
+      ctx.UserUpdater.promises.suspendUser,
+      USER_ID,
+      { initiatorId: ADMIN_ID, ip: '10.0.0.1' }
+    )
+    for (const projectId of ['project-1', 'project-2']) {
+      sinon.assert.calledWithExactly(
+        ctx.EditorRealTimeController.emitToRoom,
+        projectId,
+        'userRemovedFromProject',
+        USER_ID
+      )
+    }
+  })
+
+  it('uses the lowercase user id when finishing a partial suspension', async function (ctx) {
+    ctx.user.suspended = true
+    ctx.UserUpdater.promises.suspendUser.rejects(
+      new ctx.Errors.NotFoundError('user id not found or already suspended')
+    )
+    await ctx.update(USER_ID.toUpperCase(), { suspended: true })
+    sinon.assert.calledOnceWithExactly(
+      ctx.UserSessionsManager.promises.removeSessionsFromRedis,
+      { _id: USER_ID }
+    )
+  })
 })

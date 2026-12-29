@@ -19,6 +19,7 @@ import { LoadedLabel } from '../../services/types/label'
 import { debugConsole } from '@/utils/debugging'
 import { FormatTimeBasedOnYear } from '@/shared/components/format-time-based-on-year'
 import { useEditorContext } from '@/shared/context/editor-context'
+import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
 import OLTag from '@/shared/components/ol/ol-tag'
 import OLButton from '@/shared/components/ol/ol-button'
 import TagIcon from '@/shared/components/tag-icon'
@@ -32,6 +33,7 @@ type TagProps = {
 const ChangeTag = forwardRef<HTMLElement, TagProps>(
   ({ label, currentUserId, ...props }: TagProps, ref) => {
     const { isProjectOwner } = useEditorContext()
+    const { labelVersion } = usePermissionsContext()
 
     const { t } = useTranslation()
     const [showDeleteModal, setShowDeleteModal] = useState(false)
@@ -74,7 +76,9 @@ const ChangeTag = forwardRef<HTMLElement, TagProps>(
     }
 
     const showCloseButton = Boolean(
-      (isOwnedByCurrentUser || isProjectOwner) && !isPseudoCurrentStateLabel
+      labelVersion &&
+      (isOwnedByCurrentUser || isProjectOwner) &&
+      !isPseudoCurrentStateLabel
     )
 
     return (

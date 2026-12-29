@@ -320,7 +320,7 @@ export function normalizeFilePath(
   return path
 }
 
-function parseLineNumber(
+export function parseLineNumber(
   line: string | number | null | undefined
 ): number | null {
   if (line === null || line === undefined || line === '') {

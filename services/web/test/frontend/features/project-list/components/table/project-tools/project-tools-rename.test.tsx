@@ -4,6 +4,7 @@ import moment from 'moment/moment'
 import fetchMock from 'fetch-mock'
 import { Project } from '../../../../../../../types/project/dashboard/api'
 import { ProjectListRootInner } from '@/features/project-list/components/project-list-root'
+import { resetMeta } from '../../../../../helpers/reset-meta'
 
 const users = {
   picard: {
@@ -64,7 +65,7 @@ describe('<ProjectTools />', function () {
   })
 
   afterEach(function () {
-    window.metaAttributesCache.clear()
+    resetMeta()
     fetchMock.removeRoutes().clearHistory()
   })
 

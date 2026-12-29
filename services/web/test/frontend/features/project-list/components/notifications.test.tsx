@@ -192,6 +192,34 @@ describe('<UserNotifications />', function () {
       expect(screen.queryByRole('button', { name: /open project/i })).to.be.null
     })
 
+    it('explains when a project invite notification is no longer valid', async function () {
+      const reconfiguredNotification: DeepPartial<Notification> = {
+        _id: 1,
+        templateKey: 'notification_project_invite',
+      }
+      window.metaAttributesCache.set('ol-notifications', [
+        merge(cloneDeep(notificationProjectInvite), reconfiguredNotification),
+      ])
+
+      renderWithinProjectListProvider(Common)
+      await fetchMock.callHistory.flush(true)
+      fetchMock.post(
+        `/project/${notificationProjectInvite.messageOpts.projectId}/invite/token/${notificationProjectInvite.messageOpts.token}/accept`,
+        404
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: /join project/i }))
+
+      await waitForElementToBeRemoved(() =>
+        screen.getByRole('button', { name: /joining/i })
+      )
+
+      expect(screen.queryByText(/you’ve joined/i)).to.be.null
+      expect(screen.queryByRole('link', { name: /open project/i })).to.be.null
+      expect(screen.queryByRole('button', { name: /join project/i })).to.be.null
+      screen.getByText(/no longer valid/i)
+    })
+
     it('shows WFH2020', async function () {
       const reconfiguredNotification: DeepPartial<Notification> = {
         _id: 1,
@@ -209,9 +237,7 @@ describe('<UserNotifications />', function () {
       screen.getByText(/your free WFH2020 upgrade came to an end on/i)
 
       const viewLink = screen.getByRole('link', { name: /view/i })
-      expect(viewLink.getAttribute('href')).to.equal(
-        '/learn'
-      )
+      expect(viewLink.getAttribute('href')).to.equal('/learn')
       const closeBtn = screen.getByRole('button', { name: /close/i })
       fireEvent.click(closeBtn)
 
@@ -244,9 +270,7 @@ describe('<UserNotifications />', function () {
       )
 
       const findOutMore = screen.getByRole('link', { name: /find out more/i })
-      expect(findOutMore.getAttribute('href')).to.equal(
-        '/learn'
-      )
+      expect(findOutMore.getAttribute('href')).to.equal('/learn')
       const linkAccount = screen.getByRole('link', { name: /link account/i })
       expect(linkAccount.getAttribute('href')).to.equal(
         `${exposedSettings.samlInitPath}?university_id=${notificationIPMatchedAffiliation.messageOpts.institutionId}&auto=/project`
@@ -339,9 +363,7 @@ describe('<UserNotifications />', function () {
       screen.getByText(/make your project names unique/i)
 
       const learnMore = screen.getByRole('link', { name: /learn more/i })
-      expect(learnMore.getAttribute('href')).to.equal(
-        '/learn'
-      )
+      expect(learnMore.getAttribute('href')).to.equal('/learn')
       const closeBtn = screen.getByRole('button', { name: /close/i })
       fireEvent.click(closeBtn)
 
@@ -373,9 +395,7 @@ describe('<UserNotifications />', function () {
       )
 
       const learnMore = screen.getByRole('link', { name: /learn more/i })
-      expect(learnMore.getAttribute('href')).to.equal(
-        '/learn'
-      )
+      expect(learnMore.getAttribute('href')).to.equal('/learn')
       const closeBtn = screen.getByRole('button', { name: /close/i })
       fireEvent.click(closeBtn)
 
@@ -494,9 +514,7 @@ describe('<UserNotifications />', function () {
       screen.getByText(/doing this will allow you to log in/i)
 
       const learnMore = screen.getByRole('link', { name: /learn more/i })
-      expect(learnMore.getAttribute('href')).to.equal(
-        '/learn'
-      )
+      expect(learnMore.getAttribute('href')).to.equal('/learn')
 
       const action = screen.getByRole('link', { name: /link account/i })
       expect(action.getAttribute('href')).to.equal(
@@ -599,9 +617,7 @@ describe('<UserNotifications />', function () {
       screen.getByText(/which is already registered with/i)
 
       const action = screen.getByRole('link', { name: /find out more/i })
-      expect(action.getAttribute('href')).to.equal(
-        '/learn'
-      )
+      expect(action.getAttribute('href')).to.equal('/learn')
 
       const closeBtn = screen.getByRole('button', { name: /close/i })
       fireEvent.click(closeBtn)
@@ -884,6 +900,9 @@ describe('<UserNotifications />', function () {
     })
 
     afterEach(function () {
+      window.metaAttributesCache.delete('ol-allInReconfirmNotificationPeriods')
+      window.metaAttributesCache.delete('ol-userEmails')
+      window.metaAttributesCache.delete('ol-reconfirmedViaSAML')
       this.locationWrapperSandbox.restore()
       fetchMock.removeRoutes().clearHistory()
     })
@@ -904,9 +923,7 @@ describe('<UserNotifications />', function () {
         `/user/settings?remove=${professionalUserData.email}`
       )
       const learnMore = screen.getByRole('link', { name: /learn more/i })
-      expect(learnMore.getAttribute('href')).to.equal(
-        '/learn'
-      )
+      expect(learnMore.getAttribute('href')).to.equal('/learn')
 
       const sendReconfirmationMock = fetchMock.post(
         '/user/emails/send-confirmation-code',

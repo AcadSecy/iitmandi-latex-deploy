@@ -254,18 +254,22 @@ const createDecorations = (
         if (node) {
           const content = state.sliceDoc(node.from, node.to)
           preamble.title = { node, content }
-          preamble.to = nodeRef.node.to
+          if (!seenDocumentEnvironment) {
+            preamble.to = nodeRef.node.to
+          }
         }
       } else if (nodeRef.type.is('Author')) {
         const node = nodeRef.node.getChild('TextArgument')
         if (node) {
           const content = state.sliceDoc(node.from, node.to)
           preamble.authors.push({ node, content })
-          preamble.to = nodeRef.node.to
+          if (!seenDocumentEnvironment) {
+            preamble.to = nodeRef.node.to
+          }
         }
       } else if (nodeRef.type.is('Affil') || nodeRef.type.is('Affiliation')) {
         const node = nodeRef.node.getChild('TextArgument')
-        if (node) {
+        if (node && !seenDocumentEnvironment) {
           preamble.to = nodeRef.node.to
         }
       } else {

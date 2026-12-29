@@ -40,34 +40,31 @@ export function customBeginCompletion(name: string): Completion | null {
  * @return {*[]}
  */
 export function customEndCompletions(context: CompletionContext): Completion[] {
-  const openEnvironments = new Map<string, number>()
+  const open: string[] = []
 
   for (const rawLine of context.state.doc.iterRange(0, context.pos)) {
-    const line = rawLine.replace(/((?:^|[^\\])(?:\\\\)*)%.*$/gm, '$1')
+    // without a comment; a % inside a word, as in an address, is none
+    const line = rawLine.replace(/(^|\s)%.*$/, '')
     for (const match of line.matchAll(/\\(?<cmd>begin|end){(?<env>[^}]+)}/g)) {
       const { cmd, env } = match.groups as { cmd: string; env: string }
 
       if (cmd === 'begin') {
-        const count = openEnvironments.get(env) ?? 0
-        openEnvironments.delete(env) // keep most recently opened last for boost order
-        openEnvironments.set(env, count + 1)
-      } else {
-        const count = openEnvironments.get(env)
-        if (count !== undefined) {
-          if (count > 1) {
-            openEnvironments.set(env, count - 1)
-          } else {
-            openEnvironments.delete(env)
-          }
-        }
+        open.push(env)
+      } else if (open.includes(env)) {
+        open.splice(open.lastIndexOf(env), 1)
       }
     }
   }
 
+  // each name once, where it was opened last
+  const openEnvironments = open.filter(
+    (env, index) => open.lastIndexOf(env) === index
+  )
+
   const completions: Completion[] = []
 
   let boost = 10
-  for (const env of openEnvironments.keys()) {
+  for (const env of openEnvironments) {
     completions.push({
       label: env,
       boost: boost++, // environments opened later rank higher

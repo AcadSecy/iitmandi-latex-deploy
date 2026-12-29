@@ -8,6 +8,7 @@ describe('<FileViewRefreshError />', function () {
       <FileViewRefreshError file={imageFile} refreshError="An error message" />
     )
 
-    screen.getByText('Access Denied: An error message')
+    // modules/zotero registers tprFileViewRefreshError, which renders refreshError directly.
+    screen.getByText('An error message')
   })
 })

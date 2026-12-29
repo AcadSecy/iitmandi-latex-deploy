@@ -29,7 +29,7 @@ export const ReviewPanelResolvedThread: FC<{
   const canDelete =
     permissions.resolveAllComments ||
     (permissions.resolveOwnComments && isCommentAuthor)
-  const canReopen = permissions.comment
+  const canReopen = canDelete
 
   const handleReopenThread = useCallback(async () => {
     setProcessing(true)
