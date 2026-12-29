@@ -42,8 +42,9 @@ export function customBeginCompletion(name: string): Completion | null {
 export function customEndCompletions(context: CompletionContext): Completion[] {
   const open: string[] = []
 
-  for (const line of context.state.doc.iterRange(0, context.pos)) {
-    if (/^\s*%/.test(line)) continue // commented out
+  for (const rawLine of context.state.doc.iterRange(0, context.pos)) {
+    // without a comment; a % inside a word, as in an address, is none
+    const line = rawLine.replace(/(^|\s)%.*$/, '')
     for (const match of line.matchAll(/\\(?<cmd>begin|end){(?<env>[^}]+)}/g)) {
       const { cmd, env } = match.groups as { cmd: string; env: string }
 

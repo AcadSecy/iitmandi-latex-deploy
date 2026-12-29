@@ -462,15 +462,17 @@ export function toggleRanges(command: FormattingCommand) {
     if (view.state.readOnly) {
       return false
     }
+    // Read the document once, as far as the last selection needs it
+    const { ranges } = view.state.selection
+    const lastLine = view.state.doc.lineAt(ranges[ranges.length - 1].to)
+    const initialTree =
+      ensureSyntaxTree(
+        view.state,
+        Math.min(lastLine.to + 1, view.state.doc.length),
+        1000
+      ) ?? syntaxTree(view.state)
     view.dispatch(
       view.state.changeByRange(initialRange => {
-        const initialLineEnd = view.state.doc.lineAt(initialRange.to).to
-        const initialTree =
-          ensureSyntaxTree(
-            view.state,
-            Math.min(initialLineEnd + 1, view.state.doc.length),
-            1000
-          ) ?? syntaxTree(view.state)
         const range = adjustRangeIfNeeded(
           nodeType,
           initialRange,
@@ -486,6 +488,10 @@ export function toggleRanges(command: FormattingCommand) {
           initialTree.length >= upto
             ? initialTree
             : (ensureSyntaxTree(view.state, upto, 1000) ?? initialTree)
+        if (tree.length < range.to) {
+          // too long to be read in time: rather nothing than a wrong brace
+          return { range }
+        }
 
         const ancestorAtStartOfRange = getParentNode(
           range.from,
@@ -711,7 +717,8 @@ export function toggleRanges(command: FormattingCommand) {
         const isCursorOutsideAncestor =
           range.empty &&
           ancestor &&
-          (range.from === ancestor.from || range.from === ancestor.to) &&
+          (range.from === ancestor.from ||
+            (range.from === ancestor.to && hasCloseBrace(ancestor))) &&
           ancestor.type.is(nodeType)
 
         // If we can't find an ancestor node, or if the parent is not an exsting
@@ -720,12 +727,12 @@ export function toggleRanges(command: FormattingCommand) {
           return wrapRangeInCommand(view.state, range, command)
         }
 
+        if (!hasCloseBrace(ancestor)) {
+          return { range }
+        }
         const argumentNode = ancestor.lastChild?.getChild('LongArg')
         if (!argumentNode) {
           throw new Error("Can't find argument node")
-        }
-        if (!hasCloseBrace(ancestor)) {
-          return { range }
         }
 
         // We should trim from the beginning. Case 4

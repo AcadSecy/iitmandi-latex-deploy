@@ -146,6 +146,11 @@ describe('latex completions', function () {
       'itemize',
     ])
     expect(
+      labelsFor(
+        '\\begin{itemize}\ntext % \\end{itemize} \\begin{fake}\n50\\% \\begin{real}\n\\end{'
+      )
+    ).to.deep.equal(['itemize', 'real'])
+    expect(
       labelsFor('\\begin{verbatim}\nprintf("%d"); \\end{verbatim}\n\\end{')
     ).to.deep.equal([])
   })
@@ -302,6 +307,17 @@ describe('latex completions', function () {
         '\\includegraphics{my images/a|,b.png}',
         'my images/a,b.png',
         '\\includegraphics{my images/a,b.png}',
+      ],
+      // no closing brace: what follows is the author's text
+      [
+        '\\includegraphics{my| \\textbf{hi}',
+        'my images/plot 2.png',
+        '\\includegraphics{my images/plot 2.png} \\textbf{hi}',
+      ],
+      [
+        '\\includegraphics{my| and \\includegraphics{other.png}',
+        'my images/plot 2.png',
+        '\\includegraphics{my images/plot 2.png} and \\includegraphics{other.png}',
       ],
     ]
     for (const [text, pick, expected] of replaceCases) {

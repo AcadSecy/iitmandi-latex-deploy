@@ -232,6 +232,9 @@ describe('toggleRanges', function () {
       '\\textbf{he<l>lo',
       '\\textbf{a} b \\textbf{<c>',
       'hello \\textbf{<wor>ld',
+      '\\textbf{|',
+      '\\textbf{hello|',
+      '\\textbf{a} \\textbf{b|',
     ]
     for (const line of cases) {
       const cm = new CodemirrorTestSession([line])
