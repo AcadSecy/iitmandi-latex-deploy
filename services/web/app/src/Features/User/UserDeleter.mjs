@@ -44,6 +44,9 @@ async function deleteUser(userId, options) {
 
   try {
     const user = await User.findById(userId).exec()
+    if (!user) {
+      throw new Errors.NotFoundError('user not found')
+    }
     logger.info({ userId }, 'deleting user')
     await ensureCanDeleteUser(user)
 

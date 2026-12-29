@@ -19,11 +19,9 @@ export const TemplateContext = createContext<TemplateContextType | undefined>(
   undefined
 )
 
-type TemplateProviderProps = {
-  loadedTemplate: Template
-}
-
-export const TemplateProvider: FC<TemplateProviderProps> = ({ children }) => {
+export const TemplateProvider: FC<React.PropsWithChildren> = ({
+  children,
+}) => {
   const loadedTemplate = useMemo(() => getMeta('ol-template'), [])
   const [template, setTemplate] = useState(loadedTemplate)
 

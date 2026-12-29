@@ -10,6 +10,9 @@ export type Template = {
   license: string
   category: string
   compiler?: string
+  mainFile?: string
+  imageName?: string
+  brandVariationId?: string
   language?: string
   owner: string
 }

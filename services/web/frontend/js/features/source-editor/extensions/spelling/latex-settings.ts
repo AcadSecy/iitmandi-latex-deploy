@@ -107,10 +107,16 @@ add(
   COMMANDS,
   1,
   `gls Gls GLS glspl Glspl GLSpl glsentryshort glsentrylong glsentryname
-   glsadd acrshort acrlong acrfull ac Ac acs acl acf acp acsp aclp acfp
-   ce num ang si unit glslink bibitem hypertarget hyperlink`
+   glsadd glsunset glsreset acrshort acrlong acrfull ac Ac acs acl acf acp
+   acsp aclp acfp acused ce num ang si unit glslink bibitem bibentry
+   addbibresource cpageref Cpageref hypertarget hyperlink`
 )
-add(COMMANDS, 2, 'newglossaryentry SI qty newacronym acro addcontentsline')
+add(
+  COMMANDS,
+  2,
+  `newglossaryentry SI qty newacronym acro addcontentsline mintinline
+   crefrange Crefrange cpagerefrange Cpagerefrange`
+)
 add(COMMANDS, 3, 'SIrange qtyrange')
 add(COMMANDS, 0, 'hyperref')
 
@@ -230,13 +236,19 @@ const commandName = (state: EditorState, node: SyntaxNode | null) => {
     : null
 }
 
-// `\hspace*{1cm}`: the parser ends the command at the star
+// `\hspace*{1cm}`: the parser ends the command at the star;
+// `\crefrange{a}{b}`: the parser keeps only the first argument inside `Ref`
 const isStarredSettingsGroup = (state: EditorState, node: SyntaxNode) => {
   let index = 0
   let prev = node.prevSibling
   while (prev && isGroup(prev)) {
     index++
     prev = prev.prevSibling
+  }
+  const ref = prev?.name === 'Command' ? prev.firstChild?.firstChild : null
+  if (ref?.name === 'Ref') {
+    const name = commandName(state, ref)
+    return name !== null && index + 1 < (COMMANDS.get(name) ?? 0)
   }
   if (prev?.name !== 'Normal' || textOf(state, prev) !== '*') return false
   const command = prev.prevSibling

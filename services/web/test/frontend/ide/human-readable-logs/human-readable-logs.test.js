@@ -311,4 +311,54 @@ describe('HumanReadableLogs', function () {
       expect(HumanReadableLogsHints.hint_runaway).to.exist
     })
   })
+
+  describe('Missing file warning promotion', function () {
+    it('Promotes only the first matching warning per line and preserves error order', function () {
+      const log = [
+        '(/compile/main.tex',
+        "LaTeX Warning: File `a.png' not found on input line 5.",
+        '',
+        "LaTeX Warning: File `b.png' not found on input line 5.",
+        '',
+        "! Unable to load picture or PDF file 'a.png'.",
+        'l.5 \\includegraphics{a.png}',
+        '',
+        "! Unable to load picture or PDF file 'a.png'.",
+        'l.5 \\includegraphics{a.png}',
+        '',
+        '! Undefined control sequence.',
+        'l.6 \\bad',
+        '',
+        ')',
+      ].join('\n')
+      const result = HumanReadableLogs.parse(log, { ignoreDuplicates: false })
+      expect(result.errors.map(e => e.message)).to.deep.equal([
+        "File `a.png' not found on input line 5.",
+        'Undefined control sequence.',
+      ])
+      expect(result.warnings.map(w => w.message)).to.deep.equal([
+        "File `b.png' not found on input line 5.",
+      ])
+    })
+
+    it('Promotes thousands of missing-file warnings without stalling', function () {
+      const chunks = ['(/compile/main.tex\n']
+      for (let i = 0; i < 4000; i++) {
+        chunks.push(
+          `LaTeX Warning: File \`figs/missing${i}.png' not found on input line ${i + 1}.\n\n`,
+          `! Unable to load picture or PDF file 'figs/missing${i}.png'.\nl.${i + 1} \\includegraphics{figs/missing${i}.png}\n\n`
+        )
+      }
+      chunks.push(')\n')
+      const start = performance.now()
+      const result = HumanReadableLogs.parse(chunks.join(''), {
+        ignoreDuplicates: false,
+      })
+      const elapsed = performance.now() - start
+
+      expect(result.errors).to.have.length(4000)
+      expect(result.warnings).to.have.length(0)
+      expect(elapsed).to.be.below(1000)
+    })
+  })
 })

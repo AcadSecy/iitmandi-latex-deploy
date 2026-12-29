@@ -90,6 +90,9 @@ function InputName({
   }
 
   function handleKeyDown(ev: React.KeyboardEvent<HTMLInputElement>) {
+    if (ev.nativeEvent.isComposing || ev.keyCode === 229) {
+      return
+    }
     if (ev.key === 'Enter') {
       finishRenaming(value)
     }

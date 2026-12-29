@@ -43,9 +43,24 @@ describe('UserListController', function () {
         expireDeletedUser: sinon.stub().resolves(),
       },
     }
+    ctx.UserAuditLogHandler = {
+      promises: {
+        addEntry: sinon.stub().resolves(),
+      },
+    }
+    ctx.DeletedProject = {
+      find: sinon.stub().returns({ exec: async () => [] }),
+    }
+    ctx.ProjectDeleter = {
+      promises: {
+        undeleteProject: sinon.stub().resolves(),
+      },
+    }
     ctx.user = { email: 'old@example.com', save: sinon.stub().resolves() }
     ctx.User = {
       findById: () => ({ exec: async () => ctx.user }),
+      findOne: sinon.stub().returns({ lean: async () => null }),
+      create: sinon.stub().resolves(),
       countDocuments: sinon.stub().resolves(1),
       updateOne: sinon.stub().returns({ exec: async () => {} }),
     }
@@ -90,6 +105,11 @@ describe('UserListController', function () {
     })
     mock('Features/User/UserRegistrationHandler', { default: ctx.Registration })
     mock('Features/User/UserDeleter', { default: ctx.UserDeleter })
+    mock('Features/User/UserAuditLogHandler', {
+      default: ctx.UserAuditLogHandler,
+    })
+    mock('models/DeletedProject', { DeletedProject: ctx.DeletedProject })
+    mock('Features/Project/ProjectDeleter', { default: ctx.ProjectDeleter })
     mock('Features/Collaborators/OwnershipTransferHandler', {
       default: ctx.Transfer,
     })
@@ -116,6 +136,7 @@ describe('UserListController', function () {
       findOne: () => ({
         lean: async () => ({ deleterData: { deletedAt: 'today' } }),
       }),
+      deleteOne: sinon.stub().resolves({ deletedCount: 1 }),
     }
     mock('models/DeletedUser', { DeletedUser: ctx.DeletedUser })
 
@@ -156,10 +177,18 @@ describe('UserListController', function () {
 
     it('gives back the projects it had handed over, and no others', async function (ctx) {
       sinon.assert.calledOnce(ctx.Transfer.promises.transferAllProjectsToUser)
+      expect(
+        ctx.Transfer.promises.transferAllProjectsToUser.firstCall.args[0]
+          .ipAddress
+      ).to.equal(ctx.req.ip)
       const calls = ctx.Transfer.promises.transferOwnership.args
       expect(
-        calls.map(([projectId, owner]) => [projectId, owner])
-      ).to.deep.equal(ctx.projectIds.map(id => [id, USER_ID]))
+        calls.map(([projectId, owner, opts]) => [
+          projectId,
+          owner,
+          opts.ipAddress,
+        ])
+      ).to.deep.equal(ctx.projectIds.map(id => [id, USER_ID, ctx.req.ip]))
     })
   })
 
@@ -167,7 +196,192 @@ describe('UserListController', function () {
     ctx.req.body = { toUserId: NEW_OWNER_ID }
     await ctx.Controller.deleteUser(ctx.req, ctx.res, ctx.next)
     expect(JSON.parse(ctx.res.body)).to.deep.equal({ deletedAt: 'today' })
+    expect(
+      ctx.Transfer.promises.transferAllProjectsToUser.firstCall.args[0]
+        .ipAddress
+    ).to.equal(ctx.req.ip)
     sinon.assert.notCalled(ctx.Transfer.promises.transferOwnership)
+  })
+
+  it('returns 422 without transferring projects or calling UserDeleter when the account no longer exists', async function (ctx) {
+    ctx.user = null
+    ctx.req.body = { toUserId: NEW_OWNER_ID }
+    await ctx.Controller.deleteUser(ctx.req, ctx.res, ctx.next)
+    sinon.assert.calledOnceWithExactly(
+      ctx.HttpErrorHandler.unprocessableEntity,
+      ctx.req,
+      ctx.res,
+      'Something went wrong. Does the account still exist?'
+    )
+    sinon.assert.notCalled(ctx.Transfer.promises.transferAllProjectsToUser)
+    sinon.assert.notCalled(ctx.UserDeleter.promises.deleteUser)
+  })
+
+  describe('restoring a deleted account', function () {
+    beforeEach(function (ctx) {
+      ctx.HttpErrorHandler.conflict = sinon.stub()
+      ctx.HttpErrorHandler.legacyInternal = sinon.stub()
+      ctx.deletedUserData = {
+        _id: USER_ID,
+        email: 'primary@example.com',
+        emails: [
+          { email: 'primary@example.com' },
+          { email: 'secondary@example.com' },
+        ],
+        suspended: true,
+      }
+      ctx.DeletedUser.findOne = () => ({
+        lean: async () => ({ user: ctx.deletedUserData }),
+      })
+    })
+
+    it('checks both primary and secondary email addresses before restoring', async function (ctx) {
+      ctx.User.findOne.returns({ lean: async () => ({ _id: NEW_OWNER_ID }) })
+      await ctx.Controller.restoreDeletedUser(ctx.req, ctx.res, ctx.next)
+      sinon.assert.calledOnce(ctx.User.findOne)
+      expect(ctx.User.findOne.firstCall.args[0]).to.deep.equal({
+        $or: [
+          {
+            email: {
+              $in: ['primary@example.com', 'secondary@example.com'],
+            },
+          },
+          {
+            'emails.email': {
+              $in: ['primary@example.com', 'secondary@example.com'],
+            },
+          },
+        ],
+      })
+      sinon.assert.calledOnceWithExactly(
+        ctx.HttpErrorHandler.conflict,
+        ctx.req,
+        ctx.res,
+        'email_already_registered'
+      )
+      sinon.assert.notCalled(ctx.User.create)
+      sinon.assert.notCalled(ctx.DeletedUser.deleteOne)
+      sinon.assert.notCalled(ctx.UserAuditLogHandler.promises.addEntry)
+    })
+
+    it('answers with a conflict message instead of 500 when a concurrent click triggers E11000', async function (ctx) {
+      ctx.User.create.rejects(
+        Object.assign(new Error('E11000 duplicate key error'), {
+          code: 11000,
+          keyPattern: { _id: 1 },
+        })
+      )
+      await ctx.Controller.restoreDeletedUser(ctx.req, ctx.res, ctx.next)
+      sinon.assert.calledOnce(ctx.HttpErrorHandler.conflict)
+      expect(ctx.HttpErrorHandler.conflict.firstCall.args[2]).to.equal(
+        'The account has already been restored.'
+      )
+      sinon.assert.notCalled(ctx.HttpErrorHandler.legacyInternal)
+      sinon.assert.notCalled(ctx.DeletedUser.deleteOne)
+      sinon.assert.notCalled(ctx.UserAuditLogHandler.promises.addEntry)
+      sinon.assert.notCalled(ctx.DeletedProject.find)
+    })
+
+    it('answers with email_already_registered when a concurrent signup takes an address (E11000)', async function (ctx) {
+      ctx.User.create.rejects(
+        Object.assign(new Error('E11000 duplicate key error'), {
+          code: 11000,
+          keyPattern: { 'emails.email': 1 },
+        })
+      )
+      await ctx.Controller.restoreDeletedUser(ctx.req, ctx.res, ctx.next)
+      sinon.assert.calledOnceWithExactly(
+        ctx.HttpErrorHandler.conflict,
+        ctx.req,
+        ctx.res,
+        'email_already_registered'
+      )
+      sinon.assert.notCalled(ctx.HttpErrorHandler.legacyInternal)
+      sinon.assert.notCalled(ctx.UserAuditLogHandler.promises.addEntry)
+    })
+
+    it('writes a restore-account audit entry and restores only projects deleted with the account', async function (ctx) {
+      const deletedProjectId = new ObjectId()
+      ctx.DeletedProject.find.returns({
+        exec: async () => [{ deleterData: { deletedProjectId } }],
+      })
+      await ctx.Controller.restoreDeletedUser(ctx.req, ctx.res, ctx.next)
+      sinon.assert.calledOnceWithExactly(
+        ctx.UserAuditLogHandler.promises.addEntry,
+        USER_ID,
+        'restore-account',
+        '507f1f77bcf86cd799439011',
+        ctx.req.ip,
+        {}
+      )
+      sinon.assert.calledOnceWithExactly(ctx.DeletedProject.find, {
+        'project.owner_ref': USER_ID,
+        'deleterData.deletedReason': 'account-deletion',
+      })
+      sinon.assert.calledOnceWithExactly(
+        ctx.ProjectDeleter.promises.undeleteProject,
+        deletedProjectId,
+        { suffix: '' }
+      )
+      expect(JSON.parse(ctx.res.body)).to.deep.equal({
+        restoredId: USER_ID,
+        email: 'primary@example.com',
+      })
+    })
+  })
+
+  for (const badIsAdmin of ['true', 1, null, {}]) {
+    it(`rejects registering a user when isAdmin is ${JSON.stringify(badIsAdmin)}`, async function (ctx) {
+      ctx.req.body = { email: 'new@example.com', isAdmin: badIsAdmin }
+      await ctx.Controller.registerNewUser(ctx.req, ctx.res, ctx.next)
+      sinon.assert.calledOnceWithExactly(
+        ctx.HttpErrorHandler.unprocessableEntity,
+        ctx.req,
+        ctx.res,
+        'invalid user update'
+      )
+      sinon.assert.notCalled(ctx.Registration.promises.registerNewUser)
+      sinon.assert.notCalled(ctx.UserAuditLogHandler.promises.addEntry)
+    })
+  }
+
+  it('writes an admin-granted audit entry when registering an admin account', async function (ctx) {
+    const newId = new ObjectId()
+    ctx.Registration.promises.registerNewUser.resolves({
+      _id: newId,
+      id: newId.toString(),
+      email: 'admin.new@example.com',
+    })
+    ctx.req.body = {
+      email: 'admin.new@example.com',
+      isAdmin: true,
+      isExternal: true,
+    }
+    await ctx.Controller.registerNewUser(ctx.req, ctx.res, ctx.next)
+    expect(ctx.User.updateOne.firstCall.args[1].$set.isAdmin).to.equal(true)
+    sinon.assert.calledOnceWithExactly(
+      ctx.UserAuditLogHandler.promises.addEntry,
+      newId,
+      'admin-granted',
+      '507f1f77bcf86cd799439011',
+      ctx.req.ip,
+      {}
+    )
+    expect(JSON.parse(ctx.res.body).user.isAdmin).to.equal(true)
+  })
+
+  it('stores isAdmin as false and skips the admin audit entry when omitted on registration', async function (ctx) {
+    const newId = new ObjectId()
+    ctx.Registration.promises.registerNewUser.resolves({
+      _id: newId,
+      id: newId.toString(),
+      email: 'plain@example.com',
+    })
+    ctx.req.body = { email: 'plain@example.com', isExternal: true }
+    await ctx.Controller.registerNewUser(ctx.req, ctx.res, ctx.next)
+    expect(ctx.User.updateOne.firstCall.args[1].$set.isAdmin).to.equal(false)
+    sinon.assert.notCalled(ctx.UserAuditLogHandler.promises.addEntry)
+    expect(JSON.parse(ctx.res.body).user.isAdmin).to.equal(false)
   })
 
   describe('the activation mail of a new account', function () {

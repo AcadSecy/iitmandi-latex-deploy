@@ -146,11 +146,12 @@ const RealTimeRedisManager = {
 
     // publish on a per-project channel when configured (needs realtime to be
     // configured for this too), otherwise on the base editor-events channel.
-    if (Settings.publishOnIndividualChannels) {
-      return pubsubClient.publish(`editor-events:${data.project_id}`, blob)
-    } else {
-      return pubsubClient.publish('editor-events', blob)
-    }
+    const channel = Settings.publishOnIndividualChannels
+      ? `editor-events:${data.project_id}`
+      : 'editor-events'
+    return pubsubClient.publish(channel, blob)?.catch(err => {
+      logger.error({ err, channel }, 'failed to publish to channel')
+    })
   },
 }
 

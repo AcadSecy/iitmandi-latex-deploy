@@ -235,9 +235,6 @@ export const countWordsInSelection = (
   const intersectsRange = (span: SourceRange) =>
     span.to > range.from && span.from < range.to
 
-  const rangesOverlap = (left: SourceRange, right: SourceRange) =>
-    left.to > right.from && left.from < right.to
-
   const isContainedInRange = (span: SourceRange) =>
     span.from >= range.from && span.to <= range.to
 
@@ -692,42 +689,65 @@ export const countWordsInSelection = (
   let position = range.from
   const mergedTransparentRanges = mergeRanges(transparentRanges)
   const mergedCollapsedRanges = mergeRanges(collapsedRanges)
+  const mergedBoundaryRanges = mergeRanges(boundaryRanges)
+  const sortedBoundaryPositions = [...boundaryPositions].sort((a, b) => a - b)
+
+  const lowerBound = (length: number, before: (i: number) => boolean) => {
+    let low = 0
+    let high = length
+    while (low < high) {
+      const mid = (low + high) >>> 1
+      if (before(mid)) low = mid + 1
+      else high = mid
+    }
+    return low
+  }
 
   const gapHasVisibleWhitespace = (gap: SourceRange) => {
     let cursor = gap.from
-
-    for (const span of mergedCollapsedRanges) {
-      if (span.to <= cursor) {
-        continue
-      }
-      if (span.from >= gap.to) {
-        break
-      }
-
+    let i = lowerBound(
+      mergedCollapsedRanges.length,
+      k => mergedCollapsedRanges[k].to <= cursor
+    )
+    for (; i < mergedCollapsedRanges.length; i++) {
+      const span = mergedCollapsedRanges[i]
+      if (span.from >= gap.to) break
       if (/\s/u.test(content.substring(cursor, Math.max(cursor, span.from)))) {
         return true
       }
       cursor = Math.max(cursor, Math.min(span.to, gap.to))
     }
-
     return /\s/u.test(content.substring(cursor, gap.to))
   }
 
   for (const textNode of textNodes) {
-    const gap = {
-      from: position,
-      to: textNode.from,
-    }
+    const gap = { from: position, to: textNode.from }
+    const tr = lowerBound(
+      mergedTransparentRanges.length,
+      k => mergedTransparentRanges[k].to <= gap.from
+    )
+    const bp = lowerBound(
+      sortedBoundaryPositions.length,
+      k => sortedBoundaryPositions[k] < gap.from
+    )
+    const br = lowerBound(
+      mergedBoundaryRanges.length,
+      k => mergedBoundaryRanges[k].to <= gap.from
+    )
     const isTransparentGap =
       gap.from < gap.to &&
-      mergedTransparentRanges.some(
-        span => span.from <= gap.from && span.to >= gap.to
-      ) &&
+      tr < mergedTransparentRanges.length &&
+      mergedTransparentRanges[tr].from <= gap.from &&
+      mergedTransparentRanges[tr].to >= gap.to &&
       !gapHasVisibleWhitespace(gap) &&
-      !boundaryPositions.some(
-        position => position >= gap.from && position <= gap.to
+      !(
+        bp < sortedBoundaryPositions.length &&
+        sortedBoundaryPositions[bp] <= gap.to
       ) &&
-      !boundaryRanges.some(span => rangesOverlap(span, gap))
+      !(
+        br < mergedBoundaryRanges.length &&
+        mergedBoundaryRanges[br].from < gap.to
+      )
 
     if (gap.from < gap.to && !isTransparentGap) {
       text += ' '

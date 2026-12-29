@@ -85,16 +85,11 @@ async function deleteTemplate(req, res, next) {
 }
 
 async function getTemplatePreview(req, res, next) {
+  const templateId = req.params.template_id
+  const { version, style } = req.query
+  let preview
   try {
-    const templateId = req.params.template_id
-    const { version, style } = req.query
-
-    const { stream, contentType } = await TemplateGalleryManager.fetchTemplatePreview({ templateId, version, style })
-
-    res.setHeader('Content-Type', contentType)
-    // A new version of a template has a new address
-    res.setHeader('Cache-Control', 'private, max-age=604800')
-    stream.pipe(res)
+    preview = await TemplateGalleryManager.fetchTemplatePreview({ templateId, version, style })
   } catch (error) {
     if (error.info?.status == 404) {
       return ErrorController.notFound(req, res, next)
@@ -102,6 +97,31 @@ async function getTemplatePreview(req, res, next) {
     logger.warn({ error }, 'Failure fetching template preview')
     return res.sendStatus(error.info?.status || 400)
   }
+
+  const { stream, contentType } = preview
+  if (res.destroyed) {
+    // the reader left while the file was being opened
+    stream.destroy()
+    return
+  }
+  res.setHeader('Content-Type', contentType)
+  // A new version of a template has a new address
+  res.setHeader('Cache-Control', 'private, max-age=604800')
+  stream.on('error', error => {
+    logger.warn({ error, templateId, version, style }, 'Failure streaming template preview')
+    if (!res.headersSent && !res.destroyed) {
+      res.removeHeader('Cache-Control')
+      res.sendStatus(502)
+    } else {
+      res.destroy()
+    }
+  })
+  res.on('close', () => {
+    if (!res.writableEnded) {
+      stream.destroy()
+    }
+  })
+  stream.pipe(res)
 }
 
 async function templatesCategoryPage(req, res, next) {

@@ -121,4 +121,35 @@ describe('template gallery list', function () {
       window.HTMLElement.prototype.scrollIntoView = original
     }
   })
+
+  it('goes back to page 1 when refining a search shrinks the results', async function () {
+    render(
+      <TemplateGalleryProvider>
+        <TemplateGallery />
+        <SearchRefiner />
+      </TemplateGalleryProvider>
+    )
+    await screen.findByText('Letter 1')
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: 'letter' },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /next page/i }))
+    expect(await screen.findByText('Letter 7')).to.exist
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: 'Letter 1' },
+    })
+    expect(await screen.findByText('Letter 1')).to.exist
+    expect(screen.queryByText('No templates found.')).to.equal(null)
+  })
 })
+
+function SearchRefiner() {
+  const { searchText, setSearchText } = useTemplateGalleryContext()
+  return (
+    <input
+      type="text"
+      value={searchText}
+      onChange={e => setSearchText(e.target.value)}
+    />
+  )
+}

@@ -463,6 +463,26 @@ describe('HumanReadableLogs enhancements', function () {
         )
       ).to.equal(1)
     })
+
+    it('redirects thousands of unknown option errors without stalling', function () {
+      const log =
+        '(/compile/main.tex\n' +
+        '(/usr/local/texlive/2026/texmf-dist/tex/latex/foo/foo.sty\n' +
+        Array.from(
+          { length: 3000 },
+          (_, i) =>
+            `! LaTeX Error: Unknown option \`opt${i}' for package \`foo'.\n\nl.${i + 1} \\usepackage[opt${i}]{foo}\n\n`
+        ).join('') +
+        '))\n'
+      const start = performance.now()
+      const result = HumanReadableLogs.parse(log, { ignoreDuplicates: true })
+      const elapsed = performance.now() - start
+
+      expect(result.errors).to.have.length(3000)
+      expect(result.errors[0].file).to.equal('/compile/main.tex')
+      expect(result.errors[2999].file).to.equal('/compile/main.tex')
+      expect(elapsed).to.be.below(2000)
+    })
   })
 
   describe('Recursive \\input errors (#35)', function () {

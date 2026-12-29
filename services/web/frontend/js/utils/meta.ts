@@ -72,6 +72,7 @@ import { WritefullPublicEnv } from '@wf/domain/writefull-public-env'
 import { UserNotificationPreferences } from '../../../types/notifications'
 import { SharingPermissions } from '../../../modules/sharing-permissions/app/src/types'
 import { FullHistoryFailure } from '@ol-types/history/projectHistory'
+import type { Template } from '../../../modules/template-gallery/types/template'
 
 export interface Meta {
   'ol-ExposedSettings': ExposedSettings
@@ -381,12 +382,15 @@ export interface Meta {
   'ol-trialDisabledReason': string | undefined
   'ol-usGovBannerVariant': USGovBannerVariant
   'ol-useShareJsHash': boolean
+  'ol-template': Template
   'ol-user': User
   'ol-userAffiliations': Affiliation[]
   'ol-userCanExtendTrial': boolean
   'ol-userCanNotStartRequestedTrial': boolean
   'ol-userEmails': UserEmailData[]
   'ol-userNotificationPreferences': UserNotificationPreferences
+  'ol-userIsAdmin': boolean | undefined
+  'ol-userIsTemplatesManager': boolean | undefined
   'ol-userSettings': UserSettings
   'ol-user_id': string | undefined
   'ol-users': ManagedUser[]

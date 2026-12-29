@@ -576,6 +576,30 @@ describe('UserDeleter', function () {
       })
     })
 
+    describe('when the user does not exist', function () {
+      beforeEach(function (ctx) {
+        ctx.settings.overleaf = undefined
+        ctx.UserMock.restore()
+        ctx.UserMock = sinon.mock(User)
+        ctx.UserMock.expects('findById')
+          .withArgs(ctx.userId)
+          .chain('exec')
+          .resolves(null)
+      })
+
+      it('rejects with NotFoundError without writing an audit log entry', async function (ctx) {
+        await expect(
+          ctx.UserDeleter.promises.deleteUser(ctx.userId, {
+            ipAddress: ctx.ipAddress,
+          })
+        ).to.be.rejectedWith(Errors.NotFoundError)
+        expect(ctx.UserAuditLogHandler.promises.addEntry).not.to.have.been
+          .called
+        expect(ctx.UserSessionsManager.promises.removeSessionsFromRedis).not.to
+          .have.been.called
+      })
+    })
+
     describe('when the user cannot be deleted because they are a subscription admin', function () {
       beforeEach(function (ctx) {
         ctx.SubscriptionLocator.promises.getUsersSubscription.resolves({

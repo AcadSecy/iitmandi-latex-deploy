@@ -66,6 +66,13 @@ export default {
         continue
       }
       const fileStream = fileHandle.createReadStream()
+      fileStream.on('error', err => {
+        logger.warn(
+          { err, path, projectId, userId, build },
+          'error reading file to add to output files archive'
+        )
+        archive.destroy(err)
+      })
       archive.append(fileStream, { name: path })
     }
 

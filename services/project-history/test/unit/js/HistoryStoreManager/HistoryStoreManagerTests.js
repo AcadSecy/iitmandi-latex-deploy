@@ -965,4 +965,27 @@ describe('HistoryStoreManager', function () {
       })
     })
   })
+
+  describe('when the history store returns invalid JSON', function () {
+    it('should call back with a parse error instead of rejecting unhandled', async function () {
+      const unhandled = []
+      const onUnhandled = err => unhandled.push(err)
+      process.on('unhandledRejection', onUnhandled)
+      try {
+        this.FetchUtils.fetchString.resolves('<html>502 Bad Gateway</html>')
+        this.HistoryStoreManager.getMostRecentChunk(
+          this.projectId,
+          this.historyId,
+          this.callback
+        )
+        await new Promise(resolve => setImmediate(resolve))
+        await new Promise(resolve => setImmediate(resolve))
+      } finally {
+        process.off('unhandledRejection', onUnhandled)
+      }
+      expect(unhandled).to.deep.equal([])
+      expect(this.callback).to.have.been.calledOnce
+      expect(this.callback.firstCall.args[0]).to.be.an.instanceOf(SyntaxError)
+    })
+  })
 })

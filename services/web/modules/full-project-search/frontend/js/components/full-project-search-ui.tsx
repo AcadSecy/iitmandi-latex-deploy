@@ -209,31 +209,41 @@ const FullProjectSearchUI: FC = () => {
     setReplaceResult(undefined)
     const results = await runSearch(searchQuery, createFileFilter(files))
     if (results?.length) {
+      const docIds: Record<string, string> = {}
+      for (const file of results) {
+        const found = findEntityByPath(file.path)
+        if (found?.type === 'doc') {
+          docIds[file.path] = found.entity._id
+        }
+      }
       setPendingReplace({
         query: searchQuery,
         replace,
         files: results,
         fileFilter: files,
+        docIds,
       })
     }
-  }, [runSearch, t])
+  }, [findEntityByPath, runSearch, t])
 
   const confirmReplaceAll = useCallback(async () => {
     if (!pendingReplace) {
       return
     }
-    const { query, replace, files } = pendingReplace
+    const { query, replace, files, docIds } = pendingReplace
     setPendingReplace(undefined)
     // the filter the confirmed counts were made with, not what is in the box now
     const fileFilter = createFileFilter(pendingReplace.fileFilter)
 
-    const targets: ReplaceTarget[] = []
-    for (const file of files) {
+    const targets: ReplaceTarget[] = files.map(file => {
       const found = findEntityByPath(file.path)
-      if (found?.type === 'doc') {
-        targets.push({ path: file.path, docId: found.entity._id })
-      }
-    }
+      const docId =
+        found?.type === 'doc' &&
+        (!docIds || found.entity._id === docIds[file.path])
+          ? found.entity._id
+          : null
+      return { path: file.path, docId }
+    })
 
     setReplaceProgress({ done: 0, total: targets.length })
     try {

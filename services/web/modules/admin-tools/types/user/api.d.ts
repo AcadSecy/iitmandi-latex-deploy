@@ -33,6 +33,7 @@ export type GetUsersRequestBody = {
 export type UserApi = {
   id: string
   email: string
+  emails?: string[]
   firstName: string
   lastName: string
   isAdmin: boolean

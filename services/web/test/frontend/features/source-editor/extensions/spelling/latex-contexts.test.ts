@@ -176,6 +176,15 @@ const LINES: [string, string[]][] = [
     String.raw`\hspace{1cm}{zzgroup} \hspace*{1cm}{zzstar} \color{zzred}{zzcol} \selectlanguage{zzlang}{zztext}`,
     ['zzgroup', 'zzstar', 'zzcol', 'zztext'],
   ],
+  [
+    String.raw`\addbibresource[label=zzlbl]{zzrefs.bib} \bibentry{zzkey} \acused{zzacr} \glsunset{zzgls} \glsreset{zzgls}`,
+    [],
+  ],
+  [
+    String.raw`\cpageref{fig:zzone} \Cpageref{fig:zztwo} \crefrange{fig:zzone}{fig:zztwo} \crefrange*{fig:zzone}{fig:zztwo} \Crefrange{fig:zzone}{fig:zztwo} \cpagerefrange{fig:zzone}{fig:zztwo} \Cpagerefrange{fig:zzone}{fig:zztwo}`,
+    [],
+  ],
+  [String.raw`\mintinline[fontsize=\small]{python}{zzcode} after`, ['after']],
   [String.raw`\begin{minipage}{0.5\textwidth}{zzgroup}`, ['zzgroup']],
   [String.raw`\end{minipage}`, []],
   [String.raw`\begin{otherlanguage}{zzlang}{zzgroup}`, ['zzgroup']],

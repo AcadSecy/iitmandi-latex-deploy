@@ -1,4 +1,8 @@
-import { addMisspelledWords, misspelledWordsField } from './misspelled-words'
+import {
+  addMisspelledWords,
+  clearMisspelledLines,
+  misspelledWordsField,
+} from './misspelled-words'
 import { addLearnedWordEffect, removeLearnedWordEffect } from './learned-words'
 import { cacheField, addWordToCache } from './cache'
 import { BARE_URL_REGEX, WORD_REGEX } from './helpers'
@@ -126,9 +130,12 @@ export class SpellChecker {
   }
 
   _performSpellCheck(view: EditorView) {
-    const wordsToCheck = this.getWordsToCheck(view)
+    const { checkedLines, wordsToCheck } = this.getCheckedLinesAndWords(view)
     if (wordsToCheck.length === 0) {
       this.trackedChanges = ChangeSet.empty(0)
+      if (checkedLines.length > 0 && hasMarksOnLines(view, checkedLines)) {
+        view.dispatch({ effects: clearMisspelledLines.of(checkedLines) })
+      }
       return
     }
     const cache = view.state.field(cacheField)
@@ -150,6 +157,7 @@ export class SpellChecker {
       )
       view.dispatch({
         effects: [
+          clearMisspelledLines.of(checkedLines),
           addMisspelledWords.of(misspelledWords),
           ...cacheAdditions.map(([word, value]) => {
             return addWordToCache.of({
@@ -286,6 +294,10 @@ export class SpellChecker {
   }
 
   getWordsToCheck(view: EditorView) {
+    return this.getCheckedLinesAndWords(view).wordsToCheck
+  }
+
+  getCheckedLinesAndWords(view: EditorView) {
     const wordsToCheck: Word[] = []
 
     const { from, to } = view.viewport
@@ -322,8 +334,24 @@ export class SpellChecker {
       }
     }
 
-    return wordsToCheck
+    return { checkedLines: [...changedLineNumbers], wordsToCheck }
   }
+}
+
+const hasMarksOnLines = (view: EditorView, lineNumbers: number[]) => {
+  const marks = view.state.field(misspelledWordsField)
+  const { doc } = view.state
+  for (const lineNumber of lineNumbers) {
+    if (lineNumber < 1 || lineNumber > doc.lines) continue
+    const line = doc.line(lineNumber)
+    let found = false
+    marks.between(line.from, line.to, () => {
+      found = true
+      return false
+    })
+    if (found) return true
+  }
+  return false
 }
 
 export class Word {

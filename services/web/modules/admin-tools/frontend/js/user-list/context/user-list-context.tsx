@@ -201,6 +201,9 @@ export function UserListProvider({ children }: UserListProviderProps) {
       users = users.filter(
         user =>
           user.email?.toLowerCase().includes(searchTextLowerCase) ||
+          user.emails?.some(email =>
+            email.toLowerCase().includes(searchTextLowerCase)
+          ) ||
           [user.firstName, user.lastName]
             .filter(Boolean)
             .join(' ')

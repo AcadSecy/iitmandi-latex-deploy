@@ -103,6 +103,7 @@ function dropWithGroups(text, pattern, count, check = () => true) {
 /** Leaves out what pdfTeX skips between \if... and \fi */
 function dropSkippedBranches(text) {
   const stack = []
+  let skipCount = 0
   let result = ''
   let from = 0
   let unless = false
@@ -118,7 +119,7 @@ function dropSkippedBranches(text) {
       // \newif\ifdraft and \let\alias\iftrue define a check
       !/\\(?:newif|let|let\s*\\[a-zA-Z@]+\s*=?)\s*$/.test(text.slice(Math.max(0, match.index - 60), match.index))
     if (isIf || name === 'else' || name === 'fi') {
-      if (!stack.some(item => item.skip)) result += text.slice(from, match.index)
+      if (skipCount === 0) result += text.slice(from, match.index)
       from = end
     }
     if (isIf) {
@@ -134,12 +135,18 @@ function dropSkippedBranches(text) {
         else if (IF_PDFTEX_UNDEFINED.test(rest)) value = false
       }
       if (unless && value !== null) value = !value
-      stack.push({ value, skip: value === false })
+      const skip = value === false
+      if (skip) skipCount++
+      stack.push({ value, skip })
     } else if (name === 'else' && stack.length > 0) {
       const item = stack.at(-1)
-      item.skip = item.value === true
+      const skip = item.value === true
+      if (item.skip !== skip) {
+        skipCount += skip ? 1 : -1
+        item.skip = skip
+      }
     } else if (name === 'fi') {
-      stack.pop()
+      if (stack.pop()?.skip) skipCount--
     }
     unless = name === 'unless'
   }

@@ -83,7 +83,7 @@ export default function ManageTemplateModalContent({
         authorMD: (template.authorMD ?? '').trim(),
         license: template.license,
         descriptionMD: (template.descriptionMD ?? '').trim(),
-        build: pdfFile.build,
+        build: pdfFile?.build,
         override,
       },
     })
@@ -92,14 +92,17 @@ export default function ManageTemplateModalContent({
         handleAfterPublished(data)
       })
       .catch(({ response, data }) => {
-        if (response?.status === 409 && data.canOverride) {
+        const message = data?.message || t('generic_something_went_wrong')
+        if (response?.status === 409 && data?.canOverride) {
           setNotificationType('warning')
           setOverride(true)
         } else {
           setNotificationType('error')
-          setDisablePublish(true)
+          if (response?.status === 409) {
+            setDisablePublish(true)
+          }
         }
-        setError(data.message)
+        setError(message)
         if (response?.status === 409) setTitleConflict(true)
       })
       .finally(() => {
@@ -111,6 +114,7 @@ export default function ManageTemplateModalContent({
     if ('name' in changes && titleConflict) {
       setError(false)
       setOverride(false)
+      setTitleConflict(false)
       if (disablePublish) setDisablePublish(false)
     }
     setTemplate(prev => ({ ...prev, ...changes }))

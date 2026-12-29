@@ -18,6 +18,8 @@ export type PendingReplace = {
   files: MatchedFile[]
   /** The "Files to search" patterns the files were found with */
   fileFilter?: string
+  /** Document IDs seen for each path when the counts were confirmed */
+  docIds?: Record<string, string>
 }
 
 export type ReplaceProgress = { done: number; total: number }

@@ -1,10 +1,40 @@
-import { StateField, StateEffect, Line } from '@codemirror/state'
+import { StateField, StateEffect, Text } from '@codemirror/state'
 import { EditorView, Decoration, DecorationSet } from '@codemirror/view'
 import { addLearnedWordEffect } from './learned-words'
 import { Word } from './spellchecker'
 import { setSpellCheckLanguageEffect } from '@/features/source-editor/extensions/spelling/index'
 
 export const addMisspelledWords = StateEffect.define<Word[]>()
+export const clearMisspelledLines = StateEffect.define<number[]>()
+
+const removeMarksOnLines = (
+  marks: DecorationSet,
+  doc: Text,
+  lineNumbers: Iterable<number>,
+  add?: ReturnType<typeof createMark>[]
+) => {
+  const ranges: { from: number; to: number }[] = []
+  const seen = new Set<number>()
+  for (const lineNumber of lineNumbers) {
+    if (lineNumber < 1 || lineNumber > doc.lines || seen.has(lineNumber))
+      continue
+    seen.add(lineNumber)
+    const { from, to } = doc.line(lineNumber)
+    ranges.push({ from, to })
+  }
+  if (!ranges.length && !add?.length) return marks
+  // Distinct lines from doc.line() never overlap; sort by start for a linear filter scan
+  ranges.sort((a, b) => a.from - b.from)
+  let i = 0
+  return marks.update({
+    filter(from, to) {
+      while (i < ranges.length && ranges[i].to <= from) i++
+      return !(i < ranges.length && ranges[i].from < to)
+    },
+    add,
+    sort: true,
+  })
+}
 
 const createMark = (word: Word) => {
   return Decoration.mark({
@@ -35,41 +65,15 @@ export const misspelledWordsField = StateField.define<DecorationSet>({
     marks = marks.map(transaction.changes)
 
     for (const effect of transaction.effects) {
-      if (effect.is(addMisspelledWords)) {
-        const { doc } = transaction.state
-
-        // collect the lines that contained mispelled words, so existing marks can be removed
-        const affectedLines = new Map<number, Line>()
-        for (const word of effect.value) {
-          if (!affectedLines.has(word.lineNumber)) {
-            affectedLines.set(word.lineNumber, doc.line(word.lineNumber))
-          }
-        }
-
-        // Distinct lines from doc.line() never overlap; sort by start for a linear filter scan
-        const lineRanges: { from: number; to: number }[] = []
-        for (const line of affectedLines.values()) {
-          lineRanges.push({ from: line.from, to: line.to })
-        }
-        lineRanges.sort((a, b) => a.from - b.from)
-        let rangeIndex = 0
-
-        // Merge the new misspelled words into the existing set of marks
-        marks = marks.update({
-          filter(from, to) {
-            while (
-              rangeIndex < lineRanges.length &&
-              lineRanges[rangeIndex].to <= from
-            ) {
-              rangeIndex++
-            }
-            return !(
-              rangeIndex < lineRanges.length && lineRanges[rangeIndex].from < to
-            )
-          },
-          add: effect.value.map(word => createMark(word)),
-          sort: true,
-        })
+      if (effect.is(clearMisspelledLines)) {
+        marks = removeMarksOnLines(marks, transaction.state.doc, effect.value)
+      } else if (effect.is(addMisspelledWords)) {
+        marks = removeMarksOnLines(
+          marks,
+          transaction.state.doc,
+          effect.value.map(word => word.lineNumber),
+          effect.value.map(word => createMark(word))
+        )
       } else if (effect.is(addLearnedWordEffect)) {
         const word = effect.value
         // Remove existing marks matching the text of a supplied word

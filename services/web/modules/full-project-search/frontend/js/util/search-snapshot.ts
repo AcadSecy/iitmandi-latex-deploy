@@ -2,6 +2,7 @@ import { Text } from '@codemirror/state'
 import { RegExpCursor, SearchCursor, SearchQuery } from '@codemirror/search'
 import { ProjectSnapshot } from '@/infrastructure/project-snapshot'
 import { categorizer, regexpWordTest, stringWordTest } from './search'
+import { isWholeMatch, toSearchKey } from './whole-match'
 import { sendSearchEvent } from '@/features/event-tracking/search-events'
 import { populateEditorRedesignSegmentation } from '@/shared/hooks/use-editor-analytics'
 import { FileFilter } from './file-filter'
@@ -34,9 +35,10 @@ export const searchSnapshot = async (
 
   const createCursor = (text: Text) => {
     if (searchQuery.regexp) {
+      // Do not pass `test` to RegExpCursor: its multiline cursor stops
+      // searching the rest of the file after the first rejected match
       return new RegExpCursor(text, searchQuery.search, {
         ignoreCase: !searchQuery.caseSensitive,
-        test: searchQuery.wholeWord ? regexpWordTest(categorizer) : undefined,
       })
     }
 
@@ -50,25 +52,32 @@ export const searchSnapshot = async (
     )
   }
 
+  const wordTest =
+    searchQuery.regexp && searchQuery.wholeWord
+      ? regexpWordTest(categorizer)
+      : undefined
+
   const docPaths = fileFilter
     ? projectSnapshot.getDocPaths().filter(fileFilter)
     : projectSnapshot.getDocPaths()
 
   const isLiteral = !searchQuery.regexp
   const literalNeedle = isLiteral
-    ? searchQuery.caseSensitive
-      ? searchQuery.search
-      : toLowerCase(searchQuery.search)
+    ? toSearchKey(searchQuery.search, searchQuery.caseSensitive)
     : ''
 
   for (const path of docPaths) {
     const content = projectSnapshot.getDocContents(path)
     if (content) {
       if (isLiteral) {
-        const haystack = searchQuery.caseSensitive
-          ? content
-          : toLowerCase(content)
-        if (!haystack.includes(literalNeedle)) {
+        // Also as it is written: the search looks at one letter at a time, and
+        // the forms of a whole file can put several marks in another order
+        if (
+          !toSearchKey(content, searchQuery.caseSensitive).includes(
+            literalNeedle
+          ) &&
+          !content.includes(searchQuery.search)
+        ) {
           continue
         }
       }
@@ -79,6 +88,19 @@ export const searchSnapshot = async (
 
       while (!cursor.next().done) {
         const { from, to } = cursor.value
+        if (isLiteral && !isWholeMatch(content.slice(from, to), searchQuery)) {
+          continue
+        }
+        if (
+          wordTest &&
+          !wordTest(
+            from,
+            to,
+            (cursor.value as { match: RegExpExecArray }).match
+          )
+        ) {
+          continue
+        }
 
         const matchedFile: MatchedFile = matchedFiles.get(path) ?? {
           path,
