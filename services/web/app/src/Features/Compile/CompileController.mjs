@@ -738,15 +738,23 @@ const _CompileController = {
       fallbackSchema: getOutputPDFFromClsiFallbackSchema,
     })
     Metrics.inc('pdf-downloads')
+    // Count each person. Behind the Institute's proxy the whole campus has one
+    // address, and would share one limit.
+    const downloaderId = SessionManager.getLoggedInUserId(req.session)
     try {
-      await pdfDownloadRateLimiter.consume(req.ip, 1, { method: 'ip' })
+      await pdfDownloadRateLimiter.consume(downloaderId || req.ip, 1, {
+        method: downloaderId ? 'userId' : 'ip',
+      })
     } catch (err) {
       if (err instanceof Error) {
         logger.err({ err }, 'error checking rate limit for pdf download')
         res.status(500).end()
         return
       }
-      logger.debug({ projectId, ip: req.ip }, 'rate limit hit downloading pdf')
+      logger.debug(
+        { projectId, userId: downloaderId, ip: req.ip },
+        'rate limit hit downloading pdf'
+      )
       res.status(429).end()
       return
     }
