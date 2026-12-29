@@ -119,6 +119,7 @@ describe('<ShareProjectModal/>', function () {
   }
 
   beforeEach(function () {
+    this.exposedSettings = window.metaAttributesCache.get('ol-ExposedSettings')
     this.locationWrapperSandbox = sinon.createSandbox()
     this.locationWrapperStub = this.locationWrapperSandbox.stub(location)
     fetchMock.get('/user/contacts', { contacts })
@@ -128,6 +129,7 @@ describe('<ShareProjectModal/>', function () {
   })
 
   afterEach(function () {
+    window.metaAttributesCache.set('ol-ExposedSettings', this.exposedSettings)
     this.locationWrapperSandbox.restore()
     fetchMock.removeRoutes().clearHistory()
   })
@@ -139,6 +141,34 @@ describe('<ShareProjectModal/>', function () {
     )
 
     await screen.findByText('Share Project')
+  })
+
+  it('tells the owner where the invite appears when email is off', async function () {
+    fetchMock.get(`/project/${shareModalProjectDefaults._id}/tokens`, {})
+    window.metaAttributesCache.set('ol-ExposedSettings', {
+      ...window.metaAttributesCache.get('ol-ExposedSettings'),
+      emailEnabled: false,
+    })
+    renderWithEditorContext(
+      <ShareProjectModal {...modalProps} />,
+      createContextProps({
+        publicAccessLevel: 'tokenBased',
+        invites: [
+          {
+            _id: 'invited-author' as UserId,
+            email: 'invited-author@example.com',
+            privileges: 'readAndWrite',
+            first_name: '',
+            last_name: '',
+          },
+        ],
+      })
+    )
+
+    await screen.findByText(
+      'Ask your friend to sign in before you invite them. They can refresh their project list to find the invitation. This server does not send email.'
+    )
+    screen.getByRole('button', { name: 'Renew invite' })
   })
 
   it('calls handleHide when a Close button is pressed', async function () {

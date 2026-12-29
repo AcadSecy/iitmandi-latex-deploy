@@ -373,6 +373,42 @@ describe('CollaboratorsInviteController', function () {
       })
     })
 
+    it('does not create an undeliverable invite when email is off', async function (ctx) {
+      ctx.settings.email = {}
+      ctx.UserGetter.promises.getUserByAnyEmail.resolves(null)
+
+      await ctx.CollaboratorsInviteController.inviteToProject(ctx.req, ctx.res)
+
+      expect(ctx.res.json).toHaveBeenCalledWith({
+        invite: null,
+        error: 'cannot_invite_non_user',
+      })
+      expect(ctx.CollaboratorsInviteHandler.promises.inviteToProject).not.to
+        .have.been.called
+    })
+
+    it('can invite an existing account when email is off', async function (ctx) {
+      ctx.settings.email = {}
+      ctx.UserGetter.promises.getUserByAnyEmail.resolves({ _id: 'user-id' })
+
+      await ctx.CollaboratorsInviteController.inviteToProject(ctx.req, ctx.res)
+
+      expect(ctx.res.json).toHaveBeenCalledWith({
+        invite: ctx.inviteReducedData,
+      })
+    })
+
+    it('can invite an address without an account when email is on', async function (ctx) {
+      ctx.settings.email = { parameters: { host: 'mail.example.com' } }
+      ctx.UserGetter.promises.getUserByAnyEmail.resolves(null)
+
+      await ctx.CollaboratorsInviteController.inviteToProject(ctx.req, ctx.res)
+
+      expect(ctx.res.json).toHaveBeenCalledWith({
+        invite: ctx.inviteReducedData,
+      })
+    })
+
     describe('when all goes well', function (done) {
       beforeEach(async function (ctx) {
         ctx.CollaboratorsInviteController._checkShouldInviteEmail = sinon

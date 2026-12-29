@@ -97,11 +97,12 @@ export default function ReferencePickerModal({
   initialKeys: string[]
 }) {
   const { t } = useTranslation()
-  const { searchLocalReferences } = useReferencesContext()
+  const { referenceKeys, searchLocalReferences } = useReferencesContext()
 
   const [query, setQuery] = useState('')
   const [selectedKeys, setSelectedKeys] = useState<string[]>([])
   const [results, setResults] = useState<ReferenceHit[]>([])
+  const [searching, setSearching] = useState(true)
   const [incomplete, setIncomplete] = useState(false)
   const [knownKeys, setKnownKeys] = useState<Set<string>>(() => new Set())
 
@@ -126,6 +127,7 @@ export default function ReferencePickerModal({
     // the citation it was opened on
     setSelectedKeys([...initialKeys])
     setResults([])
+    setSearching(true)
 
     const requestId = ++requestIdRef.current
 
@@ -137,7 +139,10 @@ export default function ReferencePickerModal({
       setKnownKeys(new Set(r.hits.map(h => h._source.EntryKey)))
       setIncomplete(Boolean(r.incomplete))
       // clearing an earlier search starts a request of its own, below
-      if (requestId === requestIdRef.current) setResults(r.hits)
+      if (requestId === requestIdRef.current) {
+        setResults(r.hits)
+        setSearching(false)
+      }
     }
 
     perform()
@@ -150,6 +155,7 @@ export default function ReferencePickerModal({
   useEffect(() => {
     if (!show) return
 
+    setSearching(true)
     const requestId = ++requestIdRef.current
 
     const perform = async () => {
@@ -159,10 +165,11 @@ export default function ReferencePickerModal({
 
       setIncomplete(Boolean(r.incomplete))
       setResults(r.hits)
+      setSearching(false)
     }
 
     perform()
-  }, [query])
+  }, [show, query, referenceKeys])
 
   const filteredKeys = results.map(r => r._source.EntryKey)
 
@@ -427,6 +434,18 @@ export default function ReferencePickerModal({
                 className="mb-2"
                 content={t('references_picker_incomplete')}
               />
+            )}
+
+            {results.length === 0 && (
+              <p role="status">
+                {searching
+                  ? t('loading_references')
+                  : t(
+                      query.trim()
+                        ? 'no_references_found'
+                        : 'references_picker_no_entries'
+                    )}
+              </p>
             )}
 
             <OLRow className="search-results">

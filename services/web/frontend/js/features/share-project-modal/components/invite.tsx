@@ -20,6 +20,7 @@ import ShareProjectModalRow from '@/features/share-project-modal/components/shar
 import MaterialIcon from '@/shared/components/material-icon'
 import { ProjectMember } from '@/shared/context/types/project-metadata'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
+import getMeta from '@/utils/meta'
 
 export default function Invite({
   invite,
@@ -88,6 +89,7 @@ export default function Invite({
 
 function ResendInvite({ invite }: { invite: ProjectMember }) {
   const isSharingUpdatesEnabled = useFeatureFlag('sharing-updates')
+  const emailOff = getMeta('ol-ExposedSettings').emailEnabled === false
   const { t } = useTranslation()
   const { monitorRequest, setError, inFlight, setSuccessActionMessage } =
     useShareProjectContext()
@@ -98,7 +100,11 @@ function ResendInvite({ invite }: { invite: ProjectMember }) {
   const handleClick = useCallback(
     () =>
       monitorRequest(() => resendInvite(projectId, invite))
-        .then(() => setSuccessActionMessage(t('invite_resent')))
+        .then(() =>
+          setSuccessActionMessage(
+            t(emailOff ? 'invite_renewed' : 'invite_resent')
+          )
+        )
         .catch(error => {
           if (error?.response?.status === 404) {
             setError('invite_expired')
@@ -116,17 +122,31 @@ function ResendInvite({ invite }: { invite: ProjectMember }) {
             ;(document.activeElement as HTMLElement).blur()
           }
         }),
-    [invite, monitorRequest, projectId, setError, setSuccessActionMessage, t]
+    [
+      emailOff,
+      invite,
+      monitorRequest,
+      projectId,
+      setError,
+      setSuccessActionMessage,
+      t,
+    ]
   )
 
   return isSharingUpdatesEnabled ? (
     <DropdownMenuItem
       as="button"
-      leadingIcon={<MaterialIcon type="mail" unfilled />}
+      leadingIcon={
+        emailOff ? (
+          <MaterialIcon type="refresh" />
+        ) : (
+          <MaterialIcon type="mail" unfilled />
+        )
+      }
       onClick={handleClick}
       disabled={inFlight}
     >
-      {t('resend_invite')}
+      {t(emailOff ? 'renew_invite' : 'resend_invite')}
     </DropdownMenuItem>
   ) : (
     <OLButton
@@ -136,7 +156,7 @@ function ResendInvite({ invite }: { invite: ProjectMember }) {
       disabled={inFlight}
       // ref={buttonRef}
     >
-      {t('resend')}
+      {t(emailOff ? 'renew_invite' : 'resend')}
     </OLButton>
   )
 }

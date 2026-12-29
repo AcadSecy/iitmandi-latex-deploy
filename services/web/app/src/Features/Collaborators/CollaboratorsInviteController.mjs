@@ -57,7 +57,10 @@ async function getAllInvites(req, res) {
 }
 
 async function _checkShouldInviteEmail(email) {
-  if (Settings.restrictInvitesToExistingAccounts === true) {
+  if (
+    Settings.restrictInvitesToExistingAccounts === true ||
+    !EmailHelper.canSendMail(Settings.email)
+  ) {
     logger.debug({ email }, 'checking if user exists with this email')
     const user = await UserGetter.promises.getUserByAnyEmail(email, {
       _id: 1,

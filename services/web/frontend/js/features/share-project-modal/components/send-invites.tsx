@@ -5,6 +5,8 @@ import AccessLevelsChanged from './access-levels-changed'
 import OLRow from '@/shared/components/ol/ol-row'
 import classnames from 'classnames'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
+import { useTranslation } from 'react-i18next'
+import getMeta from '@/utils/meta'
 
 export default function SendInvites({
   canAddCollaborators,
@@ -18,6 +20,8 @@ export default function SendInvites({
   somePendingEditorsResolved: boolean
 }) {
   const isSharingUpdatesEnabled = useFeatureFlag('sharing-updates')
+  const { t } = useTranslation()
+  const { emailEnabled } = getMeta('ol-ExposedSettings')
 
   return (
     <OLRow
@@ -39,6 +43,9 @@ export default function SendInvites({
         !hasExceededCollaboratorLimit &&
         !haveAnyEditorsBeenDowngraded && <CollaboratorsLimitUpgrade />}
       <AddCollaborators readOnly={!canAddCollaborators} />
+      {emailEnabled === false && (
+        <p className="form-text mb-0">{t('project_invite_no_email')}</p>
+      )}
     </OLRow>
   )
 }

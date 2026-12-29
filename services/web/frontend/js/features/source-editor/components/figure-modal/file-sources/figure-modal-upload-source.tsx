@@ -16,6 +16,10 @@ import { useCodeMirrorViewContext } from '../../codemirror-context'
 import { waitForFileTreeUpdate } from '../../../extensions/figure-modal'
 import getMeta from '@/utils/meta'
 import { registerUploadEncodingPreProcessor } from '@/shared/utils/upload-encoding'
+import {
+  getUploadRefusal,
+  getUploadRequest,
+} from '@/shared/utils/upload-refusal'
 import OLFormGroup from '@/shared/components/ol/ol-form-group'
 import OLButton from '@/shared/components/ol/ol-button'
 import MaterialIcon from '@/shared/components/material-icon'
@@ -79,18 +83,31 @@ export const FigureModalUploadFileSource: FC = () => {
       dispatch({
         getPath: async () => {
           const fileTreeUpdate = waitForFileTreeUpdate(view)
+          let uploadError: unknown
+          uppy.once('upload-error', (_file, error) => {
+            uploadError = error
+          })
           const uploadResult = await uppy.upload()
           await fileTreeUpdate.withTimeout(500)
-          if (!uploadResult?.successful.length) {
+          // Uppy counts a file without an error as sent, also without an answer
+          if (
+            !uploadResult?.successful.some(sent => (sent as UppyFile).response)
+          ) {
             const failed = uploadResult?.failed[0] as UppyFile | undefined
             const response = failed?.response
-            switch (response?.status) {
-              case 429:
+            const refusal = getUploadRefusal(
+              response?.status,
+              getUploadRequest(uploadError)
+            )
+            switch (refusal) {
+              case 'rate-limit-hit':
                 throw new Error(
                   'Unable to process your file. Please try again later.'
                 )
-              case 403:
+              case 'not-logged-in':
                 throw new Error('Your session has expired')
+              case 'upload-blocked-by-network':
+                throw new Error(t('upload_blocked_by_network_filter'))
               default: {
                 const message = response?.body?.error
                 throw new Error(
