@@ -35,7 +35,7 @@
     "jsonwebtoken": "^9.0.3",
     "knex": "^2.4.0",
     "lodash": "^4.18.1",
-    "mongodb": "6.12.0",
+    "mongodb": "6.22.0",
     "overleaf-editor-core": "workspace:*",
     "p-limit": "^6.2.0",
     "p-queue": "^8.1.0",
