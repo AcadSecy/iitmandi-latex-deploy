@@ -672,7 +672,10 @@ export const { Doc } = (() => {
   // No need to use append for invert, because the components won't be able to
   // cancel with one another.
   text.invert = function (op) {
-    return Array.from(op.slice().reverse()).map(function (c) {
+    // comments do not change the text
+    return Array.from(op.slice().reverse()).filter(function (c) {
+      return c.c == null;
+    }).map(function (c) {
       return invertComponent(c);
     });
   };

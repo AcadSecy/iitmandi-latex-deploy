@@ -211,4 +211,121 @@ describe('ArchiveManager with real zip files', function () {
       'empty_zip_file'
     )
   })
+
+  it('truncates segments over 255 UTF-8 bytes and keeps colliding files', async function (ctx) {
+    const longAscii = 'a'.repeat(250) + '.tex'
+    const longAsciiChanged = ' ' + longAscii
+    const longHindi = 'हिन्दी'.repeat(40) + '.tex'
+    const longEmoji = '😀'.repeat(126) + '.tex'
+    const files = await ctx.extract([
+      { name: longAscii, content: 'ascii-1' },
+      { name: longAsciiChanged, content: 'ascii-2' },
+      { name: longHindi, flags: UTF8_FLAG, content: 'hindi' },
+      { name: longEmoji, flags: UTF8_FLAG, content: 'emoji' },
+    ])
+    expect(files).to.have.lengthOf(4)
+    for (const file of files) {
+      expect(Buffer.byteLength(file, 'utf8')).to.be.at.most(255)
+    }
+    const contents = await Promise.all(
+      files.map(name =>
+        fs.readFile(Path.join(ctx.folder, 'contents', name), 'utf8')
+      )
+    )
+    expect(contents).to.have.members(['ascii-1', 'ascii-2', 'hindi', 'emoji'])
+  })
+
+  it('keeps both entries when a file precedes a directory of the same path', async function (ctx) {
+    const files = await ctx.extract([
+      { name: 'foo', content: 'file' },
+      { name: 'foo/bar.tex', content: 'nested' },
+    ])
+    expect(files).to.deep.equal(['foo', 'foo_1/bar.tex'])
+  })
+
+  it('keeps both entries when a directory precedes a file of the same path', async function (ctx) {
+    const files = await ctx.extract([
+      { name: 'baz/bar.tex', content: 'nested' },
+      { name: 'baz', content: 'file' },
+    ])
+    expect(files).to.deep.equal(['baz/bar.tex', 'baz_1'])
+  })
+
+  it('extracts seeded random tricky names without filesystem errors', async function (ctx) {
+    let seed = 0x2f6e2b1
+    const rand = () => {
+      seed = (seed + 0x6d2b79f5) >>> 0
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    }
+    const parts = [
+      'a',
+      'A',
+      'é',
+      'e\u0301',
+      '😀',
+      'हिन्दी',
+      'क्‍ष',
+      ' ',
+      '\t',
+      'a'.repeat(250),
+      'हिन्दी'.repeat(30),
+    ]
+    const entries = []
+    for (let i = 0; i < 30; i++) {
+      const depth = 1 + Math.floor(rand() * 3)
+      const segs = []
+      for (let d = 0; d < depth; d++) {
+        segs.push(
+          parts[Math.floor(rand() * parts.length)] +
+            (rand() < 0.5 ? '.tex' : '')
+        )
+      }
+      entries.push({
+        name: segs.join('/'),
+        flags: UTF8_FLAG,
+        content: `c${i}`,
+      })
+    }
+    const files = await ctx.extract(entries)
+    expect(files.length).to.be.greaterThan(0)
+    for (const file of files) {
+      for (const seg of file.split('/')) {
+        expect(Buffer.byteLength(seg, 'utf8')).to.be.at.most(255)
+      }
+    }
+  })
+
+  it('takes about as long for many entries of one name as for different names', async function (ctx) {
+    let total = 0 // both go to the same folder
+    const extract = async nameOf => {
+      const started = process.cpuUsage()
+      const files = await ctx.extract(
+        Array.from({ length: 1000 }, (_, i) => ({
+          name: nameOf(i),
+          flags: UTF8_FLAG,
+          content: `c${i}`,
+        }))
+      )
+      expect(new Set(files).size).to.equal((total += 1000))
+      return process.cpuUsage(started).user
+    }
+    const different = await extract(i => `${i}${'x'.repeat(250)}.tex`)
+    const same = await extract(() => `${'x'.repeat(300)}.tex`)
+    expect(same).to.be.lessThan(3 * different + 1e6)
+  })
+
+  it('keeps the files of a renamed folder together', async function (ctx) {
+    const files = await ctx.extract([
+      { name: 'part', content: 'a file' },
+      { name: 'part/one.tex', content: '1' },
+      { name: 'part/two.tex', content: '2' },
+    ])
+    expect(files.sort()).to.deep.equal([
+      'part',
+      'part_1/one.tex',
+      'part_1/two.tex',
+    ])
+  })
 })

@@ -534,6 +534,76 @@ const extraHints: { [ruleId: string]: LogHint } = {
       </>
     ),
   },
+  hint_package_or_class_not_found: {
+    formattedContent: d => {
+      const [name, ext, suggestion] = d ?? []
+      const kind = ext === 'cls' ? 'document classes' : 'packages'
+      const fileKind = ext === 'cls' ? 'class file' : 'style file'
+      const tip = suggestion ? ` Did you mean ${suggestion}?` : ''
+      const file = name && ext ? `${name}.${ext}` : 'it'
+      return `Standard ${ext ? kind : 'packages and classes'} are installed already, so first check the spelling.${tip} If this is your own ${ext ? fileKind : 'file'}, upload ${file} to the project.`
+    },
+  },
+  hint_missing_include_file: {
+    formattedContent: d =>
+      `The file ${d?.[0] ?? '...'} could not be found, so this part was left out of the PDF. Upload it to the project or check the spelling where it is included, for example in \\include{...}.`,
+  },
+  ...Object.fromEntries(
+    Object.entries({
+      hint_illegal_character_in_array_arg:
+        'A column letter is missing or unknown in \\begin{tabular}{...}. Put column letters such as l, c, r or p{3cm} in braces, for example \\begin{tabular}{ll}.',
+      hint_bad_math_environment_delimiter:
+        'Maths delimiters do not match or are nested, for example a \\left without \\right or a \\[ opened inside maths mode. Pair every \\left with \\right (or \\right.) and keep \\[ ... \\] and $ ... $ from overlapping.',
+      hint_erroneous_nesting_of_equation_structures:
+        'A display maths environment such as align cannot sit inside equation. Use aligned inside equation, or remove the outer equation environment.',
+      hint_normalsize_not_defined:
+        'No document class was loaded, so font sizes are not defined. Add \\documentclass{article} (or another class) before \\begin{document}, and check its spelling.',
+      hint_cleveref_after_hyperref:
+        'cleveref must be loaded after hyperref. Move \\usepackage{cleveref} below \\usepackage{hyperref} in your preamble.',
+      hint_include_cannot_be_nested:
+        'A file loaded with \\include cannot contain another \\include. Replace the inner \\include with \\input.',
+      hint_too_many_math_alphabets:
+        'pdfLaTeX allows only a limited number of maths alphabets (such as \\mathbf, \\mathcal and \\mathbb) in one maths version. Remove unused maths font packages or use fewer different alphabet commands.',
+      hint_dimension_too_large:
+        'A length or coordinate is larger than TeX allows (about 16384pt). Check for a typo in a size, unit or plot coordinate and use a smaller value.',
+      hint_counter_too_large:
+        'A counter went past what its format can print, such as 26 with \\alph or 9 with \\fnsymbol. Use \\arabic for larger numbers, or reduce the counter value.',
+      hint_tikz_positioning_library:
+        'Relative placement such as right=of a needs the positioning TikZ library. Add \\usetikzlibrary{positioning} after \\usepackage{tikz}.',
+      hint_tikz_unknown_arrow_tip:
+        'This arrow tip name is unknown, often because the arrows.meta library is missing. Add \\usetikzlibrary{arrows.meta} after \\usepackage{tikz} and check the spelling, or use ->.',
+      hint_pgfplots_table_not_found:
+        'pgfplots could not read this data file. Check the path and spelling and make sure the file is uploaded, or add row sep=crcr and end rows with \\\\ for inline data.',
+      hint_pgfplots_column_not_found:
+        'This column name does not match any header in the data table. Check the spelling and capitalisation against the first row of the data file.',
+      hint_listings_unknown_language:
+        'listings does not recognise this language name. Check the spelling of language=... (for example language=Python).',
+      hint_biblatex_biber_required:
+        'This biblatex style requires Biber instead of BibTeX. Change backend=bibtex to backend=biber in \\usepackage[...]{biblatex} (or remove it, as Biber is the default).',
+      hint_biblatex_bibliographystyle:
+        '\\bibliographystyle is not used with biblatex. Remove \\bibliographystyle{...} and pass style=... to \\usepackage[style=...]{biblatex} instead.',
+      hint_fontspec_requires_xetex_or_luatex:
+        'fontspec works only with XeLaTeX or LuaLaTeX, not pdfLaTeX. Choose XeLaTeX or LuaLaTeX under Compiler in the settings and compile again.',
+      hint_fontspec_luatex_only_renderer:
+        'The Renderer=... option is only for LuaLaTeX, so XeLaTeX ignores it. Remove Renderer=..., or choose LuaLaTeX under Compiler in the settings.',
+      hint_unused_global_options:
+        'The document class did not use this option from \\documentclass[...]{...} (for example article supports 10pt, 11pt and 12pt, not 14pt). Check the spelling, remove it, or switch to a class that supports it (such as extarticle for 14pt).',
+      hint_inputenc_ignored:
+        'XeLaTeX and LuaLaTeX read UTF-8 directly, so \\usepackage[utf8]{inputenc} is ignored. It is harmless and you can remove that line.',
+      hint_font_shape_in_size_not_available_size_substituted:
+        'This font does not come in the exact size used, so the closest available size was chosen instead. This is harmless and the PDF is complete; \\usepackage{lmodern} provides every size if you want exact sizing.',
+      hint_bib_missing_comma:
+        'A comma or closing brace } is missing in this .bib entry. Often the missing comma is at the end of the line just before the one reported.',
+      hint_bib_illegal_end:
+        'The .bib file ended before an entry was closed. Add the missing closing brace } at the end of the last entry.',
+      hint_bib_repeated_entry:
+        'Two entries in your .bib files have the same citation key. Delete one of them, or give it another key.',
+      hint_bib_missing_equals:
+        'A field in this .bib entry is missing its = sign. Write it as field = {value}, with a comma at the end.',
+      hint_bib_style_not_found:
+        'The bibliography style file (.bst) could not be found. Check the spelling in \\bibliographystyle{...}, use a standard style such as plain or plainnat, or upload the .bst file.',
+    }).map(([id, text]) => [id, { formattedContent: () => text }])
+  ),
 }
 
 export default extraHints

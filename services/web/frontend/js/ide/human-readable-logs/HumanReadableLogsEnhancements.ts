@@ -9,6 +9,7 @@ import {
   unwrapLogLines,
   wasFileOpenedInLog,
 } from '../log-parser/log-text-utils'
+import { findClosestPackageOrClass } from './HumanReadableLogsPackageSuggestions'
 
 const MAX_REASON_LENGTH = 140
 const MAX_CYCLE_LENGTH = 120
@@ -22,6 +23,15 @@ const GLOSSARY_OPENED_FILE_REGEX =
   /\((?:[^()\n]*\/)?([^\s()/]+\.(?:gls|acr|sbl|ntn|gls-abr|acr-abr))(?=[\s)\]]|$)/
 const GLOSSARY_NOT_PRINTED_WARNING_REGEX =
   /^Package glossaries(?:-extra)? Warning: No \\printglossary or \\printglossaries found/
+
+const MISSING_INCLUDE_TEX_REGEX =
+  /(?:^|[\s)'\]])No file ((?:\.\/)?(?:[^\s()]+\/)?[^\s()]+\.tex)\.(?=\s|$)/g
+// what packages say about files, and text of the document in messages on boxes
+const NOT_A_MISSING_INCLUDE = /\b(?:Info|Warning): |^\\[A-Z]|\\hbox|\\vbox/
+const PACKAGE_OR_CLASS_NOT_FOUND_REGEX =
+  /File `([^'/\\]+)\.(sty|cls)' not found/
+const LISTINGS_LANG_UNDEFINED_REGEX =
+  /^Package Listings [Ee]rror: language (.+?) undefined/i
 
 const EMERGENCY_STOP_REGEX = /^Emergency stop\.?$/
 const ABORT_REASON_REGEX = /^\*\*\*\s*\(([^)\n]+)\)/m
@@ -79,10 +89,109 @@ export function enhanceParsedLogs(
   const logLines = unwrapped ? unwrapped.split('\n') : []
 
   redirectPackageOptionErrors(parsedLogEntries, logLines)
+  refineStudentErrors(parsedLogEntries, logLines)
   clarifyRecursiveInputErrors(parsedLogEntries, logLines)
   clarifyFileEndedErrors(parsedLogEntries, unwrapped)
   clarifyEmergencyStops(parsedLogEntries, logLines)
   addMissingGlossaryWarnings(parsedLogEntries, unwrapped)
+  addMissingIncludeErrors(parsedLogEntries, logLines, unwrapped)
+}
+
+function refineStudentErrors(
+  parsedLogEntries: ParseResult,
+  logLines: string[]
+): void {
+  const removed = new Set<LatexLogEntry>()
+  const errors = parsedLogEntries.errors
+  let cursor = 0
+  const stackState = { fileStack: [] as string[], openParens: 0, lineIndex: 0 }
+  for (let i = 0; i < errors.length; i++) {
+    const entry = errors[i]
+    if (removed.has(entry)) continue
+    if (entry.ruleId === 'hint_package_or_class_not_found') {
+      const m = entry.message.match(PACKAGE_OR_CLASS_NOT_FOUND_REGEX)
+      if (m) {
+        const ext = m[2] as 'sty' | 'cls'
+        const suggestion = findClosestPackageOrClass(m[1], ext)
+        entry.contentDetails = suggestion
+          ? [m[1], ext, suggestion]
+          : [m[1], ext]
+      }
+    } else if (entry.ruleId === 'hint_fontspec_requires_xetex_or_luatex') {
+      if (isTexDistroFile(entry.file)) {
+        const idx = findEntryLineIndex(logLines, entry, cursor)
+        if (idx !== -1) cursor = idx + 1
+        const stack =
+          idx !== -1 ? getFileStackAtLine(logLines, idx, stackState) : []
+        const { docFile } = findDocumentParentAndPackage(
+          stack,
+          entry.file,
+          parsedLogEntries.files
+        )
+        if (docFile) {
+          entry.file = docFile
+          entry.line = null
+        }
+      }
+      entry.contentDetails = ['fontspec']
+      if (
+        errors[i + 1] &&
+        EMERGENCY_STOP_REGEX.test((errors[i + 1].message ?? '').trim())
+      ) {
+        removed.add(errors[i + 1])
+      }
+    } else if (
+      entry.ruleId === 'hint_listings_unknown_language' &&
+      /Couldn't load requested language/.test(entry.message)
+    ) {
+      const next = errors[i + 1]
+      const lang = next?.message.match(LISTINGS_LANG_UNDEFINED_REGEX)?.[1]
+      if (lang && next.file === entry.file && next.line === entry.line) {
+        entry.message = `Package Listings Error: language '${lang}' could not be loaded`
+        removed.add(next)
+      }
+    }
+  }
+  if (removed.size > 0) {
+    parsedLogEntries.errors = errors.filter(e => !removed.has(e))
+    parsedLogEntries.all = parsedLogEntries.all.filter(e => !removed.has(e))
+  }
+}
+
+function addMissingIncludeErrors(
+  parsedLogEntries: ParseResult,
+  logLines: string[],
+  unwrapped: string
+): void {
+  if (!unwrapped.includes('No file ')) return
+  const seen = new Set<string>()
+  const stackState = { fileStack: [] as string[], openParens: 0, lineIndex: 0 }
+  for (let i = 0; i < logLines.length; i++) {
+    const line = logLines[i]
+    if (!line.includes('No file ') || NOT_A_MISSING_INCLUDE.test(line)) continue
+    MISSING_INCLUDE_TEX_REGEX.lastIndex = 0
+    let match: RegExpExecArray | null
+    while ((match = MISSING_INCLUDE_TEX_REGEX.exec(line)) !== null) {
+      const file = match[1]
+      if (seen.has(file) || wasFileOpenedInLog(unwrapped, file)) continue
+      seen.add(file)
+      const docFile = [...getFileStackAtLine(logLines, i, stackState)]
+        .reverse()
+        .find(f => !isTexDistroFile(f))
+      const entry: LatexLogEntry = {
+        line: null,
+        file: docFile,
+        level: 'error',
+        ruleId: 'hint_missing_include_file',
+        message: `Included file \`${file}' not found`,
+        content: line,
+        raw: line,
+        contentDetails: [file],
+      }
+      parsedLogEntries.errors.push(entry)
+      parsedLogEntries.all.push(entry)
+    }
+  }
 }
 
 function clarifyFileEndedErrors(
@@ -817,4 +926,56 @@ export function findPackageOptionLine(
   }
 
   return null
+}
+
+export function findPackageOrClassLine(
+  entry: Pick<LatexLogEntry, 'ruleId' | 'contentDetails'>,
+  source: string
+): number | null {
+  if (!source) return null
+  const isMissing = entry.ruleId === 'hint_package_or_class_not_found'
+  const isFontspec = entry.ruleId === 'hint_fontspec_requires_xetex_or_luatex'
+  if (!isMissing && !isFontspec) return null
+  const name = entry.contentDetails?.[0] ?? (isFontspec ? 'fontspec' : '')
+  const cmds =
+    isMissing && entry.contentDetails?.[1] === 'cls'
+      ? ['documentclass', 'LoadClass']
+      : ['usepackage', 'RequirePackage']
+  if (!name) return null
+  const matching = parseOptionCommandBlocks(source).filter(
+    b => cmds.includes(b.command) && targetIncludesName(b.target, name)
+  )
+  return matching.length === 1 ? matching[0].startLine : null
+}
+
+export function findIncludeLine(
+  entry: Pick<LatexLogEntry, 'ruleId' | 'contentDetails'> & {
+    line?: LatexLogEntry['line']
+  },
+  source: string
+): number | null {
+  if (
+    !source ||
+    entry.line != null ||
+    entry.ruleId !== 'hint_missing_include_file'
+  )
+    return null
+  const rawName = (entry.contentDetails?.[0] ?? '')
+    .replace(/^\.\//, '')
+    .replace(/\.tex$/, '')
+  if (!rawName) return null
+  const pattern = new RegExp(
+    `\\\\include(?![a-zA-Z@])\\s*\\{\\s*(?:\\.\\/)?${escapeRegExp(rawName)}(?:\\.tex)?\\s*\\}`
+  )
+  const lines = source.replace(/(\r\n)|\r/g, '\n').split('\n')
+  const found: number[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const clean = stripLatexComment(lines[i])
+    const m = clean.match(pattern)
+    if (!m || m.index === undefined) continue
+    let bs = 0
+    for (let j = m.index - 1; j >= 0 && clean[j] === '\\'; j--) bs++
+    if (bs % 2 === 0) found.push(i + 1)
+  }
+  return found.length === 1 ? found[0] : null
 }

@@ -327,7 +327,7 @@ describe('ShareJS text type', function () {
     })
   })
 
-  return describe('applying ops and comments in different orders', function () {
+  describe('applying ops and comments in different orders', function () {
     return it('should not matter which op or comment is applied first', function () {
       let length, p
       let asc, end
@@ -486,6 +486,86 @@ describe('ShareJS text type', function () {
         }
         return result
       })()
+    })
+  })
+
+  describe('invert and random transform', function () {
+    it('drops comment components in invert and converges under random ops', function () {
+      let seed = 0x11223344
+      const rand = () => {
+        seed = (seed + 0x6d2b79f5) >>> 0
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+      }
+      const randInt = (lo, hi) => lo + Math.floor(rand() * (hi - lo + 1))
+      const alphabet = [
+        'a',
+        'b',
+        '\n',
+        '\r',
+        '\r\n',
+        '\t',
+        '\\',
+        '%',
+        '{',
+        '}',
+        '😀',
+        'क्‍ष',
+        'हिन्दी',
+        '\u200d',
+        '\u200f',
+        '\0',
+        '\u2028',
+      ]
+      const randStr = (lo, hi) =>
+        Array.from(
+          { length: randInt(lo, hi) },
+          () => alphabet[randInt(0, alphabet.length - 1)]
+        ).join('')
+      const genOp = doc => {
+        let cur = doc
+        const op = []
+        const n = randInt(1, 4)
+        for (let i = 0; i < n; i++) {
+          const r = rand()
+          if (r < 0.35) {
+            const p = randInt(0, cur.length)
+            const s = randStr(1, 3)
+            op.push({ p, i: s })
+            cur = cur.slice(0, p) + s + cur.slice(p)
+          } else if (r < 0.7 && cur.length > 0) {
+            const p = randInt(0, cur.length - 1)
+            const len = randInt(1, Math.min(4, cur.length - p))
+            op.push({ p, d: cur.slice(p, p + len) })
+            cur = cur.slice(0, p) + cur.slice(p + len)
+          } else {
+            const p = randInt(0, cur.length)
+            const len =
+              cur.length > p ? randInt(0, Math.min(4, cur.length - p)) : 0
+            op.push({ p, c: cur.slice(p, p + len), t: `t${randInt(1, 3)}` })
+          }
+        }
+        return op
+      }
+
+      text
+        .invert([{ p: 1, c: 'bc', t: 'cmt' }])
+        .should.deep.equal([])
+
+      for (let i = 0; i < 1500; i++) {
+        const doc = randStr(0, 18)
+        const op1 = genOp(doc)
+        const op2 = genOp(doc)
+
+        const d1 = text.apply(doc, op1)
+        const d2 = text.apply(doc, op2)
+        text.apply(d1, text.invert(op1)).should.equal(doc)
+
+        const op2T = text.transform(op2, op1, 'left')
+        const op1T = text.transform(op1, op2, 'right')
+        text.apply(d1, op2T).should.equal(text.apply(d2, op1T))
+      }
     })
   })
 })

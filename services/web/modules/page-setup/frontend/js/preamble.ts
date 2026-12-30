@@ -221,6 +221,7 @@ const ARG_COUNTS: Record<string, number> = {
  */
 export function maskComments(text: string) {
   const commentStart = /\\begin\s*\{comment\}/y
+  const lineEnd = /[\r\n]/g
   let result = ''
   let i = 0
   while (i < text.length) {
@@ -230,14 +231,14 @@ export function maskComments(text: string) {
       ? text.indexOf('\\end{comment}', i)
       : -1
     if (commentEnd !== -1) {
-      result += text.slice(i, commentEnd).replace(/[^\n]/g, ' ')
+      result += text.slice(i, commentEnd).replace(/[^\r\n]/g, ' ')
       i = commentEnd
     } else if (ch === '\\' && i + 1 < text.length) {
       result += text.slice(i, i + 2)
       i += 2
     } else if (ch === '%') {
-      const lineEnd = text.indexOf('\n', i)
-      const end = lineEnd === -1 ? text.length : lineEnd
+      lineEnd.lastIndex = i
+      const end = lineEnd.exec(text)?.index ?? text.length
       result += ' '.repeat(end - i)
       i = end
     } else {

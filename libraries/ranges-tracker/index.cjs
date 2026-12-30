@@ -301,6 +301,9 @@ class RangesTracker {
   }
 
   applyInsertToChanges(op, metadata) {
+    if (op.i.length === 0) {
+      return
+    }
     let change
     const opStart = op.p
     const opLength = op.i.length
@@ -480,6 +483,9 @@ class RangesTracker {
   }
 
   applyDeleteToChanges(op, metadata) {
+    if (op.d.length === 0) {
+      return
+    }
     const opStart = op.p
     const opLength = op.d.length
     const opEnd = op.p + opLength

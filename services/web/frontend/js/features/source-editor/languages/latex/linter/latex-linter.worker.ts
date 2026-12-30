@@ -1550,28 +1550,31 @@ const DocumentTree: DocumentTreeConstructor = function (
       }
     }
 
-    function getContextsFromNode(node: DocumentTreeNode) {
-      if (node.startDelimiter && node.startDelimiter.mathMode) {
-        const context: Context = {
-          type: 'math',
-          range: {
-            start: tokenToRange(node.startDelimiter.token).start,
-          },
+    function getContextsFromNode(root: DocumentTreeNode) {
+      const contexts: Context[] = []
+      const stack: DocumentTreeNode[] = [root]
+      while (stack.length > 0) {
+        const node = stack.pop()!
+        if (node.startDelimiter && node.startDelimiter.mathMode) {
+          const context: Context = {
+            type: 'math',
+            range: {
+              start: tokenToRange(node.startDelimiter.token).start,
+            },
+          }
+          if (node.endDelimiter) {
+            const closeToken =
+              node.endDelimiter.closeToken || node.endDelimiter.token
+            context.range.end = tokenToRange(closeToken).end
+          }
+          contexts.push(context)
+        } else {
+          for (let i = node.children.length - 1; i >= 0; i--) {
+            stack.push(node.children[i])
+          }
         }
-        if (node.endDelimiter) {
-          const closeToken =
-            node.endDelimiter.closeToken || node.endDelimiter.token
-          context.range.end = tokenToRange(closeToken).end
-        }
-        return [context]
-      } else {
-        let contexts: Context[] = []
-        for (let i = 0; i < node.children.length; i++) {
-          const child = node.children[i]
-          contexts = contexts.concat(getContextsFromNode(child))
-        }
-        return contexts
       }
+      return contexts
     }
 
     return getContextsFromNode(tree)

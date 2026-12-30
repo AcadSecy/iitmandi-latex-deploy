@@ -90,4 +90,51 @@ const environmentSuggestions: Suggestion[] = [
 const packageSuggestionsForCommands = new Map(commandSuggestions)
 const packageSuggestionsForEnvironments = new Map(environmentSuggestions)
 
+const KNOWN_CLASSES =
+  'article report book letter beamer memoir scrartcl scrreprt scrbook extarticle extreport extbook standalone IEEEtran acmart llncs moderncv tikzposter amsart revtex4-2 elsarticle'.split(
+    ' '
+  )
+const KNOWN_PACKAGES =
+  'amsmath amssymb amsthm amsfonts mathtools bm graphicx graphics xcolor color geometry hyperref cleveref babel polyglossia fontspec inputenc fontenc lmodern microtype booktabs tabularx tabulary longtable multirow multicol array colortbl float caption subcaption wrapfig sidecap enumitem fancyhdr titlesec tocloft setspace parskip indentfirst lipsum url natbib biblatex cite tikz pgfplots pgf tcolorbox listings minted algorithm2e algorithmicx algpseudocode siunitx chemfig mhchem physics cancel soul ulem pdfpages appendix glossaries nomencl csquotes todonotes framed mdframed epstopdf rotating pdflscape lscape adjustbox etoolbox xparse calc ifthen verbatim fancyvrb comment textcomp eurosym tfrupee unicode-math xeCJK'.split(
+    ' '
+  )
+
+function editDistance(a: string, b: string): number {
+  const dp = Array.from({ length: a.length + 1 }, (_, i) =>
+    Array.from({ length: b.length + 1 }, (__, j) =>
+      i === 0 ? j : j === 0 ? i : 0
+    )
+  )
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      let best = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+      )
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+        best = Math.min(best, dp[i - 2][j - 2] + 1)
+      dp[i][j] = best
+    }
+  }
+  return dp[a.length][b.length]
+}
+
+export function findClosestPackageOrClass(
+  name: string,
+  ext: 'sty' | 'cls'
+): string | null {
+  if (!name || name.length > 40) return null
+  const lower = name.toLowerCase()
+  let best: string | null = null
+  // two letters off a short name is another word: cover is not color
+  let bestDist = (name.length < 7 ? 1 : 2) + 1
+  for (const candidate of ext === 'cls' ? KNOWN_CLASSES : KNOWN_PACKAGES) {
+    if (candidate === name) continue
+    const dist = editDistance(lower, candidate.toLowerCase())
+    if (dist < bestDist) [best, bestDist] = [candidate, dist]
+  }
+  return best
+}
+
 export { packageSuggestionsForCommands, packageSuggestionsForEnvironments }

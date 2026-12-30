@@ -207,4 +207,102 @@ describe('handleLogFiles runaway argument resolution', function () {
     expect(result.logEntries.errors[0].line).to.equal(null)
     expect(result.logEntries.all[0].line).to.equal(null)
   })
+
+  it('resolves missing \\include, misspelt .sty/.cls, fontspec lines and trims BibTeX error titles', async function () {
+    const log = [
+      'This is pdfTeX',
+      '(./main.tex',
+      "! LaTeX Error: File `amsmth.sty' not found.",
+      'l.4 \\begin{document}',
+      '',
+      'See the LaTeX manual.',
+      '',
+      '(/usr/local/texlive/2026/texmf-dist/tex/latex/fontspec/fontspec.sty',
+      '! Fatal Package fontspec Error: The fontspec package requires either XeTeX or',
+      '(fontspec)                      LuaTeX.',
+      '',
+      'l.100 \\msg_fatal:nn {fontspec} {cannot-use-pdftex}',
+      '',
+      '! Emergency stop.',
+      'l.100 \\msg_fatal:nn {fontspec} {cannot-use-pdftex}',
+      ')',
+      '',
+      'No file chapters/results.tex.',
+      '(./output.bbl)',
+      ')',
+    ].join('\n')
+    const blg = [
+      'This is BibTeX, Version 0.99e (TeX Live 2026)',
+      'The top-level auxiliary file: output.aux',
+      "I couldn't open auxiliary file chapters/intro.aux",
+      '---line 2 of file output.aux',
+      ' : \\@input{chapters/intro.aux',
+      ' :                           }',
+      "I'm skipping whatever remains of this command",
+      "I was expecting a `,' or a `}'---line 3 of file refs.bib",
+      ' : title = {Notes},',
+      '(Error may have been on previous line)',
+      "I'm skipping whatever remains of this entry",
+    ].join('\n')
+    fetchMock.get('https://www.test-overleaf.com/output.log', new Response(log))
+    fetchMock.get('https://www.test-overleaf.com/output.blg', new Response(blg))
+
+    const source = [
+      '\\documentclass{article}',
+      '\\usepackage{amsmth}',
+      '\\usepackage{fontspec}',
+      '\\begin{document}',
+      '\\include{chapters/results}',
+      '\\end{document}',
+    ].join('\n')
+    const outputFiles = new Map([
+      [
+        'output.log',
+        { path: 'output.log', url: '/output.log', type: 'log' } as any,
+      ],
+      [
+        'output.blg',
+        { path: 'output.blg', url: '/output.blg', type: 'blg' } as any,
+      ],
+    ])
+
+    const result = await handleLogFiles(
+      outputFiles,
+      {} as any,
+      new AbortController().signal,
+      file => (file === './main.tex' ? source : undefined)
+    )
+
+    expect(
+      result.logEntries.errors.map(e => [e.file, e.line, e.ruleId, e.message])
+    ).to.deep.equal([
+      [
+        './main.tex',
+        2,
+        'hint_package_or_class_not_found',
+        "LaTeX Error: File `amsmth.sty' not found.",
+      ],
+      [
+        './main.tex',
+        3,
+        'hint_fontspec_requires_xetex_or_luatex',
+        'Fatal Package fontspec Error: The fontspec package requires either XeTeX or LuaTeX.',
+      ],
+      [
+        './main.tex',
+        5,
+        'hint_missing_include_file',
+        "Included file `chapters/results.tex' not found",
+      ],
+      [
+        'refs.bib',
+        '3',
+        'hint_bib_missing_comma',
+        "I was expecting a `,' or a `}'",
+      ],
+    ])
+    expect(result.logEntries.errors[3].raw).to.include(
+      '(Error may have been on previous line)'
+    )
+  })
 })

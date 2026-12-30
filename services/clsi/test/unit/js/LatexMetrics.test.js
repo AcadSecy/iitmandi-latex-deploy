@@ -290,5 +290,61 @@ describe('LatexMetrics', function () {
         ])
       })
     })
+
+    describe('hostile and random input performance', function () {
+      it('handles 100 kB hostile timing and fdb lines without backtracking stalls', function (ctx) {
+        const hostileTiming = "'" + 'a'.repeat(50000) + "'".repeat(50000)
+        const hostileBlankLines = '\n'.repeat(100000)
+        const t0 = Date.now()
+        addLatexMkMetrics({ stdout: hostileTiming }, ctx.stats, ctx.timings)
+        addLatexFdbMetrics(hostileBlankLines, ctx.stats)
+        expect(Date.now() - t0).to.be.below(1000)
+        expect(ctx.stats.latexmk['latexmk-rule-times']).to.deep.equal([])
+        expect(ctx.stats.latexmk['fdb-file-types']).to.equal(undefined)
+      })
+
+      it('parses seeded random latexmk and fdb fragments cleanly', function (ctx) {
+        let seed = 0x5a17c3e1
+        const rand = () => {
+          seed = (seed + 0x6d2b79f5) >>> 0
+          let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+        }
+        const pieces = [
+          "'pdflatex -halt-on-error main.tex': time = 1.25\n",
+          "'bibtex': time = 0.50\r\n",
+          "'rule\twith\ttab': time = 0.10\n",
+          "'" + 'x'.repeat(80) + "'".repeat(40) + '\n',
+          '  "/compile/main.tex" 1700000000 120 deadbeef ""\n',
+          '  "img.png" 1700000000.5 340 abc ""\n',
+          '\n',
+          '\r\n',
+          '\t',
+          '😀 हिन्दी\n',
+        ]
+        for (let i = 0; i < 400; i++) {
+          let buf = ''
+          const count = 1 + Math.floor(rand() * 8)
+          for (let j = 0; j < count; j++) {
+            buf += pieces[Math.floor(rand() * pieces.length)]
+          }
+          const cut = buf.slice(0, Math.floor(rand() * (buf.length + 1)))
+          const stats = {}
+          Object.defineProperty(stats, 'latexmk', {
+            value: {},
+            enumerable: false,
+          })
+          addLatexMkMetrics({ stdout: cut, stderr: cut }, stats, {})
+          addLatexFdbMetrics(cut, stats)
+          expect(Array.isArray(stats.latexmk['latexmk-rule-times'])).to.equal(
+            true
+          )
+        }
+        expect(
+          ctx.stats.latexmk['latexmk-rule-times']
+        ).to.equal(undefined)
+      })
+    })
   })
 })

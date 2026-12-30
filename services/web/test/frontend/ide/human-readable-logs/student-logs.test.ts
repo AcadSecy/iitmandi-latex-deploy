@@ -8,6 +8,11 @@ import LatexLogParser, {
 import BibLogParser from '../../../../frontend/js/ide/log-parser/bib-log-parser'
 import HumanReadableLogs from '../../../../frontend/js/ide/human-readable-logs/HumanReadableLogs'
 import HumanReadableLogsHints from '../../../../frontend/js/ide/human-readable-logs/HumanReadableLogsHints'
+import {
+  findIncludeLine,
+  findPackageOrClassLine,
+} from '../../../../frontend/js/ide/human-readable-logs/HumanReadableLogsEnhancements'
+import { findClosestPackageOrClass } from '../../../../frontend/js/ide/human-readable-logs/HumanReadableLogsPackageSuggestions'
 
 const PDFTEX_HEADER = [
   'This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026)',
@@ -695,5 +700,335 @@ describe('Student log parsing and hints', function () {
         source
       )
     ).to.equal(4)
+  })
+
+  it('gives hints for common LaTeX, package, TikZ, pgfplots and font warnings/errors', function () {
+    const cases: [string, string, string][] = [
+      [
+        '! LaTeX Error: Illegal character in array arg.',
+        'hint_illegal_character_in_array_arg',
+        'column letter',
+      ],
+      [
+        '! LaTeX Error: Bad math environment delimiter.',
+        'hint_bad_math_environment_delimiter',
+        '\\left',
+      ],
+      [
+        "! Package amsmath Error: Erroneous nesting of equation structures;\n(amsmath)                trying to recover with `aligned'.",
+        'hint_erroneous_nesting_of_equation_structures',
+        'aligned',
+      ],
+      [
+        '! LaTeX Error: The font size command \\normalsize is not defined:\n               there is probably something wrong with the class file.',
+        'hint_normalsize_not_defined',
+        '\\documentclass',
+      ],
+      [
+        '! Package cleveref Error: cleveref must be loaded after hyperref!.',
+        'hint_cleveref_after_hyperref',
+        'after hyperref',
+      ],
+      [
+        '! LaTeX Error: \\include cannot be nested.',
+        'hint_include_cannot_be_nested',
+        '\\input',
+      ],
+      [
+        '! LaTeX Error: Too many math alphabets used in version normal.',
+        'hint_too_many_math_alphabets',
+        'maths alphabets',
+      ],
+      ['! Dimension too large.', 'hint_dimension_too_large', '16384pt'],
+      [
+        '! LaTeX Error: Counter too large.',
+        'hint_counter_too_large',
+        '\\arabic',
+      ],
+      [
+        "! Package PGF Math Error: Unknown function `of' (in 'of a').",
+        'hint_tikz_positioning_library',
+        'positioning',
+      ],
+      [
+        "! Package pgf Error: Unknown arrow tip kind 'Latex'.",
+        'hint_tikz_unknown_arrow_tip',
+        'arrows.meta',
+      ],
+      [
+        "! Package pgfplots Error: Could not read table file 'data/missing.dat' in 'search path=.'.",
+        'hint_pgfplots_table_not_found',
+        'row sep=crcr',
+      ],
+      [
+        "! Package pgfplots Error: Sorry, could not retrieve column 'time' from table 't'.",
+        'hint_pgfplots_column_not_found',
+        'capitalisation',
+      ],
+      [
+        '! Package biblatex Error: Biber backend is required by style.',
+        'hint_biblatex_biber_required',
+        'backend=biber',
+      ],
+      [
+        "! Package biblatex Error: '\\bibliographystyle' invalid for 'biblatex'.",
+        'hint_biblatex_bibliographystyle',
+        'style=...',
+      ],
+      [
+        'LaTeX Warning: Unused global option(s):\n    [14pt].',
+        'hint_unused_global_options',
+        'extarticle',
+      ],
+      [
+        'Package inputenc Warning: inputenc package ignored with utf8 based engines.',
+        'hint_inputenc_ignored',
+        'UTF-8',
+      ],
+      [
+        "Package fontspec Warning:\n(fontspec)                Ignored LuaTeX-only feature:\n(fontspec)                'Renderer=Full/Basic/Node/Base/HarfBuzz'.",
+        'hint_fontspec_luatex_only_renderer',
+        'Compiler in the settings',
+      ],
+      [
+        "LaTeX Font Warning: Font shape `T1/cmss/m/n' in size <34> not available\n(Font)              size <35.83> substituted on input line 13.",
+        'hint_font_shape_in_size_not_available_size_substituted',
+        'harmless',
+      ],
+    ]
+    for (const [msg, ruleId, text] of cases) {
+      const parsed = HumanReadableLogs.parse(
+        [PDFTEX_HEADER, msg, '', 'l.5 x', '', ')'].join('\n'),
+        { ignoreDuplicates: true }
+      )
+      const entry = [...parsed.errors, ...parsed.warnings][0]
+      expect(entry?.ruleId, msg).to.equal(ruleId)
+      expect(renderHint(entry?.ruleId, entry?.contentDetails), msg).to.include(
+        text
+      )
+    }
+  })
+
+  it('merges paired listings language errors and standalone undefined language errors', function () {
+    const paired = HumanReadableLogs.parse(
+      [
+        PDFTEX_HEADER,
+        "! Package Listings Error: Couldn't load requested language.",
+        'l.5 \\begin{lstlisting}[language=Pyhton]',
+        '! Package Listings Error: language pyhton undefined.',
+        'l.5 \\begin{lstlisting}[language=Pyhton]',
+        ')',
+      ].join('\n'),
+      { ignoreDuplicates: true }
+    )
+    expect(paired.errors).to.have.length(1)
+    expect(paired.errors[0].ruleId).to.equal('hint_listings_unknown_language')
+    expect(paired.errors[0].message).to.include('pyhton')
+    expect(renderHint(paired.errors[0].ruleId)).to.include('recognise')
+
+    const single = HumanReadableLogs.parse(
+      [
+        PDFTEX_HEADER,
+        '! Package Listings Error: language pyhton undefined.',
+        'l.5 \\begin{lstlisting}[language=Pyhton]',
+        ')',
+      ].join('\n'),
+      { ignoreDuplicates: true }
+    )
+    expect(single.errors).to.have.length(1)
+    expect(single.errors[0].ruleId).to.equal('hint_listings_unknown_language')
+  })
+
+  it('redirects fatal fontspec error to the student file and drops the follow-up Emergency stop', function () {
+    const log = [
+      'This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026)',
+      '(./main.tex',
+      '(/usr/local/texlive/2026/texmf-dist/tex/latex/fontspec/fontspec.sty',
+      '! Fatal Package fontspec Error: The fontspec package requires either XeTeX or',
+      '(fontspec)                      LuaTeX.',
+      '(fontspec)',
+      '(fontspec)                      You must change your typesetting engine to,',
+      '(fontspec)                      e.g., "xelatex" or "lualatex".',
+      '',
+      'l.100 \\msg_fatal:nn {fontspec} {cannot-use-pdftex}',
+      '',
+      '! Emergency stop.',
+      '<read *>',
+      'l.100 \\msg_fatal:nn {fontspec} {cannot-use-pdftex}',
+      '*** (cannot \\read from terminal in nonstop modes)',
+      ')',
+      ')',
+    ].join('\n')
+    const { errors } = HumanReadableLogs.parse(log, { ignoreDuplicates: true })
+    expect(errors).to.have.length(1)
+    expect(errors[0].file).to.equal('./main.tex')
+    expect(errors[0].line).to.equal(null)
+    expect(errors[0].message).to.include('LuaTeX')
+    expect(renderHint(errors[0].ruleId)).to.include('Compiler in the settings')
+    expect(
+      findPackageOrClassLine(
+        errors[0],
+        '\\documentclass{article}\n\\usepackage{amsmath, fontspec}\n\\begin{document}'
+      )
+    ).to.equal(2)
+  })
+
+  it('handles missing .sty/.cls files with spelling suggestions while keeping .tex and path errors separate', function () {
+    const log = [
+      PDFTEX_HEADER,
+      "! LaTeX Error: File `artcle.cls' not found.",
+      'l.3 \\begin{document}',
+      "! LaTeX Error: File `amsmth.sty' not found.",
+      'l.4 \\begin{document}',
+      "! LaTeX Error: File `institute-thesis.sty' not found.",
+      'l.5 \\begin{document}',
+      "! LaTeX Error: File `styles/custom.sty' not found.",
+      'l.6 \\begin{document}',
+      "! LaTeX Error: File `chapters/missing.tex' not found.",
+      'l.7 \\input{chapters/missing}',
+      ')',
+    ].join('\n')
+    const { errors } = HumanReadableLogs.parse(log, { ignoreDuplicates: true })
+    expect(errors.map(e => e.ruleId)).to.deep.equal([
+      'hint_package_or_class_not_found',
+      'hint_package_or_class_not_found',
+      'hint_package_or_class_not_found',
+      'hint_file_not_found',
+      'hint_file_not_found',
+    ])
+    expect(renderHint(errors[0].ruleId, errors[0].contentDetails)).to.include(
+      'Did you mean article?'
+    )
+    expect(renderHint(errors[1].ruleId, errors[1].contentDetails)).to.include(
+      'Did you mean amsmath?'
+    )
+    expect(
+      renderHint(errors[2].ruleId, errors[2].contentDetails)
+    ).not.to.include('Did you mean')
+    expect(renderHint(errors[2].ruleId, errors[2].contentDetails)).to.include(
+      'institute-thesis.sty'
+    )
+    expect(findClosestPackageOrClass('', 'sty')).to.equal(null)
+    expect(findClosestPackageOrClass('a'.repeat(45), 'sty')).to.equal(null)
+    expect(findClosestPackageOrClass('tizk', 'sty')).to.equal('tikz')
+    expect(findClosestPackageOrClass('Amsmath', 'sty')).to.equal('amsmath')
+    expect(findClosestPackageOrClass('ab', 'sty')).to.equal(null)
+    expect(findClosestPackageOrClass('cover', 'sty')).to.equal(null)
+    expect(findClosestPackageOrClass('graphixs', 'sty')).to.equal('graphics')
+    expect(
+      findPackageOrClassLine(
+        errors[0],
+        '% \\documentclass{artcle}\n\\documentclass{artcle}\n\\begin{document}'
+      )
+    ).to.equal(2)
+    expect(
+      findPackageOrClassLine(
+        errors[1],
+        '\\documentclass{article}\n\\\\usepackage{amsmth}\n\\usepackage{amsmth}\n\\begin{document}'
+      )
+    ).to.equal(3)
+  })
+
+  it('reports missing \\include .tex files and ignores normal missing auxiliary files', function () {
+    const log = [
+      PDFTEX_HEADER,
+      'No file output.toc.',
+      'No file output.aux.',
+      'No file output.bbl.',
+      'No file output.ind.',
+      'No file output.nav.',
+      'No file chapters/intro.aux.',
+      'No file chapters/results.tex.',
+      'No file chapters/results.tex.',
+      ')',
+    ].join('\n')
+    const { errors, warnings } = HumanReadableLogs.parse(log, {
+      ignoreDuplicates: true,
+    })
+    expect(warnings).to.have.length(0)
+    expect(errors).to.have.length(1)
+    expect(errors[0].ruleId).to.equal('hint_missing_include_file')
+    expect(errors[0].file).to.equal('./main.tex')
+    expect(renderHint(errors[0].ruleId, errors[0].contentDetails)).to.include(
+      'chapters/results.tex'
+    )
+    expect(
+      findIncludeLine(
+        errors[0],
+        '% \\include{chapters/results}\n\\\\include{chapters/results}\n\\include{chapters/results}\n'
+      )
+    ).to.equal(3)
+    expect(
+      findIncludeLine(
+        errors[0],
+        '\\include{chapters/results}\n\\include{chapters/results}\n'
+      )
+    ).to.equal(null)
+  })
+
+  it('suppresses BibTeX missing auxiliary errors for \\includeonly and assigns hints for common BibTeX errors', function () {
+    const includeOnlyBlg = [
+      'This is BibTeX, Version 0.99e (TeX Live 2026)',
+      'The top-level auxiliary file: output.aux',
+      "I couldn't open auxiliary file chapters/intro.aux",
+      '---line 2 of file output.aux',
+      ' : \\@input{chapters/intro.aux',
+      ' :                           }',
+      "I'm skipping whatever remains of this command",
+      '(There was 1 error message)',
+    ].join('\n')
+    expect(new BibLogParser(includeOnlyBlg, {}).parse().errors).to.have.length(
+      0
+    )
+
+    const blg = [
+      'This is BibTeX, Version 0.99e (TeX Live 2026)',
+      'The top-level auxiliary file: output.aux',
+      "I was expecting a `,' or a `}'---line 3 of file refs.bib",
+      ' : title = {Notes},',
+      '(Error may have been on previous line)',
+      "I'm skipping whatever remains of this entry",
+      'Illegal end of database file---line 5 of file refs.bib',
+      ' : year = {2024}',
+      "I'm skipping whatever remains of this entry",
+      'Repeated entry---line 8 of file refs.bib',
+      ' : @article{demo2024',
+      "I'm skipping whatever remains of this entry",
+      'I was expecting an "="---line 3 of file refs.bib',
+      ' : title {Notes},',
+      "I'm skipping whatever remains of this entry",
+      "I couldn't open style file nonexistent-style.bst",
+      '---line 3 of file output.aux',
+      ' : \\bibstyle{nonexistent-style',
+      ' :                            }',
+      "I'm skipping whatever remains of this command",
+    ].join('\n')
+    const { errors } = new BibLogParser(blg, {}).parse()
+    expect(errors.map(e => e.ruleId)).to.deep.equal([
+      'hint_bib_missing_comma',
+      'hint_bib_illegal_end',
+      'hint_bib_repeated_entry',
+      'hint_bib_missing_equals',
+      'hint_bib_style_not_found',
+    ])
+    for (const error of errors) {
+      expect(renderHint(error.ruleId), error.message).to.not.equal('')
+    }
+    expect(renderHint('hint_bib_missing_comma')).to.include('just before')
+  })
+
+  it('takes "No file x.tex" for a missing chapter only where LaTeX says it', function () {
+    const log = [
+      '(./main.tex',
+      'Package foo Info: No file foo.tex. on input line 3.',
+      'Package foo Warning: No file bar.tex. on input line 4.',
+      '\\OT1/cmr/m/n/10 No file text.tex. in the text',
+      'No file chapters/results.tex.',
+      ')',
+    ].join('\n')
+    const { errors } = HumanReadableLogs.parse(log, {})
+    expect(errors.map(error => error.message)).to.deep.equal([
+      "Included file `chapters/results.tex' not found",
+    ])
   })
 })

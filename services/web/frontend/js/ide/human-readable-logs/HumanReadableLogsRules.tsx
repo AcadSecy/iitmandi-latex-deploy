@@ -109,6 +109,10 @@ const rules: Rule[] = [
     },
   },
   {
+    ruleId: 'hint_package_or_class_not_found',
+    regexToMatch: /File `[^'/\\]+\.(?:sty|cls)' not found/,
+  },
+  {
     ruleId: 'hint_file_not_found',
     regexToMatch: /File .+ not found/,
   },
@@ -363,7 +367,7 @@ const errors: Rule[] = [
   },
   {
     ruleId: 'hint_bad_math_environment_delimiter',
-    regexToMatch: /^LaTeX error: Bad math environment delimiter/,
+    regexToMatch: /^LaTeX [Ee]rror: Bad math environment delimiter/,
     package: 'LaTeX',
   },
   {
@@ -455,7 +459,7 @@ const errors: Rule[] = [
   },
   {
     ruleId: 'hint_counter_too_large',
-    regexToMatch: /^LaTeX error: Counter too large/,
+    regexToMatch: /^LaTeX [Ee]rror: Counter too large/,
     package: 'LaTeX',
   },
   {
@@ -502,7 +506,7 @@ const errors: Rule[] = [
   {
     ruleId: 'hint_erroneous_nesting_of_equation_structures',
     regexToMatch:
-      /^Package amsmath error: Erroneous nesting of equation structures/,
+      /^Package amsmath [Ee]rror: Erroneous nesting of equation structures/,
     package: 'amsmath',
   },
   {
@@ -587,7 +591,7 @@ const errors: Rule[] = [
   },
   {
     ruleId: 'hint_illegal_character_in_array_arg',
-    regexToMatch: /^LaTeX error: Illegal character in array arg/,
+    regexToMatch: /^LaTeX [Ee]rror: Illegal character in array arg/,
     package: 'LaTeX',
   },
   {
@@ -627,8 +631,70 @@ const errors: Rule[] = [
   },
   {
     ruleId: 'hint_include_cannot_be_nested',
-    regexToMatch: /^LaTeX error: \\include cannot be nested/,
+    regexToMatch: /^LaTeX [Ee]rror: \\include cannot be nested/,
     package: 'LaTeX',
+  },
+  {
+    ruleId: 'hint_normalsize_not_defined',
+    regexToMatch:
+      /^LaTeX [Ee]rror: The font size command \\normalsize is not defined/,
+    package: 'LaTeX',
+  },
+  {
+    ruleId: 'hint_cleveref_after_hyperref',
+    regexToMatch:
+      /^Package cleveref [Ee]rror: cleveref must be loaded after hyperref/,
+    package: 'cleveref',
+  },
+  {
+    ruleId: 'hint_too_many_math_alphabets',
+    regexToMatch: /^LaTeX [Ee]rror: Too many math alphabets used in version /,
+    package: 'LaTeX',
+  },
+  {
+    ruleId: 'hint_tikz_positioning_library',
+    regexToMatch: /^Package PGF Math [Ee]rror: Unknown function `of'/,
+    package: 'tikz',
+  },
+  {
+    ruleId: 'hint_tikz_unknown_arrow_tip',
+    regexToMatch: /^Package pgf [Ee]rror: Unknown arrow tip kind /,
+    package: 'pgf',
+  },
+  {
+    ruleId: 'hint_pgfplots_table_not_found',
+    regexToMatch: /^Package pgfplots [Ee]rror: Could not read table file /i,
+    package: 'pgfplots',
+  },
+  {
+    ruleId: 'hint_pgfplots_column_not_found',
+    regexToMatch:
+      /^Package pgfplots [Ee]rror: Sorry, could not retrieve column /,
+    package: 'pgfplots',
+  },
+  {
+    ruleId: 'hint_listings_unknown_language',
+    regexToMatch:
+      /^Package Listings [Ee]rror: (?:Couldn't load requested language|language .+ undefined)/,
+    package: 'listings',
+  },
+  {
+    ruleId: 'hint_biblatex_biber_required',
+    regexToMatch:
+      /^Package biblatex [Ee]rror: Biber backend is required by style/,
+    package: 'biblatex',
+  },
+  {
+    ruleId: 'hint_biblatex_bibliographystyle',
+    regexToMatch:
+      /^Package biblatex [Ee]rror: '\\bibliographystyle' invalid for 'biblatex'/,
+    package: 'biblatex',
+  },
+  {
+    ruleId: 'hint_fontspec_requires_xetex_or_luatex',
+    regexToMatch:
+      /^(?:Fatal )?Package fontspec [Ee]rror: The fontspec package requires either XeTeX or/,
+    package: 'fontspec',
   },
   {
     ruleId: 'hint_incompatible_list_cant_be_unboxed',
@@ -1022,7 +1088,7 @@ const warnings: Rule[] = [
   {
     ruleId: 'hint_font_shape_in_size_not_available_size_substituted',
     regexToMatch:
-      /^LaTeX (Font )?(Warning|Info): Font shape (.+?) in size (.+?) not available\nsize (.+?) substituted/,
+      /^(?:LaTeX (?:Font )?(?:Warning|Info): )?Font shape (.+?) in size (.+?) not available[\s\n]+size (.+?) substituted/,
     package: 'LaTeX',
   },
   {
@@ -1345,8 +1411,20 @@ const warnings: Rule[] = [
   {
     ruleId: 'hint_unused_global_options',
     regexToMatch:
-      /^LaTeX (Font )?(Warning|Info): Unused global option\(s\)\s*: \[(.+?)]/,
+      /^(?:LaTeX (?:Font )?(?:Warning|Info): )?Unused global option\(s\)\s*: \[(.+?)]/,
     package: 'LaTeX',
+  },
+  {
+    ruleId: 'hint_inputenc_ignored',
+    regexToMatch:
+      /^Package inputenc Warning: inputenc package ignored with utf8 based engines/,
+    package: 'inputenc',
+  },
+  {
+    ruleId: 'hint_fontspec_luatex_only_renderer',
+    regexToMatch:
+      /^Package fontspec Warning:\s+Ignored LuaTeX-only feature: 'Renderer=/,
+    package: 'fontspec',
   },
   {
     ruleId: 'hint_writing_file',

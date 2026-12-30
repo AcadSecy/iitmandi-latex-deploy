@@ -367,4 +367,136 @@ describe('RangesTracker', function () {
       expect(this.rangesTracker.changes[1].metadata.user_id).to.equal('user-1')
     })
   })
+
+  describe('random inserts, deletes, comments and empty ops', function () {
+    it('ignores empty insert and delete ops in track changes mode', function () {
+      const rt = new RangesTracker([], [])
+      rt.track_changes = true
+      rt.applyOp({ p: 0, i: '' }, { user_id: 'u1' })
+      rt.applyOp({ p: 0, d: '' }, { user_id: 'u1' })
+      expect(rt.changes).to.deep.equal([])
+    })
+
+    it('keeps valid non-overlapping ranges and restores initial text on reject all', function () {
+      let seed = 0x22334455
+      const rand = () => {
+        seed = (seed + 0x6d2b79f5) >>> 0
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+      }
+      const randInt = (lo, hi) => lo + Math.floor(rand() * (hi - lo + 1))
+      const alphabet = [
+        'a',
+        'b',
+        '\n',
+        '\r',
+        '\r\n',
+        '\t',
+        '\\',
+        '%',
+        '{',
+        '}',
+        '😀',
+        'क्‍ष',
+        'हिन्दी',
+        '\u200d',
+        '\u200f',
+        '\0',
+        '\u2028',
+      ]
+      const randStr = (lo, hi) =>
+        Array.from(
+          { length: randInt(lo, hi) },
+          () => alphabet[randInt(0, alphabet.length - 1)]
+        ).join('')
+
+      const rejectAll = (rt, doc) => {
+        const sorted = [...rt.changes].sort(
+          (a, b) =>
+            b.op.p - a.op.p ||
+            (a.op.i != null && b.op.d != null ? -1 : 1)
+        )
+        let out = doc
+        for (const c of sorted) {
+          if (c.op.i != null) {
+            expect(out.slice(c.op.p, c.op.p + c.op.i.length)).to.equal(c.op.i)
+            out = out.slice(0, c.op.p) + out.slice(c.op.p + c.op.i.length)
+          } else {
+            out = out.slice(0, c.op.p) + c.op.d + out.slice(c.op.p)
+          }
+        }
+        return out
+      }
+
+      for (let trial = 0; trial < 400; trial++) {
+        const initial = randStr(0, 18)
+        let doc = initial
+        const rt = new RangesTracker([], [])
+        rt.track_changes = true
+        rt.setIdSeed('000000000000000001')
+
+        for (let s = 0; s < 20; s++) {
+          const meta = {
+            user_id: rand() < 0.5 ? 'u1' : 'u2',
+            ts: new Date(1000 + s),
+          }
+          const dels = rt.changes.filter(c => c.op.d != null)
+          const r = rand()
+          let op
+          if (r < 0.05) {
+            op = { p: randInt(0, doc.length), i: '' }
+          } else if (r < 0.35) {
+            op = { p: randInt(0, doc.length), i: randStr(1, 3) }
+          } else if (r < 0.65 && doc.length > 0) {
+            const p = randInt(0, doc.length - 1)
+            op = {
+              p,
+              d: doc.slice(p, p + randInt(1, Math.min(6, doc.length - p))),
+            }
+          } else if (r < 0.85 && dels.length > 0) {
+            const d = dels[randInt(0, dels.length - 1)]
+            op = { p: d.op.p, i: d.op.d, u: true }
+          } else {
+            const p = randInt(0, doc.length)
+            const len =
+              doc.length > p ? randInt(0, Math.min(5, doc.length - p)) : 0
+            op = { p, c: doc.slice(p, p + len), t: `c${s}` }
+          }
+
+          if (op.i != null) {
+            doc = doc.slice(0, op.p) + op.i + doc.slice(op.p)
+          } else if (op.d != null) {
+            doc = doc.slice(0, op.p) + doc.slice(op.p + op.d.length)
+          }
+          rt.applyOp(op, meta)
+          rt.validate(doc)
+
+          const sorted = [...rt.changes].sort(
+            (a, b) =>
+              a.op.p - b.op.p ||
+              (a.op.d != null ? 0 : 1) - (b.op.d != null ? 0 : 1)
+          )
+          for (const c of sorted) {
+            expect(c.op.p).to.be.within(0, doc.length)
+            expect(c.op.i ?? c.op.d).to.not.equal('')
+            if (c.op.i != null) {
+              expect(c.op.p + c.op.i.length).to.be.at.most(doc.length)
+            }
+          }
+          for (let i = 0; i < sorted.length - 1; i++) {
+            const a = sorted[i]
+            const b = sorted[i + 1]
+            if (a.op.i != null) {
+              expect(b.op.p).to.be.at.least(a.op.p + a.op.i.length)
+            }
+            if (a.op.d != null && b.op.d != null) {
+              expect(b.op.p).to.be.greaterThan(a.op.p)
+            }
+          }
+          expect(rejectAll(rt, doc)).to.equal(initial)
+        }
+      }
+    })
+  })
 })
