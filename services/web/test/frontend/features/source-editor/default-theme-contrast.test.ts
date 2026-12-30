@@ -88,6 +88,19 @@ describe('default editor theme contrast', function () {
     })
   }
 
+  it('keeps overleaf_dark commands readable on the active line', function () {
+    const activeLine = parseColor(
+      overleafDark.theme['.cm-activeLine'].background
+    )
+    for (const token of ['.tok-keyword', '.tok-typeName'] as const) {
+      const ratio = contrastRatio(
+        parseColor(overleafDark.highlightStyle[token].color),
+        activeLine
+      )
+      expect(ratio, token).to.be.at.least(4.5)
+    }
+  })
+
   it('keeps textmate .tok-invalid at or above 4.5:1 on the active line', function () {
     const editorBg = parseColor(textmate.theme['&'].backgroundColor)
     const activeLineBg = parseColor(

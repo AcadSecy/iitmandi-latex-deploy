@@ -735,4 +735,169 @@ describe('UserListController', function () {
       expect(ctx.req.session.doLoginAfterPasswordReset).to.equal(true)
     })
   })
+
+  describe('server-side update permissions for external login', function () {
+    beforeEach(async function (ctx) {
+      ctx.previousExternalAuth = process.env.EXTERNAL_AUTH
+      ctx.previousSaml = Settings.saml
+      process.env.EXTERNAL_AUTH = 'saml'
+      Settings.saml = {
+        updateUserDetailsOnLogin: true,
+        attAdmin: 'role',
+        valAdmin: 'admin',
+      }
+      vi.resetModules()
+
+      ctx.UserUpdater = {
+        promises: {
+          changeEmailAddress: sinon.stub().resolves(),
+          suspendUser: sinon.stub().resolves(),
+        },
+      }
+      ctx.UserSessionsManager = {
+        promises: { removeSessionsFromRedis: sinon.stub().resolves(1) },
+      }
+      ctx.ProjectGetter = {
+        promises: { findAllUsersProjects: sinon.stub().resolves({}) },
+      }
+      ctx.user = {
+        _id: USER_ID,
+        email: 'old@example.com',
+        first_name: 'Asha',
+        last_name: 'Devi',
+        isAdmin: false,
+        samlIdentifiers: ['saml-id-1'],
+        save: sinon.stub().resolves(),
+      }
+      ctx.User.findById = sinon.stub().returns({ exec: async () => ctx.user })
+
+      const mock = (name, value) =>
+        vi.doMock(path.join(import.meta.dirname, APP, `${name}.mjs`), () => value)
+      for (const name of OTHER_MODULES) {
+        mock(name, { default: {}, DeletedProject: {} })
+      }
+      mock('infrastructure/mongodb', {
+        db: { projects: { find: ctx.find }, tokens: { findOne: ctx.findToken } },
+        ObjectId,
+      })
+      mock('Features/Errors/ErrorController', { default: ctx.ErrorController })
+      mock('models/User', { User: ctx.User })
+      mock('models/DeletedUser', { DeletedUser: ctx.DeletedUser })
+      mock('Features/Email/EmailHandler', {
+        default: { promises: { sendEmail: ctx.sendEmail } },
+      })
+      mock('Features/Security/OneTimeTokenHandler', {
+        default: {
+          MAX_PEEKS: 4,
+          promises: { getNewToken: sinon.stub().resolves('token') },
+        },
+      })
+      mock('Features/User/UserRegistrationHandler', { default: ctx.Registration })
+      mock('Features/User/UserDeleter', { default: ctx.UserDeleter })
+      mock('Features/User/UserAuditLogHandler', {
+        default: ctx.UserAuditLogHandler,
+      })
+      mock('Features/User/UserUpdater', { default: ctx.UserUpdater })
+      mock('Features/User/UserSessionsManager', {
+        default: ctx.UserSessionsManager,
+      })
+      mock('Features/Project/ProjectGetter', { default: ctx.ProjectGetter })
+      mock('Features/Collaborators/OwnershipTransferHandler', {
+        default: ctx.Transfer,
+      })
+      mock('Features/Errors/HttpErrorHandler', { default: ctx.HttpErrorHandler })
+      mock('Features/Authentication/SessionManager', {
+        default: {
+          getLoggedInUserId: () => '507f1f77bcf86cd799439011',
+          setInSessionUser: sinon.stub(),
+        },
+      })
+      vi.doMock(
+        path.join(
+          import.meta.dirname,
+          '../../../../retention/app/src/Retention.mjs'
+        ),
+        () => ({ default: ctx.Retention })
+      )
+
+      ctx.Controller = (await import(modulePath)).default
+      ctx.req.logger = { addFields: sinon.stub() }
+      ctx.req.i18n = { translate: key => key }
+    })
+
+    afterEach(function (ctx) {
+      if (ctx.previousExternalAuth === undefined) {
+        delete process.env.EXTERNAL_AUTH
+      } else {
+        process.env.EXTERNAL_AUTH = ctx.previousExternalAuth
+      }
+      Settings.saml = ctx.previousSaml
+    })
+
+    it('refuses changing firstName or lastName without touching email when login updates details', async function (ctx) {
+      ctx.req.body = { firstName: 'Changed', email: 'new@example.com' }
+      await ctx.Controller.updateUser(ctx.req, ctx.res, ctx.next)
+      sinon.assert.calledOnceWithExactly(
+        ctx.HttpErrorHandler.unprocessableEntity,
+        ctx.req,
+        ctx.res,
+        'invalid user update'
+      )
+      expect(ctx.User.findById.firstCall.args[1]).to.include({
+        hashedPassword: 1,
+        samlIdentifiers: 1,
+        thirdPartyIdentifiers: 1,
+        campusLdapId: 1,
+        loginCount: 1,
+      })
+      sinon.assert.notCalled(ctx.UserUpdater.promises.changeEmailAddress)
+      sinon.assert.notCalled(ctx.user.save)
+    })
+
+    it('refuses changing isAdmin without writing an audit entry when login updates admin rights', async function (ctx) {
+      ctx.req.body = { isAdmin: true }
+      await ctx.Controller.updateUser(ctx.req, ctx.res, ctx.next)
+      sinon.assert.calledOnceWithExactly(
+        ctx.HttpErrorHandler.unprocessableEntity,
+        ctx.req,
+        ctx.res,
+        'invalid user update'
+      )
+      sinon.assert.notCalled(ctx.UserAuditLogHandler.promises.addEntry)
+      sinon.assert.notCalled(ctx.user.save)
+    })
+
+    it('allows changing email and echoing unchanged login-managed fields', async function (ctx) {
+      ctx.req.body = {
+        email: 'new@example.com',
+        firstName: 'Asha',
+        lastName: 'Devi',
+        isAdmin: false,
+      }
+      await ctx.Controller.updateUser(ctx.req, ctx.res, ctx.next)
+      sinon.assert.notCalled(ctx.HttpErrorHandler.unprocessableEntity)
+      sinon.assert.calledOnceWithExactly(
+        ctx.UserUpdater.promises.changeEmailAddress,
+        USER_ID,
+        'new@example.com',
+        { initiatorId: '507f1f77bcf86cd799439011', ipAddress: ctx.req.ip }
+      )
+      expect(JSON.parse(ctx.res.body)).to.deep.equal({
+        email: 'new@example.com',
+      })
+    })
+
+    it('allows changing details and admin rights when the user also has a local login', async function (ctx) {
+      ctx.user.hashedPassword = 'hash'
+      ctx.req.body = { firstName: 'Bala', isAdmin: true }
+      await ctx.Controller.updateUser(ctx.req, ctx.res, ctx.next)
+      sinon.assert.notCalled(ctx.HttpErrorHandler.unprocessableEntity)
+      sinon.assert.calledOnce(ctx.UserAuditLogHandler.promises.addEntry)
+      sinon.assert.calledOnce(ctx.user.save)
+      expect(JSON.parse(ctx.res.body)).to.deep.equal({
+        firstName: 'Bala',
+        isAdmin: true,
+      })
+    })
+  })
 })

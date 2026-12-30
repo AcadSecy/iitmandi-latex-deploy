@@ -55,7 +55,8 @@
 
   --bs-body-color: var(--neutral-70);
 
-  &[data-theme='default'] {
+  &[data-theme='default'],
+  [data-theme='default'] & {
     --bs-body-color: var(--content-secondary-themed);
     --bs-heading-color: var(--content-primary-themed);
   }
@@ -308,7 +309,7 @@
   }
 
   .card {
-    --bs-card-bg: var(--neutral-10);
+    --bs-card-bg: var(--bg-secondary-themed);
     --bs-card-border-radius: var(--border-radius-large);
 
     &.page-content-card {

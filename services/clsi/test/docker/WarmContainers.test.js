@@ -157,7 +157,12 @@ describe.skipIf(!enabled)('containers that stay up between compiles', () => {
     async () => {
       const project = await newProject()
       await run(project, 'true', 3000) // the time limit is one of the container
-      const { name, result } = start(project, 'sleep 1; echo done', 3000)
+      // short sleeps: a long one would run out while it is paused
+      const { name, result } = start(
+        project,
+        'for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do sleep 0.1; done; echo done',
+        3000
+      )
       await new Promise(resolve => setTimeout(resolve, 600))
       await DockerRunner.promises.suspend(name)
       await new Promise(resolve => setTimeout(resolve, 3500))
@@ -172,8 +177,15 @@ describe.skipIf(!enabled)('containers that stay up between compiles', () => {
     async () => {
       const project = await newProject(64 * 1024 * 1024)
       const eat = 'perl -e \'my $x = "x" x (300 * 1024 * 1024); print 1\''
-      const full = await run(project, eat)
-      expect((full.error ?? full).memoryLimitReached).toBe(64 * 1024 * 1024)
+      // the compile itself ends, or only a program that it started
+      for (const script of [eat, `${eat}; exit 12`, `${eat}; true`, eat]) {
+        const full = await run(project, script)
+        const { memoryLimitReached } = full.error ?? full
+        expect(memoryLimitReached, script).toBe(
+          script.endsWith('true') ? 0 : 64 * 1024 * 1024
+        )
+        expect(full.stderr ?? '').not.toContain('out of memory]')
+      }
       expect(await run(project, 'exit 12')).toMatchObject({
         exitCode: 12,
         memoryLimitReached: 0,

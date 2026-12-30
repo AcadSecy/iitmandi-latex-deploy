@@ -21,10 +21,10 @@
       "outline": "1px solid #a29709"
     },
     ".cm-activeLine": {
-      "background": "#44475a"
+      "background": "#2a3342"
     },
     ".cm-activeLineGutter": {
-      "backgroundColor": "#44475a"
+      "backgroundColor": "#2a3342"
     },
     ".cm-selectionMatch.cm-selectionMatch, .cm-searchMatch.cm-searchMatch": {
       "boxShadow": "0px 0px 0px 1px inset #a29709",

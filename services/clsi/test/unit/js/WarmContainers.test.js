@@ -63,6 +63,16 @@ describe('WarmContainers', () => {
     expect(one.Labels).toEqual({ [ctx.Warm.LABEL]: '/host/compiles' })
   })
 
+  it('takes the note about memory off the end of the output only', ctx => {
+    const script = ctx.Warm.compileCommand(['true'])[2]
+    const note = script.match(/echo '([^']+)' >&2/)[1]
+    const output = { stderr: `${note}\nother\n${note}\n` }
+    expect(ctx.Warm.takeOutOfMemoryNote(output)).toBe(true)
+    expect(output.stderr).toBe(`${note}\nother\n`)
+    expect(ctx.Warm.takeOutOfMemoryNote(output)).toBe(false)
+    expect(ctx.Warm.takeOutOfMemoryNote({})).toBe(false)
+  })
+
   describe('selectIdle', () => {
     it('chooses containers that nobody has used for a while', ctx => {
       ctx.Warm.markUsed('old', 0)

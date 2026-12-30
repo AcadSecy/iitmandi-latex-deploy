@@ -268,6 +268,17 @@ describe('PDFJSWrapper document lifecycle', function () {
     expect(viewerEl.style.minHeight).to.equal('')
   })
 
+  it('keeps the name of each page, but not as a landmark', function () {
+    const wrapper = makeWrapper()
+    const page = document.createElement('div')
+    page.className = 'page'
+    page.setAttribute('role', 'region')
+    page.setAttribute('aria-label', 'Page 1')
+    wrapper.container.append(page)
+    wrapper.eventBus.dispatch('pagesinit')
+    expect(page.getAttribute('role')).to.equal('group')
+  })
+
   it('destroys an in-flight loading task when superseded or destroyed without throwing on abort', async function () {
     let rejectFirst!: (err: Error) => void
     const firstDestroy = sinon.stub().resolves()
