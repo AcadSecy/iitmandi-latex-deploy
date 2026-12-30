@@ -1,4 +1,5 @@
 import useWaitForI18n from '@/shared/hooks/use-wait-for-i18n'
+import { I18nLoadError } from '@/shared/components/i18n-load-error'
 import { Trans, useTranslation } from 'react-i18next'
 import withErrorBoundary from '@/infrastructure/error-boundary'
 import { GenericErrorBoundaryFallback } from '@/shared/components/generic-error-boundary-fallback'
@@ -16,7 +17,7 @@ import { useLocation } from '@/shared/hooks/use-location'
 
 function SharingUpdatesRoot() {
   const [showModal, setShowModal] = useState(false)
-  const { isReady } = useWaitForI18n()
+  const { isReady, error } = useWaitForI18n()
   const { t } = useTranslation()
   const { isLoading, isSuccess, isError, runAsync } = useAsync()
   const projectId = getMeta('ol-project_id')
@@ -58,6 +59,7 @@ function SharingUpdatesRoot() {
       .catch(debugConsole.error)
   }, [runAsync, projectId, location])
 
+  if (error) return <I18nLoadError />
   if (!isReady) {
     return null
   }

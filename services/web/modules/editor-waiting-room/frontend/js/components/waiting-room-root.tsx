@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useWaitForI18n from '@/shared/hooks/use-wait-for-i18n'
+import { I18nLoadError } from '@/shared/components/i18n-load-error'
 import withErrorBoundary from '@/infrastructure/error-boundary'
 import { GenericErrorBoundaryFallback } from '@/shared/components/generic-error-boundary-fallback'
 import { postJSON } from '@/infrastructure/fetch-json'
@@ -19,7 +20,7 @@ function WaitingRoomRoot({
   initialPosition: number
   limit: number
 }) {
-  const { isReady } = useWaitForI18n()
+  const { isReady, error } = useWaitForI18n()
   const { t } = useTranslation()
   const [position, setPosition] = useState(initialPosition)
 
@@ -46,6 +47,7 @@ function WaitingRoomRoot({
     }
   }, [])
 
+  if (error) return <I18nLoadError />
   if (!isReady) return null
 
   return (

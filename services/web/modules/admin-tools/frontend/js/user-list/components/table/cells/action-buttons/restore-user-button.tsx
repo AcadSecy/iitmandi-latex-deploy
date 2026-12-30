@@ -29,8 +29,13 @@ function RestoreUserButton({ user, children }: RestoreUserButtonProps) {
     }
   }, [isMounted])
 
-  const { toggleSelectedUser, updateUserViewData } = useUserListContext()
-  const postActions: PostActions = { toggleSelectedUser, updateUserViewData }
+  const { toggleSelectedUser, updateUserViewData, showNotice } =
+    useUserListContext()
+  const postActions: PostActions = {
+    toggleSelectedUser,
+    updateUserViewData,
+    showNotice,
+  }
   const handleRestoreUser = useCallback((user: User) => {
     return performRestoreUser(user, postActions)
   }, [user, postActions])

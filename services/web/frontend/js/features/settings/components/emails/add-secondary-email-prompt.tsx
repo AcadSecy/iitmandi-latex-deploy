@@ -1,5 +1,6 @@
 import { Interstitial } from '@/shared/components/interstitial'
 import useWaitForI18n from '@/shared/hooks/use-wait-for-i18n'
+import { I18nLoadError } from '@/shared/components/i18n-load-error'
 import OLButton from '@/shared/components/ol/ol-button'
 import { Trans, useTranslation } from 'react-i18next'
 import EmailInput from './add-email/input'
@@ -20,7 +21,7 @@ type AddSecondaryEmailError = {
 }
 
 export function AddSecondaryEmailPrompt() {
-  const isReady = useWaitForI18n()
+  const { isReady, error: i18nError } = useWaitForI18n()
   const { t } = useTranslation()
   const [email, setEmail] = useState<string>()
   const [error, setError] = useState<AddSecondaryEmailError | undefined>()
@@ -28,6 +29,7 @@ export function AddSecondaryEmailPrompt() {
   const { ref: recaptchaRef, getReCaptchaToken } = useRecaptcha()
   const location = useLocation()
 
+  if (i18nError) return <I18nLoadError />
   if (!isReady) {
     return null
   }

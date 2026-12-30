@@ -37,8 +37,15 @@ export function addProjectsToTag(tagId: string, projectIds: string[]) {
   })
 }
 
+// The tag was deleted in another tab: its projects have no tag to lose
+function ignoreMissingTag(err: any) {
+  if (err?.response?.status !== 404) throw err
+}
+
 export function removeProjectFromTag(tagId: string, projectId: string) {
-  return deleteJSON(`/tag/${tagId}/project/${projectId}`)
+  return deleteJSON(`/tag/${tagId}/project/${projectId}`).catch(
+    ignoreMissingTag
+  )
 }
 
 export function removeProjectsFromTag(tagId: string, projectIds: string[]) {
@@ -46,7 +53,7 @@ export function removeProjectsFromTag(tagId: string, projectIds: string[]) {
     body: {
       projectIds,
     },
-  })
+  }).catch(ignoreMissingTag)
 }
 
 export function archiveProject(projectId: string) {

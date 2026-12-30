@@ -1,5 +1,5 @@
 import { sortBy } from 'lodash'
-import { memo, useCallback, useRef, useState } from 'react'
+import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import MaterialIcon from '../../../../../../shared/components/material-icon'
 import useIsMounted from '../../../../../../shared/hooks/use-is-mounted'
@@ -16,14 +16,13 @@ import {
   OLDropdownMenu,
   OLDropdownToggle,
 } from '@/shared/components/ol/ol-dropdown-menu'
-import { Tag } from '../../../../../../../../app/src/Features/Tags/types'
 
 function TagsDropdown() {
   const {
     tags,
     selectedProjects,
-    addProjectToTagInView,
-    removeProjectFromTagInView,
+    addProjectsToTagInView,
+    removeProjectsFromTagInView,
   } = useProjectListContext()
   const { t } = useTranslation()
   const { openCreateTagModal, isAssigning, CreateTagModal } = useTag()
@@ -47,8 +46,9 @@ function TagsDropdown() {
     async (e: React.MouseEvent, tagId: string, removing: boolean) => {
       e.preventDefault()
       const tag = tags.find(tag => tag._id === tagId)
+      const tagProjectIds = new Set(tag?.project_ids)
       const projectIds = selectedProjects
-        .filter(p => removing || !tag?.project_ids?.includes(p.id))
+        .filter(p => removing || !tagProjectIds.has(p.id))
         .map(p => p.id)
       if (projectIds.length === 0 || inFlightRef.current || isAssigning) return
       inFlightRef.current = true
@@ -57,10 +57,10 @@ function TagsDropdown() {
       try {
         if (removing) {
           await removeProjectsFromTag(tagId, projectIds)
-          projectIds.forEach(id => removeProjectFromTagInView(tagId, id))
+          removeProjectsFromTagInView(tagId, projectIds)
         } else {
           await addProjectsToTag(tagId, projectIds)
-          projectIds.forEach(id => addProjectToTagInView(tagId, id))
+          addProjectsToTagInView(tagId, projectIds)
         }
       } catch (error) {
         if (isMounted.current) {
@@ -76,21 +76,20 @@ function TagsDropdown() {
       selectedProjects,
       isAssigning,
       isMounted,
-      addProjectToTagInView,
-      removeProjectFromTagInView,
+      addProjectsToTagInView,
+      removeProjectsFromTagInView,
     ]
   )
 
-  const containsAllSelectedProjects = useCallback(
-    (tag: Tag) => {
-      for (const project of selectedProjects) {
-        if (!(tag.project_ids || []).includes(project.id)) {
-          return false
-        }
-      }
-      return true
-    },
-    [selectedProjects]
+  const allSelectedByTagId = useMemo(
+    () =>
+      new Map(
+        tags.map(tag => {
+          const ids = new Set(tag.project_ids)
+          return [tag._id, selectedProjects.every(p => ids.has(p.id))]
+        })
+      ),
+    [tags, selectedProjects]
   )
 
   return (
@@ -115,7 +114,7 @@ function TagsDropdown() {
                   updateTagProjects(
                     e,
                     tag._id,
-                    containsAllSelectedProjects(tag)
+                    allSelectedByTagId.get(tag._id) === true
                   )
                 }
                 disabled={isBusy}
@@ -125,7 +124,7 @@ function TagsDropdown() {
                 as="button"
                 tabIndex={-1}
                 leadingIcon={
-                  containsAllSelectedProjects(tag) ? (
+                  allSelectedByTagId.get(tag._id) ? (
                     'check'
                   ) : (
                     <OLDropdownItem.EmptyLeadingIcon />

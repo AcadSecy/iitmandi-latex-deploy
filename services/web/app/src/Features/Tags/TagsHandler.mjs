@@ -137,7 +137,9 @@ async function removeProjectFromTag(userId, tagId, projectId) {
     user_id: userId,
   }
   const deleteOperation = { $pull: { project_ids: projectId } }
-  await Tag.updateOne(searchOps, deleteOperation)
+  const result = await Tag.updateOne(searchOps, deleteOperation)
+  if (result?.matchedCount === 0)
+    throw new Errors.NotFoundError('tag not found')
 }
 
 async function removeProjectsFromTag(userId, tagId, projectIds) {
@@ -146,7 +148,9 @@ async function removeProjectsFromTag(userId, tagId, projectIds) {
     user_id: userId,
   }
   const deleteOperation = { $pullAll: { project_ids: projectIds } }
-  await Tag.updateOne(searchOps, deleteOperation)
+  const result = await Tag.updateOne(searchOps, deleteOperation)
+  if (result?.matchedCount === 0)
+    throw new Errors.NotFoundError('tag not found')
 }
 
 async function addProjectToTag(userId, tagId, projectId) {
@@ -155,7 +159,9 @@ async function addProjectToTag(userId, tagId, projectId) {
     user_id: userId,
   }
   const insertOperation = { $addToSet: { project_ids: projectId } }
-  return Tag.findOneAndUpdate(searchOps, insertOperation)
+  const result = await Tag.findOneAndUpdate(searchOps, insertOperation)
+  if (result === null) throw new Errors.NotFoundError('tag not found')
+  return result
 }
 
 async function addProjectsToTag(userId, tagId, projectIds) {
@@ -164,7 +170,8 @@ async function addProjectsToTag(userId, tagId, projectIds) {
     user_id: userId,
   }
   const insertOperation = { $addToSet: { project_ids: { $each: projectIds } } }
-  await Tag.findOneAndUpdate(searchOps, insertOperation)
+  const result = await Tag.findOneAndUpdate(searchOps, insertOperation)
+  if (result === null) throw new Errors.NotFoundError('tag not found')
 }
 
 async function addProjectToTagName(userId, name, projectId) {

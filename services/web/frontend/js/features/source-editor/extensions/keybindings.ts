@@ -86,6 +86,7 @@ const customiseVimOnce = (_Vim: typeof Vim, _CodeMirror: typeof CodeMirror) => {
   _Vim.defineAction('unfoldCode', function (cm: CodeMirror) {
     unfoldCode(cm.cm6)
   })
+  _Vim.mapCommand('zo', 'action', 'unfoldCode')
 
   // disable tab and shift-tab keys in command (normal) and visual modes
   // using "undefined" params because mapCommand signature is:
@@ -203,7 +204,12 @@ const options = [
           m.emacs(),
           EditorView.domEventHandlers({
             keydown(event) {
-              if (event.ctrlKey && event.key === 's') {
+              if (
+                event.ctrlKey &&
+                !event.shiftKey &&
+                !event.altKey &&
+                event.key.toLowerCase() === 's'
+              ) {
                 event.stopPropagation()
               }
             },

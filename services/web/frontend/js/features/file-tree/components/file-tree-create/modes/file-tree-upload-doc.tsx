@@ -12,6 +12,7 @@ import '@uppy/dashboard/dist/style.css'
 import { refreshProjectMetadata } from '../../../util/api'
 import { expandFolder } from '../../../util/expand-folder'
 import ErrorMessage from '../error-message'
+import DangerMessage from '../danger-message'
 import { debugConsole } from '@/utils/debugging'
 import { isAcceptableFile } from '@/features/file-tree/util/is-acceptable-file'
 import {
@@ -47,6 +48,7 @@ export default function FileTreeUploadDoc() {
   const { projectId } = useProjectContext()
 
   const [error, setError] = useState<string>()
+  const [serverErrorMessage, setServerErrorMessage] = useState<string>()
   const [duplicateUploadDestinations, setDuplicateUploadDestinations] =
     useState<string[]>([])
   const [isUploading, setIsUploading] = useState(false)
@@ -273,7 +275,17 @@ export default function FileTreeUploadDoc() {
           setError(refusal)
         } else {
           debugConsole.error(error)
-          setError(response?.body?.error || 'generic_something_went_wrong')
+          const message =
+            response?.status === 503 &&
+            typeof response?.body?.message === 'string'
+              ? response.body.message.trim()
+              : ''
+          if (message) {
+            setServerErrorMessage(message)
+            setError('server-message')
+          } else {
+            setError(response?.body?.error || 'generic_something_went_wrong')
+          }
         }
       })
     registerUploadEncodingPreProcessor(instance)
@@ -408,6 +420,7 @@ export default function FileTreeUploadDoc() {
       {error && (
         <UploadErrorMessage
           error={error}
+          serverErrorMessage={serverErrorMessage}
           maxNumberOfFiles={maxNumberOfFiles}
           duplicateDestinations={duplicateUploadDestinations}
         />
@@ -477,14 +490,20 @@ export default function FileTreeUploadDoc() {
 
 function UploadErrorMessage({
   error,
+  serverErrorMessage,
   maxNumberOfFiles,
   duplicateDestinations,
 }: {
   error: string
+  serverErrorMessage?: string
   maxNumberOfFiles: number
   duplicateDestinations: string[]
 }) {
   const { t } = useTranslation()
+
+  if (error === 'server-message' && serverErrorMessage) {
+    return <DangerMessage>{serverErrorMessage}</DangerMessage>
+  }
 
   switch (error) {
     case 'too-many-files':

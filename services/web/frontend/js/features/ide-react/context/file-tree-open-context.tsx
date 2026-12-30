@@ -67,7 +67,7 @@ const FileTreeOpenContext = createContext<
 export const FileTreeOpenProvider: FC<React.PropsWithChildren> = ({
   children,
 }) => {
-  const { project } = useProjectContext()
+  const { project, updateProject } = useProjectContext()
   const rootDocId = project?.rootDocId
   const projectOwner = project?.owner?._id
   const { eventEmitter, projectJoined } = useIdeReactContext()
@@ -166,17 +166,23 @@ export const FileTreeOpenProvider: FC<React.PropsWithChildren> = ({
       eventEmitter.emit('entity:deleted', entity)
       const wasLocalDelete = consumeLocalDelete(entity.entity._id)
       const deletedOpenDoc = findDeletedOpenDoc(entity, currentDocumentId)
+      const rootDocDeleted = Boolean(
+        rootDocId && findDeletedOpenDoc(entity, rootDocId)
+      )
+      if (!isFileRestore && rootDocDeleted) {
+        updateProject({ rootDocId: undefined })
+      }
       // Select the root document if the current document was deleted and delete is not part of a file restore
       if (!isFileRestore && deletedOpenDoc) {
         if (!wasLocalDelete) {
           showDeletedDocToast(deletedOpenDoc.name)
         }
-        if (rootDocId && rootDocId !== deletedOpenDoc._id) {
+        if (rootDocId && !rootDocDeleted && rootDocId !== deletedOpenDoc._id) {
           openDocWithId(rootDocId)
         }
       }
     },
-    [eventEmitter, currentDocumentId, openDocWithId, rootDocId]
+    [eventEmitter, currentDocumentId, openDocWithId, rootDocId, updateProject]
   )
 
   // Open a document once the file tree and project are ready

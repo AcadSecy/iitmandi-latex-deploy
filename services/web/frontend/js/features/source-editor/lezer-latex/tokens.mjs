@@ -705,10 +705,13 @@ const equationArrayEnvNames = new Set([
 
 const verbatimEnvNames = new Set([
   'verbatim',
+  'verbatim*',
   'boxedverbatim',
   'lstlisting',
   'minted',
+  'minted*',
   'Verbatim',
+  'Verbatim*',
   'lstlisting',
   'tcblisting',
   'codeexample',

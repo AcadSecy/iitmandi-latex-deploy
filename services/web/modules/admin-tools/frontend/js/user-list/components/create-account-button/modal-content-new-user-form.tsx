@@ -88,9 +88,19 @@ function ModalContentNewUserForm({ handleCloseModal }: Props) {
     setUserData(prev => ({ ...prev, [name]: checked }))
   }
 
+  const isCreateDisabled =
+    userData.email.trim() === '' ||
+    userData.lastName.trim() === '' ||
+    userData.firstName.trim() === '' ||
+    isLoading ||
+    redirecting ||
+    Boolean(data?.emailIsNotSent) ||
+    error?.response?.status === 400 ||
+    error?.response?.status === 422
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    createAccount()
+    if (!isCreateDisabled) createAccount()
   }
 
   return (
@@ -193,13 +203,7 @@ function ModalContentNewUserForm({ handleCloseModal }: Props) {
         <OLButton
           variant="primary"
           onClick={createAccount}
-          disabled={userData.email.trim() === '' ||
-                    userData.lastName.trim() === '' ||
-                    userData.firstName.trim() === '' ||
-                    isLoading || redirecting ||
-                    data?.emailIsNotSent ||
-                    error?.response?.status === 400 ||
-                    error?.response?.status === 422}
+          disabled={isCreateDisabled}
           isLoading={isLoading}
           loadingLabel={t('creating')}
         >

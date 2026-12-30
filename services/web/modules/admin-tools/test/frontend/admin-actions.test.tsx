@@ -28,6 +28,35 @@ describe('admin user actions', function () {
     expect(updated.deletedAt).to.equal(undefined)
     expect(updated.suspended).to.equal(false)
   })
+
+  it('leaves a notice when one of the projects could not be restored', async function () {
+    const user: any = {
+      id: 'user-1',
+      email: 'asha@example.com',
+      deleted: true,
+      deletedAt: '2026-01-01T00:00:00.000Z',
+      suspended: true,
+    }
+    fetchMock.post('/admin/user/user-1/restore', {
+      restoredId: 'user-1',
+      email: 'asha@example.com',
+      failedProjectIds: ['proj-1'],
+    })
+    const toggleSelectedUser = sinon.stub()
+    const updateUserViewData = sinon.stub()
+    const showNotice = sinon.stub()
+    await performRestoreUser(user, {
+      toggleSelectedUser,
+      updateUserViewData,
+      showNotice,
+    })
+    expect(updateUserViewData.calledOnce).to.equal(true)
+    expect(updateUserViewData.firstCall.args[0].deleted).to.equal(false)
+    expect(showNotice.calledOnce).to.equal(true)
+    expect(showNotice.firstCall.args[0]).to.match(
+      /asha@example\.com: the account is back, but 1 project could not/
+    )
+  })
 })
 
 describe('active projects tab', function () {

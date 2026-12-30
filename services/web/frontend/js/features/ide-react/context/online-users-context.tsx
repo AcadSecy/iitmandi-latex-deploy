@@ -109,11 +109,11 @@ export const OnlineUsersProvider: FC<React.PropsWithChildren> = ({
 
         // If the user's name is empty use their email as display name
         // Otherwise they're probably an anonymous user
-        if (user.name === null || user.name.trim().length === 0) {
-          decoratedUser.name = user.email ? user.email.trim() : 'Anonymous'
+        if (!user.name?.trim()) {
+          decoratedUser.name = user.email?.trim() || 'Anonymous'
         }
 
-        decoratedUser.initial = user.name?.[0]
+        decoratedUser.initial = decoratedUser.name?.[0]
         if (!decoratedUser.initial || decoratedUser.initial === ' ') {
           decoratedUser.initial = '?'
         }
@@ -128,7 +128,7 @@ export const OnlineUsersProvider: FC<React.PropsWithChildren> = ({
           onlineUserCursorHighlights[docId] = []
         }
         onlineUserCursorHighlights[docId].push({
-          label: user.name,
+          label: decoratedUser.name,
           cursor: {
             row: user.row,
             column: user.column,
@@ -203,7 +203,10 @@ export const OnlineUsersProvider: FC<React.PropsWithChildren> = ({
               id: user.client_id,
               user_id: user.user_id,
               email: user.email,
-              name: `${user.first_name} ${user.last_name}`,
+              name: [user.first_name, user.last_name]
+                .map(part => part?.trim())
+                .filter(Boolean)
+                .join(' '),
               doc_id: user.cursorData?.doc_id,
               row: user.cursorData?.row,
               column: user.cursorData?.column,

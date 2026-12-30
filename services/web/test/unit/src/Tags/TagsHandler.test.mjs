@@ -274,6 +274,14 @@ describe('TagsHandler', function () {
         )
         ctx.TagMock.verify()
       })
+
+      it('throws NotFoundError when the tag does not exist', async function (ctx) {
+        ctx.TagMock.expects('findOneAndUpdate').once().resolves(null)
+        const error = await ctx.TagsHandler.promises
+          .addProjectToTag(ctx.userId, ctx.tagId, ctx.projectId)
+          .catch(err => err)
+        expect(error?.constructor.name).to.equal('NotFoundError')
+      })
     })
   })
 
@@ -293,6 +301,14 @@ describe('TagsHandler', function () {
           ctx.projectIds
         )
         ctx.TagMock.verify()
+      })
+
+      it('throws NotFoundError when the tag does not exist', async function (ctx) {
+        ctx.TagMock.expects('findOneAndUpdate').once().resolves(null)
+        const error = await ctx.TagsHandler.promises
+          .addProjectsToTag(ctx.userId, ctx.tagId, ctx.projectIds)
+          .catch(err => err)
+        expect(error?.constructor.name).to.equal('NotFoundError')
       })
     })
   })
@@ -339,6 +355,14 @@ describe('TagsHandler', function () {
 
         ctx.TagMock.verify()
       })
+
+      it('throws NotFoundError when the tag does not exist', async function (ctx) {
+        ctx.TagMock.expects('updateOne').once().resolves({ matchedCount: 0 })
+        const error = await ctx.TagsHandler.promises
+          .removeProjectFromTag(ctx.userId, ctx.tagId, ctx.projectId)
+          .catch(err => err)
+        expect(error?.constructor.name).to.equal('NotFoundError')
+      })
     })
   })
 
@@ -363,6 +387,14 @@ describe('TagsHandler', function () {
           ctx.projectIds
         )
         ctx.TagMock.verify()
+      })
+
+      it('throws NotFoundError when the tag does not exist', async function (ctx) {
+        ctx.TagMock.expects('updateOne').once().resolves({ matchedCount: 0 })
+        const error = await ctx.TagsHandler.promises
+          .removeProjectsFromTag(ctx.userId, ctx.tagId, ctx.projectIds)
+          .catch(err => err)
+        expect(error?.constructor.name).to.equal('NotFoundError')
       })
     })
   })

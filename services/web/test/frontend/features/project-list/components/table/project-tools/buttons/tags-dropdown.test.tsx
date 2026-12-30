@@ -358,4 +358,45 @@ describe('<TagsDropdown />', function () {
       screen.queryAllByText('Sorry, something went wrong')
     ).to.have.lengthOf(1)
   })
+
+  it('adds 400 selected projects to a tag without mutating the previous tag', async function () {
+    const manyProjects = Array.from({ length: 400 }, (_, i) => ({
+      ...copyableProject,
+      id: `proj-${String(i).padStart(3, '0')}`,
+      name: `Project ${i}`,
+    }))
+    const allIds = manyProjects.map(p => p.id)
+    window.metaAttributesCache.set('ol-tags', [
+      { _id: 'tag-0', name: 'Batch', project_ids: [] },
+    ])
+    fetchMock.post('express:/tag/tag-0/projects', { status: 204 })
+
+    let capturedTags: Array<{ _id: string; project_ids?: string[] }> = []
+    function Probe() {
+      const { tags } = useProjectListContext()
+      capturedTags = tags
+      return null
+    }
+
+    renderWithProjectListContext(
+      <>
+        <Probe />
+        <TagsDropdownWithSelection projectIds={allIds} showAll />
+      </>,
+      { projects: manyProjects }
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId('selected-count').textContent).to.equal('400')
+    )
+    const prevTag = capturedTags[0]
+
+    fireEvent.click(screen.getByLabelText('Tags'))
+    fireEvent.click(
+      await screen.findByLabelText('Add or remove project from tag Batch')
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId('tag-state').textContent).to.equal('Batch:400')
+    )
+    expect(prevTag.project_ids).to.deep.equal([])
+  })
 })

@@ -8,7 +8,7 @@ function TrashRetentionNotice() {
   if (!days) return null
   return (
     <p className="small mb-2">
-      {t('trash_retention_notice', { days })}
+      {t('trash_retention_notice', { count: days })}
     </p>
   )
 }

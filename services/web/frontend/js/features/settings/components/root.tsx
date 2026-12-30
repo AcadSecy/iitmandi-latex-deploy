@@ -16,6 +16,7 @@ import * as eventTracking from '../../../infrastructure/event-tracking'
 import { UserProvider } from '../../../shared/context/user-context'
 import { SSOProvider } from '../context/sso-context'
 import useWaitForI18n from '../../../shared/hooks/use-wait-for-i18n'
+import { I18nLoadError } from '@/shared/components/i18n-load-error'
 import useScrollToIdOnLoad from '../../../shared/hooks/use-scroll-to-id-on-load'
 import { SSOAlert } from './emails/sso-alert'
 import OLRow from '@/shared/components/ol/ol-row'
@@ -32,7 +33,7 @@ const settingsEntries = importOverleafModules('settingsEntries') as {
 }[]
 
 function SettingsPageRoot() {
-  const { isReady } = useWaitForI18n()
+  const { isReady, error } = useWaitForI18n()
   useScrollToIdOnLoad()
 
   useEffect(() => {
@@ -40,7 +41,9 @@ function SettingsPageRoot() {
   }, [])
 
   return (
-    <div className="container">{isReady ? <SettingsPageContent /> : null}</div>
+    <div className="container">
+      {error ? <I18nLoadError /> : isReady ? <SettingsPageContent /> : null}
+    </div>
   )
 }
 

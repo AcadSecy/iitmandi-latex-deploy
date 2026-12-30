@@ -727,6 +727,8 @@ async function restoreDeletedUser(req, res, next) {
     logger.error({ err, userId, restorerId }, 'restored account not logged')
   }
 
+  const failedProjectIds = []
+  let projectListFailed = false
   try {
     const projects = await DeletedProject.find({
       'project.owner_ref': userId,
@@ -756,23 +758,24 @@ async function restoreDeletedUser(req, res, next) {
     )
     for (const [i, result] of results.entries()) {
       if (result.status === 'rejected') {
+        const projectId = projects[i].deleterData.deletedProjectId
+        failedProjectIds.push(projectId.toString())
         logger.error(
-          {
-            err: result.reason,
-            userId,
-            projectId: projects[i].deleterData.deletedProjectId,
-          },
+          { err: result.reason, userId, projectId },
           'could not restore project for deleted user'
         )
       }
     }
   } catch (err) {
+    projectListFailed = true
     logger.error({ err, userId }, 'could not list projects to restore')
   }
 
   return res.json({
     restoredId: userData._id.toString(),
     email: userData.email,
+    ...(failedProjectIds.length && { failedProjectIds }),
+    ...(projectListFailed && { projectListFailed: true }),
   })
 }
 

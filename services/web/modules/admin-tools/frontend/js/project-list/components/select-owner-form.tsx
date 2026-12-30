@@ -62,26 +62,34 @@ const SelectOwnerForm = React.forwardRef<
     }
   }, [inputValue])
 
-  const filteredOptions = useMemo(() => {
-    if (!debouncedInput) {
-      return users.slice(0, MAX_RESULTS)
-    }
-
-    const query = debouncedInput.toLowerCase()
-    const result: UserRef[] = []
-
-    for (const user of users) {
-      const label = getDisplayName(user).toLowerCase()
-
-      if (label.includes(query)) {
-        result.push(user)
-        if (result.length >= MAX_RESULTS) {
-          break
-        }
+  const { items: filteredOptions, truncated } = useMemo(() => {
+    const query = debouncedInput.trim().toLowerCase()
+    if (!query) {
+      return {
+        items: users.slice(0, MAX_RESULTS),
+        truncated: users.length > MAX_RESULTS,
       }
     }
 
-    return result
+    const result: UserRef[] = []
+    let hasMore = false
+
+    for (const user of users) {
+      const label = getDisplayName(user).toLowerCase()
+      const matches =
+        label.includes(query) ||
+        Boolean(user.emails?.some(email => email.toLowerCase().includes(query)))
+
+      if (matches) {
+        if (result.length >= MAX_RESULTS) {
+          hasMore = true
+          break
+        }
+        result.push(user)
+      }
+    }
+
+    return { items: result, truncated: hasMore }
   }, [users, debouncedInput])
 
   const focusInput = useCallback(() => {
@@ -185,6 +193,12 @@ const SelectOwnerForm = React.forwardRef<
                 </OLDropdownItem>
               </li>
             ))}
+
+          {isOpen && truncated && (
+            <li className="dropdown-item text-muted" role="presentation">
+              Showing first {MAX_RESULTS} matches. Type more to narrow the list.
+            </li>
+          )}
         </ul>
       </div>
     </div>

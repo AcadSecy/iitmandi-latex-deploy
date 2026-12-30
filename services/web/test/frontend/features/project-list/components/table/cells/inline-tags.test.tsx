@@ -73,6 +73,20 @@ describe('<InlineTags />', function () {
     screen.getByText('Tag 2')
   })
 
+  it('takes a tag away that was already deleted in another tab', async function () {
+    fetchMock.delete(
+      `express:/tag/789fff789fff/project/${copyableProject.id}`,
+      { status: 404 }
+    )
+
+    renderWithProjectListContext(<InlineTags projectId={this.projectId} />)
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Remove tag My Test Tag' })
+    )
+    await waitFor(() => expect(screen.queryByText('My Test Tag')).to.not.exist)
+    expect(screen.queryByRole('dialog')).to.not.exist
+  })
+
   it('keeps the tag and shows an error when removing fails', async function () {
     fetchMock.delete(
       `express:/tag/789fff789fff/project/${copyableProject.id}`,

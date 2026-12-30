@@ -2,6 +2,8 @@ import { expect } from 'chai'
 import sinon from 'sinon'
 import { screen, render, waitFor } from '@testing-library/react'
 import * as eventTracking from '@/infrastructure/event-tracking'
+import * as useWaitForI18nModule from '@/shared/hooks/use-wait-for-i18n'
+import { location } from '@/shared/components/location'
 import SettingsPageRoot from '../../../../../frontend/js/features/settings/components/root'
 import getMeta from '@/utils/meta'
 
@@ -77,5 +79,22 @@ describe('<SettingsPageRoot />', function () {
 
     sinon.assert.calledOnce(sendMBSpy)
     sinon.assert.calledWith(sendMBSpy, 'settings-view')
+  })
+
+  it('shows an error message and reload button when translations fail to load', function () {
+    const i18nStub = sinon.stub(useWaitForI18nModule, 'default').returns({
+      isReady: false,
+      error: new Error('ChunkLoadError'),
+    })
+    const reloadStub = sinon.stub(location, 'reload')
+    try {
+      render(<SettingsPageRoot />)
+      expect(screen.getByRole('alert').textContent).to.match(/could not load/i)
+      screen.getByRole('button', { name: /reload/i }).click()
+      expect(reloadStub.calledOnce).to.equal(true)
+    } finally {
+      i18nStub.restore()
+      reloadStub.restore()
+    }
   })
 })

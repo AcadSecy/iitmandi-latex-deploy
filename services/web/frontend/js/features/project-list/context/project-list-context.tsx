@@ -1,12 +1,4 @@
-import {
-  cloneDeep,
-  concat,
-  filter as arrayFilter,
-  find,
-  uniq,
-  uniqBy,
-  without,
-} from 'lodash'
+import { cloneDeep, concat, filter as arrayFilter, find, uniqBy } from 'lodash'
 import {
   createContext,
   ReactNode,
@@ -104,7 +96,9 @@ export type ProjectListContextValue = {
   updateProjectViewData: (newProjectData: Project) => void
   removeProjectFromView: (project: Project) => void
   addProjectToTagInView: (tagId: string, projectId: string) => void
+  addProjectsToTagInView: (tagId: string, projectIds: string[]) => void
   removeProjectFromTagInView: (tagId: string, projectId: string) => void
+  removeProjectsFromTagInView: (tagId: string, projectIds: string[]) => void
   searchText: string
   setSearchText: React.Dispatch<React.SetStateAction<string>>
   selectedProjects: Project[]
@@ -524,34 +518,54 @@ export function ProjectListProvider({
     [setTags]
   )
 
+  const addProjectsToTagInView = useCallback(
+    (tagId: string, projectIds: string[]) => {
+      if (projectIds.length === 0) return
+      setTags(tags =>
+        tags.map(tag => {
+          if (tag._id !== tagId) return tag
+          const existing = tag.project_ids || []
+          const seen = new Set(existing)
+          const added = projectIds.filter(
+            id => !seen.has(id) && Boolean(seen.add(id))
+          )
+          return added.length > 0
+            ? { ...tag, project_ids: [...existing, ...added] }
+            : tag
+        })
+      )
+    },
+    [setTags]
+  )
+
   const addProjectToTagInView = useCallback(
-    (tagId: string, projectId: string) => {
-      setTags(tags => {
-        const updatedTags = [...tags]
-        for (const tag of updatedTags) {
-          if (tag._id === tagId) {
-            tag.project_ids = uniq([...(tag.project_ids || []), projectId])
-          }
-        }
-        return updatedTags
-      })
+    (tagId: string, projectId: string) =>
+      addProjectsToTagInView(tagId, [projectId]),
+    [addProjectsToTagInView]
+  )
+
+  const removeProjectsFromTagInView = useCallback(
+    (tagId: string, projectIds: string[]) => {
+      if (projectIds.length === 0) return
+      const toRemove = new Set(projectIds)
+      setTags(tags =>
+        tags.map(tag => {
+          if (tag._id !== tagId) return tag
+          const existing = tag.project_ids || []
+          const next = existing.filter(id => !toRemove.has(id))
+          return next.length !== existing.length
+            ? { ...tag, project_ids: next }
+            : tag
+        })
+      )
     },
     [setTags]
   )
 
   const removeProjectFromTagInView = useCallback(
-    (tagId: string, projectId: string) => {
-      setTags(tags => {
-        const updatedTags = [...tags]
-        for (const tag of updatedTags) {
-          if (tag._id === tagId) {
-            tag.project_ids = without(tag.project_ids || [], projectId)
-          }
-        }
-        return updatedTags
-      })
-    },
-    [setTags]
+    (tagId: string, projectId: string) =>
+      removeProjectsFromTagInView(tagId, [projectId]),
+    [removeProjectsFromTagInView]
   )
 
   const addClonedProjectToViewData = useCallback(
@@ -612,6 +626,7 @@ export function ProjectListProvider({
       addTag,
       addClonedProjectToViewData,
       addProjectToTagInView,
+      addProjectsToTagInView,
       deleteTag,
       error,
       filter,
@@ -623,6 +638,7 @@ export function ProjectListProvider({
       loadMoreProjects,
       loadProgress,
       removeProjectFromTagInView,
+      removeProjectsFromTagInView,
       removeProjectFromView,
       selectedTagId,
       selectFilter,
@@ -653,6 +669,7 @@ export function ProjectListProvider({
       addTag,
       addClonedProjectToViewData,
       addProjectToTagInView,
+      addProjectsToTagInView,
       deleteTag,
       error,
       filter,
@@ -664,6 +681,7 @@ export function ProjectListProvider({
       loadMoreProjects,
       loadProgress,
       removeProjectFromTagInView,
+      removeProjectsFromTagInView,
       removeProjectFromView,
       selectedTagId,
       selectFilter,
